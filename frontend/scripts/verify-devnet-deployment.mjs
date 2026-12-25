@@ -3,10 +3,10 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { ENV_LOCAL_PATH, readEnvLocal } from './env-local.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const envPath = path.resolve(__dirname, '../.env.local');
 const rpcUrl = process.env.FIGARO_DEVNET_RPC_URL || 'http://127.0.0.1:8545';
 const expectedChainId = '0x7a69';
 
@@ -29,27 +29,6 @@ function fail(message) {
     console.error('[devnet-preflight]   2. Redeploy from repo root: ./deploy-local.sh');
     console.error('[devnet-preflight]   3. Restart the frontend if .env.local changed');
     process.exit(1);
-}
-
-function parseEnvFile(filePath) {
-    const values = {};
-
-    if (!fs.existsSync(filePath)) {
-        fail(`Missing ${path.relative(path.resolve(__dirname, '..'), filePath)}.`);
-    }
-
-    const contents = fs.readFileSync(filePath, 'utf8');
-    for (const line of contents.split('\n')) {
-        const trimmed = line.trim();
-        if (!trimmed || trimmed.startsWith('#')) continue;
-        const separator = trimmed.indexOf('=');
-        if (separator === -1) continue;
-        const key = trimmed.slice(0, separator).trim();
-        const value = trimmed.slice(separator + 1).trim();
-        values[key] = value;
-    }
-
-    return values;
 }
 
 function isAddress(value) {
@@ -86,7 +65,10 @@ async function rpc(method, params = []) {
 }
 
 async function main() {
-    const env = parseEnvFile(envPath);
+    if (!fs.existsSync(ENV_LOCAL_PATH)) {
+        fail(`Missing ${path.relative(path.resolve(__dirname, '..'), ENV_LOCAL_PATH)}.`);
+    }
+    const env = readEnvLocal();
 
     for (const contract of requiredContracts) {
         const value = env[contract.key];

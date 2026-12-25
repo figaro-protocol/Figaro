@@ -37,26 +37,27 @@
  *   each agreement's topology leaf, which no event carries and this reader
  *   does not hold, and FigaroCore fixes no order among sibling orders, so a
  *   commit's position names no edge. Every order's edges are unknown, and the
- *   market shape counts its process as unshaped. A process attributed to a
+ *   market layer (`drawMarkets`, lib/data/explorer.ts) counts its process as
+ *   unshaped. A process attributed to a
  *   registered process design the page loaded carries that design's own
  *   edges between its entries, which name no order.
  */
 
 import { useEffect, useMemo, useState } from "react";
-import { decodeEventLog, type Hex, type PublicClient } from "viem";
+import type { Hex, PublicClient } from "viem";
 import {
-    readSwapCoordinatorContracts,
+    designClauseSets,
+    readUtilityTokenPins,
     type Address,
     type OrderCommittedEvent,
 } from "@figaro-protocol/sdk";
 import {
     attributeProcessDesigns,
     extractOverlays,
-    marketShape,
     projectProcessGraph,
     projectResolutionGraph,
     projectValueFlow,
-    readCommitFundingLegs as readCommitFundingLegsFrom,
+    discoverCommitFundingLegs,
     type MarketShape,
     type OverlayGraph,
     type ProcessGraph,
@@ -69,6 +70,7 @@ import {
     type VenueEvent,
 } from "@figaro-protocol/sdk/derive";
 import {
+    ORDER_EMITTERS,
     coreReadScope,
     getCoreEvents,
     getReceiptLogsOf,
@@ -78,13 +80,12 @@ import { getAllAttestationRecords } from "@/lib/core/attestationIndexer";
 import { cachedGetContractEvents, openHistoryView, type HistoryView } from "@/lib/core/eventCache";
 import { useHistoryDisagreements } from "@/lib/core/useHistoryDisagreements";
 import { fetchWitnessContent } from "@/lib/core/witnessContent";
-import { ERC20_ABI } from "@/lib/core/contracts";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import { readTokenSymbolAndDecimals, type TokenSymbolAndDecimals } from "@/lib/shared/tokenSymbolAndDecimals";
 import { activeChain } from "@/lib/shared/chains";
+import { hexEqual } from "@/lib/shared/evm";
 import { useAssemblyChoices } from "@/lib/registries/assemblyChoices";
 import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
-import { designClauseSets, readAssemblyUtilityTokenPins } from "@/lib/registries/sellerAcceptedTokens";
 import { ABSENT, FAILED, PENDING, present, readNetwork, applyUntilCleanup, presentValue, type NetworkRead } from "@/lib/shared/networkRead";
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
 import type { DesignedEdges, FundingLegsUnread } from "@/lib/data/explorer";
@@ -116,8 +117,6 @@ export interface GraphCorpus {
     overlays: OverlayGraph[];
     /** The fifth-noun projection: denominations, pins, and venue corridors. */
     valueFlow: ValueFlowGraph;
-    /** Per-assembly aggregates, keyed by declared processDesignHash. */
-    market: MarketShape;
     /** How much attested substance this pass recovered, and how much it tried.
      *  `recovering` is true on the projection drawn from the chain alone, before
      *  the gateway has answered for the content (`recovered` is then 0). */
@@ -125,15 +124,20 @@ export interface GraphCorpus {
     /** Lowercased token address → metadata, absent when unreadable. */
     tokenMeta: Map<string, TokenMeta>;
     /** The commit transactions whose funding legs this pass did not read
-     *  (`readCommitFundingLegs`): shown as unread, never as no swap. */
+     *  (`discoverCommitFundingLegs`): shown as unread, never as no swap. */
     fundingUnread: FundingLegsUnread;
     /** processDesignHash (lowercased) → registered assembly name. */
     assemblyNames: Map<string, string>;
     /** processId (lowercased) → the processDesignHash (lowercased) the SDK's
      *  `attributeProcessDesigns` names for it. A process absent from this map
-     *  is the honest unattributed case, counted in
-     *  `market.unattributedProcessCount`. */
+     *  is the honest unattributed case. The market layer draws its markets
+     *  from this map and the process graph (`drawMarkets`). */
     attributionByProcess: Map<string, string>;
+    /** processDesignHash (lowercased) → the tokens that registered process
+     *  design pins, empty for one that pins none: one entry per design the
+     *  page loaded, read from the design's own clauses
+     *  (`readUtilityTokenPins`), never from a token list. */
+    pinsByDesign: Map<string, readonly string[]>;
     /** processIds (lowercased) two attestations name two designs for:
      *  absent from `attributionByProcess`, so they are
      *  unattributed, with no design in their place. */
@@ -156,52 +160,18 @@ interface CorpusAssembly {
     /** The design's entries and the entries each follows, by the design's own
      *  labels, as the registered process design declares them. */
     entries: DesignedEdges["entries"];
-    clauseSets: readonly {
-        clauses: Record<string, Record<string, unknown>>;
-    }[];
+    clauseSets: readonly Record<string, Record<string, unknown>>[];
 }
 
 /** How many commit receipts one pass reads at a time. */
 const RECEIPT_READ_BATCH = 8;
 
-/** The contracts a commit transaction's receipt names as the receiver of a
- *  party's token other than its order's: each is the contract a funding leg
- *  would run through. The contract that emitted the commit is never one: what
- *  it pulls is a bond, and on the batch path a party's other process may be in
- *  another token. */
-function candidateHubs(
-    logs: readonly ReceiptLogInput[],
-    orders: readonly { buyer: Address; seller: Address; token: Address }[],
-    emitter: string,
-): Set<string> {
-    const hubs = new Set<string>();
-    for (const log of logs) {
-        if (log.topics.length !== 3) continue;
-        let transfer: { from: Address; to: Address };
-        try {
-            transfer = decodeEventLog({ abi: ERC20_ABI, eventName: "Transfer", data: log.data, topics: log.topics as [Hex, ...Hex[]] }).args as { from: Address; to: Address };
-        } catch {
-            continue;
-        }
-        const to = transfer.to.toLowerCase();
-        if (to === emitter) continue;
-        const from = transfer.from.toLowerCase();
-        const fromAParty = orders.some((o) =>
-            (o.buyer.toLowerCase() === from || o.seller.toLowerCase() === from) && o.token.toLowerCase() !== log.address.toLowerCase());
-        if (fromAParty) hubs.add(to);
-    }
-    return hubs;
-}
-
 /**
  * The funding legs beside the commits, derived from each commit transaction
- * alone, with no list of known coordinators. Anyone may deploy a swap
- * coordinator, and the party's Permit2 signature binds the one it used, so
- * the coordinator is read from the receipt: the contract a party's other
- * token went to (`candidateHubs`). It counts as a coordinator when it answers
- * `permit2()` and `router()` from its own state (`readSwapCoordinatorContracts`);
- * the legs through it are then the SDK's `readCommitFundingLegs`. Each receipt
- * is read once through this app's receipt cache (`getReceiptLogsOf`). What is
+ * alone, with no list of known coordinators: the SDK's
+ * `discoverCommitFundingLegs`, which reads the coordinator from each receipt
+ * and keeps it when it answers `permit2()` and `router()`. Each receipt is
+ * read once through this app's receipt cache (`getReceiptLogsOf`). What is
  * not read is counted, never shown as no swap: a receipt that cannot be read,
  * and a transaction whose contract does not answer as a coordinator.
  */
@@ -215,74 +185,23 @@ async function readCommitFundingLegs(
     for (const log of committedLogs) {
         if (log.transactionHash) logByTx.set(String(log.transactionHash).toLowerCase(), log);
     }
-    const ordersByTx = new Map<string, OrderCommittedEvent[]>();
-    for (const order of orderCommitted) {
-        const tx = order.transactionHash?.toLowerCase();
-        if (!tx) continue;
-        const sameTx = ordersByTx.get(tx);
-        if (sameTx) sameTx.push(order);
-        else ordersByTx.set(tx, [order]);
-    }
-    const receiptOf = async (tx: string): Promise<readonly ReceiptLogInput[] | null> => {
-        const log = logByTx.get(tx);
-        try {
-            const logs = log ? await getReceiptLogsOf(chainId, log, { view }) : null;
-            return logs ? (logs as unknown as readonly ReceiptLogInput[]) : null;
-        } catch {
-            return null;
-        }
-    };
-
-    // 1. Each commit transaction's candidate coordinators, from its receipt.
-    const txs = [...ordersByTx.keys()];
-    const txsByHub = new Map<string, Set<string>>();
-    let receipts = 0;
-    for (let i = 0; i < txs.length; i += RECEIPT_READ_BATCH) {
-        await Promise.all(txs.slice(i, i + RECEIPT_READ_BATCH).map(async (tx) => {
-            const logs = await receiptOf(tx);
-            if (!logs) {
-                receipts += 1;
-                return;
-            }
-            const emitter = String(logByTx.get(tx)?.address ?? "").toLowerCase();
-            for (const hub of candidateHubs(logs, ordersByTx.get(tx) ?? [], emitter)) {
-                txsByHub.set(hub, (txsByHub.get(hub) ?? new Set()).add(tx));
-            }
-        }));
-    }
-
-    // 2. Each candidate asked once whether it states a Permit2 and a router.
-    const hubs = [...txsByHub.keys()];
-    const answers = await Promise.all(hubs.map((hub) =>
-        readSwapCoordinatorContracts(view.client, hub as Hex).then(() => true, () => false)));
-    const unreadTxs = new Set<string>();
-    const legs: VenueEvent<SwapLeg>[] = [];
-    for (const [i, hub] of hubs.entries()) {
-        const hubTxs = txsByHub.get(hub)!;
-        if (!answers[i]) {
-            for (const tx of hubTxs) unreadTxs.add(tx);
-            continue;
-        }
-        // 3. The legs through a coordinator, read by the SDK from the
-        //    receipts already cached.
-        const read = await readCommitFundingLegsFrom({
-            client: {
-                async getTransactionReceipt({ hash }) {
-                    const logs = await receiptOf(hash.toLowerCase());
-                    if (!logs) throw new Error(`no receipt for ${hash}`);
-                    return { logs };
-                },
+    const read = await discoverCommitFundingLegs({
+        client: {
+            async getTransactionReceipt({ hash }) {
+                const log = logByTx.get(hash.toLowerCase());
+                const logs = log ? await getReceiptLogsOf(chainId, log, { view }) : null;
+                if (!logs) throw new Error(`no receipt for ${hash}`);
+                return { logs: logs as unknown as readonly ReceiptLogInput[] };
             },
-            orderCommitted: orderCommitted.filter((o) => o.transactionHash && hubTxs.has(o.transactionHash.toLowerCase())),
-            coordinator: hub as Address,
-            concurrency: RECEIPT_READ_BATCH,
-        });
-        receipts += read.unreadReceipts;
-        legs.push(...read.legs);
-    }
+            readContract: view.client.readContract,
+        },
+        orderCommitted,
+        emitters: ORDER_EMITTERS(),
+        concurrency: RECEIPT_READ_BATCH,
+    });
     // In the order the legs ran on the chain.
-    legs.sort((a, b) => a.blockNumber - b.blockNumber);
-    return { legs, unread: { receipts, transactions: unreadTxs.size } };
+    const legs = [...read.legs].sort((a, b) => a.blockNumber - b.blockNumber);
+    return { legs, unread: { receipts: read.unreadReceipts, transactions: read.unreadTransactions } };
 }
 
 /**
@@ -298,7 +217,7 @@ function designLinkOf(
 ): DesignedEdges | undefined {
     const key = attributionByProcess.get(processId.toLowerCase());
     if (key === undefined) return undefined;
-    const design = assemblies.find((a) => a.processDesignHash.toLowerCase() === key);
+    const design = assemblies.find((a) => hexEqual(a.processDesignHash, key));
     if (!design) return undefined;
     return { processDesignHash: design.processDesignHash, entries: design.entries };
 }
@@ -398,11 +317,15 @@ async function corpusProjector(input: {
     const { client, chainId, scope, core, attestations, fundingLegs, fundingUnread, attempted } = input;
     const deps = { assemblies: input.assemblies };
     const specs = specSource();
-    const pins = readAssemblyUtilityTokenPins(deps.assemblies, specs);
+    const pinsByDesign = new Map<string, readonly string[]>();
+    for (const design of deps.assemblies) {
+        pinsByDesign.set(design.processDesignHash.toLowerCase(), readUtilityTokenPins(design.clauseSets, specs).map((pin) => pin.toLowerCase()));
+    }
+    const pins = readUtilityTokenPins(deps.assemblies.flatMap((a) => a.clauseSets), specs);
     const resolution = projectResolutionGraph(core);
     const valueFlow = projectValueFlow(resolution, fundingLegs, pins);
     const tokenMeta = await readTokenMeta(client, valueFlow.nodes.map((n) => n.token));
-    return (contentByRef, recovering) => projectCorpus({ chainId, scope, deps, core, attestations, attempted, specs, resolution, valueFlow, tokenMeta, fundingUnread, contentByRef, recovering });
+    return (contentByRef, recovering) => projectCorpus({ chainId, scope, deps, core, attestations, attempted, specs, resolution, valueFlow, pinsByDesign, tokenMeta, fundingUnread, contentByRef, recovering });
 }
 
 function projectCorpus(input: {
@@ -415,12 +338,13 @@ function projectCorpus(input: {
     specs: ReturnType<typeof specSource>;
     resolution: ResolutionGraph;
     valueFlow: ValueFlowGraph;
+    pinsByDesign: Map<string, readonly string[]>;
     tokenMeta: Map<string, TokenMeta>;
     fundingUnread: FundingLegsUnread;
     contentByRef: ReadonlyMap<string, Hex>;
     recovering: boolean;
 }): GraphCorpus {
-    const { chainId, scope, deps, core, attestations, attempted, specs, resolution, valueFlow, tokenMeta, fundingUnread, contentByRef, recovering } = input;
+    const { chainId, scope, deps, core, attestations, attempted, specs, resolution, valueFlow, pinsByDesign, tokenMeta, fundingUnread, contentByRef, recovering } = input;
     const records: RecoveredAttestation[] = attestations.map((event) => ({
         event,
         content: contentByRef.get(event.contentRef.toLowerCase()) ?? null,
@@ -434,9 +358,6 @@ function projectCorpus(input: {
     for (const [processId, { processDesignHash }] of attribution.byProcess) {
         byProcess.set(processId, processDesignHash.toLowerCase());
     }
-    // This reader holds no agreement, so every order's edges are unknown and
-    // no process takes a shape; the commit order is never read as an edge.
-    const market = marketShape(process, (processId: Hex) => byProcess.get(processId.toLowerCase()), () => undefined);
     const designByProcess = new Map<string, DesignedEdges>();
     for (const processId of process.processes.keys()) {
         const design = designLinkOf(processId, byProcess, deps?.assemblies ?? []);
@@ -455,12 +376,12 @@ function projectCorpus(input: {
         resolution,
         overlays,
         valueFlow,
-        market,
         substance: { attempted, recovered: contentByRef.size, total: attestations.length, recovering },
         tokenMeta,
         fundingUnread,
         assemblyNames,
         attributionByProcess: byProcess,
+        pinsByDesign,
         contestedProcesses: attribution.contested,
         designByProcess,
     };

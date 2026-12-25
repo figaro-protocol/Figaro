@@ -18,11 +18,13 @@
  * served from one map).
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import "../support/orderFlowQuiet";
 import { act, renderHook } from "@testing-library/react";
 import { ZERO_PROCESS_ID, computeCheckoutHash, type Commitment, type Hex } from "@figaro-protocol/sdk";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
-import { pinSpec } from "./primeClauseSpecs";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
+import { freshAgreementStores } from "../support/browserState";
+import { privateGradeClause } from "../support/privateGradeClause";
 
 const BUYER = ANVIL_ACCOUNTS[5] as Hex;
 const SELLER = "0x00000000000000000000000000000000000000a1" as Hex;
@@ -30,33 +32,18 @@ const OTHER = "0x00000000000000000000000000000000000000e1";
 const CURRENCY = `0x${"ab".repeat(20)}` as Hex;
 const CHAIN_ID = 31337;
 
-const PRIVATE = pinSpec({
-    clauseId: "test-reload-private",
-    version: 1,
-    title: "Private grade",
-    description: "A private committed value of few possibilities.",
-    fields: [
-        { name: "grade", type: "enum", values: ["a", "b", "c"], required: true, disposition: "private" },
-        { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true },
-    ],
-});
+const PRIVATE = privateGradeClause("test-reload-private");
 
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => "0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc" }, {
-    useWalletClient: () => ({ data: null }),
-    useSignTypedData: () => ({ signTypedDataAsync: async () => `0x${"11".repeat(65)}` }),
-}));
-vi.mock("@/lib/core/contracts", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/core/contracts")>()),
-    CONTRACTS: { core: "0x00000000000000000000000000000000000000c0", batchVerifier: "0x00000000000000000000000000000000000000b7" },
-    getBatchVerifier: () => "0x00000000000000000000000000000000000000b7",
-}));
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).signingWagmiMock({ address: () => "0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc" }));
+vi.mock("@/lib/core/contracts", async (importOriginal) =>
+    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), {
+        contracts: { core: "0x00000000000000000000000000000000000000c0", batchVerifier: "0x00000000000000000000000000000000000000b7" },
+        batchVerifier: () => "0x00000000000000000000000000000000000000b7",
+    }));
 vi.mock("@/lib/checkout/orderPreview", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/checkout/orderPreview")>()),
     requestSignConfirmation: async () => true,
 }));
-vi.mock("@/lib/core/useFigaroActions", () => ({ useFigaroActions: () => ({ commit: vi.fn() }) }));
-vi.mock("@/lib/composability/useSwapAndCommitActions", () => ({ useSwapAndCommitActions: () => ({ swapAndCommit: vi.fn() }) }));
-vi.mock("@/lib/data/runtimeServicesContext", () => ({ useRuntimeServices: () => ({}) }));
 
 /** The public network: what a pin service keeps and a gateway serves. */
 const pinned = new Map<string, unknown>();
@@ -82,7 +69,7 @@ async function loadSpec(): Promise<void> {
 async function reload(): Promise<void> {
     vi.resetModules();
     window.sessionStorage.clear();
-    delete (window as unknown as { __FIGARO_AGREEMENT_STORES__?: unknown }).__FIGARO_AGREEMENT_STORES__;
+    freshAgreementStores();
     await loadSpec();
 }
 

@@ -24,16 +24,13 @@
  * one, and a relay that pays another DAO, sign and send nothing.
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, renderHook } from "@testing-library/react";
+import "../support/orderFlowQuiet";
+import { renderHook } from "@testing-library/react";
 import { FEE_CONFIRMATION } from "../support/orderFeeMock";
 import { GRANTED, OPERATOR, QUOTE_DAO, payingWallet, quoteBody } from "../support/batchPaymentMock";
 import { privateKeyToAccount } from "viem/accounts";
 import {
-    COMMITMENT_TYPES,
     ZERO_PROCESS_ID,
-    buildDomain,
-    buildOrderAgreement,
-    computeCheckoutHash,
     computeOrderHash,
     orderFee,
     type Commitment,
@@ -41,10 +38,11 @@ import {
 } from "@figaro-protocol/sdk";
 import { SequencerClient, type CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { keyOf, primeClauseSpecs } from "./primeClauseSpecs";
-import { specSource } from "@/lib/shared/clauseSpecSource";
 import { encodePresentation } from "@figaro-protocol/sdk/clauses";
 import { heldOwnPresentation } from "@/lib/core/witnessContent";
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from "../anvilAccounts";
+import { acted as run } from "../support/readStates";
+import { oneItemOrder, signCommitment } from "../support/signedOrder";
 
 const CHAIN_ID = 31337;
 const CORE = "0x00000000000000000000000000000000000000c0" as Hex;
@@ -67,15 +65,7 @@ const s = vi.hoisted(() => ({
     heldPath: null as "direct" | "batch" | null,
 }));
 
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => "0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc", client: () => s.client }, {
-    useWalletClient: () => ({ data: s.wallet }),
-    useSignTypedData: () => ({
-        signTypedDataAsync: async (typedData: { domain: { verifyingContract: string }; primaryType: string }) => {
-            s.walletPrompts.push(typedData);
-            return `0x${"11".repeat(65)}`;
-        },
-    }),
-}));
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).signingWagmiMock<{ domain: { verifyingContract: string }; primaryType: string }>({ address: () => "0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc", client: () => s.client }, (typedData) => { s.walletPrompts.push(typedData); }, { useWalletClient: () => ({ data: s.wallet }) }));
 vi.mock("@/lib/core/contracts", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@/lib/core/contracts")>();
     return {
@@ -108,28 +98,16 @@ const confirmed: unknown[][] = [];
 const committed: unknown[][] = [];
 const commitSignedOrder = vi.fn(async (_args: { payload: CommitmentPayload }) => `0x${"cc".repeat(32)}` as Hex);
 vi.mock("@/lib/core/orderCommitted", () => ({ commitSignedOrder: (args: Parameters<typeof commitSignedOrder>[0]) => commitSignedOrder(args) }));
-vi.mock("@/lib/fee/orderFee", async () => (await import("../support/orderFeeMock")).orderFeeMock());
-vi.mock("@/lib/core/useFigaroActions", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/core/useFigaroActions")>()), useFigaroActions: () => ({ commit: vi.fn() }) }));
-vi.mock("@/lib/composability/useSwapAndCommitActions", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/composability/useSwapAndCommitActions")>()), useSwapAndCommitActions: () => ({ swapAndCommit: vi.fn() }) }));
-vi.mock("@/lib/data/runtimeServicesContext", () => ({ useRuntimeServices: () => ({}) }));
 
 const { useOrderCommitmentFlow } = await import("@/lib/checkout/orderCommitmentFlow");
 
 function order(processId: Hex): { agreement: CommitmentPayload["agreement"]; commitment: Commitment } {
-    const { agreement } = buildOrderAgreement(buyerAccount.address, sellerAccount.address, {
-        [keyOf("figaro-commerce")]: { lineItems: [{ itemId: "item-1", name: "Item", quantity: 1, unitPrice: "100" }] },
-    }, specSource());
-    const commitment: Commitment = {
-        processId, buyer: buyerAccount.address, seller: sellerAccount.address, token: CURRENCY,
-        payment: 100n, runningTotal: processId === ZERO_PROCESS_ID ? 100n : 300n,
-        checkoutHash: computeCheckoutHash(agreement), salt: 9n, commitDeadline: 9_999_999_999n,
-    };
-    return { agreement, commitment };
+    return oneItemOrder(buyerAccount.address, sellerAccount.address, {
+        processId, token: CURRENCY, payment: 100n, runningTotal: processId === ZERO_PROCESS_ID ? 100n : 300n, salt: 9n,
+    });
 }
 
-const buyerSignsFor = (contract: Hex, commitment: Commitment) => buyerAccount.signTypedData({
-    domain: buildDomain(CHAIN_ID, contract), types: COMMITMENT_TYPES, primaryType: "Commitment", message: commitment,
-});
+const buyerSignsFor = (contract: Hex, commitment: Commitment) => signCommitment(buyerAccount, commitment, contract);
 
 /** A relay that quotes `quote` and admits every commitment, keeping each it
  *  was sent. */
@@ -144,14 +122,6 @@ function relay(quote: Record<string, unknown> = quoteBody()) {
         }) as typeof globalThis.fetch,
     });
     return { known: { url: "http://relay.test", client }, sent };
-}
-
-async function run<T>(act_: () => Promise<T>): Promise<{ value?: T; caught?: unknown }> {
-    let out: { value?: T; caught?: unknown } = {};
-    await act(async () => {
-        try { out = { value: await act_() }; } catch (e) { out = { caught: e }; }
-    });
-    return out;
 }
 
 beforeAll(async () => { await primeClauseSpecs(["figaro-commerce"]); });
@@ -300,9 +270,7 @@ describe("commitOrder on the batch path", () => {
     const signedByBoth = async (seller = sellerAccount) => {
         const base = order(ZERO_PROCESS_ID as Hex);
         const commitment = { ...base.commitment, seller: seller.address };
-        const sellerSig = await seller.signTypedData({
-            domain: buildDomain(CHAIN_ID, VERIFIER), types: COMMITMENT_TYPES, primaryType: "Commitment", message: commitment,
-        });
+        const sellerSig = await signCommitment(seller, commitment, VERIFIER);
         return { ...base, commitment, buyerSig: await buyerSignsFor(VERIFIER, commitment), sellerSig } as CommitmentPayload;
     };
 

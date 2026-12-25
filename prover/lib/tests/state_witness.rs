@@ -13,15 +13,10 @@ use figaro_kernel::state::{KernelState, ORDER_TAG, PROCESS_TAG};
 use figaro_kernel::types::*;
 
 mod common;
-use figaro_test_support::{BUYER, TOKEN};
+use common::one_order_process;
 
 fn a_process() -> ProcessState {
-    ProcessState {
-        root_buyer: BUYER,
-        token: TOKEN,
-        running_total: U256::from(100u64),
-        active_order_count: 1,
-    }
+    one_order_process(U256::from(100u64))
 }
 
 fn empty_witness() -> StateWitness {

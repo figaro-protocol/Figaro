@@ -30,6 +30,7 @@ import klerosSpecRaw from "../../clauses/figaro-arbitration-kleros.json" with { 
 import klerosCoreSpecRaw from "../../clauses/figaro-arbitration-kleros-core.json" with { type: "json" };
 import courtList from "../../test/fixtures/kleros-courts.json" with { type: "json" };
 import coreCourtList from "./fixtures/kleros-core-courts.json" with { type: "json" };
+import { CHAIN_ID } from "./parties.js";
 
 interface Court { id: number; parent: number; name: string; policy: string }
 interface Chain { chainId: number; arbitrator: string; policyRegistry: string; courts: Court[] }
@@ -68,7 +69,7 @@ function clientHolding(
     courts: readonly Court[] = chain.courts,
     down = false,
     abi: typeof LIQUID_ABI | typeof CORE_ABI = LIQUID_ABI,
-    pastTheEnd: { code: number; message: string; data?: string } = abi === LIQUID_ABI ? PAST_THE_END.geth : PAST_THE_END.revert,
+    pastTheEnd: { code: number; message: string; data?: string } | "0x" = abi === LIQUID_ABI ? PAST_THE_END.geth : PAST_THE_END.revert,
 ) {
     const calls: string[] = [];
     const transport = custom({
@@ -83,7 +84,10 @@ function clientHolding(
             const court = courts.find((c) => c.id === id);
             if (functionName === "courts") {
                 if (to.toLowerCase() !== chain.arbitrator.toLowerCase()) throw new Error("courts() read off the arbitrator");
-                if (!court) throw Object.assign(new Error(pastTheEnd.message), pastTheEnd);
+                if (!court) {
+                    if (pastTheEnd === "0x") return "0x";
+                    throw Object.assign(new Error(pastTheEnd.message), pastTheEnd);
+                }
                 const result = abi[0].outputs.map((o) => (o.name === "parent" ? BigInt(court.parent) : o.type === "bool" ? false : 0n));
                 return encodeFunctionResult({ abi, functionName: "courts", result: result as never });
             }
@@ -144,6 +148,18 @@ describe("readHeldValuesOutcome — kleros-liquid-policy-courts over a real clie
         expect((await readHeldValuesOutcome(hint, MAINNET.chainId, io)).kind).toBe("unread");
     });
 
+    it("an answer with no data is not the end of the list: an address that is not the arbitrator is unread, never held as empty", async () => {
+        // No code at the address: the first court answers no data.
+        expect((await readHeldValuesOutcome(hint, MAINNET.chainId, clientHolding(MAINNET, [], false, LIQUID_ABI, "0x"))).kind).toBe("unread");
+        // No data past the last court read.
+        expect((await readHeldValuesOutcome(hint, MAINNET.chainId, clientHolding(MAINNET, MAINNET.courts, false, LIQUID_ABI, "0x"))).kind).toBe("unread");
+    });
+
+    it("a revert a node words under another code than 3 ends the list as code 3 does", async () => {
+        const io = clientHolding(MAINNET, MAINNET.courts, false, LIQUID_ABI, { code: -32000, message: "execution reverted" });
+        expect(await readHeldValuesOutcome(hint, MAINNET.chainId, io)).toEqual({ kind: "held", values: allValues });
+    });
+
     it("the same hint under another clause id reads the same: no clause is named", async () => {
         const other = specHeldValues({ ...klerosSpecRaw, clauseId: "another-court-clause", title: "Another" });
         const otherHint = Object.values(other.hints)[0]!;
@@ -167,8 +183,8 @@ describe("readHeldValuesOutcome — kleros-liquid-policy-courts over a real clie
     });
 
     it("a chain the hint gives no contracts for is unhinted, and a checkout offers every value there", async () => {
-        expect(await readHeldValuesOutcome(hint, 31337, clientHolding(SEPOLIA))).toEqual({ kind: "unhinted" });
-        expect(await readHeldValues(hint, 31337, clientHolding(SEPOLIA))).toBe("all");
+        expect(await readHeldValuesOutcome(hint, CHAIN_ID, clientHolding(SEPOLIA))).toEqual({ kind: "unhinted" });
+        expect(await readHeldValues(hint, CHAIN_ID, clientHolding(SEPOLIA))).toBe("all");
     });
 
     it("a standard a stranger registers is read through the same call", async () => {

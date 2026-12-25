@@ -13,20 +13,16 @@
  * with its hydrated document, when the test releases it, and refuses the other.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { COORDINATOR, CORE, VERIFIER } from "../support/parties";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { PROVENANCE_LEAF_KEY, provenanceContentRef } from "@figaro-protocol/sdk";
-import { attestationLog, orderCommittedLog, word } from "./__fixtures__/coreLogs";
+import { orderCommittedLog, word } from "./__fixtures__/coreLogs";
+import { loadedDesign } from "../support/assemblyChoice";
+import { cachedGetLogsMock, CLIENT, provenanceAttestation } from "../support/graphCorpusNet";
 
-const { cachedGetLogsMock, fetchHydratedMock, CORE, COORDINATOR, VERIFIER, CLIENT, SPECS, PUBLISHED } = vi.hoisted(() => {
+const { fetchHydratedMock, PUBLISHED } = vi.hoisted(() => {
     const at = (n: number) => `0x${n.toString(16).padStart(64, "0")}` as `0x${string}`;
     return {
-        cachedGetLogsMock: vi.fn(),
         fetchHydratedMock: vi.fn(),
-        CORE: "0x1111111111111111111111111111111111111111",
-        COORDINATOR: "0x3333333333333333333333333333333333333333",
-        VERIFIER: "0x2222222222222222222222222222222222222222",
-        CLIENT: { chain: { id: 31337 }, readContract: async () => { throw new Error("no token"); } },
-        SPECS: { version: 0, loaded: true },
         // One stable answer of the registry's scan: two published designs.
         PUBLISHED: {
             read: {
@@ -41,19 +37,9 @@ const { cachedGetLogsMock, fetchHydratedMock, CORE, COORDINATOR, VERIFIER, CLIEN
     };
 });
 
-vi.mock("@/lib/core/eventCache", async () => ({
-    ...(await import("../support/historyViewMock")).historyViewMock(() => CLIENT),
-    scanClient: () => CLIENT,
-    cachedGetLogs: (...args: unknown[]) => cachedGetLogsMock(...args),
-    cachedGetContractEvents: async () => [],
-    cachedGetReceiptLogs: vi.fn(),
-}));
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: VERIFIER }, coordinator: () => COORDINATOR, batchVerifier: () => VERIFIER }));
-vi.mock("@/lib/composability/contracts", () => ({ getWitnessSwapAndCommitCoordinator: () => null }));
 vi.mock("@/lib/core/witnessContent", () => ({ fetchWitnessContent: async () => null }));
-vi.mock("@/lib/shared/publicClient", () => ({ publicClient: CLIENT }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => SPECS }));
 vi.mock("@/lib/registries/useProcessRegistry", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/useProcessRegistry")>()),
     usePublishedAssemblies: () => PUBLISHED,
@@ -72,16 +58,7 @@ const SELLER = "0x00000000000000000000000000000000000000a1" as const;
 const [R, A] = [word(0x01), word(0x02)];
 
 /** The served design's hydrated document: "a" follows "r". */
-const HYDRATED = {
-    assembly: {
-        name: "Relay",
-        agreements: [
-            { id: "r", agreementHash: AGREEMENT, clauses: {}, follows: [] },
-            { id: "a", agreementHash: AGREEMENT, clauses: {}, follows: ["r"] },
-        ],
-    },
-    agreements: { [AGREEMENT]: { clauses: {} } },
-};
+const HYDRATED = loadedDesign(AGREEMENT, [{ id: "r", follows: [] }, { id: "a", follows: ["r"] }], "Relay");
 
 describe("/data/explore — the corpus reads the published designs through useAssemblyChoices", () => {
     let release: () => void;
@@ -96,9 +73,9 @@ describe("/data/explore — the corpus reads the published designs through useAs
             address: CORE, blockNumber: BigInt(2 + i), orderHash, processId: PROCESS, buyer: BUYER, seller: SELLER,
             payment: 10n, runningTotal: [10n, 20n][i],
         }));
-        const provenance = attestationLog({
+        const provenance = provenanceAttestation({
             address: COORDINATOR, blockNumber: 5n, orderHash: R, processId: PROCESS, attester: BUYER,
-            clauseId: PROVENANCE_LEAF_KEY, contentRef: provenanceContentRef(AGREEMENT, SERVED),
+            agreementHash: AGREEMENT, processDesignHash: SERVED,
         });
         cachedGetLogsMock.mockReset().mockImplementation(async (_id: number, opts: { address: string; eventName: string }) => {
             if (opts.address.toLowerCase() === CORE && opts.eventName === "OrderCommitted") return commits;

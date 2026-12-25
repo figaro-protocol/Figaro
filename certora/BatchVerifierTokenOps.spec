@@ -42,6 +42,8 @@
 // no running total exceeds the holding. The rules state two positions; this
 // argument, not the prover, extends them.
 
+import "BatchVerifierSummaries.spec";
+
 ghost mapping(address => mapping(address => mathint)) bal;
 persistent ghost bool shortfall;
 
@@ -55,12 +57,8 @@ methods {
     // The rest of the contract moves no token, and the rules never call it.
     // The prover still analyzes every function of the contract it reads, and
     // their hashing and walking would spend its budget, so each is summarized
-    // as `certora/BatchVerifierStateRoot.spec` does.
-    function _.verifyProof(bytes32, bytes, bytes) external => NONDET;
-    function FigaroBatchVerifier._hashPositions(FigaroBatchVerifier.NetPosition[] calldata) internal returns (bytes32) => NONDET;
-    function FigaroBatchVerifier._hashAttestations(FigaroBatchVerifier.AttestationData[] calldata) internal returns (bytes32) => NONDET;
-    function FigaroBatchVerifier._emitAttestations(FigaroBatchVerifier.AttestationData[] calldata) internal => NONDET;
-    function FigaroBatchVerifier._walkOperations(bytes calldata, bool) internal => NONDET;
+    // in `certora/BatchVerifierSummaries.spec`, as for
+    // `certora/BatchVerifierStateRoot.spec`.
 }
 
 function move(address token, address from, address to, uint256 value) {

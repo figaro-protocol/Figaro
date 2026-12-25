@@ -30,6 +30,13 @@ name: Solidity Mutation (dispatch)
 # runs as three jobs: 30 in all for the ten contracts, queued under the account's limit on jobs
 # at once.
 #
+# The steps of a run (the install at the revision tool-versions states, the
+# run, the check of the checkout, the summary, the upload) are the mewt
+# action's, .github/actions/mewt, which mewt-rust-sdk-dispatch.yml calls too.
+# The run ends itself after 330 minutes, before the job's own limit, so a
+# contract still too large keeps its partial results: its job fails with the
+# count of mutants left untested.
+#
 # A job fails when a mutant went uncaught or timed out, or when the
 # unmutated suite failed. The verdict is mewt's own count of outcomes. The
 # summary lists each uncaught mutant; the
@@ -51,7 +58,6 @@ concurrency:
     cancel-in-progress: false
 
 env:
-    MEWT_REV: 53b5d0798b5db725fafe6ca282cbf0d886b0162c
     TEST_CMD: "forge test --fuzz-seed 0x1 --no-match-test test_Gas_ --no-match-path test/composability/WitnessSwapAndCommitCoordinatorForkTest.t.sol"
 
 jobs:
@@ -119,88 +125,26 @@ jobs:
             - name: Install Foundry
               uses: ./.github/actions/foundry
 
-            - name: Install mewt at its pinned revision
-              run: |
-                  cargo install --locked --git https://github.com/trailofbits/mewt --rev "$MEWT_REV" mewt
-                  mewt --version
-
-            # mewt runs the unmutated suite first and stops when it fails.
-            - name: mewt run
+            # The install at the pinned revision, the run, the check that the
+            # checkout is as it was, the summary and the upload.
+            - name: mewt
               id: run
-              run: |
-                  # A step's shell is bash -e: without +e a non-zero exit ends the step
-                  # before `code` records it, and every step that reads `code` is lost.
-                  set +e -uo pipefail
-                  out="$RUNNER_TEMP/mewt"
-                  mkdir -p "$out"
-                  mewt run --db "$out/mewt.sqlite" --comprehensive --mutations "$GROUP" \
-                      --test.timeout 900 --test.cmd "$TEST_CMD" "$CONTRACT" > "$out/console.log" 2>&1
-                  code=$?
-                  tail -40 "$out/console.log"
-                  mewt status --db "$out/mewt.sqlite" > "$out/status.txt" 2>&1 || true
-                  mewt results --db "$out/mewt.sqlite" --target "$CONTRACT" --all --format json > "$out/all.json" 2>/dev/null || true
-                  mewt results --db "$out/mewt.sqlite" --target "$CONTRACT" > "$out/uncaught.txt" 2>&1 || true
-                  echo "code=$code" >> "$GITHUB_OUTPUT"
-                  exit 0
-
-            # mewt writes each mutant into the source file and restores it.
-            # A file left mutated would mean a result read against other code.
-            - name: Check that the checkout is as it was
-              run: |
-                  git status --porcelain -- src test > "$RUNNER_TEMP/mewt/tree.txt"
-                  [ ! -s "$RUNNER_TEMP/mewt/tree.txt" ] || { echo "::error::the run left the checkout changed"; cat "$RUNNER_TEMP/mewt/tree.txt"; exit 1; }
-
-            - name: Job summary
-              if: always()
-              env:
-                  CODE: ${{ steps.run.outputs.code }}
-              run: |
-                  out="$RUNNER_TEMP/mewt"
-                  {
-                      echo "## mewt $CONTRACT, types $GROUP"
-                      echo ""
-                      echo "- Commit: \`$COMMIT\`"
-                      echo "- mewt at \`$MEWT_REV\`, exit ${CODE:-none}"
-                      echo "- Test command: \`$TEST_CMD\`"
-                      echo ""
-                      echo '```'
-                      if [ -f "$out/status.txt" ]; then tail -8 "$out/status.txt"; fi
-                      echo '```'
-                      if ! grep -q ' 0 uncaught, 0 timeout' "$out/status.txt" 2>/dev/null; then
-                          echo ""
-                          echo "Uncaught or timed out:"
-                          echo '```'
-                          cat "$out/uncaught.txt"
-                          echo '```'
-                      fi
-                  } >> "$GITHUB_STEP_SUMMARY"
-
-            - name: Upload the results
-              if: always()
-              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              uses: ./.github/actions/mewt
               with:
-                  name: mewt-${{ needs.preflight.outputs.sha }}-${{ strategy.job-index }}
-                  path: ${{ runner.temp }}/mewt
-                  retention-days: 90
-                  if-no-files-found: warn
+                  commit: ${{ env.COMMIT }}
+                  target: ${{ matrix.contract }}
+                  group: ${{ matrix.group }}
+                  test-cmd: ${{ env.TEST_CMD }}
+                  test-timeout: 900
+                  tree-paths: src test
+                  artifact: mewt-${{ needs.preflight.outputs.sha }}-${{ strategy.job-index }}
 
             - name: Fail on an uncaught or timed-out mutant, or a failed run
               env:
                   CODE: ${{ steps.run.outputs.code }}
               run: |
                   out="$RUNNER_TEMP/mewt"
-                  [ "${CODE:-1}" = "0" ] || { echo "::error::mewt exited ${CODE:-none}: the unmutated suite failed or the campaign did not end"; exit 4; }
-                  grep -q "Mutation testing campaign completed successfully" "$out/console.log" || { echo "::error::the campaign did not report its end"; exit 4; }
-                  # The verdict is the last line of mewt's own count, in status.txt:
-                  # "Outcomes: N caught, N uncaught, N timeout, N skipped". The
-                  # `ids` format of `mewt results` lists every mutant, caught or
-                  # not, so it gives no verdict.
-                  line=$(grep 'Outcomes:' "$out/status.txt" | tail -1)
-                  [[ "$line" =~ ([0-9]+)\ caught,\ ([0-9]+)\ uncaught,\ ([0-9]+)\ timeout,\ ([0-9]+)\ skipped ]] || { echo "::error::no count of outcomes in mewt's status"; exit 4; }
-                  echo "$line"
-                  if [ "${BASH_REMATCH[4]}" != "0" ]; then echo "::error::${BASH_REMATCH[4]} mutant(s) left untested"; exit 4; fi
-                  if [ "${BASH_REMATCH[3]}" != "0" ]; then echo "::error::${BASH_REMATCH[3]} mutant(s) timed out"; exit 3; fi
-                  if [ "${BASH_REMATCH[2]}" = "0" ]; then echo "every mutant caught"; exit 0; fi
+                  mkdir -p "$out"
                   # An uncaught mutant fails the job unless it is one that
                   # docs/VERIFICATION_MAP.md § 14 has read as equivalent or
                   # unreachable, listed below by contract, original text and
@@ -214,9 +158,4 @@ jobs:
                   src/core/verifier/FigaroBatchVerifier.sol | 'stateRoot = genesisRoot();' -> '/* stateRoot = genesisRoot(); */'
                   READ
                   sed -i 's/^ *//' "$out/read.txt"
-                  grep 'Uncaught  |' "$out/uncaught.txt" \
-                      | sed -E "s#^ *Uncaught  \| \[[A-Z]+ [0-9]+\] Lines? [0-9-]+: #$CONTRACT | #" > "$out/survivors.txt"
-                  grep -vxFf "$out/read.txt" "$out/survivors.txt" > "$out/unread.txt" || true
-                  [ "$(grep -c . "$out/survivors.txt")" = "${BASH_REMATCH[2]}" ] || { echo "::error::mewt counts ${BASH_REMATCH[2]} uncaught, the list of results $(grep -c . "$out/survivors.txt")"; exit 4; }
-                  if [ -s "$out/unread.txt" ]; then echo "::error::uncaught mutant(s) that § 14 has not read:"; cat "$out/unread.txt"; exit 2; fi
-                  echo "${BASH_REMATCH[2]} uncaught, each read in docs/VERIFICATION_MAP.md § 14:"; cat "$out/survivors.txt"
+                  bash scripts/mewt-verdict.sh "$out" "$CONTRACT" "$out/read.txt"

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { AssemblyChoiceRow } from "@/components/members/AssemblyChoiceRow";
 import type { AssemblyChoice } from "@/lib/registries/assemblyChoices";
+import { assemblyChoice } from "../support/assemblyChoice";
 
 /**
  * The wizard's assembly picker reads as the designer wrote it: name, then the
@@ -10,22 +11,10 @@ import type { AssemblyChoice } from "@/lib/registries/assemblyChoices";
  * picked a freight assembly by accident.
  */
 
-const CHOICE: AssemblyChoice = {
-    slug: "asm-9ffb1eb79755a9ab",
-    registeredBy: "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
-    processDesignHash: `0x${"ab".repeat(32)}` as `0x${string}`,
-    contentURI: "ipfs://QmAssembly",
-    blockNumber: 1n,
-    networkTargets: ["local-anvil"],
-    state: "loaded",
-    name: "Point of sale",
+const CHOICE = assemblyChoice({
     summary: "One bonded order at the counter: buyer and seller, no process in between.",
-    image: null,
-    agreementCount: 1,
     clauses: ["figaro-commerce", "figaro-schedule"],
-    hydratedAssembly: null,
-    stakeWithdrawn: false,
-};
+});
 
 const renderRow = (choice: AssemblyChoice) =>
     render(

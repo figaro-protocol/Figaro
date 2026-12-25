@@ -14,6 +14,7 @@
  */
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ORDER, PROCESS } from "../support/parties";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { orderCommittedLog, word } from "../lib/__fixtures__/coreLogs";
 
@@ -22,16 +23,10 @@ const m = vi.hoisted(() => {
     return { params: new URLSearchParams() };
 });
 
-vi.mock("next/navigation", () => ({
-    useSearchParams: () => m.params,
-    useRouter: () => ({ push: () => undefined, replace: () => undefined }),
-    usePathname: () => "/evidence-display",
-}));
+vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/evidence-display", () => m.params));
 
 import EvidenceDisplayPage from "@/app/(app)/evidence-display/page";
 
-const PROCESS = word(0x5e5e);
-const ORDER = word(0x0bd1);
 const LINK_RPC = "https://rpc.outside.example";
 const LINK_CORE = "0x00000000000000000000000000000000000ffe01";
 const NODE_CHAIN = 5;

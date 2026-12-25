@@ -17,6 +17,7 @@
 
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { FilePick } from "@/components/ui/FilePick";
 import { Textarea } from "@/components/ui/Textarea";
 import { readPresentationText } from "@/lib/checkout/presentationCheck";
 import { fieldValueIsWithheld } from "@/components/runtime/fieldPublication";
@@ -44,10 +45,7 @@ export function PresentationFieldInput({ value, onChange, testId, disposition, e
         }
     };
 
-    const load = async (file: File | undefined) => {
-        if (!file) return;
-        take(await file.text());
-    };
+    const load = async (file: File) => take(await file.text());
 
     return (
         <div className="space-y-1.5">
@@ -69,14 +67,12 @@ export function PresentationFieldInput({ value, onChange, testId, disposition, e
                     </Button>
                 ))}
             </div>
-            {/* Raw: a hidden file picker, which the Input primitive does not model. */}
-            <input
+            <FilePick
                 ref={fileInput}
-                type="file"
                 accept="application/json,.json"
                 className="hidden"
-                onChange={(e) => { void load(e.target.files?.[0]); e.target.value = ""; }}
-                data-testid={`${testId}-file`}
+                onPick={(file) => void load(file)}
+                testId={`${testId}-file`}
             />
             {refusal && (
                 <p className="text-xs text-error-fg break-all" role="alert" data-testid={`${testId}-refused`}>

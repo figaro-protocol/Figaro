@@ -8,7 +8,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import type { Hex } from "viem";
-import { parseClauseSpec } from "../src/clauses/index.js";
+import { parseClauseSpec, type ClauseSpec } from "../src/clauses/index.js";
 import { computeClauseKey } from "../src/discovery.js";
 import { parseProjectionHints, type ProjectionSpecView, type SpecSource } from "../src/projection.js";
 
@@ -30,11 +30,33 @@ export function keyOf(name: string): Hex {
     return key;
 }
 
+/** `raw` as the parser reads it. Throws, with the parser's refusals, when it
+ *  refuses the document: a test of what a spec accepts starts from a spec. */
+export function parsedSpec(raw: unknown): ClauseSpec {
+    const parsed = parseClauseSpec(raw);
+    if (!parsed.ok) throw new Error(`spec ${String((raw as { clauseId?: unknown } | null)?.clauseId)} failed to parse: ${JSON.stringify(parsed.errors)}`);
+    return parsed.spec;
+}
+
+/** The blinding field a private set declares (`parseClauseSpec`), under `name`:
+ *  the mark makes it the blinding field, whatever it is called. */
+export const blindingField = <N extends string>(name: N) =>
+    ({ name, type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true }) as const;
+export const BLINDING_FIELD = blindingField("blinding");
+
+/** A synthetic spec document over `fields`, and over `stages` when given. Its
+ *  identity says nothing: a test of the engine reads the fields alone. */
+export const rawSpecWith = (fields: unknown, stages?: unknown) => ({
+    clauseId: "t", version: 1, title: "T", description: "D", fields,
+    ...(stages !== undefined && { stages }),
+});
+
+/** `rawSpecWith(fields, stages)`, parsed. */
+export const parsedSpecWith = (fields: unknown, stages?: unknown): ClauseSpec => parsedSpec(rawSpecWith(fields, stages));
+
 /** A projection view of a raw spec document, keyed by its own hash. */
 export function viewOf(raw: Record<string, unknown>): ProjectionSpecView {
-    const parsed = parseClauseSpec(raw);
-    if (!parsed.ok) throw new Error(`fixture spec ${String(raw.clauseId)} failed to parse`);
-    return { ...parsed.spec, clauseKey: computeClauseKey(raw), hints: parseProjectionHints(raw) };
+    return { ...parsedSpec(raw), clauseKey: computeClauseKey(raw), hints: parseProjectionHints(raw) };
 }
 
 /** A SpecSource over the named `clauses/*.json` specs, read by key. */

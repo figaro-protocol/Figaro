@@ -4,7 +4,7 @@ import { Footer } from "@/components/shared/Footer";
 
 /**
  * The footer of the pages that load a wallet: the `(app)` and `(tools)`
- * layouts mount this, never `Footer` itself.
+ * layouts mount this (through `WalletTierShell`), never `Footer` itself.
  *
  * Next lists, for each page, the chunks of every client component its server
  * components import (`page_client-reference-manifest.js`). It keys a client

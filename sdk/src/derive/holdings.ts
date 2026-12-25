@@ -26,7 +26,7 @@
  */
 
 import type { Address, Hex } from "../types.js";
-import { isPlainRecord, isBytes32Hex } from "../types.js";
+import { hexEqual, isPlainRecord, isBytes32Hex } from "../types.js";
 import { canonicalContentHash, hashClauseData, type AgreementClause } from "../agreement.js";
 import { anchorAgreement, anchorAttestationContent } from "../anchored.js";
 import type { Unread } from "./scope.js";
@@ -136,7 +136,7 @@ function checkCommitted(raw: unknown, record: HoldingsPublicRecord): CheckedComm
     } catch {
         hash = null;
     }
-    if (!hash || hash.toLowerCase() !== dataHash.toLowerCase() || clauseEntry.clause.toLowerCase() !== clauseKey.toLowerCase()) {
+    if (!hash || !hexEqual(hash, dataHash) || !hexEqual(clauseEntry.clause, clauseKey)) {
         return { part, reason: "its values do not hash to its data hash under its clause key" };
     }
     const fetched = record.publicAgreementOf(checkoutHash);
@@ -145,7 +145,7 @@ function checkCommitted(raw: unknown, record: HoldingsPublicRecord): CheckedComm
         return { part, reason: "the public form of its agreement was not read, or does not hash to its checkoutHash" };
     }
     const withheld = anchored.clauses.some(
-        (c) => c.clause.toLowerCase() === clauseKey.toLowerCase() && c.dataHash !== undefined && c.dataHash.toLowerCase() === dataHash.toLowerCase(),
+        (c) => hexEqual(c.clause, clauseKey) && c.dataHash !== undefined && hexEqual(c.dataHash, dataHash),
     );
     if (!withheld) return { part, reason: "its agreement withholds no clause with this key and data hash" };
     return { checkoutHash, clauseKey, dataHash, clauseEntry };
@@ -164,7 +164,7 @@ function checkCapture(raw: unknown): CheckedCapture | Unread {
     } catch {
         return { part, reason: "it does not serialize" };
     }
-    if (hash.toLowerCase() !== e.rawCaptureHash.toLowerCase()) {
+    if (!hexEqual(hash, e.rawCaptureHash)) {
         return { part, reason: "it does not hash to the raw capture hash it names" };
     }
     return { uri: e.uri, rawCaptureHash: e.rawCaptureHash, raw: captured };
@@ -182,7 +182,7 @@ export function checkHoldings(copy: unknown, owner: HoldingsOwner, record: Holdi
     if (
         file.chainId !== owner.chainId ||
         typeof file.address !== "string" ||
-        file.address.toLowerCase() !== owner.address.toLowerCase()
+        !hexEqual(file.address, owner.address)
     ) {
         out.refusal = "This copy was made for another wallet or on another chain.";
         return out;

@@ -31,38 +31,20 @@
  * shape (a design fill the assembly sets, a forged value that still conforms
  * to its clause's spec) — no clause, assembly or field is named here.
  */
-import { test, expect, gotoAsWallet } from './devnet-multi-test';
+import { test, expect } from './devnet-multi-test';
 import { keccak256, toHex, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
-    buildDomain,
-    fillPricedLines,
-    planProcessOrders,
-    readUtilityTokenPin,
-    reconstructOrdersFromProcessDesign,
-    specDesignFills,
-    validateCommitmentAgreement,
-    computeCheckoutHash,
-    buildCommitment,
-    type Agreement,
-    type Commitment,
-    type HydratedProcessDesign,
+    planProcessOrders, specDesignFills, validateCommitmentAgreement, computeCheckoutHash, type Agreement, type Commitment, type HydratedProcessDesign,
 } from '@figaro-protocol/sdk';
 import { validateContent } from '@figaro-protocol/sdk/clauses';
-import { serializeCommitmentPayload, type CommitmentPayload } from '@figaro-protocol/sdk/agent';
+import { type CommitmentPayload } from '@figaro-protocol/sdk/agent';
 import { specSource } from '@/lib/shared/clauseSpecSource';
 import {
-    discoverAnchoredAssemblies,
-    localPublicClient,
-    primeRegisteredClauseSpecs,
-    readLocalDeploymentConfig,
-    seedRegisteredMember,
-    waitForConnected,
-    designerPinnedToken,
-    type DiscoveredAssembly,
+    discoverAnchoredAssemblies, primeRegisteredClauseSpecs, readLocalDeploymentConfig, seedRegisteredMember, designerPinnedToken, type DiscoveredAssembly,
 } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
-import { committedOrders, tokenBalance } from './devnet-steps';
+import { committedOrders, outOfBandRootOrder, signedOrderPayload, pasteOnSign, tradeBalances } from './devnet-steps';
 
 // anvil[0] signs as the buyer out of band; anvil[1] is the seller it names.
 const BUYER = privateKeyToAccount(ANVIL_KEYS[0]);
@@ -91,47 +73,19 @@ function forgedValue(clauseKey: Hex, data: Record<string, unknown>, field: strin
 /** The root order of `found`, built through the SDK's assembly walk as a
  *  buyer would, its commerce terms filled and `forged` merged over the
  *  clauses it names. */
-async function rootOrder(found: DiscoveredAssembly, forged: Record<string, Record<string, unknown>>) {
-    const config = readLocalDeploymentConfig();
-    const specs = specSource();
-    const hydrated: HydratedProcessDesign = found.hydrated;
-    const [root] = planProcessOrders(hydrated);
-    const currency = (readUtilityTokenPin(root.clauses, specs) ?? config.tokenAddress) as Hex;
-    const payment = 1_000_000n;
-    const filled = fillPricedLines(root.clauses, specs, [
-        { itemId: 'sign-gate-design', name: 'Signed out of band', quantity: 1, unitPrice: payment.toString() },
-    ]);
-    const chainNow = (await localPublicClient().getBlock({ blockTag: 'latest' })).timestamp;
-    const orders = await reconstructOrdersFromProcessDesign(hydrated, {
-        buyer: BUYER.address, currency, chainId: 31337, core: config.figaroCore as Hex, specs,
-        deadline: chainNow + 3600n,
-        nodes: (planned) => ({
-            seller: SELLER.address,
-            payment,
-            overrides: planned.index === 0 ? { ...filled, ...forged } : undefined,
-        }),
-    });
-    return { order: orders[0], hydrated, currency };
-}
+const rootOrder = (found: DiscoveredAssembly, forged: Record<string, Record<string, unknown>>) =>
+    outOfBandRootOrder(found.hydrated, BUYER.address, SELLER.address, { itemId: 'sign-gate-design', name: 'Signed out of band' }, forged);
 
-async function signedPayload(agreement: Agreement, commitment: Commitment, both: boolean): Promise<CommitmentPayload> {
-    const config = readLocalDeploymentConfig();
-    const domain = buildDomain(31337, config.figaroCore as Hex);
-    const { typedData } = buildCommitment({ ...commitment }, domain);
-    const buyerSig = await BUYER.signTypedData(typedData as unknown as Parameters<typeof BUYER.signTypedData>[0]);
-    const sellerSig = both ? await SELLER.signTypedData(typedData as unknown as Parameters<typeof SELLER.signTypedData>[0]) : undefined;
-    return { commitment, agreement, buyerSig, ...(sellerSig ? { sellerSig } : {}) };
-}
+const signedPayload = (agreement: Agreement, commitment: Commitment, both: boolean) =>
+    signedOrderPayload({ agreement, commitment }, BUYER, both ? SELLER : undefined);
 
 test.describe('the sign gate reads the design an agreement names (devnet)', () => {
     test.setTimeout(360_000);
 
     test('refuses an agreement whose design cannot be fetched, one carrying a changed designer value, and one missing a clause of its design; nothing commits', async ({ page }) => {
         const config = readLocalDeploymentConfig();
-        const core = config.figaroCore as Hex;
         const token = config.tokenAddress as Hex;
         const committedForBuyer = async () => (await committedOrders(BUYER.address)).length;
-        const balanceOf = (who: Hex) => tokenBalance(token, who);
 
         await primeRegisteredClauseSpecs();
         const assemblies = await discoverAnchoredAssemblies();
@@ -141,7 +95,7 @@ test.describe('the sign gate reads the design an agreement names (devnet)', () =
         // clauses carry a designer value the assembly sets, and a forged
         // value its spec still accepts. Prefer the one whose only refusal is
         // the designer value.
-        type Forged = { found: DiscoveredAssembly; clauseKey: Hex; field: string; order: Awaited<ReturnType<typeof rootOrder>>['order']; hydrated: HydratedProcessDesign; onlyDesigner: boolean };
+        type Forged = { found: DiscoveredAssembly; clauseKey: Hex; field: string; order: Awaited<ReturnType<typeof rootOrder>>; hydrated: HydratedProcessDesign; onlyDesigner: boolean };
         let forgedCase: Forged | undefined;
         for (const found of assemblies) {
             // The seller bonds in the devnet's token: a design whose designer
@@ -156,18 +110,18 @@ test.describe('the sign gate reads the design an agreement names (devnet)', () =
                     if (data[field] === undefined) continue;
                     const forged = forgedValue(clauseKey, data, field);
                     if (forged === undefined) continue;
-                    let built: Awaited<ReturnType<typeof rootOrder>>;
+                    let order: Awaited<ReturnType<typeof rootOrder>>;
                     try {
-                        built = await rootOrder(found, { [clauseKey]: { ...data, [field]: forged } });
+                        order = await rootOrder(found, { [clauseKey]: { ...data, [field]: forged } });
                     } catch {
                         continue; // the walk itself refuses (a pinned denomination forged) — not this case
                     }
-                    const check = validateCommitmentAgreement(built.order.agreement, built.order.checkoutHash, specSource(), built.order.commitment, found.hydrated);
+                    const check = validateCommitmentAgreement(order.agreement, order.checkoutHash, specSource(), order.commitment, found.hydrated);
                     const designer = check.issues.filter((i) => i.path === field && /designer/.test(i.message));
                     if (designer.length === 0) continue;
                     const onlyDesigner = designer.length === check.issues.length;
                     if (!forgedCase || (onlyDesigner && !forgedCase.onlyDesigner)) {
-                        forgedCase = { found, clauseKey, field, order: built.order, hydrated: found.hydrated, onlyDesigner };
+                        forgedCase = { found, clauseKey, field, order, hydrated: found.hydrated, onlyDesigner };
                     }
                 }
             }
@@ -183,7 +137,7 @@ test.describe('the sign gate reads the design an agreement names (devnet)', () =
         // pointed at a assembly hash no registry anchors.
         const unread = forgedCase!.order.agreement;
         const unanchored = keccak256(toHex(`sign-gate-design:${Date.now()}`));
-        const { order: cleanOrder } = await rootOrder(forgedCase!.found, {});
+        const cleanOrder = await rootOrder(forgedCase!.found, {});
         const unreadAgreement: Agreement = { ...cleanOrder.agreement, provenance: { agreementHash: cleanOrder.agreement.provenance!.agreementHash, processDesignHash: unanchored } };
         const unreadCommitment: Commitment = { ...cleanOrder.commitment, checkoutHash: computeCheckoutHash(unreadAgreement) };
         expect(unread.provenance?.processDesignHash).toBe(forgedCase!.found.processDesignHash);
@@ -203,7 +157,7 @@ test.describe('the sign gate reads the design an agreement names (devnet)', () =
         });
 
         const committedBefore = await committedForBuyer();
-        const [buyerBefore, sellerBefore, coreBefore] = await Promise.all([balanceOf(BUYER.address), balanceOf(SELLER.address), balanceOf(core)]);
+        const balances = await tradeBalances(BUYER.address, SELLER.address);
 
         /** Refused terms are offered no bond approval, and the
          *  counter-signature waits on that approval: neither shows. */
@@ -227,10 +181,7 @@ test.describe('the sign gate reads the design an agreement names (devnet)', () =
          *  issue stands, so no verdict says the terms do not match it: the
          *  other refusals read "These terms are refused". */
         const refuseOnSign = async (wallet: Hex, payload: CommitmentPayload, action: 'btn-counter-sign' | 'btn-broadcast', expected: RegExp) => {
-            await gotoAsWallet(page, wallet, '/sign?e2e=devnet');
-            await waitForConnected(page);
-            await page.getByTestId('input-commitment-payload').fill(serializeCommitmentPayload(payload));
-            await page.getByTestId('btn-parse-payload').click();
+            await pasteOnSign(page, wallet, payload);
             await expect(page.getByTestId('sign-agreement-invalid'), 'the review names the refusal before any signature')
                 .toContainText(expected, { timeout: 60000 });
             // An unread design is named in its own heading; every other refusal
@@ -290,9 +241,6 @@ test.describe('the sign gate reads the design an agreement names (devnet)', () =
         // Out of band: the chain holds no new order for the buyer, and no
         // bond moved.
         expect(await committedForBuyer(), 'no OrderCommitted for the buyer').toBe(committedBefore);
-        const [buyerAfter, sellerAfter, coreAfter] = await Promise.all([balanceOf(BUYER.address), balanceOf(SELLER.address), balanceOf(core)]);
-        expect(buyerAfter, 'the buyer bonded nothing').toBe(buyerBefore);
-        expect(sellerAfter, 'the seller bonded nothing').toBe(sellerBefore);
-        expect(coreAfter, 'FigaroCore holds nothing new').toBe(coreBefore);
+        await balances.expectUnmoved();
     });
 });

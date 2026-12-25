@@ -4,8 +4,6 @@
  * unification; see frontend/tests/lib/promotionGoldenVectors.test.ts), plus
  * the prototype-pollution stripping the deserializer carries.
  */
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
     MAX_COMMITMENT_PAYLOAD_BYTES,
@@ -14,15 +12,12 @@ import {
     type CommitmentPayload,
 } from "../src/agent/coordination.js";
 import { encodePresentation, encodePresentationRequest } from "../src/clauses/index.js";
+import { GOLDEN_ENVELOPE } from "./sealingKeyFixtures.js";
 import { keyOf, rawSpecOf } from "./specFixtures.js";
-
-const vectors = JSON.parse(
-    readFileSync(path.resolve(__dirname, "fixtures/promotion-golden-vectors.json"), "utf8"),
-) as { commitmentPayload: { serialized: string } };
 
 describe("CommitmentPayload — golden-vector byte-exactness", () => {
     it("deserialize → serialize reproduces the frozen envelope byte-for-byte", () => {
-        const frozen = vectors.commitmentPayload.serialized;
+        const frozen = GOLDEN_ENVELOPE;
         const payload = deserializeCommitmentPayload(frozen);
         // The frozen envelope came from the pre-unification frontend serializer.
         expect(serializeCommitmentPayload(payload)).toBe(frozen);
@@ -34,7 +29,7 @@ describe("CommitmentPayload — golden-vector byte-exactness", () => {
     });
 
     it("deserialize strips prototype-pollution keys from a malicious envelope", () => {
-        const malicious = vectors.commitmentPayload.serialized.replace(
+        const malicious = GOLDEN_ENVELOPE.replace(
             '"buyerSig"',
             '"__proto__":{"polluted":true},"buyerSig"',
         );
@@ -63,7 +58,7 @@ describe("CommitmentPayload — the presentations a party carries beside the com
     };
 
     it("round-trips through serialize and deserialize, attachment by attachment", () => {
-        const frozen = deserializeCommitmentPayload(vectors.commitmentPayload.serialized);
+        const frozen = deserializeCommitmentPayload(GOLDEN_ENVELOPE);
         const presentation = encodePresentation({ standard: "s", presentation: "p" });
         const payload: CommitmentPayload = { ...frozen, presentations: [{ clause: KEY, stage: 1, content: { presentation } }] };
         const back = deserializeCommitmentPayload(serializeCommitmentPayload(payload));
@@ -72,7 +67,7 @@ describe("CommitmentPayload — the presentations a party carries beside the com
     });
 
     it("the envelope cap holds for a request and a presentation at their spec's maxLength, of the widest characters", () => {
-        const frozen = deserializeCommitmentPayload(vectors.commitmentPayload.serialized);
+        const frozen = deserializeCommitmentPayload(GOLDEN_ENVELOPE);
         const request = widest(requestMax, (filler) => encodePresentationRequest({ holder: "seller", standard: "s", query: filler, issuers: [] }));
         const presentation = widest(presentationMax, (filler) => encodePresentation({ standard: "s", presentation: filler }));
         const payload: CommitmentPayload = {

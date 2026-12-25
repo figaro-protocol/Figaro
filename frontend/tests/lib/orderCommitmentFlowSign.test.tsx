@@ -18,14 +18,17 @@
  * - Each act moves the step (signing → awaiting-seller, sharing →
  *   awaiting-seller, committing → done) and a failure records its message
  *   and stands at "error".
+ * - Once the party has confirmed, and before anything is asked of the wallet,
+ *   every act that signs or sends holds the order's deadline against the
+ *   chain's latest block once more (`assertDeadlineStands`): past it, or with
+ *   the chain's time unread, no signature and no bond approval is requested
+ *   and nothing is sent.
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, renderHook } from "@testing-library/react";
+import { renderHook } from "@testing-library/react";
 import {
     COMMITMENT_TYPES,
     buildDomain,
-    buildOrderAgreement,
-    computeCheckoutHash,
     hashCommitmentStruct,
     type Commitment,
     type Hex,
@@ -37,9 +40,12 @@ import { FEE_CONFIRMATION } from "../support/orderFeeMock";
 import { createNullChannel } from "@/lib/data/handoff/nullChannel";
 import { SIGNED_SENT_STORAGE_KEY, SIGNED_UNSENT_STORAGE_KEY, useSentOrders, useSignedUnsentOrders } from "@/lib/checkout/signedUnsentOrders";
 import { commitmentOrderHash } from "@/lib/core/signedCommitment";
-import { specSource } from "@/lib/shared/clauseSpecSource";
 import type { FundingQuote } from "@/lib/composability/swapFunding";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
+import { acted as run } from "../support/readStates";
+import { oneItemOrder } from "../support/signedOrder";
+import { chainTimeClient } from "../support/chainTimeMock";
+import { CHAIN_TIME_UNREAD_TEXT, DEADLINE_PASSED_TEXT } from "@/lib/checkout/commitDeadline";
 
 const BUYER = ANVIL_ACCOUNTS[1] as Hex;
 const SELLER = ANVIL_ACCOUNTS[2] as Hex;
@@ -60,34 +66,26 @@ const s = vi.hoisted(() => ({
     acts: [] as string[],
     typedData: [] as Array<{ primaryType: string; domain: unknown; message: Record<string, unknown> }>,
     signFails: null as unknown,
+    /** The chain's latest block, as the flow's client reads it; null is a read that fails. */
+    block: { timestamp: 1_000_000_000n } as { timestamp: bigint } | null,
+    /** Runs when the party confirms: what the chain does while the preview is open. */
+    onConfirm: null as null | (() => void),
 }));
 
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => s.address, client: () => s.client }, {
-    useWalletClient: () => ({ data: null }),
-    useSignTypedData: () => ({
-        signTypedDataAsync: async (typedData: { primaryType: string; domain: unknown; message: Record<string, unknown> }) => {
-            if (s.signFails !== null) throw s.signFails;
-            s.typedData.push(typedData);
-            s.acts.push(`sign:${typedData.primaryType}`);
-            return `0x${"11".repeat(65)}`;
-        },
-    }),
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).signingWagmiMock<{ primaryType: string; domain: unknown; message: Record<string, unknown> }>({ address: () => s.address, client: () => s.client }, (typedData) => {
+    if (s.signFails !== null) throw s.signFails;
+    s.typedData.push(typedData);
+    s.acts.push(`sign:${typedData.primaryType}`);
 }));
 // The buyer's member profile, read before a seller answers for where the
 // answer goes: no profile (so no sealing key), a profile publishing `key`, or
 // a read that fails.
 const buyerProfile = vi.hoisted(() => ({ read: "absent" as "absent" | "with-key" | "failed", key: "" }));
-vi.mock("@/lib/registries/membersRegistryIndexer", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/registries/membersRegistryIndexer")>()),
-    getMemberMetadataURI: async () => {
-        if (buyerProfile.read === "failed") throw new Error("the node did not answer");
-        return buyerProfile.read === "with-key" ? "ipfs://buyer-profile" : null;
-    },
-}));
-vi.mock("@/lib/registries/profileFetcher", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/registries/profileFetcher")>()),
-    fetchMemberProfile: async () => ({ name: "Buyer", handoffSealingKey: await (await import("../support/signedSealingKey")).signedKeyFor("0x70997970C51812dc3A010C7d01b50e0d17dc79C8", buyerProfile.key) }),
-}));
+vi.mock("@/lib/registries/membersRegistryIndexer", async (importOriginal) =>
+    (await import("../support/signedSealingKey")).memberProfileUriMock(await importOriginal<typeof import("@/lib/registries/membersRegistryIndexer")>(), () => buyerProfile.read, "ipfs://buyer-profile"));
+vi.mock("@/lib/registries/profileFetcher", async (importOriginal) =>
+    (await import("../support/signedSealingKey")).memberProfileMock(await importOriginal<typeof import("@/lib/registries/profileFetcher")>(),
+        () => ({ member: "0x70997970C51812dc3A010C7d01b50e0d17dc79C8", name: "Buyer", key: buyerProfile.key })));
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x00000000000000000000000000000000000000c0" }));
 // The counterparty's signature and the seller's binding are each pinned by
@@ -102,8 +100,8 @@ vi.mock("@figaro-protocol/sdk/agent", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@figaro-protocol/sdk/agent")>()),
     validateDraft: async () => ({ ok: true }),
 }));
-const confirm = vi.fn(async (..._args: unknown[]) => { s.acts.push("confirm"); return true; });
-const commitConfirm = vi.fn(async (..._args: unknown[]) => { s.acts.push("confirm-commit"); return true; });
+const confirm = vi.fn(async (..._args: unknown[]) => { s.acts.push("confirm"); s.onConfirm?.(); return true; });
+const commitConfirm = vi.fn(async (..._args: unknown[]) => { s.acts.push("confirm-commit"); s.onConfirm?.(); return true; });
 vi.mock("@/lib/checkout/orderPreview", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/checkout/orderPreview")>()),
     requestSignConfirmation: (...args: unknown[]) => confirm(...args),
@@ -143,33 +141,19 @@ const { useOrderCommitmentFlow } = await import("@/lib/checkout/orderCommitmentF
 /** A sub-order's preview: runningTotal (300) ≠ payment (100), so a
  *  bond computed from the wrong one of the two is a different figure. */
 function preview(payment = 100n, runningTotal = 300n) {
-    const { agreement } = buildOrderAgreement(BUYER, SELLER, {
-        [keyOf("figaro-commerce")]: {
-            lineItems: [{ itemId: "item-1", name: "Item", quantity: 1, unitPrice: payment.toString() }],
-        },
-    }, specSource());
-    const checkoutHash = computeCheckoutHash(agreement);
-    const commitment: Commitment = {
-        processId: `0x${"0f".repeat(32)}` as Hex,
-        buyer: BUYER, seller: SELLER, token: CURRENCY,
-        payment, runningTotal, checkoutHash, salt: 9n, commitDeadline: 9_999_999_999n,
-    };
-    return { agreement, checkoutHash, commitment };
-}
-
-async function run<T>(act_: () => Promise<T>): Promise<{ value?: T; caught?: unknown }> {
-    let out: { value?: T; caught?: unknown } = {};
-    await act(async () => {
-        try { out = { value: await act_() }; } catch (e) { out = { caught: e }; }
+    const { agreement, commitment } = oneItemOrder(BUYER, SELLER, {
+        processId: `0x${"0f".repeat(32)}` as Hex, token: CURRENCY, payment, runningTotal, salt: 9n,
     });
-    return out;
+    return { agreement, checkoutHash: commitment.checkoutHash, commitment };
 }
 
 beforeAll(async () => { await primeClauseSpecs(["figaro-commerce"]); });
 beforeEach(() => {
     sessionStorage.clear();
     s.address = BUYER;
-    s.client = { chain: { id: 31337 } };
+    s.block = { timestamp: 1_000_000_000n };
+    s.onConfirm = null;
+    s.client = { chain: { id: 31337 }, ...chainTimeClient(() => s.block) };
     s.acts = [];
     s.typedData = [];
     s.signFails = null;
@@ -183,6 +167,34 @@ beforeEach(() => {
     legCheck.refusal = null;
     legCheck.calls = [];
 });
+
+/**
+ * Runs `body` as the seller, with `send` as the channel's sealed send and a
+ * buyer who has published a sealing key; the channel and the buyer's profile
+ * are as they were once it ends.
+ */
+async function sellerSendingSealed(send: unknown, body: () => Promise<void>) {
+    s.address = SELLER;
+    const handoff = services.handoffMessaging as Record<string, unknown>;
+    handoff.sendSealedOrder = send;
+    buyerProfile.read = "with-key";
+    buyerProfile.key = generateOrderKeypair().publicKeyHex;
+    try {
+        await body();
+    } finally {
+        delete handoff.sendSealedOrder;
+        buyerProfile.read = "absent";
+    }
+}
+
+/** A request for the seller's price on the one line of an order drafted at 500. */
+function quoteRequestAt500(): CommitmentPayload {
+    const p = preview(500n, 500n);
+    return {
+        commitment: p.commitment, agreement: p.agreement,
+        quoteRequest: { pricedFields: [{ clause: keyOf("figaro-commerce"), path: "lineItems.0.unitPrice" }] },
+    };
+}
 
 describe("signCommitment — the buyer's signature", () => {
     it("asks the wallet for the Commitment over the FigaroCore domain, after the confirm, and stands awaiting the seller", async () => {
@@ -433,14 +445,8 @@ describe("signAndShare — the signed order relayed to the seller", () => {
 
 describe("counterSignAndReturn — a countersigned offer the channel refuses", () => {
     it("stands at error with the refusal and never at awaiting-buyer", async () => {
-        s.address = SELLER;
-        const handoff = services.handoffMessaging as Record<string, unknown>;
-        handoff.sendSealedOrder = (message: Parameters<ReturnType<typeof createNullChannel>["sendSealedOrder"]>[0]) =>
-            createNullChannel().sendSealedOrder(message);
         // The buyer publishes a sealing key: the answer goes sealed, to the floor.
-        buyerProfile.read = "with-key";
-        buyerProfile.key = generateOrderKeypair().publicKeyHex;
-        try {
+        await sellerSendingSealed((message: Parameters<ReturnType<typeof createNullChannel>["sendSealedOrder"]>[0]) => createNullChannel().sendSealedOrder(message), async () => {
             const p = preview();
             const draft: CommitmentPayload = { commitment: p.commitment, agreement: p.agreement };
             const steps: string[] = [];
@@ -451,22 +457,14 @@ describe("counterSignAndReturn — a countersigned offer the channel refuses", (
             expect(result.current.step).toBe("error");
             expect(result.current.error).toBe("No push channel is open between this wallet and the counterparty (no transport this site carries serves both, or the wallet has not been asked to sign yet), so nothing was sent.");
             expect(steps).not.toContain("awaiting-buyer");
-        } finally {
-            delete handoff.sendSealedOrder;
-            buyerProfile.read = "absent";
-        }
+        });
     });
 });
 
 describe("counterSignAndReturn — a countersignature that leaves", () => {
     it("keeps the seller's own copy as sent, since the sealed answer never comes back to it", async () => {
-        s.address = SELLER;
         const sent: unknown[] = [];
-        const handoff = services.handoffMessaging as Record<string, unknown>;
-        handoff.sendSealedOrder = async (message: unknown) => { sent.push(message); };
-        buyerProfile.read = "with-key";
-        buyerProfile.key = generateOrderKeypair().publicKeyHex;
-        try {
+        await sellerSendingSealed(async (message: unknown) => { sent.push(message); }, async () => {
             const p = preview();
             const draft: CommitmentPayload = { commitment: p.commitment, agreement: p.agreement };
             const { result } = renderHook(() => useOrderCommitmentFlow());
@@ -474,27 +472,15 @@ describe("counterSignAndReturn — a countersignature that leaves", () => {
             expect(sent).toHaveLength(1);
             expect(result.current.step).toBe("awaiting-buyer");
             expect(Object.values(sentOrders(SELLER)).map(deserializeCommitmentPayload)).toEqual([value]);
-        } finally {
-            delete handoff.sendSealedOrder;
-            buyerProfile.read = "absent";
-        }
+        });
     });
 });
 
 describe("quoteAndReturn — a quote that leaves", () => {
     it("keeps the seller's own copy of the quoted order as sent, in the tab's store, since the sealed answer never comes back to it", async () => {
-        s.address = SELLER;
         const sent: unknown[] = [];
-        const handoff = services.handoffMessaging as Record<string, unknown>;
-        handoff.sendSealedOrder = async (message: unknown) => { sent.push(message); };
-        buyerProfile.read = "with-key";
-        buyerProfile.key = generateOrderKeypair().publicKeyHex;
-        try {
-            const p = preview(500n, 500n);
-            const request: CommitmentPayload = {
-                commitment: p.commitment, agreement: p.agreement,
-                quoteRequest: { pricedFields: [{ clause: keyOf("figaro-commerce"), path: "lineItems.0.unitPrice" }] },
-            };
+        await sellerSendingSealed(async (message: unknown) => { sent.push(message); }, async () => {
+            const request = quoteRequestAt500();
             const { result } = renderHook(() => useOrderCommitmentFlow());
             const { value, caught } = await run(() => result.current.quoteAndReturn(request, 300n));
             expect(caught).toBeUndefined();
@@ -505,24 +491,12 @@ describe("quoteAndReturn — a quote that leaves", () => {
             expect(kept).toEqual([value]);
             expect(kept[0].commitment.payment).toBe(300n);
             expect(kept[0].sellerSig).toBe(SIG);
-        } finally {
-            delete handoff.sendSealedOrder;
-            buyerProfile.read = "absent";
-        }
+        });
     });
 
     it("the kept quote reads back for the seller under the quoted order's hash, never the request's, and for no other wallet", async () => {
-        s.address = SELLER;
-        const handoff = services.handoffMessaging as Record<string, unknown>;
-        handoff.sendSealedOrder = async () => undefined;
-        buyerProfile.read = "with-key";
-        buyerProfile.key = generateOrderKeypair().publicKeyHex;
-        try {
-            const p = preview(500n, 500n);
-            const request: CommitmentPayload = {
-                commitment: p.commitment, agreement: p.agreement,
-                quoteRequest: { pricedFields: [{ clause: keyOf("figaro-commerce"), path: "lineItems.0.unitPrice" }] },
-            };
+        await sellerSendingSealed(async () => undefined, async () => {
+            const request = quoteRequestAt500();
             const { result } = renderHook(() => useOrderCommitmentFlow());
             const { value } = await run(() => result.current.quoteAndReturn(request, 300n));
             const quoted = value as CommitmentPayload;
@@ -536,10 +510,7 @@ describe("quoteAndReturn — a quote that leaves", () => {
             expect(read[0].payload.quoteRequest).toBeUndefined();
             expect(renderHook(() => useSentOrders(BUYER, 31337)).result.current).toEqual([]);
             expect(unsentOrdersOf(SELLER)).toEqual([]);
-        } finally {
-            delete handoff.sendSealedOrder;
-            buyerProfile.read = "absent";
-        }
+        });
     });
 });
 
@@ -709,5 +680,78 @@ describe("commitOrder — the broadcast of a fully-signed order", () => {
         expect(commitSignedOrder.mock.calls[0][0]).toMatchObject({ waitForReceipt: false });
         expect(value).toBe(`0x${"cc".repeat(32)}`);
         expect(result.current.step).toBe("done");
+    });
+});
+
+// The deadline is held against the chain's latest block before an act is
+// offered (`useCommitActReads`). It can pass while the agreement preview
+// stands open, so the flow reads the chain's time again once the party has
+// confirmed, and before anything is asked of the wallet.
+describe("the order's deadline, read against the chain once the party has confirmed", () => {
+    /** The deadline of every order `preview` builds (`oneItemOrder`). */
+    const DEADLINE = 9_999_999_999n;
+    /** The seller's bond approval, as an act card hands it to the flow (`beforeBroadcast`). */
+    const approveBond = vi.fn(async () => { s.acts.push("approve"); });
+    beforeEach(() => { approveBond.mockClear(); });
+
+    type Flow = ReturnType<typeof useOrderCommitmentFlow>;
+    /** Each act of the flow that asks the wallet for something after a confirm, and the confirm it opens. */
+    const ACTS: ReadonlyArray<readonly [string, string, string, (flow: Flow) => Promise<unknown>]> = [
+        ["the seller's accept (acceptOrder)", SELLER, "confirm", (flow) => {
+            const p = preview();
+            return flow.acceptOrder({ commitment: p.commitment, agreement: p.agreement, buyerSig: BUYER_SIG }, undefined, { beforeBroadcast: approveBond });
+        }],
+        ["the send of an order signed by both (commitOrder)", SELLER, "confirm-commit", (flow) => {
+            const p = preview();
+            return flow.commitOrder({ commitment: p.commitment, agreement: p.agreement, buyerSig: BUYER_SIG, sellerSig: SIG }, { beforeBroadcast: approveBond });
+        }],
+        ["the counter-signature of a draft (counterSignAndReturn)", SELLER, "confirm", (flow) => {
+            const p = preview();
+            return flow.counterSignAndReturn({ commitment: p.commitment, agreement: p.agreement });
+        }],
+        ["the quote of a quote request (quoteAndReturn)", SELLER, "confirm", (flow) => flow.quoteAndReturn(quoteRequestAt500(), 300n)],
+        ["the buyer's signature (signAndShare)", BUYER, "confirm", (flow) => flow.signAndShare(preview())],
+    ];
+
+    describe.each(ACTS)("%s", (_name, wallet, confirmAct, act) => {
+        it.each([
+            ["the deadline passes while the preview is open", { timestamp: DEADLINE + 1n }, DEADLINE_PASSED_TEXT],
+            ["the chain's time cannot be read at the confirm", null, CHAIN_TIME_UNREAD_TEXT],
+        ] as const)("%s: no signature and no bond approval is requested, nothing is sent, and the flow says why", async (_case, atConfirm, text) => {
+            const sent: unknown[] = [];
+            await sellerSendingSealed(async (message: unknown) => { sent.push(message); }, async () => {
+                s.address = wallet;
+                // Offered while the deadline stands; the chain moves with the preview open.
+                s.onConfirm = () => { s.block = atConfirm; };
+                const { result } = renderHook(() => useOrderCommitmentFlow());
+                const { caught } = await run(() => act(result.current));
+                expect((caught as Error).message).toBe(text);
+                // The confirm was the last thing that happened: the wallet was asked for nothing.
+                expect(s.acts).toEqual([confirmAct]);
+                expect(s.typedData).toEqual([]);
+                expect(approveBond).not.toHaveBeenCalled();
+                expect(commitSignedOrder).not.toHaveBeenCalled();
+                expect(shareSignedOrder).not.toHaveBeenCalled();
+                expect(sent).toEqual([]);
+                expect(result.current.error).toBe(text);
+                expect(result.current.step).toBe("error");
+            });
+        });
+    });
+
+    it("at the deadline's own second the accept goes on: the signature, then the bond approval, then the commit", async () => {
+        s.address = SELLER;
+        s.onConfirm = () => { s.block = { timestamp: DEADLINE }; };
+        const { result } = renderHook(() => useOrderCommitmentFlow());
+        const { caught } = await run(() => ACTS[0][3](result.current));
+        expect(caught).toBeUndefined();
+        expect(s.acts).toEqual(["confirm", "sign:Commitment", "approve"]);
+        expect(commitSignedOrder).toHaveBeenCalledTimes(1);
+        expect(result.current.step).toBe("done");
+    });
+
+    it("the two refusals are the words the act cards hold an order with", () => {
+        expect(DEADLINE_PASSED_TEXT).toBe("Its deadline has passed on the chain, so this order can no longer be sent.");
+        expect(CHAIN_TIME_UNREAD_TEXT).toBe("The chain\u2019s time could not be read, so it is not known whether the deadline has passed; nothing is offered until it is read.");
     });
 });

@@ -6,6 +6,7 @@ import { prepareOrder } from "@/lib/data/handoff/sealedOrders";
 import { keepSealingKey } from "@/lib/core/witnessContent";
 import { commitmentOrderHash } from "@/lib/core/signedCommitment";
 import { signedKeyRead } from "../support/signedSealingKey";
+import { markedOrder } from "../support/signedOrder";
 
 const onAnyCommitmentPayloadMock = vi.fn();
 const onAnySealedOrderMock = vi.fn();
@@ -75,13 +76,11 @@ describe("handoffMessagingService", () => {
         const SELLER = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8";
         const key = generateOrderKeypair();
         const order = {
-            commitment: {
-                processId: `0x${"00".repeat(32)}`, buyer: "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266", seller: SELLER,
-                token: "0x00000000000000000000000000000000000000c1", payment: 5n, runningTotal: 5n,
-                checkoutHash: `0x${"22".repeat(32)}`, salt: 3n, commitDeadline: 1_893_456_000n,
-            },
+            ...markedOrder(
+                { processId: `0x${"00".repeat(32)}`, buyer: "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266", seller: SELLER },
+                { payment: 5n, runningTotal: 5n, salt: 3n },
+            ),
             agreement: { clauses: [] },
-            buyerSig: "0xabcdef",
         } as unknown as CommitmentPayload;
         const sealed = await prepareOrder({
             payload: order, recipientAddress: SELLER, orderId: "o",

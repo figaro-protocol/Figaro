@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # lint-sp1-release-literal.sh — the SP1 release has ONE owner: prover/Cargo.lock.
-# Every installer, workflow and doc DERIVES the version from the lock (the awk
-# line in the composite action .github/actions/sp1/action.yml, which the
-# workflows call); a hardcoded literal is a
+# Every installer, workflow and doc DERIVES the version from the lock
+# (scripts/prover-box/sp1-version.sh, which the composite action
+# .github/actions/sp1/action.yml and the box's scripts call); a hardcoded literal is a
 # second owner that drifts, and a drifted SP1 release builds a guest with a
 # different verification key. This guard fails any version literal in
 # the installer / image-tag / env positions under scripts/, .github/workflows/,
@@ -23,22 +23,13 @@ LITERAL_RE='sp1up --version v[0-9]|--tag v[0-9]|SP1_VERSION: "v'
 # reason: Cargo\.lock no line in scope carries a literal today; the entry is the derivation rule above, kept for the line that next derives a release from the lock
 ALLOW_RE='Cargo\.lock'
 
-# scan <root> — reads paths, relative to <root>, on stdin.
+# scan <root> — reads paths, relative to <root>, on stdin (scan_paths,
+# scripts/guard-common.sh). Skipped: the owner, and this guard's own pattern.
+# shellcheck source=guard-common.sh
+source "$(dirname "${BASH_SOURCE[0]}")/guard-common.sh"
 scan() {
-    local root="$1" fail=0 f hits
-    while IFS= read -r f; do
-        case "$f" in
-            prover/Cargo.lock|scripts/lint-sp1-release-literal.sh) continue ;;  # the owner; this guard's own pattern
-        esac
-        [ -f "$root/$f" ] || continue
-        hits=$(grep -nE "$LITERAL_RE" "$root/$f" | grep -vE "$ALLOW_RE" || true)
-        if [ -n "$hits" ]; then
-            echo "[sp1-release-literal] $f — a hardcoded SP1 version (derive it from prover/Cargo.lock)"
-            echo "$hits" | sed 's/^/    /' | cut -c1-160
-            fail=1
-        fi
-    done
-    return $fail
+    scan_paths "$1" sp1-release-literal "a hardcoded SP1 version (derive it from prover/Cargo.lock)" \
+        E "$LITERAL_RE" "$ALLOW_RE" prover/Cargo.lock scripts/lint-sp1-release-literal.sh
 }
 
 if [ "${1:-}" = "--self-test" ]; then

@@ -12,58 +12,39 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { randomBytes, createCipheriv, scryptSync } from "node:crypto";
-import { keccak256, createWalletClient, custom, parseAbi, encodeFunctionData, type Address, type Hex } from "viem";
+import { keccak256, createWalletClient, custom, encodeFunctionData, type Address, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 
 import {
-    validatePolicy, evaluateTypedData, evaluateTransaction, evaluateSimulation,
-    decryptKeystore, SpendJournal, createSignerDaemon, socketSignerAccount,
-    assertPrivateDir, assertOneDir, resolveSignerPaths,
-    signerHealth, reviveTypedMessage, APPROVE_SELECTOR,
-    type SignerPolicy,
+    validatePolicy,
+    evaluateTypedData,
+    evaluateTransaction,
+    evaluateSimulation,
+    decryptKeystore,
+    SpendJournal,
+    createSignerDaemon,
+    socketSignerAccount,
+    assertPrivateDir,
+    assertOneDir,
+    resolveSignerPaths,
+    signerHealth,
+    reviveTypedMessage,
+    APPROVE_SELECTOR,
 } from "../src/signer/index.js";
-import { buildCommitment, buildDomain } from "../src/index.js";
+import { ERC20_ABI, buildCommitment, buildDomain } from "../src/index.js";
 import { batchAttestationTypedData } from "../src/agent/index.js";
 import { narrow } from "./narrow.js";
-import { ANVIL_ACCOUNTS, ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
+import { word } from "./hex.js";
+import { COMMIT_SELECTOR, CORE, KEY, NATIVE_CEILINGS, NOTHING_SPENT, OTHER, RAW_POLICY, SIGNER_CHAIN_ID, TOKEN, VERIFIER, WALLET, commitmentTypedData, policy } from "./signerFixtures.js";
 
 // ── Fixtures ────────────────────────────────────────────────────────────────
 
-const KEY = ANVIL_KEYS[1] as Hex;
-const WALLET = privateKeyToAccount(KEY).address;
-const OTHER = ANVIL_ACCOUNTS[2] as Address;
 
-const CORE = "0x1111111111111111111111111111111111111111" as Address;
-const VERIFIER = "0x2222222222222222222222222222222222222222" as Address;
-const TOKEN = "0x3333333333333333333333333333333333333333" as Address;
-const COMMIT_SELECTOR = "0xaaaaaaaa" as Hex;
-
-const RAW_POLICY = {
-    chainId: 11155111,
-    verifyingContracts: [CORE, VERIFIER],
-    contracts: {
-        [CORE]: [COMMIT_SELECTOR],
-        [TOKEN]: [APPROVE_SELECTOR],
-    },
-    token: TOKEN,
-    ceilings: { perAction: "2000000", perPeriod: "5000000", periodSecs: 86400 },
-    egress: ["https://rpc.example"],
-    rpcUrl: "https://rpc.example",
-};
-
-function policy(overrides: Record<string, unknown> = {}): SignerPolicy {
-    const r = validatePolicy({ ...RAW_POLICY, ...overrides });
-    if (!r.ok) throw new Error(r.errors.join("; "));
-    return r.policy;
-}
-
-const NO_SPEND = { token: 0n, native: 0n };
 
 /** Worst-case fee of `tx()` below: gas × maxFeePerGas. */
 const FEE = 100_000n * 10n;
 /** A policy that grants ETH: every transaction spends some on its fee. */
-const NATIVE = { ...RAW_POLICY.ceilings, perActionNative: "2000000", perPeriodNative: "5000000" };
-const withNative = () => policy({ ceilings: NATIVE });
+const withNative = () => policy({ ceilings: NATIVE_CEILINGS });
 
 /** A complete EIP-1559 transaction, as a wallet client hands one to the
  *  signer: every field the gate evaluates is present. */
@@ -71,7 +52,7 @@ function tx(overrides: Record<string, unknown> = {}): Record<string, unknown> {
     return {
         to: CORE, data: `${COMMIT_SELECTOR}00`, value: 0n,
         gas: 100_000n, maxFeePerGas: 10n, maxPriorityFeePerGas: 1n,
-        nonce: 0, chainId: 11155111, type: "eip1559",
+        nonce: 0, chainId: SIGNER_CHAIN_ID, type: "eip1559",
         ...overrides,
     };
 }
@@ -95,7 +76,7 @@ function commitmentMessage(payment: bigint, buyer: Address, seller: Address, run
 }
 
 function typedReq(vc: Address, message: Record<string, unknown>, primaryType = "Commitment") {
-    return { domain: { chainId: 11155111, verifyingContract: vc }, primaryType, message };
+    return { domain: { chainId: SIGNER_CHAIN_ID, verifyingContract: vc }, primaryType, message };
 }
 
 // ── Policy validation ───────────────────────────────────────────────────────
@@ -146,37 +127,37 @@ describe("policy validation", () => {
 describe("domain binding", () => {
     it("signs under FigaroCore and the batch verifier — both ruled domains", () => {
         for (const vc of [CORE, VERIFIER]) {
-            const d = evaluateTypedData(policy(), WALLET, typedReq(vc, commitmentMessage(1000n, WALLET, OTHER)), NO_SPEND);
+            const d = evaluateTypedData(policy(), WALLET, typedReq(vc, commitmentMessage(1000n, WALLET, OTHER)), NOTHING_SPENT);
             expect(d.allow, d.reason).toBe(true);
         }
     });
 
     it("refuses a foreign verifyingContract outright", () => {
-        const d = evaluateTypedData(policy(), WALLET, typedReq(OTHER, commitmentMessage(1000n, WALLET, OTHER)), NO_SPEND);
+        const d = evaluateTypedData(policy(), WALLET, typedReq(OTHER, commitmentMessage(1000n, WALLET, OTHER)), NOTHING_SPENT);
         expect(d.allow).toBe(false);
         expect(d.reason).toMatch(/domain allowlist/);
     });
 
     it("refuses a foreign chainId", () => {
         const req = { ...typedReq(CORE, commitmentMessage(1000n, WALLET, OTHER)), domain: { chainId: 1, verifyingContract: CORE } };
-        expect(evaluateTypedData(policy(), WALLET, req, NO_SPEND).allow).toBe(false);
+        expect(evaluateTypedData(policy(), WALLET, req, NOTHING_SPENT).allow).toBe(false);
     });
 
     it("refuses an unknown primaryType — never signed blind", () => {
-        const d = evaluateTypedData(policy(), WALLET, typedReq(CORE, {}, "Permit"), NO_SPEND);
+        const d = evaluateTypedData(policy(), WALLET, typedReq(CORE, {}, "Permit"), NOTHING_SPENT);
         expect(d.allow).toBe(false);
         expect(d.reason).toMatch(/unknown primaryType/);
     });
 
     it("refuses a Commitment the wallet is not a party of", () => {
-        const d = evaluateTypedData(policy(), WALLET, typedReq(CORE, commitmentMessage(1000n, OTHER, OTHER)), NO_SPEND);
+        const d = evaluateTypedData(policy(), WALLET, typedReq(CORE, commitmentMessage(1000n, OTHER, OTHER)), NOTHING_SPENT);
         expect(d.allow).toBe(false);
         expect(d.reason).toMatch(/neither buyer nor seller/);
     });
 
     it("refuses a Commitment in a foreign token", () => {
         const msg = { ...commitmentMessage(1000n, WALLET, OTHER), token: OTHER };
-        expect(evaluateTypedData(policy(), WALLET, typedReq(CORE, msg), NO_SPEND).allow).toBe(false);
+        expect(evaluateTypedData(policy(), WALLET, typedReq(CORE, msg), NOTHING_SPENT).allow).toBe(false);
     });
 });
 
@@ -193,11 +174,11 @@ describe("ceilings", () => {
 
     it("binds the wallet's own bond side: buyer 2×payment, seller 2×running total", () => {
         const asBuyer = evaluateTypedData(policy(), WALLET,
-            typedReq(CORE, commitmentMessage(SECOND_PAYMENT, WALLET, OTHER, SECOND_RUNNING_TOTAL)), NO_SPEND);
+            typedReq(CORE, commitmentMessage(SECOND_PAYMENT, WALLET, OTHER, SECOND_RUNNING_TOTAL)), NOTHING_SPENT);
         expect(asBuyer.allow, asBuyer.reason).toBe(true);
         expect(asBuyer.risk.token).toBe(600_000n);
         const asSeller = evaluateTypedData(policy(), WALLET,
-            typedReq(CORE, commitmentMessage(SECOND_PAYMENT, OTHER, WALLET, SECOND_RUNNING_TOTAL)), NO_SPEND);
+            typedReq(CORE, commitmentMessage(SECOND_PAYMENT, OTHER, WALLET, SECOND_RUNNING_TOTAL)), NOTHING_SPENT);
         expect(asSeller.allow, asSeller.reason).toBe(true);
         expect(asSeller.risk.token).toBe(1_400_000n);
     });
@@ -208,16 +189,16 @@ describe("ceilings", () => {
         // bonds 2_000_002: refused. The payment, 250_000, bonds the buyer
         // side only 500_000, so the seller's figure alone decides.
         const atCeiling = evaluateTypedData(policy(), WALLET,
-            typedReq(CORE, commitmentMessage(250_000n, OTHER, WALLET, 1_000_000n)), NO_SPEND);
+            typedReq(CORE, commitmentMessage(250_000n, OTHER, WALLET, 1_000_000n)), NOTHING_SPENT);
         expect(atCeiling.allow, atCeiling.reason).toBe(true);
         expect(atCeiling.risk.token).toBe(2_000_000n);
         const over = evaluateTypedData(policy(), WALLET,
-            typedReq(CORE, commitmentMessage(250_000n, OTHER, WALLET, 1_000_001n)), NO_SPEND);
+            typedReq(CORE, commitmentMessage(250_000n, OTHER, WALLET, 1_000_001n)), NOTHING_SPENT);
         expect(over.allow).toBe(false);
         expect(over.reason).toMatch(/token risk 2000002 exceeds perAction ceiling 2000000/);
         // The same order seen from its buyer bonds 500_000 and is granted.
         const buyerSide = evaluateTypedData(policy(), WALLET,
-            typedReq(CORE, commitmentMessage(250_000n, WALLET, OTHER, 1_000_001n)), NO_SPEND);
+            typedReq(CORE, commitmentMessage(250_000n, WALLET, OTHER, 1_000_001n)), NOTHING_SPENT);
         expect(buyerSide.allow, buyerSide.reason).toBe(true);
         expect(buyerSide.risk.token).toBe(500_000n);
     });
@@ -258,10 +239,10 @@ describe("ceilings", () => {
             payment: SECOND_PAYMENT, runningTotal: SECOND_PAYMENT,
             checkoutHash: ("0x" + "11".repeat(32)) as Hex,
             salt: 3n, commitDeadline: 9_999_999_999n,
-        }, buildDomain(11155111, VERIFIER)).commitment;
+        }, buildDomain(SIGNER_CHAIN_ID, VERIFIER)).commitment;
         const at = { target, clauseId: ("0x" + "22".repeat(32)) as Hex, stage: 1, contentRef: ("0x" + "33".repeat(32)) as Hex, clauseDataHash: ("0x" + "44".repeat(32)) as Hex, proof: [] };
         for (const role of ["seller", "buyer"] as const) {
-            const typed = batchAttestationTypedData(role, at, 11155111, VERIFIER);
+            const typed = batchAttestationTypedData(role, at, SIGNER_CHAIN_ID, VERIFIER);
             const d = evaluateTypedData(policy(), WALLET,
                 { domain: typed.domain, primaryType: typed.primaryType, message: typed.message as Record<string, unknown> },
                 { token: 5_000_000n, native: 0n });
@@ -287,27 +268,27 @@ describe("ceilings", () => {
 
     it("refuses a resolve that names no process or no value", () => {
         const processId = `0x${"ab".repeat(32)}`;
-        const noValue = evaluateTypedData(policy(), WALLET, typedReq(VERIFIER, { processId }, "ResolveProcess"), NO_SPEND);
+        const noValue = evaluateTypedData(policy(), WALLET, typedReq(VERIFIER, { processId }, "ResolveProcess"), NOTHING_SPENT);
         expect(noValue.allow).toBe(false);
         expect(noValue.reason).toMatch(/runningTotal/);
         const noProcess = evaluateTypedData(
             policy(), WALLET,
             typedReq(VERIFIER, { processId: "0x01", runningTotal: "1000" }, "ResolveProcess"),
-            NO_SPEND,
+            NOTHING_SPENT,
         );
         expect(noProcess.allow).toBe(false);
         expect(noProcess.reason).toMatch(/processId/);
     });
 
     it("refuses native value without an explicit native ceiling", () => {
-        const d = evaluateTransaction(policy(), tx({ value: 1n }), NO_SPEND);
+        const d = evaluateTransaction(policy(), tx({ value: 1n }), NOTHING_SPENT);
         expect(d.allow).toBe(false);
         expect(d.reason).toMatch(/Native/i);
     });
 
     it("grants native value under a granted native ceiling", () => {
         const p = policy({ ceilings: { ...RAW_POLICY.ceilings, perActionNative: "1000100", perPeriodNative: "1000100" } });
-        const d = evaluateTransaction(p, tx({ value: 100n }), NO_SPEND);
+        const d = evaluateTransaction(p, tx({ value: 100n }), NOTHING_SPENT);
         expect(d.allow, d.reason).toBe(true);
     });
 
@@ -315,14 +296,14 @@ describe("ceilings", () => {
         // The Core admits buyer == seller and pulls both bonds from it:
         // 2×300_000 + 2×700_000 = 2_000_000, exactly the per-action ceiling.
         const d = evaluateTypedData(policy(), WALLET,
-            typedReq(CORE, commitmentMessage(SECOND_PAYMENT, WALLET, WALLET, SECOND_RUNNING_TOTAL)), NO_SPEND);
+            typedReq(CORE, commitmentMessage(SECOND_PAYMENT, WALLET, WALLET, SECOND_RUNNING_TOTAL)), NOTHING_SPENT);
         expect(d.allow, d.reason).toBe(true);
         expect(d.risk.token).toBe(2_000_000n);
         // And refuses when the two together pass the ceiling one alone would
         // not: 2×300_000 + 2×700_001 = 2_000_002, while each side alone is
         // under 2_000_000.
         const over = evaluateTypedData(policy(), WALLET,
-            typedReq(CORE, commitmentMessage(SECOND_PAYMENT, WALLET, WALLET, 700_001n)), NO_SPEND);
+            typedReq(CORE, commitmentMessage(SECOND_PAYMENT, WALLET, WALLET, 700_001n)), NOTHING_SPENT);
         expect(over.allow).toBe(false);
         expect(over.reason).toMatch(/token risk 2000002 exceeds perAction/);
     });
@@ -332,7 +313,7 @@ describe("ceilings", () => {
 
 describe("transaction fee", () => {
     it("counts the worst-case fee, gas × maxFeePerGas, as native risk beside the value", () => {
-        const d = evaluateTransaction(withNative(), tx({ value: 7n }), NO_SPEND);
+        const d = evaluateTransaction(withNative(), tx({ value: 7n }), NOTHING_SPENT);
         expect(d.allow, d.reason).toBe(true);
         expect(d.risk.native).toBe(FEE + 7n);
     });
@@ -340,7 +321,7 @@ describe("transaction fee", () => {
     it("refuses a fee beyond the per-action native ceiling, whatever the value", () => {
         // An allowlisted call with a fee cap that hands the wallet's ETH to
         // whoever builds the block.
-        const d = evaluateTransaction(withNative(), tx({ maxFeePerGas: 10n ** 12n }), NO_SPEND);
+        const d = evaluateTransaction(withNative(), tx({ maxFeePerGas: 10n ** 12n }), NOTHING_SPENT);
         expect(d.allow).toBe(false);
         expect(d.reason).toMatch(/perActionNative/);
     });
@@ -352,7 +333,7 @@ describe("transaction fee", () => {
     });
 
     it("refuses every transaction under a policy that grants no ETH — a fee is ETH", () => {
-        const d = evaluateTransaction(policy(), tx(), NO_SPEND);
+        const d = evaluateTransaction(policy(), tx(), NOTHING_SPENT);
         expect(d.allow).toBe(false);
         expect(d.reason).toMatch(/Native/i);
     });
@@ -361,7 +342,7 @@ describe("transaction fee", () => {
         const legacy = tx({ gasPrice: 20n, type: "legacy" });
         delete legacy.maxFeePerGas;
         delete legacy.maxPriorityFeePerGas;
-        const d = evaluateTransaction(withNative(), legacy, NO_SPEND);
+        const d = evaluateTransaction(withNative(), legacy, NOTHING_SPENT);
         expect(d.allow, d.reason).toBe(true);
         expect(d.risk.native).toBe(100_000n * 20n);
     });
@@ -370,19 +351,19 @@ describe("transaction fee", () => {
         for (const missing of ["gas", "maxFeePerGas"]) {
             const t = tx();
             delete t[missing];
-            const d = evaluateTransaction(withNative(), t, NO_SPEND);
+            const d = evaluateTransaction(withNative(), t, NOTHING_SPENT);
             expect(d.allow, missing).toBe(false);
             expect(d.reason, missing).toMatch(/fee/);
         }
     });
 
     it("refuses a transaction for another chain, or for none", () => {
-        const other = evaluateTransaction(withNative(), tx({ chainId: 1 }), NO_SPEND);
+        const other = evaluateTransaction(withNative(), tx({ chainId: 1 }), NOTHING_SPENT);
         expect(other.allow).toBe(false);
         expect(other.reason).toMatch(/chainId/);
         const t = tx();
         delete t.chainId;
-        const none = evaluateTransaction(withNative(), t, NO_SPEND);
+        const none = evaluateTransaction(withNative(), t, NOTHING_SPENT);
         expect(none.allow).toBe(false);
         expect(none.reason).toMatch(/chainId/);
     });
@@ -394,7 +375,7 @@ describe("transaction fee", () => {
             "0b1", "0o7", ["1000000000000000"], true, -1, 1.5];
         for (const v of hostile) {
             for (const field of ["maxFeePerGas", "maxPriorityFeePerGas", "gasPrice", "gas", "value", "nonce"]) {
-                const d = evaluateTransaction(withNative(), tx({ [field]: v }), NO_SPEND);
+                const d = evaluateTransaction(withNative(), tx({ [field]: v }), NOTHING_SPENT);
                 expect(d.allow, `${field}=${JSON.stringify(v)}`).toBe(false);
                 expect(d.reason, `${field}=${JSON.stringify(v)}`).toMatch(new RegExp(`${field} is not a quantity`));
             }
@@ -403,7 +384,7 @@ describe("transaction fee", () => {
 
     it("refuses a legacy transaction whose real price hides behind a zero fee cap", () => {
         // viem signs legacy at gasPrice; a zero maxFeePerGas must not stand in.
-        const d = evaluateTransaction(withNative(), tx({ type: "legacy", maxFeePerGas: 0n, maxPriorityFeePerGas: undefined, gasPrice: 10n ** 12n }), NO_SPEND);
+        const d = evaluateTransaction(withNative(), tx({ type: "legacy", maxFeePerGas: 0n, maxPriorityFeePerGas: undefined, gasPrice: 10n ** 12n }), NOTHING_SPENT);
         expect(d.allow).toBe(false);
         expect(d.reason).toMatch(/perActionNative/);
     });
@@ -412,7 +393,7 @@ describe("transaction fee", () => {
         // A null authorization list makes an EIP-7702 transaction, a null
         // blob price a type-3 one.
         for (const field of ["authorizationList", "maxFeePerBlobGas", "blobs"]) {
-            const d = evaluateTransaction(withNative(), tx({ [field]: null }), NO_SPEND);
+            const d = evaluateTransaction(withNative(), tx({ [field]: null }), NOTHING_SPENT);
             expect(d.allow, field).toBe(false);
             expect(d.reason, field).toMatch(new RegExp(field));
         }
@@ -420,7 +401,7 @@ describe("transaction fee", () => {
 
     it("refuses a type that is not one of the three as a string", () => {
         for (const type of [["eip1559"], 2, "0x2", "eip7702", "eip4844"]) {
-            const d = evaluateTransaction(withNative(), tx({ type }), NO_SPEND);
+            const d = evaluateTransaction(withNative(), tx({ type }), NOTHING_SPENT);
             expect(d.allow, JSON.stringify(type)).toBe(false);
             expect(d.reason).toMatch(/type/);
         }
@@ -428,7 +409,7 @@ describe("transaction fee", () => {
 
     it("refuses a field it does not evaluate — never signed blind", () => {
         for (const field of ["maxFeePerBlobGas", "blobs", "blobVersionedHashes", "authorizationList", "sidecars"]) {
-            const d = evaluateTransaction(withNative(), tx({ [field]: 1n }), NO_SPEND);
+            const d = evaluateTransaction(withNative(), tx({ [field]: 1n }), NOTHING_SPENT);
             expect(d.allow, field).toBe(false);
             expect(d.reason, field).toMatch(new RegExp(field));
         }
@@ -439,13 +420,13 @@ describe("transaction fee", () => {
 
 describe("transaction allowlist", () => {
     it("refuses a target outside the contract allowlist", () => {
-        const d = evaluateTransaction(withNative(), tx({ to: OTHER }), NO_SPEND);
+        const d = evaluateTransaction(withNative(), tx({ to: OTHER }), NOTHING_SPENT);
         expect(d.allow).toBe(false);
         expect(d.reason).toMatch(/not an allowlisted contract/);
     });
 
     it("refuses a selector outside the target's allowlist", () => {
-        const d = evaluateTransaction(withNative(), tx({ data: "0xdeadbeef00" }), NO_SPEND);
+        const d = evaluateTransaction(withNative(), tx({ data: "0xdeadbeef00" }), NOTHING_SPENT);
         expect(d.allow).toBe(false);
         expect(d.reason).toMatch(/selector/);
     });
@@ -453,21 +434,20 @@ describe("transaction allowlist", () => {
     it("refuses contract creation", () => {
         const creation = tx({ data: "0x60006000" });
         delete creation.to;
-        expect(evaluateTransaction(withNative(), creation, NO_SPEND).allow).toBe(false);
+        expect(evaluateTransaction(withNative(), creation, NOTHING_SPENT).allow).toBe(false);
     });
 
     it("counts an approve at its amount and pins the spender to the allowlist", () => {
-        const ERC20 = parseAbi(["function approve(address spender, uint256 amount) returns (bool)"]);
-        const toAllowed = encodeFunctionData({ abi: ERC20, functionName: "approve", args: [CORE, 1_999_999n] });
-        const allowed = evaluateTransaction(withNative(), tx({ to: TOKEN, data: toAllowed }), NO_SPEND);
+        const toAllowed = encodeFunctionData({ abi: ERC20_ABI, functionName: "approve", args: [CORE, 1_999_999n] });
+        const allowed = evaluateTransaction(withNative(), tx({ to: TOKEN, data: toAllowed }), NOTHING_SPENT);
         expect(allowed.allow, allowed.reason).toBe(true);
         expect(allowed.risk.token).toBe(1_999_999n);
 
-        const overCeiling = encodeFunctionData({ abi: ERC20, functionName: "approve", args: [CORE, 2_000_001n] });
-        expect(evaluateTransaction(withNative(), tx({ to: TOKEN, data: overCeiling }), NO_SPEND).allow).toBe(false);
+        const overCeiling = encodeFunctionData({ abi: ERC20_ABI, functionName: "approve", args: [CORE, 2_000_001n] });
+        expect(evaluateTransaction(withNative(), tx({ to: TOKEN, data: overCeiling }), NOTHING_SPENT).allow).toBe(false);
 
-        const strangerSpender = encodeFunctionData({ abi: ERC20, functionName: "approve", args: [OTHER, 1n] });
-        const refused = evaluateTransaction(withNative(), tx({ to: TOKEN, data: strangerSpender }), NO_SPEND);
+        const strangerSpender = encodeFunctionData({ abi: ERC20_ABI, functionName: "approve", args: [OTHER, 1n] });
+        const refused = evaluateTransaction(withNative(), tx({ to: TOKEN, data: strangerSpender }), NOTHING_SPENT);
         expect(refused.allow).toBe(false);
         expect(refused.reason).toMatch(/spender/);
     });
@@ -637,14 +617,7 @@ describe("daemon and socket account", () => {
 
     it("signs an allowed Commitment identically to the raw key — through a WalletClient", async () => {
         const account = socketSignerAccount({ socketPath, address: WALLET });
-        const domain = buildDomain(p.chainId, CORE);
-        const { typedData } = buildCommitment({
-            processId: ("0x" + "00".repeat(32)) as Hex,
-            buyer: WALLET, seller: OTHER, token: TOKEN,
-            payment: 500_000n, runningTotal: 500_000n,
-            checkoutHash: ("0x" + "11".repeat(32)) as Hex,
-            salt: 7n, commitDeadline: 9_999_999_999n,
-        }, domain);
+        const typedData = commitmentTypedData();
 
         // The agent layer takes a WalletClient; the socket account drops in.
         const wallet = createWalletClient({
@@ -794,7 +767,7 @@ describe("daemon signs transactions under the fee bound", () => {
             const base = {
                 to: CORE, data: `${COMMIT_SELECTOR}00` as Hex, value: 0n,
                 gas: 100_000n, maxFeePerGas: 10n, maxPriorityFeePerGas: 1n,
-                nonce: 0, chainId: 11155111, type: "eip1559" as const,
+                nonce: 0, chainId: SIGNER_CHAIN_ID, type: "eip1559" as const,
             };
             const signed = await account.signTransaction(base);
             expect(signed).toMatch(/^0x02/);
@@ -829,7 +802,7 @@ describe("daemon signs transactions under the fee bound", () => {
             const account = socketSignerAccount({ socketPath, address: WALLET });
             const wallet = createWalletClient({
                 account,
-                chain: { id: 11155111, name: "sepolia", nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 }, rpcUrls: { default: { http: ["http://unused"] } } },
+                chain: { id: SIGNER_CHAIN_ID, name: "sepolia", nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 }, rpcUrls: { default: { http: ["http://unused"] } } },
                 transport: custom({
                     request: async ({ method, params }: { method: string; params?: unknown[] }) => {
                         switch (method) {
@@ -883,7 +856,6 @@ interface NodeScenario {
         | { blocks: number };
 }
 
-const word = (n: bigint) => `0x${n.toString(16).padStart(64, "0")}`;
 
 /** A JSON-RPC node over HTTP on 127.0.0.1, answering what the daemon's
  *  simulation sends. Returns the URL, the methods it was asked, and the
@@ -968,7 +940,7 @@ describe("daemon simulation veto — the daemon's own simulation against a node"
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), "signer-sim-"));
         const socketPath = path.join(dir, "signer.sock");
         const d = createSignerDaemon({
-            policy: policy({ ceilings: NATIVE, egress: [node.url], rpcUrl: node.url }),
+            policy: policy({ ceilings: NATIVE_CEILINGS, egress: [node.url], rpcUrl: node.url }),
             privateKey: KEY, socketPath,
             auditPath: path.join(dir, "audit.jsonl"),
             journalPath: path.join(dir, "window.jsonl"),
@@ -979,7 +951,7 @@ describe("daemon simulation veto — the daemon's own simulation against a node"
             const outcome = await account.signTransaction({
                 to: CORE, data: `${COMMIT_SELECTOR}00` as Hex, value: 0n,
                 gas: 100_000n, maxFeePerGas: 10n, maxPriorityFeePerGas: 1n,
-                nonce: 0, chainId: 11155111, type: "eip1559",
+                nonce: 0, chainId: SIGNER_CHAIN_ID, type: "eip1559",
             }).then((signed) => ({ signed }), (error: Error) => ({ refused: error.message }));
             return { outcome, methods: node.methods, balanceTraces: node.balanceTraces };
         } finally {

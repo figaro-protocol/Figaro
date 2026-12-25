@@ -25,6 +25,7 @@ import {
     publicForm,
     hashClauseData,
     parseProjectionHints,
+    readBlockHints,
     serializeProcessDesign,
     specHasPrivateField,
     validateCommitmentAgreement,
@@ -38,28 +39,16 @@ import {
 } from "../src/index.js";
 import * as sdk from "../src/index.js";
 import { namedPrivateFieldIssues, withSpecDefaults } from "../src/projection.js";
-import { keyOf, rawSpecOf, specSourceFromFixtures, specSourceOf, specSourceWithRegistrations, viewOf } from "./specFixtures.js";
+import { keyOf, rawSpecOf, specSourceFromFixtures, specSourceOf, specSourceWithRegistrations, viewOf, BLINDING_FIELD } from "./specFixtures.js";
 import { writeHarvestedFixture } from "./harvest.js";
-import { ANVIL_ACCOUNTS } from "../../test/fixtures/anvilAccounts.js";
+import { madeUpCommitment } from "./madeUpCommitment.js";
+import { BUYER, SELLER2 as SELLER, TOKEN } from "./parties.js";
 
-const BUYER = ANVIL_ACCOUNTS[0];
-const SELLER = ANVIL_ACCOUNTS[16];
-/** The commitment's token — the token the golden vectors' envelope signs. */
-const CURRENCY = "0x0000000000000000000000000000000000000001" as const;
+/** `SELLER` is the golden vectors' seller: the frozen agreements carry its address. */
 const OTHER_TOKEN = "0x0000000000000000000000000000000000000002" as const;
 /** The commitment being signed: the gate reads its token, and the clauses
  *  carry no copy of its token or its payment. */
-const COMMITMENT: Commitment = {
-    processId: `0x${"00".repeat(32)}`,
-    buyer: BUYER,
-    seller: SELLER,
-    token: CURRENCY,
-    payment: 1n,
-    runningTotal: 1n,
-    checkoutHash: `0x${"00".repeat(32)}`,
-    salt: 0n,
-    commitDeadline: 0n,
-};
+const COMMITMENT = madeUpCommitment({ seller: SELLER });
 const OTHER_COMMITMENT: Commitment = { ...COMMITMENT, token: OTHER_TOKEN };
 /** A commitment joining an open process: its `processId` names the process. */
 const JOINING_COMMITMENT: Commitment = { ...COMMITMENT, processId: `0x${"9a".repeat(32)}` };
@@ -185,7 +174,7 @@ describe("the sign gate reads the token and the payment from the commitment, nev
     });
 
     it("refuses a commerce clause that restates the token — the spec declares no such field", () => {
-        const { agreement, checkoutHash } = build({ [keyOf("figaro-commerce")]: { ...commerceData(), currency: CURRENCY } });
+        const { agreement, checkoutHash } = build({ [keyOf("figaro-commerce")]: { ...commerceData(), currency: TOKEN } });
         expect(() => assertAgreementSignable(agreement, checkoutHash, SPECS, COMMITMENT, null))
             .toThrow(/figaro-commerce \$\.currency: unknown field "currency"/);
     });
@@ -216,7 +205,7 @@ describe("the sign gate reads the token and the payment from the commitment, nev
     it("passes a pinned assembly whose pin equals the commitment's token", () => {
         const { agreement, checkoutHash } = build({
             [keyOf("figaro-commerce")]: commerceData(),
-            [keyOf("figaro-utility-token")]: { currency: CURRENCY },
+            [keyOf("figaro-utility-token")]: { currency: TOKEN },
         });
         expect(() => assertAgreementSignable(agreement, checkoutHash, SPECS, COMMITMENT, null)).not.toThrow();
     });
@@ -242,11 +231,23 @@ describe("the sign gate reads the token and the payment from the commitment, nev
 
 describe("projection — golden-vector byte-exactness", () => {
     const FIXTURE = path.resolve(__dirname, "fixtures/promotion-golden-vectors.json");
+    /** The frozen design: a root and a child that follows it, each composing
+     *  the commerce clause, with the applicable-law clause on the process. */
+    const goldenVectorChain = () => buildProcessDesign({
+        name: "Golden Vector Chain",
+        orders: [
+            { orderHash: "synthetic-root", follows: [] },
+            { orderHash: "synthetic-child", follows: ["synthetic-root"] },
+        ],
+        clausesByOrderId: { "synthetic-root": COMMERCE, "synthetic-child": COMMERCE },
+        processClauses: { [keyOf("figaro-applicable-law")]: {} },
+        specs: SPECS,
+    });
     // The one harvest path, as the sibling vector suites have: a clause spec
     // edit moves its key and every frozen agreement that carries it, so the
     // three cases below are rewritten from the builders on
-    // `HARVEST_PROJECTION_VECTORS=1`; the ecdh and commitmentPayload sections
-    // carry no clause key and are kept as they are.
+    // `HARVEST_PROJECTION_VECTORS=1`; the commitmentPayload section carries no
+    // clause key and is kept as it is.
     if (process.env.HARVEST_PROJECTION_VECTORS === "1") {
         it("regenerates fixtures/promotion-golden-vectors.json", () => {
             const current = JSON.parse(readFileSync(FIXTURE, "utf8")) as Record<string, unknown>;
@@ -258,16 +259,7 @@ describe("projection — golden-vector byte-exactness", () => {
                 [keyOf("figaro-commerce")]: commerceData(),
                 [keyOf("figaro-merchant-process")]: {},
             }, SPECS);
-            const built = buildProcessDesign({
-                name: "Golden Vector Chain",
-                orders: [
-                    { orderHash: "synthetic-root", follows: [] },
-                    { orderHash: "synthetic-child", follows: ["synthetic-root"] },
-                ],
-                clausesByOrderId: { "synthetic-root": COMMERCE, "synthetic-child": COMMERCE },
-                processClauses: { [keyOf("figaro-applicable-law")]: {} },
-                specs: SPECS,
-            });
+            const built = goldenVectorChain();
             const assembly = serializeProcessDesign(built.assembly);
             current.agreementProjection = {
                 defaults: { canonicalAgreement: canonicalize(defaults.agreement), checkoutHash: defaults.checkoutHash },
@@ -314,16 +306,7 @@ describe("projection — golden-vector byte-exactness", () => {
         // with no design fill: the designer composes it with no values and the
         // buyer fills it at checkout, so the assembly carries the clause under
         // its key with an empty value, and that is what the frozen output holds.
-        const built = buildProcessDesign({
-            name: "Golden Vector Chain",
-            orders: [
-                { orderHash: "synthetic-root", follows: [] },
-                { orderHash: "synthetic-child", follows: ["synthetic-root"] },
-            ],
-            clausesByOrderId: { "synthetic-root": COMMERCE, "synthetic-child": COMMERCE },
-            processClauses: { [keyOf("figaro-applicable-law")]: {} },
-            specs: SPECS,
-        });
+        const built = goldenVectorChain();
         const assembly = serializeProcessDesign(built.assembly);
         expect(assembly.json).toBe(vectors.assembly.canonicalJson);
         expect(assembly.processDesignHash).toBe(vectors.assembly.processDesignHash);
@@ -350,7 +333,12 @@ describe("projection — golden-vector byte-exactness", () => {
 
     it("refuses a clause whose design.scope is neither \"agreement\" nor \"process\", at either level", () => {
         const raw = rawSpecOf("figaro-applicable-law") as Record<string, any>;
-        const stale = viewOf({ ...raw, block: { ...raw.block, design: { ...raw.block.design, scope: "assembly" } } });
+        // A spec that declares such a scope is refused where its block is read,
+        // so the view that carries one is built by hand.
+        expect(() => viewOf({ ...raw, block: { ...raw.block, design: { ...raw.block.design, scope: "assembly" } } }))
+            .toThrow("$.block.design.scope");
+        const law = viewOf(raw);
+        const stale: ProjectionSpecView = { ...law, hints: { ...law.hints, scope: "assembly" } };
         const specs = specSourceOf([viewOf(rawSpecOf("figaro-commerce")), stale]);
         const refused = /declares design\.scope "assembly" — a scope is "agreement" or "process"/;
         expect(() => buildProcessDesign({
@@ -550,7 +538,7 @@ describe("warnProcessLogFillsTrap — a clause that signs the empty anchor and d
 
 describe("parseProjectionHints — block.checkout.catalogueMeasures", () => {
     const hintsOf = (catalogueMeasures: unknown) =>
-        parseProjectionHints({ block: { checkout: { catalogueMeasures } } }).catalogueMeasures;
+        parseProjectionHints({ block: { design: { article: "logistics" }, checkout: { catalogueMeasures } } }).catalogueMeasures;
 
     it("lifts each well-formed entry: the clause field, its catalog-item field and its combinator", () => {
         expect(hintsOf({
@@ -562,14 +550,111 @@ describe("parseProjectionHints — block.checkout.catalogueMeasures", () => {
         });
     });
 
-    it("skips an entry with no source field or an unknown combinator, as an absent attribute", () => {
+    it("leaves out an entry with an unknown combinator or an empty key, as an absent attribute", () => {
         expect(hintsOf({
             weight: { from: "massGrams", combine: "average" },
-            other: { combine: "sum" },
+            "": { from: "massGrams", combine: "sum" },
             kept: { from: "volumeMl", combine: "sum" },
         })).toEqual({ kept: { from: "volumeMl", combine: "sum" } });
         expect(hintsOf({})).toBeUndefined();
-        expect(hintsOf(["massGrams"])).toBeUndefined();
+    });
+
+    it("refuses the block for an entry with no source field, and for a map that is a list", () => {
+        expect(() => hintsOf({ other: { combine: "sum" }, kept: { from: "volumeMl", combine: "sum" } }))
+            .toThrow("$.block.checkout.catalogueMeasures.other");
+        expect(() => hintsOf(["massGrams"])).toThrow("$.block.checkout.catalogueMeasures");
+    });
+});
+
+describe("readBlockHints — the hints, or the errors and no hints", () => {
+    const FULL = {
+        design: { article: "terms", scope: "process", fills: ["a"] },
+        checkout: {
+            catalogueFills: ["b"],
+            profileFills: ["c"],
+            catalogueMeasures: { m: { from: "weight", combine: "sum" } },
+            pricedLines: { field: "lines", quantity: "qty", unitPrice: "price" },
+            derives: { d: { rule: "r", inputs: { x: { field: "c" }, y: { from: "weight", combine: "sum" } } } },
+            timeWindow: { start: "s", end: "e" },
+            endpoints: { from: "o", to: "t" },
+            dataSources: "processes",
+        },
+    };
+    const errorPaths = (block: unknown) => {
+        const read = readBlockHints(block);
+        return read.ok ? "read" : read.errors.map((e) => e.path);
+    };
+
+    it("reads every hint of a well-formed block", () => {
+        expect(readBlockHints(FULL)).toEqual({
+            ok: true,
+            hints: {
+                article: "terms", scope: "process", designFills: ["a"],
+                catalogueFills: ["b"], profileFills: ["c"],
+                catalogueMeasures: FULL.checkout.catalogueMeasures,
+                pricedLines: FULL.checkout.pricedLines,
+                derives: FULL.checkout.derives,
+                timeWindow: FULL.checkout.timeWindow,
+                endpoints: FULL.checkout.endpoints,
+                dataSources: "processes",
+            },
+        });
+    });
+
+    it("reads an absent, empty or null attribute as none", () => {
+        expect(readBlockHints({
+            design: { article: "terms", fills: [] },
+            checkout: { catalogueFills: [], profileFills: [], catalogueMeasures: {}, pricedLines: null, derives: {}, timeWindow: null, endpoints: null, dataSources: null },
+        })).toEqual({ ok: true, hints: { article: "terms" } });
+        expect(readBlockHints({ design: { article: "terms" } })).toEqual({ ok: true, hints: { article: "terms" } });
+    });
+
+    it("names the errors under the path it is given", () => {
+        const read = readBlockHints({ design: {} }, "block");
+        expect(read.ok ? [] : read.errors.map((e) => e.path)).toEqual(["block.design.article"]);
+    });
+
+    it.each([
+        ["a block that is no object", "terms", "$.block"],
+        ["a block with no design", { checkout: FULL.checkout }, "$.block.design"],
+        ["an empty article", { ...FULL, design: { article: "" } }, "$.block.design.article"],
+        ["a scope outside its two values", { ...FULL, design: { article: "terms", scope: "assembly" } }, "$.block.design.scope"],
+        ["design fills holding an empty name", { ...FULL, design: { article: "terms", fills: ["a", ""] } }, "$.block.design.fills"],
+        ["design fills that are no list", { ...FULL, design: { article: "terms", fills: "a" } }, "$.block.design.fills"],
+        ["a checkout that is no object", { ...FULL, checkout: [] }, "$.block.checkout"],
+        ["catalogue fills holding an empty name", { ...FULL, checkout: { catalogueFills: ["b", ""] } }, "$.block.checkout.catalogueFills"],
+        ["profile fills holding a number", { ...FULL, checkout: { profileFills: [1] } }, "$.block.checkout.profileFills"],
+        ["a measure naming no from", { ...FULL, checkout: { catalogueMeasures: { m: { combine: "sum" } } } }, "$.block.checkout.catalogueMeasures.m"],
+        ["a measure with an empty combine", { ...FULL, checkout: { catalogueMeasures: { m: { from: "w", combine: "" } } } }, "$.block.checkout.catalogueMeasures.m.combine"],
+        ["priced lines naming no unit price", { ...FULL, checkout: { pricedLines: { field: "lines", quantity: "qty" } } }, "$.block.checkout.pricedLines"],
+        ["a derivation naming no rule", { ...FULL, checkout: { derives: { d: { inputs: {} } } } }, "$.block.checkout.derives"],
+        ["a derivation under an empty key", { ...FULL, checkout: { derives: { "": { rule: "r", inputs: {} } } } }, "$.block.checkout.derives"],
+        ["a time window naming no end", { ...FULL, checkout: { timeWindow: { start: "s" } } }, "$.block.checkout.timeWindow"],
+        ["endpoints with an empty destination", { ...FULL, checkout: { endpoints: { from: "o", to: "" } } }, "$.block.checkout.endpoints"],
+        ["empty data sources", { ...FULL, checkout: { dataSources: "" } }, "$.block.checkout.dataSources"],
+    ])("refuses %s, with no hints", (_name, block, path) => {
+        expect(errorPaths(block)).toEqual([path]);
+    });
+
+    it("leaves out a measure or a derivation that combines in a way this version does not know, and reads the rest", () => {
+        const read = readBlockHints({
+            design: { article: "logistics" },
+            checkout: {
+                catalogueMeasures: { massGrams: { from: "massGrams", combine: "sum" }, density: { from: "density", combine: "average" } },
+                derives: {
+                    billed: { rule: "r", inputs: { mass: { from: "g", combine: "sum" } } },
+                    later: { rule: "r", inputs: { mass: { from: "g", combine: "average" } } },
+                },
+            },
+        });
+        expect(read).toEqual({
+            ok: true,
+            hints: {
+                article: "logistics",
+                catalogueMeasures: { massGrams: { from: "massGrams", combine: "sum" } },
+                derives: { billed: { rule: "r", inputs: { mass: { from: "g", combine: "sum" } } } },
+            },
+        });
     });
 });
 
@@ -689,6 +774,23 @@ describe("buildProcessDesign — an agreement carries exactly the clauses its de
             specs: base,
         })).toThrow(/choose one/);
     });
+
+    it("refuses a registered agreement that composes a clause the design composes for the whole process design", () => {
+        const LAW = keyOf("figaro-applicable-law");
+        const build = (registered: { clauses: Record<string, Record<string, unknown>> }) => () => buildProcessDesign({
+            orders: ORDERS,
+            clausesByOrderId: { "synthetic-root": COMMERCE },
+            registeredByOrderId: { "synthetic-child": registered },
+            processClauses: { [LAW]: {} },
+            specs: base,
+        });
+        const registered = { clauses: { ...COMMERCE, [LAW]: {} } };
+        expect(build(registered)).toThrow(new RegExp(`clause ${LAW}.*agreement-1.*${agreementHashOf(registered)}`, "i"));
+        // The same key in another letter case is the same clause.
+        const shouted = { clauses: { ...COMMERCE, [`0x${LAW.slice(2).toUpperCase()}`]: {} } };
+        expect(build(shouted)).toThrow(new RegExp(`clause ${LAW}.*agreement-1.*${agreementHashOf(shouted)}`, "i"));
+        expect(build({ clauses: { ...COMMERCE } })).not.toThrow();
+    });
 });
 
 describe("buildOrderAgreement — every clause reads the spec its key names", () => {
@@ -755,7 +857,6 @@ describe("composeOrderAgreement — one agreement's registered agreement, on its
 });
 
 describe("a private field's value never reaches a public document", () => {
-    const BLINDING = { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true };
     /** A clause no one has seen whose spec names its private field among the
      *  design fills (which the sign gate refuses on its own). */
     const PRIVATE_FILL = viewOf({
@@ -763,7 +864,7 @@ describe("a private field's value never reaches a public document", () => {
         version: 1,
         title: "Private design fill",
         description: "A private field the design fills list names.",
-        fields: [{ name: "grade", type: "enum", values: ["a", "b", "c"], required: true, disposition: "private" }, BLINDING],
+        fields: [{ name: "grade", type: "enum", values: ["a", "b", "c"], required: true, disposition: "private" }, BLINDING_FIELD],
         block: { design: { article: "terms", fills: ["grade"] } },
     });
     /** A clause whose field carries no disposition: public. */
@@ -1139,11 +1240,10 @@ describe("the sign gate's design check — the designer's values against the des
 });
 
 describe("the sign gate and the blinding value of a private clause", () => {
-    const BLINDING = { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true };
     /** A private clause no one has seen; `block` carries the fill lists under test. */
     const privateRaw = (clauseId: string, block?: Record<string, unknown>) => ({
         clauseId, version: 1, title: "Private", description: "A private value of few possibilities.",
-        fields: [{ name: "grade", type: "enum", values: ["a", "b", "c"], required: true, disposition: "private" }, BLINDING],
+        fields: [{ name: "grade", type: "enum", values: ["a", "b", "c"], required: true, disposition: "private" }, BLINDING_FIELD],
         ...(block !== undefined && { block }),
     });
     const ONE = viewOf(privateRaw("test-private-one"));
@@ -1238,7 +1338,7 @@ describe("the sign gate and the blinding value of a private clause", () => {
             clauseId: "test-private-nested-named", version: 1, title: "Private", description: "A private value nested in an object.",
             fields: [
                 { name: "terms", type: "object", required: true, disposition: "private", fields: [{ name: "grade", type: "enum", values: ["a", "b"], required: true, disposition: "private" }] },
-                BLINDING,
+                BLINDING_FIELD,
             ],
             block: { design: { article: "terms" }, checkout: { profileFills: ["terms"] } },
         });

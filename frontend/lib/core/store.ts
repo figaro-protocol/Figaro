@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { calculateBonds, OrderState, type Order as SdkOrder, type ResolutionUniverse } from "@figaro-protocol/sdk";
+import { calculateBonds, orderToCommitment, OrderState, type Commitment, type Order as SdkOrder, type ResolutionUniverse } from "@figaro-protocol/sdk";
 
 // Re-export so existing consumers keep working
 export { OrderState };
@@ -71,6 +71,18 @@ export function orderFromSdk(order: SdkOrder): Order {
         blockNumber: order.blockNumber,
         ...(order.path ? { path: order.path } : {}),
     };
+}
+
+/**
+ * A committed order as the chain's own row: the nine fields its
+ * `OrderCommitted` carries (the SDK's `orderToCommitment`) and the order hash
+ * it names. Null for an order with no token or no `checkoutHash`, which a
+ * designer's draft is and no committed order is. The one place the site's
+ * looser `Order` is read as a commitment.
+ */
+export function committedRow(order: Order): (Commitment & { orderHash: string }) | null {
+    if (!order.token || !order.checkoutHash) return null;
+    return { ...orderToCommitment(order as Commitment), orderHash: order.orderHash };
 }
 
 interface ProcessInfo {

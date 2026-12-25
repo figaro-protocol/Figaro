@@ -3,9 +3,10 @@ name: Rust and SDK Mutation, mewt (dispatch)
 # Runs mewt (Trail of Bits) over the Rust of the proof program's host crate
 # (prover/lib/src, figaro-kernel) and over the SDK's TypeScript (sdk/src),
 # at the commit given as input: one job per source file. Started by hand
-# only. mewt-dispatch.yml runs the same tool over the contracts; this file
-# takes its install, its pin and its verdict, and changes only the targets
-# and the test command.
+# only. mewt-dispatch.yml runs the same tool over the contracts; both call
+# the mewt action (.github/actions/mewt) for the install, the pin and the
+# run, and scripts/mewt-verdict.sh for the verdict. This file changes only
+# the targets and the test command.
 #
 # Why beside cargo-mutants. mutation-dispatch.yml runs cargo-mutants over
 # figaro-kernel; mewt's mutation types are its own (its README at the pinned
@@ -70,7 +71,6 @@ concurrency:
     cancel-in-progress: false
 
 env:
-    MEWT_REV: 53b5d0798b5db725fafe6ca282cbf0d886b0162c
     RUST_TEST_CMD: "cargo test --locked --manifest-path prover/Cargo.toml -p figaro-kernel"
     SDK_TEST_CMD: "npm --prefix sdk test -- --run"
 
@@ -123,12 +123,7 @@ jobs:
                       *) echo "::error::suite must be rust, sdk or both"; exit 1 ;;
                   esac
                   # The files the input names, each of which must be a file of the suite.
-                  if [ -n "${FILES// /}" ]; then
-                      want=$(tr -s ' ' '\n' <<< "$FILES" | sed '/^$/d' | jq -R . | jq -cs .)
-                      missing=$(jq -cn --argjson all "$include" --argjson want "$want" '$want - [$all[].target]')
-                      [ "$missing" = "[]" ] || { echo "::error::not a file of the suite: $missing"; exit 1; }
-                      include=$(jq -cn --argjson all "$include" --argjson want "$want" '[$all[] | select(.target as $t | $want | index($t))]')
-                  fi
+                  include=$(bash scripts/matrix-of-files.sh keep target "$FILES" <<< "$include")
                   # One job for each file, or with `split` one for each file and group of types.
                   if [ "$SPLIT" = "true" ]; then
                       groups='["COS","CR,ER","AOS,AS,AAOS,BAOS","IF,IT,LOS,NR,NCR,BL,AWR,LC,SOS,BOS,WF,RBR"]'
@@ -136,10 +131,7 @@ jobs:
                       groups='[""]'
                   fi
                   include=$(jq -cn --argjson all "$include" --argjson groups "$groups" '[$all[] as $f | $groups[] | $f + {group: .}]')
-                  n=$(jq length <<< "$include")
-                  (( n >= 1 && n <= 256 )) || { echo "::error::$n jobs: a matrix takes 1 to 256"; exit 1; }
-                  echo "matrix={\"include\":$include}" >> "$GITHUB_OUTPUT"
-                  echo "jobs: $n"
+                  bash scripts/matrix-of-files.sh write <<< "$include"
 
     mewt:
         name: mewt ${{ matrix.target }} ${{ matrix.group }}
@@ -176,9 +168,7 @@ jobs:
 
             - name: Setup Node.js
               if: matrix.suite == 'sdk'
-              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-              with:
-                  node-version-file: .nvmrc
+              uses: ./.github/actions/node
 
             # sdk/ is a workspace of the root package.json with no lockfile of
             # its own: the install sdk-ci.yml makes.
@@ -186,92 +176,25 @@ jobs:
               if: matrix.suite == 'sdk'
               run: npm ci --workspace sdk
 
-            - name: Install mewt at its pinned revision
-              run: |
-                  cargo install --locked --git https://github.com/trailofbits/mewt --rev "$MEWT_REV" mewt
-                  mewt --version
-
-            # mewt runs the unmutated suite first and stops when it fails.
-            - name: mewt run
+            # The install at the pinned revision, the run, the check that the
+            # checkout is as it was, the summary and the upload.
+            - name: mewt
               id: run
-              run: |
-                  # A step's shell is bash -e: without +e a non-zero exit ends the step
-                  # before `code` records it, and every step that reads `code` is lost.
-                  set +e -uo pipefail
-                  if [ "$SUITE" = "rust" ]; then cmd="$RUST_TEST_CMD"; timeout=1800; else cmd="$SDK_TEST_CMD"; timeout=600; fi
-                  out="$RUNNER_TEMP/mewt"
-                  mkdir -p "$out"
-                  types=()
-                  if [ -n "$GROUP" ]; then types=(--mutations "$GROUP"); fi
-                  # 330 minutes: the step ends before the job's limit, and the steps below
-                  # still write and upload what the run reached.
-                  timeout --signal=INT --kill-after=120 330m \
-                      mewt run --db "$out/mewt.sqlite" --comprehensive "${types[@]}" \
-                      --test.timeout "$timeout" --test.cmd "$cmd" "$TARGET" > "$out/console.log" 2>&1
-                  code=$?
-                  tail -40 "$out/console.log"
-                  mewt status --db "$out/mewt.sqlite" > "$out/status.txt" 2>&1 || true
-                  mewt results --db "$out/mewt.sqlite" --target "$TARGET" --all --format json > "$out/all.json" 2>/dev/null || true
-                  mewt results --db "$out/mewt.sqlite" --target "$TARGET" > "$out/uncaught.txt" 2>&1 || true
-                  echo "code=$code" >> "$GITHUB_OUTPUT"
-                  exit 0
-
-            # mewt writes each mutant into the source file and restores it.
-            # A file left mutated would mean a result read against other code.
-            - name: Check that the checkout is as it was
-              run: |
-                  git status --porcelain -- prover/lib sdk/src > "$RUNNER_TEMP/mewt/tree.txt"
-                  [ ! -s "$RUNNER_TEMP/mewt/tree.txt" ] || { echo "::error::the run left the checkout changed"; cat "$RUNNER_TEMP/mewt/tree.txt"; exit 1; }
-
-            - name: Job summary
-              if: always()
-              env:
-                  CODE: ${{ steps.run.outputs.code }}
-              run: |
-                  out="$RUNNER_TEMP/mewt"
-                  {
-                      echo "## mewt $TARGET${GROUP:+, types $GROUP}"
-                      echo ""
-                      echo "- Commit: \`$COMMIT\`"
-                      echo "- mewt at \`$MEWT_REV\`, exit ${CODE:-none}"
-                      echo ""
-                      echo '```'
-                      if [ -f "$out/status.txt" ]; then tail -8 "$out/status.txt"; fi
-                      echo '```'
-                      if ! grep -q ' 0 uncaught, 0 timeout' "$out/status.txt" 2>/dev/null; then
-                          echo ""
-                          echo "Uncaught or timed out:"
-                          echo '```'
-                          cat "$out/uncaught.txt" 2>/dev/null
-                          echo '```'
-                      fi
-                  } >> "$GITHUB_STEP_SUMMARY"
-
-            - name: Upload the results
-              if: always()
-              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              uses: ./.github/actions/mewt
               with:
-                  name: mewt-rust-sdk-${{ needs.preflight.outputs.sha }}-${{ strategy.job-index }}
-                  path: ${{ runner.temp }}/mewt
-                  retention-days: 90
-                  if-no-files-found: warn
+                  commit: ${{ env.COMMIT }}
+                  target: ${{ matrix.target }}
+                  group: ${{ matrix.group }}
+                  test-cmd: ${{ matrix.suite == 'rust' && env.RUST_TEST_CMD || env.SDK_TEST_CMD }}
+                  test-timeout: ${{ matrix.suite == 'rust' && 1800 || 600 }}
+                  tree-paths: prover/lib sdk/src
+                  artifact: mewt-rust-sdk-${{ needs.preflight.outputs.sha }}-${{ strategy.job-index }}
 
-            # The verdict, as mewt-dispatch.yml reads it, with no list of read
-            # survivors yet: every uncaught mutant fails the job until
-            # docs/VERIFICATION_MAP.md § 14 reads it and a READ list is added.
+            # The verdict mewt-dispatch.yml reads, with no list of read survivors
+            # yet: every uncaught mutant fails the job until
+            # docs/VERIFICATION_MAP.md § 14 reads it and a read list is passed.
+            # A file mewt finds no mutant in is no failure.
             - name: Fail on an uncaught or timed-out mutant, or a failed run
               env:
                   CODE: ${{ steps.run.outputs.code }}
-              run: |
-                  out="$RUNNER_TEMP/mewt"
-                  [ "${CODE:-1}" = "0" ] || { echo "::error::mewt exited ${CODE:-none}: the unmutated suite failed or the campaign did not end"; exit 4; }
-                  # A file mewt finds no mutant in ends with another line, and is no failure.
-                  if grep -q "No mutants were tested" "$out/console.log" && grep -q "Mutation campaign completed" "$out/console.log"; then echo "no mutant in this file"; exit 0; fi
-                  grep -q "Mutation testing campaign completed successfully" "$out/console.log" || { echo "::error::the campaign did not report its end"; exit 4; }
-                  line=$(grep 'Outcomes:' "$out/status.txt" | tail -1)
-                  [[ "$line" =~ ([0-9]+)\ caught,\ ([0-9]+)\ uncaught,\ ([0-9]+)\ timeout,\ ([0-9]+)\ skipped ]] || { echo "::error::no count of outcomes in mewt's status"; exit 4; }
-                  echo "$line"
-                  [ "${BASH_REMATCH[4]}" = "0" ] || { echo "::error::${BASH_REMATCH[4]} mutant(s) left untested"; exit 4; }
-                  [ "${BASH_REMATCH[3]}" = "0" ] || { echo "::error::${BASH_REMATCH[3]} mutant(s) timed out"; exit 3; }
-                  [ "${BASH_REMATCH[2]}" = "0" ] || { echo "::error::${BASH_REMATCH[2]} uncaught mutant(s)"; exit 2; }
-                  echo "every mutant caught"
+              run: bash scripts/mewt-verdict.sh --empty-is-clean "$RUNNER_TEMP/mewt"

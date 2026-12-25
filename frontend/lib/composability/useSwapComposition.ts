@@ -14,11 +14,11 @@
  * named, `failed` when it did not answer: in each, no swap is offered, and no address
  * from the deployment record stands in for the coordinator's answer.
  */
-import { useEffect, useState } from "react";
 import { usePublicClient } from "wagmi";
 import { namedSwapCoordinator } from "@/lib/composability/swapCoordinatorSetting";
 import { readSwapFundingContracts, type SwapFundingContracts } from "@/lib/composability/swapFunding";
-import { ABSENT, PENDING, applyUntilCleanup, readNetwork, type NetworkRead } from "@/lib/shared/networkRead";
+import { ABSENT, readNetwork, type NetworkRead } from "@/lib/shared/networkRead";
+import { useNetworkRead } from "@/lib/shared/useNetworkRead";
 
 const answers = new Map<string, Promise<NetworkRead<SwapFundingContracts>>>();
 
@@ -39,15 +39,10 @@ export function useSwapComposition(): NetworkRead<SwapFundingContracts> {
     const publicClient = usePublicClient();
     const coordinator = namedSwapCoordinator();
     const key = publicClient && coordinator ? `${publicClient.chain?.id ?? ""}:${coordinator.toLowerCase()}` : null;
-    const [read, setRead] = useState<{ key: string; read: NetworkRead<SwapFundingContracts> } | null>(null);
-    useEffect(() => {
-        if (!key || !publicClient) return;
-        return applyUntilCleanup(readOnce(key, publicClient), (r) => setRead({ key, read: r }));
-        // The client is one per chain, which the key names.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [key]);
+    // The client is one per chain, which the key names.
+    const read = useNetworkRead(key && publicClient ? [key] : null, () => readOnce(key as string, publicClient as NonNullable<typeof publicClient>));
     if (!coordinator) return ABSENT;
-    return read && read.key === key ? read.read : PENDING;
+    return read;
 }
 
 /** Forget every kept answer — between tests only. @internal */

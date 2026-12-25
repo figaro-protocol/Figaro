@@ -8,44 +8,30 @@
  * audience it was made for, and refuses any other.
  */
 import { describe, expect, it } from "vitest";
-import { createWalletClient, http, type Hex, type PublicClient } from "viem";
-import { privateKeyToAccount } from "viem/accounts";
-import { buildBuyerOffer, makeSellerOfferHandler, originateProcess, type OfferPolicy } from "../src/agent/originate.js";
+import type { PublicClient } from "viem";
+import { buildBuyerOffer, makeSellerOfferHandler, originateProcess } from "../src/agent/originate.js";
 import { InProcessChannel } from "../src/agent/coordination.js";
 import {
     checkAgreementPresentations,
     makePresentationAttachments,
-    registerPresentationVerifier,
     type AgreementPresentationOutcome,
     type PresentationMaker,
 } from "../src/index.js";
 import { encodePresentationRequest, type PresentationRequestV1 } from "../src/clauses/index.js";
-import type { Address } from "../src/types.js";
 import { keyOf, specSourceFromFixtures } from "./specFixtures.js";
 import { hydrateAuthored, profileBinding } from "./hydrate.js";
-import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
+import { CHAIN_NOW, DEADLINE, POLICY as policy, SELLER, buyerW, itemLine, sellerW } from "./offerHandshake.js";
+import { CORE, TOKEN, CHAIN_ID } from "./parties.js";
+import { registerStandInVerifier, standInClaims } from "./presentationStandIn.js";
 
 const STAND_IN = "test-stand-in-agent-presentation-v1";
-registerPresentationVerifier(STAND_IN, async ({ presentation, challenge, audience }) => {
-    const p = presentation.presentation as { challenge: string; audience: string };
-    if (p.challenge !== challenge || p.audience !== audience) throw new Error("the presentation was made for another order");
-    return { kind: "shown", issuer: "issuer-a", disclosed: { licensed: true } };
-});
+registerStandInVerifier(STAND_IN);
 
 const SPECS = specSourceFromFixtures(["figaro-commerce", "figaro-credential-proof"]);
-const BUYER = privateKeyToAccount(ANVIL_KEYS[0]);
-const SELLER = privateKeyToAccount(ANVIL_KEYS[1]);
-const CURRENCY = "0xcccccccccccccccccccccccccccccccccccccccc" as Address;
-const CORE = "0x000000000000000000000000000000000000c0de" as Address;
-const CHAIN = 31337;
-const CHAIN_NOW = 1_900_000_000n - 3600n;
-const buyerW = createWalletClient({ account: BUYER, transport: http("http://localhost:0") });
-const sellerW = createWalletClient({ account: SELLER, transport: http("http://localhost:0") });
 // The handler and the buyer's loop read only the chain id and the chain's
 // clock here; the bond approval is off and no test reaches a commit.
-const pub = { getChainId: async () => CHAIN, getBlock: async () => ({ timestamp: CHAIN_NOW }) } as unknown as PublicClient;
+const pub = { getChainId: async () => CHAIN_ID, getBlock: async () => ({ timestamp: CHAIN_NOW }) } as unknown as PublicClient;
 const addresses = { core: CORE } as Parameters<typeof makeSellerOfferHandler>[2];
-const policy: OfferPolicy = { requireRootShape: true, currencyAllowlist: [CURRENCY], maxValue: 10_000n };
 const fetchJson = async () => null;
 
 function designFor(holder: PresentationRequestV1["holder"]) {
@@ -54,11 +40,11 @@ function designFor(holder: PresentationRequestV1["holder"]) {
         agreements: [{ id: "agreement-0", follows: [], clauses: { [keyOf("figaro-commerce")]: {}, [keyOf("figaro-credential-proof")]: { presentationRequest: request } } }],
     });
 }
-const overrides = { [keyOf("figaro-commerce")]: { lineItems: [{ itemId: "x", name: "Item", quantity: 1, unitPrice: "1000" }] } };
+const overrides = { [keyOf("figaro-commerce")]: itemLine(1000n) };
 const offerParams = (assembly: ReturnType<typeof designFor>, salt: bigint) => ({
-    assembly, seller: SELLER.address, currency: CURRENCY, payment: 1000n, chainId: CHAIN, core: CORE, deadline: 1_900_000_000n, overrides, specs: SPECS, salt,
+    assembly, seller: SELLER.address, currency: TOKEN, payment: 1000n, chainId: CHAIN_ID, core: CORE, deadline: DEADLINE, overrides, specs: SPECS, salt,
 });
-const wallet: PresentationMaker = async ({ challenge, audience }) => ({ standard: STAND_IN, presentation: { challenge, audience } });
+const wallet: PresentationMaker = async ({ challenge, audience }) => ({ standard: STAND_IN, presentation: standInClaims(challenge, audience) });
 
 /** A seller handler whose rule signs only when every presentation the buyer
  *  holds verifies against the request; it records what it was shown. */
@@ -79,7 +65,7 @@ describe("a buyer that holds the credential: the seller's agent checks the prese
     it("a presentation made for this order is shown as verifying, and the seller's rule signs", async () => {
         const offer = await buildBuyerOffer(buyerW, offerParams(assembly, 7n));
         const presentations = await makePresentationAttachments({
-            commitment: offer.commitment, agreement: offer.agreement, specs: SPECS, chainId: CHAIN, contract: CORE, role: "buyer", present: wallet,
+            commitment: offer.commitment, agreement: offer.agreement, specs: SPECS, chainId: CHAIN_ID, contract: CORE, role: "buyer", present: wallet,
         });
         const channel = new InProcessChannel();
         const seen: (readonly AgreementPresentationOutcome[])[] = [];
@@ -92,7 +78,7 @@ describe("a buyer that holds the credential: the seller's agent checks the prese
     it("a presentation replayed from another order is shown as not verifying, and the seller's rule declines", async () => {
         const earlier = await buildBuyerOffer(buyerW, offerParams(assembly, 7n));
         const replayed = await makePresentationAttachments({
-            commitment: earlier.commitment, agreement: earlier.agreement, specs: SPECS, chainId: CHAIN, contract: CORE, role: "buyer", present: wallet,
+            commitment: earlier.commitment, agreement: earlier.agreement, specs: SPECS, chainId: CHAIN_ID, contract: CORE, role: "buyer", present: wallet,
         });
         const offer = await buildBuyerOffer(buyerW, offerParams(assembly, 8n));
         const channel = new InProcessChannel();
@@ -121,14 +107,14 @@ describe("a seller that holds the credential: its agent attaches the presentatio
         const offer = await buildBuyerOffer(buyerW, offerParams(assembly, 11n));
         const reply = await channel.sendOffer(SELLER.address, offer);
         expect(reply?.sellerSig).toBeDefined();
-        const ctx = { agreement: offer.agreement, specs: SPECS, chainId: CHAIN, contract: CORE, attachments: reply!.presentations, fetchJson, holder: "seller" as const };
+        const ctx = { agreement: offer.agreement, specs: SPECS, chainId: CHAIN_ID, contract: CORE, attachments: reply!.presentations, fetchJson, holder: "seller" as const };
         expect((await checkAgreementPresentations({ ...ctx, commitment: offer.commitment })).map((o) => o.outcome.kind)).toEqual(["verifies-against-request"]);
         const other = { ...offer.commitment, salt: offer.commitment.salt + 1n };
         expect((await checkAgreementPresentations({ ...ctx, commitment: other })).map((o) => o.outcome.kind)).toEqual(["does-not-verify"]);
     });
 
     it("the buyer's loop applies its own rule to the seller's presentation before it approves or commits", async () => {
-        const forged: PresentationMaker = async ({ audience }) => ({ standard: STAND_IN, presentation: { challenge: `0x${"00".repeat(32)}` as Hex, audience } });
+        const forged: PresentationMaker = async ({ audience }) => ({ standard: STAND_IN, presentation: standInClaims(`0x${"00".repeat(32)}`, audience) });
         const channel = new InProcessChannel();
         channel.register(SELLER.address, sellerHandler(assembly, [], forged));
         const seen: (readonly AgreementPresentationOutcome[])[] = [];

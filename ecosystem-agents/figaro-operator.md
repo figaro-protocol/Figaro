@@ -163,7 +163,7 @@ the whole difference between a gated signature and a blind one.
 
 ```ts
 import { parseClauseSpec } from "@figaro-protocol/sdk/clauses";
-import { anchorClauseSpec, parseProjectionHints } from "@figaro-protocol/sdk";
+import { anchorClauseSpec, readProjectionHints } from "@figaro-protocol/sdk";
 
 const views = new Map();
 for (const c of ctx.getClauses()) {                 // the synced registry catalog: { clauseKey, contentURI, ... }
@@ -172,8 +172,9 @@ for (const c of ctx.getClauses()) {                 // the synced registry catal
   const anchored = anchorClauseSpec(bytes, c.clauseKey); // null unless computeClauseKey(parsed) == clauseKey
   if (!anchored) continue;                          // other bytes are absence, never this clause
   const parsed = parseClauseSpec(anchored);
-  if (parsed.ok) views.set(c.clauseKey.toLowerCase(),
-    { ...parsed.spec, clauseKey: c.clauseKey, hints: parseProjectionHints(anchored) });
+  const block = readProjectionHints(anchored);      // a spec whose block is malformed is left out
+  if (parsed.ok && block.ok) views.set(c.clauseKey.toLowerCase(),
+    { ...parsed.spec, clauseKey: c.clauseKey, hints: block.hints });
 }
 const specs = {
   get: (clauseKey) => views.get(clauseKey.toLowerCase()),   // a clause is read by its key

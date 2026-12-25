@@ -35,9 +35,12 @@ import { extractClauseData } from "@/lib/data/audit/clauseDataExtract";
 import { DownloadAuditBundleButton } from "@/components/runtime/DownloadAuditBundleButton";
 import { AuditBundlePdf } from "@/lib/data/audit/pdfBundle";
 import type { AttestationRecord } from "@/lib/core/attestationIndexer";
-import { OrderState, type Order } from "@/lib/core/store";
-import { getClauseSpec, loadClauseSpec, setClauseSpecFetcher, specSource } from "@/lib/shared/clauseSpecSource";
+import type { Order } from "@/lib/core/store";
+import { getClauseSpec, specSource } from "@/lib/shared/clauseSpecSource";
 import { pinSpec } from "./primeClauseSpecs";
+import { madeUpOrder } from "../support/madeUpOrder";
+import { loadPinned, loadPinnedSpecs } from "../support/pinnedSpec";
+import { BLINDING_FIELD, privateGradeClause } from "../support/privateGradeClause";
 
 const BUYER = "0x00000000000000000000000000000000000000b1";
 const SELLER = "0x00000000000000000000000000000000000000a1";
@@ -50,12 +53,12 @@ const PRIVATE = pinSpec({
     description: "A private committed value and a private witness stage.",
     fields: [
         { name: "grade", type: "enum", values: ["a", "b", "c"], required: true, disposition: "private" },
-        { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true },
+        BLINDING_FIELD,
     ],
     stages: {
         "1": [
             { name: "reading", type: "string", required: true, disposition: "private" },
-            { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true },
+            BLINDING_FIELD,
         ],
     },
 });
@@ -67,15 +70,13 @@ let witnessValues: Record<string, unknown>;
 let attestations: AttestationRecord[];
 
 beforeAll(async () => {
-    setClauseSpecFetcher(async () => PRIVATE.bytes);
-    await loadClauseSpec(PRIVATE.clauseKey, "mem://evidence-private");
+    await loadPinned(PRIVATE, "mem://evidence-private");
     const built = buildOrderAgreement(BUYER, SELLER, { [PRIVATE.clauseKey]: { grade: "b", blinding: BLINDING } }, specSource());
     agreement = built.agreement;
-    order = {
-        orderHash: `0x${"0a".repeat(32)}`, processId: `0x${"ab".repeat(32)}`, buyer: BUYER, seller: SELLER,
-        checkoutHash: built.checkoutHash, runningTotal: 1n, payment: 1n, state: OrderState.Active,
-        sellerBond: 2n, buyerBond: 2n, salt: 1n, commitDeadline: 1n,
-    } as Order;
+    order = madeUpOrder({
+        orderHash: `0x${"0a".repeat(32)}`, buyer: BUYER, seller: SELLER, token: undefined,
+        checkoutHash: built.checkoutHash, commitDeadline: 1n,
+    });
     witnessValues = { reading: "41.2", blinding: `0x${"c7".repeat(32)}` };
     witness = encodeContentFromSpec(getClauseSpec(PRIVATE.clauseKey)!, witnessValues, { stage: 1 });
     attestations = [{
@@ -179,16 +180,7 @@ describe("the evidence file's pages show what its builder holds", () => {
     });
 });
 
-const MARKED = pinSpec({
-    clauseId: "test-evidence-marked-private",
-    version: 1,
-    title: "Private grade",
-    description: "A private committed value.",
-    fields: [
-        { name: "grade", type: "enum", values: ["a", "b", "c"], required: true, disposition: "private" },
-        { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true },
-    ],
-});
+const MARKED = privateGradeClause("test-evidence-marked-private");
 const PUBLIC = pinSpec({
     clauseId: "test-evidence-public",
     version: 1,
@@ -204,21 +196,12 @@ let marked: Agreement;
 let markedOrder: Order;
 
 beforeAll(async () => {
-    const bytes = new Map([[MARKED.clauseKey, MARKED.bytes], [PUBLIC.clauseKey, PUBLIC.bytes]]);
-    setClauseSpecFetcher(async (uri) => bytes.get(uri as Hex)!);
-    await loadClauseSpec(MARKED.clauseKey, MARKED.clauseKey);
-    await loadClauseSpec(PUBLIC.clauseKey, PUBLIC.clauseKey);
+    await loadPinnedSpecs(MARKED, PUBLIC);
     marked = buildOrderAgreement(BUYER, SELLER, {
         [MARKED.clauseKey]: withClauseBlinding(specSource(), MARKED.clauseKey, { grade: "b" }),
         [PUBLIC.clauseKey]: { note: "open" },
     }, specSource()).agreement;
-    markedOrder = {
-        orderHash: `0x${"cd".repeat(32)}`, processId: `0x${"ab".repeat(32)}`,
-        buyer: BUYER, seller: SELLER, token: `0x${"33".repeat(20)}`,
-        runningTotal: 1n, payment: 1n, state: OrderState.Active,
-        sellerBond: 2n, buyerBond: 2n, salt: 1n, commitDeadline: 0n,
-        checkoutHash: computeCheckoutHash(marked),
-    };
+    markedOrder = madeUpOrder({ buyer: BUYER, seller: SELLER, commitDeadline: 0n, checkoutHash: computeCheckoutHash(marked) });
 });
 
 const clauseOf = (doc: ReturnType<typeof extractClauseData>, key: Hex) => doc.clauses.find((c) => c.clauseKey === key)!;

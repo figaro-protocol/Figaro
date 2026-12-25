@@ -421,10 +421,9 @@ const POINTED_FILES: Record<string, string> = (() => {
     return Object.fromEntries([...byName].filter(([, paths]) => paths.length === 1).map(([name, [only]]) => [name, only]));
 })();
 
-/** The documents and comments whose symbol pointers are held: every document
- *  the bare-line-citation guard reads (docs/*.md less the handover,
- *  which stands at the commits it names, and the docs-site pages), and the
- *  bond figure. */
+/** The documents and comments whose symbol pointers are held: docs/*.md
+ *  (less the handover, which stands at the commits it names), the docs-site
+ *  pages, and the bond figure. */
 const POINTING_FILES = [
     ...TRACKED.filter((f) => /^docs\/[^/]+\.md$/.test(f) && f !== "docs/AUDITOR_HANDOVER.md"),
     ...TRACKED.filter((f) => /^docs-site\/site\/.+\.mdx$/.test(f)),

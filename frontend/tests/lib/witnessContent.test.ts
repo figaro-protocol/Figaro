@@ -37,10 +37,14 @@ import {
 } from "@/lib/core/witnessContent";
 import { PROVENANCE_LEAF_KEY, provenanceLeafBytes } from "@figaro-protocol/sdk";
 import { generateOrderKeypair } from "@figaro-protocol/sdk/handoff";
-import { getClauseSpec, loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
+import { getClauseSpec } from "@/lib/shared/clauseSpecSource";
 import { extractProcessLogs } from "@/lib/data/audit/processLogsExtract";
 import type { Order } from "@/lib/core/store";
 import { keyOf, pinSpec, primeClauseSpecs } from "./primeClauseSpecs";
+import { storageEntries } from "../support/browserState";
+import { loadPinned, loadPinnedSpecs } from "../support/pinnedSpec";
+import { clauseBlock, termClause } from "../support/termClause";
+import { BLINDING_FIELD } from "../support/privateGradeClause";
 
 /** The wallet and chain every keep and read below is made for. */
 const H = { address: "0x00000000000000000000000000000000000000a1", chainId: 31337 };
@@ -57,12 +61,12 @@ const PRIVATE_SPEC = {
     description: "All-private stage fields — publication must withhold.",
     fields: [
         { name: "secret", type: "string", required: true, disposition: "private" },
-        { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true },
+        BLINDING_FIELD,
     ],
     stages: {
         "1": [
             { name: "secretReading", type: "string", required: true, disposition: "private" },
-            { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true },
+            BLINDING_FIELD,
         ],
     },
 };
@@ -71,8 +75,7 @@ const PRIVATE = pinSpec(PRIVATE_SPEC);
 
 beforeAll(async () => {
     await primeClauseSpecs(["figaro-proximity-policy"]);
-    setClauseSpecFetcher(async () => PRIVATE.bytes);
-    await loadClauseSpec(PRIVATE.clauseKey, "mem://test-private-witness");
+    await loadPinned(PRIVATE, "mem://test-private-witness");
 });
 
 function proximityContent(): Hex {
@@ -318,11 +321,6 @@ describe("the attester keeps its own private witness content", () => {
  */
 describe("privacy is judged by the set the content was encoded from", () => {
     const ORDER = `0x${"1d".repeat(32)}` as Hex;
-    const BLOCK = (article: string) => ({
-        design: { article, scope: "agreement", nestsUnder: null, fills: [], composes: null },
-        checkout: { catalogueFills: [], profileFills: [] },
-        runtime: { interaction: null },
-    });
     // A private ladder (top-level set) that also declares a public stages[1].
     const LADDER = pinSpec({
         clauseId: "test-private-ladder",
@@ -331,43 +329,35 @@ describe("privacy is judged by the set the content was encoded from", () => {
         description: "A process-log clause whose ladder events are private.",
         fields: [
             { name: "eventType", type: "enum", values: ["placed", "picked", "delivered"], required: true, disposition: "private" },
-            { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true },
+            BLINDING_FIELD,
         ],
         stages: { "1": [{ name: "note", type: "string", required: true }] },
-        block: BLOCK("attestations"),
+        block: clauseBlock("attestations"),
     });
     // A public top-level set with a private stages[1].
-    const MIRROR = pinSpec({
+    const MIRROR = termClause({
         clauseId: "test-private-stage",
-        version: 1,
         title: "Private stage",
         description: "A public term whose stage-1 witness is private.",
-        fields: [{ name: "term", type: "string", required: true }],
         stages: {
             "1": [
                 { name: "reading", type: "string", required: true, disposition: "private" },
-                { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true },
+                BLINDING_FIELD,
             ],
         },
-        block: BLOCK("test-article"),
+        block: clauseBlock("test-article"),
     });
     // Every set public.
-    const PUBLIC = pinSpec({
+    const PUBLIC = termClause({
         clauseId: "test-public-stage",
-        version: 1,
         title: "Public stage",
         description: "A public term with a public stage-1 witness.",
-        fields: [{ name: "term", type: "string", required: true }],
         stages: { "1": [{ name: "reading", type: "string", required: true }] },
-        block: BLOCK("test-article"),
+        block: clauseBlock("test-article"),
     });
 
     beforeAll(async () => {
-        const bytes: Record<string, string> = { "mem://ladder": LADDER.bytes, "mem://mirror": MIRROR.bytes, "mem://public": PUBLIC.bytes };
-        setClauseSpecFetcher(async (uri) => bytes[uri] ?? PRIVATE.bytes);
-        await loadClauseSpec(LADDER.clauseKey, "mem://ladder");
-        await loadClauseSpec(MIRROR.clauseKey, "mem://mirror");
-        await loadClauseSpec(PUBLIC.clauseKey, "mem://public");
+        await loadPinnedSpecs(LADDER, MIRROR, PUBLIC);
     });
 
     const ladderEvent = () => encodeContentFromSpec(getClauseSpec(LADDER.clauseKey)!, { eventType: "delivered", blinding: `0x${"5e".repeat(32)}` });
@@ -429,14 +419,7 @@ describe("privacy is judged by the set the content was encoded from", () => {
 });
 
 /** Every stored value under the kept prefix, by storage key. */
-function keptEntries(): Array<[string, string]> {
-    const out: Array<[string, string]> = [];
-    for (let i = 0; i < window.localStorage.length; i++) {
-        const key = window.localStorage.key(i)!;
-        if (key.startsWith(KEPT_WITNESS_STORAGE_KEY)) out.push([key, window.localStorage.getItem(key)!]);
-    }
-    return out;
-}
+const keptEntries = () => storageEntries(KEPT_WITNESS_STORAGE_KEY);
 
 describe("the kept values are read from the checked bytes", () => {
     const ORDER = `0x${"2d".repeat(32)}` as Hex;

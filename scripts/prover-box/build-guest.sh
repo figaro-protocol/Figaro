@@ -26,10 +26,10 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 #   ./build-guest.sh <release sha>        (or RELEASE_COMMIT=<sha> ./build-guest.sh)
 node "$REPO_ROOT/scripts/check-release-revision.mjs" "${1:-${RELEASE_COMMIT:-}}"
 
-# The SP1 release the guest is built in is the lock's sp1-sdk version — the
-# read the CI workflows make — so the box, CI and the library agree.
-SP1_TAG=v$(awk '/^name = "sp1-sdk"$/{getline; gsub(/version = |"/, ""); print; exit}' "$REPO_ROOT/prover/Cargo.lock")
-[ "$SP1_TAG" != "v" ] || { echo "could not read the sp1-sdk version from Cargo.lock"; exit 1; }
+# The SP1 release the guest is built in is the lock's sp1-sdk version, by the
+# read CI and provision.sh make (sp1-version.sh), so the box, CI and the
+# library agree.
+SP1_TAG=$(bash "$REPO_ROOT/scripts/prover-box/sp1-version.sh" "$REPO_ROOT/prover/Cargo.lock")
 
 # The build image is named by its digest, never by its tag alone: a tag can be
 # moved to another image, and the image compiles the guest, so another image

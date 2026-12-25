@@ -15,25 +15,8 @@
  *   neighbors and promoting an odd last node unchanged.
  */
 import { keccak_256 } from "@noble/hashes/sha3";
+import { bytesToHex as hex, concatBytes as cat, hexToBytes as bytes } from "./bytes.js";
 
-function bytes(hex: string): Uint8Array {
-    const h = hex.startsWith("0x") ? hex.slice(2) : hex;
-    if (h.length % 2 !== 0) throw new Error(`odd hex: ${hex}`);
-    const out = new Uint8Array(h.length / 2);
-    for (let i = 0; i < out.length; i++) out[i] = parseInt(h.slice(2 * i, 2 * i + 2), 16);
-    return out;
-}
-
-function hex(b: Uint8Array): `0x${string}` {
-    return `0x${Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("")}`;
-}
-
-function cat(...parts: Uint8Array[]): Uint8Array {
-    const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
-    let o = 0;
-    for (const p of parts) { out.set(p, o); o += p.length; }
-    return out;
-}
 
 /** The UTF-8 bytes of a string, as hex. */
 export function utf8Hex(s: string): `0x${string}` {

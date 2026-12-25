@@ -1,45 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-
+import { COMMITMENT, FUNDING_LEG } from "../support/swapFundingNet";
 // The pool arithmetic is the SDK's (sdk/tests/uniswapV3Quote.test.ts); here
 // the leg's use of it: the quote the venue gives, and what the party signs.
-const poolQuote = vi.fn();
-vi.mock("@figaro-protocol/sdk/uniswap-v3", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@figaro-protocol/sdk/uniswap-v3")>()),
-    quoteExactOutputFromPools: (...args: unknown[]) => poolQuote(...args),
-}));
-vi.mock("@/lib/composability/contracts", () => ({
-    getWitnessSwapAndCommitCoordinator: () => "0x" + "c0".repeat(20),
-}));
-vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@figaro-protocol/sdk")>()),
-    readSwapCoordinatorContracts: async () => ({ permit2: "0x" + "a2".repeat(20), router: "0x" + "d0".repeat(20) }),
-}));
+import { poolQuote, swapRouter02Client } from "../support/uniswapVenue";
 
 import { decodeFunctionData, keccak256 } from "viem";
 import { SWAP_ROUTER_02_ABI } from "@figaro-protocol/sdk/uniswap-v3";
-import type { Commitment } from "@figaro-protocol/sdk";
 import { quoteFundingLeg, signFundingLeg } from "@/lib/composability/swapFunding";
 import { _resetSwapVenueCache_TESTING_ONLY, capWithSlippage } from "@/lib/composability/swapVenue";
 
-const COMMITMENT: Commitment = {
-    processId: `0x${"00".repeat(32)}`,
-    buyer: `0x${"0b".repeat(20)}`,
-    seller: `0x${"05".repeat(20)}`,
-    token: `0x${"22".repeat(20)}`,
-    payment: 2500n,
-    runningTotal: 2500n,
-    checkoutHash: `0x${"c4".repeat(32)}`,
-    salt: 1n,
-    commitDeadline: 9_999_999_999n,
-};
-
 /** A router that answers as SwapRouter02 (factory() answers). */
-const publicClient = {
-    readContract: vi.fn(async ({ functionName }: { functionName: string }) => {
-        if (functionName === "factory") return "0x" + "f0".repeat(20);
-        throw new Error(`no such function ${functionName}`);
-    }),
-} as never;
+const publicClient = swapRouter02Client();
 
 /**
  * The reference tooling signs a tight bound on the swap leg. The route is
@@ -61,15 +32,7 @@ describe("the signed swap leg carries the quote plus the stated slippage as its 
     for (const c of cases) {
         it(`quote ${c.amountIn} at ${c.slippageBps} bps: amountInMaximum = maxInput = ${c.bound}`, async () => {
             poolQuote.mockResolvedValue({ fee: 500, pool: "0x" + "9a".repeat(20), amountIn: c.amountIn, blockNumber: 7n });
-            const quote = await quoteFundingLeg({
-                publicClient,
-                chainId: 31337,
-                inputToken: ("0x" + "11".repeat(20)) as `0x${string}`,
-                currency: COMMITMENT.token,
-                bondAmount: 5000n,
-                deadline: 9_999_999_999n,
-                slippageBps: c.slippageBps,
-            });
+            const quote = await quoteFundingLeg({ publicClient, ...FUNDING_LEG, slippageBps: c.slippageBps });
             expect(capWithSlippage(c.amountIn, c.slippageBps)).toBe(c.bound);
             expect(quote.maxInput).toBe(c.bound);
 

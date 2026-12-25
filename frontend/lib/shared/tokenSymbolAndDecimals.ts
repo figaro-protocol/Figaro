@@ -15,6 +15,13 @@ export interface TokenSymbolAndDecimals {
     decimals: number;
 }
 
+/** Read `decimals()` of `token`; throws when the token does not answer. The
+ *  one off-hook read of a token's decimals: a caller says what an unread
+ *  token means on its own surface, and never assumes 18. */
+export async function readTokenDecimals(client: Pick<PublicClient, "readContract">, token: Address): Promise<number> {
+    return Number(await client.readContract({ address: token, abi: ERC20_ABI, functionName: "decimals" }));
+}
+
 /** Read `symbol()` and `decimals()` of `token`; throws when either fails. */
 export async function readTokenSymbolAndDecimals(
     client: Pick<PublicClient, "readContract">,
@@ -22,7 +29,7 @@ export async function readTokenSymbolAndDecimals(
 ): Promise<TokenSymbolAndDecimals> {
     const [symbol, decimals] = await Promise.all([
         client.readContract({ address: token, abi: ERC20_ABI, functionName: "symbol" }),
-        client.readContract({ address: token, abi: ERC20_ABI, functionName: "decimals" }),
+        readTokenDecimals(client, token),
     ]);
-    return { symbol: String(symbol), decimals: Number(decimals) };
+    return { symbol: String(symbol), decimals };
 }

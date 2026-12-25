@@ -8,7 +8,7 @@
  * began is never removed by it.
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, renderHook } from "@testing-library/react";
+import { renderHook } from "@testing-library/react";
 import { keccak256, type Hex } from "viem";
 import { prepareAttestationContent } from "@figaro-protocol/sdk/agent";
 
@@ -17,7 +17,6 @@ const TX = `0x${"12".repeat(32)}` as Hex;
 
 /** How the chain and the wallet answer this filing. */
 const w = vi.hoisted(() => ({
-    clauseKey: "",
     simulate: async (): Promise<unknown> => undefined,
     write: async (): Promise<Hex> => `0x${"12".repeat(32)}` as Hex,
     receipt: async (): Promise<{ status: string }> => ({ status: "success" }),
@@ -27,37 +26,16 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ 
         chain: { id: 31337 },
         simulateContract: () => w.simulate(),
         waitForTransactionReceipt: () => w.receipt(),
-    }) }, {
-    useWriteContract: () => ({ writeContractAsync: () => w.write(), data: undefined, isPending: false }),
-    useWaitForTransactionReceipt: () => ({ isLoading: false, isSuccess: false }),
-}));
-vi.mock("@/lib/core/contracts", async (importOriginal) =>
-    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { coordinator: () => "0x00000000000000000000000000000000000a7701" }));
-vi.mock("@/lib/core/indexer", () => ({
-    getAllOrderCommitted: async () => [{ args: { orderHash: `0x${"0d".repeat(32)}`, checkoutHash: `0x${"cc".repeat(32)}` } }],
-    getStringArg: (log: { args: Record<string, unknown> }, key: string) => String(log.args[key]),
-}));
-vi.mock("@/lib/core/signedCommitment", () => ({ committedRowCommitment: ({ orderHash: _orderHash, ...c }: { orderHash: string } & Record<string, unknown>) => c }));
-vi.mock("@/lib/core/agreementFetch", () => ({
-    fetchAgreement: async () => ({
-        status: "present",
-        value: {
-            version: "a1",
-            buyer: "0x1111111111111111111111111111111111111111",
-            seller: "0x2222222222222222222222222222222222222222",
-            clauses: [{ clause: w.clauseKey, data: { note: "committed" } }],
-        },
-    }),
-}));
-vi.mock("@/lib/core/witnessContent", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/core/witnessContent")>()),
-    publishWitnessContent: async () => undefined,
-}));
+    }) }, (await import("../support/wagmiMock")).writeHooks(() => () => w.write())));
 
+import { filing } from "../support/attestationFiling";
+import { caught as caughtOf } from "../support/readStates";
 import { useAttestationCoordinatorActions } from "@/lib/core/useAttestationCoordinatorActions";
 import { keepPrivateWitnessContent, readKeptWitnessContent } from "@/lib/core/witnessContent";
-import { getClauseSpec, loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
+import { getClauseSpec } from "@/lib/shared/clauseSpecSource";
 import { pinSpec } from "./primeClauseSpecs";
+import { loadPinned } from "../support/pinnedSpec";
+import { BLINDING_FIELD } from "../support/privateGradeClause";
 
 const PRIVATE = pinSpec({
     clauseId: "test-kept-copy-unsent",
@@ -68,15 +46,14 @@ const PRIVATE = pinSpec({
     stages: {
         "1": [
             { name: "reading", type: "string", required: true, disposition: "private" },
-            { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true },
+            BLINDING_FIELD,
         ],
     },
 });
 
 beforeAll(async () => {
-    setClauseSpecFetcher(async () => PRIVATE.bytes);
-    await loadClauseSpec(PRIVATE.clauseKey, "mem://kept-copy-unsent");
-    w.clauseKey = PRIVATE.clauseKey;
+    await loadPinned(PRIVATE, "mem://kept-copy-unsent");
+    filing.clauseKeys = [PRIVATE.clauseKey];
 });
 
 beforeEach(() => {
@@ -89,14 +66,7 @@ beforeEach(() => {
 /** File one private stage-1 attestation; its content and what it threw. */
 async function file(content: Hex = prepareAttestationContent(getClauseSpec(PRIVATE.clauseKey)!, { reading: "4.2" }, { stage: 1 }).content) {
     const { result } = renderHook(() => useAttestationCoordinatorActions());
-    let caught: unknown;
-    await act(async () => {
-        try {
-            await result.current.submitAttestation("seller", { orderHash: ORDER, clauseId: PRIVATE.clauseKey as Hex, stage: 1, content });
-        } catch (e) {
-            caught = e;
-        }
-    });
+    const caught: unknown = await caughtOf(() => result.current.submitAttestation("seller", { orderHash: ORDER, clauseId: PRIVATE.clauseKey as Hex, stage: 1, content }));
     const kept = readKeptWitnessContent({ address: "0x2222222222222222222222222222222222222222", chainId: 31337 }, { orderHash: ORDER, clauseId: PRIVATE.clauseKey, stage: 1, contentRef: keccak256(content) });
     return { caught, kept };
 }

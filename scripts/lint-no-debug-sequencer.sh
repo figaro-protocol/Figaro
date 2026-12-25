@@ -15,22 +15,14 @@ set -euo pipefail
 
 BANNED='target/debug/sequencer'
 
-# scan <root> — reads paths, relative to <root>, on stdin.
+# scan <root> — reads paths, relative to <root>, on stdin (scan_paths,
+# scripts/guard-common.sh). This file is skipped: it names the banned string by design.
+# shellcheck source=guard-common.sh
+source "$(dirname "${BASH_SOURCE[0]}")/guard-common.sh"
 scan() {
-    local root="$1" fail=0 f hits
-    while IFS= read -r f; do
-        case "$f" in
-            scripts/lint-no-debug-sequencer.sh) continue ;;  # names the banned string by design
-        esac
-        [ -f "$root/$f" ] || continue
-        hits=$(grep -nF "$BANNED" "$root/$f" || true)
-        if [ -n "$hits" ]; then
-            echo "[no-debug-sequencer] $f — the debug sequencer's embedded guest is not canonical (use target/release/sequencer)"
-            echo "$hits" | sed 's/^/    /' | cut -c1-160
-            fail=1
-        fi
-    done
-    return $fail
+    scan_paths "$1" no-debug-sequencer \
+        "the debug sequencer's embedded guest is not canonical (use target/release/sequencer)" \
+        F "$BANNED" "" scripts/lint-no-debug-sequencer.sh
 }
 
 if [ "${1:-}" = "--self-test" ]; then

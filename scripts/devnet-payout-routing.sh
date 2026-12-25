@@ -24,6 +24,8 @@ cd "$REPO_ROOT"
 RPC_URL="${RPC_URL:-http://127.0.0.1:8545}"
 # shellcheck source=deploy-common.sh
 source "$SCRIPT_DIR/deploy-common.sh"
+# shellcheck source=devstack-common.sh
+source "$SCRIPT_DIR/devstack-common.sh"
 rpc_is_loopback || { echo "❌ devnet only: RPC_URL must be a local Anvil node" >&2; exit 1; }
 if [ "$(cast chain-id --rpc-url "$RPC_URL")" != "31337" ]; then
   echo "❌ devnet only: the node at RPC_URL is not chain 31337" >&2; exit 1
@@ -35,7 +37,7 @@ if [ ! -f "$ARTIFACT" ]; then
 fi
 BYTECODE=$(jq -r '.bytecode.object' "$ARTIFACT")
 
-SENDER=0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266  # anvil[0], unlocked on the devnet
+SENDER=$(anvil_accounts 0 1) # anvil[0], unlocked on the devnet
 RECEIPT=$(cast send --unlocked --from "$SENDER" --rpc-url "$RPC_URL" --json --create "$BYTECODE")
 ADDRESS=$(echo "$RECEIPT" | jq -r '.contractAddress')
 if [ -z "$ADDRESS" ] || [ "$ADDRESS" = "null" ]; then

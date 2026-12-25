@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import "../support/mounted";
 import { render, screen } from "@testing-library/react";
 
 const listingsMock = vi.fn();
@@ -10,7 +11,6 @@ vi.mock("wagmi", () => {
     const noWallet = (name: string) => () => { throw new Error(`MemberDiscovery read the wallet hook ${name}`); };
     return { useAccount: noWallet("useAccount"), useChainId: () => 31337, useConnection: noWallet("useConnection"), usePublicClient: () => null };
 });
-vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
 vi.mock("@/app/(app)/discover/_components/useDeviceLocation", () => ({
     useDeviceLocation: () => ({ status: "idle", geohash: null, error: null, request: () => undefined, clear: () => undefined }),
 }));

@@ -6,15 +6,15 @@
  */
 import { beforeEach, describe, expect, it } from "vitest";
 import { renderHook } from "@testing-library/react";
-import { canonicalize, computeClauseKey } from "@figaro-protocol/sdk";
 import { pricedByBuyer } from "@/lib/checkout/checkoutDerivations";
 import { deriveSignState } from "@/lib/checkout/signState";
 import { memberCover } from "@/lib/data/explorer";
 import { memberPictureUri } from "@/lib/registries/memberListing";
-import { _resetClauseSpecCache_TESTING_ONLY, loadClauseSpec, setClauseSpecFetcher, specSource } from "@/lib/shared/clauseSpecSource";
+import { _resetClauseSpecCache_TESTING_ONLY, specSource } from "@/lib/shared/clauseSpecSource";
 import { normalizeAddressParam } from "@/lib/shared/evm";
 import { useViewedWallet } from "@/lib/shared/viewedWallet";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
+import { serveSpec } from "../support/pinnedSpec";
 
 const WALLET = ANVIL_ACCOUNTS[1];
 const CID = "bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy";
@@ -77,9 +77,7 @@ describe("the hints the SDK reads from a clause", () => {
                 checkout: { dataSources: "sources", catalogueMeasures: { density: { from: "density", combine: "average" } } },
             },
         };
-        setClauseSpecFetcher(async () => canonicalize(spec));
-        const key = computeClauseKey(spec as never);
-        await loadClauseSpec(key, "ipfs://x");
+        const key = await serveSpec(spec);
         expect(specSource().get(key)?.hints).toEqual({ article: "data", dataSources: "sources" });
     });
 });

@@ -11,15 +11,12 @@
  * every old fill while the per-order toggle reset them all.
  * Runs with a v2 of the dispute-forum clause in the module cache.
  */
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
-import { keyOf, pinSpec, primeClauseSpecs, canonicalFileBytes } from "./primeClauseSpecs";
+import { keyOf, pinSpec, primeClauseSpecs, authoredSpec } from "./primeClauseSpecs";
+import { loadPinnedBesideFiles } from "../support/pinnedSpec";
 import { assemblyClauseDefaults, toggleClauseByKey } from "@/lib/designer/draftToAssembly";
-import { loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
 
 const CLAUSE = "figaro-arbitration-kleros";
-const CLAUSES_DIR = path.resolve(process.cwd(), "../clauses");
 
 let V1 = "" as `0x${string}`;
 let V2 = "" as `0x${string}`;
@@ -27,15 +24,13 @@ let V2 = "" as `0x${string}`;
 beforeAll(async () => {
     await primeClauseSpecs([CLAUSE]);
     V1 = keyOf(CLAUSE);
-    const v1 = JSON.parse(readFileSync(path.join(CLAUSES_DIR, `${CLAUSE}.json`), "utf8")) as {
+    const v1 = authoredSpec(CLAUSE) as {
         block: { design: { fills: string[] } };
     };
     // v2 still declares klerosCourt as a design fill; klerosMinJurors is no
     // longer the designer's to fill.
     const v2 = pinSpec({ ...v1, version: 2, block: { ...v1.block, design: { ...v1.block.design, fills: ["klerosCourt"] } } });
-    const uri = `stranger://${CLAUSE}/2`;
-    setClauseSpecFetcher(async (u) => (u === uri ? v2.bytes : canonicalFileBytes(u)));
-    await loadClauseSpec(v2.clauseKey, uri);
+    await loadPinnedBesideFiles({ [`stranger://${CLAUSE}/2`]: v2 });
     V2 = v2.clauseKey;
 });
 

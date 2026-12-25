@@ -27,46 +27,25 @@ import {
     sdJwtVcVerifier,
     verifySdJwtVcPresentation,
     SD_JWT_VC_STANDARD,
-    type Commitment,
     type PresentationCheckInput,
 } from "../src/index.js";
 import { b64UrlEncode } from "../src/handoff/ecdh.js";
 import type { PresentationRequestV1 } from "../src/clauses/index.js";
 import { narrow } from "./narrow.js";
+import {
+    CONTRACT, D_CLASS, digest, enc, HOLDER_JWK, HOLDER_SK, ISS, jwsEdDsa, jwsEs256, METADATA_URL, order, p256Jwk, refusal, serve, uncheckedReason, VCT,
+} from "./sdJwtVcIssuer.js";
+import { CHAIN_ID } from "./parties.js";
 
 const STANDARD = "test-sd-jwt-vc";
 registerPresentationVerifier(STANDARD, verifySdJwtVcPresentation);
 
-const enc = (value: unknown) => b64UrlEncode(utf8ToBytes(JSON.stringify(value)));
-const digest = (text: string) => b64UrlEncode(sha256(utf8ToBytes(text)));
-
-const ISS = "https://issuer.example";
-const METADATA_URL = "https://issuer.example/.well-known/jwt-vc-issuer";
-const VCT = "https://credentials.example/driving-license";
-
-const p256Jwk = (sk: Uint8Array, kid: string) => {
-    const pub = p256.getPublicKey(sk, false);
-    return { kty: "EC", crv: "P-256", kid, x: b64UrlEncode(pub.slice(1, 33)), y: b64UrlEncode(pub.slice(33)) };
-};
 const ISSUER_SK = p256.utils.randomPrivateKey();
 const ISSUER_JWK = p256Jwk(ISSUER_SK, "k1");
 const FORGER_SK = p256.utils.randomPrivateKey();
 const FORGER_JWK = p256Jwk(FORGER_SK, "k1");
-const HOLDER_SK = ed25519.utils.randomPrivateKey();
-const HOLDER_JWK = { kty: "OKP", crv: "Ed25519", x: b64UrlEncode(ed25519.getPublicKey(HOLDER_SK)) };
 const OTHER_HOLDER_SK = ed25519.utils.randomPrivateKey();
 
-function jwsEs256(header: object, payload: object, sk = ISSUER_SK): string {
-    const input = `${enc(header)}.${enc(payload)}`;
-    const sig = p256.sign(utf8ToBytes(input), sk, { prehash: true }).toCompactRawBytes();
-    return `${input}.${b64UrlEncode(sig)}`;
-}
-function jwsEdDsa(header: object, payload: object, sk = HOLDER_SK): string {
-    const input = `${enc(header)}.${enc(payload)}`;
-    return `${input}.${b64UrlEncode(ed25519.sign(utf8ToBytes(input), sk))}`;
-}
-
-const D_CLASS = enc(["salt-1", "license_class", "C"]);
 const D_NAME = enc(["salt-2", "family_name", "Doe"]);
 
 interface Opts {
@@ -87,37 +66,28 @@ function issuerJwt(opts: Opts = {}): string {
         iss: ISS, vct: VCT, iat: 1_700_000_000,
         _sd: [digest(D_CLASS), digest(D_NAME)], _sd_alg: "sha-256", cnf: { jwk: HOLDER_JWK }, ...opts.issuerPayload,
     };
-    return jwsEs256({ alg: "ES256", typ: "dc+sd-jwt", kid: "k1", ...opts.issuerHeader }, payload, opts.issuerSk);
+    return jwsEs256({ alg: "ES256", typ: "dc+sd-jwt", kid: "k1", ...opts.issuerHeader }, payload, opts.issuerSk ?? ISSUER_SK);
 }
 function kbJwt(body: string, challenge: string, audience: string, opts: Opts = {}): string {
     return jwsEdDsa({ alg: "EdDSA", typ: "kb+jwt", ...opts.kbHeader }, {
         iat: 1_700_000_100, nonce: challenge, aud: audience, sd_hash: opts.sdHash ?? digest(body), ...opts.kbPayload,
-    }, opts.kbSk);
+    }, opts.kbSk ?? HOLDER_SK);
 }
 function present(challenge: string, audience: string, opts: Opts = {}): string {
     const body = `${opts.issued ?? issuerJwt(opts)}~${(opts.disclosures ?? [D_CLASS]).map((d) => `${d}~`).join("")}`;
     return opts.noKb ? body : `${body}${kbJwt(body, challenge, audience, opts)}`;
 }
 
-const order = (salt: bigint): Commitment => ({
-    processId: `0x${"00".repeat(32)}`, buyer: "0x0376AAc07Ad725E01357B1725B5ceC61aE10473c", seller: "0xAd29D7a8aD3639F97798c768202F27C1dE81DC55",
-    token: "0x5615dEB798BB3E4dFa0139dFa1b3D433Cc23b72f", payment: 100n, runningTotal: 100n,
-    checkoutHash: `0x${"4d".repeat(32)}`, salt, commitDeadline: 2000n,
-});
-const CORE = "0x000000000000000000000000000000000000c0de" as Hex;
+const CORE = CONTRACT;
 const OTHER_CONTRACT = "0x000000000000000000000000000000000000bead" as Hex;
-const A = presentationChallenge(order(1n), 31337, CORE);
-const B = presentationChallenge(order(2n), 31337, CORE);
-const A_ELSEWHERE = presentationChallenge(order(1n), 31337, OTHER_CONTRACT);
+const A = presentationChallenge(order(1n), CHAIN_ID, CORE);
+const B = presentationChallenge(order(2n), CHAIN_ID, CORE);
+const A_ELSEWHERE = presentationChallenge(order(1n), CHAIN_ID, OTHER_CONTRACT);
 
 const QUERY = { id: "license", format: "dc+sd-jwt", meta: { vct_values: [VCT] }, claims: [{ path: ["license_class"], values: ["C", "CE"] }] };
 const REQUEST: PresentationRequestV1 = { holder: "seller", standard: STANDARD, issuers: [ISS], query: QUERY };
 
 const METADATA: Record<string, unknown> = { [METADATA_URL]: { issuer: ISS, jwks: { keys: [ISSUER_JWK] } } };
-const serve = (docs: Record<string, unknown>) => async (uri: string) => {
-    if (!Object.prototype.hasOwnProperty.call(docs, uri)) throw new Error(`no document at ${uri}`);
-    return docs[uri];
-};
 const input = (text: string, at = A, over: Partial<PresentationCheckInput> = {}): PresentationCheckInput => ({
     request: REQUEST,
     presentation: { standard: STANDARD, presentation: text, issuerMaterial: { keys: [FORGER_JWK] } },
@@ -126,8 +96,6 @@ const input = (text: string, at = A, over: Partial<PresentationCheckInput> = {})
 const withQuery = (query: unknown) => ({ request: { ...REQUEST, query } });
 const check = (i: PresentationCheckInput) => checkPresentation(i);
 const kindOf = async (i: PresentationCheckInput) => (await check(i)).kind;
-const refusal = async (i: PresentationCheckInput) => narrow(await check(i), "kind", "does-not-verify").reason;
-const uncheckedReason = async (i: PresentationCheckInput) => narrow(await check(i), "kind", "unchecked").reason;
 
 describe("verifySdJwtVcPresentation: the order binding", () => {
     it("a presentation made for order A verifies against the request for order A, and shows only what was disclosed", async () => {

@@ -34,7 +34,7 @@ import { p256 } from "@noble/curves/p256";
 import { ed25519 } from "@noble/curves/ed25519";
 import { sha256 } from "@noble/hashes/sha2";
 import { utf8ToBytes } from "@noble/hashes/utils";
-import { b64UrlDecode, b64UrlEncode } from "./handoff/ecdh.js";
+import { b64UrlDecodeCanonical, b64UrlEncode } from "./handoff/ecdh.js";
 import { strippedKeyPath } from "./safeJson.js";
 import { errorMessage, isPlainRecord } from "./types.js";
 import { StatusIndexOutOfBounds, statusListValue, statusTypeName } from "./tokenStatusList.js";
@@ -61,14 +61,11 @@ export const SD_JWT_VC_FORMAT = "dc+sd-jwt";
 /** A failure this verifier cannot decide: the outcome is then unchecked. */
 class Unchecked extends Error {}
 
-const B64URL = /^[A-Za-z0-9_-]+$/;
-
 /** The bytes of a base64url segment, refused unless it is the canonical
  *  unpadded form (RFC 9901 § 4, its ABNF; RFC 7515 § 2). */
 function decodeSegment(segment: string, what: string): Uint8Array {
-    if (!B64URL.test(segment) || segment.length % 4 === 1) throw new Error(`${what} is not base64url`);
-    const bytes = b64UrlDecode(segment);
-    if (b64UrlEncode(bytes) !== segment) throw new Error(`${what} is not canonical base64url`);
+    const bytes = b64UrlDecodeCanonical(segment);
+    if (typeof bytes === "string") throw new Error(`${what} is ${bytes}`);
     return bytes;
 }
 

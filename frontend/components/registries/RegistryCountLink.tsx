@@ -24,17 +24,11 @@ import { useAllRegisteredClauses } from "@/lib/registries/useClauseRegistry";
 import { usePublishedAssemblies } from "@/lib/registries/useProcessRegistry";
 import { usePublishedAgreements } from "@/lib/registries/useAgreementRegistry";
 import { useRegisteredMembers } from "@/lib/registries/useRegisteredMembers";
+import { REGISTRY_FAMILY_NAMES } from "@/components/registries/registryFamilyNames";
 import type { RegistryFamily } from "@/lib/registries/explorer";
 import { isLiveRegistration } from "@/lib/shared/clauseSpecSource";
 import { mapRead, type NetworkRead } from "@/lib/shared/networkRead";
 import { repositoryBlob, repositoryTree } from "@/lib/shared/repository";
-
-const NOUN: Record<RegistryFamily, [string, string]> = {
-    clauses: ["clause", "clauses"],
-    agreements: ["agreement", "agreements"],
-    assemblies: ["process design", "process designs"],
-    members: ["member", "members"],
-};
 
 const SDK_README = repositoryBlob("sdk/README.md");
 
@@ -70,7 +64,7 @@ function useFamilyCount(family: RegistryFamily): NetworkRead<number> {
 
 export function RegistryCountLink({ family }: { family: RegistryFamily }) {
     const count = useFamilyCount(family);
-    const [one, many] = NOUN[family];
+    const { singular: one, plural: many } = REGISTRY_FAMILY_NAMES[family];
     const scaffolding = SCAFFOLDING[family];
     return (
         <>

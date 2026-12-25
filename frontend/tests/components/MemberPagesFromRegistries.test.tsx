@@ -18,26 +18,20 @@
  */
 import React from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/mounted";
+import "../support/clauseSpecsLoaded";
+import { CORE } from "../support/parties";
+import "../support/registryNetReads";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
-import { encodeEventTopics } from "viem";
-import {
-    AGREEMENT_KIND,
-    EV_ORDER_SELLER,
-    PROCESS_DESIGN_KIND,
-    canonicalize,
-    processDesignHashOf,
-    type Hex,
-} from "@figaro-protocol/sdk";
-import { primeClauseSpecs, referenceAssembly } from "../lib/primeClauseSpecs";
-import { orderCommittedLog, orderResolvedLog, word } from "../lib/__fixtures__/coreLogs";
+import { type Hex } from "@figaro-protocol/sdk";
+import { primeClauseSpecs } from "../lib/primeClauseSpecs";
+import { orderCommittedLog, orderResolvedLog, orderSellerLog, word } from "../lib/__fixtures__/coreLogs";
 
 const SELLER = ANVIL_ACCOUNTS[2] as Hex;
 const UNANCHORED = ANVIL_ACCOUNTS[4] as Hex;
 const BUYER_1 = "0x00000000000000000000000000000000000000b1" as Hex;
 const BUYER_2 = "0x00000000000000000000000000000000000000b2" as Hex;
 const OTHER_SELLER = "0x00000000000000000000000000000000000000a9" as Hex;
-const CURRENCY = `0x${"ab".repeat(20)}` as Hex;
-const CORE = "0x2222222222222222222222222222222222222222" as Hex;
 
 const node = vi.hoisted(() => ({
     client: {
@@ -46,36 +40,25 @@ const node = vi.hoisted(() => ({
     },
 }));
 
-vi.mock("wagmi", () => ({
-    useAccount: () => ({ address: undefined }),
-    useChainId: () => 31337,
-    usePublicClient: () => node.client,
-}));
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => node.client }));
 vi.mock("@/lib/core/eventCache", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/core/eventCache")>()),
     ...(await import("../support/registryNet")).logReads(),
 }));
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), {
-        contracts: { core: "0x2222222222222222222222222222222222222222", batchVerifier: "" },
+        contracts: { core: CORE, batchVerifier: "" },
         batchVerifier: () => null,
         coordinator: () => "0x3333333333333333333333333333333333333333",
     }));
-vi.mock("@/lib/registries/contracts", async (importOriginal) =>
-    (await import("../support/registryNet")).registryContracts(await importOriginal<typeof import("@/lib/registries/contracts")>()));
-vi.mock("@/lib/shared/publicClient", async () => (await import("../support/registryNet")).bindingsClient());
-vi.mock("@/lib/shared/ipfsService", async (importOriginal) =>
-    (await import("../support/registryNet")).pinnedDocuments(await importOriginal<typeof import("@/lib/shared/ipfsService")>()));
 
 // The pages' other reads, as their own tests stand them in.
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ loaded: true, version: 0 }) }));
 vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: "DNM" }) }));
 vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(0));
 vi.mock("@/lib/checkout", () => ({ useCommerce: () => ({ address: undefined }) }));
 vi.mock("@/lib/checkout/cartStore", () => ({
     useCartStore: () => ({ items: [], addItem: vi.fn(), removeItem: vi.fn(), clearCart: vi.fn() }),
 }));
-vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
 vi.mock("@/app/(app)/discover/_components/useDeviceLocation", () => ({
     useDeviceLocation: () => ({ status: "idle", geohash: null, error: null, request: () => undefined, clear: () => undefined }),
 }));
@@ -85,7 +68,8 @@ vi.mock("@/components/members/MemberAgentIdentity", () => ({ MemberAgentIdentity
 import { MemberDiscovery } from "@/app/(app)/discover/_components/MemberDiscovery";
 import { MemberDetailView } from "@/app/(app)/s/view/_components/MemberDetailView";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
-import { clearNet, emit, keyRegistered, memberRegistered, net, pin, pinText } from "../support/registryNet";
+import { boundProfile, clearNet, emit, memberRegistered, net, pin, registerKitchen } from "../support/registryNet";
+import { registerReferenceDesign } from "../support/registeredReferenceDesign";
 
 /** One order as the Core logs it at commit: `OrderCommitted` and its `OrderSeller`. */
 function committed(order: { n: number; process: Hex; buyer: Hex; seller: Hex; payment: bigint; block: bigint }) {
@@ -93,8 +77,7 @@ function committed(order: { n: number; process: Hex; buyer: Hex; seller: Hex; pa
     emit(CORE, "OrderCommitted", orderCommittedLog({
         address: CORE, blockNumber: order.block, orderHash, processId: order.process, buyer: order.buyer, seller: order.seller, payment: order.payment,
     }));
-    const topics = encodeEventTopics({ abi: [EV_ORDER_SELLER], eventName: "OrderSeller", args: { orderHash, seller: order.seller } }) as Hex[];
-    emit(CORE, "OrderSeller", { address: CORE, topics, data: "0x", blockNumber: order.block, logIndex: 1, transactionHash: orderHash, blockHash: word(Number(order.block)) });
+    emit(CORE, "OrderSeller", orderSellerLog({ address: CORE, blockNumber: order.block, orderHash, seller: order.seller }));
     return orderHash;
 }
 
@@ -112,34 +95,12 @@ describe("the member pages — the registries' members and the Core's history, r
         clearNet();
 
         // The designer's registrations: each agreement, then the process design over them.
-        const { assembly, agreements } = referenceAssembly("pos.json");
-        let block = 10n;
-        for (const [agreementHash, doc] of Object.entries(agreements)) {
-            keyRegistered(AGREEMENT_KIND, agreementHash as Hex, pinText(canonicalize(doc)), block++);
-        }
-        designHash = processDesignHashOf(assembly);
-        keyRegistered(PROCESS_DESIGN_KIND, designHash, pinText(canonicalize(assembly)), block++);
+        designHash = registerReferenceDesign("pos.json");
 
         // Two members. The first binds the registered design and names a catalog.
-        const catalogURI = pin({
-            subjectAddress: SELLER, version: "1",
-            items: [{ id: "meal", name: "Meal", price: "5", category: "Goods", available: true }],
-        });
-        memberRegistered(SELLER, pin({
-            name: "Kitchen",
-            description: "Warm meals",
-            defaultTokenAddress: CURRENCY,
-            acceptedTokens: [{ address: CURRENCY, symbol: "DNM", decimals: 0 }],
-            processBindings: [{ bindingId: "b1", subjectAddress: SELLER, processDesignHash: designHash, coSellerBindings: [] }],
-            catalogURI,
-        }), 50n);
+        registerKitchen(SELLER, designHash, 0, { description: "Warm meals" });
         // The second binds a process design the list of keys does not hold.
-        memberRegistered(UNANCHORED, pin({
-            name: "Ghost",
-            defaultTokenAddress: CURRENCY,
-            acceptedTokens: [{ address: CURRENCY, symbol: "DNM", decimals: 0 }],
-            processBindings: [{ bindingId: "b1", subjectAddress: UNANCHORED, processDesignHash: word(0x77), coSellerBindings: [] }],
-        }), 51n);
+        memberRegistered(UNANCHORED, pin(boundProfile(UNANCHORED, "Ghost", word(0x77), 0)), 51n);
 
         // The Core's history. The member sold two orders, in two processes, to two buyers.
         const sold1 = committed({ n: 1, process: word(0xa1), buyer: BUYER_1, seller: SELLER, payment: 300n, block: 60n });

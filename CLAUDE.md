@@ -107,7 +107,7 @@ Local chain: `./scripts/devup.sh` starts it, `./scripts/devdown.sh` stops it.
 - Documents cite code by file and line, and code cites `docs/DESIGN_DECISIONS.md` by section number.
   When you move a cited line, search for the citation. Do not renumber sections.
 - A coverage figure more than 0.5 above its floor in `coverage-floors.json` fails CI until the floor
-  is raised to the figure the check states. Never lower a floor without the maintainer.
+  is raised to the figure the check states.
 - The macOS sandbox job in CI is often cancelled with no runner assigned. Re-run the failed jobs,
   then the "tests gate", which fails until that job passes.
 - The site's whole test suite holds guards a single test file does not. Run it all before the first

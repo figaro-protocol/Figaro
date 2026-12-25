@@ -21,44 +21,15 @@
  */
 import React from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/clauseSpecsLoaded";
+import { BUYER_ACCOUNT, SELLER_ACCOUNT, ceremony, connect, request, resetCeremony, sellerAsksBuyerSends } from "../support/ceremonyPanels";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { keccak256, type Hex } from "viem";
-import { privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts";
 
-const SELLER_ACCOUNT = privateKeyToAccount(ANVIL_KEYS[1]);
-const BUYER_ACCOUNT = privateKeyToAccount(ANVIL_KEYS[2]);
-const THIRD_ACCOUNT = privateKeyToAccount(ANVIL_KEYS[3]);
+const THIRD_ACCOUNT = MEMBER_ACCOUNTS[3];
 const SELLER = SELLER_ACCOUNT.address;
 const BUYER = BUYER_ACCOUNT.address;
 
-type Row = { orderHash: string; clauseId: string; stage: number; attester: string; contentRef: string; blockNumber: number; universe: "direct" };
-type Filed = { role: string; orderHash: string; clauseId: string; stage: number; content: Hex };
-
-const net = vi.hoisted(() => ({
-    /** The wallet connected in the page under render. */
-    connected: undefined as undefined | {
-        address: string;
-        signMessage: (a: { message: string }) => Promise<string>;
-        signTypedData: (typed: unknown) => Promise<string>;
-    },
-    /** The attestations the chain holds. */
-    chain: [] as unknown[],
-    /** Every attestation write the panels made. */
-    filed: [] as unknown[],
-    /** The wallet the chain records as attester; the connected wallet when unset. */
-    attesterOverride: undefined as string | undefined,
-    hash: (_content: string): string => "",
-}));
-
-vi.mock("wagmi", () => {
-    const publicClient = {};
-    return {
-        useAccount: () => ({ address: net.connected?.address }),
-        useWalletClient: () => ({ data: net.connected ? { signMessage: net.connected.signMessage, signTypedData: net.connected.signTypedData } : undefined }),
-        useChainId: () => 31337,
-        usePublicClient: () => publicClient,
-    };
-});
 // The order's contract: the domain every ceremony message is signed under.
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), {
@@ -69,31 +40,13 @@ vi.mock("@/lib/data/handoff/channel", async () => {
     const { createMockChannel } = await import("@/lib/data/handoff/mockChannel");
     return { getHandoffChannel: async (address: string) => createMockChannel(address) };
 });
-vi.mock("@/lib/core/attestationIndexer", () => ({
-    getAttestationsByOrder: async (_id: number, orderHash: string) =>
-        (net.chain as Row[]).filter((row) => row.orderHash.toLowerCase() === orderHash.toLowerCase()),
-}));
-vi.mock("@/lib/core/useAttestationCoordinatorActions", () => ({
-    useAttestationCoordinatorActions: () => ({
-        // The coordinator logs the caller as attester and the content's hash as reference.
-        submitAttestation: async (role: string, a: { orderHash: string; clauseId: string; stage: number; content: string }) => {
-            net.filed.push({ role, orderHash: a.orderHash, clauseId: a.clauseId, stage: a.stage, content: a.content });
-            net.chain.push({
-                orderHash: a.orderHash, clauseId: a.clauseId, stage: a.stage,
-                attester: net.attesterOverride ?? net.connected!.address,
-                contentRef: net.hash(a.content), blockNumber: 10 + net.chain.length, universe: "direct",
-            });
-        },
-    }),
-}));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ version: 0, loaded: true, errors: [] }) }));
 
 import { ContentDeliveryPanel } from "@/components/runtime/ContentDeliveryPanel";
 import { AddressDetailPanel } from "@/components/runtime/AddressDetailPanel";
 import { contentDigestOf } from "@/lib/data/handoff/contentDelivery";
 import { getClauseSpec } from "@/lib/shared/clauseSpecSource";
 import { keyOf, primeClauseSpecs } from "../lib/primeClauseSpecs";
-import { ANVIL_KEYS } from "../anvilAccounts";
+import { MEMBER_ACCOUNTS } from "../support/signedSealingKey";
 
 let contentKey: string;
 let addressKey: string;
@@ -102,7 +55,6 @@ beforeAll(async () => {
     await primeClauseSpecs(["figaro-content-handoff", "figaro-geolocation"]);
     contentKey = keyOf("figaro-content-handoff");
     addressKey = keyOf("figaro-geolocation");
-    net.hash = (content) => keccak256(content as Hex);
 });
 
 let orderSeq = 0;
@@ -112,58 +64,24 @@ function freshOrder(): Hex {
     return `0x${(0xce00 + orderSeq).toString(16).padStart(64, "0")}` as Hex;
 }
 
-function connect(account: PrivateKeyAccount) {
-    net.connected = {
-        address: account.address,
-        signMessage: ({ message }) => account.signMessage({ message }),
-        signTypedData: (typed) => account.signTypedData(typed as Parameters<typeof account.signTypedData>[0]),
-    };
-}
-
 beforeEach(() => {
     cleanup();
     window.localStorage.clear();
     window.sessionStorage.clear();
     window.__FIGARO_COORDINATION_MOCK__ = undefined;
-    net.connected = undefined;
-    net.chain = [];
-    net.filed = [];
-    net.attesterOverride = undefined;
+    resetCeremony();
 });
-
-async function request(testId: string, waitingFor: RegExp) {
-    const button = await screen.findByTestId(testId);
-    await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
-    await act(async () => { fireEvent.click(button); });
-    await waitFor(() => expect(screen.getByTestId(testId).textContent).toMatch(waitingFor));
-    cleanup();
-}
 
 describe("the address panel over the real ceremony", () => {
     const panel = (order: Hex) => <AddressDetailPanel processId="0xab" orderHash={order} clauseKey={addressKey} buyer={BUYER} seller={SELLER} />;
 
-    async function sellerAsksBuyerSends(order: Hex) {
-        connect(SELLER_ACCOUNT);
-        render(panel(order));
-        await request("interaction-address-request", /waiting for the buyer/i);
-
-        connect(BUYER_ACCOUNT);
-        render(panel(order));
-        const send = await screen.findByTestId("interaction-address-send", undefined, { timeout: 5000 });
-        fireEvent.change(screen.getByTestId("interaction-address-name"), { target: { value: "Ada Door" } });
-        fireEvent.change(screen.getByTestId("interaction-address-street"), { target: { value: "12 Canal Street" } });
-        await act(async () => { fireEvent.click(send); });
-        await screen.findByTestId("interaction-address-sent", undefined, { timeout: 5000 });
-        cleanup();
-    }
-
     it("useCeremonyPanel signs each message: the seller asks, the buyer sends, and the seller reads the buyer's detail against the buyer's anchor", async () => {
         const order = freshOrder();
-        await sellerAsksBuyerSends(order);
+        await sellerAsksBuyerSends(() => panel(order));
 
         // The buyer filed one anchor: as buyer, on this order, under the panel's clause, at stage 0.
-        expect(net.filed).toHaveLength(1);
-        const filed = net.filed[0] as Filed;
+        expect(ceremony.filed).toHaveLength(1);
+        const filed = ceremony.filed[0];
         expect({ role: filed.role, orderHash: filed.orderHash, clauseId: filed.clauseId, stage: filed.stage })
             .toEqual({ role: "buyer", orderHash: order, clauseId: addressKey, stage: 0 });
         // Only a hash went to the chain: the content names neither the addressee nor the street.
@@ -179,8 +97,8 @@ describe("the address panel over the real ceremony", () => {
 
     it("the same reference filed by another wallet is no anchor: the seller reads the detail with no verdict of a match", async () => {
         const order = freshOrder();
-        net.attesterOverride = THIRD_ACCOUNT.address;
-        await sellerAsksBuyerSends(order);
+        ceremony.attesterOverride = THIRD_ACCOUNT.address;
+        await sellerAsksBuyerSends(() => panel(order));
 
         connect(SELLER_ACCOUNT);
         render(panel(order));
@@ -215,8 +133,8 @@ describe("the content delivery panel over the real ceremony", () => {
         cleanup();
 
         // The seller filed one anchor: as seller, under the panel's clause, at the stage its spec marks.
-        expect(net.filed).toHaveLength(1);
-        const filed = net.filed[0] as Filed;
+        expect(ceremony.filed).toHaveLength(1);
+        const filed = ceremony.filed[0];
         expect({ role: filed.role, orderHash: filed.orderHash, clauseId: filed.clauseId, stage: filed.stage })
             .toEqual({ role: "seller", orderHash: order, clauseId: contentKey, stage: contentDigestOf(getClauseSpec(contentKey)!)!.stage });
 
@@ -246,7 +164,7 @@ describe("the two panels on an order of the batch path", () => {
         expect(screen.queryByTestId("interaction-address-send")).toBeNull();
         expect(screen.queryByTestId("interaction-address-name")).toBeNull();
         expect(screen.getByTestId("interaction-address-batch-path").textContent).toMatch(/batch path.*no send is offered/i);
-        expect(net.filed).toHaveLength(0);
+        expect(ceremony.filed).toHaveLength(0);
     });
 
     it("the buyer asks, and the seller's content panel offers no file to deliver and states why", async () => {
@@ -262,7 +180,7 @@ describe("the two panels on an order of the batch path", () => {
         await waitFor(() => expect(screen.queryByTestId("interaction-content-waiting")).toBeNull(), { timeout: 5000 });
         expect(screen.queryByTestId("interaction-content-file")).toBeNull();
         expect(screen.getByTestId("interaction-content-batch-path").textContent).toMatch(/batch path.*no send is offered/i);
-        expect(net.filed).toHaveLength(0);
+        expect(ceremony.filed).toHaveLength(0);
     });
 
     it("on the direct path neither panel shows the batch path's line", () => {

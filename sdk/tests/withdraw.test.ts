@@ -6,7 +6,7 @@ import {
     deriveAgreementWithdrawGate,
     type InFlightAgreement,
 } from "../src/derive/withdraw.js";
-import type { CoreEvents } from "../src/state.js";
+import { coreEvents } from "./coreLogs.js";
 import type { Agreement } from "../src/agreement.js";
 import type {
     Hex,
@@ -16,10 +16,8 @@ import type {
     ProcessResolvedEvent,
 } from "../src/types.js";
 import { keyOf } from "./specFixtures.js";
-import { ANVIL_ACCOUNTS } from "../../test/fixtures/anvilAccounts.js";
+import { BUYER, SELLER } from "./parties.js";
 
-const BUYER = ANVIL_ACCOUNTS[0] as Address;
-const SELLER = ANVIL_ACCOUNTS[1] as Address;
 const CURRENCY = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48" as Address;
 
 const PROC_A = ("0x" + "a".repeat(64)) as Hex;
@@ -41,15 +39,6 @@ function committed(overrides: Partial<OrderCommittedEvent> = {}): OrderCommitted
         commitDeadline: 0n,
         blockNumber: 1,
         transactionHash: null,
-        ...overrides,
-    };
-}
-
-function coreEvents(overrides: Partial<CoreEvents> = {}): CoreEvents {
-    return {
-        orderCommitted: [],
-        orderResolved: [],
-        processResolved: [],
         ...overrides,
     };
 }

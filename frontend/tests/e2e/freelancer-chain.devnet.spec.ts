@@ -45,43 +45,18 @@
  *             value-flow graph; one resolve pays every seller in MOCK.
  */
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
-import {
-    ATTESTATION_COORDINATOR_ABI,
-    calculateBonds,
-    parseOrderCommittedLogs,
-    parseOrderResolvedLogs,
-    parseProcessResolvedLogs,
-} from '@figaro-protocol/sdk';
+import { calculateBonds } from '@figaro-protocol/sdk';
 import { projectResolutionGraph, projectValueFlow, readFundingLegs } from '@figaro-protocol/sdk/derive';
-import { mnemonicToAccount } from 'viem/accounts';
-import { createPublicClient, createWalletClient, http, parseUnits, type Hex } from 'viem';
+import { mnemonicToAccount, privateKeyToAccount } from 'viem/accounts';
+import { parseUnits, type Hex } from 'viem';
 import {
-    LOCAL_ANVIL,
-    RPC_URL,
-    authorizeFundingToken,
-    confirmAgreementPreviews,
-    fillFreelancerChainCheckout,
-    findFreelancerChainAssembly,
-    latestMemberProfileURI,
-    pinJSONToIPFS,
-    readLocalDeploymentConfig,
-    resolveIpfsURI,
-    seedRegisteredMember,
-    waitForConnected,
-    keyOf,
-    primeRegisteredClauseSpecs,
-    anchoredProcessDesignHash,
-    setVenueRate,
-    VENUE_ABI,
-    swapCoordinatorStated,
-    publishSealingKeys,
-    committedThrough,
+    LOCAL_ANVIL, confirmAgreementPreviews, fillFreelancerChainCheckout, findFreelancerChainAssembly, latestMemberProfileURI, readLocalDeploymentConfig, resolveIpfsURI, waitForConnected,
+    keyOf, primeRegisteredClauseSpecs, anchoredProcessDesignHash, setVenueRate, venueRate, swapCoordinatorStated, publishSealingKeys, committedThrough, localPublicClient, readOrderEvents,
 } from './devnet-helpers';
 import { formatToken } from '@/lib/shared/utils';
-import { CORE_ABI } from '@/lib/core/contracts';
 import { truncateHex } from '@/lib/shared/formatHex';
 import { ANVIL_ACCOUNTS, ANVIL_KEYS, ANVIL_MNEMONIC } from '../anvilAccounts';
-import { TEST_TOKEN_ABI, acceptNextOrder, committedOrders, openCheckout, placeOrder, sendSealed, tokenBalance, openAudit } from './devnet-steps';
+import { TEST_TOKEN_ABI, acceptNextOrder, committedOrders, openCheckout, placeOrder, sendSealed, tokenBalance, openOrderPage, resolveOpenProcess, resolveProcess, sendAs, mintTestTokens, attestations, confirmPreview, authorizeIfAsked, fundBondFromToken, nextCommitted, openAuditEvidence, seedOneItemSeller } from './devnet-steps';
 
 let CONTENT_CLAUSE: Hex;
 test.beforeAll(async () => {
@@ -124,41 +99,30 @@ async function seedChainSellers(
     const processDesignHash = await anchoredProcessDesignHash(slug);
     const catalogs = new Map<string, string>();
     for (const s of sellers) {
-        const { uri: catalogURI } = await pinJSONToIPFS({
-            subjectAddress: s.address,
-            version: '1.0.0',
-            unitSystem: 'metric' as const,
-            items: [{
+        const own = listsIn(s);
+        catalogs.set(s.address.toLowerCase(), await seedOneItemSeller(ANVIL_KEYS[s.index] as Hex, {
+            name: `Chain ${s.label}`,
+            description: `${s.label} — seeded by freelancer-chain.devnet.spec.ts`,
+            item: {
                 id: `chain-${s.label}`,
                 name: s.item,
                 description: `${s.item} — freelancer-value-chain reference scenario`,
                 price: s.price,
                 category: 'digital',
                 image: '🎨',
-                available: true,
-            }],
-        });
-        catalogs.set(s.address.toLowerCase(), catalogURI);
-        const own = listsIn(s);
-        await seedRegisteredMember({
-            walletKey: ANVIL_KEYS[s.index] as Hex,
-            profile: {
-                name: `Chain ${s.label}`,
-                description: `${s.label} — seeded by freelancer-chain.devnet.spec.ts`,
-                catalogURI,
-                acceptedTokens: [own, ...accepted.filter((t) => t.address.toLowerCase() !== own.address.toLowerCase())]
-                    .map((t) => ({ address: t.address, symbol: t.symbol, chainId: 31337 })),
-                defaultTokenAddress: own.address,
-                processBindings: [{
-                    bindingId: `chain-${s.label}`,
-                    subjectAddress: s.address,
-                    processDesignHash,
-                    coSellerBindings: s.label === 'lead'
-                        ? [{ clauseKey: CONTENT_CLAUSE, addresses: contributors.map((c) => c.address) }]
-                        : [],
-                }],
             },
-        });
+            symbol: own.symbol,
+            bindingId: `chain-${s.label}`,
+            processDesignHash,
+            coSellerBindings: s.label === 'lead'
+                ? [{ clauseKey: CONTENT_CLAUSE, addresses: contributors.map((c) => c.address) }]
+                : [],
+            extra: {
+                acceptedTokens: [own, ...accepted.filter((t) => t.address.toLowerCase() !== own.address.toLowerCase())]
+                    .map((t) => ({ address: t.address, symbol: t.symbol, chainId: LOCAL_ANVIL.id })),
+                defaultTokenAddress: own.address,
+            },
+        }));
     }
     return catalogs;
 }
@@ -167,12 +131,9 @@ test.describe('FREELANCE VALUE CHAIN — three bonded deliverables over the encr
     test.setTimeout(600_000);
 
     test('client signs, freelancers bond and deliver, one resolve pays the chain', async ({ page }) => {
-        page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
         const config = readLocalDeploymentConfig();
         const core = config.figaroCore as Hex;
         const token = config.tokenAddress as Hex;
-        const coordinator = config.attestationCoordinator as Hex;
-        const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
         const balanceOf = (who: Hex) => tokenBalance(token, who);
 
         const slug = await findFreelancerChainAssembly();
@@ -187,15 +148,7 @@ test.describe('FREELANCE VALUE CHAIN — three bonded deliverables over the encr
         await seedChainSellers(slug, sellers, [mock], () => mock);
 
         // ── FUND everyone (permissionless devnet mint) + BASELINES. ──
-        const minter = createWalletClient({
-            account: mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 0 }), chain: LOCAL_ANVIL, transport: http(RPC_URL),
-        });
-        for (const who of [BUYER, ...sellers.map((s) => s.address)]) {
-            const h = await minter.writeContract({
-                address: token, abi: TEST_TOKEN_ABI, functionName: 'mint', args: [who, parseUnits('1000', 18)],
-            });
-            await publicClient.waitForTransactionReceipt({ hash: h });
-        }
+        await mintTestTokens([BUYER, ...sellers.map((s) => s.address)], parseUnits('1000', 18));
         const base = new Map<string, bigint>();
         for (const who of [BUYER, core, ...sellers.map((s) => s.address)]) {
             base.set(who.toLowerCase(), await balanceOf(who));
@@ -207,7 +160,6 @@ test.describe('FREELANCE VALUE CHAIN — three bonded deliverables over the encr
 
         // ── CHECKOUT: the client signs the three-order chain. ──
         await openCheckout(page, BUYER, lead.address);
-        await waitForConnected(page);
         await fillFreelancerChainCheckout(page);
         await expect(page.getByTestId('checkout-view')).toContainText('3', { timeout: 20000 });
         await placeOrder(page);
@@ -224,11 +176,7 @@ test.describe('FREELANCE VALUE CHAIN — three bonded deliverables over the encr
         for (const s of sellers) {
             const before = (await queryCommitted()).length;
             await acceptNextOrder(page, s.address);
-            await expect.poll(async () => (await queryCommitted()).length, {
-                timeout: 60000, message: `${s.label}'s accept lands OrderCommitted`,
-            }).toBe(before + 1);
-            const events = await queryCommitted();
-            const event = events[events.length - 1];
+            const event = await nextCommitted(queryCommitted, before, `${s.label}'s accept lands OrderCommitted`);
             expect(event.args.seller?.toLowerCase(), `${s.label} committed`).toBe(s.address.toLowerCase());
             processId ??= event.args.processId as `0x${string}`;
             expect(event.args.processId, `${s.label} extends the SAME process`).toBe(processId);
@@ -249,13 +197,9 @@ test.describe('FREELANCE VALUE CHAIN — three bonded deliverables over the encr
         // ── DELIVERY: the client requests each deliverable; each freelancer
         //    answers through the ecdh-content ceremony — encrypt → channel →
         //    stage-1 attestation, verified on the coordinator. ──
-        const attestationCount = async () => (await publicClient.getContractEvents({
-            address: coordinator, abi: ATTESTATION_COORDINATOR_ABI, eventName: 'Attestation',
-            args: { processId }, fromBlock: 0n,
-        })).length;
+        const attestationCount = async () => (await attestations({ processId })).length;
 
-        await gotoAsWallet(page, BUYER, `/orders/view?process=${processId}&e2e=devnet`);
-        await waitForConnected(page);
+        await openOrderPage(page, BUYER, processId!);
 
         // ── RE-ASSERT CARDS name their order: the client is a party to all
         //    three orders, so it holds one re-assert card per order; each card
@@ -286,8 +230,7 @@ test.describe('FREELANCE VALUE CHAIN — three bonded deliverables over the encr
 
         for (const [i, s] of sellers.entries()) {
             const before = await attestationCount();
-            await gotoAsWallet(page, s.address, `/orders/view?process=${processId}&e2e=devnet`);
-            await waitForConnected(page);
+            await openOrderPage(page, s.address, processId!);
             const panel = page.getByTestId('interaction-content-panel').first();
             await expect(panel, `${s.label}'s own panel mounts`).toBeVisible({ timeout: 30000 });
             const fileInput = panel.getByTestId('interaction-content-file');
@@ -307,24 +250,14 @@ test.describe('FREELANCE VALUE CHAIN — three bonded deliverables over the encr
         }
 
         // ── RESOLVE: one signature pays the whole chain. ──
-        const resolvedBefore = (await publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'ProcessResolved', args: { buyer: BUYER }, fromBlock: 0n,
-        })).length;
-        await gotoAsWallet(page, BUYER, `/orders/view?process=${processId}&e2e=devnet`);
-        await page.getByTestId('order-timeline-view').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
+        await openOrderPage(page, BUYER, processId!);
         // The client decrypts each deliverable and checks it against its
         // seller's stage-1 fingerprint; the page keeps each verified content.
         await expect(
             page.getByTestId('interaction-content-verified'),
             "every deliverable's rehash matches its seller's on-chain completion evidence",
         ).toHaveCount(3, { timeout: 90000 });
-        const resolveBtn = page.getByTestId('capability-execute-resolve-process');
-        await expect(resolveBtn, 'the client can resolve the active process').toBeEnabled({ timeout: 30000 });
-        await resolveBtn.click();
-        await expect.poll(async () => (await publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'ProcessResolved', args: { buyer: BUYER }, fromBlock: 0n,
-        })).length, { timeout: 60000, message: 'ProcessResolved lands on-chain' }).toBe(resolvedBefore + 1);
+        await resolveOpenProcess(page, BUYER, processId!, { canResolve: 'the client can resolve the active process' });
 
         // ── RESOLUTION: client −3, each freelancer +its price, escrow home. ──
         for (const s of sellers) {
@@ -342,9 +275,7 @@ test.describe('FREELANCE VALUE CHAIN — three bonded deliverables over the encr
         // kept each delivery's stage-1 content once it verified it against
         // the chain (above), so the client's audit reads those copies,
         // checks each against its fingerprint, and renders the values.
-        await openAudit(page, processId!);
-        const evidence = page.getByTestId('audit-clause-evidence');
-        await evidence.waitFor({ state: 'visible', timeout: 30000 });
+        const evidence = await openAuditEvidence(page, processId!);
         await expect(
             evidence.locator(`[data-testid="audit-content-ref-${CONTENT_CLAUSE}-1"]`),
             'every deliverable\'s completion is receipted in the audit',
@@ -358,7 +289,6 @@ test.describe('FREELANCE VALUE CHAIN — three bonded deliverables over the encr
     });
 
     test('a contributor listing in another token: the buyer picks one denomination, translates the listed price, each seller countersigns, the funding leg is an edge', async ({ page }) => {
-        page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
         const config = readLocalDeploymentConfig();
         const core = config.figaroCore as Hex;
         const mockToken = config.tokenAddress as Hex;      // MOCK — the lead's and contributor-2's listing token
@@ -367,12 +297,7 @@ test.describe('FREELANCE VALUE CHAIN — three bonded deliverables over the encr
         expect(core && mockToken && otherToken && swapCoordinator,
             'full deployment record with a swap coordinator (run ./scripts/deploy-local.sh)').toBeTruthy();
         const { router: venue } = await swapCoordinatorStated();
-        const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
-        const balanceOf = (erc20: Hex, who: Hex) =>
-            publicClient.readContract({ address: erc20, abi: TEST_TOKEN_ABI, functionName: 'balanceOf', args: [who] }) as Promise<bigint>;
-        const minter = createWalletClient({
-            account: mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 0 }), chain: LOCAL_ANVIL, transport: http(RPC_URL),
-        });
+        const publicClient = localPublicClient();
 
         const slug = await findFreelancerChainAssembly();
         const sellers = CHAIN_SELLERS.map((s) => ({
@@ -403,34 +328,25 @@ test.describe('FREELANCE VALUE CHAIN — three bonded deliverables over the encr
         //    MPMT, the token it lists in, and NONE of the denomination — its
         //    whole bond comes through the venue. The devnet persists, so what
         //    earlier runs left in its wallet is moved out first. ──
-        for (const [erc20, who] of [[mockToken, BUYER], [mockToken, lead.address], [mockToken, c2.address], [otherToken, c1.address]] as const) {
-            const h = await minter.writeContract({ address: erc20, abi: TEST_TOKEN_ABI, functionName: 'mint', args: [who, parseUnits('1000', 18)] });
-            await publicClient.waitForTransactionReceipt({ hash: h });
-        }
-        const c1Held = await balanceOf(mockToken, c1.address);
+        await mintTestTokens([BUYER, lead.address, c2.address], parseUnits('1000', 18), mockToken);
+        await mintTestTokens([c1.address], parseUnits('1000', 18), otherToken);
+        const c1Held = await tokenBalance(mockToken, c1.address);
         if (c1Held > 0n) {
-            const c1Wallet = createWalletClient({
-                account: mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: c1.index }), chain: LOCAL_ANVIL, transport: http(RPC_URL),
-            });
-            const h = await c1Wallet.writeContract({ address: mockToken, abi: TEST_TOKEN_ABI, functionName: 'transfer', args: [BUYER, c1Held] });
-            await publicClient.waitForTransactionReceipt({ hash: h });
+            await sendAs(privateKeyToAccount(ANVIL_KEYS[c1.index] as Hex), { address: mockToken, abi: TEST_TOKEN_ABI, functionName: 'transfer', args: [BUYER, c1Held] });
         }
-        expect(await balanceOf(mockToken, c1.address), 'contributor-1 holds none of the denomination before it countersigns').toBe(0n);
+        expect(await tokenBalance(mockToken, c1.address), 'contributor-1 holds none of the denomination before it countersigns').toBe(0n);
 
         // A non-unit venue rate (3 out per 7 in), restored after.
-        const [rateNumBefore, rateDenBefore] = await Promise.all([
-            publicClient.readContract({ address: venue, abi: VENUE_ABI, functionName: 'rateNumerator' }),
-            publicClient.readContract({ address: venue, abi: VENUE_ABI, functionName: 'rateDenominator' }),
-        ]);
+        const [rateNumBefore, rateDenBefore] = await venueRate(venue);
         await setVenueRate(3n, 7n);
         try {
             const queryCommitted = () => committedOrders(BUYER);
             const committedBefore = (await queryCommitted()).length;
             const base = new Map<string, bigint>();
             for (const who of [BUYER, core, lead.address, c2.address, c1.address]) {
-                base.set(`mock:${who.toLowerCase()}`, await balanceOf(mockToken, who));
+                base.set(`mock:${who.toLowerCase()}`, await tokenBalance(mockToken, who));
             }
-            const c1OtherBefore = await balanceOf(otherToken, c1.address);
+            const c1OtherBefore = await tokenBalance(otherToken, c1.address);
 
             // Every order goes sealed to its recipient's published key: each wallet
             // this run sends an order to publishes one first, in this context.
@@ -438,7 +354,6 @@ test.describe('FREELANCE VALUE CHAIN — three bonded deliverables over the encr
             // ── CHECKOUT: the buyer picks MOCK; contributor-1's listed price is
             //    translated into it from the venue's exact-output quote. ──
             await openCheckout(page, BUYER, lead.address);
-            await waitForConnected(page);
             await page.getByTestId('payment-token-picker').waitFor({ state: 'visible', timeout: 30000 });
             await page.getByTestId('payment-token-MOCK').check();
             await fillFreelancerChainCheckout(page);
@@ -491,48 +406,36 @@ test.describe('FREELANCE VALUE CHAIN — three bonded deliverables over the encr
                     // and offers nothing — no counter-sign, no authorize step.
                     // A seller whose bond is covered sees the panel collapsed,
                     // and the toggle opens it.
-                    const short = (await balanceOf(mockToken, s.address)) < bondAtLink;
-                    await expect(page.getByTestId('seller-funding-toggle'), short
-                        ? 'the balance read auto-opened the funding panel (short of the bond)'
-                        : 'the funding panel stays collapsed when the bond is covered')
-                        .toHaveText(short ? /Bond from the order's token instead/ : /Fund bond from another token/, { timeout: 30000 });
-                    // The sign page's TokenApprovalFlow reads the balance: short,
-                    // it shows "Insufficient balance" and offers neither the
-                    // authorize step nor the counter-sign; covered, it offers
-                    // one of the two (the counter-sign renders only once the
-                    // authorization is done, so never both).
-                    await expect(page.getByText(/Insufficient balance/), short
-                        ? 'the bond authorization reads the balance as short until a funding token is chosen'
-                        : 'a covered bond reads no shortfall')
-                        .toHaveCount(short ? 1 : 0, { timeout: 30000 });
-                    await expect(counterSign.or(approveBond), short
-                        ? 'short of the bond: no counter-sign, no authorize step'
-                        : 'covered: the authorize step or the counter-sign is offered')
-                        .toHaveCount(short ? 0 : 1, { timeout: 30000 });
-                    if (!short) await page.getByTestId('seller-funding-toggle').click();
-                    await page.getByTestId('swap-funding-panel').waitFor({ state: 'visible', timeout: 30000 });
-                    await page.getByTestId(`funding-token-option-${otherToken.toLowerCase()}`).click();
-                    await authorizeFundingToken(page);
+                    const short = (await tokenBalance(mockToken, s.address)) < bondAtLink;
+                    await fundBondFromToken(page, otherToken, short, async () => {
+                        // The sign page's TokenApprovalFlow reads the balance: short,
+                        // it shows "Insufficient balance" and offers neither the
+                        // authorize step nor the counter-sign; covered, it offers
+                        // one of the two (the counter-sign renders only once the
+                        // authorization is done, so never both).
+                        await expect(page.getByText(/Insufficient balance/), short
+                            ? 'the bond authorization reads the balance as short until a funding token is chosen'
+                            : 'a covered bond reads no shortfall')
+                            .toHaveCount(short ? 1 : 0, { timeout: 30000 });
+                        await expect(counterSign.or(approveBond), short
+                            ? 'short of the bond: no counter-sign, no authorize step'
+                            : 'covered: the authorize step or the counter-sign is offered')
+                            .toHaveCount(short ? 0 : 1, { timeout: 30000 });
+                    });
                 };
                 if (funded) await fundFromOtherToken();
                 // With the funding token chosen the bond is supplied at commit,
                 // so the authorization is offered whatever the balance; it
                 // auto-completes when a prior run's allowance survives.
-                await expect(counterSign.or(approveBond), 'either the authorize step or the counter-sign renders')
-                    .toBeVisible({ timeout: 60000 });
-                if (await approveBond.isVisible()) await approveBond.click();
+                await authorizeIfAsked(page, counterSign, 'either the authorize step or the counter-sign renders');
                 await expect(counterSign).toBeEnabled({ timeout: 60000 });
                 await counterSign.click();
-                await page.getByTestId('agreement-preview-modal').waitFor({ state: 'visible', timeout: 30000 });
-                await expect(page.getByTestId('preview-swap'), funded
-                    ? 'the funding leg is surfaced in the confirm'
-                    : 'an order bonded in the denomination shows no funding leg').toHaveCount(funded ? 1 : 0);
-                await page.getByTestId('preview-confirm').click();
-                await expect.poll(async () => (await queryCommitted()).length, {
-                    timeout: 60000, message: `${s.label}'s countersignature lands OrderCommitted`,
-                }).toBe(before + 1);
-                const events = await queryCommitted();
-                const event = events[events.length - 1];
+                await confirmPreview(page, async () => {
+                    await expect(page.getByTestId('preview-swap'), funded
+                        ? 'the funding leg is surfaced in the confirm'
+                        : 'an order bonded in the denomination shows no funding leg').toHaveCount(funded ? 1 : 0);
+                });
+                const event = await nextCommitted(queryCommitted, before, `${s.label}'s countersignature lands OrderCommitted`);
                 expect(event.args.seller?.toLowerCase(), `${s.label} committed`).toBe(s.address.toLowerCase());
                 const receipt = await publicClient.getTransactionReceipt({ hash: event.transactionHash });
                 expect(receipt.status).toBe('success');
@@ -569,10 +472,10 @@ test.describe('FREELANCE VALUE CHAIN — three bonded deliverables over the encr
                 escrow += bonds.buyerBond + bonds.sellerBond;
             }
             const sellerBond = (i: number) => calculateBonds(commits[i].event.args.runningTotal!, commits[i].payment).sellerBond;
-            expect(base.get(`mock:${BUYER.toLowerCase()}`)! - await balanceOf(mockToken, BUYER), 'the buyer locked its bonds in MOCK').toBe(buyerBonds);
-            expect(await balanceOf(mockToken, core) - base.get(`mock:${core.toLowerCase()}`)!, 'the Core holds every bond in MOCK').toBe(escrow);
-            expect(base.get(`mock:${lead.address.toLowerCase()}`)! - await balanceOf(mockToken, lead.address)).toBe(sellerBond(0));
-            expect(base.get(`mock:${c2.address.toLowerCase()}`)! - await balanceOf(mockToken, c2.address)).toBe(sellerBond(2));
+            expect(base.get(`mock:${BUYER.toLowerCase()}`)! - await tokenBalance(mockToken, BUYER), 'the buyer locked its bonds in MOCK').toBe(buyerBonds);
+            expect(await tokenBalance(mockToken, core) - base.get(`mock:${core.toLowerCase()}`)!, 'the Core holds every bond in MOCK').toBe(escrow);
+            expect(base.get(`mock:${lead.address.toLowerCase()}`)! - await tokenBalance(mockToken, lead.address)).toBe(sellerBond(0));
+            expect(base.get(`mock:${c2.address.toLowerCase()}`)! - await tokenBalance(mockToken, c2.address)).toBe(sellerBond(2));
 
             // The funding leg, read from contributor-1's commit receipt through
             // the SDK reader: MPMT out of its own wallet, MOCK in, at the venue.
@@ -586,21 +489,11 @@ test.describe('FREELANCE VALUE CHAIN — three bonded deliverables over the encr
             expect(leg.payload.tokenIn.toLowerCase(), 'the leg leaves MPMT').toBe(otherToken.toLowerCase());
             expect(leg.payload.tokenOut.toLowerCase(), 'the leg enters the denomination').toBe(mockToken.toLowerCase());
             expect(leg.payload.amountOut >= sellerBond(1), 'the leg yields at least contributor-1\'s bond').toBe(true);
-            expect(c1OtherBefore - await balanceOf(otherToken, c1.address), 'the leg spent what contributor-1\'s MPMT lost')
+            expect(c1OtherBefore - await tokenBalance(otherToken, c1.address), 'the leg spent what contributor-1\'s MPMT lost')
                 .toBe(leg.payload.amountIn);
-            expect(await balanceOf(mockToken, c1.address) - base.get(`mock:${c1.address.toLowerCase()}`)!,
+            expect(await tokenBalance(mockToken, c1.address) - base.get(`mock:${c1.address.toLowerCase()}`)!,
                 'contributor-1\'s MOCK moved only by what the leg yielded beyond its bond').toBe(leg.payload.amountOut - sellerBond(1));
-            const [committedAll, resolvedAll, processResolvedAll] = await Promise.all([
-                publicClient.getContractEvents({ address: core, abi: CORE_ABI, eventName: 'OrderCommitted', fromBlock: 0n }),
-                publicClient.getContractEvents({ address: core, abi: CORE_ABI, eventName: 'OrderResolved', fromBlock: 0n }),
-                publicClient.getContractEvents({ address: core, abi: CORE_ABI, eventName: 'ProcessResolved', fromBlock: 0n }),
-            ]);
-            type SdkLogs = Parameters<typeof parseOrderCommittedLogs>[0];
-            const graph = projectValueFlow(projectResolutionGraph({
-                orderCommitted: parseOrderCommittedLogs(committedAll as unknown as SdkLogs),
-                orderResolved: parseOrderResolvedLogs(resolvedAll as unknown as SdkLogs),
-                processResolved: parseProcessResolvedLogs(processResolvedAll as unknown as SdkLogs),
-            }), legs);
+            const graph = projectValueFlow(projectResolutionGraph(await readOrderEvents({}, [core])), legs);
             const edge = graph.edges.find((e) => e.basis === 'composition-derived');
             expect(edge, 'the funding leg is an edge between two denominations').toMatchObject({
                 tokenIn: leg.payload.tokenIn, tokenOut: leg.payload.tokenOut,
@@ -615,27 +508,16 @@ test.describe('FREELANCE VALUE CHAIN — three bonded deliverables over the encr
             expect(listedAfter, 'the listed price in MPMT is what it was').toEqual(listedBefore);
 
             // ── RESOLVE: one signature pays every seller in MOCK. ──
-            const resolvedBefore = (await publicClient.getContractEvents({
-                address: core, abi: CORE_ABI, eventName: 'ProcessResolved', args: { buyer: BUYER }, fromBlock: 0n,
-            })).length;
             const preResolve = new Map<string, bigint>();
-            for (const { s } of commits) preResolve.set(s.address.toLowerCase(), await balanceOf(mockToken, s.address));
-            await gotoAsWallet(page, BUYER, `/orders/view?process=${processId}&e2e=devnet`);
-            await page.getByTestId('order-timeline-view').waitFor({ timeout: 30000 });
-            await waitForConnected(page);
-            const resolveBtn = page.getByTestId('capability-execute-resolve-process');
-            await expect(resolveBtn, 'the buyer can resolve the process').toBeEnabled({ timeout: 30000 });
-            await resolveBtn.click();
-            await expect.poll(async () => (await publicClient.getContractEvents({
-                address: core, abi: CORE_ABI, eventName: 'ProcessResolved', args: { buyer: BUYER }, fromBlock: 0n,
-            })).length, { timeout: 60000, message: 'ProcessResolved lands on-chain' }).toBe(resolvedBefore + 1);
+            for (const { s } of commits) preResolve.set(s.address.toLowerCase(), await tokenBalance(mockToken, s.address));
+            await resolveProcess(page, BUYER, processId, { canResolve: 'the buyer can resolve the process' });
             for (const [i, { s, payment }] of commits.entries()) {
-                expect(await balanceOf(mockToken, s.address) - preResolve.get(s.address.toLowerCase())!,
+                expect(await tokenBalance(mockToken, s.address) - preResolve.get(s.address.toLowerCase())!,
                     `${s.label} is paid its payment in MOCK and its bond refunded`).toBe(payment + sellerBond(i));
             }
-            expect(base.get(`mock:${BUYER.toLowerCase()}`)! - await balanceOf(mockToken, BUYER), 'the buyer net paid the three payments')
+            expect(base.get(`mock:${BUYER.toLowerCase()}`)! - await tokenBalance(mockToken, BUYER), 'the buyer net paid the three payments')
                 .toBe(leadPayment + translated + c2Payment);
-            expect(await balanceOf(mockToken, core), 'FigaroCore returned to its baseline').toBe(base.get(`mock:${core.toLowerCase()}`)!);
+            expect(await tokenBalance(mockToken, core), 'FigaroCore returned to its baseline').toBe(base.get(`mock:${core.toLowerCase()}`)!);
         } finally {
             await setVenueRate(rateNumBefore, rateDenBefore);
         }

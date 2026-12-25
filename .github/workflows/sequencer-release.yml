@@ -19,8 +19,8 @@ name: Sequencer Release
 # prover/sequencer/src/prover.rs), and that ELF's hash IS the verification key
 # `FigaroBatchVerifier` pins as its `programVKey` immutable. The guest is
 # therefore built in the pinned SP1 DOCKER IMAGE — the canonical,
-# host-independent build (scripts/prover-box/build-guest.sh is the same
-# recipe) — injected where include_elf! resolves, and the computed key must
+# host-independent build, by scripts/prover-box/build-guest.sh, the recipe
+# the prover box runs — injected where include_elf! resolves, and the computed key must
 # equal the programVKey of at least one deployment record (`deployments/<chainId>.json`)
 # or the release refuses to publish: a release is cut per guest GENERATION, serves
 # the verifiers that pin its key, and names the records another generation serves
@@ -41,12 +41,12 @@ permissions:
 env:
     # Host toolchain that compiles the sequencer itself. The version is read
     # at runtime from the committed `prover/rust-toolchain.toml` (single
-    # source of truth — see "Pinned Rust toolchain" below) rather than
-    # duplicated here; RUST_TOOLCHAIN is populated into $GITHUB_ENV by that
-    # step, not hardcoded.
+    # source of truth — see "Pinned Rust toolchain, pinned SP1 release,
+    # protoc" below) rather than duplicated here; RUST_TOOLCHAIN is populated
+    # into $GITHUB_ENV by that step, not hardcoded.
     # The SP1 release that supplies `cargo prove` and the `succinct` toolchain
-    # is READ from prover/Cargo.lock (the sp1-sdk version) by the "Pinned SP1
-    # release and its toolchain" step, never written here: the toolchain and the library
+    # is READ from prover/Cargo.lock (the sp1-sdk version) by the same step,
+    # never written here: the toolchain and the library
     # the guest compiles against must be one release, or the guest ELF — and
     # therefore the vkey — silently changes. One source of truth, the lock.
     # Emitted by prover/sequencer/build.rs via sp1_build::build_program.
@@ -54,8 +54,9 @@ env:
 
 jobs:
     # The dependency audit of guards-ci.yml's cargo-audit job: the same command,
-    # configuration (prover/.cargo/audit.toml) and cargo-audit version, which is
-    # read from guards-ci.yml and never written here. The publish job needs it.
+    # configuration (prover/.cargo/audit.toml) and cargo-audit release, which
+    # both install with the cargo-tool action at the release tool-versions
+    # states. The publish job needs it.
     audit:
         name: cargo audit (prover workspace)
         runs-on: ubuntu-24.04
@@ -79,15 +80,12 @@ jobs:
             - name: Pinned Rust toolchain
               uses: ./.github/actions/rust-toolchain
 
-            - name: Install the cargo-audit version guards-ci.yml pins
-              run: |
-                  set -euo pipefail
-                  version=$(sed -n 's/^ *CARGO_AUDIT_VERSION: "\(.*\)"$/\1/p' .github/workflows/guards-ci.yml)
-                  if [ -z "$version" ]; then
-                      echo "could not read CARGO_AUDIT_VERSION from guards-ci.yml"
-                      exit 1
-                  fi
-                  cargo install cargo-audit --locked --version "$version"
+            # Built on every release, from no cache.
+            - name: Install cargo-audit
+              uses: ./.github/actions/cargo-tool
+              with:
+                  tool: cargo-audit
+                  cache: "false"
 
             - name: cargo audit — prover/Cargo.lock
               working-directory: ./prover
@@ -128,8 +126,12 @@ jobs:
               with:
                   persist-credentials: false
 
-            - name: Pinned Rust toolchain
-              uses: ./.github/actions/rust-toolchain
+            # The pinned Rust toolchain, the SP1 release prover/Cargo.lock
+            # names and protoc, by the action every job that builds the guest
+            # or the relay calls. Its sp1 action fetches the sp1up installer
+            # at the locked release's tag and never pipes one into bash.
+            - name: Pinned Rust toolchain, pinned SP1 release, protoc
+              uses: ./.github/actions/relay-toolchain
 
             - name: Check the host triple
               run: |
@@ -143,65 +145,50 @@ jobs:
                       exit 1
                   fi
 
-            # sp1up bootstrap fetched directly rather than piping
-            # https://sp1up.succinct.xyz into bash: that installer detects the
-            # user's interactive shell to edit a profile file and `exit 1`s when
-            # it cannot, which is exactly the CI case. We only need the binary
-            # plus $GITHUB_PATH. GITHUB_TOKEN is passed because sp1up calls the
-            # GitHub API to resolve the release and is rate-limited without it.
-            - name: Pinned SP1 release and its toolchain
-              uses: ./.github/actions/sp1
-
-            # sp1-prover-types generates gRPC bindings at build time and needs
-            # the protobuf compiler on PATH (absent from both runner images).
-            - name: Install protoc
-              uses: ./.github/actions/protoc
-
-            # The canonical guest: built in the pinned SP1 docker image —
-            # host-independent, the same recipe as the prover box's
-            # build-guest.sh — then injected where include_elf! resolves.
-            # SP1_SKIP_PROGRAM_BUILD on every later cargo invocation keeps
-            # sp1_build from silently replacing it with a host build (the
-            # drift the maiden release shipped).
-            - name: Build the guest reproducibly (docker)
-              working-directory: ./prover
-              run: |
-                  (cd program && cargo prove build --docker --tag "$SP1_VERSION")
-                  # The container runs as root and leaves the whole target/
-                  # tree root-owned; the injection below and the cargo builds
-                  # after it run as the runner user.
-                  sudo chown -R "$(id -u):$(id -g)" target
-                  sha256sum target/elf-compilation/docker/riscv64im-succinct-zkvm-elf/release/figaro-prover
-                  mkdir -p target/elf-compilation/riscv64im-succinct-zkvm-elf/release
-                  cp target/elf-compilation/docker/riscv64im-succinct-zkvm-elf/release/figaro-prover \
-                     target/elf-compilation/riscv64im-succinct-zkvm-elf/release/figaro-prover
-
+            # The canonical guest and the relay over it, by the one recipe:
+            # scripts/prover-box/build-guest.sh, which the prover box and the
+            # key preview run too. It checks the checkout against the tagged
+            # commit, pulls the SP1 build image by its pinned digest, builds
+            # the guest in it and puts the ELF where include_elf! resolves;
+            # then the relay is built with SP1_SKIP_PROGRAM_BUILD, as every
+            # later cargo invocation here is, so that sp1_build never replaces
+            # the ELF with a host build (the drift the maiden release shipped).
+            #
             # No build cache. A release build should be a clean build from the
             # committed lockfile — the same thing a third party rebuilding from
             # source gets. Cache reuse would trade that away for minutes.
-            - name: Build sequencer
+            - name: Build the guest reproducibly (docker), then the sequencer
+              id: build
+              uses: ./.github/actions/box-build
+              with:
+                  commit: ${{ github.sha }}
+
+            # The container runs as root and leaves its own folder of the
+            # build tree root-owned; the steps after this one run as the
+            # runner user.
+            - name: Give the build tree to the runner user
               working-directory: ./prover
-              env:
-                  SP1_SKIP_PROGRAM_BUILD: "true"
-              run: cargo build --release --locked -p figaro-sequencer --bin sequencer
+              run: sudo chown -R "$(id -u):$(id -g)" target
 
             # The vkey is the guest ELF's hash: the value DeployMainnet.s.sol
             # requires as SP1_PROGRAM_VKEY and FigaroBatchVerifier stores as its
-            # `programVKey` immutable. Derived through the sdk that verifies
-            # (the same SP1_VKEY_ONLY path build-guest.sh uses — the CLI's
-            # `cargo prove vkey` can disagree with the sdk across releases),
-            # and REQUIRED to equal every deployment record's: a release whose
-            # binary proves against a key a deployed verifier does not pin is
-            # not a release for that verifier.
-            - name: Compute guest program vkey and check it against the record
+            # `programVKey` immutable. The build step above read it twice
+            # through the sdk that verifies (from build-guest.sh's own
+            # SP1_VKEY_ONLY run, and from the built relay's `--vkey`; the
+            # CLI's `cargo prove vkey` can disagree with the sdk across
+            # releases) and failed unless the two were one key, so the key
+            # below is the one the packaged binary holds. It is REQUIRED to
+            # equal at least one deployment record's: a release whose binary
+            # proves against a key no deployed verifier pins is not a release
+            # for any verifier.
+            - name: Check the guest program vkey against the record
               id: vkey
               working-directory: ./prover
               env:
-                  SP1_SKIP_PROGRAM_BUILD: "true"
+                  VKEY: ${{ steps.build.outputs.relay-vkey }}
               run: |
                   test -f "$GUEST_ELF" || { echo "guest ELF missing at $GUEST_ELF"; exit 1; }
-                  vkey=$(SP1_VKEY_ONLY=1 cargo run --release --locked -p figaro-prove-test 2>&1 \
-                      | grep -oE 'SP1_PROGRAM_VKEY=0x[0-9a-fA-F]{64}' | tail -n 1 | cut -d= -f2)
+                  vkey="$VKEY"
                   # Fail loudly rather than publishing an empty or malformed key:
                   # a silently blank vkey would look like a successful release.
                   if ! [[ "$vkey" =~ ^0x[0-9a-fA-F]{64}$ ]]; then
@@ -337,41 +324,28 @@ jobs:
             - name: Verify vkey agreement across targets
               id: facts
               run: |
-                  keys=$(cat staging/*.facts | grep '^vkey=' | sort -u)
-                  count=$(printf '%s\n' "$keys" | wc -l | tr -d ' ')
-                  if [ "$count" -ne 1 ]; then
-                      echo "guest vkey differs across targets — refusing to publish:"
-                      printf '%s\n' "$keys"
-                      exit 1
-                  fi
-                  echo "vkey=${keys#vkey=}" >> "$GITHUB_OUTPUT"
-                  served=$(cat staging/*.facts | grep '^served=' | sort -u)
-                  if [ "$(printf '%s\n' "$served" | wc -l | tr -d ' ')" -ne 1 ]; then
-                      echo "the deployments served differ across targets — refusing to publish:"
-                      printf '%s\n' "$served"
-                      exit 1
-                  fi
-                  echo "served=${served#served=}" >> "$GITHUB_OUTPUT"
-                  sp1=$(cat staging/*.facts | grep '^sp1=' | sort -u)
-                  if [ "$(printf '%s\n' "$sp1" | wc -l | tr -d ' ')" -ne 1 ]; then
-                      echo "SP1 release differs across targets — refusing to publish:"
-                      printf '%s\n' "$sp1"
-                      exit 1
-                  fi
-                  echo "sp1=${sp1#sp1=}" >> "$GITHUB_OUTPUT"
+                  # one <key> <what differs>: the one value every target's
+                  # facts file gives the key, written as the step's output of
+                  # that name. Two values stop the release.
+                  one() {
+                      local values
+                      values=$(cat staging/*.facts | grep "^$1=" | sort -u)
+                      if [ "$(printf '%s\n' "$values" | wc -l | tr -d ' ')" -ne 1 ]; then
+                          echo "$2 across targets — refusing to publish:"
+                          printf '%s\n' "$values"
+                          exit 1
+                      fi
+                      echo "$1=${values#"$1"=}" >> "$GITHUB_OUTPUT"
+                  }
+                  one vkey "guest vkey differs"
+                  one served "the deployments served differ"
+                  one sp1 "SP1 release differs"
                   rust=$(cat staging/*.facts | grep '^rust=' | sort -u | head -n 1)
                   echo "rust=${rust#rust=}" >> "$GITHUB_OUTPUT"
                   # The pinned channel (prover/rust-toolchain.toml) must also
                   # agree across targets — a leg on a different pin would mean
                   # the matrix built against different sources of truth.
-                  pins=$(cat staging/*.facts | grep '^rust_pin=' | sort -u)
-                  pin_count=$(printf '%s\n' "$pins" | wc -l | tr -d ' ')
-                  if [ "$pin_count" -ne 1 ]; then
-                      echo "pinned Rust toolchain differs across targets — refusing to publish:"
-                      printf '%s\n' "$pins"
-                      exit 1
-                  fi
-                  echo "rust_pin=${pins#rust_pin=}" >> "$GITHUB_OUTPUT"
+                  one rust_pin "pinned Rust toolchain differs"
 
             # The template lives in this workflow so it ships with every release and
             # cannot drift from the job that publishes it. Placeholders are
@@ -414,14 +388,12 @@ jobs:
                   git checkout __COMMIT__
                   # host toolchain — compiles the sequencer
                   rustup toolchain install __RUST_PIN__ --profile minimal
-                  # guest toolchain — supplies cargo prove and the succinct rustc
-                  curl -L https://sp1up.succinct.xyz | bash && sp1up --version __SP1__
-                  # the guest, in SP1's docker image: a guest built on the host can have another key
-                  cd prover && (cd program && cargo prove build --docker --tag __SP1__)
-                  mkdir -p target/elf-compilation/riscv64im-succinct-zkvm-elf/release
-                  cp target/elf-compilation/docker/riscv64im-succinct-zkvm-elf/release/figaro-prover \
-                     target/elf-compilation/riscv64im-succinct-zkvm-elf/release/figaro-prover
-                  SP1_SKIP_PROGRAM_BUILD=true cargo build --release --locked -p figaro-sequencer --bin sequencer
+                  # guest toolchain — supplies cargo prove and the succinct rustc, into ~/.sp1/bin
+                  bash scripts/prover-box/install-sp1.sh __SP1__
+                  # the guest, in SP1's docker image named by its digest (needs Docker and Node):
+                  # a guest built on the host, or in another image, can have another key
+                  bash scripts/prover-box/build-guest.sh __COMMIT__
+                  cd prover && SP1_SKIP_PROGRAM_BUILD=true cargo build --release --locked -p figaro-sequencer --bin sequencer
                   ```
 
                   | field | value |
@@ -429,7 +401,7 @@ jobs:
                   | commit | `__COMMIT__` |
                   | host toolchain | `__RUST_FULL__` (pinned `__RUST_PIN__`) |
                   | SP1 version | `__SP1__` |
-                  | build | the guest in docker, then `SP1_SKIP_PROGRAM_BUILD=true cargo build --release --locked -p figaro-sequencer --bin sequencer`, run in `prover/` |
+                  | build | the guest by `scripts/prover-box/build-guest.sh`, then `SP1_SKIP_PROGRAM_BUILD=true cargo build --release --locked -p figaro-sequencer --bin sequencer`, run in `prover/` |
 
                   Built without a cargo cache, from the committed `prover/Cargo.lock`.
 
@@ -448,10 +420,11 @@ jobs:
                   record pinning another key is served by the release of that guest
                   generation (`scripts/check-release-vkey.mjs --vkey <key>` lists both). Every
                   binary in this release was checked to carry the same key; the workflow
-                  refuses to publish otherwise. Recompute it with:
+                  refuses to publish otherwise. The binary prints it, the downloaded one
+                  or one you rebuilt (`prover/target/release/sequencer`):
 
                   ```sh
-                  cd prover && cargo-prove prove vkey --elf __GUEST_ELF__
+                  ./sequencer --vkey
                   ```
 
                   ## Checksums
@@ -498,7 +471,6 @@ jobs:
                       -e "s|__SP1__|${SP1_VERSION}|g" \
                       -e "s|__VKEY__|${VKEY}|g" \
                       -e "s|__SERVED__|${SERVED}|g" \
-                      -e "s|__GUEST_ELF__|${GUEST_ELF}|g" \
                       notes.md
                   # A placeholder that reached the published body would be a silent
                   # failure that still looks like a successful release.

@@ -10,37 +10,22 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { BUYER, CORE, ORDER, PROCESS, SELLER, VERIFIER } from "../support/parties";
 import { render, screen } from "@testing-library/react";
 import { orderCommittedLog, orderResolvedLog, processResolvedLog, word, type FixtureLog } from "../lib/__fixtures__/coreLogs";
+import { cachedGetLogsMock } from "../support/graphCorpusNet";
+import { emitsFrom } from "../support/historyViewMock";
 
-const { cachedGetLogsMock, CORE, VERIFIER, CLIENT, NO_ASSEMBLIES, SPECS, nav } = vi.hoisted(() => ({
-    cachedGetLogsMock: vi.fn(),
-    CORE: "0x1111111111111111111111111111111111111111",
-    VERIFIER: "0x2222222222222222222222222222222222222222",
-    CLIENT: { chain: { id: 31337 }, readContract: async () => { throw new Error("no token"); } },
+const { NO_ASSEMBLIES, nav } = vi.hoisted(() => ({
     NO_ASSEMBLIES: { read: { status: "present" as const, value: [] }, refetch: () => undefined },
-    SPECS: { version: 0, loaded: true },
     nav: { searchParams: "view=market" },
 }));
 
-vi.mock("next/navigation", () => ({
-    usePathname: () => "/data/explore",
-    useRouter: () => ({ replace: () => undefined, push: () => undefined }),
-    useSearchParams: () => new URLSearchParams(nav.searchParams),
-}));
-vi.mock("@/lib/core/eventCache", async () => ({
-    ...(await import("../support/historyViewMock")).historyViewMock(() => CLIENT),
-    scanClient: () => CLIENT,
-    cachedGetLogs: (...args: unknown[]) => cachedGetLogsMock(...args),
-    cachedGetReceiptLogs: vi.fn(),
-}));
+vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/data/explore", () => new URLSearchParams(nav.searchParams)));
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: VERIFIER } }));
-vi.mock("@/lib/shared/publicClient", () => ({ publicClient: CLIENT }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => SPECS }));
 vi.mock("@/lib/registries/assemblyChoices", () => ({ useAssemblyChoices: () => NO_ASSEMBLIES }));
 vi.mock("@/lib/core/attestationIndexer", () => ({ getAllAttestationRecords: async () => [] }));
-vi.mock("@/lib/composability/contracts", () => ({ getWitnessSwapAndCommitCoordinator: () => null }));
 vi.mock("@/lib/data/analystEndpoint", () => ({
     getAnalystUrl: () => null,
     readAnalystStatus: async () => null,
@@ -49,10 +34,6 @@ vi.mock("@/lib/data/analystEndpoint", () => ({
 
 import { DataExplorer } from "@/components/data/DataExplorer";
 
-const PROCESS = word(0xba7c);
-const ORDER = word(0x0bd1);
-const BUYER = "0x00000000000000000000000000000000000000b1" as const;
-const SELLER = "0x00000000000000000000000000000000000000a1" as const;
 const PAYMENT = 7n;
 
 const committed = orderCommittedLog({ address: CORE, blockNumber: 4n, orderHash: ORDER, processId: PROCESS, buyer: BUYER, seller: SELLER, payment: PAYMENT });
@@ -60,9 +41,7 @@ const resolved = orderResolvedLog({ address: CORE, blockNumber: 9n, orderHash: O
 const processClosed = processResolvedLog({ address: CORE, blockNumber: 9n, processId: PROCESS, buyer: BUYER });
 
 function coreEmits(logs: Record<string, FixtureLog[]>) {
-    cachedGetLogsMock.mockImplementation(async (_id: number, opts: { address: string; eventName: string }) =>
-        opts.address === CORE ? (logs[opts.eventName] ?? []) : [],
-    );
+    emitsFrom(cachedGetLogsMock, CORE, logs);
 }
 
 describe("DataExplorer over the Core's own logs", () => {

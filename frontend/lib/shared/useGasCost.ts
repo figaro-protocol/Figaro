@@ -17,10 +17,11 @@
  * estimate or the price read fails, which a call that would revert does.
  * Nothing stands in for a figure the chain did not give.
  */
-import { useEffect, useState } from "react";
 import { usePublicClient } from "wagmi";
+import { bigintAsDecimal } from "@figaro-protocol/sdk";
 import { writeGasCost, type ContractCall, type GasCostClient } from "@/lib/shared/contractWrite";
-import { ABSENT, FAILED, PENDING, present, type NetworkRead } from "@/lib/shared/networkRead";
+import { ABSENT, readNetwork, type NetworkRead } from "@/lib/shared/networkRead";
+import { useNetworkRead } from "@/lib/shared/useNetworkRead";
 
 /** One call's identity, by value: the same call rebuilt on a later render
  *  keeps its key, so it is not read again. The ABI is named by the function
@@ -28,7 +29,7 @@ import { ABSENT, FAILED, PENDING, present, type NetworkRead } from "@/lib/shared
 function callKey(call: ContractCall | null): string | null {
     if (!call) return null;
     const { address, functionName, args, value, account } = call;
-    return JSON.stringify({ address, functionName, args, value, account }, (_k, v) => (typeof v === "bigint" ? v.toString() : v));
+    return JSON.stringify({ address, functionName, args, value, account }, bigintAsDecimal);
 }
 
 export function useGasCost(call: ContractCall | null): NetworkRead<bigint> {
@@ -37,21 +38,14 @@ export function useGasCost(call: ContractCall | null): NetworkRead<bigint> {
     const readable = key !== null && !!client
         && typeof client.estimateContractGas === "function"
         && typeof client.getGasPrice === "function";
-    // The answer for one key; an answer for another key is not this call's.
-    const [answer, setAnswer] = useState<{ key: string; read: NetworkRead<bigint> } | null>(null);
-
-    useEffect(() => {
-        if (!readable || !call || key === null) return;
-        let live = true;
-        writeGasCost(client as GasCostClient, call).then(
-            (cost) => { if (live) setAnswer({ key, read: present(cost) }); },
-            () => { if (live) setAnswer({ key, read: FAILED }); },
-        );
-        return () => { live = false; };
-        // `call` is read through `key`, its identity by value.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [key, readable, client]);
+    // The call is read through `key`, its identity by value; an answer for
+    // another key, or another chain's client (the wallet library keeps one
+    // client per chain), is not this call's.
+    const read = useNetworkRead(
+        readable ? [key, (client as { chain?: { id?: number } }).chain?.id] : null,
+        () => readNetwork("gas cost", () => writeGasCost(client as GasCostClient, call as ContractCall)),
+    );
 
     if (!readable) return ABSENT;
-    return answer && answer.key === key ? answer.read : PENDING;
+    return read;
 }

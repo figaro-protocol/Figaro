@@ -149,16 +149,8 @@ jobs:
                       *) echo "::error::suite must be foundry, rust or both"; exit 1 ;;
                   esac
                   # The files the input names, each of which must be a file of the suite.
-                  if [ -n "${FILES// /}" ]; then
-                      want=$(tr -s ' ' '\n' <<< "$FILES" | sed '/^$/d' | jq -R . | jq -cs .)
-                      missing=$(jq -cn --argjson all "$include" --argjson want "$want" '$want - [$all[].file]')
-                      [ "$missing" = "[]" ] || { echo "::error::not a file of the suite: $missing"; exit 1; }
-                      include=$(jq -cn --argjson all "$include" --argjson want "$want" '[$all[] | select(.file as $f | $want | index($f))]')
-                  fi
-                  n=$(jq length <<< "$include")
-                  (( n >= 1 && n <= 256 )) || { echo "::error::$n jobs: a matrix takes 1 to 256"; exit 1; }
-                  echo "matrix={\"include\":$include}" >> "$GITHUB_OUTPUT"
-                  echo "jobs: $n"
+                  include=$(bash scripts/matrix-of-files.sh keep file "$FILES" <<< "$include")
+                  bash scripts/matrix-of-files.sh write <<< "$include"
 
     necessist:
         name: necessist ${{ matrix.suite }} ${{ matrix.file }}

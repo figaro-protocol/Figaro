@@ -39,17 +39,9 @@ import {
     validateSignedContent,
 } from "../../src/clauses/index.js";
 import { narrow } from "../narrow.js";
+import { blindingField, rawSpecWith } from "../specFixtures.js";
 
 type Field = Record<string, unknown>;
-
-const specOf = (fields: unknown, stages?: unknown) => ({
-    clauseId: "t",
-    version: 1,
-    title: "T",
-    description: "D",
-    fields,
-    ...(stages === undefined ? {} : { stages }),
-});
 
 // ── Values, by field ────────────────────────────────────────────────────────
 
@@ -60,7 +52,7 @@ const H = (n: number, c = "a") => `0x${c.repeat(n * 2)}`;
 const GEOHASHES: unknown[] = ["", "d", "dr5re", "dr5reg", "dr5regw", "dr5regw3pg6s", "dr5regw3pg6st", "dr5reé", "dr5regé", "🚚🚚🚚", "🚚🚚🚚a", 7];
 
 /** A set's blinding field, in its one shape. */
-const BLINDING: Field = { name: "b", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true };
+const BLINDING: Field = blindingField("b");
 const B32 = `0x${"ab".repeat(32)}`;
 
 const VALUE_CASES: { group: string; field: Field; values: unknown[] }[] = [
@@ -795,80 +787,80 @@ function nearLimitPatterns(): string[] {
 }
 
 const SPEC_CASES: { label: string; spec: unknown }[] = [
-    { label: "minimal", spec: specOf(f({ type: "boolean" })) },
-    { label: "empty field name", spec: specOf([{ name: "", type: "boolean", required: true }]) },
-    { label: "missing required flag", spec: specOf([{ name: "v", type: "boolean" }]) },
-    { label: "unknown type", spec: specOf(f({ type: "decimal" })) },
-    { label: "version 0", spec: { ...specOf(f({ type: "boolean" })), version: 0 } },
-    { label: "version -1", spec: { ...specOf(f({ type: "boolean" })), version: -1 } },
-    { label: "version 1.5", spec: { ...specOf(f({ type: "boolean" })), version: 1.5 } },
-    { label: "version 1.0", spec: { ...specOf(f({ type: "boolean" })), version: 1.0 } },
-    { label: "version 1e21", spec: { ...specOf(f({ type: "boolean" })), version: 1e21 } },
-    { label: "version as string", spec: { ...specOf(f({ type: "boolean" })), version: "1" } },
-    { label: "version past the safe range", spec: { ...specOf(f({ type: "boolean" })), version: 9007199254740992 } },
-    { label: "version at the safe range", spec: { ...specOf(f({ type: "boolean" })), version: 9007199254740991 } },
-    { label: "integer max past the safe range", spec: specOf(f({ type: "integer", max: 1e21 })) },
-    { label: "maxLength past the safe range", spec: specOf(f({ type: "string", maxLength: 1e21 })) },
-    { label: "minLength 0", spec: specOf(f({ type: "string", minLength: 0 })) },
-    { label: "minLength -1", spec: specOf(f({ type: "string", minLength: -1 })) },
-    { label: "minLength 1.5", spec: specOf(f({ type: "string", minLength: 1.5 })) },
-    { label: "maxLength -1", spec: specOf(f({ type: "string", maxLength: -1 })) },
-    { label: "integer min 1.5", spec: specOf(f({ type: "integer", min: 1.5 })) },
-    { label: "integer min -3", spec: specOf(f({ type: "integer", min: -3 })) },
-    { label: "bigint min empty", spec: specOf(f({ type: "bigint", min: "" })) },
-    { label: "bigint min signed", spec: specOf(f({ type: "bigint", min: "-5" })) },
-    { label: "bigint min lone sign", spec: specOf(f({ type: "bigint", min: "-" })) },
-    { label: "bigint min hex", spec: specOf(f({ type: "bigint", min: "0x10" })) },
-    { label: "bigint min number", spec: specOf(f({ type: "bigint", min: 5 })) },
-    { label: "bigint max plus", spec: specOf(f({ type: "bigint", max: "+5" })) },
-    { label: "enum empty values", spec: specOf(f({ type: "enum", values: [] })) },
-    { label: "enum no values", spec: specOf(f({ type: "enum" })) },
-    { label: "enum one value", spec: specOf(f({ type: "enum", values: ["a"] })) },
-    { label: "enum sentinel", spec: specOf(f({ type: "enum", values: ["none", "a"], sentinel: "none" })) },
-    { label: "enum sentinel not a value", spec: specOf(f({ type: "enum", values: ["a"], sentinel: "none" })) },
-    { label: "enum valueLabels", spec: specOf(f({ type: "enum", values: ["a", "b"], valueLabels: { a: "A" } })) },
-    { label: "enum valueLabels key not a value", spec: specOf(f({ type: "enum", values: ["a"], valueLabels: { z: "Z" } })) },
-    { label: "enum valueLabels entry a number", spec: specOf(f({ type: "enum", values: ["a"], valueLabels: { a: 1 } })) },
-    { label: "enum valueLabels an array", spec: specOf(f({ type: "enum", values: ["a"], valueLabels: ["A"] })) },
-    { label: "field label", spec: specOf(f({ type: "boolean", label: "V" })) },
-    { label: "field label a number", spec: specOf(f({ type: "boolean", label: 1 })) },
-    { label: "field description a number", spec: specOf(f({ type: "boolean", description: 1 })) },
-    { label: "clauseId empty", spec: { ...specOf(f({ type: "boolean" })), clauseId: "" } },
-    { label: "title empty", spec: { ...specOf(f({ type: "boolean" })), title: "" } },
-    { label: "description a number", spec: { ...specOf(f({ type: "boolean" })), description: 1 } },
-    { label: "array without items", spec: specOf(f({ type: "array" })) },
-    { label: "array items a string", spec: specOf(f({ type: "array", items: "integer" })) },
-    { label: "array items an array", spec: specOf(f({ type: "array", items: [] })) },
-    { label: "array items ok", spec: specOf(f({ type: "array", items: { type: "integer" } })) },
-    { label: "array minItems -1", spec: specOf(f({ type: "array", items: { type: "integer" }, minItems: -1 })) },
-    { label: "array maxItems -1", spec: specOf(f({ type: "array", items: { type: "integer" }, maxItems: -1 })) },
-    { label: "object without fields", spec: specOf(f({ type: "object" })) },
-    { label: "object empty fields", spec: specOf(f({ type: "object", fields: [] })) },
-    { label: "default string", spec: specOf(f({ type: "string", default: "x" })) },
-    { label: "default string wrong type", spec: specOf(f({ type: "string", default: 1 })) },
-    { label: "default integer", spec: specOf(f({ type: "integer", min: 0, max: 5, default: 5 })) },
-    { label: "default integer at min", spec: specOf(f({ type: "integer", min: 0, max: 5, default: 0 })) },
-    { label: "default integer above max", spec: specOf(f({ type: "integer", min: 0, max: 5, default: 6 })) },
-    { label: "default integer below min", spec: specOf(f({ type: "integer", min: 0, max: 5, default: -1 })) },
-    { label: "default integer 1.5", spec: specOf(f({ type: "integer", default: 1.5 })) },
-    { label: "default integer 2.0", spec: specOf(f({ type: "integer", default: 2.0 })) },
-    { label: "default bigint", spec: specOf(f({ type: "bigint", default: "5" })) },
-    { label: "default bigint number", spec: specOf(f({ type: "bigint", default: 5 })) },
-    { label: "default bigint malformed", spec: specOf(f({ type: "bigint", default: "5x" })) },
-    { label: "default boolean", spec: specOf(f({ type: "boolean", default: true })) },
-    { label: "default boolean wrong type", spec: specOf(f({ type: "boolean", default: "true" })) },
-    { label: "default enum member", spec: specOf(f({ type: "enum", values: ["a", "b"], default: "b" })) },
-    { label: "default enum stranger", spec: specOf(f({ type: "enum", values: ["a", "b"], default: "c" })) },
-    { label: "default enum sentinel", spec: specOf(f({ type: "enum", values: ["none", "a"], sentinel: "none", default: "none" })) },
-    { label: "default array of enum", spec: specOf(f({ type: "array", items: { type: "enum", values: ["a", "b"] }, default: ["a"] })) },
-    { label: "default array of enum stranger", spec: specOf(f({ type: "array", items: { type: "enum", values: ["a", "b"] }, default: ["c"] })) },
-    { label: "default array not an array", spec: specOf(f({ type: "array", items: { type: "enum", values: ["a"] }, default: "a" })) },
-    { label: "default on an object", spec: specOf(f({ type: "object", fields: [{ name: "a", type: "boolean", required: true }], default: "x" })) },
-    ...[6, 7, 8, 9, 10, 11, 12, 16, 17, 32, 33].map((depth) => ({ label: `nesting depth ${depth}`, spec: specOf([nest(depth)]) })),
-    { label: "pattern unbalanced close", spec: specOf(f({ type: "string", pattern: "a+)+" })) },
-    { label: "pattern unbalanced open", spec: specOf(f({ type: "string", pattern: "(a+" })) },
-    { label: "pattern open class", spec: specOf(f({ type: "string", pattern: "[a" })) },
-    { label: "pattern not a string", spec: specOf(f({ type: "string", pattern: 5 })) },
+    { label: "minimal", spec: rawSpecWith(f({ type: "boolean" })) },
+    { label: "empty field name", spec: rawSpecWith([{ name: "", type: "boolean", required: true }]) },
+    { label: "missing required flag", spec: rawSpecWith([{ name: "v", type: "boolean" }]) },
+    { label: "unknown type", spec: rawSpecWith(f({ type: "decimal" })) },
+    { label: "version 0", spec: { ...rawSpecWith(f({ type: "boolean" })), version: 0 } },
+    { label: "version -1", spec: { ...rawSpecWith(f({ type: "boolean" })), version: -1 } },
+    { label: "version 1.5", spec: { ...rawSpecWith(f({ type: "boolean" })), version: 1.5 } },
+    { label: "version 1.0", spec: { ...rawSpecWith(f({ type: "boolean" })), version: 1.0 } },
+    { label: "version 1e21", spec: { ...rawSpecWith(f({ type: "boolean" })), version: 1e21 } },
+    { label: "version as string", spec: { ...rawSpecWith(f({ type: "boolean" })), version: "1" } },
+    { label: "version past the safe range", spec: { ...rawSpecWith(f({ type: "boolean" })), version: 9007199254740992 } },
+    { label: "version at the safe range", spec: { ...rawSpecWith(f({ type: "boolean" })), version: 9007199254740991 } },
+    { label: "integer max past the safe range", spec: rawSpecWith(f({ type: "integer", max: 1e21 })) },
+    { label: "maxLength past the safe range", spec: rawSpecWith(f({ type: "string", maxLength: 1e21 })) },
+    { label: "minLength 0", spec: rawSpecWith(f({ type: "string", minLength: 0 })) },
+    { label: "minLength -1", spec: rawSpecWith(f({ type: "string", minLength: -1 })) },
+    { label: "minLength 1.5", spec: rawSpecWith(f({ type: "string", minLength: 1.5 })) },
+    { label: "maxLength -1", spec: rawSpecWith(f({ type: "string", maxLength: -1 })) },
+    { label: "integer min 1.5", spec: rawSpecWith(f({ type: "integer", min: 1.5 })) },
+    { label: "integer min -3", spec: rawSpecWith(f({ type: "integer", min: -3 })) },
+    { label: "bigint min empty", spec: rawSpecWith(f({ type: "bigint", min: "" })) },
+    { label: "bigint min signed", spec: rawSpecWith(f({ type: "bigint", min: "-5" })) },
+    { label: "bigint min lone sign", spec: rawSpecWith(f({ type: "bigint", min: "-" })) },
+    { label: "bigint min hex", spec: rawSpecWith(f({ type: "bigint", min: "0x10" })) },
+    { label: "bigint min number", spec: rawSpecWith(f({ type: "bigint", min: 5 })) },
+    { label: "bigint max plus", spec: rawSpecWith(f({ type: "bigint", max: "+5" })) },
+    { label: "enum empty values", spec: rawSpecWith(f({ type: "enum", values: [] })) },
+    { label: "enum no values", spec: rawSpecWith(f({ type: "enum" })) },
+    { label: "enum one value", spec: rawSpecWith(f({ type: "enum", values: ["a"] })) },
+    { label: "enum sentinel", spec: rawSpecWith(f({ type: "enum", values: ["none", "a"], sentinel: "none" })) },
+    { label: "enum sentinel not a value", spec: rawSpecWith(f({ type: "enum", values: ["a"], sentinel: "none" })) },
+    { label: "enum valueLabels", spec: rawSpecWith(f({ type: "enum", values: ["a", "b"], valueLabels: { a: "A" } })) },
+    { label: "enum valueLabels key not a value", spec: rawSpecWith(f({ type: "enum", values: ["a"], valueLabels: { z: "Z" } })) },
+    { label: "enum valueLabels entry a number", spec: rawSpecWith(f({ type: "enum", values: ["a"], valueLabels: { a: 1 } })) },
+    { label: "enum valueLabels an array", spec: rawSpecWith(f({ type: "enum", values: ["a"], valueLabels: ["A"] })) },
+    { label: "field label", spec: rawSpecWith(f({ type: "boolean", label: "V" })) },
+    { label: "field label a number", spec: rawSpecWith(f({ type: "boolean", label: 1 })) },
+    { label: "field description a number", spec: rawSpecWith(f({ type: "boolean", description: 1 })) },
+    { label: "clauseId empty", spec: { ...rawSpecWith(f({ type: "boolean" })), clauseId: "" } },
+    { label: "title empty", spec: { ...rawSpecWith(f({ type: "boolean" })), title: "" } },
+    { label: "description a number", spec: { ...rawSpecWith(f({ type: "boolean" })), description: 1 } },
+    { label: "array without items", spec: rawSpecWith(f({ type: "array" })) },
+    { label: "array items a string", spec: rawSpecWith(f({ type: "array", items: "integer" })) },
+    { label: "array items an array", spec: rawSpecWith(f({ type: "array", items: [] })) },
+    { label: "array items ok", spec: rawSpecWith(f({ type: "array", items: { type: "integer" } })) },
+    { label: "array minItems -1", spec: rawSpecWith(f({ type: "array", items: { type: "integer" }, minItems: -1 })) },
+    { label: "array maxItems -1", spec: rawSpecWith(f({ type: "array", items: { type: "integer" }, maxItems: -1 })) },
+    { label: "object without fields", spec: rawSpecWith(f({ type: "object" })) },
+    { label: "object empty fields", spec: rawSpecWith(f({ type: "object", fields: [] })) },
+    { label: "default string", spec: rawSpecWith(f({ type: "string", default: "x" })) },
+    { label: "default string wrong type", spec: rawSpecWith(f({ type: "string", default: 1 })) },
+    { label: "default integer", spec: rawSpecWith(f({ type: "integer", min: 0, max: 5, default: 5 })) },
+    { label: "default integer at min", spec: rawSpecWith(f({ type: "integer", min: 0, max: 5, default: 0 })) },
+    { label: "default integer above max", spec: rawSpecWith(f({ type: "integer", min: 0, max: 5, default: 6 })) },
+    { label: "default integer below min", spec: rawSpecWith(f({ type: "integer", min: 0, max: 5, default: -1 })) },
+    { label: "default integer 1.5", spec: rawSpecWith(f({ type: "integer", default: 1.5 })) },
+    { label: "default integer 2.0", spec: rawSpecWith(f({ type: "integer", default: 2.0 })) },
+    { label: "default bigint", spec: rawSpecWith(f({ type: "bigint", default: "5" })) },
+    { label: "default bigint number", spec: rawSpecWith(f({ type: "bigint", default: 5 })) },
+    { label: "default bigint malformed", spec: rawSpecWith(f({ type: "bigint", default: "5x" })) },
+    { label: "default boolean", spec: rawSpecWith(f({ type: "boolean", default: true })) },
+    { label: "default boolean wrong type", spec: rawSpecWith(f({ type: "boolean", default: "true" })) },
+    { label: "default enum member", spec: rawSpecWith(f({ type: "enum", values: ["a", "b"], default: "b" })) },
+    { label: "default enum stranger", spec: rawSpecWith(f({ type: "enum", values: ["a", "b"], default: "c" })) },
+    { label: "default enum sentinel", spec: rawSpecWith(f({ type: "enum", values: ["none", "a"], sentinel: "none", default: "none" })) },
+    { label: "default array of enum", spec: rawSpecWith(f({ type: "array", items: { type: "enum", values: ["a", "b"] }, default: ["a"] })) },
+    { label: "default array of enum stranger", spec: rawSpecWith(f({ type: "array", items: { type: "enum", values: ["a", "b"] }, default: ["c"] })) },
+    { label: "default array not an array", spec: rawSpecWith(f({ type: "array", items: { type: "enum", values: ["a"] }, default: "a" })) },
+    { label: "default on an object", spec: rawSpecWith(f({ type: "object", fields: [{ name: "a", type: "boolean", required: true }], default: "x" })) },
+    ...[6, 7, 8, 9, 10, 11, 12, 16, 17, 32, 33].map((depth) => ({ label: `nesting depth ${depth}`, spec: rawSpecWith([nest(depth)]) })),
+    { label: "pattern unbalanced close", spec: rawSpecWith(f({ type: "string", pattern: "a+)+" })) },
+    { label: "pattern unbalanced open", spec: rawSpecWith(f({ type: "string", pattern: "(a+" })) },
+    { label: "pattern open class", spec: rawSpecWith(f({ type: "string", pattern: "[a" })) },
+    { label: "pattern not a string", spec: rawSpecWith(f({ type: "string", pattern: 5 })) },
     // The expanded size (MAX_PATTERN_EXPANSION, 4096). Counts multiply when
     // they nest, so a short pattern can stand for millions of items: the
     // bound refuses such a pattern at parse, before any value is read.
@@ -912,62 +904,62 @@ const SPEC_CASES: { label: string; spec: unknown }[] = [
         "(?:[^a]{64}){64}",
         "(?:\\b\\w{63}){64}",
         "\\w{64}\\w{64}\\w{64}\\w{64}\\w{64}",
-    ].map((pattern) => ({ label: `pattern expansion ${pattern}`, spec: specOf(f({ type: "string", pattern })) })),
+    ].map((pattern) => ({ label: `pattern expansion ${pattern}`, spec: rawSpecWith(f({ type: "string", pattern })) })),
     // Shapes fitted to the size limit, each under the largest count that
     // keeps it at or under MAX_PATTERN_EXPANSION and under one count more.
     // Each verdict is pinned in SPEC_VERDICTS below.
-    ...nearLimitPatterns().map((pattern) => ({ label: `pattern near the size limit ${pattern}`, spec: specOf(f({ type: "string", pattern })) })),
-    ...[6, 7, 8, 9, 10, 11, 12, 16, 17, 32, 33].map((depth) => ({ label: `array nesting depth ${depth}`, spec: specOf([nestArrays(depth)]) })),
-    { label: "stages", spec: specOf(f({ type: "boolean" }), { 1: f({ type: "integer" }) }) },
-    { label: "stages not an object", spec: specOf(f({ type: "boolean" }), []) },
+    ...nearLimitPatterns().map((pattern) => ({ label: `pattern near the size limit ${pattern}`, spec: rawSpecWith(f({ type: "string", pattern })) })),
+    ...[6, 7, 8, 9, 10, 11, 12, 16, 17, 32, 33].map((depth) => ({ label: `array nesting depth ${depth}`, spec: rawSpecWith([nestArrays(depth)]) })),
+    { label: "stages", spec: rawSpecWith(f({ type: "boolean" }), { 1: f({ type: "integer" }) }) },
+    { label: "stages not an object", spec: rawSpecWith(f({ type: "boolean" }), []) },
     // A stage key has one spelling: the decimal of an integer 0..255, digits
     // only, no sign, no leading zero, no whitespace.
     ...["0", "1", "255", "01", "00", "+1", " 1", "1 ", "1.0", "0x1", "-0", "", "256", "1e1", "١", "a"].map((key) => ({
         label: `stage key ${JSON.stringify(key)}`,
-        spec: specOf(f({ type: "boolean" }), { [key]: f({ type: "integer" }) }),
+        spec: rawSpecWith(f({ type: "boolean" }), { [key]: f({ type: "integer" }) }),
     })),
-    { label: "stage keys \"1\" and \"01\" in one spec", spec: specOf(f({ type: "boolean" }), { "1": f({ type: "integer" }), "01": f({ type: "boolean" }) }) },
-    { label: "fields not an array", spec: specOf({}) },
-    { label: "empty fields", spec: specOf([]) },
+    { label: "stage keys \"1\" and \"01\" in one spec", spec: rawSpecWith(f({ type: "boolean" }), { "1": f({ type: "integer" }), "01": f({ type: "boolean" }) }) },
+    { label: "fields not an array", spec: rawSpecWith({}) },
+    { label: "empty fields", spec: rawSpecWith([]) },
     { label: "spec is an array", spec: [] },
     { label: "spec is null", spec: null },
     // An enum encodes as uint8.
-    { label: "enum of 256 values", spec: specOf(f({ type: "enum", values: Array.from({ length: 256 }, (_, i) => `v${i}`) })) },
-    { label: "enum of 257 values", spec: specOf(f({ type: "enum", values: Array.from({ length: 257 }, (_, i) => `v${i}`) })) },
+    { label: "enum of 256 values", spec: rawSpecWith(f({ type: "enum", values: Array.from({ length: 256 }, (_, i) => `v${i}`) })) },
+    { label: "enum of 257 values", spec: rawSpecWith(f({ type: "enum", values: Array.from({ length: 257 }, (_, i) => `v${i}`) })) },
     // The disposition: "public" or "private", absent meaning public.
-    { label: "disposition public", spec: specOf(f({ type: "boolean", disposition: "public" })) },
-    { label: "disposition secret", spec: specOf(f({ type: "boolean", disposition: "secret" })) },
-    { label: "disposition null", spec: specOf(f({ type: "boolean", disposition: null })) },
-    { label: "disposition true", spec: specOf(f({ type: "boolean", disposition: true })) },
-    { label: "disposition PRIVATE", spec: specOf([{ name: "v", type: "boolean", required: true, disposition: "PRIVATE" }, BLINDING]) },
+    { label: "disposition public", spec: rawSpecWith(f({ type: "boolean", disposition: "public" })) },
+    { label: "disposition secret", spec: rawSpecWith(f({ type: "boolean", disposition: "secret" })) },
+    { label: "disposition null", spec: rawSpecWith(f({ type: "boolean", disposition: null })) },
+    { label: "disposition true", spec: rawSpecWith(f({ type: "boolean", disposition: true })) },
+    { label: "disposition PRIVATE", spec: rawSpecWith([{ name: "v", type: "boolean", required: true, disposition: "PRIVATE" }, BLINDING]) },
     // formatFromField: a non-empty string, read on a string field.
-    { label: "formatFromField", spec: specOf(f({ type: "string", formatFromField: "std" })) },
-    { label: "formatFromField naming no sibling", spec: specOf(f({ type: "string", formatFromField: "nowhere" })) },
-    { label: "formatFromField empty", spec: specOf(f({ type: "string", formatFromField: "" })) },
-    { label: "formatFromField a number", spec: specOf(f({ type: "string", formatFromField: 5 })) },
-    { label: "formatFromField null", spec: specOf(f({ type: "string", formatFromField: null })) },
-    { label: "formatFromField on an integer field", spec: specOf(f({ type: "integer", formatFromField: 5 })) },
+    { label: "formatFromField", spec: rawSpecWith(f({ type: "string", formatFromField: "std" })) },
+    { label: "formatFromField naming no sibling", spec: rawSpecWith(f({ type: "string", formatFromField: "nowhere" })) },
+    { label: "formatFromField empty", spec: rawSpecWith(f({ type: "string", formatFromField: "" })) },
+    { label: "formatFromField a number", spec: rawSpecWith(f({ type: "string", formatFromField: 5 })) },
+    { label: "formatFromField null", spec: rawSpecWith(f({ type: "string", formatFromField: null })) },
+    { label: "formatFromField on an integer field", spec: rawSpecWith(f({ type: "integer", formatFromField: 5 })) },
     // The private set: never mixed, exactly one blinding field of one shape.
-    { label: "private set with its blinding field", spec: specOf([{ name: "v", type: "boolean", required: true, disposition: "private" }, BLINDING]) },
-    { label: "private set, the blinding field first", spec: specOf([BLINDING, { name: "v", type: "boolean", required: true, disposition: "private" }]) },
-    { label: "private set without a blinding field", spec: specOf(f({ type: "boolean", disposition: "private" })) },
-    { label: "private set with two blinding fields", spec: specOf([{ name: "v", type: "boolean", required: true, disposition: "private" }, BLINDING, { ...BLINDING, name: "b2" }]) },
-    { label: "a blinding field alone", spec: specOf([BLINDING]) },
-    { label: "a blinding field beside a public field", spec: specOf([{ name: "v", type: "boolean", required: true }, BLINDING]) },
-    { label: "a mixed set", spec: specOf([{ name: "v", type: "boolean", required: true }, { name: "w", type: "boolean", required: true, disposition: "private" }, BLINDING]) },
-    { label: "a mixed set, public written out", spec: specOf([{ name: "v", type: "boolean", required: true, disposition: "public" }, { name: "w", type: "boolean", required: true, disposition: "private" }, BLINDING]) },
-    { label: "a public field beside a private object", spec: specOf([{ name: "v", type: "boolean", required: true }, { name: "o", type: "object", required: true, disposition: "private", fields: [] }, BLINDING]) },
+    { label: "private set with its blinding field", spec: rawSpecWith([{ name: "v", type: "boolean", required: true, disposition: "private" }, BLINDING]) },
+    { label: "private set, the blinding field first", spec: rawSpecWith([BLINDING, { name: "v", type: "boolean", required: true, disposition: "private" }]) },
+    { label: "private set without a blinding field", spec: rawSpecWith(f({ type: "boolean", disposition: "private" })) },
+    { label: "private set with two blinding fields", spec: rawSpecWith([{ name: "v", type: "boolean", required: true, disposition: "private" }, BLINDING, { ...BLINDING, name: "b2" }]) },
+    { label: "a blinding field alone", spec: rawSpecWith([BLINDING]) },
+    { label: "a blinding field beside a public field", spec: rawSpecWith([{ name: "v", type: "boolean", required: true }, BLINDING]) },
+    { label: "a mixed set", spec: rawSpecWith([{ name: "v", type: "boolean", required: true }, { name: "w", type: "boolean", required: true, disposition: "private" }, BLINDING]) },
+    { label: "a mixed set, public written out", spec: rawSpecWith([{ name: "v", type: "boolean", required: true, disposition: "public" }, { name: "w", type: "boolean", required: true, disposition: "private" }, BLINDING]) },
+    { label: "a public field beside a private object", spec: rawSpecWith([{ name: "v", type: "boolean", required: true }, { name: "o", type: "object", required: true, disposition: "private", fields: [] }, BLINDING]) },
     // A private field nested in a public one makes its top-level field private for the set rules.
-    { label: "a private field nested in a public object", spec: specOf([{ name: "o", type: "object", required: true, fields: [{ name: "v", type: "boolean", required: true, disposition: "private" }] }]) },
-    { label: "a private field nested in a public object, with a blinding field", spec: specOf([{ name: "o", type: "object", required: true, fields: [{ name: "v", type: "boolean", required: true, disposition: "private" }] }, BLINDING]) },
-    { label: "a private field two objects deep in a public object, with a blinding field", spec: specOf([{ name: "o", type: "object", required: true, fields: [{ name: "p", type: "object", required: true, fields: [{ name: "v", type: "boolean", required: true, disposition: "private" }] }] }, BLINDING]) },
-    { label: "a private item in a public array", spec: specOf([{ name: "a", type: "array", required: true, items: { type: "boolean", disposition: "private" } }]) },
-    { label: "a private item in a public array, with a blinding field", spec: specOf([{ name: "a", type: "array", required: true, items: { type: "boolean", disposition: "private" } }, BLINDING]) },
-    { label: "a private field nested in a private object, with a blinding field", spec: specOf([{ name: "o", type: "object", required: true, disposition: "private", fields: [{ name: "v", type: "boolean", required: true, disposition: "private" }] }, BLINDING]) },
-    { label: "a private field nested in a public stage object", spec: specOf(f({ type: "boolean" }), { "1": [{ name: "o", type: "object", required: true, fields: [{ name: "v", type: "boolean", required: true, disposition: "private" }] }, BLINDING] }) },
-    { label: "blinding false", spec: specOf(f({ type: "string", blinding: false })) },
-    { label: "blinding as a string", spec: specOf([{ name: "v", type: "boolean", required: true, disposition: "private" }, { ...BLINDING, blinding: "true" }]) },
-    { label: "blinding null", spec: specOf(f({ type: "string", blinding: null })) },
+    { label: "a private field nested in a public object", spec: rawSpecWith([{ name: "o", type: "object", required: true, fields: [{ name: "v", type: "boolean", required: true, disposition: "private" }] }]) },
+    { label: "a private field nested in a public object, with a blinding field", spec: rawSpecWith([{ name: "o", type: "object", required: true, fields: [{ name: "v", type: "boolean", required: true, disposition: "private" }] }, BLINDING]) },
+    { label: "a private field two objects deep in a public object, with a blinding field", spec: rawSpecWith([{ name: "o", type: "object", required: true, fields: [{ name: "p", type: "object", required: true, fields: [{ name: "v", type: "boolean", required: true, disposition: "private" }] }] }, BLINDING]) },
+    { label: "a private item in a public array", spec: rawSpecWith([{ name: "a", type: "array", required: true, items: { type: "boolean", disposition: "private" } }]) },
+    { label: "a private item in a public array, with a blinding field", spec: rawSpecWith([{ name: "a", type: "array", required: true, items: { type: "boolean", disposition: "private" } }, BLINDING]) },
+    { label: "a private field nested in a private object, with a blinding field", spec: rawSpecWith([{ name: "o", type: "object", required: true, disposition: "private", fields: [{ name: "v", type: "boolean", required: true, disposition: "private" }] }, BLINDING]) },
+    { label: "a private field nested in a public stage object", spec: rawSpecWith(f({ type: "boolean" }), { "1": [{ name: "o", type: "object", required: true, fields: [{ name: "v", type: "boolean", required: true, disposition: "private" }] }, BLINDING] }) },
+    { label: "blinding false", spec: rawSpecWith(f({ type: "string", blinding: false })) },
+    { label: "blinding as a string", spec: rawSpecWith([{ name: "v", type: "boolean", required: true, disposition: "private" }, { ...BLINDING, blinding: "true" }]) },
+    { label: "blinding null", spec: rawSpecWith(f({ type: "string", blinding: null })) },
     ...[
         ["of type integer", { type: "integer", format: undefined }],
         ["of type enum", { type: "enum", values: ["a"], format: undefined }],
@@ -980,38 +972,38 @@ const SPEC_CASES: { label: string; spec: unknown }[] = [
         ["with a default of the wrong type", { default: 5 }],
     ].map(([label, change]) => ({
         label: `a blinding field ${label as string}`,
-        spec: specOf([
+        spec: rawSpecWith([
             { name: "v", type: "boolean", required: true, disposition: "private" },
             JSON.parse(JSON.stringify({ ...BLINDING, ...(change as Field) })) as Field,
         ]),
     })),
     {
         label: "a blinding field nested in an object",
-        spec: specOf([
+        spec: rawSpecWith([
             { name: "o", type: "object", required: true, disposition: "private", fields: [{ name: "v", type: "boolean", required: true, disposition: "private" }, BLINDING] },
             BLINDING,
         ]),
     },
     {
         label: "a blinding field as an array item",
-        spec: specOf([
+        spec: rawSpecWith([
             { name: "a", type: "array", required: true, disposition: "private", items: { type: "string", format: "bytes32-hex", disposition: "private", blinding: true } },
             BLINDING,
         ]),
     },
-    { label: "a private field nested in a public object named v", spec: specOf(f({ type: "object", fields: [{ name: "w", type: "boolean", required: true, disposition: "private" }] })) },
+    { label: "a private field nested in a public object named v", spec: rawSpecWith(f({ type: "object", fields: [{ name: "w", type: "boolean", required: true, disposition: "private" }] })) },
     // Each stage's set keeps the same rules.
-    { label: "a private stage with its blinding field", spec: specOf(f({ type: "boolean" }), { 1: [{ name: "r", type: "integer", required: true, disposition: "private" }, BLINDING] }) },
-    { label: "a private stage without a blinding field", spec: specOf(f({ type: "boolean" }), { 1: [{ name: "r", type: "integer", required: true, disposition: "private" }] }) },
-    { label: "a mixed stage", spec: specOf(f({ type: "boolean" }), { 1: [{ name: "r", type: "integer", required: true, disposition: "private" }, { name: "n", type: "string", required: true }, BLINDING] }) },
-    { label: "a public stage with a blinding field", spec: specOf(f({ type: "boolean" }), { 2: [{ name: "n", type: "string", required: true }, BLINDING] }) },
-    { label: "an empty stage", spec: specOf(f({ type: "boolean" }), { 1: [] }) },
+    { label: "a private stage with its blinding field", spec: rawSpecWith(f({ type: "boolean" }), { 1: [{ name: "r", type: "integer", required: true, disposition: "private" }, BLINDING] }) },
+    { label: "a private stage without a blinding field", spec: rawSpecWith(f({ type: "boolean" }), { 1: [{ name: "r", type: "integer", required: true, disposition: "private" }] }) },
+    { label: "a mixed stage", spec: rawSpecWith(f({ type: "boolean" }), { 1: [{ name: "r", type: "integer", required: true, disposition: "private" }, { name: "n", type: "string", required: true }, BLINDING] }) },
+    { label: "a public stage with a blinding field", spec: rawSpecWith(f({ type: "boolean" }), { 2: [{ name: "n", type: "string", required: true }, BLINDING] }) },
+    { label: "an empty stage", spec: rawSpecWith(f({ type: "boolean" }), { 1: [] }) },
     // The empty anchor: present only as true, never beside a top-level default.
-    { label: "emptyAnchor true", spec: { ...specOf(f({ type: "enum", values: ["a", "b"] })), emptyAnchor: true } },
-    { label: "emptyAnchor false", spec: { ...specOf(f({ type: "enum", values: ["a", "b"] })), emptyAnchor: false } },
-    { label: "emptyAnchor as a string", spec: { ...specOf(f({ type: "enum", values: ["a", "b"] })), emptyAnchor: "true" } },
-    { label: "emptyAnchor beside a top-level default", spec: { ...specOf(f({ type: "enum", values: ["a", "b"], default: "a" })), emptyAnchor: true } },
-    { label: "emptyAnchor beside a stage field's default", spec: { ...specOf(f({ type: "boolean" }), { 1: f({ type: "enum", values: ["a", "b"], default: "a" }) }), emptyAnchor: true } },
+    { label: "emptyAnchor true", spec: { ...rawSpecWith(f({ type: "enum", values: ["a", "b"] })), emptyAnchor: true } },
+    { label: "emptyAnchor false", spec: { ...rawSpecWith(f({ type: "enum", values: ["a", "b"] })), emptyAnchor: false } },
+    { label: "emptyAnchor as a string", spec: { ...rawSpecWith(f({ type: "enum", values: ["a", "b"] })), emptyAnchor: "true" } },
+    { label: "emptyAnchor beside a top-level default", spec: { ...rawSpecWith(f({ type: "enum", values: ["a", "b"], default: "a" })), emptyAnchor: true } },
+    { label: "emptyAnchor beside a stage field's default", spec: { ...rawSpecWith(f({ type: "boolean" }), { 1: f({ type: "enum", values: ["a", "b"], default: "a" }) }), emptyAnchor: true } },
 ];
 
 /** The content the parties SIGN, under the sign gate's one rule
@@ -1022,15 +1014,15 @@ const SPEC_CASES: { label: string; spec: unknown }[] = [
 const LADDER: Field[] = [{ name: "call", type: "enum", values: ["arrived", "berthed", "sailed"], required: true }];
 const STRANGER_BLOCK = { design: { article: "harbor-log" } };
 const SIGNED_CASES: { label: string; spec: Record<string, unknown>; content: unknown; ok: boolean }[] = [
-    { label: "the empty anchor, declared", spec: { ...specOf(LADDER), emptyAnchor: true, block: STRANGER_BLOCK }, content: {}, ok: true },
-    { label: "content, under a declared empty anchor", spec: { ...specOf(LADDER), emptyAnchor: true, block: STRANGER_BLOCK }, content: { call: "arrived" }, ok: false },
-    { label: "an array, under a declared empty anchor", spec: { ...specOf(LADDER), emptyAnchor: true, block: STRANGER_BLOCK }, content: [], ok: false },
-    { label: "null, under a declared empty anchor", spec: { ...specOf(LADDER), emptyAnchor: true, block: STRANGER_BLOCK }, content: null, ok: false },
-    { label: "the empty anchor, declared, beside a stage set", spec: { ...specOf(LADDER, { 1: f({ type: "string" }) }), emptyAnchor: true, block: STRANGER_BLOCK }, content: {}, ok: true },
-    { label: "the empty anchor, not declared, required field", spec: { ...specOf(LADDER), block: STRANGER_BLOCK }, content: {}, ok: false },
-    { label: "the empty anchor, not declared, the attestations article", spec: { ...specOf(LADDER), block: { design: { article: "attestations" } } }, content: {}, ok: false },
-    { label: "content, not declared", spec: { ...specOf(LADDER), block: STRANGER_BLOCK }, content: { call: "arrived" }, ok: true },
-    { label: "the empty anchor, not declared, no required field", spec: specOf([{ name: "note", type: "string", required: false }]), content: {}, ok: true },
+    { label: "the empty anchor, declared", spec: { ...rawSpecWith(LADDER), emptyAnchor: true, block: STRANGER_BLOCK }, content: {}, ok: true },
+    { label: "content, under a declared empty anchor", spec: { ...rawSpecWith(LADDER), emptyAnchor: true, block: STRANGER_BLOCK }, content: { call: "arrived" }, ok: false },
+    { label: "an array, under a declared empty anchor", spec: { ...rawSpecWith(LADDER), emptyAnchor: true, block: STRANGER_BLOCK }, content: [], ok: false },
+    { label: "null, under a declared empty anchor", spec: { ...rawSpecWith(LADDER), emptyAnchor: true, block: STRANGER_BLOCK }, content: null, ok: false },
+    { label: "the empty anchor, declared, beside a stage set", spec: { ...rawSpecWith(LADDER, { 1: f({ type: "string" }) }), emptyAnchor: true, block: STRANGER_BLOCK }, content: {}, ok: true },
+    { label: "the empty anchor, not declared, required field", spec: { ...rawSpecWith(LADDER), block: STRANGER_BLOCK }, content: {}, ok: false },
+    { label: "the empty anchor, not declared, the attestations article", spec: { ...rawSpecWith(LADDER), block: { design: { article: "attestations" } } }, content: {}, ok: false },
+    { label: "content, not declared", spec: { ...rawSpecWith(LADDER), block: STRANGER_BLOCK }, content: { call: "arrived" }, ok: true },
+    { label: "the empty anchor, not declared, no required field", spec: rawSpecWith([{ name: "note", type: "string", required: false }]), content: {}, ok: true },
 ];
 
 /** Encoded bytes for the values whose bytes a verdict alone does not show. */
@@ -1076,7 +1068,7 @@ const ENCODE_CASES: { label: string; fields: Field[]; stages?: Record<number, Fi
 /** A value case's verdict: `true` accepted, `false` refused, `null` when the
  *  field's own spec does not parse. */
 function verdict(fields: unknown, content: unknown): boolean | null {
-    const parsed = parseClauseSpec(specOf(fields));
+    const parsed = parseClauseSpec(rawSpecWith(fields));
     if (!parsed.ok) return null;
     return validateContent(content, parsed.spec).ok;
 }
@@ -1783,7 +1775,7 @@ function build() {
             return { label, ok: validateSignedContent(content, parsed.spec).ok };
         }),
         encodings: ENCODE_CASES.map(({ label, fields, stages, stage, content }) => {
-            const parsed = parseClauseSpec(specOf(fields, stages));
+            const parsed = parseClauseSpec(rawSpecWith(fields, stages));
             if (!parsed.ok) throw new Error(`encode case ${label}: the spec does not parse`);
             const options = stage === undefined ? {} : { stage };
             if (!validateContent(content, parsed.spec, options).ok) throw new Error(`encode case ${label}: the content does not validate`);
@@ -1864,7 +1856,7 @@ describe("Clause-engine vectors — each case gives the verdict or the bytes sta
             ] },
             { name: "absentFlag", type: "boolean", required: false },
         ];
-        const parsed = parseClauseSpec(specOf(fields));
+        const parsed = parseClauseSpec(rawSpecWith(fields));
         if (!parsed.ok) throw new Error(`the spec does not parse: ${JSON.stringify(parsed.errors)}`);
         const payee = "0x00000000000000000000000000000000000000aa";
         const content = {
@@ -1912,7 +1904,7 @@ describe("Clause-engine vectors — each case gives the verdict or the bytes sta
         let parsed = 0;
         for (const pattern of patterns) {
             const size = portablePatternSize(pattern);
-            const ok = parseClauseSpec(specOf(f({ type: "string", pattern }))).ok;
+            const ok = parseClauseSpec(rawSpecWith(f({ type: "string", pattern }))).ok;
             expect(ok, pattern).toBe(size !== null);
             if (size === null) continue;
             parsed++;
@@ -1928,7 +1920,7 @@ describe("Clause-engine vectors — each case gives the verdict or the bytes sta
     });
 
     it("a stage key parses only as the decimal of an integer 0..255, and a refusal names the key", () => {
-        const parse = (key: string) => parseClauseSpec(specOf(f({ type: "boolean" }), { [key]: f({ type: "integer" }) }));
+        const parse = (key: string) => parseClauseSpec(rawSpecWith(f({ type: "boolean" }), { [key]: f({ type: "integer" }) }));
         for (const key of ["0", "1", "255"]) {
             expect(parse(key).ok, `stage key ${JSON.stringify(key)}`).toBe(true);
         }
@@ -2018,10 +2010,10 @@ describe("The vectors cover the published format", () => {
     it("every attribute the schema declares has a parsing spec and a refusing one in the vectors, or a reason in the table", () => {
         const built = build();
         const specs: unknown[] = [
-            ...built.values.map((c) => specOf([c.field])),
-            ...built.contents.map((c) => specOf(c.fields)),
+            ...built.values.map((c) => rawSpecWith([c.field])),
+            ...built.contents.map((c) => rawSpecWith(c.fields)),
             ...built.specs.map((c) => c.spec),
-            ...built.encodings.map((c) => specOf(c.fields, c.stages)),
+            ...built.encodings.map((c) => rawSpecWith(c.fields, c.stages)),
         ];
         const parsing = new Set<string>();
         const refused = new Set<string>();

@@ -6,8 +6,6 @@
  * witness's `contentRef`).
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createWalletClient, http } from "viem";
-import { privateKeyToAccount } from "viem/accounts";
 import {
     anchorAgreement,
     buildProcessDesign,
@@ -28,19 +26,13 @@ import { prepareAttestationContent } from "../src/agent/autonomous.js";
 import { buildBuyerOffer, buildChainOffers, instantiateRootAgreement, withAgreementBlinding } from "../src/agent/originate.js";
 import { buildCounterDraft, buildQuoteRequest, validateDraft } from "../src/agent/dispatchRace.js";
 import { decodeContentFromSpec, fieldSetRuleErrors } from "../src/clauses/index.js";
-import type { Address, Hex } from "../src/types.js";
-import { keyOf, specSourceFromFixtures, specSourceWithRegistrations, viewOf } from "./specFixtures.js";
+import type { Hex } from "../src/types.js";
+import { keyOf, specSourceFromFixtures, specSourceWithRegistrations, viewOf, BLINDING_FIELD } from "./specFixtures.js";
 import { hydrateAuthored, profileBinding } from "./hydrate.js";
-import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
+import { BUYER, DEADLINE, SELLER, buyerW, itemLine } from "./offerHandshake.js";
+import { CORE, TOKEN, CHAIN_ID } from "./parties.js";
 
-const BUYER = privateKeyToAccount(ANVIL_KEYS[0]);
-const SELLER = privateKeyToAccount(ANVIL_KEYS[1]);
-const CURRENCY = "0xcccccccccccccccccccccccccccccccccccccccc" as Address;
-const CORE = "0x000000000000000000000000000000000000c0de" as Address;
-const CHAIN = 31337;
-const buyerW = createWalletClient({ account: BUYER, transport: http("http://localhost:0") });
 
-const BLINDING = { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true };
 
 /** A clause no one has seen: a private committed set with one value of few
  *  possibilities, a private witness stage, and a public witness stage. */
@@ -49,9 +41,9 @@ const PRIVATE_RAW = {
     version: 1,
     title: "Private term",
     description: "A private committed value, a private stage and a public stage.",
-    fields: [{ name: "grade", type: "enum", values: ["a", "b", "c"], required: true, disposition: "private" }, BLINDING],
+    fields: [{ name: "grade", type: "enum", values: ["a", "b", "c"], required: true, disposition: "private" }, BLINDING_FIELD],
     stages: {
-        "1": [{ name: "reading", type: "integer", required: true, disposition: "private" }, BLINDING],
+        "1": [{ name: "reading", type: "integer", required: true, disposition: "private" }, BLINDING_FIELD],
         "2": [{ name: "note", type: "string", required: true }],
     },
 };
@@ -59,7 +51,7 @@ const PRIVATE = viewOf(PRIVATE_RAW);
 const PRIVATE_KEY = PRIVATE.clauseKey;
 const SPECS = specSourceWithRegistrations(specSourceFromFixtures(["figaro-commerce", "figaro-merchant-process"]), [PRIVATE]);
 const COMMERCE = keyOf("figaro-commerce");
-const LINE = { lineItems: [{ itemId: "x", name: "Item", quantity: 1, unitPrice: "1000" }] };
+const LINE = itemLine(1000n);
 /** The line's unit price, named as a priced field: a quote request names
  *  every priced line its clauses mark (`buildQuoteRequest`). */
 const PRICED_LINE = [{ clause: COMMERCE, path: "lineItems.0.unitPrice" }];
@@ -145,17 +137,20 @@ describe("withClauseBlinding — the committed set of one clause", () => {
     });
 });
 
+/** What the buyer fills in at the checkout: the line, and the private clause's own field. */
+const overrides = { [COMMERCE]: LINE, [PRIVATE_KEY]: { grade: "c" } };
+/** The agreement's entry for the clause of `key`. */
+const clauseOf = (agreement: Agreement, key: Hex) =>
+    agreement.clauses.find((c) => c.clause.toLowerCase() === key.toLowerCase())!;
+
 describe("the agent paths draw the blinding value where they collect the buyer's data", () => {
     const assembly = hydrateAuthored({
         agreements: [{ id: "agreement-0", clauses: { [COMMERCE]: {}, [PRIVATE_KEY]: {} }, follows: [] }],
     });
-    const overrides = { [COMMERCE]: LINE, [PRIVATE_KEY]: { grade: "c" } };
     const offerParams = () => ({
-        assembly, seller: SELLER.address, currency: CURRENCY, payment: 1000n, chainId: CHAIN, core: CORE,
-        deadline: 1_900_000_000n, overrides, specs: SPECS,
+        assembly, seller: SELLER.address, currency: TOKEN, payment: 1000n, chainId: CHAIN_ID, core: CORE,
+        deadline: DEADLINE, overrides, specs: SPECS,
     });
-    const clauseOf = (agreement: Agreement, key: Hex) =>
-        agreement.clauses.find((c) => c.clause.toLowerCase() === key.toLowerCase())!;
 
     it("buildBuyerOffer: two offers of one private value differ, each passes the sign gate, and the public clause carries none", async () => {
         const one = await buildBuyerOffer(buyerW, offerParams());
@@ -178,8 +173,8 @@ describe("the agent paths draw the blinding value where they collect the buyer's
 
     it("buildQuoteRequest draws it once, and the counter-draft keeps the draft's value, so the buyer reproduces the quoted checkoutHash", () => {
         const request = () => buildQuoteRequest({
-            assembly, buyer: BUYER.address, seller: SELLER.address, currency: CURRENCY, ceiling: 1000n,
-            chainId: CHAIN, core: CORE, pricedFields: PRICED_LINE, deadline: 1_900_000_000n, overrides, specs: SPECS,
+            assembly, buyer: BUYER.address, seller: SELLER.address, currency: TOKEN, ceiling: 1000n,
+            chainId: CHAIN_ID, core: CORE, pricedFields: PRICED_LINE, deadline: DEADLINE, overrides, specs: SPECS,
         });
         const one = request();
         const two = request();
@@ -198,7 +193,7 @@ describe("the agent paths draw the blinding value where they collect the buyer's
             ],
         });
         const offers = await buildChainOffers(buyerW, {
-            assembly: chain, currency: CURRENCY, chainId: CHAIN, core: CORE, deadline: 1_900_000_000n, specs: SPECS,
+            assembly: chain, currency: TOKEN, chainId: CHAIN_ID, core: CORE, deadline: DEADLINE, specs: SPECS,
             nodes: [
                 { nodeId: "agreement-0", seller: SELLER.address, payment: 1000n, overrides: { [COMMERCE]: LINE } },
                 { nodeId: "agreement-1", seller: SELLER.address, payment: 500n, overrides: { [PRIVATE_KEY]: { grade: "a" } } },
@@ -252,9 +247,6 @@ describe("a blinding value that comes from the design is never kept and never si
         processClauses: { [PRIVATE_KEY]: { blinding: DESIGNED } },
         agreements: [{ id: "agreement-0", clauses: { [COMMERCE]: {} }, follows: [] }],
     });
-    const overrides = { [COMMERCE]: LINE, [PRIVATE_KEY]: { grade: "c" } };
-    const clauseOf = (agreement: Agreement, key: Hex) =>
-        agreement.clauses.find((c) => c.clause.toLowerCase() === key.toLowerCase())!;
     const signedWith = (hydrated: typeof design, blinding: Hex) => {
         const built = instantiateRootAgreement(hydrated, { buyer: BUYER.address, seller: SELLER.address, overrides });
         const agreement: Agreement = {
@@ -263,9 +255,9 @@ describe("a blinding value that comes from the design is never kept and never si
         };
         const checkoutHash = computeCheckoutHash(agreement);
         const { commitment } = buildCommitment({
-            processId: ZERO_PROCESS_ID, buyer: BUYER.address, seller: SELLER.address, token: CURRENCY, payment: 1000n, runningTotal: 1000n,
-            checkoutHash, commitDeadline: 1_900_000_000n,
-        }, buildDomain(CHAIN, CORE));
+            processId: ZERO_PROCESS_ID, buyer: BUYER.address, seller: SELLER.address, token: TOKEN, payment: 1000n, runningTotal: 1000n,
+            checkoutHash, commitDeadline: DEADLINE,
+        }, buildDomain(CHAIN_ID, CORE));
         return { agreement, checkoutHash, commitment };
     };
 
@@ -294,8 +286,8 @@ describe("a blinding value that comes from the design is never kept and never si
 
     it("buildQuoteRequest's draft carries a value of its own, never the design's", () => {
         const request = buildQuoteRequest({
-            assembly: design, buyer: BUYER.address, seller: SELLER.address, currency: CURRENCY, ceiling: 1000n,
-            chainId: CHAIN, core: CORE, pricedFields: PRICED_LINE, deadline: 1_900_000_000n, overrides, specs: SPECS,
+            assembly: design, buyer: BUYER.address, seller: SELLER.address, currency: TOKEN, ceiling: 1000n,
+            chainId: CHAIN_ID, core: CORE, pricedFields: PRICED_LINE, deadline: DEADLINE, overrides, specs: SPECS,
         });
         const drawn = clauseOf(request.agreement, PRIVATE_KEY).data?.blinding;
         expect(isBlindingValue(drawn)).toBe(true);
@@ -310,8 +302,8 @@ describe("a blinding value that comes from the design is never kept and never si
             clause: PRIVATE_KEY.toLowerCase(), path: "blinding", message: expect.stringMatching(/design.*carries a value for the blinding field/),
         }));
         await expect(buildBuyerOffer(buyerW, {
-            assembly: design, seller: SELLER.address, currency: CURRENCY, payment: 1000n, chainId: CHAIN, core: CORE,
-            deadline: 1_900_000_000n, overrides, specs: SPECS,
+            assembly: design, seller: SELLER.address, currency: TOKEN, payment: 1000n, chainId: CHAIN_ID, core: CORE,
+            deadline: DEADLINE, overrides, specs: SPECS,
         })).rejects.toThrow(/blinding field/);
     });
 
@@ -389,9 +381,9 @@ describe("the sign gate and prepareAttestationContent re-check the set rules on 
         const specs = specSourceWithRegistrations(SPECS, [HAND_BUILT]);
         const { agreement, checkoutHash } = buildOrderAgreement(BUYER.address, SELLER.address, { [HAND_BUILT.clauseKey]: { grade: "b" } }, specs);
         const { commitment } = buildCommitment({
-            processId: ZERO_PROCESS_ID, buyer: BUYER.address, seller: SELLER.address, token: CURRENCY, payment: 1000n, runningTotal: 1000n,
-            checkoutHash, commitDeadline: 1_900_000_000n,
-        }, buildDomain(CHAIN, CORE));
+            processId: ZERO_PROCESS_ID, buyer: BUYER.address, seller: SELLER.address, token: TOKEN, payment: 1000n, runningTotal: 1000n,
+            checkoutHash, commitDeadline: DEADLINE,
+        }, buildDomain(CHAIN_ID, CORE));
         const check = validateCommitmentAgreement(agreement, checkoutHash, specs, commitment, null);
         expect(check.ok).toBe(false);
         expect(check.issues).toContainEqual(expect.objectContaining({

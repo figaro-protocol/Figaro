@@ -24,40 +24,15 @@ const m = vi.hoisted(() => ({
     // One object per read for every render, as the hooks keep them.
     client: { chain: { id: 31337 } },
     empty: { status: "present", value: [] as unknown[] },
-    absent: { status: "absent" },
 }));
 
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => m.address, client: () => m.client }));
-// The path the payload's signature names is read by `usePayloadPath`
-// (pinned in relayTransport.test.ts); here the order is a direct-path one.
-vi.mock("@/lib/checkout/pathChoice", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/checkout/pathChoice")>()),
-    usePayloadPath: () => ({ status: "present", value: "direct" }),
-}));
-vi.mock("next/navigation", () => ({
-    useSearchParams: () => new URLSearchParams(m.search),
-    useRouter: () => ({ push: () => undefined, replace: () => undefined }),
-}));
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => m.address, client: () => m.client }, (await import("../support/chainTimeMock")).chainTimeMock()));
+vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/sign", () => new URLSearchParams(m.search)));
 vi.mock("@/lib/registries/useRegisteredCatalogs", () => ({ useRegisteredCatalogs: () => ({ read: m.empty }) }));
-vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: "TKN" }) }));
-vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(6));
 vi.mock("@/hooks/useApproveThenAct", () => ({ useApproveThenAct: () => ({ ensureApproval: vi.fn() }) }));
-vi.mock("@/hooks/useProcessResolveCapacity", () => ({ default: () => null }));
-vi.mock("@/lib/checkout/orderCommitmentFlow", () => ({
-    useOrderCommitmentFlow: () => ({
-        step: "idle", error: null, acceptOrder: vi.fn(), reset: vi.fn(),
-        counterSignAndReturn: vi.fn(), quoteAndReturn: vi.fn(), commitOrder: vi.fn(),
-    }),
-    readSigningInputs: async () => null,
-    readFollowedOrders: async () => [],
-    readSellerBinding: async () => ({ ok: true }),
-}));
-vi.mock("@/lib/registries/useMembersRegistry", () => ({ useMemberProfile: () => ({ read: m.absent }) }));
-vi.mock("@/lib/registries/profileFetcher", () => ({ fetchMemberProfile: async () => null }));
-vi.mock("@/lib/registries/useMemberListings", () => ({ useMemberListings: () => ({ read: m.empty }) }));
-vi.mock("@/components/runtime/TokenApprovalFlow", () => ({ TokenApprovalFlow: () => <div data-testid="token-approval-flow" /> }));
+vi.mock("@/lib/checkout/orderCommitmentFlow", async () => (await import("../support/commitmentFlowMock")).idleCommitmentFlowMock());
 
-import "../support/signPageQuiet";
+import "../support/signPageIdle";
 import SignPage from "@/app/(app)/sign/page";
 import { YourTurnCard } from "@/app/(app)/orders/_components/OrdersList";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";

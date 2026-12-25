@@ -12,7 +12,6 @@
  */
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { keccak256, type Hex } from "viem";
-import { privateKeyToAccount } from "viem/accounts";
 import { encodeContentFromSpec } from "@figaro-protocol/sdk/clauses";
 import {
     PRIVATE_FILINGS_MAX_BLOB_CHARS,
@@ -40,15 +39,13 @@ import {
 } from "@/lib/core/witnessContent";
 import { getClauseSpec, loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
 import { pinSpec } from "./primeClauseSpecs";
-import { channelSigner, recordingChannel } from "../support/recordingChannel";
-import { ANVIL_ACCOUNTS, ANVIL_KEYS } from "../anvilAccounts";
+import { loadPinned } from "../support/pinnedSpec";
+import { BUYER_ACCOUNT, SELLER_ACCOUNT, buyerSign, recordingChannel, sellerSign } from "../support/recordingChannel";
+import { ANVIL_ACCOUNTS } from "../anvilAccounts";
+import { BLINDING_FIELD } from "../support/privateGradeClause";
 
-const SELLER_ACCOUNT = privateKeyToAccount(ANVIL_KEYS[1]);
-const BUYER_ACCOUNT = privateKeyToAccount(ANVIL_KEYS[2]);
 const SELLER = SELLER_ACCOUNT.address;
 const BUYER = BUYER_ACCOUNT.address;
-const sellerSign = channelSigner(SELLER_ACCOUNT);
-const buyerSign = channelSigner(BUYER_ACCOUNT);
 const ORDER = `0x${"cd".repeat(32)}` as Hex;
 const OTHER_ORDER = `0x${"ce".repeat(32)}` as Hex;
 /** The two wallets as holders of kept copies, on the devnet chain. */
@@ -66,18 +63,17 @@ const PRIVATE = pinSpec({
     stages: {
         "1": [
             { name: "reading", type: "string", required: true, disposition: "private" },
-            { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true },
+            BLINDING_FIELD,
         ],
         "2": [
             { name: "reading", type: "string", required: true, disposition: "private" },
-            { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true },
+            BLINDING_FIELD,
         ],
     },
 });
 
 beforeAll(async () => {
-    setClauseSpecFetcher(async () => PRIVATE.bytes);
-    await loadClauseSpec(PRIVATE.clauseKey, "mem://test-private-filings");
+    await loadPinned(PRIVATE, "mem://test-private-filings");
 });
 
 function contentAt(stage: number, reading: string): Hex {
@@ -130,8 +126,7 @@ describe("what the receiver's page counts as a private filing", () => {
     const at = (clauseId: Hex) => [{ orderHash: ORDER, clauseId, stage: 1, contentRef: keccak256("0x01"), attester: SELLER }];
 
     beforeAll(async () => {
-        setClauseSpecFetcher(async () => PUBLIC.bytes);
-        await loadClauseSpec(PUBLIC.clauseKey, "mem://test-public-filings");
+        await loadPinned(PUBLIC, "mem://test-public-filings");
         setClauseSpecFetcher(async () => { throw new Error("gateway unreachable"); });
         await loadClauseSpec(FAILED.clauseKey, "mem://test-failed-read").catch(() => undefined);
         setClauseSpecFetcher(async () => PRIVATE.bytes);

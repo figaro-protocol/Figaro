@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Connector } from "wagmi";
-import { drawQrCode } from "@/lib/shared/qrCode";
+import { useQrCode } from "@/lib/shared/useQrCode";
 
 /** The size of the drawn code, in pixels. */
 const QR_SIZE = 220;
@@ -17,7 +17,6 @@ const QR_SIZE = 220;
  */
 export function QrWalletPairing({ connector, connect }: { connector: Connector; connect: () => void }) {
     const [uri, setUri] = useState<string | null>(null);
-    const [image, setImage] = useState<string | null>(null);
     const started = useRef(false);
 
     useEffect(() => {
@@ -34,15 +33,7 @@ export function QrWalletPairing({ connector, connect }: { connector: Connector; 
         };
     }, [connector, connect]);
 
-    useEffect(() => {
-        if (!uri) return;
-        let live = true;
-        void drawQrCode(uri, QR_SIZE).then(
-            (url) => { if (live) setImage(url); },
-            () => { if (live) setImage(null); },
-        );
-        return () => { live = false; };
-    }, [uri]);
+    const { url: image } = useQrCode(uri, QR_SIZE);
 
     if (!uri) {
         return (

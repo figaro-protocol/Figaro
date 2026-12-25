@@ -40,27 +40,18 @@
 import { clampPublicGeohash } from "@figaro-protocol/sdk/clauses";
 import { expect, type Page } from "@playwright/test";
 import { test, gotoAsWallet } from "./devnet-multi-test";
-import { createPublicClient, defineChain, http, type Hex } from "viem";
-import { assertPinnedInIpfs, holdWalletSend, discoverAnchoredAssemblies, discoverMembers, discoverSeedAssemblies, isBindingOf, primeRegisteredClauseSpecs, readLocalDeploymentConfig, type DiscoveredAssembly } from "./devnet-helpers";
-import { KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, MEMBERS_REGISTRY_ABI, readUtilityTokenPin } from '@figaro-protocol/sdk';
-import { specSource } from '@/lib/shared/clauseSpecSource';
+import { assertPinnedInIpfs, holdWalletSend, discoverAnchoredAssemblies, discoverMembers, discoverSeedAssemblies, isBindingOf, primeRegisteredClauseSpecs, readLocalDeploymentConfig, type DiscoveredAssembly, membersRegistryAddress, registeredKeys, latestMemberProfileURI, resolveIpfsURI, designerPinnedToken } from "./devnet-helpers";
+import { PROCESS_DESIGN_KIND } from '@figaro-protocol/sdk';
 // The one place the seller-page route is written — the spec follows the same
 // route the site links, never a second copy of the string.
 import { sellerPageHref } from '@/lib/registries/memberListing';
-
-const RPC_URL = "http://127.0.0.1:8545";
-const LOCAL_ANVIL = defineChain({
-    id: 31337,
-    name: "Localhost",
-    nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
-    rpcUrls: { default: { http: [RPC_URL] } },
-});
+import { WIZARD_MEMBER } from './test-helpers';
 
 // The wizard-test member — this test's own input data. anvil[13]: an unlocked
 // signer outside the buyer range (0..4) and outside every other test's seller
 // set, so the wizard always runs (the wallet is never pre-registered elsewhere).
 const SELLER = {
-    address: "0x1cbd3b2770909d4e10f157cabc84c7264073c9ec" as Hex,
+    address: WIZARD_MEMBER,
     name: "Wizard Test Bakery",
     specialty: "test bakery",
     geohash: "9q8yyk8yu",
@@ -106,7 +97,7 @@ async function onboardViaWizard(
     const slug = assembly.slug;
     // The registry call's URI exists only once the profile is pinned: its
     // send is held while the review is read for its gas cost.
-    const held = await holdWalletSend(page, (process.env.NEXT_PUBLIC_MEMBERS_REGISTRY ?? readLocalDeploymentConfig().membersRegistry) as Hex);
+    const held = await holdWalletSend(page, membersRegistryAddress());
     await gotoAsWallet(page, SELLER.address, "/members/manage");
     await waitForMembersReady(page);
     await page.goto("/members/identity", { waitUntil: "domcontentloaded" });
@@ -120,7 +111,7 @@ async function onboardViaWizard(
     // The second devnet token joins acceptedTokens — a denomination the
     // buyer may pick, and a token either party may fund its bond from
     // (swap-funded-checkout orders from this seller). Default stays MOCK.
-    await page.getByRole("button", { name: /\+ MOCKP$/ }).click();
+    await page.getByRole("button", { name: /\+ MPMT$/ }).click();
     await page.locator('input[name="defaultTokenAddress"]').first().check();
     await page.getByRole("button", { name: /^Next/ }).click();
     await expect(page).toHaveURL(/\/members\/processes/);
@@ -156,12 +147,11 @@ async function onboardViaWizard(
     // assembly-scoped terms pin a token, read by its declared field — and
     // read off its row, with the pinned address verbatim.
     await primeRegisteredClauseSpecs();
-    const pinOf = (a: DiscoveredAssembly) => readUtilityTokenPin(a.hydrated.assembly.processClauses ?? {}, specSource());
-    const pinned = (await discoverAnchoredAssemblies()).find((a) => pinOf(a) !== undefined);
+    const pinned = (await discoverAnchoredAssemblies()).find((a) => designerPinnedToken(a) !== undefined);
     expect(pinned, 'an anchored assembly whose designer pinned its token').toBeDefined();
-    await expect(page.getByTestId(`seller-assembly-pinned-token-${pinned!.slug}`)).toContainText(pinOf(pinned!)!);
+    await expect(page.getByTestId(`seller-assembly-pinned-token-${pinned!.slug}`)).toContainText(designerPinnedToken(pinned!)!);
     // An assembly with no pin carries no such note.
-    const open = (await discoverAnchoredAssemblies()).find((a) => pinOf(a) === undefined);
+    const open = (await discoverAnchoredAssemblies()).find((a) => designerPinnedToken(a) === undefined);
     if (open) await expect(page.getByTestId(`seller-assembly-pinned-token-${open.slug}`)).toHaveCount(0);
     const checkedBoxes = page.locator('[data-testid^="seller-assembly-row-"] input[type="checkbox"]:checked');
     while (await checkedBoxes.count() > 0) {
@@ -318,8 +308,6 @@ test.setTimeout(240_000);
 test.describe("member registration wizard (devnet)", () => {
     test("a wallet registers through the wizard — anchored on MembersRegistry, pinned, surfacing", async ({ page }) => {
         const config = readLocalDeploymentConfig();
-        const membersRegistry = (process.env.NEXT_PUBLIC_MEMBERS_REGISTRY ?? config.membersRegistry) as Hex;
-        const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
 
         // The single-order seed assembly, discovered from the live registry by
         // SHAPE (never a hardcoded slug): the blank one-order composition.
@@ -332,26 +320,11 @@ test.describe("member registration wizard (devnet)", () => {
         // wizard when this wallet isn't registered yet — or when its CURRENT
         // profile doesn't match the scenario premise (exactly the single-order
         // binding): the wizard runs in update mode and repairs the bindings.
-        const latestProfileURI = async (): Promise<string | undefined> => {
-            const [registrations, updates] = await Promise.all([
-                publicClient.getContractEvents({
-                    address: membersRegistry, abi: MEMBERS_REGISTRY_ABI, eventName: "MemberRegistered",
-                    args: { member: SELLER.address }, fromBlock: 0n,
-                }),
-                publicClient.getContractEvents({
-                    address: membersRegistry, abi: MEMBERS_REGISTRY_ABI, eventName: "MemberProfileUpdated",
-                    args: { member: SELLER.address }, fromBlock: 0n,
-                }),
-            ]);
-            return [...registrations, ...updates]
-                .sort((a, b) => Number(a.blockNumber - b.blockNumber))
-                .at(-1)?.args.metadataURI as string | undefined;
-        };
+        const latestProfileURI = () => latestMemberProfileURI(SELLER.address);
         const uriBefore = await latestProfileURI();
         let conformant = false;
         if (uriBefore) {
-            const gateway = process.env.NEXT_PUBLIC_IPFS_GATEWAY_URL ?? "http://127.0.0.1:8080";
-            const doc = await (await fetch(`${gateway}/ipfs/${uriBefore.slice("ipfs://".length)}`)).json();
+            const doc = await (await fetch(resolveIpfsURI(uriBefore))).json();
             const bindings = (doc.processBindings ?? []) as Array<{ processDesignHash?: string }>;
             // Premise: exactly the single-order binding AND both devnet tokens
             // accepted (the permit token is the swap-funded leg's input set —
@@ -381,8 +354,7 @@ test.describe("member registration wizard (devnet)", () => {
         // ── The buyer half landed in the pinned document — read OUT-OF-BAND
         // from IPFS, never from the screen that claims to have written it.
         {
-            const gateway = process.env.NEXT_PUBLIC_IPFS_GATEWAY_URL ?? "http://127.0.0.1:8080";
-            const doc = await (await fetch(`${gateway}/ipfs/${profileURI!.slice("ipfs://".length)}`)).json();
+            const doc = await (await fetch(resolveIpfsURI(profileURI!))).json();
             const buyerSubs = (doc.buyerProcessDesigns ?? []) as Array<{ processDesignHash: string }>;
             expect(buyerSubs.length, "the buyer's process design subscription is in the pinned profile").toBeGreaterThanOrEqual(1);
             const tokens = (doc.acceptedTokens ?? []) as Array<{ address?: string }>;
@@ -404,12 +376,8 @@ test.describe("member registration wizard (devnet)", () => {
         const sellerPage = promisedSellerPage ?? sellerPageHref(SELLER.address);
         await page.goto(`${sellerPage}&e2e=devnet`, { waitUntil: "domcontentloaded" });
         const detail = page.getByTestId("member-detail-view");
-        try {
-            await detail.waitFor({ state: "visible", timeout: 30000 });
-        } catch {
-            await page.reload({ waitUntil: "domcontentloaded" });
-            await detail.waitFor({ state: "visible", timeout: 30000 });
-        }
+        // No reload: a member that shows only after one is the discovery defect, not a pass.
+        await detail.waitFor({ state: "visible", timeout: 30000 });
         await expect(detail).toContainText(SELLER.name);
         await expect(detail).toContainText(SELLER.product.name);
 
@@ -426,15 +394,7 @@ test.describe("member registration wizard (devnet)", () => {
         // design the list of keys holds. Computed from chain — never a name
         // roster: a member WITHOUT an anchored binding must be present too.
         const [published, allSellers] = await Promise.all([
-            publicClient.getContractEvents({
-                address: (process.env.NEXT_PUBLIC_KEY_REGISTRY ?? config.keyRegistry ?? "") as Hex,
-                // The REAL ABI — a hand-written event signature silently
-                // matches zero logs and judges every seller non-conformant.
-                abi: KEY_REGISTRY_ABI,
-                eventName: "Registered",
-                args: { kind: PROCESS_DESIGN_KIND },
-                fromBlock: 0n,
-            }),
+            registeredKeys(PROCESS_DESIGN_KIND),
             discoverMembers(),
         ]);
         const anchoredHashes = new Set(published.map((e) => (e.args.key as string).toLowerCase()));

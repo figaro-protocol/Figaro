@@ -17,14 +17,12 @@
  */
 import React from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import "../support/clauseSpecsLoaded";
+import "../support/auditPageQuiet";
+import { BUYER, ORDER, PROCESS, SELLER, TOKEN } from "../support/parties";
 import { render, screen, within } from "@testing-library/react";
 
-const ORDER = `0x${"0a".repeat(32)}`;
-const PROCESS = `0x${"ab".repeat(32)}`;
-const BUYER = "0x00000000000000000000000000000000000000b1" as const;
-const SELLER = "0x00000000000000000000000000000000000000a1" as const;
 const SUB_SELLER = "0x00000000000000000000000000000000000000a2" as const;
-const TOKEN = "0x00000000000000000000000000000000000000c1" as const;
 const ORDERS = { status: "present", value: [{ orderHash: ORDER, processId: PROCESS, checkoutHash: `0x${"cd".repeat(32)}`, buyer: BUYER, seller: SELLER }] };
 const { rows, agreementReads, ordersRead } = vi.hoisted(() => ({
     rows: [] as unknown[],
@@ -33,31 +31,23 @@ const { rows, agreementReads, ordersRead } = vi.hoisted(() => ({
 }));
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock());
-vi.mock("@/hooks/useProcessOrders", () => ({ useProcessOrders: () => ordersRead.current }));
 vi.mock("@/lib/data/audit/orderFeesPaid", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/data/audit/orderFeesPaid")>()),
     readOrderFeesPaid: async () => ({ byOrder: new Map(), missing: [] }),
 }));
 vi.mock("@/hooks/useProcessAgreements", () => ({ useProcessAgreementReads: () => agreementReads }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ version: 0, loaded: true, errors: [] }) }));
 vi.mock("@/lib/core/attestationIndexer", () => ({ getAttestationsByOrder: async () => rows }));
-vi.mock("@/lib/data/audit/signatureVerdicts", () => ({
-    verifyOrderCommitSignatures: async () => ({ buyer: "valid", seller: "valid", transactionHash: null, batch: null }),
-}));
-vi.mock("@/lib/core/witnessContent", () => ({ resolveHeldWitnessContent: async () => null, heldWitnessReader: () => () => null, readHeldAgreement: (_holder: unknown, agreement: unknown) => agreement }));
-vi.mock("@/lib/core/useWitnessHolder", () => ({ useWitnessHolder: () => null }));
-vi.mock("@/components/runtime/WitnessPinErasure", () => ({ WitnessPinErasure: () => null }));
-vi.mock("@/components/runtime/CredentialVerifyButton", () => ({ CredentialVerifyButton: () => null }));
 vi.mock("@/components/runtime/DownloadAuditBundleButton", () => ({ DownloadAuditBundleButton: () => null }));
 
 import { ProcessClauseEvidence } from "@/app/(app)/audit/_components/ProcessClauseEvidence";
 import { ProcessFinancialsView } from "@/app/(app)/audit/_components/ProcessFinancialsView";
 import { buildOrderAgreement } from "@figaro-protocol/sdk";
-import { loadClauseSpec, setClauseSpecFetcher, specSource } from "@/lib/shared/clauseSpecSource";
+import { specSource } from "@/lib/shared/clauseSpecSource";
 import { present } from "@/lib/shared/networkRead";
-import { OrderState, orderFromSdk } from "@/lib/core/store";
-import type { Order as SdkOrder } from "@figaro-protocol/sdk";
+import { OrderState } from "@/lib/core/store";
+import { madeUpOrder } from "../support/madeUpOrder";
 import { pinSpec } from "../lib/primeClauseSpecs";
+import { loadPinned } from "../support/pinnedSpec";
 
 const spec = pinSpec({
     clauseId: "figaro-test-row-boundary",
@@ -72,8 +62,7 @@ const spec = pinSpec({
 });
 
 beforeAll(async () => {
-    setClauseSpecFetcher(async () => spec.bytes);
-    await loadClauseSpec(spec.clauseKey, "mem://spec");
+    await loadPinned(spec, "mem://spec");
 });
 
 /** The one label a row carries: exactly one, with its boundary and a source. */
@@ -99,7 +88,7 @@ describe("/audit/view — every row names what backs it", () => {
             orderHash: ORDER, processId: PROCESS, attester: SELLER,
             clauseId: spec.clauseKey, stage: 1, contentRef: `0x${String(n).repeat(64)}`, transactionHash: null, blockNumber: 5 + n, universe: "direct",
         })));
-        render(<ProcessClauseEvidence processId={PROCESS} />);
+        render(<ProcessClauseEvidence read={ordersRead.current as never} />);
 
         for (const party of ["buyer", "seller"]) {
             expectLabel(await screen.findByTestId(`audit-sig-${party}-${ORDER}`), "protocol-enforced");
@@ -119,15 +108,13 @@ describe("/audit/view — every row names what backs it", () => {
     it("the financial statements: every line and every entry is protocol-enforced, derived from the order events", async () => {
         // Two orders as the event fold builds them: the second is a sub-order, so its
         // running total differs from its payment.
-        const order = (hash: string, seller: string, payment: bigint, runningTotal: bigint, state: OrderState, blockNumber: number) => orderFromSdk({
-            orderHash: hash, processId: PROCESS, buyer: BUYER, seller, token: TOKEN, payment, runningTotal,
-            checkoutHash: `0x${"cd".repeat(32)}`, salt: 1n, commitDeadline: 2_000_000_000n, state, blockNumber,
-        } as unknown as SdkOrder);
+        const order = (hash: string, seller: string, payment: bigint, runningTotal: bigint, state: OrderState, blockNumber: number) =>
+            madeUpOrder({ orderHash: hash, processId: PROCESS, buyer: BUYER, seller, token: TOKEN, payment, runningTotal, state, blockNumber });
         ordersRead.current = present([
             order(`0x${"01".repeat(32)}`, SELLER, 100n, 100n, OrderState.Resolved, 4),
             order(`0x${"02".repeat(32)}`, SUB_SELLER, 60n, 160n, OrderState.Active, 5),
         ]);
-        render(<ProcessFinancialsView processId={PROCESS} />);
+        render(<ProcessFinancialsView processId={PROCESS} read={ordersRead.current as never} />);
         const lines = await screen.findAllByTestId("document-line");
         const entries = screen.getAllByTestId("document-entry");
         expect(lines.length).toBeGreaterThan(0);

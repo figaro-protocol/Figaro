@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.24;
+pragma solidity 0.8.39;
 
 import "forge-std/Script.sol";
 import "forge-std/console.sol";
@@ -177,17 +177,22 @@ abstract contract DeployPublicStack is DeployBase {
         address router = vm.envOr("SWAP_ROUTER", address(0));
         address permit2 = router == address(0) ? address(0) : vm.envAddress("PERMIT2");
         (uint256 key, address deployer) = _signer(envKey, sender);
-        if (key != 0) _runWith(key, permit2, router);
-        else _runAs(deployer, permit2, router);
+        _runWith(key, deployer, permit2, router);
     }
 
-    /// @dev The deployment with its swap venue named, signed with a key. A
-    ///      router of zero deploys no swap coordinator; every other contract
-    ///      is deployed the same. `_runAs` is the same, broadcast as a sender.
-    function _runWith(uint256 privateKey, address permit2, address router) internal {
+    /// @dev The deployment with its swap venue named, signed with `key` or,
+    ///      with no key, broadcast as `deployer`, the sender forge names,
+    ///      whose device signs each transaction. A router of zero deploys no
+    ///      swap coordinator; every other contract is deployed the same.
+    function _runWith(uint256 key, address deployer, address permit2, address router) internal {
         _validateEnv();
-        vm.startBroadcast(privateKey);
-        _deployAs(vm.addr(privateKey), permit2, router);
+        _startBroadcast(key, deployer);
+        _deployProtocol(permit2, router);
+        _logTreasury();
+
+        vm.stopBroadcast();
+
+        _logAddresses(permit2, router);
     }
 
     /// @dev A chain's treasury line, printed after the contracts' lines.
@@ -267,24 +272,6 @@ abstract contract DeployPublicStack is DeployBase {
         require(vm.envBytes32("SP1_PROGRAM_VKEY") != bytes32(0), "SP1_PROGRAM_VKEY not set");
         _deployVerifier(vm.envAddress("SP1_VERIFIER"), vm.envBytes32("SP1_PROGRAM_VKEY"));
         console.log("FigaroBatchVerifier:    ", _batchVerifier);
-    }
-
-    /// @dev The same deployment as `_runWith`, broadcast as `deployer`: the
-    ///      sender forge names, whose device signs each transaction.
-    function _runAs(address deployer, address permit2, address router) internal {
-        _validateEnv();
-        vm.startBroadcast(deployer);
-        _deployAs(deployer, permit2, router);
-    }
-
-    /// @dev Everything after the broadcast starts, the same for both signers.
-    function _deployAs(address deployer, address permit2, address router) private {
-        _deployProtocol(permit2, router);
-        _logTreasury();
-
-        vm.stopBroadcast();
-
-        _logAddresses(permit2, router);
     }
 
     // ── Address summary ──────────────────────────────────────────────

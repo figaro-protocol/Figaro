@@ -10,20 +10,15 @@ import React from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { CredentialVerifyButton } from "@/components/runtime/CredentialVerifyButton";
-import { _resetClauseSpecCache_TESTING_ONLY, loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
-import { keyOf, pinSpec, primeClauseSpecs } from "../lib/primeClauseSpecs";
+import { _resetClauseSpecCache_TESTING_ONLY } from "@/lib/shared/clauseSpecSource";
+import { keyOf, primeClauseSpecs } from "../lib/primeClauseSpecs";
+import { serveSpec } from "../support/pinnedSpec";
 
 afterEach(() => {
     cleanup();
     _resetClauseSpecCache_TESTING_ONLY();
 });
 
-async function serveSpec(spec: Record<string, unknown>): Promise<string> {
-    const pinned = pinSpec(spec);
-    setClauseSpecFetcher(async () => pinned.bytes);
-    await loadClauseSpec(pinned.clauseKey, `mem://${String(spec.clauseId)}`);
-    return pinned.clauseKey;
-}
 
 const spec = (clauseId: string, fields: Record<string, unknown>[], checkout: Record<string, unknown> = {}) => ({
     clauseId, version: 1, title: clauseId, description: "A clause of the test's own.",

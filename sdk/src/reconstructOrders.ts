@@ -44,7 +44,7 @@ import {
     type SpecSource,
 } from "./projection.js";
 import { topologicalOrder } from "./topology.js";
-import type { Address, Commitment, Hex } from "./types.js";
+import { hexEqual, type Address, type Commitment, type Hex } from "./types.js";
 
 // ── Layer 1: pure structure ─────────────────────────────────────────────────
 
@@ -303,7 +303,7 @@ function realParents(node: PlannedProcessOrder, realHash: Map<string, Hex>): Hex
 export function fillWalkTopology(agreement: Agreement, follows: readonly Hex[], nodeId: string): Agreement {
     const existing = agreement.follows;
     const same = (a: readonly Hex[], b: readonly Hex[]) =>
-        a.length === b.length && a.every((h, i) => h.toLowerCase() === b[i].toLowerCase());
+        a.length === b.length && a.every((h, i) => hexEqual(h, b[i]));
     if (existing !== undefined && !same(existing, follows)) {
         throw new Error(
             `node "${nodeId}": the agreement follows [${existing.join(", ")}], ` +
@@ -330,8 +330,8 @@ export function fillWalkProvenance(
     const existing = agreement.provenance;
     if (
         existing !== undefined &&
-        (existing.agreementHash.toLowerCase() !== provenance.agreementHash.toLowerCase() ||
-            existing.processDesignHash.toLowerCase() !== provenance.processDesignHash.toLowerCase())
+        (!hexEqual(existing.agreementHash, provenance.agreementHash) ||
+            !hexEqual(existing.processDesignHash, provenance.processDesignHash))
     ) {
         throw new Error(
             `node "${nodeId}": the agreement names provenance ${existing.agreementHash} / ${existing.processDesignHash}, ` +

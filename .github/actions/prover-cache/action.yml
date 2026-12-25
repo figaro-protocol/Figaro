@@ -1,0 +1,57 @@
+name: Cache of the prover workspace's cargo build
+description: >-
+    Restores ~/.cargo/registry, ~/.cargo/git and prover/target from the cache keyed by the
+    runner's system and prover/Cargo.lock, and saves them when the job ends. The one
+    owner of the paths and the key for every job that builds in prover/. With sp1 on,
+    the key also names the SP1 release: a build that holds a guest shares no cache with
+    one that holds none. Called after the rust-toolchain action, or after relay-toolchain
+    with sp1 on.
+inputs:
+    sp1:
+        description: >-
+            "true" for a job that builds the guest or the relay: the key then carries
+            SP1_VERSION, which the sp1 action leaves in the environment.
+        default: "false"
+    save:
+        description: >-
+            "false" restores only. One job owns each key and saves it; another job that
+            builds the same tree restores, so no second copy of it is stored.
+        default: "true"
+runs:
+    using: composite
+    steps:
+        - name: Name the cache
+          id: key
+          shell: bash
+          env:
+              SP1: ${{ inputs.sp1 }}
+          run: |
+              if [ "$SP1" = "true" ]; then
+                  echo "prefix=$RUNNER_OS-prover-sp1-${SP1_VERSION:?call the relay-toolchain action first}-" >> "$GITHUB_OUTPUT"
+              else
+                  echo "prefix=$RUNNER_OS-prover-cargo-" >> "$GITHUB_OUTPUT"
+              fi
+
+        - name: Cache cargo registry + target
+          if: inputs.save == 'true'
+          uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+          with:
+              path: |
+                  ~/.cargo/registry
+                  ~/.cargo/git
+                  prover/target
+              key: ${{ steps.key.outputs.prefix }}${{ hashFiles('prover/Cargo.lock') }}
+              restore-keys: |
+                  ${{ steps.key.outputs.prefix }}
+
+        - name: Restore cargo registry + target
+          if: inputs.save != 'true'
+          uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+          with:
+              path: |
+                  ~/.cargo/registry
+                  ~/.cargo/git
+                  prover/target
+              key: ${{ steps.key.outputs.prefix }}${{ hashFiles('prover/Cargo.lock') }}
+              restore-keys: |
+                  ${{ steps.key.outputs.prefix }}

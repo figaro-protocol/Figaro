@@ -23,15 +23,14 @@ use std::collections::BTreeMap;
 
 use alloy_primitives::{keccak256, Address, B256, U256};
 
-use figaro_kernel::eip712::*;
 use figaro_kernel::kernel::derive_commitment_ids;
 use figaro_kernel::types::*;
 
 mod common;
-use common::{batch_on, run_both_with_state};
+use common::run_both_with_state;
 use figaro_test_support::{
-    domain, empty_snapshot, key_address, make_signing_key, sign_resolve, BUYER_KEY, SELLER1_KEY,
-    SELLER2_KEY, TOKEN,
+    address_of, batch_on, domain, empty_snapshot, make_signing_key, signed_commit, signed_resolve,
+    BUYER_KEY, SELLER1_KEY, SELLER2_KEY, TOKEN,
 };
 
 /// The model's parties in its order (`parties`: b1, b2, s1, s2), each with
@@ -49,17 +48,9 @@ const WALLETS: usize = 6; // four columns, one per party
 const CONTRACT: usize = 10;
 const PROCESSES: usize = 11; // (runningTotal, activeCount) for model pids 1 and 2
 
+/// The wallet of the model's party `i`.
 fn party(i: u64) -> Address {
-    key_address(&party_key(i))
-}
-
-fn sign(party_index: u64, digest: &B256) -> Signature {
-    figaro_test_support::sign(PARTY_KEYS[party_index as usize], digest)
-}
-
-/// The key that signs for the model's party `party_index`.
-fn party_key(party_index: u64) -> k256::ecdsa::SigningKey {
-    make_signing_key(PARTY_KEYS[party_index as usize])
+    address_of(PARTY_KEYS[i as usize])
 }
 
 /// A trace's steps turned into operations, the model's process ids carried
@@ -96,27 +87,20 @@ fn operations_of(source: &str, rows: &[Vec<u64>]) -> Vec<KernelOp> {
                     open.insert(model_pid, vec![]);
                 }
                 open.get_mut(&model_pid).unwrap().push(c.clone());
-                let digest = typed_data_hash(&domain(), &commitment_struct_hash(&c));
-                ops.push(KernelOp::Commit {
-                    buyer_sig: sign(row[BUYER_COL], &digest),
-                    seller_sig: sign(row[SELLER_COL], &digest),
-                    commitment: c,
-                });
+                ops.push(signed_commit(
+                    &c,
+                    PARTY_KEYS[row[BUYER_COL] as usize],
+                    PARTY_KEYS[row[SELLER_COL] as usize],
+                ));
             }
             2 => {
-                let pid = pids[&model_pid];
-                let running_total = U256::from(row[RUNNING_TOTAL]);
-                ops.push(KernelOp::Resolve {
-                    process_id: pid,
-                    running_total,
-                    commitments: open[&model_pid].clone(),
-                    buyer_sig: sign_resolve(
-                        &pid,
-                        &running_total,
-                        &domain(),
-                        &party_key(row[BUYER_COL]),
-                    ),
-                });
+                ops.push(signed_resolve(
+                    pids[&model_pid],
+                    U256::from(row[RUNNING_TOTAL]),
+                    open[&model_pid].clone(),
+                    &domain(),
+                    &make_signing_key(PARTY_KEYS[row[BUYER_COL] as usize]),
+                ));
             }
             a => panic!("{source} step {step}: unknown action {a}"),
         }

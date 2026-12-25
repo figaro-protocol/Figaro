@@ -28,15 +28,17 @@ import { createPublicClient, http } from "viem";
 import {
     addressesFromDeploymentRecord,
     computeCheckoutHash,
+    designClauseSets,
     fetchAttestationRecords,
     fetchCoreEvents,
     fetchEndpointLogAgreement,
     fetchDiscoveryEvents,
     forEachConcurrently,
+    hydrateProcessDesign,
     isBytes32Hex,
-    parseProjectionHints,
+    readProjectionHints,
     reconstructDiscovery,
-    readUtilityTokenPin,
+    readUtilityTokenPins,
 } from "@figaro-protocol/sdk";
 import { parseClauseSpec } from "@figaro-protocol/sdk/clauses";
 import {
@@ -46,7 +48,7 @@ import {
     projectProcessGraph,
     projectResolutionGraph,
     projectValueFlow,
-    readCommitFundingLegs,
+    discoverCommitFundingLegs,
     walletRecord,
     witnessContentCid,
 } from "@figaro-protocol/sdk/derive";
@@ -123,7 +125,9 @@ async function loadSpecSource(discovery, { gateways } = {}) {
         }
         const parsed = parseClauseSpec(raw);
         if (!parsed.ok) { skipped.push({ contentURI: clause.contentURI, reason: "not a clause spec" }); continue; }
-        views.push({ ...parsed.spec, clauseKey: clause.clauseKey, hints: parseProjectionHints(raw) });
+        const block = readProjectionHints(raw);
+        if (!block.ok) { skipped.push({ contentURI: clause.contentURI, reason: "malformed block" }); continue; }
+        views.push({ ...parsed.spec, clauseKey: clause.clauseKey, hints: block.hints });
     }
     const specs = {
         get: (clauseKey) => views.find((v) => v.clauseKey.toLowerCase() === clauseKey.toLowerCase()),
@@ -181,9 +185,10 @@ export function loadHeldAgreements(dir, events) {
 }
 
 // ── Funding legs (the commit receipts) ──────────────────────────────────────
-// The SDK's `readCommitFundingLegs` (`@figaro-protocol/sdk/derive`): each
-// commit transaction's receipt read once, its legs kept by transaction hash in
-// the cache the caller keeps across resyncs.
+// The SDK's `discoverCommitFundingLegs` (`@figaro-protocol/sdk/derive`): each
+// commit transaction's receipt read once, the coordinator taken from the
+// receipt itself, its legs kept by transaction hash in the cache the caller
+// keeps across resyncs.
 
 // ── Sync ────────────────────────────────────────────────────────────────────
 
@@ -260,6 +265,52 @@ export async function recoverWitnessContents(attestations, {
 }
 
 /**
+ * The registered process designs the operator could load, and the utility
+ * tokens their designers pinned: a designer's registered fact, never a
+ * bundled token list.
+ *
+ * `designs` lists each verified design with its registered agreements' keys:
+ * what attributes a provenance attestation whose content was not recovered
+ * (`attributeProcessDesigns`, through `assemblyAttribution`). `pins` is read
+ * with the SDK's fold, the one the site reads it with: each design is
+ * hydrated (`hydrateProcessDesign`: every registered agreement read from its
+ * binding, whatever its stake, and verified against its key), its composed
+ * clause sets are the design-scoped clauses and each agreement's
+ * (`designClauseSets`), and each set's pin is read from the spec its clause
+ * key names (`readUtilityTokenPins`). A design that is unreachable, was
+ * substituted by a gateway, or has an agreement that is not registered or
+ * cannot be read contributes no pin: absence, as for any reader that cannot
+ * hydrate it. So does a design the hydration refuses, one whose clause key
+ * stands both for the whole design and in an agreement it binds.
+ */
+export async function readDesigns(discovery, specs, {
+    gateways, fetchDesign = fetchAnchoredAssembly, fetchAgreement = fetchAnchoredRegisteredAgreement,
+} = {}) {
+    const designs = [];
+    const clauseSets = [];
+    for (const registered of discovery.getAssemblies()) {
+        try {
+            const hit = await fetchDesign(registered, { gateways });
+            if (hit.absent) continue;
+            const design = hit.assembly;
+            designs.push({
+                processDesignHash: registered.processDesignHash,
+                agreementHashes: design.agreements.map((entry) => entry.agreementHash).filter(isBytes32Hex),
+            });
+            const hydrated = await hydrateProcessDesign(design, async (agreementHash) => {
+                const binding = discovery.getAgreementBinding(agreementHash);
+                const read = binding ? await fetchAgreement(binding, { gateways }) : { absent: "not registered" };
+                return read.absent ? null : read.composed;
+            });
+            if (hydrated) clauseSets.push(...designClauseSets(hydrated));
+        } catch {
+            // An unreachable, unparsable or refused design contributes no pin: absence.
+        }
+    }
+    return { designs, pins: readUtilityTokenPins(clauseSets, specs) };
+}
+
+/**
  * One full pass: fetch, recover, project. Returns the corpus every query folds
  * over. `recoverSubstance: false` skips step 2 entirely — the resolution
  * skeleton alone, which is what a reader with no gateway can honestly answer
@@ -322,54 +373,16 @@ export async function syncCorpus({
     const resolution = projectResolutionGraph(core);
     const overlays = extractOverlays(recovered, specs);
 
-    // Utility-token pins are a designer's registered fact, read from the
-    // assemblies the operator could load — never a bundled token list.
-    const pins = [];
-    // Each verified process design with its registered agreements: what
-    // attributes a provenance attestation whose content was not recovered
-    // (`attributeProcessDesigns`, through `assemblyAttribution`).
-    const designs = [];
-    for (const assembly of discovery.getAssemblies()) {
-        try {
-            // Verified against its assembly hash: a assembly a gateway
-            // substituted contributes no pin.
-            const hit = await fetchAnchoredAssembly(assembly, { gateways });
-            if (hit.absent) continue;
-            designs.push({
-                processDesignHash: assembly.processDesignHash,
-                agreementHashes: (hit.assembly.agreements ?? []).map((entry) => entry.agreementHash).filter(isBytes32Hex),
-            });
-            for (const entry of hit.assembly.agreements ?? []) {
-                // Each agreement's registered agreement, read from its
-                // binding whatever its stake and verified against its key: an
-                // agreement a gateway substituted, or one not registered,
-                // contributes no pin.
-                const binding = discovery.getAgreementBinding(entry.agreementHash);
-                const composed = binding ? await fetchAnchoredRegisteredAgreement(binding, { gateways }) : { absent: "not registered" };
-                // The pin is composed once for the whole process design and folds into every
-                // agreement's bag, each clause read by its key.
-                const pin = readUtilityTokenPin(
-                    {
-                        ...(hit.assembly.processClauses ?? {}),
-                        ...(composed.absent ? {} : composed.composed.clauses),
-                        ...(entry.clauses ?? {}),
-                    },
-                    specs,
-                );
-                if (pin && !pins.includes(pin)) pins.push(pin);
-            }
-        } catch {
-            // An unreachable or unparsable assembly contributes no pin — absence.
-        }
-    }
+    const { designs, pins } = await readDesigns(discovery, specs, { gateways });
     // The swap legs beside the commits: the value flowing between
     // denominations, read from the venue's own transfers in each commit
-    // receipt. The coordinator is the deployment record's; the venue is
-    // whichever address it handed the input token to.
-    const { legs: fundingLegs, unreadReceipts } = await readCommitFundingLegs({
+    // receipt. No coordinator is named: anyone may deploy one, so each is read
+    // from the receipt of the commit funded through it, and what was not read
+    // is counted.
+    const { legs: fundingLegs, unreadReceipts, unreadTransactions: unreadFundingTransactions } = await discoverCommitFundingLegs({
         client,
         orderCommitted: core.orderCommitted,
-        coordinator: addresses.witnessSwapAndCommitCoordinator,
+        emitters: [addresses.core, addresses.batchVerifier],
         cache: fundingLegsByTx,
     });
     const valueFlow = projectValueFlow(resolution, fundingLegs, pins);
@@ -393,6 +406,7 @@ export async function syncCorpus({
         endpointAgreement,
         fundingLegs,
         unreadReceipts,
+        unreadFundingTransactions,
         graphs: { process, resolution, overlays, valueFlow },
     };
 }
@@ -490,6 +504,14 @@ export function graphInventory(corpus) {
                 venueLegsFolded: valueFlow.edges
                     .filter((e) => e.basis === "composition-derived")
                     .reduce((n, e) => n + e.legCount, 0),
+                // What the sync did not read, so no swap is never read from
+                // an empty list: commit receipts the node did not return, and
+                // commits whose party's other token went to a contract that
+                // does not answer as a swap coordinator.
+                fundingLegsUnread: {
+                    receipts: corpus.unreadReceipts ?? 0,
+                    transactions: corpus.unreadFundingTransactions ?? 0,
+                },
                 nodes: valueFlow.nodes.map((n) => jsonSafe(n)),
                 edges: valueFlow.edges.map((e) => jsonSafe(e)),
             },

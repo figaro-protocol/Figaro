@@ -57,6 +57,11 @@ export function StackedBondChainFigure({
     figureDesc,
     caption,
 }: StackedBondChainFigureProps) {
+    // A chain of no orders is no process: every mark of this figure is one
+    // order's or a total over the orders, so there is nothing to draw, and a
+    // frame alone would name and caption a chain it does not show.
+    if (legs.length === 0) return null;
+
     const nodes = buildNodes(legs);
     const totalPayment = nodes[nodes.length - 1].cumulative;
     const maxBond = nodes[nodes.length - 1].sellerBond; // == 2 × totalPayment

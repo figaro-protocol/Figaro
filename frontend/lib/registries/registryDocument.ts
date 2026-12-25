@@ -10,7 +10,7 @@
  */
 
 import type { Abi } from "viem";
-import { DEFAULT_IPFS_SERVICE, fetchCappedContent, isDocumentTooLarge } from "@/lib/shared/ipfsService";
+import { DEFAULT_IPFS_SERVICE, fetchCappedContent, gatewayAnswer } from "@/lib/shared/ipfsService";
 import { publicClient } from "@/lib/shared/publicClient";
 
 /** The list's `bindings(kind, key)` row: who registered it, when, whether the stake is
@@ -50,15 +50,9 @@ export async function fetchPinnedDocument<T>(
 ): Promise<T | null> {
     const url = DEFAULT_IPFS_SERVICE.resolveFetchUrl(contentURI);
     if (!url) return null;
-    let text: string;
-    try {
-        const response = await fetchCappedContent(url);
-        if (!response.ok) throw new Error(`no gateway answered with ${contentURI} (status ${response.status})`);
-        text = await response.text();
-    } catch (err) {
-        if (isDocumentTooLarge(err)) return null;
-        throw err;
-    }
+    const response = await gatewayAnswer(contentURI, () => fetchCappedContent(url));
+    if (response === null) return null;
+    const text = await response.text();
     // The bytes arrived: a verifier that throws on them has refused them, as a null does.
     let doc: T | null;
     try {

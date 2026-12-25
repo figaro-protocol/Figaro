@@ -43,9 +43,24 @@ impl std::fmt::Display for SettleError {
 /// eth_estimateGas / eth_call) rather than transport trouble. String-keyed by
 /// necessity — the JSON-RPC error arrives flattened through alloy's error
 /// chain — on the one phrase every major client emits for an evaluated
-/// rejection.
+/// rejection. The send path's rule alone: a batch judged deterministic is
+/// never sent again, so only that phrase counts. A simulation's answer is
+/// read by `is_evaluated_refusal`.
 pub fn is_deterministic_send_error(message: &str) -> bool {
     message.contains("execution reverted")
+}
+
+/// Whether a node's error to a simulation (an `eth_call` this relay makes
+/// under a gas limit of its own: a payment, a share, a party's wallet code)
+/// is the chain's own refusal of the call, not trouble in asking: every
+/// client words an evaluated failure as one of these. Running out of the
+/// gas the relay gave the call is such a refusal, as a revert is: asking
+/// again gets the same answer. The one reading of a simulation's error.
+pub fn is_evaluated_refusal(message: &str) -> bool {
+    let message = message.to_ascii_lowercase();
+    ["revert", "out of gas", "outofgas", "opcode"]
+        .iter()
+        .any(|phrase| message.contains(phrase))
 }
 
 /// How long one address's revocation refusals are counted together. One
@@ -164,7 +179,7 @@ pub fn read_provider(rpc_url: &str) -> Result<impl Provider + Clone, String> {
 
 /// The latest block's header: the batch's clock and the block's gas limit
 /// are read from it.
-async fn latest_header(rpc_url: &str) -> Result<alloy::rpc::types::Header, String> {
+pub(crate) async fn latest_header(rpc_url: &str) -> Result<alloy::rpc::types::Header, String> {
     let block = read_provider(rpc_url)?
         .get_block_by_number(alloy::eips::BlockNumberOrTag::Latest)
         .await
@@ -251,22 +266,12 @@ pub async fn check_commit_funding(
     c: &Commitment,
 ) -> Result<Result<(), String>, String> {
     let provider = read_provider(&gate.rpc_url)?;
-    let token = IERC20Funding::new(c.token, &provider);
     let draws = match bond_draws(c) {
         Ok(draws) => draws,
         Err((reason, _)) => return Ok(Err(reason)),
     };
     for (label, who, need) in draws {
-        let balance = token
-            .balanceOf(who)
-            .call()
-            .await
-            .map_err(|e| crate::api::read_failed(&format!("balanceOf({who})"), &e))?;
-        let allowance = token
-            .allowance(who, gate.verifier)
-            .call()
-            .await
-            .map_err(|e| crate::api::read_failed(&format!("allowance({who})"), &e))?;
+        let (balance, allowance) = read_funds(&provider, c.token, who, gate.verifier).await?;
         if !commit_funded(balance, allowance, need) {
             return Ok(Err(format!(
                 "{label} {who} holds {balance} and allows {allowance} to the verifier; the bond needs {need}"
@@ -278,6 +283,29 @@ pub async fn check_commit_funding(
 
 /// What one wallet holds and allows the verifier, in one token.
 pub type Funds = (U256, U256);
+
+/// Read what `who` holds of `bond_token` and allows `verifier` to pull, the
+/// balance first: the one pair of reads behind the door's funding check and
+/// batch formation's. `Err` is the read that failed.
+async fn read_funds(
+    provider: &impl Provider,
+    bond_token: Address,
+    who: Address,
+    verifier: Address,
+) -> Result<Funds, String> {
+    let token = IERC20Funding::new(bond_token, provider);
+    let balance = token
+        .balanceOf(who)
+        .call()
+        .await
+        .map_err(|e| crate::api::read_failed(&format!("balanceOf({who})"), &e))?;
+    let allowance = token
+        .allowance(who, verifier)
+        .call()
+        .await
+        .map_err(|e| crate::api::read_failed(&format!("allowance({who})"), &e))?;
+    Ok((balance, allowance))
+}
 
 /// Allocate each wallet's funds across the batch's commits, in order. A
 /// batch pulls each party's bonds from ONE balance and ONE allowance, so a
@@ -370,13 +398,7 @@ pub async fn filter_funded_commits(
     let mut funds = HashMap::new();
     if let Ok(provider) = read_provider(&gate.rpc_url) {
         for (bond_token, who) in wallets {
-            let token = IERC20Funding::new(bond_token, &provider);
-            let read = async {
-                let balance = token.balanceOf(who).call().await.ok()?;
-                let allowance = token.allowance(who, gate.verifier).call().await.ok()?;
-                Some((balance, allowance))
-            };
-            if let Some(f) = read.await {
+            if let Ok(f) = read_funds(&provider, bond_token, who, gate.verifier).await {
                 funds.insert((bond_token, who), f);
             }
         }
@@ -414,7 +436,7 @@ sol! {
 }
 
 /// ERC-1271's magic value.
-const ERC1271_MAGIC_VALUE: [u8; 4] = [0x16, 0x26, 0xba, 0x7e];
+pub(crate) const ERC1271_MAGIC_VALUE: [u8; 4] = [0x16, 0x26, 0xba, 0x7e];
 
 /// What the verifier asks a wallet-code operation's party: the party, the
 /// digest under the verifier's domain, and the bytes. For a resolve, the
@@ -431,6 +453,7 @@ pub fn wallet_code_question(
 ) -> Option<(Address, B256, Bytes)> {
     use figaro_kernel::eip712::{domain_separator, resolve_digest};
     let domain = domain_separator(chain_id, verifier);
+    let party = wallet_code_party(op)?;
     match op {
         KernelOp::ResolveByWalletCode {
             process_id,
@@ -438,11 +461,10 @@ pub fn wallet_code_question(
             authorization,
             ..
         } => {
-            let buyer = commitments.first()?.buyer;
             // The value the verifier derives: the listed payments' sum.
             let value = figaro_kernel::operation_stream::resolved_running_total(commitments)?;
             let digest = resolve_digest(&domain, process_id, &value);
-            Some((buyer, digest, authorization.clone()))
+            Some((party, digest, authorization.clone()))
         }
         KernelOp::AttestByWalletCode {
             role,
@@ -464,7 +486,7 @@ pub fn wallet_code_question(
                 *stage,
                 content_ref,
             );
-            Some((role.party(target), digest, authorization.clone()))
+            Some((party, digest, authorization.clone()))
         }
         _ => None,
     }
@@ -536,8 +558,8 @@ pub async fn check_wallet_code(
         Ok(other) => Ok(Err(format!(
             "{party} {buyer}'s code answered {other} for digest {digest}, not the ERC-1271 magic value — the verifier would revert the batch ({refused})"
         ))),
-        Err(e) if is_deterministic_send_error(&e.to_string()) => Ok(Err(format!(
-            "{party} {buyer}'s code reverted for digest {digest} under {} gas — the verifier would revert the batch ({refused})",
+        Err(e) if is_evaluated_refusal(&e.to_string()) => Ok(Err(format!(
+            "{party} {buyer}'s code reverted, or ran out of gas, for digest {digest} under {} gas — the verifier would revert the batch ({refused})",
             crate::gas::WALLET_CODE_EXECUTION_GAS
         ))),
         Err(e) => Err(format!("isValidSignature read of {buyer} failed: {}", without_urls(&e.to_string()))),
@@ -883,16 +905,13 @@ pub async fn submit_batch(
         .wallet(wallet)
         .connect_http(rpc_endpoint(&config.rpc_url).map_err(transient)?);
 
-    let (positions, events_call) = settle_call_args(&result.positions, &result.events);
-
-    let settle: Bytes = IFigaroBatchVerifier::settleBatchCall {
-        proof: Bytes::from(result.proof_bytes.clone()),
-        publicValues: Bytes::from(result.public_values_bytes.clone()),
-        positions,
-        events: events_call,
-        operations: Bytes::from(result.operations_bytes.clone()),
-    }
-    .abi_encode()
+    let settle: Bytes = settle_call(
+        &result.positions,
+        &result.events,
+        &result.public_values_bytes,
+        Bytes::from(result.proof_bytes.clone()),
+        &result.operations_bytes,
+    )
     .into();
     let landing = |charges: &[Charge]| {
         let (to, input) = landing_call(gate, charges, config.verifier_address, settle.clone());
@@ -1016,10 +1035,27 @@ pub fn settle_calldata(
     proof_len: usize,
     operations: &[u8],
 ) -> Vec<u8> {
-    use alloy::sol_types::SolCall;
+    settle_call(
+        positions,
+        events,
+        public_values,
+        Bytes::from(vec![0xffu8; proof_len]),
+        operations,
+    )
+}
+
+/// The verifier's `settleBatch` call over these positions and events, with
+/// `proof`: the one encoding of what the relay sends and of what it plans.
+fn settle_call(
+    positions: &[NetPosition],
+    events: &BatchEvents,
+    public_values: &[u8],
+    proof: Bytes,
+    operations: &[u8],
+) -> Vec<u8> {
     let (positions, events) = settle_call_args(positions, events);
     IFigaroBatchVerifier::settleBatchCall {
-        proof: Bytes::from(vec![0xffu8; proof_len]),
+        proof,
         publicValues: Bytes::copy_from_slice(public_values),
         positions,
         events,
@@ -1071,8 +1107,12 @@ pub async fn read_program_vkey(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::{
+        commitment_of, never_applying_resolve, pending, unsigned_commit, UNREACHABLE_RPC,
+    };
     use alloy::primitives::{B256, U256};
     use figaro_kernel::types::Commitment;
+    use figaro_test_support::CHAIN_ID;
 
     /// The key a provider URL carries never reaches a log line or `/status`:
     /// every RPC error text this module formats passes through the one URL
@@ -1124,6 +1164,30 @@ mod tests {
         }
     }
 
+    /// A simulation's error is a verdict when the chain evaluated the call:
+    /// a revert in any client's wording, or the call running out of the gas
+    /// it was given. Trouble in asking is not.
+    #[test]
+    fn simulation_error_classification() {
+        for evaluated in [
+            "server returned an error response: error code 3: execution reverted",
+            "error code -32000: out of gas",
+            "EVM error OutOfGas",
+            "error code -32015: VM execution error: Reverted",
+            "invalid opcode: opcode 0xfe not defined",
+        ] {
+            assert!(is_evaluated_refusal(evaluated), "{evaluated}");
+        }
+        for unread in [
+            "error sending request",
+            "connection refused",
+            "error code -32000: header not found",
+            "timed out",
+        ] {
+            assert!(!is_evaluated_refusal(unread), "{unread}");
+        }
+    }
+
     /// The funding verdict: both the balance and the allowance must cover
     /// the bond; either short and the pull would revert the batch.
     #[test]
@@ -1172,26 +1236,7 @@ mod tests {
 
         c.running_total = U256::from(1u8) << 255;
         assert_eq!(bonds_of(&c), None, "the seller's bond passes 2^256");
-        let op = PendingOp {
-            id: 7,
-            key: B256::ZERO,
-            op: KernelOp::Commit {
-                commitment: c.clone(),
-                buyer_sig: figaro_kernel::types::Signature {
-                    v: 27,
-                    r: B256::ZERO,
-                    s: B256::ZERO,
-                },
-                seller_sig: figaro_kernel::types::Signature {
-                    v: 27,
-                    r: B256::ZERO,
-                    s: B256::ZERO,
-                },
-            },
-            deferred_since: None,
-            behind: Vec::new(),
-            payment: None,
-        };
+        let op = pending(7, unsigned_commit(c.clone()));
         let mut funds = HashMap::new();
         funds.insert((c.token, c.buyer), (U256::MAX, U256::MAX));
         funds.insert((c.token, c.seller), (U256::MAX, U256::MAX));
@@ -1208,23 +1253,7 @@ mod tests {
     /// passes everything through, and never touches the (unreachable) rpc.
     #[tokio::test]
     async fn funding_filter_is_a_pass_through_without_a_verifier() {
-        let ops = vec![PendingOp {
-            id: 1,
-            key: B256::repeat_byte(0x01),
-            op: KernelOp::Resolve {
-                process_id: B256::ZERO,
-                running_total: alloy::primitives::U256::ZERO,
-                commitments: vec![],
-                buyer_sig: figaro_kernel::types::Signature {
-                    v: 27,
-                    r: B256::ZERO,
-                    s: B256::ZERO,
-                },
-            },
-            deferred_since: None,
-            behind: Vec::new(),
-            payment: None,
-        }];
+        let ops = vec![pending(1, never_applying_resolve(B256::ZERO))];
         let (valid, dropped) = filter_funded_commits(None, ops).await;
         assert_eq!(valid.len(), 1);
         assert!(dropped.is_empty());
@@ -1234,7 +1263,7 @@ mod tests {
     /// start), never a default chain.
     #[tokio::test]
     async fn the_chain_id_is_read_from_the_rpc_and_never_defaulted() {
-        let err = read_chain_id("http://127.0.0.1:1").await.unwrap_err();
+        let err = read_chain_id(UNREACHABLE_RPC).await.unwrap_err();
         assert!(err.starts_with("chain id read failed"), "{err}");
         let err = read_chain_id("not a url").await.unwrap_err();
         assert!(err.starts_with("invalid RPC_URL"), "{err}");
@@ -1246,41 +1275,16 @@ mod tests {
     #[tokio::test]
     async fn funding_filter_drops_a_commit_it_cannot_verify() {
         let gate = FundingGate {
-            rpc_url: "http://127.0.0.1:1".to_string(),
+            rpc_url: UNREACHABLE_RPC.to_string(),
             verifier: Address::repeat_byte(0x02),
-            chain_id: 31337,
-        };
-        let sig = figaro_kernel::types::Signature {
-            v: 27,
-            r: B256::ZERO,
-            s: B256::ZERO,
+            chain_id: CHAIN_ID,
         };
         let ops = vec![
-            PendingOp {
-                id: 1,
-                key: B256::repeat_byte(0x01),
-                op: KernelOp::Commit {
-                    commitment: order_of(Address::repeat_byte(0x11), B256::ZERO, 1),
-                    buyer_sig: sig.clone(),
-                    seller_sig: sig.clone(),
-                },
-                deferred_since: None,
-                behind: Vec::new(),
-                payment: None,
-            },
-            PendingOp {
-                id: 2,
-                key: B256::repeat_byte(0x02),
-                op: KernelOp::Resolve {
-                    process_id: B256::ZERO,
-                    running_total: alloy::primitives::U256::ZERO,
-                    commitments: vec![],
-                    buyer_sig: sig,
-                },
-                deferred_since: None,
-                behind: Vec::new(),
-                payment: None,
-            },
+            pending(
+                1,
+                unsigned_commit(order_of(Address::repeat_byte(0x11), B256::ZERO, 1)),
+            ),
+            pending(2, never_applying_resolve(B256::ZERO)),
         ];
         let (valid, dropped) = filter_funded_commits(Some(&gate), ops).await;
         assert_eq!(valid.len(), 1, "the resolve passes");
@@ -1312,23 +1316,7 @@ mod tests {
             c.running_total = U256::from(10u64);
             c
         };
-        let sig = figaro_kernel::types::Signature {
-            v: 27,
-            r: B256::ZERO,
-            s: B256::ZERO,
-        };
-        let op = |id: u64, commitment: Commitment| PendingOp {
-            id,
-            key: B256::repeat_byte(id as u8),
-            op: KernelOp::Commit {
-                commitment,
-                buyer_sig: sig.clone(),
-                seller_sig: sig.clone(),
-            },
-            deferred_since: None,
-            behind: Vec::new(),
-            payment: None,
-        };
+        let op = |id: u64, commitment: Commitment| pending(id, unsigned_commit(commitment));
         let unread = c(Address::repeat_byte(0x21), 1);
         let short = c(Address::repeat_byte(0x22), 2);
         let mut overflow = c(Address::repeat_byte(0x23), 3);
@@ -1405,8 +1393,8 @@ mod tests {
 
     fn dummy_config() -> SubmitterConfig {
         SubmitterConfig {
-            chain_id: 31337,
-            rpc_url: "http://127.0.0.1:1".to_string(),
+            chain_id: CHAIN_ID,
+            rpc_url: UNREACHABLE_RPC.to_string(),
             verifier_address: Address::ZERO,
             private_key: String::new(),
         }
@@ -1441,6 +1429,7 @@ mod tests {
         Magic,
         Other,
         Reverts,
+        OutOfGas,
     }
 
     /// A JSON-RPC double holding each listed buyer's account: its code
@@ -1477,6 +1466,7 @@ mod tests {
                     WalletCode::Magic => word[..4].copy_from_slice(&ERC1271_MAGIC_VALUE),
                     WalletCode::Other => word[..4].copy_from_slice(&[0xff, 0xff, 0xff, 0xff]),
                     WalletCode::Reverts | WalletCode::Absent => return reverted(),
+                    WalletCode::OutOfGas => return Err((-32000, "out of gas".to_string())),
                 }
                 Ok(hex_value(&word))
             }
@@ -1487,14 +1477,10 @@ mod tests {
 
     /// A wallet-code resolve of the canonical order, its buyer set to `buyer`.
     fn wallet_code_resolve(buyer: Address) -> KernelOp {
-        let KernelOp::Commit {
-            commitment: mut order,
-            ..
-        } = figaro_prove_test::build_canonical_batch_input().operations[0].clone()
-        else {
-            panic!("the canonical batch opens with a commit");
+        let order = Commitment {
+            buyer,
+            ..figaro_prove_test::canonical_commitment()
         };
-        order.buyer = buyer;
         KernelOp::ResolveByWalletCode {
             process_id: order.process_id,
             running_total: order.payment,
@@ -1503,22 +1489,11 @@ mod tests {
         }
     }
 
-    fn pending(id: u64, op: KernelOp) -> PendingOp {
-        PendingOp {
-            id,
-            key: B256::with_last_byte(id as u8),
-            op,
-            deferred_since: None,
-            behind: Vec::new(),
-            payment: None,
-        }
-    }
-
     fn gate(rpc_url: String) -> FundingGate {
         FundingGate {
             rpc_url,
             verifier: VERIFIER,
-            chain_id: 31337,
+            chain_id: CHAIN_ID,
         }
     }
 
@@ -1545,7 +1520,7 @@ mod tests {
         assert_eq!(check_wallet_code(&gate, &op).await, Ok(Ok(())));
         let asked = double.calls_to("eth_call");
         assert_eq!(asked.len(), 1);
-        let (_, digest, bytes) = wallet_code_question(31337, VERIFIER, &op).unwrap();
+        let (_, digest, bytes) = wallet_code_question(CHAIN_ID, VERIFIER, &op).unwrap();
         let (to, input) = crate::rpc_double::call_of(&asked[0]);
         assert_eq!(to, yes, "the buyer's own account is asked");
         assert_eq!(
@@ -1599,6 +1574,27 @@ mod tests {
         assert!(refused.contains("BuyerHasNoCode"), "{refused}");
     }
 
+    // Code that runs out of the gas the relay plans is the chain's verdict on
+    // the question, as a revert is: the verifier would revert the batch, and
+    // asking again gets the same answer. It is never a failed read.
+    #[tokio::test]
+    async fn wallet_code_that_runs_out_of_the_planned_gas_is_a_verdict_not_a_failed_read() {
+        let starved = Address::repeat_byte(0xA5);
+        let double = wallet_code_double(vec![(starved, WalletCode::OutOfGas)]).await;
+        let gate = gate(double.url.clone());
+        let refused = check_wallet_code(&gate, &wallet_code_resolve(starved))
+            .await
+            .expect("a verdict, not a failed read")
+            .unwrap_err();
+        assert!(
+            refused.contains(&format!(
+                "under {} gas",
+                crate::gas::WALLET_CODE_EXECUTION_GAS
+            )) && refused.contains("WalletCodeAuthorizationRefused"),
+            "{refused}"
+        );
+    }
+
     // An op of any other form is no wallet-code question: it passes without
     // a read (the RPC here is unreachable). A chain that cannot be asked is a
     // read failure, never a verdict, and its text carries no URL.
@@ -1645,7 +1641,7 @@ mod tests {
         );
 
         let (valid, dropped) =
-            filter_wallet_code_ops(Some(&gate("http://127.0.0.1:1".to_string())), ops()).await;
+            filter_wallet_code_ops(Some(&gate(UNREACHABLE_RPC.to_string())), ops()).await;
         assert_eq!(valid.iter().map(|p| p.id).collect::<Vec<_>>(), vec![3]);
         assert_eq!(dropped.len(), 2);
         for (_, why) in &dropped {
@@ -1687,7 +1683,7 @@ mod tests {
         let op = wallet_code_attestation(yes);
         assert_eq!(check_wallet_code(&gate, &op).await, Ok(Ok(())));
         let asked = double.calls_to("eth_call");
-        let (_, digest, _) = wallet_code_question(31337, VERIFIER, &op).unwrap();
+        let (_, digest, _) = wallet_code_question(CHAIN_ID, VERIFIER, &op).unwrap();
         let (to, input) = crate::rpc_double::call_of(&asked[0]);
         assert_eq!(to, yes, "the seller's own account is asked");
         assert_eq!(
@@ -1745,7 +1741,7 @@ mod tests {
         serve(move |method, params| match method {
             "eth_estimateGas" => match chain {
                 Chain::RefusesAtEstimate => reverted(),
-                _ => Ok(serde_json::json!("0x100000")),
+                _ => crate::rpc_double::gas_estimate_answer(),
             },
             "eth_getTransactionReceipt" => Ok(landed_receipt(
                 &params[0],
@@ -1765,23 +1761,19 @@ mod tests {
         }
     }
 
+    /// `batch` executed, as the mirror runs it, as the prover hands it to
+    /// the submitter: with a proof the doubles' verifier takes as it is.
+    fn executed_batch(batch: &figaro_kernel::types::BatchInput) -> Result<ProveResult, String> {
+        Ok(ProveResult {
+            proof_bytes: vec![0xAB; 7],
+            ..crate::prover::execute(batch)?
+        })
+    }
+
     /// The canonical batch, executed, as the prover hands it to the submitter.
     fn proved_canonical_batch() -> ProveResult {
-        let input = figaro_prove_test::build_canonical_batch_input();
-        let (pv, positions, events, post_state) =
-            figaro_kernel::kernel::apply_batch_with_state(&input)
-                .expect("the canonical batch applies");
-        ProveResult {
-            public_values_bytes: pv.abi_encode(),
-            public_values: pv,
-            positions,
-            events,
-            proof_bytes: vec![0xAB; 7],
-            operations_bytes: figaro_kernel::operation_stream::encode_operation_stream(
-                &input.operations,
-            ),
-            post_state,
-        }
+        executed_batch(&figaro_prove_test::build_canonical_batch_input())
+            .expect("the canonical batch applies")
     }
 
     // The relay's one chain write: a transaction signed by the relay's key,
@@ -1791,8 +1783,7 @@ mod tests {
     #[tokio::test]
     async fn the_batch_is_sent_signed_to_the_verifier_with_the_proved_arguments() {
         use alloy::consensus::transaction::SignerRecoverable;
-        use alloy::consensus::{Transaction, TxEnvelope};
-        use alloy::eips::eip2718::Decodable2718;
+        use alloy::consensus::Transaction;
         use alloy::sol_types::SolCall;
 
         let double = submit_double(Chain::Lands).await;
@@ -1803,13 +1794,12 @@ mod tests {
 
         let sent = double.calls_to("eth_sendRawTransaction");
         assert_eq!(sent.len(), 1, "one transaction is sent");
-        let raw = alloy::primitives::hex::decode(sent[0][0].as_str().unwrap()).unwrap();
+        let (raw, tx) = sent_transaction(&sent[0]);
         assert_eq!(
             hash,
             alloy::primitives::keccak256(&raw),
             "the returned hash is the sent transaction's"
         );
-        let tx = TxEnvelope::decode_2718(&mut raw.as_slice()).expect("a signed transaction");
         let relay: PrivateKeySigner = SIGNING_KEY.parse().unwrap();
         assert_eq!(
             tx.recover_signer().unwrap(),
@@ -1817,7 +1807,7 @@ mod tests {
             "signed by the relay's key"
         );
         assert_eq!(tx.to(), Some(VERIFIER), "sent to the verifier");
-        assert_eq!(tx.chain_id(), Some(31337), "on the RPC's chain");
+        assert_eq!(tx.chain_id(), Some(CHAIN_ID), "on the RPC's chain");
         let call = IFigaroBatchVerifier::settleBatchCall::abi_decode(tx.input())
             .expect("a settleBatch call");
         assert_eq!(call.proof.as_ref(), result.proof_bytes.as_slice());
@@ -1907,25 +1897,14 @@ mod tests {
     /// A root commit of its own process, the canonical order's with `salt`,
     /// signed by both parties: commits of distinct salts apply together.
     fn signed_root_commit(salt: u64) -> KernelOp {
-        let KernelOp::Commit { commitment, .. } =
-            figaro_prove_test::build_canonical_batch_input().operations[0].clone()
-        else {
-            panic!("the canonical batch opens with a commit")
-        };
-        figaro_prove_test::signed_commit_of(&Commitment {
-            salt: U256::from(salt),
-            ..commitment
-        })
+        crate::test_support::signed_canonical_commit(|c| c.salt = U256::from(salt))
     }
 
     fn salt_of(op: &KernelOp) -> u64 {
-        match op {
-            KernelOp::Commit { commitment, .. } => commitment.salt.to::<u64>(),
-            other => panic!("a commit, got {other:?}"),
-        }
+        commitment_of(op).salt.to::<u64>()
     }
 
-    use crate::rpc_double::block_at;
+    use crate::rpc_double::{block_at, sent_transaction, BASE_FEE, GAS_ESTIMATE};
 
     fn landed_receipt(hash: &serde_json::Value, status: bool) -> serde_json::Value {
         serde_json::json!({
@@ -1955,12 +1934,12 @@ mod tests {
             "eth_getTransactionCount" => Some(Ok(serde_json::json!("0x0"))),
             "eth_feeHistory" => Some(Ok(serde_json::json!({
                 "oldestBlock": "0x1",
-                "baseFeePerGas": ["0x3b9aca00", "0x3b9aca00"],
+                "baseFeePerGas": [format!("0x{BASE_FEE:x}"), format!("0x{BASE_FEE:x}")],
                 "gasUsedRatio": [0.5],
                 "reward": [["0x1"]],
             }))),
             "eth_sendRawTransaction" => {
-                let raw = alloy::primitives::hex::decode(params[0].as_str().unwrap()).unwrap();
+                let (raw, _) = sent_transaction(params);
                 Some(Ok(serde_json::json!(alloy::primitives::keccak256(&raw))))
             }
             "eth_blockNumber" => Some(Ok(serde_json::json!("0x2"))),
@@ -1999,15 +1978,12 @@ mod tests {
     fn paid_gate(rpc_url: String) -> PaymentGate {
         PaymentGate {
             operator: relay_account(),
-            ..payment::test_gate(rpc_url)
+            ..crate::test_support::test_gate(rpc_url)
         }
     }
 
     fn payer() -> Address {
-        match signed_root_commit(1) {
-            KernelOp::Commit { commitment, .. } => commitment.buyer,
-            other => panic!("a commit, got {other:?}"),
-        }
+        commitment_of(&signed_root_commit(1)).buyer
     }
 
     /// The allowance of the tick double's chain that pays nothing.
@@ -2027,7 +2003,7 @@ mod tests {
         use alloy::sol_types::{SolCall, SolValue};
         serve(move |method, params| match method {
             "eth_call" => {
-                let to: Address = params[0]["to"].as_str().unwrap().parse().unwrap();
+                let to = crate::rpc_double::callee_of(params);
                 if to == relay_account() {
                     // The payments' simulation: an allowance marked 0xbad pays nothing.
                     let (_, input) = call_of(params);
@@ -2067,14 +2043,12 @@ mod tests {
                 } else if ops.iter().any(|op| chain.offenders.contains(&salt_of(op))) {
                     reverted()
                 } else {
-                    Ok(serde_json::json!("0x100000"))
+                    crate::rpc_double::gas_estimate_answer()
                 }
             }
             "eth_sendRawTransaction" => {
-                use alloy::consensus::{Transaction, TxEnvelope};
-                use alloy::eips::eip2718::Decodable2718;
-                let raw = alloy::primitives::hex::decode(params[0].as_str().unwrap()).unwrap();
-                let tx = TxEnvelope::decode_2718(&mut raw.as_slice()).unwrap();
+                use alloy::consensus::Transaction;
+                let (raw, tx) = sent_transaction(params);
                 let call = settle_of(tx.input());
                 let pv = figaro_kernel::types::PublicValues::abi_decode(&call.publicValues)
                     .expect("public values");
@@ -2087,28 +2061,12 @@ mod tests {
         .await
     }
 
-    /// The prover a test's tick runs: the batch executed, as the mirror runs
-    /// it, with a proof the double's verifier takes as it is.
+    /// The prover a test's tick runs: `executed_batch`.
     fn executed(
         batch: &figaro_kernel::types::BatchInput,
     ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<ProveResult, String>> + Send + '_>>
     {
-        Box::pin(async move {
-            let (pv, positions, events, post_state) =
-                figaro_kernel::kernel::apply_batch_with_state(batch)
-                    .map_err(|e| format!("kernel execution failed: {e}"))?;
-            Ok(ProveResult {
-                public_values_bytes: pv.abi_encode(),
-                public_values: pv,
-                positions,
-                events,
-                proof_bytes: vec![0xAB; 7],
-                operations_bytes: figaro_kernel::operation_stream::encode_operation_stream(
-                    &batch.operations,
-                ),
-                post_state,
-            })
-        })
+        Box::pin(async move { executed_batch(batch) })
     }
 
     /// The relay over `mempool`, against the double at `rpc_url`, on the
@@ -2156,15 +2114,12 @@ mod tests {
 
     /// The salts of every commit the double's verifier took, sorted.
     fn landed_salts(double: &crate::rpc_double::RpcDouble) -> Vec<u64> {
-        use alloy::consensus::{Transaction, TxEnvelope};
-        use alloy::eips::eip2718::Decodable2718;
-        use alloy::sol_types::SolCall;
+        use alloy::consensus::Transaction;
         let mut landed: Vec<u64> = double
             .calls_to("eth_sendRawTransaction")
             .iter()
             .flat_map(|p| {
-                let raw = alloy::primitives::hex::decode(p[0].as_str().unwrap()).unwrap();
-                let tx = TxEnvelope::decode_2718(&mut raw.as_slice()).unwrap();
+                let (_, tx) = sent_transaction(p);
                 let call = settle_of(tx.input());
                 let (ops, _) =
                     figaro_kernel::operation_stream::decode_operation_stream(&call.operations)
@@ -2239,8 +2194,7 @@ mod tests {
     /// its fee and the estimate over the batch's commits.
     #[tokio::test]
     async fn a_paid_batch_lands_through_the_operators_own_account_and_never_multicall3() {
-        use alloy::consensus::{Transaction, TxEnvelope};
-        use alloy::eips::eip2718::Decodable2718;
+        use alloy::consensus::Transaction;
         let double = tick_double(tick_chain(1_000, vec![], 0)).await;
         let gate = paid_gate(double.url.clone());
         let mempool = queued([]).await;
@@ -2267,8 +2221,7 @@ mod tests {
         assert_eq!(landed_salts(&double), vec![1, 2]);
         let sent = double.calls_to("eth_sendRawTransaction");
         assert_eq!(sent.len(), 1, "one transaction pays and settles");
-        let raw = alloy::primitives::hex::decode(sent[0][0].as_str().unwrap()).unwrap();
-        let tx = TxEnvelope::decode_2718(&mut raw.as_slice()).unwrap();
+        let (_, tx) = sent_transaction(&sent[0]);
         assert_eq!(
             tx.to(),
             Some(relay_account()),
@@ -2276,14 +2229,13 @@ mod tests {
         );
         assert_eq!(tx.value(), U256::ZERO);
         let calls = payment::calls_of(tx.input());
-        let multicall3: Address = "0xcA11bde05977b3631167028862bE2a173976CA11"
-            .parse()
-            .unwrap();
-        assert!(calls.iter().all(|c| c.target != multicall3));
-        let base_fee = U256::from(1_000_000_000u64);
-        let fee = crate::fee::order_fee(true, 1_000_000_000);
+        assert!(calls
+            .iter()
+            .all(|c| c.target != crate::test_support::MULTICALL3));
+        let base_fee = U256::from(BASE_FEE);
+        let fee = crate::fee::order_fee(true, BASE_FEE);
         // The double's estimate over the two commits.
-        let gas_share = U256::from(0x100000u64 / 2) * base_fee;
+        let gas_share = U256::from(GAS_ESTIMATE / 2) * base_fee;
         assert_eq!(
             payment::redemptions_of(&calls),
             vec![
@@ -2301,18 +2253,21 @@ mod tests {
         // Three transfers for each order, in the order designer, DAO,
         // founder: these name no designer, whose share is paid to the DAO
         // at its own value, beside the DAO's own.
-        let part = |pct: u64| fee * U256::from(pct) / U256::from(100u64);
-        let order = [
-            (gate.dao, part(60)),
-            (gate.dao, part(30)),
-            (gate.founder, fee - part(60) - part(30)),
-        ];
+        let recipients = crate::fee::FeeRecipients {
+            designer: None,
+            dao: gate.dao,
+            founder: gate.founder,
+        };
+        let order: Vec<(Address, U256)> = crate::fee::order_fee_shares(fee, &recipients, &[])
+            .iter()
+            .map(|share| (share.to, share.value))
+            .collect();
         assert_eq!(
             calls[3..calls.len() - 1]
                 .iter()
                 .map(|c| (c.target, c.value))
                 .collect::<Vec<_>>(),
-            [order, order].concat()
+            [order.clone(), order].concat()
         );
         assert_eq!(
             calls.last().unwrap().target,
@@ -2390,11 +2345,7 @@ mod tests {
     #[tokio::test]
     async fn a_commit_whose_deadline_passes_during_the_isolation_is_dropped_alone_and_the_rest_land(
     ) {
-        let KernelOp::Commit { commitment, .. } =
-            figaro_prove_test::build_canonical_batch_input().operations[0].clone()
-        else {
-            panic!("the canonical batch opens with a commit")
-        };
+        let commitment = figaro_prove_test::canonical_commitment();
         // Four root commits, each opening a process of its own. Commit 3's
         // deadline is 1200; the others' is 5000.
         let mempool =
@@ -2569,10 +2520,8 @@ mod tests {
         let double = serve(move |method, params| match method {
             "eth_estimateGas" => Ok(serde_json::json!(format!("0x{estimate:x}"))),
             "eth_sendRawTransaction" => {
-                use alloy::consensus::{Transaction, TxEnvelope};
-                use alloy::eips::eip2718::Decodable2718;
-                let raw = alloy::primitives::hex::decode(params[0].as_str().unwrap()).unwrap();
-                let tx = TxEnvelope::decode_2718(&mut raw.as_slice()).unwrap();
+                use alloy::consensus::Transaction;
+                let (raw, tx) = sent_transaction(params);
                 *seen.lock().unwrap() = tx.gas_limit();
                 Ok(serde_json::json!(alloy::primitives::keccak256(&raw)))
             }
@@ -2821,12 +2770,11 @@ mod abi_drift_tests {
     use alloy::sol_types::{SolCall, SolEvent, SolType};
 
     fn tracked(contract: &str) -> JsonAbi {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../abi")
+        let path = figaro_test_support::repo_root()
+            .join("abi")
             .join(format!("{contract}.json"));
-        let text = std::fs::read_to_string(&path)
-            .unwrap_or_else(|e| panic!("read {}: {e}", path.display()));
-        serde_json::from_str(&text).unwrap_or_else(|e| panic!("{contract}'s ABI: {e}"))
+        serde_json::from_value(figaro_test_support::read_json(&path))
+            .unwrap_or_else(|e| panic!("{contract}'s ABI: {e}"))
     }
 
     /// The relay's call `C` is `contract`'s function `name`: the same

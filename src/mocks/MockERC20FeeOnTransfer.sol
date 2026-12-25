@@ -1,16 +1,12 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.39;
 
-import {ERC20} from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
+import {MockERC20} from "./MockERC20.sol";
 
 /// @notice Simple ERC20 that charges a 1 wei fee on `transferFrom` to simulate
 /// fee-on-transfer tokens for testing rejection paths in `FigaroCore`.
-contract MockERC20FeeOnTransfer is ERC20 {
-    constructor(string memory name, string memory symbol) ERC20(name, symbol) {}
-
-    function mint(address to, uint256 amount) external {
-        _mint(to, amount);
-    }
+contract MockERC20FeeOnTransfer is MockERC20 {
+    constructor(string memory name, string memory symbol) MockERC20(name, symbol) {}
 
     /// @dev charge a 1 wei fee on transferFrom by transferring `amount - 1`.
     function transferFrom(address from, address to, uint256 amount) public virtual override returns (bool) {

@@ -38,7 +38,7 @@ import {
 } from "./projection.js";
 import { agreementClauses, rootAgreementOf, type HydratedProcessDesign, type ProcessDesignAgreement } from "./process.js";
 import { planProcessOrders, type PlannedProcessOrder } from "./reconstructOrders.js";
-import { isPlainRecord, isAddressHex, isDecimalAmountString, isDecimalIntegerString, type Hex } from "./types.js";
+import { hexEqual, isPlainRecord, isAddressHex, isDecimalAmountString, isDecimalIntegerString, type Hex } from "./types.js";
 import type { CoSellerBinding } from "./memberProfile.js";
 import type { CatalogItemMetadata } from "./memberCatalog.js";
 
@@ -216,6 +216,33 @@ export function readUtilityTokenPin(
     const field = clauseKey ? specDenominationPinField(specs.get(clauseKey)!) : undefined;
     const value = clauseKey && field ? clauses[clauseKey]?.[field] : undefined;
     return isAddressHex(value) ? value : undefined;
+}
+
+/** The composed clause sets of a hydrated process design, each keyed by clause
+ *  key: its design-scoped clauses, where a denomination pin composes once,
+ *  then each agreement's own (`agreementClauses`: the registered agreement's
+ *  clauses with the entry's fills merged over them field by field). No key
+ *  stands in the design-scoped set and in an agreement's: hydration refuses
+ *  such a design (`assertClauseKeysAtOneLevel`). */
+export function designClauseSets(hydrated: HydratedProcessDesign): ClauseFields[] {
+    return [
+        ...(hydrated.assembly.processClauses ? [hydrated.assembly.processClauses] : []),
+        ...hydrated.assembly.agreements.map((entry) => agreementClauses(hydrated, entry)),
+    ];
+}
+
+/** The designers' utility-token pins across the given composed clause sets
+ *  (`designClauseSets` of each process design), each distinct address once,
+ *  whatever its casing: a designer's registered fact, never a bundled token
+ *  list. Every clause is read from the spec its key names
+ *  (`readUtilityTokenPin`). */
+export function readUtilityTokenPins(clauseSets: Iterable<ClauseFields>, specs: SpecSource): `0x${string}`[] {
+    const pins: `0x${string}`[] = [];
+    for (const clauses of clauseSets) {
+        const pin = readUtilityTokenPin(clauses, specs);
+        if (pin && !pins.some((p) => hexEqual(p, pin))) pins.push(pin);
+    }
+    return pins;
 }
 
 /**
@@ -455,15 +482,29 @@ export function fillCatalogueMeasures(
     lines: readonly ProcessCheckoutLineItem[],
     specs: SpecSource,
 ): ClauseFields {
-    let out = clauses;
-    for (const clauseKey of Object.keys(clauses) as Hex[]) {
-        const spec = specs.get(clauseKey);
-        if (!spec) continue;
+    return writeClauseNumbers(clauses, specs, (spec) => {
         const written: Record<string, number> = {};
         for (const [field, measure] of Object.entries(specCatalogueMeasures(spec))) {
             const value = combineMeasure(lines, measure);
             if (value !== undefined) written[field] = value;
         }
+        return written;
+    });
+}
+
+/** Write onto each composed clause whose spec the source holds the numbers
+ *  `compute` gives for it, from its spec and the values it holds. A clause
+ *  with no spec, or with nothing computed, is left as it was. */
+function writeClauseNumbers(
+    clauses: ClauseFields,
+    specs: SpecSource,
+    compute: (spec: ProjectionSpecView, values: Record<string, unknown>) => Record<string, number>,
+): ClauseFields {
+    let out = clauses;
+    for (const clauseKey of Object.keys(clauses) as Hex[]) {
+        const spec = specs.get(clauseKey);
+        if (!spec) continue;
+        const written = compute(spec, out[clauseKey] ?? {});
         if (Object.keys(written).length === 0) continue;
         out = { ...out, [clauseKey]: { ...out[clauseKey], ...written } };
     }
@@ -657,24 +698,18 @@ export function fillCheckoutDerivations(
     lines: readonly ProcessCheckoutLineItem[],
     specs: SpecSource,
 ): ClauseFields {
-    let out = clauses;
-    for (const clauseKey of Object.keys(clauses) as Hex[]) {
-        const spec = specs.get(clauseKey);
-        if (!spec) continue;
+    return writeClauseNumbers(clauses, specs, (spec, values) => {
         const written: Record<string, number> = {};
         for (const [field, derivation] of Object.entries(specCheckoutDerivations(spec))) {
             const rule = DERIVATIONS.get(derivation.rule);
             if (!rule) continue;
-            const values = out[clauseKey] ?? {};
             const inputs = Object.fromEntries(Object.entries(derivation.inputs).map(([name, input]) =>
                 [name, "field" in input ? finiteOf(values[input.field]) : combineMeasure(lines, input)]));
             const value = rule(inputs);
             if (value !== undefined && Number.isFinite(value)) written[field] = value;
         }
-        if (Object.keys(written).length === 0) continue;
-        out = { ...out, [clauseKey]: { ...out[clauseKey], ...written } };
-    }
-    return out;
+        return written;
+    });
 }
 
 /**
@@ -728,7 +763,7 @@ export function profileValuesFor(
     seller: `0x${string}`,
     catalogs: readonly PricingCatalog[],
 ): Readonly<Record<string, Record<string, unknown>>> | undefined {
-    return catalogs.find((c) => c.address.toLowerCase() === seller.toLowerCase())?.profileClauseValues;
+    return catalogs.find((c) => hexEqual(c.address, seller))?.profileClauseValues;
 }
 
 // ── Sub-order seller plan (the per-clause binding cursor) ──────────────────
@@ -856,7 +891,7 @@ export function resolveSubOrderPricing(args: {
     itemId?: string;
 }): SubOrderPricing {
     const catalog = args.sellerCatalogs.find(
-        (c) => c.address.toLowerCase() === args.seller.toLowerCase(),
+        (c) => hexEqual(c.address, args.seller),
     );
     const item = catalog?.items.find((i) =>
         i.available !== false && (args.itemId === undefined || i.id === args.itemId)) ?? null;

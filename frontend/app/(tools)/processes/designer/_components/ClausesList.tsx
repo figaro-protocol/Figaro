@@ -23,6 +23,7 @@ import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
 import { getClauseSpec } from "@/lib/shared/clauseSpecSource";
 import { truncateHex } from "@/lib/shared/formatHex";
 import { OneAddressList, RegistryListState, type ListedAddress } from "@/components/shared/RegistryListState";
+import { LIST_ROW } from "./toolClasses";
 
 export function ClausesList() {
     return (
@@ -71,7 +72,7 @@ function ClauseRows({ data }: { data: RegisteredClauseEvent[] }) {
                 return (
                 <li
                     key={`${clause.clauseKey}-${clause.blockNumber.toString()}`}
-                    className="rounded-lg border border-default bg-paper px-5 py-3 flex items-start gap-4"
+                    className={`${LIST_ROW} items-start gap-4`}
                     data-testid={`clause-row-${clause.clauseKey}`}
                 >
                     <div className="flex-1 min-w-0">

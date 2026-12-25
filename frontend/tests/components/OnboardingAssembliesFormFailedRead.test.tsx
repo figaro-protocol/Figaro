@@ -5,9 +5,12 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/mounted";
+import "../support/clauseSpecsLoaded";
+import { WALLET } from "../support/parties";
+import { sellerBinding, wizardDraft } from "../support/onboardingDraft";
 import { render, waitFor } from "@testing-library/react";
 
-const ADDRESS = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8" as const;
 const BOUND = `0x${"ab".repeat(32)}` as const;
 
 const mocks = vi.hoisted(() => ({
@@ -15,33 +18,17 @@ const mocks = vi.hoisted(() => ({
     cachedGetContractEvents: vi.fn(),
 }));
 
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => ADDRESS }));
-vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
-vi.mock("@/lib/core/eventCache", async () => ({
-    ...(await import("../support/historyViewMock")).historyViewMock(),
-    cachedGetContractEvents: (...a: unknown[]) => mocks.cachedGetContractEvents(...a),
-}));
-vi.mock("@/lib/registries/contracts", async (importOriginal) => {
-    const actual = await importOriginal<typeof import("@/lib/registries/contracts")>();
-    return { ...actual, REGISTRY_CONTRACTS: { ...actual.REGISTRY_CONTRACTS, keyRegistry: "0x3333333333333333333333333333333333333333" }, getKeyRegistry: () => "0x3333333333333333333333333333333333333333" };
-});
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => WALLET }));
+vi.mock("@/lib/core/eventCache", async () => (await import("../support/historyViewMock")).contractEventsCacheMock((...a: unknown[]) => mocks.cachedGetContractEvents(...a)));
+vi.mock("@/lib/registries/contracts", async (importOriginal) =>
+    (await import("../support/registryNet")).keyRegistryAt(await importOriginal<typeof import("@/lib/registries/contracts")>(), "0x3333333333333333333333333333333333333333"));
 // The seller's saved draft: one assembly bound.
-const ONBOARDING = {
-    state: { assemblies: [{ bindingId: `binding:${ADDRESS}:${BOUND}`, subjectAddress: ADDRESS, processDesignHash: BOUND }] },
-    loaded: true,
-    subject: ADDRESS,
-    update: mocks.update,
-};
-vi.mock("@/lib/registries/onboardingState", () => ({
-    useOnboardingState: () => ONBOARDING,
-    onboardingNextHref: () => "/next",
-    onboardingPrevHref: () => "/prev",
-}));
+const ONBOARDING = wizardDraft({ assemblies: [sellerBinding(BOUND)] }, WALLET, mocks.update);
+vi.mock("@/lib/registries/onboardingState", async () => (await import("../support/onboardingDraft")).onboardingStateAloneMock(() => ONBOARDING));
 vi.mock("@/components/members/DisclosurePolicyEditor", () => ({ DisclosurePolicyEditor: () => null }));
 vi.mock("@/components/members/ProfileClauseValues", () => ({ ProfileClauseValues: () => null }));
 vi.mock("@/components/members/PinnedTokenNote", () => ({ PinnedTokenNote: () => null }));
 vi.mock("@/components/members/AssemblyChoiceRow", () => ({ AssemblyChoiceRow: () => null }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ version: 0, loaded: true }) }));
 
 import { OnboardingAssembliesForm } from "@/components/members/OnboardingAssembliesForm";
 
@@ -55,7 +42,7 @@ describe("OnboardingAssembliesForm — a failed registry read takes no action", 
         render(<OnboardingAssembliesForm />);
         await waitFor(() => expect(mocks.update).toHaveBeenCalled());
         const written = mocks.update.mock.calls.at(-1)![0] as { assemblies: Array<{ processDesignHash: string; subjectAddress: string }> };
-        expect(written.assemblies.map((b) => [b.subjectAddress, b.processDesignHash])).toEqual([[ADDRESS, BOUND]]);
+        expect(written.assemblies.map((b) => [b.subjectAddress, b.processDesignHash])).toEqual([[WALLET, BOUND]]);
     });
 
     it("the list of keys (process design kind) read fails: no autosave wipes the seller's bindings", async () => {

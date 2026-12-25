@@ -16,28 +16,16 @@ import {
     batchAttestationTypedData,
     parseSequencerStatus,
 } from "../src/agent/sequencer.js";
-import { keccak256, recoverTypedDataAddress, stringToHex } from "viem";
+import { recoverTypedDataAddress } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { buildDomain, computeCommitmentProcessId, computeOrderHash } from "../src/commitments.js";
-import type { Commitment } from "../src/types.js";
 import type { SequencerOp } from "../src/agent/sequencer.js";
+import { labelHash, word } from "./hex.js";
+import { MADE_UP_SIG as DUMMY_SIG, RELAY_COMMITMENT as testCommitment } from "./madeUpCommitment.js";
 
 // ── Test fixtures ───────────────────────────────────────────────────────────
 
-const ZERO_HASH = "0x0000000000000000000000000000000000000000000000000000000000000000" as const;
-const DUMMY_SIG = "0x" + "ab".repeat(32) + "cd".repeat(32) + "1b" as `0x${string}`;
-
-const testCommitment: Commitment = {
-    processId: ZERO_HASH,
-    buyer: "0x0000000000000000000000000000000000000001",
-    seller: "0x0000000000000000000000000000000000000002",
-    token: "0x0000000000000000000000000000000000000003",
-    payment: 100n,
-    runningTotal: 100n,
-    checkoutHash: ZERO_HASH,
-    salt: 42n,
-    commitDeadline: 9999n,
-};
+const ZERO_HASH = word(0);
 
 /** A committed clause's data, whose hash an attestation's witness carries. */
 const CLAUSE_DATA = `{"modality":"delivery"}`;
@@ -250,7 +238,7 @@ describe("SequencerClient", () => {
             }) as typeof globalThis.fetch,
         });
         const authorization = "0x73657373696f6e2d6b6579" as const;
-        const clauseDataHash = keccak256(stringToHex(CLAUSE_DATA));
+        const clauseDataHash = labelHash(CLAUSE_DATA);
         const result = await client.submitAttestByWalletCode({
             role: "Seller",
             target: testCommitment,
@@ -284,8 +272,8 @@ describe("SequencerClient", () => {
                 return new Response(JSON.stringify({ id: 5 }), { status: 200 });
             }) as typeof globalThis.fetch,
         });
-        const clauseDataHash = keccak256(stringToHex(CLAUSE_DATA));
-        const sibling = keccak256(stringToHex("a sibling leaf"));
+        const clauseDataHash = labelHash(CLAUSE_DATA);
+        const sibling = labelHash("a sibling leaf");
         await client.submitAttestAsSeller({
             target: testCommitment,
             clauseId: ZERO_HASH,
@@ -318,7 +306,7 @@ describe("SequencerClient", () => {
             stage: 0,
             contentRef: ZERO_HASH,
             sellerSig: DUMMY_SIG,
-            clauseDataHash: keccak256(stringToHex(CLAUSE_DATA)),
+            clauseDataHash: labelHash(CLAUSE_DATA),
             inclusionProof: [],
         });
         const body = captured as { operation: { AttestAsSeller: Record<string, unknown> } };
@@ -332,11 +320,11 @@ describe("SequencerClient", () => {
         const chainId = 31337;
         const at = {
             target: testCommitment,
-            clauseId: keccak256(stringToHex("a clause")),
+            clauseId: labelHash("a clause"),
             stage: 2,
-            contentRef: keccak256(stringToHex("some content")),
-            clauseDataHash: keccak256(stringToHex(CLAUSE_DATA)),
-            proof: [keccak256(stringToHex("a sibling leaf"))] as const,
+            contentRef: labelHash("some content"),
+            clauseDataHash: labelHash(CLAUSE_DATA),
+            proof: [labelHash("a sibling leaf")] as const,
         };
         const posted: Record<string, Record<string, unknown>>[] = [];
         const client = new SequencerClient({

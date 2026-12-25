@@ -19,12 +19,14 @@
  * `fundingLegs.test.ts` compares the committed fixture with this output and
  * rewrites it under `HARVEST_FUNDING_LEG_RECEIPTS=1`.
  */
-import { encodeAbiParameters, encodeEventTopics, erc20Abi, keccak256, toHex, type Abi, type AbiEvent, type Hex } from "viem";
-import { CORE_ABI, ERC20_ABI } from "../src/abis.js";
+import { encodeAbiParameters, encodeEventTopics, erc20Abi, type Hex } from "viem";
+import { labelHash } from "./hex.js";
+import { ERC20_ABI } from "../src/abis.js";
 import { computeCommitmentProcessId, computeOrderHash } from "../src/commitments.js";
 import type { Address, Commitment } from "../src/types.js";
+import { encodeCoreEvent } from "./coreLogs.js";
+import { CHAIN_ID } from "./parties.js";
 
-const CHAIN_ID = 31337;
 export const FUNDING_FIXTURE_ADDRESSES = {
     coordinator: "0x9d602bc9293c151ce254f8853f023a490f4b7750",
     venue: "0x6f9f21a19d3bf99862f0573998a667c4c22d2e5d",
@@ -40,8 +42,6 @@ export const FUNDING_FIXTURE_ADDRESSES = {
 const A = FUNDING_FIXTURE_ADDRESSES;
 
 const E18 = 10n ** 18n;
-
-const ORDER_COMMITTED = (CORE_ABI as Abi).find((i): i is AbiEvent => i.type === "event" && i.name === "OrderCommitted")!;
 
 interface FixtureLog {
     address: Address;
@@ -81,29 +81,16 @@ function encode(e: Event): { address: Address; topics: Hex[]; data: Hex } {
             };
         case "OrderCommitted": {
             const c = e.commitment;
-            const processId = computeCommitmentProcessId(c, CHAIN_ID, A.core);
-            return {
-                address: A.core,
-                topics: encodeEventTopics({
-                    abi: CORE_ABI, eventName: "OrderCommitted",
-                    args: { orderHash: computeOrderHash(c, CHAIN_ID, A.core), processId, buyer: c.buyer },
-                }) as Hex[],
-                // The event's unindexed inputs, read from the production ABI, in its order.
-                data: encodeAbiParameters(
-                    ORDER_COMMITTED.inputs.filter((i) => !i.indexed),
-                    ORDER_COMMITTED.inputs.filter((i) => !i.indexed).map((i) => (c as unknown as Record<string, unknown>)[i.name!]),
-                ),
-            };
+            return encodeCoreEvent(A.core, "OrderCommitted", {
+                ...c,
+                orderHash: computeOrderHash(c, CHAIN_ID, A.core),
+                processId: computeCommitmentProcessId(c, CHAIN_ID, A.core),
+            });
         }
         case "OrderSeller":
-            return {
-                address: A.core,
-                topics: encodeEventTopics({
-                    abi: CORE_ABI, eventName: "OrderSeller",
-                    args: { orderHash: computeOrderHash(e.commitment, CHAIN_ID, A.core), seller: e.commitment.seller },
-                }) as Hex[],
-                data: "0x",
-            };
+            return encodeCoreEvent(A.core, "OrderSeller", {
+                orderHash: computeOrderHash(e.commitment, CHAIN_ID, A.core), seller: e.commitment.seller,
+            });
     }
 }
 
@@ -140,13 +127,13 @@ function commitment(label: string): Commitment {
         processId: `0x${"00".repeat(32)}`,
         buyer: A.buyer, seller: A.seller, token: A.token,
         payment: E18, runningTotal: E18,
-        checkoutHash: keccak256(toHex(label)),
+        checkoutHash: labelHash(label),
         salt: BigInt(label.length), commitDeadline: 1_900_000_000n,
     };
 }
 
 function receipt(label: string, to: Address, blockNumber: number, events: Event[]): FixtureReceipt {
-    const transactionHash = keccak256(toHex(`funding-leg-receipt:${label}`));
+    const transactionHash = labelHash(`funding-leg-receipt:${label}`);
     return {
         transactionHash, to, blockNumber,
         logs: events.map((e, logIndex) => ({ ...encode(e), blockNumber, transactionHash, logIndex })),

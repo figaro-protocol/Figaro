@@ -7,7 +7,9 @@
  */
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
+import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { clipboard } from "../support/browserState";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { generateOrderKeypair } from "@figaro-protocol/sdk/handoff";
 import type { Listing } from "@/lib/registries/memberListing";
@@ -21,23 +23,15 @@ import { signedKeyRead } from "../support/signedSealingKey";
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ chainId: 31337 }));
 vi.mock("@/lib/core/useTokenDecimals",async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(6));
 
-import { SignedUnsentRow, type UnsentHold } from "@/app/(app)/orders/_components/OrdersList";
+import { SignedUnsentRow } from "@/app/(app)/orders/_components/OrdersList";
+import type { SealingKeyHold } from "@/lib/shared/sealingKeyHoldLine";
+import { markedOrder } from "../support/signedOrder";
 
-const PAYLOAD = {
-    commitment: {
-        processId: `0x${"11".repeat(32)}`,
-        buyer: "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266",
-        seller: "0x70997970c51812dc3a010c7d01b50e0d17dc79c8",
-        token: "0x00000000000000000000000000000000000000c1",
-        payment: 25_000_000n,
-        runningTotal: 25_000_000n,
-        checkoutHash: `0x${"22".repeat(32)}`,
-        salt: 7n,
-        commitDeadline: 1_893_456_000n,
-    },
-    agreement: { clauses: [{ id: "figaro-delivery", fields: { note: "AGREEMENT-TEXT-MARKER" } }] },
-    buyerSig: "0xabcdef",
-} as unknown as CommitmentPayload;
+const PAYLOAD = markedOrder({
+    processId: `0x${"11".repeat(32)}`,
+    buyer: ANVIL_ACCOUNTS[0].toLowerCase(),
+    seller: ANVIL_ACCOUNTS[1].toLowerCase(),
+});
 
 const LISTINGS = [
     { address: PAYLOAD.commitment.buyer, name: "Buyer B1" },
@@ -53,8 +47,8 @@ const keyPending: SealingKeyReader = async () => PENDING;
 function renderRow(entry: SignedOrderCopy, address: string | undefined, opts: {
     sending?: boolean;
     readKey?: SealingKeyReader;
-    hold?: UnsentHold | null;
-    onHold?: (hold: UnsentHold | null) => void;
+    hold?: SealingKeyHold | null;
+    onHold?: (hold: SealingKeyHold | null) => void;
     onSend?: () => void;
     onDiscard?: () => void;
 } = {}) {
@@ -72,12 +66,6 @@ function renderRow(entry: SignedOrderCopy, address: string | undefined, opts: {
             onHold={opts.onHold ?? (() => {})}
         />,
     );
-}
-
-function clipboard() {
-    const writeText = vi.fn(async (_t: string) => {});
-    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
-    return writeText;
 }
 
 describe("SignedUnsentRow", () => {

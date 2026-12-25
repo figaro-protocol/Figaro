@@ -3,13 +3,14 @@
 import { isValidAddress } from "@/lib/shared/evm";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
-import { useTokenSymbol } from "@/hooks/useTokenSymbol";
 
 export function TokenAddressInput({
     value,
     onChange,
     onRemove,
     hasError = false,
+    symbol,
+    symbolLoading = false,
 }: {
     value: string;
     onChange: (v: string) => void;
@@ -20,10 +21,16 @@ export function TokenAddressInput({
      * to this row (e.g. an empty row when the form requires ≥1 token).
      */
     hasError?: boolean;
+    /**
+     * The chain's `symbol()` answer for this address, read by the caller under
+     * the caller's own rule for which addresses are worth a read; absent for
+     * none. A failed read is absent too: never a checkmark telling the user
+     * the token is valid.
+     */
+    symbol?: string;
+    /** The caller's read is in flight. */
+    symbolLoading?: boolean;
 }) {
-    // The chain's `symbol()` answer, or nothing: a failed read is never a
-    // checkmark telling the user the token is valid.
-    const { data: symbol, isLoading } = useTokenSymbol(value);
     const valid = isValidAddress(value);
     const invalid = value.length > 0 && !valid;
     const showError = invalid || hasError;
@@ -39,9 +46,9 @@ export function TokenAddressInput({
                     hasError={showError}
                     className="font-mono"
                 />
-                {valid && (isLoading || symbol) && (
+                {valid && (symbolLoading || symbol) && (
                     <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-ink-muted pointer-events-none">
-                        {isLoading ? "…" : symbol}
+                        {symbolLoading ? "…" : symbol}
                     </span>
                 )}
             </div>

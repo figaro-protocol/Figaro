@@ -25,8 +25,9 @@
 // equals pre-transfer + amount exactly — matching a well-behaved ERC20.
 //
 // Complements:
-//   - Halmos (test/core/kernel/HalmosFigaroCore.t.sol): 4 symbolic properties on root
-//     orders only. These rules generalize to arbitrary sub-orders.
+//   - Halmos (test/core/kernel/HalmosFigaroCore.t.sol): symbolic checks of the
+//     bonds and payouts on root orders. These rules generalize to arbitrary
+//     sub-orders.
 //   - FigaroCore.spec: state-machine invariants (status, running total, buyer
 //     dominance). No balance-flow coverage there.
 //
@@ -153,11 +154,18 @@ function validCommitInputs(env e, CommitmentTypes.Commitment c) returns bool {
         c.seller  != currentContract &&
         c.buyer   != 0 &&
         c.seller  != 0 &&
-        c.payment > 0 &&
-        c.payment < MAX_VALUE() &&
-        c.runningTotal >= c.payment &&
-        c.runningTotal < MAX_VALUE() &&
-        c.commitDeadline >= e.block.timestamp;
+        validAmounts(e, c);
+}
+
+// Rules 6 and 7 take a process whose root buyer is a wallet, and neither the
+// order's seller nor the Core: the three balances they read are three accounts.
+function rootBuyerApartFrom(bytes32 processId, address seller) returns address {
+    address rootBuyer; address curr; uint256 cumVal; uint256 cnt;
+    (rootBuyer, curr, cumVal, cnt) = processes(processId);
+    require rootBuyer != 0;
+    require rootBuyer != seller;
+    require rootBuyer != currentContract;
+    return rootBuyer;
 }
 
 // ═══════════════════════════════════════════════════════════════════
@@ -292,11 +300,7 @@ rule resolveSingleOrderPayout(
     // They're equal for any commitment that successfully commits (commit
     // enforces the match), but we reason via rootBuyer directly so the
     // rule is robust to prover-chosen inputs where c.buyer != rootBuyer.
-    address rootBuyer; address curr; uint256 cumVal; uint256 cnt;
-    (rootBuyer, curr, cumVal, cnt) = processes(processId);
-    require rootBuyer != 0;
-    require rootBuyer != c.seller;
-    require rootBuyer != currentContract;
+    address rootBuyer = rootBuyerApartFrom(processId, c.seller);
 
     mathint sellerBefore = balance[c.seller];
     mathint buyerBefore  = balance[rootBuyer];
@@ -339,11 +343,7 @@ rule resolveSingleOrderConservation(
     require validCommitInputs(e, c);
 
     // See rule 6 — sum over {rootBuyer, seller, FigaroCore}, not c.buyer.
-    address rootBuyer; address curr; uint256 cumVal; uint256 cnt;
-    (rootBuyer, curr, cumVal, cnt) = processes(processId);
-    require rootBuyer != 0;
-    require rootBuyer != c.seller;
-    require rootBuyer != currentContract;
+    address rootBuyer = rootBuyerApartFrom(processId, c.seller);
 
     mathint totalBefore =
         balance[rootBuyer] + balance[c.seller] + balance[currentContract];

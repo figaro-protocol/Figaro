@@ -11,31 +11,13 @@
 //! the regular `cargo test` loop, no proving keys involved.
 
 use alloy_primitives::{keccak256, B256};
-use figaro_kernel::eip712::{commitment_struct_hash, typed_data_hash};
 use figaro_kernel::kernel::apply_batch_with_state;
 use figaro_kernel::state::KernelState;
 use figaro_kernel::types::{KernelError, KernelOp, PublicValues};
-use figaro_prove_test::build_canonical_batch_input;
-use figaro_test_support::{domain, BUYER, CHAIN_ID, CORE};
-use sp1_sdk::{Prover, ProverClient, SP1Stdin};
-
-async fn execute_guest(input: &figaro_kernel::types::BatchInput) -> sp1_sdk::SP1PublicValues {
-    execute_guest_input(&figaro_kernel::kernel::guest_input(input).expect("the batch's witness"))
-        .await
-}
-
-/// Run the guest on a given input — one a dishonest prover may have altered.
-async fn execute_guest_input(guest: &figaro_kernel::types::GuestInput) -> sp1_sdk::SP1PublicValues {
-    let elf = sp1_sdk::include_elf!("figaro-prover");
-    let client = ProverClient::builder().mock().build().await;
-    let mut stdin = SP1Stdin::new();
-    stdin.write(guest);
-    let (public_values, _report) = client
-        .execute(elf, stdin)
-        .await
-        .expect("guest execution failed");
-    public_values
-}
+use figaro_prove_test::{build_canonical_batch_input, execute_guest};
+use figaro_test_support::{
+    commitment_digest, domain, high_s_twin, point_address, BUYER, CHAIN_ID, CORE,
+};
 
 /// The refusal the guest's own rules give `guest` on the host: the guest
 /// runs `apply_guest(&input).expect(..)` (`prover/program/src/main.rs`), so an
@@ -58,7 +40,8 @@ async fn guest_output_matches_host_apply_batch_exactly() {
     let (host_pv, _positions, _events, _) =
         apply_batch_with_state(&input).expect("the relay's native run");
 
-    let pv_bytes = execute_guest(&input).await;
+    let guest = figaro_kernel::kernel::guest_input(&input).expect("the batch's witness");
+    let (pv_bytes, _report) = execute_guest(&guest).await;
     // Byte equality against the host encoding first — these are the exact
     // bytes the on-chain verifier hashes against the proof's digest.
     assert_eq!(pv_bytes.as_slice(), host_pv.abi_encode().as_slice());
@@ -111,14 +94,7 @@ async fn guest_program_rejects_corrupt_buyer_signature_on_commit() {
         "expected InvalidSignature, got {refusal:?}"
     );
 
-    let elf = sp1_sdk::include_elf!("figaro-prover");
-    let client = ProverClient::builder().mock().build().await;
-    let mut stdin = SP1Stdin::new();
-    stdin.write(&input);
-    let (public_values, _report) = client
-        .execute(elf, stdin)
-        .await
-        .expect("mock executor must finish");
+    let public_values = execute_guest(&input).await.0;
 
     assert!(
         public_values.as_slice().is_empty(),
@@ -150,8 +126,7 @@ fn recover_without_s_check(
     .expect("r is a point's x");
     let q = (ProjectivePoint::from(big_r) * s - ProjectivePoint::GENERATOR * z)
         * r.invert().expect("r is not zero");
-    let encoded = q.to_affine().to_encoded_point(false);
-    alloy_primitives::Address::from_slice(&keccak256(&encoded.as_bytes()[1..])[12..])
+    point_address(&q.to_affine().to_encoded_point(false))
 }
 
 #[tokio::test]
@@ -161,22 +136,12 @@ async fn guest_program_rejects_the_high_s_twin_of_the_buyer_signature() {
     // (`ECDSAInvalidSignatureS`), so the guest, running on SP1's patched
     // `ecdsa`/`k256`, must refuse it too: a guest that accepted it would
     // commit exactly the canonical batch's public values.
-    use k256::elliptic_curve::scalar::IsHigh;
     let mut input = figaro_kernel::kernel::guest_input(&build_canonical_batch_input())
         .expect("the canonical batch's witness");
     if let KernelOp::Commit { buyer_sig, .. } = &mut input.operations[0] {
-        let mut rs = [0u8; 64];
-        rs[..32].copy_from_slice(buyer_sig.r.as_slice());
-        rs[32..].copy_from_slice(buyer_sig.s.as_slice());
-        let low = k256::ecdsa::Signature::from_slice(&rs).expect("the canonical signature parses");
-        assert!(
-            bool::from(!low.s().is_high()),
-            "the canonical signature is low-s"
-        );
-        let high_s = -*low.s().as_ref();
-        assert!(bool::from(high_s.is_high()), "its twin is high-s");
-        buyer_sig.s = B256::from_slice(&high_s.to_bytes());
-        buyer_sig.v = 55 - buyer_sig.v;
+        // `high_s_twin` holds that the canonical signature is low-s and its
+        // twin high-s.
+        *buyer_sig = high_s_twin(buyer_sig);
     } else {
         panic!("expected first op to be Commit");
     }
@@ -189,15 +154,14 @@ async fn guest_program_rejects_the_high_s_twin_of_the_buyer_signature() {
         ..
     } = &input.operations[0]
     {
-        let digest = typed_data_hash(&domain(), &commitment_struct_hash(commitment));
         assert_eq!(
-            recover_without_s_check(&digest, buyer_sig),
+            recover_without_s_check(&commitment_digest(commitment, &domain()), buyer_sig),
             BUYER,
             "the twin recovers the canonical buyer"
         );
     }
 
-    let pv_bytes = execute_guest_input(&input).await;
+    let pv_bytes = execute_guest(&input).await.0;
     assert!(
         pv_bytes.as_slice().is_empty(),
         "the high-s twin must abort the guest before any commitment; got {} bytes",
@@ -226,14 +190,7 @@ async fn guest_program_rejects_a_witness_whose_leaf_the_agreement_does_not_hold(
         "expected InvalidInclusionProof, got {refusal:?}"
     );
 
-    let elf = sp1_sdk::include_elf!("figaro-prover");
-    let client = ProverClient::builder().mock().build().await;
-    let mut stdin = SP1Stdin::new();
-    stdin.write(&input);
-    let (public_values, _report) = client
-        .execute(elf, stdin)
-        .await
-        .expect("mock executor must finish");
+    let public_values = execute_guest(&input).await.0;
 
     assert!(
         public_values.as_slice().is_empty(),

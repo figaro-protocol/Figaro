@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import Link from "@/components/shared/Link";
 import { MarketingSection } from "@/components/marketing/MarketingSection";
-import { useAllPublishedAssemblies, fetchAssembly } from "@/lib/registries/useProcessRegistry";
-import type { ProcessDesignFaqEntry } from "@figaro-protocol/sdk";
+import { useAssemblyChoices } from "@/lib/registries/assemblyChoices";
+import { designerViewHref } from "@/lib/shared/designerViewHref";
+import { presentValue } from "@/lib/shared/networkRead";
+import { PROSE_LINK } from "@/components/shared/proseLink";
 import { FaqList } from "@/components/assemblies/FaqList";
 
 /**
@@ -12,31 +13,16 @@ import { FaqList } from "@/components/assemblies/FaqList";
  * designer in its own document (`Assembly.faq`). Read from the
  * the list of keys (process design kind) → IPFS at runtime: the users' FAQ never lists assemblies;
  * it renders whatever the registry carries, today's and any published later.
+ * The documents come through the one hydrated list every other surface reads
+ * (`useAssemblyChoices`): a group appears as its design's document verifies.
  * An assembly with no `faq` is absent here; an empty registry renders nothing.
  */
-type Group = { slug: string; name: string; faq: readonly ProcessDesignFaqEntry[] };
-
 export function AssemblyFaqs() {
-    const { read } = useAllPublishedAssemblies();
-    const data = read.status === "present" ? read.value : null;
-    const [groups, setGroups] = useState<Group[]>([]);
-
-    useEffect(() => {
-        if (!data) return;
-        let live = true;
-        Promise.all(
-            data.map(async (row) => {
-                const assembly = await fetchAssembly(row.contentURI, row.processDesignHash);
-                if (!assembly?.faq?.length) return null;
-                return { slug: row.slug, name: assembly.name ?? row.slug, faq: assembly.faq } satisfies Group;
-            }),
-        ).then((found) => {
-            if (live) setGroups(found.filter((g): g is Group => g !== null));
-        });
-        return () => {
-            live = false;
-        };
-    }, [data]);
+    const { read } = useAssemblyChoices();
+    const groups = (presentValue(read) ?? []).flatMap((choice) => {
+        const faq = choice.hydratedAssembly?.assembly.faq;
+        return faq?.length ? [{ slug: choice.slug, name: choice.name, faq }] : [];
+    });
 
     if (groups.length === 0) return null;
 
@@ -50,7 +36,7 @@ export function AssemblyFaqs() {
                     <h3 className="text-heading-h3 text-ink-heading mb-4">{g.name}</h3>
                     <FaqList faq={g.faq} />
                     <p className="mt-3 text-sm">
-                        <Link href={`/processes/designer/view?slug=${encodeURIComponent(g.slug)}`} className="text-ink-heading font-medium hover:underline">
+                        <Link href={designerViewHref(g.slug)} className={PROSE_LINK}>
                             The process design
                         </Link>
                     </p>

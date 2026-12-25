@@ -26,15 +26,15 @@
  */
 import React from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/auditNoVerdict";
+import "../support/clauseSpecsLoaded";
+import { BUYER, CHAIN_ID, PROCESS } from "../support/parties";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 
-const BUYER = "0x00000000000000000000000000000000000000b1";
 const MERCHANT = "0x00000000000000000000000000000000000000a1";
 const COURIER = "0x00000000000000000000000000000000000000c1";
 const ORDER_A = `0x${"0a".repeat(32)}`;
 const ORDER_B = `0x${"0b".repeat(32)}`;
-const PROCESS = `0x${"ab".repeat(32)}`;
-const CHAIN = 31337;
 
 const { wallet, orders, bodies } = vi.hoisted(() => ({
     wallet: { address: undefined as string | undefined },
@@ -43,11 +43,7 @@ const { wallet, orders, bodies } = vi.hoisted(() => ({
 }));
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => wallet.address, chainId: 31337 }));
-vi.mock("@/hooks/useProcessOrders", () => ({ useProcessOrders: () => orders }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ version: 0, loaded: true, errors: [] }) }));
 vi.mock("@/lib/core/attestationIndexer", () => ({ getAttestationsByOrder: async () => [] }));
-vi.mock("@/lib/data/audit/signatureVerdicts", () => ({ verifyOrderCommitSignatures: async () => { throw new Error("no verdict"); } }));
-vi.mock("@/components/runtime/WitnessPinErasure", () => ({ WitnessPinErasure: () => null }));
 vi.mock("@/lib/core/agreementFetch", async (importOriginal) => {
     const real = await importOriginal<typeof import("@/lib/core/agreementFetch")>();
     return {
@@ -63,16 +59,13 @@ vi.mock("@/lib/core/agreementFetch", async (importOriginal) => {
 import { ProcessClauseEvidence } from "@/app/(app)/audit/_components/ProcessClauseEvidence";
 import { saveAgreementUri } from "@/lib/core/agreementFetch";
 import { buildOrderAgreement } from "@figaro-protocol/sdk";
-import { loadClauseSpec, setClauseSpecFetcher, specSource } from "@/lib/shared/clauseSpecSource";
-import { pinSpec } from "../lib/primeClauseSpecs";
+import { specSource } from "@/lib/shared/clauseSpecSource";
+import { freshAgreementStores } from "../support/browserState";
+import { loadPinnedSpecs } from "../support/pinnedSpec";
+import { termClause } from "../support/termClause";
 
-const clause = (clauseId: string, title: string) => pinSpec({
-    clauseId,
-    version: 1,
-    title,
-    description: "A made-up clause with one public committed value.",
-    fields: [{ name: "term", type: "string", required: true }],
-});
+const clause = (clauseId: string, title: string) =>
+    termClause({ clauseId, title, description: "A made-up clause with one public committed value." });
 const ITEM = clause("figaro-test-item-terms", "Item terms");
 const DELIVERY = clause("figaro-test-delivery-terms", "Delivery terms");
 
@@ -80,10 +73,7 @@ let checkoutA = "";
 let checkoutB = "";
 
 beforeAll(async () => {
-    const byKey = new Map([[ITEM.clauseKey, ITEM.bytes], [DELIVERY.clauseKey, DELIVERY.bytes]]);
-    setClauseSpecFetcher(async (uri: string) => byKey.get(uri.replace("mem://", "") as `0x${string}`) ?? "");
-    await loadClauseSpec(ITEM.clauseKey, `mem://${ITEM.clauseKey}`);
-    await loadClauseSpec(DELIVERY.clauseKey, `mem://${DELIVERY.clauseKey}`);
+    await loadPinnedSpecs(ITEM, DELIVERY);
     const a = buildOrderAgreement(BUYER, MERCHANT, { [ITEM.clauseKey]: { term: "paperback" } }, specSource());
     const b = buildOrderAgreement(BUYER, COURIER, { [DELIVERY.clauseKey]: { term: "same day" } }, specSource());
     checkoutA = a.checkoutHash;
@@ -98,11 +88,11 @@ beforeAll(async () => {
 
 beforeEach(() => {
     window.localStorage.clear();
-    delete (window as unknown as { __FIGARO_AGREEMENT_STORES__?: unknown }).__FIGARO_AGREEMENT_STORES__;
+    freshAgreementStores();
     // The buyer signed both orders; the courier received its own.
-    saveAgreementUri({ address: BUYER, chainId: CHAIN }, checkoutA, "ipfs://QmItem");
-    saveAgreementUri({ address: BUYER, chainId: CHAIN }, checkoutB, "ipfs://QmDelivery");
-    saveAgreementUri({ address: COURIER, chainId: CHAIN }, checkoutB, "ipfs://QmDelivery");
+    saveAgreementUri({ address: BUYER, chainId: CHAIN_ID }, checkoutA, "ipfs://QmItem");
+    saveAgreementUri({ address: BUYER, chainId: CHAIN_ID }, checkoutB, "ipfs://QmDelivery");
+    saveAgreementUri({ address: COURIER, chainId: CHAIN_ID }, checkoutB, "ipfs://QmDelivery");
 });
 
 afterEach(() => {
@@ -115,7 +105,7 @@ const notLoaded = (checkoutHash: string) => `the agreement under checkoutHash ${
 describe("the audit's clause evidence reads the agreements the connected wallet witnessed", () => {
     it("the buyer, a party to every order, sees the committed clauses of both", async () => {
         wallet.address = BUYER;
-        render(<ProcessClauseEvidence processId={PROCESS} />);
+        render(<ProcessClauseEvidence read={orders as never} />);
         await screen.findByTestId(`audit-clause-${ITEM.clauseKey}`);
         await screen.findByTestId(`audit-clause-${DELIVERY.clauseKey}`);
         const evidence = screen.getByTestId("audit-clause-evidence").textContent ?? "";
@@ -126,7 +116,7 @@ describe("the audit's clause evidence reads the agreements the connected wallet 
 
     it("a seller sees its own order's clauses; the other order's agreement is named as not loaded", async () => {
         wallet.address = COURIER;
-        render(<ProcessClauseEvidence processId={PROCESS} />);
+        render(<ProcessClauseEvidence read={orders as never} />);
         await screen.findByTestId(`audit-clause-${DELIVERY.clauseKey}`);
         await waitFor(() => expect(screen.getByTestId("audit-clause-evidence").textContent).toContain(notLoaded(checkoutA)));
         expect(screen.queryByTestId(`audit-clause-${ITEM.clauseKey}`)).toBeNull();
@@ -134,7 +124,7 @@ describe("the audit's clause evidence reads the agreements the connected wallet 
     });
 
     it("a visitor with no wallet sees no committed clause; both agreements are named as not loaded", async () => {
-        render(<ProcessClauseEvidence processId={PROCESS} />);
+        render(<ProcessClauseEvidence read={orders as never} />);
         await waitFor(() => {
             const text = screen.getByTestId("audit-clause-evidence").textContent ?? "";
             expect(text).toContain(notLoaded(checkoutA));

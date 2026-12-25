@@ -22,16 +22,17 @@ fs_permissions = [
     { access = "read-write", path = "test/fixtures/attestation-vectors.json" },
     { access = "read-write", path = "test/fixtures/streams/kernel.jsonl" },
     { access = "read", path = "test/fixtures/streams/agreements.json" },
+    { access = "read", path = "src/echidna/EchidnaFuzzer.sol" },
+    { access = "read", path = "echidna.yaml" },
+    { access = "read", path = "scripts/test-echidna.sh" },
+    { access = "read", path = "scripts/test-medusa.sh" },
 ]
 build_info = false
 extra_output = []
 
-remappings = [
-    "@openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/",
-    "@openzeppelin/contracts-upgradeable/=lib/openzeppelin-contracts-upgradeable/contracts/",
-    "solady/=lib/solady/src/",
-    "forge-std/=lib/forge-std/src/",
-]
+# The import remappings are remappings.txt's, which forge reads beside this
+# file: the one list, read too by the scripts that call solc themselves
+# (scripts/foundry-settings.sh). None is stated here.
 
 # Fast development testing
 [fuzz]
@@ -44,10 +45,9 @@ depth = 15
 [profile.halmos]
 via_ir = true
 
-# Coverage runs under [profile.coverage], the full via-IR pipeline — see
-# scripts/coverage.sh, which is the one way to run it.
-# GasCeilingTest is excluded from coverage because its assertions are calibrated
-# for non-instrumented bytecode — see scripts/coverage.sh.
+# Coverage runs under [profile.coverage], below, through scripts/coverage.sh,
+# which is the one way to run it and the one place that names the tests
+# coverage leaves out.
 
 # Production profile for pre-deployment testing
 # Usage: forge build --profile production && forge test --profile production
@@ -71,11 +71,9 @@ depth = 100
 optimizer = true
 optimizer_runs = 200
 via_ir = true
-# A gas-anchor test is calibrated for non-instrumented bytecode and fails
-# under coverage's shadow counters — see scripts/coverage.sh for the measured
-# figures. It measures gas cost, not correctness; kept in sync with the CLI
-# --no-match-test in scripts/coverage.sh (which takes precedence when set).
-no_match_test = "test_Gas_resolveExecutionMarginal"
+# The tests coverage leaves out are named in scripts/coverage.sh, on its
+# command line, and nowhere here: a `no_match_test` in this profile would be
+# overridden by that flag and never read.
 # The batch verifier's gas-starvation probe lands a batch of sixty-four uses at
 # some two hundred gas limits in one test. The instrumented build spends more
 # than the default 2^30 gas a test may use on that walk, so coverage gives a

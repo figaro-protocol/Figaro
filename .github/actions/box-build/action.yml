@@ -1,0 +1,61 @@
+name: Build the guest and the relay by the box's recipe
+description: >-
+    Builds the guest with scripts/prover-box/build-guest.sh, keeps its output in
+    build-guest.log under the runner's temp folder, then builds the relay over the same
+    ELF, and reads the verification key of each: the guest's from the log's last
+    SP1_PROGRAM_VKEY= line, the relay's with relay_vkey of scripts/deploy-common.sh. It
+    fails unless both are a key and the same key. The one read of a box build's key for
+    the workflows: each takes it from the outputs. Called after the relay-toolchain action.
+inputs:
+    commit:
+        description: The full sha the checkout is at, which build-guest.sh checks before it builds.
+        required: true
+outputs:
+    guest-vkey:
+        description: The key figaro-prove-test printed for the guest build-guest.sh built.
+        value: ${{ steps.keys.outputs.guest }}
+    relay-vkey:
+        description: The key the built relay prints with --vkey. Equal to guest-vkey, or the action failed.
+        value: ${{ steps.keys.outputs.relay }}
+runs:
+    using: composite
+    steps:
+        # The docker build runs as root and creates what it writes. On the
+        # box every step is root's; here the later steps are the runner
+        # user's, so the build tree is made first, by that user, and the
+        # docker build only adds its own folder inside it.
+        - name: Make the build tree before docker writes into it
+          shell: bash
+          run: mkdir -p prover/target/elf-compilation/riscv64im-succinct-zkvm-elf/release
+
+        - name: Build the guest by the box's recipe
+          shell: bash
+          env:
+              COMMIT: ${{ inputs.commit }}
+          run: |
+              set -o pipefail
+              bash scripts/prover-box/build-guest.sh "$COMMIT" 2>&1 | tee "$RUNNER_TEMP/build-guest.log"
+
+        # build-sequencer.sh's build, over the ELF build-guest.sh put in
+        # place; its drift tests are left to prover-ci.yml.
+        - name: Build the sequencer over the same ELF
+          shell: bash
+          run: bash scripts/prover-box/build-sequencer.sh --build-only
+
+        # The relay embeds the guest, and a deployed verifier pins the key
+        # the relay holds: a relay whose key is not the guest build's was
+        # built over another ELF.
+        - name: Read the guest's key and the relay's, and compare
+          id: keys
+          shell: bash
+          run: |
+              set -euo pipefail
+              source scripts/deploy-common.sh
+              guest=$(sed -n 's/^SP1_PROGRAM_VKEY=//p' "$RUNNER_TEMP/build-guest.log" | tail -n 1)
+              [[ "$guest" =~ ^0x[0-9a-fA-F]{64}$ ]] || { echo "::error::no key in the build-guest.sh output"; exit 1; }
+              relay=$(relay_vkey prover/target/release/sequencer) || { echo "::error::no key from sequencer --vkey"; exit 1; }
+              echo "guest build: $guest"
+              echo "sequencer --vkey: $relay"
+              same_hex "$guest" "$relay" || { echo "::error::the guest build's key is $guest and the sequencer prints $relay"; exit 1; }
+              echo "guest=$guest" >> "$GITHUB_OUTPUT"
+              echo "relay=$relay" >> "$GITHUB_OUTPUT"

@@ -15,9 +15,10 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { Agreement } from "@figaro-protocol/sdk";
 import { extractContract } from "@/lib/data/audit/contractExtract";
 import { deriveProcessModelFromRuntime } from "@/lib/semantic/deriveProcessModelFromRuntime";
-import { OrderState, type Order } from "@/lib/core/store";
-import { _resetClauseSpecCache_TESTING_ONLY, loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
-import { keyOf, pinSpec, primeClauseSpecs } from "./primeClauseSpecs";
+import { _resetClauseSpecCache_TESTING_ONLY } from "@/lib/shared/clauseSpecSource";
+import { keyOf, primeClauseSpecs } from "./primeClauseSpecs";
+import { madeUpOrder } from "../support/madeUpOrder";
+import { serveSpec } from "../support/pinnedSpec";
 
 afterEach(() => {
     _resetClauseSpecCache_TESTING_ONLY();
@@ -28,19 +29,11 @@ const SELLER = "0x2222222222222222222222222222222222222222";
 const PROCESS = `0x${"02".repeat(32)}`;
 const CHECKOUT = `0x${"e0".repeat(32)}`;
 
-const ROOT: Order = {
-    orderHash: `0x${"01".repeat(32)}`, processId: PROCESS, buyer: BUYER, seller: SELLER,
-    payment: 100n, runningTotal: 100n, state: OrderState.Active, sellerBond: 200n, buyerBond: 200n,
-    salt: 1n, commitDeadline: 1n, checkoutHash: CHECKOUT,
-} as Order;
+const ROOT = madeUpOrder({
+    orderHash: `0x${"01".repeat(32)}`, processId: PROCESS, buyer: BUYER, seller: SELLER, token: undefined,
+    payment: 100n, runningTotal: 100n, commitDeadline: 1n, checkoutHash: CHECKOUT,
+});
 
-/** Serve one spec of the test's own to the spec cache, as the registry read does. */
-async function serveSpec(spec: Record<string, unknown>): Promise<string> {
-    const pinned = pinSpec(spec);
-    setClauseSpecFetcher(async () => pinned.bytes);
-    await loadClauseSpec(pinned.clauseKey, `mem://${String(spec.clauseId)}`);
-    return pinned.clauseKey;
-}
 
 const spec = (clauseId: string, fields: string[], runtime: Record<string, unknown> = {}) => ({
     clauseId, version: 1, title: clauseId, description: "A clause of the test's own.",

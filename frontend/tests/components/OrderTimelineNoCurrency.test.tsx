@@ -10,6 +10,7 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { BUYER, ORDER, PROCESS, SELLER, TOKEN } from "../support/parties";
 import { render, screen } from "@testing-library/react";
 
 const m = vi.hoisted(() => ({
@@ -19,10 +20,7 @@ const m = vi.hoisted(() => ({
 }));
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => m.address }));
-vi.mock("@/hooks/useSemanticProcessWorkspace", async () => {
-    const { workspaceOf } = await import("../support/orderPage");
-    return { useSemanticProcessWorkspace: () => workspaceOf(m.model) };
-});
+vi.mock("@/hooks/useSemanticProcessWorkspace", async () => (await import("../support/orderPage")).workspaceMock(() => m.model));
 vi.mock("@/components/runtime/RelayPanel", () => ({ RelayPanel: () => null }));
 vi.mock("@/components/runtime/ResolutionProceedsPanel", () => ({
     ResolutionProceedsPanel: ({ currency }: { currency: string }) => {
@@ -39,7 +37,7 @@ vi.mock("@/components/runtime/PayoutRoutingPanel", () => ({
 
 import "../support/orderPageQuiet";
 import { OrderTimelineView } from "@/app/(app)/orders/_components/OrderTimelineView";
-import { BUYER, ORDER, PROCESS, SELLER, TOKEN, oneOrderProcess } from "../support/orderPage";
+import { oneOrderProcess } from "../support/orderPage";
 
 function resolvedModel(currency: `0x${string}` | undefined) {
     return oneOrderProcess({

@@ -20,12 +20,12 @@ vi.mock("@/lib/registries/useRegisteredMembers", async (importOriginal) => ({
 vi.mock("@/lib/registries/useProcessRegistry", () => ({ usePublishedAssemblies: () => ({ read: m.published, refetch: () => undefined }) }));
 
 import { useMemberListings } from "@/lib/registries/useMemberListings";
+import { processBindingsOf } from "../support/memberLandingReads";
 
 const ASM = `0x${"aa".repeat(32)}`;
 const UNPUBLISHED = `0x${"bb".repeat(32)}`;
 const HOLDS_ASM: NetworkRead<{ processDesignHash: string }[]> = { status: "present", value: [{ processDesignHash: ASM }] };
-const profileBinding = (processDesignHash: string, n: number) => ({ bindingId: `b-${n}`, subjectAddress: "0xabc", processDesignHash });
-const profileOf = (name: string, ...hashes: string[]) => ({ name, processBindings: hashes.map(profileBinding) });
+const profileOf = (name: string, ...hashes: string[]) => ({ name, processBindings: processBindingsOf("0xabc", hashes) });
 
 function row(address: string, profile: Record<string, unknown> | null, more: Partial<RegisteredMemberRow> = {}): RegisteredMemberRow {
     return {

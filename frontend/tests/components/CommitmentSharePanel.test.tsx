@@ -13,46 +13,10 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { BUYER, SELLER, sharePanel } from "../support/sharePanelPage";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
-import { generateOrderKeypair } from "@figaro-protocol/sdk/handoff";
-
-const BUYER = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8";
-const SELLER = "0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc";
-const SELLER_KEY = generateOrderKeypair();
-
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => BUYER }, {
-    useWalletClient: () => ({ data: null }),
-}));
-
-// The order hash the panel keys the order by needs a core domain.
-vi.mock("@/lib/core/contracts", async (importOriginal) =>
-    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x00000000000000000000000000000000000000c0" }));
-
-vi.mock("@/lib/data/runtimeServicesContext", () => ({
-    useRuntimeServices: () => ({ handoffMessaging: {}, evidenceTransport: {} }),
-}));
-
-/** What the seller's profile read answers. */
-let profile: "with-key" | "no-key" | "failed" = "with-key";
-vi.mock("@/lib/registries/membersRegistryIndexer", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/registries/membersRegistryIndexer")>()),
-    getMemberMetadataURI: async () => {
-        if (profile === "failed") throw new Error("the node did not answer");
-        return "ipfs://bafyprofile";
-    },
-}));
-vi.mock("@/lib/registries/profileFetcher", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/registries/profileFetcher")>()),
-    fetchMemberProfile: async () => ({
-        name: "Seller A1",
-        ...(profile === "with-key" ? { handoffSealingKey: await (await import("../support/signedSealingKey")).signedKeyFor(SELLER, SELLER_KEY.publicKeyHex) } : {}),
-    }),
-}));
-
-/** The QR encoder: records what it encodes. */
-const encoded: string[] = [];
-vi.mock("qrcode", () => ({ toDataURL: async (text: string) => { encoded.push(text); return "data:image/png;base64,"; } }));
+import { clipboard } from "../support/browserState";
+import { deferred } from "../support/readStates";
 
 // A plain function, not a spy: the channel's answer is a promise the test
 // settles by hand, and the calls are recorded for the double-click check.
@@ -64,35 +28,14 @@ vi.mock("@/lib/checkout/orderSignedAndShared", () => ({
         return shareImpl();
     },
 }));
-vi.mock("@/lib/checkout/signedUnsentOrders", () => ({ keepSentOrder: vi.fn() }));
 
 import { CommitmentSharePanel } from "@/components/runtime/CommitmentSharePanel";
 import { keepSentOrder } from "@/lib/checkout/signedUnsentOrders";
 import { createNullChannel } from "@/lib/data/handoff/nullChannel";
 import { sealedMessageFromText } from "@/lib/data/handoff/sealedOrders";
+import { markedOrder } from "../support/signedOrder";
 
-const PAYLOAD = {
-    commitment: {
-        processId: `0x${"00".repeat(32)}`,
-        buyer: BUYER,
-        seller: SELLER,
-        token: "0x00000000000000000000000000000000000000c1",
-        payment: 25_000_000n,
-        runningTotal: 25_000_000n,
-        checkoutHash: `0x${"22".repeat(32)}`,
-        salt: 7n,
-        commitDeadline: 1_893_456_000n,
-    },
-    agreement: { clauses: [{ id: "figaro-delivery", fields: { note: "AGREEMENT-TEXT-MARKER" } }] },
-    buyerSig: "0xabcdef",
-} as unknown as CommitmentPayload;
-
-function deferred() {
-    let resolve!: (v: string) => void;
-    let reject!: (e: unknown) => void;
-    const promise = new Promise<string>((res, rej) => { resolve = res; reject = rej; });
-    return { promise, resolve, reject };
-}
+const PAYLOAD = markedOrder({ processId: `0x${"00".repeat(32)}`, buyer: BUYER, seller: SELLER });
 
 function renderPanel() {
     render(<CommitmentSharePanel payload={PAYLOAD} step="awaiting-seller" tokenDecimals={6} />);
@@ -105,16 +48,10 @@ async function renderSealed() {
     await waitFor(() => expect(screen.getByTestId("copy-commitment-link")).toBeEnabled());
 }
 
-function clipboard() {
-    const writeText = vi.fn(async (_t: string) => {});
-    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
-    return writeText;
-}
-
 beforeEach(() => {
     shareCalls.length = 0;
-    encoded.length = 0;
-    profile = "with-key";
+    sharePanel.encoded.length = 0;
+    sharePanel.profile = "with-key";
     vi.mocked(keepSentOrder).mockClear();
 });
 
@@ -127,7 +64,7 @@ describe("CommitmentSharePanel — Send while the channel holds it", () => {
     });
 
     it("between the click and the channel's answer, names the recipient and closes Send; the answer replaces the line", async () => {
-        const relay = deferred();
+        const relay = deferred<string>();
         shareImpl = () => relay.promise;
         await renderSealed();
 
@@ -161,7 +98,7 @@ describe("CommitmentSharePanel — Send while the channel holds it", () => {
     });
 
     it("a failed send drops the pending line, states the failure and reopens Send", async () => {
-        const relay = deferred();
+        const relay = deferred<string>();
         shareImpl = () => relay.promise;
         await renderSealed();
 
@@ -194,7 +131,7 @@ describe("CommitmentSharePanel — Send while the channel holds it", () => {
 
 describe("CommitmentSharePanel — no carrier is named", () => {
     it("at rest, sending and sent, the panel's text names no transport: the factory picks the carrier, and the panel says what happens", async () => {
-        const relay = deferred();
+        const relay = deferred<string>();
         shareImpl = () => relay.promise;
         const { container } = render(<CommitmentSharePanel payload={PAYLOAD} step="awaiting-seller" tokenDecimals={6} />);
         await screen.findByTestId("commitment-sealing-sealed");
@@ -205,6 +142,16 @@ describe("CommitmentSharePanel — no carrier is named", () => {
         expect(container.textContent).not.toMatch(/xmtp/i);
         await act(async () => { relay.resolve(`0x${"33".repeat(32)}`); });
         expect(container.textContent).not.toMatch(/xmtp/i);
+    });
+});
+
+describe("CommitmentSharePanel — the commit deadline", () => {
+    it("shows the deadline's date with its time: a deadline on another day is never a bare time of day", () => {
+        renderPanel();
+        const deadline = new Date(Number(PAYLOAD.commitment.commitDeadline) * 1000);
+        const shown = screen.getByTestId("commitment-deadline").textContent ?? "";
+        expect(shown).toBe(deadline.toLocaleString());
+        expect(shown).toContain(deadline.toLocaleDateString());
     });
 });
 
@@ -222,33 +169,33 @@ describe("CommitmentSharePanel — the counterparty's sealing key", () => {
         expect(copied).not.toContain("AGREEMENT-TEXT-MARKER");
         expect(copied).not.toContain(SELLER.slice(2));
         // Whatever the QR code encoded is the same sealed text, never the order.
-        for (const text of encoded) expect(text).not.toContain("AGREEMENT-TEXT-MARKER");
+        for (const text of sharePanel.encoded) expect(text).not.toContain("AGREEMENT-TEXT-MARKER");
     });
 
     it("with no key published: the order is not sent, the seller must publish its key first, nothing can be sent or copied, and a retry reads again", async () => {
-        profile = "no-key";
+        sharePanel.profile = "no-key";
         renderPanel();
         const absent = await screen.findByTestId("commitment-sealing-absent");
         expect(absent.textContent).toContain("This order is not sent: 0x3c44…93bc must publish its sealing key in its member profile first.");
         expect(screen.getByTestId("send-commitment-sealed")).toBeDisabled();
         expect(screen.getByTestId("copy-commitment-link")).toBeDisabled();
         expect(screen.queryByRole("checkbox")).toBeNull();
-        expect(encoded).toEqual([]);
+        expect(sharePanel.encoded).toEqual([]);
         expect(shareCalls).toHaveLength(0);
-        profile = "with-key";
+        sharePanel.profile = "with-key";
         fireEvent.click(screen.getByTestId("commitment-sealing-retry"));
         await screen.findByTestId("commitment-sealing-sealed");
         await waitFor(() => expect(screen.getByTestId("send-commitment-sealed")).toBeEnabled());
     });
 
     it("a failed read of the profile is never no key: nothing sent or copied, and a retry reads again", async () => {
-        profile = "failed";
+        sharePanel.profile = "failed";
         renderPanel();
         const failed = await screen.findByTestId("commitment-sealing-failed");
         expect(failed.textContent).toContain("0x3c44…93bc's member profile could not be read");
         expect(screen.getByTestId("send-commitment-sealed")).toBeDisabled();
         expect(screen.getByTestId("copy-commitment-link")).toBeDisabled();
-        profile = "with-key";
+        sharePanel.profile = "with-key";
         fireEvent.click(screen.getByTestId("commitment-sealing-retry"));
         await screen.findByTestId("commitment-sealing-sealed");
     });

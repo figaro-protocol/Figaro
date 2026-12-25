@@ -18,6 +18,8 @@ import {
     orderFeeBundle,
     orderFeeCalls,
     orderFeePaidIn,
+    orderFeeBundleIn,
+    isEthTransfer,
     orderFeeShares,
     planOrderFee,
     readBaseFee,
@@ -27,29 +29,16 @@ import {
 import { commitAndResolveGasOfOrder } from "../src/gasCeilings.js";
 import { CORE_ABI, PROCESS_DESIGN_KIND } from "../src/abis.js";
 import type { Address, Commitment, Hex } from "../src/types.js";
+import { FEE_DAO as DAO, FEE_DESIGNER as DESIGNER, FEE_ORDER as ROOT, FEE_SIG as SIG } from "./madeUpCommitment.js";
+import { CHAIN_ID } from "./parties.js";
 
 const GWEI = 10n ** 9n;
 const CORE = `0x${"c0".repeat(20)}` as Address;
-const DESIGNER = `0x${"d1".repeat(20)}` as Address;
-const DAO = `0x${"da".repeat(20)}` as Address;
 /** The local chain's, which this release states (`FOUNDER_BY_CHAIN`). */
-const CHAIN = 31337;
-const FOUNDER = founderOf(CHAIN);
+const FOUNDER = founderOf(CHAIN_ID);
 const KEYS = `0x${"4e".repeat(20)}` as Address;
 const DESIGN = `0x${"de".repeat(32)}` as Hex;
 const SENDER = `0x${"5e".repeat(20)}` as Address;
-const SIG = `0x${"ab".repeat(65)}` as Hex;
-const ROOT: Commitment = {
-    processId: `0x${"00".repeat(32)}`,
-    buyer: `0x${"b1".repeat(20)}`,
-    seller: `0x${"51".repeat(20)}`,
-    token: `0x${"70".repeat(20)}`,
-    payment: 100n,
-    runningTotal: 100n,
-    checkoutHash: `0x${"cc".repeat(32)}`,
-    salt: 7n,
-    commitDeadline: 1_900_000_000n,
-};
 
 describe("the order's gas and the fee", () => {
     it("is a third of commit and resolve, with the closing's fixed part on the order that opens the process", () => {
@@ -177,7 +166,7 @@ describe("the designer of record", () => {
 describe("commitWithOrderFee", () => {
     /** A chain at `baseFeePerGas` whose simulation reports the transfers to
      *  `refusing` as failed, and a wallet that records what it sends. */
-    function stubs(baseFeePerGas: bigint | null, refusing: Address[] = [], code: Hex = "0x6000", standing: readonly [Address, bigint, boolean] = [DESIGNER, 1n, false], chainId = CHAIN) {
+    function stubs(baseFeePerGas: bigint | null, refusing: Address[] = [], code: Hex = "0x6000", standing: readonly [Address, bigint, boolean] = [DESIGNER, 1n, false], chainId = CHAIN_ID) {
         const simulated: { calls: readonly Call3Value[]; value: bigint }[] = [];
         const sent: { address: Address; calls: readonly Call3Value[]; value: bigint }[] = [];
         const publicClient = {
@@ -344,7 +333,7 @@ describe("planOrderFee", () => {
 
     it("puts the fee before any committing call, such as the swap coordinator's, simulated from the sender", async () => {
         const c = client();
-        const plan = await planOrderFee(c, SENDER, false, SWAP_AND_COMMIT, CHAIN, { designer: DESIGNER, dao: DAO });
+        const plan = await planOrderFee(c, SENDER, false, SWAP_AND_COMMIT, CHAIN_ID, { designer: DESIGNER, dao: DAO });
         expect(plan.fee).toBe(orderFee(false, GWEI));
         expect(plan.value).toBe(plan.fee);
         expect(plan.calls.at(-1)).toEqual({ target: COORDINATOR, allowFailure: false, value: 0n, callData: "0x12345678" });
@@ -354,11 +343,11 @@ describe("planOrderFee", () => {
     });
 
     it("pays a refusing founder's share to the DAO, and throws when the DAO refuses", async () => {
-        const plan = await planOrderFee(client([FOUNDER]), SENDER, true, SWAP_AND_COMMIT, CHAIN, { designer: DESIGNER, dao: DAO });
+        const plan = await planOrderFee(client([FOUNDER]), SENDER, true, SWAP_AND_COMMIT, CHAIN_ID, { designer: DESIGNER, dao: DAO });
         expect(plan.refused).toEqual(["founder"]);
         expect(plan.shares.map((sh) => [sh.role, sh.to])).toEqual([["designer", DESIGNER], ["dao", DAO], ["founder", DAO]]);
         expect(plan.value).toBe(plan.fee);
-        await expect(planOrderFee(client([DAO]), SENDER, true, SWAP_AND_COMMIT, CHAIN, { dao: DAO })).rejects.toThrow(/DAO's address/);
+        await expect(planOrderFee(client([DAO]), SENDER, true, SWAP_AND_COMMIT, CHAIN_ID, { dao: DAO })).rejects.toThrow(/DAO's address/);
     });
 });
 
@@ -375,19 +364,27 @@ describe("the founder's address", () => {
     });
 
     it("is refused where none is stated", () => {
-        expect(founderOf(31337)).toBe(FOUNDER_BY_CHAIN[31337]);
+        expect(founderOf(CHAIN_ID)).toBe(FOUNDER_BY_CHAIN[CHAIN_ID]);
         expect(() => founderOf(1)).toThrow(/states no founder's address for chain 1/);
         expect(() => founderOf(424242)).toThrow(/chain 424242/);
     });
 });
 
+/** The calldata of a bundle of `c` sent to Multicall3. */
+const input = (c: readonly Call3Value[]) => encodeFunctionData({ abi: MULTICALL3_ABI, functionName: "aggregate3Value", args: [c] });
+
 describe("orderFeePaidIn: the fee read back from the commit's transaction", () => {
     const shares = orderFeeShares(1000n, { designer: DESIGNER, dao: DAO, founder: FOUNDER });
     const { calls } = orderFeeCalls(CORE, ROOT, SIG, SIG, shares);
-    const input = (c: readonly Call3Value[]) => encodeFunctionData({ abi: MULTICALL3_ABI, functionName: "aggregate3Value", args: [c] });
+    /** The fee a bundle sent to Multicall3 paid, which the test expects to be read. */
+    const read = (c: readonly Call3Value[]) => {
+        const paid = orderFeePaidIn({ from: SENDER, to: MULTICALL3_ADDRESS, input: input(c) });
+        if (paid === null || "unread" in paid) throw new Error(`no fee was read: ${JSON.stringify(paid)}`);
+        return paid;
+    };
 
     it("gives the sender, each transfer and their sum, and names no role", () => {
-        const paid = orderFeePaidIn({ from: SENDER, to: MULTICALL3_ADDRESS, input: input(calls) })!;
+        const paid = read(calls);
         expect(paid.payer).toBe(SENDER);
         expect(paid.fee).toBe(1000n);
         // The calldata carries no case: the addresses come back checksummed.
@@ -406,5 +403,74 @@ describe("orderFeePaidIn: the fee read back from the commit's transaction", () =
         expect(orderFeePaidIn({ from: SENDER, to: MULTICALL3_ADDRESS, input: commit.callData })).toBeNull();
         expect(orderFeePaidIn({ from: SENDER, to: MULTICALL3_ADDRESS, input: input([]) })).toBeNull();
         expect(orderFeePaidIn({ from: SENDER, to: MULTICALL3_ADDRESS, input: input([commit, commit]) })).toBeNull();
+    });
+
+    it("reads a bundle sent to another address than Multicall3 as no fee, whatever it carries", () => {
+        expect(orderFeePaidIn({ from: SENDER, to: CORE, input: input(calls) })).toBeNull();
+        expect(orderFeeBundleIn(input(calls))).not.toBeNull();
+    });
+
+    // What a landed transaction carried is read as it is: the count and the
+    // amounts of the fee's rule are the signer's gate's, before a bundle is
+    // signed (`signerGateOrderFee.test.ts` refuses each of these two).
+    it("reads what a landed bundle carried, held to neither the gate's count nor its amounts: a transfer of nothing, a fourth transfer", () => {
+        const commit = calls.at(-1)!;
+        const nothing = calls.map((c, i) => (i === 0 ? { ...c, value: 0n } : c));
+        expect(read(nothing).transfers.map((t) => t.value)).toEqual([0n, 300n, 100n]);
+        const four = [{ target: SENDER, allowFailure: false, value: 1n, callData: "0x" as Hex }, ...calls];
+        const paid = read(four);
+        expect([paid.fee, paid.transfers.length]).toEqual([1001n, 4]);
+        // Two transfers to one address, a share paid to the DAO beside the DAO's own, stay two.
+        const toDao = orderFeeCalls(CORE, ROOT, SIG, SIG, orderFeeShares(1000n, { dao: DAO, founder: FOUNDER })).calls;
+        expect(read(toDao).transfers.map((t) => [t.to.toLowerCase(), t.value])).toEqual([[DAO, 600n], [DAO, 300n], [FOUNDER, 100n]]);
+        expect(commit.callData).not.toBe("0x");
+    });
+
+    // Multicall3 goes on past a call that fails when the call is allowed to:
+    // the transaction lands, the commit with it, and the transfer was not paid.
+    it("states no fee for a bundle with a transfer allowed to fail: it is unread, with the reason, whichever transfer it is", () => {
+        for (const at of [0, 1, 2]) {
+            const mayFail = calls.map((c, i) => (i === at ? { ...c, allowFailure: true } : c));
+            const paid = orderFeePaidIn({ from: SENDER, to: MULTICALL3_ADDRESS, input: input(mayFail) });
+            expect(paid, `transfer ${at}`).toEqual({ unread: expect.stringContaining("allows a transfer to fail") });
+        }
+        // The committing call's own flag is no transfer's: the reader is given
+        // the transaction that committed the order, so that call succeeded.
+        const commitMayFail = calls.map((c, i) => (i === calls.length - 1 ? { ...c, allowFailure: true } : c));
+        expect(read(commitMayFail).fee).toBe(1000n);
+    });
+});
+
+describe("orderFeeBundleIn: the one parse of the bundle's calldata", () => {
+    const shares = orderFeeShares(1000n, { designer: DESIGNER, dao: DAO, founder: FOUNDER });
+    const { calls } = orderFeeCalls(CORE, ROOT, SIG, SIG, shares);
+    const lower = (c: Call3Value) => ({ ...c, target: c.target.toLowerCase() });
+
+    it("splits the calls before the last from the last, in order and as carried", () => {
+        const bundle = orderFeeBundleIn(input(calls))!;
+        expect(bundle.transfers.map(lower)).toEqual(calls.slice(0, -1).map(lower));
+        expect(lower(bundle.committing!)).toEqual(lower(calls.at(-1)!));
+        expect(bundle.transfers.every(isEthTransfer)).toBe(true);
+        expect(isEthTransfer(bundle.committing!)).toBe(false);
+    });
+
+    it("reads a bundle of the committing call alone, and an empty one as having none", () => {
+        expect(orderFeeBundleIn(input(calls.slice(-1)))).toMatchObject({ transfers: [], committing: { callData: calls.at(-1)!.callData } });
+        expect(orderFeeBundleIn(input([]))).toEqual({ transfers: [], committing: null });
+    });
+
+    it("is null for calldata that is no aggregate3Value: a commit, a selector with no arguments, nothing", () => {
+        expect(orderFeeBundleIn(calls.at(-1)!.callData)).toBeNull();
+        expect(orderFeeBundleIn(`${input(calls).slice(0, 10)}00` as Hex)).toBeNull();
+        expect(orderFeeBundleIn("0x")).toBeNull();
+    });
+
+    it("judges nothing: a call with calldata before the last, a call that may fail and a last call with value are carried as they are", () => {
+        const commit = calls.at(-1)!;
+        const odd = [{ ...commit, allowFailure: true }, { ...calls[0]!, value: 0n }, { ...commit, value: 5n }];
+        const bundle = orderFeeBundleIn(input(odd))!;
+        expect(bundle.transfers.map(isEthTransfer)).toEqual([false, true]);
+        expect(bundle.transfers[0]!.allowFailure).toBe(true);
+        expect(bundle.committing!.value).toBe(5n);
     });
 });

@@ -16,14 +16,15 @@
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ZERO_ADDRESS } from "@/lib/shared/evm";
-import { act, renderHook } from "@testing-library/react";
+import { renderHook } from "@testing-library/react";
+import { caught } from "../support/readStates";
+import { TX, writeClient } from "../support/writeSiteMock";
 import { agreementHashOf, type Hex, type ProcessDesign, type RegisteredAgreement } from "@figaro-protocol/sdk";
 import { pinSpec } from "./primeClauseSpecs";
+import { loadPinnedSpecs } from "../support/pinnedSpec";
 
 const WALLET = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8" as Hex;
 const UNREAD = `0x${"ab".repeat(32)}` as Hex;
-
-const BLINDING = { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true };
 /** A spec that names its private field in every fill list (the sign gate
  *  refuses it on its own; the editors offer no field for it). */
 const PRIVATE = pinSpec({
@@ -31,7 +32,7 @@ const PRIVATE = pinSpec({
     version: 1,
     title: "Private grade",
     description: "A private field every fill list names.",
-    fields: [{ name: "grade", type: "enum", values: ["a", "b", "c"], required: true, disposition: "private" }, BLINDING],
+    fields: [{ name: "grade", type: "enum", values: ["a", "b", "c"], required: true, disposition: "private" }, BLINDING_FIELD],
     block: {
         design: { article: "terms", nestsUnder: null, fills: ["grade"], composes: null },
         checkout: { catalogueFills: ["grade"], profileFills: ["grade"] },
@@ -60,10 +61,10 @@ const s = vi.hoisted(() => ({
     built: null as unknown,
 }));
 
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => "0x70997970c51812dc3a010c7d01b50e0d17dc79c8", client: () => s.client }, {
-    useWriteContract: () => ({ writeContractAsync: s.write, data: undefined, isPending: false, error: null }),
-    useWaitForTransactionReceipt: () => ({ isLoading: false, isSuccess: false, data: undefined }),
-}));
+vi.mock("wagmi", async () => {
+    const { wagmiMock, writeHooks } = await import("../support/wagmiMock");
+    return wagmiMock({ address: () => "0x70997970c51812dc3a010c7d01b50e0d17dc79c8", client: () => s.client }, writeHooks(() => s.write));
+});
 vi.mock("@/lib/registries/contracts", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/contracts")>()),
     getKeyRegistry: () => "0x00000000000000000000000000000000000a5501",
@@ -91,42 +92,31 @@ vi.mock("@/lib/shared/ipfsService", async (importOriginal) => {
     };
 });
 
-import { loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
 import { registerAgreement, usePublishAssembly } from "@/lib/designer/publishAssembly";
 import { publishMemberCatalog } from "@/lib/registries/catalogPublisher";
 import { usePublishMemberProfile } from "@/lib/registries/usePublishMemberProfile";
 import { useUpdateMemberProfile } from "@/lib/registries/useUpdateMemberProfile";
 import type { DesignSnapshot } from "@/lib/designer/syntheticDesignStore";
 import type { MemberProfileMetadata } from "@/lib/registries/memberProfileMetadata";
+import { BLINDING_FIELD } from "../support/privateGradeClause";
 
 beforeAll(async () => {
-    const bytes = new Map([[PRIVATE.clauseKey, PRIVATE.bytes], [PUBLIC.clauseKey, PUBLIC.bytes]]);
-    setClauseSpecFetcher(async (uri) => bytes.get(uri as Hex)!);
-    await loadClauseSpec(PRIVATE.clauseKey, PRIVATE.clauseKey);
-    await loadClauseSpec(PUBLIC.clauseKey, PUBLIC.clauseKey);
+    await loadPinnedSpecs(PRIVATE, PUBLIC);
 });
 
 beforeEach(() => {
     s.pins = [];
-    s.client = {
+    s.client = writeClient({
         getBlock: vi.fn(async () => ({ gasLimit: 30_000_000n })),
         readContract: vi.fn(async ({ functionName }: { functionName: string }) => {
             if (functionName === "bindings") return [ZERO_ADDRESS, 0n, false, ""];
             if (functionName === "registered") return false;
             return 10n ** 16n;
         }),
-        simulateContract: vi.fn(async () => ({ request: {} })),
-        waitForTransactionReceipt: vi.fn(async () => ({ status: "success" })),
-    };
-    s.write = vi.fn(async () => `0x${"77".repeat(32)}`);
+    });
+    s.write = vi.fn(async () => TX);
     s.updateProfile = vi.fn(async () => undefined);
 });
-
-async function caught(run: () => Promise<unknown>): Promise<Error | undefined> {
-    let out: Error | undefined;
-    await act(async () => { try { await run(); } catch (e) { out = e as Error; } });
-    return out;
-}
 
 const values = (key: Hex) => ({ [key]: { grade: "a" } });
 

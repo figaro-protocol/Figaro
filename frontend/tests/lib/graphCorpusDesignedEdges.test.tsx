@@ -25,47 +25,28 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, renderHook, screen, waitFor } from "@testing-library/react";
-import { PROVENANCE_LEAF_KEY, provenanceContentRef } from "@figaro-protocol/sdk";
-import { attestationLog, orderCommittedLog, word, type FixtureLog } from "./__fixtures__/coreLogs";
+import "../support/noAnalyst";
+import { COORDINATOR, CORE, VERIFIER } from "../support/parties";
+import { render, screen } from "@testing-library/react";
+import { orderCommittedLog, word, type FixtureLog } from "./__fixtures__/coreLogs";
+import { assemblyChoice, loadedDesign } from "../support/assemblyChoice";
+import { cachedGetLogsMock, CLIENT, provenanceAttestation } from "../support/graphCorpusNet";
 
-const { cachedGetLogsMock, CORE, COORDINATOR, VERIFIER, CLIENT, CHOICES, SPECS, params } = vi.hoisted(() => ({
-    cachedGetLogsMock: vi.fn(),
-    CORE: "0x1111111111111111111111111111111111111111",
-    COORDINATOR: "0x3333333333333333333333333333333333333333",
-    VERIFIER: "0x2222222222222222222222222222222222222222",
-    CLIENT: { chain: { id: 31337 }, readContract: async () => { throw new Error("no token"); } },
+const { CHOICES, params } = vi.hoisted(() => ({
     CHOICES: { current: null as unknown },
-    SPECS: { version: 0, loaded: true },
     params: { current: new URLSearchParams("view=market") },
 }));
 
-vi.mock("@/lib/core/eventCache", async () => ({
-    ...(await import("../support/historyViewMock")).historyViewMock(() => CLIENT),
-    scanClient: () => CLIENT,
-    cachedGetLogs: (...args: unknown[]) => cachedGetLogsMock(...args),
-    cachedGetContractEvents: vi.fn(async () => []),
-    cachedGetReceiptLogs: vi.fn(),
-}));
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: VERIFIER }, coordinator: () => COORDINATOR, batchVerifier: () => VERIFIER }));
-vi.mock("@/lib/composability/contracts", () => ({
-    getWitnessSwapAndCommitCoordinator: () => null,
-}));
 vi.mock("@/lib/core/witnessContent", () => ({ fetchWitnessContent: async () => null }));
-vi.mock("@/lib/shared/publicClient", () => ({ publicClient: CLIENT }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => SPECS }));
 vi.mock("@/lib/registries/assemblyChoices", () => ({ useAssemblyChoices: () => CHOICES.current }));
-vi.mock("@/lib/data/analystEndpoint", () => ({ getAnalystUrl: () => null, readAnalystStatus: async () => null, askAnalyst: async () => null }));
-vi.mock("next/navigation", () => ({
-    useSearchParams: () => params.current,
-    useRouter: () => ({ push: () => undefined, replace: () => undefined }),
-    usePathname: () => "/data/explore",
-}));
+vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/data/explore", () => params.current));
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => CLIENT }));
 
-import { useGraphCorpus, type GraphCorpus } from "@/lib/data/graphCorpus";
+import { readCorpus } from "../support/readCorpus";
 import { DataExplorer } from "@/components/data/DataExplorer";
+import { drawMarkets } from "@/lib/data/explorer";
 
 const DESIGN = word(0xa55);
 const AGREEMENT = word(0xa6e);
@@ -79,20 +60,7 @@ function designLoaded() {
     CHOICES.current = {
         read: {
             status: "present" as const,
-            value: [{
-                processDesignHash: DESIGN, name: "Fan-out", state: "loaded",
-                hydratedAssembly: {
-                    assembly: {
-                        agreements: [
-                            { id: "a", agreementHash: AGREEMENT, clauses: {}, follows: ["r"] },
-                            { id: "r", agreementHash: AGREEMENT, clauses: {}, follows: [] },
-                            { id: "b", agreementHash: AGREEMENT, clauses: {}, follows: ["r"] },
-                            { id: "c", agreementHash: AGREEMENT, clauses: {}, follows: ["a"] },
-                        ],
-                    },
-                    agreements: { [AGREEMENT]: { clauses: {} } },
-                },
-            }],
+            value: [assemblyChoice({ processDesignHash: DESIGN, name: "Fan-out", hydratedAssembly: loadedDesign(AGREEMENT, designEntries) })],
         },
         refetch: () => undefined,
     };
@@ -107,9 +75,9 @@ function commits(address: string, block: (i: number) => bigint): FixtureLog[] {
     }));
 }
 
-const provenanceAt = (address: string) => attestationLog({
+const provenanceAt = (address: string) => provenanceAttestation({
     address, blockNumber: 5n, orderHash: R, processId: PROCESS, attester: BUYER,
-    clauseId: PROVENANCE_LEAF_KEY, contentRef: provenanceContentRef(AGREEMENT, DESIGN),
+    agreementHash: AGREEMENT, processDesignHash: DESIGN,
 });
 const provenance = provenanceAt(COORDINATOR);
 
@@ -119,12 +87,6 @@ function chainAnswers(logs: { at: string; event: string; rows: FixtureLog[] }[])
         logs.filter((l) => l.at === opts.address.toLowerCase() && l.event === opts.eventName).flatMap((l) => l.rows));
 }
 
-async function readCorpus(): Promise<GraphCorpus> {
-    const { result } = renderHook(() => useGraphCorpus());
-    await waitFor(() => expect(result.current.status).toBe("present"));
-    if (result.current.status !== "present") throw new Error("corpus not present");
-    return result.current.value;
-}
 
 const designEntries = [
     { id: "a", follows: ["r"] },
@@ -158,7 +120,7 @@ describe("/data/explore — siblings committed out of the design's order, direct
         const corpus = await readCorpus();
         expect(corpus.designByProcess.get(PROCESS.toLowerCase())).toEqual({ processDesignHash: DESIGN, entries: designEntries });
         // No agreement is held, so no order's edges are known: the process takes no shape.
-        const group = corpus.market.groups.get(DESIGN.toLowerCase())!;
+        const group = drawMarkets(corpus.process, corpus.attributionByProcess, "design").shape.groups.get(DESIGN.toLowerCase())!;
         expect(group.shapes).toEqual([]);
         expect(group.unshapedProcessCount).toBe(1);
     });
@@ -217,9 +179,9 @@ describe("/data/explore — a process with no link", () => {
  */
 describe("/data/explore — attribution: contested", () => {
     const OTHER = word(0xb55);
-    const otherProvenance = attestationLog({
+    const otherProvenance = provenanceAttestation({
         address: COORDINATOR, blockNumber: 7n, orderHash: A, processId: PROCESS, attester: SELLER,
-        clauseId: PROVENANCE_LEAF_KEY, contentRef: provenanceContentRef(AGREEMENT, OTHER),
+        agreementHash: AGREEMENT, processDesignHash: OTHER,
     });
     beforeEach(() => {
         designLoaded();
@@ -236,7 +198,7 @@ describe("/data/explore — attribution: contested", () => {
         const corpus = await readCorpus();
         expect(corpus.attributionByProcess.has(PROCESS.toLowerCase())).toBe(false);
         expect([...corpus.contestedProcesses]).toEqual([PROCESS.toLowerCase()]);
-        expect(corpus.market.unattributedProcessCount).toBe(1);
+        expect(drawMarkets(corpus.process, corpus.attributionByProcess, "design").shape.unattributedProcessCount).toBe(1);
         expect(corpus.designByProcess.has(PROCESS.toLowerCase())).toBe(false);
     });
 

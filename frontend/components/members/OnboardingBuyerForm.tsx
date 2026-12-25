@@ -10,6 +10,7 @@ import type {
 import { AssemblyChoiceRow } from "@/components/members/AssemblyChoiceRow";
 import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
 import { OnboardingLoadingCard, OnboardingStepFooter, PUBLISHED_DESIGNS_READ, finishStep, type OnboardingStepChromeProps, toggledSet, useListedAssemblyChoices, useOnboardingStepState } from "@/components/members/OnboardingStepChrome";
+import { PROSE_LINK } from "@/components/shared/proseLink";
 
 /**
  * The Buy through step of the member wizard — the twin of Sell through. The member SUBSCRIBES the
@@ -38,11 +39,7 @@ export interface OnboardingBuyerFormProps extends OnboardingStepChromeProps {
 
 export function OnboardingBuyerForm({
     onSave,
-    submitLabel,
-    backHref,
-    backLabel,
-    submitInFlight = false,
-    externalError = null,
+    ...chrome
 }: OnboardingBuyerFormProps = {}) {
     const { mounted, state, loaded, update, hydrated, markHydrated, advance } = useOnboardingStepState("buyer");
 
@@ -116,7 +113,7 @@ export function OnboardingBuyerForm({
                 <Card className="p-6 text-sm text-ink-body space-y-2">
                     <p>
                         Sell the data your trades produce by listing it as items in{" "}
-                        <Link href="/members/catalog" className="text-ink-heading font-medium hover:underline">
+                        <Link href="/members/catalog" className={PROSE_LINK}>
                             your catalog
                         </Link>
                         {" "}— fixed or rate, in the tokens you accept. The item&apos;s
@@ -127,7 +124,7 @@ export function OnboardingBuyerForm({
                     <p>
                         To make those items orderable, bind a data-sale process design on
                         the{" "}
-                        <Link href="/members/processes" className="text-ink-heading font-medium hover:underline">
+                        <Link href="/members/processes" className={PROSE_LINK}>
                             Sell through
                         </Link>
                         {" "}step — one whose composition carries the
@@ -138,11 +135,7 @@ export function OnboardingBuyerForm({
             )}
 
             <OnboardingStepFooter
-                error={externalError}
-                backHref={backHref}
-                backLabel={backLabel}
-                submitLabel={submitLabel}
-                submitInFlight={submitInFlight}
+                chrome={chrome}
                 readFailed={readFailed}
                 defaultBackHref={onboardingPrevHref("buyer")}
             />

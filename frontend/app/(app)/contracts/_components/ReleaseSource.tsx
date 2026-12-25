@@ -6,8 +6,8 @@ import { Input } from "@/components/ui/Input";
 import { Textarea } from "@/components/ui/Textarea";
 import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
 import type { ReleaseCheck, ReleaseOrigin } from "./useReleaseCheck";
+import { code } from "./ContractCodeRow";
 
-const code = "font-mono text-xs break-all";
 
 /** The words naming the source of the release files. */
 export function sourceWords(origin: ReleaseOrigin): string {

@@ -22,6 +22,12 @@
  * It owns the EIP-712 domain and the confirm gate — before every sign, and
  * before the standalone commit broadcast (`commitOrder`). It does NOT approve
  * — that is `useTokenApproval`'s job, wired beside the preview.
+ *
+ * Right after each confirm, and before anything is asked of the wallet (a
+ * signature, the bond approval of `beforeBroadcast`, the commit), the order's
+ * deadline is held against the chain's latest block once more
+ * (`assertDeadlineStands`): past it, or with the chain's time unread, the act
+ * stops there.
  */
 import { useCallback, useState } from "react";
 import {
@@ -34,7 +40,6 @@ import {
 import {
     COMMITMENT_TYPES,
     buildDomain,
-    calculateBonds,
     checkSellerBindsProcess,
     computeCheckoutHash,
     followedOrderIssues,
@@ -55,21 +60,23 @@ import { historyDisagreementSentence } from "@/lib/shared/historyDisagreementTex
 import { getCoreEvents, processPath } from "@/lib/core/indexer";
 import { fetchAgreement } from "@/lib/core/agreementFetch";
 import type { WitnessHolder } from "@/lib/shared/holderStorage";
-import { assertAgreementSignable, type HydratedProcessDesign } from "@figaro-protocol/sdk";
+import { assertAgreementSignable, isNewProcessId, type HydratedProcessDesign } from "@figaro-protocol/sdk";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import { loadAgreementSpecs } from "@/lib/registries/agreementSpecs";
 import { fetchHydratedAssemblyByHash } from "@/lib/registries/useProcessRegistry";
+import { getProcessDesignRefusal, processDesignRefusedText } from "@/lib/registries/useAgreementRegistry";
 import { coreCommitCall, useFigaroActions } from "@/lib/core/useFigaroActions";
 import { useRuntimeServices } from "@/lib/data/runtimeServicesContext";
-import { hexEqual, isValidAddress, ZERO_ADDRESS, ZERO_PROCESS_ID } from "@/lib/shared/evm";
+import { hexEqual, isValidAddress, ZERO_ADDRESS } from "@/lib/shared/evm";
 import { extractErrorMessage, ZERO_PAYMENT_MESSAGE } from "@/lib/shared/errors";
-import { counterpartyOf, partyRoleOf, type PartyRole } from "@/lib/core/walletProcessQueries";
+import { bondOfRole, counterpartyOf, partyRoleOf, type PartyRole } from "@/lib/core/walletProcessQueries";
 import {
     requestSignConfirmation,
     requestCommitConfirmation,
     type OrderPreview,
     type SwapConfirmationDetails,
 } from "@/lib/checkout/orderPreview";
+import { assertDeadlineStands } from "@/lib/checkout/commitDeadline";
 import { shareSignedOrder } from "@/lib/checkout/orderSignedAndShared";
 import { relayCommitmentPayload } from "@/lib/data/handoff/relayChannel";
 import { NoPushChannelError } from "@/lib/data/handoff/nullChannel";
@@ -205,10 +212,10 @@ function carriedSwapDetails(payload: CommitmentPayload): SwapConfirmationDetails
 
 /** Quote one party's swap-funded bond leg for `commitment`: the venue quote
  *  and exact route for the party's FigaroCore pull, no signature yet.
- *  calculateBonds(runningTotal, payment) — the buyer bond is 2×payment,
- *  the seller bond 2×runningTotal; on a SUB-ORDER ecv ≠ payment,
- *  so the arg order is load-bearing (a swap here mis-quotes the FigaroCore's
- *  pull and swapAndCommit reverts at simulate). */
+ *  The bond is the party's own (`bondOfRole`): the buyer's is 2×payment,
+ *  the seller's 2×runningTotal, and on a sub-order the two differ, so a
+ *  swap quoted for the other's mis-quotes FigaroCore's pull and
+ *  swapAndCommit reverts at simulate. */
 function quoteBondFundingLeg(
     publicClient: QuoteFundingLegArgs["publicClient"] | undefined,
     chainId: number,
@@ -217,13 +224,12 @@ function quoteBondFundingLeg(
     party: PartyRole,
 ): Promise<FundingQuote> {
     if (!publicClient) throw new Error("No chain connection — cannot quote the funding swap.");
-    const bonds = calculateBonds(commitment.runningTotal, commitment.payment);
     return quoteFundingLeg({
         publicClient,
         chainId,
         inputToken: funding.inputToken,
         currency: commitment.token as Hex,
-        bondAmount: party === "buyer" ? bonds.buyerBond : bonds.sellerBond,
+        bondAmount: bondOfRole(party, commitment),
         deadline: commitment.commitDeadline,
         slippageBps: funding.slippageBps,
     }).then((quote) => {
@@ -258,9 +264,9 @@ function assertSigningDomain(core: string | undefined, chainId: number): asserts
 /** The design the agreement names in its provenance leaf, read from the
  *  chain and IPFS and verified against its assembly root and every
  *  registered agreement's hash — the input the sign gate checks the
- *  designer's values against. Null when the agreement names none or the read
- *  fails; the gate then refuses an agreement naming a design (fail-closed:
- *  an agreement it cannot fetch or verify is never signed or broadcast). */
+ *  designer's values against. Null when the agreement names none, the read
+ *  fails or the SDK refuses the design (`getProcessDesignRefusal`); the gate
+ *  then refuses an agreement naming one (never signed or broadcast). */
 async function readSigningDesign(agreement: Agreement): Promise<HydratedProcessDesign | null> {
     const provenance = agreement.provenance;
     if (!provenance) return null;
@@ -367,6 +373,17 @@ export async function readSigningInputs(
     return readSigningDesign(agreement);
 }
 
+/** `readSigningInputs` for an action that signs or broadcasts: a design the
+ *  SDK refuses for what it holds stops the action here, in the refusal's own
+ *  words, where the gate would otherwise say the design was not read. */
+async function signingInputsOrRefuse(agreement: Agreement, chainId: number): Promise<HydratedProcessDesign | null> {
+    const design = await readSigningInputs(agreement, chainId);
+    const named = agreement.provenance?.processDesignHash;
+    const reason = design === null && named ? getProcessDesignRefusal(named) : undefined;
+    if (named && reason !== undefined) throw new Error(`Refusing this order — ${processDesignRefusedText(named, reason)}`);
+    return design;
+}
+
 export function useOrderCommitmentFlow() {
     const { address } = useAccount();
     // The page's chain, never the wallet's: wagmi's config lists one chain
@@ -423,7 +440,7 @@ export function useOrderCommitmentFlow() {
         swapFunded: boolean,
         relay: KnownRelay | null | undefined,
     ): Promise<void> => {
-        if (!hexEqual(commitment.processId, ZERO_PROCESS_ID)) {
+        if (!isNewProcessId(commitment.processId)) {
             // A read that fails decides nothing here: the path's contract,
             // or the relay's door, refuses a process it does not hold.
             // The party's own act, which the path's contract refuses when
@@ -492,7 +509,7 @@ export function useOrderCommitmentFlow() {
         // The agreement's specs first: a key the cache had not warmed is read
         // through the registry; a key no registry holds stays unloaded and the
         // gate below refuses it. Then the design it names.
-        const design = await readSigningInputs(agreement, chainId);
+        const design = await signingInputsOrRefuse(agreement, chainId);
         // Off-chain validation — the FULL gate at the sign step, so no caller can bypass
         // it: every clause conforms to its clause spec AND the agreement's
         // recomputed merkle root equals the hash being signed. The /orders
@@ -508,6 +525,11 @@ export function useOrderCommitmentFlow() {
         // `fee` the order fee when this wallet sends the commit next.
         const approved = await requestSignConfirmation(commitment, agreement, swap, carriedSwaps, fee);
         if (!approved) throw new Error("Signing canceled by user.");
+        // The party has confirmed: the chain's time is read again, before
+        // anything is asked of the wallet. A deadline that passed while the
+        // preview stood open, or a time that cannot be read, stops here, with
+        // no signature made and no bond approval sent (`commitDeadline.ts`).
+        await assertDeadlineStands(publicClient, commitment);
         // The party keeps its own private terms in this browser before it
         // signs: the public pin carries only their data hashes, and its
         // evidence file reads them back from here (`readHeldAgreement`).
@@ -532,7 +554,7 @@ export function useOrderCommitmentFlow() {
             },
         });
         return sig as Hex;
-    }, [address, chainId, signTypedDataAsync]);
+    }, [address, chainId, signTypedDataAsync, publicClient]);
 
     /**
      * BUYER side: sign the previewed order WITHOUT relaying it. Returns the
@@ -767,7 +789,7 @@ export function useOrderCommitmentFlow() {
             const followedIssues = followedOrderIssues(
                 incoming.agreement,
                 incoming.commitment,
-                await readSigningInputs(incoming.agreement, chainId),
+                await signingInputsOrRefuse(incoming.agreement, chainId),
                 await readFollowedOrders(incoming, chainId, address ? { address, chainId } : null),
             );
             if (followedIssues.length > 0) {
@@ -880,6 +902,25 @@ export function useOrderCommitmentFlow() {
         if (destination === "no-key") throw new NoSealingKeyError(incoming.commitment.buyer);
     }, [chainId, publicClient]);
 
+    /** Send a candidate's answer `returned` to the buyer of `incoming`,
+     *  sealed. An answer that differs from the draft it answers goes on the
+     *  draft's own conversation id ("request-thread"). */
+    const relayAnswer = useCallback((
+        incoming: CommitmentPayload,
+        returned: CommitmentPayload,
+        senderAddress: string,
+        thread?: "request-thread",
+    ) => relayCommitmentPayload({
+        payload: returned,
+        recipientAddress: incoming.commitment.buyer,
+        senderAddress,
+        walletClient: walletClient ?? null,
+        chainId,
+        handoffMessaging: services.handoffMessaging,
+        readKey: sealingKeyReaderFor(publicClient, chainId),
+        ...(thread ? { threadOrderId: commitmentOrderHash(incoming.commitment, chainId) } : {}),
+    }), [chainId, walletClient, services, publicClient]);
+
     const counterSignAndReturn = useCallback(async (
         incoming: CommitmentPayload,
         ownPresentations?: readonly PresentationAttachment[] | null,
@@ -889,7 +930,7 @@ export function useOrderCommitmentFlow() {
             // The FULL draft gate — the specs (resolved through the registry
             // first) and the design the agreement names — so a bad request is
             // refused before the person is asked anything.
-            const design = await readSigningInputs(incoming.agreement, chainId);
+            const design = await signingInputsOrRefuse(incoming.agreement, chainId);
             const check = await validateDraft(incoming, address, undefined, specSource(), design, profileReaderForChain(chainId));
             if (!check.ok) throw new Error(`Refusing this draft — ${bindingRefusal(check.reason)}`);
             await assertAnswerCanGo(incoming);
@@ -908,22 +949,14 @@ export function useOrderCommitmentFlow() {
             // The answer goes to the reply key the buyer signed into its
             // draft, else to its published key (`prepareOrder`); with
             // neither, `assertAnswerCanGo` stopped it above.
-            await relayCommitmentPayload({
-                payload: returned,
-                recipientAddress: incoming.commitment.buyer,
-                senderAddress: address,
-                walletClient: walletClient ?? null,
-                chainId,
-                handoffMessaging: services.handoffMessaging,
-                readKey: sealingKeyReaderFor(publicClient, chainId),
-            });
+            await relayAnswer(incoming, returned, address);
             // The answer went sealed to the buyer; the tab keeps the seller's
             // own copy, so `/orders` shows it until the buyer answers.
             keepSentOrder({ address, chainId, payload: returned });
             setStep("awaiting-buyer");
             return returned;
         });
-    }, [address, signAs, chainId, walletClient, services, publicClient, runStep, assertAnswerCanGo]);
+    }, [address, signAs, chainId, runStep, assertAnswerCanGo, relayAnswer]);
 
     /**
      * CANDIDATE side (RFQ): an inbound QUOTE REQUEST → the person names their
@@ -944,7 +977,7 @@ export function useOrderCommitmentFlow() {
             // The FULL draft gate — the specs (resolved through the registry
             // first) and the design the agreement names — so a bad request is
             // refused before the person is asked anything.
-            const design = await readSigningInputs(incoming.agreement, chainId);
+            const design = await signingInputsOrRefuse(incoming.agreement, chainId);
             const check = await validateDraft(incoming, address, undefined, specSource(), design, profileReaderForChain(chainId));
             if (!check.ok) throw new Error(`Refusing this draft — ${bindingRefusal(check.reason)}`);
             const terms = incoming.quoteRequest;
@@ -959,25 +992,16 @@ export function useOrderCommitmentFlow() {
             const sellerSig = await signAs(counter.commitment, counter.agreement);
             const returned: CommitmentPayload = { commitment: counter.commitment, agreement: counter.agreement, sellerSig };
             setStep("sharing");
-            await relayCommitmentPayload({
-                payload: returned,
-                recipientAddress: incoming.commitment.buyer,
-                senderAddress: address,
-                walletClient: walletClient ?? null,
-                chainId,
-                handoffMessaging: services.handoffMessaging,
-                readKey: sealingKeyReaderFor(publicClient, chainId),
-                // A quote is a DIFFERENT struct than the request (the whole
-                // point) — it answers on the REQUEST's conversation id, where
-                // the buyer is listening, and the sealed answer's route is
-                // found under it.
-                threadOrderId: commitmentOrderHash(incoming.commitment, chainId),
-            });
+            // A quote is a DIFFERENT struct than the request (the whole
+            // point) — it answers on the REQUEST's conversation id, where
+            // the buyer is listening, and the sealed answer's route is
+            // found under it.
+            await relayAnswer(incoming, returned, address, "request-thread");
             keepSentOrder({ address, chainId, payload: returned });
             setStep("awaiting-buyer");
             return returned;
         });
-    }, [address, signAs, chainId, walletClient, services, publicClient, runStep, assertAnswerCanGo]);
+    }, [address, signAs, chainId, runStep, assertAnswerCanGo, relayAnswer]);
 
     /**
      * CANDIDATE side (a race draft or a quote request in its PUBLIC form): a
@@ -996,7 +1020,7 @@ export function useOrderCommitmentFlow() {
     ): Promise<CommitmentPayload> => {
         if (!address) throw new Error("Connect a wallet first.");
         return runStep("Answer failed", async () => {
-            const design = await readSigningInputs(incoming.agreement, chainId);
+            const design = await signingInputsOrRefuse(incoming.agreement, chainId);
             const check = await validatePublicDraft(incoming, address, undefined, specSource(), design, profileReaderForChain(chainId));
             if (!check.ok) throw new Error(`Refusing this draft — ${bindingRefusal(check.reason)}`);
             if (incoming.quoteRequest) {
@@ -1011,22 +1035,13 @@ export function useOrderCommitmentFlow() {
             // to the reply key the buyer signed into its draft, else to its
             // published key (`prepareOrder`); with neither,
             // `assertAnswerCanGo` stopped it above.
-            await relayCommitmentPayload({
-                payload: returned,
-                recipientAddress: incoming.commitment.buyer,
-                senderAddress: address,
-                walletClient: walletClient ?? null,
-                chainId,
-                handoffMessaging: services.handoffMessaging,
-                readKey: sealingKeyReaderFor(publicClient, chainId),
-                // A quoted answer carries another figure: it answers on the
-                // draft's conversation id, where the buyer is listening.
-                threadOrderId: commitmentOrderHash(incoming.commitment, chainId),
-            });
+            // A quoted answer carries another figure: it answers on the
+            // draft's conversation id, where the buyer is listening.
+            await relayAnswer(incoming, returned, address, "request-thread");
             setStep("awaiting-buyer");
             return returned;
         });
-    }, [address, chainId, walletClient, services, publicClient, runStep, assertAnswerCanGo]);
+    }, [address, chainId, runStep, assertAnswerCanGo, relayAnswer]);
 
     /**
      * Broadcast an ALREADY fully-signed payload — no signature added. For the
@@ -1050,7 +1065,7 @@ export function useOrderCommitmentFlow() {
             payload.commitment.checkoutHash,
             specSource(),
             payload.commitment,
-            await readSigningInputs(payload.agreement, chainId),
+            await signingInputsOrRefuse(payload.agreement, chainId),
         );
         // The path both signatures were made for, read from the buyer's: the
         // order goes to that path's contract, or to a relay for the batch
@@ -1069,6 +1084,9 @@ export function useOrderCommitmentFlow() {
             price.confirmation,
         );
         if (!approved) throw new Error("Commit canceled by user.");
+        // As at the sign step: the deadline is held against the chain's time
+        // once more, before the bond approval and the broadcast.
+        await assertDeadlineStands(publicClient, payload.commitment);
         await opts?.beforeBroadcast?.();
         setStep("committing");
         if (path === "batch") {

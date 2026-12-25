@@ -15,20 +15,18 @@ import {
     computeOrderHash,
 } from "../src/commitments.js";
 import type { Address, Hex, EIP712Domain, Commitment } from "../src/types.js";
+import { BUYER, SELLER, TOKEN, CHAIN_ID } from "./parties.js";
 
 const CORE_ADDR = "0x1234567890abcdef1234567890abcdef12345678" as Address;
-const BUYER = "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" as Address;
-const SELLER = "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" as Address;
-const TOKEN = "0xcccccccccccccccccccccccccccccccccccccccc" as Address;
 const AGREEMENT = "0x0000000000000000000000000000000000000000000000000000000000000001" as Hex;
 const PROCESS_ID = "0x0000000000000000000000000000000000000000000000000000000000000abc" as Hex;
 
 describe("buildDomain", () => {
     it("constructs EIP-712 domain for FigaroCore", () => {
-        const domain = buildDomain(31337, CORE_ADDR);
+        const domain = buildDomain(CHAIN_ID, CORE_ADDR);
         expect(domain.name).toBe("FigaroCore");
         expect(domain.version).toBe("3");
-        expect(domain.chainId).toBe(31337);
+        expect(domain.chainId).toBe(CHAIN_ID);
         expect(domain.verifyingContract).toBe(CORE_ADDR);
     });
 });
@@ -46,7 +44,7 @@ describe("computeDeadline", () => {
 });
 
 describe("buildCommitment", () => {
-    const domain: EIP712Domain = buildDomain(31337, CORE_ADDR);
+    const domain: EIP712Domain = buildDomain(CHAIN_ID, CORE_ADDR);
 
     it("builds typed data with deterministic salt/deadline", () => {
         const { commitment, typedData } = buildCommitment(
@@ -197,7 +195,7 @@ describe("buildCommitmentSafe — the sub-order's cumulative value is what Figar
         },
     } as unknown as Parameters<typeof buildCommitmentSafe>[0];
     const addresses = { core: CORE_ADDR } as Parameters<typeof buildCommitmentSafe>[1];
-    const domain = buildDomain(31337, CORE_ADDR);
+    const domain = buildDomain(CHAIN_ID, CORE_ADDR);
 
     it("sets runningTotal to the process's current cumulative value PLUS this order's payment", async () => {
         const { commitment } = await buildCommitmentSafe(client, addresses, {

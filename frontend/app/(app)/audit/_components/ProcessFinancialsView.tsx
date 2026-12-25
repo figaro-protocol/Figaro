@@ -3,7 +3,7 @@
 /**
  * ProcessFinancialsView — the financial statements for one process.
  *
- * Reads the process's orders from `useProcessOrders`, projects them through the
+ * Takes the process's orders as the page read them, projects them through the
  * SDK's `projectAllFinancialStatements` — one statement per seller, holding
  * that seller's own position, plus one consolidated statement that is the
  * process's own ledger (the balance held against the buyer's and the sellers'
@@ -20,23 +20,24 @@
  * Used by `/audit/view?process=<processId>`.
  */
 
-import { useEffect, useState } from "react";
 import { useChainId } from "wagmi";
-import { useProcessOrders } from "@/hooks/useProcessOrders";
+import { readNetwork, type NetworkRead } from "@/lib/shared/networkRead";
+import { useNetworkRead } from "@/lib/shared/useNetworkRead";
 import { readOrderFeesPaid, withOrderFees, type OrderFeesPaid } from "@/lib/data/audit/orderFeesPaid";
 import { projectAllFinancialStatements } from "@figaro-protocol/sdk/derive";
 import { statementsDocument } from "@/lib/data/audit/documentProjection";
 import { DownloadAuditBundleButton } from "@/components/runtime/DownloadAuditBundleButton";
 import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
-import { DocumentView, type DocumentBacking } from "./DocumentView";
+import { DocumentView, HeaderRows, type DocumentBacking } from "./DocumentView";
 import type { Order } from "@/lib/core/store";
 
 interface Props {
     processId: string;
+    /** The process's orders, as the page read them. */
+    read: NetworkRead<Order[]>;
 }
 
-export function ProcessFinancialsView({ processId }: Props) {
-    const read = useProcessOrders(processId);
+export function ProcessFinancialsView({ processId, read }: Props) {
     // An order read that failed says so in the place of the statements, and
     // shows no statement; the other sections of the page, which read the same
     // orders, then render nothing, so the page says it once.
@@ -56,30 +57,21 @@ const STATEMENT_BACKING: DocumentBacking = {
     source: "derived at read time from the order events and the commit transactions",
 };
 
-/** The order fees the commits paid: in flight, read, or a read that failed. */
-type FeesRead = { status: "pending" } | { status: "read"; value: OrderFeesPaid } | { status: "failed" };
-
-function useOrderFeesPaid(orders: readonly Order[]): FeesRead {
+/** The order fees the commits paid, read for these orders on this chain. */
+function useOrderFeesPaid(orders: readonly Order[]): NetworkRead<OrderFeesPaid> {
     const chainId = useChainId();
     const hashes = orders.map((o) => o.orderHash).join(",");
-    const [read, setRead] = useState<FeesRead & { of?: string }>({ status: "pending" });
-    useEffect(() => {
-        let live = true;
-        const of = `${chainId}:${hashes}`;
-        readOrderFeesPaid(chainId, hashes ? hashes.split(",") : [])
-            .then((value) => { if (live) setRead({ status: "read", value, of }); })
-            .catch(() => { if (live) setRead({ status: "failed", of }); });
-        return () => { live = false; };
-    }, [chainId, hashes]);
-    // A read made for other orders is not these orders' answer.
-    return read.of === `${chainId}:${hashes}` ? read : { status: "pending" };
+    return useNetworkRead(
+        [chainId, hashes],
+        () => readNetwork("ProcessFinancialsView.orderFees", () => readOrderFeesPaid(chainId, hashes ? hashes.split(",") : [])),
+    );
 }
 
 function ProcessFinancials({ processId, orders }: { processId: string; orders: Order[] }) {
     const fees = useOrderFeesPaid(orders);
     const statements = fees.status === "pending"
         ? []
-        : projectAllFinancialStatements(fees.status === "read" ? withOrderFees(orders, fees.value.byOrder) : orders, processId).map(statementsDocument);
+        : projectAllFinancialStatements(fees.status === "present" ? withOrderFees(orders, fees.value.byOrder) : orders, processId).map(statementsDocument);
     const buyer = orders[0]?.buyer;
 
     return (
@@ -97,18 +89,13 @@ function ProcessFinancials({ processId, orders }: { processId: string; orders: O
                     </div>
                     <DownloadAuditBundleButton processId={processId} orders={orders} />
                 </div>
-                <dl className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs font-mono text-ink-body mt-3">
-                    <div>
-                        <dt className="text-ink-muted">processId</dt>
-                        <dd className="break-all" data-testid="financials-process-id">{processId}</dd>
-                    </div>
-                    {buyer && (
-                        <div>
-                            <dt className="text-ink-muted">buyer</dt>
-                            <dd className="break-all">{buyer}</dd>
-                        </div>
-                    )}
-                </dl>
+                <HeaderRows
+                    className="mt-3"
+                    rows={[
+                        { label: "processId", value: processId, testId: "financials-process-id" },
+                        ...(buyer ? [{ label: "buyer", value: buyer }] : []),
+                    ]}
+                />
                 <p className="text-[11px] text-ink-muted max-w-2xl mt-3">
                     One statement per seller, holding that seller&apos;s own position, plus
                     one consolidated statement for the process. Cash-basis projection of on-chain commit + resolve
@@ -133,7 +120,7 @@ function ProcessFinancials({ processId, orders }: { processId: string; orders: O
                     {fees.status === "failed" && (
                         <NetworkReadFailedNotice what="the order fees the commits paid" testId="financials-fees-read-failed" />
                     )}
-                    {fees.status === "read" && fees.value.missing.length > 0 && (
+                    {fees.status === "present" && fees.value.missing.length > 0 && (
                         <ul className="text-xs text-ink-muted space-y-1" data-testid="financials-fees-unread">
                             {fees.value.missing.map((m) => (
                                 <li key={`${m.part}-${m.reason}`}>{m.part}: {m.reason}.</li>

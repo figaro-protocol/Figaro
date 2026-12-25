@@ -47,6 +47,7 @@ import {
     checkAgreementPresentations,
     makePresentationAttachments,
     presentationRequestsOf,
+    readChainTimestamp,
     registerPresentationVerifier,
     SD_JWT_VC_STANDARD,
     verifySdJwtVcPresentation,
@@ -59,7 +60,7 @@ import {
 } from "@figaro-protocol/sdk";
 import { PRESENTATION_FORMAT, encodePresentation, parsePresentation, type FieldSpec, type PresentationV1 } from "@figaro-protocol/sdk/clauses";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
-import type { Order } from "@/lib/core/store";
+import { committedRow, type Order } from "@/lib/core/store";
 import { committedRowCommitment, namedPathContract } from "@/lib/core/signedCommitment";
 import { heldOwnPresentation, type WitnessPlace } from "@/lib/core/witnessContent";
 import type { WitnessHolder } from "@/lib/shared/holderStorage";
@@ -182,8 +183,7 @@ export function withPresentations(
  *  unchecked (`checkPresentation`). */
 async function chainNow(publicClient: ReturnType<typeof usePublicClient>): Promise<number | undefined> {
     try {
-        const block = await publicClient?.getBlock({ blockTag: "latest" });
-        return block ? Number(block.timestamp) : undefined;
+        return publicClient ? Number(await readChainTimestamp(publicClient)) : undefined;
     } catch {
         return undefined;
     }
@@ -267,21 +267,11 @@ export function signedOrderOnPath(order: Order, chainId: number): SignedOrderRea
     }
     const contract = namedPathContract(order.path);
     if (!contract) return { ok: false, reason: `this deployment names no contract for the ${order.path} path, so the order's audience is not known here` };
-    if (!order.token || !order.checkoutHash) return { ok: false, reason: "the order's committed row carries no token or no checkoutHash" };
+    const row = committedRow(order);
+    if (!row) return { ok: false, reason: "the order's committed row carries no token or no checkoutHash" };
     let commitment: Commitment | null;
     try {
-        commitment = committedRowCommitment({
-            processId: order.processId as `0x${string}`,
-            buyer: order.buyer as `0x${string}`,
-            seller: order.seller as `0x${string}`,
-            token: order.token as `0x${string}`,
-            payment: order.payment,
-            runningTotal: order.runningTotal,
-            checkoutHash: order.checkoutHash as `0x${string}`,
-            salt: order.salt,
-            commitDeadline: order.commitDeadline,
-            orderHash: order.orderHash,
-        }, chainId, order.path);
+        commitment = committedRowCommitment(row, chainId, order.path);
     } catch {
         commitment = null;
     }

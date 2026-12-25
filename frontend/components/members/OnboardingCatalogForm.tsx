@@ -5,13 +5,14 @@ import { extractErrorMessage } from "@/lib/shared/errors";
 import Link from "@/components/shared/Link";
 import { isDecimalAmountString, listRateQuantitySources } from "@figaro-protocol/sdk";
 import { Button } from "@/components/ui/Button";
+import { FilePick } from "@/components/ui/FilePick";
 import { Card } from "@/components/ui/Card";
 import { FormField } from "@/components/ui/FormField";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { Textarea } from "@/components/ui/Textarea";
 import { IpfsImageUpload } from "@/components/members/IpfsImageUpload";
-import { OnboardingLoadingCard, OnboardingStepFooter, PUBLISHED_DESIGNS_READ, finishStep, type OnboardingStepChromeProps, useOnboardingStepState } from "@/components/members/OnboardingStepChrome";
+import { OnboardingLoadingCard, OnboardingStepFooter, PUBLISHED_DESIGNS_READ, finishStep, type OnboardingStepChromeProps, useListedAssemblyChoices, useOnboardingStepState } from "@/components/members/OnboardingStepChrome";
 import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
 import {
     onboardingPrevHref,
@@ -35,11 +36,11 @@ import {
 } from "@/lib/registries/unitConversion";
 import { hexEqual } from "@/lib/shared/evm";
 import { truncateHex } from "@/lib/shared/formatHex";
-import { FieldControl } from "@/components/runtime/FieldControl";
+import { plural } from "@/lib/shared/utils";
+import { ClauseValuesEditor } from "@/components/members/ClauseValuesEditor";
 import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
-import { getClauseSpec, type KnownClause } from "@/lib/shared/clauseSpecSource";
-import { isFilledValue, withFieldValue } from "@/lib/checkout/checkoutDerivations";
-import { useAssemblyChoices } from "@/lib/registries/assemblyChoices";
+import type { KnownClause } from "@/lib/shared/clauseSpecSource";
+import { isFilledValue } from "@/lib/checkout/checkoutDerivations";
 import {
     catalogClausesForBindings,
     catalogFieldsOfClause,
@@ -196,11 +197,7 @@ export interface OnboardingCatalogFormProps extends OnboardingStepChromeProps {
 
 export function OnboardingCatalogForm({
     onSave,
-    submitLabel,
-    backHref,
-    backLabel,
-    submitInFlight = false,
-    externalError = null,
+    ...chrome
 }: OnboardingCatalogFormProps = {}) {
     const { mounted, state, loaded, update, hydrated, markHydrated, advance } = useOnboardingStepState("catalog");
 
@@ -218,13 +215,11 @@ export function OnboardingCatalogForm({
     // binds an assembly that composes none of them and is asked for none. A
     // newly registered product-property clause surfaces with zero change here.
     const { version: clauseSpecsVersion } = useClauseSpecs();
-    const { read: choicesRead } = useAssemblyChoices();
-    const assemblyChoices = choicesRead.status === "present" ? choicesRead.value : null;
     // A failed read would show items without the fields the bound process
     // designs ask for: the step says so and saves nothing.
-    const choicesReadFailed = choicesRead.status === "failed";
+    const { choices: assemblyChoices, readFailed: choicesReadFailed } = useListedAssemblyChoices();
     const catalogClauses = useMemo(
-        () => catalogClausesForBindings(state.assemblies ?? [], assemblyChoices ?? []),
+        () => catalogClausesForBindings(state.assemblies ?? [], assemblyChoices),
         // eslint-disable-next-line react-hooks/exhaustive-deps
         [clauseSpecsVersion, state.assemblies, assemblyChoices],
     );
@@ -419,32 +414,26 @@ export function OnboardingCatalogForm({
                 <div className="flex items-center justify-between gap-4 pt-2">
                     <Button
                         type="button"
-                        variant="ghost"
+                        variant="quiet"
                         size="sm"
                         onClick={addItem}
-                        className="px-0 text-sm text-ink-muted hover:bg-transparent hover:text-ink-heading"
+                        className="text-sm"
                     >
                         + Add item
                     </Button>
                     <label className="text-xs text-ink-muted hover:text-ink-heading transition-colors cursor-pointer">
-                        {/* Raw: a hidden file picker, which the Input primitive does not model. */}
-                        <input
-                            type="file"
+                        <FilePick
+                            onPick={(file) => void handleCsvImport(file)}
                             accept=".csv,text/csv"
                             className="hidden"
-                            onChange={async (e) => {
-                                const file = e.target.files?.[0];
-                                if (file) await handleCsvImport(file);
-                                e.target.value = "";
-                            }}
-                            data-testid="catalog-csv-import"
+                            testId="catalog-csv-import"
                         />
                         Import CSV →
                     </label>
                 </div>
                 {importedCount !== null && importedCount > 0 && (
                     <p className="text-xs text-ink-body" data-testid="catalog-csv-imported">
-                        Imported {importedCount} item{importedCount === 1 ? "" : "s"} from CSV.
+                        Imported {plural(importedCount, "item", "items")} from CSV.
                     </p>
                 )}
                 {importErrors.length > 0 && (
@@ -464,11 +453,7 @@ export function OnboardingCatalogForm({
                 <p className="text-sm text-error-fg" role="alert">{submitError}</p>
             )}
             <OnboardingStepFooter
-                error={externalError}
-                backHref={backHref}
-                backLabel={backLabel}
-                submitLabel={submitLabel}
-                submitInFlight={submitInFlight}
+                chrome={chrome}
                 readFailed={choicesReadFailed}
                 defaultBackHref={onboardingPrevHref("catalog")}
             />
@@ -497,10 +482,10 @@ function ItemRow({ item, index, priceSymbol, unitSystem, catalogClauses, onChang
                 {onRemove && (
                     <Button
                         type="button"
-                        variant="ghost"
+                        variant="quiet"
                         size="sm"
                         onClick={onRemove}
-                        className="px-0 text-xs text-ink-muted hover:bg-transparent hover:text-error-fg"
+                        className="hover:text-error-fg"
                     >
                         Remove
                     </Button>
@@ -663,43 +648,15 @@ function ItemRow({ item, index, priceSymbol, unitSystem, catalogClauses, onChang
                 registry, never hardcoded. Only each clause's OWN catalog
                 fills appear; its checkout- and profile-filled fields belong
                 to other surfaces. Optional throughout: an item that has no
-                freight class leaves it blank. */}
-            {catalogClauses.length > 0 && (
-                <div className="space-y-4 border-t border-default pt-3" data-testid={`${idPrefix}-clauses`}>
-                    <p className="text-xs text-ink-muted">
-                        Item properties the process designs you bound ask for (all optional)
-                    </p>
-                    {catalogClauses.map(({ clauseKey }) => {
-                        const spec = getClauseSpec(clauseKey);
-                        if (!spec) return null;
-                        const fields = catalogFieldsOfClause(clauseKey);
-                        if (fields.length === 0) return null;
-                        const data = item.clauseValues[clauseKey] ?? {};
-                        const setField = (fieldName: string, next: unknown) => {
-                            const nextData = withFieldValue(data, fieldName, next);
-                            const nextMap = { ...item.clauseValues };
-                            if (Object.keys(nextData).length) nextMap[clauseKey] = nextData;
-                            else delete nextMap[clauseKey];
-                            onChange("clauseValues", nextMap);
-                        };
-                        return (
-                            <div key={clauseKey} className="space-y-2" data-testid={`${idPrefix}-clause-${clauseKey}`}>
-                                <p className="text-xs font-medium text-ink-body">{spec.title}</p>
-                                {fields.map((field) => (
-                                    <FieldControl
-                                        key={field.name}
-                                        field={field}
-                                        value={data[field.name]}
-                                        mode="runtime"
-                                        testId={`${idPrefix}-clause-${clauseKey}-${field.name}`}
-                                        onChange={(next) => setField(field.name, next)}
-                                    />
-                                ))}
-                            </div>
-                        );
-                    })}
-                </div>
-            )}
+                freight class leaves it blank, and no field is marked required. */}
+            <ClauseValuesEditor
+                clauses={catalogClauses}
+                fieldsOf={catalogFieldsOfClause}
+                values={item.clauseValues}
+                onChange={(next) => onChange("clauseValues", next)}
+                testIdPrefix={`${idPrefix}-clause`}
+                lead="Item properties the process designs you bound ask for (all optional)"
+            />
 
             <label className="flex items-center gap-2 text-sm text-ink-body cursor-pointer">
                 {/* Raw: a checkbox, which the Input primitive does not model. */}

@@ -1,16 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { useAccountMock, useWalletClientMock } from "../support/orderInbox";
+import { callbacks, makeServices } from "../support/relayedOrders";
+import { wrapper } from "../support/servicesWrapper";
 import { renderHook, act, waitFor } from "@testing-library/react";
-import { privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts";
-import { COMMITMENT_TYPES, buildDomain, type Commitment, type Hex } from "@figaro-protocol/sdk";
+import { privateKeyToAccount } from "viem/accounts";
+import type { Commitment, Hex } from "@figaro-protocol/sdk";
 import { serializeCommitmentPayload } from "@figaro-protocol/sdk/agent";
 import {
     usePendingSellerSignature,
     awaitsMyCounterSign,
     isCommitmentParty,
 } from "@/lib/checkout/orderPendingSellerSignature";
-import { callbacks, makeServices, wrapper } from "../support/orderInbox";
 import { publishAgreement } from "@/lib/data/agreementPublish";
 import { ANVIL_KEYS } from "../anvilAccounts";
+import { signCommitment } from "../support/signedOrder";
+import { madeUpCommitment } from "../support/madeUpCommitment";
 
 /**
  * Regression for the unsolicited-pin finding (frontend security audit,
@@ -39,35 +43,13 @@ const CHAIN_ID = 31337;
 const CORE = "0x00000000000000000000000000000000000000c0" as Hex;
 const VERIFIER = "0x00000000000000000000000000000000000000b0" as Hex;
 
-const useAccountMock = vi.fn();
-const useWalletClientMock = vi.fn();
-
-vi.mock("wagmi", () => ({
-    useAccount: () => useAccountMock(),
-    useWalletClient: () => useWalletClientMock(),
-    useChainId: () => 31337,
-    usePublicClient: () => CLIENT,
-}));
-const CLIENT = { chain: { id: 31337 } };
-
-// The order history the committed-order filter reads: no order is on-chain yet.
-vi.mock("@/lib/core/indexer", () => ({
-    getCoreEvents: async () => ({ events: { orderCommitted: [], orderResolved: [], processResolved: [] }, committedLogs: [] }),
-}));
-vi.mock("@/lib/core/useWatchOrderEvents", () => ({ useWatchOrderEvents: () => ({ status: "pending" }) }));
-
-vi.mock("@/lib/shared/e2e", () => ({ isE2EMockSession: () => false }));
-
 // A stable devnet core and batch verifier so the signature gate has both
 // domains (partial mock — other modules import MEMBERS_REGISTRY_ABI etc. from here).
-vi.mock("@/lib/core/contracts", async (importOriginal) => {
-    const actual = await importOriginal<typeof import("@/lib/core/contracts")>();
-    return {
-        ...actual,
-        CONTRACTS: { ...actual.CONTRACTS, core: "0x00000000000000000000000000000000000000c0" },
-        getBatchVerifier: () => "0x00000000000000000000000000000000000000b0",
-    };
-});
+vi.mock("@/lib/core/contracts", async (importOriginal) =>
+    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), {
+        core: "0x00000000000000000000000000000000000000c0",
+        batchVerifier: () => "0x00000000000000000000000000000000000000b0",
+    }));
 
 // The pin — the side effect the gate must protect. We assert on its calls.
 vi.mock("@/lib/data/agreementPublish", () => ({
@@ -75,27 +57,11 @@ vi.mock("@/lib/data/agreementPublish", () => ({
 }));
 
 /** A whole commitment between `buyer` and `seller`, as a relay delivers one. */
-const commitmentOf = (buyer: Hex, seller: Hex, over: Partial<Commitment> = {}): Commitment => ({
-    processId: `0x${"00".repeat(32)}`,
-    buyer,
-    seller,
-    token: "0x00000000000000000000000000000000000000d1",
-    payment: 10n,
-    runningTotal: 10n,
-    checkoutHash: `0x${"22".repeat(32)}`,
-    salt: 1n,
-    commitDeadline: 2_000_000_000n,
+const commitmentOf = (buyer: Hex, seller: Hex, over: Partial<Commitment> = {}): Commitment => madeUpCommitment({
+    buyer, seller, token: "0x00000000000000000000000000000000000000d1",
+    payment: 10n, runningTotal: 10n, checkoutHash: `0x${"22".repeat(32)}`, commitDeadline: 2_000_000_000n,
     ...over,
-} as Commitment);
-
-/** The EIP-712 signature `account` makes over `commitment` under `contract`'s domain. */
-const signBy = (account: PrivateKeyAccount, commitment: Commitment, contract: Hex = CORE): Promise<Hex> =>
-    account.signTypedData({
-        domain: buildDomain(CHAIN_ID, contract),
-        types: COMMITMENT_TYPES,
-        primaryType: "Commitment",
-        message: commitment,
-    });
+});
 
 /** The inbound body: the commitment, its agreement and the buyer's signature. */
 const bodyOf = (commitment: Commitment, buyerSig: Hex): string =>
@@ -127,7 +93,7 @@ describe("usePendingSellerSignature does not pin a stranger's payload (finding 2
 
         // Two OTHER parties' order, genuinely signed by its buyer, delivered to this wallet.
         const commitment = commitmentOf(BUYER, strangerB.address);
-        const inboundBody = bodyOf(commitment, await signBy(buyerAccount, commitment));
+        const inboundBody = bodyOf(commitment, await signCommitment(buyerAccount, commitment, CORE, CHAIN_ID));
 
         await act(async () => {
             for (const cb of callbacks) await cb(inboundBody, "order-evil");
@@ -144,7 +110,7 @@ describe("usePendingSellerSignature does not pin a stranger's payload (finding 2
         renderHook(() => usePendingSellerSignature(awaitsMyCounterSign), { wrapper: wrapper(services) });
 
         const commitment = commitmentOf(BUYER, SELLER);
-        const inboundBody = bodyOf(commitment, await signBy(buyerAccount, commitment));
+        const inboundBody = bodyOf(commitment, await signCommitment(buyerAccount, commitment, CORE, CHAIN_ID));
 
         await act(async () => {
             for (const cb of callbacks) await cb(inboundBody, "order-mine");
@@ -177,33 +143,33 @@ describe("pin gate also requires a REAL counterparty signature", () => {
         // The attacker names SELLER (the victim) as a party — isCommitmentParty
         // passes — but the buyerSig comes from a key that is not the buyer.
         const commitment = commitmentOf(BUYER, SELLER);
-        await deliver(bodyOf(commitment, await signBy(strangerB, commitment)), "order-forged");
+        await deliver(bodyOf(commitment, await signCommitment(strangerB, commitment, CORE, CHAIN_ID)), "order-forged");
         expect(publishAgreement).not.toHaveBeenCalled();
     });
 
     it("does NOT pin when the buyer's signature is over another commitment than the one delivered", async () => {
         const signed = commitmentOf(BUYER, SELLER, { payment: 10n });
         const delivered = commitmentOf(BUYER, SELLER, { payment: 11n, runningTotal: 11n });
-        await deliver(bodyOf(delivered, await signBy(buyerAccount, signed)), "order-swapped");
+        await deliver(bodyOf(delivered, await signCommitment(buyerAccount, signed, CORE, CHAIN_ID)), "order-swapped");
         expect(publishAgreement).not.toHaveBeenCalled();
     });
 
     it("does pin when a real counterparty signature recovers (the genuine inbound order)", async () => {
         const commitment = commitmentOf(BUYER, SELLER);
-        await deliver(bodyOf(commitment, await signBy(buyerAccount, commitment)), "order-real");
+        await deliver(bodyOf(commitment, await signCommitment(buyerAccount, commitment, CORE, CHAIN_ID)), "order-real");
         await waitFor(() => expect(publishAgreement).toHaveBeenCalledTimes(1));
     });
 
     it("pins an order signed for the batch path: the signature recovers under the verifier's domain alone", async () => {
         const commitment = commitmentOf(BUYER, SELLER);
-        await deliver(bodyOf(commitment, await signBy(buyerAccount, commitment, VERIFIER)), "order-batch-path");
+        await deliver(bodyOf(commitment, await signCommitment(buyerAccount, commitment, VERIFIER, CHAIN_ID)), "order-batch-path");
         await waitFor(() => expect(publishAgreement).toHaveBeenCalledTimes(1));
     });
 
     it("does NOT pin a signature made under an address that is neither the Core nor the verifier", async () => {
         const commitment = commitmentOf(BUYER, SELLER);
         const elsewhere = "0x00000000000000000000000000000000000000e5" as Hex;
-        await deliver(bodyOf(commitment, await signBy(buyerAccount, commitment, elsewhere)), "order-elsewhere");
+        await deliver(bodyOf(commitment, await signCommitment(buyerAccount, commitment, elsewhere, CHAIN_ID)), "order-elsewhere");
         expect(publishAgreement).not.toHaveBeenCalled();
     });
 });

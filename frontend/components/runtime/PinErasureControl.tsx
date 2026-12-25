@@ -62,11 +62,10 @@ export function PinErasureControl({
                 <>
                     <Button
                         onClick={() => void handleUnpin()}
-                        variant="link"
+                        variant="quietLink"
                         size="sm"
                         disabled={status === "erasing"}
                         data-testid={`${testidPrefix}-button`}
-                        className="px-0 text-xs text-ink-muted hover:text-ink-body underline"
                     >
                         {status === "erasing" ? erasingLabel : buttonLabel}
                     </Button>

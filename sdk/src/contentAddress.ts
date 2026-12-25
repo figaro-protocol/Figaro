@@ -32,6 +32,7 @@
  */
 
 import { keccak256, sha256 } from "viem";
+import { equalBytes } from "./types.js";
 
 /**
  * The CID an IPFS URI names and the path below it (`""` when none), or
@@ -139,8 +140,10 @@ interface ParsedCid {
 
 /** The CID a URI names: `ipfs://<cid>`, `/ipfs/<cid>` or a bare CID, with no
  *  path below it (a path names a file inside a directory, which the bytes of
- *  that file alone cannot prove). */
-function cidOfUri(uri: string): string | null {
+ *  that file alone cannot prove). `null` when it names none, and for a value
+ *  that is not a string. */
+export function cidOfUri(uri: string): string | null {
+    if (typeof uri !== "string") return null;
     const parsed = parseIpfsUri(uri);
     return parsed !== null && parsed.path === "" ? parsed.cid : null;
 }
@@ -228,10 +231,6 @@ function unixfsRoots(bytes: Uint8Array, cid: ParsedCid): Uint8Array[] {
         roots.push(dagPbNode(links, rootData));
     }
     return roots;
-}
-
-function equalBytes(a: Uint8Array, b: Uint8Array): boolean {
-    return a.length === b.length && a.every((byte, i) => byte === b[i]);
 }
 
 /**

@@ -29,25 +29,34 @@
  * the proof.
  * While the order read is in flight, the page offers no act and no line.
  *
- * Does not prove: the interaction surfaces' send on the batch path
- * (`AddressDetailPanel`, `ContentDeliveryPanel`), which is
+ * The page hands each panel a clause declares (`AddressDetailPanel`,
+ * `ContentDeliveryPanel`) the path it derived: on a batched order each panel
+ * shows the line that says it offers no send, on a direct order neither does.
+ * Mutation caught: dropping `path={order.path}` where the page mounts the
+ * panels, or `path={path}` in `OrderInteractionSurfaces`.
+ *
+ * Does not prove: that a panel told its order is on the batch path offers no
+ * send once the counterparty's key is known, which is
  * `CeremonyPanelsRoundTrip.test.tsx`'s; the browser run against a real relay
  * is `relay-transport.devnet.spec.ts`.
  */
 import React from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/orderPageReads";
+import "../support/orderPageNothingFiled";
+import { BUYER, COORDINATOR, CORE, ORDER, PROCESS, SELLER, SELLER_2, VERIFIER } from "../support/parties";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { emitsFrom } from "../support/historyViewMock";
+import { statusBody, stubRelayFetch } from "../support/batchPaymentMock";
 import { decodeEventLog } from "viem";
 import { EV_ORDER_COMMITTED, PROVENANCE_LEAF_KEY, buildProvenanceInclusionProof, provenanceContentRef, type Agreement } from "@figaro-protocol/sdk";
 import { orderCommittedLog, orderResolvedLog, processResolvedLog, word, type FixtureLog } from "../lib/__fixtures__/coreLogs";
 
-const { cachedGetLogsMock, account, contracts, agreements, CORE, VERIFIER, VKEY, CLIENT, BUYER, signTypedDataMock, writeContractMock, resolveDirectMock } = vi.hoisted(() => ({
+const { cachedGetLogsMock, account, contracts, agreements, VKEY, CLIENT, signTypedDataMock, writeContractMock, resolveDirectMock } = vi.hoisted(() => ({
     cachedGetLogsMock: vi.fn(),
     account: { address: "0x00000000000000000000000000000000000000b1" as `0x${string}` | undefined },
     contracts: { core: "0x1111111111111111111111111111111111111111", batchVerifier: "0x2222222222222222222222222222222222222222" },
     agreements: new Map<string, unknown>(),
-    CORE: "0x1111111111111111111111111111111111111111",
-    VERIFIER: "0x2222222222222222222222222222222222222222",
     VKEY: `0x${"5a".repeat(32)}` as `0x${string}`,
     CLIENT: {
         chain: { id: 31337 },
@@ -56,26 +65,17 @@ const { cachedGetLogsMock, account, contracts, agreements, CORE, VERIFIER, VKEY,
         simulateContract: vi.fn(async () => ({})),
         waitForTransactionReceipt: vi.fn(async () => ({ status: "success" })),
     },
-    BUYER: "0x00000000000000000000000000000000000000b1" as const,
     signTypedDataMock: vi.fn(async () => `0x${"ab".repeat(32)}${"cd".repeat(32)}1b`),
     writeContractMock: vi.fn(),
     resolveDirectMock: vi.fn(),
 }));
 
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => account.address, client: () => CLIENT }, {
-    useWaitForTransactionReceipt: () => ({ isLoading: false, isSuccess: false }),
-    useWatchContractEvent: () => undefined,
-    useReadContract: () => ({ data: undefined, isLoading: false }),
+vi.mock("wagmi", async () => (await import("../support/orderPageChain")).orderPageWagmiMock(() => account.address, () => CLIENT, {
     useWriteContract: () => ({ writeContractAsync: writeContractMock, data: undefined, isPending: false }),
     useSignTypedData: () => ({ signTypedDataAsync: signTypedDataMock }),
 }));
-vi.mock("@/lib/core/eventCache", async () => ({
-    ...(await import("../support/historyViewMock")).historyViewMock(),
-    cachedGetLogs: (...args: unknown[]) => cachedGetLogsMock(...args),
-    cachedGetReceiptLogs: vi.fn(),
-    // No new head arrives: the order watcher scans once, at mount.
-    watchScanHead: () => () => undefined,
-}));
+// No new head arrives: the order watcher scans once, at mount.
+vi.mock("@/lib/core/eventCache", async () => (await import("../support/historyViewMock")).scanOnceCacheMock((...args: unknown[]) => cachedGetLogsMock(...args)));
 // The order hashes here are labels, not the hashes of the rows' fields; the
 // check that a row hashes to its order hash is `committedRowCommitment.test.ts`'s.
 vi.mock("@/lib/core/signedCommitment", async (importOriginal) => {
@@ -90,9 +90,8 @@ vi.mock("@/lib/core/signedCommitment", async (importOriginal) => {
     };
 });
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
-    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: contracts, batchVerifier: () => (contracts.batchVerifier || null), coordinator: () => "0x3333333333333333333333333333333333333333" }));
+    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: contracts, batchVerifier: () => (contracts.batchVerifier || null), coordinator: () => COORDINATOR }));
 vi.mock("@/lib/shared/publicClient", () => ({ publicClient: CLIENT }));
-vi.mock("@/lib/shared/e2e", () => ({ isE2EMockSession: () => false }));
 
 // The order's agreement, as its party holds it: one committed clause no spec
 // source has loaded, and the provenance leaf naming its assembly.
@@ -100,45 +99,34 @@ vi.mock("@/hooks/useProcessAgreements", () => ({ useProcessAgreements: () => agr
 vi.mock("@/lib/core/agreementFetch", () => ({
     fetchAgreement: async (hash: string) => (agreements.has(hash) ? { status: "present", value: agreements.get(hash) } : { status: "absent" }),
 }));
-vi.mock("@/lib/core/attestationIndexer", () => ({ getAttestationsByProcess: async () => [] }));
 vi.mock("@/lib/core/witnessContent", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/core/witnessContent")>()),
     publishWitnessContent: async () => undefined,
 }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ version: 0, loaded: true }) }));
-vi.mock("@/lib/registries/useMemberListings", () => ({ useMemberListings: () => ({ read: { status: "present", value: [] } }) }));
 // A party's profile names a relay only where a test lists one; else the
 // wallet's own setting does.
 const profileRelays = vi.hoisted(() => ({ urls: [] as string[] }));
 vi.mock("@/lib/registries/profileFetcher", () => ({
     profileReaderForChain: () => async (party: string) => {
-        const i = ["0x00000000000000000000000000000000000000b1", "0x00000000000000000000000000000000000000a1"].indexOf(party.toLowerCase());
+        const i = ([BUYER, SELLER] as string[]).indexOf(party.toLowerCase());
         const url = profileRelays.urls[i];
         return url ? { name: "Party", services: { relay: url } } : null;
     },
 }));
 vi.mock("@/hooks/useProcessResolveCapacity", () => ({ default: () => null }));
-vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(18));
-vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: "TKN" }) }));
 
 // The direct path's writes: never reached on the batch path.
-vi.mock("@/lib/core/useTokenApproval", () => ({ default: () => ({ needsApproval: () => false, approve: vi.fn(), refetchAllowance: vi.fn() }) }));
 vi.mock("@/lib/core/useFigaroActions", () => ({ useFigaroActions: () => ({ resolveProcess: resolveDirectMock, hash: undefined, isPending: false }) }));
-vi.mock("@/lib/registries/useMembersRegistry", () => ({
-    useRegisterMember: () => ({ register: vi.fn(), isPending: false, isConfirming: false, isSuccess: false }),
-    useUpdateProfile: () => ({ updateProfile: vi.fn(), isPending: false, isConfirming: false, isSuccess: false }),
-    useWithdrawDeposit: () => ({ withdraw: vi.fn(), isPending: false, isConfirming: false, isSuccess: false }),
-    useWithdrawalCooldown: () => ({ data: 60n }),
-}));
-vi.mock("@/lib/composability/usePayoutRoutingActions", () => ({
-    usePayoutRoutingActions: () => ({ routeTokenPayout: vi.fn(), isRouting: false, isAvailable: true }),
-}));
+
+// The panels' channel: opened by a party's panel, never sent on here.
+vi.mock("@/lib/data/handoff/channel", async () => {
+    const { createMockChannel } = await import("@/lib/data/handoff/mockChannel");
+    return { getHandoffChannel: async (address: string) => createMockChannel(address) };
+});
 
 import { OrderTimelineView } from "@/app/(app)/orders/_components/OrderTimelineView";
+import { keyOf, primeClauseSpecs } from "../lib/primeClauseSpecs";
 
-const PROCESS = word(0xba7c);
-const ORDER = word(0x0bd1);
-const SELLER = "0x00000000000000000000000000000000000000a1" as const;
 const CHECKOUT = word(0xc4ec);
 const RELAY = "http://relay.test";
 const AGREEMENT: Agreement = {
@@ -154,30 +142,17 @@ const AGREEMENT: Agreement = {
 let relaySent: Array<{ url: string; body: unknown }> = [];
 function relayAnswers(identity: { batch_verifier: string; program_vkey: string; browser_submit_origins?: string[] }) {
     let next = 41;
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-        const url = String(input);
-        relaySent.push({ url, body: init?.body ? JSON.parse(String(init.body)) : undefined });
-        if (url.endsWith("/status")) {
-            return new Response(JSON.stringify({
-                wire_format_version: 1, chain_id: 31337, browser_submit_origins: [window.location.origin], ...identity,
-                state_root: word(1), pending_ops: 0, batches_settled: 0,
-            }), { status: 200 });
-        }
-        return new Response(JSON.stringify({ id: next++ }), { status: 200 });
-    }));
+    stubRelayFetch({
+        status: () => statusBody({ ...identity, state_root: word(1) }),
+        other: () => new Response(JSON.stringify({ id: next++ }), { status: 200 }),
+        sent: (url, init) => { relaySent.push({ url, body: init?.body ? JSON.parse(String(init.body)) : undefined }); },
+    });
 }
 
 /** A log as a node's decoded answer carries it: its raw bytes and its args. */
 function decoded(log: FixtureLog): FixtureLog & { args: Record<string, unknown> } {
     const { args } = decodeEventLog({ abi: [EV_ORDER_COMMITTED], topics: log.topics as [`0x${string}`], data: log.data as `0x${string}` });
     return { ...log, args: args as Record<string, unknown> };
-}
-
-/** `emitter` emits `logs`, each under its own event name; the other order emitter emits nothing. */
-function emits(emitter: string, logs: Record<string, FixtureLog[]>) {
-    cachedGetLogsMock.mockImplementation(async (_id: number, opts: { address: string; eventName: string }) =>
-        opts.address.toLowerCase() === emitter.toLowerCase() ? (logs[opts.eventName] ?? []) : [],
-    );
 }
 
 function committedAt(emitter: string) {
@@ -187,7 +162,6 @@ function committedAt(emitter: string) {
 /** A second order of the process, after the first: a payment of 200, so a
  *  running total of 500, which differs from its payment. */
 const ORDER_2 = word(0x0bd2);
-const SELLER_2 = "0x00000000000000000000000000000000000000a2" as const;
 function secondCommittedAt(emitter: string) {
     return decoded(orderCommittedLog({ address: emitter, blockNumber: 5n, orderHash: ORDER_2, processId: PROCESS, buyer: BUYER, seller: SELLER_2, payment: 200n, runningTotal: 500n, checkoutHash: CHECKOUT }));
 }
@@ -195,7 +169,7 @@ function secondCommittedAt(emitter: string) {
 /** Renders the page for `wallet` over an open order `emitter` emitted, and waits for the read. */
 async function openOrderAs(wallet: `0x${string}`, emitter: string, withSecondOrder = false) {
     account.address = wallet;
-    emits(emitter, { OrderCommitted: withSecondOrder ? [committedAt(emitter), secondCommittedAt(emitter)] : [committedAt(emitter)] });
+    emitsFrom(cachedGetLogsMock, emitter, { OrderCommitted: withSecondOrder ? [committedAt(emitter), secondCommittedAt(emitter)] : [committedAt(emitter)] });
     render(<OrderTimelineView processId={PROCESS} />);
     const pills = await screen.findAllByTestId("order-status-pill", {}, { timeout: 5000 });
     expect(pills.map((p) => p.textContent)).toEqual(["Active"]);
@@ -274,7 +248,7 @@ describe("/orders/view on the batch path (useRelayActions), with a relay that pa
 
     it("the seller of a resolved batched order is still offered the payout split, and no relay is shown", async () => {
         account.address = SELLER;
-        emits(VERIFIER, {
+        emitsFrom(cachedGetLogsMock, VERIFIER, {
             OrderCommitted: [committedAt(VERIFIER)],
             OrderResolved: [orderResolvedLog({ address: VERIFIER, blockNumber: 9n, orderHash: ORDER, processId: PROCESS, sellerPayout: 30n, buyerPayout: 10n })],
             ProcessResolved: [processResolvedLog({ address: VERIFIER, blockNumber: 9n, processId: PROCESS, buyer: BUYER })],
@@ -288,7 +262,7 @@ describe("/orders/view on the batch path (useRelayActions), with a relay that pa
 
     it("a visitor with no wallet reads the batched order, no act and no relay", async () => {
         account.address = undefined;
-        emits(VERIFIER, { OrderCommitted: [committedAt(VERIFIER)] });
+        emitsFrom(cachedGetLogsMock, VERIFIER, { OrderCommitted: [committedAt(VERIFIER)] });
         render(<OrderTimelineView processId={PROCESS} />);
         await screen.findByTestId("order-status-pill", {}, { timeout: 5000 });
         expect(screen.queryByTestId("order-relay-panel")).toBeNull();
@@ -463,6 +437,42 @@ describe("/orders/view — what the page says of gas on each path", () => {
         await openOrderAs(BUYER, CORE);
         await screen.findByTestId("capability-resolve-process");
         expect(screen.queryByTestId("batch-path-gas-note")).toBeNull();
+    });
+});
+
+describe("/orders/view hands the address and content panels the path the order was committed on", () => {
+    beforeAll(async () => { await primeClauseSpecs(["figaro-content-handoff", "figaro-geolocation"]); });
+    beforeEach(() => {
+        agreements.set(CHECKOUT, {
+            ...AGREEMENT,
+            clauses: [...AGREEMENT.clauses, { clause: keyOf("figaro-geolocation"), data: {} }, { clause: keyOf("figaro-content-handoff"), data: {} }],
+        });
+    });
+
+    it.each([
+        ["the buyer", BUYER],
+        ["the seller", SELLER],
+    ] as const)("on a batched order, %s's two panels say they offer no send, and show none", async (_party, wallet) => {
+        await openOrderAs(wallet, VERIFIER);
+        expect((await screen.findByTestId("interaction-address-batch-path")).textContent).toMatch(/batch path.*no send is offered/i);
+        expect((await screen.findByTestId("interaction-content-batch-path")).textContent).toMatch(/batch path.*no send is offered/i);
+        expect(screen.queryByTestId("interaction-address-send")).toBeNull();
+        expect(screen.queryByTestId("interaction-content-file")).toBeNull();
+        expect(writeContractMock).not.toHaveBeenCalled();
+    });
+
+    it("on a direct order, both panels mount and neither shows the batch path's line", async () => {
+        await openOrderAs(BUYER, CORE);
+        await screen.findByTestId("interaction-address-panel");
+        await screen.findByTestId("interaction-content-panel");
+        expect(screen.queryByTestId("interaction-address-batch-path")).toBeNull();
+        expect(screen.queryByTestId("interaction-content-batch-path")).toBeNull();
+    });
+
+    it("a visitor that is no party to the batched order is shown neither panel", async () => {
+        await openOrderAs("0x00000000000000000000000000000000000000e9", VERIFIER);
+        expect(screen.queryByTestId("interaction-address-panel")).toBeNull();
+        expect(screen.queryByTestId("interaction-content-panel")).toBeNull();
     });
 });
 

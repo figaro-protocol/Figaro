@@ -16,8 +16,8 @@
  * method fails here until it is added to the sweep.
  */
 import { describe, expect, it } from "vitest";
-import { createWalletClient, encodeFunctionData, http, keccak256, stringToHex } from "viem";
-import { privateKeyToAccount } from "viem/accounts";
+import { encodeFunctionData, stringToHex } from "viem";
+import { labelHash } from "./hex.js";
 import { buildBuyerOffer } from "../src/agent/originate.js";
 import { candidateForm } from "../src/agent/dispatchRace.js";
 import { serializeCommitmentPayload, type CommitmentPayload } from "../src/agent/coordination.js";
@@ -26,16 +26,12 @@ import { ATTESTATION_COORDINATOR_ABI, CORE_ABI } from "../src/abis.js";
 import { buildSignedClauseInclusionProof, hashClauseData } from "../src/agreement.js";
 import { publicForm } from "../src/projection.js";
 import { fieldCarriesPrivate } from "../src/clauses/spec.js";
-import { keyOf, specSourceFromFixtures, specSourceWithRegistrations, viewOf } from "./specFixtures.js";
+import { keyOf, specSourceFromFixtures, specSourceWithRegistrations, viewOf, BLINDING_FIELD } from "./specFixtures.js";
 import { hydrateAuthored } from "./hydrate.js";
-import type { Address, Hex } from "../src/types.js";
-import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
+import { DEADLINE, SELLER, buyerW, itemLine } from "./offerHandshake.js";
+import { MADE_UP_SIG as SIG } from "./madeUpCommitment.js";
+import { CORE, TOKEN, CHAIN_ID } from "./parties.js";
 
-const BUYER = privateKeyToAccount(ANVIL_KEYS[0]);
-const SELLER = privateKeyToAccount(ANVIL_KEYS[1]);
-const CURRENCY = "0xcccccccccccccccccccccccccccccccccccccccc" as Address;
-const CORE = "0x000000000000000000000000000000000000c0de" as Address;
-const SIG = `0x${"ab".repeat(32)}${"cd".repeat(32)}1b` as Hex;
 
 /** A clause no one has seen, whose committed set is private: the code that
  *  opens the gate where the goods are handed over. */
@@ -46,7 +42,7 @@ const HANDOVER = viewOf({
     description: "How the goods are handed over, known to the counterparty alone.",
     fields: [
         { name: "gateCode", type: "string", required: true, disposition: "private" },
-        { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true },
+        BLINDING_FIELD,
     ],
 });
 const PRIVATE_KEY = HANDOVER.clauseKey;
@@ -59,11 +55,11 @@ async function signedOffer(): Promise<CommitmentPayload> {
     const design = hydrateAuthored({
         agreements: [{ id: "agreement-0", clauses: { [COMMERCE]: {}, [PRIVATE_KEY]: {} }, follows: [] }],
     });
-    return buildBuyerOffer(createWalletClient({ account: BUYER, transport: http("http://localhost:0") }), {
-        assembly: design, seller: SELLER.address, currency: CURRENCY, payment: 500n, chainId: 31337, core: CORE,
-        deadline: 1_900_000_000n, specs: SPECS,
+    return buildBuyerOffer(buyerW, {
+        assembly: design, seller: SELLER.address, currency: TOKEN, payment: 500n, chainId: CHAIN_ID, core: CORE,
+        deadline: DEADLINE, specs: SPECS,
         overrides: {
-            [COMMERCE]: { lineItems: [{ itemId: "x", name: "Item", quantity: 1, unitPrice: "500" }] },
+            [COMMERCE]: itemLine(500n),
             [PRIVATE_KEY]: { gateCode: GATE_CODE },
         },
     });
@@ -100,7 +96,7 @@ function attestationInputs(offer: CommitmentPayload) {
         stage: 0,
         clauseDataHash: hashClauseData(clauseEntry),
         inclusionProof: buildSignedClauseInclusionProof(offer.agreement, PRIVATE_KEY).proof,
-        contentRef: keccak256(stringToHex(`Report: delivered through the gate, code ${GATE_CODE}`)),
+        contentRef: labelHash(`Report: delivered through the gate, code ${GATE_CODE}`),
     };
 }
 

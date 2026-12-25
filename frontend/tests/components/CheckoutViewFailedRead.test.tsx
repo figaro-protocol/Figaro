@@ -5,8 +5,8 @@
  */
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
+import { SELLER } from "../support/parties";
 import { render } from "@testing-library/react";
-import { SELLER } from "../support/checkoutPageMock";
 
 const NOTICE = "The network could not be read for the seller and its process designs, so nothing is shown here.";
 
@@ -24,13 +24,12 @@ vi.mock("@/lib/registries/useMemberBoundAssemblies", () => ({
 vi.mock("@/lib/checkout", async () => (await import("../support/checkoutPageMock")).checkoutMock());
 vi.mock("@/lib/checkout/cartStore", () => ({ useCartStore: () => ({ items: [] }) }));
 vi.mock("@/lib/checkout/dispatchRace", () => ({ useDispatchRace: () => ({}), postToAgentEndpoint: vi.fn() }));
-vi.mock("@/lib/core/useTokenApproval", () => ({ default: () => ({ needsApproval: () => false }) }));
-vi.mock("@/hooks/useApproveThenAct", () => ({ useApproveThenAct: () => ({ runWithApproval: vi.fn() }) }));
 vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: undefined }) }));
 // The funding margin reads the funding token's balance; no token is chosen here.
 vi.mock("@/lib/core/useTokenBalance", () => ({ default: () => ({ read: { status: "pending" }, refetch: () => {} }) }));
 
 import "../support/checkoutPageQuiet";
+import "../support/checkoutNoApproval";
 import { CheckoutView } from "@/app/(app)/s/checkout/_components/CheckoutView";
 
 describe("CheckoutView — a failed read says so and shows no seller", () => {

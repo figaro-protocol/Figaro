@@ -14,6 +14,7 @@
 import { useState } from "react";
 import { usePublicClient } from "wagmi";
 import { activeChain } from "@/lib/shared/chains";
+import { STORAGE_REFUSED_SETTING } from "@/lib/shared/storage";
 import type { ContractCheckRefusal } from "@/lib/composability/contractSetting";
 
 /** The client a check reads the chain with. */
@@ -61,7 +62,7 @@ export function useContractSettingForm<A extends { status: "answers" }>({ read, 
             setDraft("");
             setCheck(null);
         } else {
-            setCheck({ status: "refused", reason: "This browser's storage refused the setting, so nothing was saved." });
+            setCheck({ status: "refused", reason: STORAGE_REFUSED_SETTING });
         }
     };
 

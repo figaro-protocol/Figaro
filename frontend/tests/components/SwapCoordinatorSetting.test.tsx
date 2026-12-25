@@ -15,6 +15,8 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/mounted";
+import { EMPTY, SILENT, checkNamed, deployedCodeClient } from "../support/deployedCodeClient";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 
 const RECORDED = `0x${"c0".repeat(20)}`;
@@ -23,8 +25,6 @@ const ROUTER = `0x${"d1".repeat(20)}`;
 const GOOD = `0x${"c1".repeat(20)}`;
 const FAKE = `0x${"c3".repeat(20)}`;
 const FAKE_PERMIT2 = `0x${"f2".repeat(20)}`;
-const SILENT = `0x${"c4".repeat(20)}`;
-const EMPTY = `0x${"e4".repeat(20)}`;
 
 const m = vi.hoisted(() => ({ recorded: null as string | null }));
 
@@ -33,18 +33,9 @@ const STATED: Record<string, { permit2: string; router: string }> = {
     [GOOD]: { permit2: PERMIT2, router: ROUTER },
     [FAKE]: { permit2: FAKE_PERMIT2, router: ROUTER },
 };
-const client = {
-    chain: { id: 31337 },
-    getCode: async ({ address }: { address: string }) => (address.toLowerCase() === EMPTY ? undefined : "0x6080"),
-    readContract: async ({ address, functionName }: { address: string; functionName: "permit2" | "router" }) => {
-        const stated = STATED[address.toLowerCase()];
-        if (!stated) throw new Error("execution reverted");
-        return stated[functionName];
-    },
-};
+const client = deployedCodeClient(STATED);
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => client }));
-vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
 vi.mock("@/lib/composability/contracts", () => ({
     getWitnessSwapAndCommitCoordinator: () => m.recorded,
 }));
@@ -52,11 +43,6 @@ vi.mock("@/lib/composability/contracts", () => ({
 import { SwapCoordinatorSetting } from "@/components/runtime/SwapCoordinatorSetting";
 import { readSwapCoordinatorSetting } from "@/lib/composability/swapCoordinatorSetting";
 
-async function check(address: string) {
-    fireEvent.click(screen.getByTestId("swap-coordinator-change"));
-    fireEvent.change(screen.getByTestId("swap-coordinator-input"), { target: { value: address } });
-    await act(async () => { fireEvent.click(screen.getByTestId("swap-coordinator-check")); });
-}
 
 beforeEach(() => {
     window.localStorage.clear();
@@ -83,7 +69,7 @@ describe("SwapCoordinatorSetting — naming a coordinator", () => {
 
     it("shows a contract that answers in full, with its Permit2 and router, and names it only on the second step", async () => {
         render(<SwapCoordinatorSetting />);
-        await check(GOOD);
+        await checkNamed("swap-coordinator", GOOD);
         expect(screen.getByTestId("swap-coordinator-answers-address").textContent!.toLowerCase()).toBe(GOOD);
         expect(screen.getByTestId("swap-coordinator-answers-permit2").textContent!.toLowerCase()).toBe(PERMIT2);
         expect(screen.getByTestId("swap-coordinator-answers-router").textContent!.toLowerCase()).toBe(ROUTER);
@@ -102,7 +88,7 @@ describe("SwapCoordinatorSetting — naming a coordinator", () => {
 
     it("refuses a contract whose Permit2 is not the record coordinator's, naming both, and stores nothing", async () => {
         render(<SwapCoordinatorSetting />);
-        await check(FAKE);
+        await checkNamed("swap-coordinator", FAKE);
         const reason = screen.getByTestId("swap-coordinator-refused").textContent!.toLowerCase();
         expect(reason).toContain(FAKE_PERMIT2);
         expect(reason).toContain(PERMIT2);
@@ -112,7 +98,7 @@ describe("SwapCoordinatorSetting — naming a coordinator", () => {
 
     it("refuses an address with no code, and one that does not answer as a coordinator, each with its reason", async () => {
         render(<SwapCoordinatorSetting />);
-        await check(EMPTY);
+        await checkNamed("swap-coordinator", EMPTY);
         expect(screen.getByTestId("swap-coordinator-refused").textContent).toBe("No contract code is at this address on the connected chain.");
         fireEvent.change(screen.getByTestId("swap-coordinator-input"), { target: { value: SILENT } });
         await act(async () => { fireEvent.click(screen.getByTestId("swap-coordinator-check")); });
@@ -128,7 +114,7 @@ describe("SwapCoordinatorSetting — naming a coordinator", () => {
         expect(screen.getByTestId("swap-coordinator-current").textContent).toBe(
             "No coordinator is named in this browser for this chain, and the deployment record names none, so no swap is offered.",
         );
-        await check(GOOD);
+        await checkNamed("swap-coordinator", GOOD);
         expect(screen.getByTestId("swap-coordinator-refused").textContent).toMatch(/names no swap coordinator on this chain/);
         expect(readSwapCoordinatorSetting()).toBeNull();
     });

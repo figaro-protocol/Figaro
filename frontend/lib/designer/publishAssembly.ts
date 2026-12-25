@@ -34,6 +34,7 @@
 
 import { useAccount, useWriteContract, usePublicClient } from "wagmi";
 import type { Abi } from "viem";
+import { KEY_REGISTRY_NAME, readRegistrationDeposit, type RegistrationDepositReader } from "@/lib/registries/registrationDeposit";
 import { requirePresent, simulateWrite, simulateWriteVerify } from "@/lib/shared/contractWrite";
 import { useTrackedWrite } from "@/lib/shared/useTrackedWrite";
 import { DEFAULT_IPFS_SERVICE } from "@/lib/shared/ipfsService";
@@ -57,9 +58,7 @@ import {
 const KEY_REGISTRY_UNSET = "The list of keys' address is not configured (NEXT_PUBLIC_KEY_REGISTRY).";
 
 /** The client a registration needs: the stake read, the simulation and the receipt. */
-type RegistrationClient = Parameters<typeof simulateWriteVerify>[0]["client"] & {
-    readContract(args: { address: `0x${string}`; abi: Abi; functionName: string }): Promise<unknown>;
-};
+type RegistrationClient = Parameters<typeof simulateWriteVerify>[0]["client"] & RegistrationDepositReader;
 
 export interface RegisteredAgreementOutcome {
     agreementHash: `0x${string}`;
@@ -99,11 +98,7 @@ export async function registerAgreement(args: {
     if (await readBinding(agreementHash, client as never)) {
         return { agreementHash, hash: null, ipfsURI: null };
     }
-    const agreementDeposit = (await client.readContract({
-        address: agreementRegistry,
-        abi: KEY_REGISTRY_ABI as Abi,
-        functionName: "registrationDeposit",
-    })) as bigint;
+    const agreementDeposit = await readRegistrationDeposit(client, agreementRegistry, KEY_REGISTRY_ABI as Abi, KEY_REGISTRY_NAME);
     // The pinned document carries the designer's words beside the clauses;
     // the key is over the clauses alone.
     const pinned = await ipfs.publishJSON(JSON.parse(canonicalize(doc)));
@@ -190,11 +185,7 @@ export function usePublishAssembly() {
                 `Assembly has ${snapshot.orders.length} orders; ${perProcessCap} is the most the SDK plans to fit in one atomic resolveProcess on this chain (its own estimate from the block's gas limit, not a limit the chain enforces). Compose multiple processes instead.`,
             );
         }
-        const deposit = await client.readContract({
-            address: registry,
-            abi: KEY_REGISTRY_ABI,
-            functionName: "registrationDeposit",
-        });
+        const deposit = await readRegistrationDeposit(client, registry, KEY_REGISTRY_ABI as Abi, KEY_REGISTRY_NAME);
         // Publish the no-hash assembly: per order, who's bound, its
         // topology parents, and the selected clauses. The fingerprint forms later
         // at checkout when the parties fill the clause fields.
@@ -255,11 +246,7 @@ export function usePublishAssembly() {
         const newKeys = Object.keys(built.agreements) as `0x${string}`[];
         if (newKeys.length > 0) {
             const agreementRegistry = requirePresent(getKeyRegistry(), KEY_REGISTRY_UNSET);
-            const agreementDeposit = await client.readContract({
-                address: agreementRegistry,
-                abi: KEY_REGISTRY_ABI,
-                functionName: "registrationDeposit",
-            });
+            const agreementDeposit = await readRegistrationDeposit(client, agreementRegistry, KEY_REGISTRY_ABI as Abi, KEY_REGISTRY_NAME);
             for (const agreementHash of newKeys) {
                 if (await readAgreementBinding(agreementHash, client)) continue;
                 const index = assembly.agreements.findIndex((s) => hexEqual(s.agreementHash, agreementHash));

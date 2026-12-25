@@ -433,7 +433,7 @@ const standardField = (name: string): FieldDoc =>
 const pointField = (name: string, from: string): FieldDoc =>
     ({ name, type: "string", required: true, minLength: 1, maxLength: 32, formatFromField: from });
 const strangerView = (clauseId: string, fields: FieldDoc[], checkout?: Record<string, unknown>) =>
-    viewOf({ clauseId, version: 1, title: clauseId, description: "", fields, stages: {}, ...(checkout && { block: { checkout } }) });
+    viewOf({ clauseId, version: 1, title: clauseId, description: "", fields, stages: {}, ...(checkout && { block: { design: { article: "terms" }, checkout } }) });
 
 const ROUTE_FIELDS = [
     standardField("cellSystem"),

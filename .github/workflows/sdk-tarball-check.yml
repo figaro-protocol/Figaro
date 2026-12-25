@@ -23,10 +23,6 @@ on:
 permissions:
     contents: read
 
-env:
-    # The npm release sdk-release.yml packs with.
-    NPM_VERSION: "11.21.0"
-
 jobs:
     rebuild-and-compare:
         name: Rebuild from the tag and compare with the registry
@@ -62,8 +58,14 @@ jobs:
             - name: Install dependencies
               run: npm ci --workspace sdk
 
+            # The npm release sdk-release.yml packs with: both read the line
+            # of tool-versions at the tag.
             - name: Install the npm release the publish runs on
-              run: npm install -g "npm@${NPM_VERSION}"
+              run: |
+                  set -euo pipefail
+                  version=$(bash scripts/tool-version.sh npm)
+                  [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::tool-versions names npm '$version', not a fixed release"; exit 1; }
+                  npm install -g "npm@$version"
 
             # The steps of sdk-release.yml that shape the tarball: the bill of
             # materials, then `npm pack` (which runs `prepare`, and so builds

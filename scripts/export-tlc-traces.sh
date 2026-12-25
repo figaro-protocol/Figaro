@@ -16,8 +16,9 @@
 # Usage: bash scripts/export-tlc-traces.sh [seed] [traces] [depth]
 #        (defaults 1, 96, 20; the committed fixture is the defaults' output)
 #
-# Needs java and formal/tla2tools.jar. Writes only the fixture; TLC's own trace
-# files go to a temporary directory removed on exit.
+# Needs java and tla2tools.jar (TLA2TOOLS, default formal/tla2tools.jar; need_tlc
+# of scripts/bench-common.sh says how to get them). Writes only the fixture;
+# TLC's own trace files go to a temporary directory removed on exit.
 
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -25,7 +26,9 @@ SEED="${1:-1}"
 NUM="${2:-96}"
 DEPTH="${3:-20}"
 OUT="$ROOT/test/fixtures/tlc-traces.json"
-JAR="$ROOT/formal/tla2tools.jar"
+# shellcheck source=bench-common.sh
+source "$ROOT/scripts/bench-common.sh"
+need_tlc
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
@@ -33,7 +36,7 @@ cp "$ROOT/formal/FigaroCore.tla" "$ROOT/formal/MC.tla" "$ROOT/formal/MC.cfg" "$W
 
 (
     cd "$WORK"
-    java -XX:+UseParallelGC -cp "$JAR" tlc2.TLC -simulate "file=$WORK/trace,num=$NUM" \
+    java -XX:+UseParallelGC -cp "$TLA2TOOLS" tlc2.TLC -simulate "file=$WORK/trace,num=$NUM" \
         -depth "$DEPTH" -seed "$SEED" -workers 1 -config MC.cfg MC.tla > "$WORK/tlc.log" 2>&1
 ) || {
     cat "$WORK/tlc.log" >&2

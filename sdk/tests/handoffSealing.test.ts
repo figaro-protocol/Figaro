@@ -10,9 +10,7 @@
  * ciphertext, and a recipient with no published key, which is sent nothing: no
  * option sends the order unsealed.
  */
-import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
-import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { x25519 } from "@noble/curves/ed25519";
 import { hkdf } from "@noble/hashes/hkdf";
@@ -26,7 +24,6 @@ import {
     NoSealingKeyError,
     openSealed,
     prepareForCarrier,
-    SealedOpenError,
     sealToKey,
     type CarrierForm,
     type SealedMessage,
@@ -37,16 +34,12 @@ import {
     wrapWithSharedSecret,
 } from "../src/handoff/index.js";
 import { privateKeyToAccount } from "viem/accounts";
-import { signedKeyField } from "./sealingKeyFixtures.js";
+import { PRIVATE_ADDRESS, goldenOrderWithPrivateClause, refusalOf, signedKeyField } from "./sealingKeyFixtures.js";
 import {
     deserializeCommitmentPayload,
-    serializeCommitmentPayload,
 } from "../src/agent/coordination.js";
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
-
-const vectors = JSON.parse(
-    readFileSync(path.resolve(__dirname, "fixtures/promotion-golden-vectors.json"), "utf8"),
-) as { commitmentPayload: { serialized: string } };
+import { CHAIN_ID } from "./parties.js";
 
 const SELLER = ANVIL_ACCOUNTS[16];
 /** The seller's wallet, which signs its published sealing key. */
@@ -55,20 +48,11 @@ const OTHER = ANVIL_ACCOUNTS[1];
 /** The thread id each test message travels on, sealed inside it. */
 const THREAD = "0x" + "1a".repeat(32);
 
-/** Private terms a carrier must never read: a door-grade address and the
- *  blinding value of the clause's private set. */
-const PRIVATE_ADDRESS = "Door 4B, Via Roma 12, Lucca";
+/** The blinding value of the private clause's set: private terms, as the door-grade address is. */
 const BLINDING = "0x9f3c1d2e4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0";
 
 /** The golden order, with a private clause added to its agreement. */
-function orderWithPrivateTerms(): string {
-    const payload = deserializeCommitmentPayload(vectors.commitmentPayload.serialized);
-    payload.agreement.clauses.push({
-        clause: "0x5c0ffee5c0ffee5c0ffee5c0ffee5c0ffee5c0ffee5c0ffee5c0ffee5c0ffee5",
-        data: { doorAddress: PRIVATE_ADDRESS, blinding: BLINDING },
-    } as (typeof payload.agreement.clauses)[number]);
-    return serializeCommitmentPayload(payload);
-}
+const orderWithPrivateTerms = (): string => goldenOrderWithPrivateClause({ doorAddress: PRIVATE_ADDRESS, blinding: BLINDING });
 
 /** A carrier that keeps a copy of every message it is handed. */
 function recordingCarrier() {
@@ -104,16 +88,6 @@ function tamper(sealed: SealedMessage): SealedMessage {
     return { ...sealed, sealedB64: bytes.toString("base64url") };
 }
 
-async function refusalOf(p: Promise<unknown>): Promise<string> {
-    try {
-        await p;
-    } catch (e) {
-        if (e instanceof SealedOpenError) return e.refusal;
-        throw e;
-    }
-    throw new Error("the sealed message opened");
-}
-
 describe("handoff sealing — the order travels sealed whoever carries it", () => {
     it("a recording carrier never sees the agreement's text, and the recipient opens the order whole", async () => {
         const recipient = generateOrderKeypair();
@@ -122,7 +96,7 @@ describe("handoff sealing — the order travels sealed whoever carries it", () =
 
         const form = await prepareForCarrier({ threadId: THREAD,
             recipientAddress: SELLER,
-            recipientKey: await signedKeyField(SELLER_ACCOUNT, recipient.publicKeyHex), chainId: 31337,
+            recipientKey: await signedKeyField(SELLER_ACCOUNT, recipient.publicKeyHex), chainId: CHAIN_ID,
             payload: order,
         });
         const wire = carrier.send(form);
@@ -227,7 +201,7 @@ describe("handoff sealing — refusals", () => {
         await expect(
             prepareForCarrier({ threadId: THREAD,
                 recipientAddress: SELLER,
-                recipientKey: { scheme: SEALING_KEY_SCHEME, publicKeyHex: "02" + "00".repeat(32) }, chainId: 31337,
+                recipientKey: { scheme: SEALING_KEY_SCHEME, publicKeyHex: "02" + "00".repeat(32) }, chainId: CHAIN_ID,
                 payload: orderWithPrivateTerms(),
             }).then(carrier.send),
         ).rejects.toThrow();
@@ -241,11 +215,11 @@ describe("handoff sealing — a recipient with no published key", () => {
         const carrier = recordingCarrier();
         for (const recipientKey of [null, undefined]) {
             await expect(
-                prepareForCarrier({ threadId: THREAD, recipientAddress: SELLER, recipientKey, chainId: 31337, payload: order }).then(carrier.send),
+                prepareForCarrier({ threadId: THREAD, recipientAddress: SELLER, recipientKey, chainId: CHAIN_ID, payload: order }).then(carrier.send),
             ).rejects.toBeInstanceOf(NoSealingKeyError);
         }
         expect(carrier.recorded).toEqual([]);
-        const refusal = await prepareForCarrier({ threadId: THREAD, recipientAddress: SELLER, recipientKey: null, chainId: 31337, payload: order })
+        const refusal = await prepareForCarrier({ threadId: THREAD, recipientAddress: SELLER, recipientKey: null, chainId: CHAIN_ID, payload: order })
             .catch((e: unknown) => e);
         expect(refusal).toMatchObject({ recipientAddress: SELLER });
         expect(refusal).not.toBeInstanceOf(UnboundSealingKeyError);
@@ -254,7 +228,7 @@ describe("handoff sealing — a recipient with no published key", () => {
     it("no option of the call sends the order unsealed: an option a caller adds is ignored", async () => {
         const order = orderWithPrivateTerms();
         const carrier = recordingCarrier();
-        const params = { threadId: THREAD, recipientAddress: SELLER, recipientKey: null, chainId: 31337, payload: order, whenNoKey: "send-readable" };
+        const params = { threadId: THREAD, recipientAddress: SELLER, recipientKey: null, chainId: CHAIN_ID, payload: order, whenNoKey: "send-readable" };
         await expect(prepareForCarrier(params as Parameters<typeof prepareForCarrier>[0]).then(carrier.send)).rejects.toBeInstanceOf(NoSealingKeyError);
         expect(carrier.recorded).toEqual([]);
     });
@@ -263,7 +237,7 @@ describe("handoff sealing — a recipient with no published key", () => {
         const recipient = generateOrderKeypair();
         const form = await prepareForCarrier({ threadId: THREAD,
             recipientAddress: SELLER,
-            recipientKey: await signedKeyField(SELLER_ACCOUNT, recipient.publicKeyHex), chainId: 31337,
+            recipientKey: await signedKeyField(SELLER_ACCOUNT, recipient.publicKeyHex), chainId: CHAIN_ID,
             payload: orderWithPrivateTerms(),
         });
         expect(form.form).toBe("sealed");
@@ -277,9 +251,9 @@ describe("handoff sealing — a key the recipient's wallet did not sign", () => 
         const attacker = generateOrderKeypair();
         const order = orderWithPrivateTerms();
         const carrier = recordingCarrier();
-        const signature = await OTHER_ACCOUNT.signTypedData(sealingKeyTypedData({ member: SELLER, chainId: 31337, publicKeyHex: attacker.publicKeyHex }));
+        const signature = await OTHER_ACCOUNT.signTypedData(sealingKeyTypedData({ member: SELLER, chainId: CHAIN_ID, publicKeyHex: attacker.publicKeyHex }));
         const refusal = await prepareForCarrier({
-            threadId: THREAD, recipientAddress: SELLER, chainId: 31337, payload: order,
+            threadId: THREAD, recipientAddress: SELLER, chainId: CHAIN_ID, payload: order,
             recipientKey: { scheme: SEALING_KEY_SCHEME, publicKeyHex: attacker.publicKeyHex, signature },
         }).then(carrier.send).catch((e: unknown) => e);
         expect(refusal).toBeInstanceOf(UnboundSealingKeyError);
@@ -290,7 +264,7 @@ describe("handoff sealing — a key the recipient's wallet did not sign", () => 
     it("nothing reaches the carrier when the key carries no signature", async () => {
         const carrier = recordingCarrier();
         const refusal = await prepareForCarrier({
-            threadId: THREAD, recipientAddress: SELLER, chainId: 31337, payload: orderWithPrivateTerms(),
+            threadId: THREAD, recipientAddress: SELLER, chainId: CHAIN_ID, payload: orderWithPrivateTerms(),
             recipientKey: { scheme: SEALING_KEY_SCHEME, publicKeyHex: generateOrderKeypair().publicKeyHex },
         }).then(carrier.send).catch((e: unknown) => e);
         expect(refusal).toMatchObject({ reason: "unsigned", name: "UnboundSealingKeyError" });

@@ -42,6 +42,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { same } from "./same-hex.mjs";
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 const {
@@ -126,7 +127,6 @@ const chainId = Number(domain.chainId);
 const core = domain.verifyingContract;
 
 let failed = false;
-const lower = (h) => String(h).toLowerCase();
 
 // ── 1+2. Per-clause leaves + recomputed agreement root ─────────────────────
 
@@ -158,7 +158,7 @@ console.log(`Wallet-displayed checkoutHash:         ${commitment.checkoutHash}`)
 
 // ── 3. Verdict ──────────────────────────────────────────────────────────────
 
-if (lower(recomputedHash) === lower(commitment.checkoutHash)) {
+if (same(recomputedHash, commitment.checkoutHash)) {
     console.log("VERDICT: MATCH — the hash your wallet displayed commits to exactly the agreement text above.");
 } else {
     failed = true;

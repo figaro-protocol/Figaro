@@ -11,31 +11,15 @@
  */
 import React from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/clauseSpecsLoaded";
+import { ORDER } from "../support/parties";
+import { BUYER_ACCOUNT, SELLER_ACCOUNT, ceremony, connect, resetCeremony } from "../support/ceremonyPanels";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { Hex } from "viem";
-import { privateKeyToAccount } from "viem/accounts";
 
-const SELLER_ACCOUNT = privateKeyToAccount(ANVIL_KEYS[1]);
-const BUYER_ACCOUNT = privateKeyToAccount(ANVIL_KEYS[2]);
 const SELLER = SELLER_ACCOUNT.address;
 const BUYER = BUYER_ACCOUNT.address;
-const ORDER = `0x${"cf".repeat(32)}` as Hex;
 
-const net = vi.hoisted(() => ({ filed: [] as unknown[] }));
-
-vi.mock("wagmi", () => {
-    const publicClient = {};
-    const walletClient = {
-        signMessage: ({ message }: { message: string }) => SELLER_ACCOUNT.signMessage({ message }),
-        signTypedData: (typed: Parameters<typeof SELLER_ACCOUNT.signTypedData>[0]) => SELLER_ACCOUNT.signTypedData(typed),
-    };
-    return {
-        useAccount: () => ({ address: SELLER }),
-        useWalletClient: () => ({ data: walletClient }),
-        useChainId: () => 31337,
-        usePublicClient: () => publicClient,
-    };
-});
 // The order's contract: the domain every ceremony message is signed under.
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x1111111111111111111111111111111111111111" }));
@@ -43,13 +27,6 @@ vi.mock("@/lib/data/handoff/channel", async () => {
     const { createNullChannel } = await import("@/lib/data/handoff/nullChannel");
     return { getHandoffChannel: async () => createNullChannel() };
 });
-vi.mock("@/lib/core/attestationIndexer", () => ({ getAttestationsByOrder: async () => [] }));
-vi.mock("@/lib/core/useAttestationCoordinatorActions", () => ({
-    useAttestationCoordinatorActions: () => ({
-        submitAttestation: async (role: string, a: unknown) => { net.filed.push({ role, a }); },
-    }),
-}));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ version: 0, loaded: true, errors: [] }) }));
 
 import { AddressDetailPanel } from "@/components/runtime/AddressDetailPanel";
 import { createNullChannel, NO_PUSH_CHANNEL_LINE, NoPushChannelError } from "@/lib/data/handoff/nullChannel";
@@ -57,7 +34,6 @@ import { requestCeremonyKey, sendCeremonyBlob } from "@/lib/data/handoff/ceremon
 import { getOrCreateOrderEcdhKeypair, getOrderEcdhKeypair } from "@/lib/data/handoff/ecdh";
 import { keyOf, primeClauseSpecs } from "../lib/primeClauseSpecs";
 import { channelSigner } from "../support/recordingChannel";
-import { ANVIL_KEYS } from "../anvilAccounts";
 
 const signAuth = channelSigner(SELLER_ACCOUNT);
 
@@ -70,7 +46,9 @@ beforeAll(async () => {
 beforeEach(() => {
     cleanup();
     window.sessionStorage.clear();
-    net.filed = [];
+    // The seller's wallet is the one connected, on an empty chain.
+    resetCeremony();
+    connect(SELLER_ACCOUNT);
 });
 
 describe("the ceremony core on the links-only floor", () => {
@@ -111,6 +89,6 @@ describe("the address panel on the links-only floor", () => {
         expect(error.textContent).toBe(NO_PUSH_CHANNEL_LINE);
         expect(screen.getByTestId("interaction-address-request").textContent).not.toMatch(/waiting for the buyer/i);
         expect(getOrderEcdhKeypair(SELLER, ORDER)).toBeNull();
-        expect(net.filed).toHaveLength(0);
+        expect(ceremony.filed).toHaveLength(0);
     });
 });

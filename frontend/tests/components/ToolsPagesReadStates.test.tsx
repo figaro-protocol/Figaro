@@ -15,83 +15,40 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/mounted";
+import "../support/plainLinks";
+import { KEY, ROWS, lists } from "../support/designerListsPage";
+import { WALLET } from "../support/parties";
 import { act, render, screen } from "@testing-library/react";
-import type { WithdrawGate } from "@figaro-protocol/sdk/derive";
 
-const NAMED = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8" as const;
-const KEY = `0x${"a1".repeat(32)}` as const;
 
 type ReadCase = "failed" | "empty" | "pending" | "present";
 
 const m = vi.hoisted(() => ({
     connected: undefined as `0x${string}` | undefined,
-    named: undefined as `0x${string}` | undefined,
     readCase: "pending" as "failed" | "empty" | "pending" | "present",
 }));
 
-vi.mock("next/link", async () => {
-    const React = await import("react");
-    return {
-        default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) =>
-            React.createElement("a", { href, ...rest }, children),
-    };
-});
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {} }) }));
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => m.connected }, {
     useWriteContract: () => ({ writeContractAsync: async () => undefined, isPending: false }),
 }));
-vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
-vi.mock("@/lib/shared/viewedWallet", () => ({
-    useViewedWallet: (connected: `0x${string}` | undefined) => m.named ?? connected,
-}));
 
 /** One registry read per list, in the case the test set; each row names the address it was read for. */
-const reads = vi.hoisted(() => {
-    const scan = (row: (by: string) => object) => (subject: string | undefined) => ({
-        read: m.readCase === "failed" ? { status: "failed" }
-            : m.readCase === "pending" ? { status: "pending" }
-                : { status: "present", value: m.readCase === "empty" || !subject ? [] : [row(subject)] },
-        refetch: () => {},
-    });
-    const key = `0x${"a1".repeat(32)}`;
-    const tx = `0x${"ab".repeat(32)}`;
-    return {
-        clauses: scan((by) => ({ clauseKey: key, contentURI: "ipfs://QmClause", registeredBy: by, blockNumber: 7n, transactionHash: tx, stakeWithdrawn: false })),
-        agreements: scan((by) => ({ agreementHash: key, contentURI: "ipfs://QmAgreement", registeredBy: by, blockNumber: 7n, transactionHash: tx, stakeWithdrawn: false })),
-        assemblies: scan((by) => ({
-            processDesignHash: key, slug: "point-of-sale", name: "Point of sale", contentURI: "ipfs://QmAssembly",
-            registeredBy: by, blockNumber: 7n, state: "loaded", hydratedAssembly: null,
-        })),
-    };
+lists.read = (row, subject) => ({
+    read: m.readCase === "failed" ? { status: "failed" }
+        : m.readCase === "pending" ? { status: "pending" }
+            : { status: "present", value: m.readCase === "empty" || !subject ? [] : [row(subject)] },
+    refetch: () => {},
 });
 
 vi.mock("@/lib/registries/useRegisterClause", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/useRegisterClause")>()),
-    useRegisteredClausesByWallet: reads.clauses,
+    useRegisteredClausesByWallet: (subject: string | undefined) => lists.read(ROWS.clause, subject),
 }));
-vi.mock("@/lib/registries/assemblyChoices", () => ({ useAssemblyChoices: reads.assemblies }));
-vi.mock("@/lib/registries/useAgreementRegistry", () => ({
-    usePublishedAgreements: reads.agreements,
-    fetchRegisteredAgreement: async () => null,
-    warmRegisteredAgreement: () => undefined,
-    getRegisteredAgreement: () => ({ name: "Courier leg", clauses: {} }),
-    useRegisteredAgreementsVersion: () => 0,
-}));
-vi.mock("@/lib/registries/useWithdrawStake", () => ({
-    useWithdrawClause: () => ({ withdraw: async () => undefined }),
-    useWithdrawAgreement: () => ({ withdraw: async () => undefined }),
-}));
-vi.mock("@/lib/registries/withdrawGate", async () => {
-    const actual = await vi.importActual<typeof import("@/lib/registries/withdrawGate")>("@/lib/registries/withdrawGate");
-    const open = { canWithdraw: true, inFlightCount: 0, unverifiedCount: 0 } as WithdrawGate;
-    return { ...actual, useWithdrawGate: () => ({ gate: { status: "present", value: open } }) };
-});
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({}) }));
 vi.mock("@/lib/registries/registryWrites", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/registryWrites")>()),
     useRegistryWriteVersion: () => 0,
 }));
-vi.mock("@/components/assemblies/AssemblyShapeLine", () => ({ AssemblyShapeLine: () => null }));
 
 import DesignerLanding from "@/app/(tools)/processes/designer/page";
 import ClauseAuthoring from "@/app/(tools)/clauses/register/page";
@@ -118,8 +75,8 @@ async function renderAs(c: ReadCase, Page: () => React.ReactElement) {
 
 describe("the tool pages that list one address's registrations", () => {
     beforeEach(() => {
-        m.connected = NAMED;
-        m.named = undefined;
+        m.connected = WALLET;
+        lists.named = undefined;
     });
 
     it.each(PAGES)("%s — the reads fail: each list holds the line that says so, and no row, loading line or empty sentence", async (_route, Page, rows) => {
@@ -147,7 +104,7 @@ describe("the tool pages that list one address's registrations", () => {
 
     it.each(PAGES)("%s — no wallet, an address named: each list shows the address's row, and no prompt to connect stands in for it", async (_route, Page, rows) => {
         m.connected = undefined;
-        m.named = NAMED;
+        lists.named = WALLET;
         const { text } = await renderAs("present", Page);
         for (const id of rows) {
             const row = screen.getByTestId(id);

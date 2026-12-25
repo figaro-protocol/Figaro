@@ -34,10 +34,20 @@ export const test = base.extend<{ page: Page }>({
     // is named `provide`, since a `use` name reads as a React hook to lint.
     page: async ({ page }, provide) => {
         await page.addInitScript({ path: multiInjectPath });
+        acceptDialogs(page);
         attachConsoleCapture(page);
         await provide(page);
     },
 });
+
+/**
+ * The page accepts every native dialog the site opens (the confirm before a
+ * resolve, a withdrawal, a draft's deletion). Playwright dismisses a dialog no
+ * handler accepts, which would stop the act the test is driving.
+ */
+export function acceptDialogs(page: Page): void {
+    page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
+}
 
 /**
  * Opt-in browser-console capture for a failing flow: with
@@ -86,6 +96,7 @@ function attachConsoleCapture(page: Page): void {
 export async function newWalletPage(context: BrowserContext): Promise<Page> {
     const p = await context.newPage();
     await p.addInitScript({ path: multiInjectPath });
+    acceptDialogs(p);
     return p;
 }
 

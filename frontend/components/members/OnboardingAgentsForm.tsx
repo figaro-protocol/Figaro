@@ -86,11 +86,7 @@ export interface OnboardingAgentsFormProps extends OnboardingStepChromeProps {
 
 export function OnboardingAgentsForm({
     onSave,
-    submitLabel,
-    backHref,
-    backLabel,
-    submitInFlight = false,
-    externalError = null,
+    ...chrome
 }: OnboardingAgentsFormProps = {}) {
     const { mounted, state, loaded, update, hydrated, markHydrated, advance } = useOnboardingStepState("agents");
 
@@ -182,11 +178,7 @@ export function OnboardingAgentsForm({
             </div>
 
             <OnboardingStepFooter
-                error={externalError}
-                backHref={backHref}
-                backLabel={backLabel}
-                submitLabel={submitLabel}
-                submitInFlight={submitInFlight}
+                chrome={chrome}
                 defaultBackHref={onboardingPrevHref("agents")}
             />
         </form>

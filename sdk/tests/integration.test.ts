@@ -24,11 +24,9 @@
  */
 
 import { describe, it, expect, beforeAll } from "vitest";
-import { createPublicClient, createWalletClient, http, parseAbi, type Hex, type Address } from "viem";
+import { createPublicClient, createWalletClient, http, type Hex, type Address } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { foundry } from "viem/chains";
-import * as fs from "node:fs";
-import * as path from "node:path";
 
 import {
     CORE_ABI,
@@ -50,13 +48,14 @@ import {
     type OfferPolicy,
 } from "../src/agent/index.js";
 import type { FigaroAddresses } from "../src/types.js";
-import { ANVIL_URL, requireAnvil } from "./batchHarness.js";
+import { ANVIL_URL, MOCK_ERC20_ABI, deployContract, loadBytecode, requireAnvil, tokenBalances } from "./batchHarness.js";
 import { commitDirect } from "./commitDirect.js";
 import { buildFundingLegReceipts } from "./fundingLegReceipts.js";
 import { readFundingLegs } from "../src/derive/fundingLegs.js";
 import { keyOf, specSourceFromFixtures } from "./specFixtures.js";
 import { hydrateAuthored, profileBinding } from "./hydrate.js";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
+import { CHAIN_ID } from "./parties.js";
 
 // ── The chain, or the file fails ────────────────────────────────────────────
 
@@ -71,16 +70,6 @@ const SELLER_KEY = ANVIL_KEYS[1] as Hex;
 
 const buyerAccount = privateKeyToAccount(BUYER_KEY);
 const sellerAccount = privateKeyToAccount(SELLER_KEY);
-
-// ── Contract bytecode loaders ───────────────────────────────────────────────
-
-function loadBytecode(contractPath: string): Hex {
-    const repoRoot = path.resolve(import.meta.dirname, "../..");
-    const artifact = JSON.parse(
-        fs.readFileSync(path.join(repoRoot, "out", contractPath), "utf-8"),
-    );
-    return artifact.bytecode.object as Hex;
-}
 
 // ── Test suite ──────────────────────────────────────────────────────────────
 
@@ -113,29 +102,10 @@ describe("SDK Integration (Anvil)", () => {
 
     beforeAll(async () => {
         // Deploy MockERC20
-        const tokenBytecode = loadBytecode("MockERC20.sol/MockERC20.json");
-        const tokenHash = await buyerWallet.deployContract({
-            abi: parseAbi([
-                "constructor(string name, string symbol)",
-                "function mint(address to, uint256 amount) external",
-                "function approve(address spender, uint256 amount) external returns (bool)",
-                "function balanceOf(address account) external view returns (uint256)",
-            ]),
-            bytecode: tokenBytecode,
-            args: ["TestToken", "TT"],
-        });
-        const tokenReceipt = await publicClient.waitForTransactionReceipt({ hash: tokenHash });
-        tokenAddress = tokenReceipt.contractAddress!;
+        tokenAddress = await deployContract(publicClient, buyerWallet, MOCK_ERC20_ABI, loadBytecode("MockERC20.sol/MockERC20.json"), ["TestToken", "TT"]);
 
         // Deploy FigaroCore
-        const coreBytecode = loadBytecode("FigaroCore.sol/FigaroCore.json");
-        const coreHash = await buyerWallet.deployContract({
-            abi: CORE_ABI,
-            bytecode: coreBytecode,
-            args: [],
-        });
-        const coreReceipt = await publicClient.waitForTransactionReceipt({ hash: coreHash });
-        coreAddress = coreReceipt.contractAddress!;
+        coreAddress = await deployContract(publicClient, buyerWallet, CORE_ABI, loadBytecode("FigaroCore.sol/FigaroCore.json"));
 
         addresses = {
             core: coreAddress,
@@ -151,22 +121,16 @@ describe("SDK Integration (Anvil)", () => {
         const bonds = calculateBonds(PAYMENT, PAYMENT);
 
         // ── 1. Mint tokens to both parties ──────────────────────────────
-        const MOCK_ABI = parseAbi([
-            "function mint(address to, uint256 amount) external",
-            "function approve(address spender, uint256 amount) external returns (bool)",
-            "function balanceOf(address account) external view returns (uint256)",
-        ]);
-
         await buyerWallet.writeContract({
             address: tokenAddress,
-            abi: MOCK_ABI,
+            abi: MOCK_ERC20_ABI,
             functionName: "mint",
             args: [buyerAccount.address, bonds.buyerBond],
         }).then((h) => publicClient.waitForTransactionReceipt({ hash: h }));
 
         await buyerWallet.writeContract({
             address: tokenAddress,
-            abi: MOCK_ABI,
+            abi: MOCK_ERC20_ABI,
             functionName: "mint",
             args: [sellerAccount.address, bonds.sellerBond],
         }).then((h) => publicClient.waitForTransactionReceipt({ hash: h }));
@@ -174,20 +138,20 @@ describe("SDK Integration (Anvil)", () => {
         // ── 2. Approve FigaroCore to spend bonds ────────────────────────
         await buyerWallet.writeContract({
             address: tokenAddress,
-            abi: MOCK_ABI,
+            abi: MOCK_ERC20_ABI,
             functionName: "approve",
             args: [coreAddress, bonds.buyerBond],
         }).then((h) => publicClient.waitForTransactionReceipt({ hash: h }));
 
         await sellerWallet.writeContract({
             address: tokenAddress,
-            abi: MOCK_ABI,
+            abi: MOCK_ERC20_ABI,
             functionName: "approve",
             args: [coreAddress, bonds.sellerBond],
         }).then((h) => publicClient.waitForTransactionReceipt({ hash: h }));
 
         // ── 3. Build commitment via SDK ─────────────────────────────────
-        const domain = buildDomain(31337, coreAddress);
+        const domain = buildDomain(CHAIN_ID, coreAddress);
         const checkoutHash = "0x0000000000000000000000000000000000000000000000000000000000000001" as Hex;
 
         // Deadline derives from CHAIN time — block.timestamp is FigaroCore's
@@ -267,14 +231,7 @@ describe("SDK Integration (Anvil)", () => {
     }, 60_000);
 
     it("RFQ round-trip: quote request → counter-drafts → cheapest wins → commit → resolve; the loser holds NOTHING", async () => {
-        const MOCK_ABI = parseAbi([
-            "function mint(address to, uint256 amount) external",
-            "function approve(address spender, uint256 amount) external returns (bool)",
-            "function balanceOf(address account) external view returns (uint256)",
-        ]);
-        const balanceOf = (who: Address) => publicClient.readContract({
-            address: tokenAddress, abi: MOCK_ABI, functionName: "balanceOf", args: [who],
-        }) as Promise<bigint>;
+        const balances = (...holders: Address[]) => tokenBalances(publicClient, tokenAddress, ...holders);
 
         // The LOSING quoter: a wallet with ZERO tokens and ZERO approvals —
         // quoting is signature-only exposure, so it needs nothing to bid.
@@ -284,7 +241,7 @@ describe("SDK Integration (Anvil)", () => {
         const CEILING = 1000n * 10n ** 18n;
         const WINNING_QUOTE = 500n * 10n ** 18n;
         const LOSING_QUOTE = 700n * 10n ** 18n;
-        const ctx = { chainId: 31337, core: coreAddress };
+        const ctx = { chainId: CHAIN_ID, core: coreAddress };
 
         // ── 1. The buyer drafts one quote request per candidate at their
         //       ceiling; the priced fields name the buyer's OWN clause. ──
@@ -298,7 +255,7 @@ describe("SDK Integration (Anvil)", () => {
         ];
         const requestFor = (candidate: Address) => buildQuoteRequest({
             assembly: assembly, buyer: buyerAccount.address, seller: candidate, currency: tokenAddress,
-            ceiling: CEILING, chainId: 31337, core: coreAddress, pricedFields,
+            ceiling: CEILING, chainId: CHAIN_ID, core: coreAddress, pricedFields,
             deadline: chainNow + 3600n, specs: GATE_SPECS,
             overrides: {
                 [keyOf("figaro-commerce")]: {
@@ -320,23 +277,21 @@ describe("SDK Integration (Anvil)", () => {
 
         // ── 3. Fund + approve ONLY the parties that commit; baselines. ──
         const bonds = calculateBonds(WINNING_QUOTE, WINNING_QUOTE);
-        await buyerWallet.writeContract({ address: tokenAddress, abi: MOCK_ABI, functionName: "mint", args: [buyerAccount.address, bonds.buyerBond] })
+        await buyerWallet.writeContract({ address: tokenAddress, abi: MOCK_ERC20_ABI, functionName: "mint", args: [buyerAccount.address, bonds.buyerBond] })
             .then((h) => publicClient.waitForTransactionReceipt({ hash: h }));
-        await buyerWallet.writeContract({ address: tokenAddress, abi: MOCK_ABI, functionName: "mint", args: [sellerAccount.address, bonds.sellerBond] })
+        await buyerWallet.writeContract({ address: tokenAddress, abi: MOCK_ERC20_ABI, functionName: "mint", args: [sellerAccount.address, bonds.sellerBond] })
             .then((h) => publicClient.waitForTransactionReceipt({ hash: h }));
-        await buyerWallet.writeContract({ address: tokenAddress, abi: MOCK_ABI, functionName: "approve", args: [coreAddress, bonds.buyerBond] })
+        await buyerWallet.writeContract({ address: tokenAddress, abi: MOCK_ERC20_ABI, functionName: "approve", args: [coreAddress, bonds.buyerBond] })
             .then((h) => publicClient.waitForTransactionReceipt({ hash: h }));
-        await sellerWallet.writeContract({ address: tokenAddress, abi: MOCK_ABI, functionName: "approve", args: [coreAddress, bonds.sellerBond] })
+        await sellerWallet.writeContract({ address: tokenAddress, abi: MOCK_ERC20_ABI, functionName: "approve", args: [coreAddress, bonds.sellerBond] })
             .then((h) => publicClient.waitForTransactionReceipt({ hash: h }));
-        const [buyer0, winner0, loser0, core0] = await Promise.all([
-            balanceOf(buyerAccount.address), balanceOf(sellerAccount.address), balanceOf(loserAccount.address), balanceOf(coreAddress),
-        ]);
+        const [buyer0, winner0, loser0, core0] = await balances(buyerAccount.address, sellerAccount.address, loserAccount.address, coreAddress);
         expect(loser0, "the losing quoter holds ZERO tokens — quoting needed none").toBe(0n);
 
         // ── 4. The buyer signs EXACTLY ONE quote — the selection — and
         //       commits it. The winner's countersignature is already on the
         //       struct; the losing quote expires inert at its deadline. ──
-        const domain = buildDomain(31337, coreAddress);
+        const domain = buildDomain(CHAIN_ID, coreAddress);
         const buyerSig = await buyerWallet.signTypedData({
             domain, types: COMMITMENT_TYPES, primaryType: "Commitment", message: winner!.reply.commitment,
         });
@@ -344,7 +299,7 @@ describe("SDK Integration (Anvil)", () => {
             .then(({ hash }) => publicClient.waitForTransactionReceipt({ hash }));
         expect(commitReceipt.status).toBe("success");
         {
-            const [b, w, c] = await Promise.all([balanceOf(buyerAccount.address), balanceOf(sellerAccount.address), balanceOf(coreAddress)]);
+            const [b, w, c] = await balances(buyerAccount.address, sellerAccount.address, coreAddress);
             expect(buyer0 - b, "buyer bonded 2× the QUOTED price, not the ceiling").toBe(bonds.buyerBond);
             expect(winner0 - w, "winner bonded 2× the quoted cumulative value").toBe(bonds.sellerBond);
             expect(c - core0, "the Core holds both bonds in the quote's denomination").toBe(bonds.buyerBond + bonds.sellerBond);
@@ -361,9 +316,7 @@ describe("SDK Integration (Anvil)", () => {
         const resolveReceipt = await resolveProcess(buyerWallet, coreAddress, proc!.processId, [winner!.reply.commitment])
             .then(({ hash }) => publicClient.waitForTransactionReceipt({ hash }));
         expect(resolveReceipt.status).toBe("success");
-        const [buyerF, winnerF, loserF, coreF] = await Promise.all([
-            balanceOf(buyerAccount.address), balanceOf(sellerAccount.address), balanceOf(loserAccount.address), balanceOf(coreAddress),
-        ]);
+        const [buyerF, winnerF, loserF, coreF] = await balances(buyerAccount.address, sellerAccount.address, loserAccount.address, coreAddress);
         expect(buyer0 - buyerF, "buyer net paid exactly the winning quote").toBe(WINNING_QUOTE);
         expect(winnerF - winner0, "winner net earned exactly their quote").toBe(WINNING_QUOTE);
         expect(loserF - loser0, "the losing quoter is untouched — signature-only exposure").toBe(0n);

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "@/components/shared/Link";
 import { usePathname } from "next/navigation";
-import { MARKETING_MAP, NAV_LINKS_APP_PRIMARY, WALLET_MENU, type NavLink } from "@/components/shared/navLinks";
+import { MARKETING_MAP, NAV_LINKS_APP_PRIMARY, WALLET_MENU, navSectionSlug, type NavLink } from "@/components/shared/navLinks";
 import { navCurrent, navHolder } from "@/components/shared/navActive";
 import { Disclosure } from "@/components/ui/Disclosure";
 
@@ -65,7 +65,7 @@ export function NavTreeRow() {
         >
             {MARKETING_MAP.map((group) => {
                 const isOpen = open === group.section;
-                const slug = slugOf(group.section);
+                const slug = navSectionSlug(group.section);
                 // The door holds the reader when the section map gives it the
                 // route — a page behind a listed entry included.
                 const holdsReader = group.section === holder;
@@ -101,7 +101,7 @@ export function NavTreeRow() {
                 // The wallet's own menu: no door page, so its name is the
                 // disclosure button, set apart from the doors by a rule.
                 const isOpen = open === WALLET_MENU;
-                const slug = slugOf(WALLET_MENU);
+                const slug = navSectionSlug(WALLET_MENU);
                 const holdsReader = holder === WALLET_MENU;
                 return (
                     <div className="relative flex items-center ml-2 pl-2 border-l border-default">
@@ -126,8 +126,6 @@ export function NavTreeRow() {
 }
 
 const PANEL = "absolute left-0 top-full mt-2 min-w-56 rounded border border-default bg-canvas shadow-lg py-2 z-50";
-
-const slugOf = (section: string) => section.toLowerCase().replace(/[^a-z]+/g, "-");
 
 /** One menu's entries — the door menus and the wallet's menu alike. */
 function MenuLinks({ links, pathname, onPick }: { links: NavLink[]; pathname: string; onPick: () => void }) {

@@ -22,12 +22,14 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { BUYER, CORE, PROCESS, SELLER, VERIFIER } from "../support/parties";
+import { emitsFrom } from "../support/historyViewMock";
 import { render, screen, waitFor } from "@testing-library/react";
 import type { Hex } from "viem";
 import { orderCommittedLog, word, type FixtureLog } from "../lib/__fixtures__/coreLogs";
 import { ZERO_ADDRESS } from "@/lib/shared/evm";
 
-const { cachedGetLogsMock, chainLogs, coreState, account, CORE, VERIFIER, CLIENT, BUYER } = vi.hoisted(() => {
+const { cachedGetLogsMock, chainLogs, coreState, account, CLIENT } = vi.hoisted(() => {
     const chainLogs: { address: string; topics: string[]; blockNumber: bigint }[] = [];
     const coreState = new Map<string, readonly [string, string, bigint, bigint]>();
     return {
@@ -35,9 +37,6 @@ const { cachedGetLogsMock, chainLogs, coreState, account, CORE, VERIFIER, CLIENT
         chainLogs,
         coreState,
         account: { address: "0x00000000000000000000000000000000000000b1" as `0x${string}` | undefined },
-        CORE: "0x1111111111111111111111111111111111111111",
-        VERIFIER: "0x2222222222222222222222222222222222222222",
-        BUYER: "0x00000000000000000000000000000000000000b1" as const,
         // The public client the capacity hook reads through: the Core's getter
         // from a table (an unknown id reads as the zero struct, as the mapping
         // does), the block's gas limit, and the logs under the queried address,
@@ -56,54 +55,22 @@ const { cachedGetLogsMock, chainLogs, coreState, account, CORE, VERIFIER, CLIENT
     };
 });
 
-// The party transfer panel reads the token and opens a write; what it shows is
-// PartyTransferPanel.test.tsx's, and where it mounts OrderTimelinePartyTransfer.test.tsx's.
-vi.mock("@/components/runtime/PartyTransferPanel", () => ({ PartyTransferPanel: () => null }));
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => account.address, client: () => CLIENT }, {
-    useWaitForTransactionReceipt: () => ({ isLoading: false, isSuccess: false }),
-    useWatchContractEvent: () => undefined,
-    useReadContract: () => ({ data: undefined, isLoading: false }),
-    useSignTypedData: () => ({ signTypedDataAsync: vi.fn() }),
-}));
+vi.mock("wagmi", async () => (await import("../support/orderPageChain")).orderPageWagmiMock(() => account.address, () => CLIENT));
+// No new head arrives: the order watcher scans once, at mount.
 vi.mock("@/lib/core/eventCache", async () => ({
-    ...(await import("../support/historyViewMock")).historyViewMock(),
-    cachedGetLogs: (...args: unknown[]) => cachedGetLogsMock(...args),
-    cachedGetReceiptLogs: vi.fn(),
-    // No new head arrives: the order watcher scans once, at mount.
-    watchScanHead: () => () => undefined,
+    ...(await import("../support/historyViewMock")).scanOnceCacheMock((...args: unknown[]) => cachedGetLogsMock(...args)),
     deploymentBlock: () => 0n,
 }));
-vi.mock("@/lib/core/contracts", async (importOriginal) =>
-    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: VERIFIER }, batchVerifier: () => VERIFIER }));
+vi.mock("@/lib/core/contracts", async (importOriginal) => {
+    const { CORE, VERIFIER } = await import("../support/parties");
+    return (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: VERIFIER }, batchVerifier: () => VERIFIER });
+});
 vi.mock("@/lib/shared/publicClient", () => ({ publicClient: CLIENT }));
-vi.mock("@/lib/shared/e2e", () => ({ isE2EMockSession: () => false }));
 
-vi.mock("@/hooks/useProcessAgreements", () => ({ useProcessAgreements: () => new Map() }));
-vi.mock("@/lib/core/attestationIndexer", () => ({ getAttestationsByProcess: async () => [] }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ version: 0, loaded: true }) }));
-vi.mock("@/lib/registries/useMemberListings", () => ({ useMemberListings: () => ({ read: { status: "present", value: [] } }) }));
-vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(18));
-vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: "TKN" }) }));
-vi.mock("@/lib/core/useTokenApproval", () => ({ default: () => ({ needsApproval: () => false, approve: vi.fn(), refetchAllowance: vi.fn() }) }));
-vi.mock("@/lib/core/useFigaroActions", () => ({ useFigaroActions: () => ({ resolveProcess: vi.fn(), hash: undefined, isPending: false }) }));
-vi.mock("@/lib/core/useAttestationCoordinatorActions", () => ({
-    useAttestationCoordinatorActions: () => ({ isPending: false, isConfirming: false, isSuccess: false, submitAttestation: vi.fn() }),
-}));
-vi.mock("@/lib/registries/useMembersRegistry", () => ({
-    useRegisterMember: () => ({ register: vi.fn(), isPending: false, isConfirming: false, isSuccess: false }),
-    useUpdateProfile: () => ({ updateProfile: vi.fn(), isPending: false, isConfirming: false, isSuccess: false }),
-    useWithdrawDeposit: () => ({ withdraw: vi.fn(), isPending: false, isConfirming: false, isSuccess: false }),
-    useWithdrawalCooldown: () => ({ data: 60n }),
-}));
-vi.mock("@/lib/composability/usePayoutRoutingActions", () => ({
-    usePayoutRoutingActions: () => ({ routeTokenPayout: vi.fn(), isRouting: false, isAvailable: true }),
-}));
-vi.mock("@/lib/semantic/createCapabilityExecutors", () => ({ createCapabilityExecutors: () => ({ executorCallbacks: {} }) }));
-
+import "../support/orderPageNoActs";
+import "../support/orderPageNothingFiled";
 import { OrderTimelineView } from "@/app/(app)/orders/_components/OrderTimelineView";
 
-const PROCESS = word(0xba7c);
-const SELLER = "0x00000000000000000000000000000000000000a1" as const;
 
 /** Two landed orders of one open process under `emitter`, payments 7 and 3. */
 function twoOrders(emitter: string): FixtureLog[] {
@@ -111,13 +78,6 @@ function twoOrders(emitter: string): FixtureLog[] {
         orderCommittedLog({ address: emitter, blockNumber: 4n, orderHash: word(0x0bd1), processId: PROCESS, buyer: BUYER, seller: SELLER, payment: 7n, runningTotal: 7n }),
         orderCommittedLog({ address: emitter, blockNumber: 6n, orderHash: word(0x0bd2), processId: PROCESS, buyer: BUYER, seller: SELLER, payment: 3n, runningTotal: 10n }),
     ];
-}
-
-/** The page's own reads: `emitter` emits the orders, the other emitter nothing. */
-function pageReads(emitter: string, logs: FixtureLog[]) {
-    cachedGetLogsMock.mockImplementation(async (_id: number, opts: { address: string; eventName: string }) =>
-        opts.address.toLowerCase() === emitter.toLowerCase() && opts.eventName === "OrderCommitted" ? logs : [],
-    );
 }
 
 describe("/orders/view: the line on how many orders of an open process can still resolve", () => {
@@ -131,7 +91,8 @@ describe("/orders/view: the line on how many orders of an open process can still
 
     it("counts a batched process's landed orders from the verifier's logs", async () => {
         const logs = twoOrders(VERIFIER);
-        pageReads(VERIFIER, logs);
+        // The page's own reads: the verifier emits the orders, the Core nothing.
+        emitsFrom(cachedGetLogsMock, VERIFIER, { OrderCommitted: logs });
         chainLogs.push(...(logs as unknown as typeof chainLogs));
         render(<OrderTimelineView processId={PROCESS} />);
 
@@ -143,7 +104,8 @@ describe("/orders/view: the line on how many orders of an open process can still
 
     it("counts a direct process's orders from the Core's getter", async () => {
         const logs = twoOrders(CORE);
-        pageReads(CORE, logs);
+        // The page's own reads: the Core emits the orders, the verifier nothing.
+        emitsFrom(cachedGetLogsMock, CORE, { OrderCommitted: logs });
         coreState.set(PROCESS.toLowerCase(), [BUYER, "0x00000000000000000000000000000000000000c1", 10n, 2n]);
         render(<OrderTimelineView processId={PROCESS as Hex} />);
 

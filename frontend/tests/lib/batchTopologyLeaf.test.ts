@@ -22,14 +22,10 @@
  * `ecosystem-agents/runtime/tests/analyst.test.mjs`.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { Topology, type Agreement, type Hex } from "@figaro-protocol/sdk";
+import { Topology, computeCheckoutHash, type Agreement } from "@figaro-protocol/sdk";
 import { orderCommittedLog, word, type FixtureLog } from "./__fixtures__/coreLogs";
 
-const { cachedGetLogsMock, CORE, VERIFIER } = vi.hoisted(() => ({
-    cachedGetLogsMock: vi.fn(),
-    CORE: "0x1111111111111111111111111111111111111111",
-    VERIFIER: "0x2222222222222222222222222222222222222222",
-}));
+const { cachedGetLogsMock } = vi.hoisted(() => ({ cachedGetLogsMock: vi.fn() }));
 
 vi.mock("@/lib/core/eventCache", async () => ({
     ...(await import("../support/historyViewMock")).historyViewMock(() => ({ readContract: async () => 18 })),
@@ -38,40 +34,38 @@ vi.mock("@/lib/core/eventCache", async () => ({
     cachedGetLogs: (...args: unknown[]) => cachedGetLogsMock(...args),
     cachedGetReceiptLogs: vi.fn(),
 }));
-vi.mock("@/lib/core/contracts", async (importOriginal) =>
-    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: VERIFIER } }));
+vi.mock("@/lib/core/contracts", async (importOriginal) => {
+    const { CORE, VERIFIER } = await import("../support/parties");
+    return (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: VERIFIER } });
+});
 
 import { getCoreEvents } from "@/lib/core/indexer";
 import { orderFromSdk, type Order } from "@/lib/core/store";
 import { deriveProcessModelFromRuntime } from "@/lib/semantic/deriveProcessModelFromRuntime";
 import { buildAuditBundleData } from "@/lib/data/audit/auditBundlePdf";
+import { emitsFrom } from "../support/historyViewMock";
+import { leafAgreement } from "../support/leafAgreement";
+import { BUYER, CHAIN_ID, SELLER as ROOT_SELLER, SELLER_2 as SUB_SELLER, VERIFIER } from "../support/parties";
 
 const PROCESS = word(0xba7c);
 const ROOT = word(0x0a01);
 const SUB = word(0x0a02);
-const ROOT_CHECKOUT = word(0xe1);
-const SUB_CHECKOUT = word(0xe2);
-const BUYER = "0x00000000000000000000000000000000000000b1" as const;
-const ROOT_SELLER = "0x00000000000000000000000000000000000000a1" as const;
-const SUB_SELLER = "0x00000000000000000000000000000000000000a2" as const;
-const CHAIN_ID = 31337;
+
+const ROOT_AGREEMENT = leafAgreement({ buyer: BUYER, seller: ROOT_SELLER }, []);
+const SUB_AGREEMENT = leafAgreement({ buyer: BUYER, seller: SUB_SELLER }, [ROOT]);
+// Each commit carries the merkle root of its own agreement's leaves.
+const ROOT_CHECKOUT = computeCheckoutHash(ROOT_AGREEMENT);
+const SUB_CHECKOUT = computeCheckoutHash(SUB_AGREEMENT);
+const agreements = new Map<string, Agreement>([
+    [ROOT_CHECKOUT, ROOT_AGREEMENT],
+    [SUB_CHECKOUT, SUB_AGREEMENT],
+]);
+
 
 const committed: FixtureLog[] = [
     orderCommittedLog({ address: VERIFIER, blockNumber: 4n, orderHash: ROOT, processId: PROCESS, buyer: BUYER, seller: ROOT_SELLER, payment: 3n, runningTotal: 3n, checkoutHash: ROOT_CHECKOUT }),
     { ...orderCommittedLog({ address: VERIFIER, blockNumber: 4n, orderHash: SUB, processId: PROCESS, buyer: BUYER, seller: SUB_SELLER, payment: 2n, runningTotal: 5n, checkoutHash: SUB_CHECKOUT }), logIndex: 1 },
 ];
-
-const agreementOf = (seller: `0x${string}`, follows: Hex[]): Agreement => ({
-    version: "a1",
-    buyer: BUYER,
-    seller,
-    clauses: [],
-    follows,
-});
-const agreements = new Map<string, Agreement>([
-    [ROOT_CHECKOUT, agreementOf(ROOT_SELLER, [])],
-    [SUB_CHECKOUT, agreementOf(SUB_SELLER, [ROOT])],
-]);
 
 /** The batched process's orders, read and folded as the order page reads them. */
 async function batchedOrders(): Promise<Order[]> {
@@ -86,9 +80,7 @@ describe("the readers of a process's edges read a batched trade's topology leaf"
     beforeEach(() => {
         cachedGetLogsMock.mockReset();
         // The verifier emits both commits; the Core emits nothing.
-        cachedGetLogsMock.mockImplementation(async (_id: number, opts: { address: string; eventName: string }) =>
-            opts.address === VERIFIER && opts.eventName === "OrderCommitted" ? committed : [],
-        );
+        emitsFrom(cachedGetLogsMock, VERIFIER, { OrderCommitted: committed });
     });
 
     it("reads both orders from the verifier's address alone", async () => {

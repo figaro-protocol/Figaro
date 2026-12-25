@@ -2,8 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
+import { useNetworkRead } from "@/lib/shared/useNetworkRead";
 import { useChainId } from "wagmi";
-import { useProcessOrders } from "@/hooks/useProcessOrders";
 import { useProcessAgreementReads } from "@/hooks/useProcessAgreements";
 import type { Agreement } from "@figaro-protocol/sdk";
 import { getAttestationsByOrder, type AttestationRecord } from "@/lib/core/attestationIndexer";
@@ -26,8 +26,9 @@ import { UnreadParts } from "./UnreadParts";
 import { PresentationRecheck } from "./PresentationRecheck";
 import { RowBoundary } from "@/components/data/RowBoundary";
 import type { Unread } from "@figaro-protocol/sdk/derive";
-import { PENDING, readNetwork, type NetworkRead } from "@/lib/shared/networkRead";
+import { readNetwork, type NetworkRead } from "@/lib/shared/networkRead";
 import type { Order } from "@/lib/core/store";
+import { orderCheckoutHashes } from "./orderCheckoutHashes";
 
 /**
  * Clause evidence — the on-page rendering of the same `clauseData` +
@@ -152,11 +153,11 @@ function keptClauseData(order: Order, agreement: Agreement, holder: WitnessHolde
  *  presentations' check is not run again on every render. */
 const NO_ATTESTATIONS: AttestationRecord[] = [];
 
-export function ProcessClauseEvidence({ processId }: { processId: string }) {
+/** `read` is the process's orders as the page read them. */
+export function ProcessClauseEvidence({ read }: { read: NetworkRead<Order[]> }) {
     // Both resolution paths: the order readers fold the verifier's events
     // beside the Core's, so batched orders reach the verdict below. A failed
     // order read renders nothing.
-    const read = useProcessOrders(processId);
     if (read.status !== "present") return null;
     return <ClauseEvidence orders={read.value} />;
 }
@@ -171,10 +172,7 @@ function ClauseEvidence({ orders }: { orders: Order[] }) {
     // Whose kept copies this page reads: the wallet connected, on this chain.
     const holder = useWitnessHolder();
 
-    const checkoutHashes = useMemo(
-        () => orders.map((o) => o.checkoutHash).filter((h): h is string => Boolean(h)),
-        [orders],
-    );
+    const checkoutHashes = useMemo(() => orderCheckoutHashes(orders), [orders]);
     // Each agreement as a network read: one in flight shows the loading line in
     // its order's block, one that failed to load is named in the list of what
     // the evidence lacks.
@@ -189,25 +187,22 @@ function ClauseEvidence({ orders }: { orders: Order[] }) {
     // (the same indexer read the PDF builder uses). Keyed by order id.
     const ordersKey = useMemo(() => orders.map((o) => o.orderHash).join(","), [orders]);
     // A failed attestation read is `failed` — never `[]`, which would read as
-    // "no evidence recorded".
-    const [attestationsRead, setAttestationsRead] = useState<NetworkRead<Map<string, AttestationRecord[]>>>(PENDING);
-    // With no chain the reads are reset during render, on the render the
-    // inputs change (`useDepsChanged`); the effects below fetch only.
-    const evidenceInputsChanged = useDepsChanged([ordersKey, chainId]);
-    if (evidenceInputsChanged && !chainId) setAttestationsRead(PENDING);
-    useEffect(() => {
-        if (!chainId) return;
-        let canceled = false;
-        void readNetwork("ProcessClauseEvidence.attestations", async () => {
+    // "no evidence recorded". The read is these orders' on this chain
+    // (`useNetworkRead`): from the render the orders change in until their own
+    // attestations land it is pending, so another set's are never shown.
+    const attestationsRead = useNetworkRead<Map<string, AttestationRecord[]>>(
+        chainId ? [ordersKey, chainId] : null,
+        () => readNetwork("ProcessClauseEvidence.attestations", async () => {
             const next = new Map<string, AttestationRecord[]>();
             await Promise.all(orders.map(async (order) => {
                 next.set(order.orderHash, await getAttestationsByOrder(chainId, order.orderHash));
             }));
             return next;
-        }).then((next) => { if (!canceled) setAttestationsRead(next); });
-        return () => { canceled = true; };
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [ordersKey, chainId]);
+        }),
+    );
+    // With no chain the signature verdicts are reset during render, on the
+    // render the inputs change (`useDepsChanged`); the effect below fetches only.
+    const evidenceInputsChanged = useDepsChanged([ordersKey, chainId]);
     const attestationsByOrder = useMemo(
         () => (attestationsRead.status === "present" ? attestationsRead.value : new Map<string, AttestationRecord[]>()),
         [attestationsRead],
@@ -304,19 +299,25 @@ function ClauseEvidence({ orders }: { orders: Order[] }) {
     // Per-order evidence: committed clause data (from the agreement) + the
     // sovereign process-log timelines (from the attestations). Both via the
     // existing generic extractors — no new projection.
-    const perOrder = useMemo(() => {
-        return orders.map((order) => {
-            const agreement = order.checkoutHash ? agreements.get(order.checkoutHash) : undefined;
-            const clauseData = agreement ? keptClauseData(order, agreement, holder) : null;
-            const processLogs = extractProcessLogs(order, attestationsByOrder.get(order.orderHash) ?? [], heldWitnessReader(holder));
-            // An agreement still in flight holds its order's block open, with
-            // the loading line in the clauses' place.
-            const agreementPending = !!order.checkoutHash && agreementReads.get(order.checkoutHash)?.status === "pending";
-            return { order, clauseData, processLogs, agreementPending };
-        }).filter(({ clauseData, processLogs, agreementPending }) =>
-            agreementPending || (clauseData && clauseData.clauses.length > 0) || processLogs.logs.length > 0,
-        );
-    }, [orders, agreements, agreementReads, attestationsByOrder, clauseSpecsVersion, holder]);
+    // Each order's two extractions are made once here: the rows below show
+    // them, and the list of what the evidence lacks reads their `missing`.
+    const extracted = useMemo(() => orders.map((order) => {
+        const agreement = order.checkoutHash ? agreements.get(order.checkoutHash) : undefined;
+        const clauseData = agreement ? keptClauseData(order, agreement, holder) : null;
+        // The same held-content reader the evidence file passes: what this
+        // browser holds is shown as held, and only what it does not hold is
+        // named missing.
+        const processLogs = extractProcessLogs(order, attestationsByOrder.get(order.orderHash) ?? [], heldWitnessReader(holder));
+        // An agreement still in flight holds its order's block open, with
+        // the loading line in the clauses' place.
+        const agreementPending = !!order.checkoutHash && agreementReads.get(order.checkoutHash)?.status === "pending";
+        return { order, clauseData, processLogs, agreementPending };
+    }), [orders, agreements, agreementReads, attestationsByOrder, clauseSpecsVersion, holder]);
+    const perOrder = useMemo(
+        () => extracted.filter(({ clauseData, processLogs, agreementPending }) =>
+            agreementPending || (clauseData && clauseData.clauses.length > 0) || processLogs.logs.length > 0),
+        [extracted],
+    );
 
     // What this evidence lacks, stated beside it, each part once. An agreement
     // still in flight is not listed: its order's loading line stands for it.
@@ -325,8 +326,7 @@ function ClauseEvidence({ orders }: { orders: Order[] }) {
         if (attestationsRead.status === "failed") {
             parts.push({ part: "Attestations of this process", reason: "the read of its attestations failed, so none are listed; the process may have attestations" });
         }
-        for (const order of orders) {
-            const agreement = order.checkoutHash ? agreements.get(order.checkoutHash) : undefined;
+        for (const { order, clauseData, processLogs } of extracted) {
             if (!order.checkoutHash) {
                 parts.push({
                     part: `Agreement and clauses of order ${order.orderHash}`,
@@ -342,7 +342,7 @@ function ClauseEvidence({ orders }: { orders: Order[] }) {
             }
             // A private clause this wallet keeps is shown in its place, so it
             // is not named missing; one it does not keep still is.
-            if (agreement) parts.push(...extractClauseData(order, readHeldAgreement(holder, agreement)).missing);
+            if (clauseData) parts.push(...clauseData.missing);
             const signatures = signaturesByOrder.get(order.orderHash);
             if (signatures?.status === "failed") {
                 parts.push({
@@ -357,13 +357,10 @@ function ClauseEvidence({ orders }: { orders: Order[] }) {
                     reason: "no commit calldata readable for this order and no batch that carries it, so neither party's signature was checked here",
                 });
             }
-            // The same held-content reader the evidence file passes: what
-            // this browser holds is shown as held, and only what it does not
-            // hold is named missing.
-            parts.push(...extractProcessLogs(order, attestationsByOrder.get(order.orderHash) ?? [], heldWitnessReader(holder)).missing);
+            parts.push(...processLogs.missing);
         }
         return parts;
-    }, [orders, agreements, agreementReads, signaturesByOrder, attestationsRead.status, attestationsByOrder, clauseSpecsVersion, holder]);
+    }, [extracted, agreementReads, signaturesByOrder, attestationsRead.status]);
 
     return (
         <section data-testid="audit-clause-evidence" className="space-y-6">

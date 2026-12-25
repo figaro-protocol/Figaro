@@ -25,15 +25,13 @@
  * its leg exactly; the seller paid exactly the batch total; the payout-routing
  * contract retains nothing.
  */
-import path from 'path';
-import { chromium, expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { createPublicClient, formatUnits, http, keccak256, parseUnits, stringToHex, type Hex } from 'viem';
+import { expect, test } from '@playwright/test';
+import { formatUnits, keccak256, parseUnits, stringToHex, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { CORE_ABI, ERC20_ABI } from '@/lib/core/contracts';
-import { E2E_CHAIN, LOCAL_ANVIL, RPC_URL, deployPayoutRoutingStandIn, namePayoutRoutingContract, readLocalDeploymentConfig, scanContractEvents, waitForConnected } from './devnet-helpers';
-import { attachLocalSigner } from './local-signer';
-import { gotoAsWallet } from './devnet-multi-test';
-import { smokeKeys, smokeProfileDir } from './live-order-shared';
+import { E2E_CHAIN, deployPayoutRoutingStandIn, namePayoutRoutingContract, readLocalDeploymentConfig, scanContractEvents, localPublicClient, clearStorageKeepingSealingKeys } from './devnet-helpers';
+import { tokenBalance } from './devnet-steps';
+import { openSmokeContext, smokeParties } from './live-order-shared';
 
 /** The seller's earmarked sub-account for one purpose — a key DERIVED from the
  *  seller's own key and a label, so the seller controls it and nothing leaves
@@ -57,11 +55,9 @@ test.describe('PAYOUT ROUTING — a resolved seller routes receipts through the 
         if (!core || !currency) throw new Error(`deployment record incomplete for ${E2E_CHAIN}: core=${core} token=${currency}`);
         const payoutRouter = (process.env.E2E_PAYOUT_ROUTING_CONTRACT as Hex | undefined)
             || (E2E_CHAIN === 'sepolia' ? SELLERS_CHOICE_ON_SEPOLIA : await deployPayoutRoutingStandIn());
-        const keys = smokeKeys();
-        const seller = privateKeyToAccount(keys.seller);
-        const buyer = privateKeyToAccount(keys.buyer);
-        const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
-        const balanceOf = (who: Hex) => publicClient.readContract({ address: currency, abi: ERC20_ABI, functionName: 'balanceOf', args: [who] }) as Promise<bigint>;
+        const { keys, seller, buyer } = smokeParties();
+        const publicClient = localPublicClient();
+        const balanceOf = (who: Hex) => tokenBalance(currency, who);
         const decimals = await publicClient.readContract({ address: currency, abi: ERC20_ABI, functionName: 'decimals' }) as number;
         const symbol = await publicClient.readContract({ address: currency, abi: ERC20_ABI, functionName: 'symbol' }) as string;
 
@@ -93,17 +89,11 @@ test.describe('PAYOUT ROUTING — a resolved seller routes receipts through the 
         expect(sellerBefore >= total, `seller ${seller.address} holds ${formatUnits(sellerBefore, decimals)} ${symbol}; needs ${formatUnits(total, decimals)}`).toBe(true);
         testInfo.annotations.push({ type: 'legs', description: `process=${processId} payoutRouter=${payoutRouter} tax=${formatUnits(legs[0], decimals)} ${symbol} → ${recipients[0]}; savings=${formatUnits(legs[1], decimals)} ${symbol} → ${recipients[1]} (both the seller's own earmarks)` });
 
-        const baseURL = testInfo.project.use.baseURL as string;
-        const ctx: BrowserContext = await chromium.launchPersistentContext(smokeProfileDir(seller.address), { baseURL, args: ['--disk-cache-size=1'] });
+        const { ctx, page, switchTo } = await openSmokeContext(testInfo, { seller, buyer }, seller.address);
         try {
-            await attachLocalSigner(ctx, { accounts: [seller, buyer], chain: LOCAL_ANVIL, rpcUrl: RPC_URL, defaultAccount: seller.address });
-            await ctx.addInitScript({ path: path.resolve(__dirname, './fixtures/inject-ethereum-multi.js') });
-            const page: Page = ctx.pages()[0] ?? await ctx.newPage();
-            page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
-            await page.goto('/', { waitUntil: 'domcontentloaded' });
-            await page.evaluate(() => window.localStorage.clear());
-            await gotoAsWallet(page, seller.address, `/orders/view?process=${processId}&e2e=devnet`);
-            await waitForConnected(page);
+            // The three smoke specs share one browser profile, and it holds the private half of the sealing key published on the chain.
+            await clearStorageKeepingSealingKeys(page);
+            await switchTo(seller.address, `/orders/view?process=${processId}&e2e=devnet`);
             await page.getByTestId('order-timeline-view').waitFor({ timeout: 120_000 });
             const routing = page.getByTestId('payout-routing');
             await expect(routing, 'the routing surface derives for the resolved seller').toBeVisible({ timeout: 120_000 });

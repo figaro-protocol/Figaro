@@ -1,0 +1,17 @@
+name: Install pypdf
+description: >-
+    Makes a Python virtual environment under the runner's temp folder, installs pypdf in
+    it at the release tool-versions states, and puts the environment first on the path
+    of the steps after it, so `python3` there finds pypdf. For the scan of an export's
+    PDFs (scripts/check-export-no-personal-info.mjs, which reads their text layer through
+    scripts/pdf-text.mjs). Called after the checkout.
+runs:
+    using: composite
+    steps:
+        - name: Install pypdf in a virtual environment
+          shell: bash
+          run: |
+              version=$(bash "$GITHUB_WORKSPACE/scripts/tool-version.sh" pypdf)
+              python3 -m venv "$RUNNER_TEMP/pdf-text"
+              "$RUNNER_TEMP/pdf-text/bin/pip" install --quiet "pypdf==$version"
+              echo "$RUNNER_TEMP/pdf-text/bin" >> "$GITHUB_PATH"

@@ -15,16 +15,9 @@
  * `test/fixtures/clause-key-canonical-form.json`.
  */
 import { keccak_256 } from "@noble/hashes/sha3";
+import { bytesToHex as hex, concatBytes as cat, hexToBytes as bytes } from "./bytes.js";
 
 const utf8 = (s: string): Uint8Array => new TextEncoder().encode(s);
-const hex = (b: Uint8Array): string => `0x${Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("")}`;
-const bytes = (h: string): Uint8Array => Uint8Array.from((h.slice(2).match(/../g) ?? []).map((x) => parseInt(x, 16)));
-const cat = (...parts: Uint8Array[]): Uint8Array => {
-    const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
-    let at = 0;
-    for (const p of parts) { out.set(p, at); at += p.length; }
-    return out;
-};
 const k = (...parts: Uint8Array[]): Uint8Array => keccak_256(cat(...parts));
 
 function canonical(value: unknown): string {

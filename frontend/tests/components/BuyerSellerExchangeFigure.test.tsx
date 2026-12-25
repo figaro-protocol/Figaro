@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 /**
  * The figure of one order in its two states. Proves: the amounts
  * follow the `payment` prop through the SDK's bond arithmetic (a payment of
@@ -7,13 +6,9 @@
  * each bond stays locked, and the accessible title and description are bound
  * by aria-labelledby. Does not prove: the layout as rendered in a browser.
  */
-import { afterEach, describe, expect, it } from "vitest";
-import { cleanup, render } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { render } from "@testing-library/react";
 import { BuyerSellerExchangeFigure } from "@/components/figures/BuyerSellerExchangeFigure";
-
-afterEach(() => {
-    cleanup();
-});
 
 describe("BuyerSellerExchangeFigure", () => {
     it("closed: each side locks twice the payment, the payment passes, and the bonds come back", () => {

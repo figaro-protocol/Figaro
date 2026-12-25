@@ -15,18 +15,18 @@
  * own), anchored on the registries and pinned.
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/orderFlowQuiet";
+import "../support/registryNetReads";
 import { renderHook } from "@testing-library/react";
 import {
     AGREEMENT_KIND,
     PROCESS_DESIGN_KIND,
     agreementHashOf,
     processDesignHashOf,
-    buildOrderAgreement,
     computeCheckoutHash,
     computeOrderHash,
     type Agreement,
     type ProcessDesign,
-    type Commitment,
     type Hex,
     type MemberProfileMetadata,
     type RegisteredAgreement,
@@ -34,9 +34,9 @@ import {
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { keyOf, primeClauseSpecs } from "./primeClauseSpecs";
 import { orderCommittedLog, type FixtureLog } from "./__fixtures__/coreLogs";
-import { specSource } from "@/lib/shared/clauseSpecSource";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 import { keyRegistered, pin } from "../support/registryNet";
+import { oneItemOrder } from "../support/signedOrder";
 
 const BUYER = ANVIL_ACCOUNTS[1] as Hex;
 const SELLER = ANVIL_ACCOUNTS[2] as Hex;
@@ -46,25 +46,12 @@ const PROCESS = `0x${"9a".repeat(32)}` as Hex;
 /** An order hash no row's fields hash to. */
 const UNHASHED_ORDER = `0x${"01".repeat(32)}` as Hex;
 
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => SELLER, client: () => ({}) }, {
-    useWalletClient: () => ({ data: null }),
-    useSignTypedData: () => ({ signTypedDataAsync: async () => `0x${"11".repeat(65)}` }),
-}));
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).signingWagmiMock({ address: () => SELLER }));
 
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x00000000000000000000000000000000000000c0" }));
-vi.mock("@/lib/registries/contracts", async (importOriginal) =>
-    (await import("../support/registryNet")).registryContracts(await importOriginal<typeof import("@/lib/registries/contracts")>()));
 
-vi.mock("@/lib/shared/publicClient", async () => (await import("../support/registryNet")).bindingsClient());
-
-vi.mock("@/lib/shared/ipfsService", async (importOriginal) =>
-    (await import("../support/registryNet")).pinnedDocuments(await importOriginal<typeof import("@/lib/shared/ipfsService")>()));
-
-vi.mock("@figaro-protocol/sdk", async (importOriginal) => {
-    const actual = await importOriginal<typeof import("@figaro-protocol/sdk")>();
-    return { ...actual, verifyCommitmentSignature: async () => true };
-});
+vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({ ...(await importOriginal<typeof import("@figaro-protocol/sdk")>()), verifyCommitmentSignature: async () => true }));
 
 let processDesignHash: Hex;
 vi.mock("@/lib/registries/profileFetcher", async (importOriginal) => {
@@ -108,10 +95,6 @@ vi.mock("@/lib/core/indexer", async (importOriginal) => {
 
 const commitSignedOrder = vi.fn(async () => `0x${"cc".repeat(32)}` as Hex);
 vi.mock("@/lib/core/orderCommitted", () => ({ commitSignedOrder: (...args: unknown[]) => commitSignedOrder(...(args as [])) }));
-vi.mock("@/lib/fee/orderFee", async () => (await import("../support/orderFeeMock")).orderFeeMock());
-vi.mock("@/lib/core/useFigaroActions", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/core/useFigaroActions")>()), useFigaroActions: () => ({ commit: vi.fn() }) }));
-vi.mock("@/lib/composability/useSwapAndCommitActions", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/composability/useSwapAndCommitActions")>()), useSwapAndCommitActions: () => ({ swapAndCommit: vi.fn() }) }));
-vi.mock("@/lib/data/runtimeServicesContext", () => ({ useRuntimeServices: () => ({}) }));
 vi.mock("@/lib/data/handoff/relayChannel", () => ({ relayCommitmentPayload: vi.fn() }));
 
 const { useOrderCommitmentFlow } = await import("@/lib/checkout/orderCommitmentFlow");
@@ -142,25 +125,21 @@ function anchorDesign(): void {
     keyRegistered(AGREEMENT_KIND, CHILD_HASH, pin(CHILD_REGISTERED), 1n);
 }
 
+/** What an order instantiating `agreementHash` with `follows` adds to the one-item order. */
+const termsOf = (agreementHash: Hex, title: string, follows: Hex[]) => ({
+    clauses: { [keyOf("figaro-consent")]: { documents: docs(title) } },
+    agreement: (built: Agreement): Agreement => ({ ...built, provenance: { agreementHash, processDesignHash }, follows }),
+});
 /** An order's agreement instantiating `agreementHash` with `follows`. */
 function orderAgreement(seller: Hex, agreementHash: Hex, title: string, follows: Hex[]): Agreement {
-    const { agreement } = buildOrderAgreement(BUYER, seller, {
-        [keyOf("figaro-commerce")]: { lineItems: [{ itemId: "item-1", name: "Item", quantity: 1, unitPrice: "1000" }] },
-        [keyOf("figaro-consent")]: { documents: docs(title) },
-    }, specSource());
-    return { ...agreement, provenance: { agreementHash, processDesignHash }, follows };
+    return oneItemOrder(BUYER, seller, {}, termsOf(agreementHash, title, follows)).agreement;
 }
 
 /** The child order the buyer relays: following `follows`, carrying the
  *  agreements in `followed`. */
 function childPayload(follows: Hex[], followed: Agreement[]): CommitmentPayload {
-    const agreement = orderAgreement(SELLER, CHILD_HASH, "Child terms", follows);
-    const commitment: Commitment = {
-        processId: PROCESS, buyer: BUYER, seller: SELLER, token: CURRENCY,
-        payment: 1000n, runningTotal: 2000n, checkoutHash: computeCheckoutHash(agreement),
-        salt: 2n, commitDeadline: 9_999_999_999n,
-    };
-    return { commitment, agreement, buyerSig: `0x${"22".repeat(65)}` as Hex, followed };
+    const order = oneItemOrder(BUYER, SELLER, { processId: PROCESS, token: CURRENCY, runningTotal: 2000n, salt: 2n }, termsOf(CHILD_HASH, "Child terms", follows));
+    return { ...order, buyerSig: `0x${"22".repeat(65)}` as Hex, followed };
 }
 
 describe("acceptOrder checks the orders a sub-order follows against its design", () => {

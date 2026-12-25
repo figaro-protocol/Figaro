@@ -11,8 +11,9 @@
  * `./checkoutPageQuiet` above the import of `CheckoutView`.
  */
 import { vi } from "vitest";
+import type { DispatchRaceStep, useDispatchRace } from "@/lib/checkout/dispatchRace";
+import { BUYER, SELLER } from "./parties";
 
-export const SELLER = "0x00000000000000000000000000000000000000aa";
 export const CO_SELLER = "0x00000000000000000000000000000000000000cc";
 export const DENOM = "0x00000000000000000000000000000000000000d2";
 export const FUNDING_TOKEN = "0x00000000000000000000000000000000000000f1";
@@ -29,28 +30,55 @@ export const courier = (items: () => unknown[]) => ({
     get items() { return items(); },
 });
 
+/** The kitchen's one item, as its catalog lists it. */
+export const MEAL = { id: "meal", name: "Meal", price: "5", available: true };
+/** The courier's one ride, as its catalog lists it. */
+export const RIDE = { id: "ride", name: "Ride", price: "2", available: true };
+/** Another ride of the courier's, for a test whose seller named an item. */
+export const SHORT_RIDE = { id: "ride-short", name: "Short ride", price: "2", available: true };
+
 /** `useRegisteredCatalogs`, answering one read across renders. */
 export function catalogsMock(...catalogs: unknown[]) {
     const answer = { read: { status: "present", value: catalogs } };
     return { useRegisteredCatalogs: () => answer };
 }
 
-/** `useMemberBoundAssemblies`: one design of two orders, the same read across renders. */
-export function twoOrderDesignMock() {
-    const read = {
-        status: "present",
-        value: [{
-            slug: "two",
-            name: "Two",
-            hydratedAssembly: { assembly: { agreements: [{ id: "agreement-0" }, { id: "agreement-1" }], processClauses: {} } },
-            coSellerBindings: [],
-        }],
+/** `useRegisteredCatalogs`: the kitchen alone, accepting the denomination and the funding token. */
+export const twoTokenKitchenMock = () => catalogsMock(kitchen({ acceptedTokens: [DENOM_ACCEPTED, { address: FUNDING_TOKEN, symbol: "FND" }] }));
+
+/** `useRegisteredCatalogs`: the kitchen's meal and the courier's one ride. */
+export const mealAndRideCatalogsMock = () => catalogsMock(kitchen({ items: [MEAL] }), courier(() => RIDES));
+const RIDES = [RIDE];
+
+/**
+ * `useMemberBoundAssemblies`: one design, read anew on every render.
+ * `agreements` are its orders; `more` adds what a test binds to it (co-seller
+ * bindings, paths).
+ */
+export function designMock(slug: string, name: string, agreements: () => { id: string }[], more: () => Record<string, unknown> = () => ({})) {
+    return {
+        useMemberBoundAssemblies: () => ({
+            status: "present",
+            value: [{ slug, name, hydratedAssembly: { assembly: { agreements: agreements(), processClauses: {} } }, coSellerBindings: [], ...more() }],
+        }),
+        withBoundCoSellers: (a: unknown) => a,
     };
-    return { useMemberBoundAssemblies: () => read, withBoundCoSellers: (a: unknown) => a };
 }
 
+/** `useMemberBoundAssemblies`: one design, the same read across renders. */
+export function heldDesignMock(slug: string, name: string, agreements: { id: string }[]) {
+    const design = designMock(slug, name, () => agreements);
+    const read = design.useMemberBoundAssemblies();
+    return { ...design, useMemberBoundAssemblies: () => read };
+}
+
+/** `useMemberBoundAssemblies`: one design of two orders, the same read across renders. */
+export const twoOrderDesignMock = () => heldDesignMock("two", "Two", [{ id: "agreement-0" }, { id: "agreement-1" }]);
+
+/** One line of the cart, the meal at 5 as the cart snapshotted it; `over` replaces any field. */
+export const cartLine = (over: Record<string, unknown> = {}) => ({ sellerId: SELLER, catalogItemId: "meal", name: "Meal", price: "5", quantity: 1, ...over });
 /** The cart: one meal at 5. */
-export const CART = { items: [{ sellerId: SELLER, catalogItemId: "meal", name: "Meal", price: "5", quantity: 1 }] };
+export const CART = { items: [cartLine()] };
 export const cartMock = () => ({ useCartStore: () => CART });
 
 /**
@@ -73,8 +101,69 @@ export function checkoutMock(address: () => string | undefined = () => undefined
 /** The plan of one sub-order, `agreement-1`, bound to `seller` and the item named for it. */
 export const subOrderPlan = (seller?: string, itemId?: string) => [{ node: { nodeId: "agreement-1", clauses: {} }, seller, itemId }];
 
+/**
+ * `@figaro-protocol/sdk` for a design pinned to the denomination: the real
+ * module, with the pin read as `DENOM`. `clauses` answers the clauses an
+ * order composes (none by default), `plan` the sub-orders and their sellers,
+ * and `designHash` the design's key; the real functions answer the two a test
+ * leaves out.
+ */
+export function pinnedDesignSdkMock<M extends object>(actual: M, parts: {
+    clauses?: (order: { id: string }) => Record<string, unknown>;
+    plan?: () => unknown[];
+    designHash?: string;
+} = {}) {
+    const { clauses, plan, designHash } = parts;
+    return {
+        ...actual,
+        readUtilityTokenPin: () => DENOM,
+        agreementClauses: (_design: unknown, order: { id: string }) => clauses?.(order) ?? {},
+        ...(designHash ? { processDesignHashOf: () => designHash } : {}),
+        ...(plan ? { planSubOrderSellers: plan } : {}),
+    };
+}
+
+/** A design key for a test that reads none of what it names. */
+export const DESIGN_HASH = `0x${"ab".repeat(32)}`;
+
+/**
+ * `@figaro-protocol/sdk` for a design whose sub-order no seller is bound to:
+ * the design pinned to the denomination, composing no clause, its one
+ * sub-order left for the buyer to fill.
+ */
+export const unboundSubOrderSdkMock = <M extends object>(actual: M) =>
+    pinnedDesignSdkMock(actual, { designHash: DESIGN_HASH, plan: () => subOrderPlan() });
+
+/**
+ * What a test of the courier's sub-order sets, read by `./checkoutPageCourier`
+ * and `courierSubOrderSdkMock`: the courier's catalog items, which the
+ * sub-order is priced from; the item the seller named for the courier, when
+ * it named one; and the walk's own measure refusals as the page reads them
+ * before the click (computed over a real spec in
+ * tests/lib/catalogueMeasuresWalk.test.ts).
+ */
+export const courierCheckout = {
+    courierItems: [] as Array<Record<string, unknown>>,
+    planItemId: undefined as string | undefined,
+    measureRefusals: [] as string[],
+};
+/** `courierCheckout` as a test starts: the courier offers `items`, the seller named none of them, the walk refuses nothing. */
+export function resetCourierCheckout(...items: Array<Record<string, unknown>>) {
+    courierCheckout.courierItems = items;
+    courierCheckout.planItemId = undefined;
+    courierCheckout.measureRefusals = [];
+}
+
+/**
+ * `@figaro-protocol/sdk` for a design whose sub-order is the courier's: the
+ * design pinned to the denomination, composing `clauses()`, its one sub-order
+ * bound to `CO_SELLER` and the item `courierCheckout.planItemId` names.
+ */
+export const courierSubOrderSdkMock = <M extends object>(actual: M, clauses: () => Record<string, unknown> = () => ({})) =>
+    pinnedDesignSdkMock(actual, { clauses, plan: () => subOrderPlan(CO_SELLER, courierCheckout.planItemId) });
+
 /** What a won race for `agreement-1` answers. */
-const WON_RACE = {
+export const WON_RACE = {
     nodeId: "agreement-1",
     blinding: {},
     selection: { seller: CO_SELLER, price: "2", item: { id: "ride", name: "Ride" } },
@@ -82,6 +171,15 @@ const WON_RACE = {
     deadline: 9_999_999_999n,
     race: {},
 };
+/** The race as `DispatchRacePanel` reads it, at one step; `over` replaces any member. */
+export function raceAt(step: DispatchRaceStep, over: Record<string, unknown> = {}) {
+    return {
+        step, error: null, candidates: [], repliedCount: 0, result: null, quoting: false,
+        start: vi.fn(), reset: vi.fn(), pick: vi.fn(), selectNow: vi.fn(),
+        ...over,
+    } as unknown as ReturnType<typeof useDispatchRace>;
+}
+
 export const wonRaceMock = () => ({
     useDispatchRace: () => ({ result: WON_RACE, start: async () => undefined, reset: () => undefined }),
     postToAgentEndpoint: vi.fn(),
@@ -116,6 +214,12 @@ export function recordedSigning(H: SwapRecord) {
             return request;
         },
     };
+}
+
+/** `@/lib/checkout` for a connected buyer whose signing steps are recorded in `H`; `flow` adds to the order flow. */
+export function recordedCheckoutMock(H: SwapRecord, flow: () => Record<string, unknown>) {
+    const signing = recordedSigning(H);
+    return checkoutMock(() => BUYER, () => ({ ...flow(), ...signing }));
 }
 
 /**

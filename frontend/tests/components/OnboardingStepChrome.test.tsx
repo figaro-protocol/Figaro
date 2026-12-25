@@ -20,15 +20,29 @@ describe("OnboardingStepFooter", () => {
         render(
             <OnboardingStepFooter
                 defaultBackHref="/members/identity"
-                backHref="/members/manage"
-                backLabel="← Cancel"
-                submitLabel="Save"
-                submitInFlight
+                chrome={{ backHref: "/members/manage", backLabel: "← Cancel", submitLabel: "Save", submitInFlight: true }}
             />,
         );
         expect(screen.getByRole("link", { name: "← Cancel" }).getAttribute("href")).toBe("/members/manage");
         const submit = screen.getByRole("button", { name: "Saving…" });
         expect((submit as HTMLButtonElement).disabled).toBe(true);
+    });
+});
+
+describe("OnboardingStepFooter — why the save failed", () => {
+    it("shows the caller's error from the chrome above the row", () => {
+        render(<OnboardingStepFooter defaultBackHref="/members" chrome={{ externalError: "The pin was refused." }} />);
+        expect(screen.getByRole("alert").textContent).toBe("The pin was refused.");
+    });
+
+    it("shows the form's own error in place of the caller's when it has one", () => {
+        render(<OnboardingStepFooter defaultBackHref="/members" chrome={{ externalError: "The pin was refused." }} error="Pick a process design." />);
+        expect(screen.getByRole("alert").textContent).toBe("Pick a process design.");
+    });
+
+    it("shows no error line with neither", () => {
+        render(<OnboardingStepFooter defaultBackHref="/members" chrome={{}} />);
+        expect(screen.queryByRole("alert")).toBeNull();
     });
 });
 

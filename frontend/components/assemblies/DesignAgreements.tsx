@@ -1,16 +1,18 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "@/components/shared/Link";
 import { MarketingSection } from "@/components/marketing/MarketingSection";
 import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
-import { SearchParamsBoundary, processIdParam, slugParam } from "@/components/shared/QueryParamPage";
+import { getProcessDesignRefusal, processDesignRefusedText } from "@/lib/registries/useAgreementRegistry";
+import { processIdParam, QueryParamNone, SearchParamsBoundary, slugParam } from "@/components/shared/QueryParamPage";
 import { usePublishedAssemblies } from "@/lib/registries/useProcessRegistry";
 import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
 import { composesForumUrl } from "@/lib/shared/clauseSpecSource";
 import { isRecourseClause } from "@/lib/semantic/processRecourse";
-import { PENDING, applyUntilCleanup, type NetworkRead } from "@/lib/shared/networkRead";
+import type { NetworkRead } from "@/lib/shared/networkRead";
+import { useNetworkRead } from "@/lib/shared/useNetworkRead";
 import { matchDesignSlug, readRegisteredDesign, type RegisteredDesign } from "@/lib/checkout/registeredDesign";
 import {
     projectDesignTerms,
@@ -22,6 +24,7 @@ import {
     type TermField,
 } from "@/lib/checkout/designTerms";
 import { FaqList } from "@/components/assemblies/FaqList";
+import { PROSE_LINK } from "@/components/shared/proseLink";
 
 /**
  * DesignAgreements — one registered process design's agreements, read as
@@ -52,7 +55,6 @@ const FILLED_BY: Record<FieldFiller, string> = {
     buyer: "Left to the buyer",
 };
 
-const LINK = "text-ink-heading font-medium hover:underline";
 
 function Line({ children, testId }: { children: ReactNode; testId?: string }) {
     return (
@@ -107,7 +109,7 @@ function ClosingAnswers() {
                 In that one transaction every seller is paid and every bond is refunded, the buyer&apos;s own included. Each payment comes out of the buyer&apos;s bond. Closing is the buyer&apos;s own judgment that the work is done: the smart contract reads no report before it pays.
             </p>
             <p className="text-base text-ink-body leading-relaxed" data-testid="design-no-clock">
-                If the buyer never closes, no one is paid and every bond stays locked, the buyer&apos;s own included. <Link href="/agents/worked-example" className={LINK}>More on a buyer who never closes</Link>
+                If the buyer never closes, no one is paid and every bond stays locked, the buyer&apos;s own included. <Link href="/agents/worked-example" className={PROSE_LINK}>More on a buyer who never closes</Link>
             </p>
         </MarketingSection>
     );
@@ -149,7 +151,7 @@ function DesignForum({ terms }: { terms: DesignTerms }) {
                                 {url && (
                                     <>
                                         {" ("}
-                                        <a href={url} target="_blank" rel="noopener noreferrer" className={LINK}>its own site</a>
+                                        <a href={url} target="_blank" rel="noopener noreferrer" className={PROSE_LINK}>its own site</a>
                                         {")"}
                                     </>
                                 )}
@@ -272,7 +274,7 @@ function DesignTermsBody({ design }: { design: RegisteredDesign & { hydrated: No
                     </p>
                 )}
                 <p className="text-sm">
-                    <Link href="/communities" className={LINK}>Every process design</Link>
+                    <Link href="/communities" className={PROSE_LINK}>Every process design</Link>
                 </p>
             </MarketingSection>
 
@@ -299,12 +301,7 @@ function DesignTermsBody({ design }: { design: RegisteredDesign & { hydrated: No
 
 /** The process design under one key, read once as the page opens. */
 function useRegisteredDesign(processDesignHash: `0x${string}`): NetworkRead<RegisteredDesign> {
-    const [read, setRead] = useState<{ key: string; read: NetworkRead<RegisteredDesign> } | null>(null);
-    useEffect(
-        () => applyUntilCleanup(readRegisteredDesign(processDesignHash), (r) => setRead({ key: processDesignHash, read: r })),
-        [processDesignHash],
-    );
-    return read && read.key === processDesignHash ? read.read : PENDING;
+    return useNetworkRead([processDesignHash], () => readRegisteredDesign(processDesignHash));
 }
 
 function DesignByKey({ processDesignHash }: { processDesignHash: `0x${string}` }) {
@@ -316,6 +313,10 @@ function DesignByKey({ processDesignHash }: { processDesignHash: `0x${string}` }
     }
     const design = read.value;
     if (!design.hydrated) {
+        // Registered, and refused by the SDK for what it holds: an answer
+        // about the design, not a read that failed.
+        const refusal = getProcessDesignRefusal(design.processDesignHash);
+        if (refusal) return <Line testId="design-refused">{processDesignRefusedText(design.processDesignHash, refusal)}</Line>;
         // Registered, and its document, or one of its agreements, could not
         // be read or is not the one its key names: never "not registered".
         return (
@@ -355,12 +356,10 @@ function DesignAgreementsRecord() {
         : slug !== null && slugParam(slug) ? <DesignBySlug slug={slug} /> : null;
     if (!subject) {
         return (
-            <div className="container mx-auto px-6 py-12">
-                <p className="text-sm text-ink-muted" data-testid="query-param-none">
-                    This page shows the agreements of one process design, and its address names none: add <code>?hash=…</code> to it, or pick a process on{" "}
-                    <a href="/communities" className="text-ink-heading underline hover:text-ink-body">the communities page</a>.
-                </p>
-            </div>
+            <QueryParamNone>
+                This page shows the agreements of one process design, and its address names none: add <code>?hash=…</code> to it, or pick a process on{" "}
+                <a href="/communities" className="text-ink-heading underline hover:text-ink-body">the communities page</a>.
+            </QueryParamNone>
         );
     }
     return (

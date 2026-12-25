@@ -31,20 +31,19 @@ import {
     useWithdrawalCooldown,
 } from "@/lib/registries/useMembersRegistry";
 import { DEFAULT_IPFS_SERVICE } from "@/lib/shared/ipfsService";
-import { fetchMemberProfile } from "@/lib/registries/profileFetcher";
+import { useMemberProfileDocument } from "@/lib/registries/useMemberProfileDocument";
 import { sellerPageHref } from "@/lib/registries/memberListing";
 import { unpinSupersededProfileArtifacts } from "@/lib/registries/profileErasure";
 import { extractErrorMessage } from "@/lib/shared/errors";
+import { useBusyAction } from "@/lib/shared/useBusyAction";
 import { cooldownPhrase } from "@/lib/registries/cooldownPhrase";
 import type { MemberProfileMetadata } from "@/lib/registries/memberProfileMetadata";
-import { PENDING, readNetworkDocument, applyUntilCleanup, type NetworkRead } from "@/lib/shared/networkRead";
-import { useDepsChanged } from "@/lib/shared/useDepsChanged";
-import { formatToken } from "@/lib/shared/utils";
-import { activeChain } from "@/lib/shared/chains";
+import { nativeAmount } from "@/lib/shared/nativeAmount";
+import { presentValue } from "@/lib/shared/networkRead";
+import { formatBlockTimestamp } from "@/lib/shared/formatTimestamp";
 import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
-
-/** A native-token amount (a stake) in the chain's own units. */
-const nativeAmount = (amount: bigint) => formatToken(amount, activeChain.nativeCurrency.decimals);
+import { ConfirmInline } from "@/components/shared/ConfirmInline";
+import { PROSE_LINK } from "@/components/shared/proseLink";
 
 
 export function MemberLanding() {
@@ -94,7 +93,7 @@ export function MemberLanding() {
                 <PendingDepositNotice address={address} />
                 <p className="text-base text-ink-body leading-relaxed">
                     To register again,{" "}
-                    <Link href="/members/identity" className="text-ink-heading font-medium hover:underline">
+                    <Link href="/members/identity" className={PROSE_LINK}>
                         start with Identity
                     </Link>.
                 </p>
@@ -107,7 +106,7 @@ export function MemberLanding() {
             address={address!}
             metadataURI={registration.value.metadataURI}
             registeredBlock={registration.value.registeredBlock}
-            deposit={deposit.status === "present" ? deposit.value : undefined}
+            deposit={presentValue(deposit) ?? undefined}
             onWithdrawn={() => { refetchWithdrawal(); void refetch(); }}
         />
     );
@@ -157,24 +156,16 @@ function RegisteredCard({
     deposit,
     onWithdrawn,
 }: RegisteredCardProps) {
-    const [profileRead, setProfileRead] = useState<NetworkRead<MemberProfileMetadata>>(PENDING);
-    const profile = profileRead.status === "present" ? profileRead.value : null;
-
-    // A new profile URI reads as pending from the render it changes in
-    // (`useDepsChanged`); the effect fetches only.
-    const uriChanged = useDepsChanged([metadataURI]);
-    if (uriChanged) setProfileRead(PENDING);
-
-    useEffect(() => {
-        // The shared reviver-backed, size-capped, cached fetcher — NOT a
-        // hand-rolled fetch+JSON.parse: a member profile is
-        // permissionless untrusted network JSON, so it routes through the same
-        // prototype-pollution-stripping path every other profile read uses.
-        // A profile no gateway answered with is `failed`; a document that is
-        // no profile is `absent`. Either shows no heading, and no endless
-        // loading line.
-        return applyUntilCleanup(readNetworkDocument("MemberLanding.profile", () => fetchMemberProfile(metadataURI)), setProfileRead);
-    }, [metadataURI]);
+    // The shared reviver-backed, size-capped, cached fetcher — NOT a
+    // hand-rolled fetch+JSON.parse: a member profile is permissionless
+    // untrusted network JSON, so it routes through the same
+    // prototype-pollution-stripping path every other profile read uses.
+    // A profile no gateway answered with is `failed`; a document that is
+    // no profile is `absent`. Either shows no heading, and no endless
+    // loading line. A new profile URI reads as pending from the render it
+    // changes in.
+    const profileRead = useMemberProfileDocument(metadataURI);
+    const profile = presentValue(profileRead);
 
     return (
         <div className="space-y-8">
@@ -296,6 +287,12 @@ function ManageList({
     );
 }
 
+/** The failure line of a stake claim whose cause carries no message of its own. */
+const RECLAIM_FAILED = "Reclaiming the stake failed.";
+/** The same for the request to leave, and for the unpin that follows it. */
+const LEAVE_FAILED = "Leaving the registry failed.";
+const UNPIN_FAILED = "Unpinning the profile files failed.";
+
 /**
  * The stake a wallet is owed after leaving, and the claim once its cooldown
  * has elapsed. Rendered in BOTH the registered and the left state — leaving
@@ -304,7 +301,7 @@ function ManageList({
 function PendingDepositNotice({ address }: { address: `0x${string}` | undefined }) {
     const { pending, releaseAt, withdrawable, refetch } = useWithdrawalStatus(address);
     const { withdraw, withdrawCall, isPending, isConfirming, error } = useWithdrawDeposit();
-    const [claimError, setClaimError] = useState<string | null>(null);
+    const { error: claimError, run: runClaim } = useBusyAction();
     const [claimed, setClaimed] = useState(false);
     // The leave step's receipt shape: hold the hash the claim returned and the
     // amount it reclaimed, and refetch (which redirects an unregistered wallet to the
@@ -356,18 +353,13 @@ function PendingDepositNotice({ address }: { address: `0x${string}` | undefined 
     const canClaim = withdrawable.status === "present" && withdrawable.value;
     const busy = isPending || isConfirming;
 
-    async function handleClaim() {
-        setClaimError(null);
+    const handleClaim = () => runClaim(RECLAIM_FAILED, async () => {
         // The amount is read before the claim: after it, the chain's pending
         // stake reads zero.
         const amount = owed;
-        try {
-            const hash = await withdraw();
-            setReceipt({ hash, amount });
-        } catch (e: unknown) {
-            setClaimError(extractErrorMessage(e, String(e)));
-        }
-    }
+        const hash = await withdraw();
+        setReceipt({ hash, amount });
+    });
 
     return (
         <Card className="p-4 mb-4 text-sm space-y-2">
@@ -378,7 +370,7 @@ function PendingDepositNotice({ address }: { address: `0x${string}` | undefined 
                 {canClaim
                     ? "The cooldown has passed — you can take it back now."
                     : releaseAt.status === "present"
-                        ? `Released ${new Date(Number(releaseAt.value) * 1000).toLocaleString()}. You are already de-listed; only the stake is still waiting.`
+                        ? `Released ${formatBlockTimestamp(releaseAt.value)}. You are already de-listed; only the stake is still waiting.`
                         : null}
             </p>
             <Button variant="outline" size="sm" onClick={handleClaim} disabled={!canClaim || busy}>
@@ -388,7 +380,7 @@ function PendingDepositNotice({ address }: { address: `0x${string}` | undefined 
             {canClaim && !busy && <GasCostLine call={withdrawCall} testId="stake-reclaim-gas-cost" />}
             {(claimError || error) && (
                 <p className="text-xs text-error-fg" role="alert">
-                    {claimError ?? extractErrorMessage(error, String(error))}
+                    {claimError ?? extractErrorMessage(error, RECLAIM_FAILED)}
                 </p>
             )}
         </Card>
@@ -410,7 +402,7 @@ function WithdrawRow({
     const client = usePublicClient();
     const { requestWithdrawal, requestWithdrawalCall, isPending, isConfirming, isSuccess, hash, error } = useRequestWithdrawal();
     const { data: cooldown } = useWithdrawalCooldown();
-    const [submitError, setSubmitError] = useState<string | null>(null);
+    const { error: submitError, setError: setSubmitError, run: runLeave } = useBusyAction();
     const [confirming, setConfirming] = useState(false);
     const [receiptHash, setReceiptHash] = useState<`0x${string}` | null>(null);
     const isProcessing = isPending || isConfirming;
@@ -423,19 +415,10 @@ function WithdrawRow({
         setReceiptHash(hash);
     }
 
-    async function handleWithdraw() {
-        setSubmitError(null);
-        if (!client || !address) {
-            setSubmitError("No public client / wallet — reload and retry.");
-            return;
-        }
-        try {
-            await requestWithdrawal();
-            setConfirming(false);
-        } catch (e: unknown) {
-            setSubmitError(extractErrorMessage(e, String(e)));
-            return;
-        }
+    const handleWithdraw = () => runLeave(LEAVE_FAILED, async () => {
+        if (!client || !address) throw new Error("No public client / wallet — reload and retry.");
+        await requestWithdrawal();
+        setConfirming(false);
         // De-surfaced on-chain — complete the erasure locally NOW, at the
         // request, not at the later claim: the member has left, so nothing
         // of theirs should stay published while the cooldown runs. A
@@ -448,11 +431,9 @@ function WithdrawRow({
                 nextProfile: null,
             });
         } catch (e: unknown) {
-            setSubmitError(
-                `You have left the registry; your profile files stay pinned. ${extractErrorMessage(e, String(e))}`,
-            );
+            throw new Error(`You have left the registry; your profile files stay pinned. ${extractErrorMessage(e, UNPIN_FAILED)}`);
         }
-    }
+    });
 
     // ── Receipt state: success, awaiting the member's dismissal ──
     if (receiptHash) {
@@ -465,10 +446,7 @@ function WithdrawRow({
                         <span className="font-semibold text-ink-heading">You have left the registry.</span>
                         {" "}You are de-listed from discovery straight away. Your stake of
                         {" "}{deposit !== undefined ? nativeAmount(deposit) : "…"} tokens
-                        {" "}is reclaimable
-                        {cooldown !== undefined && cooldown > 0n
-                            ? " once the cooldown has passed — come back to this page for it."
-                            : " now — come back to this page for it."}
+                        {" "}is reclaimable {cooldownPhrase(cooldown)} — come back to this page for it.
                     </>
                 }
                 rows={[{ label: "Tx:", value: receiptHash, transaction: receiptHash }]}
@@ -506,13 +484,7 @@ function WithdrawRow({
                     <span className="text-ink-body">Leave the registry</span>
                     <span className="ml-2 text-xs">De-lists you from discovery straight away; the {depositLabel} follows {cooldownPhrase(cooldown)}.</span>
                 </div>
-                <Button
-                    type="button"
-                    variant="link"
-                    size="sm"
-                    onClick={() => setConfirming(true)}
-                    className="px-0 text-xs text-inherit underline hover:text-ink-heading"
-                >
+                <Button type="button" variant="quietLink" size="sm" onClick={() => setConfirming(true)}>
                     Begin
                 </Button>
             </li>
@@ -520,33 +492,19 @@ function WithdrawRow({
     }
 
     return (
-        <li className="py-3 border-b border-default space-y-2 text-sm text-ink-body">
-            <p className="text-xs">
-                Two steps, deliberately. This one clears your registration and de-lists you from discovery immediately — the stake is what keeps you surfaced — and you can register again at once. The stake of {deposit !== undefined ? nativeAmount(deposit) : "…"} tokens is released separately{cooldown !== undefined && cooldown > 0n ? ", after a cooldown" : ""}; a stake that could be recycled the moment you left would not price anything. Your profile and catalog pins are unpinned as part of this step.
-            </p>
-            <div className="flex items-center gap-3">
-                <Button variant="outline" size="sm" onClick={handleWithdraw} disabled={isProcessing}>
-                    {isProcessing ? "Leaving…" : "Confirm and leave"}
-                </Button>
-                <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setConfirming(false)}
-                    disabled={isProcessing}
-                    className="px-0 text-xs text-ink-muted hover:bg-transparent hover:text-ink-heading"
-                >
-                    Cancel
-                </Button>
-            </div>
+        <ConfirmInline
+            as="li"
+            className="py-3 border-b border-default space-y-2 text-sm text-ink-body"
+            explanation={<>Two steps, deliberately. This one clears your registration and de-lists you from discovery immediately — the stake is what keeps you surfaced — and you can register again at once. The stake of {deposit !== undefined ? nativeAmount(deposit) : "…"} tokens is released separately, {cooldownPhrase(cooldown)}. A stake that could be recycled the moment you left would not price anything. Your profile and catalog pins are unpinned as part of this step.</>}
+            confirmLabel="Confirm and leave"
+            busyLabel="Leaving…"
+            busy={isProcessing}
+            onConfirm={handleWithdraw}
+            onCancel={() => setConfirming(false)}
+            error={submitError ?? (error ? extractErrorMessage(error, LEAVE_FAILED) : null)}
+        >
             {/* The gas of the request alone: it sends no tokens, and the stake follows later, by its own claim. */}
             {!isProcessing && <GasCostLine call={requestWithdrawalCall} testId="leave-gas-cost" />}
-            {(submitError || error) && (
-                <p className="text-xs text-error-fg" role="alert">
-                    {submitError ?? extractErrorMessage(error, String(error))}
-                </p>
-            )}
-        </li>
+        </ConfirmInline>
     );
 }
-

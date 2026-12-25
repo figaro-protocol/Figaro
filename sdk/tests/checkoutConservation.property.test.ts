@@ -24,12 +24,8 @@ import type { HydratedProcessDesign } from "../src/process.js";
 import { hydrateAuthored } from "./hydrate.js";
 import { keyOf, specSourceFromFixtures } from "./specFixtures.js";
 import { addressArb } from "./propertyArbs.js";
-import { ANVIL_ACCOUNTS } from "../../test/fixtures/anvilAccounts.js";
+import { BUYER, SELLER, TOKEN, CORE, CHAIN_ID } from "./parties.js";
 
-const BUYER = ANVIL_ACCOUNTS[0];
-const SELLER = ANVIL_ACCOUNTS[16];
-const CURRENCY = "0x0000000000000000000000000000000000000001" as const;
-const CORE = "0x00000000000000000000000000000000000000c0" as const;
 const NO_SPECS = specSourceFromFixtures([]);
 const SPECS = specSourceFromFixtures(["figaro-commerce"]);
 
@@ -67,6 +63,23 @@ function assemblyFrom(parents: readonly number[][]): HydratedProcessDesign {
     });
 }
 
+/** The orders of the chain `parents` shapes, node i paying `payments[i]`,
+ *  with the payment given to each node by its id. */
+async function ordersOf(payments: readonly bigint[], parents: readonly number[][]) {
+    const paymentOf = new Map(payments.map((p, i) => [`n${i}`, p]));
+    const orders = await reconstructOrdersFromProcessDesign(assemblyFrom(parents), {
+        buyer: BUYER,
+        currency: TOKEN,
+        chainId: CHAIN_ID,
+        core: CORE,
+        specs: SPECS,
+        nodes: (planned) => ({ seller: SELLER, payment: paymentOf.get(planned.nodeId)! }),
+        salt: () => 1n,
+        deadline: 1770000000n,
+    });
+    return { paymentOf, orders };
+}
+
 /** A decimal price string valid for `parseUnits(price, decimals)`: up to
  *  `decimals` fractional digits. */
 const priceArb = fc
@@ -89,18 +102,7 @@ describe("reconstructOrdersFromProcessDesign — payment conservation", () => {
     it("runningTotal is the exact prefix sum; the final order carries the total of all node payments", async () => {
         await fc.assert(
             fc.asyncProperty(chainArb, async ({ payments, parents }) => {
-                const assembly = assemblyFrom(parents);
-                const paymentOf = new Map(payments.map((p, i) => [`n${i}`, p]));
-                const orders = await reconstructOrdersFromProcessDesign(assembly, {
-                    buyer: BUYER,
-                    currency: CURRENCY,
-                    chainId: 31337,
-                    core: CORE,
-                    specs: SPECS,
-                    nodes: (planned) => ({ seller: SELLER, payment: paymentOf.get(planned.nodeId)! }),
-                    salt: () => 1n,
-                    deadline: 1770000000n,
-                });
+                const { paymentOf, orders } = await ordersOf(payments, parents);
 
                 // Conservation: running total is the prefix sum in commit order…
                 let running = 0n;
@@ -115,7 +117,7 @@ describe("reconstructOrdersFromProcessDesign — payment conservation", () => {
                     expect(order.commitment.payment).toBe(order.payment);
                     // The commitment alone carries the token and the payment:
                     // no clause of any order restates either.
-                    expect(order.commitment.token).toBe(CURRENCY);
+                    expect(order.commitment.token).toBe(TOKEN);
                     for (const clause of order.agreement.clauses) {
                         expect(clause.data).not.toHaveProperty("currency");
                         expect(clause.data).not.toHaveProperty("payment");
@@ -131,18 +133,7 @@ describe("reconstructOrdersFromProcessDesign — payment conservation", () => {
     it("every sub-order's topology leaf carries its parents' REAL order hashes", async () => {
         await fc.assert(
             fc.asyncProperty(chainArb, async ({ payments, parents }) => {
-                const assembly = assemblyFrom(parents);
-                const paymentOf = new Map(payments.map((p, i) => [`n${i}`, p]));
-                const orders = await reconstructOrdersFromProcessDesign(assembly, {
-                    buyer: BUYER,
-                    currency: CURRENCY,
-                    chainId: 31337,
-                    core: CORE,
-                    specs: SPECS,
-                    nodes: (planned) => ({ seller: SELLER, payment: paymentOf.get(planned.nodeId)! }),
-                    salt: () => 1n,
-                    deadline: 1770000000n,
-                });
+                const { orders } = await ordersOf(payments, parents);
                 const hashOf = new Map(orders.map((o) => [o.nodeId, o.orderHash]));
                 for (const order of orders) {
                     const i = Number(order.nodeId.slice(1));

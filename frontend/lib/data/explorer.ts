@@ -23,8 +23,21 @@
  * parses/serializes the URL query so every view is a permalink.
  */
 
-import type { TruthBoundary, MarketShape, ChainShape, OverlayGraph, ProcessGraph, ValueFlowGraph, ValueFlowEdge, WalletRecord } from "@figaro-protocol/sdk/derive";
-import { TRUTH_BOUNDARY_GLOSS } from "@figaro-protocol/sdk/derive";
+import type {
+    TruthBoundary,
+    MarketGrouping,
+    MarketKeyParts,
+    MarketParticipation,
+    MarketShape,
+    ChainShape,
+    OverlayGraph,
+    ParticipationByMarket,
+    ProcessGraph,
+    ValueFlowGraph,
+    ValueFlowEdge,
+    WalletRecord,
+} from "@figaro-protocol/sdk/derive";
+import { MARKET_GROUPINGS, TRUTH_BOUNDARY_GLOSS, marketShape, participation, participationByMarket } from "@figaro-protocol/sdk/derive";
 import { OrderState, type Process, type ResolutionUniverse } from "@figaro-protocol/sdk";
 import type { PartyRole } from "@/lib/core/walletProcessQueries";
 import type { BreadcrumbItem } from "@/lib/shared/breadcrumb";
@@ -44,9 +57,26 @@ export { filterRows };
 const GRAPH_VIEWS = ["market", "overlays", "value-flow", "wallet", "trade"] as const;
 export type GraphView = (typeof GRAPH_VIEWS)[number];
 
+/** What a market is drawn by (the SDK's `MARKET_GROUPINGS`): a process
+ *  design, a token, or the two together. The first is the default. */
+export { MARKET_GROUPINGS };
+export type { MarketGrouping };
+
+/** The orders the reader can put the market rows in. `first` is the neutral
+ *  default (`byFirstBlock`); every other is the reader's own choice of a
+ *  fact on the row, never an order this page proposes. No amount is one: two
+ *  rows' amounts may be in two tokens, and nothing here prices one in the
+ *  other. */
+export const MARKET_SORTS = ["first", "name", "processes", "orders", "pairs"] as const;
+export type MarketSort = (typeof MARKET_SORTS)[number];
+
 export interface DataExplorerQuery {
     /** Which graph layer is in focus. */
     view: GraphView;
+    /** What the market layer draws a market by. */
+    by: MarketGrouping;
+    /** The order of the market layer's rows. */
+    sort: MarketSort;
     /** The wallet-data subject — ANY address, never only the reader's own
      *  (this surface is walletless: a spectator reads any wallet's public
      *  data, exactly as `/audit` reads any process). */
@@ -60,6 +90,8 @@ export interface DataExplorerQuery {
 export function parseDataExplorerQuery(params: URLSearchParams | Record<string, string | undefined>): DataExplorerQuery {
     return {
         view: pick(GRAPH_VIEWS, queryParam(params, "view"), "market"),
+        by: pick(MARKET_GROUPINGS, queryParam(params, "by"), "design"),
+        sort: pick(MARKET_SORTS, queryParam(params, "sort"), "first"),
         wallet: queryParam(params, "wallet").trim(),
         q: queryParam(params, "q").trim(),
     };
@@ -70,6 +102,8 @@ export function parseDataExplorerQuery(params: URLSearchParams | Record<string, 
 export function serializeDataExplorerQuery(state: DataExplorerQuery): string {
     const p = new URLSearchParams();
     p.set("view", state.view);
+    if (state.by !== "design") p.set("by", state.by);
+    if (state.sort !== "first") p.set("sort", state.sort);
     if (state.wallet) p.set("wallet", state.wallet);
     if (state.q) p.set("q", state.q);
     return p.toString();
@@ -90,15 +124,15 @@ export interface GraphLayer {
 }
 
 export const GRAPH_LAYERS: readonly GraphLayer[] = [
-    // An assembly attribution is a party's declaration; what stands behind it
-    // is `TRUTH_BOUNDARY_GLOSS` (sdk/src/derive/truth.ts) and
+    // A process design attribution is a party's declaration; what stands
+    // behind it is `TRUTH_BOUNDARY_GLOSS` (sdk/src/derive/truth.ts) and
     // docs/DATA_LAYER.md § "Truth boundaries".
     {
         view: "market",
         label: "Market shape",
         boundary: "protocol-derived",
         statement:
-            "Per-assembly aggregates over the process graph. The underlying commits and resolutions are protocol-enforced; the grouping rides provenance the parties declared, so an assembly attribution is a declaration, not a FigaroCore guarantee. Processes whose provenance is not recoverable here are counted as unattributed, never binned under a fabricated key.",
+            "A market is the value that flows through, and is captured by, a process design, a token, or the two together: the payments committed under it and the payments transferred at resolution, each in its own token. The commits and resolutions are protocol-enforced, and so is the token of a process. Which process design a process runs is provenance its parties declared, not a FigaroCore guarantee, so a process whose provenance is not recoverable here is counted as unattributed, never placed under a made-up key. These markets are this page's own reading, derived when the page is read from the order events and the registered process designs it loaded: no list of markets is stored anywhere, another reader may draw them otherwise, and what this page did not read is unknown, not absent. A market is no venue, order book or price list, and no row is priced in another token or in fiat currency.",
     },
     // A decoded overlay field is the attester's representation; what stands
     // behind it is `TRUTH_BOUNDARY_GLOSS` (sdk/src/derive/truth.ts) and
@@ -144,12 +178,52 @@ export const BOUNDARY_GLOSS: Record<TruthBoundary, string> = TRUTH_BOUNDARY_GLOS
 
 // ── Market shape ────────────────────────────────────────────────────────────
 
-/** One denomination's totals inside a market row. Amounts in DIFFERENT
- *  denominations never sum — they are carried per token, always. */
+/** The markets of a process graph, drawn one way: the SDK's participation
+ *  reading asked by market, and its aggregates over the same keys. */
+export interface MarketDrawing extends ParticipationByMarket {
+    /** The SDK's aggregates (`marketShape`), one group per market key. */
+    shape: MarketShape;
+}
+
+/**
+ * Draw the markets of a process graph by process design, by token, or by the
+ * two together. Who took part in which market is the SDK's one participation
+ * reading asked by market (`participation`, `participationByMarket`), which a
+ * member's page asks by wallet (`participationOfWallet`); the aggregation is
+ * the SDK's `marketShape` for all three groupings, and the same key map
+ * narrows a market's processes (`processRowsForMarket`) and overlays
+ * (`overlaysForMarket`).
+ *
+ * `attributionByProcess` maps a lowercased processId to its process design
+ * (`GraphCorpus.attributionByProcess`). The token is the one the process's
+ * commitments carry. This reader holds no agreement, so no edge between
+ * orders is read and no process takes a shape.
+ */
+export function drawMarkets(
+    graph: ProcessGraph,
+    attributionByProcess: ReadonlyMap<string, string>,
+    grouping: MarketGrouping,
+): MarketDrawing {
+    const taking = participationByMarket(
+        participation(graph, (processId) => attributionByProcess.get(processId.toLowerCase())),
+        grouping,
+    );
+    const shape = marketShape(graph, (processId) => taking.keyByProcess.get(processId.toLowerCase()), () => undefined);
+    return { ...taking, shape };
+}
+
+/** One token's totals inside a market row. Amounts in DIFFERENT tokens never
+ *  sum: they are carried per token, always. */
 export interface MarketVolume {
     token: string;
+    /** The payments of every order committed in the market: the value
+     *  flowing through it. */
     committed: bigint;
+    /** The payments of its resolved orders, each transferred to its seller
+     *  at resolution: the value the market captured. */
     settled: bigint;
+    /** The payments of its orders not yet resolved: committed, less settled. */
+    open: bigint;
 }
 
 /** The spacing of a market's commits in CHAIN TIME (block numbers, never a
@@ -161,14 +235,57 @@ export interface MarketCadence {
     medianGapBlocks: number | null;
 }
 
+/**
+ * How the token of a market's processes was fixed, read from the registered
+ * process designs the page loaded and never from a list this code holds.
+ *
+ *   - `gated`: the market's process design pins a token (`pins`), so every
+ *     process run from it is paid and bonded in that token. `tokenMatches` is
+ *     false where the market is drawn with a token the design does not pin.
+ *   - `at-checkout`: the registered design pins none, so each process took
+ *     its token at checkout, from the tokens its seller's profile names.
+ *   - `unknown`: the design is not among those the page loaded.
+ *   - `token`: the market is drawn by token alone; `gatedBy` holds the
+ *     registered process designs that pin it, one or several, whether or not
+ *     one has run.
+ *
+ * A token gate is a designer's declaration and works through the bonds:
+ * each party of a process run from the design locks its bond in the pinned
+ * token, so it holds that token to take part, and taking part is the signal
+ * that it stands in that market. The Core locks the bonds a commitment
+ * names and reads nothing of a gate.
+ */
+export type MarketTokenSource =
+    | { kind: "gated"; pins: readonly string[]; tokenMatches: boolean }
+    | { kind: "at-checkout" }
+    | { kind: "unknown" }
+    | { kind: "token"; gatedBy: readonly string[] };
+
+/** What the page's registered process designs say, for naming and marking a
+ *  market row. Every read returns undefined for what the page did not load. */
+export interface MarketRegistryFacts {
+    /** processDesignHash → the registered process design's name. */
+    designName: (design: string) => string | undefined;
+    /** token address → the symbol the token answered with. */
+    tokenSymbol: (token: string) => string | undefined;
+    /** processDesignHash (lowercased) → the tokens the design pins, empty
+     *  for a loaded design that pins none (`GraphCorpus.pinsByDesign`). */
+    pinsByDesign: ReadonlyMap<string, readonly string[]>;
+}
+
 export interface MarketRow {
-    /** The attribution key — the processDesignHash the parties declared. */
+    /** The market's key under the grouping it was drawn by. */
     key: string;
-    /** The registered assembly's name when the registry resolves the key,
-     *  else the key itself: an unresolved attribution is never given a name
-     *  it does not have. */
+    design: string | null;
+    token: string | null;
+    /** The registered process design's name and the token's symbol where
+     *  each resolves, else the hash or the address itself: nothing unresolved
+     *  is given a name it does not have. */
     name: string;
+    /** False where the row's process design is not registered here. */
     nameResolved: boolean;
+    tokenSource: MarketTokenSource;
+    participation: MarketParticipation;
     processCount: number;
     orderCount: number;
     distinctPairCount: number;
@@ -195,25 +312,50 @@ function medianGap(blocks: readonly number[]): number | null {
     return gaps.length % 2 === 1 ? gaps[mid] : Math.round((gaps[mid - 1] + gaps[mid]) / 2);
 }
 
+function tokenSourceOf(parts: MarketKeyParts, pinsByDesign: MarketRegistryFacts["pinsByDesign"]): MarketTokenSource {
+    if (parts.design === null) {
+        const gatedBy = [...pinsByDesign.entries()]
+            .filter(([, pins]) => pins.some((pin) => pin.toLowerCase() === parts.token))
+            .map(([design]) => design)
+            .sort();
+        return { kind: "token", gatedBy };
+    }
+    const pins = pinsByDesign.get(parts.design);
+    if (pins === undefined) return { kind: "unknown" };
+    if (pins.length === 0) return { kind: "at-checkout" };
+    return {
+        kind: "gated",
+        pins,
+        tokenMatches: parts.token === null || pins.some((pin) => pin.toLowerCase() === parts.token),
+    };
+}
+
 /**
- * Project the SDK's market-shape answer into display rows.
- *
- * `nameOf` resolves an attribution key to a registered assembly's name (the
- * the list of keys (process design kind) read the page already does); returning undefined leaves
- * the row named by its key alone.
+ * Project a market drawing into display rows, in the neutral order: the
+ * block each market first appeared in, earliest first, ties on the key.
  */
-export function marketRows(shape: MarketShape, nameOf: (key: string) => string | undefined): MarketRow[] {
+export function marketRows(drawing: MarketDrawing, facts: MarketRegistryFacts): MarketRow[] {
     const rows: MarketRow[] = [];
-    for (const group of shape.groups.values()) {
-        const name = nameOf(group.key);
+    for (const group of drawing.shape.groups.values()) {
+        const parts = drawing.parts.get(group.key) ?? { design: group.key, token: null };
+        const designName = parts.design === null ? undefined : facts.designName(parts.design);
+        const symbol = parts.token === null ? undefined : facts.tokenSymbol(parts.token);
         const volumes = [...group.volumeByDenomination.entries()]
-            .map(([token, v]) => ({ token, committed: v.committed, settled: v.settled }))
+            .map(([token, v]) => ({ token, committed: v.committed, settled: v.settled, open: v.committed - v.settled }))
             .sort((a, b) => a.token.localeCompare(b.token));
         const blocks = group.processCommitBlocks;
+        const named = [
+            ...(parts.design === null ? [] : [designName ?? parts.design]),
+            ...(parts.token === null ? [] : [symbol ?? parts.token]),
+        ];
         rows.push({
             key: group.key,
-            name: name ?? group.key,
-            nameResolved: name !== undefined,
+            design: parts.design,
+            token: parts.token,
+            name: named.join(" in "),
+            nameResolved: parts.design === null || designName !== undefined,
+            tokenSource: tokenSourceOf(parts, facts.pinsByDesign),
+            participation: drawing.participation.get(group.key) ?? { buyers: [], sellers: [], wallets: [], designs: [] },
             processCount: group.processCount,
             orderCount: group.orderCount,
             distinctPairCount: group.distinctPairCount,
@@ -224,11 +366,26 @@ export function marketRows(shape: MarketShape, nameOf: (key: string) => string |
                 medianGapBlocks: medianGap(blocks),
             },
             shapes: group.shapes,
-            text: [name ?? "", group.key, ...volumes.map((v) => v.token)].join(" "),
+            text: [designName ?? "", symbol ?? "", group.key, ...volumes.map((v) => v.token)].join(" "),
         });
     }
-    // No count orders the rows: a ranking by use is what a fake order buys.
-    return rows.sort((a, b) => byFirstBlock(a.cadence.firstBlock, b.cadence.firstBlock) || a.key.localeCompare(b.key));
+    return sortMarketRows(rows, "first");
+}
+
+/** The market rows in the order the reader chose. `first` is the neutral
+ *  order; a count the reader asks for puts the larger first, a name the
+ *  alphabet's. Every tie falls back to the neutral order. */
+export function sortMarketRows(rows: readonly MarketRow[], sort: MarketSort): MarketRow[] {
+    const neutral = (a: MarketRow, b: MarketRow) =>
+        byFirstBlock(a.cadence.firstBlock, b.cadence.firstBlock) || a.key.localeCompare(b.key);
+    const chosen: Record<MarketSort, (a: MarketRow, b: MarketRow) => number> = {
+        first: () => 0,
+        name: (a, b) => a.name.localeCompare(b.name),
+        processes: (a, b) => b.processCount - a.processCount,
+        orders: (a, b) => b.orderCount - a.orderCount,
+        pairs: (a, b) => b.distinctPairCount - a.distinctPairCount,
+    };
+    return [...rows].sort((a, b) => chosen[sort](a, b) || neutral(a, b));
 }
 
 // ── The processes behind a market row ───────────────────────────────────────
@@ -240,6 +397,9 @@ export function marketRows(shape: MarketShape, nameOf: (key: string) => string |
  * the substance-recovery cap is — a reader knows they are seeing a window.
  */
 export const PROCESS_ROW_CAP = 12;
+
+/** How many of a market's wallets a row lists, with the window stated. */
+export const WALLET_ROW_CAP = 12;
 
 /** One process as the explorer lists it: the id a reader carries into the
  *  audit view, and the little the process graph knows about it. Every field
@@ -299,26 +459,26 @@ export function processRows(graph: ProcessGraph, designByProcess?: DesignByProce
 }
 
 /**
- * The processes ONE market claims — narrowed by the attribution an attested
- * provenance overlay declared, the same map the market layer counts with. Pass
- * `null` for `marketKey` to select the processes NO attestation claims: the
- * honest unattributed set, which is counted in `MarketShape` and would
- * otherwise be the one part of the data a reader cannot open.
+ * The processes ONE market holds — narrowed by the key map the market layer
+ * counts with (`MarketDrawing.keyByProcess`). Pass `null` for `marketKey` to
+ * select the processes that stand in no market: the honest unattributed set,
+ * which is counted in `MarketShape` and would otherwise be the one part of
+ * the data a reader cannot open.
  *
- * `attributionByProcess` maps a lowercased processId to its attribution key —
+ * `keyByProcess` maps a lowercased processId to its market key —
  * `overlaysForMarket`'s parameter, unchanged. `designByProcess` gives each row
  * the edges of the design it is linked to, where it has one.
  */
 export function processRowsForMarket(
     graph: ProcessGraph,
-    attributionByProcess: ReadonlyMap<string, string>,
+    keyByProcess: ReadonlyMap<string, string>,
     marketKey: string | null,
     designByProcess?: DesignByProcess,
 ): ProcessRow[] {
     const key = marketKey === null ? null : marketKey.toLowerCase();
     return processRows(graph, designByProcess).filter((row) => {
-        const attributed = attributionByProcess.get(row.processId.toLowerCase());
-        return key === null ? attributed === undefined : attributed === key;
+        const drawn = keyByProcess.get(row.processId.toLowerCase());
+        return key === null ? drawn === undefined : drawn === key;
     });
 }
 
@@ -399,24 +559,25 @@ export function overlayRows(graphs: readonly OverlayGraph[]): OverlayRow[] {
 
 /**
  * The overlays a SINGLE market draws — the same census, narrowed to the
- * processes attributed to one composition. This is what "the clause families
- * in use here" means: it is read from what was actually attested under that
- * market's processes, never from the assembly's composed clause list (a
- * composed clause that nobody attested draws no overlay, and an attestation
- * of a family the assembly never named still draws one).
+ * processes of one market. This is what "the clause families in use here"
+ * means: it is read from what was actually attested under that market's
+ * processes, never from a process design's composed clause list (a composed
+ * clause that nobody attested draws no overlay, and an attestation of a
+ * family the design never named still draws one).
  *
- * `attributionByProcess` maps a lowercased processId to its attribution key.
+ * `keyByProcess` maps a lowercased processId to its market key
+ * (`MarketDrawing.keyByProcess`).
  */
 export function overlaysForMarket(
     graphs: readonly OverlayGraph[],
-    attributionByProcess: ReadonlyMap<string, string>,
+    keyByProcess: ReadonlyMap<string, string>,
     marketKey: string,
 ): OverlayRow[] {
     const key = marketKey.toLowerCase();
     const narrowed: OverlayGraph[] = [];
     for (const graph of graphs) {
         const entries = graph.entries.filter(
-            (e) => attributionByProcess.get(e.processId.toLowerCase()) === key,
+            (e) => keyByProcess.get(e.processId.toLowerCase()) === key,
         );
         if (entries.length > 0) narrowed.push({ ...graph, entries });
     }

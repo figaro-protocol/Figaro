@@ -88,9 +88,7 @@ import * as os from 'os';
 import * as path from 'path';
 import {
     bytesToHex,
-    createWalletClient,
     formatUnits,
-    http,
     keccak256,
     parseEther,
     stringToHex,
@@ -98,19 +96,7 @@ import {
 } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
-    ATTESTATION_COORDINATOR_ABI,
-    PROVENANCE_LEAF_KEY,
-    buildSignedClauseInclusionProof,
-    calculateBonds,
-    decodeProvenanceContent,
-    generateSalt,
-    provenanceLeafAttestation,
-    provenanceContentRef,
-    provenanceLeafBytes,
-    reconstructOrdersFromProcessDesign,
-    hashClauseData,
-    processDesignHashOf,
-    type ReconstructedOrder,
+    ATTESTATION_COORDINATOR_ABI, PROVENANCE_LEAF_KEY, calculateBonds, decodeProvenanceContent, provenanceLeafAttestation, provenanceContentRef, provenanceLeafBytes, processDesignHashOf,
 } from '@figaro-protocol/sdk';
 import { decodeContentFromSpec, encodeContentFromSpec, type ClauseSpec } from '@figaro-protocol/sdk/clauses';
 import { getClauseSpec } from '@/lib/shared/clauseSpecSource';
@@ -124,9 +110,8 @@ import {
 } from '@figaro-protocol/sdk/derive';
 import { formatToken } from '@/lib/shared/utils';
 import { LOCAL_ANVIL, RPC_URL, discoverAnchoredAssemblies, localPublicClient, pinWitnessBytes, readAgreementBinding, readLocalDeploymentConfig, keyOf, primeRegisteredClauseSpecs } from './devnet-helpers';
-import { ANVIL_KEYS } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
-import { TEST_TOKEN_ABI } from './devnet-steps';
+import { TEST_TOKEN_ABI, sendAs, attestDirect, commitDesignOrder, attestations, fundDevnetWallets } from './devnet-steps';
 
 
 // ── This spec's DEDICATED wallets: keys derived from the spec's own label
@@ -244,31 +229,12 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
             'full deployment record (run ./scripts/deploy-local.sh)').toBeTruthy();
 
         const publicClient = localPublicClient();
-        const receipt = (hash: Hex) => publicClient.waitForTransactionReceipt({ hash });
-        const balanceOf = (who: Hex) =>
-            publicClient.readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'balanceOf', args: [who] });
         const surveyor = privateKeyToAccount(SURVEYOR_KEY);
         const client = privateKeyToAccount(CLIENT_KEY);
-        const surveyorWallet = createWalletClient({ account: surveyor, chain: LOCAL_ANVIL, transport: http(RPC_URL) });
-        const clientWallet = createWalletClient({ account: client, chain: LOCAL_ANVIL, transport: http(RPC_URL) });
 
         // ── SEED funding (idempotent): ETH by plain transfer from anvil[0] —
         //    how any new wallet arrives — and MOCK via the open mock mint. ──
-        const funder = createWalletClient({
-            account: privateKeyToAccount(ANVIL_KEYS[0] as Hex), chain: LOCAL_ANVIL, transport: http(RPC_URL),
-        });
-        for (const wallet of [surveyor, client]) {
-            if ((await publicClient.getBalance({ address: wallet.address })) < parseEther('1')) {
-                await receipt(await funder.sendTransaction({ to: wallet.address, value: parseEther('10') }));
-            }
-        }
-        for (const [walletClient, account] of [[surveyorWallet, surveyor], [clientWallet, client]] as const) {
-            if ((await balanceOf(account.address)) < parseEther('50')) {
-                await receipt(await walletClient.writeContract({
-                    address: token, abi: TEST_TOKEN_ABI, functionName: 'mint', args: [account.address, parseEther('100')],
-                }));
-            }
-        }
+        await fundDevnetWallets([surveyor.address, client.address]);
 
         // ── ADOPT from chain + IPFS: anchored assemblies resolved in full —
         //    each agreement's agreement read by key from the list of keys under the agreement kind
@@ -307,71 +273,25 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
         // ── ONE bonded process through the SDK's ONE assembly walk: the
         //    client (buyer) books the surveyor (seller); value legs asserted
         //    from the token contract (the e2e value-legs rule). ──
-        const chainNow = (await publicClient.getBlock({ blockTag: 'latest' })).timestamp;
-        const orders = await reconstructOrdersFromProcessDesign(aerial!.hydrated, {
-            buyer: client.address,
-            currency: token,
-            chainId: LOCAL_ANVIL.id,
-            core,
-            nodes: () => ({
-                seller: surveyor.address,
-                payment: parseEther('1'),
-                overrides: {
-                    [keyOf('figaro-commerce')]: {
-                        lineItems: [{ itemId: 'survey-flight', name: 'Aerial survey flight', quantity: 1, unitPrice: parseEther('1').toString() }],
-                    },
-                    [keyOf('figaro-schedule')]: { windowStart: '2026-09-15T09:00:00Z', windowEnd: '2026-09-15T13:00:00Z' },
-                    [GEO]: { geocodeStandard: 'geohash', origin: '9q8yyk', destination: '9q8yys' },
-                    // The surveyor's own credential declaration (its issuing
-                    // institution's register, the credential's name, its
-                    // identifier): the app's checkout folds it from the
-                    // seller's profile; no agreement names the institution.
-                    [CREDENTIAL]: {
-                        credentialRegisterUri: 'https://uav-register.example/registrations?entry={id}',
-                        credentialTitle: 'Remote pilot certificate',
-                        credentialId: 'RPC-107-0077',
-                    },
-                    [DATA_TERMS]: { buyerDisclosure: 'permit' },
-                },
-            }),
-            salt: () => generateSalt(),
-            deadline: chainNow + 3600n,
-        });
-        expect(orders, 'the aerial-survey reference is a single-order composition').toHaveLength(1);
-        const order: ReconstructedOrder = orders[0];
-        // Mechanical at checkout: the walk sets the agreement's provenance
-        // leaf to the adopted assembly's own verified identity.
-        expect(order.agreement.provenance, 'the agreement names its registered agreement and the adopted assembly')
-            .toEqual({ agreementHash: aerialAgreementHash, processDesignHash: aerial!.processDesignHash });
-
-        const buyerSig = await clientWallet.signTypedData(order.typedData);
-        const sellerSig = await surveyorWallet.signTypedData(order.typedData);
-        const { buyerBond, sellerBond } = calculateBonds(order.runningTotal, order.payment);
-        const [buyer0, seller0, core0] = await Promise.all([
-            balanceOf(client.address), balanceOf(surveyor.address), balanceOf(core),
-        ]);
-        await receipt(await clientWallet.writeContract({
-            address: token, abi: TEST_TOKEN_ABI, functionName: 'approve', args: [core, buyerBond],
-        }));
-        await receipt(await surveyorWallet.writeContract({
-            address: token, abi: TEST_TOKEN_ABI, functionName: 'approve', args: [core, sellerBond],
-        }));
-        const commitReceipt = await receipt(await clientWallet.writeContract({
-            address: core, abi: CORE_ABI, functionName: 'commit', args: [order.commitment, buyerSig, sellerSig],
-        }));
-        expect(commitReceipt.status, 'the commit transaction succeeded').toBe('success');
-        const committed = await publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'OrderCommitted',
-            args: { buyer: client.address }, fromBlock: commitReceipt.blockNumber,
-        });
-        expect(committed, 'OrderCommitted lands on-chain').toHaveLength(1);
-        const processId = committed[0].args.processId as Hex;
-        const [buyer1, seller1, core1] = await Promise.all([
-            balanceOf(client.address), balanceOf(surveyor.address), balanceOf(core),
-        ]);
-        expect(buyer1 - buyer0, 'buyer locked its 2× bond').toBe(-buyerBond);
-        expect(seller1 - seller0, 'seller locked its 2× bond').toBe(-sellerBond);
-        expect(core1 - core0, 'FigaroCore escrow holds both bonds').toBe(buyerBond + sellerBond);
+        const seeded = await commitDesignOrder(aerial!, client, surveyor, parseEther('1'), {
+            [keyOf('figaro-commerce')]: {
+                lineItems: [{ itemId: 'survey-flight', name: 'Aerial survey flight', quantity: 1, unitPrice: parseEther('1').toString() }],
+            },
+            [keyOf('figaro-schedule')]: { windowStart: '2026-09-15T09:00:00Z', windowEnd: '2026-09-15T13:00:00Z' },
+            [GEO]: { geocodeStandard: 'geohash', origin: '9q8yyk', destination: '9q8yys' },
+            // The surveyor's own credential declaration (its issuing
+            // institution's register, the credential's name, its
+            // identifier): the app's checkout folds it from the
+            // seller's profile; no agreement names the institution.
+            [CREDENTIAL]: {
+                credentialRegisterUri: 'https://uav-register.example/registrations?entry={id}',
+                credentialTitle: 'Remote pilot certificate',
+                credentialId: 'RPC-107-0077',
+            },
+            [DATA_TERMS]: { buyerDisclosure: 'permit' },
+        }, undefined, 'the aerial-survey reference');
+        const { order } = seeded;
+        const processId = seeded.event.args.processId as Hex;
 
         // ── THREE attestations, two substance postures. Content is the
         //    committed clause's own values, ABI-encoded per the REGISTERED
@@ -384,8 +304,8 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
                 .toBe(content);
         };
         const attestClause = async (opts: {
-            verb: 'attestAsBuyer' | 'attestAsSeller';
-            wallet: typeof clientWallet;
+            role: 'buyer' | 'seller';
+            who: typeof client;
             clauseKey: Hex;
             spec: ClauseSpec;
             publish: boolean;
@@ -397,23 +317,8 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
             const content = encodeContentFromSpec(opts.spec, clauseEntry!.data as Record<string, unknown>, { stage });
             const contentRef = keccak256(content);
             if (opts.publish) await publishWitness(content, contentRef);
-            const { proof } = buildSignedClauseInclusionProof(order.agreement, clauseEntry!.clause);
-            const clauseDataHash = hashClauseData(clauseEntry!);
-            if (opts.verb === 'attestAsSeller') {
-                await receipt(await opts.wallet.writeContract({
-                    address: coordinator, abi: ATTESTATION_COORDINATOR_ABI, functionName: 'attestAsSeller',
-                    args: [order.commitment, clauseKey, stage, clauseDataHash, proof, contentRef],
-                }));
-            } else {
-                await receipt(await opts.wallet.writeContract({
-                    address: coordinator, abi: ATTESTATION_COORDINATOR_ABI, functionName: 'attestAsBuyer',
-                    args: [order.commitment, clauseKey, stage, clauseDataHash, proof, contentRef],
-                }));
-            }
-            const landed = await publicClient.getContractEvents({
-                address: coordinator, abi: ATTESTATION_COORDINATOR_ABI, eventName: 'Attestation',
-                args: { processId }, fromBlock: commitReceipt.blockNumber,
-            });
+            await attestDirect(opts.who, opts.role, order, clauseKey, stage, contentRef);
+            const landed = await attestations({ processId });
             expect(
                 landed.some((log) =>
                     (log.args.clauseId as string).toLowerCase() === clauseKey.toLowerCase()
@@ -431,37 +336,25 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
         await pinWitnessBytes(provBytes);
         expect(await fetchWitnessBytes(prov.contentRef), 'the published provenance resolves from its own fingerprint')
             .toBe(provBytes);
-        await receipt(await clientWallet.writeContract({
+        await sendAs(client, {
             address: coordinator, abi: ATTESTATION_COORDINATOR_ABI, functionName: 'attestAsBuyer',
             args: [order.commitment, prov.clauseId, prov.stage, prov.clauseDataHash, prov.proof, prov.contentRef],
-        }));
+        });
         expect(
-            (await publicClient.getContractEvents({
-                address: coordinator, abi: ATTESTATION_COORDINATOR_ABI, eventName: 'Attestation',
-                args: { processId }, fromBlock: commitReceipt.blockNumber,
-            })).some((log) =>
+            (await attestations({ processId })).some((log) =>
                 (log.args.clauseId as string).toLowerCase() === PROVENANCE_LEAF_KEY.toLowerCase()
                 && (log.args.contentRef as string).toLowerCase() === prov.contentRef.toLowerCase()),
             'the provenance leaf attestation landed under the reserved key',
         ).toBe(true);
         // The seller's geo attestation — published: the decoded overlay leg.
-        const geoAttested = await attestClause({ verb: 'attestAsSeller', wallet: surveyorWallet, clauseKey: geoKey, spec: geoSpec, publish: true });
+        const geoAttested = await attestClause({ role: 'seller', who: surveyor, clauseKey: geoKey, spec: geoSpec, publish: true });
         expect(geoAttested.clauseKey).toBe(geoKey);
         // The seller's data-terms attestation — WITHHELD: fingerprint-only.
-        const termsAttested = await attestClause({ verb: 'attestAsSeller', wallet: surveyorWallet, clauseKey: termsKey, spec: termsSpec, publish: false });
+        const termsAttested = await attestClause({ role: 'seller', who: surveyor, clauseKey: termsKey, spec: termsSpec, publish: false });
         expect(termsAttested.clauseKey).toBe(termsKey);
 
         // ── RESOLVE: net value legs from the token contract. ──
-        await receipt(await clientWallet.writeContract({
-            address: core, abi: CORE_ABI, functionName: 'resolveProcess',
-            args: [processId, [order.commitment]],
-        }));
-        const [buyerF, sellerF, coreF] = await Promise.all([
-            balanceOf(client.address), balanceOf(surveyor.address), balanceOf(core),
-        ]);
-        expect(buyer0 - buyerF, 'buyer net paid exactly the payment').toBe(order.payment);
-        expect(sellerF - seller0, 'seller net earned exactly the payment').toBe(order.payment);
-        expect(coreF, 'FigaroCore net 0 — escrow returned to baseline').toBe(core0);
+        await seeded.resolve();
 
         // ── OUT-OF-BAND EXPECTATIONS: fold the chain's own record the way a
         //    stranger would — raw event scans + gateway recovery + the
@@ -565,7 +458,7 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
             `${plural(marketProcessIds.size, 'process', 'processes')} · ${plural(marketOrders.length, 'order', 'orders')} · ${plural(marketPairs.size, 'distinct buyer→seller pair', 'distinct buyer→seller pairs')}`,
         );
         await expect(marketRow, 'the resolved volume equals the chain fold, in the token contract\'s own denomination').toContainText(
-            `${formatUnits(marketSettled, Number(decimals))} ${symbol} resolved of ${formatUnits(marketCommitted, Number(decimals))} ${symbol} committed`,
+            `${formatUnits(marketCommitted, Number(decimals))} ${symbol} committed in payments · ${formatUnits(marketSettled, Number(decimals))} ${symbol} transferred at resolution`,
         );
         // The overlays THIS market draws — from what its processes attested.
         const marketOverlays = page.getByTestId(`market-overlays-${marketKey}`);

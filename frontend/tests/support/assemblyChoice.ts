@@ -1,0 +1,36 @@
+/**
+ * One registered process design as the assembly picker and the cards read it:
+ * loaded, live, on the local network, with no image. A test names what it
+ * looks at in `over` (the summary, the clauses, the image).
+ */
+import type { HydratedProcessDesign } from "@figaro-protocol/sdk";
+import type { AssemblyChoice } from "@/lib/registries/assemblyChoices";
+
+/** A loaded design's document in the least a reader of its shape takes: the
+ *  entries, each an order of the one agreement `agreementHash`, with no clause. */
+export function loadedDesign(agreementHash: `0x${string}`, entries: readonly { id: string; follows?: readonly string[] }[], name?: string): HydratedProcessDesign {
+    return {
+        assembly: { ...(name === undefined ? {} : { name }), agreements: entries.map((entry) => ({ ...entry, agreementHash, clauses: {} })) },
+        agreements: { [agreementHash]: { clauses: {} } },
+    } as unknown as HydratedProcessDesign;
+}
+
+export function assemblyChoice(over: Partial<AssemblyChoice> = {}): AssemblyChoice {
+    return {
+        slug: "asm-9ffb1eb79755a9ab",
+        registeredBy: "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+        processDesignHash: `0x${"ab".repeat(32)}` as `0x${string}`,
+        contentURI: "ipfs://QmAssembly",
+        blockNumber: 1n,
+        networkTargets: ["local-anvil"],
+        state: "loaded",
+        name: "Point of sale",
+        summary: null,
+        image: null,
+        agreementCount: 1,
+        clauses: [],
+        hydratedAssembly: null,
+        stakeWithdrawn: false,
+        ...over,
+    } as AssemblyChoice;
+}

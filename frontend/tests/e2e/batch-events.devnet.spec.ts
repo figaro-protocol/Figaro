@@ -70,54 +70,33 @@
  * populate-test-data, as every devnet spec does; needs nothing it seeds.
  */
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
-import { createWalletClient, http, keccak256, maxUint256, parseEther, stringToHex, type Hex, type PublicClient } from 'viem';
+import { keccak256, maxUint256, parseEther, stringToHex, type Hex, type PublicClient } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { LOCAL_ANVIL, RPC_URL, deployPayoutRoutingStandIn, discoverAnchoredAssemblies, expectOrderFeeSharesReceived, fundDevnetWallets, keyOf, localPublicClient, namePayoutRoutingContract, pinJSONToIPFS, primeRegisteredClauseSpecs, readLocalDeploymentConfig, waitForConnected, agreementUriKey } from './devnet-helpers';
+import { LOCAL_ANVIL, RPC_URL, deployPayoutRoutingStandIn, discoverAnchoredAssemblies, expectOrderFeeSharesReceived, keyOf, localPublicClient, namePayoutRoutingContract, pinJSONToIPFS, primeRegisteredClauseSpecs, readLocalDeploymentConfig, waitForConnected, seedAgreementLocator } from './devnet-helpers';
 import { attachLocalSigner } from './local-signer';
-import { grantAllowance, installAccountCode } from './allowanceWallet';
 import { publishProbeAssembly } from './probeAssembly';
-import { requireRelayBinary, startRelay } from './relayProcess';
+import { expectBatchCompleted, requireRelayBinary, submitRelayCommit, withRelay } from './relayProcess';
 import {
-    BATCH_VERIFIER_ABI,
-    CORE_ABI,
-    ERC20_ABI,
-    batchOrderCost,
-    batchOrderFeesPaidIn,
-    buildCommitment,
-    buildDomain,
-    buildOrderAgreement,
-    buildSignedClauseInclusionProof,
-    calculateBonds,
-    computeCheckoutHash,
-    computeCommitmentProcessId,
-    computeOrderHash,
-    hashClauseData,
-    orderFee,
-    orderFeeShares,
-    readProcessDesigner,
-    RESOLVE_PROCESS_TYPES,
-    type Agreement,
-    type OrderFeePaid,
-    type OrderFeeShare,
-    type ProcessDesignerReader,
+    BATCH_VERIFIER_ABI, CORE_ABI, ERC20_ABI, batchOrderFeesPaidIn, buildDomain, buildOrderAgreement, buildSignedClauseInclusionProof, calculateBonds, computeCheckoutHash,
+    computeCommitmentProcessId, computeOrderHash, hashClauseData, orderFee, orderFeeShares, readProcessDesigner, RESOLVE_PROCESS_TYPES, type Agreement, type OrderFeePaid,
+    type OrderFeeShare, type ProcessDesignerReader,
 } from '@figaro-protocol/sdk';
-import { ATTEST_SELLER_TYPES, SequencerClient, batchPayment } from '@figaro-protocol/sdk/agent';
+import { ATTEST_SELLER_TYPES, SequencerClient } from '@figaro-protocol/sdk/agent';
 import { specSource } from '@/lib/shared/clauseSpecSource';
 import { ZERO_ADDRESS } from '@/lib/shared/evm';
-import { TEST_TOKEN_ABI, tokenBalance } from './devnet-steps';
+import { tokenBalance, specKey, sendAs, rootCommitment, rootOrderFrom, attestations, openOrderPage, openAudit, fundDevnetWallets, mintTestTokens } from './devnet-steps';
 
 const RELAY_PORT = 3011;
 
 // Keys derived from this spec's name and the role: no anvil index, so no
 // other spec moves these balances while this one reads exact differences.
-const keyFor = (role: string) => keccak256(stringToHex(`batch-events.devnet.spec.ts:${role}`));
-const BUYER = privateKeyToAccount(keyFor('buyer'));
-const SELLER = privateKeyToAccount(keyFor('seller'));
-const RELAY_SIGNER_KEY = keyFor('relay');
+const BUYER = privateKeyToAccount(specKey('batch-events.devnet.spec.ts', 'buyer'));
+const SELLER = privateKeyToAccount(specKey('batch-events.devnet.spec.ts', 'seller'));
+const RELAY_SIGNER_KEY = specKey('batch-events.devnet.spec.ts', 'relay');
 // The second test's own: the designer of the design its order names, and the order's parties.
-const DESIGNER = privateKeyToAccount(keyFor('designer'));
-const DESIGN_BUYER = privateKeyToAccount(keyFor('design-buyer'));
-const DESIGN_SELLER = privateKeyToAccount(keyFor('design-seller'));
+const DESIGNER = privateKeyToAccount(specKey('batch-events.devnet.spec.ts', 'designer'));
+const DESIGN_BUYER = privateKeyToAccount(specKey('batch-events.devnet.spec.ts', 'design-buyer'));
+const DESIGN_SELLER = privateKeyToAccount(specKey('batch-events.devnet.spec.ts', 'design-seller'));
 
 const PAYMENT = 1n * 10n ** 18n;
 
@@ -154,7 +133,6 @@ test.describe('BATCH EVENTS — a batch-resolved order renders from chain events
 
     test('one order signed beside the page and sent through a relay rebuilt from the chain, attested and resolved in batches: the chain names each, and every surface shows it tagged batch', async ({ page }) => {
         requireRelayBinary();
-        page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
 
         const config = readLocalDeploymentConfig();
         const verifier = config.batchVerifier as Hex;
@@ -165,66 +143,40 @@ test.describe('BATCH EVENTS — a batch-resolved order renders from chain events
         await attachLocalSigner(page.context(), {
             accounts: [BUYER, SELLER], chain: LOCAL_ANVIL, rpcUrl: RPC_URL, defaultAccount: BUYER.address,
         });
-        const wallet = (account: typeof BUYER) => createWalletClient({ account, chain: LOCAL_ANVIL, transport: http(RPC_URL) });
         const balanceOf = (who: Hex) => tokenBalance(token, who);
         const chainRoot = () => publicClient.readContract({ address: verifier, abi: BATCH_VERIFIER_ABI, functionName: 'stateRoot' }) as Promise<Hex>;
 
         // ── The relay: started with nothing, rebuilt from the chain (`startRelay`). ──
-        const relay = await startRelay({ port: RELAY_PORT, signerKey: RELAY_SIGNER_KEY, scratchPrefix: 'figaro-batch-events-' });
-
-        try {
+        await withRelay({ port: RELAY_PORT, signerKey: RELAY_SIGNER_KEY, scratchPrefix: 'figaro-batch-events-' }, async (relay) => {
             const client = new SequencerClient({ url: relay.url });
-            const settledBefore = (await client.status()).batches_settled;
             const rootBefore = await chainRoot();
 
             // ── Both agents fund their bonds on the devnet token. ──
             const bonds = calculateBonds(PAYMENT, PAYMENT);
-            const send = async (who: typeof BUYER, args: Parameters<ReturnType<typeof wallet>['writeContract']>[0]) =>
-                publicClient.waitForTransactionReceipt({ hash: await wallet(who).writeContract(args) });
-            await send(BUYER, { address: token, abi: TEST_TOKEN_ABI, functionName: 'mint', args: [BUYER.address, bonds.buyerBond] });
-            await send(BUYER, { address: token, abi: TEST_TOKEN_ABI, functionName: 'mint', args: [SELLER.address, bonds.sellerBond] });
-            await send(BUYER, { address: token, abi: ERC20_ABI, functionName: 'approve', args: [verifier, bonds.buyerBond] });
-            await send(SELLER, { address: token, abi: ERC20_ABI, functionName: 'approve', args: [verifier, bonds.sellerBond] });
+            await mintTestTokens([BUYER.address], bonds.buyerBond, token);
+            await mintTestTokens([SELLER.address], bonds.sellerBond, token);
+            await sendAs(BUYER, { address: token, abi: ERC20_ABI, functionName: 'approve', args: [verifier, bonds.buyerBond] });
+            await sendAs(SELLER, { address: token, abi: ERC20_ABI, functionName: 'approve', args: [verifier, bonds.sellerBond] });
             const buyerBefore = await balanceOf(BUYER.address);
             const sellerBefore = await balanceOf(SELLER.address);
 
             // ── The agreement and the commitment, signed by both, submitted. ──
             await primeRegisteredClauseSpecs();
-            const { agreement, checkoutHash } = buildOrderAgreement(BUYER.address, SELLER.address, {
+            const order = await rootOrderFrom(BUYER.address, SELLER.address, PAYMENT, {
                 [keyOf('figaro-commerce')]: {
                     lineItems: [{ itemId: 'batch-events-1', name: 'One batch-resolved order', quantity: 1, unitPrice: PAYMENT.toString() }],
                 },
                 // A process-log clause: the seller's attestation below names it, and the
                 // audit page's clause evidence and the order page's timeline list it.
                 [keyOf('figaro-merchant-process')]: {},
-            }, specSource());
-            const domain = buildDomain(31337, verifier);
-            const { commitment, typedData } = buildCommitment({
-                processId: `0x${'0'.repeat(64)}` as Hex,
-                buyer: BUYER.address,
-                seller: SELLER.address,
-                token: token,
-                payment: PAYMENT,
-                runningTotal: PAYMENT,
-                checkoutHash,
-                salt: BigInt(Date.now()),
-                commitDeadline: BigInt((await publicClient.getBlock()).timestamp) + 3600n,
-            }, domain);
-            const buyerSig = await BUYER.signTypedData(typedData);
-            const sellerSig = await SELLER.signTypedData(typedData);
-            // The buyer grants the relay's operator what this order costs.
-            const quote = await client.quote();
-            await installAccountCode(BUYER, LOCAL_ANVIL, RPC_URL);
-            const delegation = await grantAllowance(BUYER, quote.operator, batchOrderCost(quote, true).allowance, LOCAL_ANVIL.id, Number(commitment.commitDeadline));
-            const submitted = await client.submitCommit(commitment, buyerSig, sellerSig, batchPayment(agreement, delegation));
-            expect(typeof submitted.id, 'the relay admits the commit').toBe('number');
-            const processId = computeCommitmentProcessId(commitment, 31337, verifier);
-            const orderHash = computeOrderHash(commitment, 31337, verifier);
+            }, verifier);
+            const { agreement, commitment } = order;
+            const domain = buildDomain(LOCAL_ANVIL.id, verifier);
+            const { quote } = await submitRelayCommit(client, BUYER, SELLER, order);
+            const processId = computeCommitmentProcessId(commitment, LOCAL_ANVIL.id, verifier);
+            const orderHash = computeOrderHash(commitment, LOCAL_ANVIL.id, verifier);
 
-            // ── The batch lands: CHAIN FACTS, read out of band. ──
-            await expect.poll(async () => (await client.status()).batches_settled, {
-                timeout: 120_000, message: 'the relay lands the batch that carries the commit',
-            }).toBeGreaterThanOrEqual(settledBefore + 1);
+            // ── The batch landed: CHAIN FACTS, read out of band. ──
             expect(await chainRoot(), 'the verifier moved off the root it held').not.toBe(rootBefore);
             expect(await balanceOf(BUYER.address), 'the buyer bond left the buyer on the batch path').toBe(buyerBefore - bonds.buyerBond);
             expect(await balanceOf(SELLER.address), 'the seller bond left the seller').toBe(sellerBefore - bonds.sellerBond);
@@ -269,14 +221,11 @@ test.describe('BATCH EVENTS — a batch-resolved order renders from chain events
             });
             expect(typeof attested.id, 'the relay admits the attestation').toBe('number');
             // CHAIN FACT, out of band: the verifier emitted the Attestation; the coordinator emitted none.
-            const attestationsAt = (address: Hex) => publicClient.getContractEvents({
-                address, abi: BATCH_VERIFIER_ABI, eventName: 'Attestation', args: { orderHash }, fromBlock: 0n,
-            });
-            await expect.poll(async () => (await attestationsAt(verifier)).length, {
+            await expect.poll(async () => (await attestations({ orderHash }, verifier)).length, {
                 timeout: 120_000, message: 'the relay lands the batch that carries the attestation',
             }).toBe(1);
-            expect(await attestationsAt(config.attestationCoordinator as Hex), 'the coordinator emitted none: the attestation is batch-only').toHaveLength(0);
-            const [filed] = await attestationsAt(verifier);
+            expect(await attestations({ orderHash }), 'the coordinator emitted none: the attestation is batch-only').toHaveLength(0);
+            const [filed] = await attestations({ orderHash }, verifier);
             expect([filed.args.attester?.toLowerCase(), filed.args.clauseId?.toLowerCase(), filed.args.stage, filed.args.contentRef],
                 'the seller\'s attestation, under the clause, stage and fingerprint it signed')
                 .toEqual([SELLER.address.toLowerCase(), processClause.toLowerCase(), 0, contentRef]);
@@ -288,9 +237,9 @@ test.describe('BATCH EVENTS — a batch-resolved order renders from chain events
             // band, so it does that one step the buyer's client would have done. Nothing here comes
             // from a relay.
             const { uri: agreementUri } = await pinJSONToIPFS(agreement);
+            await seedAgreementLocator(page, [BUYER.address], commitment.checkoutHash, agreementUri);
             const ecdhKey = `${BUYER.address.toLowerCase()}:${orderHash}`;
-            await page.addInitScript(([locatorKey, uri, storeKey]: [string, string, string]) => {
-                window.localStorage.setItem(locatorKey, uri);
+            await page.addInitScript((storeKey: string) => {
                 // The buyer's tab holds a sealed-handoff key for the order (seeded once, so a later
                 // navigation does not put back what the purge removed).
                 if (!window.sessionStorage.getItem('batch-events-seeded')) {
@@ -299,15 +248,14 @@ test.describe('BATCH EVENTS — a batch-resolved order renders from chain events
                         [storeKey]: { privateKeyHex: '11'.repeat(32), publicKeyHex: '02' + '22'.repeat(32), createdAt: Date.now() },
                     }));
                 }
-            }, [agreementUriKey(BUYER.address, checkoutHash), agreementUri, ecdhKey] as [string, string, string]);
+            }, ecdhKey);
             const ecdhHeld = () => page.evaluate((key) => {
                 const store = JSON.parse(window.sessionStorage.getItem('figaro-ecdh-keys') ?? '{}');
                 return key in store;
             }, ecdhKey);
 
             // ── The order page, while the order is still open: the batched attestation. ──
-            await gotoAsWallet(page, BUYER.address, `/orders/view?process=${processId}&e2e=devnet`);
-            await page.getByTestId('order-timeline-view').waitFor({ timeout: 60000 });
+            await openOrderPage(page, BUYER.address, processId, undefined, 60000);
             await expect(page.getByTestId('timeline-event-prep-started').getByTestId('timeline-event-path'), 'the order page lists the batched attestation, tagged batch')
                 .toHaveAttribute('data-universe', 'batch', { timeout: 60000 });
             expect(await ecdhHeld(), 'the buyer\'s tab holds the sealed-handoff key while the order is open').toBe(true);
@@ -356,14 +304,9 @@ test.describe('BATCH EVENTS — a batch-resolved order renders from chain events
             // ── The order page, after the batch that resolves the order has landed: what it shows
             //    for a resolved order, as on the direct path (OrderTimelineView, ResolutionProceedsPanel;
             //    the unit-level twin is tests/components/OrderTimelineResolvedBothPaths.test.tsx). ──
-            await gotoAsWallet(page, BUYER.address, `/orders/view?process=${processId}&e2e=devnet`);
-            await page.getByTestId('order-timeline-view').waitFor({ timeout: 60000 });
-            await expect(page.getByTestId('order-status-pill'), 'the batched resolution reads as completed')
-                .toHaveText('Completed', { timeout: 60000 });
-            await expect(page.getByRole('heading', { level: 1 })).toHaveText('Order completed');
+            await openOrderPage(page, BUYER.address, processId, undefined, 60000);
+            await expectBatchCompleted(page);
             // The buyer sent the payment, 1 token; its bond, twice the payment, came back less the payment.
-            await expect(page.getByTestId('resolution-proceeds'), 'the resolution panel shows what the batch moved')
-                .toContainText('Payment sent', { timeout: 30000 });
             await expect(page.getByTestId('resolution-payment')).toHaveText(/^1( \S+)?$/);
             await expect(page.getByTestId('resolution-bond-returned')).toHaveText(/^1( \S+)?$/);
             await expect(page.getByTestId('order-timeline'), 'the timeline ends with the resolution').toContainText('order completed');
@@ -372,8 +315,7 @@ test.describe('BATCH EVENTS — a batch-resolved order renders from chain events
             await expect(page.getByTestId('link-your-data')).toBeVisible();
 
             // ── The audit page, with no relay endpoint anywhere. ──
-            await gotoAsWallet(page, BUYER.address, `/audit/view?process=${processId}&e2e=devnet`);
-            await page.getByTestId('audit-page').waitFor({ timeout: 30000 });
+            await openAudit(page, processId, BUYER.address);
             await expect(page.getByTestId('financials-empty'), 'the order is found, from events').toHaveCount(0, { timeout: 60000 });
             await expect(page.getByTestId(`audit-sig-buyer-${orderHash}`), 'the buyer\'s signature was checked inside the proof')
                 .toContainText('Proved in a batch', { timeout: 60000 });
@@ -386,7 +328,7 @@ test.describe('BATCH EVENTS — a batch-resolved order renders from chain events
 
             // ── The evidence timeline: the commit, the attestation and the resolution, each from the verifier. ──
             await page.goto(
-                `/evidence-display?processId=${processId}&chainID=31337&coreAddress=${config.figaroCore}` +
+                `/evidence-display?processId=${processId}&chainID=${LOCAL_ANVIL.id}&coreAddress=${config.figaroCore}` +
                 `&arbitrableJsonRpcUrl=${encodeURIComponent(RPC_URL)}&e2e=devnet`,
                 { waitUntil: 'domcontentloaded' },
             );
@@ -432,9 +374,7 @@ test.describe('BATCH EVENTS — a batch-resolved order renders from chain events
             expect(sellerPaid - await balanceOf(SELLER.address), 'the seller paid exactly the split total').toBe(splitTotal);
             expect(await allowanceToRouter(), 'the seller authorized the payout-routing contract for exactly the split total')
                 .toBe(allowance0 === maxUint256 ? maxUint256 : allowance0 >= splitTotal ? allowance0 - splitTotal : 0n);
-        } finally {
-            await relay.stop();
-        }
+        });
     });
 
     test('an order that names a registered process design, sent through a relay: the landing transaction pays its designer, the DAO and the founder exactly their shares', async ({ page }) => {
@@ -458,16 +398,13 @@ test.describe('BATCH EVENTS — a batch-resolved order renders from chain events
         expect([designer?.registeredBy.toLowerCase(), designer?.depositWithdrawn], 'the list of keys names this spec\'s designer for the design, and its deposit stands')
             .toEqual([DESIGNER.address.toLowerCase(), false]);
 
-        const relay = await startRelay({ port: RELAY_PORT, signerKey: RELAY_SIGNER_KEY, scratchPrefix: 'figaro-batch-events-design-' });
-        try {
+        await withRelay({ port: RELAY_PORT, signerKey: RELAY_SIGNER_KEY, scratchPrefix: 'figaro-batch-events-design-' }, async (relay) => {
             const client = new SequencerClient({ url: relay.url });
-            const settledBefore = (await client.status()).batches_settled;
 
             // ── Both parties approve their bonds to the verifier (`fundDevnetWallets` gave each the tokens). ──
             const bonds = calculateBonds(PAYMENT, PAYMENT);
             for (const [who, bond] of [[DESIGN_BUYER, bonds.buyerBond], [DESIGN_SELLER, bonds.sellerBond]] as const) {
-                const wallet = createWalletClient({ account: who, chain: LOCAL_ANVIL, transport: http(RPC_URL) });
-                await publicClient.waitForTransactionReceipt({ hash: await wallet.writeContract({ address: token, abi: ERC20_ABI, functionName: 'approve', args: [verifier, bond] }) });
+                await sendAs(who, { address: token, abi: ERC20_ABI, functionName: 'approve', args: [verifier, bond] });
             }
 
             // ── The order's agreement carries the design's clause and names the design in its
@@ -478,34 +415,14 @@ test.describe('BATCH EVENTS — a batch-resolved order renders from chain events
                 ...built.agreement,
                 provenance: { agreementHash: design!.agreements[0].agreementHash, processDesignHash: design!.processDesignHash },
             };
-            const { commitment, typedData } = buildCommitment({
-                processId: `0x${'0'.repeat(64)}` as Hex,
-                buyer: DESIGN_BUYER.address,
-                seller: DESIGN_SELLER.address,
-                token,
-                payment: PAYMENT,
-                runningTotal: PAYMENT,
-                checkoutHash: computeCheckoutHash(agreement),
-                salt: BigInt(Date.now()),
-                commitDeadline: BigInt((await publicClient.getBlock()).timestamp) + 3600n,
-            }, buildDomain(31337, verifier));
-            const buyerSig = await DESIGN_BUYER.signTypedData(typedData);
-            const sellerSig = await DESIGN_SELLER.signTypedData(typedData);
-            // The buyer grants the relay's operator what this order costs.
-            const quote = await client.quote();
-            await installAccountCode(DESIGN_BUYER, LOCAL_ANVIL, RPC_URL);
-            const delegation = await grantAllowance(DESIGN_BUYER, quote.operator, batchOrderCost(quote, true).allowance, LOCAL_ANVIL.id, Number(commitment.commitDeadline));
-            const payment = batchPayment(agreement, delegation);
+            const signed = await rootCommitment(DESIGN_BUYER.address, DESIGN_SELLER.address, PAYMENT, computeCheckoutHash(agreement), verifier);
+            const { commitment } = signed;
+            const { quote, payment } = await submitRelayCommit(client, DESIGN_BUYER, DESIGN_SELLER, { agreement, ...signed });
             expect(payment.provenance?.process_design_hash, 'the payment names the order\'s process design').toBe(design!.processDesignHash);
-            const submitted = await client.submitCommit(commitment, buyerSig, sellerSig, payment);
-            expect(typeof submitted.id, 'the relay admits the commit').toBe('number');
-            await expect.poll(async () => (await client.status()).batches_settled, {
-                timeout: 120_000, message: 'the relay lands the batch that carries the commit',
-            }).toBeGreaterThanOrEqual(settledBefore + 1);
 
             // ── The order fee, read back from the landing transaction: three transfers, to the
             //    designer, the DAO and the founder, in that order. ──
-            const orderHash = computeOrderHash(commitment, 31337, verifier);
+            const orderHash = computeOrderHash(commitment, LOCAL_ANVIL.id, verifier);
             const { paid, landingHash } = await orderFeeReadBack(publicClient as PublicClient, verifier, orderHash);
             expect(paid.payer.toLowerCase(), 'the buyer, whose delegation was redeemed, paid the order fee').toBe(DESIGN_BUYER.address.toLowerCase());
             const shares = orderFeeShares(paid.fee, { designer: DESIGNER.address, dao: quote.dao, founder: quote.founder });
@@ -516,8 +433,6 @@ test.describe('BATCH EVENTS — a batch-resolved order renders from chain events
             // CHAIN FACT, out of band: the designer's, the DAO's and the founder's ETH balances
             // each rose by exactly its share in the landing transaction, the only one of its block.
             await expectOrderFeeSharesReceived(publicClient as PublicClient, landingHash, shares);
-        } finally {
-            await relay.stop();
-        }
+        });
     });
 });

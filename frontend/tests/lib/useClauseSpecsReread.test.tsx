@@ -15,6 +15,7 @@ vi.mock("@/lib/registries/useClauseRegistry", () => ({
 }));
 
 import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
+import { flushMicrotasks } from "../support/readStates";
 
 const validSpec = (clauseId: string) => ({
     clauseId,
@@ -39,7 +40,6 @@ const event = (clauseId: string) => ({
 });
 
 /** Flush the microtasks a completed `Promise.allSettled` needs before its `.then`. */
-const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); });
 
 describe("useClauseSpecs — a spec the gateway has not served yet is re-read, not abandoned", () => {
     beforeEach(() => {
@@ -62,7 +62,7 @@ describe("useClauseSpecs — a spec the gateway has not served yet is re-read, n
         });
 
         const { result } = renderHook(() => useClauseSpecs());
-        await flush();
+        await flushMicrotasks();
 
         // First pass completed: `loaded` is true (the pass finished), the served
         // spec cached, the miss skipped — and its error reported.
@@ -76,7 +76,7 @@ describe("useClauseSpecs — a spec the gateway has not served yet is re-read, n
         // Content lands at the gateway; the scheduled re-read finds it.
         freshServed = true;
         await act(async () => { vi.advanceTimersByTime(contentRetryDelayMs(0)); });
-        await flush();
+        await flushMicrotasks();
 
         expect(getClauseSpec(keyFor("figaro-fresh"))).toBeDefined();
         expect(result.current.version).toBeGreaterThan(versionAfterFirstPass);
@@ -91,11 +91,11 @@ describe("useClauseSpecs — a spec the gateway has not served yet is re-read, n
         let reads = 0;
         setClauseSpecFetcher(async () => { reads += 1; throw new Error("504"); });
         renderHook(() => useClauseSpecs());
-        await flush();
+        await flushMicrotasks();
         expect(reads).toBe(1);
         for (let attempt = 0; attempt < 4; attempt++) {
             await act(async () => { vi.advanceTimersByTime(contentRetryDelayMs(attempt)); });
-            await flush();
+            await flushMicrotasks();
             expect(reads).toBe(attempt + 2);
         }
     });
@@ -106,11 +106,11 @@ describe("useClauseSpecs — a spec the gateway has not served yet is re-read, n
         // The gateway serves other bytes than the key's: wrong content, not a slow gateway.
         setClauseSpecFetcher(async () => { reads += 1; return canonicalize(validSpec("figaro-other")); });
         renderHook(() => useClauseSpecs());
-        await flush();
+        await flushMicrotasks();
         expect(reads).toBe(1);
         expect(getClauseSpecLoadError(keyFor("figaro-bad"))).toMatch(/integrity failure/);
         await act(async () => { vi.advanceTimersByTime(10 * 60_000); });
-        await flush();
+        await flushMicrotasks();
         expect(reads).toBe(1);
     });
 
@@ -119,10 +119,10 @@ describe("useClauseSpecs — a spec the gateway has not served yet is re-read, n
         let reads = 0;
         setClauseSpecFetcher(async () => { reads += 1; throw new Error("504"); });
         const { unmount } = renderHook(() => useClauseSpecs());
-        await flush();
+        await flushMicrotasks();
         unmount();
         await act(async () => { vi.advanceTimersByTime(10 * 60_000); });
-        await flush();
+        await flushMicrotasks();
         expect(reads).toBe(1);
     });
 });
@@ -145,7 +145,7 @@ describe("useClauseSpecs — a failed registry read is reported, never shown as 
         expect(pending.result.current.loaded).toBe(false);
         useAllRegisteredClausesMock.mockReturnValue({ read: { status: "present", value: [] } });
         const empty = renderHook(() => useClauseSpecs());
-        await act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); });
+        await flushMicrotasks();
         expect(empty.result.current.failed).toBe(false);
         expect(empty.result.current.loaded).toBe(true);
     });

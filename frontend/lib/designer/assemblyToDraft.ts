@@ -28,7 +28,7 @@ import {
 } from "@figaro-protocol/sdk";
 import { ZERO_ADDRESS } from "@/lib/shared/evm";
 import { processDesignHashOf, type ProcessDesign } from "@/lib/shared/assembly";
-import { fetchRegisteredAgreement, hydrateOrReject } from "@/lib/registries/useAgreementRegistry";
+import { fetchRegisteredAgreement, getProcessDesignRefusal, hydrateOrReject } from "@/lib/registries/useAgreementRegistry";
 import { safeJsonParse } from "@/lib/shared/safeJson";
 import type { ClauseFields } from "@/lib/shared/clauseFields";
 import { extractErrorMessage } from "@/lib/shared/errors";
@@ -194,6 +194,8 @@ export async function hydrateImportedAssembly(
         return { error: "The network could not be read for an agreement the pasted composition names only by key, so it was not loaded." };
     }
     if (!hydrated) {
+        const refusal = getProcessDesignRefusal(processDesignHashOf(parsed.assembly));
+        if (refusal) return { error: `The pasted composition was not loaded: ${refusal}.` };
         return { error: "An agreement binds an agreement that is neither in the pasted composition nor registered on this network's agreement registry." };
     }
     return { hydrated, composeKeys };

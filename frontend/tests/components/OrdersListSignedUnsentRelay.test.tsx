@@ -14,82 +14,50 @@
  * pin are stood in for.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { CHAIN_ID, CORE } from "../support/parties";
+import { signCommitment } from "../support/signedOrder";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { privateKeyToAccount } from "viem/accounts";
 import { recoverTypedDataAddress } from "viem";
 import {
     COMMITMENT_TYPES,
     buildDomain,
-    computeCheckoutHash,
     computeOrderHash,
-    type Agreement,
     type Commitment,
 } from "@figaro-protocol/sdk";
 import { deserializeCommitmentPayload, type CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { generateOrderKeypair, openSealedOrder, type SealedCommitmentPayloadMessage } from "@figaro-protocol/sdk/handoff";
 
-const BUYER = privateKeyToAccount(ANVIL_KEYS[2]);
+const BUYER = privateKeyToAccount(ANVIL_KEYS[1]);
 const SELLER = ANVIL_ACCOUNTS[2];
-const CORE = "0x00000000000000000000000000000000000000c0" as const;
-const CHAIN_ID = 31337;
 
 const m = vi.hoisted(() => ({
     address: "" as string,
     client: { chain: { id: 31337 } },
     sent: [] as Array<{ recipientAddress: string; message: SealedCommitmentPayloadMessage }>,
     sellerKey: "",
-    committed: [] as string[],
     inbox: [] as Array<{ payload: unknown; json: string; orderId: string; witnessed: boolean }>,
 }));
 // The seller's member profile publishes its sealing key.
-vi.mock("@/lib/registries/membersRegistryIndexer", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/registries/membersRegistryIndexer")>()),
-    getMemberMetadataURI: async () => "ipfs://bafyprofile",
-}));
-vi.mock("@/lib/registries/profileFetcher", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/registries/profileFetcher")>()),
-    fetchMemberProfile: async () => ({ name: "Seller", handoffSealingKey: await (await import("../support/signedSealingKey")).signedKeyFor("0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC", m.sellerKey) }),
-}));
+vi.mock("@/lib/registries/membersRegistryIndexer", async (importOriginal) =>
+    (await import("../support/signedSealingKey")).memberProfileUriMock(await importOriginal<typeof import("@/lib/registries/membersRegistryIndexer")>(), () => "with-key"));
+vi.mock("@/lib/registries/profileFetcher", async (importOriginal) =>
+    (await import("../support/signedSealingKey")).memberProfileMock(await importOriginal<typeof import("@/lib/registries/profileFetcher")>(),
+        () => ({ member: SELLER, name: "Seller", key: m.sellerKey })));
 
-vi.mock("wagmi", () => ({
-    useAccount: () => ({ address: m.address, isConnected: true }),
-    useChainId: () => 31337,
-    usePublicClient: () => m.client,
-    useWalletClient: () => ({ data: undefined }),
-    useReadContract: () => ({ data: undefined, isLoading: false }),
-    useWatchContractEvent: () => undefined,
-    useDisconnect: () => ({ disconnect: () => undefined }),
+vi.mock("wagmi", async () => (await import("../support/ordersListQuiet")).ordersListWagmiMock({ address: () => m.address, client: () => m.client }, {
     // The row of an order signed by both reads the chain's latest block for
     // its deadline, and the bond allowance of the connected party.
-    useBlock: () => ({ data: { timestamp: 1_000_000_000n }, isError: false }),
+    ...(await import("../support/chainTimeMock")).chainTimeMock(),
     useWriteContract: () => ({ writeContract: () => undefined, data: undefined, isPending: false, isError: false }),
     useWaitForTransactionReceipt: () => ({ data: undefined, isLoading: false, isSuccess: false, isError: false }),
 }));
-vi.mock("@/hooks/useConnectInjected", () => ({ useConnectInjected: () => () => undefined }));
-// The chain holds no order yet: the signed one was never relayed.
-vi.mock("@/lib/core/indexer", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/core/indexer")>()),
-    getCoreEvents: async () => {
-        const events = { orderCommitted: m.committed.map((orderHash) => ({ orderHash })), orderResolved: [], processResolved: [] };
-        return { events, committedLogs: [], byPath: [{ path: "direct", events }] };
-    },
-}));
-vi.mock("@/lib/core/useWatchOrderEvents", () => ({ useWatchOrderEvents: () => ({ status: "pending" }) }));
-vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
-vi.mock("@/lib/shared/viewedWallet", () => ({ useViewedWallet: (a: string | undefined) => a }));
-vi.mock("@/lib/registries/useMemberListings", () => ({ useMemberListings: () => ({ read: { status: "absent" } }) }));
 // The pending predicates and the chain read are the real ones; the channel
 // hands this wallet nothing back of what it sent, and the inbox holds what a
 // test puts in it.
-vi.mock("@/lib/checkout/orderPendingSellerSignature", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/checkout/orderPendingSellerSignature")>()),
-    usePendingSellerSignature: () => ({ pending: [], dismiss: () => undefined }),
-    useCommitmentPayloadInbox: () => ({ entries: m.inbox, status: "listening", error: null, unopenedSealed: [] }),
-}));
-vi.mock("@/lib/checkout/orderCommitmentFlow", () => ({
-    useOrderCommitmentFlow: () => ({ acceptOrder: vi.fn(), commitOrder: vi.fn(), error: null, reset: vi.fn(), step: "idle" }),
-    commitBroadcastCall: () => null,
-}));
+vi.mock("@/lib/checkout/orderPendingSellerSignature", async (importOriginal) =>
+    (await import("../support/ordersListQuiet")).nothingPendingMock(await importOriginal<typeof import("@/lib/checkout/orderPendingSellerSignature")>(), () => m.inbox));
+vi.mock("@/lib/checkout/orderCommitmentFlow", async () => (await import("../support/commitmentFlowMock")).idleCommitmentFlowMock());
 // The channel accepts and records what it is handed.
 vi.mock("@/lib/data/runtimeServicesContext", () => ({
     useRuntimeServices: () => ({
@@ -102,10 +70,10 @@ vi.mock("@/lib/data/runtimeServicesContext", () => ({
     }),
 }));
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
-    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x00000000000000000000000000000000000000c0" }));
+    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: CORE }));
 vi.mock("@/lib/data/agreementPublish", () => ({ publishAgreement: async () => undefined }));
-vi.mock("@/lib/shared/e2e", () => ({ isE2EMockSession: () => false }));
 
+import { notedOrder, ordersChain, sentCopiesOf } from "../support/ordersListPage";
 import { OrdersList } from "@/app/(app)/orders/_components/OrdersList";
 import {
     SIGNED_SENT_STORAGE_KEY,
@@ -116,31 +84,12 @@ import {
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from "../anvilAccounts";
 
 /** The tab's sent copies for the buyer on this chain, as stored. */
-const sentCopies = (): Record<string, string> =>
-    (JSON.parse(sessionStorage.getItem(SIGNED_SENT_STORAGE_KEY) ?? "{}") as Record<string, Record<string, string>>)[`${CHAIN_ID}:${BUYER.address.toLowerCase()}`] ?? {};
+const sentCopies = () => sentCopiesOf(BUYER.address);
 
-const AGREEMENT: Agreement = {
-    version: "a1",
-    buyer: BUYER.address,
-    seller: SELLER,
-    clauses: [{ clause: `0x${"0a".repeat(32)}`, data: { note: "deliver by noon" } }],
-};
-const COMMITMENT: Commitment = {
-    processId: `0x${"00".repeat(32)}`,
-    buyer: BUYER.address,
-    seller: SELLER,
-    token: "0x00000000000000000000000000000000000000c1",
-    payment: 7n,
-    runningTotal: 7n,
-    checkoutHash: computeCheckoutHash(AGREEMENT),
-    salt: 41n,
-    commitDeadline: 2_000_000_000n,
-};
+const { agreement: AGREEMENT, commitment: COMMITMENT } = notedOrder(BUYER.address, SELLER, 41n);
 
 async function signedPayload(): Promise<CommitmentPayload> {
-    const buyerSig = await BUYER.signTypedData({
-        domain: buildDomain(CHAIN_ID, CORE), types: COMMITMENT_TYPES, primaryType: "Commitment", message: COMMITMENT,
-    });
+    const buyerSig = await signCommitment(BUYER, COMMITMENT, CORE);
     return { commitment: COMMITMENT, agreement: AGREEMENT, buyerSig };
 }
 
@@ -149,7 +98,7 @@ const SELLER_SEALING = generateOrderKeypair();
 beforeEach(() => {
     sessionStorage.removeItem(SIGNED_UNSENT_STORAGE_KEY);
     sessionStorage.removeItem(SIGNED_SENT_STORAGE_KEY);
-    m.committed = [];
+    ordersChain.committed = [];
     m.inbox = [];
     m.sellerKey = SELLER_SEALING.publicKeyHex;
     m.address = BUYER.address;
@@ -208,7 +157,7 @@ describe("/orders — a signed order from the tab's store to the channel", () =>
     it("drops the sent order once the chain holds it, and forgets the copy", async () => {
         const payload = await signedPayload();
         const id = keepSentOrder({ address: BUYER.address, chainId: CHAIN_ID, payload });
-        m.committed = [id];
+        ordersChain.committed = [id];
         render(<OrdersList />);
         await waitFor(() => expect(sentCopies()).toEqual({}));
         expect(screen.queryByTestId("order-pending-row")).toBeNull();
@@ -241,7 +190,7 @@ describe("/orders — a signed order from the tab's store to the channel", () =>
         first.unmount();
 
         // The chain read now returns the commit: the row and the copy go.
-        m.committed = [id];
+        ordersChain.committed = [id];
         render(<OrdersList />);
         await waitFor(() => expect(sentCopies()).toEqual({}));
         expect(screen.queryByTestId("order-signed-both-row")).toBeNull();
@@ -257,8 +206,7 @@ describe("/orders — a signed order from the tab's store to the channel", () =>
             sellerSig: `0x${"11".repeat(65)}`,
         };
         m.address = SELLER;
-        const sellerCopies = (): Record<string, string> =>
-            (JSON.parse(sessionStorage.getItem(SIGNED_SENT_STORAGE_KEY) ?? "{}") as Record<string, Record<string, string>>)[`${CHAIN_ID}:${SELLER.toLowerCase()}`] ?? {};
+        const sellerCopies = () => sentCopiesOf(SELLER);
         const id = keepSentOrder({ address: SELLER, chainId: CHAIN_ID, payload: quoted });
         // A buyer's signature of the request is no answer to the quote.
         m.inbox = [{ payload: { commitment: COMMITMENT, agreement: AGREEMENT, buyerSig: `0x${"22".repeat(65)}` }, json: "", orderId: "x", witnessed: true }];

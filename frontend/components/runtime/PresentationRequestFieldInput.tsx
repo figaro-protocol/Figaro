@@ -20,6 +20,7 @@
 import { useState } from "react";
 import { encodePresentationRequest, parsePresentationRequest, type PresentationRequestV1 } from "@figaro-protocol/sdk/clauses";
 import { Input } from "@/components/ui/Input";
+import { ChoiceRow } from "@/components/ui/ChoiceRow";
 import { Textarea } from "@/components/ui/Textarea";
 import { safeJsonParse } from "@/lib/shared/safeJson";
 import { extractErrorMessage } from "@/lib/shared/errors";
@@ -96,18 +97,16 @@ export function PresentationRequestFieldInput({ value, onChange, testId }: Field
         <div className="space-y-2" data-testid={testId}>
             <div className="space-y-1">
                 {HOLDERS.map((h) => (
-                    <label key={h.value} className="flex items-center gap-2 text-xs text-ink-body cursor-pointer">
-                        {/* Raw: a radio, which the Input primitive does not model. */}
-                        <input
-                            type="radio"
-                            name={`${testId}-holder`}
-                            checked={parts.holder === h.value}
-                            onChange={() => set("holder", h.value)}
-                            data-testid={`${testId}-holder-${h.value}`}
-                            className="accent-accent"
-                        />
+                    <ChoiceRow
+                        key={h.value}
+                        type="radio"
+                        name={`${testId}-holder`}
+                        checked={parts.holder === h.value}
+                        onChange={() => set("holder", h.value)}
+                        testId={`${testId}-holder-${h.value}`}
+                    >
                         <span>{h.label}</span>
-                    </label>
+                    </ChoiceRow>
                 ))}
             </div>
             <label className="block text-xs text-ink-muted">

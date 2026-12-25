@@ -6,7 +6,7 @@
  *   - the tokens the seller's profile declares (`acceptedTokens`), each with
  *     the symbol the seller wrote;
  *   - the token each process design the seller has bound pins, when its
- *     designer pinned one (`readUtilityTokenPin`). Binding such a design
+ *     designer pinned one (`readUtilityTokenPins`). Binding such a design
  *     accepts its token for every payment and bond under it
  *     (`PinnedTokenNote`), though the profile never lists it.
  *
@@ -16,49 +16,13 @@
  */
 
 import { useMemo } from "react";
-import {
-    agreementClauses,
-    readUtilityTokenPin,
-    type Address,
-    type HydratedProcessDesign,
-    type SpecSource,
-} from "@figaro-protocol/sdk";
+import { designClauseSets, readUtilityTokenPins } from "@figaro-protocol/sdk";
 import type { AcceptedTokenMetadata } from "@/lib/registries/acceptedTokenMetadata";
 import { useMemberBoundAssemblies } from "@/lib/registries/useMemberBoundAssemblies";
 import { useAssemblyChoices } from "@/lib/registries/assemblyChoices";
 import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import { hexEqual } from "@/lib/shared/evm";
-
-/** Every composed clause set of one process design, each keyed by clause
- *  key: the design-scoped set, where a denomination pin composes once, and
- *  each agreement's own set. */
-interface DesignClauseSets {
-    clauseSets: readonly { clauses: Record<string, Record<string, unknown>> }[];
-}
-
-/** The composed clause sets of a hydrated process design: its design-scoped
- *  clauses, then each agreement's. */
-export function designClauseSets(hydrated: HydratedProcessDesign): DesignClauseSets["clauseSets"] {
-    return [
-        ...(hydrated.assembly.processClauses ? [{ clauses: hydrated.assembly.processClauses }] : []),
-        ...hydrated.assembly.agreements.map((entry) => ({ clauses: agreementClauses(hydrated, entry) })),
-    ];
-}
-
-/** The designers' utility-token pins across the given process designs, each
- *  distinct address once — a designer's registered fact, never a bundled
- *  token list. Every clause is read from the spec its key names. */
-export function readAssemblyUtilityTokenPins(designs: readonly DesignClauseSets[], specs: SpecSource): Address[] {
-    const pins: Address[] = [];
-    for (const design of designs) {
-        for (const { clauses } of design.clauseSets) {
-            const pin = readUtilityTokenPin(clauses, specs);
-            if (pin && !pins.some((p) => hexEqual(p, pin))) pins.push(pin);
-        }
-    }
-    return pins;
-}
 
 /** One token of a seller's accepted set. `symbol` is the seller's own
  *  word for a declared token; a token only a bound design pins carries none,
@@ -106,10 +70,7 @@ export function useSellerAcceptedTokens(
     const { loaded } = useClauseSpecs();
     return useMemo(() => {
         const pins = bound.status === "present" && loaded
-            ? readAssemblyUtilityTokenPins(
-                bound.value.map((b) => ({ clauseSets: designClauseSets(b.hydratedAssembly) })),
-                specSource(),
-            )
+            ? readUtilityTokenPins(bound.value.flatMap((b) => designClauseSets(b.hydratedAssembly)), specSource())
             : [];
         return sellerAcceptedTokens(declared, pins);
     }, [bound, loaded, declared]);
@@ -134,9 +95,9 @@ export function useDraftAcceptedTokens(
             ? read.value.flatMap((choice) =>
                 choice.hydratedAssembly !== null
                 && boundProcessDesignHashes.some((h) => hexEqual(h, choice.processDesignHash))
-                    ? [{ clauseSets: designClauseSets(choice.hydratedAssembly) }]
+                    ? designClauseSets(choice.hydratedAssembly)
                     : [])
             : [];
-        return sellerAcceptedTokens(declared, readAssemblyUtilityTokenPins(designs, specSource()));
+        return sellerAcceptedTokens(declared, readUtilityTokenPins(designs, specSource()));
     }, [read, loaded, declared, boundProcessDesignHashes]);
 }

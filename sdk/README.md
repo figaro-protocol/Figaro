@@ -295,8 +295,9 @@ definition) constant is a **root** export.
 | `anchorClauseSpecAtUri` | root | The fetched spec bytes as `Anchored<unknown>` when they hash to the CID their registered `contentURI` names (`checkContentAddress`) and the parsed spec hashes to the clause key; null otherwise. The CID holds the `block` the sign gate reads (the designer's fills, the field that pins the token) to the bytes the registrant pinned. |
 | `batchOrderCost` | root | What an order costs its party on the batch path under a relay's quote: the order fee, the most its share of the batch's gas comes to, and the allowance that covers both at the quote's highest base fee. |
 | `batchPayment` | `/agent` | What `submitCommit` sends beside a commit: the agreement's provenance leaf opened, and the delegation the wallet granted. |
-| `clauseSpecViewAtUri` | root | The `ProjectionSpecView` a `SpecSource` serves for one clause, from its bytes read at the registered `contentURI`: anchored by `anchorClauseSpecAtUri`, parsed by `parseClauseSpec`, with `parseProjectionHints` of its `block`; null when a check fails or the document is not a spec. |
+| `clauseSpecViewAtUri` | root | The `ProjectionSpecView` a `SpecSource` serves for one clause, from its bytes read at the registered `contentURI`: anchored by `anchorClauseSpecAtUri`, parsed by `parseClauseSpec`, with the hints of its `block` (`readProjectionHints`); null when a check fails, the document is not a spec, or its `block` is malformed. |
 | `checkContentAddress` | root | Whether bytes are the content an IPFS URI names: `match`, `mismatch`, or `unverifiable` for a URI with no CID or one in a form it cannot recompute (CIDv0, and CIDv1 raw or dag-pb, under sha2-256 or keccak-256, as Kubo's default import builds them). |
+| `cidOfUri` | root | The CID a URI names (`ipfs://<cid>`, `/ipfs/<cid>` or a bare CID) with no path below it, or null: the bytes of a file alone cannot prove a directory's CID. |
 | `agreementHashOf` | root | A registered agreement's hash — the merkle root over one leaf per composed clause (the clause key and the designer's fills; editorial prose excluded); the key the list of keys' agreement entries binds. |
 | `agreementClauseLeaves` | root | The sorted leaves of a registered agreement's tree, one per composed clause. |
 | `buildRegisteredClauseInclusionProof` | root | A composed clause's membership proof under `agreementHashOf`: its leaf, its sorted-pair proof, and the hash of the designer's fills for it. |
@@ -379,6 +380,7 @@ definition) constant is a **root** export.
 | `computeTopologyLeaf` | root | The agreement's topology leaf over the order hashes it follows: `keccak256(keccak256(TOPOLOGY_LEAF_DOMAIN ‖ uint256(n) ‖ dataHash))`, a 96-byte inner preimage no clause key reproduces. |
 | `counterSignDraft` | `/agent` | Candidate side: validate an inbound race draft and countersign, or decline. |
 | `decodeContentFromSpec` | `/clauses` | Canonical ABI bytes back to JSON content — the exact inverse of `encodeContentFromSpec`. |
+| `designClauseSets` | root | The composed clause sets of a hydrated process design, each keyed by clause key: its design-scoped clauses, then each agreement's (`agreementClauses`). No clause key stands in both: `hydrateProcessDesign` refuses such a design. |
 | `depthsOverParents` | root | Depth per node over in-set parent edges — root = 0, child = max(parent depths) + 1. |
 | `deriveAnchored` | root | What is read out of an `Anchored` document, typed `Anchored` too; a rejecting parse throws through. |
 | `deriveAgreementWithdrawGate` | `/derive` | Whether a registered agreement's stake is withdrawable: in-flight processes whose provenance names its key. |
@@ -422,7 +424,7 @@ definition) constant is a **root** export.
 | `haversineDistance` | `/derive` | Great-circle distance between two lat/lng points, in kilometers. |
 | `HttpChannel` | `/agent` | Coordination channel over plain HTTP, the offer sealed as `prepareOffer` gives it; `204` is the seller declining, not an error; `412` is a seller with no key to seal its answer to. It posts through `postToEndpoint`, which refuses a redirect; given `lookupHost` (a `HostLookup`), it also refuses an endpoint whose host name resolves to a loopback, private, link-local or metadata address. Without a lookup, and against a name that resolves one way to the check and another to the fetch, your sandbox or egress proxy is the one guard. |
 | `InProcessChannel` | `/agent` | In-process channel — both parties run real sign/validate logic; only the wire is elided. |
-| `hydrateProcessDesign` | root | A process design with each agreement's registration read through your fetcher and checked against its key; null (absence) if any agreement fails. |
+| `hydrateProcessDesign` | root | A process design with each agreement's registration read through your fetcher and checked against its key; null (absence) if any agreement fails. Throws when a clause key of the design's `processClauses` also stands in an agreement it binds, naming the key and the agreement: a clause key stands at one level only. |
 | `instantiateRootAgreement` | `/agent` | Instantiate a hydrated process design's ROOT agreement (`rootAgreementOf`: the first entry that follows nothing) into the signable agreement; same inputs rebuild it identically. A design in which every entry names a parent is refused. |
 | `isAddressHex` | root | Is this value a 20-byte hex string? The one home for the address-shape regex. |
 | `isBytes32Hex` | root | Is this value a 32-byte hex string? The one home for the bytes32-shape regex. |
@@ -436,11 +438,15 @@ definition) constant is a **root** export.
 | `makeSellerQuoteHandler` | `/agent` | Mountable seller responder for the RFQ quote leg. |
 | `makeSellerRaceHandler` | `/agent` | Mountable candidate responder for the dispatch-race leg. |
 | `marketShape` | `/derive` | Per-process-design aggregates over the process graph; attribution is caller-supplied, never guessed. |
+| `participation` | `/derive` | Who took part in each process of a graph: its token, the process design the caller attributes it to, and the buyer and seller of each order. One reading, asked by market (`participationByMarket`) or by wallet (`participationOfWallet`). |
+| `participationByMarket` | `/derive` | The participation reading asked by market, drawn by process design, by token or by both (`MARKET_GROUPINGS`): each process's market key, and each market's buyers, sellers and process designs. The key map is the attribution `marketShape` takes. |
+| `participationOfWallet` | `/derive` | The participation reading asked by wallet: the process designs and the tokens of the processes it took part in, as buyer or as seller, with the processes and orders counted on each side; a process with no known design is counted under its token and under no design. |
+| `MARKET_GROUPINGS` | `/derive` | What a market is drawn by: `design`, `token`, `design-token`. |
 | `maxOrdersResolvablePerProcess` | root | The largest N whose `resolveProcess` fits the active chain's block gas budget and its gas cap for one transaction. |
 | `missingCatalogueMeasures` | root | The required catalog measures of an order that no item supplied, each named; checkout refuses an order with any. |
 | `wireFromA2aMessage` | `/agent` | The string an A2A message's data part carries; `null` when the message has no data part. `answerOffer` or `prepareOffer`'s `readAnswer` reads it. |
 | `orderFee` | root | The order fee in wei: a third of `commitAndResolveGasOfOrder(root)` at a base fee. |
-| `orderFeePaidIn` | root | The order fee a commit's transaction paid, read from its calldata: the sender, each transfer and their sum. Null for a transaction that is no order fee's bundle. The transfers leave no event, so this is how a report reads the fee back. |
+| `orderFeePaidIn` | root | The order fee a commit's transaction paid, read from its calldata: the sender, each transfer and their sum. Null for a transaction that is no order fee's bundle; `{ unread }`, with the reason, for a bundle with a transfer allowed to fail, since the calldata does not say whether that transfer was paid. The transfers leave no event, so this is how a report reads the fee back. |
 | `batchOrderFeesPaidIn` | root | The order fee each commit of a batch paid, read from the calldata of the transaction that landed the batch (`BATCH_LANDING_ABI`, `EXECUTIONS_PARAMETERS`): each order's transfers and their sum, and as payer the account whose delegation was redeemed. Each order is read by its place among the batch's commits: three transfers, one of zero wei left out, and as payer the operator where it is the order's buyer or seller, otherwise the delegator of the next redemption (`DELEGATIONS_PARAMETERS`). A transaction laid out otherwise is returned as unread with the reason. Null for the `settleBatch` call itself. |
 | `orderFeeShares` | root | The fee divided 60/30/10 among the designer, the DAO and the founder, the founder taking the rounding. With no designer the designer's share is paid to the DAO, and so is any share named to it: each stays its own share (`role`), at its own value, with the DAO as `to`, beside the DAO's own. The shares always add up to the fee; one of zero wei is left out. |
 | `originateProcess` | `/agent` | BUYER LOOP: instantiate, sign, offer, await the counter-signature, approve, commit with the order fee (`commitWithOrderFee`). |
@@ -452,13 +458,18 @@ definition) constant is a **root** export.
 | `parseMemberCatalogDocument` | root | Strict parse of a pinned catalog document; throws on malformed input. |
 | `parseMemberProfileDocument` | root | Strict parse of a pinned profile document; throws on malformed input. |
 | `isKnownCombine` | root | Whether a catalog measure's `combine` is one this version knows; an entry with another is left out. |
-| `parseProjectionHints` | root | Read a spec's `block` projection hints — design fills, checkout fills, article. |
+| `readBlockHints` | root | The one reading of the design and checkout hints of a spec's `block`: `{ ok: true, hints }`, or `{ ok: false, errors }` by path when an attribute is present and malformed. No hints are returned for a `block` that cannot be read whole. |
+| `readProjectionHints` | root | `readBlockHints` over a raw spec document; a document with no `block` has no hints. |
+| `parseProjectionHints` | root | The hints of a raw spec document's `block` (design fills, checkout fills, article); throws, naming each error by its path, when the `block` is malformed. |
+| `parseFieldNameMark` | root | A `block` mark that names content fields by role, each a non-empty string; null when it is not such an object. |
 | `specIsProcessLog` | root | Whether a spec's `block.design.article` is `"attestations"`, a process log a frontend presents as a lifecycle; presentation only, never what the clause signs. |
 | `specPricedLines` | root | A clause spec's priced-lines mark (`block.checkout.pricedLines`), only when the spec's own fields bear it out: the marked field an array of objects with `quantity` an integer and `unitPrice` a bigint. Undefined for a clause with no mark or a mark the fields contradict. |
 | `planSubOrderSellers` | root | Topologically order a process design's sub-orders and resolve each one's bound seller. The root is `rootAgreementOf`'s: the first entry that follows nothing; a later entry that follows nothing is a sub-order. A design in which every entry names a parent is refused. |
+| `parseKeyRegistryLogs` | root | Decode the list of keys' logs of one kind into registrations and stake withdrawals, by `key`; the three family parsers rename the key. |
 | `parseAgreementRegistryLogs` | root | Decode the list of keys' logs under the agreement kind into registrations and stake withdrawals, keyed by `agreementHash`. |
 | `planProcessOrders` | root | A hydrated process design's agreements in commit order, each with its clause bag (keyed by clause key). |
 | `processEdges` | `/derive` | Each process's orders in commit order, and each order's signed edges where the caller holds its agreement and it hashes to the order's `checkoutHash`; every other order's edges are unknown. No commit position stands in for an edge. |
+| `signedFollows` | `/derive` | One order's signed edges, read from the agreement held for it: undefined unless the document hashes to the order's `checkoutHash` and carries its topology leaf. `processEdges` reads each order through it. |
 | `profileValuesFor` | root | The profile-filled clause values of one seller, found by its address in the `PricingCatalog` entries the caller assembled (`profileClauseValues`). |
 | `projectAgentServices` | root | Read the agent service endpoints out of a profile document, tolerating partial ones. |
 | `projectProcessGraph` | `/derive` | The process graph, labeled protocol-enforced — `reconstruct()`'s topology as a first-class object. |
@@ -474,6 +485,7 @@ definition) constant is a **root** export.
 | `readProcessDesigner` | root | Who registered a process design in the list of keys, when, and whether the deposit is still there; `null` when it is not registered. |
 | `readProcessResolveCapacity` | root | A process's landed active orders against the chain's resolve ceiling, whichever path made it (`readProcessState`); its fifth argument takes `batchVerifier` and `fromBlock`. |
 | `readProcessState` | root | One process's root buyer, token, running total and active order count, whichever path made it: the Core's `processes(id)` getter for a direct process; for one the Core does not know, the verifier's `OrderCommitted` and `OrderResolved` for its id, when `batchVerifier` is given (pass `fromBlock`, the deployment's `deploymentBlock`). The state is the landed one. |
+| `discoverCommitFundingLegs` | `/derive` | The swap legs beside many commits with no coordinator named: each commit transaction's receipt read once, its coordinator taken from the receipt (the contract a party's other token went to, kept when it answers `permit2()` and `router()`), the legs read with `readFundingLegs`. A receipt that cannot be read and a transaction whose receiving contract does not answer as a coordinator are counted, never shown as no swap. |
 | `readFundingLegs` | `/derive` | The swap legs one commit transaction carries, read from its receipt's ERC-20 transfers: one per party that funded its bond through the coordinator. |
 | `readHeldValues` | root | The values of an enum field a chain holds, read from the contracts a spec's `block.checkout.heldValues` hint names for that chain, by the reader its standard registers: `"all"` when the hint names no contracts for the chain, none when the read fails or no reader is registered. Never throws. |
 | `readHeldValuesOutcome` | root | The same read with the failure kept apart: `unhinted`, `unread` with its reason, or `held` with the values. A deploy check reads this one, so a read that fails is never taken for a value absent. |
@@ -482,6 +494,7 @@ definition) constant is a **root** export.
 | `readPricedLines` | root | The priced lines an agreement commits, read through each clause spec's `block.checkout.pricedLines` mark; `pricedLinesSum` sums quantity × unit price, which nothing holds equal to the payment. |
 | `readTokenReport` | root | What a token's own contract can do to a bond, read from the chain at one block with no list of tokens: a non-zero EIP-1967 or EIP-1822 upgrade storage key and a `paused()` that answers (facts), a part kept from a `transferFrom` or a `transfer`, measured by `eth_simulateV1` for the holder and amount a probe names (a fact), and blocklist functions found in the code or answering (a guess). A read that fails, or a node that serves no `eth_simulateV1`, leaves its property `not-determined` with the reason; a rebase is not read. It never scores a token or calls one safe. |
 | `readUtilityTokenPin` | root | The designer's pinned denomination, read from a process design's composed clauses: the one designer-filled `address-hex` field of a clause that binds the whole process design (`scope: "process"`) of the denomination article (`specDenominationPinField`). |
+| `readUtilityTokenPins` | root | The pins across many composed clause sets (`designClauseSets` of each hydrated process design: its design-scoped clauses, then each agreement's), each distinct address once whatever its casing. |
 | `reconstruct` | root | Rebuild the full process topology from parsed core events. |
 | `reconstructDiscovery` | root | Rebuild the live registry view; a member's current profile URI is EVENT-derived, not a getter. |
 | `reconstructOrdersFromProcessDesign` | root | THE hydrated-process-design→orders walk: root signs `processId = 0`, children carry the real order hashes of the orders they follow. |
@@ -665,7 +678,7 @@ const cap = await maxOrdersResolvablePerProcess(client);
 // (`src/core/kernel/CommitmentTypes.sol:35-37`), the type string FigaroCore hashes
 // and recovers both signatures against. The SDK derives its own typehash from
 // the same field list and exports it — `COMMITMENT_TYPEHASH` (a root
-// `@figaro-protocol/sdk` export, `sdk/src/commitments.ts:92`) is keccak256 of that
+// `@figaro-protocol/sdk` export, `sdk/src/commitments.ts:93`) is keccak256 of that
 // type string. Recompute it yourself and compare:
 //   cast keccak "Commitment(bytes32 processId,address buyer,address seller,address token,uint256 payment,uint256 runningTotal,bytes32 checkoutHash,uint256 salt,uint256 commitDeadline)"
 // Anything that transcribes the struct (the `cast` tuple below, a non-JS
@@ -1687,7 +1700,7 @@ for a declaration; for an attestation, the buyer's decision to withhold resoluti
 import { fetchCoreEvents, fetchAttestationRecords } from "@figaro-protocol/sdk";
 import {
   projectProcessGraph, projectResolutionGraph, extractOverlays, projectValueFlow,
-  readFundingLegs, marketShape, processEdges, followsOfEdges, walletRecord,
+  discoverCommitFundingLegs, marketShape, processEdges, followsOfEdges, walletRecord,
 } from "@figaro-protocol/sdk/derive";
 
 const core = await fetchCoreEvents(client, addresses, BigInt(record.deploymentBlock));
@@ -1710,16 +1723,17 @@ const overlays = extractOverlays(atts.map((event) => ({ event, content: null }))
 // provenanceContentRef(agreementHash, processDesignHash) === entry.contentRef.
 
 // Composition: the swap legs are the value flowing between denominations.
-// The coordinator emits nothing of its own; each commit transaction's receipt
+// A coordinator emits nothing of its own; each commit transaction's receipt
 // carries the venue's ERC-20 transfers, and readFundingLegs decides each leg
 // from their topology — the party's token into the coordinator, the
 // denomination back to the party, the venue whichever address the coordinator
-// handed the input to. The coordinator's address is the deployment record's.
-const swapLegs = [];
-for (const order of core.orderCommitted) {
-  const receipt = await client.getTransactionReceipt({ hash: order.transactionHash });
-  swapLegs.push(...readFundingLegs(receipt.logs, order, record.witnessSwapAndCommitCoordinator));
-}
+// handed the input to. Anyone may deploy a coordinator, so none is named:
+// discoverCommitFundingLegs takes it from each receipt (the contract a party's
+// other token went to, kept when it answers permit2() and router()) and counts
+// what it could not read.
+const { legs: swapLegs } = await discoverCommitFundingLegs({
+  client, orderCommitted: core.orderCommitted, emitters: [addresses.core, addresses.batchVerifier],
+});
 const valueFlow = projectValueFlow(resolution, swapLegs, pins);
 
 // Queries are thin folds over the graphs. Process design attribution is

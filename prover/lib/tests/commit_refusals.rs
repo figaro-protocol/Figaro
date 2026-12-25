@@ -10,51 +10,29 @@
 //! the same error.
 use alloy_primitives::{keccak256, Address, B256, U256};
 
-use figaro_kernel::eip712::*;
+use figaro_kernel::eip712::domain_separator;
+use figaro_kernel::kernel::derive_commitment_ids;
 use figaro_kernel::types::*;
 
 mod common;
-use common::{batch, batch_on, run_both};
+use common::{one_order_process, run_both};
 use figaro_test_support::{
-    domain, key_address, make_signing_key, sign, sign_resolve, BUYER, BUYER_KEY, CHAIN_ID, CORE,
-    SELLER1_KEY, SELLER2_KEY, TOKEN,
+    address_of, batch, batch_on, commitment_digest, domain, make_signing_key, root_order, sign,
+    signed_commit, signed_resolve, BUYER, BUYER_KEY, CHAIN_ID, CORE, SELLER1, SELLER1_KEY, SELLER2,
+    SELLER2_KEY, TOKEN,
 };
 
-fn digest_of(c: &Commitment) -> B256 {
-    typed_data_hash(&domain(), &commitment_struct_hash(c))
-}
-
-/// A commit signed by `buyer_key` and `seller_key`.
-fn commit_signed(c: &Commitment, buyer_key: u64, seller_key: u64) -> KernelOp {
-    let digest = digest_of(c);
-    KernelOp::Commit {
-        commitment: c.clone(),
-        buyer_sig: sign(buyer_key, &digest),
-        seller_sig: sign(seller_key, &digest),
-    }
-}
-
 fn commit(c: &Commitment) -> KernelOp {
-    commit_signed(c, BUYER_KEY, SELLER1_KEY)
+    signed_commit(c, BUYER_KEY, SELLER1_KEY)
 }
 
 /// A root order of 100 to SELLER1, signed over its own payment.
 fn root() -> Commitment {
-    Commitment {
-        process_id: B256::ZERO,
-        buyer: BUYER,
-        seller: key_address(&make_signing_key(SELLER1_KEY)),
-        token: TOKEN,
-        payment: U256::from(100u64),
-        running_total: U256::from(100u64),
-        checkout_hash: keccak256(b"commit-refusals-root"),
-        salt: U256::from(1u64),
-        commit_deadline: U256::from(2000u64),
-    }
+    root_order(U256::from(100u64), keccak256(b"commit-refusals-root"), 1)
 }
 
 fn process_id_of(root: &Commitment) -> B256 {
-    digest_of(root)
+    derive_commitment_ids(&domain(), root).1
 }
 
 /// A sub-order of 50 under `root`'s process, signed over 150.
@@ -62,13 +40,22 @@ fn sub(root: &Commitment) -> Commitment {
     Commitment {
         process_id: process_id_of(root),
         buyer: BUYER,
-        seller: key_address(&make_signing_key(SELLER1_KEY)),
+        seller: SELLER1,
         token: TOKEN,
         payment: U256::from(50u64),
         running_total: U256::from(150u64),
         checkout_hash: keccak256(b"commit-refusals-sub"),
         salt: U256::from(2u64),
         commit_deadline: U256::from(2000u64),
+    }
+}
+
+/// The state holding the one process `pid`, the parity buyer's, at
+/// `running_total` with one open order, and the statuses `order_status`.
+fn seeded(pid: B256, running_total: U256, order_status: Vec<(B256, u8)>) -> KernelStateSnapshot {
+    KernelStateSnapshot {
+        processes: vec![(pid, one_order_process(running_total))],
+        order_status,
     }
 }
 
@@ -109,7 +96,7 @@ fn a_commit_paying_zero_is_refused_zero_payment() {
 fn a_commit_the_buyer_did_not_sign_is_refused_invalid_buyer_signature() {
     refused_where_the_valid_one_applies(
         batch(vec![commit(&root())]),
-        batch(vec![commit_signed(&root(), SELLER2_KEY, SELLER1_KEY)]),
+        batch(vec![signed_commit(&root(), SELLER2_KEY, SELLER1_KEY)]),
         KernelError::InvalidBuyerSignature,
     );
 }
@@ -123,10 +110,7 @@ fn a_commit_signed_under_another_contracts_domain_is_refused_invalid_buyer_signa
     let direct_path_core = Address::repeat_byte(0xC0);
     assert_ne!(direct_path_core, CORE, "the two verifying contracts differ");
     let c = root();
-    let digest = typed_data_hash(
-        &domain_separator(CHAIN_ID, direct_path_core),
-        &commitment_struct_hash(&c),
-    );
+    let digest = commitment_digest(&c, &domain_separator(CHAIN_ID, direct_path_core));
     let signed_for_the_direct_path = KernelOp::Commit {
         commitment: c.clone(),
         buyer_sig: sign(BUYER_KEY, &digest),
@@ -142,7 +126,7 @@ fn a_commit_signed_under_another_contracts_domain_is_refused_invalid_buyer_signa
     // seller's is refused.
     let seller_signed_for_the_direct_path = KernelOp::Commit {
         commitment: c.clone(),
-        buyer_sig: sign(BUYER_KEY, &digest_of(&c)),
+        buyer_sig: sign(BUYER_KEY, &commitment_digest(&c, &domain())),
         seller_sig: sign(SELLER1_KEY, &digest),
     };
     refused_where_the_valid_one_applies(
@@ -158,16 +142,15 @@ fn a_commit_signed_under_another_contracts_domain_is_refused_invalid_buyer_signa
 /// SELLER2's wallet as its buyer and BUYER's key signs for it.
 #[test]
 fn a_buyer_signature_recovering_a_lower_wallet_is_refused_invalid_buyer_signature() {
-    let named = key_address(&make_signing_key(SELLER2_KEY));
     assert!(
-        BUYER < named,
+        BUYER < SELLER2,
         "the signer's wallet sorts below the named buyer"
     );
     let mut c = root();
-    c.buyer = named;
+    c.buyer = SELLER2;
     refused_where_the_valid_one_applies(
-        batch(vec![commit_signed(&c, SELLER2_KEY, SELLER1_KEY)]),
-        batch(vec![commit_signed(&c, BUYER_KEY, SELLER1_KEY)]),
+        batch(vec![signed_commit(&c, SELLER2_KEY, SELLER1_KEY)]),
+        batch(vec![signed_commit(&c, BUYER_KEY, SELLER1_KEY)]),
         KernelError::InvalidBuyerSignature,
     );
 }
@@ -178,12 +161,12 @@ fn a_buyer_signature_recovering_a_lower_wallet_is_refused_invalid_buyer_signatur
 #[test]
 fn a_commit_the_seller_did_not_sign_is_refused_invalid_seller_signature() {
     let seller = root().seller;
-    assert!(key_address(&make_signing_key(SELLER2_KEY)) > seller);
+    assert!(SELLER2 > seller);
     assert!(BUYER < seller);
     for wrong in [SELLER2_KEY, BUYER_KEY] {
         refused_where_the_valid_one_applies(
             batch(vec![commit(&root())]),
-            batch(vec![commit_signed(&root(), BUYER_KEY, wrong)]),
+            batch(vec![signed_commit(&root(), BUYER_KEY, wrong)]),
             KernelError::InvalidSellerSignature,
         );
     }
@@ -239,18 +222,13 @@ fn a_sub_order_of_a_process_never_committed_is_refused_unknown_process() {
 #[test]
 fn a_sub_order_of_a_resolved_process_is_refused_process_already_resolved() {
     let r = root();
-    let pid = process_id_of(&r);
-    let resolve = KernelOp::Resolve {
-        process_id: pid,
-        running_total: r.running_total,
-        commitments: vec![r.clone()],
-        buyer_sig: sign_resolve(
-            &pid,
-            &r.running_total,
-            &domain(),
-            &make_signing_key(BUYER_KEY),
-        ),
-    };
+    let resolve = signed_resolve(
+        process_id_of(&r),
+        r.running_total,
+        vec![r.clone()],
+        &domain(),
+        &make_signing_key(BUYER_KEY),
+    );
     refused_where_the_valid_one_applies(
         batch(vec![commit(&r), commit(&sub(&r))]),
         batch(vec![commit(&r), resolve, commit(&sub(&r))]),
@@ -265,12 +243,12 @@ fn a_sub_order_whose_buyer_is_not_the_root_buyer_is_refused_not_process_buyer() 
     const OTHER_BUYER_KEY: u64 = 0xB0C;
     let r = root();
     let mut changed = sub(&r);
-    changed.buyer = key_address(&make_signing_key(OTHER_BUYER_KEY));
+    changed.buyer = address_of(OTHER_BUYER_KEY);
     refused_where_the_valid_one_applies(
         batch(vec![commit(&r), commit(&sub(&r))]),
         batch(vec![
             commit(&r),
-            commit_signed(&changed, OTHER_BUYER_KEY, SELLER1_KEY),
+            signed_commit(&changed, OTHER_BUYER_KEY, SELLER1_KEY),
         ]),
         KernelError::NotProcessBuyer,
     );
@@ -281,21 +259,20 @@ fn a_sub_order_whose_buyer_is_not_the_root_buyer_is_refused_not_process_buyer() 
 /// and the sub-order is signed by BUYER as its own buyer.
 #[test]
 fn a_sub_order_whose_buyer_sorts_below_the_root_buyer_is_refused_not_process_buyer() {
-    let root_buyer = key_address(&make_signing_key(SELLER2_KEY));
-    assert!(BUYER < root_buyer, "the sub-order's buyer sorts below");
+    assert!(BUYER < SELLER2, "the sub-order's buyer sorts below");
     let mut r = root();
-    r.buyer = root_buyer;
+    r.buyer = SELLER2;
     let mut valid_sub = sub(&r);
-    valid_sub.buyer = root_buyer;
+    valid_sub.buyer = SELLER2;
     let changed = sub(&r);
     refused_where_the_valid_one_applies(
         batch(vec![
-            commit_signed(&r, SELLER2_KEY, SELLER1_KEY),
-            commit_signed(&valid_sub, SELLER2_KEY, SELLER1_KEY),
+            signed_commit(&r, SELLER2_KEY, SELLER1_KEY),
+            signed_commit(&valid_sub, SELLER2_KEY, SELLER1_KEY),
         ]),
         batch(vec![
-            commit_signed(&r, SELLER2_KEY, SELLER1_KEY),
-            commit_signed(&changed, BUYER_KEY, SELLER1_KEY),
+            signed_commit(&r, SELLER2_KEY, SELLER1_KEY),
+            signed_commit(&changed, BUYER_KEY, SELLER1_KEY),
         ]),
         KernelError::NotProcessBuyer,
     );
@@ -353,22 +330,10 @@ fn a_sub_order_signed_for_another_running_total_is_refused_running_total_mismatc
 #[test]
 fn a_sub_order_whose_running_total_passes_the_range_is_refused_overflow() {
     let pid = keccak256(b"a process at the top of the range");
-    let seeded = |running_total: U256| KernelStateSnapshot {
-        processes: vec![(
-            pid,
-            ProcessState {
-                root_buyer: BUYER,
-                token: TOKEN,
-                running_total,
-                active_order_count: 1,
-            },
-        )],
-        order_status: vec![],
-    };
     let order = |payment: u64, running_total: U256| Commitment {
         process_id: pid,
         buyer: BUYER,
-        seller: key_address(&make_signing_key(SELLER1_KEY)),
+        seller: SELLER1,
         token: TOKEN,
         payment: U256::from(payment),
         running_total,
@@ -379,12 +344,15 @@ fn a_sub_order_whose_running_total_passes_the_range_is_refused_overflow() {
     // The unchanged sub-order: 100 on a process at 100 reaches 200.
     let valid = batch_on(
         vec![commit(&order(100, U256::from(200u64)))],
-        seeded(U256::from(100u64)),
+        seeded(pid, U256::from(100u64), vec![]),
     );
     // Changed in one respect: the process stands at 2^256 - 100, so adding
     // 100 passes the range by one; the order signs for the wrapped sum, 0.
     let top = U256::MAX - U256::from(99u64);
-    let changed = batch_on(vec![commit(&order(100, U256::ZERO))], seeded(top));
+    let changed = batch_on(
+        vec![commit(&order(100, U256::ZERO))],
+        seeded(pid, top, vec![]),
+    );
     refused_where_the_valid_one_applies(valid, changed, KernelError::Overflow);
 }
 
@@ -403,23 +371,12 @@ fn a_sub_order_whose_hash_is_already_committed_is_refused_duplicate_commitment()
     let r = root();
     let pid = process_id_of(&r);
     let s = sub(&r);
-    let (order_hash, derived_pid) = figaro_kernel::kernel::derive_commitment_ids(&domain(), &s);
+    let (order_hash, derived_pid) = derive_commitment_ids(&domain(), &s);
     assert_eq!(derived_pid, pid, "the sub-order names the root's process");
-    let seeded = |order_status: Vec<(B256, u8)>| KernelStateSnapshot {
-        processes: vec![(
-            pid,
-            ProcessState {
-                root_buyer: BUYER,
-                token: TOKEN,
-                running_total: U256::from(100u64),
-                active_order_count: 1,
-            },
-        )],
-        order_status,
-    };
+    let at_100 = |order_status| seeded(pid, U256::from(100u64), order_status);
     refused_where_the_valid_one_applies(
-        batch_on(vec![commit(&s)], seeded(vec![])),
-        batch_on(vec![commit(&s)], seeded(vec![(order_hash, 1)])),
+        batch_on(vec![commit(&s)], at_100(vec![])),
+        batch_on(vec![commit(&s)], at_100(vec![(order_hash, 1)])),
         KernelError::DuplicateCommitment,
     );
 }

@@ -5,28 +5,27 @@ import {
     filterByOrder,
     filterByStage,
 } from "../src/derive/attestation.js";
-import type { Hex, Address, AttestationEvent } from "../src/types.js";
-import { keccak256, stringToHex, encodeAbiParameters } from "viem";
+import type { Address, AttestationEvent } from "../src/types.js";
+import { keccak256, encodeAbiParameters } from "viem";
+import { labelHash, word } from "./hex.js";
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
 const addr = (n: number): Address =>
     `0x${n.toString(16).padStart(40, "0")}` as Address;
-const hex32 = (n: number): Hex =>
-    `0x${n.toString(16).padStart(64, "0")}` as Hex;
 
 // Two arbitrary clause IDs — the filters are clause-agnostic.
 const CLAUSE_A_ID = keccak256(encodeAbiParameters([{ type: "string" }, { type: "uint64" }], ["clause-a", 1n]));
-const CLAUSE_B_ID = keccak256(stringToHex("clause-b"));
+const CLAUSE_B_ID = labelHash("clause-b");
 
 function makeAttestation(overrides: Partial<AttestationEvent> = {}): AttestationEvent {
     return {
-        orderHash: hex32(1),
-        processId: hex32(100),
+        orderHash: word(1),
+        processId: word(100),
         attester: addr(1),
         clauseId: CLAUSE_A_ID,
         stage: 0,
-        contentRef: hex32(0),
+        contentRef: word(0),
         blockNumber: 10,
         transactionHash: null,
         ...overrides,
@@ -37,10 +36,10 @@ function makeAttestation(overrides: Partial<AttestationEvent> = {}): Attestation
 
 describe("event filtering", () => {
     const events: AttestationEvent[] = [
-        makeAttestation({ processId: hex32(100), clauseId: CLAUSE_A_ID, stage: 0 }),
-        makeAttestation({ processId: hex32(100), clauseId: CLAUSE_B_ID, stage: 1 }),
-        makeAttestation({ processId: hex32(200), clauseId: CLAUSE_A_ID, stage: 1 }),
-        makeAttestation({ processId: hex32(100), clauseId: CLAUSE_A_ID, stage: 1, orderHash: hex32(5) }),
+        makeAttestation({ processId: word(100), clauseId: CLAUSE_A_ID, stage: 0 }),
+        makeAttestation({ processId: word(100), clauseId: CLAUSE_B_ID, stage: 1 }),
+        makeAttestation({ processId: word(200), clauseId: CLAUSE_A_ID, stage: 1 }),
+        makeAttestation({ processId: word(100), clauseId: CLAUSE_A_ID, stage: 1, orderHash: word(5) }),
     ];
 
     // Each filter returns the very events that match, in their order: the
@@ -52,13 +51,13 @@ describe("event filtering", () => {
     });
 
     it("filterByProcess returns the events of that process", () => {
-        expect(filterByProcess(events, hex32(100))).toEqual([events[0], events[1], events[3]]);
-        expect(filterByProcess(events, hex32(200))).toEqual([events[2]]);
+        expect(filterByProcess(events, word(100))).toEqual([events[0], events[1], events[3]]);
+        expect(filterByProcess(events, word(200))).toEqual([events[2]]);
     });
 
     it("filterByOrder returns the events of that order", () => {
-        expect(filterByOrder(events, hex32(5))).toEqual([events[3]]);
-        expect(filterByOrder(events, hex32(1))).toEqual([events[0], events[1], events[2]]);
+        expect(filterByOrder(events, word(5))).toEqual([events[3]]);
+        expect(filterByOrder(events, word(1))).toEqual([events[0], events[1], events[2]]);
     });
 
     it("filterByStage returns the events of that stage", () => {

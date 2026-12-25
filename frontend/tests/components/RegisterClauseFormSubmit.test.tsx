@@ -11,6 +11,7 @@ import React from "react";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/mounted";
 import { fireEvent, render, screen } from "@testing-library/react";
 
 const WALLET = ANVIL_ACCOUNTS[1];
@@ -19,7 +20,6 @@ const mocks = vi.hoisted(() => ({ register: vi.fn(), connected: true }));
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => (mocks.connected ? WALLET : undefined) }, {
     useDisconnect: () => ({ disconnect: () => undefined }),
 }));
-vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
 vi.mock("@/hooks/useConnectInjected", () => ({ useConnectInjected: () => () => undefined }));
 vi.mock("@/lib/registries/useRegisterClause", () => ({
     useRegisterClause: () => ({ register: (...a: unknown[]) => mocks.register(...a) }),

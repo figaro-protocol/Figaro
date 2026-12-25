@@ -2,13 +2,14 @@ import { describe, it, expect } from "vitest";
 import { extractOverlays } from "../src/derive/overlay.js";
 import type { RecoveredAttestation } from "../src/derive/overlay.js";
 import { decodeGeohash } from "../src/derive/geo.js";
-import { parseClauseSpec, encodeContentFromSpec } from "../src/clauses/index.js";
-import type { ClauseSpec, StringFieldSpec } from "../src/clauses/index.js";
+import { encodeContentFromSpec } from "../src/clauses/index.js";
+import type { StringFieldSpec } from "../src/clauses/index.js";
 import { computeClauseKey } from "../src/discovery.js";
-import type { SpecSource, ProjectionSpecView } from "../src/projection.js";
 import type { UniverseAttestationEvent } from "../src/events.js";
 import type { Hex, Address } from "../src/types.js";
 import { keccak256, toHex } from "viem";
+import { word } from "./hex.js";
+import { parsedSpec, specSourceOf } from "./specFixtures.js";
 import { PROVENANCE_LEAF_KEY, provenanceLeafBytes, provenanceContentRef } from "../src/agreement.js";
 
 const ATTESTER = "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" as Address;
@@ -37,19 +38,6 @@ const NEVER_SEEN_SPEC_JSON = {
         2: [{ name: "checkpoint", type: "string", required: true, minLength: 1, maxLength: 64 }],
     },
 };
-
-function parsedSpec(raw: unknown): ClauseSpec {
-    const result = parseClauseSpec(raw);
-    if (!result.ok) throw new Error("test spec failed to parse");
-    return result.spec;
-}
-
-function specSourceOf(views: readonly ProjectionSpecView[]): SpecSource {
-    return {
-        get: (clauseKey) => views.find((v) => v.clauseKey.toLowerCase() === clauseKey.toLowerCase()),
-        list: () => views,
-    };
-}
 
 function mkEvent(
     clauseKey: Hex,
@@ -231,7 +219,7 @@ describe("extractOverlays — the edges of each check", () => {
     const spec = parsedSpec(COUNT_SPEC_JSON);
 
     it("a clause key that sorts before the provenance leaf's is an ordinary clause, read by its spec", () => {
-        const lowKey = `0x${"00".repeat(31)}01` as Hex;
+        const lowKey = word(1);
         expect(lowKey < PROVENANCE_LEAF_KEY.toLowerCase()).toBe(true);
         const content = encodeContentFromSpec(spec, { count: 3 });
         const [graph] = extractOverlays([recovered(lowKey, content)], specSourceOf([{ ...spec, clauseKey: lowKey }]));

@@ -15,9 +15,7 @@ use alloy_primitives::{address, b256, keccak256, U256};
 use figaro_kernel::kernel::{compute_attestation_events_hash, compute_positions_hash};
 use figaro_kernel::types::{AttestationEventData, NetPosition};
 
-fn ether(n: u64) -> U256 {
-    U256::from(n) * U256::from(1_000_000_000_000_000_000u64)
-}
+use figaro_test_support::ether;
 
 #[test]
 fn the_positions_hash_matches_the_solidity_vector() {

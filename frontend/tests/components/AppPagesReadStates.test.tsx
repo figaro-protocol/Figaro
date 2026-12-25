@@ -20,12 +20,15 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import "../support/noAnalyst";
+import "../support/mounted";
+import "../support/clauseSpecsLoaded";
+import { PROCESS, WALLET } from "../support/parties";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { ERROR_TEXT, flush } from "../support/readStates";
 import type { ProcessTimeline } from "@/lib/data/audit/processTimeline";
 import { FAILED, PENDING, present, type NetworkRead } from "@/lib/shared/networkRead";
 
-const WALLET = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8" as const;
-const PROCESS = `0x${"5e".repeat(32)}` as const;
 
 type ReadCase = "failed" | "empty" | "pending";
 
@@ -45,22 +48,11 @@ const m = vi.hoisted(() => ({
     corpusRead: undefined as unknown,
 }));
 
-vi.mock("wagmi", () => ({
-    useAccount: () => (m.connected
-        ? { address: WALLET, isConnected: true, status: "connected" }
-        : { address: undefined, isConnected: false, status: "disconnected" as const }),
-    useChainId: () => 31337,
-    usePublicClient: () => m.client,
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => (m.connected ? WALLET : undefined), client: () => m.client }, {
     useReadContract: () => ({ data: undefined, isLoading: false }),
 }));
-vi.mock("next/navigation", () => ({
-    useSearchParams: () => m.params,
-    useRouter: () => ({ push: () => undefined, replace: () => undefined }),
-    usePathname: () => "/",
-}));
-vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
+vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/", () => m.params));
 vi.mock("@/lib/shared/viewedWallet", () => ({ useViewedWallet: (connected: unknown) => connected }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ version: 0, loaded: true }) }));
 
 // /orders/view
 vi.mock("@/hooks/useSemanticProcessWorkspace", () => ({
@@ -96,21 +88,19 @@ vi.mock("@/lib/data/audit/processTimeline", () => ({ buildProcessTimeline: () =>
 // /data/explore: the graph corpus is the page's one network read; no analyst
 // endpoint is configured, so the prompt box reads nothing.
 vi.mock("@/lib/data/graphCorpus", () => ({ useGraphCorpus: () => m.corpusRead }));
-vi.mock("@/lib/data/analystEndpoint", () => ({ getAnalystUrl: () => null, readAnalystStatus: async () => null, askAnalyst: async () => null }));
+// Its wallet layer reads the members for the wallet's profile: none is registered.
+vi.mock("@/lib/registries/useRegisteredCatalogs", async () => (await import("../support/checkoutPageMock")).catalogsMock());
 
 import { OrderTimelineView } from "@/app/(app)/orders/_components/OrderTimelineView";
 import AuditPage from "@/app/(app)/audit/page";
 import DataExplorePage from "@/app/(app)/data/explore/page";
 import { ProcessAuditClient } from "@/app/(app)/audit/view/ProcessAuditClient";
 import EvidenceDisplayPage from "@/app/(app)/evidence-display/page";
-import type { GraphCorpus } from "@/lib/data/graphCorpus";
-import { projectProcessGraph, projectResolutionGraph } from "@figaro-protocol/sdk/derive";
-import { OrderState, type Order as SdkOrder } from "@figaro-protocol/sdk";
-import { orderFromSdk } from "@/lib/core/store";
+import { emptyCorpus } from "../support/emptyCorpus";
+import { madeUpOrder } from "../support/madeUpOrder";
 import { CONNECT_PROMPT } from "../lib/__fixtures__/noWallet";
 
 /** Words a page may not show in a read's place when the read failed or came back empty. */
-const ERROR_TEXT = /\bfail(s|ed|ure)?\b|\berror\b|could ?n[o']t|unavailable|unable|unreachable/i;
 /** The one line a page shows in the place of a failed read (`NetworkReadFailedNotice`). */
 const NOTICE = /The network could not be read for [^.]*, so nothing is shown here\./;
 const stripNotice = (text: string) => text.replace(new RegExp(NOTICE.source, "g"), "");
@@ -128,23 +118,8 @@ const EMPTY_TIMELINE: ProcessTimeline = {
     summary: { orderCount: 0, resolvedCount: 0, totalPayment: "0", totalSellerPayout: "0", totalBuyerPayout: "0" },
 } as unknown as ProcessTimeline;
 
-/** The network's own answer that nothing was committed, attested or resolved:
- *  the graphs the SDK projects from no events. */
-const NO_EVENTS = { orderCommitted: [], orderResolved: [], processResolved: [] };
-const EMPTY_CORPUS = {
-    chainId: 31337,
-    process: projectProcessGraph(NO_EVENTS),
-    resolution: projectResolutionGraph(NO_EVENTS),
-    overlays: [],
-    valueFlow: { boundary: "composition-derived", nodes: [], edges: [] },
-    market: { boundary: "protocol-derived", groups: new Map(), unattributedProcessCount: 0 },
-    substance: { attempted: 0, recovered: 0, total: 0 },
-    tokenMeta: new Map(),
-    fundingUnread: { receipts: 0, transactions: 0 },
-    assemblyNames: new Map(),
-    attributionByProcess: new Map(),
-    contestedProcesses: new Set(),
-} as unknown as GraphCorpus;
+/** The network's own answer that nothing was committed, attested or resolved. */
+const EMPTY_CORPUS = emptyCorpus();
 
 function setReads(c: ReadCase) {
     const read = <T,>(value: T): NetworkRead<T> => (c === "failed" ? FAILED : c === "pending" ? PENDING : present(value));
@@ -162,9 +137,6 @@ function setReads(c: ReadCase) {
 }
 
 /** Let the page's effects run and its read's promise resolve. */
-async function flush() {
-    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
-}
 
 interface PageRow {
     route: string;
@@ -190,12 +162,11 @@ interface PageRow {
 }
 
 /** One committed order of PROCESS, as the event fold builds it: payment 7, running total 7. */
-const ORDER = orderFromSdk({
+const ORDER = madeUpOrder({
     orderHash: `0x${"0d".repeat(32)}`, processId: PROCESS, buyer: "0x00000000000000000000000000000000000000b1",
     seller: "0x00000000000000000000000000000000000000a1", token: "0x00000000000000000000000000000000000000c1",
-    payment: 7n, runningTotal: 7n, checkoutHash: `0x${"cd".repeat(32)}`, salt: 1n, commitDeadline: 2_000_000_000n,
-    state: OrderState.Active, blockNumber: 4,
-} as unknown as SdkOrder);
+    payment: 7n, runningTotal: 7n, blockNumber: 4,
+});
 
 /** The timeline of PROCESS with that order's commit on it. */
 const ONE_EVENT_TIMELINE = {
@@ -269,10 +240,12 @@ const PAGES: PageRow[] = [
         ["overlays", /0 overlays in this corpus[\s\S]*No attestation has been recorded on the network this site reads/, ["overlay-count", "overlay-empty"]],
         ["value-flow", /Nothing has resolved on the network this site reads[\s\S]*No commit receipt this site read carries a swap leg/, ["denomination-empty", "venue-posture"]],
         ["trade", /0 processes · 0 order chains · 0 attestations/, []],
+        // The wallet layer, for a typed address the corpus holds nothing of.
+        ["wallet", new RegExp(`No orders for ${WALLET.slice(0, 6)}`), []],
     ] as const).map(([view, emptyState, ids]): PageRow => ({
         route: `/data/explore (${view})`,
         view: () => <DataExplorePage />,
-        params: { view },
+        params: view === "wallet" ? { view, wallet: WALLET } : { view },
         frame: "data-explore-page",
         emptyState,
         loading: /Reading the data and projecting the graphs/,

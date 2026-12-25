@@ -13,7 +13,7 @@ import { MemberDetailView } from "./_components/MemberDetailView";
  */
 export default function SellerPage() {
     return (
-        <QueryParamPage param="seller" validate={walletParam} shows="one member's catalog">
+        <QueryParamPage param="seller" validate={walletParam} shows="one member's catalog" title="Member catalog">
             {(seller) => <MemberDetailView sellerAddress={seller} />}
         </QueryParamPage>
     );

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { withOg } from "@/lib/shared/pageMetadata";
+import { EditPageShell } from "@/components/shared/EditPageShell";
 import { MemberEditCatalog } from "@/components/members/MemberEditCatalog";
 
 export const metadata: Metadata = withOg({
@@ -9,16 +10,13 @@ export const metadata: Metadata = withOg({
 
 export default function EditCatalogPage() {
     return (
-        <section className="container mx-auto px-6 pt-24 pb-24 max-w-2xl space-y-10">
-            <div>
-                <h1 className="text-heading-h1 text-ink-heading mb-4">
-                    Edit catalog.
-                </h1>
-                <p className="text-body-lead text-ink-body">
-                    Add, remove, or update items. Saving pins a new catalog document, then a new profile document pointing at it, then dispatches <code>updateProfile</code>. Two pins, one transaction. Stake and lock period are unaffected.
-                </p>
-            </div>
+        <EditPageShell
+            title="Edit catalog."
+            lead={<>
+                Add, remove, or update items. Saving pins a new catalog document, then a new profile document pointing at it, then dispatches <code>updateProfile</code>. Two pins, one transaction. Stake and lock period are unaffected.
+            </>}
+        >
             <MemberEditCatalog />
-        </section>
+        </EditPageShell>
     );
 }

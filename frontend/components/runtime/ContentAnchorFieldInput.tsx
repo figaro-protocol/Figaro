@@ -25,49 +25,40 @@
  * Mounted by FieldControl via the fieldFormatInputs registry — this
  * component knows no clause and no field name.
  */
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { keccak256 } from "viem";
 import { DEFAULT_IPFS_SERVICE } from "@/lib/shared/ipfsService";
 import { fieldValueIsWithheld } from "@/components/runtime/fieldPublication";
 import { PublishError } from "@/components/shared/PublishError";
-import { extractErrorMessage } from "@/lib/shared/errors";
+import { useBusyAction } from "@/lib/shared/useBusyAction";
 import { Button } from "@/components/ui/Button";
+import { FilePick } from "@/components/ui/FilePick";
 import type { FieldFormatInputProps } from "@/components/runtime/fieldFormatInputs";
 
 export function ContentAnchorFieldInput(props: FieldFormatInputProps) {
     const { value, onChange, testId, onCompanion, companionWithheld } = props;
     const withheld = fieldValueIsWithheld(props) || companionWithheld?.("uri") === true;
-    const fileRef = useRef<HTMLInputElement>(null);
-    const [affixing, setAffixing] = useState(false);
+    const { busy: affixing, error, setError, run } = useBusyAction();
     const [fileName, setFileName] = useState<string | null>(null);
-    const [error, setError] = useState<string | null>(null);
 
-    async function affix(file: File) {
-        setAffixing(true);
-        setError(null);
-        try {
-            const bytes = new Uint8Array(await file.arrayBuffer());
-            const anchor = keccak256(bytes);
-            if (withheld) {
-                // A private document is never uploaded: the fingerprint
-                // alone fills the field, and no locator is emitted.
-                onChange(anchor);
-                setFileName(file.name);
-                return;
-            }
-            // Public: anchor + pin are ONE act. A hash whose artifact nobody
-            // can fetch is not a shared reference, so the fill lands only
-            // after the pin succeeds.
-            const pinned = await DEFAULT_IPFS_SERVICE.uploadFile(file);
+    const affix = (file: File) => run("Affixing the document failed.", async () => {
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        const anchor = keccak256(bytes);
+        if (withheld) {
+            // A private document is never uploaded: the fingerprint
+            // alone fills the field, and no locator is emitted.
             onChange(anchor);
-            onCompanion?.("uri", pinned.uri);
             setFileName(file.name);
-        } catch (err) {
-            setError(extractErrorMessage(err, "Affixing the document failed."));
-        } finally {
-            setAffixing(false);
+            return;
         }
-    }
+        // Public: anchor + pin are ONE act. A hash whose artifact nobody
+        // can fetch is not a shared reference, so the fill lands only
+        // after the pin succeeds.
+        const pinned = await DEFAULT_IPFS_SERVICE.uploadFile(file);
+        onChange(anchor);
+        onCompanion?.("uri", pinned.uri);
+        setFileName(file.name);
+    });
 
     function clear() {
         onChange(undefined);
@@ -75,32 +66,25 @@ export function ContentAnchorFieldInput(props: FieldFormatInputProps) {
         if (!withheld) onCompanion?.("uri", undefined);
         setFileName(null);
         setError(null);
-        if (fileRef.current) fileRef.current.value = "";
     }
 
     return (
         <div className="space-y-1">
             <div className="flex items-center gap-2">
-                {/* Raw: a file picker, which the Input primitive does not model. */}
-                <input
-                    ref={fileRef}
-                    type="file"
-                    onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (file) void affix(file);
-                    }}
+                <FilePick
+                    onPick={(file) => void affix(file)}
                     disabled={affixing}
-                    data-testid={`${testId}-affix`}
+                    testId={`${testId}-affix`}
                     className="text-[11px] text-ink-body file:mr-2 file:rounded file:border file:border-default file:bg-surface file:px-2 file:py-1 file:text-[11px] file:text-ink-body hover:file:border-default-strong"
                 />
                 {value && (
                     <Button
                         type="button"
-                        variant="outline"
-                        size="compact"
+                        variant="outlineSoft"
+                        size="mini"
                         onClick={clear}
                         data-testid={`${testId}-clear`}
-                        className="shrink-0 text-[11px] px-2 py-1 rounded border-default text-ink-body hover:bg-paper hover:border-default-strong"
+                        className="shrink-0"
                     >
                         Clear
                     </Button>

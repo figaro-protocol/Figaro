@@ -50,17 +50,13 @@ import { test, expect, gotoAsWallet } from './devnet-multi-test';
 import { keccak256, parseUnits, toHex, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
-    ATTESTATION_COORDINATOR_ABI,
-    ERC20_ABI,
-    buildOrderAgreement,
-    publicForm,
+    ERC20_ABI, publicForm,
 } from '@figaro-protocol/sdk';
 import { encodeContentFromSpec } from '@figaro-protocol/sdk/clauses';
 import { getClauseSpec, specSource } from '@/lib/shared/clauseSpecSource';
-import { CORE_ABI } from '@/lib/core/contracts';
-import { agreementUriKey, keyOf, localPublicClient, pinJSONToIPFS, primeRegisteredClauseSpecs, readLocalDeploymentConfig } from './devnet-helpers';
+import { keyOf, localPublicClient, pinJSONToIPFS, primeRegisteredClauseSpecs, readLocalDeploymentConfig, seedAgreementLocator } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
-import { TEST_TOKEN_ABI, commitRootOrder, rootCommitment, sendAs, tokenBalance } from './devnet-steps';
+import { commitRootOrder, tokenBalance, mintTestTokens, rootOrderFrom, resolveRootOrder, attestations, openOrderPage } from './devnet-steps';
 
 const BUYER = privateKeyToAccount(ANVIL_KEYS[0] as Hex);
 const SELLER = privateKeyToAccount(ANVIL_KEYS[14] as Hex);
@@ -87,16 +83,15 @@ test.describe('PARTY TRANSFER — a party sends tokens to another party of an op
         expect(transferSpec?.stages?.[STAGE], 'the property-transfer clause\'s registered spec declares stage 1').toBeTruthy();
 
         // ── One open order on FigaroCore, both parties signing. ──
-        const { agreement, checkoutHash } = buildOrderAgreement(BUYER.address, SELLER.address, {
+        const order = await rootOrderFrom(BUYER.address, SELLER.address, PAYMENT, {
             [COMMERCE]: { lineItems: [{ itemId: 'party-transfer', name: 'Consignment', quantity: 1, unitPrice: PAYMENT.toString() }] },
             [TRANSFER]: { anticipatedEvents: ['Cargo resold in transit'] },
-        }, specSource());
-        const { commitment, typedData } = await rootCommitment(BUYER.address, SELLER.address, PAYMENT, checkoutHash);
-        const { processId, orderHash, blockNumber } = await commitRootOrder(BUYER, SELLER, { commitment, typedData });
+        });
+        const { processId, orderHash, blockNumber } = await commitRootOrder(BUYER, SELLER, order);
 
         // ── The seller holds tokens beyond its bond, its own to spend. ──
         const AMOUNT = parseUnits('3', decimals);
-        await sendAs(BUYER, { address: token, abi: TEST_TOKEN_ABI, functionName: 'mint', args: [SELLER.address, AMOUNT] });
+        await mintTestTokens([SELLER.address], AMOUNT);
 
         const buyerBefore = await balanceOf(BUYER.address);
         const coreBefore = await balanceOf(core);
@@ -104,14 +99,11 @@ test.describe('PARTY TRANSFER — a party sends tokens to another party of an op
         // ── The seller witnessed the order: its browser holds the address of
         //    the agreement's public pin under its own key, as its inbox keeps
         //    it on receipt (`publishAgreement`). ──
-        const { uri: agreementUri } = await pinJSONToIPFS(publicForm(agreement, specSource()));
-        await page.addInitScript(([key, uri]: [string, string]) => {
-            window.localStorage.setItem(key, uri);
-        }, [agreementUriKey(SELLER.address, checkoutHash), agreementUri] as [string, string]);
+        const { uri: agreementUri } = await pinJSONToIPFS(publicForm(order.agreement, specSource()));
+        await seedAgreementLocator(page, [SELLER.address], order.commitment.checkoutHash, agreementUri);
 
         // ── The order page, as the seller: send the buyer the amount. ──
-        await gotoAsWallet(page, SELLER.address, `/orders/view?process=${processId}&e2e=devnet`);
-        await page.getByTestId('order-timeline-view').waitFor({ timeout: 60000 });
+        await openOrderPage(page, SELLER.address, processId, undefined, 60000);
         const panel = page.getByTestId('party-transfer');
         await expect(panel, 'a party of the open process is offered the transfer').toBeVisible({ timeout: 60000 });
         await expect(panel.getByTestId('party-transfer-intro')).toContainText('it moves no bond and changes no amount of the process');
@@ -167,11 +159,7 @@ test.describe('PARTY TRANSFER — a party sends tokens to another party of an op
         // ── CHAIN FACTS, out of band: the coordinator's Attestation event for
         //    the order and the seller, and its fingerprint recomputed here from
         //    the values the card was filled with, encoded by the registered spec. ──
-        const coordinator = config.attestationCoordinator as Hex;
-        const sellerAttestations = () => publicClient.getContractEvents({
-            address: coordinator, abi: ATTESTATION_COORDINATOR_ABI, eventName: 'Attestation',
-            args: { orderHash, attester: SELLER.address }, fromBlock: blockNumber,
-        });
+        const sellerAttestations = () => attestations({ orderHash, attester: SELLER.address });
         await expect.poll(async () => (await sellerAttestations()).length, {
             timeout: 60000, message: 'the seller\'s Attestation event lands for the order',
         }).toBe(1);
@@ -183,17 +171,10 @@ test.describe('PARTY TRANSFER — a party sends tokens to another party of an op
             .toBe(keccak256(encodeContentFromSpec(transferSpec!, filed, { stage: STAGE })).toLowerCase());
 
         // ── Close: the buyer resolves, out of band. ──
-        const resolveReceipt = await sendAs(BUYER, {
-            address: core, abi: CORE_ABI, functionName: 'resolveProcess', args: [processId, [commitment]],
-        });
-        const resolved = await publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'ProcessResolved',
-            args: { processId }, fromBlock: resolveReceipt.blockNumber, toBlock: resolveReceipt.blockNumber,
-        });
-        expect(resolved, 'ProcessResolved lands').toHaveLength(1);
+        await resolveRootOrder(BUYER, processId, [order.commitment]);
 
         // ── The resolved process shows no panel. ──
-        await gotoAsWallet(page, SELLER.address, `/orders/view?process=${processId}&e2e=devnet`);
+        await openOrderPage(page, SELLER.address, processId, undefined, 60000);
         await expect(page.getByTestId('order-status-pill')).toHaveText('Completed', { timeout: 60000 });
         await expect(page.getByTestId('party-transfer')).toHaveCount(0);
     });

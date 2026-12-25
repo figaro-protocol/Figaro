@@ -53,9 +53,10 @@ import { createPublicClient, http } from 'viem';
 import { failed } from '../../scripts/url-host.mjs';
 import { MEMBERS_REGISTRY_ABI, parseMemberProfileDocument, resolveAuthoredClauseKeys } from '@figaro-protocol/sdk';
 import {
-    VAULT_ABI, loadAuthoredSpecs, pinJSON, pinService, readDeploymentRecordEnv, readEnvLocal, registrarWalletClient, resolveAuthoredProcessDesigns,
+    VAULT_ABI, loadAuthoredSpecs, pinJSON, pinService, readDeploymentRecordEnv, registrarWalletClient, resolveAuthoredProcessDesigns,
     resolveChain, sendCall, vaultOwnerClients,
 } from './populate-clauses.mjs';
+import { readEnvLocal } from './env-local.mjs';
 
 const RPC_URL = process.env.RPC_URL ?? 'http://127.0.0.1:8545';
 

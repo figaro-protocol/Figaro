@@ -38,38 +38,22 @@
  *
  * Requires Anvil + ./scripts/devup.sh (deploy + populate) + Kubo + :3100.
  */
-import { test, expect, gotoAsWallet } from './devnet-multi-test';
-import { createPublicClient, formatUnits, http, keccak256, parseUnits, stringToHex, type Hex } from 'viem';
+import { test, expect } from './devnet-multi-test';
+import { formatUnits, parseUnits, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
-    LOCAL_ANVIL,
-    RPC_URL,
-    confirmAgreementPreviews,
-    discoverAnchoredAssemblies,
-    fillFreelancerChainCheckout,
-    findFreelancerChainAssembly,
-    fundDevnetWallets,
-    isBindingOf,
-    keyOf,
-    memberProfileBindings,
-    pinJSONToIPFS,
-    primeRegisteredClauseSpecs,
-    readLocalDeploymentConfig,
-    seedRegisteredMember,
-    waitForConnected,
-    publishSealingKeys,
+    LOCAL_ANVIL, RPC_URL, confirmAgreementPreviews, discoverAnchoredAssemblies, fillFreelancerChainCheckout, findFreelancerChainAssembly, isBindingOf, keyOf,
+    memberProfileBindings, primeRegisteredClauseSpecs, readLocalDeploymentConfig, waitForConnected, publishSealingKeys,
 } from './devnet-helpers';
 import { attachLocalSigner } from './local-signer';
-import { CORE_ABI } from '@/lib/core/contracts';
-import { TEST_TOKEN_ABI, acceptNextOrder, committedOrders, openCheckout, placeOrder, sendSealed, tokenBalance } from './devnet-steps';
+import { acceptNextOrder, committedOrders, openCheckout, placeOrder, sendSealed, tokenBalance, resolveProcess, specKey, tokenDecimals, tokenSymbol, nextCommitted, seedOneItemSeller, fundDevnetWallets } from './devnet-steps';
 
 
-const walletKey = (role: string) => keccak256(stringToHex(`checkout-parity.devnet.spec.ts:${role}`));
-const BUYER_KEY = walletKey('buyer');
+const BUYER_KEY = specKey('checkout-parity.devnet.spec.ts', 'buyer');
 const SELLERS = [
-    { role: 'lead', key: walletKey('lead'), name: 'Parity lead', item: 'Lead deliverable', price: '3' },
-    { role: 'contributor-1', key: walletKey('contributor-1'), name: 'Parity contributor one', item: 'Edit pass', price: '2' },
-    { role: 'contributor-2', key: walletKey('contributor-2'), name: 'Parity contributor two', item: 'Translation', price: '1' },
+    { role: 'lead', key: specKey('checkout-parity.devnet.spec.ts', 'lead'), name: 'Parity lead', item: 'Lead deliverable', price: '3' },
+    { role: 'contributor-1', key: specKey('checkout-parity.devnet.spec.ts', 'contributor-1'), name: 'Parity contributor one', item: 'Edit pass', price: '2' },
+    { role: 'contributor-2', key: specKey('checkout-parity.devnet.spec.ts', 'contributor-2'), name: 'Parity contributor two', item: 'Translation', price: '1' },
 ].map((s) => ({ ...s, address: privateKeyToAccount(s.key).address }));
 
 /** The raw integer an AgreementReview row states beside its figure: "(raw: N — …)". */
@@ -83,14 +67,11 @@ test.describe('CHECKOUT PARITY — every seller, the bound assembly, every compo
     test.setTimeout(480_000);
 
     test('the checkout and each preview state the figures the payments fix, and the chain moves exactly those', async ({ page }) => {
-        page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
         const config = readLocalDeploymentConfig();
         const core = config.figaroCore as Hex;
         const token = config.tokenAddress as Hex;
-        const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
         const balanceOf = (who: Hex) => tokenBalance(token, who);
-        const decimals = Number(await publicClient.readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'decimals' }));
-        const symbol = String(await publicClient.readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'symbol' }));
+        const [decimals, symbol] = await Promise.all([tokenDecimals(token), tokenSymbol(token)]);
         const figure = (amount: bigint) => formatUnits(amount, decimals);
 
         const buyer = privateKeyToAccount(BUYER_KEY);
@@ -116,30 +97,22 @@ test.describe('CHECKOUT PARITY — every seller, the bound assembly, every compo
         //    assembly; the lead designates the two contributors by the content
         //    clause the sub-orders compose (the per-clause cursor). ──
         for (const s of SELLERS) {
-            const { uri: catalogURI } = await pinJSONToIPFS({
-                subjectAddress: s.address,
-                version: '1.0.0',
-                unitSystem: 'metric' as const,
-                items: [{
+            await seedOneItemSeller(s.key, {
+                name: s.name,
+                description: `${s.role}, seeded by checkout-parity.devnet.spec.ts`,
+                item: {
                     id: `parity-${s.role}`, name: s.item, description: `${s.item}, priced for the checkout parity spec`,
-                    price: s.price, category: 'digital', available: true,
-                }],
-            });
-            await seedRegisteredMember({
-                walletKey: s.key,
-                profile: {
-                    name: s.name,
-                    description: `${s.role}, seeded by checkout-parity.devnet.spec.ts`,
-                    catalogURI,
-                    acceptedTokens: [{ address: token, symbol, chainId: LOCAL_ANVIL.id }],
-                    defaultTokenAddress: token,
+                    price: s.price, category: 'digital',
+                },
+                symbol,
+                bindingId: `parity-${s.role}`,
+                processDesignHash,
+                extra: s !== lead ? undefined : {
                     processBindings: [{
                         bindingId: `parity-${s.role}`,
                         subjectAddress: s.address,
                         processDesignHash,
-                        coSellerBindings: s === lead
-                            ? [{ clauseKey: contentClause, addresses: contributors.map((c) => c.address) }]
-                            : [],
+                        coSellerBindings: [{ clauseKey: contentClause, addresses: contributors.map((c) => c.address) }],
                     }],
                 },
             });
@@ -262,10 +235,7 @@ test.describe('CHECKOUT PARITY — every seller, the bound assembly, every compo
             const s = SELLERS.find((x) => x.address.toLowerCase() === p.seller)!;
             const before = (await queryCommitted()).length;
             await acceptNextOrder(page, s.address);
-            await expect.poll(async () => (await queryCommitted()).length, {
-                timeout: 60000, message: `${s.role}'s accept lands OrderCommitted`,
-            }).toBe(before + 1);
-            const event = (await queryCommitted()).at(-1)!;
+            const event = await nextCommitted(queryCommitted, before, `${s.role}'s accept lands OrderCommitted`);
             expect(event.args.seller?.toLowerCase(), `${s.role} committed`).toBe(p.seller);
             processId ??= event.args.processId as Hex;
             expect(event.args.processId, `${s.role} extends the same process`).toBe(processId);
@@ -281,15 +251,7 @@ test.describe('CHECKOUT PARITY — every seller, the bound assembly, every compo
         expect((await queryCommitted()).length, 'exactly three orders committed').toBe(committedBefore + SELLERS.length);
 
         // ── RESOLVE: one resolution pays every seller its payment. ──
-        await gotoAsWallet(page, buyer.address, `/orders/view?process=${processId}&e2e=devnet`);
-        await page.getByTestId('order-timeline-view').waitFor({ timeout: 30000 });
-        await waitForConnected(page);
-        const resolveBtn = page.getByTestId('capability-execute-resolve-process');
-        await expect(resolveBtn, 'the buyer can resolve the process').toBeEnabled({ timeout: 30000 });
-        await resolveBtn.click();
-        await expect.poll(async () => (await publicClient.getContractEvents({
-            address: core, abi: CORE_ABI, eventName: 'ProcessResolved', args: { processId }, fromBlock: 0n,
-        })).length, { timeout: 60000, message: 'ProcessResolved lands on-chain' }).toBe(1);
+        await resolveProcess(page, buyer.address, processId!, { canResolve: 'the buyer can resolve the process' });
         for (const [i, s] of SELLERS.entries()) {
             expect((await balanceOf(s.address)) - base.get(s.address.toLowerCase())!, `${s.role} is paid exactly its payment`)
                 .toBe(payments[i]);

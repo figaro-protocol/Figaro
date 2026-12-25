@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { encodeAbiParameters, encodeEventTopics } from 'viem';
 import { MEMBERS_REGISTRY_ABI } from '@figaro-protocol/sdk';
-import { getMemberState } from '@/lib/registries/membersRegistryIndexer';
+import { foldMemberRegistrations, getMemberState } from '@/lib/registries/membersRegistryIndexer';
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 
 // ── Mock the event cache and contract addresses ───────────────────────────────
@@ -238,5 +238,45 @@ describe('getMemberState', () => {
 
         expect(result).not.toBeNull();
         expect(result!.metadataURI).toBe('ipfs://QmProfile');
+    });
+});
+
+// The one fold of the members registry's events: the member list
+// (`useRegisteredMembers`) takes its rows, and `getMemberState` takes the
+// block of the same latest registration.
+describe('foldMemberRegistrations', () => {
+    const OTHER = ANVIL_ACCOUNTS[0];
+    const registered = (member: string, metadataURI: string, blockNumber: number, logIndex: number, updated = false) =>
+        ({ member: member as `0x${string}`, metadataURI, updated, blockNumber, logIndex, transactionHash: null });
+    const withdrawn = (member: string, blockNumber: number, logIndex: number) =>
+        ({ member: member as `0x${string}`, blockNumber, logIndex });
+
+    it('takes the later log of two registrations in one block', () => {
+        const rows = foldMemberRegistrations({
+            registered: [registered(SELLER, 'ipfs://QmSecond', 100, 7), registered(SELLER, 'ipfs://QmFirst', 100, 2)],
+            withdrawn: [withdrawn(SELLER, 100, 5)],
+        });
+        expect(rows).toEqual([{ address: SELLER, metadataURI: 'ipfs://QmSecond', blockNumber: 100n, stakeWithdrawn: false }]);
+    });
+
+    it('reports a registration with no block number at block 0, where getMemberState reports no block', () => {
+        const rows = foldMemberRegistrations({ registered: [registered(SELLER, 'ipfs://QmNull', 0, 0)], withdrawn: [] });
+        expect(rows).toEqual([{ address: SELLER, metadataURI: 'ipfs://QmNull', blockNumber: 0n, stakeWithdrawn: false }]);
+    });
+
+    it('keeps a withdrawn member, flagged, with its latest registration, and moves a live pointer on a profile update', () => {
+        const rows = foldMemberRegistrations({
+            registered: [
+                registered(SELLER, 'ipfs://QmFirst', 100, 0),
+                registered(SELLER, 'ipfs://QmSecond', 300, 0),
+                registered(OTHER, 'ipfs://QmOther', 150, 0),
+                registered(OTHER, 'ipfs://QmOtherV2', 400, 0, true),
+            ],
+            withdrawn: [withdrawn(SELLER, 200, 0), withdrawn(SELLER, 500, 0)],
+        });
+        expect(rows).toEqual([
+            { address: SELLER, metadataURI: 'ipfs://QmSecond', blockNumber: 300n, stakeWithdrawn: true },
+            { address: OTHER, metadataURI: 'ipfs://QmOtherV2', blockNumber: 150n, stakeWithdrawn: false },
+        ]);
     });
 });

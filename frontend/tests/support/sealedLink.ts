@@ -11,10 +11,11 @@ import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { serializeCommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { generateOrderKeypair, sealOrder, serializeSealedOrderMessage } from "@figaro-protocol/sdk/handoff";
 import { keepSealingKey } from "@/lib/core/witnessContent";
+import { CHAIN_ID } from "./parties";
 
 const SEALING_KEYS = new Map<string, ReturnType<typeof generateOrderKeypair>>();
 
-export async function sealedLinkSearch(order: CommitmentPayload, to: string, chainId = 31337): Promise<string> {
+export async function sealedLinkSearch(order: CommitmentPayload, to: string, chainId = CHAIN_ID): Promise<string> {
     let key = SEALING_KEYS.get(to.toLowerCase());
     if (!key) {
         key = generateOrderKeypair();

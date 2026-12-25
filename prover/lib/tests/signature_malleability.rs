@@ -7,44 +7,29 @@
 //! (`ECDSAInvalidSignatureS`), so the mirror must refuse the twin as well:
 //! a mirror that accepted it would apply a commit the Core refuses.
 use alloy_primitives::{B256, U256};
-use k256::ecdsa::{signature::hazmat::PrehashSigner, RecoveryId, SigningKey};
+use k256::ecdsa::{RecoveryId, SigningKey};
 
 use figaro_kernel::eip712::recover_signer;
 use figaro_kernel::types::{KernelError, Signature};
+use figaro_test_support::{high_s_twin, sign_digest};
 
-/// The order of secp256k1's group.
-const SECP256K1_N: U256 = U256::from_be_slice(&[
-    0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFE,
-    0xBA, 0xAE, 0xDC, 0xE6, 0xAF, 0x48, 0xA0, 0x3B, 0xBF, 0xD2, 0x5E, 0x8C, 0xD0, 0x36, 0x41, 0x41,
-]);
+/// A signing key of no party, and a digest of nothing: the signer's recovery
+/// is held on any key and any digest.
+fn a_key() -> SigningKey {
+    SigningKey::from_slice(&B256::repeat_byte(0x2a)[..]).expect("a valid secret")
+}
+
+const DIGEST: B256 = B256::repeat_byte(0x5c);
 
 #[test]
 fn recover_signer_refuses_the_high_s_twin_of_a_valid_signature() {
-    let key = SigningKey::from_slice(&B256::repeat_byte(0x2a)[..]).expect("a valid secret");
-    let digest = B256::repeat_byte(0x5c);
-    let (sig, recid): (k256::ecdsa::Signature, RecoveryId) =
-        key.sign_prehash(digest.as_slice()).expect("signing");
-    let bytes = sig.to_bytes();
-    let low = Signature {
-        v: recid.to_byte() + 27,
-        r: B256::from_slice(&bytes[..32]),
-        s: B256::from_slice(&bytes[32..]),
-    };
-
+    let digest = DIGEST;
     // k256 signs low-s; the valid signature recovers its signer.
+    let low = sign_digest(&a_key(), &digest);
     let signer = recover_signer(&digest, &low).expect("the low-s signature recovers");
-    let s = U256::from_be_bytes(low.s.0);
-    assert!(s <= SECP256K1_N >> 1, "k256 signs low-s");
 
-    let high = Signature {
-        v: 55 - low.v,
-        r: low.r,
-        s: B256::from((SECP256K1_N - s).to_be_bytes::<32>()),
-    };
-    assert!(
-        U256::from_be_bytes(high.s.0) > SECP256K1_N >> 1,
-        "the twin is high-s"
-    );
+    // `high_s_twin` holds that `low` is low-s and the twin high-s.
+    let high = high_s_twin(&low);
     let twin = recover_signer(&digest, &high);
     assert!(
         matches!(twin, Err(KernelError::InvalidSignature)),
@@ -60,16 +45,8 @@ fn recover_signer_refuses_the_high_s_twin_of_a_valid_signature() {
 /// order and which k256 accepts.
 #[test]
 fn recover_signer_refuses_every_recovery_byte_but_27_and_28() {
-    let key = SigningKey::from_slice(&B256::repeat_byte(0x2a)[..]).expect("a valid secret");
-    let digest = B256::repeat_byte(0x5c);
-    let (sig, recid): (k256::ecdsa::Signature, RecoveryId) =
-        key.sign_prehash(digest.as_slice()).expect("signing");
-    let bytes = sig.to_bytes();
-    let valid = Signature {
-        v: recid.to_byte() + 27,
-        r: B256::from_slice(&bytes[..32]),
-        s: B256::from_slice(&bytes[32..]),
-    };
+    let digest = DIGEST;
+    let valid = sign_digest(&a_key(), &digest);
     recover_signer(&digest, &valid).expect("the valid signature recovers");
 
     for v in [0u8, 1, 2, 3, 26, 29, 30, 31, 255] {
@@ -92,7 +69,7 @@ fn recover_signer_refuses_every_recovery_byte_but_27_and_28() {
 #[test]
 fn recover_signer_refuses_29_and_30_where_k256_would_recover_a_key() {
     use k256::ecdsa::{Signature as EcdsaSignature, VerifyingKey};
-    let digest = B256::repeat_byte(0x5c);
+    let digest = DIGEST;
     let s = B256::from(U256::from(1u64).to_be_bytes::<32>());
     let mut recoverable = 0;
     for r in 1u64..=64 {

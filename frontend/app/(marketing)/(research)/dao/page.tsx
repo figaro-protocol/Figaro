@@ -3,6 +3,7 @@ import { withOg } from "@/lib/shared/pageMetadata";
 import Link from "@/components/shared/Link";
 import { MarketingHero } from "@/components/marketing/MarketingHero";
 import { MarketingSection } from "@/components/marketing/MarketingSection";
+import { PROSE_LINK } from "@/components/shared/proseLink";
 
 // One question: what is the DAO, what can it do, and what can it not do? The
 // owner of the concept is docs/DAO.md. The order fee it receives a share of
@@ -20,7 +21,7 @@ export default function Dao() {
                 title="The DAO is a shared wallet. It spends, and it governs nothing."
                 lead={
                     <>
-                        The DAO is a multisig wallet held by several signers, and no contract names it. It receives a share of the <Link href="/faq#compatibility" className="text-ink-heading font-medium hover:underline">order fee</Link> this site sends with each order.
+                        The DAO is a multisig wallet held by several signers, and no contract names it. It receives a share of the <Link href="/faq#compatibility" className={PROSE_LINK}>order fee</Link> this site sends with each order.
                     </>
                 }
             />

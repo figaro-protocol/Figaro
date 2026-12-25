@@ -18,23 +18,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook, waitFor } from "@testing-library/react";
 import { privateKeyToAccount } from "viem/accounts";
-import type { AuthenticatedEcdhMessage, HandoffDeployment } from "@figaro-protocol/sdk/handoff";
-import { TEST_DEPLOYMENT, asWireMessage, channelSigner, recordingChannel, type SentMessage } from "../support/recordingChannel";
+import type { HandoffDeployment } from "@figaro-protocol/sdk/handoff";
+import { BUYER_ACCOUNT, SELLER_ACCOUNT, TEST_DEPLOYMENT, asWireMessage, buyerSign, channelSigner, recordingChannel, type SentMessage } from "../support/recordingChannel";
 
-type Listener = (msg: AuthenticatedEcdhMessage) => void;
 const h = vi.hoisted(() => ({
-    pubkey: [] as Listener[], wrapped: [] as Listener[], checks: 0, judged: 0,
+    checks: 0, judged: 0,
     /** Hold back the verdict on a message signed at this time. */
     slowAt: undefined as number | undefined,
 }));
-const listening = {
-    onEcdhPubkey: (_id: string, cb: Listener) => { h.pubkey.push(cb); return () => undefined; },
-    onWrappedKey: (_id: string, cb: Listener) => { h.wrapped.push(cb); return () => undefined; },
-};
 
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => ({}) }));
-vi.mock("@/lib/data/handoff/channel", () => ({ getHandoffChannel: async () => listening }));
-vi.mock("@/lib/data/handoff/handoffAnchorState", () => ({ attestationAnchorMatches: async () => true }));
 // The SDK's own check, counted: a test waits until every delivered message
 // has its verdict before it reads what the hook shows.
 vi.mock("@figaro-protocol/sdk/handoff", async (importOriginal) => {
@@ -54,12 +46,11 @@ vi.mock("@figaro-protocol/sdk/handoff", async (importOriginal) => {
     };
 });
 
+import { deliver, listeners, mountedCeremony, resetListeners } from "../support/ceremonyChannelHarness";
 import { useCeremonyChannel } from "@/lib/data/handoff/useCeremonyChannel";
 import { decryptCeremonyBlob, requestCeremonyKey, sendCeremonyBlob } from "@/lib/data/handoff/ceremony";
 import { ANVIL_KEYS } from "../anvilAccounts";
 
-const SELLER_ACCOUNT = privateKeyToAccount(ANVIL_KEYS[1]);
-const BUYER_ACCOUNT = privateKeyToAccount(ANVIL_KEYS[2]);
 const THIRD_ACCOUNT = privateKeyToAccount(ANVIL_KEYS[3]);
 const SELLER = SELLER_ACCOUNT.address;
 const BUYER = BUYER_ACCOUNT.address;
@@ -80,7 +71,7 @@ async function sellerAnswers(
     const asked = recordingChannel();
     const buyerPub = await requestCeremonyKey(asked.channel, {
         myAddress: BUYER, recipientAddress: SELLER, ceremonyId: CEREMONY,
-        signAuth: channelSigner(BUYER_ACCOUNT),
+        signAuth: buyerSign,
     });
     const answered = recordingChannel();
     await sendCeremonyBlob(answered.channel, {
@@ -94,19 +85,8 @@ async function sellerAnswers(
     };
 }
 
-async function mountedAsBuyer() {
-    const hook = renderHook(() => useCeremonyChannel<string>({
-        address: BUYER, enabled: true, ceremonyId: CEREMONY, orderHash: CEREMONY, contract: TEST_DEPLOYMENT.contract,
-        counterparty: SELLER, decrypt, expectedAnchor,
-    }));
-    await waitFor(() => expect(h.pubkey.length).toBe(1));
-    return hook;
-}
+const mountedAsBuyer = () => mountedCeremony({ address: BUYER, ceremonyId: CEREMONY, counterparty: SELLER, decrypt, expectedAnchor });
 
-const deliver = (key: AuthenticatedEcdhMessage, blob: AuthenticatedEcdhMessage) => {
-    for (const cb of h.pubkey) cb(key);
-    for (const cb of h.wrapped) cb(blob);
-};
 /** Every delivered message judged, then time for an accepted one to be
  *  opened and shown. */
 const settled = async () => {
@@ -116,8 +96,7 @@ const settled = async () => {
 
 describe("useCeremonyChannel over messages the ceremony's own send signed and sealed", () => {
     beforeEach(() => {
-        h.pubkey.length = 0;
-        h.wrapped.length = 0;
+        resetListeners();
         h.slowAt = undefined;
         window.sessionStorage.clear();
     });
@@ -153,7 +132,7 @@ describe("useCeremonyChannel over messages the ceremony's own send signed and se
         expect(result.current.received).toBeNull();
         // The seller's own blob opens without its key message: the blob is
         // signed, and carries all the buyer's key needs.
-        for (const cb of h.wrapped) cb(asWireMessage(blob));
+        for (const cb of listeners.wrapped) cb(asWireMessage(blob));
         await settled();
         expect(result.current.received).toBe(PLAIN);
         expect(result.current.peerPubKey).toBeNull();
@@ -222,13 +201,13 @@ describe("useCeremonyChannel over messages the ceremony's own send signed and se
             }),
             { initialProps: {} as { signer?: (message: string) => Promise<`0x${string}`> } },
         );
-        await waitFor(() => expect(h.pubkey.length).toBe(1));
+        await waitFor(() => expect(listeners.pubkey.length).toBe(1));
         deliver(asWireMessage(corrected.key), asWireMessage(corrected.blob));
         await waitFor(() => expect(result.current.received).toBe("the gate code is 9902"));
         // The wallet's signer arrives: the subscription opens again, and the
         // transport hands over the earlier answer.
         rerender({ signer: signMessage });
-        await waitFor(() => expect(h.pubkey.length).toBe(2));
+        await waitFor(() => expect(listeners.pubkey.length).toBe(2));
         deliver(asWireMessage(first.key), asWireMessage(first.blob));
         await settled();
         expect(result.current.received).toBe("the gate code is 9902");
@@ -244,7 +223,7 @@ describe("useCeremonyChannel over messages the ceremony's own send signed and se
         });
         expect(otherKey).not.toBe(key.value);
         const { result } = await mountedAsBuyer();
-        for (const cb of h.pubkey) cb(asWireMessage({ ...key, value: otherKey }));
+        for (const cb of listeners.pubkey) cb(asWireMessage({ ...key, value: otherKey }));
         await settled();
         expect(result.current.peerPubKey).toBeNull();
     });

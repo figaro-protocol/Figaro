@@ -38,7 +38,7 @@ advisory of § "Incident response", which tells participants what to do.
 In scope:
 
 - `src/**/*.sol` — the Core (`FigaroCore.sol`, `CommitmentTypes.sol`,
-  `ExactPull.sol`,
+  `ExactPull.sol`, `OrderEvents.sol`,
   `AttestationCoordinator.sol`, `FigaroBatchVerifier.sol`), the two
   registries (`KeyRegistry.sol`, the list of keys, which holds clauses,
   agreements and process designs as kinds under one rule, and

@@ -5,19 +5,16 @@
  * names only A; a design that pins nothing adds nothing; a bound-design read
  * that failed adds nothing and nothing stands in for it.
  */
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/clauseSpecsLoaded";
+import { SELLER } from "../support/parties";
 import { render, screen } from "@testing-library/react";
 import type { HydratedProcessDesign } from "@figaro-protocol/sdk";
 import {
     _resetClauseSpecCache_TESTING_ONLY,
-    loadClauseSpec,
-    setClauseSpecFetcher,
 } from "@/lib/shared/clauseSpecSource";
-import { pinSpec } from "../lib/primeClauseSpecs";
+import { pinSpec, authoredSpec } from "../lib/primeClauseSpecs";
 
-const SELLER = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8" as const;
 const TOKEN_A = "0x1111111111111111111111111111111111111111";
 const TOKEN_B = "0x2222222222222222222222222222222222222222";
 
@@ -29,17 +26,15 @@ const state = vi.hoisted(() => ({
 vi.mock("@/lib/registries/useMemberBoundAssemblies", () => ({
     useMemberBoundAssemblies: () => state.bound,
 }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({
-    useClauseSpecs: () => ({ loaded: true, failed: false }),
-}));
 vi.mock("@/hooks/useTokenSymbol", () => ({
     useTokenSymbol: (address: string) => ({ data: state.symbols[address.toLowerCase()] }),
 }));
 
 import { useSellerAcceptedTokens } from "@/lib/registries/sellerAcceptedTokens";
 import { AcceptedTokenList } from "@/components/members/AcceptedTokenList";
+import { loadPinned } from "../support/pinnedSpec";
 
-const canonical = JSON.parse(readFileSync(path.resolve(process.cwd(), "../clauses/figaro-utility-token.json"), "utf8"));
+const canonical = authoredSpec("figaro-utility-token");
 // The canonical spec declares `currency` as the designer's fill: a pin.
 const PIN = pinSpec(canonical);
 
@@ -57,8 +52,7 @@ function Shown() {
 describe("useSellerAcceptedTokens — the declared tokens and each bound design's pin", () => {
     beforeAll(async () => {
         _resetClauseSpecCache_TESTING_ONLY();
-        setClauseSpecFetcher(async () => PIN.bytes);
-        await loadClauseSpec(PIN.clauseKey, "pin.json");
+        await loadPinned(PIN, "pin.json");
     });
     afterAll(() => _resetClauseSpecCache_TESTING_ONLY());
     beforeEach(() => {

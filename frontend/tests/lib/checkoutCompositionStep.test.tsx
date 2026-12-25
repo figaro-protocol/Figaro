@@ -10,42 +10,24 @@
  * never seen.
  */
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { agreementHashOf, type Hex, type HydratedProcessDesign } from "@figaro-protocol/sdk";
+import type { Hex, HydratedProcessDesign } from "@figaro-protocol/sdk";
 
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x0Dac9D673a37cEAfc220eb0B5646375A6Eb88cb5" }));
 
-import { loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
 import { executeAssemblyCheckout, type AssemblyCheckoutDeps } from "@/lib/checkout/assemblyCheckout";
 import type { BoundAssembly } from "@/lib/registries/useMemberBoundAssemblies";
-import { canonicalFileBytes, keyOf, pinSpec, primeClauseSpecs } from "./primeClauseSpecs";
+import { hydrateAuthored, keyOf, pinSpec, primeClauseSpecs } from "./primeClauseSpecs";
+import { coffeeCheckout } from "../support/racedCheckout";
+import { loadPinnedBesideFiles } from "../support/pinnedSpec";
+import { bridgeEscrowClause } from "../support/bridgeEscrowClause";
 
-const BUYER = "0x1111111111111111111111111111111111111111" as const;
-const LEAD = "0x2222222222222222222222222222222222222222" as const;
 const BOUND_SELLER = "0x5555555555555555555555555555555555555555" as const;
 const PICKED_SELLER = "0x4444444444444444444444444444444444444444" as const;
-const TOKEN = "0x3333333333333333333333333333333333333333" as const;
 
 // A stranger's clause that composes a contract under an interface no one in
 // the repository has named, and asks for two composition inputs, one required.
-const COMPOSING = pinSpec({
-    clauseId: "zq-escrow-bridge-7",
-    version: 1,
-    title: "Bridge escrow",
-    description: "A clause from outside the repository that composes a contract it names by interface.",
-    fields: [],
-    block: {
-        design: { article: "zq-article", scope: "agreement", nestsUnder: null, fills: [], composes: { interface: "zq-bridge-escrow" } },
-        checkout: {
-            catalogueFills: [], profileFills: [],
-            compositionFields: [
-                { name: "zqBridgeTarget", type: "string", required: true },
-                { name: "zqMemo", type: "string", required: false },
-            ],
-        },
-        runtime: { interaction: null },
-    },
-});
+const COMPOSING = bridgeEscrowClause();
 // A second stranger's clause the lead seller binds a co-seller under.
 const BINDING = pinSpec({
     clauseId: "zq-leg-binding-7",
@@ -64,30 +46,14 @@ let hydrated: HydratedProcessDesign;
 
 beforeAll(async () => {
     await primeClauseSpecs(["figaro-commerce"]);
-    setClauseSpecFetcher(async (uri) =>
-        uri === "mem://composing" ? COMPOSING.bytes
-        : uri === "mem://binding" ? BINDING.bytes
-        : canonicalFileBytes(uri));
-    await loadClauseSpec(COMPOSING.clauseKey, "mem://composing");
-    await loadClauseSpec(BINDING.clauseKey, "mem://binding");
-    const root = { [keyOf("figaro-commerce")]: {}, [COMPOSING.clauseKey]: {} };
-    const bound = { [COMPOSING.clauseKey]: {}, [BINDING.clauseKey]: {} };
-    const unbound = { [COMPOSING.clauseKey]: {} };
-    const [rootHash, boundHash, unboundHash] = [root, bound, unbound].map((clauses) => agreementHashOf({ clauses }));
-    hydrated = {
-        assembly: {
-            agreements: [
-                { id: "agreement-0", agreementHash: rootHash!, clauses: {}, follows: [] },
-                { id: "agreement-1", agreementHash: boundHash!, clauses: {}, follows: ["agreement-0"] },
-                { id: "agreement-2", agreementHash: unboundHash!, clauses: {}, follows: ["agreement-0"] },
-            ],
-        },
-        agreements: {
-            [rootHash!.toLowerCase() as Hex]: { clauses: root },
-            [boundHash!.toLowerCase() as Hex]: { clauses: bound },
-            [unboundHash!.toLowerCase() as Hex]: { clauses: unbound },
-        },
-    };
+    await loadPinnedBesideFiles({ "mem://composing": COMPOSING, "mem://binding": BINDING });
+    hydrated = hydrateAuthored({
+        agreements: [
+            { id: "agreement-0", clauses: { [keyOf("figaro-commerce")]: {}, [COMPOSING.clauseKey]: {} } },
+            { id: "agreement-1", clauses: { [COMPOSING.clauseKey]: {}, [BINDING.clauseKey]: {} }, follows: ["agreement-0"] },
+            { id: "agreement-2", clauses: { [COMPOSING.clauseKey]: {} }, follows: ["agreement-0"] },
+        ],
+    }, { compose: false });
 });
 
 describe("the checkout walk over a declared composition", () => {
@@ -105,11 +71,7 @@ describe("the checkout walk over a declared composition", () => {
         });
         await executeAssemblyCheckout(
             {
-                buyer: BUYER,
-                leadSellerAddress: LEAD,
-                currency: TOKEN,
-                payment: 1_000_000n,
-                lineItems: [{ itemId: "i1", name: "Coffee", quantity: 1, unitPrice: "1000000" }],
+                ...coffeeCheckout(hydrated),
                 assembly: {
                     slug: "asm-zq",
                     name: "Stranger",
@@ -119,7 +81,6 @@ describe("the checkout walk over a declared composition", () => {
                 sellerCatalogs: [
                     { address: BOUND_SELLER, name: "Bound", items: [{ id: "leg", name: "Leg", price: "0.25", available: true }] },
                 ] as never,
-                tokenDecimals: 6,
                 salt: () => 7n,
                 deadline: 4_000_000_000n,
                 subOrderSelections: {

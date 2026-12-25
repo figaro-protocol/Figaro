@@ -8,7 +8,8 @@ import { serializeCommitmentPayload } from "../src/agent/coordination.js";
 import { prepareOffer } from "../src/agent/sealedOffer.js";
 import { COMMITMENT_TYPES, buildDomain } from "../src/commitments.js";
 import type { DIDDocument } from "../src/agent/did.js";
-import { CHAIN_ID, CORE, BUYER, SELLER, PUBLISHED, SEALED_SEND, SEALED_ANSWER, buildOffer, sellerHandler, startSellerServer, sellerDidDocument } from "./offerHandshake.js";
+import { BUYER, SELLER, PUBLISHED, SEALED_SEND, SEALED_ANSWER, buildOffer, sellerHandler, startSellerServer, sellerDidDocument } from "./offerHandshake.js";
+import { CHAIN_ID, CORE } from "./parties.js";
 
 // ── Fixtures (no chain — signing is local; the socket is real) ────────────────
 

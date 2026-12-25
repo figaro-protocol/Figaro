@@ -27,7 +27,7 @@ import { truncateHex } from "@/lib/shared/formatHex";
  * Connecting is a signing prerequisite, never a login: every page shows
  * what it reads before any wallet connects.
  *
- * The header (`Header`, `ToolsHeader`) and `WalletGate` are the only
+ * The header (`Header`) and `WalletGate` are the only
  * sanctioned placements (per `WalletGate`'s own doc comment) — mount this
  * nowhere else.
  */

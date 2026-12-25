@@ -5,12 +5,12 @@
 
 import { describe, expect, it } from "vitest";
 import { traceBalanceDelta, type BalanceTraceClient, type BalanceTraceStep } from "../src/balanceTrace.js";
+import { word } from "./hex.js";
 
 const TOKEN = "0x00000000000000000000000000000000000000aa" as const;
 const MEASURED = "0x00000000000000000000000000000000000000bb" as const;
 const STEP: BalanceTraceStep = { from: MEASURED, to: TOKEN, data: "0x1234", label: "the transaction" };
 
-const word = (n: bigint) => `0x${n.toString(16).padStart(64, "0")}`;
 const balance = (n: bigint) => ({ status: "0x1", returnData: word(n) });
 const ok = { status: "0x1", returnData: "0x" };
 

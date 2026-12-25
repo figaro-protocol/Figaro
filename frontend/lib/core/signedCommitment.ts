@@ -13,6 +13,7 @@
  */
 import {
     computeOrderHash,
+    orderToCommitment,
     restoreSignedProcessId as sdkRestoreSignedProcessId,
     type Commitment,
     type ResolutionUniverse,
@@ -88,17 +89,6 @@ export function committedRowCommitment(
     chainId: number,
     path: ResolutionUniverse,
 ): Commitment | null {
-    const c: Commitment = {
-        processId: row.processId,
-        buyer: row.buyer,
-        seller: row.seller,
-        token: row.token,
-        payment: row.payment,
-        runningTotal: row.runningTotal,
-        checkoutHash: row.checkoutHash,
-        salt: row.salt,
-        commitDeadline: row.commitDeadline,
-    };
-    const signed = restoreSignedProcessId(c, chainId, path);
+    const signed = restoreSignedProcessId(orderToCommitment(row), chainId, path);
     return hexEqual(computeOrderHash(signed, chainId, pathContract(path)), row.orderHash) ? signed : null;
 }

@@ -9,15 +9,10 @@
 # The script runs each committed spec against Certora's cloud and reports
 # per-spec outcome. Verification reports are returned as URLs.
 #
-# Specs currently committed (each spec's rule count is its own `rule` and
-# `invariant` declarations):
-#   certora/FigaroCore.spec             — FigaroCore state-machine invariants
-#   certora/AttestationCoordinator.spec — role-gate + parametric Core-immutability
-#   certora/TokenOpsVerification.spec   — FigaroCore token-flow invariants
-#   certora/FigaroCoreSums.spec         — FigaroCore running total, open-order count, multi-order payouts
-#   certora/BatchVerifierTokenOps.spec  — batch-path token-flow invariants
-#   certora/BatchVerifierStateRoot.spec — the batch state root's unbroken chain
-#   certora/SwapCoordinatorTokenOps.spec — the swap coordinator keeps no token across swapAndCommit
+# The specs run are the default SPECS list below, which
+# scripts/lint-formal-targets.sh holds equal to certora/*.conf. Each spec's own
+# header says what it proves, and its rule count is its own `rule` and
+# `invariant` declarations.
 #
 # Conf flag note:
 #   Any spec whose rules pass symbolic `bytes` (dynamic-length) to a function
@@ -75,13 +70,10 @@
 
 set -e
 
-# The rule result lines in one spec's output that report a failure, one per line.
-# Empty when every result is SUCCESS or a met satisfy.
-certora_failed_results() {
-    grep -E '^Result for [^:]+: ' "$1" \
-        | grep -vE ': SUCCESS$' \
-        | grep -vE ': Satisfy_[^:]*: FAIL(: |$)' || true
-}
+# certora_failed_results, the reading of one spec's output that the header
+# states, and need_certora.
+# shellcheck source=bench-common.sh
+source "$(dirname "$0")/bench-common.sh"
 
 if [ "${1:-}" = "--self-test" ]; then
     tmp=$(mktemp -d)
@@ -124,23 +116,9 @@ if [ -n "${CERTORAKEY:-}" ] && [ -f "$env_file" ] && grep -qE '^[[:space:]]*(exp
     echo "   sourcing .env in this shell blanks the key; source the env file that holds it alone."
 fi
 
-if ! command -v certoraRun >/dev/null 2>&1; then
-    echo "❌ certoraRun not found on PATH."
-    echo "   Install: pip install certora-cli   (or: pipx install certora-cli)"
-    exit 127
-fi
+need_certora
 
-if [ -z "${CERTORAKEY:-}" ]; then
-    echo "❌ CERTORAKEY env var not set."
-    echo "   Get a key from https://certora.com/signup"
-    echo "   Then: export CERTORAKEY=<key>"
-    exit 127
-fi
-
-# Which layers this change re-runs (handover § "The baseline commit"): a change
-# whose stripped code is equal to the baseline's needs the quick layers only.
-# FIGARO_GATE_LAYERS, when set, names a file that defines gate_layers, read from the checkout root.
-( cd "$(dirname "$0")/.." && [ -n "${FIGARO_GATE_LAYERS:-}" ] && [ -f "$FIGARO_GATE_LAYERS" ] && source "$FIGARO_GATE_LAYERS" && gate_layers ) || true
+say_gate_layers "$(dirname "$0")/.."
 echo ""
 
 echo "🔎 Using: $(command -v certoraRun)"

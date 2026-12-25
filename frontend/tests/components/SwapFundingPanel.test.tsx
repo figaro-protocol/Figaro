@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { TOKEN } from "../support/parties";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { SwapFundingPanel } from "@/app/(app)/s/checkout/_components/SwapFundingPanel";
 import { fundingMargin } from "@/lib/composability/useFundingMargin";
@@ -6,11 +7,10 @@ import { fundingMargin } from "@/lib/composability/useFundingMargin";
 // The public client the gas cost of the Permit2 approval is read through,
 // one object as wagmi's is across renders.
 vi.mock("wagmi", async () => {
-    const client = { chain: { id: 31337 }, estimateContractGas: async () => 46_000n, getGasPrice: async () => 3_000_000_000n };
+    const client = (await import("../support/gasClient")).gasPricedClient({ gas: 46_000n, gasPrice: 3_000_000_000n });
     return (await import("../support/wagmiMock")).wagmiMock({ client: () => client });
 });
 
-const TOKEN = "0x1111111111111111111111111111111111111111" as const;
 const PARTY = "0x2222222222222222222222222222222222222222" as const;
 
 describe("SwapFundingPanel — the panel shows the state it was given", () => {

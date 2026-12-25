@@ -1,0 +1,40 @@
+name: The devnet stack's tools and services
+description: >-
+    Installs Foundry and Node.js, starts Kubo, builds the SDK, installs the frontend's
+    packages and Playwright's Chromium, and starts Anvil. The one owner of this sequence
+    for the jobs that run the browser tests over a local chain: a job calls it after its
+    checkout, then seeds frontend/.env.local and runs scripts/deploy-local.sh itself.
+runs:
+    using: composite
+    steps:
+        - name: Install Foundry
+          uses: ./.github/actions/foundry
+
+        - name: Setup Node.js
+          uses: ./.github/actions/node
+
+        # The agreement and branding pin target. Pinned to v0.42.0
+        # (docs/LOCAL_DEV.md: 0.40.1 segfaulted in its DHT reprovider). The
+        # CORS allowlist for the e2e origins is set before the daemon serves
+        # pins, then the daemon restarts, as the `figaro-ipfs` container devup
+        # expects.
+        - name: Start Kubo (IPFS)
+          uses: ./.github/actions/kubo
+
+        - name: Build SDK and install frontend dependencies
+          uses: ./.github/actions/sdk-frontend-install
+
+        - name: Install Playwright (chromium)
+          shell: bash
+          run: cd frontend && npx playwright install --with-deps chromium
+
+        # Every account of test/fixtures/anvilAccounts.ts, as the local stack
+        # starts it (devup). The unlocked+funded range must cover every index
+        # a spec self-seeds: orders-accept's POS seller is a dedicated wallet
+        # at index 31, and a smaller count leaves it with zero ETH for gas.
+        # deploy-local's setBalance loop only tops up 10-19; the later ones
+        # rely on launch funding.
+        # Port 8545: a local XMTP broker's own chain is on 7545, so the two
+        # never meet.
+        - name: Start Anvil
+          uses: ./.github/actions/devnet-chain

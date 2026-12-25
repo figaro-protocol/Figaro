@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.24;
+pragma solidity 0.8.39;
 
 import "forge-std/Test.sol";
 import "src/core/kernel/FigaroCore.sol";
@@ -8,12 +8,7 @@ import "src/composability/WitnessSwapAndCommitCoordinator.sol";
 import "src/mocks/MockERC20.sol";
 import "src/mocks/MockSwapVenue.sol";
 import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
-
-/// @notice The one Permit2 surface this suite needs beyond the coordinator's
-///         own interface: the live domain separator.
-interface IPermit2DomainSeparator {
-    function DOMAIN_SEPARATOR() external view returns (bytes32);
-}
+import {WitnessSwapLegs} from "test/helpers/WitnessSwapLegs.sol";
 
 /// @notice The fixtures both fork suites share. Forks a few blocks behind the
 ///         head: an RPC endpoint is often several nodes behind one URL, and
@@ -26,7 +21,7 @@ interface IPermit2DomainSeparator {
 ///         A fork suite never skips: with its RPC variable unset, `setUp`
 ///         reverts naming the variable, and every test of the suite fails. A
 ///         run that cannot supply the variable does not select this file.
-abstract contract WitnessForkBase is Test {
+abstract contract WitnessForkBase is WitnessSwapLegs {
     using CommitmentTypes for CommitmentTypes.Commitment;
 
     /// @dev About a minute and a half of blocks on Ethereum and on Sepolia.
@@ -35,10 +30,11 @@ abstract contract WitnessForkBase is Test {
     /// @dev Canonical Permit2, same address on every chain it is deployed to.
     address internal constant PERMIT2 = 0x000000000022D473030F116dDEE9F6B43aC78BA3;
 
-    address internal relayer = address(0xBEEF);
-
-    FigaroCore internal core;
-    WitnessSwapAndCommitCoordinator internal coord;
+    /// @dev REAL Permit2: the witness digest is built with its live
+    ///      DOMAIN_SEPARATOR, the reconstruction under proof.
+    function _permit2() internal pure override returns (address) {
+        return PERMIT2;
+    }
 
     /// @dev Forks the chain the RPC URL in `envVar` serves, or reverts naming
     ///      the variable.
@@ -61,57 +57,6 @@ abstract contract WitnessForkBase is Test {
     function _sign(CommitmentTypes.Commitment memory c, uint256 key) internal view returns (bytes memory) {
         return SigningTestHelper.signCommitment(address(core), c, key);
     }
-
-    /// @dev The witness digest, built with REAL Permit2's live DOMAIN_SEPARATOR —
-    ///      the reconstruction under proof. The leg is the buyer's (role 0) of
-    ///      the commitment whose struct hash is `commitmentHash`.
-    function _permitDigest(
-        address inputToken,
-        uint256 maxInput,
-        uint256 nonce,
-        uint256 deadline,
-        bytes memory swapData,
-        bytes32 commitmentHash
-    ) internal view returns (bytes32) {
-        bytes32 witness = coord.swapWitness(inputToken, maxInput, swapData, commitmentHash, 0);
-        bytes32 typeHash = keccak256(
-            abi.encodePacked(
-                "PermitWitnessTransferFrom(TokenPermissions permitted,address spender,uint256 nonce,uint256 deadline,",
-                "SwapWitness witness)SwapWitness(address router,address inputToken,uint256 maxInput,bytes32 swapDataHash,bytes32 commitmentHash,uint8 role)TokenPermissions(address token,uint256 amount)"
-            )
-        );
-        bytes32 tokenPermissionsHash =
-            keccak256(abi.encode(keccak256("TokenPermissions(address token,uint256 amount)"), inputToken, maxInput));
-        bytes32 structHash =
-            keccak256(abi.encode(typeHash, tokenPermissionsHash, address(coord), nonce, deadline, witness));
-        return SigningTestHelper.typedDataHash(IPermit2DomainSeparator(PERMIT2).DOMAIN_SEPARATOR(), structHash);
-    }
-
-    /// @dev The buyer's funding leg: `swapData` is what the leg carries,
-    ///      `signedSwapData` what the buyer's witness signature covers.
-    function _buyerLeg(
-        uint256 buyerKey,
-        address inputToken,
-        uint256 maxInput,
-        uint256 nonce,
-        bytes memory swapData,
-        bytes memory signedSwapData,
-        bytes32 commitmentHash
-    ) internal view returns (WitnessSwapAndCommitCoordinator.SwapFunding memory) {
-        uint256 deadline = block.timestamp + 1 hours;
-        bytes32 digest = _permitDigest(inputToken, maxInput, nonce, deadline, signedSwapData, commitmentHash);
-        return WitnessSwapAndCommitCoordinator.SwapFunding({
-            enabled: true,
-            inputToken: inputToken,
-            maxInput: maxInput,
-            permitNonce: nonce,
-            permitDeadline: deadline,
-            permitSignature: SigningTestHelper.sign(buyerKey, digest),
-            swapData: swapData
-        });
-    }
-
-    function _disabled() internal pure returns (WitnessSwapAndCommitCoordinator.SwapFunding memory f) {}
 }
 
 /// @title WitnessSwapAndCommitCoordinatorForkTest — the witness digest against REAL Permit2
@@ -141,9 +86,6 @@ contract WitnessSwapAndCommitCoordinatorForkTest is WitnessForkBase {
     uint256 internal constant BUYER_KEY = 0xF1A20B0B;
     uint256 internal constant SELLER_KEY = 0xF1A25E11;
     uint256 internal constant NONCE = uint256(keccak256("figaro-witness-fork-nonce"));
-    address internal buyer;
-    address internal seller;
-
     uint256 internal constant P = 1000 ether;
 
     function setUp() public {
@@ -174,17 +116,7 @@ contract WitnessSwapAndCommitCoordinatorForkTest is WitnessForkBase {
     }
 
     function _rootCommitment() internal view returns (CommitmentTypes.Commitment memory) {
-        return CommitmentTypes.Commitment({
-            processId: bytes32(0),
-            buyer: buyer,
-            seller: seller,
-            token: address(bond),
-            payment: P,
-            runningTotal: P,
-            checkoutHash: keccak256("witness-fork-root"),
-            salt: 1,
-            commitDeadline: block.timestamp + 1 hours
-        });
+        return _rootCommitment(address(bond), P, keccak256("witness-fork-root"), 1);
     }
 
     function _swapData(uint256 amountIn) internal view returns (bytes memory) {
@@ -196,8 +128,8 @@ contract WitnessSwapAndCommitCoordinatorForkTest is WitnessForkBase {
         view
         returns (WitnessSwapAndCommitCoordinator.SwapFunding memory)
     {
-        return _buyerLeg(
-            BUYER_KEY, address(buyerInput), 2 * P, NONCE, swapData, signedRouteData, _rootCommitment().hashStruct()
+        return _signedLeg(
+            _rootCommitment().hashStruct(), 0, address(buyerInput), 2 * P, NONCE, swapData, signedRouteData, BUYER_KEY
         );
     }
 
@@ -287,8 +219,6 @@ contract WitnessSwapAndCommitCoordinatorSepoliaVenueForkTest is WitnessForkBase 
     uint256 internal constant BUYER_KEY = 0xF1A20B0C;
     uint256 internal constant SELLER_KEY = 0xF1A25E12;
     uint256 internal constant NONCE = uint256(keccak256("figaro-sepolia-venue-fork-nonce"));
-    address internal buyer;
-    address internal seller;
 
     /// @dev Payment: 1 USDC (6 decimals) — small against the pool's liquidity.
     uint256 internal constant P = 1e6;
@@ -340,17 +270,7 @@ contract WitnessSwapAndCommitCoordinatorSepoliaVenueForkTest is WitnessForkBase 
     }
 
     function _rootCommitment() internal view returns (CommitmentTypes.Commitment memory) {
-        return CommitmentTypes.Commitment({
-            processId: bytes32(0),
-            buyer: buyer,
-            seller: seller,
-            token: address(USDC),
-            payment: P,
-            runningTotal: P,
-            checkoutHash: keccak256("sepolia-venue-fork-root"),
-            salt: 1,
-            commitDeadline: block.timestamp + 1 hours
-        });
+        return _rootCommitment(address(USDC), P, keccak256("sepolia-venue-fork-root"), 1);
     }
 
     /// @dev The buyer leg's `swapData`, built the DOCUMENTED way (sdk/README.md
@@ -381,7 +301,7 @@ contract WitnessSwapAndCommitCoordinatorSepoliaVenueForkTest is WitnessForkBase 
         CommitmentTypes.Commitment memory c = _rootCommitment();
         bytes memory route = _swapData();
         WitnessSwapAndCommitCoordinator.SwapFunding memory leg =
-            _buyerLeg(BUYER_KEY, address(WETH), MAX_INPUT, NONCE, route, route, c.hashStruct());
+            _signedLeg(c.hashStruct(), 0, address(WETH), MAX_INPUT, NONCE, route, route, BUYER_KEY);
 
         vm.prank(relayer);
         coord.swapAndCommit(c, _sign(c, BUYER_KEY), _sign(c, SELLER_KEY), leg, _disabled());

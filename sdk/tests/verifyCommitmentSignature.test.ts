@@ -6,19 +6,14 @@
  * does not.
  */
 import { describe, it, expect } from "vitest";
-import { createWalletClient, http, type Address } from "viem";
-import { privateKeyToAccount } from "viem/accounts";
+import type { Address } from "viem";
 import { buildDomain, COMMITMENT_TYPES, RESOLVE_PROCESS_TYPES, verifyCommitmentSignature, verifyResolveProcessSignature } from "../src/commitments.js";
 import type { Commitment } from "../src/types.js";
-import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
+import { BUYER, SELLER, buyerW } from "./offerHandshake.js";
+import { CORE, CHAIN_ID } from "./parties.js";
 
-const BUYER = privateKeyToAccount(ANVIL_KEYS[0]);
-const SELLER = privateKeyToAccount(ANVIL_KEYS[1]);
-const CORE = "0x000000000000000000000000000000000000c0de" as Address;
-const CHAIN = 31337;
-const CTX = { chainId: CHAIN, core: CORE };
+const CTX = { chainId: CHAIN_ID, core: CORE };
 
-const buyerW = createWalletClient({ account: BUYER, transport: http("http://localhost:0") });
 
 const commitment: Commitment = {
     processId: `0x${"00".repeat(32)}`,
@@ -35,7 +30,7 @@ const commitment: Commitment = {
 async function sign(c: Commitment) {
     return buyerW.signTypedData({
         account: BUYER,
-        domain: buildDomain(CHAIN, CORE),
+        domain: buildDomain(CHAIN_ID, CORE),
         types: COMMITMENT_TYPES,
         primaryType: "Commitment",
         message: c,
@@ -74,13 +69,13 @@ describe("verifyCommitmentSignature", () => {
 describe("verifyResolveProcessSignature — the batch path's signed resolve", () => {
     // For batched trade the EIP-712 verifyingContract is the FigaroBatchVerifier.
     const VERIFIER = "0x0000000000000000000000000000000000ba7c00" as Address;
-    const VCTX = { chainId: CHAIN, core: VERIFIER };
+    const VCTX = { chainId: CHAIN_ID, core: VERIFIER };
     const PROCESS = `0x${"09".repeat(32)}` as const;
 
     async function signResolve(processId: `0x${string}`, runningTotal: bigint) {
         return buyerW.signTypedData({
             account: BUYER,
-            domain: buildDomain(CHAIN, VERIFIER),
+            domain: buildDomain(CHAIN_ID, VERIFIER),
             types: RESOLVE_PROCESS_TYPES,
             primaryType: "ResolveProcess",
             message: { processId, runningTotal },

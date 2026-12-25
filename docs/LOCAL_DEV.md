@@ -12,16 +12,16 @@ and its last results are `VERIFICATION_MAP.md` § 14.
 ```bash
 # --- Contracts (Foundry) ---
 git clone --recurse-submodules <repo> && cd Figaro   # or: forge install (the four lib/ submodules, pinned in foundry.lock)
-foundryup --version v1.5.1                           # the release every workflow installs (.github/actions/foundry/action.yml)
+foundryup --version "$(scripts/tool-version.sh foundry)"   # the release every workflow installs (tool-versions, read by .github/actions/foundry/action.yml)
 forge build --via-ir                                 # as CI builds (.github/workflows/foundry-ci.yml); foundry.toml's default profile has via_ir = false
 forge test --via-ir --no-match-path test/composability/WitnessSwapAndCommitCoordinatorForkTest.t.sol
 MAINNET_RPC_URL=… SEPOLIA_RPC_URL=… forge test --via-ir --match-path test/composability/WitnessSwapAndCommitCoordinatorForkTest.t.sol
                                                      #   the fork tests: they fail, never skip, without both RPC URLs
 
 # --- Symbolic / formal / fuzz (each script's header lists its properties and prerequisites) ---
-./scripts/test-halmos.sh       # Halmos symbolic execution. Prereq: brew install z3 && pipx install halmos
+./scripts/test-halmos.sh       # Halmos symbolic execution. Prereq: brew install z3 && pipx install "halmos==$(scripts/tool-version.sh halmos)" (the release CI installs)
 ./scripts/test-echidna.sh      # Echidna property fuzzing. Prereq: brew install echidna
-./scripts/test-tla.sh          # TLA+ models (formal/README.md). Prereq: Java 11+ and tla2tools.jar in formal/ (the script prints the download and exits if absent; TLA2TOOLS=<path> names another)
+./scripts/test-tla.sh          # TLA+ models (formal/README.md). Prereq: Java 11+ and tla2tools.jar in formal/ (./scripts/fetch-tlc.sh downloads the release CI runs and checks its sha256; TLA2TOOLS=<path> names another)
 (cd formal/lean && lake build) # Lean 4: the comparisons behind the two Nash equilibria. Prereq: elan; the toolchain is pinned in formal/lean/
 ./scripts/test-certora.sh      # Certora (paid cloud). Prereq: pip install certora-cli; export CERTORAKEY=...
 ./scripts/test-certora-mutants.sh  # the mutation check of the two batch-verifier specs (cloud; same prereqs)

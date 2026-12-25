@@ -1,19 +1,9 @@
-import { createHash } from 'node:crypto';
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import {
     fetchMemberBranding,
     clearBrandingCache,
 } from '@/lib/registries/memberBranding';
-
-/** The URI a member records for `text`: its raw CIDv1 in base16, the form the fetcher recomputes. */
-function uriOf(text: string): string {
-    return `ipfs://f01551220${createHash('sha256').update(text).digest('hex')}`;
-}
-
-/** Every gateway answers with `text`, a fresh body per request. */
-function gatewayServes(text: string) {
-    return vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(text, { status: 200 }));
-}
+import { gatewayServes, uriOfText } from '../support/contentAddress';
 
 describe('memberBranding', () => {
 
@@ -48,7 +38,7 @@ describe('memberBranding', () => {
 
             gatewayServes(JSON.stringify(mockDoc));
 
-            const result = await fetchMemberBranding(uriOf(JSON.stringify(mockDoc)));
+            const result = await fetchMemberBranding(uriOfText(JSON.stringify(mockDoc)));
 
             expect(result).not.toBeNull();
             expect(result!.branding.logoURI).toBe('ipfs://QmLogo1231111111111111111111111111111111111111');
@@ -66,7 +56,7 @@ describe('memberBranding', () => {
 
             gatewayServes(JSON.stringify(mockDoc));
 
-            const result = await fetchMemberBranding(uriOf(JSON.stringify(mockDoc)));
+            const result = await fetchMemberBranding(uriOfText(JSON.stringify(mockDoc)));
 
             expect(result).not.toBeNull();
             expect(result!.assets.imageBaseURI).toBe('ipfs://QmBase1111111111111111111111111111111111111111');
@@ -124,8 +114,8 @@ describe('memberBranding', () => {
             const mockDoc = { name: 'Cached', branding: { accentColor: '#000' } };
             const fetchSpy = gatewayServes(JSON.stringify(mockDoc));
 
-            await fetchMemberBranding(uriOf(JSON.stringify(mockDoc)));
-            await fetchMemberBranding(uriOf(JSON.stringify(mockDoc)));
+            await fetchMemberBranding(uriOfText(JSON.stringify(mockDoc)));
+            await fetchMemberBranding(uriOfText(JSON.stringify(mockDoc)));
 
             // Only one fetch despite two calls
             expect(fetchSpy).toHaveBeenCalledTimes(1);
@@ -135,9 +125,9 @@ describe('memberBranding', () => {
             const mockDoc = { name: 'Cached', branding: {} };
             const fetchSpy = gatewayServes(JSON.stringify(mockDoc));
 
-            await fetchMemberBranding(uriOf(JSON.stringify(mockDoc)));
+            await fetchMemberBranding(uriOfText(JSON.stringify(mockDoc)));
             clearBrandingCache();
-            await fetchMemberBranding(uriOf(JSON.stringify(mockDoc)));
+            await fetchMemberBranding(uriOfText(JSON.stringify(mockDoc)));
 
             expect(fetchSpy).toHaveBeenCalledTimes(2);
         });
@@ -147,7 +137,7 @@ describe('memberBranding', () => {
 
             gatewayServes(JSON.stringify(mockDoc));
 
-            const result = await fetchMemberBranding(uriOf(JSON.stringify(mockDoc)));
+            const result = await fetchMemberBranding(uriOfText(JSON.stringify(mockDoc)));
 
             expect(result).not.toBeNull();
             expect(result!.branding).toEqual({

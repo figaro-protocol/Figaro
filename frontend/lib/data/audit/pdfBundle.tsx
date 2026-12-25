@@ -34,6 +34,7 @@ import {
 } from "@react-pdf/renderer";
 import { tokenFigure } from "@/lib/shared/utils";
 import type { AuditBundle } from "./auditBundle";
+import { bigintAsDecimal } from "@figaro-protocol/sdk";
 import type { Unread } from "@figaro-protocol/sdk/derive";
 import type { RenderedDocument } from "./documentProjection";
 import { attestationPathLabel } from "@/lib/core/attestationPath";
@@ -182,10 +183,6 @@ const styles = StyleSheet.create({
 
 // ── Display helpers ─────────────────────────────────────────────────────────
 
-function fmt(amount: bigint, decimals: number | undefined): string {
-    return tokenFigure(amount, decimals);
-}
-
 function shortHex(hex: string | undefined, head = 10, tail = 6): string {
     return truncateHex(hex, { head, tail }) || "—";
 }
@@ -331,8 +328,8 @@ function ContractPage({ contract, decimals }: { contract: AuditBundle["contract"
                 <MetaRow k="buyer" v={contract.parties.buyer} mono />
                 <MetaRow k="seller" v={contract.parties.seller} mono />
                 <MetaRow k="currency" v={contract.currency} mono />
-                <MetaRow k="payment (P)" v={fmt(contract.payment, decimals)} />
-                <MetaRow k="runningTotal (G)" v={fmt(contract.runningTotal, decimals)} />
+                <MetaRow k="payment (P)" v={tokenFigure(contract.payment, decimals)} />
+                <MetaRow k="runningTotal (G)" v={tokenFigure(contract.runningTotal, decimals)} />
                 {contract.committedAtBlock !== undefined && (
                     <MetaRow k="committedAtBlock" v={contract.committedAtBlock} />
                 )}
@@ -558,7 +555,7 @@ function ProcessLogsPage({ doc }: { doc: AuditBundle["processLogs"] }) {
                                     : `Copy kept in the browser profile this file was built in, when the attester ${e.attester} filed the attestation from it.`}
                             </Text>
                             {Object.entries(e.heldValues ?? {}).map(([name, value]) => (
-                                <MetaRow key={name} k={name} v={typeof value === "string" ? value : JSON.stringify(value, (_k, x) => (typeof x === "bigint" ? x.toString() : x))} mono />
+                                <MetaRow key={name} k={name} v={typeof value === "string" ? value : JSON.stringify(value, bigintAsDecimal)} mono />
                             ))}
                             <MetaRow k="content bytes" v={e.heldContent!} mono />
                         </View>

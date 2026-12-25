@@ -103,7 +103,7 @@ function ReclaimClauseRow({
     // The row's labels are the spec's own: a spec that declares no article
     // shows none, and a spec not resolved names nothing — never a placeholder.
     const spec = getClauseSpec(clause.clauseKey);
-    const article = spec?.block?.design.article;
+    const article = spec?.hints?.article;
     return (
         <ReclaimStakeRow
             family="clause"

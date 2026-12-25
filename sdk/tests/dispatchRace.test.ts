@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { createWalletClient, http, recoverTypedDataAddress } from "viem";
+import { recoverTypedDataAddress } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { buildBuyerOffer, type OfferPolicy } from "../src/agent/originate.js";
 import {
@@ -18,55 +18,42 @@ import { hydrateAuthored, profileBinding } from "./hydrate.js";
 import { forgeBuyerOffer } from "./forgeOffer.js";
 import { processDesignHashOf, deriveProcessDesignSlug } from "../src/process.js";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
+import { BUYER, CHAIN_NOW, COMMERCE_DESIGN as assembly, DEADLINE, POLICY as policy, SPECS, buyerDraft, buyerW, itemLine, walletOf } from "./offerHandshake.js";
+import { CORE, TOKEN, CHAIN_ID } from "./parties.js";
 
-const BUYER = privateKeyToAccount(ANVIL_KEYS[0]);
 const COURIER_A = privateKeyToAccount(ANVIL_KEYS[1]);
 const COURIER_B = privateKeyToAccount(ANVIL_KEYS[2]);
-const CURRENCY = "0xcccccccccccccccccccccccccccccccccccccccc" as Address;
-const CORE = "0x000000000000000000000000000000000000c0de" as Address;
-const CHAIN = 31337;
 /** The chain's now the seller legs bound the deadline from: the offers'
  *  deadline (1_900_000_000) is one hour past it. */
-const CHAIN_NOW = 1_900_000_000n - 3600n;
-const CTX = { chainId: CHAIN, core: CORE, chainNow: CHAIN_NOW };
+const CTX = { chainId: CHAIN_ID, core: CORE, chainNow: CHAIN_NOW };
 /** The chain clock a mounted handler reads at each payload, standing at CHAIN_NOW. */
 const CLOCK = { getBlock: async () => ({ timestamp: CHAIN_NOW }) };
 
 // signTypedData on a local account is offline — no RPC call — so a dummy transport is fine.
-const buyerW = createWalletClient({ account: BUYER, transport: http("http://localhost:0") });
-const courierAW = createWalletClient({ account: COURIER_A, transport: http("http://localhost:0") });
-const courierBW = createWalletClient({ account: COURIER_B, transport: http("http://localhost:0") });
+const courierAW = walletOf(COURIER_A);
+const courierBW = walletOf(COURIER_B);
 
-const assembly = hydrateAuthored({
-    agreements: [{ id: "agreement-0", clauses: { [keyOf("figaro-commerce")]: {} }, follows: [] }],
-});
 
-const policy: OfferPolicy = { requireRootShape: true, currencyAllowlist: [CURRENCY], maxValue: 10_000n };
 
 // Every candidate's own profile, read at acceptance time, binds the assembly
 // the drafts instantiate.
 const BOUND = profileBinding(assembly);
 
 // Every signing leg runs the sign gate: the specs, and the design the drafts name.
-const SPECS = specSourceFromFixtures(["figaro-commerce"]);
 const GATE = { specs: SPECS, readDesign: async () => assembly };
 /** The race's context: the domain, and the specs that say which clauses a
  *  candidate receives withheld (here none: every draft travels whole). */
-const RACE_CTX = { chainId: CHAIN, core: CORE, specs: SPECS };
+const RACE_CTX = { chainId: CHAIN_ID, core: CORE, specs: SPECS };
 
 /** A race draft for `candidate` at `payment` — the same payload the buyer's
  *  walk produces, with NO signatures (a draft binds nobody). Built through the
  *  origination builder and stripped: the struct/agreement construction is
  *  identical between the two legs by design. */
-async function draftFor(candidate: Address, payment: bigint): Promise<CommitmentPayload> {
-    const offer = await buildBuyerOffer(buyerW, {
-        assembly: assembly, seller: candidate, currency: CURRENCY, payment, chainId: CHAIN, core: CORE, deadline: 1_900_000_000n,
-        overrides: { [keyOf("figaro-commerce")]: { lineItems: [{ itemId: "x", name: "Item", quantity: 1, unitPrice: payment.toString() }] } },
-        specs: SPECS,
-    });
-    const { buyerSig: _stripped, ...draft } = offer;
-    return draft;
-}
+const draftFor = (candidate: Address, payment: bigint): Promise<CommitmentPayload> => buyerDraft({
+    assembly, seller: candidate, currency: TOKEN, payment, chainId: CHAIN_ID, core: CORE, deadline: DEADLINE,
+    overrides: { [keyOf("figaro-commerce")]: itemLine(payment) },
+    specs: SPECS,
+});
 
 describe("validateDraft", () => {
     it("accepts a clean unsigned draft naming me", async () => {
@@ -76,7 +63,7 @@ describe("validateDraft", () => {
 
     it("rejects a payload carrying a buyer signature — that is an offer, not a draft", async () => {
         const offer = await forgeBuyerOffer(buyerW, {
-            assembly: assembly, seller: COURIER_A.address, currency: CURRENCY, payment: 1000n, chainId: CHAIN, core: CORE, deadline: 1_900_000_000n,
+            assembly: assembly, seller: COURIER_A.address, currency: TOKEN, payment: 1000n, chainId: CHAIN_ID, core: CORE, deadline: DEADLINE,
         });
         const check = await validateDraft(offer, COURIER_A.address, undefined, undefined, null, BOUND);
         expect(check.ok).toBe(false);
@@ -161,7 +148,7 @@ describe("verifyRaceReply", () => {
         // COURIER_B signs A's draft struct — recovery must pin to the DRAFTED candidate.
         const forged = await courierBW.signTypedData({
             account: COURIER_B,
-            domain: { name: "FigaroCore", version: "3", chainId: CHAIN, verifyingContract: CORE },
+            domain: { name: "FigaroCore", version: "3", chainId: CHAIN_ID, verifyingContract: CORE },
             types: {
                 Commitment: [
                     { name: "processId", type: "bytes32" }, { name: "buyer", type: "address" },
@@ -212,8 +199,8 @@ const CEILING = 1000n;
  *  payment is the quoted figure, and the line's unit price carries a copy. */
 function requestFor(candidate: Address): CommitmentPayload {
     return buildQuoteRequest({
-        assembly: assembly, buyer: BUYER.address, seller: candidate, currency: CURRENCY,
-        ceiling: CEILING, chainId: CHAIN, core: CORE, pricedFields: PRICED, deadline: 1_900_000_000n, specs: SPECS,
+        assembly: assembly, buyer: BUYER.address, seller: candidate, currency: TOKEN,
+        ceiling: CEILING, chainId: CHAIN_ID, core: CORE, pricedFields: PRICED, deadline: DEADLINE, specs: SPECS,
         overrides: {
             [keyOf("figaro-commerce")]: {
                 lineItems: [{ itemId: "job", name: "Bespoke job", quantity: 1, unitPrice: "0" }],
@@ -222,7 +209,7 @@ function requestFor(candidate: Address): CommitmentPayload {
     });
 }
 
-const quotePolicy: OfferPolicy = { requireRootShape: true, currencyAllowlist: [CURRENCY], maxValue: 10_000n };
+const quotePolicy: OfferPolicy = { requireRootShape: true, currencyAllowlist: [TOKEN], maxValue: 10_000n };
 
 describe("buildQuoteRequest + substitutePricedValue", () => {
     it("prices the draft at the ceiling through the shared substitution — unsigned, terms attached", async () => {
@@ -252,8 +239,8 @@ describe("buildQuoteRequest + substitutePricedValue", () => {
         });
         const strangerAssembly = hydrateAuthored({ agreements: [{ id: "agreement-0", clauses: { [stranger.clauseKey]: {} }, follows: [] }] });
         const request = (pricedFields: readonly PricedField[]) => buildQuoteRequest({
-            assembly: strangerAssembly, buyer: BUYER.address, seller: COURIER_A.address, currency: CURRENCY,
-            ceiling: CEILING, chainId: CHAIN, core: CORE, pricedFields, deadline: 1_900_000_000n, specs: specSourceOf([stranger]),
+            assembly: strangerAssembly, buyer: BUYER.address, seller: COURIER_A.address, currency: TOKEN,
+            ceiling: CEILING, chainId: CHAIN_ID, core: CORE, pricedFields, deadline: DEADLINE, specs: specSourceOf([stranger]),
             overrides: { [stranger.clauseKey]: { rows: [{ count: 1, each: "0" }, { count: 2, each: "0" }] } },
         });
         expect(() => request([])).toThrow(/leaves out the unit price of 2 priced line\(s\).*rows\.0\.each.*rows\.1\.each/);
@@ -269,8 +256,8 @@ describe("buildQuoteRequest + substitutePricedValue", () => {
         const { pricedLines: _mark, ...checkout } = raw.block.checkout;
         const unmarked = specSourceOf([viewOf({ ...raw, block: { ...raw.block, checkout } })]);
         expect(buildQuoteRequest({
-            assembly, buyer: BUYER.address, seller: COURIER_A.address, currency: CURRENCY,
-            ceiling: CEILING, chainId: CHAIN, core: CORE, pricedFields: [], deadline: 1_900_000_000n, specs: unmarked,
+            assembly, buyer: BUYER.address, seller: COURIER_A.address, currency: TOKEN,
+            ceiling: CEILING, chainId: CHAIN_ID, core: CORE, pricedFields: [], deadline: DEADLINE, specs: unmarked,
             overrides: { [keyOf("figaro-commerce")]: { lineItems: [{ itemId: "job", name: "Bespoke job", quantity: 1, unitPrice: "0" }] } },
         }).quoteRequest).toEqual({ pricedFields: [] });
     });
@@ -323,7 +310,7 @@ describe("verifyQuoteReply — the reconstruction gate", () => {
     async function signedBy(candidate: typeof courierAW, commitment: CommitmentPayload["commitment"]): Promise<Hex> {
         return await candidate.signTypedData({
             account: candidate.account!,
-            domain: buildDomain(CHAIN, CORE),
+            domain: buildDomain(CHAIN_ID, CORE),
             types: COMMITMENT_TYPES, primaryType: "Commitment", message: commitment,
         }) as Hex;
     }
@@ -387,14 +374,14 @@ describe("an agreement that composes no line items is quoted and committed on th
 
     it("the buyer drafts at its ceiling, the candidate quotes, the buyer verifies and signs the quoted commitment", async () => {
         const unpriced = buildQuoteRequest({
-            assembly: bare, buyer: BUYER.address, seller: COURIER_A.address, currency: CURRENCY,
-            ceiling: CEILING, chainId: CHAIN, core: CORE, pricedFields: [], deadline: 1_900_000_000n, specs: NO_CLAUSES,
+            assembly: bare, buyer: BUYER.address, seller: COURIER_A.address, currency: TOKEN,
+            ceiling: CEILING, chainId: CHAIN_ID, core: CORE, pricedFields: [], deadline: DEADLINE, specs: NO_CLAUSES,
         });
         const priced = derivePricedFields(unpriced.agreement.clauses, NO_CLAUSES);
         expect(priced).toEqual([]);
         const req = buildQuoteRequest({
-            assembly: bare, buyer: BUYER.address, seller: COURIER_A.address, currency: CURRENCY,
-            ceiling: CEILING, chainId: CHAIN, core: CORE, pricedFields: priced, deadline: 1_900_000_000n, specs: NO_CLAUSES,
+            assembly: bare, buyer: BUYER.address, seller: COURIER_A.address, currency: TOKEN,
+            ceiling: CEILING, chainId: CHAIN_ID, core: CORE, pricedFields: priced, deadline: DEADLINE, specs: NO_CLAUSES,
         });
         expect(req.commitment.payment).toBe(CEILING);
         expect(req.quoteRequest).toEqual({ pricedFields: [] });
@@ -409,10 +396,10 @@ describe("an agreement that composes no line items is quoted and committed on th
         // The buyer commits the quoted struct: its signature and the
         // candidate's recover over one struct, the one the Core accepts.
         const buyerSig = await buyerW.signTypedData({
-            account: BUYER, domain: buildDomain(CHAIN, CORE),
+            account: BUYER, domain: buildDomain(CHAIN_ID, CORE),
             types: COMMITMENT_TYPES, primaryType: "Commitment", message: reply!.commitment,
         });
-        const typed = { domain: buildDomain(CHAIN, CORE), types: COMMITMENT_TYPES, primaryType: "Commitment" as const, message: reply!.commitment };
+        const typed = { domain: buildDomain(CHAIN_ID, CORE), types: COMMITMENT_TYPES, primaryType: "Commitment" as const, message: reply!.commitment };
         expect((await recoverTypedDataAddress({ ...typed, signature: buyerSig })).toLowerCase()).toBe(BUYER.address.toLowerCase());
         expect((await recoverTypedDataAddress({ ...typed, signature: reply!.sellerSig as Hex })).toLowerCase())
             .toBe(COURIER_A.address.toLowerCase());
@@ -478,8 +465,8 @@ describe("the merkle-leaf seam on the race + quote legs (sdk/README.md § 'Proje
      *  alone is allowlist-clean). */
     async function mismatchedDraft(candidate: Address): Promise<CommitmentPayload> {
         const offer = await forgeBuyerOffer(buyerW, {
-            assembly: assembly, seller: candidate, currency: CURRENCY, payment: 1000n,
-            chainId: CHAIN, core: CORE, deadline: 1_900_000_000n,
+            assembly: assembly, seller: candidate, currency: TOKEN, payment: 1000n,
+            chainId: CHAIN_ID, core: CORE, deadline: DEADLINE,
             overrides: restatedCommerce(BAD_CURRENCY, "1000"),
         });
         const { buyerSig: _stripped, ...draft } = offer;
@@ -508,8 +495,8 @@ describe("the merkle-leaf seam on the race + quote legs (sdk/README.md § 'Proje
 
     it("a clean draft still countersigns with the gate on (specs via the mountable handler too)", async () => {
         const offer = await buildBuyerOffer(buyerW, {
-            assembly: assembly, seller: COURIER_A.address, currency: CURRENCY, payment: 1000n,
-            chainId: CHAIN, core: CORE, deadline: 1_900_000_000n,
+            assembly: assembly, seller: COURIER_A.address, currency: TOKEN, payment: 1000n,
+            chainId: CHAIN_ID, core: CORE, deadline: DEADLINE,
             overrides: fullCommerce("1000"), specs: SPECS,
         });
         const { buyerSig: _stripped, ...draft } = offer;
@@ -530,8 +517,8 @@ describe("the merkle-leaf seam on the race + quote legs (sdk/README.md § 'Proje
         const reply = await quoteDraft(courierAW, clean, CTX, SPECS, () => 700n, quotePolicy, assembly, BOUND);
         expect(reply?.sellerSig).toBeDefined();
         const tampered = buildQuoteRequest({
-            assembly: assembly, buyer: BUYER.address, seller: COURIER_A.address, currency: CURRENCY,
-            ceiling: CEILING, chainId: CHAIN, core: CORE, pricedFields: PRICED, deadline: 1_900_000_000n, specs: SPECS,
+            assembly: assembly, buyer: BUYER.address, seller: COURIER_A.address, currency: TOKEN,
+            ceiling: CEILING, chainId: CHAIN_ID, core: CORE, pricedFields: PRICED, deadline: DEADLINE, specs: SPECS,
             overrides: restatedCommerce(BAD_CURRENCY, "0"),
         });
         await expect(quoteDraft(courierAW, tampered, CTX, SPECS, () => 700n, quotePolicy, assembly, BOUND))
@@ -549,8 +536,8 @@ describe("the merkle-leaf seam on the race + quote legs (sdk/README.md § 'Proje
 
     it("validateDraft, counterSignDraft and quoteDraft refuse a draft missing a clause of the registered agreement it names", async () => {
         const offer = await buildBuyerOffer(buyerW, {
-            assembly: assembly, seller: COURIER_A.address, currency: CURRENCY, payment: 1000n,
-            chainId: CHAIN, core: CORE, deadline: 1_900_000_000n,
+            assembly: assembly, seller: COURIER_A.address, currency: TOKEN, payment: 1000n,
+            chainId: CHAIN_ID, core: CORE, deadline: DEADLINE,
             overrides: fullCommerce("1000"), specs: SPECS,
         });
         const { buyerSig: _stripped, ...draft } = offer;
@@ -623,8 +610,7 @@ describe("the seller's bound assemblies — the race and quote legs refuse a dra
 });
 
 describe("the candidate's deadline cap on the race and quote legs", () => {
-    // The drafts above carry deadline 1_900_000_000n.
-    const DEADLINE = 1_900_000_000n;
+    // The drafts above carry `DEADLINE`.
     const capped: OfferPolicy = { ...policy, maxDeadlineSeconds: 600n };
     const cappedQuote: OfferPolicy = { ...quotePolicy, maxDeadlineSeconds: 600n };
     const clockAt = (timestamp: bigint) => ({ getBlock: async () => ({ timestamp }) });
@@ -633,19 +619,19 @@ describe("the candidate's deadline cap on the race and quote legs", () => {
         const draft = await draftFor(COURIER_A.address, 1000n);
         expect(await counterSignDraft(courierAW, draft, { ...CTX, chainNow: DEADLINE - 601n }, SPECS, () => true, capped, assembly, BOUND)).toBeNull();
         expect((await counterSignDraft(courierAW, draft, { ...CTX, chainNow: DEADLINE - 600n }, SPECS, () => true, capped, assembly, BOUND))?.sellerSig).toBeDefined();
-        expect(await counterSignDraft(courierAW, draft, { chainId: CHAIN, core: CORE }, SPECS, () => true, capped, assembly, BOUND)).toBeNull();
+        expect(await counterSignDraft(courierAW, draft, { chainId: CHAIN_ID, core: CORE }, SPECS, () => true, capped, assembly, BOUND)).toBeNull();
     });
 
     it("quoteDraft declines a deadline past the cap and quotes one within it", async () => {
         const req = requestFor(COURIER_A.address);
         expect(await quoteDraft(courierAW, req, { ...CTX, chainNow: DEADLINE - 601n }, SPECS, () => 700n, cappedQuote, assembly, BOUND)).toBeNull();
         expect((await quoteDraft(courierAW, req, { ...CTX, chainNow: DEADLINE - 600n }, SPECS, () => 700n, cappedQuote, assembly, BOUND))?.sellerSig).toBeDefined();
-        expect(await quoteDraft(courierAW, req, { chainId: CHAIN, core: CORE }, SPECS, () => 700n, cappedQuote, assembly, BOUND)).toBeNull();
+        expect(await quoteDraft(courierAW, req, { chainId: CHAIN_ID, core: CORE }, SPECS, () => 700n, cappedQuote, assembly, BOUND)).toBeNull();
     });
 
     it("the mounted handlers read the chain's clock through chainClient at each payload", async () => {
         const draft = await draftFor(COURIER_A.address, 1000n);
-        const ctx = { chainId: CHAIN, core: CORE, chainNow: CHAIN_NOW };
+        const ctx = { chainId: CHAIN_ID, core: CORE, chainNow: CHAIN_NOW };
         const race = (t: bigint) => makeSellerRaceHandler(courierAW, ctx, { accept: () => true, policy: capped, ...GATE, readProfile: BOUND, chainClient: clockAt(t) });
         expect(await race(DEADLINE - 601n)(draft)).toBeNull();
         expect((await race(DEADLINE - 600n)(draft))?.sellerSig).toBeDefined();

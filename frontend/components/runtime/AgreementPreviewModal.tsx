@@ -21,16 +21,17 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
-import type { Commitment, Agreement } from "@figaro-protocol/sdk";
+import { ORDER_FEE_SHARES, type Commitment, type Agreement } from "@figaro-protocol/sdk";
 import { ModalChrome } from "@/components/ui/ModalChrome";
 import { Button } from "@/components/ui/Button";
 import { AgreementReview } from "@/components/runtime/AgreementReview";
+import { ReviewSection } from "@/components/runtime/ReviewSection";
 import type { ConfirmationIntent, SwapConfirmationDetails } from "@/lib/checkout/orderPreview";
 import { feeInEther, type BatchPathCost, type OrderFeeConfirmation } from "@/lib/fee/orderFee";
 import useTokenBalance from "@/lib/core/useTokenBalance";
 import useTokenDecimals from "@/lib/core/useTokenDecimals";
 import { useTokenSymbol } from "@/hooks/useTokenSymbol";
-import { tokenFigure } from "@/lib/shared/utils";
+import { tokenFigureWithSymbol } from "@/lib/shared/utils";
 import { signedFieldRows } from "@/lib/checkout/signedCommitmentFields";
 import { formatSlippagePercent } from "@/lib/composability/swapVenue";
 
@@ -91,7 +92,7 @@ function SwapLegFigures({ swap, own, onShown }: { swap: SwapConfirmationDetails;
     // never the process token's. Until decimals() answers, no figure shows.
     const { decimals } = useTokenDecimals(inputToken);
     const { data: symbol } = useTokenSymbol(swap.inputToken);
-    const figure = (value: bigint) => `${tokenFigure(value, decimals)}${typeof symbol === "string" && symbol ? ` ${symbol}` : ""}`;
+    const figure = (value: bigint) => tokenFigureWithSymbol(value, decimals, symbol);
     const shown = decimals !== undefined;
     useEffect(() => { onShown(shown); }, [shown, onShown]);
     return (
@@ -184,31 +185,32 @@ function BatchFeeText({ feeWei, batch }: { feeWei: bigint; batch: BatchPathCost 
                     can change it there. The relay does not take an order the allowance does not cover.
                 </p>
             )}
-            <p>
-                60% of the fee goes to the designer of the order&apos;s process design, 30% to the DAO
-                and 10% to the founder. A designer or founder whose address refuses ETH has its share
-                sent to the DAO.
-            </p>
+            <p>{feeSplitText(`${ORDER_FEE_SHARES.designer}% of the fee`)}</p>
         </div>
     );
+}
+
+/** A section of the modal under the agreement's review: ruled off above. */
+const MODAL_SECTION = "mt-5 border-t border-default pt-4";
+
+/** Who the fee goes to, in the SDK's own shares (`ORDER_FEE_SHARES`,
+ *  `docs/DESIGN_DECISIONS.md` § 62). `designerShare` opens the sentence. */
+function feeSplitText(designerShare: string): string {
+    return `${designerShare} goes to the designer of the order's process design, ${ORDER_FEE_SHARES.dao}% to the DAO `
+        + `and ${ORDER_FEE_SHARES.founder}% to the founder. A designer or founder whose address refuses ETH has its share sent to the DAO.`;
 }
 
 /** The order fee: the total, each share with its recipient, and how the page
  *  checked each recipient's address. */
 function OrderFeeSection({ fee }: { fee: OrderFeeConfirmation }) {
     return (
-        <section className="mt-5 border-t border-default pt-4" data-testid="preview-order-fee">
-            <h3 className="text-xs font-semibold text-ink-muted mb-2">
-                Order fee
-            </h3>
+        <ReviewSection title="Order fee" className={MODAL_SECTION} testId="preview-order-fee">
             {fee.batch ? <BatchFeeText feeWei={fee.feeWei} batch={fee.batch} /> : <p className="text-sm text-ink-body mb-2">
                 This site sends a fee with the commit, in the same transaction: a third of the
                 gas of this order&apos;s commit and resolve at the current base fee, about{" "}
                 <span className="font-mono text-xs" data-testid="preview-order-fee-total">{feeInEther(fee.feeWei)}</span>.
-                It is worked out again from the base fee when the transaction is sent. 60% goes
-                to the designer of the order&apos;s process design, 30% to the DAO and 10% to the
-                founder. A designer or founder whose address refuses ETH has its share sent to the
-                DAO.
+                It is worked out again from the base fee when the transaction is sent.{" "}
+                {feeSplitText(`${ORDER_FEE_SHARES.designer}%`)}
             </p>}
             <dl className="grid grid-cols-[110px_1fr] gap-y-2 text-sm">
                 {fee.checks.map((check) => {
@@ -225,7 +227,7 @@ function OrderFeeSection({ fee }: { fee: OrderFeeConfirmation }) {
                     );
                 })}
             </dl>
-        </section>
+        </ReviewSection>
     );
 }
 
@@ -265,10 +267,7 @@ export function AgreementPreviewModal({ commitment, agreement, intent, swap, car
                 <div className="flex-1 overflow-y-auto px-6 py-4">
                     <AgreementReview commitment={commitment} agreement={agreement} />
                     {intent === "sign" && (
-                        <section className="mt-5 border-t border-default pt-4" data-testid="preview-wallet-fields">
-                            <h3 className="text-xs font-semibold text-ink-muted mb-2">
-                                What your wallet shows
-                            </h3>
+                        <ReviewSection title="What your wallet shows" className={MODAL_SECTION} testId="preview-wallet-fields">
                             <dl className="grid grid-cols-[150px_1fr] gap-y-2 text-sm">
                                 {signedFieldRows().map((row) => (
                                     <div key={row.name} className="contents" data-testid={`preview-wallet-field-${row.name}`}>
@@ -277,33 +276,27 @@ export function AgreementPreviewModal({ commitment, agreement, intent, swap, car
                                     </div>
                                 ))}
                             </dl>
-                        </section>
+                        </ReviewSection>
                     )}
                     {swap && (
-                        <section className="mt-5 border-t border-default pt-4" data-testid="preview-swap">
-                            <h3 className="text-xs font-semibold text-ink-muted mb-2">
-                                Swap-funded bond
-                            </h3>
+                        <ReviewSection title="Swap-funded bond" className={MODAL_SECTION} testId="preview-swap">
                             <p className="text-sm text-ink-body mb-2">
                                 Your bond is funded by swapping another token into the process
                                 currency. You are also authorizing a Permit2 transfer of up to
                                 the amount below — your wallet will show it as a second signature.
                             </p>
                             <SwapLegFigures swap={swap} own onShown={markOwnShown} />
-                        </section>
+                        </ReviewSection>
                     )}
                     {carriedSwaps.map((carried, i) => (
-                        <section key={`carried-${i}`} className="mt-5 border-t border-default pt-4" data-testid="preview-carried-swap">
-                            <h3 className="text-xs font-semibold text-ink-muted mb-2">
-                                Swap-funded bond, already signed
-                            </h3>
+                        <ReviewSection title="Swap-funded bond, already signed" key={`carried-${i}`} className={MODAL_SECTION} testId="preview-carried-swap">
                             <p className="text-sm text-ink-body mb-2">
                                 This send also carries a swap the party below signed earlier. The
                                 coordinator pulls up to the max input from that party through Permit2
                                 and swaps it into the process currency.
                             </p>
                             <SwapLegFigures swap={carried} own={false} onShown={(value) => markShown(`carried-${i}`, value)} />
-                        </section>
+                        </ReviewSection>
                     ))}
                     {fee && <OrderFeeSection fee={fee} />}
                 </div>

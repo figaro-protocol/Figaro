@@ -24,12 +24,12 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
     createPublicClient, createTestClient, createWalletClient, getAddress, http, parseAbi,
-    type Account, type Address, type Chain, type Transport, type WalletClient,
+    type Address,
 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { foundry } from "viem/chains";
 import { UPGRADE_STORAGE_KEYS, readTokenReport, type TokenFinding } from "../src/index.js";
-import { MOCK_ERC20_ABI, loadBytecode, requireAnvilBinary, waitForRpc } from "./batchHarness.js";
+import { MOCK_ERC20_ABI, deployContract, loadBytecode, requireAnvilBinary, sendCall, waitForRpc, type Wallet } from "./batchHarness.js";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
 
 requireAnvilBinary();
@@ -50,8 +50,6 @@ const AMOUNT = 1_000n;
 
 const BLOCKLIST_ABI = parseAbi(["function setBlocked(address wallet, bool isBlocked) external"]);
 
-type Wallet = WalletClient<Transport, Chain, Account>;
-
 describe("the token report, read from mock tokens on a chain", () => {
     const transport = http(RPC_URL);
     const publicClient = createPublicClient({ chain: foundry, transport, cacheTime: 0 });
@@ -63,14 +61,11 @@ describe("the token report, read from mock tokens on a chain", () => {
     async function deploy(name: keyof typeof BYTECODE): Promise<Address> {
         const args = name === "rebasing" ? [] : ["Token", "TKN"];
         const abi = name === "rebasing" ? parseAbi(["constructor()"]) : MOCK_ERC20_ABI;
-        const hash = await wallet.deployContract({ abi, bytecode: BYTECODE[name], args } as never);
-        return getAddress((await publicClient.waitForTransactionReceipt({ hash })).contractAddress!);
+        return getAddress(await deployContract(publicClient, wallet, abi, BYTECODE[name], args));
     }
 
-    async function send(address: Address, abi: readonly unknown[], functionName: string, args: readonly unknown[]) {
-        const hash = await wallet.writeContract({ address, abi: abi as never, functionName: functionName as never, args: args as never } as never);
-        expect((await publicClient.waitForTransactionReceipt({ hash })).status, `${functionName} reverted`).toBe("success");
-    }
+    const send = (address: Address, abi: readonly unknown[], functionName: string, args: readonly unknown[]) =>
+        sendCall(publicClient, wallet, address, abi, functionName, args);
 
     const probe = { holder: holder.address, amount: AMOUNT };
     const properties = (findings: TokenFinding[]) => findings.map((f) => `${f.property}:${f.certainty}`).sort();

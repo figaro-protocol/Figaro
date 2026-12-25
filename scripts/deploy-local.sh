@@ -32,12 +32,16 @@ RPC_URL="${RPC_URL:-http://127.0.0.1:8545}"
 # deployment looks like. An explicit PRIVATE_KEY env still wins (the
 # testnet/mainnet path). Deploy.s.sol mints to anvil[0..19] explicitly,
 # so no fixture depends on the deployer identity.
+# anvil[0] is anvil_accounts' (the one copy, test/fixtures/anvilAccounts.ts);
+# the local node holds it unlocked, so it sends with no key written here.
+# shellcheck source=devstack-common.sh
+source "$SCRIPT_DIR/devstack-common.sh"
 if [ -z "${PRIVATE_KEY:-}" ]; then
     PRIVATE_KEY="0x$(openssl rand -hex 32)"
     DEPLOYER_ADDR=$(cast wallet address --private-key "$PRIVATE_KEY")
     echo "🎲 Throwaway deployer $DEPLOYER_ADDR — funding 10 ETH from anvil[0]"
     cast send "$DEPLOYER_ADDR" --value 10ether \
-        --private-key 0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80 \
+        --unlocked --from "$(anvil_accounts 0 1)" \
         --rpc-url "$RPC_URL" >/dev/null
 fi
 export PRIVATE_KEY
@@ -58,14 +62,18 @@ fi
 # passes its startup check (a relay refuses a verifier that pins a key its
 # guest does not carry — the audit-relay e2e runs one here). With no binary
 # built, Deploy.s.sol pins a dev constant; an explicit SP1_PROGRAM_VKEY wins.
+# The binary's key is read by relay_vkey, which takes only a well-formed key
+# from a run that ended well; scripts/check-deployment.mjs reads it the same way.
+# shellcheck source=deploy-common.sh
+source "$SCRIPT_DIR/deploy-common.sh"
 SEQUENCER_BIN="$REPO_ROOT/prover/target/release/sequencer"
 if [ -z "${SP1_PROGRAM_VKEY:-}" ] && [ -x "$SEQUENCER_BIN" ]; then
     echo "🔑 Reading the built sequencer's guest fingerprint (minutes on a first run)..."
-    SP1_PROGRAM_VKEY=$("$SEQUENCER_BIN" --vkey 2>/dev/null | sed -n 's/^SP1_PROGRAM_VKEY=//p' | tail -n 1)
-    if [ -n "$SP1_PROGRAM_VKEY" ]; then
+    if SP1_PROGRAM_VKEY=$(relay_vkey "$SEQUENCER_BIN" 2>/dev/null); then
         export SP1_PROGRAM_VKEY
         echo "   the verifier pins $SP1_PROGRAM_VKEY"
     else
+        unset SP1_PROGRAM_VKEY
         echo "   the binary printed no fingerprint — the verifier pins the dev constant"
     fi
 fi
@@ -85,46 +93,40 @@ FORGE_OUT=$(forge script script/Deploy.s.sol:Deploy \
     --broadcast --slow --via-ir $VERIFY_FLAG 2>&1) || { echo "$FORGE_OUT"; echo "❌ forge script failed — see its output above"; exit 1; }
 echo "$FORGE_OUT"
 
-# ── Parse addresses from console.log output (macOS-safe: no grep -P) ────────────
-CORE_ADDR=$(echo "$FORGE_OUT"        | grep 'FigaroCore deployed at:'             | grep -oE '0x[0-9a-fA-F]+')
-TOKEN_ADDR=$(echo "$FORGE_OUT"       | grep 'MockERC20 deployed at:'              | grep -oE '0x[0-9a-fA-F]+')
-PERMIT_ADDR=$(echo "$FORGE_OUT"      | grep 'MockPermitToken deployed at:'        | grep -oE '0x[0-9a-fA-F]+')
-ATTESTATION_ADDR=$(echo "$FORGE_OUT" | grep 'AttestationCoordinator deployed at:' | grep -oE '0x[0-9a-fA-F]+')
-SWAP_COORD_ADDR=$(echo "$FORGE_OUT"  | grep 'WitnessSwapAndCommitCoordinator deployed at:' | grep -oE '0x[0-9a-fA-F]+')
-KEY_ADDR=$(echo "$FORGE_OUT"         | grep 'KeyRegistry deployed at:'            | grep -oE '0x[0-9a-fA-F]+')
-MEMBERS_ADDR=$(echo "$FORGE_OUT"    | grep 'MembersRegistry deployed at:'      | grep -oE '0x[0-9a-fA-F]+')
-DAO_TREASURY_ADDR=$(echo "$FORGE_OUT" | grep 'MockTreasuryMultisig deployed at:' | grep -oE '0x[0-9a-fA-F]+')
-BATCH_VERIFIER_ADDR=$(echo "$FORGE_OUT" | grep 'FigaroBatchVerifier deployed at:' | grep -oE '0x[0-9a-fA-F]+')
+# ── Parse addresses from console.log output ─────────────────────────────────
+# printed_address (deploy-common.sh) reads a line forge did not print as empty,
+# so the refusal below names it; under `set -e` a failing grep would end this
+# script unexplained.
+CORE_ADDR=$(printed_address 'FigaroCore deployed at:')
+TOKEN_ADDR=$(printed_address 'MockERC20 deployed at:')
+PERMIT_ADDR=$(printed_address 'MockPermitToken deployed at:')
+ATTESTATION_ADDR=$(printed_address 'AttestationCoordinator deployed at:')
+SWAP_COORD_ADDR=$(printed_address 'WitnessSwapAndCommitCoordinator deployed at:')
+KEY_ADDR=$(printed_address 'KeyRegistry deployed at:')
+MEMBERS_ADDR=$(printed_address 'MembersRegistry deployed at:')
+DAO_TREASURY_ADDR=$(printed_address 'MockTreasuryMultisig deployed at:')
+BATCH_VERIFIER_ADDR=$(printed_address 'FigaroBatchVerifier deployed at:')
 
-if [ -z "$CORE_ADDR" ]; then
-  echo "❌ Could not parse FigaroCore address from forge output. Aborting env update."
-  exit 1
-fi
+for parsed in CORE_ADDR TOKEN_ADDR PERMIT_ADDR ATTESTATION_ADDR SWAP_COORD_ADDR KEY_ADDR MEMBERS_ADDR DAO_TREASURY_ADDR BATCH_VERIFIER_ADDR; do
+  if [ -z "${!parsed}" ]; then
+    echo "❌ Could not parse $parsed from forge output. Aborting env update."
+    exit 1
+  fi
+done
 
 # ── Gas top-up for anvil[10..19] — belt-and-suspenders, local Anvil only ──
-# Anvil MUST be started with `--accounts 47` (devup does) so indices 10-46 are
+# Anvil MUST be started with every account of test/fixtures/anvilAccounts.ts
+# (start_devnet_anvil, which devup and CI call) so the indices past 9 are
 # unlocked SIGNERS — a default `anvil` only unlocks (and funds) 0-9, and sellers
 # beyond anvil[9] (see tests/e2e/seller-roster.ts) cannot sign otherwise.
-# `--accounts 47` also funds all 47 with ETH, so this setBalance loop is just a
-# safety net for the 10-19 range (22-46 get their ETH from the launch funding —
-# a self-seeding spec's dedicated wallets). `anvil_setBalance` only funds gas — it
-# does NOT unlock a signer, which is why the launch flag is required. Skipped on
-# non-Anvil RPCs (anvil_setBalance is Anvil-only).
-# shellcheck source=deploy-common.sh
-source "$SCRIPT_DIR/deploy-common.sh"
+# That start also funds every account with ETH, so this setBalance loop is just
+# a safety net for the 10-19 range (the later ones get their ETH from the launch
+# funding — a self-seeding spec's dedicated wallets). `anvil_setBalance` only
+# funds gas — it does NOT unlock a signer, which is why the launch count is
+# required. Skipped on non-Anvil RPCs (anvil_setBalance is Anvil-only).
 if rpc_is_loopback; then
   GAS_ETH=0x21e19e0c9bab2400000  # 10000 ETH, matching anvil's default funding
-  for addr in \
-    0xBcd4042DE499D14e55001CcbB24a551F3b954096 \
-    0x71bE63f3384f5fb98995898A86B02Fb2426c5788 \
-    0xFABB0ac9d68B0B445fB7357272Ff202C5651694a \
-    0x1CBd3b2770909D4e10f157cABC84C7264073C9Ec \
-    0xdF3e18d64BC6A983f673Ab319CCaE4f1a57C7097 \
-    0xcd3B766CCDd6AE721141F452C550Ca635964ce71 \
-    0x2546BcD3c84621e976D8185a91A922aE77ECEc30 \
-    0xbDA5747bFD65F08deb54cb465eB87D40e51B197E \
-    0xdD2FD4581271e230360230F9337D5c0430Bf44C0 \
-    0x8626f6940E2eb28930eFb4CeF49B2d1F2C9C1199; do
+  for addr in $(anvil_accounts 10 20); do
     cast rpc anvil_setBalance "$addr" "$GAS_ETH" --rpc-url "$RPC_URL" >/dev/null 2>&1 || true
   done
   echo "⛽ Funded anvil[10..19] with ETH for gas (launch-independent)."
@@ -159,38 +161,32 @@ drop_env() {
   fi
 }
 
-# ── Multicall3, which carries the order fee with each commit ────────────────
-# A public chain holds it at its one address; a local chain does not. On a
-# local Anvil with no code there, the canonical runtime code is set at that
-# address (scripts/fixtures/multicall3-runtime-code.json, read from a public
-# chain), and its hash is checked against the one the fixture states.
-MULTICALL3_FIXTURE="$REPO_ROOT/scripts/fixtures/multicall3-runtime-code.json"
-MULTICALL3_ADDR=$(jq -r .address "$MULTICALL3_FIXTURE")
-if [ "$(cast chain-id --rpc-url "$RPC_URL")" = "31337" ] && [ "$(cast code "$MULTICALL3_ADDR" --rpc-url "$RPC_URL")" = "0x" ]; then
-  cast rpc anvil_setCode "$MULTICALL3_ADDR" "$(jq -r .code "$MULTICALL3_FIXTURE")" --rpc-url "$RPC_URL" > /dev/null
-  if [ "$(cast keccak "$(cast code "$MULTICALL3_ADDR" --rpc-url "$RPC_URL")")" != "$(jq -r .codeHash "$MULTICALL3_FIXTURE")" ]; then
-    echo "❌ Multicall3's code at $MULTICALL3_ADDR does not hash to the fixture's codeHash"
+# ── Contracts a public chain holds at one address each ─────────────────────
+# Multicall3 carries the order fee with each commit, and an order on the batch
+# path pays through MetaMask's Delegation Framework. A public chain holds each
+# at its one address; a local chain does not. On a local Anvil, where an
+# address holds no code, the runtime code of the fixture is set there
+# (scripts/fixtures/multicall3-runtime-code.json and
+# delegation-framework-runtime-code.json, both read from a public chain), and
+# what the chain then holds is checked against the hash the fixture states.
+CHAIN_ID=$(cast chain-id --rpc-url "$RPC_URL")
+set_fixture_code() { # <name> <address> <code> <code hash>
+  if [ "$(cast code "$2" --rpc-url "$RPC_URL")" != "0x" ]; then return 0; fi
+  cast rpc anvil_setCode "$2" "$3" --rpc-url "$RPC_URL" > /dev/null
+  if [ "$(cast keccak "$(cast code "$2" --rpc-url "$RPC_URL")")" != "$4" ]; then
+    echo "❌ $1's code at $2 does not hash to the fixture's codeHash"
     exit 1
   fi
-  echo "   Multicall3 set at $MULTICALL3_ADDR"
-fi
-
-# ── The Delegation Framework, which an order on the batch path pays through ──
-# As Multicall3 above: a public chain holds its contracts at one address each,
-# and a local Anvil gets their runtime code from the fixture
-# (scripts/fixtures/delegation-framework-runtime-code.json), each checked
-# against the hash the fixture states.
-FRAMEWORK_FIXTURE="$REPO_ROOT/scripts/fixtures/delegation-framework-runtime-code.json"
-if [ "$(cast chain-id --rpc-url "$RPC_URL")" = "31337" ]; then
+  echo "   $1 set at $2"
+}
+if [ "$CHAIN_ID" = "31337" ]; then
+  MULTICALL3_FIXTURE="$REPO_ROOT/scripts/fixtures/multicall3-runtime-code.json"
+  set_fixture_code Multicall3 "$(jq -r .address "$MULTICALL3_FIXTURE")" \
+    "$(jq -r .code "$MULTICALL3_FIXTURE")" "$(jq -r .codeHash "$MULTICALL3_FIXTURE")"
+  FRAMEWORK_FIXTURE="$REPO_ROOT/scripts/fixtures/delegation-framework-runtime-code.json"
   for name in $(jq -r '.contracts | keys[]' "$FRAMEWORK_FIXTURE"); do
-    addr=$(jq -r ".contracts[\"$name\"].address" "$FRAMEWORK_FIXTURE")
-    if [ "$(cast code "$addr" --rpc-url "$RPC_URL")" != "0x" ]; then continue; fi
-    cast rpc anvil_setCode "$addr" "$(jq -r ".contracts[\"$name\"].code" "$FRAMEWORK_FIXTURE")" --rpc-url "$RPC_URL" > /dev/null
-    if [ "$(cast keccak "$(cast code "$addr" --rpc-url "$RPC_URL")")" != "$(jq -r ".contracts[\"$name\"].codeHash" "$FRAMEWORK_FIXTURE")" ]; then
-      echo "❌ $name's code at $addr does not hash to the fixture's codeHash"
-      exit 1
-    fi
-    echo "   $name set at $addr"
+    set_fixture_code "$name" "$(jq -r ".contracts[\"$name\"].address" "$FRAMEWORK_FIXTURE")" \
+      "$(jq -r ".contracts[\"$name\"].code" "$FRAMEWORK_FIXTURE")" "$(jq -r ".contracts[\"$name\"].codeHash" "$FRAMEWORK_FIXTURE")"
   done
 fi
 
@@ -312,7 +308,7 @@ echo "📎 Populating clauses, agreements and reference assemblies (pin → IPFS
 # compiled artifacts in out/, so each contract's code is compared too. The
 # devnet run is the rehearsal of deployments/1.expected.json.
 # Run on a devnet only: the expectations are 31337's.
-if [ "$(cast chain-id --rpc-url "$RPC_URL")" = "31337" ]; then
+if [ "$CHAIN_ID" = "31337" ]; then
     echo ""
     echo "🔎 Checking the deployment against deployments/31337.expected.json..."
     # The check fetches each registered clause's spec to read its held-values

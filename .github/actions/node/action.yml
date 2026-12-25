@@ -1,0 +1,20 @@
+name: Pinned Node.js
+description: >-
+    Sets up the Node.js release .nvmrc names, with npm's cache when lockfiles are given.
+    The owner of this step for every workflow and action that needs Node.js: each calls it
+    after the checkout. The two workflows that build the published SDK tarball call
+    setup-node themselves, so that zizmor's cache-poisoning audit reads their step.
+inputs:
+    cache-dependency-path:
+        description: >-
+            The lockfiles npm's cache is keyed by, one a line. Left empty, no cache is asked for.
+        default: ""
+runs:
+    using: composite
+    steps:
+        - name: Setup Node.js
+          uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+          with:
+              node-version-file: .nvmrc
+              cache: ${{ inputs.cache-dependency-path != '' && 'npm' || '' }}
+              cache-dependency-path: ${{ inputs.cache-dependency-path }}

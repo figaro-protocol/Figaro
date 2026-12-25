@@ -20,19 +20,18 @@
  */
 import React from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { CHAIN_ID, CORE, VERIFIER } from "../support/parties";
+import { statusBody, stubRelayFetch } from "../support/batchPaymentMock";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { privateKeyToAccount } from "viem/accounts";
-import { COMMITMENT_TYPES, buildDomain, type Hex } from "@figaro-protocol/sdk";
+import type { Hex } from "@figaro-protocol/sdk";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 
 const BUYER_ACCOUNT = privateKeyToAccount(ANVIL_KEYS[2]);
 const SELLER_ACCOUNT = privateKeyToAccount(ANVIL_KEYS[1]);
-const CORE = "0x1111111111111111111111111111111111111111" as const;
-const VERIFIER = "0x2222222222222222222222222222222222222222" as const;
 const OTHER_VERIFIER = "0x9999999999999999999999999999999999999999" as const;
 const VKEY = `0x${"5a".repeat(32)}` as Hex;
 const RELAY = "http://relay.test";
-const CHAIN_ID = 31337;
 
 const wallet = vi.hoisted(() => ({
     /** The connected wallet; the seller's unless a test connects the buyer. */
@@ -53,7 +52,7 @@ vi.mock("@/components/runtime/TokenContractPanel", () => ({ TokenContractPanel: 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({
     address: () => wallet.address,
     client: () => CLIENT,
-}));
+}, (await import("../support/chainTimeMock")).chainTimeMock()));
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), {
         contracts: { core: "0x1111111111111111111111111111111111111111", batchVerifier: "0x2222222222222222222222222222222222222222" },
@@ -63,31 +62,16 @@ vi.mock("@/lib/shared/publicClient", () => ({ publicClient: CLIENT }));
 // No party's profile names a relay: the one candidate is this browser's setting.
 vi.mock("@/lib/registries/profileFetcher", () => ({ profileReaderForChain: () => async () => null }));
 vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(6));
-vi.mock("@/lib/core/useTokenApproval", () => ({
-    default: (args: { tokenAddress?: string; owner?: string; spender?: string }) => (approval.args.push(args), {
-        needsApproval: () => false,
-        approve: vi.fn(),
-        isApprovePending: false,
-        isApproveConfirming: false,
-        isApproveSuccess: false,
-        isApproveError: false,
-    }),
-}));
+vi.mock("@/lib/core/useTokenApproval", async () => (await import("../support/tokenApprovalMock")).tokenApprovalMock((args) => { approval.args.push(args); }));
 
 import { YourTurnCard } from "@/app/(app)/orders/_components/OrdersList";
+import { markedOrder, signCommitment } from "../support/signedOrder";
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from "../anvilAccounts";
 
-const COMMITMENT = {
-    processId: `0x${"11".repeat(32)}` as Hex,
-    buyer: BUYER_ACCOUNT.address,
-    seller: SELLER_ACCOUNT.address,
-    token: "0x00000000000000000000000000000000000000c1" as Hex,
-    payment: 25_000_000n,
-    runningTotal: 40_000_000n,
-    checkoutHash: `0x${"22".repeat(32)}` as Hex,
-    salt: 7n,
-    commitDeadline: 1_893_456_000n,
-};
+const COMMITMENT = markedOrder(
+    { processId: `0x${"11".repeat(32)}`, buyer: BUYER_ACCOUNT.address, seller: SELLER_ACCOUNT.address },
+    { runningTotal: 40_000_000n },
+).commitment;
 
 let batchPayload: CommitmentPayload;
 let directPayload: CommitmentPayload;
@@ -96,30 +80,19 @@ let sellerFirstPayload: CommitmentPayload;
 beforeAll(async () => {
     // The connected wallet of the wagmi stand-in is the seller's.
     expect(SELLER_ACCOUNT.address).toBe(ANVIL_ACCOUNTS[1]);
-    const signFor = (contract: Hex) => BUYER_ACCOUNT.signTypedData({
-        domain: buildDomain(CHAIN_ID, contract), types: COMMITMENT_TYPES, primaryType: "Commitment", message: COMMITMENT,
-    });
-    batchPayload = { commitment: COMMITMENT, agreement: { clauses: [] }, buyerSig: await signFor(VERIFIER) } as unknown as CommitmentPayload;
-    directPayload = { commitment: COMMITMENT, agreement: { clauses: [] }, buyerSig: await signFor(CORE) } as unknown as CommitmentPayload;
-    const sellerSig = await SELLER_ACCOUNT.signTypedData({
-        domain: buildDomain(CHAIN_ID, CORE), types: COMMITMENT_TYPES, primaryType: "Commitment", message: COMMITMENT,
-    });
+    batchPayload = { commitment: COMMITMENT, agreement: { clauses: [] }, buyerSig: await signCommitment(BUYER_ACCOUNT, COMMITMENT, VERIFIER) } as unknown as CommitmentPayload;
+    directPayload = { commitment: COMMITMENT, agreement: { clauses: [] }, buyerSig: await signCommitment(BUYER_ACCOUNT, COMMITMENT, CORE) } as unknown as CommitmentPayload;
+    const sellerSig = await signCommitment(SELLER_ACCOUNT, COMMITMENT, CORE);
     sellerFirstPayload = { commitment: COMMITMENT, agreement: { clauses: [] }, sellerSig } as unknown as CommitmentPayload;
 });
 
 /** The relay's status answer; every request is kept. */
 let asked: string[] = [];
 function relayNames(batchVerifier: string) {
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-        const url = String(input);
-        asked.push(url);
-        if (!url.endsWith("/status")) return new Response("not found", { status: 404 });
-        return new Response(JSON.stringify({
-            wire_format_version: 1, chain_id: CHAIN_ID, browser_submit_origins: [window.location.origin],
-            batch_verifier: batchVerifier, program_vkey: VKEY,
-            state_root: `0x${"00".repeat(31)}01`, pending_ops: 0, batches_settled: 0,
-        }), { status: 200 });
-    }));
+    stubRelayFetch({
+        status: () => statusBody({ batch_verifier: batchVerifier, program_vkey: VKEY, state_root: `0x${"00".repeat(31)}01` }),
+        sent: (url) => { asked.push(url); },
+    });
 }
 
 beforeEach(() => {

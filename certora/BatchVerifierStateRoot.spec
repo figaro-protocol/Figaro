@@ -11,9 +11,11 @@
 // constructor's initial root to the current `stateRoot`, numbered 1, 2, 3, …
 // with no gap — a state that cannot be reached is proved here, not watched.
 //
-// The contract is read through `certora/harness/FigaroBatchVerifierHarness.sol`,
-// which adds only `decodedRoots`: the two roots, decoded from the public
-// values by the contract's own `_decodePV`.
+// The contract is read through `certora/harness/FigaroBatchVerifierHarness.sol`:
+// `test/helpers/VerifierSteps.sol`, which makes three internal steps callable
+// (`decode`, `walk`, `executePositions`; rule 3 ranges over them too), plus
+// `decodedRoots`: the two roots, decoded from the public values by the
+// contract's own `_decodePV`.
 //
 // Summarized (none of these writes the verifier's storage):
 //   verifyProof        — the SP1 verifier; NONDET: any proof is accepted, so
@@ -36,21 +38,18 @@
 //                        whole function did not reach within the prover's
 //                        global timeout.
 
+import "BatchVerifierSummaries.spec";
+
 methods {
     function stateRoot() external returns (bytes32) envfree;
     function batchCount() external returns (uint64) envfree;
     function decodedRoots(bytes) external returns (bytes32, bytes32) envfree;
 
-    function _.verifyProof(bytes32, bytes, bytes) external => NONDET;
-
+    // `verifyProof`, the hash helpers, `_emitAttestations` and
+    // `_walkOperations` are summarized in `BatchVerifierSummaries.spec`.
     function SafeERC20.safeTransfer(address, address, uint256) internal => NONDET;
     function SafeERC20.safeTransferFrom(address, address, address, uint256) internal => NONDET;
-
-    function FigaroBatchVerifier._hashPositions(FigaroBatchVerifier.NetPosition[] calldata) internal returns (bytes32) => NONDET;
-    function FigaroBatchVerifier._hashAttestations(FigaroBatchVerifier.AttestationData[] calldata) internal returns (bytes32) => NONDET;
-    function FigaroBatchVerifier._emitAttestations(FigaroBatchVerifier.AttestationData[] calldata) internal => NONDET;
     function FigaroBatchVerifier._executePositions(FigaroBatchVerifier.NetPosition[] calldata) internal => NONDET;
-    function FigaroBatchVerifier._walkOperations(bytes calldata, bool) internal => NONDET;
 }
 
 // ═══════════════════════════════════════════════════════════════════

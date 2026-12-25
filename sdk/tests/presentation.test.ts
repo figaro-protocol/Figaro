@@ -21,22 +21,19 @@ import {
 import { encodePresentationRequest, type PresentationRequestV1, type PresentationV1 } from "../src/clauses/index.js";
 import { keyOf, specSourceFromFixtures } from "./specFixtures.js";
 import { presentationRequestsOf } from "../src/presentation.js";
+import { CHAIN_ID, VECTOR_BUYER as BUYER, VECTOR_SELLER as SELLER } from "./parties.js";
+import { registerStandInVerifier, standInClaims } from "./presentationStandIn.js";
+import { CONTRACT as CORE, order as orderOver } from "./sdJwtVcIssuer.js";
 
 const STAND_IN = "test-stand-in-presentation-v1";
-registerPresentationVerifier(STAND_IN, async ({ presentation, challenge, audience }) => {
-    const p = presentation.presentation as { challenge: string; audience: string; issuer: string; claims: unknown; statusAt?: number; unreadable?: true };
-    if (p.unreadable) return { kind: "unchecked", reason: "the issuer document could not be read" };
-    if (p.challenge !== challenge) throw new Error("the presentation was made for another challenge");
-    if (p.audience !== audience) throw new Error("the presentation was made for another audience");
-    return { kind: "shown", issuer: p.issuer, disclosed: p.claims, ...(p.statusAt !== undefined && { statusAt: p.statusAt }) };
-});
+registerStandInVerifier(STAND_IN);
 
 const CHALLENGE = `0x${"ab".repeat(32)}` as Hex;
 const AUDIENCE = "eip155:31337:0x000000000000000000000000000000000000c0de";
 const REQUEST: PresentationRequestV1 = { holder: "seller", standard: STAND_IN, query: { claim: "licensed" }, issuers: ["issuer-a"] };
 const made = (over: Record<string, unknown> = {}): PresentationV1 => ({
     standard: STAND_IN,
-    presentation: { challenge: CHALLENGE, audience: AUDIENCE, issuer: "issuer-a", claims: { licensed: true }, ...over },
+    presentation: { ...standInClaims(CHALLENGE, AUDIENCE), ...over },
 });
 const input = (over: Partial<PresentationCheckInput> = {}): PresentationCheckInput => ({
     request: REQUEST, presentation: made(), challenge: CHALLENGE, audience: AUDIENCE,
@@ -89,21 +86,15 @@ describe("checkPresentation — the outcome of one check", () => {
 describe("checkAgreementPresentations / makePresentationAttachments — one order's requests", () => {
     const SPECS = specSourceFromFixtures(["figaro-credential-proof"]);
     const KEY = keyOf("figaro-credential-proof");
-    const BUYER = "0x0376AAc07Ad725E01357B1725B5ceC61aE10473c" as Hex;
-    const SELLER = "0xAd29D7a8aD3639F97798c768202F27C1dE81DC55" as Hex;
-    const CORE = "0x000000000000000000000000000000000000c0de" as Hex;
     const agreement: Agreement = {
         version: "a1", buyer: BUYER, seller: SELLER,
         clauses: [{ clause: KEY, data: { presentationRequest: encodePresentationRequest(REQUEST) } }],
     };
-    const order = (salt: bigint): Commitment => ({
-        processId: `0x${"00".repeat(32)}`, buyer: BUYER, seller: SELLER, token: "0x5615dEB798BB3E4dFa0139dFa1b3D433Cc23b72f",
-        payment: 100n, runningTotal: 100n, checkoutHash: computeCheckoutHash(agreement), salt, commitDeadline: 2000n,
-    });
+    const order = (salt: bigint) => orderOver(salt, computeCheckoutHash(agreement));
     const present = async ({ challenge, audience }: { challenge: Hex; audience: string }): Promise<PresentationV1> => ({
-        standard: STAND_IN, presentation: { challenge, audience, issuer: "issuer-a", claims: { licensed: true } },
+        standard: STAND_IN, presentation: standInClaims(challenge, audience),
     });
-    const ctx = (c: Commitment) => ({ commitment: c, agreement, specs: SPECS, chainId: 31337, contract: CORE });
+    const ctx = (c: Commitment) => ({ commitment: c, agreement, specs: SPECS, chainId: CHAIN_ID, contract: CORE });
 
     it("the holder's attachment for an order verifies for that order and does not verify for another", async () => {
         const a = order(1n);
@@ -115,7 +106,7 @@ describe("checkAgreementPresentations / makePresentationAttachments — one orde
         expect(forA.map((o) => o.outcome.kind)).toEqual(["verifies-against-request"]);
         const forB = await checkAgreementPresentations({ ...ctx(order(2n)), attachments, fetchJson, holder: "seller" });
         expect(forB.map((o) => o.outcome.kind)).toEqual(["does-not-verify"]);
-        expect(presentationChallenge(order(2n), 31337, CORE).challenge).not.toBe(presentationChallenge(a, 31337, CORE).challenge);
+        expect(presentationChallenge(order(2n), CHAIN_ID, CORE).challenge).not.toBe(presentationChallenge(a, CHAIN_ID, CORE).challenge);
     });
 
     it("a request with no attachment is unchecked; a holder filter keeps only that party's requests", async () => {
@@ -141,20 +132,14 @@ describe("presentation — the edges of each check", () => {
     const KEY2 = `0x${"7e".repeat(32)}` as Hex;
     const UNKNOWN = `0x${"7f".repeat(32)}` as Hex;
     const TWO = { ...SPECS, get: (k: Hex) => SPECS.get(k.toLowerCase() === KEY2 ? KEY : k) } as typeof SPECS;
-    const BUYER = "0x0376AAc07Ad725E01357B1725B5ceC61aE10473c" as Hex;
-    const SELLER = "0xAd29D7a8aD3639F97798c768202F27C1dE81DC55" as Hex;
-    const CORE = "0x000000000000000000000000000000000000c0de" as Hex;
     const entry = (clause: Hex, request: PresentationRequestV1 | string) =>
         ({ clause, data: { presentationRequest: typeof request === "string" ? request : encodePresentationRequest(request) } });
     const orderOf = (agreement: Agreement, checkoutHash: Hex = computeCheckoutHash(agreement)) => ({
-        commitment: {
-            processId: `0x${"00".repeat(32)}`, buyer: BUYER, seller: SELLER, token: "0x5615dEB798BB3E4dFa0139dFa1b3D433Cc23b72f",
-            payment: 100n, runningTotal: 100n, checkoutHash, salt: 1n, commitDeadline: 2000n,
-        } as Commitment,
-        agreement, specs: TWO, chainId: 31337, contract: CORE,
+        commitment: orderOver(1n, checkoutHash),
+        agreement, specs: TWO, chainId: CHAIN_ID, contract: CORE,
     });
     const present = async ({ challenge, audience }: { challenge: Hex; audience: string }): Promise<PresentationV1> => ({
-        standard: STAND_IN, presentation: { challenge, audience, issuer: "issuer-a", claims: { licensed: true } },
+        standard: STAND_IN, presentation: standInClaims(challenge, audience),
     });
     const fetchJson = async () => null;
     const one: Agreement = { version: "a1", buyer: BUYER, seller: SELLER, clauses: [entry(KEY, REQUEST)] };

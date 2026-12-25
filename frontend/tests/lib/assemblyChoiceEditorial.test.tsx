@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, renderHook } from "@testing-library/react";
+import { renderHook } from "@testing-library/react";
 import { agreementHashOf, deriveProcessDesignSlug } from "@figaro-protocol/sdk";
 
 /**
@@ -20,6 +20,7 @@ vi.mock("@/lib/registries/useProcessRegistry", () => ({
 }));
 
 import { useAssemblyChoices } from "@/lib/registries/assemblyChoices";
+import { flushMicrotasks } from "../support/readStates";
 
 /** One row of the published list, in the shape the registry scan builds from
  *  a `Registered` log: the slug derived from the process design hash, and the
@@ -34,13 +35,6 @@ const EVENT = {
     transactionHash: `0x${"7e".repeat(32)}`,
     stakeWithdrawn: false,
 };
-
-const flush = () =>
-    act(async () => {
-        await Promise.resolve();
-        await Promise.resolve();
-        await Promise.resolve();
-    });
 
 /** One stable read reference: the hook keys its effects on its identity. */
 const PUBLISHED_READ = { status: "present", value: [EVENT] };
@@ -61,7 +55,7 @@ function hydrated(assembly: Record<string, unknown> & { agreements: { id: string
 async function choiceFor(assembly: (Record<string, unknown> & { agreements: { id: string; clauses: Record<string, Record<string, unknown>> }[] }) | null) {
     fetchHydratedAssemblyMock.mockResolvedValue(assembly ? hydrated(assembly) : null);
     const { result } = renderHook(() => useAssemblyChoices());
-    await flush();
+    await flushMicrotasks();
     const r = result.current.read;
     if (r.status !== "present") throw new Error("choices not present");
     return r.value[0];

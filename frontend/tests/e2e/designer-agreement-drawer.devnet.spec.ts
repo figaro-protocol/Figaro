@@ -50,8 +50,9 @@
  */
 import { test, expect } from './devnet-multi-test';
 import type { Hex } from 'viem';
-import { keyOf, primeRegisteredClauseSpecs, canvasOrders, openOrderRegistry } from './devnet-helpers';
+import { keyOf, primeRegisteredClauseSpecs, canvasOrders, openOrderRegistry, registryClause, DESIGNER_HUB_PATH, waitForDesignerCanvas, openNewDesign, reviewDraft, saveDraft, reopenDraft } from './devnet-helpers';
 import type { Page } from '@playwright/test';
+import { DRAFT_INDEX_KEY, NEW_DESIGN_AUTOSAVE_KEY } from '@/lib/designer/syntheticDesignStore';
 import { composedClauseChip } from './probeAssembly';
 
 let GEO_CLAUSE_KEY: Hex;
@@ -83,41 +84,16 @@ test.beforeAll(async () => {
 async function openGeoToggle(page: Page) {
     await canvasOrders(page).openRoot();
     await openOrderRegistry(page);
-    const box = page.getByTestId(`drawer-registry-clause-${GEO_CLAUSE_KEY}`);
+    const box = registryClause(page, GEO_CLAUSE_KEY);
     await expect(box, 'drawer surfaces the geo clause').toHaveCount(1, { timeout: 20000 });
     return box;
-}
-
-/** Save the draft, landing back on the designer hub, and DISCOVER the slug
- *  the canvas assigned from the hub's drafts list (drafts carry a random
- *  `asm-draft-*` handle since the content-derived-slug migration — the UI is
- *  the only source of it; a name-derived slug is a retired model). */
-async function saveDraft(page: Page): Promise<string> {
-    await expect(page.getByTestId('designer-save')).toBeEnabled({ timeout: 5000 });
-    await page.getByTestId('designer-save').click();
-    // Save lands on the hub, preserving ?e2e=devnet in the query.
-    await page.waitForURL(/\/processes\/designer\/?(\?|$)/, { timeout: 15000 });
-    const row = page.locator('[data-testid^="draft-row-"]').first();
-    await row.waitFor({ state: 'visible', timeout: 15000 });
-    const testId = await row.getAttribute('data-testid');
-    const slug = testId?.replace(/^draft-row-/, '');
-    expect(slug, 'the hub lists the saved draft').toBeTruthy();
-    return slug as string;
-}
-
-/** Reopen the saved draft in the editor. */
-async function reopenDraft(page: Page, slug: string) {
-    await page.goto(`/processes/designer/edit?slug=${slug}&e2e=devnet`, { waitUntil: 'domcontentloaded' });
-    await page.getByTestId('designer-canvas-toolbar').waitFor({ timeout: 30000 });
 }
 
 test.describe('Designer AgreementDrawer (devnet)', () => {
     test.setTimeout(180_000);
 
     test('toggling the geo clause persists through save and reload — both directions; editors gate on design.fills', async ({ page }) => {
-        await page.goto('/processes/designer/new?fresh=1&e2e=devnet', { waitUntil: 'domcontentloaded' });
-        await page.getByTestId('designer-canvas-toolbar').waitFor({ timeout: 30000 });
-        await page.getByTestId('designer-saved-hint').waitFor({ timeout: 15000 });
+        await openNewDesign(page);
 
         // ── Compose geo ON, save, reload — the composition survives ─────────
         const geoToggle = await openGeoToggle(page);
@@ -138,7 +114,7 @@ test.describe('Designer AgreementDrawer (devnet)', () => {
         // ── A clause declaring designer fills (consent — block.design.fills:
         //    ["documents"]) DOES render its editors: the affix repeater is the
         //    designer's act. ──
-        const consentToggle = page.getByTestId(`drawer-registry-clause-${CONSENT_CLAUSE_KEY}`);
+        const consentToggle = registryClause(page, CONSENT_CLAUSE_KEY);
         await expect(consentToggle, 'drawer surfaces the consent clause').toHaveCount(1, { timeout: 20000 });
         await consentToggle.check();
         await expect(
@@ -164,9 +140,7 @@ test.describe('Designer AgreementDrawer (devnet)', () => {
     });
 
     test('unsaved work on the canvas survives a reload, and leaving the page and coming back with the back button', async ({ page }) => {
-        await page.goto('/processes/designer/new?fresh=1&e2e=devnet', { waitUntil: 'domcontentloaded' });
-        await page.getByTestId('designer-canvas-toolbar').waitFor({ timeout: 30000 });
-        await page.getByTestId('designer-saved-hint').waitFor({ timeout: 15000 });
+        await openNewDesign(page);
 
         // ── Orders and an edge: two children under the root, the second also
         //    following the first (the add-parent affordance). ────────────────
@@ -200,20 +174,19 @@ test.describe('Designer AgreementDrawer (devnet)', () => {
         expect(identityBefore.length, 'the canvas states the composition identity').toBeGreaterThan(0);
 
         // Nothing was saved as a named draft: this is unsaved work.
-        const namedDrafts = await page.evaluate(() => window.localStorage.getItem('figaro:designer:drafts'));
+        const namedDrafts = await page.evaluate((key) => window.localStorage.getItem(key), DRAFT_INDEX_KEY);
         expect(JSON.parse(namedDrafts ?? '[]') as unknown[], 'no Save was pressed').toHaveLength(0);
 
         const expectWorkBack = async (when: string) => {
-            await page.getByTestId('designer-canvas-toolbar').waitFor({ timeout: 30000 });
-            await page.getByTestId('designer-saved-hint').waitFor({ timeout: 15000 });
+            await waitForDesignerCanvas(page);
             await expect(canvas.nodes, `${when}: the three orders are back`).toHaveCount(3, { timeout: 10000 });
             expect((await canvas.ids()).sort(), `${when}: the same orders`).toEqual([rootId, bId, cId].sort());
             // The edges, read out of the autosave the canvas wrote.
-            const follows = await page.evaluate(() => {
-                const raw = window.localStorage.getItem('figaro:designer:autosave:new');
+            const follows = await page.evaluate((key) => {
+                const raw = window.localStorage.getItem(key);
                 const snap = raw ? JSON.parse(raw) as { orders: Array<{ orderHash: string; follows?: string[] }> } : null;
                 return Object.fromEntries((snap?.orders ?? []).map((o) => [o.orderHash, o.follows ?? []]));
-            });
+            }, NEW_DESIGN_AUTOSAVE_KEY);
             expect(follows[cId], `${when}: the third order still follows the root and the second`).toEqual([rootId, bId]);
             expect(follows[bId], `${when}: the second order still follows the root`).toEqual([rootId]);
             await expect(page.getByTestId('designer-name-input'), `${when}: the name`).toHaveValue(name);
@@ -232,7 +205,7 @@ test.describe('Designer AgreementDrawer (devnet)', () => {
         await expectWorkBack('after a reload');
 
         // ── Away to another route, then back with the browser's back button ──
-        await page.goto('/processes/designer?e2e=devnet', { waitUntil: 'domcontentloaded' });
+        await page.goto(DESIGNER_HUB_PATH, { waitUntil: 'domcontentloaded' });
         await expect(page.getByTestId('designer-canvas-toolbar')).toHaveCount(0);
         await page.goBack({ waitUntil: 'domcontentloaded' });
         await expect(page).toHaveURL(/\/processes\/designer\/new/);
@@ -240,9 +213,7 @@ test.describe('Designer AgreementDrawer (devnet)', () => {
     });
 
     test('unsaved edits to a saved draft survive a reload, and leaving the page and coming back with the back button', async ({ page }) => {
-        await page.goto('/processes/designer/new?fresh=1&e2e=devnet', { waitUntil: 'domcontentloaded' });
-        await page.getByTestId('designer-canvas-toolbar').waitFor({ timeout: 30000 });
-        await page.getByTestId('designer-saved-hint').waitFor({ timeout: 15000 });
+        await openNewDesign(page);
 
         // ── A saved draft: one root order and a name ─────────────────────────
         const savedName = `Edit route keeps work ${Date.now()}`;
@@ -270,15 +241,14 @@ test.describe('Designer AgreementDrawer (devnet)', () => {
         expect(identityBefore.length, 'the canvas states the composition identity').toBeGreaterThan(0);
 
         // The saved draft still holds what was saved: the edits are unsaved.
-        const storedName = await page.evaluate((s) => {
-            const raw = window.localStorage.getItem(`figaro:designer:drafts:${s}`);
+        const storedName = await page.evaluate(([indexKey, s]) => {
+            const raw = window.localStorage.getItem(`${indexKey}:${s}`);
             return raw ? (JSON.parse(raw) as { name: string }).name : null;
-        }, slug);
+        }, [DRAFT_INDEX_KEY, slug]);
         expect(storedName, 'no Save was pressed after the edits').toBe(savedName);
 
         const expectEditsBack = async (when: string) => {
-            await page.getByTestId('designer-canvas-toolbar').waitFor({ timeout: 30000 });
-            await page.getByTestId('designer-saved-hint').waitFor({ timeout: 15000 });
+            await waitForDesignerCanvas(page);
             await expect(canvas.nodes, `${when}: both orders are back`).toHaveCount(2, { timeout: 10000 });
             expect((await canvas.ids()).sort(), `${when}: the same orders`).toEqual([rootId, childId].sort());
             await expect(page.getByTestId('designer-name-input'), `${when}: the edited name`).toHaveValue(editedName);
@@ -293,7 +263,7 @@ test.describe('Designer AgreementDrawer (devnet)', () => {
         await expectEditsBack('after a reload');
 
         // ── Away to another route, then back with the browser's back button ──
-        await page.goto('/processes/designer?e2e=devnet', { waitUntil: 'domcontentloaded' });
+        await page.goto(DESIGNER_HUB_PATH, { waitUntil: 'domcontentloaded' });
         await expect(page.getByTestId('designer-canvas-toolbar')).toHaveCount(0);
         await page.goBack({ waitUntil: 'domcontentloaded' });
         await expect(page).toHaveURL(new RegExp(`/processes/designer/edit\\?slug=${slug}`));
@@ -301,17 +271,16 @@ test.describe('Designer AgreementDrawer (devnet)', () => {
     });
 
     test('an enum design fill renders its spec labels, and changing its value moves the composition identity', async ({ page }) => {
-        await page.goto('/processes/designer/new?fresh=1&e2e=devnet', { waitUntil: 'domcontentloaded' });
-        await page.getByTestId('designer-canvas-toolbar').waitFor({ timeout: 30000 });
+        await openNewDesign(page);
 
         // The canvas states its composition identity as soon as there is a
         // composition to identify — derived from the same walk publish
         // anchors. The designer composes the commerce clause first, as any
         // clause: nothing is written in.
         await canvasOrders(page).openRoot();
-        await page.getByTestId('drawer-tab-registry').click();
+        await openOrderRegistry(page);
         await expect(page.getByTestId('drawer-mandatory-article'), 'no clause is written in without a choice').toHaveCount(0);
-        const commerceToggle = page.getByTestId(`drawer-registry-clause-${keyOf('figaro-commerce')}`);
+        const commerceToggle = registryClause(page, keyOf('figaro-commerce'));
         await expect(commerceToggle, 'the drawer offers the commerce clause as a checkbox').toHaveCount(1, { timeout: 30000 });
         await commerceToggle.check();
         const hashReadout = page.getByTestId('designer-assembly-hash');
@@ -320,7 +289,7 @@ test.describe('Designer AgreementDrawer (devnet)', () => {
         expect(before, 'the identity readout carries the full assembly hash').toMatch(/^0x[0-9a-f]{64}$/);
 
         // Compose the regime clause on the root order.
-        const regimeToggle = page.getByTestId(`drawer-registry-clause-${REGIME_CLAUSE_KEY}`);
+        const regimeToggle = registryClause(page, REGIME_CLAUSE_KEY);
         await expect(regimeToggle, 'the drawer surfaces the regime clause').toHaveCount(1, { timeout: 20000 });
         await regimeToggle.check();
 
@@ -378,20 +347,17 @@ test.describe('Designer AgreementDrawer (devnet)', () => {
     });
 
     test('the Review screen states exactly the terms the canvas composed — chips, ticks, and the same identity', async ({ page }) => {
-        await page.goto('/processes/designer/new?fresh=1&e2e=devnet', { waitUntil: 'domcontentloaded' });
-        await page.getByTestId('designer-canvas-toolbar').waitFor({ timeout: 30000 });
-        await page.getByTestId('designer-saved-hint').waitFor({ timeout: 15000 });
+        await openNewDesign(page);
 
         // ── Compose two terms on the root order, through the drawer ──────────
-        const rootNode = page.locator('[data-testid^="order-node-"]:not([data-testid$="-delete"])').first();
-        await rootNode.waitFor({ state: 'visible', timeout: 10000 });
-        const orderId = await rootNode.getAttribute('data-order-id');
+        const canvas = canvasOrders(page);
+        await canvas.nodes.first().waitFor({ state: 'visible', timeout: 10000 });
+        const orderId = await canvas.nodes.first().getAttribute('data-order-id');
         expect(orderId, 'the canvas node carries its order id').toBeTruthy();
-        await rootNode.click();
-        await page.getByTestId('agreement-drawer').waitFor({ state: 'visible', timeout: 10000 });
+        await canvas.openRoot();
         await openOrderRegistry(page);
         for (const clauseKey of [SCHEDULE_CLAUSE_KEY, ACCEPTANCE_CLAUSE_KEY]) {
-            const box = page.getByTestId(`drawer-registry-clause-${clauseKey}`);
+            const box = registryClause(page, clauseKey);
             await expect(box, `the drawer surfaces ${clauseKey}`).toHaveCount(1, { timeout: 20000 });
             await box.check();
         }
@@ -412,14 +378,12 @@ test.describe('Designer AgreementDrawer (devnet)', () => {
         expect(canvasHash, 'the canvas states a full assembly hash').toMatch(/^0x[0-9a-f]{64}$/);
 
         // Publishing needs the editorial identity; Review is the gate before it.
-        await page.getByTestId('designer-name-input').fill(`Review fidelity ${Date.now()}`);
-        await page.getByTestId('designer-summary-input').fill('The review states what the canvas holds.');
-        await page.getByTestId('designer-description-input').fill('Two order terms and one assembly term, composed through the UI.');
-        await expect(page.getByTestId('designer-review')).toBeEnabled({ timeout: 5000 });
-
         // ── Review: the CLIENT-SIDE transition, with no reload to re-hydrate ──
-        await page.getByTestId('designer-review').click();
-        await page.waitForURL(/\/processes\/designer\/view\/?\?slug=asm-/, { timeout: 15000 });
+        await reviewDraft(page, {
+            name: `Review fidelity ${Date.now()}`,
+            summary: 'The review states what the canvas holds.',
+            description: 'Two order terms and one assembly term, composed through the UI.',
+        });
         await expect(page.getByTestId('view-source-badge')).toContainText('review', { timeout: 30000 });
 
         // No order may read as termless when the canvas composed its terms.
@@ -450,7 +414,7 @@ test.describe('Designer AgreementDrawer (devnet)', () => {
         await page.getByTestId('drawer-tab-registry').click();
         for (const clauseKey of [SCHEDULE_CLAUSE_KEY, ACCEPTANCE_CLAUSE_KEY]) {
             await expect(
-                page.getByTestId(`drawer-registry-clause-${clauseKey}`),
+                registryClause(page, clauseKey),
                 `the review drawer shows ${clauseKey} composed`,
             ).toBeChecked({ timeout: 20000 });
         }

@@ -19,14 +19,11 @@
  */
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
+import { BUYER, CORE, SELLER } from "../support/parties";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { computeCheckoutHash, type Agreement, type Commitment } from "@figaro-protocol/sdk";
 
-const SELLER = "0x00000000000000000000000000000000000000aa";
-const COURIER = "0x00000000000000000000000000000000000000cc";
-const BUYER = "0x00000000000000000000000000000000000000b1";
-const DENOM = "0x00000000000000000000000000000000000000d2";
-const CORE = "0x1111111111111111111111111111111111111111";
+import { CO_SELLER, DENOM } from "../support/checkoutPageMock";
 
 const H = vi.hoisted(() => ({
     /** Each order the page handed the signing call: the root and each sub-order. */
@@ -40,7 +37,7 @@ const H = vi.hoisted(() => ({
 // The wallet's client: the chain's block gas limit bounds the orders one
 // resolve can pay (`maxOrdersResolvablePerProcess`).
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({
-    address: () => "0x00000000000000000000000000000000000000b1",
+    address: () => BUYER,
     client: () => ({ chain: { id: 31337 }, getBlock: async () => ({ timestamp: 1_900_000_000n, gasLimit: 30_000_000n }) }),
 }));
 // The chain's clock, read by the standalone public client: each commitment's
@@ -50,24 +47,8 @@ vi.mock("@/lib/shared/publicClient", async (importOriginal) => ({
     publicClient: { chain: { id: 31337 }, getBlock: async () => ({ timestamp: 1_900_000_000n }) },
 }));
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
-    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: "0x1111111111111111111111111111111111111111", batchVerifier: "" } }));
-const CATALOG_LIST = vi.hoisted(() => [
-    {
-        address: "0x00000000000000000000000000000000000000aa",
-        name: "Kitchen",
-        defaultTokenAddress: "0x00000000000000000000000000000000000000d2",
-        acceptedTokens: [{ address: "0x00000000000000000000000000000000000000d2", symbol: "DNM" }],
-        items: [],
-    },
-    {
-        address: "0x00000000000000000000000000000000000000cc",
-        name: "Courier",
-        defaultTokenAddress: "0x00000000000000000000000000000000000000d2",
-        acceptedTokens: [{ address: "0x00000000000000000000000000000000000000d2", symbol: "DNM" }],
-        items: [{ id: "ride", name: "Ride", price: "2", available: true }],
-    },
-]);
-vi.mock("@/lib/registries/useRegisteredCatalogs", () => ({ useRegisteredCatalogs: () => ({ read: { status: "present", value: CATALOG_LIST } }) }));
+    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: "" } }));
+vi.mock("@/lib/registries/useRegisteredCatalogs", async () => (await import("../support/checkoutPageMock")).mealAndRideCatalogsMock());
 // A process design of two agreements, as its registry entry names them by
 // their registered keys; its clauses are not this test's subject.
 const BOUND_LIST = vi.hoisted(() => [{
@@ -90,37 +71,19 @@ vi.mock("@/lib/registries/useMemberBoundAssemblies", () => ({
     useMemberBoundAssemblies: () => ({ status: "present", value: BOUND_LIST }),
     withBoundCoSellers: (a: unknown) => a,
 }));
-vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@figaro-protocol/sdk")>()),
-    readUtilityTokenPin: () => "0x00000000000000000000000000000000000000d2",
-    agreementClauses: () => ({}),
-    processDesignHashOf: () => `0x${"ab".repeat(32)}`,
-    planSubOrderSellers: () => [{
-        node: { nodeId: "agreement-1", clauses: {} },
-        seller: "0x00000000000000000000000000000000000000cc",
-        itemId: "ride",
-    }],
+vi.mock("@figaro-protocol/sdk", async (importOriginal) => {
+    const { pinnedDesignSdkMock, subOrderPlan, CO_SELLER, DESIGN_HASH } = await import("../support/checkoutPageMock");
+    return pinnedDesignSdkMock(await importOriginal<typeof import("@figaro-protocol/sdk")>(), { designHash: DESIGN_HASH, plan: () => subOrderPlan(CO_SELLER, "ride") });
+});
+vi.mock("@/lib/checkout", async () => (await import("../support/checkoutPageMock")).checkoutMock(() => BUYER, (_token, spender) => {
+    H.spenders.push(spender);
+    const hand = (as: "root" | "sub") => async (preview: { commitment: unknown; agreement: unknown }) => {
+        H.signed.push({ as, commitment: preview.commitment, agreement: preview.agreement });
+        return { commitment: preview.commitment, agreement: preview.agreement, buyerSig: "0x" };
+    };
+    return { balance: 10n ** 30n, signRoot: hand("root"), signAndShare: hand("sub") };
 }));
-vi.mock("@/lib/checkout", () => ({
-    useCommerce: () => ({ address: "0x00000000000000000000000000000000000000b1" }),
-    useCheckout: (_token: unknown, spender: unknown) => {
-        H.spenders.push(spender);
-        const hand = (as: "root" | "sub") => async (preview: { commitment: unknown; agreement: unknown }) => {
-            H.signed.push({ as, commitment: preview.commitment, agreement: preview.agreement });
-            return { commitment: preview.commitment, agreement: preview.agreement, buyerSig: "0x" };
-        };
-        return {
-            decimals: 18, decimalsReady: true, balance: 10n ** 30n, needsAuthorization: () => false, authorize: vi.fn(),
-            authorization: { isPending: false, isConfirming: false, isSuccess: false, isError: false },
-            signRoot: hand("root"), signAndShare: hand("sub"),
-            order: { step: "idle", error: null, payload: null },
-        };
-    },
-}));
-vi.mock("@/lib/checkout/cartStore", () => ({
-    useCartStore: () => ({ items: [{ sellerId: "0x00000000000000000000000000000000000000aa", catalogItemId: "meal", name: "Meal", price: "5", quantity: 1 }] }),
-}));
-vi.mock("@/lib/checkout/dispatchRace", () => ({ useDispatchRace: () => ({ result: null }), postToAgentEndpoint: vi.fn() }));
+vi.mock("@/lib/checkout/cartStore", async () => (await import("../support/checkoutPageMock")).cartMock());
 vi.mock("@/lib/core/useTokenApproval", () => ({ default: () => ({ needsApproval: () => false, allowanceKnown: true }) }));
 vi.mock("@/hooks/useApproveThenAct", () => ({
     useApproveThenAct: () => ({
@@ -128,15 +91,11 @@ vi.mock("@/hooks/useApproveThenAct", () => ({
     }),
 }));
 vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: "DNM" }) }));
-vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(18));
 vi.mock("@/lib/core/useTokenBalance", () => ({ default: () => ({ read: { status: "present", value: 10n ** 30n }, refetch: () => {} }) }));
-vi.mock("@/hooks/useConnectInjected", () => ({ useConnectInjected: () => vi.fn() }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ loaded: true, version: 0 }) }));
-vi.mock("@/components/runtime/DispatchRacePanel", () => ({ DispatchRacePanel: () => null }));
-vi.mock("@/components/runtime/SellerCatalogPicker", () => ({ SellerCatalogPicker: () => null }));
-vi.mock("@/components/runtime/CommitmentSharePanel", () => ({ CommitmentSharePanel: () => null }));
 vi.mock("@/app/(app)/s/checkout/_components/SwapFundingPanel", () => ({ SwapFundingPanel: () => null }));
 
+import "../support/checkoutPageQuiet";
+import "../support/checkoutNoRace";
 import { CheckoutView } from "@/app/(app)/s/checkout/_components/CheckoutView";
 
 const E18 = 10n ** 18n;
@@ -152,7 +111,7 @@ describe("CheckoutView — what the click signs and approves", () => {
         const rc = root.commitment as Commitment;
         const sc = sub.commitment as Commitment;
         expect(rc).toMatchObject({ buyer: BUYER, seller: SELLER, token: DENOM, payment: 5n * E18, runningTotal: 5n * E18 });
-        expect(sc).toMatchObject({ buyer: BUYER, seller: COURIER, token: DENOM, payment: 2n * E18, runningTotal: 7n * E18 });
+        expect(sc).toMatchObject({ buyer: BUYER, seller: CO_SELLER, token: DENOM, payment: 2n * E18, runningTotal: 7n * E18 });
         // Each fingerprint signed is the one of the agreement handed with it,
         // and the two orders' agreements are two.
         expect(rc.checkoutHash).toBe(computeCheckoutHash(root.agreement as Agreement));

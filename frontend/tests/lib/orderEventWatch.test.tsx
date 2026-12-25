@@ -20,10 +20,11 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook, waitFor } from "@testing-library/react";
-import { createPublicClient, type Chain, type Transport } from "viem";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { computeOrderHash } from "@figaro-protocol/sdk";
+import { madeUpCommitment } from "../support/madeUpCommitment";
 import { orderCommittedLog, word, type FixtureLog } from "./__fixtures__/coreLogs";
+import { connectedWalletClient, nodeAnswer, walletTransport } from "../support/scanEndpoint";
 
 const { CORE, VERIFIER, BUYER, SELLER, SCAN_URL, node, scan, wallet } = vi.hoisted(() => ({
     CORE: "0x1111111111111111111111111111111111111111",
@@ -41,51 +42,24 @@ const { CORE, VERIFIER, BUYER, SELLER, SCAN_URL, node, scan, wallet } = vi.hoist
     wallet: { methods: [] as string[] },
 }));
 
-const hex = (n: bigint | number) => `0x${BigInt(n).toString(16)}`;
 
 /** The page's endpoint: the head, and the logs of `node.logs` that match the
  *  address, first topic and block range asked. */
+const answerNode = nodeAnswer({ head: () => node.head, logs: () => node.logs });
 async function answerScan(method: string, params: unknown): Promise<unknown> {
-    if (method === "eth_chainId") return hex(31337);
-    if (method === "eth_blockNumber") return hex(node.head);
     if (method === "eth_getLogs") {
         if (node.refuseLogs) throw new Error("the endpoint refused eth_getLogs");
-        const [filter] = params as [{ address?: string | string[]; topics?: (string | string[] | null)[]; fromBlock: string; toBlock: string }];
-        const from = BigInt(filter.fromBlock);
-        const to = BigInt(filter.toBlock);
-        scan.fromBlocks.push(from);
-        const addresses = (Array.isArray(filter.address) ? filter.address : [filter.address]).map((a) => a?.toLowerCase());
-        const topic0 = filter.topics?.[0];
-        const topics0 = topic0 == null ? null : Array.isArray(topic0) ? topic0 : [topic0];
-        return node.logs
-            .filter((l) => l.blockNumber >= from && l.blockNumber <= to)
-            .filter((l) => addresses.includes(l.address.toLowerCase()) && (topics0 === null || topics0.includes(l.topics[0])))
-            .map((l) => ({
-                address: l.address, topics: l.topics, data: l.data, blockHash: l.blockHash,
-                blockNumber: hex(l.blockNumber), logIndex: hex(l.logIndex), transactionHash: l.transactionHash,
-                transactionIndex: "0x0", removed: false,
-            }));
+        scan.fromBlocks.push(BigInt((params as [{ fromBlock: string }])[0].fromBlock));
     }
-    throw new Error(`unexpected method ${method}`);
+    return answerNode(method, params);
 }
 
-vi.mock("@/lib/shared/publicClient", async (importOriginal) => {
-    const real = await importOriginal<typeof import("@/lib/shared/publicClient")>();
-    const { createPublicClient: create } = await import("viem");
-    // The page's endpoint: an http-keyed transport with an address, so the
-    // event cache names it (`scanService`) and keeps its scans. A short
-    // polling interval, so a new head is seen within the test's wait.
-    const request = async ({ method, params }: { method: string; params?: unknown }) => {
-        scan.methods.push(method);
-        return answerScan(method, params);
-    };
-    const transport = (() => ({
-        config: { key: "http", name: "HTTP JSON-RPC", request, retryCount: 0, retryDelay: 0, timeout: 0, type: "http" },
-        request,
-        value: { url: SCAN_URL },
-    })) as unknown as Transport;
-    return { ...real, publicClient: create({ transport, pollingInterval: 20 }) };
-});
+// The page's endpoint, each method it is asked recorded. A short polling
+// interval, so a new head is seen within the test's wait.
+vi.mock("@/lib/shared/publicClient", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/shared/publicClient")>()),
+    publicClient: (await import("../support/scanEndpoint")).endpointClient(SCAN_URL, (method, params) => (scan.methods.push(method), answerScan(method, params)), { pollingInterval: 20 }),
+}));
 
 /** The wallet library's client while a wallet is connected: the wallet's own
  *  provider first, the page's endpoint after it. */
@@ -110,35 +84,13 @@ import { useWalletProcessIds } from "@/hooks/useWalletProcessIds";
 import { getCoreEvents } from "@/lib/core/indexer";
 import { mapRead, present } from "@/lib/shared/networkRead";
 
-/** The wallet's own provider: it serves filters, and every read it is asked. */
-function fakeWalletTransport(): Transport {
-    const request = async ({ method, params }: { method: string; params?: unknown }) => {
-        wallet.methods.push(method);
-        if (method === "eth_newFilter") return "0x1";
-        if (method === "eth_getFilterChanges") return [];
-        return answerScan(method, params);
-    };
-    return (() => ({
-        config: { key: "fake", name: "Fake", request, retryCount: 0, retryDelay: 0, timeout: 0, type: "fake" },
-        request,
-        value: undefined,
-    })) as unknown as Transport;
-}
-
 const PROCESS = word(0x51);
 /** A buyer's signed root commitment, not yet on the chain. */
 const PAYLOAD = {
-    commitment: {
-        processId: `0x${"00".repeat(32)}`,
-        buyer: BUYER,
-        seller: SELLER,
-        token: "0x00000000000000000000000000000000000000d1",
-        payment: 10n,
-        runningTotal: 10n,
-        checkoutHash: `0x${"c4".repeat(32)}`,
-        salt: 1n,
-        commitDeadline: 2_000_000_000n,
-    },
+    commitment: madeUpCommitment({
+        buyer: BUYER, seller: SELLER, token: "0x00000000000000000000000000000000000000d1",
+        payment: 10n, runningTotal: 10n, checkoutHash: `0x${"c4".repeat(32)}`, commitDeadline: 2_000_000_000n,
+    }),
     agreement: { clauses: [] },
     buyerSig: "0xdeadbeef",
 } as unknown as CommitmentPayload;
@@ -174,13 +126,14 @@ describe("the order watcher runs on the scan service, driven by blocks", () => {
         scan.fromBlocks.length = 0;
         wallet.methods.length = 0;
         vi.spyOn(console, "warn").mockImplementation(() => undefined);
-        // The wallet client's http leg is never reached: the wallet's
-        // provider answers first.
-        vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("the wallet client's http leg is not reached"); }));
-        walletFirstClient.client = createPublicClient({
-            chain: { id: 31337, name: "Devnet", nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 }, rpcUrls: { default: { http: [SCAN_URL] } } } as Chain,
-            transport: connectorFirstTransport(SCAN_URL, undefined, fakeWalletTransport()),
-        });
+        // The wallet's own provider answers first: it serves filters, and
+        // every read it is asked. The client's http leg is never reached.
+        walletFirstClient.client = connectedWalletClient(SCAN_URL, connectorFirstTransport(SCAN_URL, undefined, walletTransport(async ({ method, params }) => {
+            wallet.methods.push(method);
+            if (method === "eth_newFilter") return "0x1";
+            if (method === "eth_getFilterChanges") return [];
+            return answerScan(method, params);
+        })));
     });
     afterEach(() => {
         vi.unstubAllGlobals();
@@ -202,7 +155,7 @@ describe("the order watcher runs on the scan service, driven by blocks", () => {
                 expect(mapRead(result.current.rows, (rows) => rows.map((r) => r.processId))).toEqual(present([PROCESS]));
                 expect(mapRead(result.current.orders, (orders) => orders.map((o) => o.path))).toEqual(present([path]));
                 expect(result.current.pending.isUncommitted(PAYLOAD)).toBe(false);
-                expect(result.current.summaries.map((s) => s.processId)).toEqual([PROCESS]);
+                expect(mapRead(result.current.summaries, (summaries) => summaries.map((s) => s.processId))).toEqual(present([PROCESS]));
             });
 
             for (const method of FILTER_METHODS) {

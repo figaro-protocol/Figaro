@@ -32,7 +32,6 @@
 //!   there.
 //! - The addresses: `documents/Deployments.md` there, § v1.3.0.
 
-use alloy::eips::BlockNumberOrTag;
 use alloy::providers::Provider;
 use alloy::rpc::types::TransactionRequest;
 use alloy::sol;
@@ -45,7 +44,7 @@ use crate::api::read_failed;
 use crate::fee::{order_fee, order_fee_shares, FeeRecipients, FeeRole, FeeShare, ProvenanceProof};
 use crate::gas::ORDER_GAS_SHARE_MAX;
 use crate::mempool::PendingOp;
-use crate::submitter::read_provider;
+use crate::submitter::{is_evaluated_refusal, latest_header, read_provider};
 
 sol! {
     struct Caveat { address enforcer; bytes terms; bytes args; }
@@ -139,6 +138,12 @@ pub struct PaymentGate {
     /// How long the operator asks an allowance to stand, in seconds.
     pub landing_secs: u64,
 }
+
+/// `BASE_FEE_HEADROOM_PCT` when the operator sets none.
+pub const DEFAULT_BASE_FEE_HEADROOM_PCT: u64 = 100;
+
+/// `LANDING_SECS` when the operator sets none.
+pub const DEFAULT_LANDING_SECS: u64 = 3_600;
 
 /// The operator's terms, served on `GET /quote`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -351,15 +356,6 @@ pub fn bundle_calldata(
     .into()
 }
 
-/// Whether a node's error is the chain's own refusal of the call, not
-/// trouble in asking: every client words an evaluated failure as one of these.
-fn is_evaluated_refusal(message: &str) -> bool {
-    let message = message.to_ascii_lowercase();
-    ["revert", "out of gas", "outofgas", "opcode"]
-        .iter()
-        .any(|phrase| message.contains(phrase))
-}
-
 /// Ask the latest block whether `call` succeeds. The outer `Err` is a read
 /// failure; the inner one the chain's refusal.
 async fn ask(
@@ -415,11 +411,9 @@ pub async fn missing_code(gate: &PaymentGate) -> Result<Vec<(&'static str, Addre
 
 /// The latest block's base fee, which the order fee is defined by.
 pub async fn read_base_fee(rpc_url: &str) -> Result<u64, String> {
-    read_provider(rpc_url)?
-        .get_block_by_number(BlockNumberOrTag::Latest)
-        .await
-        .map_err(|e| read_failed("latest block", &e))?
-        .and_then(|block| block.header.base_fee_per_gas)
+    latest_header(rpc_url)
+        .await?
+        .base_fee_per_gas
         .ok_or_else(|| {
             "the latest block has no base fee: the order fee is defined by it".to_string()
         })
@@ -458,19 +452,40 @@ fn most(
     payment: Option<&OrderPayment>,
     base_fee: u64,
 ) -> Charge {
-    let recipients = FeeRecipients {
-        designer: None,
-        dao: gate.dao,
-        founder: gate.founder,
-    };
-    let fee = order_fee(c.process_id == B256::ZERO, base_fee);
     Charge {
         delegation: delegation_of(gate, c, payment),
         gas_share: U256::from(ORDER_GAS_SHARE_MAX) * U256::from(base_fee),
         // The recipients are read once the batch is proved; until then only
         // the sum counts, and the check transfers nothing.
-        shares: order_fee_shares(fee, &recipients, &[]),
+        shares: fee_shares(gate, c, base_fee, None, &[]),
     }
+}
+
+/// The shares of `c`'s order fee at `base_fee`, the designer's to
+/// `designer`: what `refuses` names goes to the DAO (`order_fee_shares`).
+fn fee_shares(
+    gate: &PaymentGate,
+    c: &Commitment,
+    base_fee: u64,
+    designer: Option<Address>,
+    refuses: &[Address],
+) -> Vec<FeeShare> {
+    let recipients = FeeRecipients {
+        designer,
+        dao: gate.dao,
+        founder: gate.founder,
+    };
+    let fee = order_fee(c.process_id == B256::ZERO, base_fee);
+    order_fee_shares(fee, &recipients, refuses)
+}
+
+/// The latest base fee and a provider of the gate's chain, the fee read
+/// first: what every judgement of a payment starts from.
+async fn base_fee_and_provider(gate: &PaymentGate) -> Result<(u64, impl Provider + Clone), String> {
+    Ok((
+        read_base_fee(&gate.rpc_url).await?,
+        read_provider(&gate.rpc_url)?,
+    ))
 }
 
 /// [`most`], as the simulation of the redemption alone carries it: the whole
@@ -512,8 +527,7 @@ pub async fn check_payment(
     if let Err(refused) = payer_of(gate, c, payment) {
         return Ok(Err(Refused::Unpaid(refused)));
     }
-    let base_fee = read_base_fee(&gate.rpc_url).await?;
-    let provider = read_provider(&gate.rpc_url)?;
+    let (base_fee, provider) = base_fee_and_provider(gate).await?;
     let charge = pull_of(most(gate, c, payment, base_fee));
     let amount = charge.amount();
     Ok(simulate(gate, &provider, &[charge])
@@ -561,14 +575,7 @@ pub async fn filter_paid_commits(gate: Option<&PaymentGate>, ops: Vec<PendingOp>
         paid.kept = payable.into_iter().map(|(op, _)| op).collect();
         return paid;
     }
-    let asked = async {
-        Ok::<_, String>((
-            read_base_fee(&gate.rpc_url).await?,
-            read_provider(&gate.rpc_url)?,
-        ))
-    }
-    .await;
-    let (base_fee, provider) = match asked {
+    let (base_fee, provider) = match base_fee_and_provider(gate).await {
         Ok(read) => read,
         Err(why) => {
             for (op, payer) in payable {
@@ -624,8 +631,7 @@ pub async fn plan_charges(
     gate: &PaymentGate,
     ops: &[PendingOp],
 ) -> Result<(Vec<Charge>, u64), String> {
-    let base_fee = read_base_fee(&gate.rpc_url).await?;
-    let provider = read_provider(&gate.rpc_url)?;
+    let (base_fee, provider) = base_fee_and_provider(gate).await?;
     let registry = IKeyRegistry::new(gate.key_registry, &provider);
     // An account is asked once for a transfer that carries ETH and once for
     // one of zero wei: it may take one and refuse the other.
@@ -647,14 +653,8 @@ pub async fn plan_charges(
             }
             _ => None,
         };
-        let recipients = FeeRecipients {
-            designer,
-            dao: gate.dao,
-            founder: gate.founder,
-        };
-        let fee = order_fee(c.process_id == B256::ZERO, base_fee);
         let mut refuses = Vec::new();
-        let offered = order_fee_shares(fee, &recipients, &[]);
+        let offered = fee_shares(gate, c, base_fee, designer, &[]);
         let asked = offered
             .iter()
             .map(|share| (share.to, share.value))
@@ -684,27 +684,11 @@ pub async fn plan_charges(
             ));
         }
         charges.push(Charge {
-            shares: order_fee_shares(fee, &recipients, &refuses),
+            shares: fee_shares(gate, c, base_fee, designer, &refuses),
             ..most(gate, c, payment, base_fee)
         });
     }
     Ok((charges, base_fee))
-}
-
-/// A gate for the relay's tests, on the chain at `rpc_url`.
-#[cfg(test)]
-pub(crate) fn test_gate(rpc_url: String) -> PaymentGate {
-    PaymentGate {
-        rpc_url,
-        operator: Address::repeat_byte(0x0f),
-        dao: Address::repeat_byte(0xda),
-        founder: Address::repeat_byte(0xf0),
-        key_registry: Address::repeat_byte(0x6e),
-        delegation_manager: DELEGATION_MANAGER,
-        balance_enforcer: NATIVE_BALANCE_CHANGE_ENFORCER,
-        base_fee_headroom_pct: 100,
-        landing_secs: 3_600,
-    }
 }
 
 /// The calls of a landing bundle, read back from the operator account's
@@ -757,42 +741,28 @@ pub(crate) fn test_delegation(delegate: Address, delegator: Address, mark: u8) -
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::rpc_double::{block_at, call_of, hex_value, reverted, serve, unserved, RpcDouble};
+    use crate::rpc_double::{
+        block_at, call_of, callee_of, hex_value, reverted, serve, unserved, RpcDouble, BASE_FEE,
+    };
+    use crate::test_support::{
+        commitment_of, ids_of, signed_canonical_commit, test_gate, MULTICALL3, UNREACHABLE_RPC,
+    };
     use alloy_primitives::keccak256;
     use figaro_kernel::kernel::format_leaf;
 
-    /// The base fee of `block_at`.
-    const BASE_FEE: u64 = 1_000_000_000;
     const DESIGNER: Address = Address::repeat_byte(0xde);
 
     fn commit(salt: u64, checkout_hash: B256) -> KernelOp {
-        let KernelOp::Commit { commitment, .. } =
-            figaro_prove_test::build_canonical_batch_input().operations[0].clone()
-        else {
-            panic!("the canonical batch opens with a commit")
-        };
-        figaro_prove_test::signed_commit_of(&Commitment {
-            salt: U256::from(salt),
-            checkout_hash,
-            ..commitment
+        signed_canonical_commit(|c| {
+            c.salt = U256::from(salt);
+            c.checkout_hash = checkout_hash;
         })
     }
 
     fn pending(id: u64, op: KernelOp, payment: Option<OrderPayment>) -> PendingOp {
         PendingOp {
-            id,
-            key: B256::with_last_byte(id as u8),
-            op,
-            deferred_since: None,
-            behind: Vec::new(),
             payment,
-        }
-    }
-
-    fn commitment(op: &KernelOp) -> &Commitment {
-        match op {
-            KernelOp::Commit { commitment, .. } => commitment,
-            other => panic!("a commit, got {other:?}"),
+            ..crate::test_support::pending(id, op)
         }
     }
 
@@ -806,8 +776,7 @@ mod tests {
     /// A one-leaf agreement that names `design`: its root is the leaf.
     fn provenance(design: B256) -> (ProvenanceProof, B256) {
         let agreement = B256::repeat_byte(0xa9);
-        let bytes =
-            format!(r#"{{"agreementHash":"{agreement:#x}","processDesignHash":"{design:#x}"}}"#);
+        let bytes = figaro_test_support::provenance_leaf_bytes(&agreement, &design);
         let proof = ProvenanceProof {
             agreement_hash: agreement,
             process_design_hash: design,
@@ -815,10 +784,7 @@ mod tests {
         };
         (
             proof,
-            format_leaf(
-                &crate::fee::PROVENANCE_LEAF_KEY,
-                &keccak256(bytes.as_bytes()),
-            ),
+            format_leaf(&crate::fee::PROVENANCE_LEAF_KEY, &keccak256(&bytes)),
         )
     }
 
@@ -830,11 +796,12 @@ mod tests {
         standing: Vec<(B256, bool)>,
         refuse: Vec<Address>,
     ) -> RpcDouble {
+        let gate = test_gate(String::new());
         serve(move |method, params| match method {
             "eth_getBlockByNumber" => Ok(block_at(1)),
             "eth_call" => {
-                let to: Address = params[0]["to"].as_str().unwrap().parse().unwrap();
-                if to == Address::repeat_byte(0x6e) {
+                let to = callee_of(params);
+                if to == gate.key_registry {
                     let (_, input) = call_of(params);
                     let ask = IKeyRegistry::standingCall::abi_decode(&input).unwrap();
                     assert_eq!(ask.kind, PROCESS_DESIGN_KIND);
@@ -845,7 +812,7 @@ mod tests {
                     };
                     return Ok(hex_value(&answer.abi_encode()));
                 }
-                if to != Address::repeat_byte(0x0f) {
+                if to != gate.operator {
                     // A share's own transfer.
                     return if refuse.contains(&to) {
                         reverted()
@@ -888,7 +855,7 @@ mod tests {
     #[test]
     fn only_a_party_of_the_order_pays_and_only_this_operator_redeems() {
         let op = commit(1, B256::ZERO);
-        let c = commitment(&op);
+        let c = commitment_of(&op);
         let gate = test_gate(String::new());
         for party in [c.buyer, c.seller] {
             assert_eq!(
@@ -928,14 +895,13 @@ mod tests {
         }
         // ANY_DELEGATE of the framework's Constants.sol, and Multicall3.
         let anyone = address!("0000000000000000000000000000000000000a11");
-        let multicall3 = address!("cA11bde05977b3631167028862bE2a173976CA11");
         for (delegation, why) in [
             (
                 test_delegation(gate.operator, Address::repeat_byte(0x99), 1),
                 "neither the order's buyer nor its seller",
             ),
             (test_delegation(anyone, c.buyer, 1), "redeems as"),
-            (test_delegation(multicall3, c.buyer, 1), "redeems as"),
+            (test_delegation(MULTICALL3, c.buyer, 1), "redeems as"),
             (
                 Vec::<Delegation>::new().abi_encode().into(),
                 "holds no delegation",
@@ -958,14 +924,14 @@ mod tests {
     async fn the_door_refuses_a_false_provenance_leaf_and_a_short_allowance() {
         let (proof, root) = provenance(B256::repeat_byte(0x01));
         let op = commit(1, root);
-        let c = commitment(&op);
-        let delegation = test_delegation(Address::repeat_byte(0x0f), c.buyer, 1);
+        let c = commitment_of(&op);
+        let delegation = test_delegation(test_gate(String::new()).operator, c.buyer, 1);
         let pays = |provenance| OrderPayment {
             provenance: Some(provenance),
             delegation: Some(delegation.clone()),
         };
 
-        let unreachable = test_gate("http://127.0.0.1:1".to_string());
+        let unreachable = test_gate(UNREACHABLE_RPC.to_string());
         let false_proof = ProvenanceProof {
             process_design_hash: B256::repeat_byte(0x02),
             ..proof.clone()
@@ -1003,8 +969,8 @@ mod tests {
     /// against them.
     #[tokio::test]
     async fn an_unpaid_commit_is_left_out_of_the_batch() {
-        let party = commitment(&commit(1, B256::ZERO)).buyer;
-        let operator = Address::repeat_byte(0x0f);
+        let party = commitment_of(&commit(1, B256::ZERO)).buyer;
+        let operator = test_gate(String::new()).operator;
         let (good, bad, once) = (
             test_delegation(operator, party, 1),
             test_delegation(operator, party, 2),
@@ -1030,8 +996,7 @@ mod tests {
         )
         .await;
         let paid = filter_paid_commits(Some(&test_gate(double.url.clone())), ops.clone()).await;
-        let ids = |ops: &[PendingOp]| ops.iter().map(|p| p.id).collect::<Vec<_>>();
-        assert_eq!(ids(&paid.kept), vec![2, 4, 6]);
+        assert_eq!(ids_of(&paid.kept), vec![2, 4, 6]);
         assert_eq!(
             paid.unpaid
                 .iter()
@@ -1041,9 +1006,9 @@ mod tests {
         );
         assert!(paid.unread.is_empty());
 
-        let down = test_gate("http://127.0.0.1:1".to_string());
+        let down = test_gate(UNREACHABLE_RPC.to_string());
         let paid = filter_paid_commits(Some(&down), ops[1..].to_vec()).await;
-        assert_eq!(ids(&paid.kept), vec![6]);
+        assert_eq!(ids_of(&paid.kept), vec![6]);
         assert!(paid.unpaid.is_empty());
         assert_eq!(paid.unread.len(), 4);
     }
@@ -1116,7 +1081,7 @@ mod tests {
     /// asked, and one that refuses sends nothing.
     #[tokio::test]
     async fn the_dao_is_asked_where_the_fee_gives_it_no_share() {
-        let dao = Address::repeat_byte(0xda);
+        let dao = test_gate(String::new()).dao;
         for refuses in [false, true] {
             let double = serve(move |method, params| match method {
                 "eth_getBlockByNumber" => {
@@ -1125,8 +1090,7 @@ mod tests {
                     Ok(block)
                 }
                 "eth_call" => {
-                    let to: Address = params[0]["to"].as_str().unwrap().parse().unwrap();
-                    assert_eq!(to, dao, "the one account asked");
+                    assert_eq!(callee_of(params), dao, "the one account asked");
                     if refuses {
                         reverted()
                     } else {
@@ -1287,5 +1251,47 @@ mod tests {
         assert_eq!(quote.max_base_fee_per_gas, U256::from(2 * BASE_FEE));
         assert_eq!(quote.max_gas_share, ORDER_GAS_SHARE_MAX);
         assert_eq!(quote.landing_secs, 3_600);
+    }
+
+    /// The base fee is read from the latest block's header, by the one reader
+    /// of that header (`submitter::latest_header`): a node with no latest
+    /// block is reported as that, a block with no base fee as that, and a
+    /// read that fails as a failed read of the latest block.
+    #[tokio::test]
+    async fn the_base_fee_read_tells_no_block_from_no_base_fee_from_a_failed_read() {
+        let blockless = serve(|method, _| match method {
+            "eth_getBlockByNumber" => Ok(serde_json::Value::Null),
+            other => unserved(other),
+        })
+        .await;
+        assert_eq!(
+            read_base_fee(&blockless.url).await,
+            Err("the node returned no latest block".to_string())
+        );
+
+        let before_london = serve(|method, _| match method {
+            "eth_getBlockByNumber" => {
+                let mut block = block_at(1);
+                block.as_object_mut().unwrap().remove("baseFeePerGas");
+                Ok(block)
+            }
+            other => unserved(other),
+        })
+        .await;
+        assert_eq!(
+            read_base_fee(&before_london.url).await,
+            Err("the latest block has no base fee: the order fee is defined by it".to_string())
+        );
+
+        let failing = serve(|method, _| unserved(method)).await;
+        let why = read_base_fee(&failing.url).await.unwrap_err();
+        assert!(why.starts_with("latest block read failed: "), "{why}");
+
+        let served = serve(|method, _| match method {
+            "eth_getBlockByNumber" => Ok(block_at(1)),
+            other => unserved(other),
+        })
+        .await;
+        assert_eq!(read_base_fee(&served.url).await, Ok(BASE_FEE));
     }
 }

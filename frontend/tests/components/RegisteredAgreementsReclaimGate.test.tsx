@@ -23,8 +23,12 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/mounted";
+import "../support/plainLinks";
+import { BUYER, ORDER, PROCESS, SELLER } from "../support/parties";
 import { render, screen, waitFor } from "@testing-library/react";
-import { orderCommittedLog, orderResolvedLog, processResolvedLog, word, type FixtureLog } from "../lib/__fixtures__/coreLogs";
+import { emitsFrom } from "../support/historyViewMock";
+import { orderCommittedLog, orderResolvedLog, processResolvedLog, word } from "../lib/__fixtures__/coreLogs";
 
 const { cachedGetLogsMock, CORE, VERIFIER, CLIENT, DESIGNER, KEY, scan, bodies } = vi.hoisted(() => ({
     cachedGetLogsMock: vi.fn(),
@@ -38,33 +42,13 @@ const { cachedGetLogsMock, CORE, VERIFIER, CLIENT, DESIGNER, KEY, scan, bodies }
     bodies: new Map<string, unknown>(),
 }));
 
-vi.mock("next/link", async () => {
-    const React = await import("react");
-    return {
-        default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) =>
-            React.createElement("a", { href, ...rest }, children),
-    };
-});
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => DESIGNER }));
-vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
-vi.mock("@/lib/core/eventCache", async () => ({
-    ...(await import("../support/historyViewMock")).historyViewMock(),
-    cachedGetLogs: (...args: unknown[]) => cachedGetLogsMock(...args),
-    cachedGetReceiptLogs: vi.fn(),
-}));
+vi.mock("@/lib/core/eventCache", async () => (await import("../support/historyViewMock")).scanOnceCacheMock((...args: unknown[]) => cachedGetLogsMock(...args)));
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: VERIFIER } }));
 vi.mock("@/lib/shared/publicClient", () => ({ publicClient: CLIENT }));
-vi.mock("@/lib/registries/useAgreementRegistry", () => ({
-    usePublishedAgreements: () => scan,
-    fetchRegisteredAgreement: async () => null,
-    warmRegisteredAgreement: () => undefined,
-    getRegisteredAgreement: () => undefined,
-    useRegisteredAgreementsVersion: () => 0,
-}));
-vi.mock("@/lib/registries/useWithdrawStake", () => ({
-    useWithdrawAgreement: () => ({ withdraw: vi.fn(), isPending: false }),
-}));
+vi.mock("@/lib/registries/useAgreementRegistry", async () => (await import("../support/designerRegistriesMock")).listedAgreementsMock(() => scan, () => undefined));
+vi.mock("@/lib/registries/useWithdrawStake", async () => (await import("../support/designerRegistriesMock")).idleWithdrawalsMock());
 vi.mock("@/lib/core/agreementFetch", () => ({
     witnessedAgreementUri: (_holder: unknown, checkoutHash: string) => (bodies.has(checkoutHash.toLowerCase()) ? `ipfs://witnessed-${checkoutHash.slice(2, 10)}` : null),
     fetchAgreement: async (checkoutHash: string) => {
@@ -75,20 +59,9 @@ vi.mock("@/lib/core/agreementFetch", () => ({
 
 import { RegisteredAgreementsReclaim } from "@/app/(tools)/processes/designer/_components/RegisteredAgreementsReclaim";
 
-const PROCESS = word(0x9a7e);
-const ORDER = word(0x0de1);
-const BUYER = "0x00000000000000000000000000000000000000b1" as const;
-const SELLER = "0x00000000000000000000000000000000000000a1" as const;
 // `orderCommittedLog` commits every order under this checkoutHash.
 const CHECKOUT = word(0xc4ec);
 const OTHER_AGREEMENT = `0x${"b2".repeat(32)}`;
-
-/** `emitter` emits `logs`, each under its own event name; the other order emitter emits nothing. */
-function emits(emitter: string, logs: Record<string, FixtureLog[]>) {
-    cachedGetLogsMock.mockImplementation(async (_id: number, opts: { address: string; eventName: string }) =>
-        opts.address.toLowerCase() === emitter.toLowerCase() ? (logs[opts.eventName] ?? []) : [],
-    );
-}
 
 /** The agreement body a party holds: its clauses, and the provenance naming the registered agreement it was composed from. */
 const body = (agreementHash: string) => ({
@@ -120,7 +93,7 @@ describe.each([
 
     it("refuses while an open, verified trade composes the agreement, naming the count", async () => {
         bodies.set(CHECKOUT, body(KEY));
-        emits(emitter, { OrderCommitted: [committed()] });
+        emitsFrom(cachedGetLogsMock, emitter, { OrderCommitted: [committed()] });
         render(<RegisteredAgreementsReclaim />);
         const button = await reclaimButton();
         expect(button.disabled).toBe(true);
@@ -132,7 +105,7 @@ describe.each([
 
     it("allows once that trade has resolved", async () => {
         bodies.set(CHECKOUT, body(KEY));
-        emits(emitter, {
+        emitsFrom(cachedGetLogsMock, emitter, {
             OrderCommitted: [committed()],
             OrderResolved: [orderResolvedLog({ address: emitter, blockNumber: 9n, orderHash: ORDER, processId: PROCESS })],
             ProcessResolved: [processResolvedLog({ address: emitter, blockNumber: 9n, processId: PROCESS, buyer: BUYER })],
@@ -145,7 +118,7 @@ describe.each([
 
     it("allows while the only open, verified trade composes another agreement", async () => {
         bodies.set(CHECKOUT, body(OTHER_AGREEMENT));
-        emits(emitter, { OrderCommitted: [committed()] });
+        emitsFrom(cachedGetLogsMock, emitter, { OrderCommitted: [committed()] });
         render(<RegisteredAgreementsReclaim />);
         const button = await reclaimButton();
         await waitFor(() => expect(button.disabled).toBe(false));

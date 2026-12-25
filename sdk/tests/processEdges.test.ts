@@ -13,23 +13,19 @@ import { describe, expect, it } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { commitOrder, projectProcessGraph } from "../src/derive/graphs.js";
-import { followsOfEdges, marketShape, processEdges } from "../src/derive/queries.js";
+import { followsOfEdges, marketShape, processEdges, signedFollows } from "../src/derive/queries.js";
 import { reconstructOrdersFromProcessDesign, type ReconstructedOrder } from "../src/reconstructOrders.js";
 import { composeAuthoredAgreements, composeAuthoredProcessDesign } from "../src/projection.js";
 import { computeCheckoutHash, type Agreement } from "../src/agreement.js";
 import type { HydratedProcessDesign, RegisteredAgreement } from "../src/process.js";
 import type { CoreEvents } from "../src/state.js";
-import type { Address, Hex, Order, OrderCommittedEvent } from "../src/types.js";
+import type { Hex, Order, OrderCommittedEvent } from "../src/types.js";
 import { specSourceOf, viewOf } from "./specFixtures.js";
-import { ANVIL_ACCOUNTS } from "../../test/fixtures/anvilAccounts.js";
+import { BUYER, SELLER, TOKEN, CORE, CHAIN_ID } from "./parties.js";
+import { word } from "./hex.js";
 
 const ROOT = path.resolve(__dirname, "../..");
-const word = (n: number): Hex => `0x${n.toString(16).padStart(64, "0")}` as Hex;
 const PROCESS = word(0xf00);
-const BUYER = ANVIL_ACCOUNTS[0] as Address;
-const SELLER = ANVIL_ACCOUNTS[16] as Address;
-const TOKEN = "0x0000000000000000000000000000000000000001" as Address;
-const CORE = "0x00000000000000000000000000000000000000c0" as Address;
 
 // ── A fan-out with a chain below one branch, committed out of the design's order ──
 
@@ -92,6 +88,18 @@ describe("processEdges — sibling orders committed out of the design's order", 
         expect(got.follows.get(A)).toEqual([R]);
     });
 
+    it("signedFollows reads one order's edges, and none from a leaf that is not a list of order hashes", () => {
+        const committed = { checkoutHash: computeCheckoutHash(SIGNED[A]) };
+        expect(signedFollows(committed, SIGNED[A])).toEqual([R]);
+        expect(signedFollows({ checkoutHash: computeCheckoutHash(SIGNED[R]) }, SIGNED[R])).toEqual([]);
+        // A blank link, a leaf that is no list, no document: the edges are unknown.
+        expect(signedFollows(committed, { ...SIGNED[A], follows: [R, "", "   "] })).toBeUndefined();
+        expect(signedFollows(committed, { ...SIGNED[A], follows: "none" })).toBeUndefined();
+        expect(signedFollows(committed, undefined)).toBeUndefined();
+        expect(signedFollows(committed, null)).toBeUndefined();
+        expect(signedFollows({ checkoutHash: "" }, SIGNED[A])).toBeUndefined();
+    });
+
     it("an agreement with no topology leaf leaves its order's edges unknown, never empty", () => {
         const bare: Agreement = { version: "a1", buyer: BUYER, seller: SELLER, clauses: [] };
         const events = outOfDesignOrder((i) => 10 + i);
@@ -133,7 +141,7 @@ async function realize(hydrated: HydratedProcessDesign): Promise<ReconstructedOr
     return reconstructOrdersFromProcessDesign(hydrated, {
         buyer: BUYER,
         currency: TOKEN,
-        chainId: 31337,
+        chainId: CHAIN_ID,
         core: CORE,
         nodes: (p) => ({ seller: SELLER, payment: BigInt(10 * (p.index + 1)) }),
         salt: (id) => BigInt(id.length + 7),

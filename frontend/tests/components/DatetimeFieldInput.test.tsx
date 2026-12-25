@@ -5,12 +5,10 @@
  * re-zone the value.
  */
 import { useState } from "react";
-import { describe, expect, it, afterEach } from "vitest";
-import { render, screen, cleanup, fireEvent } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { render, screen, fireEvent } from "@testing-library/react";
 import { DatetimeFieldInput } from "@/components/runtime/DatetimeFieldInput";
 import { getFieldFormatInput } from "@/components/runtime/fieldFormatInputs";
-
-afterEach(cleanup);
 
 function Harness({ initial }: { initial?: string }) {
     const [v, setV] = useState<string | undefined>(initial);

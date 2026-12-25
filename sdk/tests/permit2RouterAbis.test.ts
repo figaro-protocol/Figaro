@@ -15,7 +15,13 @@
 import { describe, expect, it } from "vitest";
 import type { Abi, AbiFunction, AbiParameter } from "viem";
 import { encodeFunctionData, getAddress } from "viem";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { SWAP_ROUTER_02_ABI } from "../src/uniswap-v3/index.js";
+
+const GOLDEN = JSON.parse(readFileSync(path.resolve(__dirname, "../../test/fixtures/swap-router-vectors.json"), "utf8")) as {
+    exactOutputSingle: { calldata: string };
+};
 
 function findFunctions(abi: Abi, name: string): AbiFunction[] {
     return abi.filter((item): item is AbiFunction => item.type === "function" && item.name === name);
@@ -59,10 +65,11 @@ describe("SWAP_ROUTER_02_ABI", () => {
         expect(fn!.outputs.map((o) => o.type)).toEqual(["address"]);
     });
 
-    // The golden vector: these exact parameters appear again in
-    // frontend/tests/lib/swapVenue.test.ts, where the venue's route() must
-    // produce this same byte string — regenerate BOTH from a fresh encode if
-    // the ABI ever legitimately changes, never by editing one side's hex.
+    // The golden vector, frozen in test/fixtures/swap-router-vectors.json:
+    // frontend/tests/lib/swapVenue.test.ts encodes these exact parameters,
+    // where the venue's route() must produce this same byte string.
+    // Regenerate the fixture from a fresh encode if the ABI ever legitimately
+    // changes, never by editing its hex.
     it("encodes exactOutputSingle calldata under the canonical SwapRouter02 selector 0x5023b4df (golden vector)", () => {
         const calldata = encodeFunctionData({
             abi: SWAP_ROUTER_02_ABI,
@@ -77,15 +84,7 @@ describe("SWAP_ROUTER_02_ABI", () => {
                 sqrtPriceLimitX96: 0n,
             }],
         });
-        expect(calldata).toBe(
-            "0x5023b4df" +
-            "0000000000000000000000001111111111111111111111111111111111111111" +
-            "0000000000000000000000002222222222222222222222222222222222222222" +
-            "0000000000000000000000000000000000000000000000000000000000000064" +
-            "000000000000000000000000c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0" +
-            "00000000000000000000000000000000000000000000000000000000002dc6c0" +
-            "00000000000000000000000000000000000000000000000000000000000004e7" +
-            "0000000000000000000000000000000000000000000000000000000000000000",
-        );
+        expect(calldata.slice(0, 10)).toBe("0x5023b4df");
+        expect(calldata).toBe(GOLDEN.exactOutputSingle.calldata);
     });
 });

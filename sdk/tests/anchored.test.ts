@@ -26,7 +26,7 @@ import {
     type Agreement,
 } from "../src/agreement.js";
 import { computeClauseKey } from "../src/discovery.js";
-import { PROCESS_CLAUSES_LEAF_KEY, agreementHashOf, processDesignHashOf, type ProcessDesign } from "../src/process.js";
+import { PROCESS_CLAUSES_LEAF_KEY, ProcessDesignRefusedError, agreementHashOf, processDesignHashOf, type ProcessDesign } from "../src/process.js";
 import { keyOf, rawSpecOf } from "./specFixtures.js";
 import { ANVIL_ACCOUNTS } from "../../test/fixtures/anvilAccounts.js";
 
@@ -184,6 +184,59 @@ describe("hydrateProcessDesign", () => {
         expect(await hydrateProcessDesign(two, async () => null)).toBeNull();
         expect(await hydrateProcessDesign(two, async () => { throw new Error("gateway down"); })).toBeNull();
         expect(await hydrateProcessDesign(two, async () => ({ clauses: { [keyOf("figaro-handoff")]: {} } }))).toBeNull();
+    });
+});
+
+describe("hydrateProcessDesign: a clause key stands at one level", () => {
+    // Clauses are assembled into an agreement and agreements into a process
+    // design. The builders refuse a key at both levels; a hand-written design,
+    // or one binding an agreement somebody else registered, can still carry it.
+    const PIN = keyOf("figaro-utility-token");
+    const T1 = ANVIL_ACCOUNTS[2];
+    const T2 = ANVIL_ACCOUNTS[3];
+    const upper = (key: string) => `0x${key.slice(2).toUpperCase()}` as `0x${string}`;
+    const over = (
+        registered: { clauses: Record<string, Record<string, unknown>> },
+        designKey: `0x${string}` = PIN,
+        fills: Record<string, Record<string, unknown>> = {},
+    ): { design: ProcessDesign; read: () => Promise<unknown> } => ({
+        design: {
+            processClauses: { [designKey]: { currency: T1 } },
+            agreements: [{ id: "agreement-0", agreementHash: agreementHashOf(registered), clauses: fills, follows: [] }],
+        },
+        read: async () => registered,
+    });
+    const refusal = (registered: { clauses: Record<string, Record<string, unknown>> }) =>
+        new RegExp(`clause ${PIN}.*agreement-0.*${agreementHashOf(registered)}`, "i");
+
+    it("refuses a design that pins one token and binds an agreement pinning another", async () => {
+        const registered = { clauses: { [keyOf("figaro-commerce")]: {}, [PIN]: { currency: T2 } } };
+        const { design, read } = over(registered);
+        await expect(hydrateProcessDesign(design, read)).rejects.toThrow(refusal(registered));
+        // A refusal, told apart from a design that could not be read.
+        await expect(hydrateProcessDesign(design, read)).rejects.toBeInstanceOf(ProcessDesignRefusedError);
+    });
+
+    it("refuses it when the agreement composes the clause with no value, and when the entry fills it", async () => {
+        const registered = { clauses: { [PIN]: {} } };
+        const bare = over(registered);
+        await expect(hydrateProcessDesign(bare.design, bare.read)).rejects.toThrow(refusal(registered));
+        const filled = over(registered, PIN, { [PIN]: { currency: T2 } });
+        await expect(hydrateProcessDesign(filled.design, filled.read)).rejects.toThrow(refusal(registered));
+    });
+
+    it("refuses it when the two keys differ only in letter case", async () => {
+        const registered = { clauses: { [PIN]: { currency: T2 } } };
+        const { design, read } = over(registered, upper(PIN));
+        await expect(hydrateProcessDesign(design, read)).rejects.toThrow(refusal(registered));
+        const shouted = { clauses: { [upper(PIN)]: { currency: T2 } } };
+        const lower = over(shouted);
+        await expect(hydrateProcessDesign(lower.design, lower.read)).rejects.toThrow(refusal(shouted));
+    });
+
+    it("hydrates a design whose pin stands for the whole design only", async () => {
+        const { design, read } = over(composed);
+        expect((await hydrateProcessDesign(design, read))?.assembly).toBe(design);
     });
 });
 

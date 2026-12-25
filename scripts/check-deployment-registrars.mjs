@@ -20,6 +20,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { zeroAddress } from "viem";
 import { agreementHashOf, processDesignHashOf } from "../sdk/dist/index.js";
 import {
     PROCESS_DESIGNS_DIR, loadAuthoredAgreements, loadAuthoredSpecs, readDeployedAssembly,
@@ -54,8 +55,6 @@ export function plannedRegistrations(plan, record = {}) {
     return { agreements, assemblies, errors };
 }
 
-const ZERO = "0x0000000000000000000000000000000000000000";
-
 /**
  * Check each planned registration against the chain.
  * `readBinding(family, key)` returns `[registeredBy, registeredAt, withdrawn, contentURI]`.
@@ -68,7 +67,7 @@ export async function checkRegistrars({ planned, readBinding, walletAddress, ok,
         for (const { name, key, wallet } of rows) {
             const label = `${family} ${name} registered by ${wallet}`;
             const [registeredBy, , withdrawn] = await readBinding(family, key);
-            if (registeredBy === ZERO) { bad(label, `not registered (key ${key})`); continue; }
+            if (registeredBy === zeroAddress) { bad(label, `not registered (key ${key})`); continue; }
             if (withdrawn) { bad(label, "its deposit is withdrawn"); continue; }
             const want = walletAddress(wallet);
             if (want.undecided) { bad(label, `not decided — wallet "${wallet}" has no address`); continue; }

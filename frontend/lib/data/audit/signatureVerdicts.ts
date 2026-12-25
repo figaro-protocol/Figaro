@@ -80,14 +80,14 @@ import { decodeFunctionData, type Hex } from "viem";
 import {
     BATCH_VERIFIER_ABI,
     CORE_ABI,
-    MULTICALL3_ABI,
     WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI,
     computeOrderHash,
+    orderFeeBundleIn,
     verifyCommitmentSignature,
     type Commitment,
 } from "@figaro-protocol/sdk";
 import { CONTRACTS, getBatchVerifier } from "@/lib/core/contracts";
-import { getAllOrderCommitted, getStringArg } from "@/lib/core/indexer";
+import { committedOrderLog, getAllOrderCommitted } from "@/lib/core/indexer";
 import { openHistoryView, type HistoryView } from "@/lib/core/eventCache";
 import { getAllBatchSettled, getBatchAttestationsByOrder } from "@/lib/core/attestationIndexer";
 import { hexEqual } from "@/lib/shared/evm";
@@ -164,14 +164,15 @@ export function decodeCommitCalldata(
 }
 
 /** The calls a transaction's calldata carries: each call of a Multicall3
- *  `aggregate3Value` bundle, or the calldata itself. */
+ *  `aggregate3Value` bundle, split by the SDK's one parse of it
+ *  (`orderFeeBundleIn`), or the calldata itself. Every call is read, the ones
+ *  before the last too, and whatever contract the transaction called: a
+ *  commit found here is bound to its order by the order's hash and to its
+ *  parties by their signatures, never by its place or its carrier. */
 function callsIn(input: Hex): Hex[] {
-    try {
-        const { args } = decodeFunctionData({ abi: MULTICALL3_ABI, data: input });
-        return args[0].map((call) => call.callData);
-    } catch {
-        return [input];
-    }
+    const bundle = orderFeeBundleIn(input);
+    if (!bundle || bundle.committing === null) return [input];
+    return [...bundle.transfers, bundle.committing].map((call) => call.callData);
 }
 
 /**
@@ -270,15 +271,13 @@ export async function verifyOrderCommitSignatures(
     orderHash: string,
 ): Promise<OrderSignatureVerdicts> {
     const view = await openHistoryView();
-    const all = await getAllOrderCommitted(chainId, { view });
-    const log = all.find((l) => hexEqual(getStringArg(l, "orderHash"), orderHash));
+    const committed = committedOrderLog(await getAllOrderCommitted(chainId, { view }), orderHash);
     // The order readers fold both emitters: a commit the verifier logged was
     // checked inside the proof that landed its batch, never by calldata here.
-    const verifier = getBatchVerifier();
-    if (log && verifier && hexEqual(log.address as string, verifier)) {
-        return provedOrUnavailable(chainId, orderHash, view, log.transactionHash ?? null);
+    if (committed?.path === "batch") {
+        return provedOrUnavailable(chainId, orderHash, view, committed.log.transactionHash ?? null);
     }
-    const transactionHash = log?.transactionHash ?? null;
+    const transactionHash = committed?.log.transactionHash ?? null;
     if (!transactionHash) return provedOrUnavailable(chainId, orderHash, view);
 
     // A failed transaction read rejects: the reader renders no verdict for

@@ -24,18 +24,21 @@ name: Devnet E2E CI
 #     tree builds and then runs the `devnet-relay` project's three specs
 #     (batch-events, batch-process, relay-transport), which start that relay.
 #   - spine: the `orders-accept` spec (the bilateral spine) only. A push to
-#     main or develop, a dispatch with suite=spine, and a pull request that
-#     touches the rest of the stack the push trigger watches (the deploy, the
-#     clauses, the rest of the frontend or the SDK) but no flow path.
-#   - none: a pull request that touches neither; the e2e job is skipped.
+#     main or develop that touches a watched path, a dispatch with
+#     suite=spine, and a pull request that touches a watched path (the
+#     deploy, the clauses, the rest of the frontend or the SDK) but no flow
+#     path.
+#   - none: a push or a pull request that touches no watched path; the e2e
+#     job is skipped.
 # Either scope then runs the stranger crawl (the Playwright `stranger`
 # project's `crawl.stranger.spec.ts`), the four origination proofs
 # (in-process / HTTP socket / A2A / multi-order chain) and the watcher's test
 # against the same live stack.
 #
-# The pull request trigger carries no `paths` filter on purpose: a required
-# check that a filter skips never reports, and GitHub then blocks the merge.
-# The `scope` job filters instead, and `gate` reports on every pull request.
+# Neither trigger carries a `paths` filter. A required check that a filter
+# skips never reports, and GitHub then blocks the merge; and two lists, one a
+# trigger and one a job, drift apart. The `scope` job holds the one list of
+# watched paths for both events, and `gate` reports on every run.
 
 on:
     # Nightly, 03:37 UTC. GitHub starts this repository's scheduled runs hours
@@ -53,43 +56,6 @@ on:
                 default: spine
     push:
         branches: [main, develop]
-        paths:
-            - "src/**"
-            - "script/**"
-            - "sdk/**"
-            - "frontend/**"
-            - "clauses/**"
-            - "agreements/**"
-            - "process-designs/**"
-            # The local chain's accounts, which the tests and the scripts import.
-            - "test/fixtures/anvilAccounts.ts"
-            # The deploy, and what must hold after it (it runs the check).
-            - "scripts/deploy-local.sh"
-            - "scripts/check-deployment.mjs"
-            - "deployments/*.expected.json"
-            - "scripts/monitor-sepolia.mjs"
-            - "scripts/test-monitor.mjs"
-            # The deploy tooling and its tests.
-            - "scripts/check-deployment-*.mjs"
-            - "scripts/check-release-revision.mjs"
-            - "scripts/verify-etherscan.mjs"
-            - "scripts/propose-gas-constants.mjs"
-            - "scripts/deploy-sepolia.sh"
-            - "scripts/deploy-swap-coordinator.sh"
-            - "scripts/reclaim-stakes.mjs"
-            - "scripts/run-as-program.mjs"
-            - "scripts/mined.mjs"
-            - "scripts/fork-rehearsal.sh"
-            - "scripts/test-*.mjs"
-            - "scripts/safe-treasury.mjs"
-            - "scripts/fixtures/**"
-            - "scripts/seed/**"
-            - "scripts/deploy-common.sh"
-            - "scripts/anvil-fork.sh"
-            - ".github/actions/sdk-frontend-install/**"
-            - "scripts/prover-box/checkout-release.sh"
-            - "scripts/prover-box/test-checkout-release.sh"
-            - ".github/workflows/devnet-e2e-ci.yml"
     pull_request:
         branches: [main, develop]
 
@@ -110,45 +76,89 @@ jobs:
         outputs:
             scope: ${{ steps.decide.outputs.scope }}
         steps:
-            # The merge commit a pull request checks out has the base branch
-            # as its first parent: two commits of history hold the diff.
+            # The files a run changes are read from history. The merge commit
+            # a pull request checks out has the base branch as its first
+            # parent; a push is compared with the commit the branch stood at
+            # before it. Commits and trees only: no file's content is read.
             - name: Checkout code
-              if: github.event_name == 'pull_request'
+              if: github.event_name == 'pull_request' || github.event_name == 'push'
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
-                  fetch-depth: 2
+                  fetch-depth: 0
+                  filter: blob:none
 
             - name: Decide the scope
               id: decide
               env:
                   EVENT: ${{ github.event_name }}
                   SUITE: ${{ inputs.suite }}
+                  BEFORE: ${{ github.event.before }}
               run: |
+                  # The one list of watched paths, for a push and a pull
+                  # request alike: a changed file that matches starts the
+                  # suite. A pattern's * also matches a slash.
+                  watched() {
+                      case "$1" in
+                          src/* | script/* | sdk/* | frontend/* | clauses/* | agreements/* | process-designs/*) ;;
+                          # The local chain's accounts, which the tests and the scripts import.
+                          test/fixtures/anvilAccounts.ts) ;;
+                          # The deploy, and what must hold after it (it runs the check).
+                          scripts/deploy-local.sh | scripts/check-deployment.mjs | deployments/*.expected.json) ;;
+                          scripts/monitor-sepolia.mjs) ;;
+                          # The deploy tooling and its tests.
+                          scripts/check-deployment-*.mjs | scripts/check-release-revision.mjs) ;;
+                          scripts/verify-etherscan.mjs | scripts/propose-gas-constants.mjs) ;;
+                          scripts/deploy-sepolia.sh | scripts/deploy-swap-coordinator.sh) ;;
+                          scripts/reclaim-stakes.mjs | scripts/run-as-program.mjs | scripts/mined.mjs) ;;
+                          scripts/fork-rehearsal.sh | scripts/test-*.mjs | scripts/safe-treasury.mjs) ;;
+                          scripts/fixtures/* | scripts/seed/*) ;;
+                          scripts/deploy-common.sh | scripts/anvil-fork.sh | scripts/devstack-common.sh) ;;
+                          scripts/prover-box/checkout-release.sh | scripts/prover-box/test-checkout-release.sh) ;;
+                          # What the sp1 action runs.
+                          scripts/prover-box/sp1-version.sh | scripts/prover-box/install-sp1.sh) ;;
+                          # The stack's setup: every local action, whichever of
+                          # them the jobs call, the releases the Foundry action
+                          # reads, and this file.
+                          .github/actions/* | tool-versions | scripts/tool-version.sh) ;;
+                          .github/workflows/devnet-e2e-ci.yml) ;;
+                          *) return 1 ;;
+                      esac
+                  }
+                  # Flow paths, each of them watched: on a pull request they
+                  # ask for the whole suite.
+                  flow() {
+                      case "$1" in
+                          "frontend/app/(app)/"* | frontend/lib/* | sdk/src/* | src/* | .github/workflows/devnet-e2e-ci.yml) ;;
+                          *) return 1 ;;
+                      esac
+                  }
+                  # changed_scope <from> <to> <scope a flow path asks for>
+                  changed_scope() {
+                      scope=none
+                      git diff --name-only "$1" "$2" > "$RUNNER_TEMP/changed.txt"
+                      echo "Files the run changes:"
+                      cat "$RUNNER_TEMP/changed.txt"
+                      while IFS= read -r f; do
+                          watched "$f" || continue
+                          scope=spine
+                          if flow "$f"; then scope="$3"; break; fi
+                      done < "$RUNNER_TEMP/changed.txt"
+                  }
                   case "$EVENT" in
                       schedule) scope=full ;;
                       workflow_dispatch) scope="$SUITE" ;;
-                      push) scope=spine ;;
-                      pull_request)
-                          scope=none
-                          git diff --name-only HEAD^1 HEAD > "$RUNNER_TEMP/changed.txt"
-                          echo "Files the pull request changes:"
-                          cat "$RUNNER_TEMP/changed.txt"
-                          while IFS= read -r f; do
-                              case "$f" in
-                                  # Flow paths: the whole suite.
-                                  "frontend/app/(app)/"*|frontend/lib/*|sdk/src/*|src/*|.github/workflows/devnet-e2e-ci.yml)
-                                      scope=full
-                                      break
-                                      ;;
-                                  # The rest of the stack the push trigger
-                                  # watches: the spine.
-                                  script/*|sdk/*|frontend/*|clauses/*|agreements/*|process-designs/*|test/fixtures/anvilAccounts.ts|scripts/deploy-local.sh|scripts/check-deployment.mjs|deployments/*.expected.json|scripts/monitor-sepolia.mjs|scripts/test-*.mjs|scripts/safe-treasury.mjs|scripts/fixtures/*|scripts/check-deployment-*.mjs|scripts/check-release-revision.mjs|scripts/verify-etherscan.mjs|scripts/propose-gas-constants.mjs|scripts/deploy-sepolia.sh|scripts/fork-rehearsal.sh|scripts/seed/*|scripts/prover-box/checkout-release.sh|scripts/prover-box/test-checkout-release.sh)
-                                      scope=spine
-                                      ;;
-                              esac
-                          done < "$RUNNER_TEMP/changed.txt"
+                      push)
+                          # A new branch, or a forced push whose earlier
+                          # commit is gone, has nothing to compare with: run.
+                          if git cat-file -e "$BEFORE^{commit}" 2> /dev/null; then
+                              changed_scope "$BEFORE" HEAD spine
+                          else
+                              echo "No earlier commit to compare with ($BEFORE)."
+                              scope=spine
+                          fi
                           ;;
+                      pull_request) changed_scope HEAD^1 HEAD full ;;
                       *)
                           echo "::error::Unhandled event $EVENT"
                           exit 1
@@ -176,28 +186,17 @@ jobs:
               with:
                   persist-credentials: false
 
-            - name: Pinned Rust toolchain
-              uses: ./.github/actions/rust-toolchain
-
-            - name: Pinned SP1 release and its toolchain
-              uses: ./.github/actions/sp1
-
-            - name: Install protoc
-              uses: ./.github/actions/protoc
+            - name: Pinned Rust toolchain, pinned SP1 release, protoc
+              uses: ./.github/actions/relay-toolchain
 
             # Restore only, under prover-ci.yml's `sp1` key: that job owns the
             # cache and saves it on main, and a second save here would store a
             # second copy of the same build directory.
             - name: Restore cargo registry + target
-              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              uses: ./.github/actions/prover-cache
               with:
-                  path: |
-                      ~/.cargo/registry
-                      ~/.cargo/git
-                      prover/target
-                  key: ${{ runner.os }}-prover-sp1-${{ env.SP1_VERSION }}-${{ hashFiles('prover/Cargo.lock') }}
-                  restore-keys: |
-                      ${{ runner.os }}-prover-sp1-${{ env.SP1_VERSION }}-
+                  sp1: "true"
+                  save: "false"
 
             # The release binary, at the path the spec and the deploy read
             # (prover/target/release/sequencer).
@@ -247,36 +246,10 @@ jobs:
                   persist-credentials: false
                   submodules: recursive
 
-            - name: Install Foundry
-              uses: ./.github/actions/foundry
-
-            - name: Setup Node.js
-              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-              with:
-                  node-version-file: .nvmrc
-
-            # ── IPFS (Kubo) — the agreement/branding pin target ──────────
-            # Pinned to v0.42.0 (docs/LOCAL_DEV.md: latest 0.40.1 segfaulted in
-            # its DHT reprovider). Configure the CORS allowlist for the e2e
-            # origins BEFORE the daemon serves pins, then restart — mirrors the
-            # manual `figaro-ipfs` container devup expects.
-            - name: Start Kubo (IPFS)
-              uses: ./.github/actions/kubo
-
-            - name: Build SDK and install frontend dependencies
-              uses: ./.github/actions/sdk-frontend-install
-
-            - name: Install Playwright (chromium)
-              run: cd frontend && npx playwright install --with-deps chromium
-
-            # ── Chain ────────────────────────────────────────────────────
-            # --accounts 47: matches the local stack (devup/deploy-local). The
-            # unlocked+funded range must cover every index a spec self-seeds —
-            # orders-accept's POS seller is a dedicated wallet at index 31, and
-            # a smaller --accounts leaves it with zero ETH for gas. deploy-local's
-            # setBalance loop only tops up 10-19; 22-46 rely on launch funding.
-            - name: Start Anvil
-              uses: ./.github/actions/devnet-chain
+            # Foundry, Node.js, Kubo, the SDK's build, the frontend's packages,
+            # Playwright's Chromium and Anvil.
+            - name: Install the devnet stack's tools, start Kubo and Anvil
+              uses: ./.github/actions/devnet-stack
 
             # ── Build-time env the static export inlines ─────────────────
             # NEXT_PUBLIC_ENABLE_TEST_HELPERS is read at `next build` time (the
@@ -324,17 +297,17 @@ jobs:
                   CI: true
 
             # ── The bilateral spine, end to end ──────────────────────────
-            # verify-devnet-deployment (preflight) + populate-test-data (seed,
-            # never a test) then the orders-accept spec only. The Playwright
+            # test:e2e:devnet (frontend/package.json): verify-devnet-deployment
+            # (preflight) + populate-test-data (seed, never a test), then the
+            # `devnet` project with one worker, here the orders-accept spec
+            # only, which npm appends to it. The Playwright
             # `devnet` webServer builds + serves the production static export on
             # :3100; the `devnet-authoring` dependency project sets up the seller.
             - name: Run orders-accept e2e
               if: env.FULL_SUITE != 'true'
               run: |
                   cd frontend
-                  node scripts/verify-devnet-deployment.mjs
-                  node scripts/populate-test-data.mjs
-                  npx playwright test --project=devnet orders-accept.devnet --workers=1
+                  npm run test:e2e:devnet -- orders-accept.devnet
               env:
                   CI: true
 
@@ -433,6 +406,7 @@ jobs:
                       scripts/test-deploy-swap-coordinator.mjs
                   node --test scripts/test-deploy-signer.mjs
                   bash scripts/prover-box/test-checkout-release.sh
+                  bash scripts/seed/test-seed-signer.sh
 
             # The treasury Safe's on-chain paths: scripts/safe-treasury.mjs's
             # address, ensure and check, and a transfer the vault path builds,
@@ -456,7 +430,7 @@ jobs:
 
     # The required check. It reports on every run, so a branch protection rule
     # can require it: a needed job that failed or was canceled fails it; a
-    # job skipped by its `if` (the e2e job on a pull request with scope none,
+    # job skipped by its `if` (the e2e job on a run with scope none,
     # the relay job outside the full scope) passes it.
     gate:
         name: devnet-e2e gate

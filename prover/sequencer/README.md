@@ -53,24 +53,20 @@ checks the archive against the Sigstore attestation of the run that built it),
 extract, run. This removes a toolchain install; it grants nothing and implies
 no hosted service.
 
-**From source.** Needs the host Rust toolchain, Docker and SP1 at the version
+**From source.** Needs the host Rust toolchain, Docker, Node and SP1 at the version
 `prover/Cargo.lock` names. The guest program is built first, in SP1's image: a
 guest built on the host can have another verification key, and a relay whose key
-differs from the verifier's refuses to start.
+differs from the verifier's refuses to start. One script holds the recipe, and
+the release workflow and each release body run the same one. It refuses a
+checkout that is not clean at the commit it is given, pulls SP1's build image by
+its pinned digest, builds the guest in it and puts it where the relay's build
+reads it:
 
 ```sh
-cd prover
-SP1_VERSION=v$(awk '/^name = "sp1-sdk"$/{getline; gsub(/version = |"/, ""); print; exit}' Cargo.lock)
-curl -L https://sp1up.succinct.xyz | bash && sp1up --version "$SP1_VERSION"
-(cd program && cargo prove build --docker --tag "$SP1_VERSION")
-mkdir -p target/elf-compilation/riscv64im-succinct-zkvm-elf/release
-cp target/elf-compilation/docker/riscv64im-succinct-zkvm-elf/release/figaro-prover \
-   target/elf-compilation/riscv64im-succinct-zkvm-elf/release/figaro-prover
-SP1_SKIP_PROGRAM_BUILD=true cargo build --release --locked -p figaro-sequencer --bin sequencer
+curl -L https://sp1up.succinct.xyz | bash && sp1up --version "$(bash scripts/prover-box/sp1-version.sh)"
+bash scripts/prover-box/build-guest.sh "$(git rev-parse HEAD)"
+bash scripts/prover-box/build-sequencer.sh --build-only
 ```
-
-`scripts/prover-box/build-guest.sh` builds the same guest at a named release
-commit, with the image pinned by its digest.
 
 Each release body names the commit, both toolchain versions, the exact build
 invocation, and the guest program's verification key (the value
@@ -483,7 +479,8 @@ of losing the batch:
   buyer the listed orders' — at the door and again here, against the latest
   block, under `WALLET_CODE_EXECUTION_GAS`, the gas this relay plans
   for the wallet's own code (`prover/sequencer/src/gas.rs`). A resolve whose
-  buyer has no code, or whose code does not answer with the magic value, is
+  buyer has no code, or whose code does not answer with the magic value (it
+  answers another value, reverts, or runs out of that gas), is
   dropped with the reason and is re-submittable; a read failure drops it
   conservatively. The verifier asks the code at resolution before any token
   moves; code that answers this relay's `eth_call` otherwise than the

@@ -13,38 +13,22 @@
  */
 import React from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { keccak256, type Hex } from "viem";
-import { privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts";
+import "../support/clauseSpecsLoaded";
+import { BUYER_ACCOUNT, SELLER_ACCOUNT, connect, resetCeremony, sellerAsksBuyerSends } from "../support/ceremonyPanels";
+import { cleanup, render, screen } from "@testing-library/react";
+import type { Hex } from "viem";
 import type { EcdhPubkeyMessage, EcdhWrappedKeyMessage } from "@figaro-protocol/sdk/handoff";
 
-const SELLER_ACCOUNT = privateKeyToAccount(ANVIL_KEYS[1]);
-const BUYER_ACCOUNT = privateKeyToAccount(ANVIL_KEYS[2]);
 const SELLER = SELLER_ACCOUNT.address;
 const BUYER = BUYER_ACCOUNT.address;
 
-type Row = { orderHash: string; clauseId: string; stage: number; attester: string; contentRef: string; blockNumber: number; universe: "direct" };
-
 const net = vi.hoisted(() => ({
-    connected: undefined as undefined | {
-        address: string;
-        signMessage: (a: { message: string }) => Promise<string>;
-        signTypedData: (typed: unknown) => Promise<string>;
-    },
-    chain: [] as unknown[],
-    hash: (_content: string): string => "",
     /** The wallets the site's inbox probe finds an inbox for. */
     inboxes: new Set<string>(),
     /** Every open of one of the site's transports. */
     siteOpens: [] as string[],
 }));
 
-vi.mock("wagmi", () => ({
-    useAccount: () => ({ address: net.connected?.address }),
-    useWalletClient: () => ({ data: net.connected ? { signMessage: net.connected.signMessage, signTypedData: net.connected.signTypedData } : undefined }),
-    useChainId: () => 31337,
-    usePublicClient: () => ({}),
-}));
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x1111111111111111111111111111111111111111" }));
 // No e2e session: the site's message bus serves no one.
@@ -66,27 +50,11 @@ vi.mock("@/lib/data/handoff/mockChannel", () => ({
         throw new Error("the site's bus must not open");
     },
 }));
-vi.mock("@/lib/core/attestationIndexer", () => ({
-    getAttestationsByOrder: async (_id: number, orderHash: string) =>
-        (net.chain as Row[]).filter((row) => row.orderHash.toLowerCase() === orderHash.toLowerCase()),
-}));
-vi.mock("@/lib/core/useAttestationCoordinatorActions", () => ({
-    useAttestationCoordinatorActions: () => ({
-        submitAttestation: async (_role: string, a: { orderHash: string; clauseId: string; stage: number; content: string }) => {
-            net.chain.push({
-                orderHash: a.orderHash, clauseId: a.clauseId, stage: a.stage,
-                attester: net.connected!.address, contentRef: net.hash(a.content), blockNumber: 10 + net.chain.length, universe: "direct",
-            });
-        },
-    }),
-}));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ version: 0, loaded: true, errors: [] }) }));
 
 import { AddressDetailPanel } from "@/components/runtime/AddressDetailPanel";
 import { registerHandoffTransport, type HandoffTransportPair } from "@/lib/data/handoff/channel";
 import type { FigaroHandoffChannel } from "@/lib/data/handoff/sealedOrders";
 import { keyOf, primeClauseSpecs } from "../lib/primeClauseSpecs";
-import { ANVIL_KEYS } from "../anvilAccounts";
 
 /** One mailbox per wallet: each entry is the message as an opaque string. */
 const mailboxes = new Map<string, string[]>();
@@ -143,23 +111,13 @@ let addressKey: string;
 beforeAll(async () => {
     await primeClauseSpecs(["figaro-geolocation"]);
     addressKey = keyOf("figaro-geolocation");
-    net.hash = (content) => keccak256(content as Hex);
 });
-
-function connect(account: PrivateKeyAccount) {
-    net.connected = {
-        address: account.address,
-        signMessage: ({ message }) => account.signMessage({ message }),
-        signTypedData: (typed) => account.signTypedData(typed as Parameters<typeof account.signTypedData>[0]),
-    };
-}
 
 beforeEach(() => {
     cleanup();
     window.localStorage.clear();
     window.sessionStorage.clear();
-    net.connected = undefined;
-    net.chain = [];
+    resetCeremony();
     net.siteOpens = [];
     // The seller has a wallet inbox and the buyer none: the site's inbox
     // serves neither direction of the pair.
@@ -171,22 +129,7 @@ describe("a ceremony over a transport registered by role name", () => {
     const panel = () => <AddressDetailPanel processId="0xab" orderHash={order} clauseKey={addressKey} buyer={BUYER} seller={SELLER} />;
 
     it("every message of the ceremony crosses the registered mailbox, and none the site's transports", async () => {
-        connect(SELLER_ACCOUNT);
-        render(panel());
-        const ask = await screen.findByTestId("interaction-address-request");
-        await waitFor(() => expect((ask as HTMLButtonElement).disabled).toBe(false));
-        await act(async () => { fireEvent.click(ask); });
-        await waitFor(() => expect(screen.getByTestId("interaction-address-request").textContent).toMatch(/waiting for the buyer/i));
-        cleanup();
-
-        connect(BUYER_ACCOUNT);
-        render(panel());
-        const send = await screen.findByTestId("interaction-address-send", undefined, { timeout: 5000 });
-        fireEvent.change(screen.getByTestId("interaction-address-name"), { target: { value: "Ada Door" } });
-        fireEvent.change(screen.getByTestId("interaction-address-street"), { target: { value: "12 Canal Street" } });
-        await act(async () => { fireEvent.click(send); });
-        await screen.findByTestId("interaction-address-sent", undefined, { timeout: 5000 });
-        cleanup();
+        await sellerAsksBuyerSends(panel);
 
         connect(SELLER_ACCOUNT);
         render(panel());

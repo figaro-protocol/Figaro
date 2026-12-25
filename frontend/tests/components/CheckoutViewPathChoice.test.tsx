@@ -17,9 +17,9 @@
  */
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SELLER } from "../support/parties";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { DENOM, SELLER } from "../support/checkoutPageMock";
-import { QUOTE_DAO, payingWallet, quoteBody } from "../support/batchPaymentMock";
+import { QUOTE_DAO, payingWallet, quoteBody, statusBody, stubRelayFetch } from "../support/batchPaymentMock";
 
 const m = vi.hoisted(() => ({
     paths: undefined as ("direct" | "batch")[] | undefined,
@@ -55,73 +55,38 @@ vi.mock("@/lib/registries/profileFetcher", () => ({
         return { name: "Kitchen", services: { relay: "http://relay.test" } };
     },
 }));
-const CATALOGS = vi.hoisted(() => ({
-    read: {
-        status: "present",
-        value: [{
-            address: "0x00000000000000000000000000000000000000aa",
-            name: "Kitchen",
-            defaultTokenAddress: "0x00000000000000000000000000000000000000d2",
-            acceptedTokens: [{ address: "0x00000000000000000000000000000000000000d2", symbol: "DNM" }],
-            items: [{ id: "meal", name: "Meal", price: "5", available: true }],
-        }],
-    },
-}));
-vi.mock("@/lib/registries/useRegisteredCatalogs", () => ({
-    useRegisteredCatalogs: () => (m.coSeller && m.coPaths
-        ? {
-            read: {
-                status: "present",
-                value: [...CATALOGS.read.value, {
-                    address: m.coSeller, name: "Courier", items: [], acceptedTokens: [],
-                    processBindings: [{ bindingId: "b", subjectAddress: m.coSeller, processDesignHash: `0x${"00".repeat(32)}`, paths: m.coPaths }],
-                }],
-            },
-        }
-        : CATALOGS),
-}));
-vi.mock("@/lib/registries/useMemberBoundAssemblies", () => ({
-    useMemberBoundAssemblies: () => ({
-        status: "present",
-        value: [{
-            slug: "plain",
-            name: "Plain",
-            hydratedAssembly: { assembly: { agreements: [{ id: "agreement-0" }], processClauses: {} } },
-            coSellerBindings: m.coSeller ? [{ clauseKey: `0x${"0c".repeat(32)}`, addresses: [m.coSeller] }] : [],
-            ...(m.paths ? { paths: m.paths } : {}),
-        }],
-    }),
-    withBoundCoSellers: (a: unknown) => a,
-}));
-vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@figaro-protocol/sdk")>()),
-    readUtilityTokenPin: () => DENOM,
-    processDesignHashOf: () => `0x${"00".repeat(32)}`,
-    agreementClauses: () => ({}),
-    planSubOrderSellers: () => [],
-}));
-vi.mock("@/lib/checkout", () => ({
-    useCommerce: () => ({ address: "0x00000000000000000000000000000000000000bb" }),
-    useCheckout: (_token: string, spender: string) => {
-        m.useCheckoutSpender.push(spender);
-        return {
-            decimals: 18, decimalsReady: true, balance: undefined, needsAuthorization: () => false, authorize: vi.fn(),
-            authorization: { isPending: false, isConfirming: false, isSuccess: false, isError: false },
-            signRoot: vi.fn(), signAndShare: vi.fn(),
-            order: { step: "idle", error: null, payload: null },
-        };
-    },
+vi.mock("@/lib/registries/useRegisteredCatalogs", async () => {
+    const { catalogsMock, kitchen, MEAL } = await import("../support/checkoutPageMock");
+    const alone = catalogsMock(kitchen({ items: [MEAL] })).useRegisteredCatalogs();
+    return {
+        useRegisteredCatalogs: () => (m.coSeller && m.coPaths
+            ? {
+                read: {
+                    status: "present",
+                    value: [...alone.read.value, {
+                        address: m.coSeller, name: "Courier", items: [], acceptedTokens: [],
+                        processBindings: [{ bindingId: "b", subjectAddress: m.coSeller, processDesignHash: `0x${"00".repeat(32)}`, paths: m.coPaths }],
+                    }],
+                },
+            }
+            : alone),
+    };
+});
+vi.mock("@/lib/registries/useMemberBoundAssemblies", async () => (await import("../support/checkoutPageMock")).designMock("plain", "Plain", () => [{ id: "agreement-0" }], () => ({
+    coSellerBindings: m.coSeller ? [{ clauseKey: `0x${"0c".repeat(32)}`, addresses: [m.coSeller] }] : [],
+    ...(m.paths ? { paths: m.paths } : {}),
+})));
+vi.mock("@figaro-protocol/sdk", async (importOriginal) =>
+    (await import("../support/checkoutPageMock")).pinnedDesignSdkMock(await importOriginal<typeof import("@figaro-protocol/sdk")>(), { designHash: `0x${"00".repeat(32)}`, plan: () => [] }));
+vi.mock("@/lib/checkout", async () => (await import("../support/checkoutPageMock")).checkoutMock(() => "0x00000000000000000000000000000000000000bb", (_token, spender) => {
+    m.useCheckoutSpender.push(spender);
+    return {};
 }));
 vi.mock("@/lib/checkout/cartStore", async () => (await import("../support/checkoutPageMock")).cartMock());
-vi.mock("@/lib/checkout/dispatchRace", () => ({ useDispatchRace: () => ({ result: null }), postToAgentEndpoint: vi.fn() }));
-vi.mock("@/lib/core/useTokenApproval", () => ({ default: () => ({ needsApproval: () => false, allowanceKnown: true }) }));
-vi.mock("@/hooks/useApproveThenAct", () => ({ useApproveThenAct: () => ({ runWithApproval: vi.fn() }) }));
 vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: "DNM" }) }));
 vi.mock("@/lib/core/useTokenBalance", () => ({ default: () => ({ read: { status: "present", value: 10n ** 30n }, refetch: () => {} }) }));
-vi.mock("@/components/runtime/DispatchRacePanel", () => ({ DispatchRacePanel: () => null }));
-vi.mock("@/app/(app)/s/checkout/_components/SwapFundingPanel", () => ({ SwapFundingPanel: () => null }));
 
-import "../support/checkoutPageQuiet";
+import "../support/checkoutPageIdle";
 import { CheckoutView } from "@/app/(app)/s/checkout/_components/CheckoutView";
 
 let statusReads = 0;
@@ -130,17 +95,18 @@ beforeEach(() => {
     process.env.NEXT_PUBLIC_DAO_TREASURY = QUOTE_DAO;
     m.walletClient = { data: payingWallet().wallet };
     m.quote = quoteBody();
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-        if (String(input).endsWith("/quote")) {
-            return m.quote ? new Response(JSON.stringify(m.quote), { status: 200 }) : new Response("{}", { status: 503 });
-        }
-        if (String(input).endsWith("/status")) statusReads++;
-        return new Response(JSON.stringify({
-            wire_format_version: 1, chain_id: 31337, batch_verifier: m.relayVerifier, program_vkey: m.VKEY,
-            browser_submit_origins: [window.location.origin],
-            state_root: `0x${"00".repeat(32)}`, pending_ops: 0, batches_settled: 0,
-        }), { status: 200 });
-    }));
+    const status = () => statusBody({ batch_verifier: m.relayVerifier, program_vkey: m.VKEY });
+    stubRelayFetch({
+        status,
+        // The terms at `/quote`; any other request is answered as `/status` is.
+        other: (url) => {
+            if (url.endsWith("/quote")) {
+                return m.quote ? new Response(JSON.stringify(m.quote), { status: 200 }) : new Response("{}", { status: 503 });
+            }
+            return new Response(JSON.stringify(status()), { status: 200 });
+        },
+        sent: (url) => { if (url.endsWith("/status")) statusReads++; },
+    });
 });
 
 afterEach(() => {

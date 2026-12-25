@@ -57,6 +57,9 @@ type ReadState =
     | { state: "unreachable" }
     | { state: "read"; text: string; verdict: StoredDocumentVerdict };
 
+/** The block a document's text stands in: the bytes as served, and the canonical form of the value that was hashed. */
+const DOCUMENT_TEXT = "max-h-96 overflow-auto rounded border border-default bg-subtle p-3 text-xs font-mono text-ink-body whitespace-pre-wrap break-words";
+
 export function StoredDocument({ id, contentURI, anchoredHash, anchor }: StoredDocumentProps) {
     const [expanded, setExpanded] = useState(false);
     const [read, setRead] = useState<ReadState>({ state: "idle" });
@@ -137,7 +140,7 @@ export function StoredDocument({ id, contentURI, anchoredHash, anchor }: StoredD
                 {read.state === "read" ? (
                     <>
                         <pre
-                            className="max-h-96 overflow-auto rounded border border-default bg-subtle p-3 text-xs font-mono text-ink-body whitespace-pre-wrap break-words"
+                            className={DOCUMENT_TEXT}
                             data-testid={`stored-json-${id}`}
                         >
                             {read.text}
@@ -187,7 +190,7 @@ export function StoredDocument({ id, contentURI, anchoredHash, anchor }: StoredD
                                     the value the recomputation ran over, in canonical form, is:
                                 </p>
                                 <pre
-                                    className="max-h-96 overflow-auto rounded border border-default bg-subtle p-3 text-xs font-mono text-ink-body whitespace-pre-wrap break-words"
+                                    className={DOCUMENT_TEXT}
                                     data-testid={`stored-parsed-${id}`}
                                 >
                                     {read.verdict.parsedCanonical}

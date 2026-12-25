@@ -8,9 +8,9 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { wrapper } from "../support/servicesWrapper";
 import { useHandoffCleanup } from "@/lib/data/handoff/useHandoffCleanup";
-import { RuntimeServicesProvider, useRuntimeServices } from "@/lib/data/runtimeServicesContext";
+import { useRuntimeServices } from "@/lib/data/runtimeServicesContext";
 import { DEFAULT_RUNTIME_SERVICES, type RuntimeServices } from "@/lib/data/runtimeServices";
 import type { MemberCatalog } from "@/lib/registries/types";
 import type { HandoffPersistenceService } from "@/lib/data/handoff/handoffPersistenceService";
@@ -44,11 +44,6 @@ const injectedMember: MemberCatalog = {
     acceptedTokens: [],
 };
 
-const wrapperFor = (services: RuntimeServices) =>
-    function Wrapper({ children }: { children: ReactNode }) {
-        return <RuntimeServicesProvider services={services}>{children}</RuntimeServicesProvider>;
-    };
-
 beforeEach(() => {
     watcher.onEvents = undefined;
 });
@@ -67,7 +62,7 @@ describe("runtime service injection", () => {
 
         // The consumer's own step: the transport its services carry, into the
         // pin it makes (`orderPendingSellerSignature` re-pins an agreement it witnessed this way).
-        const { result } = renderHook(() => useRuntimeServices(), { wrapper: wrapperFor(services) });
+        const { result } = renderHook(() => useRuntimeServices(), { wrapper: wrapper(services) });
         const agreement: Agreement = { version: "a1", buyer: WALLET, seller: injectedMember.address as `0x${string}`, clauses: [] };
         const pinned = await publishAgreement(agreement, { evidenceTransport: result.current.evidenceTransport, holder: null });
 
@@ -86,7 +81,7 @@ describe("runtime service injection", () => {
         } satisfies HandoffPersistenceService;
         const services = { ...DEFAULT_RUNTIME_SERVICES, handoffPersistence } satisfies RuntimeServices;
 
-        renderHook(() => useHandoffCleanup(), { wrapper: wrapperFor(services) });
+        renderHook(() => useHandoffCleanup(), { wrapper: wrapper(services) });
 
         await waitFor(() => expect(handoffPersistence.sweepDuePurges).toHaveBeenCalledWith(WALLET));
         // The order watcher is on: resolveProcess emits OrderResolved per order.

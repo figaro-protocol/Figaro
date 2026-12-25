@@ -49,25 +49,28 @@ import { buildBuyerOffer } from "../src/agent/originate.js";
 import type { Commitment } from "../src/types.js";
 import { refFieldTree, refPath, refTreeInOrder, refHex } from "./fieldTreeReference.js";
 import { hydrateAuthored } from "./hydrate.js";
-import { keyOf, specSourceFromFixtures, specSourceWithRegistrations, viewOf } from "./specFixtures.js";
+import { keyOf, specSourceFromFixtures, specSourceWithRegistrations, viewOf, BLINDING_FIELD } from "./specFixtures.js";
 import { createWalletClient, http } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
+import { CHAIN_ID } from "./parties.js";
 
-const BLINDING = { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true };
 /** A clause no one has seen, with a private committed set: a value of three
  *  possibilities, a free string, an optional note, and the blinding field. */
-const PRIVATE = viewOf({
-    clauseId: "test-private-term",
-    version: 1,
-    title: "Private term",
-    description: "A private committed set.",
-    fields: [
-        { name: "grade", type: "enum", values: ["a", "b", "c"], required: true, disposition: "private" },
-        { name: "lot", type: "string", required: true, disposition: "private" },
-        BLINDING,
-    ],
-});
+function PRIVATE_RAW() {
+    return {
+        clauseId: "test-private-term",
+        version: 1,
+        title: "Private term",
+        description: "A private committed set.",
+        fields: [
+            { name: "grade", type: "enum", values: ["a", "b", "c"], required: true, disposition: "private" },
+            { name: "lot", type: "string", required: true, disposition: "private" },
+            BLINDING_FIELD,
+        ] as Record<string, unknown>[],
+    };
+}
+const PRIVATE = viewOf(PRIVATE_RAW());
 /** A private boolean beside an enumeration, for the guess test. */
 const FLAG = viewOf({
     clauseId: "test-private-flag",
@@ -77,7 +80,7 @@ const FLAG = viewOf({
     fields: [
         { name: "hazardous", type: "boolean", required: true, disposition: "private" },
         { name: "grade", type: "enum", values: ["a", "b", "c"], required: true, disposition: "private" },
-        BLINDING,
+        BLINDING_FIELD,
     ],
 });
 const SPECS = specSourceWithRegistrations(specSourceFromFixtures(["figaro-commerce", "figaro-geolocation"]), [PRIVATE, FLAG]);
@@ -238,20 +241,6 @@ describe("1. one private field is disclosed with its value, its blinding value, 
         expect(discloseClauseField(withIt.agreement, withNote.clauseKey, "grade").names).toContain("note");
     });
 });
-
-function PRIVATE_RAW() {
-    return {
-        clauseId: "test-private-term",
-        version: 1,
-        title: "Private term",
-        description: "A private committed set.",
-        fields: [
-            { name: "grade", type: "enum", values: ["a", "b", "c"], required: true, disposition: "private" },
-            { name: "lot", type: "string", required: true, disposition: "private" },
-            BLINDING,
-        ] as Record<string, unknown>[],
-    };
-}
 
 describe("B1. a disclosure proves THE value of a field in the entry, to a reader holding only it and the signed fingerprint", () => {
     /** A disclosure from a tree a party built by hand, in the order given,
@@ -438,7 +427,7 @@ describe("M2. two entries built from the same input data never share a per-field
         const wallet = createWalletClient({ account: BUYER, transport: http("http://localhost:0") });
         const assembly = hydrateAuthored({ agreements: [{ id: "agreement-0", clauses: { [COMMERCE_KEY]: {}, [FLAG.clauseKey]: {} }, follows: [] }] });
         const params = {
-            assembly, seller: S, currency: "0xcccccccccccccccccccccccccccccccccccccccc" as Hex, payment: 1000n, chainId: 31337,
+            assembly, seller: S, currency: "0xcccccccccccccccccccccccccccccccccccccccc" as Hex, payment: 1000n, chainId: CHAIN_ID,
             core: "0x000000000000000000000000000000000000c0de" as Hex, deadline: 1_900_000_000n, specs: SPECS,
             overrides: { [COMMERCE_KEY]: COMMERCE, [FLAG.clauseKey]: input },
         };

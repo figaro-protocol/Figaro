@@ -7,7 +7,7 @@
  * prototype-pollution keys before any shape check.
  */
 
-import { isPlainRecord } from "../types.js";
+import { bigintAsDecimal, isPlainRecord } from "../types.js";
 import { strippingReviver } from "../safeJson.js";
 
 export type SignerOp = "health" | "signTypedData" | "signTransaction" | "signMessage";
@@ -53,5 +53,5 @@ export function parseRequest(line: string): WireRequest | null {
 
 /** Serialize with BigInt → decimal string, for both directions of the wire. */
 export function wireStringify(value: unknown): string {
-    return JSON.stringify(value, (_k, v) => (typeof v === "bigint" ? v.toString() : v));
+    return JSON.stringify(value, bigintAsDecimal);
 }

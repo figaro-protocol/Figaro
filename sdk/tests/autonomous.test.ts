@@ -8,20 +8,15 @@ import { orderToCommitment, restoreSignedProcessId, computeCommitmentProcessId, 
 import { OrderState } from "../src/types.js";
 import type { Order, Commitment, FigaroAddresses, Address, Hex } from "../src/types.js";
 import type { InitiateProcessAction, ResolveProcessAction, AttestAction } from "../src/agent/proposer.js";
+import { CORE, BUYER, SELLER, TOKEN, CHAIN_ID, COORDINATOR } from "./parties.js";
 
-const CORE = "0x000000000000000000000000000000000000c0de" as Address;
-const BUYER = "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" as Address;
-const SELLER = "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" as Address;
-const TOKEN = "0xcccccccccccccccccccccccccccccccccccccccc" as Address;
 const AGREEMENT = "0x00000000000000000000000000000000000000000000000000000000000a9ee1" as Hex;
-const CHAIN = 31337;
 const PROCESS = "0x0000000000000000000000000000000000000000000000000000000000000009" as Hex;
 
 const addresses: FigaroAddresses = { core: CORE };
 // executeAction throws BEFORE touching either client on every input-missing path.
 const wallet = {} as unknown as WalletClient;
 const pub = {} as unknown as PublicClient;
-const COORDINATOR = "0x000000000000000000000000000000000000a77e" as Address;
 const TX = `0x${"11".repeat(32)}` as Hex;
 
 const DAO = "0x00000000000000000000000000000000000da0da" as Address;
@@ -31,7 +26,7 @@ const DESIGNER = "0x000000000000000000000000000000000000d351" as Address;
  *  order fee's plan makes: the designer of record, a base fee, Multicall3's
  *  code and a simulation in which every call succeeds. */
 const feePub = {
-    getChainId: async () => 31337,
+    getChainId: async () => CHAIN_ID,
     readContract: async () => [DESIGNER, 1n, false] as const,
     getBlock: async () => ({ gasLimit: 30_000_000n, baseFeePerGas: 10n ** 9n }),
     getCode: async () => "0x6000" as Hex,
@@ -111,18 +106,18 @@ describe("orderToCommitment", () => {
 describe("restoreSignedProcessId", () => {
     it("recovers a root's signed processId=0 from its derived id", () => {
         const root: Commitment = orderToCommitment(mkOrder({ processId: ZERO_PROCESS_ID }));
-        const derived = computeCommitmentProcessId(root, CHAIN, CORE);
+        const derived = computeCommitmentProcessId(root, CHAIN_ID, CORE);
         expect(derived).not.toBe(ZERO_PROCESS_ID);
         // The event/order would carry the derived id — restore should undo it.
         const asEvent: Commitment = { ...root, processId: derived };
-        expect(restoreSignedProcessId(asEvent, CHAIN, CORE).processId).toBe(ZERO_PROCESS_ID);
+        expect(restoreSignedProcessId(asEvent, CHAIN_ID, CORE).processId).toBe(ZERO_PROCESS_ID);
     });
 
     it("leaves a genuine sub-order (processId != its as-root digest) unchanged", () => {
         const sub: Commitment = orderToCommitment(mkOrder({
             processId: "0x1111111111111111111111111111111111111111111111111111111111111111" as Hex,
         }));
-        expect(restoreSignedProcessId(sub, CHAIN, CORE).processId).toBe(sub.processId);
+        expect(restoreSignedProcessId(sub, CHAIN_ID, CORE).processId).toBe(sub.processId);
     });
 });
 
@@ -179,8 +174,9 @@ describe("resolveProcess — the buyer-only FigaroCore.resolveProcess write", ()
     });
 
     it("matches the rootBuyer whatever the address's letter case", async () => {
-        const checksummed = "0xAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" as Address;
-        const { wallet: buyerWallet, calls } = recordingWallet({ address: checksummed });
+        const otherCase = BUYER.toLowerCase() as Address;
+        expect(otherCase).not.toBe(BUYER);
+        const { wallet: buyerWallet, calls } = recordingWallet({ address: otherCase });
         await resolveProcess(buyerWallet, CORE, PROCESS, commitments);
         expect(calls.map((c) => c.functionName)).toEqual(["resolveProcess"]);
     });
@@ -220,12 +216,12 @@ describe("attestAsBuyer — the buyer's AttestationCoordinator write", () => {
 describe("executeAction — the success paths reach the writes", () => {
     it("resolve-process restores a root's signed processId 0 before writing resolveProcess", async () => {
         const root = orderToCommitment(mkOrder({ processId: ZERO_PROCESS_ID }));
-        const derived = computeCommitmentProcessId(root, CHAIN, CORE);
+        const derived = computeCommitmentProcessId(root, CHAIN_ID, CORE);
         // The proposer reconstructs commitments from events, which carry the DERIVED id.
         const asEvent: Commitment = { ...root, processId: derived };
         const action: ResolveProcessAction = { type: "resolve-process", description: "", processId: derived, caller: BUYER, commitments: [asEvent], settlements: [], totalBuyerPayout: 0n, totalSellerPayout: 0n };
         const { wallet: buyerWallet, calls } = recordingWallet({ address: BUYER });
-        const chainPub = { getChainId: async () => CHAIN } as unknown as PublicClient;
+        const chainPub = { getChainId: async () => CHAIN_ID } as unknown as PublicClient;
         await executeAction(buyerWallet, chainPub, addresses, action);
         expect(calls).toHaveLength(1);
         expect(calls[0].functionName).toBe("resolveProcess");
@@ -244,7 +240,7 @@ describe("executeAction — the success paths reach the writes", () => {
         const bundle = bundleOf(calls[0]);
         // The designer read from the list of keys, the record's DAO, this
         // release's founder, then the commit.
-        expect(bundle.map((c) => c.target)).toEqual([DESIGNER, DAO, founderOf(31337), CORE]);
+        expect(bundle.map((c) => c.target)).toEqual([DESIGNER, DAO, founderOf(CHAIN_ID), CORE]);
         expect(bundle.slice(0, 3).reduce((sum, c) => sum + c.value, 0n)).toBe(orderFee(true, 10n ** 9n));
         expect(bundle[3].callData).toBe(encodeFunctionData({ abi: CORE_ABI, functionName: "commit", args: [root, BUYER_SIG, SELLER_SIG] }));
     });
@@ -311,7 +307,7 @@ describe("the agent's writes — the edges of each check", () => {
         totalBuyerPayout: 0n, totalSellerPayout: 0n, ...(path ? { path } : {}),
     });
     const initiate: InitiateProcessAction = { type: "initiate-process", description: "", processId: ZERO_PROCESS_ID, buyer: BUYER, processDesignHash: `0x${"ab".repeat(32)}` as Hex, contentURI: "ipfs://x", registeredBy: SELLER };
-    const chainPub = { getChainId: async () => CHAIN } as unknown as PublicClient;
+    const chainPub = { getChainId: async () => CHAIN_ID } as unknown as PublicClient;
     const second = orderToCommitment(mkOrder({ salt: 8n, runningTotal: 300n }));
     const third = orderToCommitment(mkOrder({ salt: 9n, runningTotal: 100n }));
 

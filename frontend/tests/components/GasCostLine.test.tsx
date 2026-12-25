@@ -9,7 +9,10 @@
  * nothing at all: no figure, no loading line, no stand-in.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { TOKEN } from "../support/parties";
+import { gasPricedClient } from "../support/gasClient";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { flushReads } from "../support/readStates";
 import type { Abi } from "viem";
 import { ERC20_ABI } from "@/lib/core/contracts";
 import type { ContractCall } from "@/lib/shared/contractWrite";
@@ -24,7 +27,6 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ 
 
 import { GasCostLine } from "@/components/runtime/GasCostLine";
 
-const TOKEN = "0x00000000000000000000000000000000000000d2" as const;
 const SPENDER = "0x00000000000000000000000000000000000000c0" as const;
 const OWNER = "0x00000000000000000000000000000000000000aa" as const;
 const CALL: ContractCall = { address: TOKEN, abi: ERC20_ABI as Abi, functionName: "approve", args: [SPENDER, 909n], account: OWNER };
@@ -34,20 +36,14 @@ const GAS = 46_000n;
 const PRICE = 3_000_000_000n;
 
 function client(over: { estimate?: () => Promise<bigint>; price?: () => Promise<bigint> } = {}) {
-    return {
-        chain: { id: 31337 },
-        estimateContractGas: (config: unknown) => {
-            C.estimated.push(config);
-            return over.estimate ? over.estimate() : Promise.resolve(GAS);
-        },
-        getGasPrice: over.price ?? (() => Promise.resolve(PRICE)),
-    };
+    return gasPricedClient({
+        gas: over.estimate ?? GAS,
+        gasPrice: over.price ?? PRICE,
+        estimated: (config: unknown) => { C.estimated.push(config); },
+    });
 }
 
 /** Let every pending promise resolve or reject, then re-render. */
-async function flushReads() {
-    await new Promise((r) => setTimeout(r, 0));
-}
 
 afterEach(() => {
     cleanup();

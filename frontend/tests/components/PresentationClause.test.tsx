@@ -20,14 +20,13 @@
  */
 import React from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { CHAIN_ID, CORE } from "../support/parties";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import {
     checkAgreementPresentations,
     computeCheckoutHash,
     presentationChallenge,
-    registerPresentationVerifier,
     type Agreement,
-    type Commitment,
     type Hex,
     type PresentationAttachment,
 } from "@figaro-protocol/sdk";
@@ -35,7 +34,6 @@ import {
     encodePresentation,
     encodePresentationRequest,
     parsePresentationRequest,
-    presentationFieldsOf,
     PRESENTATION_FORMAT,
     PRESENTATION_REQUEST_FORMAT,
     type PresentationRequestV1,
@@ -43,27 +41,21 @@ import {
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 
 // A wallet is connected: the attach panel keeps what it hands up for its holder.
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => "0x70997970C51812dc3A010C7d01b50e0d17dc79C8" }));
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => ANVIL_ACCOUNTS[1] }));
 
-import { keyOf, primeClauseSpecs } from "../lib/primeClauseSpecs";
+import { ANVIL_ACCOUNTS } from "../anvilAccounts";
+import { primeClauseSpecs } from "../lib/primeClauseSpecs";
+import { credentialProofClause, presentationOrder, registerStandInVerifier, standInPresentation } from "../support/presentationStandIn";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import { getFieldFormatInput } from "@/components/runtime/fieldFormatInputs";
 import { PresentationCheck } from "@/components/runtime/PresentationCheck";
 import { PresentationAttachPanel } from "@/components/runtime/PresentationAttachPanel";
 
 const STAND_IN = "frontend-test-stand-in-presentation";
-registerPresentationVerifier(STAND_IN, async ({ presentation, challenge, audience }) => {
-    const p = presentation.presentation as { challenge: string; audience: string; issuer: string; claims: unknown; unreadable?: true };
-    if (p.unreadable) return { kind: "unchecked", reason: "the issuer document could not be read" };
-    if (p.challenge !== challenge) throw new Error("the presentation was made for another challenge");
-    if (p.audience !== audience) throw new Error("the presentation was made for another audience");
-    return { kind: "shown", issuer: p.issuer, disclosed: p.claims };
-});
+registerStandInVerifier(STAND_IN);
 
 const BUYER = "0x0376AAc07Ad725E01357B1725B5ceC61aE10473c" as Hex;
 const SELLER = "0xAd29D7a8aD3639F97798c768202F27C1dE81DC55" as Hex;
-const CORE = "0x000000000000000000000000000000000000c0de" as Hex;
-const CHAIN = 31337;
 const REQUEST: PresentationRequestV1 = { holder: "seller", standard: STAND_IN, query: { claim: "licensed" }, issuers: ["issuer-a"] };
 
 let clauseKey: Hex;
@@ -72,29 +64,20 @@ let payload: CommitmentPayload;
 
 beforeAll(async () => {
     await primeClauseSpecs(["figaro-credential-proof"]);
-    clauseKey = keyOf("figaro-credential-proof") as Hex;
-    const fields = presentationFieldsOf(specSource().get(clauseKey)!);
-    requestField = fields!.request;
-    const agreement: Agreement = {
-        version: "a1", buyer: BUYER, seller: SELLER,
-        clauses: [{ clause: clauseKey, data: { [requestField]: encodePresentationRequest(REQUEST) } }],
-    };
-    const commitment: Commitment = {
-        processId: `0x${"00".repeat(32)}`, buyer: BUYER, seller: SELLER, token: "0x5615dEB798BB3E4dFa0139dFa1b3D433Cc23b72f",
-        payment: 100n, runningTotal: 100n, checkoutHash: computeCheckoutHash(agreement), salt: 7n, commitDeadline: 2000n,
-    };
-    payload = { commitment, agreement };
+    const made = presentationOrder(REQUEST, {
+        buyer: BUYER, seller: SELLER, token: "0x5615dEB798BB3E4dFa0139dFa1b3D433Cc23b72f", payment: 100n, runningTotal: 100n, commitDeadline: 2000n,
+    });
+    clauseKey = made.clauseKey;
+    requestField = made.fields.request;
+    payload = { commitment: made.commitment, agreement: made.agreement };
 });
 
 /** The presentation the holder's own wallet would make for `payload`. */
-function madeFor(p: CommitmentPayload, over: Record<string, unknown> = {}) {
-    const { challenge, audience } = presentationChallenge(p.commitment, CHAIN, CORE);
-    return { standard: STAND_IN, presentation: { challenge, audience, issuer: "issuer-a", claims: { licensed: true }, ...over } };
-}
+const madeFor = (p: CommitmentPayload, over: Record<string, unknown> = {}) => standInPresentation(STAND_IN, p.commitment, CHAIN_ID, CORE, over);
 
 /** The payload carrying one attachment for the request, of `presentation`. */
 function carrying(presentation: object): CommitmentPayload {
-    const fields = presentationFieldsOf(specSource().get(clauseKey)!)!;
+    const { fields } = credentialProofClause();
     return {
         ...payload,
         presentations: [{ clause: clauseKey, stage: fields.stage, content: { [fields.presentation]: encodePresentation(presentation as never) } }],
@@ -179,9 +162,9 @@ describe("checkout — the holder attaches what its own wallet produced", () => 
     it("shows the order's challenge, takes a pasted presentation, and the attachment it hands up verifies for this order", async () => {
         let attached: PresentationAttachment[] | null = null;
         render(
-            <PresentationAttachPanel payload={payload} chainId={CHAIN} contract={CORE} role="seller" onAttachments={(a) => { attached = a; }} testId="own" />,
+            <PresentationAttachPanel payload={payload} chainId={CHAIN_ID} contract={CORE} role="seller" onAttachments={(a) => { attached = a; }} testId="own" />,
         );
-        const { challenge, audience } = presentationChallenge(payload.commitment, CHAIN, CORE);
+        const { challenge, audience } = presentationChallenge(payload.commitment, CHAIN_ID, CORE);
         expect(screen.getByTestId("own-challenge").textContent).toBe(challenge);
         expect(screen.getByTestId("own-audience").textContent).toBe(audience);
         // The wallet's output, with its keys in any order and spaced.
@@ -191,7 +174,7 @@ describe("checkout — the holder attaches what its own wallet produced", () => 
         });
         await waitFor(() => expect(attached).not.toBeNull());
         const outcomes = await checkAgreementPresentations({
-            commitment: payload.commitment, agreement: payload.agreement!, specs: specSource(), chainId: CHAIN, contract: CORE,
+            commitment: payload.commitment, agreement: payload.agreement!, specs: specSource(), chainId: CHAIN_ID, contract: CORE,
             attachments: attached!, fetchJson: async () => null, holder: "seller",
         });
         expect(outcomes.map((o) => o.outcome.kind)).toEqual(["verifies-against-request"]);

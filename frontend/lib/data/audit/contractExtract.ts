@@ -19,7 +19,7 @@ import { isProcessRoot } from "@figaro-protocol/sdk";
 import { committedJurisdiction, committedModality, getClauseSpec } from "@/lib/shared/clauseSpecSource";
 import type { Order } from "@/lib/core/store";
 import { ZERO_ADDRESS } from "@/lib/shared/evm";
-import { topologyFollows } from "@/lib/semantic/processTopology";
+import { committedFollows } from "@/lib/semantic/processTopology";
 import type { ExtractedDocument } from "./types";
 
 /** Human-readable display label for a clause — the registered spec's title
@@ -102,11 +102,11 @@ function contractClauseFrom(clauseEntry: AgreementClause): ContractClause {
 
 
 function extractTopology(order: Order, agreement: Agreement): ContractDocument["topology"] {
-    const follows = topologyFollows(agreement);
+    const follows = committedFollows(order, agreement);
     return {
         position: isProcessRoot(order) ? "root" : "sub-order",
         composed: follows !== null,
-        follows: follows ?? [],
+        follows: [...(follows ?? [])],
     };
 }
 

@@ -15,7 +15,7 @@
  *   /members/edit/agents     — set MCP endpoint, submit
  *   /members/edit/processes — toggle a registered assembly on, submit
  *
- * Each test seeds anvil[23], a wallet no other spec uses, as a registered
+ * Each test seeds anvil[38], a wallet no other spec uses, as a registered
  * member with a fresh
  * profile pinned to IPFS, then drives the edit form. Each assertion
  * verifies exactly one new `MemberProfileUpdated` event with a
@@ -27,47 +27,29 @@
  */
 import { test, expect, ANVIL_ACCOUNTS, gotoAsWallet } from './devnet-multi-test';
 import {
-    createPublicClient,
-    http,
     type Hex,
 } from 'viem';
 import {
-    chainProfileReader,
-    holdWalletSend,
-    isBindingOf,
-    latestMemberProfileURI,
-    pinJSONToIPFS,
-    readLocalDeploymentConfig,
-    referenceProcessDesignHash,
-    seedRegisteredMember,
-    RPC_URL,
-    LOCAL_ANVIL,
+    chainProfileReader, holdWalletSend, isBindingOf, latestMemberProfileURI, pinJSONToIPFS, referenceProcessDesignHash, seedRegisteredMember, localPublicClient, LOCAL_ANVIL,
+    keyRegistryAddress, membersRegistryAddress,
 } from './devnet-helpers';
 import { KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, MEMBERS_REGISTRY_ABI, type MemberProfileMetadata } from '@figaro-protocol/sdk';
 import { deriveProcessDesignSlug } from '@/lib/shared/assembly';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { ZERO_ADDRESS } from '@/lib/shared/evm';
+import { ensureDesignBound } from './devnet-steps';
+import { collectConsoleErrors } from './test-helpers';
 
 
 // A wallet no other spec uses: the edits never touch the suite's default
 // buyer's profile.
-const SELLER_KEY = ANVIL_KEYS[23];
-const SELLER = ANVIL_ACCOUNTS[23] as Hex;
+const SELLER_KEY = ANVIL_KEYS[38];
+const SELLER = ANVIL_ACCOUNTS[38] as Hex;
 
 function requireEnv(name: string): Hex {
     const v = process.env[name] as Hex | undefined;
     if (!v || v.length !== 42) throw new Error(`${name} not set — run ./deploy-local.sh`);
     return v;
-}
-
-function getMembersRegistry(): Hex {
-    const config = readLocalDeploymentConfig();
-    return (process.env.NEXT_PUBLIC_MEMBERS_REGISTRY ?? config.membersRegistry ?? '') as Hex;
-}
-
-function getProcessRegistry(): Hex {
-    const config = readLocalDeploymentConfig();
-    return (process.env.NEXT_PUBLIC_KEY_REGISTRY ?? config.keyRegistry ?? '') as Hex;
 }
 
 /**
@@ -88,8 +70,8 @@ async function waitForOneUpdateEvent(
     initialURI: string,
     timeoutMs = 60_000,
 ): Promise<{ metadataURI: string }> {
-    const registry = getMembersRegistry();
-    const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
+    const registry = membersRegistryAddress();
+    const publicClient = localPublicClient();
     // eth_getLogs is fromBlock-INCLUSIVE, and `blockBefore` (the pre-test
     // head) is usually the exact block carrying the PREVIOUS test's or
     // repeat-iteration's update event. Including it let a foreign distinct
@@ -143,12 +125,12 @@ async function anchoredProfile(seller: Hex, metadataURI: string): Promise<Member
 
 test.describe('Seller edit UI surfaces (devnet)', () => {
     // PERSISTED, like mainnet: no chain snapshot/revert. Each test re-seeds
-    // anvil[23]'s profile to its baseline via the idempotent seeder (register
+    // anvil[38]'s profile to its baseline via the idempotent seeder (register
     // once, updateProfile thereafter) and leaves its edits behind.
     let blockBefore: bigint;
 
     test.beforeEach(async () => {
-        const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
+        const publicClient = localPublicClient();
         blockBefore = await publicClient.getBlockNumber();
     });
 
@@ -163,7 +145,7 @@ test.describe('Seller edit UI surfaces (devnet)', () => {
             profile: {
                 name: 'Initial Name',
                 description: 'Initial description.',
-                acceptedTokens: [{ address: tokenAddress, symbol: 'MOCK', chainId: 31337 }],
+                acceptedTokens: [{ address: tokenAddress, symbol: 'MOCK', chainId: LOCAL_ANVIL.id }],
                 defaultTokenAddress: tokenAddress,
             },
         });
@@ -171,7 +153,7 @@ test.describe('Seller edit UI surfaces (devnet)', () => {
 
         // The update's URI exists only once the save has pinned the profile:
         // its send is held while the page is read for its gas cost.
-        const held = await holdWalletSend(page, getMembersRegistry());
+        const held = await holdWalletSend(page, membersRegistryAddress());
         await gotoAsWallet(page, SELLER, '/members/edit/identity?e2e=devnet', { waitUntil: 'domcontentloaded' });
 
         // Wallet auto-connects via ?e2e=devnet. The form mounts once the
@@ -222,7 +204,7 @@ test.describe('Seller edit UI surfaces (devnet)', () => {
             profile: {
                 name: 'Seller with Catalog',
                 catalogURI,
-                acceptedTokens: [{ address: tokenAddress, symbol: 'MOCK', chainId: 31337 }],
+                acceptedTokens: [{ address: tokenAddress, symbol: 'MOCK', chainId: LOCAL_ANVIL.id }],
                 defaultTokenAddress: tokenAddress,
             },
         });
@@ -252,17 +234,14 @@ test.describe('Seller edit UI surfaces (devnet)', () => {
     });
 
     test('/members/edit/agents — set MCP endpoint, submit, MemberProfileUpdated emits', async ({ page }) => {
-        const consoleErrors: string[] = [];
-        page.on('console', (m) => {
-            if (m.type() === 'error') consoleErrors.push(m.text());
-        });
+        const consoleErrors = collectConsoleErrors(page);
         const seller = SELLER;
         const tokenAddress = requireEnv('NEXT_PUBLIC_TOKEN_ADDRESS');
         const seeded = await seedRegisteredMember({
             walletKey: SELLER_KEY,
             profile: {
                 name: 'Agent Seller',
-                acceptedTokens: [{ address: tokenAddress, symbol: 'MOCK', chainId: 31337 }],
+                acceptedTokens: [{ address: tokenAddress, symbol: 'MOCK', chainId: LOCAL_ANVIL.id }],
                 defaultTokenAddress: tokenAddress,
             },
         });
@@ -298,10 +277,10 @@ test.describe('Seller edit UI surfaces (devnet)', () => {
         // 1. The process design to bind: the point-of-sale reference the deploy
         //    anchors, whose stake is live (read out of band), never the last
         //    design another spec registered, which may be withdrawn.
-        const publicClient = createPublicClient({ chain: LOCAL_ANVIL, transport: http(RPC_URL) });
+        const publicClient = localPublicClient();
         const processDesignHash = referenceProcessDesignHash('pos.json');
         const [registeredBy, , withdrawn] = await publicClient.readContract({
-            address: getProcessRegistry(), abi: KEY_REGISTRY_ABI, functionName: 'standing', args: [PROCESS_DESIGN_KIND, processDesignHash],
+            address: keyRegistryAddress(), abi: KEY_REGISTRY_ABI, functionName: 'standing', args: [PROCESS_DESIGN_KIND, processDesignHash],
         });
         expect(registeredBy, 'the point-of-sale process design is registered — run the deploy and the seeding first').not.toBe(ZERO_ADDRESS);
         expect(withdrawn, 'its stake is live, so the edit form offers it').toBe(false);
@@ -313,19 +292,14 @@ test.describe('Seller edit UI surfaces (devnet)', () => {
             walletKey: SELLER_KEY,
             profile: {
                 name: 'Assemblies Seller',
-                acceptedTokens: [{ address: tokenAddress, symbol: 'MOCK', chainId: 31337 }],
+                acceptedTokens: [{ address: tokenAddress, symbol: 'MOCK', chainId: LOCAL_ANVIL.id }],
                 defaultTokenAddress: tokenAddress,
             },
         });
 
-        await gotoAsWallet(page, SELLER, '/members/edit/processes?e2e=devnet', { waitUntil: 'domcontentloaded' });
-
-        // The assembly row carries `seller-assembly-row-<slug>` testid.
-        const assemblyRow = page.getByTestId(`seller-assembly-row-${slug}`);
-        await expect(assemblyRow).toBeVisible({ timeout: 30000 });
-        await assemblyRow.locator('input[type="checkbox"]').first().check();
-
-        await page.getByRole('button', { name: 'Save changes' }).click();
+        // The seeded profile binds nothing, so the step binds the design on
+        // the editor: the row `seller-assembly-row-<slug>` checked, then Save.
+        await ensureDesignBound(page, SELLER, slug);
         const { metadataURI } = await waitForOneUpdateEvent(seller, blockBefore, seeded.profileURI);
 
         // Out-of-band: the pinned profile binds the assembly the spec toggled on.

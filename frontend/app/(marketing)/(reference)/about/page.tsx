@@ -4,6 +4,7 @@ import Link from "@/components/shared/Link";
 import { MarketingHero } from "@/components/marketing/MarketingHero";
 import { MarketingSection } from "@/components/marketing/MarketingSection";
 import { REPOSITORY_URL } from "@/lib/shared/repository";
+import { PROSE_LINK } from "@/components/shared/proseLink";
 
 export const metadata: Metadata = withOg({
     title: "Who is behind Figaro — Figaro",
@@ -29,7 +30,7 @@ export default function About() {
 
             <MarketingSection title="What the name signs.">
                 <p className="text-base text-ink-body leading-relaxed max-w-2xl">
-                    Every paper carries the same byline, Figaro, with the model that drafted it named beside it, Claude (Anthropic); no person signs. The code is published under the MIT license, on <a href={REPOSITORY_URL} target="_blank" rel="noopener noreferrer" className="text-ink-heading font-medium hover:underline">GitHub</a>, for anyone to read, run, and fork. Figaro&reg; is a registered trademark, so that the name means this protocol and no other.
+                    Every paper carries the same byline, Figaro, with the model that drafted it named beside it, Claude (Anthropic); no person signs. The code is published under the MIT license, on <a href={REPOSITORY_URL} target="_blank" rel="noopener noreferrer" className={PROSE_LINK}>GitHub</a>, for anyone to read, run, and fork. Figaro&reg; is a registered trademark, so that the name means this protocol and no other.
                 </p>
             </MarketingSection>
 
@@ -41,9 +42,9 @@ export default function About() {
 
             <MarketingSection title="What to check instead of a name." sectionId="what-to-check" bottomPad="wide">
                 <ul className="space-y-3 text-base text-ink-body leading-relaxed max-w-2xl">
-                    <li>&mdash; The code and the checks it passes, on <Link href="/security" className="text-ink-heading font-medium hover:underline">Security</Link>.</li>
-                    <li>&mdash; The Core, four contracts, decentralized and permissionless, on <Link href="/core" className="text-ink-heading font-medium hover:underline">Core</Link>.</li>
-                    <li>&mdash; The public registries every clause, agreement, process design, and member is published to, on <Link href="/registries" className="text-ink-heading font-medium hover:underline">Registries</Link>.</li>
+                    <li>&mdash; The code and the checks it passes, on <Link href="/security" className={PROSE_LINK}>Security</Link>.</li>
+                    <li>&mdash; The Core, four contracts, decentralized and permissionless, on <Link href="/core" className={PROSE_LINK}>Core</Link>.</li>
+                    <li>&mdash; The public registries every clause, agreement, process design, and member is published to, on <Link href="/registries" className={PROSE_LINK}>Registries</Link>.</li>
                 </ul>
                 <p className="text-base text-ink-body leading-relaxed max-w-2xl mt-5">
                     Each part stands without whoever runs this website. The website is one interface; any interface may read the protocol, and anyone may build another. The registries are there to be used, or not: FigaroCore commits orders and resolves processes with no registry and no website.

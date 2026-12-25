@@ -18,13 +18,11 @@ use alloy_primitives::{address, Address, B256};
 use figaro_kernel::kernel::{compute_attestation_events_hash, compute_positions_hash};
 use figaro_kernel::operation_stream::{compute_operations_hash, encode_operation_stream};
 use figaro_kernel::types::PublicValues;
+use figaro_test_support::CHAIN_ID;
 use serde_json::{json, Value};
 
-mod common;
-
-/// The chain the Foundry test runs on (the mock SP1 verifier deploys on
-/// 31337 alone).
-const CHAIN_ID: u64 = 31337;
+// `CHAIN_ID` is also the chain the Foundry test runs on (the mock SP1
+// verifier deploys on 31337 alone).
 /// Where the Foundry test deploys the verifier (`deployCodeTo`).
 const VERIFIER: Address = address!("000000000000000000000000000000000000Fb57");
 /// The block time the Foundry test warps to.
@@ -161,7 +159,7 @@ fn vectors() -> Value {
 
 #[test]
 fn the_committed_fixture_is_what_the_encoder_produces() {
-    common::committed_fixture_is("public-values-vectors.json", &vectors());
+    figaro_test_support::committed_fixture_is("public-values-vectors.json", &vectors());
 }
 
 /// Every batch vector differs from the landing one in exactly the word

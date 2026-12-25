@@ -18,8 +18,10 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen, waitFor } from "@testing-library/react";
-import { SELLER } from "../support/checkoutPageMock";
+import { SELLER } from "../support/parties";
+import { render, screen, waitFor } from "@testing-library/react";
+import { ERROR_TEXT, flush } from "../support/readStates";
+import { cartLine } from "../support/checkoutPageMock";
 
 const LISTED = "0x00000000000000000000000000000000000000b1"; // the seller's list-price token
 const DENOM = "0x00000000000000000000000000000000000000d2"; // the assembly's denomination
@@ -41,36 +43,18 @@ const CLIENT = vi.hoisted(() => ({ chain: { id: 31337 } }));
 // `TokenContractPanel.test.tsx` and `TokenContractPanelOnPages.test.tsx`.
 vi.mock("@/components/runtime/TokenContractPanel", () => ({ TokenContractPanel: () => null }));
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => CLIENT }));
-vi.mock("@/lib/registries/useRegisteredCatalogs", () => ({
-    useRegisteredCatalogs: () => ({
-        read: {
-            status: "present",
-            value: [{
-                address: "0x00000000000000000000000000000000000000aa",
-                name: "Seller",
-                defaultTokenAddress: "0x00000000000000000000000000000000000000b1",
-                acceptedTokens: m.accepted,
-                items: [],
-            }],
-        },
-    }),
-}));
-const BOUND_LIST = vi.hoisted(() => [{
-    slug: "one",
-    name: "One",
-    hydratedAssembly: { assembly: { agreements: [{ id: "agreement-0" }], processClauses: {} } },
-}]);
-const BOUND = { status: "present", value: BOUND_LIST };
-vi.mock("@/lib/registries/useMemberBoundAssemblies", () => ({
-    useMemberBoundAssemblies: () => BOUND,
-    withBoundCoSellers: (a: unknown) => a,
-}));
-vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@figaro-protocol/sdk")>()),
-    // The designer pinned the denomination: every price listed in LISTED is translated.
-    readUtilityTokenPin: () => DENOM,
-    agreementClauses: () => ({}),
-}));
+vi.mock("@/lib/registries/useRegisteredCatalogs", async () => {
+    const { kitchen } = await import("../support/checkoutPageMock");
+    return {
+        useRegisteredCatalogs: () => ({
+            read: { status: "present", value: [kitchen({ name: "Seller", defaultTokenAddress: "0x00000000000000000000000000000000000000b1", acceptedTokens: m.accepted })] },
+        }),
+    };
+});
+vi.mock("@/lib/registries/useMemberBoundAssemblies", async () => (await import("../support/checkoutPageMock")).heldDesignMock("one", "One", [{ id: "agreement-0" }]));
+// The designer pinned the denomination: every price listed in LISTED is translated.
+vi.mock("@figaro-protocol/sdk", async (importOriginal) =>
+    (await import("../support/checkoutPageMock")).pinnedDesignSdkMock(await importOriginal<typeof import("@figaro-protocol/sdk")>()));
 vi.mock("@/lib/composability/useSwapComposition", () => ({
     useSwapComposition: () => (m.contracts ? { status: "present", value: m.contracts } : { status: "absent" }),
 }));
@@ -80,22 +64,10 @@ vi.mock("@/lib/composability/swapFunding", () => ({
         return m.quote();
     },
 }));
-vi.mock("@/lib/checkout", () => ({
-    useCommerce: () => ({ address: m.buyer }),
-    useCheckout: () => ({
-        decimals: 18, balance: m.balance, needsAuthorization: () => false, authorize: vi.fn(),
-        authorization: { isPending: false, isConfirming: false, isSuccess: false, isError: false },
-        signRoot: vi.fn(), signAndShare: vi.fn(),
-        order: { step: "idle", error: null, payload: null },
-    }),
-}));
-const CART = { items: [{ sellerId: SELLER, catalogItemId: "i1", name: "Widget", price: "5", quantity: 1 }] };
+vi.mock("@/lib/checkout", async () => (await import("../support/checkoutPageMock")).checkoutMock(() => m.buyer, () => ({ balance: m.balance })));
+const CART = { items: [cartLine({ catalogItemId: "i1", name: "Widget" })] };
 vi.mock("@/lib/checkout/cartStore", () => ({ useCartStore: () => CART }));
-vi.mock("@/lib/checkout/dispatchRace", () => ({ useDispatchRace: () => ({ result: null }), postToAgentEndpoint: vi.fn() }));
-vi.mock("@/lib/core/useTokenApproval", () => ({ default: () => ({ needsApproval: () => false, allowanceKnown: true }) }));
-vi.mock("@/hooks/useApproveThenAct", () => ({ useApproveThenAct: () => ({ runWithApproval: vi.fn() }) }));
 vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: undefined }) }));
-vi.mock("@/components/runtime/DispatchRacePanel", () => ({ DispatchRacePanel: () => null }));
 vi.mock("@/lib/composability/useFundingMargin", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/composability/useFundingMargin")>()),
     useFundingMargin: () => ({
@@ -108,16 +80,15 @@ vi.mock("@/app/(app)/s/checkout/_components/SwapFundingPanel", () => ({
 }));
 
 import "../support/checkoutPageQuiet";
+import "../support/checkoutNoRace";
+import "../support/checkoutNoApproval";
 import { CheckoutView } from "@/app/(app)/s/checkout/_components/CheckoutView";
 
 /** Words a page may not show in a read's place when the read failed or came back empty. */
-const ERROR_TEXT = /\bfail(s|ed|ure)?\b|\berror\b|could ?n[o']t|unavailable|unable|unreachable|insufficient|no pool/i;
+const QUOTE_ERROR_TEXT = new RegExp(`${ERROR_TEXT.source}|insufficient|no pool`, "i");
 const LINE = "line:i1";
 const WEI = 10n ** 18n;
 
-async function settle() {
-    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
-}
 
 beforeEach(() => {
     m.quoteAsked = 0;
@@ -137,7 +108,7 @@ describe("CheckoutView — the venue quote", () => {
         // The translation row is on screen and its quote has been asked and failed.
         expect(await screen.findByTestId(`payment-translation-${LINE}`)).toBeInTheDocument();
         await waitFor(() => expect(m.quoteAsked).toBeGreaterThan(0));
-        await settle();
+        await flush();
 
         expect(screen.queryByTestId("checkout-locked-total")).toBeNull();
         expect(screen.queryByText("Payment to seller")).toBeNull();
@@ -149,7 +120,7 @@ describe("CheckoutView — the venue quote", () => {
         const { container } = render(<CheckoutView sellerAddress={SELLER} />);
         expect(await screen.findByTestId(`payment-translation-${LINE}`)).toBeInTheDocument();
         await waitFor(() => expect(m.quoteAsked).toBeGreaterThan(0));
-        await settle();
+        await flush();
 
         expect(screen.queryByTestId(`payment-translation-quote-${LINE}`)).toBeNull();
         expect((screen.getByTestId(`payment-translation-amount-${LINE}`) as HTMLInputElement).value).toBe("");
@@ -157,7 +128,7 @@ describe("CheckoutView — the venue quote", () => {
         expect(screen.queryByText("Payment to seller")).toBeNull();
         const text = container.textContent ?? "";
         expect(text).not.toMatch(/Reading a quote/);
-        expect(text).not.toMatch(ERROR_TEXT);
+        expect(text).not.toMatch(QUOTE_ERROR_TEXT);
     });
 
     it("answers a price: the quote and the amount stand (the read reaches the page)", async () => {
@@ -178,7 +149,7 @@ describe("CheckoutView — the swap-funding composition and the balance", () => 
         m.balance = 0n;
         const { container } = render(<CheckoutView sellerAddress={SELLER} />);
         expect(await screen.findByTestId("swap-funding-panel")).toBeInTheDocument();
-        expect(container.textContent ?? "").not.toMatch(ERROR_TEXT);
+        expect(container.textContent ?? "").not.toMatch(QUOTE_ERROR_TEXT);
     });
 
     it("no swap composition in the deployment: no funding panel, no quote read, no error text", async () => {
@@ -186,10 +157,10 @@ describe("CheckoutView — the swap-funding composition and the balance", () => 
         m.contracts = null;
         const { container } = render(<CheckoutView sellerAddress={SELLER} />);
         expect(await screen.findByTestId(`payment-translation-${LINE}`)).toBeInTheDocument();
-        await settle();
+        await flush();
         expect(m.quoteAsked).toBe(0);
         expect(screen.queryByTestId("swap-funding-panel")).toBeNull();
-        expect(container.textContent ?? "").not.toMatch(ERROR_TEXT);
+        expect(container.textContent ?? "").not.toMatch(QUOTE_ERROR_TEXT);
     });
 
     it("the seller accepts no token but the denomination: no funding candidate, no funding panel, no error text", async () => {
@@ -197,8 +168,8 @@ describe("CheckoutView — the swap-funding composition and the balance", () => 
         m.accepted = [{ address: DENOM, symbol: "DNM" }];
         const { container } = render(<CheckoutView sellerAddress={SELLER} />);
         expect(await screen.findByTestId(`payment-translation-quote-${LINE}`)).toBeInTheDocument();
-        await settle();
+        await flush();
         expect(screen.queryByTestId("swap-funding-panel")).toBeNull();
-        expect(container.textContent ?? "").not.toMatch(ERROR_TEXT);
+        expect(container.textContent ?? "").not.toMatch(QUOTE_ERROR_TEXT);
     });
 });

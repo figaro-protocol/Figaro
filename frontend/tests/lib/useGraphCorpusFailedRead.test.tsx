@@ -13,8 +13,11 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, renderHook, screen, waitFor } from "@testing-library/react";
+import "../support/noAnalyst";
+import "../support/mounted";
+import { render, renderHook, screen, waitFor } from "@testing-library/react";
 import { orderCommittedLog, orderResolvedLog, word, type FixtureLog } from "./__fixtures__/coreLogs";
+import { flush } from "../support/readStates";
 
 const m = vi.hoisted(() => ({
     SPECS: { version: 0, loaded: false, failed: true },
@@ -37,14 +40,16 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({}
 }));
 vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => m.SPECS }));
 vi.mock("@/lib/registries/assemblyChoices", () => ({ useAssemblyChoices: () => m.NO_ASSEMBLIES }));
-vi.mock("@/lib/core/eventCache", async () => ({
-    ...(await import("../support/historyViewMock")).historyViewMock(() => m.CLIENT),
-    scanClient: () => m.CLIENT,
-    cachedGetLogs: async (_id: number, opts: { address: string; eventName: string }) =>
-        opts.address === m.CORE ? (m.logs[opts.eventName] ?? []) : [],
-    // Every commit receipt answers, carrying no venue transfer: no funding leg.
-    cachedGetReceiptLogs: async () => [],
-}));
+vi.mock("@/lib/core/eventCache", async () => {
+    const { coreLogsCacheMock, historyViewMock } = await import("../support/historyViewMock");
+    return {
+        ...coreLogsCacheMock(m.CORE, () => m.logs),
+        ...historyViewMock(() => m.CLIENT),
+        scanClient: () => m.CLIENT,
+        // Every commit receipt answers, carrying no venue transfer: no funding leg.
+        cachedGetReceiptLogs: async () => [],
+    };
+});
 vi.mock("@/lib/core/contracts", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/core/contracts")>()),
     CONTRACTS: { core: m.CORE },
@@ -53,17 +58,12 @@ vi.mock("@/lib/shared/publicClient", () => ({ publicClient: m.CLIENT }));
 vi.mock("@/lib/core/attestationIndexer", () => ({ getAllAttestationRecords: async () => m.attestations }));
 // No attestation's content is recovered.
 vi.mock("@/lib/core/witnessContent", () => ({ fetchWitnessContent: async () => null }));
-vi.mock("next/navigation", () => ({
-    usePathname: () => "/data/explore",
-    useRouter: () => ({ replace: () => undefined, push: () => undefined }),
-    useSearchParams: () => new URLSearchParams({ view: m.view, wallet: "0x00000000000000000000000000000000000000b1" }),
-}));
-vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
-vi.mock("@/lib/data/analystEndpoint", () => ({ getAnalystUrl: () => null, readAnalystStatus: async () => null, askAnalyst: async () => null }));
+vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/data/explore",
+    () => new URLSearchParams({ view: m.view, wallet: "0x00000000000000000000000000000000000000b1" })));
 
 import { useGraphCorpus } from "@/lib/data/graphCorpus";
 import { DataExplorer } from "@/components/data/DataExplorer";
-import { venuePosture } from "@/lib/data/explorer";
+import { drawMarkets, venuePosture } from "@/lib/data/explorer";
 
 /** Words a page may not show in a read's place when the read failed or came back empty. */
 const ERROR_TEXT = /\bfail(s|ed|ure)?\b|\berror\b|could ?n[o'’]t|didn['’]t|can['’]?not|unavailable|unable|unreachable/i;
@@ -106,7 +106,7 @@ describe("/data/explore — each sub-read of the corpus resolved empty", () => {
         const corpus = result.current.value;
         expect(corpus.substance).toEqual({ attempted: 1, recovered: 0, total: 1, recovering: false });
         expect(venuePosture(corpus.valueFlow.edges, corpus.fundingUnread)).toEqual({ state: "no-legs", unread: { receipts: 0, transactions: 0 } });
-        expect(corpus.market.unattributedProcessCount).toBe(1);
+        expect(drawMarkets(corpus.process, corpus.attributionByProcess, "design").shape.unattributedProcessCount).toBe(1);
         expect([...corpus.tokenMeta.values()]).toEqual([{ symbol: "", decimals: 18 }]);
     });
 
@@ -114,7 +114,7 @@ describe("/data/explore — each sub-read of the corpus resolved empty", () => {
         m.view = view;
         const { container } = render(<DataExplorer />);
         await waitFor(() => expect(screen.queryByText(/Reading the data and projecting the graphs/)).toBeNull());
-        await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+        await flush();
         const text = container.textContent ?? "";
         expect(text.length).toBeGreaterThan(0);
         expect(text).not.toMatch(ERROR_TEXT);

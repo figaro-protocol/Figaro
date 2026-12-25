@@ -7,31 +7,14 @@
  * live network).
  */
 import { describe, expect, it, vi } from "vitest";
-import { controllableStream, type XmtpWireMessage as WireMessage } from "../support/xmtpStream";
+import { controllableStream, signMessage, type XmtpWireMessage as WireMessage } from "../support/xmtpStream";
 
 const stream = controllableStream();
 
-vi.mock("@xmtp/browser-sdk", () => ({
-    IdentifierKind: { Ethereum: "Ethereum" },
-    generateInboxId: vi.fn(),
-    Client: {
-        create: vi.fn(async () => ({
-            installationId: "inst",
-            preferences: { inboxState: async () => ({ installations: [] }) },
-            revokeInstallations: vi.fn(),
-            close: vi.fn(),
-            conversations: {
-                streamAllMessages: async () => stream.iterate(),
-                syncAll: async () => undefined,
-                list: async () => [],
-            },
-        })),
-    },
-}));
+vi.mock("@xmtp/browser-sdk", async () => (await import("../support/xmtpStream")).xmtpSdkMock(() => stream));
 
 import { createXmtpChannel } from "@/lib/data/handoff/xmtpChannel";
 
-const signMessage = async () => `0x${"11".repeat(65)}` as `0x${string}`;
 
 function envelope(id: string, orderId: string, payload: string, senderInboxId: string): WireMessage {
     return {

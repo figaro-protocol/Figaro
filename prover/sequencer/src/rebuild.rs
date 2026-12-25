@@ -46,7 +46,6 @@ pub async fn rebuild_from_chain(
     chain_id: u64,
 ) -> Result<Rebuilt, String> {
     let provider = crate::submitter::read_provider(rpc_url)?;
-    let contract = IFigaroBatchVerifier::new(verifier, &provider);
     let head = provider
         .get_block_number()
         .await
@@ -140,11 +139,7 @@ pub async fn rebuild_from_chain(
         from = to + 1;
     }
 
-    let on_chain = contract
-        .stateRoot()
-        .call()
-        .await
-        .map_err(|e| crate::api::call_failed("stateRoot()", &e))?;
+    let on_chain = crate::submitter::read_state_root(rpc_url, verifier).await?;
     if on_chain != root {
         return Err(format!(
             "the replay of {batches} batch(es) reaches {root}, the verifier holds {on_chain} (a batch landed after the logs were read, or before REBUILD_FROM_BLOCK)"
@@ -395,41 +390,17 @@ mod tests {
     // on the root the batch reached.
     #[tokio::test]
     async fn a_two_order_resolve_is_rebuilt_from_its_stream_to_the_batch_s_root() {
-        use figaro_kernel::types::{Commitment, KernelOp};
-        use figaro_prove_test::signed_commit_of;
-        use figaro_test_support::{domain, make_signing_key, sign_resolve, BUYER_KEY};
-        let canonical = build_canonical_batch_input();
-        let root_op = canonical.operations[0].clone();
-        let KernelOp::Commit {
-            commitment: root, ..
-        } = &root_op
-        else {
-            panic!("the canonical batch opens on its commit");
-        };
-        let domain = domain();
-        let (_, process_id) = figaro_kernel::kernel::derive_commitment_ids(&domain, root);
-        let payment = alloy::primitives::U256::from(7u64);
-        let sub = Commitment {
-            process_id,
-            payment,
-            running_total: root.payment + payment,
-            salt: root.salt + alloy::primitives::U256::from(1u64),
-            ..root.clone()
-        };
-        let resolve = KernelOp::Resolve {
+        let (root_op, sub_op, root, sub, process_id, buyer_sig) =
+            crate::test_support::two_order_process();
+        let resolve = figaro_kernel::types::KernelOp::Resolve {
             process_id,
             running_total: sub.running_total,
-            commitments: vec![root.clone(), sub.clone()],
-            buyer_sig: sign_resolve(
-                &process_id,
-                &sub.running_total,
-                &domain,
-                &make_signing_key(BUYER_KEY),
-            ),
+            commitments: vec![root, sub],
+            buyer_sig,
         };
         let input = figaro_kernel::types::BatchInput {
-            operations: vec![root_op.clone(), signed_commit_of(&sub), resolve],
-            ..canonical
+            operations: vec![root_op, sub_op, resolve],
+            ..build_canonical_batch_input()
         };
         let block = 9;
         let (logs, _, reached) = landed_batch(&input, block, B256::repeat_byte(0x7b));

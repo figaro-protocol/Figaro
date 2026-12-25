@@ -26,10 +26,8 @@ const reads = vi.hoisted(() => ({
     agreementKind: "0xc316111140126ef4372b3f81e5d0bcf437f6a46be59dee11adcd6c7602a0d2ba",
 }));
 
-vi.mock("@/lib/registries/contracts", async (importOriginal) => {
-    const actual = await importOriginal<typeof import("@/lib/registries/contracts")>();
-    return { ...actual, REGISTRY_CONTRACTS: { ...actual.REGISTRY_CONTRACTS, keyRegistry: "0x00000000000000000000000000000000000a9e01" }, getKeyRegistry: () => "0x00000000000000000000000000000000000a9e01" };
-});
+vi.mock("@/lib/registries/contracts", async (importOriginal) =>
+    (await import("../support/registryNet")).keyRegistryAt(await importOriginal<typeof import("@/lib/registries/contracts")>(), "0x00000000000000000000000000000000000a9e01"));
 vi.mock("@/lib/shared/publicClient", () => ({
     publicClient: {
         // Every key here is listed under the agreement kind; any other kind reads unbound.
@@ -52,10 +50,10 @@ vi.mock("@/lib/shared/ipfsService", async (importOriginal) => {
 
 import { fetchRegisteredAgreement, getRegisteredAgreement, getRegisteredAgreementLoadError, hydrateAnchoredAssembly } from "@/lib/registries/useAgreementRegistry";
 import { projectSnapshotForReview } from "@/lib/designer/draftToAssembly";
-import { createSyntheticRootOrder, createSyntheticSubOrder, startSyntheticSession } from "@/lib/designer/syntheticProcess";
+import { drawCanvas, snapshotOf } from "../support/designSnapshot";
 import type { DesignSnapshot } from "@/lib/designer/syntheticDesignStore";
 import { keyOf, primeClauseSpecs } from "./primeClauseSpecs";
-import { narrow } from "../support/narrow";
+import { narrow } from "../../../test/fixtures/narrow";
 
 const REGISTRANT = "0x0000000000000000000000000000000000005e11";
 
@@ -158,20 +156,12 @@ describe("fetchRegisteredAgreement — the binding by key, the document verified
 
 describe("the designer binds a registered agreement to one agreement and composes another", () => {
     function snapshot(composition: Pick<DesignSnapshot, "clausesByOrderId" | "registeredByOrderId">): DesignSnapshot & { rootId: string; subId: string } {
-        const session = startSyntheticSession();
-        const root = createSyntheticRootOrder(session);
-        const sub = createSyntheticSubOrder(session, root.order);
+        const drawn = drawCanvas();
+        const [root, sub] = drawn.orders;
         return {
-            slug: "bind-and-compose",
-            name: "Bind and compose",
-            processId: session.processId,
-            nextOrderIndex: session.nextOrderIndex,
-            nextSellerIndex: session.nextSellerIndex,
-            orders: [root.order, sub.order],
-            createdAt: 1,
-            updatedAt: 1,
-            rootId: root.order.orderHash,
-            subId: sub.order.orderHash,
+            ...snapshotOf(drawn, { slug: "bind-and-compose", name: "Bind and compose" }),
+            rootId: root.orderHash,
+            subId: sub.orderHash,
             ...composition,
         };
     }

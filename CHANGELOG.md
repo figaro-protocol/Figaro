@@ -15,6 +15,503 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### Tests that could pass when the thing they name was broken, and the permit token's one symbol
+
+Found by reading the 81 places where the SDK's tests and the browser specs did one step in two ways.
+
+- **The local permit token is `MPMT` in the wizard too.** The wizard's quick-add named the local permit
+  token `MOCKP` (`frontend/components/members/commonTokens.ts`) where the contract's symbol is `MPMT`
+  (`src/mocks/MockPermitToken.sol`). A profile published before the chain read returned stated the wrong
+  symbol. Local chain only; no token moves on a symbol.
+- **`uniswapV3Quote.test.ts`:** the replay stand-in counts a read when it is asked, so "was not read" fails
+  when the guard in `sdk/src/uniswap-v3/quote.ts` is removed.
+- **`expectNoCourierDesignated`** requires the binding it reads; a profile that could not be read passed.
+- **`members-onboarding.devnet.spec.ts`** no longer reloads when the promised seller page does not show.
+- **`member-edit-ui.devnet.spec.ts`** counts page errors as well as console errors (`collectConsoleErrors`).
+- **`payout-routing.sepolia.spec.ts`** keeps the sealing keys when it clears storage, as the two specs
+  sharing its browser profile do; **`live-order.sepolia.spec.ts`** no longer waits for a checkbox the
+  wizard does not render.
+### The site: an order's deadline is read again when the party confirms
+
+- **A deadline that passes with the agreement preview open stops the act before the wallet is asked.** The
+  deadline was held against the chain's latest block only when a commit act was offered. When it passed
+  while the preview stood open, the party confirmed, the act sent its bond approval, and only then the Core
+  refused the simulated commit (`DeadlineExpired`): the party paid gas for an approval it could not use. No
+  token was lost. The order flow now reads the chain's time once more right after each confirm
+  (`assertDeadlineStands`, `frontend/lib/checkout/commitDeadline.ts`, called by the sign step and the commit
+  step of `frontend/lib/checkout/orderCommitmentFlow.ts`), before a signature, a bond approval or a commit:
+  past the deadline, or with the chain's time unread, it stops there, in the words the act card holds an
+  order with, which stand once in that file. It covers the accept and both sends on `/orders`, every
+  counter-signature and send on `/sign`, and the buyer's signature at checkout.
+- `core-refusal-text.devnet.spec.ts` holds the new stop on a chain (no `OrderCommitted`, no bond moved, no
+  approval sent), and holds the text of a refusal of the Core with one a page still reaches: one order
+  accepted from two tabs, whose second commit the Core refuses (`ProcessAlreadyExists`).
+- Tests: `frontend/tests/lib/orderCommitmentFlowSign.test.tsx`,
+  `frontend/tests/components/OrdersListDeadlineAtConfirm.test.tsx`.
+
+### The site: a refused process design reads as refused, `/sign` holds the deadline, and "Active" is one word
+
+- **A refused process design is worded as refused.** A design the SDK refuses (`ProcessDesignRefusedError`:
+  one clause key in the design's own clauses and in an agreement) showed as a network read that failed, with
+  a retry. `hydrateOrReject` (`frontend/lib/registries/useAgreementRegistry.ts`) keeps the SDK's reason under
+  the design's hash, and `ProcessDesignRefusedNotice` words it on checkout, the designer's view, the design's
+  page and the `/sign` review, and every action that signs or broadcasts stops on it in the same words
+  (`signingInputsOrRefuse`, `frontend/lib/checkout/orderCommitmentFlow.ts`). No commitment is built from
+  such a design.
+- **`/sign` offers no bond approval past the order's deadline.** The counter-sign step offered the approval
+  past the deadline, and while the chain's time was unread; a party then paid gas for an approval it could
+  not use. No token was lost. It is gated through `useCommitActReads`, as the `/orders` act card is, and says
+  why.
+- **"Active" is the one word for an unresolved process.** The orders list said "In progress" where the
+  process's own page and the topology figure said "Active".
+- The explorer's rosette carries its own test id, `wallet-belonging`.
+- The site's coverage floors rise to 88.7 lines, 86.2 statements, 86.2 functions and 80.4 branches.
+
+### The data explorer's wallet layer draws any wallet's belonging rosette
+
+- **Any wallet, not only a member.** The wallet layer of `/data/explore` draws the belonging rosette
+  for the address typed (`WalletBelonging` in `frontend/components/members/MemberBelonging.tsx`, placed
+  by `WalletView` in `frontend/components/data/DataExplorer.tsx`): the same rings, the same lists in
+  words and the same links to the market by token and by process design as on a member's page. A
+  wallet with no member profile shows what it took part in and the balances asked for, and the
+  profile's own line says it has none. The rosette's heading stands one level under the layer's, and a
+  line under it says what backs each source, since it is not one of the layer's rows.
+- **One reading, handed in.** `useMemberBelonging` (`frontend/lib/data/memberBelonging.ts`) takes the
+  page's read of the profile and the corpus as the page read it. The explorer hands in the corpus it
+  has read, so the orders are read once; a member's page reads the corpus as before. The profile is a
+  source with a state like the other two: failed, not read yet or with nothing to read, each said in
+  its own line, and a ring's line then says "profile not read". The balances are asked once the
+  profile and the corpus have each answered or failed, and with no token named no endpoint is opened.
+- Tests: `frontend/tests/lib/memberBelonging.test.ts`, `frontend/tests/components/MemberBelonging.test.tsx`,
+  `frontend/tests/components/DataExplorer.test.tsx`.
+
+### SDK: a clause key stands at one level of a process design
+
+- **A design with one clause key at both levels is refused.** Clauses are assembled into an agreement
+  and agreements into a process design, so a clause stands in the design's `processClauses` or in an
+  agreement, never both. The builders refused it for a clause composed in the build, by the clause's
+  declared scope. Nothing refused it in a design that was read: a hand-written design document, or a
+  design binding an agreement registered elsewhere, could carry the key twice, and the readers then
+  disagreed. The order plan and the agent's root agreement let the agreement's clause replace the
+  design's whole, the site's checkout laid the design's fields over the agreement's, and the pin readers
+  read one set or both, so with the `figaro-utility-token` clause an order could be signed in a token
+  other than the one shown. `hydrateProcessDesign` (`sdk/src/anchored.ts`) now throws for such a design,
+  naming the key and the agreement, keys compared without regard to letter case
+  (`assertClauseKeysAtOneLevel` in `sdk/src/process.ts`). `buildProcessDesign` and
+  `composeAuthoredProcessDesign` call the same function, so a registered agreement bound as is cannot
+  bring the key in either. `hydrateProcessDesign` also throws for an entry that fills a clause its
+  registered agreement does not compose, which each reader refused later (`agreementClauses`).
+
+### SDK, site library, agent runtime and scripts: each repeated piece of logic stands once
+
+- **The analyst runtime reports a design's pinned token.** The runtime folded each registered process
+  design's clauses by hand and merged them shallowly, so a designer's utility-token pin was dropped when
+  an entry filled another field of the clause that carries it, and when an agreement composed the clause
+  the design pins in; the same token in two casings was two pins. It now hydrates the design
+  (`hydrateProcessDesign`) and reads `designClauseSets` and `readUtilityTokenPins`, which move from the
+  site to the SDK (`sdk/src/checkoutPlan.ts`), so the site and the runtime read one fold
+  (`readDesigns` in `ecosystem-agents/runtime/analyst.mjs`). A design with an agreement that is not
+  registered or cannot be read contributes no pin, as on the site; it contributed its design-scoped pin
+  before.
+- **Funding legs name no coordinator.** The site read each commit's swap coordinator from its receipt;
+  the runtime read only the coordinator the deployment record names, showed no leg for a commit funded
+  through any other and counted nothing unread. The discovery moves to the SDK
+  (`discoverCommitFundingLegs` in `sdk/src/derive/fundingLegs.ts`) and both call it. The runtime now
+  reads every commit's receipt, kept across resyncs, and its `/graphs` value-flow entry carries
+  `fundingLegsUnread`: the receipts it could not read and the commits whose receiving contract does not
+  answer `permit2()` and `router()`.
+- **An order's commitment.** `committedRowCommitment`, the resolve and the attestation gas estimate build
+  it with the SDK's `orderToCommitment`, which takes an order or a commitment; `committedRow`
+  (`frontend/lib/core/store.ts`) is the one place the site's looser `Order` is read as one. A resolve
+  over an open order with no token or no `checkoutHash` now throws before anything is sent.
+- **Smaller ones.** `committedOrderLog` (the indexer) is the lookup of an order's commit and its path for
+  the signature verdicts and the fee report. The site's fee recipients take the founder from the SDK's
+  `founderOf`, whose refusal reads "this release states no founder's address…" where the site's read
+  "This site states…". `STATED_CONSTANTS` (`sdk/src/releaseCode.ts`) is the one table of the constants an
+  expected-values file states, for the site's release comparison and `scripts/check-deployment.mjs`.
+  `cidOfUri` is exported by the SDK and replaces the runtime's `cidOf`. `groupByArticle` groups clauses
+  by article for the clause inventory and the design's terms. `gatewayAnswer`
+  (`frontend/lib/shared/ipfsService.ts`) tells an oversized document from a gateway that did not answer
+  for the registry documents and the member documents. `A2aOfferResponse` is `HttpOfferResponse`. The
+  export scripts list pages with `filesUnder`, `frontend/scripts/env-local.mjs` is the one parser of
+  `frontend/.env.local`, `scripts/safe-treasury.mjs` holds the one Safe ABI, the live-batch driver draws
+  its salt, chain time and deadline from the SDK, and the zero address is viem's `zeroAddress`.
+
+### The site's pages and components: each repeated piece stands once
+
+- **Sending an order both parties signed.** `/sign`, the `/orders` act card and the signed-by-both row
+  each read the path, the relay, the bond approval and the deadline for themselves, with three sets of
+  checks. One `useCommitActReads` with `CommitActButton` (`frontend/components/runtime/CommitAct.tsx`)
+  serves the three. Past an order's deadline by the chain's latest block no send is offered; before,
+  the `/orders` act card sent the bond approval first and the commit's dry run then refused, so the
+  party paid gas for an approval it could not use, and `/sign`'s send had no approval step.
+- **Reads keyed to their inputs.** Seven hand-written state machines are `useNetworkRead`. The audit
+  page's clause evidence shows "Loading…" when the orders change, where it kept the earlier answer, and
+  `/evidence-display` shows each link its own state, where the first link's failure stayed.
+- **Reclaiming a registration's stake.** `ReclaimStake` (`frontend/components/registries/`) holds the
+  gate, the labels, the caveat and the failure line for `ReclaimStakeRow` and the design view, whose
+  title now says the design de-surfaces "for new compositions". A member's own stake claim is another
+  call with no gate and stays apart; its failure line no longer prints a thrown value.
+- **The sealing-key hold** is one `SealingKeyHoldNotice`, and each of its three surfaces names the
+  member profile's Agents page as the place a key is published again.
+- **Wrong copies set right.** `ContentImage` loads a changed source after an earlier one failed. The
+  leave receipt states the cooldown while its read is out, where it said "now". Payout routing says
+  the browser's storage refused a write, where it said "Not a valid address". A file picker empties
+  after every pick, so the same file can be chosen again after a failed send. The share panel shows the
+  commit deadline with its date. A figure whose decimals are unread shows nothing, where it showed a
+  bare symbol. The agreement drawer's failure line is `text-error-fg`; `text-danger-fg` named no token.
+  The default pricing token is offered only among the rows the save keeps. Catalog item clause fields
+  are not marked required. Designer pages on a phone show the "Your wallet" group in the drawer.
+- **One of each.** `Header` serves both wallet tiers under one `WalletTierShell` (`ToolsHeader` is
+  removed); `designerViewHref`, `sellerPageHref` and `processAuditHref` build their routes at every
+  site; `plural`, `presentValue`, `tokenFigureWithSymbol`, `useBusyAction`, `RegistryListState`,
+  `findListingByAddress` and `formatBlockTimestamp` replace their inline spellings; `Button` gains the
+  `quiet`, `quietLink` and `outlineSoft` variants and the `mini` size; `ClauseValuesEditor`,
+  `ConfirmInline`, `FilePick`, `ChoiceRow`, `PageUnread`, `StatusPill`, `IconFrame`, `TextLines`,
+  `HeroActionStrip` and `PROSE_LINK` each carry what several files wrote out.
+
+### The site's unit and component tests: each helper, stand-in and fixture stands once
+
+- **Inline designs refuse an agreement of no clause.** `hydrateAuthored(…, { compose: false })` in the
+  site's tests keyed inline clause sets without the refusal the SDK tests' helper carries, so a site test
+  could build a design the list of keys would refuse. Both suites' rule now stands in
+  `test/fixtures/hydrateInline.ts`, and `rootAndSubDesign` goes through it. Two cases of
+  `checkoutAgreementGroupsVersion.test.ts` had built such a design and now compose one clause.
+- **The loaded clause specs in the hook's own shape.** `tests/support/clauseSpecsLoaded.ts` answers every
+  field of `ClauseSpecsState`; eleven files that wrote the answer in four shapes import it.
+- **One module for each thing several files wrote.** Among them: the order-commitment flow's stand-ins
+  and the signing wallet (`orderFlowQuiet`, `signingWagmiMock`), the content address of a text
+  (`contentAddress`), a commitment's signature (`signCommitment`), a spec load (`loadPinnedSpecs`,
+  `loadPinnedBesideFiles`, `authoredSpec`), the gas-priced client, a drawn design's snapshot, a relay's
+  status, the write-site scaffolds, the checkout and order page harnesses, a made-up order and a made-up
+  clause. `narrow()` moves to `test/fixtures/narrow.ts`.
+- **The tab row has a test of its own** (`tests/components/Tabs.test.tsx`), and cases that asserted the
+  same behaviour of the same code through the same path in two files stand once.
+
+### The registries explorer's count line names the set its sentence names
+
+- **The total follows the stake view.** `/registries` printed its count as "N of M", and M counted the
+  rows with a live stake whatever the stake view, so a family with one withdrawn entry among 41 read
+  "41 of 40 clauses" under `stake=all` and "1 of 40 clauses whose stake was withdrawn" under
+  `stake=withdrawn`. M is now the family's rows in the view: the live set, the withdrawn set, or every
+  registration read (`stakeViewTotal` in `frontend/lib/registries/explorer.ts`, on the one rule the
+  selection reads). The line's wording is unchanged.
+
+### Four small defects in the site's code
+
+- **An unused provider.** `MockCommerceProvider` leaves `frontend/lib/checkout/CommerceProvider.tsx`: it
+  was declared, not exported, and used nowhere. A stray semicolon leaves that file and
+  `frontend/lib/checkout/index.ts`.
+- **The process graph's handlers.** `TopologyCanvas` gives its nodes a changed `onAddSubOrder` or
+  `onAddParent` when the handler changes alone. The effect that builds the nodes left both out of its
+  dependency list, so a node kept the old handler until the orders changed. The props' comments describe
+  the + button and the picker the node has, where they described dragging.
+- **A chain of no orders.** `StackedBondChainFigure` draws nothing for an empty `legs` list, where it
+  threw. Every mark of the figure is one order's or a total over the orders.
+- **One top heading on a page whose subject rides in the address.** `/communities/agreements` carries
+  its own title as its `h1`, outside the boundary that reads the address, so the prerendered page has it
+  with or without a design named; it had none either way. `QueryParamPage` takes the page's `title` and
+  shows it as the `h1` above the line that says the address names none; with a subject named, the
+  subject's view carries the heading. `tests/components/MarketingPagesLinks.test.tsx` holds every
+  marketing page to one top heading, with no page left out.
+### Site tests: the read states four pages lacked, and a batched order's panels on the order page
+
+Tests only; no page changed.
+
+- **Read states.** A page of the app is held, for the read its content comes from, to a case for the
+  read that failed, the read that answered with nothing and the read in flight, each showing what is its
+  own and nothing of the other two. The cases added: `/s/view` in flight and with no catalog for the address; `/processes/designer/view`
+  with the scan of the published process designs failed, in flight and answering with no registration of
+  the slug; `/members/manage` with the registration read, or the owed-stake read of an unregistered
+  wallet, in flight; `/members/review` with the registration read failed or in flight, the stake read
+  failed or in flight, and the published process designs failed, in flight or empty. The wizard steps'
+  in-flight case now holds that no row shows.
+- **A batched order's panels.** `/orders/view`, rendered from the batch verifier's logs with an agreement
+  whose clauses declare the address and the content panels, shows each party both panels with the line
+  that says no send is offered, and no send control; on a direct order both panels mount without the
+  line (`OrderTimelineBatchPathActs.test.tsx`). The panels' own case, with the counterparty's key known,
+  is `CeremonyPanelsRoundTrip.test.tsx`'s.
+
+### The site's coverage figure counts all of the site's source
+
+- **The measure.** The site's coverage counts every `.ts` and `.tsx` file under `frontend/app`,
+  `frontend/components`, `frontend/lib` and `frontend/hooks`, whether a test loads it or not
+  (`coverage.include` in `frontend/vitest.config.ts`). It counted only the files a test loaded, and six
+  build scripts with them; the scripts leave the count.
+- **The tests.** Twenty-three test files cover the source no test loaded: the cart store, the checkout
+  hook and its provider, the wallet and device-location hooks, the wagmi configuration, the error
+  boundary, the member and assembly components, the topology canvas, four figures, the layouts and
+  headers of each tier, and every marketing page outside the papers. The papers pages have no unit test
+  and count at zero.
+- **The floors.** The `frontend` floors in `coverage-floors.json` are the figures over all the source:
+  lines 87.9, statements 85.4, functions 85.3, branches 79.2.
+### A member's page draws the wallet's belonging rosette
+
+- **One reading, two questions.** Who took part in which process is read once in the SDK
+  (`participation`, `sdk/src/derive/queries.ts`) and asked by market (`participationByMarket`: the
+  wallets and process designs of each market, drawn by process design, by token or by both) or by
+  wallet (`participationOfWallet`: the process designs and tokens of the processes a wallet took part
+  in, as buyer or as seller, with the processes and orders counted on each side). The data explorer's
+  market layer uses the first (`drawMarkets`), where it held its own copy; a process with no known
+  process design is counted under its token and under no design.
+- **The rosette** (`frontend/components/members/MemberBelonging.tsx`, on `/s/view`). A heavy ring for
+  each token and a light ring for each process design, every ring through the one wallet. A process
+  design a token gates is drawn inside that token's ring; one whose gate was not read is dashed. The
+  list beside the figure says the same in words, each token linked to its market in the explorer by
+  token and each process design to its market by design. Twelve tokens and twelve process designs at
+  most are drawn, and the page says so when it cuts the set.
+- **Three sources, kept apart** (`frontend/lib/data/memberBelonging.ts`): the tokens and process
+  designs the member's profile names; the processes the wallet took part in, from the corpus the
+  explorer reads; and the balance of each token those two name, one `balanceOf` call for each. The
+  page asks no balance of any other token and says that this is not everything the wallet holds. A
+  source that failed or is still being read says so, and its facts are then missing, never "none".
+  Nothing is stored, and no line grants or refuses anything.
+- Tests: `sdk/tests/graphProjections.test.ts`, `frontend/tests/lib/memberBelonging.test.ts`,
+  `frontend/tests/components/MemberBelonging.test.tsx`.
+
+### The data explorer draws a market by process design, by token, or by both
+
+- **The word.** `docs/LEXICON.md` and the manual's nouns page gain **market**: the value that flows
+  through, and is captured by, a process design, a token, or the two together. It is read from the
+  chain by whoever reads it and stored nowhere. A token marks a market in two ways, both signals the
+  Core never reads: a seller's profile names its tokens, and a designer's token gate pins one token in
+  a process design.
+- **The tab.** "Market shape" on `/data/explore` drew a market by process design only. The reader now
+  chooses process design, token, or process design and token (`?by=`), and one function keys all
+  three (`drawMarkets`, `frontend/lib/data/explorer.ts`) over the SDK's unchanged `marketShape`. Each
+  row states, per token, the payments committed, the payments transferred at resolution and the
+  payments committed and not yet resolved; no amount is converted, priced or added across tokens.
+  A row says how its token was fixed, from the registered process designs the page loaded: a
+  designer's token gate, or none, where the buyer picked from the tokens the seller's profile names.
+  Drawn by token, a row names the process designs that gate on the token and the ones its processes
+  are attributed to. Every row lists the wallets that took part in the orders the page read. The page
+  reads no member profile, and says so.
+- **The order.** The rows keep the neutral order, the block of each market's first commit. The
+  reader may order them by name or by a count on the row (`?sort=`); no amount orders them, since two
+  rows may be in two tokens.
+- **The corpus** (`frontend/lib/data/graphCorpus.ts`) no longer stores a market shape; it carries the
+  tokens each loaded process design pins (`pinsByDesign`, `readDesignUtilityTokenPins`).
+- Tests: `frontend/tests/lib/dataExplorer.test.ts`, `frontend/tests/components/DataExplorer.test.tsx`.
+### Contract tests and formal harnesses: each helper stands once
+
+A third search for repeated code in the contract tests, the mocks, the Echidna harness and the Certora
+harnesses. No deployed contract changed. The verifier's stream walk refuses an undefined tag in two
+passes, and one mutant of that refusal survived two mutation runs because the test's entry was too short
+for the attestation branch to accept: `OperationStreamVectorsTest` now sends a whole attestation under an
+unknown tag, which fails against the mutant (`docs/VERIFICATION_MAP.md` § 14). The Certora harnesses call
+the contracts' own code for the order hash (`CommitmentTypes.orderHashOf`) and for the verifier's steps
+(`VerifierSteps`), in place of copies of both. The Echidna harness's `echidna_` declarations are the one
+list of its properties. In the tests, the empty batch and the mock
+program key stand in `test/helpers/BatchHashes.sol`; one-order and two-order lists, the commitment's JSON
+and the harvest step in `SigningTestHelper` and `FigaroCoreFixture`; the swap coordinator's order and
+signed leg in the new `test/helpers/WitnessSwapLegs.sol`; the reentering receiver and the ether rejecter
+of the registry tests in `src/mocks/`. `MockWitnessPermit2` takes Permit2's structs from the
+coordinator's interface. Four tests that scanned recorded logs for an event now state all its fields
+with `vm.expectEmit`.
+### Scripts, workflows and the prover's tests: each repeated step stands once; three checks that did not run now run
+
+- **The seeding refuses a wrong signer.** `scripts/seed/seed.sh` compared the signer's address with the
+  plan's wallet through `lower`, a function no file had defined since the comparisons moved to
+  `same_hex`, so both sides were empty and no signer was refused off a fork: a wrong Ledger path or key
+  would have registered from another wallet. It calls `same_hex` now, and
+  `scripts/seed/test-seed-signer.sh` holds the refusal with no chain.
+- **The devnet suite's watched paths are one list.** `.github/workflows/devnet-e2e-ci.yml` named them
+  in the push trigger and again in the `scope` job, and a pull request that touched only one of eleven
+  paths the second list lacked (`scripts/deploy-common.sh` and the devnet actions among them) merged with
+  the suite skipped. The push trigger has no filter now; the `scope` job matches both events' changed
+  files against `watched()`, and a push that touches none of them ends there.
+- **Wallet code that runs out of gas is a verdict.** The relay read the error of its `isValidSignature`
+  simulation by the send path's rule, so code that ran out of the gas the relay plans was a failed read
+  (`503`, retry) where a revert was a refusal (`400`). `is_evaluated_refusal`
+  (`prover/sequencer/src/submitter.rs`) reads every simulation's error: the payment's, a share's and the
+  wallet code's. The send path keeps `is_deterministic_send_error`.
+- **The relay's release reads the key of the binary it packages.** The `box-build` action reads the
+  guest build's key and the built relay's and fails unless they are one key; the release, the key
+  preview and the walkaway take the action's outputs. The release ran the key program a second time and
+  never asked the relay.
+- **Path filters name every local action** (`.github/actions/**`): a change to the `foundry`,
+  `rust-toolchain`, `sp1`, `protoc` or `kubo` action alone started none of the jobs that use it.
+- **Local deploy and fork rehearsals.** `deploy-local.sh` reads forge's addresses with
+  `printed_address` and names one forge did not print, where it ended with no message. The rehearsal's
+  port check, funding, settings and registrations-only check are functions of `scripts/anvil-fork.sh`,
+  used by `fork-rehearsal.sh` and `test-deploy-resume.sh`; a rehearsal of a chain with no router is no
+  longer asked for `SWAP_ROUTER`. The box starts its fork through `start_anvil_fork`, with its pacing,
+  and installs SP1 through `scripts/prover-box/install-sp1.sh`, as the `sp1` action does.
+- **Actions in place of repeated steps**: `mewt` (both mutation workflows; the contracts' run gains the
+  330-minute stop), `cargo-tool`, `pypdf`, `prover-cache`; Frontend CI and the site export install
+  through `sdk-frontend-install`, and `frontend-install` is gone. Semgrep, Slither, mewt, pypdf,
+  cargo-audit, cargo-deny and the SDK's npm are lines of `tool-versions`.
+- **Guards**: `scripts/guard-common.sh` holds the whole-tree scan of two guards; `lint-chain-gas.sh`
+  has one extract and one check.
+- **The prover's tests** build signed commits, resolves and attestations, batches, root orders and
+  keys through `figaro-test-support`, and the relay's unit and integration tests share their router
+  harness, builders and doubles through `prover/sequencer/tests/support/mod.rs`. In the relay, the
+  settle cap's check, the funding reads, the `settleBatch` encoding, the native run of a batch, the
+  mempool's re-indexing and the start-up refusals each stand once; no refusal, served text or gas
+  figure changed. Seven tests whose assertions another test makes on the same input are removed.
+  Nothing compiled into the proof program changed.
+### The SDK's tests and the browser specs: each repeated helper stands once
+
+- **`proveAndSettle` has one test file.** `sdk/tests/proveAndSettle.test.ts` holds every test of the two
+  files that were, on one stand-in relay and one stand-in chain; `relayProveAndSettle.test.ts` is gone.
+- **SDK test helpers.** `madeUpCommitment.ts` holds the made-up commitments, `bytes.ts` the byte helpers of
+  the two reference implementations, `presentationStandIn.ts` the stand-in presentation verifier.
+  `batchHarness.ts` exports `deployContract` and `sendCall`, `coreLogs.ts` `coreEvents`, `offerHandshake.ts`
+  the offer tests' policy, deadline, design and draft, `parties.ts` the coordinator and the frozen
+  vectors' parties, `specFixtures.ts` `blindingField`. The suites' relay listens on the loopback address
+  alone.
+- **Browser spec steps.** `devnet-steps.ts` holds `fundDevnetWallets` (minting through `mintTestTokens`),
+  `registerAgreementFromDrawer`, and the search for a rate-priced design by its shape. `devnet-helpers.ts`
+  reads the members registry through the SDK's ABI and holds `latestMemberProfile`.
+- **`seedRegisteredMember` asks the registry.** It registers or updates by the registry's own `registered`
+  view and sends the deposit the chain states, where it counted events and sent a fixed amount.
+
+### The site's reads keep a failed read apart from an empty one
+
+- **One read hook.** `useNetworkRead` (`frontend/lib/shared/useNetworkRead.ts`) reads network state when a
+  hook's inputs change: pending until the load for the current inputs answers, failed when it rejects,
+  and never an earlier answer for later inputs. The gas cost, the relay's payability, a payload's path,
+  the swap coordinator, a registered design, the checkout's payment quote, the held values, a process's
+  resolve capacity, a member's resolution history and a member's profile document are read through it.
+- **A wallet's processes** (`useWalletProcessIds`) are a read: a history that could not be read is
+  `failed`, where it was an empty list, and another wallet's processes are no longer shown while its own
+  are read. A process's resolve capacity and a member's resolution history are shown only for the process
+  or member they were read for.
+- **A registration's stake** is read by `readRegistrationDeposit`
+  (`frontend/lib/registries/registrationDeposit.ts`) for the list of keys as for the members' registry:
+  registering a clause, an agreement or a process design now refuses, with "nothing was sent", a read
+  that fails or answers with no amount.
+- **The designer pages' link card** carries the site name and the card image (`ogCard`), which its
+  hand-written block left out.
+
+### A fee whose transfer may have failed is named unread
+
+`orderFeePaidIn` read the order fee from the calldata of the transaction that committed an order, and
+stated every transfer in the bundle as paid. A bundle can mark a transfer as allowed to fail, and
+Multicall3 then goes on past it when it fails: the transaction lands, the commit with it, and that
+transfer was not paid. For such a bundle the function now answers `{ unread }` with the reason, and the
+audit and evidence reports name the order's fee as unread in place of stating a payment. No bundle this
+project's tools send allows a call to fail, and the signer's gate refuses one that does, so only a
+transaction built by other means is read differently.
+
+### Five jobs written twice have one implementation each
+
+- **A wallet's own bond** on a commitment is `ownBond` (`frontend/lib/core/walletProcessQueries.ts`),
+  null for a wallet that is neither party. The orders page showed such a wallet, or no wallet, the
+  seller's bond and read an allowance for it; the sign page showed it a bond of zero. Both now show
+  no bond.
+- **A failed read** is classed by the SDK's `contractRefusal` as a revert, an answer with no data, a
+  call that ended on the INVALID instruction, or the read's own failure. It reads the error's name,
+  JSON-RPC code 3 and the node's words, so an error of another copy of viem, and a revert a node
+  words under another code, read as a revert in the held-values reader, the token report and the
+  site's getter read. Each keeps the kinds it took as an answer: a list ends on a revert or INVALID
+  and never on no data; `paused()` is absent on a revert alone; a getter is absent on a revert or no
+  data and never on INVALID.
+- **An order fee's bundle** is parsed by the SDK's `orderFeeBundleIn`. `orderFeePaidIn`, the signer's
+  gate and the reports' signature reader split the bundle through it, and each rule on top is
+  unchanged.
+- **Whether runtime code pushes a constant** is the SDK's `codePushes`, which replaces
+  `codePushesSelector` and the text search of `scripts/reclaim-stakes.mjs`. It walks the opcodes and
+  takes a constant of 1 to 32 bytes pushed by any PUSH wide enough: a push wider than the constant
+  needs now counts in the SDK and the script, and the script no longer matches bytes inside another
+  push's data.
+- **Asking a log range again** on an empty or short answer is the `asks` option of
+  `fetchLogsChunked`: `first-non-empty` (the site, two asks) or `fullest` (the monitor, three). Both
+  rules are as they were.
+### One implementation for ten small jobs
+
+Ten jobs the SDK and the site each wrote more than once now have one implementation each. The SDK
+exports `hexEqual` (`sdk/src/types.ts`): two hex values are the same whatever their letter case, and a
+missing value equals nothing, itself included. Every two-sided lowercase comparison of hex values in
+`sdk/src` and the site calls it, where the inline form threw on a missing value. `isNewProcessId` is
+the one reading of "this commitment opens a process" and takes a missing id as not new; the site's
+three strict comparisons now read an id written with `0X` as new, as the id's own derivation does.
+`computeDeadline` takes its time to live as a number or a bigint, and the site's `chainDeadline` calls
+it with `readChainTimestamp`. A token figure with its symbol is `tokenFigureWithSymbol`
+(`frontend/lib/shared/utils.ts`): while the token's decimals are unread it is empty, where three
+panels showed the symbol alone. The SDK also gains `b64UrlDecodeCanonical`
+(`sdk/src/handoff/ecdh.ts`) and `bigintAsDecimal`, a `JSON.stringify` replacer.
+### One read of a committed order's signed edges, and one definition of a wallet's processes
+
+The site read an order's edges off the agreement held under its `checkoutHash`; the SDK's
+`processEdges` first checked that the agreement's leaves hash to that `checkoutHash`. The check is now
+in one function, `signedFollows` (`@figaro-protocol/sdk/derive`), which `processEdges` and the site's
+canvas, order page and evidence file all read through. On the site, an agreement that does not hash
+to its order's `checkoutHash`, or whose topology leaf holds a blank link or is no list, now gives that
+order no edge, where its links were read before with the blank ones dropped. The site's fetch already
+refuses such a document, so no page changes for an agreement read from the network.
+
+`FigaroContext.getMyProcesses` takes its list from `walletRecord`: a process is the wallet's when the
+wallet is the buyer or the seller of one of its orders. It was the root buyer or a seller before.
+FigaroCore refuses a later order whose buyer is not the root buyer, so the two agree on every process
+a chain holds. The SDK also exports `parseKeyRegistryLogs`, the parse of the list of keys' events by
+kind, which the site's one fold of the three families reads.
+
+### One reading of a clause spec's `block` hints
+
+The SDK and the site each parsed the design and checkout hints of a clause spec's `block`, with
+different rules. `readBlockHints` (`sdk/src/projection.ts`) is now the one reading: it returns the
+hints, or the errors by path and no hints. The site's load (`parseBlockBinding`) calls it and parses
+only the attributes the site alone presents, and the site's accessors read the SDK's hints.
+`parseProjectionHints` throws for a `block` it used to read in part: a fills list holding an empty
+name, a catalog measure with no `from` or an empty `combine`, a scope outside `"agreement"` and
+`"process"`, a missing `design` or `article`, a malformed mark or derivation. `clauseSpecViewAtUri`
+returns null for such a spec. A catalog measure under an empty key is left out. The SDK no longer
+exports `parsePricedLinesMark`, `parseCheckoutDerivations`, `parseTimeWindowMark` and
+`parseEndpointsMark`; it exports `readBlockHints`, `readProjectionHints` and `parseFieldNameMark`.
+### The contracts' coverage floor counts deployed contracts only
+
+The Foundry coverage figure counted test files, deploy scripts, mocks and the Echidna harness beside the
+contracts. Three Halmos files that the run never executes held it near 76% of lines, and it moved whenever
+test code was added or removed, so the floor was set down twice to follow it. `scripts/coverage.sh` now
+leaves those files out of the count. The deployed contracts measure 100% of lines, 100% of functions and
+98.9% of branches (91 of 92; the one is `DuplicateCommitment`, which no call reaches, `docs/DESIGN_DECISIONS.md`
+§ 52). Those are the floors, and they only rise.
+
+### No insurer or lender in the documents
+
+Three passages named an insurer or a lender: as a third party that relies on the data
+(`docs/DATA_LAYER.md`), as an outside service at the edge (`docs/OPEN_WORLD.md`), and as the seller of a
+parallel process that covers weather or disruption (`docs-site/site/building/design-a-composition.mdx`,
+two places). Neither has a role beside the Core: cover that comes from outside a wallet pays a seller
+that keeps the goods, which breaks the first Nash equilibrium. A party covers a loss from its own
+savings. The passages now say so or name neither.
+### The relay reads the latest block in one place
+
+The relay read the latest block twice: once for the batch's clock and the block's gas limit
+(`latest_header`, `prover/sequencer/src/submitter.rs`) and once for the base fee the order fee is
+defined by (`read_base_fee`, `prover/sequencer/src/payment.rs`). `read_base_fee` now calls
+`latest_header`. One answer changes: when the node returns no latest block, a quote or a payment
+check fails with "the node returned no latest block", where it said "the latest block has no base
+fee". A block that has no base fee, and a read that fails, are reported as before.
+`the_base_fee_read_tells_no_block_from_no_base_fee_from_a_failed_read` in `payment.rs` holds the
+three.
+### The relay's release builds its guest by the box's recipe; scripts and workflows share one copy of each step
+
+`sequencer-release.yml` built the guest in SP1's image named by its tag alone, while
+`scripts/prover-box/build-guest.sh` pulls the image by a pinned digest. The release now runs that
+script (through `.github/actions/box-build`, as the key preview does), so a release refuses a checkout
+that differs from the tagged commit and builds in the pinned image; its notes give the same command.
+Nothing the guest is built from changed.
+
+A caller meets these changes:
+
+- **A relay's verification key** is read by `relay_vkey` (`scripts/deploy-common.sh`) at every shell
+  and workflow site and in `scripts/check-deployment.mjs`: a key is `0x` and 64 hex digits from a
+  run that ended with status 0. `deploy-local.sh` no longer exports a malformed value, and
+  `test-deploy-resume.sh` refuses when the relay prints no key; the walkaway workflow takes upper-case
+  digits.
+- **Tool releases** (Foundry, Halmos, Medusa, TLC with its sha256) are stated in `tool-versions` and
+  read with `scripts/tool-version.sh`; `scripts/fetch-tlc.sh` downloads the TLC jar CI runs.
+- **The local chain** is started by `start_devnet_anvil` (`scripts/devstack-common.sh`) for
+  `devup.sh` and CI, with as many accounts as `test/fixtures/anvilAccounts.ts` holds.
+  `scripts/setup-local.sh` is gone: `devup.sh` is the one way to bring up the devnet.
+- **Coverage** leaves out the tests `scripts/coverage.sh` names, and `foundry.toml`'s coverage
+  profile names none.
+- **Import remappings** are `remappings.txt`'s alone; `foundry.toml` states none, and forge resolves
+  the same eight as before.
+- `scripts/test-tla.sh` finds a `TLA2TOOLS` given as an absolute path.
+
 ### The data explorer ranks nothing
 
 The data explorer (`/data/explore`) put the process designs with the most processes first, the clause
@@ -911,6 +1408,15 @@ surface had drifted behind the repository.
 
 `figaro-sequencer` v0.1.0, the first tagged build of the relay. The release ships for Linux on
 x86_64 only: the first run showed that the guest ELF is not reproducible across hosts.
+
+### The order and process events are declared once
+
+`FigaroCore` and `FigaroBatchVerifier` each declared the same four events: `OrderCommitted`,
+`OrderSeller`, `OrderResolved` and `ProcessResolved`. They are declared once now, in
+`src/core/kernel/OrderEvents.sol`, an abstract contract with no state and no function that both
+inherit. Each contract's ABI, event topics, storage layout and behaviour are the same. The source of
+both changed, so a deployed copy's source no longer matches it. The documents that cite either
+contract by line follow the lines' new numbers.
 
 [Unreleased]: https://github.com/figaro-protocol/Figaro
 [sdk-0.1.1]: https://github.com/figaro-protocol/Figaro/releases/tag/sdk-v0.1.1

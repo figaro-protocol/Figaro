@@ -113,13 +113,13 @@ breaks buyer dominance. Breaking buyer dominance breaks both Nash equilibria
 strategy, and its co-sellers no longer depend on its performing).
 
 **The mitigation matches `FigaroCore`**: `FigaroCore` verifies
-both parties by ECDSA recovery alone (`commit` `src/core/kernel/FigaroCore.sol:142`), so a contract
+both parties by ECDSA recovery alone (`commit` `src/core/kernel/FigaroCore.sol:95`), so a contract
 wallet — multi-sig, ERC-1271 smart account — can never hold the buyer role,
 and `FigaroCore` as deployed forecloses adding contract-signature support. The live
 mitigation is **pre-installed EIP-7702 delegation**: while it still holds its key, the
 buyer sets a delegation (carrying its own guardian/recovery authorization) on
 the buyer EOA. `resolveProcess` authorizes by `msg.sender`
-(`NotProcessBuyer` `src/core/kernel/FigaroCore.sol:255`), so after key loss the delegated code can still
+(`NotProcessBuyer` `src/core/kernel/FigaroCore.sol:208`), so after key loss the delegated code can still
 originate the resolve call from the buyer's address — every active process the
 buyer opened through `FigaroCore` remains resolvable and none of its bonds is
 stranded. The same code reaches the batch path: a batched resolve carries the
@@ -427,7 +427,7 @@ upfront.
 
 **Pattern**: The `Commitment` struct carries both a `salt` and a `commitDeadline`;
 `commit` rejects expired commitments
-(`DeadlineExpired` `src/core/kernel/FigaroCore.sol:147`) and nothing else in `FigaroCore` reads the field.
+(`DeadlineExpired` `src/core/kernel/FigaroCore.sol:100`) and nothing else in `FigaroCore` reads the field.
 
 **Why it looks wrong**: `salt` already appears to "secure" the commitment,
 so `commitDeadline` reads as leftover plumbing from an earlier design (it is not).
@@ -1395,11 +1395,11 @@ in one of two types. The seller signs
 the buyer signs
 `AttestBuyer(bytes32 processId,bytes32 orderHash,bytes32 clauseId,uint8 stage,bytes32 contentRef)`
 (`attest_seller_struct_hash` `prover/lib/src/eip712.rs:101` and `attest_buyer_struct_hash` `prover/lib/src/eip712.rs:122`;
-`ATTEST_SELLER_TYPEHASH` `src/core/verifier/FigaroBatchVerifier.sol:555` and `ATTEST_BUYER_TYPEHASH` `src/core/verifier/FigaroBatchVerifier.sol:557`). The guest recovers the
+`ATTEST_SELLER_TYPEHASH` `src/core/verifier/FigaroBatchVerifier.sol:512` and `ATTEST_BUYER_TYPEHASH` `src/core/verifier/FigaroBatchVerifier.sol:514`). The guest recovers the
 signer over the role's type (`apply_attestation` `prover/lib/src/kernel.rs:458`,
 its recovery at `verify_attestation_signer` `prover/lib/src/kernel.rs:433`), and the verifier asks a wallet's code
 about the same digest
-(`_attestDigest` `src/core/verifier/FigaroBatchVerifier.sol:705`).
+(`_attestDigest` `src/core/verifier/FigaroBatchVerifier.sol:662`).
 
 **Why it looks wrong**: Two parties attest about the same order, yet their
 messages differ by one field. The difference reads as a field the seller's
@@ -1410,9 +1410,9 @@ order of another process.
 `orderHash = keccak256(processId ‖ structHash)` on every path:
 `compute_order_hash` `prover/lib/src/eip712.rs:164`,
 `_requireKnownCommitment` `src/core/attestation/AttestationCoordinator.sol:198`
-and `_attestTarget` `src/core/verifier/FigaroBatchVerifier.sol:682`. The
+and `_attestTarget` `src/core/verifier/FigaroBatchVerifier.sol:639`. The
 guest (`derive_commitment_ids` `prover/lib/src/kernel.rs:327`) and the
-verifier (`_attestTarget` `src/core/verifier/FigaroBatchVerifier.sol:682`)
+verifier (`_attestTarget` `src/core/verifier/FigaroBatchVerifier.sol:639`)
 both derive the two ids from the one target commitment, so a
 relay cannot pair a signed `orderHash` with any other `processId`, and the
 attestation is refused unless that order is committed and unresolved. An
@@ -1442,7 +1442,9 @@ second check closes that: the reader recomputes the CID of the fetched bytes
 in the form the URI's CID states (`checkContentAddress`,
 `sdk/src/contentAddress.ts`) and accepts the bytes only on a match. The SDK
 joins the two checks in `anchorClauseSpecAtUri`, and `clauseSpecViewAtUri`
-builds from it the view a `SpecSource` serves. The reference frontend's
+builds from it the view a `SpecSource` serves, and builds none from a `block`
+it cannot read whole (`readBlockHints` in `sdk/src/projection.ts`, the one
+reading of the hints, which the reference frontend's load calls too). The reference frontend's
 default fetcher (`defaultClauseSpecFetcher` in
 `frontend/lib/shared/clauseSpecSource.ts`) runs the same check, imported from
 the SDK, before the key check. Bytes that
@@ -1465,7 +1467,7 @@ registry, which accepts any string.
 **Why it is correct**: The key leaves the `block` out so that a designer may
 change presentation without changing the clause; it does not make the `block`
 anyone's to change in transit. The `block` is more than presentation to the
-SDK's sign gate. `parseProjectionHints` (`sdk/src/projection.ts`) reads the
+SDK's sign gate. `readBlockHints` (`sdk/src/projection.ts`) reads the
 designer's fills from `block.design.fills`, and the gate checks that those
 fills arrive unchanged (`designerValueIssues`). `specDenominationPinField`
 reads the article, the scope and the fills of `block.design` to find the field
@@ -1551,7 +1553,8 @@ act, by its own choice, so nothing shows before the transaction reaches the
 mempool, and a private mempool hides the transaction itself.
 
 **Tests**: the list of keys' suite (`test/registries/KeyRegistryTest.t.sol`:
-`test_withdrawDeposit_inTheSameBlock`, `test_withdrawDeposit_onlyOnce`,
+`test_withdrawDeposit_returnsTheStakeAndKeepsTheBinding`,
+`test_withdrawDeposit_onlyOnce`,
 `test_withdrawDeposit_onlyTheRegistrant`) holds the one-call withdrawal by the
 registrant, once; `test/registries/KeyBurnInOneTransactionTest.t.sol` holds
 the burn; the members registry's withdrawal is the two-step one of § 14. The
@@ -2168,7 +2171,7 @@ router, and refuses with a sentence that names the coordinator and says to
 name the buyer's one on `/endpoints`
 (`carriedLegRefusal` `frontend/lib/composability/swapFunding.ts:340`; called from `acceptOrder`
 and `commitOrder` through
-`assertCarriedLegSendable` `frontend/lib/checkout/orderCommitmentFlow.ts:449`). A
+`assertCarriedLegSendable` `frontend/lib/checkout/orderCommitmentFlow.ts:466`). A
 buyer whose address holds code is answered by that code in Permit2, so the
 check leaves it to the transaction's dry run.
 
@@ -2546,7 +2549,9 @@ need.
 and evidence reports read the fee from the calldata of the transaction that
 committed the order (`orderFeePaidIn`): the amount, who paid it and each
 address paid, on the commit's line of the timeline, and in the financial
-statements a row in ETH for the account that paid. They state a payment, as
+statements a row in ETH for the account that paid. A bundle that allows a
+transfer to fail is named unread, with the reason: Multicall3 goes on past
+such a call when it fails, so its calldata does not say what was paid. They state a payment, as
 they state a bond; the fee's rule is told at the checkout's confirmation and
 here. A batched order's fee is paid in the transaction that lands its batch,
 which the reports read too (`batchOrderFeesPaidIn`), by the order's place

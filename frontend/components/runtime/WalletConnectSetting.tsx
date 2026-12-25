@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { applyUntilCleanup } from "@/lib/shared/networkRead";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 import { useMounted } from "@/lib/shared/useMounted";
+import { STORAGE_REFUSED_SETTING } from "@/lib/shared/storage";
 import { loadQrWalletConnector } from "@/lib/shared/qrWalletConnector";
 import { parseWalletConnectProjectId, useWalletConnectProjectId, writeWalletConnectProjectId } from "@/lib/shared/walletConnectSetting";
 
@@ -41,11 +43,7 @@ export function WalletConnectSetting() {
 
     useEffect(() => {
         if (!projectId) return;
-        let live = true;
-        void loadQrWalletConnector(projectId).then((connector) => {
-            if (live) setStarted({ id: projectId, ok: connector !== null });
-        });
-        return () => { live = false; };
+        return applyUntilCleanup(loadQrWalletConnector(projectId), (connector) => setStarted({ id: projectId, ok: connector !== null }));
     }, [projectId]);
 
     // The setting lives in this browser's storage: nothing renders before mount.
@@ -57,7 +55,7 @@ export function WalletConnectSetting() {
             return;
         }
         if (!writeWalletConnectProjectId(draft)) {
-            setRefusal("This browser's storage refused the setting, so nothing was saved.");
+            setRefusal(STORAGE_REFUSED_SETTING);
             return;
         }
         setEditing(false);

@@ -7,8 +7,9 @@
  *     import SignPage from "@/app/(app)/sign/page";
  */
 import { vi } from "vitest";
+import "./clauseSpecsLoaded";
+import { CORE } from "./parties";
 
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ loaded: true, version: 0 }) }));
 vi.mock("@/lib/core/useTokenBalance", () => ({
     default: () => ({ read: { status: "present", value: 10n ** 30n }, refetch: () => undefined }),
 }));
@@ -27,4 +28,4 @@ vi.mock("@/lib/checkout/orderPendingSellerSignature", () => ({
 vi.mock("@/components/runtime/AgreementReview", () => ({ AgreementReview: () => null, pricedLineItems: () => ({ lines: [], sum: null }) }));
 // A link carries a sealed order, and its order id is read under the Core.
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
-    (await import("./contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: "0x1111111111111111111111111111111111111111", batchVerifier: "" } }));
+    (await import("./contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: "" } }));

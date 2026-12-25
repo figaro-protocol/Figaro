@@ -4,7 +4,8 @@
  * there, as JSON.
  */
 
-import { keccak256, toHex, type Hex } from "viem";
+import { type Hex } from "viem";
+import { labelHash } from "./hex.js";
 import { computeCheckoutHash, sortLeaves, type Agreement } from "../src/agreement.js";
 import { ANVIL_ACCOUNTS } from "../../test/fixtures/anvilAccounts.js";
 
@@ -18,7 +19,7 @@ export const LANGUAGE_SAMPLE: Agreement = {
     version: "a1",
     buyer: ANVIL_ACCOUNTS[0],
     seller: ANVIL_ACCOUNTS[1],
-    clauses: Array.from({ length: 600 }, (_, i) => ({ clause: keccak256(toHex(`clause-${i}`)), data: { n: i } })),
+    clauses: Array.from({ length: 600 }, (_, i) => ({ clause: labelHash(`clause-${i}`), data: { n: i } })),
 };
 
 if (process.argv.includes("print")) {

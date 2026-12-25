@@ -6,14 +6,14 @@
  * low-level readers with its own cast-and-parse is a copy that drifts.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/clauseSpecsLoaded";
 import { renderHook, waitFor } from "@testing-library/react";
 import type { CoreEvents, OrderCommittedEvent } from "@figaro-protocol/sdk";
 import { word } from "./__fixtures__/coreLogs";
 
-const { BUYER, SELLER, PROCESS, CLIENT, NO_ASSEMBLIES, SPECS, getCoreEventsMock } = vi.hoisted(() => ({
+const { BUYER, SELLER, PROCESS, CLIENT, NO_ASSEMBLIES, getCoreEventsMock } = vi.hoisted(() => ({
     CLIENT: { chain: { id: 31337 } },
     NO_ASSEMBLIES: { read: { status: "present" as const, value: [] }, refetch: () => undefined },
-    SPECS: { version: 0, loaded: true },
     BUYER: "0x00000000000000000000000000000000000000b1" as const,
     SELLER: "0x00000000000000000000000000000000000000a1" as const,
     PROCESS: `0x${"51".repeat(32)}` as const,
@@ -23,8 +23,10 @@ const { BUYER, SELLER, PROCESS, CLIENT, NO_ASSEMBLIES, SPECS, getCoreEventsMock 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => BUYER, client: () => CLIENT }, {
     useWatchContractEvent: () => undefined,
 }));
-vi.mock("@/lib/core/contracts", async (importOriginal) =>
-    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: "0x1111111111111111111111111111111111111111", batchVerifier: "0x2222222222222222222222222222222222222222" } }));
+vi.mock("@/lib/core/contracts", async (importOriginal) => {
+    const { CORE, VERIFIER } = await import("../support/parties");
+    return (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: VERIFIER } });
+});
 // The one reader answers; the low-level per-event readers refuse, so a
 // consumer that bypasses the one reader reads nothing.
 vi.mock("@/lib/core/indexer", async (importOriginal) => {
@@ -43,7 +45,6 @@ vi.mock("@/lib/shared/publicClient", () => ({ publicClient: CLIENT }));
 // The live watcher reads the same cache on each new head
 // (`tests/lib/orderEventWatch.test.tsx`); here it has not answered yet.
 vi.mock("@/lib/core/useWatchOrderEvents", () => ({ useWatchOrderEvents: () => ({ status: "pending" }) }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => SPECS }));
 vi.mock("@/lib/registries/assemblyChoices", () => ({ useAssemblyChoices: () => NO_ASSEMBLIES }));
 vi.mock("@/lib/core/attestationIndexer", () => ({ getAllAttestationRecords: async () => [] }));
 vi.mock("@/lib/composability/contracts", () => ({
@@ -86,7 +87,7 @@ describe("the order consumers read through getCoreEvents", () => {
 
     it("useWalletProcessIds", async () => {
         const { result } = renderHook(() => useWalletProcessIds(BUYER));
-        await waitFor(() => expect(result.current.map((s) => s.processId)).toEqual([PROCESS]));
+        await waitFor(() => expect(mapRead(result.current, (summaries) => summaries.map((s) => s.processId))).toEqual(present([PROCESS])));
         expect(getCoreEventsMock).toHaveBeenCalled();
     });
 

@@ -92,6 +92,17 @@ export function b64UrlDecode(b64: string): Uint8Array {
     return Uint8Array.from(binary, (c) => c.charCodeAt(0));
 }
 
+/** The bytes of a base64url text in its one canonical unpadded form
+ *  (RFC 7515 § 2): only the alphabet, a length a whole number of bytes can
+ *  have, and no stray bits in the last character, so no two texts decode to
+ *  the same bytes. A text in any other form is not decoded: the answer is
+ *  then the rule it breaks, in words a caller puts after "… is ". */
+export function b64UrlDecodeCanonical(b64: string): Uint8Array | "not base64url" | "not canonical base64url" {
+    if (!/^[A-Za-z0-9_-]+$/.test(b64) || b64.length % 4 === 1) return "not base64url";
+    const bytes = b64UrlDecode(b64);
+    return b64UrlEncode(bytes) === b64 ? bytes : "not canonical base64url";
+}
+
 /**
  * Encrypt any string payload (an AES key, an addressee block, …) under a
  * 32-byte secret.

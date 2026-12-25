@@ -56,20 +56,17 @@ import {
 import { CONTRACTS } from "@/lib/core/contracts";
 import { ANVIL_ACCOUNTS, MEMBER_ACCOUNTS, signedKeyFor, signedKeyRead } from "../support/signedSealingKey";
 import { keepSealingKey } from "@/lib/core/witnessContent";
+import { markedOrder } from "../support/signedOrder";
 
 /** Anvil accounts: each signs the sealing key its profile publishes. */
 const BUYER = ANVIL_ACCOUNTS[0]!.toLowerCase();
 const SELLER = ANVIL_ACCOUNTS[1]!.toLowerCase();
 const CLIENT = {} as PublicClient;
 const MARKER = "AGREEMENT-TEXT-MARKER";
+/** The marked order of 25 base units, its agreement carrying a blinding value beside the marked text. */
 const ORDER = {
-    commitment: {
-        processId: `0x${"00".repeat(32)}`, buyer: BUYER, seller: SELLER,
-        token: "0x00000000000000000000000000000000000000c1", payment: 25n, runningTotal: 25n,
-        checkoutHash: `0x${"22".repeat(32)}`, salt: 7n, commitDeadline: 1_893_456_000n,
-    },
+    ...markedOrder({ processId: `0x${"00".repeat(32)}`, buyer: BUYER, seller: SELLER }, { payment: 25n, runningTotal: 25n }),
     agreement: { clauses: [{ id: "figaro-delivery", fields: { note: MARKER, blinding: `0x${"c7".repeat(32)}` } }] },
-    buyerSig: "0xabcdef",
 } as unknown as CommitmentPayload;
 const sellerKey = generateOrderKeypair();
 const keyReader = (status: "present" | "absent" | "failed" | "pending"): SealingKeyReader => async () =>

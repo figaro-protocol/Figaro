@@ -14,33 +14,19 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
-import { keccak256, type Address, type Hex } from "viem";
-import { privateKeyToAccount } from "viem/accounts";
+import { keccak256 } from "viem";
 import { signerHealth } from "../src/signer/account.js";
 import { secp256k1 } from "@noble/curves/secp256k1";
 import { hexToBytes } from "viem";
 import { encodeBip32Path } from "../src/signer/ledger.js";
-import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
+import { COMMIT_SELECTOR, CORE, KEY, RAW_POLICY as BASE_POLICY, VERIFIER, WALLET } from "./signerFixtures.js";
 
 const CLI = fileURLToPath(new URL("../src/signer/cli.ts", import.meta.url));
 const VITE_NODE = createRequire(import.meta.url).resolve("vite-node/cli");
 
-const KEY = ANVIL_KEYS[1] as Hex;
-const WALLET = privateKeyToAccount(KEY).address;
 const PASS = "correct horse battery staple";
-const CORE = "0x1111111111111111111111111111111111111111" as Address;
-const VERIFIER = "0x2222222222222222222222222222222222222222" as Address;
-const TOKEN = "0x3333333333333333333333333333333333333333" as Address;
-
-const RAW_POLICY = {
-    chainId: 11155111,
-    verifyingContracts: [CORE, VERIFIER],
-    contracts: { [CORE]: ["0xaaaaaaaa"] },
-    token: TOKEN,
-    ceilings: { perAction: "2000000", perPeriod: "5000000", periodSecs: 86400 },
-    egress: ["https://rpc.example"],
-    rpcUrl: "https://rpc.example",
-};
+/** The policy file the CLI reads: the Core is the one contract allowlisted. */
+const RAW_POLICY = { ...BASE_POLICY, contracts: { [CORE]: [COMMIT_SELECTOR] } };
 
 /** `KEY` sealed under `PASS` as a Web3 Secret Storage file. */
 function keystoreFile() {

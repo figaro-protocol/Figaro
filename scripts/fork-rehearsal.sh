@@ -76,11 +76,10 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 # shellcheck source=anvil-fork.sh
 source "$SCRIPT_DIR/anvil-fork.sh"
+# shellcheck source=deploy-common.sh
+source "$SCRIPT_DIR/deploy-common.sh"
 # ── 0. The release revision, first: the rehearsal runs what the broadcast will ──
-node "$REPO_ROOT/scripts/check-release-revision.mjs" "${RELEASE_COMMIT:-}" || {
-  echo "❌ Refusing to rehearse: this checkout is not the release revision (RELEASE_COMMIT)."
-  exit 1
-}
+guard_release_revision
 export RELEASE_COMMIT
 : "${FORK_URL:?FORK_URL (a keyed RPC of the target chain) is required}"
 CHAIN_ID=$(cast chain-id --rpc-url "$FORK_URL")
@@ -107,12 +106,10 @@ stop_here() { [ "${STOP_AFTER:-}" = "$1" ] && { echo ""; echo "stopped after $1 
 
 # ── 1. The fork ─────────────────────────────────────────────────────────────
 step "1. an Anvil fork of chain $CHAIN_ID on port $FORK_PORT"
-if cast chain-id --rpc-url "$FORK" > /dev/null 2>&1; then
-  echo "❌ something already answers on $FORK; choose another FORK_PORT"; exit 1
-fi
+refuse_port_in_use "$FORK_PORT"
 start_anvil_fork "$FORK_URL" "$FORK_PORT" "$CHAIN_ID" "$REHEARSAL_DIR/anvil.log"
 trap 'kill "$ANVIL_PID" 2>/dev/null || true' EXIT
-wait_for_rpc "$FORK"
+wait_for_rpc "$FORK" || true # the next line says so when it did not start
 [ "$(cast chain-id --rpc-url "$FORK")" = "$CHAIN_ID" ] || { echo "❌ the fork did not start"; exit 1; }
 echo "   fork at block $(cast block-number --rpc-url "$FORK")"
 
@@ -130,32 +127,13 @@ else
   export PRIVATE_KEY
   DEPLOYER=$(cast wallet address --private-key "$PRIVATE_KEY")
 fi
-GAS=0x56BC75E2D63100000 # 100 ETH, on the fork only
-cast rpc anvil_setBalance "$DEPLOYER" "$GAS" --rpc-url "$FORK" > /dev/null
+fund_on_fork "$FORK" "$DEPLOYER"
 echo "   deployer $DEPLOYER funded on the fork"
 
 # ── 2. The deploy, through the chain's own wrapper ─────────────────────────
 step "2. the deploy ($(basename "$WRAPPER"), SKIP_VERIFY=1)"
-export SP1_VERIFIER_GATEWAY="${SP1_VERIFIER_GATEWAY:-$(exp '.batchVerifier.gateway')}"
-# The key is this checkout's relay's, never the expectations file's own: the
-# verifier the rehearsal deploys must be one a relay built here can prove on.
-# When the file states another key, the rehearsal runs against a copy that
-# states the relay's, and says so; a real deploy refuses until the file does.
-export RELAY_BIN="${RELAY_BIN:-$REPO_ROOT/prover/target/release/sequencer}"
-[ -x "$RELAY_BIN" ] || { echo "❌ no release relay at $RELAY_BIN: build it by the release recipe (scripts/prover-box/build-guest.sh, then build-sequencer.sh)"; exit 1; }
-RELAY_KEY=$("$RELAY_BIN" --vkey | sed -n 's/^SP1_PROGRAM_VKEY=//p' | tail -1)
-[[ "$RELAY_KEY" =~ ^0x[0-9a-fA-F]{64}$ ]] || { echo "❌ $RELAY_BIN --vkey printed no key"; exit 1; }
-export SP1_PROGRAM_VKEY="${SP1_PROGRAM_VKEY:-$RELAY_KEY}"
-STATED_KEY=$(exp '.batchVerifier.programVKey')
-if [ "$(printf '%s' "$STATED_KEY" | tr 'A-F' 'a-f')" != "$(printf '%s' "$RELAY_KEY" | tr 'A-F' 'a-f')" ]; then
-  jq --arg k "$RELAY_KEY" '.batchVerifier.programVKey = $k' "$EXPECTED" > "$REHEARSAL_DIR/expected.json"
-  echo "   ⚠ $EXPECTED states the key ${STATED_KEY:-(none)}, and this checkout's relay holds $RELAY_KEY."
-  echo "     The rehearsal runs against a copy that states the relay's key: $REHEARSAL_DIR/expected.json"
-  echo "     A real deploy refuses until deployments/$CHAIN_ID.expected.json states the built key."
-  EXPECTED="$REHEARSAL_DIR/expected.json"
-fi
-export EXPECTED_FILE="$EXPECTED"
-export SP1_PROOF_MODE="${SP1_PROOF_MODE:-groth16}"
+# The gateway, the relay's key and the wrapper's other settings (anvil-fork.sh).
+rehearsal_settings "$REHEARSAL_DIR"
 # The record names no router: the live swap coordinator states the one it
 # was built with, read here from the fork.
 CURRENT_COORDINATOR=$(cur .witnessSwapAndCommitCoordinator)
@@ -163,11 +141,17 @@ if [ -z "${SWAP_ROUTER:-}" ] && [ -n "$CURRENT_COORDINATOR" ]; then
   SWAP_ROUTER=$(cast call "$CURRENT_COORDINATOR" 'router()(address)' --rpc-url "$FORK")
 fi
 export SWAP_ROUTER="${SWAP_ROUTER:-}"
-export FORGE_GAS_MULTIPLIER="${FORGE_GAS_MULTIPLIER:-200}"
-for v in SP1_VERIFIER_GATEWAY SP1_PROGRAM_VKEY SWAP_ROUTER; do
+# A chain with no router (the wrapper's table) deploys no swap coordinator, and
+# its expectations file names the coordinator under fingerprintAbsent: there
+# SWAP_ROUTER stays unset, as the wrapper requires.
+NEEDED=(SP1_VERIFIER_GATEWAY SP1_PROGRAM_VKEY)
+if [ "$(jq -r '[.fingerprintAbsent[]?] | index("witnessSwapAndCommitCoordinator") != null' "$EXPECTED")" != "true" ]; then
+  NEEDED+=(SWAP_ROUTER)
+fi
+for v in "${NEEDED[@]}"; do
   [ -n "${!v}" ] || { echo "❌ $v: neither the environment nor the chain's files name it"; exit 1; }
 done
-SKIP_VERIFY=1 RECORD_DIR="$REHEARSAL_DIR/records" RPC_URL="$FORK" bash "$WRAPPER" > "$REHEARSAL_DIR/deploy.log" 2>&1 \
+deploy_on_fork "$FORK" "$REHEARSAL_DIR/records" "$WRAPPER" > "$REHEARSAL_DIR/deploy.log" 2>&1 \
   || { echo "❌ the deploy failed; its whole output is $REHEARSAL_DIR/deploy.log"; exit 1; }
 [ -f "$RECORD" ] || { echo "❌ the wrapper wrote no record at $RECORD"; exit 1; }
 echo "   deployed; the wrapper's output is $REHEARSAL_DIR/deploy.log, the record $RECORD"
@@ -175,16 +159,7 @@ stop_here deploy
 
 # ── 3. What holds before any registration ──────────────────────────────────
 step "3. check-deployment before any registration (only the registrations may fail)"
-set +e
-RPC_URL="$FORK" node "$REPO_ROOT/scripts/check-deployment.mjs" "$RECORD" "$EXPECTED" --artifacts "$REPO_ROOT/out" > "$REHEARSAL_DIR/check-before.log" 2>&1
-set -e
-grep -qE '^[0-9]+ held, [0-9]+ did not\.' "$REHEARSAL_DIR/check-before.log" \
-  || { echo "❌ check-deployment did not finish ($REHEARSAL_DIR/check-before.log):"; tail -5 "$REHEARSAL_DIR/check-before.log"; exit 1; }
-UNEXPECTED=$(sed -n '/^What does not hold:/,$p' "$REHEARSAL_DIR/check-before.log" | grep '^  - ' | grep -v -E 'not registered|holds no live member stake' || true)
-if [ -n "$UNEXPECTED" ]; then
-  echo "❌ before the seeding, more than the registrations fails ($REHEARSAL_DIR/check-before.log):"
-  echo "$UNEXPECTED"; exit 1
-fi
+only_registrations_fail "$FORK" "$RECORD" "$REHEARSAL_DIR/check-before.log"
 echo "   every code, link, parameter and key holds; $(grep -c '^  - ' "$REHEARSAL_DIR/check-before.log" || true) registration(s) wait for the seeding"
 stop_here check
 
@@ -198,9 +173,8 @@ SEED() { RPC_URL="$FORK" DEPLOYMENT_RECORD="$RECORD" EXPECTED="$EXPECTED" bash "
 # Each wallet that pays a stake on the fork gets gas and stakes there; the
 # broadcast spends their own balances.
 if [ "${IMPERSONATE:-}" = "1" ]; then
-  for w in $(jq -r '.wallets | to_entries[] | select(.value | type == "string") | .value' "$EXPECTED"); do
-    cast rpc anvil_setBalance "$w" "$GAS" --rpc-url "$FORK" > /dev/null
-  done
+  jq -r '.wallets | to_entries[] | select(.value | type == "string") | .value' "$EXPECTED" \
+    | while read -r w; do fund_on_fork "$FORK" "$w"; done
 fi
 SEED plan > "$REHEARSAL_DIR/plan.txt" 2>&1 || { echo "❌ the plan has undecided entries ($REHEARSAL_DIR/plan.txt)"; exit 1; }
 echo "   the written plan: $REHEARSAL_DIR/plan.txt"

@@ -92,26 +92,26 @@ const TOKEN_FIELDS: HintedFieldDef<"pinServiceToken" | "analystToken">[] = [
     },
 ];
 
+/** The keys the two field lists edit: the form's text fields are exactly these. */
+type TextKey = (typeof FIELDS)[number]["key"] | (typeof TOKEN_FIELDS)[number]["key"];
+const TEXT_KEYS: readonly TextKey[] = [...FIELDS, ...TOKEN_FIELDS].map((f) => f.key);
+/** What the form holds: each text field, and the pinning service's interface. */
+type EndpointsFormState = Required<Pick<UserEndpointOverrides, TextKey | "pinServiceInterface">>;
+
 export function OnboardingEndpointsForm({ nextHref }: { nextHref?: string }) {
     const mounted = useMounted();
     const router = useRouter();
     // Read from storage when the state is created. The server render reads
     // nothing (no storage), and the form renders only once mounted, so the
     // read never shows in a first paint the server did not render.
-    const [form, setForm] = useState<Required<Pick<UserEndpointOverrides, "ipfsApiUrl" | "pinServiceUrl" | "pinServiceToken" | "pinServiceInterface" | "ipfsGatewayUrl" | "rpcUrl" | "crossCheckRpcUrl" | "analystUrl" | "analystToken">>>(() => {
+    const [form, setForm] = useState<EndpointsFormState>(() => {
         const current = readUserEndpoints();
         return {
-            ipfsApiUrl: current.ipfsApiUrl ?? "",
-            pinServiceUrl: current.pinServiceUrl ?? "",
-            pinServiceToken: current.pinServiceToken ?? "",
+            ...(Object.fromEntries(TEXT_KEYS.map((key) => [key, current[key] ?? ""])) as Record<TextKey, string>),
             pinServiceInterface: current.pinServiceInterface ?? DEFAULT_PIN_SERVICE_INTERFACE,
-            ipfsGatewayUrl: current.ipfsGatewayUrl ?? "",
-            rpcUrl: current.rpcUrl ?? "",
-            crossCheckRpcUrl: current.crossCheckRpcUrl ?? "",
-            analystUrl: current.analystUrl ?? "",
-            analystToken: current.analystToken ?? "",
         };
     });
+    const setField = (key: keyof EndpointsFormState, value: string) => setForm((prev) => ({ ...prev, [key]: value }));
     const [saved, setSaved] = useState(false);
 
     function handleSave(e: React.FormEvent) {
@@ -136,7 +136,7 @@ export function OnboardingEndpointsForm({ nextHref }: { nextHref?: string }) {
                     hintClassName="text-ink-muted"
                     withTestIds
                     value={(key) => form[key]}
-                    onChange={(key, value) => setForm((prev) => ({ ...prev, [key]: value }))}
+                    onChange={setField}
                 />
                 <HintedFieldList
                     fields={TOKEN_FIELDS}
@@ -145,14 +145,14 @@ export function OnboardingEndpointsForm({ nextHref }: { nextHref?: string }) {
                     hintClassName="text-ink-muted"
                     withTestIds
                     value={(key) => form[key]}
-                    onChange={(key, value) => setForm((prev) => ({ ...prev, [key]: value }))}
+                    onChange={setField}
                 />
                 <FormField label="Pinning service interface" inputId="endpoints-pinServiceInterface">
                     <Select
                         id="endpoints-pinServiceInterface"
                         data-testid="endpoints-pinServiceInterface"
                         value={form.pinServiceInterface}
-                        onChange={(e) => setForm((prev) => ({ ...prev, pinServiceInterface: e.target.value }))}
+                        onChange={(e) => setField("pinServiceInterface", e.target.value)}
                     >
                         {pinServiceInterfaces().map(([name]) => (
                             <option key={name} value={name}>{name}</option>

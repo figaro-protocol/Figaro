@@ -19,6 +19,8 @@
  * (`useWriteContract`, `useReadContract`, …), and replaces any of these on a
  * name clash.
  */
+import { CHAIN_ID } from "./parties";
+import { chainTimeClient } from "./chainTimeMock";
 
 const NO_CONNECTORS: readonly unknown[] = [];
 
@@ -32,7 +34,7 @@ export interface WagmiMockOptions {
 }
 
 export function wagmiMock(options: WagmiMockOptions = {}, extra: Record<string, unknown> = {}) {
-    const chainId = options.chainId ?? 31337;
+    const chainId = options.chainId ?? CHAIN_ID;
     return {
         useAccount: () => {
             const address = options.address?.();
@@ -47,5 +49,62 @@ export function wagmiMock(options: WagmiMockOptions = {}, extra: Record<string, 
         // answers before the wallet's client is ready.
         useWalletClient: () => ({ data: undefined }),
         ...extra,
+    };
+}
+
+/** The one signature the signing wallet below gives to every prompt. */
+export const WALLET_SIGNATURE = `0x${"11".repeat(65)}` as const;
+
+/**
+ * `wagmiMock` for a wallet that signs: every typed-data prompt is answered
+ * with `WALLET_SIGNATURE`, after `onPrompt` has seen it (a test records the
+ * prompt there, or throws as a wallet that refuses does). No wallet client,
+ * unless `extra` stands one in. The order flow reads the chain's time from
+ * the public client before it asks for a signature (`assertDeadlineStands`),
+ * so the client a test does not give answers the latest block too, at a time
+ * before the deadline of every order the tests build (`chainTimeClient`); a
+ * test that gives its own client gives it that read.
+ */
+export function signingWagmiMock<P = unknown>(options: WagmiMockOptions, onPrompt?: (typedData: P) => void, extra: Record<string, unknown> = {}) {
+    const timed = { chain: { id: options.chainId ?? CHAIN_ID }, ...chainTimeClient() };
+    return wagmiMock({ ...options, client: options.client ?? (() => timed) }, {
+        useWalletClient: () => ({ data: null }),
+        useSignTypedData: () => ({
+            signTypedDataAsync: async (typedData: P) => {
+                onPrompt?.(typedData);
+                return WALLET_SIGNATURE;
+            },
+        }),
+        ...extra,
+    });
+}
+
+/**
+ * `wagmiMock` for a connected wallet on a page whose reads go through the
+ * event cache: nothing is watched, read or written through wagmi's contract
+ * hooks.
+ */
+export function idleContractsWagmiMock(address: () => string | undefined) {
+    return wagmiMock({ address }, {
+        useWatchContractEvent: () => undefined,
+        useReadContract: () => ({ data: undefined }),
+        useWriteContract: () => ({}),
+        useWaitForTransactionReceipt: () => ({}),
+    });
+}
+
+/**
+ * The two write hooks for `extra`, as wagmi answers them before anything is
+ * sent: no hash, nothing pending, no receipt. `write` is read on every call
+ * and answers the wallet's send (`writeContractAsync`), so a test that
+ * replaces its spy before each case (a hoisted `w.write`) is sent through
+ * the new one:
+ *
+ *     wagmiMock({ address: () => w.address, client: () => w.client }, writeHooks(() => w.write))
+ */
+export function writeHooks(write: () => unknown) {
+    return {
+        useWriteContract: () => ({ writeContractAsync: write(), data: undefined, isPending: false, error: null }),
+        useWaitForTransactionReceipt: () => ({ isLoading: false, isSuccess: false, data: undefined }),
     };
 }

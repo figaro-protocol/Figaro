@@ -31,9 +31,6 @@ on:
 permissions:
     contents: read
 
-env:
-    CARGO_AUDIT_VERSION: "0.22.2"
-
 # A new push to a pull request cancels the run it supersedes; every other run goes to its end.
 concurrency:
     group: guards-ci-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
@@ -50,9 +47,7 @@ jobs:
                   persist-credentials: false
 
             - name: Setup Node.js
-              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-              with:
-                  node-version-file: .nvmrc
+              uses: ./.github/actions/node
 
             # `--omit=dev` scopes to what actually ships. Root and frontend both
             # gate at high+: root protects the published SDK; the frontend leg
@@ -89,18 +84,13 @@ jobs:
             - name: Pinned Rust toolchain
               uses: ./.github/actions/rust-toolchain
 
-            # cargo-audit is built from source once per version and cached; a
-            # cache hit makes this leg a lockfile read.
-            - name: Cache cargo-audit
-              id: cache-cargo-audit
-              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+            # cargo-audit at the release tool-versions states, built from
+            # source once per release and cached; a cache hit makes this leg
+            # a lockfile read.
+            - name: Install cargo-audit
+              uses: ./.github/actions/cargo-tool
               with:
-                  path: ~/.cargo/bin/cargo-audit
-                  key: cargo-audit-${{ env.CARGO_AUDIT_VERSION }}-${{ runner.os }}-${{ env.RUST_TOOLCHAIN }}
-
-            - name: Install cargo-audit ${{ env.CARGO_AUDIT_VERSION }}
-              if: steps.cache-cargo-audit.outputs.cache-hit != 'true'
-              run: cargo install cargo-audit --locked --version "$CARGO_AUDIT_VERSION"
+                  tool: cargo-audit
 
             # Fails on any advisory with a vulnerability against a crate in
             # prover/Cargo.lock; unmaintained and yanked notices print as
@@ -121,16 +111,16 @@ jobs:
                   persist-credentials: false
 
             - name: Setup Node.js
-              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+              uses: ./.github/actions/node
               with:
-                  node-version-file: .nvmrc
-                  cache: "npm"
                   cache-dependency-path: |
                       package-lock.json
                       frontend/package-lock.json
 
             # The root install brings the `yaml` package the check reads the
-            # workflows with, and the sdk workspace's packages.
+            # workflows with, and the sdk workspace's packages. The
+            # sdk-frontend-install action would not do here: its
+            # `npm ci --workspace sdk` leaves the root's own packages out.
             - name: Install workspace root
               run: npm ci
 
@@ -160,9 +150,7 @@ jobs:
                   persist-credentials: false
 
             - name: Setup Node.js
-              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-              with:
-                  node-version-file: .nvmrc
+              uses: ./.github/actions/node
 
             - name: Self-test of scripts/coverage-floor.mjs
               run: node --test scripts/test-coverage-floor.mjs
@@ -180,9 +168,7 @@ jobs:
                   fetch-depth: 0
 
             - name: Setup Node.js
-              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-              with:
-                  node-version-file: .nvmrc
+              uses: ./.github/actions/node
 
             - name: Self-test of scripts/check-no-new-copies.mjs
               run: node --test scripts/test-check-no-new-copies.mjs
@@ -209,9 +195,7 @@ jobs:
                   submodules: recursive
 
             - name: Setup Node.js
-              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-              with:
-                  node-version-file: .nvmrc
+              uses: ./.github/actions/node
 
             - name: Install Foundry
               uses: ./.github/actions/foundry

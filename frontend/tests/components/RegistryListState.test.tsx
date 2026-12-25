@@ -7,9 +7,11 @@
  * in flight shows a loading line; a resolved-empty read its empty state.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/mounted";
+import "../support/plainLinks";
+import { WALLET } from "../support/parties";
 import { render, screen } from "@testing-library/react";
 
-const WALLET = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8" as const;
 
 type Scan = { read: { status: "pending" } | { status: "absent" } | { status: "failed" } | { status: "present"; value: unknown[] }; refetch: () => void };
 
@@ -18,33 +20,15 @@ const mocks = vi.hoisted(() => ({
     scan: { read: { status: "pending" }, refetch: () => {} } as Scan,
 }));
 
-vi.mock("next/link", async () => {
-    const React = await import("react");
-    return {
-        default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) =>
-            React.createElement("a", { href, ...rest }, children),
-    };
-});
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {} }) }));
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => mocks.address }));
-vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
 vi.mock("@/lib/registries/useRegisterClause", () => ({
     useRegisteredClausesByWallet: () => mocks.scan,
 }));
-vi.mock("@/lib/registries/useWithdrawStake", () => ({
-    useWithdrawClause: () => ({ withdraw: async () => undefined }),
-    useWithdrawAgreement: () => ({ withdraw: async () => undefined }),
-}));
+vi.mock("@/lib/registries/useWithdrawStake", async () => (await import("../support/designerRegistriesMock")).idleWithdrawalsMock());
 vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({}) }));
 vi.mock("@/lib/registries/registryWrites", () => ({ useRegistryWriteVersion: () => 0 }));
 vi.mock("@/lib/registries/assemblyChoices", () => ({ useAssemblyChoices: () => mocks.scan }));
-vi.mock("@/lib/registries/useAgreementRegistry", () => ({
-    usePublishedAgreements: () => mocks.scan,
-    fetchRegisteredAgreement: async () => null,
-    warmRegisteredAgreement: () => undefined,
-    getRegisteredAgreement: () => undefined,
-    useRegisteredAgreementsVersion: () => 0,
-}));
+vi.mock("@/lib/registries/useAgreementRegistry", async () => (await import("../support/designerRegistriesMock")).listedAgreementsMock(() => mocks.scan, () => undefined));
 
 import { ClausesList } from "@/app/(tools)/processes/designer/_components/ClausesList";
 import { PublishedList } from "@/app/(tools)/processes/designer/_components/PublishedList";
@@ -78,6 +62,7 @@ describe("registration lists through RegistryListState", () => {
         mocks.scan = { ...mocks.scan, read: { status: "absent" } };
         const { container } = render(<List />);
         expect(container.textContent).toBe("");
+        expect(container.querySelector('[data-testid$="-empty"]')).toBeNull();
     });
 
     it.each(LISTS)("%s shows its empty state for a resolved-empty read", (_name, List) => {

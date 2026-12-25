@@ -58,9 +58,9 @@ processes under one SP1 proof, in four parts:
 
 | Directory / file | Contents | Lines of code (physical) |
 |---|---|---|
-| `src/core/kernel/` | `FigaroCore.sol`, `CommitmentTypes.sol`, `ExactPull.sol` | 153 (293), 43 (89), 14 (34) |
+| `src/core/kernel/` | `FigaroCore.sol`, `CommitmentTypes.sol`, `ExactPull.sol`, `OrderEvents.sol` | 137 (246), 43 (89), 14 (34), 20 (60) |
 | `src/core/attestation/` | `AttestationCoordinator.sol` | 76 (215) |
-| `src/core/verifier/` | `FigaroBatchVerifier.sol`, `ISP1Verifier.sol` | 421 (848), 7 (24) |
+| `src/core/verifier/` | `FigaroBatchVerifier.sol`, `ISP1Verifier.sol` | 405 (805), 7 (24) |
 | `src/registries/` | `KeyRegistry.sol`, `MembersRegistry.sol` | 57 (188), 60 (246) |
 | `src/composability/` | `WitnessSwapAndCommitCoordinator.sol` | 131 (315) |
 | `script/DeployBase.s.sol` | The deployment every chain's script runs: `DeployBase`, and `DeployPublicStack`, the deployment mainnet and Sepolia share | 132 (308) |
@@ -86,7 +86,8 @@ test modules.
 
 | File | What it decides |
 |---|---|
-| `foundry.toml` | Compiler version (0.8.39), EVM version (cancun), optimizer (200 runs), remappings, the files a test may read and write |
+| `foundry.toml` | Compiler version (0.8.39), EVM version (cancun), optimizer (200 runs), the files a test may read and write |
+| `remappings.txt` | The import remappings, for forge and for the scripts that call solc themselves |
 | `scripts/deploy-mainnet.sh`, `scripts/deploy-common.sh` | The mainnet deploy's guards, the ones it shares with the Sepolia deploy kept in `deploy-common.sh`, and `--via-ir`, the pipeline the deployed bytecode is compiled with |
 | `scripts/check-sp1-gateway-route.sh` | The deploy-time lookup of the SP1 verifier Succinct's gateway routes, which the batch verifier binds (never the gateway) |
 | `prover/Cargo.toml` | The workspace; `[patch.crates-io]` routes the guest's signature recovery through SP1's patched `k256` |
@@ -143,7 +144,7 @@ new on-chain surface.
 ```bash
 git clone --recurse-submodules https://github.com/figaro-protocol/Figaro.git
 cd Figaro && git checkout <the commit under review>
-foundryup --version v1.5.1
+foundryup --version "$(scripts/tool-version.sh foundry)"   # the release tool-versions states
 forge build --via-ir                 # the pipeline the deployed bytecode is compiled with
 cd prover && cargo build --locked    # Rust at prover/rust-toolchain.toml; SP1's toolchain (sp1up) at the release Cargo.lock names
 ```
@@ -163,7 +164,7 @@ under `test/`, `formal/`, `fuzz/`, `prover/`, `sdk/tests/` and `frontend/tests/`
 |---|---|
 | `MAINNET_RPC_URL=<rpc> SEPOLIA_RPC_URL=<rpc> forge test --via-ir` | 0 failed, 0 skipped. Without the URLs the three fork tests, against mainnet's Permit2 and Sepolia's SwapRouter02, fail, each naming the variable it lacks |
 | `./scripts/test-halmos.sh` | `✅ All 26 Halmos properties proved (10 FigaroCore + 8 MembersRegistry + 8 KeyRegistry).` |
-| `CERTORAKEY=<key> CERTORA_WAIT=1 ./scripts/test-certora.sh` | all 7 specs green, each `.conf` with `rule_sanity: basic`; the results table is the authority (`Failed on rule_not_vacuous` alone is the vacuity heuristic). The script first checks `certora/token-ops.inventory` against every token-moving call site, and refuses a named spec with no `.conf` before it dispatches any |
+| `CERTORAKEY=<key> CERTORA_WAIT=1 ./scripts/test-certora.sh` | all 7 specs green, each `.conf` taking `rule_sanity: basic` and the compiler settings from `certora/shared/base.conf`; the results table is the authority (`Failed on rule_not_vacuous` alone is the vacuity heuristic). The script first checks `certora/token-ops.inventory` against every token-moving call site, and refuses a named spec with no `.conf` before it dispatches any |
 | `./scripts/test-echidna.sh` | every property of `EchidnaFuzzer`, the Core's harness, holds |
 | `./scripts/test-tla.sh` | all four models verify every invariant in their eight configurations, TLC exit 0, and the witness `RelayStateIsolateCap.cfg` is reported violated (`ResolutionUniverses.cfg`'s named assumption set FALSE is an experiment expected to fail) |
 | `(cd formal/lean && lake build)` | the payoff comparisons behind the two Nash equilibria build with no error |

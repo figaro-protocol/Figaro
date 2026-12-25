@@ -8,9 +8,10 @@
  *     empty list, and the review never stands one in for the other.
  */
 import React from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
-import { ZERO_BYTES32, type Agreement, type Commitment, type Hex } from "@figaro-protocol/sdk";
+import { describe, expect, it, vi } from "vitest";
+import { render, screen } from "@testing-library/react";
+import type { Agreement, Hex } from "@figaro-protocol/sdk";
+import { madeUpCommitment } from "../support/madeUpCommitment";
 
 vi.mock("@/lib/core/useTokenDecimals", () => ({
     default: () => ({ decimals: undefined, ready: false, loading: true }),
@@ -18,17 +19,7 @@ vi.mock("@/lib/core/useTokenDecimals", () => ({
 
 import { AgreementReview } from "@/components/runtime/AgreementReview";
 
-const commitment: Commitment = {
-    processId: ZERO_BYTES32,
-    buyer: "0x1111111111111111111111111111111111111111",
-    seller: "0x2222222222222222222222222222222222222222",
-    token: "0x3333333333333333333333333333333333333333",
-    payment: 1n,
-    runningTotal: 1n,
-    checkoutHash: `0x${"ab".repeat(32)}`,
-    salt: 1n,
-    commitDeadline: 1_900_000_000n,
-};
+const commitment = madeUpCommitment();
 
 const base: Agreement = {
     version: "a1",
@@ -36,8 +27,6 @@ const base: Agreement = {
     seller: commitment.seller,
     clauses: [],
 };
-
-afterEach(cleanup);
 
 describe("AgreementReview shows the orders this order follows", () => {
     it("lists every order hash the order follows, in full", () => {

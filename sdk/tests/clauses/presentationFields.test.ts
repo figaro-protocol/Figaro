@@ -10,10 +10,10 @@ import {
     presentationFieldsOf,
     type ClauseSpec,
 } from "../../src/clauses/index.js";
-import { rawSpecOf } from "../specFixtures.js";
+import { blindingField, rawSpecOf } from "../specFixtures.js";
 import { narrow } from "../narrow.js";
 
-const BLINDING = { name: "salt", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true };
+const BLINDING = blindingField("salt");
 
 function spec(raw: Record<string, unknown>): ClauseSpec {
     const parsed = parseClauseSpec({ clauseId: "stranger-clause", version: 3, title: "T", description: "D", ...raw });

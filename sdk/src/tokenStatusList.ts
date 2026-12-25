@@ -12,7 +12,7 @@
  */
 
 import { isPlainRecord } from "./types.js";
-import { b64UrlDecode, b64UrlEncode } from "./handoff/ecdh.js";
+import { b64UrlDecodeCanonical } from "./handoff/ecdh.js";
 
 /** The most bytes of a list this reader decompresses to reach an index. */
 const MAX_LIST_BYTES = 1 << 26;
@@ -66,9 +66,8 @@ export async function statusListValue(list: unknown, idx: number): Promise<numbe
     if (!isPlainRecord(list)) throw new StatusListUnreadable("the status list is not a JSON object");
     const { bits, lst } = list as { bits?: unknown; lst?: unknown };
     if (bits !== 1 && bits !== 2 && bits !== 4 && bits !== 8) throw new StatusListUnreadable("the status list's bits is not 1, 2, 4 or 8");
-    if (typeof lst !== "string" || !/^[A-Za-z0-9_-]+$/.test(lst) || lst.length % 4 === 1) throw new StatusListUnreadable("the status list's lst is not base64url");
-    const compressed = b64UrlDecode(lst);
-    if (b64UrlEncode(compressed) !== lst) throw new StatusListUnreadable("the status list's lst is not canonical base64url");
+    const compressed = typeof lst === "string" ? b64UrlDecodeCanonical(lst) : "not base64url";
+    if (typeof compressed === "string") throw new StatusListUnreadable(`the status list's lst is ${compressed}`);
     if (!Number.isSafeInteger(idx) || idx < 0) throw new StatusListUnreadable("the index is not a non-negative integer");
     const byte = Math.floor((idx * bits) / 8);
     if (byte >= MAX_LIST_BYTES) throw new StatusListUnreadable("the index lies beyond the size of list this verifier decompresses");

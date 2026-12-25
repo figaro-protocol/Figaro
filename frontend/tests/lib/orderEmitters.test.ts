@@ -17,14 +17,11 @@ vi.mock('@/lib/core/eventCache', async () => ({
     cachedGetReceiptLogs: vi.fn(),
 }));
 
-vi.mock('@/lib/core/contracts', async (importOriginal) => ({
-    ...(await importOriginal<typeof import('@/lib/core/contracts')>()),
-    CONTRACTS: { core: CORE, batchVerifier: VERIFIER },
-}));
+vi.mock('@/lib/core/contracts', async (importOriginal) =>
+    (await import('../support/contractsMock')).contractsMock(await importOriginal<typeof import('@/lib/core/contracts')>(), { contracts: { core: CORE, batchVerifier: VERIFIER } }));
 
-import { decodeEventLog, encodeEventTopics } from 'viem';
 import { EV_ORDER_COMMITTED, EV_ORDER_SELLER } from '@figaro-protocol/sdk';
-import { orderCommittedLog, word } from './__fixtures__/coreLogs';
+import { orderCommittedLog, orderSellerLog, withArgs } from './__fixtures__/coreLogs';
 import {
     getAllOrderCommitted,
     getAllOrderResolved,
@@ -69,10 +66,8 @@ describe('the order readers fold both emitters', () => {
 
     it('a network with no verifier configured reads the Core alone', async () => {
         vi.resetModules();
-        vi.doMock('@/lib/core/contracts', async (importOriginal) => ({
-            ...(await importOriginal<typeof import('@/lib/core/contracts')>()),
-            CONTRACTS: { core: CORE, batchVerifier: '' },
-        }));
+        vi.doMock('@/lib/core/contracts', async (importOriginal) =>
+            (await import('../support/contractsMock')).contractsMock(await importOriginal<typeof import('@/lib/core/contracts')>(), { contracts: { core: CORE, batchVerifier: '' } }));
         const { getAllOrderCommitted: read } = await import('@/lib/core/indexer');
         await read(31337);
         expect(cachedGetLogsMock.mock.calls.map((c) => c[1].address)).toEqual([CORE]);
@@ -82,10 +77,8 @@ describe('the order readers fold both emitters', () => {
 describe('getOrderCommittedBySeller reads a batched order', () => {
     it('finds an order whose OrderSeller and OrderCommitted came from the verifier alone', async () => {
         vi.resetModules();
-        vi.doMock('@/lib/core/contracts', async (importOriginal) => ({
-            ...(await importOriginal<typeof import('@/lib/core/contracts')>()),
-            CONTRACTS: { core: CORE, batchVerifier: VERIFIER },
-        }));
+        vi.doMock('@/lib/core/contracts', async (importOriginal) =>
+            (await import('../support/contractsMock')).contractsMock(await importOriginal<typeof import('@/lib/core/contracts')>(), { contracts: { core: CORE, batchVerifier: VERIFIER } }));
         const { getOrderCommittedBySeller } = await import('@/lib/core/indexer');
         const SELLER = '0x3333333333333333333333333333333333333333';
         cachedGetLogsMock.mockReset();
@@ -112,37 +105,27 @@ describe('the readers over the bytes a node returns, from both emitters', () => 
     const SELLER = '0x00000000000000000000000000000000000000a1' as const;
     const OTHER_SELLER = '0x00000000000000000000000000000000000000a2' as const;
 
-    /** A row as the event cache returns it: the node's log with the arguments viem decoded from it. */
-    const row = <L extends { topics: readonly `0x${string}`[]; data: `0x${string}` }>(log: L, event: unknown) => ({
-        ...log,
-        args: decodeEventLog({ abi: [event as typeof EV_ORDER_COMMITTED], topics: log.topics as [`0x${string}`], data: log.data }).args,
-    });
-    const sellerRow = (address: string, orderHash: `0x${string}`, seller: `0x${string}`, blockNumber: bigint) => row({
-        address, blockNumber, logIndex: 1, transactionHash: orderHash, blockHash: word(Number(blockNumber)),
-        topics: encodeEventTopics({ abi: [EV_ORDER_SELLER], eventName: 'OrderSeller', args: { orderHash, seller } }) as `0x${string}`[],
-        data: '0x' as const,
-    }, EV_ORDER_SELLER);
+    const sellerRow = (address: string, orderHash: `0x${string}`, seller: `0x${string}`, blockNumber: bigint) =>
+        withArgs(orderSellerLog({ address, blockNumber, orderHash, seller }), EV_ORDER_SELLER);
 
     const LOGS: Record<string, Record<string, unknown[]>> = {
         [CORE]: {
             OrderCommitted: [
-                row(orderCommittedLog({ address: CORE, blockNumber: 6n, orderHash: H_DIRECT, processId: P_DIRECT, buyer: BUYER, seller: SELLER, payment: 7n }), EV_ORDER_COMMITTED),
-                row(orderCommittedLog({ address: CORE, blockNumber: 8n, orderHash: H_OTHER, processId: P_DIRECT, buyer: BUYER, seller: OTHER_SELLER, payment: 4n, runningTotal: 11n }), EV_ORDER_COMMITTED),
+                withArgs(orderCommittedLog({ address: CORE, blockNumber: 6n, orderHash: H_DIRECT, processId: P_DIRECT, buyer: BUYER, seller: SELLER, payment: 7n }), EV_ORDER_COMMITTED),
+                withArgs(orderCommittedLog({ address: CORE, blockNumber: 8n, orderHash: H_OTHER, processId: P_DIRECT, buyer: BUYER, seller: OTHER_SELLER, payment: 4n, runningTotal: 11n }), EV_ORDER_COMMITTED),
             ],
             OrderSeller: [sellerRow(CORE, H_DIRECT, SELLER, 6n), sellerRow(CORE, H_OTHER, OTHER_SELLER, 8n)],
         },
         [VERIFIER]: {
-            OrderCommitted: [row(orderCommittedLog({ address: VERIFIER, blockNumber: 3n, orderHash: H_BATCH, processId: P_BATCH, buyer: BUYER, seller: SELLER, payment: 9n }), EV_ORDER_COMMITTED)],
+            OrderCommitted: [withArgs(orderCommittedLog({ address: VERIFIER, blockNumber: 3n, orderHash: H_BATCH, processId: P_BATCH, buyer: BUYER, seller: SELLER, payment: 9n }), EV_ORDER_COMMITTED)],
             OrderSeller: [sellerRow(VERIFIER, H_BATCH, SELLER, 3n)],
         },
     };
 
     async function freshIndexer() {
         vi.resetModules();
-        vi.doMock('@/lib/core/contracts', async (importOriginal) => ({
-            ...(await importOriginal<typeof import('@/lib/core/contracts')>()),
-            CONTRACTS: { core: CORE, batchVerifier: VERIFIER },
-        }));
+        vi.doMock('@/lib/core/contracts', async (importOriginal) =>
+            (await import('../support/contractsMock')).contractsMock(await importOriginal<typeof import('@/lib/core/contracts')>(), { contracts: { core: CORE, batchVerifier: VERIFIER } }));
         cachedGetLogsMock.mockReset();
         cachedGetLogsMock.mockImplementation(async (_id: number, opts: { address: string; eventName: string }) =>
             LOGS[opts.address]?.[opts.eventName] ?? []);

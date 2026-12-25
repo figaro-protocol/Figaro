@@ -215,24 +215,15 @@ jobs:
                   fi
                   exit "$missing"
 
-            # The same reads guest-key-preview.yml makes.
-            - name: Pinned Rust toolchain
-              uses: ./.github/actions/rust-toolchain
-
-            - name: Pinned SP1 release and its toolchain
-              uses: ./.github/actions/sp1
-
-            - name: Install protoc
-              uses: ./.github/actions/protoc
+            - name: Pinned Rust toolchain, pinned SP1 release, protoc
+              uses: ./.github/actions/relay-toolchain
 
             # cast reads the chain; run-sequencer.sh calls it too.
             - name: Install Foundry
               uses: ./.github/actions/foundry
 
             - name: Setup Node.js
-              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-              with:
-                  node-version-file: .nvmrc
+              uses: ./.github/actions/node
 
             - name: Read the record and the chain, check every key is its own
               env:
@@ -274,30 +265,24 @@ jobs:
                   echo "chain $chain, record $record, verifier $VERIFIER"
                   echo "buyer $buyer, seller $seller, opening relay $relay, stranger $stranger"
 
-            # The docker build runs as root and creates what it writes; the
-            # later steps are the runner user's, so the build tree is made
-            # first, by that user (guest-key-preview.yml's step).
-            - name: Make the build tree before docker writes into it
-              run: mkdir -p prover/target/elf-compilation/riscv64im-succinct-zkvm-elf/release
-
-            - name: Build the guest by the box's recipe
-              run: |
-                  set -o pipefail
-                  bash scripts/prover-box/build-guest.sh "$COMMIT" 2>&1 | tee "$RUNNER_TEMP/build-guest.log"
-
-            # build-sequencer.sh's build line, over the ELF build-guest.sh put
-            # in place.
-            - name: Build the sequencer over the same ELF
-              working-directory: ./prover
-              run: SP1_SKIP_PROGRAM_BUILD=true cargo build --release --locked -p figaro-sequencer --bin sequencer
+            # The action reads the guest's key and the relay's and fails
+            # unless they are one key.
+            - name: Build the guest and the relay by the box's recipe
+              id: build
+              uses: ./.github/actions/box-build
+              with:
+                  commit: ${{ env.COMMIT }}
 
             - name: The deployed verifier pins the key built from this commit
               env:
                   RPC_URL: ${{ secrets.WALKAWAY_RPC_URL }}
+                  RELAY_VKEY: ${{ steps.build.outputs.relay-vkey }}
+                  GUEST_VKEY: ${{ steps.build.outputs.guest-vkey }}
               run: |
                   set -euo pipefail
-                  built=$(prover/target/release/sequencer --vkey | sed -n 's/^SP1_PROGRAM_VKEY=//p' | tail -n 1)
-                  guest=$(sed -n 's/^SP1_PROGRAM_VKEY=//p' "$RUNNER_TEMP/build-guest.log" | tail -n 1)
+                  source scripts/deploy-common.sh
+                  built="$RELAY_VKEY"
+                  guest="$GUEST_VKEY"
                   pinned=$(cast call "$VERIFIER" 'programVKey()(bytes32)' --rpc-url "$RPC_URL")
                   recorded=$(jq -r .programVKey "$RECORD")
                   {
@@ -313,10 +298,9 @@ jobs:
                       echo "| Key, the verifier's programVKey() | \`$pinned\` |"
                       echo "| Key, the record | \`$recorded\` |"
                   } >> "$GITHUB_STEP_SUMMARY"
-                  [[ "$built" =~ ^0x[0-9a-f]{64}$ ]] || { echo "::error::no key from sequencer --vkey"; exit 1; }
-                  [ "${built,,}" = "${guest,,}" ] || { echo "::error::the guest build and the sequencer print different keys"; exit 1; }
-                  [ "${built,,}" = "${pinned,,}" ] || { echo "::error::the verifier at $VERIFIER pins $pinned, not $built, the key built from $COMMIT: every proof of this build would be refused"; exit 1; }
-                  [ "${built,,}" = "${recorded,,}" ] || { echo "::error::the record holds $recorded, not $built"; exit 1; }
+                  [ -n "$built" ] || { echo "::error::no key from sequencer --vkey"; exit 1; }
+                  same_hex "$built" "$pinned" || { echo "::error::the verifier at $VERIFIER pins $pinned, not $built, the key built from $COMMIT: every proof of this build would be refused"; exit 1; }
+                  same_hex "$built" "$recorded" || { echo "::error::the record holds $recorded, not $built"; exit 1; }
 
             # The SDK and the driver's packages, as devnet-e2e-ci.yml installs
             # them.

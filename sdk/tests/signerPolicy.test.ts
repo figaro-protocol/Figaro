@@ -4,17 +4,15 @@
  */
 import { describe, expect, it } from "vitest";
 import { APPROVE_SELECTOR, parseAmount, validatePolicy } from "../src/signer/policy.js";
+import { CHAIN_ID, CORE, TOKEN, VERIFIER as OTHER } from "./parties.js";
 
-const CORE = "0x5FbDB2315678afecb367f032d93F642f64180aa3";
-const TOKEN = "0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512";
-const OTHER = "0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0";
 const lower = (s: string) => s.toLowerCase();
 
 const base = () => ({
-    chainId: 31337,
+    chainId: CHAIN_ID,
     verifyingContracts: [CORE],
     contracts: { [CORE]: ["0xABCDEF01"], [TOKEN]: [APPROVE_SELECTOR] } as Record<string, unknown>,
-    token: TOKEN,
+    token: TOKEN as string,
     ceilings: { perAction: "5", perPeriod: "50", periodSecs: 3600 } as Record<string, unknown>,
     egress: ["https://rpc.example"] as unknown[],
     rpcUrl: "https://rpc.example" as unknown,
@@ -35,7 +33,7 @@ describe("signer policy — what it returns", () => {
         expect(validatePolicy(base())).toStrictEqual({
             ok: true,
             policy: {
-                chainId: 31337,
+                chainId: CHAIN_ID,
                 verifyingContracts: [lower(CORE)],
                 contracts: { [lower(CORE)]: ["0xabcdef01"], [lower(TOKEN)]: [APPROVE_SELECTOR] },
                 token: lower(TOKEN),

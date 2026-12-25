@@ -14,12 +14,12 @@
  */
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { BUYER, SELLER } from "../support/parties";
+import { gasPricedClient } from "../support/gasClient";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { calculateBonds } from "@figaro-protocol/sdk";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 
-const SELLER = "0x00000000000000000000000000000000000000a1";
-const BUYER = "0x00000000000000000000000000000000000000b1";
 
 const approval = vi.hoisted(() => ({
     covered: false,
@@ -36,6 +36,8 @@ const wallet = vi.hoisted(() => ({
     client: undefined as unknown,
     /** Each call the client was asked to estimate. */
     estimated: [] as Array<{ functionName: string; address: string; args: unknown[] }>,
+    /** The latest block the chain answers; null while the read fails. */
+    block: { timestamp: 1_000_000_000n } as { timestamp: bigint } | null,
 }));
 
 // The token's contract panel reads the chain on its own; it is held by
@@ -53,7 +55,10 @@ vi.mock("wagmi", async (importOriginal) => {
     const actual = await importOriginal<typeof import("wagmi")>();
     // The order's path is read from its signature on the page's chain; a
     // relay is read only for an order signed for the batch path.
-    return { ...actual, useAccount: () => ({ address: wallet.address }), useChainId: () => 31337, usePublicClient: () => wallet.client };
+    return {
+        ...actual, useAccount: () => ({ address: wallet.address }), useChainId: () => 31337, usePublicClient: () => wallet.client,
+        ...(await import("../support/chainTimeMock")).chainTimeMock(() => wallet.block),
+    };
 });
 // The path the payload's signature names is read by `usePayloadPath`
 // (pinned in relayTransport.test.ts); here the order is a direct-path one.
@@ -64,50 +69,54 @@ vi.mock("@/lib/checkout/pathChoice", async (importOriginal) => ({
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: "0x1111111111111111111111111111111111111111", batchVerifier: "0x3333333333333333333333333333333333333333" }, batchVerifier: () => "0x3333333333333333333333333333333333333333" }));
 vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(6));
-vi.mock("@/lib/core/useTokenApproval", () => ({
-    default: (args: unknown) => (approval.args.push(args), {
+vi.mock("@/lib/core/useTokenApproval", async () => (await import("../support/tokenApprovalMock")).tokenApprovalMock(
+    (args) => { approval.args.push(args); },
+    (args) => ({
         needsApproval: () => !approval.covered,
         approve: (amount: bigint) => approval.approve(amount),
         // The approval call as the hook sends it: the order's token, to the spender handed in.
         approveCall: (amount: bigint) => ({
-            address: (args as { tokenAddress: string }).tokenAddress,
+            address: args.tokenAddress,
             abi: [],
             functionName: "approve",
-            args: [(args as { spender: string }).spender, amount],
-            account: (args as { owner: string }).owner,
+            args: [args.spender, amount],
+            account: args.owner,
         }),
-        isApprovePending: false,
-        isApproveConfirming: false,
-        isApproveSuccess: false,
-        isApproveError: false,
     }),
-}));
+));
 
 import { YourTurnCard } from "@/app/(app)/orders/_components/OrdersList";
+import { markedOrder } from "../support/signedOrder";
 import { tokenFigure } from "@/lib/shared/utils";
 
 const PAYMENT = 25_000_000n;
 const CUMULATIVE = 40_000_000n; // a sub-order: the seller bond is 2 × cumulative, the buyer bond 2 × payment
 
 const PAYLOAD = {
-    commitment: {
-        processId: `0x${"11".repeat(32)}`,
-        buyer: BUYER,
-        seller: SELLER,
-        token: "0x00000000000000000000000000000000000000c1",
-        payment: PAYMENT,
-        runningTotal: CUMULATIVE,
-        checkoutHash: `0x${"22".repeat(32)}`,
-        salt: 7n,
-        commitDeadline: 1_893_456_000n,
-    },
+    ...markedOrder({ processId: `0x${"11".repeat(32)}`, buyer: BUYER, seller: SELLER }, { payment: PAYMENT, runningTotal: CUMULATIVE }),
     agreement: { clauses: [] },
-    buyerSig: "0xabcdef",
 } as unknown as CommitmentPayload;
 
 function renderCard(onAccept = vi.fn(), payload: CommitmentPayload = PAYLOAD) {
     render(<YourTurnCard act="accept" payload={payload} onAct={onAccept} onDismiss={() => {}} isActing={false} listings={[]} />);
     return onAccept;
+}
+
+/**
+ * Runs the step a card handed to the flow, and expects it to approve the
+ * seller bond, 2 × cumulative value. The allowance is the seller's own, on
+ * the order's token, to the contract of the path the order was signed for:
+ * the Core here.
+ */
+function expectSellerBondApprovedToCore(beforeBroadcast: () => Promise<void>) {
+    void beforeBroadcast();
+    const { sellerBond } = calculateBonds(CUMULATIVE, PAYMENT);
+    expect(approval.approve).toHaveBeenCalledWith(sellerBond);
+    expect(approval.args.at(-1)).toEqual({
+        tokenAddress: "0x00000000000000000000000000000000000000c1",
+        owner: SELLER,
+        spender: "0x1111111111111111111111111111111111111111",
+    });
 }
 
 describe("YourTurnCard — no act while the order's path is read", () => {
@@ -142,17 +151,7 @@ describe("YourTurnCard accept — the seller's bond is approved after the terms 
         const onAccept = renderCard();
         expect(screen.getByText("Your seller bond:")).toBeTruthy();
         fireEvent.click(screen.getByTestId("btn-accept-order"));
-        const beforeBroadcast = onAccept.mock.calls[0][0] as () => Promise<void>;
-        void beforeBroadcast();
-        const { sellerBond } = calculateBonds(CUMULATIVE, PAYMENT);
-        expect(approval.approve).toHaveBeenCalledWith(sellerBond);
-        // The allowance is the seller's own, on the order's token, to the
-        // contract of the path the order was signed for: the Core here.
-        expect(approval.args.at(-1)).toEqual({
-            tokenAddress: "0x00000000000000000000000000000000000000c1",
-            owner: SELLER,
-            spender: "0x1111111111111111111111111111111111111111",
-        });
+        expectSellerBondApprovedToCore(onAccept.mock.calls[0][0] as () => Promise<void>);
     });
 
     it("an allowance that already covers the bond sends no approval, and the step resolves", async () => {
@@ -242,6 +241,26 @@ describe("YourTurnCard — the bond figure on the card is the SDK's calculateBon
     });
 });
 
+describe("YourTurnCard — a wallet that is neither party has no bond", () => {
+    it.each([
+        ["a third wallet", "0x00000000000000000000000000000000000000c9"],
+        ["no wallet", undefined],
+    ] as const)("%s reads no bond: not the seller's, not zero, and nothing is approved", (_who, address) => {
+        wallet.address = address as typeof wallet.address;
+        approval.covered = false;
+        approval.approve = vi.fn();
+        const onAccept = renderCard();
+        expect(screen.getByTestId("orders-no-own-bond")).toBeTruthy();
+        expect(screen.queryByText("Your seller bond:")).toBeNull();
+        expect(screen.queryByText("Your buyer bond:")).toBeNull();
+        // No allowance is read for a wallet that locks nothing.
+        expect((approval.args.at(-1) as { owner?: string }).owner).toBeUndefined();
+        fireEvent.click(screen.getByTestId("btn-accept-order"));
+        void (onAccept.mock.calls[0][0] as () => Promise<void>)();
+        expect(approval.approve).not.toHaveBeenCalled();
+    });
+});
+
 describe("YourTurnCard submit — the seller's bond is approved after the commit confirm", () => {
     const SIGNED = { ...PAYLOAD, sellerSig: "0x123456" } as unknown as CommitmentPayload;
     function renderReady(onSubmit = vi.fn()) {
@@ -265,15 +284,7 @@ describe("YourTurnCard submit — the seller's bond is approved after the commit
     it("the step handed to the flow approves the seller bond, 2 × cumulative value, exactly the bond shown", () => {
         const onSubmit = renderReady();
         fireEvent.click(screen.getByTestId("btn-submit-ready-order"));
-        const beforeBroadcast = onSubmit.mock.calls[0][0] as () => Promise<void>;
-        void beforeBroadcast();
-        const { sellerBond } = calculateBonds(CUMULATIVE, PAYMENT);
-        expect(approval.approve).toHaveBeenCalledWith(sellerBond);
-        expect(approval.args.at(-1)).toEqual({
-            tokenAddress: "0x00000000000000000000000000000000000000c1",
-            owner: SELLER,
-            spender: "0x1111111111111111111111111111111111111111",
-        });
+        expectSellerBondApprovedToCore(onSubmit.mock.calls[0][0] as () => Promise<void>);
     });
 
     it("an allowance that already covers the bond sends no approval, and the step resolves", async () => {
@@ -286,18 +297,63 @@ describe("YourTurnCard submit — the seller's bond is approved after the commit
     });
 });
 
+// The Core refuses a commitment whose deadline is before the block that
+// carries it, and the bond approval runs before the broadcast: an act offered
+// past the deadline would have the party pay for an approval no commit can use.
+describe("YourTurnCard — no act past the commitment's deadline, by the chain's time", () => {
+    const SIGNED = { ...PAYLOAD, sellerSig: "0x123456" } as unknown as CommitmentPayload;
+    const DEADLINE = PAYLOAD.commitment.commitDeadline;
+    beforeEach(() => { wallet.address = SELLER; });
+    afterEach(() => { wallet.block = { timestamp: 1_000_000_000n }; });
+
+    it.each([
+        ["submit", SIGNED, "btn-submit-ready-order", "btn-dismiss-ready-order"],
+        ["accept", PAYLOAD, "btn-accept-order", "btn-dismiss-order"],
+    ] as const)("the %s is offered at the deadline's own second, and not one second past it; Dismiss stays", (act, payload, actId, dismissId) => {
+        wallet.block = { timestamp: DEADLINE };
+        const first = render(<YourTurnCard act={act} payload={payload} onAct={vi.fn()} onDismiss={() => {}} isActing={false} listings={[]} />);
+        expect(screen.getByTestId(actId)).toBeTruthy();
+        expect(screen.queryByTestId("orders-act-expired")).toBeNull();
+        first.unmount();
+
+        wallet.block = { timestamp: DEADLINE + 1n };
+        render(<YourTurnCard act={act} payload={payload} onAct={vi.fn()} onDismiss={() => {}} isActing={false} listings={[]} />);
+        expect(screen.queryByTestId(actId)).toBeNull();
+        expect(screen.getByTestId("orders-act-expired").textContent).toBe("Its deadline has passed on the chain, so this order can no longer be sent.");
+        expect(screen.getByTestId(dismissId)).toBeTruthy();
+    });
+
+    it("the submit is not offered while the chain's time cannot be read, and the card says so", () => {
+        wallet.block = null;
+        render(<YourTurnCard act="submit" payload={SIGNED} onAct={vi.fn()} onDismiss={() => {}} isActing={false} listings={[]} />);
+        expect(screen.queryByTestId("btn-submit-ready-order")).toBeNull();
+        expect(screen.getByTestId("orders-act-time-unread")).toBeTruthy();
+    });
+
+    it("past the deadline no gas cost is read: no approval is priced for a commit the Core refuses", async () => {
+        wallet.block = { timestamp: DEADLINE + 1n };
+        wallet.estimated = [];
+        wallet.client = { estimateContractGas: (c: { functionName: string; address: string; args: unknown[] }) => { wallet.estimated.push(c); return Promise.resolve(50_000n); }, getGasPrice: () => Promise.resolve(1n) };
+        approval.covered = false;
+        render(<YourTurnCard act="submit" payload={SIGNED} onAct={vi.fn()} onDismiss={() => {}} isActing={false} listings={[]} />);
+        await new Promise((r) => setTimeout(r, 0));
+        expect(screen.queryByTestId("orders-gas-cost")).toBeNull();
+        expect(wallet.estimated).toEqual([]);
+        wallet.client = undefined;
+    });
+});
+
 describe("YourTurnCard — the gas cost of the next transaction the act sends", () => {
     const SIGNED = { ...PAYLOAD, sellerSig: "0x123456" } as unknown as CommitmentPayload;
     beforeEach(() => {
         wallet.address = SELLER;
         wallet.estimated = [];
-        wallet.client = {
-            estimateContractGas: (config: { functionName: string; address: string; args: unknown[] }) => {
-                wallet.estimated.push(config);
-                return Promise.resolve(50_000n);
-            },
-            getGasPrice: () => Promise.resolve(2_000_000_000n),
-        };
+        wallet.client = gasPricedClient({
+            chain: undefined,
+            gas: 50_000n,
+            gasPrice: 2_000_000_000n,
+            estimated: (config: { functionName: string; address: string; args: unknown[] }) => { wallet.estimated.push(config); },
+        });
     });
     afterEach(() => {
         wallet.client = undefined;
@@ -344,7 +400,7 @@ describe("YourTurnCard — the gas cost of the next transaction the act sends", 
 
     it("while the accept sends its commit, shows nothing when the estimate fails", async () => {
         approval.covered = true;
-        wallet.client = { estimateContractGas: () => Promise.reject(new Error("execution reverted")), getGasPrice: () => Promise.resolve(2_000_000_000n) };
+        wallet.client = gasPricedClient({ chain: undefined, gas: () => Promise.reject(new Error("execution reverted")), gasPrice: 2_000_000_000n });
         accepting(SENDING);
         await new Promise((r) => setTimeout(r, 0));
         await new Promise((r) => setTimeout(r, 0));

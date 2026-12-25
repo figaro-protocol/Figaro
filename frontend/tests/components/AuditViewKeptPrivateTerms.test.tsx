@@ -16,14 +16,13 @@
  * does not read.
  */
 import React from "react";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import "../support/auditNoVerdict";
+import "../support/clauseSpecsLoaded";
+import { BUYER, ORDER, PROCESS, SELLER } from "../support/parties";
+import { render, screen } from "@testing-library/react";
 
-const BUYER = "0x00000000000000000000000000000000000000b1";
-const SELLER = "0x00000000000000000000000000000000000000a1";
 const OTHER = "0x00000000000000000000000000000000000000e1";
-const ORDER = `0x${"0a".repeat(32)}`;
-const PROCESS = `0x${"ab".repeat(32)}`;
 
 const { wallet, orders, agreementReads } = vi.hoisted(() => ({
     wallet: { address: undefined as string | undefined },
@@ -32,34 +31,21 @@ const { wallet, orders, agreementReads } = vi.hoisted(() => ({
 }));
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => wallet.address }));
-vi.mock("@/hooks/useProcessOrders", () => ({ useProcessOrders: () => orders }));
 vi.mock("@/hooks/useProcessAgreements", () => ({ useProcessAgreementReads: () => agreementReads }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ version: 0, loaded: true, errors: [] }) }));
 vi.mock("@/lib/core/attestationIndexer", () => ({ getAttestationsByOrder: async () => [] }));
-vi.mock("@/lib/data/audit/signatureVerdicts", () => ({ verifyOrderCommitSignatures: async () => { throw new Error("no verdict"); } }));
-vi.mock("@/components/runtime/WitnessPinErasure", () => ({ WitnessPinErasure: () => null }));
 
 import { ProcessClauseEvidence } from "@/app/(app)/audit/_components/ProcessClauseEvidence";
 import { buildOrderAgreement, computeCheckoutHash, publicForm } from "@figaro-protocol/sdk";
-import { loadClauseSpec, setClauseSpecFetcher, specSource } from "@/lib/shared/clauseSpecSource";
+import { specSource } from "@/lib/shared/clauseSpecSource";
 import { keepCommittedPrivateClauses } from "@/lib/core/witnessContent";
 import { present } from "@/lib/shared/networkRead";
-import { pinSpec } from "../lib/primeClauseSpecs";
+import { loadPinned } from "../support/pinnedSpec";
+import { privateTermClause } from "../support/privateGradeClause";
 
-const privateSpec = pinSpec({
-    clauseId: "figaro-test-kept-term",
-    version: 1,
-    title: "Kept term",
-    description: "A made-up clause with a private committed value.",
-    fields: [
-        { name: "grade", type: "string", required: true, disposition: "private" },
-        { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true },
-    ],
-});
+const privateSpec = privateTermClause("figaro-test-kept-term", "Kept term");
 
 beforeAll(async () => {
-    setClauseSpecFetcher(async () => privateSpec.bytes);
-    await loadClauseSpec(privateSpec.clauseKey, `mem://${privateSpec.clauseKey}`);
+    await loadPinned(privateSpec, `mem://${privateSpec.clauseKey}`);
     // The buyer signs: it keeps its private clause in this browser, and the
     // network serves the agreement's public form.
     const { agreement } = buildOrderAgreement(BUYER, SELLER, {
@@ -73,12 +59,10 @@ beforeAll(async () => {
     agreementReads.set(checkoutHash, present(pinned));
 });
 
-afterEach(() => cleanup());
-
 describe("the audit view shows a party its own kept private terms", () => {
     it("the connected party that keeps the copy sees its values, marked as held in this browser and published nowhere", async () => {
         wallet.address = BUYER;
-        render(<ProcessClauseEvidence processId={PROCESS} />);
+        render(<ProcessClauseEvidence read={orders as never} />);
         const field = await screen.findByTestId(`audit-field-${privateSpec.clauseKey}-grade`);
         expect(field.textContent).toContain("grade-b-kept");
         expect(field.textContent).toContain("this wallet's own copy in this browser");
@@ -88,7 +72,7 @@ describe("the audit view shows a party its own kept private terms", () => {
 
     it("a visitor with no wallet sees the clause withheld: no value, and the list of what the evidence lacks names it", async () => {
         wallet.address = undefined;
-        render(<ProcessClauseEvidence processId={PROCESS} />);
+        render(<ProcessClauseEvidence read={orders as never} />);
         await screen.findByTestId(`audit-clause-${privateSpec.clauseKey}`);
         expect(screen.queryByTestId(`audit-field-${privateSpec.clauseKey}-grade`)).toBeNull();
         expect(screen.queryByTestId(`audit-clause-kept-${privateSpec.clauseKey}`)).toBeNull();
@@ -98,7 +82,7 @@ describe("the audit view shows a party its own kept private terms", () => {
 
     it("a wallet that keeps no copy sees the clause withheld", async () => {
         wallet.address = OTHER;
-        render(<ProcessClauseEvidence processId={PROCESS} />);
+        render(<ProcessClauseEvidence read={orders as never} />);
         await screen.findByTestId(`audit-clause-${privateSpec.clauseKey}`);
         expect(screen.queryByTestId(`audit-field-${privateSpec.clauseKey}-grade`)).toBeNull();
         expect(screen.getByTestId("audit-clause-evidence").textContent).not.toContain("grade-b-kept");

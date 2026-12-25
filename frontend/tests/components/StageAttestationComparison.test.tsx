@@ -13,6 +13,8 @@
  */
 import React from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import "../support/clauseSpecsLoaded";
+import { BUYER, CHAIN_ID, SELLER } from "../support/parties";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import { encodeContentFromSpec } from "@figaro-protocol/sdk/clauses";
 import { keccak256, type Hex } from "viem";
@@ -25,16 +27,16 @@ vi.mock("@/lib/core/witnessContent", () => ({
     resolveHeldWitnessContent: async (_holder: unknown, place: { orderHash: string; contentRef: string }) =>
         held.get(`${place.orderHash.toLowerCase()}:${place.contentRef.toLowerCase()}`) ?? published.get(place.contentRef.toLowerCase()) ?? null,
 }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ version: 0, loaded: true, errors: [] }) }));
-vi.mock("@/lib/core/useWitnessHolder", () => ({ useWitnessHolder: () => ({ address: "0x2222222222222222222222222222222222222222", chainId: 31337 }) }));
+vi.mock("@/lib/core/useWitnessHolder", () => ({ useWitnessHolder: () => ({ address: SELLER, chainId: CHAIN_ID }) }));
 
 import { StageAttestationComparison } from "@/components/runtime/StageAttestationComparison";
 import type { RuntimeAttestation } from "@/lib/core/attestationIndexer";
-import { getClauseSpec, loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
+import { getClauseSpec } from "@/lib/shared/clauseSpecSource";
 import { pinSpec } from "../lib/primeClauseSpecs";
+import { loadPinnedSpecs } from "../support/pinnedSpec";
+import { clauseBlock } from "../support/termClause";
+import { BLINDING_FIELD } from "../support/privateGradeClause";
 
-const BUYER = "0x1111111111111111111111111111111111111111";
-const SELLER = "0x2222222222222222222222222222222222222222";
 const COURIER = "0x3333333333333333333333333333333333333333";
 const DOC = `0x${"ab".repeat(32)}`;
 const OTHER_DOC = `0x${"cd".repeat(32)}`;
@@ -62,12 +64,6 @@ const stageFields = [
     { name: "locator", type: "string", format: "uri", required: false, minLength: 0, maxLength: 512, label: "Locator" },
 ];
 
-const blockOf = (scope: "process" | "agreement") => ({
-    design: { article: "test-article", scope, nestsUnder: null, fills: ["designNote"], composes: null },
-    checkout: { catalogueFills: [], profileFills: [] },
-    runtime: { interaction: null },
-});
-
 const specOf = (clauseId: string, scope: "process" | "agreement") => ({
     clauseId,
     version: 1,
@@ -75,7 +71,7 @@ const specOf = (clauseId: string, scope: "process" | "agreement") => ({
     description: "A made-up clause for this test.",
     fields: [{ name: "designNote", type: "string", required: true, minLength: 1, maxLength: 140, label: "Design note" }],
     stages: { "1": stageFields },
-    block: blockOf(scope),
+    block: clauseBlock("test-article", scope, ["designNote"]),
 });
 
 const sharedPin = pinSpec(specOf("figaro-test-shared-variation", "process"));
@@ -85,7 +81,7 @@ const privatePin = pinSpec({
     stages: {
         "1": [
             { name: "reading", type: "string", required: true, minLength: 1, maxLength: 40, label: "Reading", disposition: "private" },
-            { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true },
+            BLINDING_FIELD,
         ],
     },
 });
@@ -95,11 +91,7 @@ const SHARED = sharedPin.clauseKey;
 const PER_ORDER = perOrderPin.clauseKey;
 
 beforeAll(async () => {
-    const bytes = new Map([["mem://shared", sharedPin.bytes], ["mem://per-order", perOrderPin.bytes], ["mem://private", privatePin.bytes]]);
-    setClauseSpecFetcher(async (uri) => bytes.get(uri) ?? "");
-    await loadClauseSpec(SHARED, "mem://shared");
-    await loadClauseSpec(PRIVATE_READING, "mem://private");
-    await loadClauseSpec(PER_ORDER, "mem://per-order");
+    await loadPinnedSpecs(sharedPin, privatePin, perOrderPin);
 });
 
 let block = 10;

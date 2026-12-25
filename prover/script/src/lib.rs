@@ -13,24 +13,27 @@
 //!   normal Rust test suite. Catches guest-program drift without
 //!   requiring the full real-proof CPU budget.
 //!
+//! `execute_guest` is the one mock run of the guest those two and the cycle
+//! measurement (`examples/guest_cycles.rs`) share.
+//!
 //! The guest reads no clause: an attestation carries the clause key, the
 //! committed clauseData's hash and the inclusion proof, as the coordinator
 //! takes them. The builder loads the canonical spec from `clauses/` on the
 //! host only to derive the clause key, `keccak256` of those bytes.
+//!
+//! The order, its signatures, the attestations, the resolve and the batch
+//! around them are `figaro_test_support`'s builders, which the rules crate's
+//! tests and the relay's tests build theirs with too.
 
-use alloy_primitives::{keccak256, B256, U256};
+use alloy_primitives::keccak256;
 
-use figaro_kernel::eip712::*;
-use figaro_kernel::kernel::format_leaf;
+use figaro_kernel::kernel::derive_commitment_ids;
 use figaro_kernel::types::*;
 use figaro_test_support::{
-    domain, empty_snapshot, load_spec_json, make_signing_key, sign_commitment, sign_digest,
-    sign_resolve, BUYER, BUYER_KEY, CHAIN_ID, CORE, SELLER1, SELLER1_KEY, TOKEN,
+    batch, domain, ether, load_spec_json, make_signing_key, root_order, signed_attestation,
+    signed_commit, signed_resolve, single_clause_agreement, single_clause_witness, BUYER_KEY,
+    CLAUSE_DATA, SELLER1_KEY,
 };
-
-/// The committed agreement clause this batch attests against — the
-/// canonical-JSON clauseData for the figaro-modalities clause.
-pub const CLAUSE_DATA: &str = r#"{"modality":"delivery"}"#;
 
 // ── Canonical batch builder ──────────────────────────────────────────
 
@@ -72,89 +75,56 @@ pub fn build_batch_input_of(processes: usize) -> BatchInput {
     let re_assert_content_ref = keccak256(CLAUSE_DATA.as_bytes());
 
     // Single-clause agreement: checkout_hash IS the lone clause leaf, the
-    // agreement format's leaf over the clause key and the clauseData's hash.
-    let agreement_leaf = format_leaf(&clause_key, &re_assert_content_ref);
+    // agreement format's leaf over the clause key and the clauseData's hash
+    // (`CLAUSE_DATA`, the canonical-JSON clauseData for the figaro-modalities
+    // clause).
+    let agreement_leaf = single_clause_agreement(&clause_key);
 
     let mut operations = Vec::with_capacity(processes * 4);
     for i in 0..processes {
-        let root = Commitment {
-            process_id: B256::ZERO,
-            buyer: BUYER,
-            seller: SELLER1,
-            token: TOKEN,
-            payment: U256::from(100_000_000_000_000_000_000u128),
-            running_total: U256::from(100_000_000_000_000_000_000u128),
-            checkout_hash: agreement_leaf,
-            salt: U256::from(42u64 + i as u64),
-            commit_deadline: U256::from(2000u64),
-        };
-
-        let root_buyer_sig = sign_commitment(&root, &domain, &buyer_key);
-        let root_seller_sig = sign_commitment(&root, &domain, &seller1_key);
-
-        let root_struct_hash = commitment_struct_hash(&root);
-        let process_id = typed_data_hash(&domain, &root_struct_hash);
-        let order_hash = compute_order_hash(&process_id, &root_struct_hash);
-
-        let resolve_sig = sign_resolve(&process_id, &root.payment, &domain, &buyer_key);
-
-        let attest_struct =
-            attest_seller_struct_hash(&order_hash, &clause_key, 0, &witness_content_ref);
-        let attest_sig = sign_digest(&seller1_key, &typed_data_hash(&domain, &attest_struct));
-
-        let buyer_attest_struct = attest_buyer_struct_hash(
-            &process_id,
-            &order_hash,
-            &clause_key,
-            0,
-            &re_assert_content_ref,
-        );
-        let buyer_attest_sig =
-            sign_digest(&buyer_key, &typed_data_hash(&domain, &buyer_attest_struct));
+        let root = root_order(ether(100), agreement_leaf, 42 + i as u64);
+        let (_, process_id) = derive_commitment_ids(&domain, &root);
 
         // Attestations precede the resolve: the evidence window closes at
         // resolution.
-        operations.push(KernelOp::Commit {
-            commitment: root.clone(),
-            buyer_sig: root_buyer_sig,
-            seller_sig: root_seller_sig,
-        });
-        operations.push(KernelOp::AttestAsSeller {
-            target: root.clone(),
-            clause_id: clause_key,
-            stage: 0,
-            content_ref: witness_content_ref,
-            seller_sig: attest_sig,
-            proof: AttestationWitness {
-                clause_data_hash: keccak256(CLAUSE_DATA.as_bytes()),
-                inclusion_proof: vec![],
-            },
-        });
-        operations.push(KernelOp::AttestAsBuyer {
-            target: root.clone(),
-            clause_id: clause_key,
-            stage: 0,
-            content_ref: re_assert_content_ref,
-            buyer_sig: buyer_attest_sig,
-            proof: AttestationWitness {
-                clause_data_hash: keccak256(CLAUSE_DATA.as_bytes()),
-                inclusion_proof: vec![],
-            },
-        });
-        operations.push(KernelOp::Resolve {
+        operations.push(signed_commit_of(&root));
+        operations.push(signed_attestation(
+            AttesterRole::Seller,
+            &root,
+            clause_key,
+            0,
+            witness_content_ref,
+            single_clause_witness(),
+            (&domain, &seller1_key),
+        ));
+        operations.push(signed_attestation(
+            AttesterRole::Buyer,
+            &root,
+            clause_key,
+            0,
+            re_assert_content_ref,
+            single_clause_witness(),
+            (&domain, &buyer_key),
+        ));
+        operations.push(signed_resolve(
             process_id,
-            running_total: root.payment,
-            commitments: vec![root],
-            buyer_sig: resolve_sig,
-        });
+            root.payment,
+            vec![root],
+            &domain,
+            &buyer_key,
+        ));
     }
 
-    BatchInput {
-        chain_id: CHAIN_ID,
-        verifying_contract: CORE,
-        block_timestamp: 1000,
-        operations,
-        prev_state: empty_snapshot(),
+    batch(operations)
+}
+
+/// The canonical batch's order: the commitment its first operation commits.
+/// A test that needs an order of its own changes a field of this one and
+/// signs it with [`signed_commit_of`].
+pub fn canonical_commitment() -> Commitment {
+    match build_canonical_batch_input().operations.swap_remove(0) {
+        KernelOp::Commit { commitment, .. } => commitment,
+        other => panic!("the canonical batch opens with a commit, got {other:?}"),
     }
 }
 
@@ -162,12 +132,36 @@ pub fn build_batch_input_of(processes: usize) -> BatchInput {
 /// and the first seller's keys) under the canonical domain: the relay's tests'
 /// one builder of a signed commit of their own.
 pub fn signed_commit_of(c: &Commitment) -> KernelOp {
-    let domain = domain();
-    KernelOp::Commit {
-        commitment: c.clone(),
-        buyer_sig: sign_commitment(c, &domain, &make_signing_key(BUYER_KEY)),
-        seller_sig: sign_commitment(c, &domain, &make_signing_key(SELLER1_KEY)),
-    }
+    signed_commit(c, BUYER_KEY, SELLER1_KEY)
+}
+
+// ── The guest, run on the host ───────────────────────────────────────
+
+/// The guest program's ELF, as this crate's build script built it.
+pub fn guest_elf() -> sp1_sdk::Elf {
+    sp1_sdk::include_elf!("figaro-prover")
+}
+
+/// `guest` as the guest reads it from SP1's stdin.
+pub fn guest_stdin(guest: &GuestInput) -> sp1_sdk::SP1Stdin {
+    let mut stdin = sp1_sdk::SP1Stdin::new();
+    stdin.write(guest);
+    stdin
+}
+
+/// Run the guest on `guest` in SP1's mock executor, with no proof: the public
+/// values it committed (none when the guest aborted) and the run's report.
+pub async fn execute_guest(
+    guest: &GuestInput,
+) -> (sp1_sdk::SP1PublicValues, sp1_sdk::ExecutionReport) {
+    use sp1_sdk::Prover;
+    sp1_sdk::ProverClient::builder()
+        .mock()
+        .build()
+        .await
+        .execute(guest_elf(), guest_stdin(guest))
+        .await
+        .expect("guest execution failed")
 }
 
 /// The canonical seller attestation (`build_canonical_batch_input`'s second

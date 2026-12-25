@@ -19,15 +19,12 @@ import { getAddress, type Hex } from "viem";
 import { localhost } from "viem/chains";
 import { ABSENT, FAILED, PENDING, present } from "@/lib/shared/networkRead";
 import type { ReleaseCandidate } from "@/lib/shared/compareRelease";
-import type { ReleaseContract } from "@/lib/shared/releaseCodeFile";
 import type { ContractRow, ReleaseCheck } from "@/app/(app)/contracts/_components/useReleaseCheck";
 import { CONNECT_PROMPT } from "../lib/__fixtures__/noWallet";
+import { coreEntry, releaseFile } from "../support/releaseFile";
 import { CONTRACTS as SCRIPT_CONTRACTS } from "../../../scripts/release-code-lib.mjs";
 
 const m = vi.hoisted(() => ({ check: undefined as unknown }));
-vi.mock("wagmi", () => ({
-    useAccount: () => ({ address: undefined, isConnected: false, status: "disconnected" as const }),
-}));
 vi.mock("@/app/(app)/contracts/_components/useReleaseCheck", () => ({
     useReleaseCheck: () => m.check,
 }));
@@ -40,18 +37,8 @@ const H2 = `0x${"22".repeat(32)}` as Hex;
 const COMMIT = "a".repeat(40);
 const URL1 = `/release-code/${COMMIT}.json`;
 
-const entry: ReleaseContract = {
-    name: "FigaroCore", source: "src/core/kernel/FigaroCore.sol", runtimeLength: 100,
-    maskedKeccak: H1, executableKeccak: H2, metadata: { cborLength: 51, ipfs: `0x1220${"00".repeat(32)}`, solc: "0.8.39" },
-    immutables: [], functions: { "commit()": "0x12345678" },
-};
-const candidate: ReleaseCandidate = {
-    url: URL1,
-    file: {
-        releaseCommit: COMMIT, about: "", guestKey: null, contracts: { figaroCore: entry },
-        build: { command: "forge build --via-ir --ast", solc: "0.8.39", evmVersion: "cancun", optimizer: true, runs: 200, viaIR: true, bytecodeHash: "ipfs" },
-    },
-};
+const entry = coreEntry(H1, H2);
+const candidate: ReleaseCandidate = { url: URL1, file: releaseFile(COMMIT, entry) };
 
 function row(over: Partial<ContractRow>): ContractRow {
     return { key: "figaroCore", name: "FigaroCore", address: A, noAddress: null, verdict: { state: "reading" }, proxy: PENDING, constants: null, entry: null, ...over };

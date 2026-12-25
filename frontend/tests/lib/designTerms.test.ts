@@ -13,50 +13,48 @@
  * them, served by key: no clause is named as a rule, and the tests locate
  * each by the key its spec hashes to. No chain, no browser.
  */
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { HydratedProcessDesign } from "@figaro-protocol/sdk";
 import { projectDesignTerms, type ClauseTerms, type DesignTerms } from "@/lib/checkout/designTerms";
-import { _resetClauseSpecCache_TESTING_ONLY, getClauseSpec, loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
-import { hydrateAuthored, pinSpec } from "./primeClauseSpecs";
+import { _resetClauseSpecCache_TESTING_ONLY, getClauseSpec } from "@/lib/shared/clauseSpecSource";
+import { hydrateAuthored, pinSpec, authoredSpec } from "./primeClauseSpecs";
+import { loadPinnedSpecs } from "../support/pinnedSpec";
 
 const TOKEN = "0x6Bb43E3C52dd24CEeD652B9069A97cc9E21c99EB" as const;
 const GEOCODER = "https://geocoder.invalid/search";
 
-const raw = (name: string) => JSON.parse(readFileSync(path.resolve(process.cwd(), `../clauses/${name}.json`), "utf8"));
 const withField = (spec: Record<string, unknown>, field: Record<string, unknown>) =>
     ({ ...spec, title: `${spec.title} (lookalike)`, fields: [...(spec.fields as unknown[]), field] });
 
 /** A profile field (`divisor`), a derived one (`billedMassGrams`) and one
  *  buyer field. */
-const DIMWEIGHT_PLUS = pinSpec(withField(raw("figaro-dimweight"), { name: "packagingNote", type: "string", required: false, label: "Packaging note" }));
+const DIMWEIGHT_PLUS = pinSpec(withField(authoredSpec("figaro-dimweight"), { name: "packagingNote", type: "string", required: false, label: "Packaging note" }));
 /** A priced-lines field (`lineItems`): the checkout fills it from the cart. */
-const COMMERCE = pinSpec(raw("figaro-commerce"));
+const COMMERCE = pinSpec(authoredSpec("figaro-commerce"));
 /** A designer fill (`geocoder`) beside buyer fields. */
-const GEOLOCATION = pinSpec(raw("figaro-geolocation"));
+const GEOLOCATION = pinSpec(authoredSpec("figaro-geolocation"));
 /** Catalog fields and a declared later stage. */
-const COLD_CHAIN = pinSpec(raw("figaro-cold-chain"));
+const COLD_CHAIN = pinSpec(authoredSpec("figaro-cold-chain"));
 /** A clause that signs the empty anchor: its content is attested. */
-const COURIER = pinSpec(raw("figaro-courier-process"));
+const COURIER = pinSpec(authoredSpec("figaro-courier-process"));
 /** An assembly-scoped clause the designer values. */
-const UTILITY_TOKEN = pinSpec(raw("figaro-utility-token"));
+const UTILITY_TOKEN = pinSpec(authoredSpec("figaro-utility-token"));
 /** A private set: one private buyer field and its blinding field. */
 const PRIVATE_NOTE = pinSpec({
-    ...raw("figaro-hazmat"),
+    ...authoredSpec("figaro-hazmat"),
     clauseId: "lookalike-private-note",
     title: "Private delivery note",
     fields: [
         { name: "deliveryNote", type: "string", required: true, disposition: "private", label: "Delivery note" },
         { name: "salt", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true },
     ],
-    block: { ...raw("figaro-hazmat").block, checkout: { ...raw("figaro-hazmat").block.checkout, catalogueFills: [] } },
+    block: { ...authoredSpec("figaro-hazmat").block, checkout: { ...authoredSpec("figaro-hazmat").block.checkout, catalogueFills: [] } },
 });
 /** A private clause whose spec names its field among the designer's fills,
  *  which no tool honors for a private field (`clauseDesignFills`), and a
  *  design that carries a value for it anyway: the value never shows. */
 const PRIVATE_DESIGNED = pinSpec({
-    ...raw("figaro-hazmat"),
+    ...authoredSpec("figaro-hazmat"),
     clauseId: "lookalike-private-designed",
     title: "Private designer term",
     fields: [
@@ -64,21 +62,14 @@ const PRIVATE_DESIGNED = pinSpec({
         { name: "salt", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true },
     ],
     block: {
-        ...raw("figaro-hazmat").block,
-        design: { ...raw("figaro-hazmat").block.design, fills: ["secretTerm"] },
-        checkout: { ...raw("figaro-hazmat").block.checkout, catalogueFills: [] },
+        ...authoredSpec("figaro-hazmat").block,
+        design: { ...authoredSpec("figaro-hazmat").block.design, fills: ["secretTerm"] },
+        checkout: { ...authoredSpec("figaro-hazmat").block.checkout, catalogueFills: [] },
     },
 });
 const SECRET = "a value only the parties may read";
 /** A clause key no registry served: its spec is never loaded. */
 const UNSERVED = "0x00000000000000000000000000000000000000000000000000000000000000aa" as const;
-
-async function load(...pins: { clauseKey: `0x${string}`; bytes: string }[]): Promise<void> {
-    _resetClauseSpecCache_TESTING_ONLY();
-    const byUri = new Map(pins.map((p) => [`mem://${p.clauseKey}`, p.bytes]));
-    setClauseSpecFetcher(async (uri) => byUri.get(uri) ?? "");
-    for (const p of pins) await loadClauseSpec(p.clauseKey, `mem://${p.clauseKey}`);
-}
 
 function design(): HydratedProcessDesign {
     return hydrateAuthored({
@@ -112,7 +103,10 @@ const clause = (terms: DesignTerms, position: number, clauseKey: string): Clause
 const field = (c: ClauseTerms | undefined, name: string) => c?.fields.find((f) => f.name === name);
 
 describe("projectDesignTerms — a registered process design read as terms", () => {
-    beforeAll(async () => { await load(DIMWEIGHT_PLUS, COMMERCE, GEOLOCATION, COLD_CHAIN, COURIER, UTILITY_TOKEN, PRIVATE_NOTE, PRIVATE_DESIGNED); });
+    beforeAll(async () => {
+        _resetClauseSpecCache_TESTING_ONLY();
+        await loadPinnedSpecs(DIMWEIGHT_PLUS, COMMERCE, GEOLOCATION, COLD_CHAIN, COURIER, UTILITY_TOKEN, PRIVATE_NOTE, PRIVATE_DESIGNED);
+    });
     afterAll(() => _resetClauseSpecCache_TESTING_ONLY());
 
     it("lists every agreement in the design's own order, with which it follows", () => {
@@ -178,7 +172,7 @@ describe("projectDesignTerms — a registered process design read as terms", () 
         const articles = second.articles.map((g) => g.article);
         expect(new Set(articles).size).toBe(articles.length);
         for (const group of second.articles) {
-            for (const c of group.clauses) expect(getClauseSpec(c.clauseKey)?.block?.design.article).toBe(group.article);
+            for (const c of group.clauses) expect(getClauseSpec(c.clauseKey)?.hints?.article).toBe(group.article);
         }
     });
 

@@ -21,6 +21,7 @@ import {
     isNewProcessId,
     orderAllowanceRequest,
     orderFeeShares,
+    readChainTimestamp,
     requestOrderAllowance,
     type Agreement,
     type Commitment,
@@ -113,13 +114,12 @@ export async function priceBatchOrder(
         },
         pay: async () => {
             if (operatorPays || payer.wallet === null) return batchPayment(agreement);
-            const { timestamp } = await payer.client.getBlock({ blockTag: "latest" });
             const request = orderAllowanceRequest({
                 quote,
                 cost,
                 chainId: payer.chainId,
                 from: payer.account,
-                now: Number(timestamp),
+                now: Number(await readChainTimestamp(payer.client)),
                 justification: "This order's fee and its share of the batch's gas, drawn by the relay's operator when the batch lands.",
             });
             return batchPayment(agreement, await requestOrderAllowance(payer.wallet, request, quote.delegation_manager));

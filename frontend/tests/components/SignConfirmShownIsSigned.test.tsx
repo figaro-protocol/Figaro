@@ -14,6 +14,8 @@
  */
 import React from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/orderFlowQuiet";
+import "../support/plainModalChrome";
 import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { buildOrderAgreement, computeCheckoutHash, type Commitment, type Hex } from "@figaro-protocol/sdk";
 import { keyOf, primeClauseSpecs } from "../lib/primeClauseSpecs";
@@ -25,15 +27,7 @@ const CURRENCY = `0x${"ab".repeat(20)}` as Hex;
 
 const s = vi.hoisted(() => ({ typedData: [] as Array<{ primaryType: string; message: Record<string, unknown> }> }));
 
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => "0x70997970C51812dc3A010C7d01b50e0d17dc79C8", client: () => ({ chain: { id: 31337 } }) }, {
-    useWalletClient: () => ({ data: null }),
-    useSignTypedData: () => ({
-        signTypedDataAsync: async (typedData: { primaryType: string; message: Record<string, unknown> }) => {
-            s.typedData.push(typedData);
-            return `0x${"11".repeat(65)}`;
-        },
-    }),
-}));
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).signingWagmiMock<{ primaryType: string; message: Record<string, unknown> }>({ address: () => BUYER }, (typedData) => { s.typedData.push(typedData); }));
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x00000000000000000000000000000000000000c0" }));
 vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({
@@ -45,13 +39,7 @@ vi.mock("@figaro-protocol/sdk/agent", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@figaro-protocol/sdk/agent")>()),
     validateDraft: async () => ({ ok: true }),
 }));
-vi.mock("@/lib/core/useFigaroActions", () => ({ useFigaroActions: () => ({ commit: vi.fn() }) }));
-vi.mock("@/lib/composability/useSwapAndCommitActions", () => ({ useSwapAndCommitActions: () => ({ swapAndCommit: vi.fn() }) }));
-vi.mock("@/lib/data/runtimeServicesContext", () => ({ useRuntimeServices: () => ({}) }));
 vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(0));
-vi.mock("@/components/ui/ModalChrome", () => ({
-    ModalChrome: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-}));
 
 import { useOrderCommitmentFlow } from "@/lib/checkout/orderCommitmentFlow";
 import { _resetSignPreviewStore_TESTING_ONLY, _setSignPreviewMode_TESTING_ONLY } from "@/lib/checkout/orderPreview";

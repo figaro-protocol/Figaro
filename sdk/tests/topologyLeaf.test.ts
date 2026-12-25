@@ -24,15 +24,15 @@ import {
     type Agreement,
 } from "../src/agreement.js";
 import { anchorAgreement } from "../src/anchored.js";
+import { labelHash } from "./hex.js";
 
-const K = (label: string): Hex => keccak256(toHex(label));
 const P1 = `0x${"a1".repeat(32)}` as Hex;
 const P2 = `0x${"b2".repeat(32)}` as Hex;
 const bare: Agreement = {
     version: "a1",
     buyer: "0x0000000000000000000000000000000000000001",
     seller: "0x0000000000000000000000000000000000000002",
-    clauses: [{ clause: K("a clause"), data: { modality: "pickup" } }],
+    clauses: [{ clause: labelHash("a clause"), data: { modality: "pickup" } }],
 };
 
 describe("the topology leaf's shape", () => {
@@ -61,12 +61,12 @@ describe("the topology leaf's shape", () => {
     it("is reproduced by no pair of a 32-byte clause key and a 32-byte data hash", () => {
         // The clause leaf's inner preimage is 64 bytes, the topology leaf's 96:
         // keccak256 over two lengths never meets but by a collision.
-        const clauseInner = concat([K("any key"), K("any data")]);
+        const clauseInner = concat([labelHash("any key"), labelHash("any data")]);
         expect((clauseInner.length - 2) / 2).toBe(64);
         for (const follows of [[], [P1], [P1, P2]] as Hex[][]) {
             const leaf = computeTopologyLeaf(follows);
             const dataHash = topologyContentRef(follows);
-            const candidates: Hex[] = [TOPOLOGY_LEAF_DOMAIN, K("figaro-agreement-provenance"), dataHash, numberToHex(follows.length, { size: 32 }), K("a registered clause key")];
+            const candidates: Hex[] = [TOPOLOGY_LEAF_DOMAIN, labelHash("figaro-agreement-provenance"), dataHash, numberToHex(follows.length, { size: 32 }), labelHash("a registered clause key")];
             for (const clause of candidates) {
                 for (const hash of [dataHash, ...candidates]) {
                     expect(computeClauseLeaf({ clause, dataHash: hash })).not.toBe(leaf);
@@ -81,10 +81,10 @@ describe("the topology leaf's shape", () => {
         for (const follows of [[], [P1], [P1, P2]] as Hex[][]) {
             const forged = concat([numberToHex(follows.length, { size: 32 }), topologyContentRef(follows)]);
             expect(() => computeClauseLeaf({ clause: TOPOLOGY_LEAF_DOMAIN, dataHash: forged })).toThrow(/32-byte/);
-            expect(() => computeClauseLeaf({ clause: K("any key"), dataHash: forged })).toThrow(/32-byte/);
+            expect(() => computeClauseLeaf({ clause: labelHash("any key"), dataHash: forged })).toThrow(/32-byte/);
         }
         for (const hash of ["0x", "0x1234", `0x${"ab".repeat(31)}`, `0x${"ab".repeat(33)}`, `0x${"zz".repeat(32)}`]) {
-            expect(() => computeClauseLeaf({ clause: K("any key"), dataHash: hash as Hex })).toThrow(/32-byte/);
+            expect(() => computeClauseLeaf({ clause: labelHash("any key"), dataHash: hash as Hex })).toThrow(/32-byte/);
         }
     });
 
@@ -132,7 +132,7 @@ describe("no clause proof opens the topology leaf", () => {
         // `AttestationCoordinator` rebuilds a leaf as
         // keccak256(keccak256(clauseId ‖ clauseDataHash)): no clauseId given
         // the leaf's own fingerprint reaches the leaf the root holds.
-        for (const clauseId of [TOPOLOGY_LEAF_DOMAIN, K("a registered clause key")]) {
+        for (const clauseId of [TOPOLOGY_LEAF_DOMAIN, labelHash("a registered clause key")]) {
             const rebuilt = keccak256(keccak256(concat([clauseId, topologyContentRef([P1])])));
             expect(verifyInclusionProof(root, rebuilt, proof)).toBe(false);
         }

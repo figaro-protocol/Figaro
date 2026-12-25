@@ -17,10 +17,7 @@ import {
     MULTICALL3_ADDRESS,
     WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI,
     DISABLED_SWAP_FUNDING_LEG,
-    COMMITMENT_TYPES,
-    buildDomain,
     computeOrderHash,
-    type Commitment,
 } from "@figaro-protocol/sdk";
 import {
     decodeCommitCalldata,
@@ -28,6 +25,8 @@ import {
     verifyOrderCommitSignatures,
 } from "@/lib/data/audit/signatureVerdicts";
 import { ANVIL_KEYS } from "../anvilAccounts";
+import { signCommitment } from "../support/signedOrder";
+import { madeUpCommitment } from "../support/madeUpCommitment";
 
 const CHAIN_ID = 31337;
 const CORE = "0x0Dac9D673a37cEAfc220eb0B5646375A6Eb88cb5" as const;
@@ -36,7 +35,13 @@ vi.mock("@/lib/core/contracts", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@/lib/core/contracts")>();
     return {
         ...actual,
-        CONTRACTS: { ...actual.CONTRACTS, core: "0x0Dac9D673a37cEAfc220eb0B5646375A6Eb88cb5" },
+        // The verifier the record names is the one `getBatchVerifier` answers:
+        // the order readers tell a batched commit by its emitter's address.
+        CONTRACTS: {
+            ...actual.CONTRACTS,
+            core: "0x0Dac9D673a37cEAfc220eb0B5646375A6Eb88cb5",
+            get batchVerifier() { return getBatchVerifierMock() ?? ""; },
+        },
         getBatchVerifier: () => getBatchVerifierMock(),
     };
 });
@@ -88,25 +93,11 @@ const strangerAccount = privateKeyToAccount(
     ANVIL_KEYS[2],
 );
 
-const commitment: Commitment = {
-    processId: ZERO_BYTES32,
-    buyer: buyerAccount.address,
-    seller: sellerAccount.address,
+const commitment = madeUpCommitment({
+    processId: ZERO_BYTES32, buyer: buyerAccount.address, seller: sellerAccount.address,
     token: "0x5FbDB2315678afecb367f032d93F642f64180aa3",
-    payment: 1_000_000_000_000_000_000n,
-    runningTotal: 1_000_000_000_000_000_000n,
-    checkoutHash: `0x${"ab".repeat(32)}`,
-    salt: 7n,
-    commitDeadline: 4_000_000_000n,
-};
-
-const signCommitment = (account: typeof buyerAccount) =>
-    account.signTypedData({
-        domain: buildDomain(CHAIN_ID, CORE),
-        types: COMMITMENT_TYPES,
-        primaryType: "Commitment",
-        message: commitment,
-    });
+    payment: 1_000_000_000_000_000_000n, runningTotal: 1_000_000_000_000_000_000n, salt: 7n, commitDeadline: 4_000_000_000n,
+});
 
 const orderHash = computeOrderHash(commitment, CHAIN_ID, CORE);
 
@@ -140,8 +131,8 @@ beforeEach(async () => {
     getBatchVerifierMock.mockReset().mockReturnValue(null);
     getBatchAttestationsByOrderMock.mockReset().mockResolvedValue([]);
     getAllBatchSettledMock.mockReset().mockResolvedValue([]);
-    buyerSig = await signCommitment(buyerAccount);
-    sellerSig = await signCommitment(sellerAccount);
+    buyerSig = await signCommitment(buyerAccount, commitment, CORE);
+    sellerSig = await signCommitment(sellerAccount, commitment, CORE);
     commitInput = encodeFunctionData({
         abi: CORE_ABI,
         functionName: "commit",
@@ -181,12 +172,7 @@ describe("verdictsForCommitCalldata", () => {
     });
 
     it("reports invalid when a signature recovers to someone else", async () => {
-        const forged = await strangerAccount.signTypedData({
-            domain: buildDomain(CHAIN_ID, CORE),
-            types: COMMITMENT_TYPES,
-            primaryType: "Commitment",
-            message: commitment,
-        });
+        const forged = await signCommitment(strangerAccount, commitment, CORE);
         const input = encodeFunctionData({
             abi: CORE_ABI,
             functionName: "commit",
@@ -234,6 +220,28 @@ describe("verdictsForCommitCalldata", () => {
     it("returns null for a bundle that commits no call of this order", async () => {
         expect(await verdictsForCommitCalldata(feeBundle(), orderHash, ctx)).toBeNull();
     });
+
+    it("returns null for an empty bundle", async () => {
+        const empty = encodeFunctionData({ abi: MULTICALL3_ABI, functionName: "aggregate3Value", args: [[]] });
+        expect(await verdictsForCommitCalldata(empty, orderHash, ctx)).toBeNull();
+    });
+
+    // The bundle is read by the SDK's one parse of it, and this reader holds
+    // it to none of the signer's rules: a commit is bound by the order's hash
+    // and its signatures, whatever else the bundle carries.
+    it("reads this order's commit in a bundle the signer would refuse: before the last call, after a call with calldata, with a call allowed to fail", async () => {
+        const approve = `0x095ea7b3${"00".repeat(12)}${"ee".repeat(20)}${"ff".repeat(32)}` as Hex;
+        const odd = encodeFunctionData({
+            abi: MULTICALL3_ABI,
+            functionName: "aggregate3Value",
+            args: [[
+                { target: strangerAccount.address, allowFailure: true, value: 0n, callData: approve },
+                { target: CORE, allowFailure: false, value: 0n, callData: commitInput },
+                { target: strangerAccount.address, allowFailure: false, value: 6n, callData: "0x" },
+            ]],
+        });
+        expect(await verdictsForCommitCalldata(odd, orderHash, ctx)).toEqual({ buyer: "valid", seller: "valid" });
+    });
 });
 
 describe("verifyOrderCommitSignatures", () => {
@@ -260,6 +268,15 @@ describe("verifyOrderCommitSignatures", () => {
             { args: { orderHash }, transactionHash: TX_HASH },
         ]);
         const client = clientWith(async () => ({ input: feeBundle({ target: CORE, callData: commitInput }), to: MULTICALL3_ADDRESS }));
+        const verdicts = await verifyWith(client);
+        expect(verdicts).toEqual({ buyer: "valid", seller: "valid", transactionHash: TX_HASH, batch: null });
+    });
+
+    it("reads the same bundle sent to another address than Multicall3: the carrier is read from the transaction, never from a known address", async () => {
+        getAllOrderCommittedMock.mockResolvedValue([
+            { args: { orderHash }, transactionHash: TX_HASH },
+        ]);
+        const client = clientWith(async () => ({ input: feeBundle({ target: CORE, callData: commitInput }), to: strangerAccount.address }));
         const verdicts = await verifyWith(client);
         expect(verdicts).toEqual({ buyer: "valid", seller: "valid", transactionHash: TX_HASH, batch: null });
     });
@@ -310,13 +327,7 @@ describe("verifyOrderCommitSignatures", () => {
         // selector match alone would read "✗ Invalid" for a commit
         // FigaroCore accepted.
         const WRAPPER = strangerAccount.address;
-        const sign = (a: typeof buyerAccount) =>
-            a.signTypedData({
-                domain: buildDomain(CHAIN_ID, WRAPPER),
-                types: COMMITMENT_TYPES,
-                primaryType: "Commitment",
-                message: commitment,
-            });
+        const sign = (a: typeof buyerAccount) => signCommitment(a, commitment, WRAPPER);
         const input = encodeFunctionData({
             abi: CORE_ABI,
             functionName: "commit",
@@ -348,12 +359,7 @@ describe("verifyOrderCommitSignatures", () => {
     });
 
     it("through another contract, a party whose signature recovers reads valid and one whose does not reads INDIRECT, never invalid", async () => {
-        const forged = await strangerAccount.signTypedData({
-            domain: buildDomain(CHAIN_ID, CORE),
-            types: COMMITMENT_TYPES,
-            primaryType: "Commitment",
-            message: commitment,
-        });
+        const forged = await signCommitment(strangerAccount, commitment, CORE);
         const input = encodeFunctionData({
             abi: WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI,
             functionName: "swapAndCommit",

@@ -25,38 +25,23 @@
  * of this page: the seller is a field of `OrderCommitted`.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { renderHook, waitFor } from "@testing-library/react";
+import { CORE, VERIFIER } from "../support/parties";
 import { walletRecord } from "@figaro-protocol/sdk/derive";
 import { orderCommittedLog, orderResolvedLog, processResolvedLog, word, type FixtureLog } from "./__fixtures__/coreLogs";
+import { cachedGetLogsMock } from "../support/graphCorpusNet";
+import { emitsFrom } from "../support/historyViewMock";
 
-const { cachedGetLogsMock, CORE, VERIFIER, CLIENT, NO_ASSEMBLIES, SPECS } = vi.hoisted(() => ({
-    cachedGetLogsMock: vi.fn(),
-    CORE: "0x1111111111111111111111111111111111111111",
-    VERIFIER: "0x2222222222222222222222222222222222222222",
-    // Token metadata is not answered: the rows keep base units and the address.
-    CLIENT: { chain: { id: 31337 }, readContract: async () => { throw new Error("no token"); } },
+const { NO_ASSEMBLIES } = vi.hoisted(() => ({
     NO_ASSEMBLIES: { read: { status: "present" as const, value: [] }, refetch: () => undefined },
-    SPECS: { version: 0, loaded: true },
 }));
 
-vi.mock("@/lib/core/eventCache", async () => ({
-    ...(await import("../support/historyViewMock")).historyViewMock(() => CLIENT),
-    scanClient: () => CLIENT,
-    cachedGetLogs: (...args: unknown[]) => cachedGetLogsMock(...args),
-    cachedGetReceiptLogs: vi.fn(),
-}));
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: VERIFIER } }));
-vi.mock("@/lib/shared/publicClient", () => ({ publicClient: CLIENT }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => SPECS }));
 vi.mock("@/lib/registries/assemblyChoices", () => ({ useAssemblyChoices: () => NO_ASSEMBLIES }));
 vi.mock("@/lib/core/attestationIndexer", () => ({ getAllAttestationRecords: async () => [] }));
-vi.mock("@/lib/composability/contracts", () => ({
-    getWitnessSwapAndCommitCoordinator: () => null,
-}));
 
-import { useGraphCorpus, type GraphCorpus } from "@/lib/data/graphCorpus";
-import { denominationRows, processRowsForMarket, walletOrderRows, walletRecordSummary } from "@/lib/data/explorer";
+import { readCorpus } from "../support/readCorpus";
+import { denominationRows, drawMarkets, processRowsForMarket, walletOrderRows, walletRecordSummary } from "@/lib/data/explorer";
 
 const PROCESS = word(0xba7c);
 const ORDER = word(0x0bd1);
@@ -71,17 +56,9 @@ const processClosed = processResolvedLog({ address: VERIFIER, blockNumber: 9n, p
 
 /** The verifier emits `logs`, each under its own event name; the Core emits nothing. */
 function verifierEmits(logs: Record<string, FixtureLog[]>) {
-    cachedGetLogsMock.mockImplementation(async (_id: number, opts: { address: string; eventName: string }) =>
-        opts.address === VERIFIER ? (logs[opts.eventName] ?? []) : [],
-    );
+    emitsFrom(cachedGetLogsMock, VERIFIER, logs);
 }
 
-async function readCorpus(): Promise<GraphCorpus> {
-    const { result } = renderHook(() => useGraphCorpus());
-    await waitFor(() => expect(result.current.status).toBe("present"));
-    if (result.current.status !== "present") throw new Error("corpus not present");
-    return result.current.value;
-}
 
 describe("/data/explore reads a batched trade's order events from FigaroBatchVerifier", () => {
     beforeEach(() => {
@@ -91,7 +68,7 @@ describe("/data/explore reads a batched trade's order events from FigaroBatchVer
     it("OrderCommitted from the verifier — market layer: the process is counted and listed", async () => {
         verifierEmits({ OrderCommitted: [committed] });
         const corpus = await readCorpus();
-        expect(corpus.market.unattributedProcessCount).toBe(1);
+        expect(drawMarkets(corpus.process, corpus.attributionByProcess, "design").shape.unattributedProcessCount).toBe(1);
         expect(processRowsForMarket(corpus.process, corpus.attributionByProcess, null).map((r) => r.processId)).toEqual([PROCESS]);
     });
 

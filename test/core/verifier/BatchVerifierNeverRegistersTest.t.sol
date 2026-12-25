@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.24;
+pragma solidity 0.8.39;
 
 import "forge-std/Test.sol";
 import {VmSafe} from "forge-std/Vm.sol";
@@ -12,7 +12,7 @@ import {MembersRegistry} from "src/registries/MembersRegistry.sol";
 import {MockSP1Verifier} from "src/mocks/MockSP1Verifier.sol";
 import {MockERC20} from "src/mocks/MockERC20.sol";
 import {MockERC1271Wallet} from "src/mocks/MockERC1271Wallet.sol";
-import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
+import {FigaroBatchVerifierFixture} from "test/core/verifier/FigaroBatchVerifierTest.t.sol";
 
 /// A contract that does call a registry's register function: the control that
 /// shows the recording below catches such a call.
@@ -30,37 +30,17 @@ contract CallsRegister {
 /// write function of either registry (the list of keys, the members registry), and the verifier itself makes
 /// no call at all, read or write, to any of them. The operation stream's own
 /// tags are the proof program's side (not tested here).
-contract BatchVerifierNeverRegistersTest is Test {
-    bytes32 constant VKEY = bytes32(uint256(0xF16A20));
-    uint256 constant DEPOSIT = 0.001 ether;
-    /// @dev The block time the test runs at.
-    uint64 constant START = 180 days;
-    /// A clause key no registry holds: the batch attests it all the same.
+contract BatchVerifierNeverRegistersTest is FigaroBatchVerifierFixture {
     bytes32 constant CLAUSE_KEY = keccak256("a clause no registry holds");
-    bytes32 constant PROCESS = keccak256("never-registers-process");
-    uint256 constant PAYMENT = 10 ether;
 
-    FigaroBatchVerifier verifier;
-    /// The one list of keys every kind is registered in.
-    KeyRegistry keys;
     MembersRegistry members;
-    MockERC20 token;
 
-    address buyer = address(0xB0B);
-    address seller = address(0x5E11);
     address depositor = address(0xDE9);
 
-    function setUp() public {
-        MockSP1Verifier sp1 = new MockSP1Verifier();
-        keys = new KeyRegistry(DEPOSIT);
+    function setUp() public override {
+        super.setUp();
         members = new MembersRegistry(0, 0);
-        verifier = new FigaroBatchVerifier(address(sp1), VKEY);
-
-        vm.warp(START);
-
-        token = new MockERC20("Mock", "MOCK");
         token.mint(depositor, 1_000 ether);
-        token.mint(address(verifier), 1_000 ether);
         vm.prank(depositor);
         token.approve(address(verifier), type(uint256).max);
     }
@@ -121,82 +101,29 @@ contract BatchVerifierNeverRegistersTest is Test {
     }
 
     function _registries() internal view returns (address[2] memory) {
-        return [address(keys), address(members)];
-    }
-
-    /// The `0x04` resolve entry the stream carries: processId, len(2), authorization, count(2), commitment.
-    function _resolveEntry(CommitmentTypes.Commitment memory c, bytes memory authorization)
-        internal
-        pure
-        returns (bytes memory)
-    {
-        return bytes.concat(
-            hex"04",
-            c.processId,
-            bytes2(uint16(authorization.length)),
-            authorization,
-            bytes2(uint16(1)),
-            abi.encodePacked(
-                c.processId,
-                c.buyer,
-                c.seller,
-                c.token,
-                c.payment,
-                c.runningTotal,
-                c.checkoutHash,
-                c.salt,
-                c.commitDeadline
-            )
-        );
-    }
-
-    function _resolveDigest() internal view returns (bytes32) {
-        bytes32 structHash = keccak256(
-            abi.encode(keccak256("ResolveProcess(bytes32 processId,uint256 runningTotal)"), PROCESS, PAYMENT)
-        );
-        return SigningTestHelper.typedDataHash(SigningTestHelper.domainOf(address(verifier)), structHash);
+        return [address(registry), address(members)];
     }
 
     /// Run one batch: a deposit leg, the resolution's payout legs, an attestation
     /// of an unregistered clause key, and a resolve entry; return the recorded calls.
     function _runBatchRecorded() internal returns (VmSafe.AccountAccess[] memory log) {
-        CommitmentTypes.Commitment memory c;
-        c.processId = PROCESS;
-        c.buyer = buyer;
-        c.seller = seller;
-        c.token = address(token);
-        c.payment = PAYMENT;
-        c.runningTotal = PAYMENT;
-        c.checkoutHash = keccak256("never-registers-checkout");
-        c.salt = 7;
-        c.commitDeadline = 4_000_000_000;
-
         bytes memory authorization = bytes("guardian-approval");
         vm.etch(buyer, type(MockERC1271Wallet).runtimeCode);
-        MockERC1271Wallet(buyer).approve(_resolveDigest(), authorization);
+        MockERC1271Wallet(buyer).approve(_walletDigest(), authorization);
 
+        FigaroBatchVerifier.NetPosition[] memory payouts = _walletPositions();
         FigaroBatchVerifier.NetPosition[] memory positions = new FigaroBatchVerifier.NetPosition[](3);
         positions[0] = FigaroBatchVerifier.NetPosition(address(token), depositor, 200 ether, 0);
-        positions[1] = FigaroBatchVerifier.NetPosition(address(token), buyer, 0, PAYMENT);
-        positions[2] = FigaroBatchVerifier.NetPosition(address(token), seller, 0, 3 * PAYMENT);
+        (positions[1], positions[2]) = (payouts[0], payouts[1]);
 
         FigaroBatchVerifier.AttestationData[] memory atts = new FigaroBatchVerifier.AttestationData[](1);
         atts[0] = FigaroBatchVerifier.AttestationData(
-            keccak256("order"), PROCESS, seller, CLAUSE_KEY, 0, keccak256("content")
+            keccak256("order"), WALLET_PROCESS, seller, CLAUSE_KEY, 0, keccak256("content")
         );
         FigaroBatchVerifier.BatchEventData memory events = FigaroBatchVerifier.BatchEventData(atts);
 
-        bytes memory operations = _resolveEntry(c, authorization);
-        bytes memory pv = abi.encode(
-            verifier.genesisRoot(),
-            keccak256("never-registers-root"),
-            uint64(block.chainid),
-            address(verifier),
-            BatchHashes.positions(positions),
-            BatchHashes.attestations(atts),
-            uint64(block.timestamp),
-            keccak256(operations)
-        );
+        bytes memory operations = _walletEntry(authorization);
+        bytes memory pv = _pvWithOperations(positions, events, keccak256("never-registers-root"), operations);
 
         vm.startStateDiffRecording();
         verifier.settleBatch(hex"", pv, positions, events, operations);
@@ -215,7 +142,7 @@ contract BatchVerifierNeverRegistersTest is Test {
         address v = address(verifier);
         assertGt(_count(log, v, address(0), bytes4(0)), 0, "the recording sees the verifier's calls");
         assertEq(verifier.batchCount(), 1, "the batch attested an unregistered clause key and landed");
-        assertEq(_count(log, v, address(keys), bytes4(0)), 0, "no call to the list of keys");
+        assertEq(_count(log, v, address(registry), bytes4(0)), 0, "no call to the list of keys");
         assertEq(_count(log, v, address(members), bytes4(0)), 0, "no call to the members registry");
     }
 
@@ -223,10 +150,10 @@ contract BatchVerifierNeverRegistersTest is Test {
         CallsRegister caller = new CallsRegister();
         vm.deal(address(this), 1 ether);
         vm.startStateDiffRecording();
-        caller.go{value: DEPOSIT}(address(keys));
+        caller.go{value: DEPOSIT}(address(registry));
         VmSafe.AccountAccess[] memory log = vm.stopAndReturnStateDiff();
         assertEq(
-            _count(log, address(caller), address(keys), KeyRegistry.register.selector),
+            _count(log, address(caller), address(registry), KeyRegistry.register.selector),
             1,
             "the recording sees the caller's register"
         );

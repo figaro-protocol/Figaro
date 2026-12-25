@@ -17,8 +17,7 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import { privateKeyToAccount } from "viem/accounts";
-import { verifyTypedData, type Address, type Hex } from "viem";
-import { counterSignOffer } from "../src/agent/originate.js";
+import { type Address, type Hex } from "viem";
 import { HttpChannel, makeHttpOfferResponder } from "../src/agent/httpChannel.js";
 import { A2aChannel, makeA2aOfferResponder } from "../src/agent/a2aChannel.js";
 import {
@@ -27,8 +26,6 @@ import {
     decodeBitchatPacket,
     serveBitchatOffers,
     MAX_BITCHAT_OFFER_PACKET_BYTES,
-    type BitchatPeerDirectory,
-    type BitchatTransport,
 } from "../src/agent/bitchatChannel.js";
 import type { CommitmentPayload, OfferHandler } from "../src/agent/coordination.js";
 import { MAX_COMMITMENT_PAYLOAD_BYTES, serializeCommitmentPayload } from "../src/agent/coordination.js";
@@ -58,15 +55,23 @@ import {
     UnboundSealingKeyError,
     verifyPublishedSealingKey,
 } from "../src/handoff/index.js";
-import { signedKeyField, signedKeyFieldFor } from "./sealingKeyFixtures.js";
+import { signedKeyField } from "./sealingKeyFixtures.js";
 import { parseMemberProfileDocument, profileSealingKey, type MemberProfileReader } from "../src/memberProfile.js";
-import { COMMITMENT_TYPES, buildDomain, computeOrderHash } from "../src/commitments.js";
-import { evaluateTypedData, validatePolicy, type SignerPolicy } from "../src/signer/index.js";
-import { profileBinding } from "./hydrate.js";
+import { computeOrderHash } from "../src/commitments.js";
+import { evaluateTypedData } from "../src/signer/index.js";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
-import { CHAIN_ID, CORE, CURRENCY, BUYER, SELLER, DEPLOYMENT, sellerW, assembly, SPECS, buildOffer } from "./offerHandshake.js";
+import { BUYER_PEER, PEERS, SELLER_PEER, meshPair } from "./bitchatMesh.js";
+import {
+    BUYER, BUYER_KEY, PUBLISHED, SEALED_ANSWER, SEALED_SEND, SELLER, SELLER_KEY, buildOffer, profiles, sellerHandler, verifies,
+    recordingFetch as recordingFetchTo, type Responder,
+} from "./offerHandshake.js";
+import { CHAIN_ID, CORE, TOKEN, DEPLOYMENT } from "./parties.js";
+import { policy as signerPolicy } from "./signerFixtures.js";
 
 // ── Fixtures (no chain: signing is local, the carrier records) ───────────────
+
+/** The policy of an agent's signer on this deployment. */
+const POLICY = signerPolicy({ chainId: CHAIN_ID, verifyingContracts: [CORE], contracts: { [CORE]: ["0xaaaaaaaa"] }, token: TOKEN });
 
 const ATTACKER = privateKeyToAccount(ANVIL_KEYS[2]);
 
@@ -76,49 +81,24 @@ function countingHandler(): { handler: OfferHandler; runs: () => number } {
     return {
         handler: async (offer) => {
             runs += 1;
-            return counterSignOffer(
-                sellerW, offer, { chainId: CHAIN_ID, core: CORE, chainNow: 0n }, SPECS, () => true,
-                { requireRootShape: true, currencyAllowlist: [CURRENCY], maxValue: 10_000n },
-                assembly, profileBinding(assembly),
-            );
+            return sellerHandler(offer);
         },
         runs: () => runs,
     };
 }
 
-/** Each member's sealing key: the private half stays with the member. */
-const SELLER_KEY = generateOrderKeypair();
-const BUYER_KEY = generateOrderKeypair();
-
-/**
- * The caller's profile reader, as the SDK expects to be handed one: it stands
- * for a reader that found the member's profile through the members registry's
- * latest event and checked the bytes against the content address. Here the
- * "fetched bytes" are each member's JSON document, parsed by the SDK's parser.
- */
-function profiles(published: Partial<Record<string, string>>): MemberProfileReader {
-    return async (member) => {
-        const key = published[member.toLowerCase()];
-        const document = { name: "Member", ...(key ? { handoffSealingKey: await signedKeyFieldFor([BUYER, SELLER], member, key) } : {}) };
-        return parseMemberProfileDocument(JSON.parse(JSON.stringify(document)), `profile of ${member}`);
-    };
-}
-
-const BOTH_PUBLISH = profiles({
-    [SELLER.address.toLowerCase()]: SELLER_KEY.publicKeyHex,
-    [BUYER.address.toLowerCase()]: BUYER_KEY.publicKeyHex,
-});
 const SELLER_PUBLISHES = profiles({ [SELLER.address.toLowerCase()]: SELLER_KEY.publicKeyHex });
+
+/** The buyer's sealed offer with no reply key: its signer cannot sign one,
+ *  and it opens the answer with its own published key. */
+const sealedWithoutReplyKey = (offer: CommitmentPayload) => prepareOffer(SELLER.address, offer, {
+    sealing: { readProfile: SELLER_PUBLISHES, deployment: DEPLOYMENT, openingKeyHex: BUYER_KEY.privateKeyHex },
+});
 const NOBODY_PUBLISHES = profiles({});
 
 /** A plain wallet client signs the reply key. */
-const walletSigns = (td: ReplyKeyTypedData) => BUYER.signTypedData(td);
-
-const SELLER_SEALING: OfferResponderOptions["sealing"] = {
-    address: SELLER.address,
-    sealingPrivateKeyHex: SELLER_KEY.privateKeyHex,
-    deployment: DEPLOYMENT,
-};
+const walletSigns = SEALED_SEND.sealing.signReplyKey;
+const SELLER_SEALING = SEALED_ANSWER.sealing;
 
 /** Every string a carrier must never hold, each in lowercase. */
 function secretsOf(offer: CommitmentPayload, signed?: CommitmentPayload | null): string[] {
@@ -146,27 +126,13 @@ function expectNoSecrets(recorded: string[], secrets: string[]): void {
     for (const s of secrets) expect(all.includes(s), `the carrier holds ${s.slice(0, 24)}…`).toBe(false);
 }
 
-/** A carrier over fetch: it hands each request body to the responder in this
- *  process and keeps every body it carries, both ways. */
-function recordingFetch(responder: (body: string) => Promise<{ status: number; body: string }>) {
-    const recorded: string[] = [];
-    const fetchFn = (async (_url: unknown, init?: { body?: unknown }) => {
-        const body = String(init?.body ?? "");
-        recorded.push(body);
-        const out = await responder(body);
-        recorded.push(out.body);
-        return new Response(out.status === 204 ? null : out.body, { status: out.status });
-    }) as unknown as typeof fetch;
-    return { recorded, fetchFn };
-}
+/** A carrier over fetch to one seller: every URL reaches `responder`. */
+const recordingFetch = (responder: Responder) => recordingFetchTo(() => responder);
 
 async function expectSellerSigned(signed: CommitmentPayload | null, offer: CommitmentPayload): Promise<void> {
     expect(signed?.sellerSig).toBeTruthy();
     expect(signed!.commitment.checkoutHash).toBe(offer.commitment.checkoutHash);
-    expect(await verifyTypedData({
-        address: SELLER.address, domain: buildDomain(CHAIN_ID, CORE), types: COMMITMENT_TYPES,
-        primaryType: "Commitment", message: signed!.commitment as never, signature: signed!.sellerSig as Hex,
-    })).toBe(true);
+    await verifies(signed!);
 }
 
 // ── The exchange between two agents ──────────────────────────────────────────
@@ -285,7 +251,7 @@ describe("a seller whose profile names a key its wallet did not sign", () => {
     async function refusedAndNothingSent(reader: MemberProfileReader, reason: string) {
         const offer = await buildOffer();
         const { handler, runs } = countingHandler();
-        const carrier = recordingFetch(makeHttpOfferResponder(handler, { sealing: SELLER_SEALING, readProfile: BOTH_PUBLISH }));
+        const carrier = recordingFetch(makeHttpOfferResponder(handler, { sealing: SELLER_SEALING, readProfile: PUBLISHED }));
         const channel = new HttpChannel({
             resolveEndpoint: async () => "https://seller.example/offer",
             fetchFn: carrier.fetchFn,
@@ -352,14 +318,8 @@ describe("a published sealing key, signed by its own wallet", () => {
     });
 
     it("is refused by the policy signer's gate: a binding is the principal's to sign, outside the agent", async () => {
-        const policy = validatePolicy({
-            chainId: CHAIN_ID, verifyingContracts: [CORE], contracts: { [CORE]: ["0xaaaaaaaa"] }, token: CURRENCY,
-            ceilings: { perAction: "2000000", perPeriod: "5000000", periodSecs: 86400 },
-            egress: ["https://rpc.example"], rpcUrl: "https://rpc.example",
-        });
-        if (!policy.ok) throw new Error(policy.errors.join("; "));
         const td = sealingKeyTypedData({ member: BUYER.address, chainId: CHAIN_ID, publicKeyHex: BUYER_KEY.publicKeyHex });
-        expect(evaluateTypedData(policy.policy, BUYER.address, td as never, { token: 0n, native: 0n }).allow).toBe(false);
+        expect(evaluateTypedData(POLICY, BUYER.address, td as never, { token: 0n, native: 0n }).allow).toBe(false);
     });
 });
 
@@ -369,7 +329,7 @@ describe("a rejection's reason", () => {
         const SECRET = "HANDLER-SECRET-TERM-4242";
         const handler: OfferHandler = async () => { throw new Error(`price ${SECRET} is below the floor`); };
         for (const wire of [serializeCommitmentPayload(offer)]) {
-            const out = await makeHttpOfferResponder(handler, { sealing: SELLER_SEALING, readProfile: BOTH_PUBLISH })(wire);
+            const out = await makeHttpOfferResponder(handler, { sealing: SELLER_SEALING, readProfile: PUBLISHED })(wire);
             expect(out.answer).toMatchObject({ outcome: "rejected", inbound: "readable" });
             expect(out.body).toBe("offer rejected");
             expect(out.body).not.toContain(SECRET);
@@ -394,7 +354,7 @@ describe("an offer that came unsealed, from another builder's sender", () => {
     it("is answered sealed to the buyer's published key, and the carrier reads none of the answer", async () => {
         const offer = await buildOffer();
         const { handler, runs } = countingHandler();
-        const answer = await answerOffer(serializeCommitmentPayload(offer), handler, { sealing: SELLER_SEALING, readProfile: BOTH_PUBLISH });
+        const answer = await answerOffer(serializeCommitmentPayload(offer), handler, { sealing: SELLER_SEALING, readProfile: PUBLISHED });
         if (answer.outcome !== "signed") throw new Error(`expected a signed answer, got ${answer.outcome}`);
         expect(answer.answeredAs).toBe("profile-key");
         expect(runs()).toBe(1);
@@ -445,7 +405,7 @@ describe("a party that seals a copy of a signed order again", () => {
     it("draws an answer sealed to the buyer's own key, which the attacker cannot open", async () => {
         const offer = await buildOffer();
         const { handler } = countingHandler();
-        const respond = makeHttpOfferResponder(handler, { sealing: SELLER_SEALING, readProfile: BOTH_PUBLISH });
+        const respond = makeHttpOfferResponder(handler, { sealing: SELLER_SEALING, readProfile: PUBLISHED });
         const attack = await resealed(offer);
         const out = await respond(attack.wire);
         expect(out.status).toBe(200);
@@ -466,19 +426,6 @@ describe("a party that seals a copy of a signed order again", () => {
 // ── An agent behind the policy signer ────────────────────────────────────────
 
 describe("an agent whose signer refuses HandoffMessage typed data", () => {
-    const POLICY: SignerPolicy = (() => {
-        const r = validatePolicy({
-            chainId: CHAIN_ID,
-            verifyingContracts: [CORE],
-            contracts: { [CORE]: ["0xaaaaaaaa"] },
-            token: CURRENCY,
-            ceilings: { perAction: "2000000", perPeriod: "5000000", periodSecs: 86400 },
-            egress: ["https://rpc.example"],
-            rpcUrl: "https://rpc.example",
-        });
-        if (!r.ok) throw new Error(r.errors.join("; "));
-        return r.policy;
-    })();
 
     it("completes the exchange: the answer comes sealed to its own published key", async () => {
         const refusals: string[] = [];
@@ -493,7 +440,7 @@ describe("an agent whose signer refuses HandoffMessage typed data", () => {
         };
         const { handler } = countingHandler();
         const answers: OfferAnswer[] = [];
-        const respond = makeHttpOfferResponder(handler, { sealing: SELLER_SEALING, readProfile: BOTH_PUBLISH });
+        const respond = makeHttpOfferResponder(handler, { sealing: SELLER_SEALING, readProfile: PUBLISHED });
         const carrier = recordingFetch(async (body) => {
             const out = await respond(body);
             answers.push(out.answer);
@@ -502,7 +449,7 @@ describe("an agent whose signer refuses HandoffMessage typed data", () => {
         const channel = new HttpChannel({
             resolveEndpoint: async () => "https://seller.example/offer",
             fetchFn: carrier.fetchFn,
-            sealing: { readProfile: BOTH_PUBLISH, deployment: DEPLOYMENT, signReplyKey: gatedSign, openingKeyHex: BUYER_KEY.privateKeyHex },
+            sealing: { readProfile: PUBLISHED, deployment: DEPLOYMENT, signReplyKey: gatedSign, openingKeyHex: BUYER_KEY.privateKeyHex },
         });
         const offer = await buildOffer();
         const signed = await channel.sendOffer(SELLER.address, offer);
@@ -552,42 +499,11 @@ describe("an oversize message", () => {
 
 // ── The recording Bitchat mesh ───────────────────────────────────────────────
 
-const BUYER_PEER = "1122334455667788";
-const SELLER_PEER = "99aabbccddeeff00";
-
-const PEERS: BitchatPeerDirectory = {
-    peerOf: (a) => (a.toLowerCase() === SELLER.address.toLowerCase() ? SELLER_PEER : a.toLowerCase() === BUYER.address.toLowerCase() ? BUYER_PEER : null),
-    addressOf: (p) => (p === SELLER_PEER ? SELLER.address : p === BUYER_PEER ? BUYER.address : null),
-};
-
 /** Two ends joined in memory with a small frame limit, so every message is
- *  fragmented. The mesh keeps every frame; `reassembled` puts the fragments
- *  back together, as a relay could, and returns each whole packet's payload
- *  as text. */
+ *  fragmented. `reassembled` puts the fragments the mesh carried back
+ *  together, as a relay could, and returns each whole packet's payload as text. */
 function recordingMesh() {
-    const frames: Uint8Array[] = [];
-    const make = () => {
-        const handlers = new Set<(f: Uint8Array) => void>();
-        const end: BitchatTransport & { other?: { deliver(f: Uint8Array): void }; deliver(f: Uint8Array): void } = {
-            maxFrameBytes: 512,
-            async send(_peer, frame) {
-                frames.push(frame);
-                setTimeout(() => end.other!.deliver(frame), 0);
-            },
-            onFrame(h) {
-                handlers.add(h);
-                return () => handlers.delete(h);
-            },
-            deliver(f) {
-                for (const h of [...handlers]) h(f);
-            },
-        };
-        return end;
-    };
-    const buyer = make();
-    const seller = make();
-    buyer.other = seller;
-    seller.other = buyer;
+    const { a: buyer, b: seller, frames } = meshPair({ maxFrameBytes: 512 });
     return {
         buyer,
         seller,
@@ -607,13 +523,6 @@ function recordingMesh() {
 // ── Where an answer may go, and to whom an offer may be sealed ───────────────
 
 describe("a sealed offer and its answer", () => {
-    /** The buyer's sealed offer with no reply key: its signer cannot sign one,
-     *  and it opens the answer with its own published key. */
-    async function sealedWithoutReplyKey(offer: CommitmentPayload) {
-        return prepareOffer(SELLER.address, offer, {
-            sealing: { readProfile: SELLER_PUBLISHES, deployment: DEPLOYMENT, openingKeyHex: BUYER_KEY.privateKeyHex },
-        });
-    }
 
     it("is never answered unsealed when the responder reads no key for the buyer", async () => {
         const offer = await buildOffer();
@@ -645,7 +554,7 @@ describe("a sealed offer and its answer", () => {
         const offer = await buildOffer();
         const { handler } = countingHandler();
         const first = await sealedWithoutReplyKey(offer);
-        const answer = await answerOffer(first.wire, handler, { sealing: SELLER_SEALING, readProfile: BOTH_PUBLISH });
+        const answer = await answerOffer(first.wire, handler, { sealing: SELLER_SEALING, readProfile: PUBLISHED });
         if (answer.outcome !== "signed") throw new Error(`expected a signed answer, got ${answer.outcome}`);
         expect(answer.answeredAs).toBe("profile-key");
         // The first answer opens as the answer to the first offer.
@@ -677,7 +586,7 @@ describe("a sealed offer and its answer", () => {
         });
         const answer = await answerOffer(serializeSealedOrderMessage(toBuyer), handler, {
             sealing: { address: BUYER.address, sealingPrivateKeyHex: BUYER_KEY.privateKeyHex, deployment: DEPLOYMENT },
-            readProfile: BOTH_PUBLISH,
+            readProfile: PUBLISHED,
         });
         expect(answer).toEqual({ outcome: "refused", refusal: "not-a-party" });
         expect(runs()).toBe(0);
@@ -747,7 +656,7 @@ describe("answerOffer, for an offer that came unsealed", () => {
     it("draws no answer when the responder names no chain to check the buyer's key on", async () => {
         const offer = await buildOffer();
         const { handler, runs } = countingHandler();
-        const answer = await answerOffer(serializeCommitmentPayload(offer), handler, { readProfile: BOTH_PUBLISH });
+        const answer = await answerOffer(serializeCommitmentPayload(offer), handler, { readProfile: PUBLISHED });
         expect(answer).toEqual({ outcome: "no-answer-key", replyRefusal: "absent", buyerProfile: "no-chain" });
         expect(runs()).toBe(0);
     });
@@ -780,9 +689,6 @@ describe("the sealed offer — the edges of each check", () => {
         expect(new TextEncoder().encode(text).byteLength).toBe(length);
         return text;
     };
-    const ownKeyOnly = (offer: CommitmentPayload) => prepareOffer(SELLER.address, offer, {
-        sealing: { readProfile: SELLER_PUBLISHES, deployment: DEPLOYMENT, openingKeyHex: BUYER_KEY.privateKeyHex },
-    });
     const toBuyer = async (payload: string, threadId: string) => serializeSealedOrderMessage(await sealOrder({
         recipientAddress: BUYER.address, recipientPublicKeyHex: BUYER_KEY.publicKeyHex, payload, threadId,
     }));
@@ -835,7 +741,7 @@ describe("the sealed offer — the edges of each check", () => {
 
     it("the buyer refuses an unsealed answer as malformed, and a sealed answer that is no order by that name", async () => {
         const offer = await buildOffer();
-        const prepared = await ownKeyOnly(offer);
+        const prepared = await sealedWithoutReplyKey(offer);
         await expect(prepared.readAnswer(serializeCommitmentPayload(offer))).rejects.toMatchObject({ refusal: "malformed" });
         await expect(prepared.readAnswer(await toBuyer("no order", threadOf(prepared.wire)))).rejects.toMatchObject({ refusal: "not-an-order" });
     });
@@ -851,7 +757,7 @@ describe("the sealed offer — the edges of each check", () => {
 
     it("the buyer refuses a whole answer to another of its offers, whichever of the two thread ids sorts first", async () => {
         const offer = await buildOffer();
-        const [one, two] = [await ownKeyOnly(offer), await ownKeyOnly(offer)];
+        const [one, two] = [await sealedWithoutReplyKey(offer), await sealedWithoutReplyKey(offer)];
         const text = serializeCommitmentPayload(offer);
         await expect(one.readAnswer(await toBuyer(text, threadOf(two.wire)))).rejects.toMatchObject({ refusal: "malformed" });
         await expect(two.readAnswer(await toBuyer(text, threadOf(one.wire)))).rejects.toMatchObject({ refusal: "malformed" });
@@ -859,7 +765,7 @@ describe("the sealed offer — the edges of each check", () => {
 
     it("the buyer refuses an answer whose order names another seller, whichever of the two addresses sorts first", async () => {
         const offer = await buildOffer();
-        const prepared = await ownKeyOnly(offer);
+        const prepared = await sealedWithoutReplyKey(offer);
         for (const seller of [ATTACKER.address, HIGH]) {
             const other = serializeCommitmentPayload({ ...offer, commitment: { ...offer.commitment, seller } });
             await expect(prepared.readAnswer(await toBuyer(other, threadOf(prepared.wire)))).rejects.toMatchObject({ refusal: "not-a-party" });
@@ -873,7 +779,7 @@ describe("the sealed offer — the edges of each check", () => {
             payload: serializeCommitmentPayload({ ...(await buildOffer()), commitment: { ...(await buildOffer()).commitment, buyer: ATTACKER.address } }),
         });
         const answer = await answerOffer(serializeSealedOrderMessage(copy), never, {
-            sealing: { address: ATTACKER.address, sealingPrivateKeyHex: key.privateKeyHex, deployment: DEPLOYMENT }, readProfile: BOTH_PUBLISH,
+            sealing: { address: ATTACKER.address, sealingPrivateKeyHex: key.privateKeyHex, deployment: DEPLOYMENT }, readProfile: PUBLISHED,
         });
         expect(answer).toEqual(refused("not-a-party"));
     });
@@ -881,7 +787,7 @@ describe("the sealed offer — the edges of each check", () => {
     it("a responder that holds a signed reply key reads no profile for the buyer", async () => {
         const offer = await buildOffer();
         const prepared = await prepareOffer(SELLER.address, offer, { sealing: { readProfile: SELLER_PUBLISHES, deployment: DEPLOYMENT, signReplyKey: walletSigns } });
-        const read = vi.fn(BOTH_PUBLISH);
+        const read = vi.fn(PUBLISHED);
         const answer = await answerOffer(prepared.wire, countingHandler().handler, { sealing: SELLER_SEALING, readProfile: read });
         expect(answer).toMatchObject({ outcome: "signed", answeredAs: "reply-key" });
         expect(read).not.toHaveBeenCalled();
@@ -891,7 +797,7 @@ describe("the sealed offer — the edges of each check", () => {
         const offer = await buildOffer();
         const prepared = await prepareOffer(SELLER.address, offer, { sealing: { readProfile: SELLER_PUBLISHES, deployment: DEPLOYMENT, signReplyKey: walletSigns } });
         const long: OfferHandler = async (o) => ({ ...o, pad: "x".repeat(1024 * 1024 + 1) }) as never;
-        const answer = await answerOffer(prepared.wire, long, { sealing: SELLER_SEALING, readProfile: BOTH_PUBLISH });
+        const answer = await answerOffer(prepared.wire, long, { sealing: SELLER_SEALING, readProfile: PUBLISHED });
         expect(answer).toEqual({ outcome: "rejected", inbound: "sealed", reason: expect.stringMatching(/\S/) });
     });
 

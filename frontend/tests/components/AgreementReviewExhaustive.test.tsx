@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import React from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
@@ -9,8 +7,10 @@ const decimalsState = vi.hoisted(() => ({ decimals: undefined as number | undefi
 vi.mock("@/lib/core/useTokenDecimals", () => ({ default: () => decimalsState }));
 
 import { AgreementReview, fullDumpClauses, pricedLineItems, withheldLeafNotice } from "@/components/runtime/AgreementReview";
-import { _resetClauseSpecCache_TESTING_ONLY, loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
-import { pinSpec } from "../lib/primeClauseSpecs";
+import { _resetClauseSpecCache_TESTING_ONLY } from "@/lib/shared/clauseSpecSource";
+import { pinSpec, authoredSpec } from "../lib/primeClauseSpecs";
+import { loadPinnedSpecs } from "../support/pinnedSpec";
+import { madeUpCommitment } from "../support/madeUpCommitment";
 
 /**
  * Regression for the signing-integrity finding (frontend security audit,
@@ -25,8 +25,7 @@ import { pinSpec } from "../lib/primeClauseSpecs";
  * (`block.checkout.pricedLines`), never by a field name: the second clause is
  * a stranger's, with its own field names.
  */
-const raw = (name: string) => JSON.parse(readFileSync(path.resolve(process.cwd(), `../clauses/${name}.json`), "utf8"));
-const commerceRaw = raw("figaro-commerce");
+const commerceRaw = authoredSpec("figaro-commerce");
 /** The reference commerce clause with the mark its spec declares. */
 const COMMERCE = pinSpec({
     ...commerceRaw,
@@ -59,10 +58,7 @@ const UNMARKED = pinSpec({ ...commerceRaw, title: `${commerceRaw.title} (unmarke
 
 beforeAll(async () => {
     _resetClauseSpecCache_TESTING_ONLY();
-    const pins = [COMMERCE, STRANGER, UNMARKED];
-    const byUri = new Map(pins.map((p) => [`mem://${p.clauseKey}`, p.bytes]));
-    setClauseSpecFetcher(async (uri) => byUri.get(uri) ?? "");
-    for (const p of pins) await loadClauseSpec(p.clauseKey, `mem://${p.clauseKey}`);
+    await loadPinnedSpecs(COMMERCE, STRANGER, UNMARKED);
 });
 
 describe("AgreementReview renders every committed clauseEntry (finding 1)", () => {
@@ -119,17 +115,7 @@ describe("AgreementReview renders every committed clauseEntry (finding 1)", () =
     });
 
     it("shows the lines' sum beside the payment, and says nothing holds the two equal", () => {
-        const commitment: Commitment = {
-            processId: ZERO_BYTES32,
-            buyer: "0x1111111111111111111111111111111111111111",
-            seller: "0x2222222222222222222222222222222222222222",
-            token: "0x3333333333333333333333333333333333333333",
-            payment: 1000n,
-            runningTotal: 1000n,
-            checkoutHash: `0x${"ab".repeat(32)}`,
-            salt: 1n,
-            commitDeadline: 1_900_000_000n,
-        };
+        const commitment = madeUpCommitment({ payment: 1000n, runningTotal: 1000n });
         render(<AgreementReview commitment={commitment} agreement={agreement} />);
         expect(screen.getByTestId("preview-line-items-sum").textContent).toContain("raw: 1019");
         expect(screen.getByTestId("preview-line-items-not-held-equal").textContent).toMatch(/Nothing holds the line items equal to the amount.*Here the two differ\./);
@@ -140,7 +126,7 @@ describe("AgreementReview renders every committed clauseEntry (finding 1)", () =
     });
 
     it("shows each line's unit price in the token's units, beside the raw figure", () => {
-        const commitment = { processId: ZERO_BYTES32, payment: 180_000_000n, runningTotal: 180_000_000n, salt: 1n, commitDeadline: 1_900_000_000n } as unknown as Commitment;
+        const commitment = madeUpCommitment({ payment: 180_000_000n, runningTotal: 180_000_000n });
         const one = { clauses: [{ clause: STRANGER.clauseKey, data: { rows: [{ label: "Desk", count: 1, each: "180000000" }] } }] } as unknown as Agreement;
         decimalsState.decimals = 6;
         render(<AgreementReview commitment={commitment} agreement={one} />);

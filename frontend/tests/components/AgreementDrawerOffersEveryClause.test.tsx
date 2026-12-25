@@ -17,36 +17,19 @@
  */
 import React from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import "../support/clauseSpecsLoaded";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { computeClauseKey, canonicalize, type Hex } from "@figaro-protocol/sdk";
+import { type Hex } from "@figaro-protocol/sdk";
 
-vi.mock("@/lib/registries/useAgreementRegistry", async (importOriginal) => {
-    const actual = await importOriginal<typeof import("@/lib/registries/useAgreementRegistry")>();
-    return {
-        ...actual,
-        usePublishedAgreements: () => ({ read: { status: "present", value: [] }, refetch: async () => undefined }),
-        fetchRegisteredAgreement: async (key: `0x${string}`) => actual.getRegisteredAgreement(key) ?? null,
-        warmRegisteredAgreement: () => undefined,
-    };
-});
-vi.mock("@/lib/registries/useClauseRegistry", async () => {
-    const { listKnownClauses } = await import("@/lib/shared/clauseSpecSource");
-    return {
-        useAllRegisteredClauses: () => ({
-            read: {
-                status: "present",
-                value: listKnownClauses().map((c) => ({ clauseKey: c.clauseKey, contentURI: "", stakeWithdrawn: false })),
-            },
-        }),
-    };
-});
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ version: 0, loaded: true, errors: [] }) }));
+vi.mock("@/lib/registries/useAgreementRegistry", async (importOriginal) =>
+    (await import("../support/designerRegistriesMock")).noPublishedAgreements(await importOriginal<typeof import("@/lib/registries/useAgreementRegistry")>()));
+vi.mock("@/lib/registries/useClauseRegistry", async () => (await import("../support/designerRegistriesMock")).knownClausesMock());
 
 import { AgreementDrawer } from "@/app/(tools)/processes/designer/_components/AgreementDrawer";
 import { AssemblyTermsPanel } from "@/app/(tools)/processes/designer/_components/AssemblyTermsPanel";
 import { createSyntheticRootOrder, startSyntheticSession } from "@/lib/designer/syntheticProcess";
-import { loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
-import { canonicalFileBytes, keyOf, primeClauseSpecs } from "../lib/primeClauseSpecs";
+import { keyOf, pinSpec, primeClauseSpecs, authoredSpec } from "../lib/primeClauseSpecs";
+import { loadPinnedBesideFiles } from "../support/pinnedSpec";
 
 let strangers: Hex;
 /** A stranger's clause with commerce's fields that declares `design.scope: "process"`. */
@@ -56,9 +39,7 @@ beforeAll(async () => {
     await primeClauseSpecs(["figaro-commerce", "figaro-schedule", "figaro-applicable-law"]);
     // Another wallet's registration: commerce's fields under another name,
     // declaring an article this reader has no rule for.
-    const { readFileSync } = await import("node:fs");
-    const path = await import("node:path");
-    const raw = JSON.parse(readFileSync(path.resolve(process.cwd(), "../clauses/figaro-commerce.json"), "utf8")) as {
+    const raw = authoredSpec("figaro-commerce") as {
         block: { design: Record<string, unknown> };
     } & Record<string, unknown>;
     const theirs = {
@@ -67,21 +48,17 @@ beforeAll(async () => {
         title: "A stranger's line items",
         block: { ...raw.block, design: { ...raw.block.design, article: "mandatory" } },
     };
-    const bytes = canonicalize(theirs);
-    strangers = computeClauseKey(theirs);
+    const theirsPin = pinSpec(theirs);
+    strangers = theirsPin.clauseKey;
     const shared = {
         ...raw,
         clauseId: "stranger-shared-terms",
         title: "A stranger's shared terms",
         block: { ...raw.block, design: { ...raw.block.design, scope: "process" } },
     };
-    const sharedBytes = canonicalize(shared);
-    strangersShared = computeClauseKey(shared);
-    setClauseSpecFetcher(async (uri) =>
-        uri === "mem://strangers" ? bytes : uri === "mem://strangers-shared" ? sharedBytes : canonicalFileBytes(uri),
-    );
-    await loadClauseSpec(strangers, "mem://strangers");
-    await loadClauseSpec(strangersShared, "mem://strangers-shared");
+    const sharedPin = pinSpec(shared);
+    strangersShared = sharedPin.clauseKey;
+    await loadPinnedBesideFiles({ "mem://strangers": theirsPin, "mem://strangers-shared": sharedPin });
 });
 
 function renderDrawer(onToggleClause?: (key: string, on: boolean) => void) {

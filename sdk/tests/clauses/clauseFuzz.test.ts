@@ -22,6 +22,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
+import { blindingField } from "../specFixtures.js";
 import {
     contentFieldsFor,
     encodeContentFromSpec,
@@ -367,7 +368,7 @@ function fieldSpecShapeArb(depth: number): fc.Arbitrary<Record<string, unknown>>
 const fieldsArb = fc.uniqueArray(fieldSpecArb(0), { selector: (f) => f.name, minLength: 1, maxLength: 5 });
 
 /** A set's blinding field, in its one shape. */
-const BLINDING = { name: "blind", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true } as const;
+const BLINDING = blindingField("blind");
 
 /** A blinding field each of whose shapes breaks one rule. */
 const BROKEN_BLINDINGS: Record<string, unknown>[] = [

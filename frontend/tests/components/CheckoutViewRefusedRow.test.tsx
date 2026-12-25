@@ -8,65 +8,34 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { SELLER } from "../support/parties";
 import { render, screen } from "@testing-library/react";
-import { CO_SELLER, DENOM, SELLER, subOrderPlan } from "../support/checkoutPageMock";
 
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock());
-// The courier's catalog: what the sub-order is priced from. Each test sets it.
-const STATE = vi.hoisted(() => ({
-    courierItems: [] as Array<Record<string, unknown>>,
-    itemId: undefined as string | undefined,
-    measureRefusals: [] as string[],
-}));
-vi.mock("@/lib/registries/useRegisteredCatalogs", async () => {
-    const { catalogsMock, kitchen, courier } = await import("../support/checkoutPageMock");
-    return catalogsMock(kitchen(), courier(() => STATE.courierItems));
-});
-vi.mock("@/lib/registries/useMemberBoundAssemblies", async () => (await import("../support/checkoutPageMock")).twoOrderDesignMock());
-vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@figaro-protocol/sdk")>()),
-    readUtilityTokenPin: () => DENOM,
-    agreementClauses: () => ({}),
-    planSubOrderSellers: () => subOrderPlan(CO_SELLER, STATE.itemId),
-}));
-vi.mock("@/lib/checkout", async () => (await import("../support/checkoutPageMock")).checkoutMock());
-// The walk's own measure refusal, as the page reads it before the click; its
-// computation is tested over a real spec in tests/lib/catalogueMeasuresWalk.test.ts.
-vi.mock("@/lib/checkout/assemblyCheckout", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/checkout/assemblyCheckout")>()),
-    checkoutMeasureRefusals: () => STATE.measureRefusals,
-}));
+vi.mock("@figaro-protocol/sdk", async (importOriginal) =>
+    (await import("../support/checkoutPageMock")).courierSubOrderSdkMock(await importOriginal<typeof import("@figaro-protocol/sdk")>()));
 vi.mock("@/lib/checkout/cartStore", async () => (await import("../support/checkoutPageMock")).cartMock());
-vi.mock("@/lib/checkout/dispatchRace", () => ({ useDispatchRace: () => ({ result: null }), postToAgentEndpoint: vi.fn() }));
-vi.mock("@/lib/core/useTokenApproval", () => ({ default: () => ({ needsApproval: () => false, allowanceKnown: true }) }));
-vi.mock("@/hooks/useApproveThenAct", () => ({ useApproveThenAct: () => ({ runWithApproval: vi.fn() }) }));
-vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: undefined }) }));
-vi.mock("@/lib/core/useTokenBalance", () => ({ default: () => ({ read: { status: "pending" }, refetch: () => {} }) }));
-vi.mock("@/components/runtime/DispatchRacePanel", () => ({ DispatchRacePanel: () => null }));
-vi.mock("@/app/(app)/s/checkout/_components/SwapFundingPanel", () => ({ SwapFundingPanel: () => null }));
 
-import "../support/checkoutPageQuiet";
+import "../support/checkoutPageCourier";
+import { SHORT_RIDE, courierCheckout, resetCourierCheckout } from "../support/checkoutPageMock";
 import { CheckoutView } from "@/app/(app)/s/checkout/_components/CheckoutView";
 import { calculateBonds } from "@figaro-protocol/sdk";
 import { tokenFigure } from "@/lib/shared/utils";
 import { CONNECT_PROMPT } from "../lib/__fixtures__/noWallet";
 
-beforeEach(() => {
-    STATE.courierItems = [];
-    STATE.itemId = undefined;
-    STATE.measureRefusals = [];
-});
+beforeEach(() => { resetCourierCheckout(); });
 
 describe("CheckoutView — a refused breakdown row refuses the order before the click", () => {
     it("a named item no longer offered: button disabled, the reason beside it, no total", async () => {
-        STATE.courierItems = [{ id: "ride-short", name: "Short ride", price: "2", available: true }];
-        STATE.itemId = "ride-long";
+        courierCheckout.courierItems = [SHORT_RIDE];
+        courierCheckout.planItemId = "ride-long";
         render(<CheckoutView sellerAddress={SELLER} />);
-        await screen.findByTestId("kit-row-refusal-agreement-1");
+        const sentence = "The seller named an item from Courier for this order, and Courier no longer offers it. This order cannot be placed.";
+        // The courier's row says so and shows no figure: no payment of zero stands for the order.
+        expect((await screen.findByTestId("kit-row-refusal-agreement-1")).textContent).toBe(sentence);
+        expect(screen.queryByTestId("kit-row-payment-agreement-1")).toBeNull();
+        expect(screen.getByTestId("kit-row-payment-lead")).toBeInTheDocument();
         expect(screen.getByTestId("btn-place-order")).toBeDisabled();
-        expect(screen.getByTestId("checkout-refusals").textContent).toBe(
-            "The seller named an item from Courier for this order, and Courier no longer offers it. This order cannot be placed.",
-        );
+        expect(screen.getByTestId("checkout-refusals").textContent).toBe(sentence);
         expect(screen.queryByTestId("cart-kit-total")).toBeNull();
         expect(screen.queryByTestId("checkout-locked-total")).toBeNull();
         expect(screen.queryByTestId("checkout-bond-arithmetic")).toBeNull();
@@ -75,7 +44,7 @@ describe("CheckoutView — a refused breakdown row refuses the order before the 
     it("a rate quantity that does not resolve: button disabled, the reason beside it, no total", async () => {
         // A rate item whose quantity source reads a clause value this order
         // does not carry.
-        STATE.courierItems = [{
+        courierCheckout.courierItems = [{
             id: "haul", name: "Haul", price: "1", available: true,
             pricingPolicy: "rate", rateUnit: "km", rateQuantitySource: "order-geodistance",
         }];
@@ -102,9 +71,9 @@ describe("CheckoutView — a refused breakdown row refuses the order before the 
     });
 
     it("a required catalog measure missing: button disabled, the walk's sentence beside it", async () => {
-        STATE.courierItems = [{ id: "ride-short", name: "Short ride", price: "2", available: true }];
+        courierCheckout.courierItems = [SHORT_RIDE];
         const sentence = "This order's \"Cargo\" term needs \"Mass\", which it reads from each catalog item's \"massGrams\" — and the items on this order don't supply it. The seller's catalog must state it before this order can be placed.";
-        STATE.measureRefusals = [sentence];
+        courierCheckout.measureRefusals = [sentence];
         render(<CheckoutView sellerAddress={SELLER} />);
         const line = await screen.findByTestId("checkout-refusals");
         expect(line.textContent).toBe(sentence);
@@ -112,7 +81,7 @@ describe("CheckoutView — a refused breakdown row refuses the order before the 
     });
 
     it("every row priced: button enabled, no refusal line, the total shown", async () => {
-        STATE.courierItems = [{ id: "ride-short", name: "Short ride", price: "2", available: true }];
+        courierCheckout.courierItems = [SHORT_RIDE];
         render(<CheckoutView sellerAddress={SELLER} />);
         const total = await screen.findByTestId("cart-kit-total");
         expect(total.textContent).toMatch(/^7(\.0*)?$/);
@@ -124,7 +93,7 @@ describe("CheckoutView — a refused breakdown row refuses the order before the 
     // No wallet: `useCommerce` answers no address, and the page calls no wagmi
     // account hook (the module's wagmi mock has none, and would throw).
     it("no wallet, read present: the cart, each order's seller and payment and the totals show, and a wallet gate holds none of them", async () => {
-        STATE.courierItems = [{ id: "ride-short", name: "Short ride", price: "2", available: true }];
+        courierCheckout.courierItems = [SHORT_RIDE];
         const { container } = render(<CheckoutView sellerAddress={SELLER} />);
         await screen.findByTestId("cart-kit-total");
         expect(container.textContent).toMatch(/Meal/);
@@ -137,7 +106,7 @@ describe("CheckoutView — a refused breakdown row refuses the order before the 
     });
 
     it("every row priced: the locked figure is the buyer's bonds by the SDK's calculateBonds, order by order", async () => {
-        STATE.courierItems = [{ id: "ride-short", name: "Short ride", price: "2", available: true }];
+        courierCheckout.courierItems = [SHORT_RIDE];
         render(<CheckoutView sellerAddress={SELLER} />);
         await screen.findByTestId("cart-kit-total");
         // The root order pays 5 (running total 5); the sub-order pays 2 (running total 7).

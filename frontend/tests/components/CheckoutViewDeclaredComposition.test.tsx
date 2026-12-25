@@ -11,13 +11,12 @@
  */
 import React from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { act, render, screen } from "@testing-library/react";
-import type { Hex } from "@figaro-protocol/sdk";
-import { loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
+import { BUYER, SELLER } from "../support/parties";
+import { render, screen } from "@testing-library/react";
 import { pinSpec } from "../lib/primeClauseSpecs";
-import { CO_SELLER, DENOM, SELLER } from "../support/checkoutPageMock";
+import { loadPinnedSpecs } from "../support/pinnedSpec";
+import { CO_SELLER } from "../support/checkoutPageMock";
 
-const BUYER = "0x00000000000000000000000000000000000000bb";
 
 const m = vi.hoisted(() => ({
     // nodeId → the clause map the node's agreement composes.
@@ -26,68 +25,32 @@ const m = vi.hoisted(() => ({
 }));
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock());
-vi.mock("@/lib/registries/useRegisteredCatalogs", async () => {
-    const { catalogsMock, kitchen, courier } = await import("../support/checkoutPageMock");
-    const rides = [{ id: "ride", name: "Ride", price: "2", available: true }];
-    return catalogsMock(kitchen({ items: [{ id: "meal", name: "Meal", price: "5", available: true }] }), courier(() => rides));
-});
-vi.mock("@/lib/registries/useMemberBoundAssemblies", () => ({
-    useMemberBoundAssemblies: () => ({
-        status: "present",
-        value: [{
-            slug: "stranger",
-            name: "Stranger",
-            hydratedAssembly: { assembly: { agreements: m.agreements, processClauses: {} } },
-            coSellerBindings: [],
-        }],
-    }),
-    withBoundCoSellers: (a: unknown) => a,
-}));
-vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@figaro-protocol/sdk")>()),
-    readUtilityTokenPin: () => DENOM,
-    // The design here carries no agreement hashes; the picker it feeds is a stub.
-    processDesignHashOf: () => `0x${"00".repeat(32)}`,
-    agreementClauses: (_h: unknown, order: { id: string }) => m.clausesByNode[order.id] ?? {},
-    // agreement-1 is bound to the courier's ride; agreement-2 is left to the buyer.
-    planSubOrderSellers: () => m.agreements.length <= 1 ? [] : [
-        { node: { nodeId: "agreement-1", clauses: {} }, seller: CO_SELLER, itemId: "ride" },
-        { node: { nodeId: "agreement-2", clauses: {} }, seller: null, itemId: null },
-    ],
-}));
+vi.mock("@/lib/registries/useRegisteredCatalogs", async () => (await import("../support/checkoutPageMock")).mealAndRideCatalogsMock());
+vi.mock("@/lib/registries/useMemberBoundAssemblies", async () => (await import("../support/checkoutPageMock")).designMock("stranger", "Stranger", () => m.agreements));
+vi.mock("@figaro-protocol/sdk", async (importOriginal) =>
+    (await import("../support/checkoutPageMock")).pinnedDesignSdkMock(await importOriginal<typeof import("@figaro-protocol/sdk")>(), {
+        // The design here carries no agreement hashes; the picker it feeds is a stub.
+        designHash: `0x${"00".repeat(32)}`,
+        clauses: (order) => m.clausesByNode[order.id] ?? {},
+        // agreement-1 is bound to the courier's ride; agreement-2 is left to the buyer.
+        plan: () => m.agreements.length <= 1 ? [] : [
+            { node: { nodeId: "agreement-1", clauses: {} }, seller: CO_SELLER, itemId: "ride" },
+            { node: { nodeId: "agreement-2", clauses: {} }, seller: null, itemId: null },
+        ],
+    }));
 vi.mock("@/lib/checkout", async () => (await import("../support/checkoutPageMock")).checkoutMock(() => BUYER));
 vi.mock("@/lib/checkout/cartStore", async () => (await import("../support/checkoutPageMock")).cartMock());
-vi.mock("@/lib/checkout/dispatchRace", () => ({ useDispatchRace: () => ({ result: null }), postToAgentEndpoint: vi.fn() }));
-vi.mock("@/lib/core/useTokenApproval", () => ({ default: () => ({ needsApproval: () => false, allowanceKnown: true }) }));
-vi.mock("@/hooks/useApproveThenAct", () => ({ useApproveThenAct: () => ({ runWithApproval: vi.fn() }) }));
 vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: "DNM" }) }));
 vi.mock("@/lib/core/useTokenBalance", () => ({ default: () => ({ read: { status: "present", value: 10n ** 30n }, refetch: () => {} }) }));
-vi.mock("@/components/runtime/DispatchRacePanel", () => ({ DispatchRacePanel: () => null }));
-vi.mock("@/app/(app)/s/checkout/_components/SwapFundingPanel", () => ({ SwapFundingPanel: () => null }));
 
-import "../support/checkoutPageQuiet";
+import "../support/checkoutPageIdle";
+import { bridgeEscrowClause } from "../support/bridgeEscrowClause";
 import { CheckoutView } from "@/app/(app)/s/checkout/_components/CheckoutView";
+import { flush } from "../support/readStates";
 
 // A stranger's clause: it declares a composition under an interface no one
 // in the repository has named, and two composition fields, one required.
-const STRANGER = pinSpec({
-    clauseId: "zq-escrow-bridge-7",
-    version: 1,
-    title: "Bridge escrow",
-    description: "A clause from outside the repository that composes a contract it names by interface.",
-    fields: [],
-    block: {
-        design: { article: "zq-article", scope: "agreement", nestsUnder: null, fills: [], composes: { interface: "zq-bridge-escrow" } },
-        checkout: {
-            catalogueFills: [], profileFills: [],
-            compositionFields: [
-                { name: "zqBridgeTarget", type: "string", required: true, label: "Bridge target" },
-                { name: "zqMemo", type: "string", required: false },
-            ],
-        },
-        runtime: { interaction: null },
-    },
-});
+const STRANGER = bridgeEscrowClause({ label: "Bridge target" });
 
 // A stranger's clause that declares a composition and no composition field:
 // a forum linked after the commit, performed elsewhere.
@@ -107,9 +70,7 @@ const NO_FIELDS = pinSpec({
 const LINE = 'Bridge escrow declares the zq-bridge-escrow interface, which this frontend does not perform; the order is placed without it.';
 
 beforeAll(async () => {
-    setClauseSpecFetcher(async (uri) => (uri === "mem://no-fields" ? NO_FIELDS.bytes : STRANGER.bytes));
-    await loadClauseSpec(STRANGER.clauseKey as Hex, "mem://stranger");
-    await loadClauseSpec(NO_FIELDS.clauseKey as Hex, "mem://no-fields");
+    await loadPinnedSpecs(STRANGER, NO_FIELDS);
 });
 
 async function renderWith(node: "agreement-0" | "agreement-1" | "agreement-2", clauseKey: string = STRANGER.clauseKey) {
@@ -118,7 +79,7 @@ async function renderWith(node: "agreement-0" | "agreement-1" | "agreement-2", c
         : [{ id: "agreement-0" }, { id: "agreement-1" }, { id: "agreement-2" }];
     m.clausesByNode = { [node]: { [clauseKey]: {} } };
     const view = render(<CheckoutView sellerAddress={SELLER} />);
-    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    await flush();
     return view;
 }
 

@@ -13,22 +13,11 @@
 import { MemberEditStep } from "@/components/members/MemberEditGate";
 import type { UseMemberProfileEditorOptions, UseMemberProfileEditorResult } from "@/lib/registries/useMemberProfileEditor";
 import { OnboardingProfileForm } from "@/components/members/OnboardingProfileForm";
-import type { OnboardingProfileDraft } from "@/lib/registries/onboardingState";
+import { profileDraftOf, type OnboardingProfileDraft } from "@/lib/registries/onboardingState";
+import { profileLocationOf } from "@/components/members/profileLocation";
 
 const seedProfile: UseMemberProfileEditorOptions["seed"] = (existingProfile, update) => {
-    const draft: OnboardingProfileDraft = {
-        name: existingProfile.name,
-        description: existingProfile.description,
-        specialty: existingProfile.specialty,
-        taxNumber: existingProfile.taxNumber,
-        location: existingProfile.location,
-        branding: existingProfile.branding,
-        assets: existingProfile.assets,
-        acceptedTokens: existingProfile.acceptedTokens,
-        defaultTokenAddress: existingProfile.defaultTokenAddress,
-        profileClauseValues: existingProfile.profileClauseValues,
-    };
-    update({ profile: draft });
+    update({ profile: profileDraftOf(existingProfile) });
 };
 
 export function MemberEditProfile() {
@@ -44,20 +33,12 @@ export function MemberEditProfile() {
 async function saveProfile(editor: UseMemberProfileEditorResult, draft: OnboardingProfileDraft): Promise<void> {
     // The draft shape lines up with the top-level
     // MemberProfileMetadata fields it edits — pass through. The
-    // only structural difference is `location.geohash`: the draft
-    // marks it optional, the on-chain shape requires a string.
-    // Default to "" so the merge doesn't widen the on-chain type.
-    const normalizedLocation = draft.location
-        ? {
-            geohash: draft.location.geohash ?? "",
-            addressText: draft.location.addressText,
-        }
-        : undefined;
+    // only structural difference is the location (`profileLocationOf`).
     // An emptied tax number is removed from the profile: a patch leaves a
     // field it does not name as it was, and a member must be able to take
     // its tax number back out.
     await editor.updater.save({
         ...draft,
-        location: normalizedLocation,
+        location: profileLocationOf(draft.location),
     }, { clear: draft.taxNumber ? [] : ["taxNumber"] });
 }

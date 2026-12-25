@@ -88,14 +88,9 @@ SWAP_COORD_ADDR=$(printed_address 'NEXT_PUBLIC_WITNESS_SWAP_AND_COMMIT_COORDINAT
 read_back_swap_wiring
 
 # The coordinator joins the record in place. A FORK REHEARSAL must never
-# clobber the real record (select_record_dir).
-select_record_dir
-mkdir -p "$DEPLOY_DIR"
-OUT_RECORD="$DEPLOY_DIR/${ACTUAL_CHAIN_ID}.json"
-jq --arg k "$COORDINATOR_KEY" --arg c "$SWAP_COORD_ADDR" '.[$k] = $c' "$RECORD" > "$OUT_RECORD.tmp"
-mv "$OUT_RECORD.tmp" "$OUT_RECORD"
-# The policy an operated wallet signs under names the coordinator too.
-write_signer_policy "$OUT_RECORD"
+# clobber the real record, and the policy an operated wallet signs under names
+# the coordinator too (update_record).
+update_record "$RECORD" --arg k "$COORDINATOR_KEY" --arg c "$SWAP_COORD_ADDR" '.[$k] = $c'
 
 echo ""
 echo "✅ WitnessSwapAndCommitCoordinator = $SWAP_COORD_ADDR  (record: $OUT_RECORD)"

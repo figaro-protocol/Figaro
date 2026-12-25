@@ -1,0 +1,22 @@
+# The release of each tool that CI installs and a script names, stated once.
+# A line is `<tool> <release> [<sha256 of the download>]`. Read it with
+# scripts/tool-version.sh, never by hand: the Foundry, mewt, cargo-tool and
+# pypdf actions, the workflows that install Halmos, Medusa, TLC, Slither, Semgrep
+# and the npm the SDK is published with, scripts/prover-box/provision.sh and
+# the runner scripts' install hints all read this file, so a release is
+# changed here and nowhere else. For a tool installed from its repository
+# (mewt) the release is the commit.
+#
+# Not here, since each already has one owner that its users read: Node.js
+# (.nvmrc), Rust (prover/rust-toolchain.toml) and SP1 (prover/Cargo.lock).
+foundry v1.5.1
+halmos 0.3.3
+medusa v1.5.1
+tlc v1.7.4 936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88
+mewt 53b5d0798b5db725fafe6ca282cbf0d886b0162c
+cargo-audit 0.22.2
+cargo-deny 0.20.2
+semgrep 1.176.1
+slither 0.11.3
+npm 11.21.0
+pypdf 6.16.2

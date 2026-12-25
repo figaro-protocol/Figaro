@@ -15,7 +15,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { encodeAbiParameters, encodeEventTopics, toEventSelector, toFunctionSelector } from "viem";
-import { SHAPES, codePushes, describePlan, planReclaim, shapeOf } from "./reclaim-stakes.mjs";
+import { SHAPES, describePlan, planReclaim, shapeOf } from "./reclaim-stakes.mjs";
+import { codePushes } from "../sdk/dist/index.js";
 
 const WALLET = "0x1111111111111111111111111111111111111111";
 const OTHER = "0x2222222222222222222222222222222222222222";
@@ -54,6 +55,16 @@ test("codePushes reads a constant whatever its leading zero bytes", () => {
     assert.ok(codePushes("0x6080630a0b0c0d00", "0x0a0b0c0d"));
     assert.ok(codePushes("0x6080620b0c0d00", "0x000b0c0d"));
     assert.ok(!codePushes("0x6080630b0c0d0e00", "0x0a0b0c0d"));
+});
+
+test("a shape is not told from bytes that sit inside another push's data", () => {
+    const shape = SHAPES[0];
+    const fns = shape.kind === "members" ? [...shape.reads, shape.request, shape.withdraw] : [shape.read, shape.withdraw];
+    // Every identifying constant, opcode and all, inside the data of one PUSH32 each.
+    const hidden = [...fns.map((f) => `63${toFunctionSelector(f).slice(2)}`), ...(shape.event ? [`7f${toEventSelector(shape.event).slice(2)}`] : [])]
+        .map((part) => `7f${part.padEnd(64, "0").slice(0, 64)}`);
+    assert.equal(shapeOf(`0x6080${hidden.join("5b")}00`), null);
+    assert.equal(shapeOf(codeOf(shape)), shape);
 });
 
 test("each shape is told from its code, and an unknown code from none", () => {

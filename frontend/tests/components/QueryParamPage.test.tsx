@@ -7,17 +7,13 @@
  * (docs/OPEN_WORLD.md § 1 "No fallbacks"; the `/orders` pattern).
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { PROCESS, SELLER } from "../support/parties";
 import { render, screen } from "@testing-library/react";
 
-const PROCESS = `0x${"ab".repeat(32)}`;
-const SELLER = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8";
 
 const mocks = vi.hoisted(() => ({ params: new URLSearchParams() }));
 
-vi.mock("next/navigation", () => ({
-    useSearchParams: () => mocks.params,
-    useRouter: () => ({ push: () => {}, replace: () => {} }),
-}));
+vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/", () => mocks.params));
 vi.mock("@/app/(app)/orders/_components/OrderTimelineView", () => ({
     OrderTimelineView: ({ processId }: { processId: string }) => <div data-testid="record">{processId}</div>,
 }));
@@ -52,12 +48,12 @@ import EditAssemblyPage from "@/app/(tools)/processes/designer/edit/page";
 import { processAuditHref } from "@/lib/data/explorer";
 
 const PAGES = [
-    { name: "orders/view", Page: OrderPage, param: "process", valid: PROCESS, malformed: ["0x1234", "not-a-process", SELLER] },
-    { name: "audit/view", Page: AuditPage, param: "process", valid: PROCESS, malformed: ["0x1234", "not-a-process", SELLER] },
-    { name: "s/view", Page: SellerPage, param: "seller", valid: SELLER, malformed: ["0x1234", "alice", PROCESS] },
-    { name: "s/checkout", Page: CheckoutPage, param: "seller", valid: SELLER, malformed: ["0x1234", "alice", PROCESS] },
-    { name: "designer/view", Page: ViewAssemblyPage, param: "slug", valid: "courier-leg", malformed: [] },
-    { name: "designer/edit", Page: EditAssemblyPage, param: "slug", valid: "courier-leg", malformed: [] },
+    { name: "orders/view", title: "Order status", Page: OrderPage, param: "process", valid: PROCESS, malformed: ["0x1234", "not-a-process", SELLER] },
+    { name: "audit/view", title: "Process audit", Page: AuditPage, param: "process", valid: PROCESS, malformed: ["0x1234", "not-a-process", SELLER] },
+    { name: "s/view", title: "Member catalog", Page: SellerPage, param: "seller", valid: SELLER, malformed: ["0x1234", "alice", PROCESS] },
+    { name: "s/checkout", title: "Checkout", Page: CheckoutPage, param: "seller", valid: SELLER, malformed: ["0x1234", "alice", PROCESS] },
+    { name: "designer/view", title: "Process design", Page: ViewAssemblyPage, param: "slug", valid: "courier-leg", malformed: [] },
+    { name: "designer/edit", title: "Edit process design", Page: EditAssemblyPage, param: "slug", valid: "courier-leg", malformed: [] },
 ] as const;
 
 describe("query-parameter pages through QueryParamPage", () => {
@@ -77,6 +73,32 @@ describe("query-parameter pages through QueryParamPage", () => {
         render(<Page />);
         expect(screen.queryByTestId("record")).toBeNull();
         expectNoneNamed(param);
+    });
+
+    /** The words of each top heading the page shows. */
+    const topHeadings = () => screen.queryAllByRole("heading", { level: 1 }).map((h) => h.textContent?.trim());
+
+    it.each(PAGES)("$name has its own title, $title, as its one top heading for a missing parameter", ({ Page, title }) => {
+        render(<Page />);
+        expect(topHeadings()).toEqual([title]);
+    });
+
+    it.each(PAGES.flatMap((p) => p.malformed.slice(0, 1).map((value) => ({ ...p, value }))))(
+        "$name has its own title as its one top heading for the malformed $param $value",
+        ({ Page, param, title, value }) => {
+            mocks.params = new URLSearchParams({ [param]: value });
+            render(<Page />);
+            expect(topHeadings()).toEqual([title]);
+        },
+    );
+
+    // The views are stand-ins with no heading, but for the audit page's, which
+    // is its own and carries the page's heading itself.
+    it.each(PAGES)("$name leaves the top heading to the record's view for a well-formed parameter", ({ name, Page, param, valid }) => {
+        mocks.params = new URLSearchParams({ [param]: valid });
+        render(<Page />);
+        expect(screen.getByTestId("record")).toBeInTheDocument();
+        expect(topHeadings()).toEqual(name === "audit/view" ? ["Process audit"] : []);
     });
 
     it.each(PAGES.flatMap((p) => p.malformed.map((value) => ({ ...p, value }))))(

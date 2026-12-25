@@ -15,55 +15,39 @@
  */
 import React from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/registryNetReads";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
-import {
-    AGREEMENT_KIND,
-    PROCESS_DESIGN_KIND,
-    canonicalize,
-    processDesignHashOf,
-    type Hex,
-} from "@figaro-protocol/sdk";
+import { PROCESS_DESIGN_KIND, canonicalize, type Hex } from "@figaro-protocol/sdk";
 import { primeClauseSpecs, referenceAssembly } from "../lib/primeClauseSpecs";
 import { present } from "@/lib/shared/networkRead";
 
 const SELLER = ANVIL_ACCOUNTS[2] as Hex;
-const CURRENCY = `0x${"ab".repeat(20)}` as Hex;
 
 const page = vi.hoisted(() => ({ client: { chain: { id: 31337 } }, cart: [] as unknown[] }));
 
-vi.mock("wagmi", () => ({
-    useAccount: () => ({ address: undefined }),
-    useChainId: () => 31337,
-    usePublicClient: () => page.client,
-    // No wallet client: the order flow's HandoffMessage signer is then null.
-    useWalletClient: () => ({ data: undefined }),
-}));
+// No wallet client: the order flow's HandoffMessage signer is then null.
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => page.client }));
 vi.mock("@/lib/core/eventCache", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/core/eventCache")>()),
     ...(await import("../support/registryNet")).logReads(),
 }));
-vi.mock("@/lib/registries/contracts", async (importOriginal) =>
-    (await import("../support/registryNet")).registryContracts(await importOriginal<typeof import("@/lib/registries/contracts")>()));
-vi.mock("@/lib/shared/publicClient", async () => (await import("../support/registryNet")).bindingsClient());
-vi.mock("@/lib/shared/ipfsService", async (importOriginal) =>
-    (await import("../support/registryNet")).pinnedDocuments(await importOriginal<typeof import("@/lib/shared/ipfsService")>()));
 
 // The rest of the page's reads, as `CheckoutSignReadStates.test.tsx` stands them in.
 vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: "DNM" }) }));
 vi.mock("@/lib/core/useTokenBalance", () => ({ default: () => ({ read: present(10n ** 30n), refetch: () => undefined }) }));
-vi.mock("@/lib/core/useTokenApproval", () => ({ default: () => ({ needsApproval: () => false }) }));
 vi.mock("@/lib/checkout", async () => (await import("../support/checkoutPageMock")).checkoutMock());
 vi.mock("@/lib/checkout/cartStore", () => ({ useCartStore: () => ({ items: page.cart }) }));
-vi.mock("@/lib/checkout/dispatchRace", () => ({ useDispatchRace: () => ({ result: null }), postToAgentEndpoint: vi.fn() }));
-vi.mock("@/hooks/useApproveThenAct", () => ({ useApproveThenAct: () => ({ runWithApproval: vi.fn() }) }));
-vi.mock("@/components/runtime/DispatchRacePanel", () => ({ DispatchRacePanel: () => null }));
 
 import "../support/checkoutPageQuiet";
+import "../support/checkoutNoRace";
+import "../support/checkoutNoApproval";
 import { CheckoutView } from "@/app/(app)/s/checkout/_components/CheckoutView";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
-import { clearNet, keyRegistered, keyWithdrawn, memberRegistered, net, pin, pinText } from "../support/registryNet";
+import { clearNet, keyWithdrawn, net, registerKitchen } from "../support/registryNet";
+import { registerReferenceDesign } from "../support/registeredReferenceDesign";
+import { cartLine } from "../support/checkoutPageMock";
 
-const CART_LINE = { sellerId: SELLER.toLowerCase(), catalogItemId: "meal", name: "Meal", price: "5", quantity: 1 };
+const CART_LINE = cartLine({ sellerId: SELLER.toLowerCase() });
 
 describe("CheckoutView — the seller's catalog and bound process design, read from the registries", () => {
     let designHash: Hex;
@@ -78,26 +62,10 @@ describe("CheckoutView — the seller's catalog and bound process design, read f
         page.cart = [CART_LINE];
 
         // The designer's registrations: each agreement, then the process design over them.
-        const { assembly, agreements } = referenceAssembly("pos.json");
-        let block = 10n;
-        for (const [agreementHash, doc] of Object.entries(agreements)) {
-            keyRegistered(AGREEMENT_KIND, agreementHash as Hex, pinText(canonicalize(doc)), block++);
-        }
-        designHash = processDesignHashOf(assembly);
-        keyRegistered(PROCESS_DESIGN_KIND, designHash, pinText(canonicalize(assembly)), block++);
+        designHash = registerReferenceDesign("pos.json");
 
         // The seller's registration: a profile that binds the design and names a catalog.
-        const catalogURI = pin({
-            subjectAddress: SELLER, version: "1",
-            items: [{ id: "meal", name: "Meal", price: "5", category: "Goods", available: true }],
-        });
-        memberRegistered(SELLER, pin({
-            name: "Kitchen",
-            defaultTokenAddress: CURRENCY,
-            acceptedTokens: [{ address: CURRENCY, symbol: "DNM", decimals: 18 }],
-            processBindings: [{ bindingId: "b1", subjectAddress: SELLER, processDesignHash: designHash, coSellerBindings: [] }],
-            catalogURI,
-        }), 50n);
+        registerKitchen(SELLER, designHash, 18);
     });
 
     it("names the seller from its profile and offers the process design its profile binds", async () => {
@@ -125,5 +93,30 @@ describe("CheckoutView — the seller's catalog and bound process design, read f
         await waitFor(() => expect(screen.getByTestId("checkout-view")).toBeTruthy(), { timeout: 5000 });
         expect(screen.queryByTestId("method-static")).toBeNull();
         expect(screen.queryByTestId("checkout-agreement-terms")).toBeNull();
+    });
+
+    // A clause key stands at one level of a process design. A registrant can
+    // still pin a design that composes one key for the whole design and in an
+    // agreement; the SDK refuses it (`ProcessDesignRefusedError`), and that is
+    // an answer about the design, not a read that failed.
+    it("a bound process design the SDK refuses: the page says it is refused and why, offers no method, and does not call it unread", async () => {
+        const { assembly, agreements } = referenceAssembly("pos.json");
+        const first = assembly.agreements[0];
+        const twice = Object.keys(agreements[first.agreementHash.toLowerCase() as Hex].clauses)[0];
+        clearNet();
+        const refused = registerReferenceDesign("pos.json", (design) => ({ ...design, processClauses: { ...design.processClauses, [twice]: {} } }));
+        expect(refused).not.toBe(designHash);
+        registerKitchen(SELLER, refused, 18);
+        const { container } = render(<CheckoutView sellerAddress={SELLER} />);
+        const line = await screen.findByTestId("checkout-design-refused", undefined, { timeout: 5000 });
+        expect(line.textContent).toBe(
+            `The process design ${refused} is refused: clause ${twice} is composed for the whole process design and also in agreement ${first.id} (${first.agreementHash}): a clause key stands at one level only. `
+            + "Reading it again changes nothing, and no order is placed or signed under it.",
+        );
+        expect(screen.queryByTestId("method-static")).toBeNull();
+        expect(screen.queryByTestId("checkout-agreement-terms")).toBeNull();
+        expect(screen.queryByTestId("checkout-read-failed")).toBeNull();
+        expect(container.textContent ?? "").not.toMatch(/could not be read/);
+        expect(screen.queryByTestId("btn-place-order")).toBeNull();
     });
 });

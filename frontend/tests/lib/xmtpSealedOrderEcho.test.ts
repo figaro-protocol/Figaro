@@ -12,33 +12,14 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import { generateOrderKeypair, sealOrder, type SealedCommitmentPayloadMessage } from "@figaro-protocol/sdk/handoff";
-import { controllableStream, type XmtpWireMessage as WireMessage } from "../support/xmtpStream";
+import { OWN_INBOX, controllableStream, signMessage, type XmtpWireMessage as WireMessage } from "../support/xmtpStream";
 
 const stream = controllableStream();
-const OWN_INBOX = "own-inbox";
 
-vi.mock("@xmtp/browser-sdk", () => ({
-    IdentifierKind: { Ethereum: "Ethereum" },
-    generateInboxId: vi.fn(),
-    Client: {
-        create: vi.fn(async () => ({
-            inboxId: OWN_INBOX,
-            installationId: "inst",
-            preferences: { inboxState: async () => ({ installations: [] }) },
-            revokeInstallations: vi.fn(),
-            close: vi.fn(),
-            conversations: {
-                streamAllMessages: async () => stream.iterate(),
-                syncAll: async () => undefined,
-                list: async () => [],
-            },
-        })),
-    },
-}));
+vi.mock("@xmtp/browser-sdk", async () => (await import("../support/xmtpStream")).xmtpSdkMock(() => stream, { ownInbox: true }));
 
 import { createXmtpChannel } from "@/lib/data/handoff/xmtpChannel";
 
-const signMessage = async () => `0x${"11".repeat(65)}` as `0x${string}`;
 const WALLET = "0xAaAa000000000000000000000000000000000001";
 const COUNTERPARTY = "0xBbBb000000000000000000000000000000000002";
 

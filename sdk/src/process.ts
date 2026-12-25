@@ -19,7 +19,7 @@
 
 import { keccak256, toHex, concat } from "viem";
 import type { Hex } from "./types.js";
-import { isBytes32Hex, isPlainRecord } from "./types.js";
+import { hexEqual, isBytes32Hex, isPlainRecord } from "./types.js";
 import {
     distinctClauseKeys,
     buildLeafInclusionProof,
@@ -85,7 +85,7 @@ export function buildRegisteredClauseInclusionProof(
     doc: RegisteredAgreement,
     clauseKey: Hex,
 ): { leaf: Hex; proof: Hex[]; fillsHash: Hex } {
-    const entry = Object.entries(doc.clauses).find(([k]) => k.toLowerCase() === clauseKey.toLowerCase());
+    const entry = Object.entries(doc.clauses).find(([k]) => hexEqual(k, clauseKey));
     if (!entry) throw new Error(`clause ${clauseKey} is not composed in this agreement`);
     const [key, fills] = entry;
     const fillsHash = canonicalContentHash(fills);
@@ -197,6 +197,39 @@ export function agreementClauses(hydrated: HydratedProcessDesign, entry: Process
         out[key] = { ...out[key], ...values };
     }
     return out;
+}
+
+/** A process design refused for what it holds, as distinct from one that
+ *  could not be read: a surface words the two differently. */
+export class ProcessDesignRefusedError extends Error {
+    constructor(message: string) {
+        super(message);
+        this.name = "ProcessDesignRefusedError";
+    }
+}
+
+/** Clauses are assembled into an agreement, and agreements into a process
+ *  design: a clause key stands at one level only. Throws when a key of the
+ *  design's `processClauses` also stands among the clauses of an agreement
+ *  the design binds (`agreementClauses`: the registered agreement's and the
+ *  entry's own fills), keys compared without regard to letter case; the
+ *  error names the key and the agreement. No reader then chooses between two
+ *  sets of values for one clause. The one refusal: every hydration
+ *  (`hydrateProcessDesign`) and every build that binds a registered
+ *  agreement as is (`buildProcessDesign`, `composeAuthoredProcessDesign`)
+ *  calls it. */
+export function assertClauseKeysAtOneLevel(hydrated: HydratedProcessDesign): void {
+    const designLevel = new Map(Object.keys(hydrated.assembly.processClauses ?? {}).map((key) => [key.toLowerCase(), key]));
+    for (const entry of hydrated.assembly.agreements) {
+        for (const clauseKey of Object.keys(agreementClauses(hydrated, entry))) {
+            const key = designLevel.get(clauseKey.toLowerCase());
+            if (key !== undefined) {
+                throw new ProcessDesignRefusedError(
+                    `clause ${key} is composed for the whole process design and also in agreement ${entry.id} (${entry.agreementHash}): a clause key stands at one level only`,
+                );
+            }
+        }
+    }
 }
 
 /** The entries an entry follows — its own `follows`, the sibling

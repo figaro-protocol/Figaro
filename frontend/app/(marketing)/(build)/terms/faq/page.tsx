@@ -3,8 +3,8 @@ import { withOg } from "@/lib/shared/pageMetadata";
 import Link from "@/components/shared/Link";
 import { MarketingHero } from "@/components/marketing/MarketingHero";
 import { MarketingSection } from "@/components/marketing/MarketingSection";
-import { FaqJumpIndex } from "@/components/marketing/FaqJumpIndex";
-import { Breadcrumb } from "@/components/shared/Breadcrumb";
+import { FaqJumpIndex, faqSection, type FaqQuestion } from "@/components/marketing/FaqJumpIndex";
+import { PROSE_LINK } from "@/components/shared/proseLink";
 
 export const metadata: Metadata = withOg({
     title: "Designers' questions — Figaro",
@@ -12,7 +12,7 @@ export const metadata: Metadata = withOg({
         "Answers for the people who publish clauses, agreements and process designs: registration, publishing a clause, forking, what a clause cannot do, what composing a forum means, and covering loss.",
 });
 
-const QUESTIONS: { id: string; title: string }[] = [
+const QUESTIONS: FaqQuestion[] = [
     { id: "builders-registries", title: "Can someone hijack your registration or clause?" },
     { id: "cumulative-bond", title: "Why does a seller's bond grow along the chain?" },
     { id: "publish", title: "How do I publish a clause, and what does it cost?" },
@@ -25,15 +25,11 @@ const QUESTIONS: { id: string; title: string }[] = [
 export default function Faq() {
     return (
         <>
-            <div className="container mx-auto px-6 pt-8">
-                <Breadcrumb
-                    items={[
-                        { label: "Build", href: "/terms" },
-                        { label: "Designers' questions" },
-                    ]}
-                />
-            </div>
             <MarketingHero
+                breadcrumb={[
+                    { label: "Build", href: "/terms" },
+                    { label: "Designers' questions" },
+                ]}
                 title="Designers' questions."
                 lead={
                     <>
@@ -46,9 +42,9 @@ export default function Faq() {
                 <FaqJumpIndex groups={[{ heading: "Questions", questions: QUESTIONS }]} />
             </MarketingSection>
 
-            <MarketingSection title="Can someone hijack your registration or clause?" sectionId="builders-registries">
+            <MarketingSection {...faqSection(QUESTIONS, "builders-registries")}>
                 <p className="text-base text-ink-body leading-relaxed mb-5">
-                    Registering a clause, an agreement or a process design is permissionless and first-write-wins. Once a key is registered under its kind &mdash; a clause&apos;s key or a process design&apos;s hash &mdash; the entry is permanent: nothing can rebind it, and no later registrant can displace it. The stake that anchors each registration, and what a withdrawal leaves behind, are on <Link href="/registries#stake" className="text-ink-heading font-medium hover:underline">Registries</Link>.
+                    Registering a clause, an agreement or a process design is permissionless and first-write-wins. Once a key is registered under its kind &mdash; a clause&apos;s key or a process design&apos;s hash &mdash; the entry is permanent: nothing can rebind it, and no later registrant can displace it. The stake that anchors each registration, and what a withdrawal leaves behind, are on <Link href="/registries#stake" className={PROSE_LINK}>Registries</Link>.
                 </p>
                 <p className="text-base text-ink-body leading-relaxed mb-5">
                     For designers, the cost is permanence: a registered clause key cannot be changed. The remediation path for a flawed clause is to register a corrected one &mdash; a different clause, with its own id and its own hash. Nothing links the two: the flawed clause stays registered and keeps doing whatever it does, designers point their process designs at the corrected one deliberately, and orders already committed against the old one still resolve. The discipline this asks of designers is the same as the discipline of publishing a contract: ship the result you can defend, not the result you can patch.
@@ -58,25 +54,25 @@ export default function Faq() {
                 </p>
             </MarketingSection>
 
-            <MarketingSection title="Why does a seller's bond grow along the chain?" sectionId="cumulative-bond">
+            <MarketingSection {...faqSection(QUESTIONS, "cumulative-bond")}>
                 <p className="text-base text-ink-body leading-relaxed">
-                    Because a seller&apos;s bond is what makes performing its better move, against the buyer&apos;s plan to close once everyone has performed and while the other sellers perform, so it must outweigh what that seller could keep by holding out; the deeper the order, the more value has passed into its hands. So each seller locks twice the running total, the sum of the payments of every order committed so far, its own included, the rule Definition 1 of <Link href="/papers/asymmetric-bonding" className="text-ink-heading font-medium hover:underline">Asymmetric Bonding and Buyer Dominance</Link> states, and the last seller locks the most. The amounts, order by order, are on <Link href="/agents/worked-example" className="text-ink-heading font-medium hover:underline">the worked example</Link>.
+                    Because a seller&apos;s bond is what makes performing its better move, against the buyer&apos;s plan to close once everyone has performed and while the other sellers perform, so it must outweigh what that seller could keep by holding out; the deeper the order, the more value has passed into its hands. So each seller locks twice the running total, the sum of the payments of every order committed so far, its own included, the rule Definition 1 of <Link href="/papers/asymmetric-bonding" className={PROSE_LINK}>Asymmetric Bonding and Buyer Dominance</Link> states, and the last seller locks the most. The amounts, order by order, are on <Link href="/agents/worked-example" className={PROSE_LINK}>the worked example</Link>.
                 </p>
             </MarketingSection>
 
-            <MarketingSection title="How do I publish a clause, and what does it cost?" sectionId="publish">
+            <MarketingSection {...faqSection(QUESTIONS, "publish")}>
                 <p className="text-base text-ink-body leading-relaxed mb-5">
-                    Write the spec. Validate it off-chain on <Link href="/clauses/register" className="text-ink-heading font-medium hover:underline">Register a clause</Link>. Register it in the list of keys, under the clause kind, with the registration stake.
+                    Write the spec. Validate it off-chain on <Link href="/clauses/register" className={PROSE_LINK}>Register a clause</Link>. Register it in the list of keys, under the clause kind, with the registration stake.
                 </p>
                 <p className="text-base text-ink-body leading-relaxed mb-5">
                     The stake is read from the registry itself, with <code>registrationDeposit()</code>. It is yours to reclaim later. Reclaiming takes the clause off the surface; the registration itself is permanent.
                 </p>
                 <p className="text-base text-ink-body leading-relaxed">
-                    First write wins. A clause key, once registered, is registered forever, and a withdrawn key can never be registered again. The traps that bite after registration are on <a href="/docs/protocol/sharp-edges/" className="text-ink-heading font-medium hover:underline">the manual&apos;s sharp edges</a>.
+                    First write wins. A clause key, once registered, is registered forever, and a withdrawn key can never be registered again. The traps that bite after registration are on <a href="/docs/protocol/sharp-edges/" className={PROSE_LINK}>the manual&apos;s sharp edges</a>.
                 </p>
             </MarketingSection>
 
-            <MarketingSection title="Can I fork a process design?" sectionId="fork">
+            <MarketingSection {...faqSection(QUESTIONS, "fork")}>
                 <p className="text-base text-ink-body leading-relaxed mb-5">
                     Yes. Any published process design opens in the designer as a draft you can change.
                 </p>
@@ -85,7 +81,7 @@ export default function Faq() {
                 </p>
             </MarketingSection>
 
-            <MarketingSection title="What can a clause not do?" sectionId="clause-limits">
+            <MarketingSection {...faqSection(QUESTIONS, "clause-limits")}>
                 <p className="text-base text-ink-body leading-relaxed mb-5">
                     A clause is a term and the shape of its data. It is one leaf in the agreement both parties sign.
                 </p>
@@ -97,7 +93,7 @@ export default function Faq() {
                 </p>
             </MarketingSection>
 
-            <MarketingSection title="What does composing a forum into a process design mean?" sectionId="forum">
+            <MarketingSection {...faqSection(QUESTIONS, "forum")}>
                 <p className="text-base text-ink-body leading-relaxed mb-5">
                     A clause names the forum. The agreement both parties sign carries that name.
                 </p>
@@ -105,11 +101,11 @@ export default function Faq() {
                     The forum rules on the open process, using the data both sides hold. It cannot resolve the process and no ruling reaches the bonds. The parties carry its ruling into a remedy before the buyer resolves.
                 </p>
                 <p className="text-base text-ink-body leading-relaxed">
-                    Kleros is one forum. Any other composes the same way. The catalog of what composes is on <Link href="/composition" className="text-ink-heading font-medium hover:underline">Composition</Link>.
+                    Kleros is one forum. Any other composes the same way. The catalog of what composes is on <Link href="/composition" className={PROSE_LINK}>Composition</Link>.
                 </p>
             </MarketingSection>
 
-            <MarketingSection title="How do I cover loss or damage?" sectionId="loss">
+            <MarketingSection {...faqSection(QUESTIONS, "loss")}>
                 <p className="text-base text-ink-body leading-relaxed mb-5">
                     A bond makes keeping its word each party&apos;s better move while the others keep theirs. What can go wrong after delivery, a hired machine broken, a parcel lost, is another party&apos;s promise. You compose it in.
                 </p>
@@ -117,7 +113,7 @@ export default function Faq() {
                     Two ways. Price a premium into the trade and pay an insurer with it, outside the process. Or fork the process design and add the insurer as a leg of its own: the insurer bonds like every other seller, is paid at resolution like every other seller, and the cover is part of the trade. The second is the better design. It extends the chain, and the insurer earns inside it.
                 </p>
                 <p className="text-base text-ink-body leading-relaxed">
-                    There is no damage clause, and there will not be one. Damage is not a term of the trade; it is a promise someone else makes, bonded like any other. <Link href="/processes/designer" className="text-ink-heading font-medium hover:underline">Designer</Link>
+                    There is no damage clause, and there will not be one. Damage is not a term of the trade; it is a promise someone else makes, bonded like any other. <Link href="/processes/designer" className={PROSE_LINK}>Designer</Link>
                 </p>
             </MarketingSection>
         </>

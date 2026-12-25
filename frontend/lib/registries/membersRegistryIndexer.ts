@@ -28,7 +28,6 @@ import {
     type MembersRegistryEvents,
     type MemberRegisteredEvent,
 } from "@figaro-protocol/sdk";
-import { hexEqual } from "@/lib/shared/evm";
 import { MEMBERS_REGISTRY_ABI, REGISTRY_CONTRACTS } from "@/lib/registries/contracts";
 import { cachedGetLogsMulti } from "@/lib/core/indexer";
 import { historyRead, type HistoryReadOptions } from "@/lib/core/eventCache";
@@ -88,6 +87,47 @@ function foldMembers(events: MembersRegistryEvents): DiscoveryGraph {
     });
 }
 
+/** Each address's latest `MemberRegistered` event (a profile update is not
+ *  one), by lower-cased address: the later block wins, and within one block
+ *  the later log. */
+function latestRegistrations(events: MembersRegistryEvents): Map<string, MemberRegisteredEvent> {
+    const latest = new Map<string, MemberRegisteredEvent>();
+    for (const r of events.registered) {
+        if (r.updated) continue;
+        const key = r.member.toLowerCase();
+        const prev = latest.get(key);
+        if (!prev || r.blockNumber > prev.blockNumber || (r.blockNumber === prev.blockNumber && r.logIndex > prev.logIndex)) {
+            latest.set(key, r);
+        }
+    }
+    return latest;
+}
+
+/** One registration the members registry holds, as its events fold it. */
+export interface MemberRegistration {
+    address: `0x${string}`;
+    /** The live profile pointer (a profile update moves it), or the latest
+     *  registration's pointer once the stake is withdrawn. */
+    metadataURI: string;
+    /** The block of the member's LATEST registration event. */
+    blockNumber: bigint;
+    stakeWithdrawn: boolean;
+}
+
+/** The one fold of the members registry's events into one row per address
+ *  that ever registered. The SDK's fold decides liveness and the live profile
+ *  pointer; the block is the address's latest `MemberRegistered`
+ *  (`latestRegistrations`). */
+export function foldMemberRegistrations(events: MembersRegistryEvents): MemberRegistration[] {
+    const liveUri = new Map(foldMembers(events).getMembers().map((m) => [m.member.toLowerCase(), m.metadataURI]));
+    return Array.from(latestRegistrations(events), ([key, r]) => ({
+        address: r.member,
+        metadataURI: liveUri.get(key) ?? r.metadataURI,
+        blockNumber: BigInt(r.blockNumber),
+        stakeWithdrawn: !liveUri.has(key),
+    }));
+}
+
 /** All `MemberRegistered` rows (SDK-decoded; `updated === false`). */
 export async function getAllMemberRegistered(chainId: number, read: HistoryReadOptions = {}): Promise<MemberRegisteredEvent[]> {
     return (await fetchMemberEvents(chainId, EV_MEMBER_REGISTERED, "MemberRegistered", read)).registered;
@@ -135,17 +175,9 @@ export async function getMemberState(
     const live = foldMembers(events).getMember(member as Address);
     if (!live) return null;
 
-    // The surviving registration's block. Track the latest by block; tolerate
-    // null/0 blockNumbers by always preferring a candidate over no candidate
-    // (test indexers occasionally return blockNumber=null for the very latest
-    // tx — the SDK parser coerces those to 0; picking it is still the right
-    // answer).
-    let regBlock = 0;
-    for (const row of events.registered) {
-        if (row.updated) continue;
-        if (!hexEqual(row.member, member)) continue;
-        if (row.blockNumber > regBlock) regBlock = row.blockNumber;
-    }
+    // The surviving registration's block. A block of 0 is no block: the SDK
+    // parser coerces a log with no block number to 0.
+    const regBlock = latestRegistrations(events).get(member.toLowerCase())?.blockNumber ?? 0;
 
     return {
         metadataURI: live.metadataURI,

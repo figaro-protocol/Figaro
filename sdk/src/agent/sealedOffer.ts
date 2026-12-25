@@ -50,7 +50,7 @@
  * endpoint URL, a peer ID). It never sees the agreement, the parties'
  * addresses or the order hash.
  */
-import type { Hex } from "../types.js";
+import { hexEqual, type Hex } from "../types.js";
 import type { CommitmentPayload, OfferHandler } from "./coordination.js";
 import {
     deserializeCommitmentPayload,
@@ -206,7 +206,7 @@ export async function prepareOffer(
     if (payloadOverLimit(payload)) {
         throw new Error(`The offer is longer than MAX_COMMITMENT_PAYLOAD_BYTES (${MAX_COMMITMENT_PAYLOAD_BYTES}).`);
     }
-    if (typeof offer.commitment.seller !== "string" || offer.commitment.seller.toLowerCase() !== seller.toLowerCase()) {
+    if (typeof offer.commitment.seller !== "string" || !hexEqual(offer.commitment.seller, seller)) {
         throw new Error(`The offer's commitment names another seller than ${seller}.`);
     }
     const sealing = opts.sealing;
@@ -289,7 +289,7 @@ async function readAnswer(
             throw e;
         }
         if (opened.threadId !== ctx.threadId) throw new SealedOpenError("malformed");
-        if (opened.counterparty.toLowerCase() !== ctx.seller.toLowerCase()) throw new SealedOpenError("not-a-party");
+        if (!hexEqual(opened.counterparty, ctx.seller)) throw new SealedOpenError("not-a-party");
         return opened.order;
     }
     throw new SealedOpenError("cannot-open");
@@ -365,7 +365,7 @@ export async function answerOffer(
         } catch (e) {
             return { outcome: "refused", refusal: e instanceof SealedOpenError ? e.refusal : "cannot-open" };
         }
-        if (opened.order.commitment.seller.toLowerCase() !== opts.sealing.address.toLowerCase()) {
+        if (!hexEqual(opened.order.commitment.seller, opts.sealing.address)) {
             return { outcome: "refused", refusal: "not-a-party" };
         }
         offer = opened.order;

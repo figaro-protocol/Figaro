@@ -153,17 +153,48 @@ export interface BatchStack {
     keyRegistryAddress: Address;
 }
 
-type Wallet = WalletClient<Transport, Chain, Account>;
+/** A wallet client that holds its chain and its account. */
+export type Wallet = WalletClient<Transport, Chain, Account>;
+
+/** Deploy a contract from `wallet` and return its address. `abi` holds the
+ *  constructor the arguments are encoded by. */
+export async function deployContract(
+    publicClient: PublicClient, wallet: Wallet, abi: readonly unknown[], bytecode: Hex, args: readonly unknown[] = [],
+): Promise<Address> {
+    const hash = await wallet.deployContract({ abi: abi as never, bytecode, args: args as never });
+    return (await publicClient.waitForTransactionReceipt({ hash })).contractAddress!;
+}
+
+/** Send a call from `wallet` and return its receipt, which must say the call
+ *  succeeded. A transaction the chain leaves unmined is reported with its
+ *  nonce and fee against the chain's. */
+export async function sendCall(
+    publicClient: PublicClient, wallet: Wallet, address: Address, abi: readonly unknown[],
+    functionName: string, args: readonly unknown[], value?: bigint,
+) {
+    const hash = await wallet.writeContract({
+        address, abi: abi as never, functionName: functionName as never, args: args as never, ...(value === undefined ? {} : { value }),
+    } as never);
+    const receipt = await publicClient.waitForTransactionReceipt({ hash }).catch(async (e) => {
+        const tx = await publicClient.getTransaction({ hash }).catch(() => null);
+        const block = await publicClient.getBlock();
+        const nonce = tx ? await publicClient.getTransactionCount({ address: tx.from }) : -1;
+        throw new Error(
+            `${functionName} was not mined: nonce ${tx?.nonce} of ${tx?.from} (chain at ${nonce}), ` +
+                `max fee ${tx?.maxFeePerGas} against base fee ${block.baseFeePerGas}: ${(e as Error).message}`,
+        );
+    });
+    expect(receipt.status, `${functionName} reverted`).toBe("success");
+    return receipt;
+}
 
 /** Deploy the batch-path stack from `deployerWallet`. */
 export async function deployBatchStack(
     publicClient: PublicClient,
     deployerWallet: Wallet,
 ): Promise<BatchStack> {
-    const deploy = async (abi: readonly unknown[], bytecode: Hex, args: readonly unknown[] = []): Promise<Address> => {
-        const hash = await deployerWallet.deployContract({ abi: abi as never, bytecode, args: args as never });
-        return (await publicClient.waitForTransactionReceipt({ hash })).contractAddress!;
-    };
+    const deploy = (abi: readonly unknown[], bytecode: Hex, args: readonly unknown[] = []) =>
+        deployContract(publicClient, deployerWallet, abi, bytecode, args);
 
     const tokenAddress = await deploy(MOCK_ERC20_ABI, loadBytecode("MockERC20.sol/MockERC20.json"), ["TestToken", "TT"]);
     const mockVerifierAddress = await deploy([], loadBytecode("MockSP1Verifier.sol/MockSP1Verifier.json"));
@@ -322,7 +353,7 @@ export function startSequencer(
             // the PREVIOUS run's (dead) contract addresses' root, and the relay
             // would refuse to start against this run's verifier.
             STATE_PATH: relay.statePath,
-            LISTEN_ADDR: `0.0.0.0:${relay.port}`,
+            LISTEN_ADDR: `127.0.0.1:${relay.port}`,
             BATCH_INTERVAL_SECS: "2",
             MAX_BATCH_OPS: "50",
             // Both targets: the library's modules and the binary's own lines

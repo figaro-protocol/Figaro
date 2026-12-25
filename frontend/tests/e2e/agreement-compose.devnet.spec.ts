@@ -39,26 +39,13 @@ import {
 import { CORE_ABI } from '@/lib/core/contracts';
 import { test, expect } from './devnet-multi-test';
 import {
-    LOCAL_ANVIL,
-    RPC_URL,
-    discoverAnchoredAssemblies,
-    fundDevnetWallets,
-    keyOf,
-    localPublicClient,
-    pinJSONToIPFS,
-    primeRegisteredClauseSpecs,
-    publishOrAdoptReviewed,
-    readAgreementBinding,
-    readLocalDeploymentConfig,
-    referenceAssemblyBuilt,
-    readRegisteredAgreementDocument,
-    waitForConnected,
-    reviewDraft,
-    openOrderRegistry,
+    LOCAL_ANVIL, RPC_URL, discoverAnchoredAssemblies, keyOf, localPublicClient, pinJSONToIPFS, primeRegisteredClauseSpecs, publishOrAdoptReviewed,
+    readAgreementBinding, readLocalDeploymentConfig, referenceAssemblyBuilt, readRegisteredAgreementDocument, waitForConnected, reviewDraft, isRegisteredMember, composeCommerceOn,
+    registryClause, composeClauseOn, openOrderAgreements, canvasOrders, openNewDesign,
 } from './devnet-helpers';
 import { makeProbeSpec, registerProbeClause } from './probeAssembly';
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from '../anvilAccounts';
-import { TEST_TOKEN_ABI } from './devnet-steps';
+import { registerAgreementFromDrawer, fundDevnetWallets } from './devnet-steps';
 
 // The buyer is anvil[0] (the minter); the root order's seller is the
 // data-market member A wallet (36) — registered if absent, never re-profiled,
@@ -71,7 +58,6 @@ test.describe('AGREEMENTS — bind a registered agreement, compose a new one, pu
     test.setTimeout(300_000);
 
     test('the process design binds both agreements, and a process checked out from it commits and resolves', async ({ page }) => {
-        page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
         await primeRegisteredClauseSpecs();
         const config = readLocalDeploymentConfig();
         const core = config.figaroCore as Hex;
@@ -93,24 +79,14 @@ test.describe('AGREEMENTS — bind a registered agreement, compose a new one, pu
         const probeKey = await registerProbeClause(makeProbeSpec(`figaro-probe-agreement-${nonce}`, `Agreement probe ${nonce}`));
 
         // ── ACTION: compose on the canvas. ──
-        await page.goto('/processes/designer/new?fresh=1&e2e=devnet', { waitUntil: 'domcontentloaded' });
-        await page.getByTestId('designer-canvas-toolbar').waitFor({ timeout: 30000 });
-        await page.getByTestId('designer-saved-hint').waitFor({ timeout: 15000 });
-        const orderNodes = page.locator('[data-testid^="order-node-"]:not([data-testid$="-delete"])');
-        await expect(orderNodes).toHaveCount(1, { timeout: 10000 });
-        const rootId = (await orderNodes.first().getAttribute('data-testid'))!.replace('order-node-', '');
-        await orderNodes.first().click();
-        await page.getByTestId('agreement-drawer').waitFor({ state: 'visible', timeout: 10000 });
-        await page.getByTestId(`btn-add-suborder-${rootId}`).click();
-        await expect(orderNodes).toHaveCount(2, { timeout: 10000 });
-        const subId = (await orderNodes.evaluateAll((els) =>
-            els.map((el) => el.getAttribute('data-testid')!.replace('order-node-', ''))))
-            .find((id) => id !== rootId)!;
+        await openNewDesign(page);
+        const canvas = canvasOrders(page);
+        const rootId = await canvas.soleRootId();
+        await canvas.openRoot();
+        const subId = await canvas.addUnder(rootId);
 
         // Root: bind the registered agreement as is.
-        await page.getByTestId(`drawer-node-tab-${rootId}`).click();
-        await page.getByTestId('drawer-tab-agreements').click();
-        await page.getByTestId('drawer-section-agreements').waitFor({ state: 'visible', timeout: 5000 });
+        await openOrderAgreements(page, rootId);
         const registeredRow = page.getByTestId(`drawer-agreement-${registeredKey}`);
         await expect(registeredRow, 'the drawer lists the live registration').toBeVisible({ timeout: 30000 });
         await registeredRow.click();
@@ -119,9 +95,8 @@ test.describe('AGREEMENTS — bind a registered agreement, compose a new one, pu
 
         // Sub-order: compose the commerce clause and the probe clause — a new
         // agreement carrying exactly those two.
-        await openOrderRegistry(page, subId);
-        await page.getByTestId(`drawer-registry-clause-${keyOf('figaro-commerce')}`).check();
-        await page.getByTestId(`drawer-registry-clause-${probeKey}`).check();
+        await composeCommerceOn(page, [subId]);
+        await registryClause(page, probeKey).check();
 
         const handle = await reviewDraft(page, {
             name: `Bound and composed ${nonce}`,
@@ -162,17 +137,9 @@ test.describe('AGREEMENTS — bind a registered agreement, compose a new one, pu
         const buyerWallet = createWalletClient({ account: buyer, chain: LOCAL_ANVIL, transport: http(RPC_URL) });
         const sellerWallet = createWalletClient({ account: seller, chain: LOCAL_ANVIL, transport: http(RPC_URL) });
         const subSellerWallet = createWalletClient({ account: subSeller, chain: LOCAL_ANVIL, transport: http(RPC_URL) });
-        await fundDevnetWallets([subSeller.address]);
-        if ((await publicClient.getBalance({ address: seller.address })) < parseEther('1')) {
-            await receipt(await buyerWallet.sendTransaction({ to: seller.address, value: parseEther('50') }));
-        }
-        for (const [wallet, who] of [[buyerWallet, buyer], [sellerWallet, seller]] as const) {
-            await receipt(await wallet.writeContract({
-                address: token, abi: TEST_TOKEN_ABI, functionName: 'mint', args: [who.address, parseEther('100')],
-            }));
-        }
+        await fundDevnetWallets([subSeller.address, seller.address, buyer.address]);
         // The root seller's member stake is live before the clock moves.
-        if (!(await publicClient.readContract({ address: membersRegistry, abi: MEMBERS_REGISTRY_ABI, functionName: 'registered', args: [seller.address] }))) {
+        if (!(await isRegisteredMember(seller.address))) {
             const deposit = await publicClient.readContract({ address: membersRegistry, abi: MEMBERS_REGISTRY_ABI, functionName: 'registrationDeposit' });
             const { uri } = await pinJSONToIPFS({ subjectAddress: seller.address, name: 'Skyline Survey Works', specialty: 'aerial survey flights' });
             await receipt(await sellerWallet.writeContract({
@@ -225,39 +192,25 @@ test.describe('AGREEMENTS — bind a registered agreement, compose a new one, pu
         expect(resolved.status, 'the buyer resolves the process').toBe('success');
     });
     test('a designer registers an agreement on its own from the drawer, and the drawer offers it', async ({ page }) => {
-        page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
         await primeRegisteredClauseSpecs();
         const nonce = `${Date.now()}`;
         const probeKey = await registerProbeClause(makeProbeSpec(`figaro-probe-alone-${nonce}`, `Alone probe ${nonce}`));
 
         // ── ACTION: compose the probe clause on the root order, then register
         //    the agreement on its own — no assembly is published. ──
-        await page.goto('/processes/designer/new?fresh=1&e2e=devnet', { waitUntil: 'domcontentloaded' });
-        await page.getByTestId('designer-canvas-toolbar').waitFor({ timeout: 30000 });
-        await page.getByTestId('designer-saved-hint').waitFor({ timeout: 15000 });
+        await openNewDesign(page);
         await waitForConnected(page);
-        const orderNodes = page.locator('[data-testid^="order-node-"]:not([data-testid$="-delete"])');
-        await expect(orderNodes).toHaveCount(1, { timeout: 10000 });
-        await orderNodes.first().click();
-        await page.getByTestId('agreement-drawer').waitFor({ state: 'visible', timeout: 10000 });
+        const canvas = canvasOrders(page);
+        await canvas.soleRootId();
+        await canvas.openRoot();
         // One order on the canvas: the drawer is already on it (the per-order
         // tab row renders only with two or more orders).
-        await openOrderRegistry(page);
-        await page.getByTestId(`drawer-registry-clause-${probeKey}`).check();
+        await composeClauseOn(page, probeKey);
         await page.getByTestId('designer-name-input').fill(`Alone ${nonce}`);
 
-        await page.getByTestId('drawer-tab-agreements').click();
-        await page.getByTestId('drawer-section-agreements').waitFor({ state: 'visible', timeout: 5000 });
-        const register = page.getByTestId('drawer-register-agreement');
-        await expect(register, 'the composed order offers to register its agreement on its own').toBeEnabled({ timeout: 10000 });
-        await register.click();
-
+        await openOrderAgreements(page);
         // ── REACTION: the agreement binds the registered key. ──
-        const boundKey = page.getByTestId('drawer-bound-agreement-hash');
-        await expect(boundKey, 'the agreement binds the agreement it just registered').toBeVisible({ timeout: 60000 });
-        const agreementHash = (await boundKey.getAttribute('title')) as Hex;
-        expect(agreementHash).toMatch(/^0x[0-9a-f]{64}$/i);
-        await expect(page.getByTestId('drawer-register-agreement-error')).toHaveCount(0);
+        const agreementHash = await registerAgreementFromDrawer(page);
         await expect(page.getByTestId(`drawer-agreement-${agreementHash}`), 'the live registry list now offers it to any assembly')
             .toBeVisible({ timeout: 30000 });
 

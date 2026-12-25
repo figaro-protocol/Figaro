@@ -5,7 +5,6 @@
  * viewer's gateway and its bindings matched against the registry.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createHash } from "node:crypto";
 import { renderHook, waitFor } from "@testing-library/react";
 
 const SELLER = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8" as const;
@@ -39,44 +38,34 @@ vi.mock("@/lib/shared/ipfsService", async (importOriginal) => ({
 }));
 
 import { useMemberBoundAssemblies } from "@/lib/registries/useMemberBoundAssemblies";
+import { expectGatewayRead, expectNoRequest, servedBytes, uriOfText } from "../support/contentAddress";
 
 const PROFILE = {
     name: "Seller",
     processBindings: [{ bindingId: "b1", subjectAddress: SELLER, processDesignHash: `0x${"01".repeat(32)}`, coSellerBindings: [] }],
 };
 
-/** The URI a member records for `text`: its raw CIDv1 in base16, the form the fetcher recomputes. */
-function uriOf(text: string): string {
-    return `ipfs://f01551220${createHash("sha256").update(text).digest("hex")}`;
-}
 const PROFILE_TEXT = JSON.stringify(PROFILE);
 
 describe("useMemberBoundAssemblies", () => {
     beforeEach(() => {
         fetchCappedBinaryMock.mockReset();
-        fetchCappedBinaryMock.mockResolvedValue({ ok: true, status: 200, statusText: "OK", bytes: new TextEncoder().encode(PROFILE_TEXT) });
+        fetchCappedBinaryMock.mockResolvedValue(servedBytes(PROFILE_TEXT));
     });
 
     it("reads an http(s) metadataURI as absent and sends no request", async () => {
         memberProfile.uri = "https://member-chosen.example/profile.json";
-        const direct = vi.fn(async () => new Response(PROFILE_TEXT));
-        vi.stubGlobal("fetch", direct);
-        try {
+        await expectNoRequest(fetchCappedBinaryMock, PROFILE_TEXT, async () => {
             const { result } = renderHook(() => useMemberBoundAssemblies(SELLER));
             await waitFor(() => expect(result.current.status).toBe("absent"));
-            expect(fetchCappedBinaryMock).not.toHaveBeenCalled();
-            expect(direct).not.toHaveBeenCalled();
-        } finally {
-            vi.unstubAllGlobals();
-        }
+        });
     });
 
     it("reads an ipfs:// metadataURI through the gateway and matches its bindings", async () => {
-        memberProfile.uri = uriOf(PROFILE_TEXT);
+        memberProfile.uri = uriOfText(PROFILE_TEXT);
         const { result } = renderHook(() => useMemberBoundAssemblies(SELLER));
         await waitFor(() => expect(result.current.status).toBe("present"));
-        expect(fetchCappedBinaryMock).toHaveBeenCalledTimes(1);
-        expect(String(fetchCappedBinaryMock.mock.calls[0][0])).toMatch(new RegExp(`/ipfs/${memberProfile.uri.slice("ipfs://".length)}$`));
+        expectGatewayRead(fetchCappedBinaryMock, memberProfile.uri);
         const r = result.current;
         expect(r.status === "present" && r.value.map((a) => a.slug)).toEqual(["asm-0101010101010101"]);
     });

@@ -31,14 +31,8 @@ contract EchidnaApproveToken is EchidnaToken {
 /// @title EchidnaFuzzer — Property-based fuzzing for FigaroCore
 /// @notice Fuzz-tests FigaroCore via HEVM-signed commitments.
 ///
-///         FigaroCore invariants exercised (7):
-///         - SOLV:  core token balance >= sum of outstanding bonds
-///         - COUNT: activeOrderCount matches actual committed order count
-///         - CUM:   process accumulator == sum of all order payments
-///         - MONO:  orderStatus only progresses forward (0 → 1 → 2)
-///         - BUYER: non-buyer cannot resolve (buyer dominance)
-///         - ATOM:  incomplete commitment list cannot resolve
-///         - CONS:  token conservation — total supply is constant
+///         The properties are the `echidna_*` functions below, each stated
+///         at its declaration. Those declarations are the one list.
 contract EchidnaFuzzer {
     using CommitmentTypes for CommitmentTypes.Commitment;
 
@@ -143,204 +137,128 @@ contract EchidnaFuzzer {
 
     /// @notice Create a new root order with buyer2 (cross-buyer coverage).
     function action_commitRoot_buyer2(uint8 sellerIdx, uint256 payment) external {
-        if (trackedOrders.length >= MAX_TRACKED_ORDERS) return;
-        if (processIds.length >= MAX_TRACKED_PROCESSES) return;
-
-        uint256 p = _bound(payment, 1, MAX_PAYMENT);
-        uint256 sIdx = sellerIdx % 3;
-        address seller = sellers[sIdx];
-
-        CommitmentTypes.Commitment memory c = CommitmentTypes.Commitment({
-            processId: bytes32(0),
-            buyer: buyer2,
-            seller: seller,
-            token: address(token),
-            payment: p,
-            runningTotal: p,
-            checkoutHash: keccak256(abi.encodePacked("fuzz-b2", saltCounter)),
-            salt: ++saltCounter,
-            commitDeadline: block.timestamp + 1 hours
-        });
-
-        bytes32 structHash = c.hashStruct();
-        bytes32 digest = _digest(structHash);
-
-        bytes memory buyerSig = _sign(BUYER2_KEY, digest);
-        bytes memory sellerSig = _sign(sellerKeys[sIdx], digest);
-
-        bool admissible = _canBond(c);
-        try core.commit(c, buyerSig, sellerSig) returns (bytes32 processId, bytes32 orderHash) {
-            processIds.push(processId);
-            trackedOrders.push(TrackedOrder({orderHash: orderHash, processId: processId, commitment: c}));
-            _updateStatus(orderHash);
-            _landed(c);
-        } catch {
-            if (admissible) validCallRefused = true;
-        }
+        if (_tracksNoMore(1)) return;
+        _commitRootBy(buyer2, BUYER2_KEY, "fuzz-b2", sellerIdx % 3, _bound(payment, 1, MAX_PAYMENT));
     }
 
     /// @notice Create a new root order (new process).
     function action_commitRoot(uint8 sellerIdx, uint256 payment) external {
-        if (trackedOrders.length >= MAX_TRACKED_ORDERS) return;
-        if (processIds.length >= MAX_TRACKED_PROCESSES) return;
-
-        uint256 p = _bound(payment, 1, MAX_PAYMENT);
-        uint256 sIdx = sellerIdx % 3;
-        address seller = sellers[sIdx];
-
-        CommitmentTypes.Commitment memory c = CommitmentTypes.Commitment({
-            processId: bytes32(0), // root order
-            buyer: buyer,
-            seller: seller,
-            token: address(token),
-            payment: p,
-            runningTotal: p, // root: cumVal == payment
-            checkoutHash: keccak256(abi.encodePacked("fuzz", saltCounter)),
-            salt: ++saltCounter,
-            commitDeadline: block.timestamp + 1 hours
-        });
-
-        bytes32 structHash = c.hashStruct();
-        bytes32 digest = _digest(structHash);
-
-        bytes memory buyerSig = _sign(BUYER_KEY, digest);
-        bytes memory sellerSig = _sign(sellerKeys[sIdx], digest);
-
-        bool admissible = _canBond(c);
-        try core.commit(c, buyerSig, sellerSig) returns (bytes32 processId, bytes32 orderHash) {
-            processIds.push(processId);
-            trackedOrders.push(TrackedOrder({orderHash: orderHash, processId: processId, commitment: c}));
-            _updateStatus(orderHash);
-            _landed(c);
-        } catch {
-            if (admissible) validCallRefused = true;
-        }
+        if (_tracksNoMore(1)) return;
+        _commitRootBy(buyer, BUYER_KEY, "fuzz", sellerIdx % 3, _bound(payment, 1, MAX_PAYMENT));
     }
 
     /// @notice Add a sub-order to an existing process.
     function action_commitSub(uint8 processIdx, uint8 sellerIdx, uint256 payment) external {
         if (processIds.length == 0) return;
         if (trackedOrders.length >= MAX_TRACKED_ORDERS) return;
-
-        bytes32 processId = processIds[processIdx % processIds.length];
-        uint256 p = _bound(payment, 1, MAX_PAYMENT);
-        uint256 sIdx = sellerIdx % 3;
-        address seller = sellers[sIdx];
-
-        // Read current accumulator to build a valid commitment
-        (,, uint256 currentCum,) = core.processes(processId);
-        uint256 expectedCum = currentCum + p;
-
-        CommitmentTypes.Commitment memory c = CommitmentTypes.Commitment({
-            processId: processId, // sub-order: non-zero processId
-            buyer: buyer,
-            seller: seller,
-            token: address(token),
-            payment: p,
-            runningTotal: expectedCum,
-            checkoutHash: keccak256(abi.encodePacked("fuzz-sub", saltCounter)),
-            salt: ++saltCounter,
-            commitDeadline: block.timestamp + 1 hours
-        });
-
-        bytes32 digest = _digest(c.hashStruct());
-        bytes memory buyerSig = _sign(BUYER_KEY, digest);
-        bytes memory sellerSig = _sign(sellerKeys[sIdx], digest);
-
-        bool admissible = _subAdmissible(c.processId, c);
-        try core.commit(c, buyerSig, sellerSig) returns (bytes32, bytes32 orderHash) {
-            trackedOrders.push(TrackedOrder({orderHash: orderHash, processId: c.processId, commitment: c}));
-            _updateStatus(orderHash);
-            _landed(c);
-        } catch {
-            if (admissible) validCallRefused = true;
-        }
+        _commitSubBy(
+            processIds[processIdx % processIds.length], "fuzz-sub", sellerIdx % 3, _bound(payment, 1, MAX_PAYMENT)
+        );
     }
 
     /// @notice Create a root + sub-order in one action, guaranteeing
     ///         a process with activeOrderCount >= 2.
     function action_commitRootAndSub(uint256 payment1, uint256 payment2) external {
-        if (trackedOrders.length + 2 > MAX_TRACKED_ORDERS) return;
-        if (processIds.length >= MAX_TRACKED_PROCESSES) return;
+        if (_tracksNoMore(2)) return;
+        bytes32 processId = _commitRootBy(buyer, BUYER_KEY, "fuzz-multi", 0, _bound(payment1, 1, MAX_PAYMENT / 2));
+        if (processId == bytes32(0)) return;
+        // Same process, different seller.
+        _commitSubBy(processId, "fuzz-multi-sub", 1, _bound(payment2, 1, MAX_PAYMENT / 2));
+    }
 
-        uint256 p1 = _bound(payment1, 1, MAX_PAYMENT / 2);
-        uint256 p2 = _bound(payment2, 1, MAX_PAYMENT / 2);
+    /// @dev Whether the harness tracks too much to take `orders` more orders
+    ///      in a new process.
+    function _tracksNoMore(uint256 orders) internal view returns (bool) {
+        return trackedOrders.length + orders > MAX_TRACKED_ORDERS || processIds.length >= MAX_TRACKED_PROCESSES;
+    }
 
-        // ── Root order ──
-        CommitmentTypes.Commitment memory root = CommitmentTypes.Commitment({
-            processId: bytes32(0),
-            buyer: buyer,
-            seller: sellers[0],
+    /// @dev A new root order of `rootBuyer` paying `p`, signed with
+    ///      `buyerKey` and by seller `sIdx`, whose agreement is named after
+    ///      `tag`. Returns the process id, zero when the commit did not land.
+    function _commitRootBy(address rootBuyer, uint256 buyerKey, string memory tag, uint256 sIdx, uint256 p)
+        internal
+        returns (bytes32)
+    {
+        CommitmentTypes.Commitment memory c = CommitmentTypes.Commitment({
+            processId: bytes32(0), // root order
+            buyer: rootBuyer,
+            seller: sellers[sIdx],
             token: address(token),
-            payment: p1,
-            runningTotal: p1,
-            checkoutHash: keccak256(abi.encodePacked("fuzz-multi", saltCounter)),
+            payment: p,
+            runningTotal: p, // root: cumVal == payment
+            checkoutHash: keccak256(abi.encodePacked(tag, saltCounter)),
             salt: ++saltCounter,
             commitDeadline: block.timestamp + 1 hours
         });
+        return _commit(c, buyerKey, sellerKeys[sIdx], _canBond(c));
+    }
 
-        bytes32 rootStructHash = root.hashStruct();
-        bytes32 rootDigest = _digest(rootStructHash);
-
-        bytes32 processId;
-        bytes32 rootHash;
-        bool rootAdmissible = _canBond(root);
-        try core.commit(root, _sign(BUYER_KEY, rootDigest), _sign(SELLER1_KEY, rootDigest)) returns (
-            bytes32 pid, bytes32 oh
-        ) {
-            processId = pid;
-            rootHash = oh;
-        } catch {
-            if (rootAdmissible) validCallRefused = true;
-            return;
-        }
-        processIds.push(processId);
-        trackedOrders.push(TrackedOrder({orderHash: rootHash, processId: processId, commitment: root}));
-        _updateStatus(rootHash);
-        _landed(root);
-
-        // ── Sub-order (same process, different seller) ──
+    /// @dev A sub-order of `processId` paying `p`, the first buyer's with
+    ///      seller `sIdx`, signed for the running total the Core holds plus
+    ///      `p`, whose agreement is named after `tag`.
+    function _commitSubBy(bytes32 processId, string memory tag, uint256 sIdx, uint256 p) internal {
+        // Read current accumulator to build a valid commitment
         (,, uint256 currentCum,) = core.processes(processId);
-        uint256 expectedCum = currentCum + p2;
 
-        CommitmentTypes.Commitment memory sub = CommitmentTypes.Commitment({
-            processId: processId,
+        CommitmentTypes.Commitment memory c = CommitmentTypes.Commitment({
+            processId: processId, // sub-order: non-zero processId
             buyer: buyer,
-            seller: sellers[1],
+            seller: sellers[sIdx],
             token: address(token),
-            payment: p2,
-            runningTotal: expectedCum,
-            checkoutHash: keccak256(abi.encodePacked("fuzz-multi-sub", saltCounter)),
+            payment: p,
+            runningTotal: currentCum + p,
+            checkoutHash: keccak256(abi.encodePacked(tag, saltCounter)),
             salt: ++saltCounter,
             commitDeadline: block.timestamp + 1 hours
         });
+        _commit(c, BUYER_KEY, sellerKeys[sIdx], _subAdmissible(processId, c));
+    }
 
-        bytes32 subStructHash = sub.hashStruct();
-        bytes32 subDigest = _digest(subStructHash);
-
-        bool subAdmissible = _canBond(sub);
-        try core.commit(sub, _sign(BUYER_KEY, subDigest), _sign(SELLER2_KEY, subDigest)) returns (
-            bytes32, bytes32 subHash
+    /// @dev Send `c` signed with both keys. A commit that lands is tracked,
+    ///      with its status and its bonds; one the Core refuses though it is
+    ///      `admissible` sets `validCallRefused`. Returns the order's process
+    ///      id, zero when the commit did not land.
+    function _commit(CommitmentTypes.Commitment memory c, uint256 buyerKey, uint256 sellerKey, bool admissible)
+        internal
+        returns (bytes32)
+    {
+        bytes32 digest = _digest(c.hashStruct());
+        try core.commit(c, _sign(buyerKey, digest), _sign(sellerKey, digest)) returns (
+            bytes32 processId, bytes32 orderHash
         ) {
-            trackedOrders.push(TrackedOrder({orderHash: subHash, processId: processId, commitment: sub}));
-            _updateStatus(subHash);
-            _landed(sub);
+            if (c.processId == bytes32(0)) processIds.push(processId);
+            trackedOrders.push(TrackedOrder({orderHash: orderHash, processId: processId, commitment: c}));
+            _updateStatus(orderHash);
+            _landed(c);
+            return processId;
         } catch {
-            if (subAdmissible) validCallRefused = true;
+            if (admissible) validCallRefused = true;
+            return bytes32(0);
         }
+    }
+
+    /// @dev The process a resolve action draws: its id, its root buyer and
+    ///      its open orders. The list is empty, and the action does nothing,
+    ///      when no process is tracked, when fewer than `atLeast` orders are
+    ///      open, or when the tracked orders are not the open ones.
+    function _openProcess(uint8 processIdx, uint256 atLeast)
+        internal
+        view
+        returns (bytes32 processId, address rootBuyer, CommitmentTypes.Commitment[] memory open)
+    {
+        if (processIds.length == 0) return (processId, rootBuyer, open);
+        processId = processIds[processIdx % processIds.length];
+        uint256 activeCount;
+        (rootBuyer,,, activeCount) = core.processes(processId);
+        if (activeCount < atLeast || rootBuyer == address(0)) return (processId, rootBuyer, open);
+        open = _collectActive(processId, activeCount);
     }
 
     /// @notice Resolve a process (buyer dominance — prank as the process root buyer).
     function action_resolve(uint8 processIdx) external {
-        if (processIds.length == 0) return;
-
-        bytes32 processId = processIds[processIdx % processIds.length];
-        (address rootBuyer,,, uint256 activeCount) = core.processes(processId);
-        if (activeCount == 0) return;
-        if (rootBuyer == address(0)) return;
-
-        CommitmentTypes.Commitment[] memory commitments = _collectActive(processId, activeCount);
-        if (commitments.length != activeCount) return;
+        (bytes32 processId, address rootBuyer, CommitmentTypes.Commitment[] memory commitments) =
+            _openProcess(processIdx, 1);
+        if (commitments.length == 0) return;
 
         hevm.prank(rootBuyer);
         try core.resolveProcess(processId, commitments) {
@@ -366,18 +284,12 @@ contract EchidnaFuzzer {
 
     /// @notice Non-buyer cannot resolve (buyer dominance).
     function action_resolve_wrong_sender(uint8 sellerIdx, uint8 processIdx) external {
-        if (processIds.length == 0) return;
-
-        bytes32 processId = processIds[processIdx % processIds.length];
-        (address rootBuyer,,, uint256 activeCount) = core.processes(processId);
-        if (activeCount == 0) return;
-        if (rootBuyer == address(0)) return;
+        (bytes32 processId, address rootBuyer, CommitmentTypes.Commitment[] memory commitments) =
+            _openProcess(processIdx, 1);
+        if (commitments.length == 0) return;
 
         address wrongSender = sellers[sellerIdx % 3];
         if (wrongSender == rootBuyer) return;
-
-        CommitmentTypes.Commitment[] memory commitments = _collectActive(processId, activeCount);
-        if (commitments.length != activeCount) return;
 
         hevm.prank(wrongSender);
         try core.resolveProcess(processId, commitments) {
@@ -387,18 +299,12 @@ contract EchidnaFuzzer {
 
     /// @notice Incomplete commitment list must revert (atomic resolution).
     function action_resolve_incomplete(uint8 processIdx) external {
-        if (processIds.length == 0) return;
-
-        bytes32 processId = processIds[processIdx % processIds.length];
-        (address rootBuyer,,, uint256 activeCount) = core.processes(processId);
-        if (activeCount < 2) return; // Need >= 2 to drop one
-        if (rootBuyer == address(0)) return;
-
-        CommitmentTypes.Commitment[] memory full = _collectActive(processId, activeCount);
-        if (full.length != activeCount) return;
+        // Need >= 2 to drop one
+        (bytes32 processId, address rootBuyer, CommitmentTypes.Commitment[] memory full) = _openProcess(processIdx, 2);
+        if (full.length == 0) return;
 
         // Drop the last element
-        CommitmentTypes.Commitment[] memory incomplete = new CommitmentTypes.Commitment[](activeCount - 1);
+        CommitmentTypes.Commitment[] memory incomplete = new CommitmentTypes.Commitment[](full.length - 1);
         for (uint256 i = 0; i < incomplete.length; i++) {
             incomplete[i] = full[i];
         }
