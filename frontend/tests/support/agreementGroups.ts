@@ -5,6 +5,7 @@
  *     import { groupsOf, rowOf } from "../support/agreementGroups";
  */
 import type { HydratedProcessDesign } from "@figaro-protocol/sdk";
+import { hydrateAuthored } from "../lib/primeClauseSpecs";
 import { deriveAgreementGroups } from "@/lib/checkout/checkoutDerivations";
 
 /** The lead seller `groupsOf` reads the groups for. */
@@ -17,6 +18,9 @@ export const groupsOf = (hydratedProcessDesign: HydratedProcessDesign) =>
         leadAddress: LEAD,
         sellerCatalogs: [] as never,
     });
+
+/** `groupsOf` an authored design, hydrated with no composition. */
+export const groupsFor = (authored: Record<string, unknown>) => groupsOf(hydrateAuthored(authored, { compose: false }));
 
 /** The row of the clause `clauseKey` in the group `key`. */
 export const rowOf = (groups: ReturnType<typeof groupsOf>, key: string, clauseKey: string) =>

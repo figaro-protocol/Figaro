@@ -23,6 +23,7 @@ import { catalogFieldsOfClause } from "@/lib/registries/catalogClauseValues";
 import { keyOf, pinSpec, primeClauseSpecs, authoredSpec } from "./primeClauseSpecs";
 import { loadPinnedSpecs, serveSpec } from "../support/pinnedSpec";
 import { BLINDING_FIELD } from "../support/privateGradeClause";
+import { clauseBlock } from "../support/termClause";
 
 /** Serve `document`'s canonical bytes from every URI and return its key —
  *  what the registry holds for a correctly published spec. */
@@ -94,9 +95,8 @@ describe("clauseSpecSource — a private field is never offered to a fill list",
             description: "A private set whose block names its fields in every fill list.",
             fields: [{ name: "grade", type: "enum", values: ["a", "b"], required: true, disposition: "private" }, BLINDING_FIELD],
             block: {
-                design: { article: "terms", nestsUnder: null, fills: ["grade", "blinding"], composes: null },
+                ...clauseBlock("terms", "agreement", ["grade", "blinding"]),
                 checkout: { catalogueFills: ["grade"], profileFills: ["grade", "blinding"] },
-                runtime: { interaction: null },
             },
         });
         expect(getClauseSpec(key)?.hints?.catalogueFills).toEqual(["grade"]);
@@ -116,9 +116,8 @@ describe("clauseSpecSource — a private field is never offered to a fill list",
             description: "A public set whose block names its field in every fill list.",
             fields: [{ name: "grade", type: "enum", values: ["a", "b"], required: true }],
             block: {
-                design: { article: "terms", nestsUnder: null, fills: ["grade"], composes: null },
+                ...clauseBlock("terms", "agreement", ["grade"]),
                 checkout: { catalogueFills: ["grade"], profileFills: ["grade"] },
-                runtime: { interaction: null },
             },
         });
         expect(clauseDesignFills(key)).toEqual(["grade"]);
@@ -160,9 +159,8 @@ describe("clauseSpecSource — async loadClauseSpec via fetcher", () => {
             description: "Designer-fills spec for the hint-passthrough regression.",
             fields: [{ name: "x", type: "string", required: true }],
             block: {
-                design: { article: "resolution", nestsUnder: null, fills: ["x"], composes: null },
+                ...clauseBlock("resolution", "agreement", ["x"]),
                 checkout: { catalogueFills: ["x"], profileFills: [] },
-                runtime: { interaction: null },
             },
         });
         const view = specSource().get(key);
@@ -183,9 +181,8 @@ describe("clauseSpecSource — async loadClauseSpec via fetcher", () => {
                 { name: "pickUpAt", type: "string", format: "iso-datetime", required: true },
             ],
             block: {
-                design: { article: "scheduling", nestsUnder: null, fills: [], composes: null },
+                ...clauseBlock("scheduling"),
                 checkout: { timeWindow: { start: "pickUpAt", end: "returnBy" }, endpoints: { from: "pickUpAt", to: "returnBy" } },
-                runtime: { interaction: null },
             },
         });
         const view = specSource().get(key);

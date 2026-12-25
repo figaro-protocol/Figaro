@@ -4,6 +4,7 @@
  * `privateGradeClause` for a value of few possibilities, `privateTermClause`
  * for a free string. Import the one a test signs.
  */
+import type { Agreement } from "@figaro-protocol/sdk";
 import { pinSpec } from "../lib/primeClauseSpecs";
 
 /** The blinding field of a private set, as every spec here declares it. */
@@ -41,3 +42,7 @@ export function privateTermClause(clauseId: string, title: string) {
         ],
     });
 }
+
+/** The blinding value an agreement carries for the clause `clauseKey`. */
+export const blindingOf = (agreement: Agreement, clauseKey: string) =>
+    agreement.clauses.find((c) => c.clause.toLowerCase() === clauseKey.toLowerCase())?.data?.blinding;

@@ -28,12 +28,12 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ 
 import { usePayoutRoutingActions } from "@/lib/composability/usePayoutRoutingActions";
 import { writePayoutRoutingContract } from "@/lib/composability/payoutRoutingSetting";
 import { RECIPIENT } from "../support/parties";
+import { TX, writeClient } from "../support/writeSiteMock";
 
 const TOKEN = "0x00000000000000000000000000000000000007ed" as const;
 /** Two different contracts that both take a split the way Disperse does. */
 const FIRST = "0x00000000000000000000000000000000000d1501" as const;
 const SECOND = "0x000000000000000000000000000000000000beef" as const;
-const TX = `0x${"77".repeat(32)}` as const;
 /** Code that pushes the selector of `disperseToken(address,address[],uint256[])`,
  *  as a dispatcher does: it answers the reader registered by default. */
 const SPLIT_BY_ARRAYS_CODE = "0x6080604052600436106100295760003560e01c8063c73a2d601461002e575b600080fd5b" as `0x${string}`;
@@ -42,13 +42,11 @@ beforeEach(() => {
     window.localStorage.clear();
     w.code = { [FIRST.toLowerCase()]: SPLIT_BY_ARRAYS_CODE, [SECOND.toLowerCase()]: SPLIT_BY_ARRAYS_CODE };
     w.write = vi.fn(async () => TX);
-    w.client = {
+    w.client = writeClient({
         chain: { id: 31337 },
         getCode: vi.fn(async ({ address }: { address: string }) => w.code[address.toLowerCase()]),
         readContract: vi.fn(async () => 0n),
-        simulateContract: vi.fn(async () => ({ request: {} })),
-        waitForTransactionReceipt: vi.fn(async () => ({ status: "success" })),
-    };
+    });
 });
 
 /** The writes the wallet was asked for, as (address, function, args). */

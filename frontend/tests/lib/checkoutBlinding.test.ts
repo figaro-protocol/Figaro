@@ -14,7 +14,7 @@ import type { BoundProcessDesign } from "@/lib/registries/useMemberBoundProcessD
 import { hydrateAuthored, keyOf, primeClauseSpecs } from "./primeClauseSpecs";
 import { coffeeCheckout } from "../support/racedCheckout";
 import { loadPinnedBesideFiles } from "../support/pinnedSpec";
-import { privateGradeClause } from "../support/privateGradeClause";
+import { blindingOf, privateGradeClause } from "../support/privateGradeClause";
 import { BUYER, SELLER, TOKEN } from "../support/parties";
 
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
@@ -75,8 +75,7 @@ describe("a rebuild of a checkout draft keeps its checkoutHash", () => {
         const [first] = await planProcessOrders(params(hydrated, draft), { chainId: 31337 });
         const [rebuilt] = await planProcessOrders(params(hydrated, withCheckoutBlinding(hydrated, fills, specSource(), kept)), { chainId: 31337 });
         expect(rebuilt.checkoutHash).toBe(first.checkoutHash);
-        const committed = first.agreement.clauses.find((c) => c.clause.toLowerCase() === PRIVATE.clauseKey.toLowerCase());
-        expect(committed?.data?.blinding).toBe(draft["agreement-0"][PRIVATE.clauseKey].blinding);
+        expect(blindingOf(first.agreement, PRIVATE.clauseKey)).toBe(draft["agreement-0"][PRIVATE.clauseKey].blinding);
         const [another] = await planProcessOrders(params(hydrated, withCheckoutBlinding(hydrated, fills, specSource(), {})), { chainId: 31337 });
         expect(another.checkoutHash).not.toBe(first.checkoutHash);
     });
@@ -104,7 +103,7 @@ describe("a design that carries a blinding value never gives the signed one", ()
         };
         const draft = withCheckoutBlinding(design, fills, specSource(), {});
         const [order] = await planProcessOrders(params(design, draft), { chainId: 31337 });
-        const signed = order.agreement.clauses.find((c) => c.clause.toLowerCase() === PRIVATE.clauseKey.toLowerCase())?.data?.blinding;
+        const signed = blindingOf(order.agreement, PRIVATE.clauseKey);
         expect(isBlindingValue(signed)).toBe(true);
         expect(signed).not.toBe(DESIGNED);
         expect(signed).toBe(draft["agreement-0"][PRIVATE.clauseKey].blinding);

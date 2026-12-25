@@ -18,9 +18,9 @@ import { buyerAuthoredFields, unfilledRequiredFills } from "@/lib/checkout/check
 import {
     _resetClauseSpecCache_TESTING_ONLY,
 } from "@/lib/shared/clauseSpecSource";
-import { hydrateAuthored, pinSpec, authoredSpec } from "./primeClauseSpecs";
+import { pinSpec, authoredSpec } from "./primeClauseSpecs";
 import { loadPinnedSpecs } from "../support/pinnedSpec";
-import { groupsOf, rowOf } from "../support/agreementGroups";
+import { groupsFor, rowOf } from "../support/agreementGroups";
 import { PINNED_TOKEN as TOKEN } from "../support/parties";
 
 
@@ -39,16 +39,15 @@ const PROFILE_MECHANICAL_PLUS = pinSpec(withField(authoredSpec("figaro-dimweight
  *  buyer field. */
 const DESIGN_PLUS = pinSpec(withField(authoredSpec("figaro-utility-token"), { name: "memo", type: "string", required: true, description: "The buyer's memo." }));
 
-const groupsFor = (authored: Record<string, unknown>) => groupsOf(hydrateAuthored(authored, { compose: false }));
 const names = (fields: readonly { name: string }[]) => fields.map((f) => f.name);
 
-describe("buyerAuthoredFields — the complement of every fills list", () => {
-    beforeAll(async () => {
-        _resetClauseSpecCache_TESTING_ONLY();
-        await loadPinnedSpecs(CATALOG_PLUS, CATALOG_ONLY, PROFILE_MECHANICAL_PLUS, DESIGN_PLUS);
-    });
-    afterAll(() => _resetClauseSpecCache_TESTING_ONLY());
+beforeAll(async () => {
+    _resetClauseSpecCache_TESTING_ONLY();
+    await loadPinnedSpecs(CATALOG_PLUS, CATALOG_ONLY, PROFILE_MECHANICAL_PLUS, DESIGN_PLUS);
+});
+afterAll(() => _resetClauseSpecCache_TESTING_ONLY());
 
+describe("buyerAuthoredFields — the complement of every fills list", () => {
     it("subtracts the catalog's fields and offers the buyer's", () => {
         expect(names(buyerAuthoredFields(CATALOG_PLUS.clauseKey))).toEqual(["handlingNote"]);
     });
@@ -68,12 +67,6 @@ describe("buyerAuthoredFields — the complement of every fills list", () => {
 });
 
 describe("deriveAgreementGroups — a row's fields, its fillable flag and the gate, from the one complement", () => {
-    beforeAll(async () => {
-        _resetClauseSpecCache_TESTING_ONLY();
-        await loadPinnedSpecs(CATALOG_PLUS, CATALOG_ONLY, PROFILE_MECHANICAL_PLUS, DESIGN_PLUS);
-    });
-    afterAll(() => _resetClauseSpecCache_TESTING_ONLY());
-
     const authored = {
         processDesignClauses: { [DESIGN_PLUS.clauseKey]: { token: TOKEN } },
         agreements: [{
