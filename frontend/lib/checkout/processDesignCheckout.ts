@@ -52,13 +52,14 @@ import {
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { pricedByBuyer, unpriceablePriceRefusal } from "@/lib/checkout/checkoutDerivations";
 import { chainDeadline, type OrderPreview } from "@/lib/checkout/orderPreview";
-import { CONTRACTS } from "@/lib/core/contracts";
 import { pathContract } from "@/lib/core/signedCommitment";
 import type { ClauseFields } from "@/lib/shared/clauseFields";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import { hexEqual } from "@/lib/shared/evm";
 import type { BoundProcessDesign } from "@/lib/registries/useMemberBoundProcessDesigns";
 import type { MemberCatalog } from "@/lib/registries/types";
+import { configuredCore } from "@/lib/core/configuredCore";
+import { resolveCapSentence } from "@/lib/shared/errors";
 
 /** The signing capabilities the algorithm drives — provided by `useCheckout`,
  *  which backs them with the order* commitment flow. */
@@ -120,6 +121,11 @@ function refuseMissingMeasures(filled: ClauseFields, specs: SpecSource, report?:
     else throw new Error(refusal);
 }
 
+/** Who the process design's profile binds to sell each sub-order, by node. */
+function boundSellersByNode(design: ProcessDesignCheckoutParams["processDesign"]) {
+    return new Map(planSubOrderSellers(design).map(({ node, seller, itemId }) => [node.nodeId, { seller, itemId }]));
+}
+
 /**
  * The walk's missing-measure refusals, read before the click: the SAME
  * per-node resolution as `executeProcessDesignCheckout` (`checkoutNodes`), run
@@ -140,9 +146,7 @@ export function checkoutMeasureRefusals(params: Omit<ProcessDesignCheckoutParams
     let boundSellerByNode: Map<string, { seller: `0x${string}` | null; itemId: string | null }>;
     try {
         planned = planProcessDesignNodes(hydrated);
-        boundSellerByNode = new Map(
-            planSubOrderSellers(params.processDesign).map(({ node, seller, itemId }) => [node.nodeId, { seller, itemId }]),
-        );
+        boundSellerByNode = boundSellersByNode(params.processDesign);
     } catch {
         // A process design the walk cannot plan is refused by the walk itself.
         return [];
@@ -247,9 +251,7 @@ export async function executeProcessDesignCheckout(
         );
     }
 
-    if (!CONTRACTS.core) {
-        throw new Error("Core contract address is not configured, so orders cannot be built.");
-    }
+    configuredCore(", so orders cannot be built");
     const path = params.path ?? "direct";
     if (path === "batch" && params.subOrderRace && Object.keys(params.subOrderRace).length > 0) {
         throw new Error("A dispatch race drafts its orders on the direct path, so its winner cannot be committed on the batch path. Pick the direct path, or skip the race.");
@@ -265,10 +267,8 @@ export async function executeProcessDesignCheckout(
     const resolveCap = await deps.readResolveCap();
     if (orderCount > resolveCap) {
         throw new Error(
-            `This process design composes ${orderCount} orders; ${resolveCap} is the most the SDK ` +
-                `plans to fit in one atomic resolveProcess on this chain (its own estimate from ` +
-                `the block's gas limit, not a limit the chain enforces). The designer must ` +
-                `compose multiple processes instead.`,
+            `This process design composes ${orderCount} orders; ${resolveCapSentence(resolveCap)} ` +
+                `The designer must compose multiple processes instead.`,
         );
     }
 
@@ -279,9 +279,7 @@ export async function executeProcessDesignCheckout(
     // A profile binding designates each sub-order's co-seller (the
     // per-clause cursor); a node the profile leaves unbound takes the buyer's
     // checkout-time choice.
-    const boundSellerByNode = new Map(
-        planSubOrderSellers(bound).map(({ node, seller, itemId }) => [node.nodeId, { seller, itemId }]),
-    );
+    const boundSellerByNode = boundSellersByNode(bound);
 
     // Per-node state the realization callbacks share: the sub's line items are
     // decided at pricing time (nodes) and folded/committed at realization
@@ -514,23 +512,19 @@ export async function planProcessOrders(
     params: ProcessDesignCheckoutParams & { salt: (nodeId: string) => bigint; deadline: bigint },
     opts: { chainId: number },
 ): Promise<ReconstructedOrder[]> {
-    if (!CONTRACTS.core) {
-        throw new Error("Core contract address is not configured, so orders cannot be built.");
-    }
+    const core = configuredCore(", so orders cannot be built");
     const hydrated = params.processDesign.hydratedProcessDesign;
     const processDesign = hydrated.processDesign;
     // The root is the SDK's (`rootAgreementOf`); it throws when no entry
     // follows nothing.
     const rootId = rootAgreementOf(processDesign).id;
-    const boundSellerByNode = new Map(
-        planSubOrderSellers(params.processDesign).map(({ node, seller, itemId }) => [node.nodeId, { seller, itemId }]),
-    );
+    const boundSellerByNode = boundSellersByNode(params.processDesign);
     const specs = specSource();
     return reconstructOrdersFromProcessDesign(hydrated, {
         buyer: params.buyer,
         token: params.token,
         chainId: opts.chainId,
-        core: CONTRACTS.core as `0x${string}`,
+        core,
         specs,
         salt: params.salt,
         deadline: params.deadline,

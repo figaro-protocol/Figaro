@@ -204,3 +204,8 @@ export function extractErrorMessage(
 
     return fallback;
 }
+
+/** What a refusal says of the most orders one process may hold. */
+export function resolveCapSentence(cap: number): string {
+    return `${cap} is the most the SDK plans to fit in one atomic resolveProcess on this chain (its own estimate from the block's gas limit, not a limit the chain enforces).`;
+}

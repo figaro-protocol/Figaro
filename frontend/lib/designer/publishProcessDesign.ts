@@ -61,8 +61,30 @@ import {
     processDesignRegisterRevertMessage,
     type PublishOutcome,
 } from "@/lib/registries/useProcessDesignRegistry";
+import { resolveCapSentence } from "@/lib/shared/errors";
 
 const KEY_REGISTRY_UNSET = "The list of keys' address is not configured (NEXT_PUBLIC_KEY_REGISTRY).";
+
+const AGREEMENT_NOT_CREATED = "The agreement registration was not created.";
+
+/** The `register` call of one agreement under its key, with the stake. */
+function agreementRegistrationCall(
+    registry: `0x${string}`,
+    deposit: bigint,
+    account: `0x${string}`,
+    agreementHash: `0x${string}`,
+    uri: string,
+) {
+    return {
+        address: registry,
+        abi: KEY_REGISTRY_ABI as Abi,
+        functionName: "register",
+        args: [AGREEMENT_KIND, agreementHash, uri],
+        value: deposit,
+        account,
+        revertMessage: agreementRegisterRevertMessage(agreementHash),
+    };
+}
 
 /** The client a registration needs: the stake read, the simulation and the receipt. */
 type RegistrationClient = Parameters<typeof simulateWriteVerify>[0]["client"] & RegistrationDepositReader;
@@ -112,14 +134,8 @@ export async function registerAgreement(args: {
     const hash = await simulateWriteVerify({
         client,
         writeContractAsync,
-        address: agreementRegistry,
-        abi: KEY_REGISTRY_ABI as Abi,
-        functionName: "register",
-        args: [AGREEMENT_KIND, agreementHash, pinned.uri],
-        value: agreementDeposit,
-        account: address,
-        revertMessage: agreementRegisterRevertMessage(agreementHash),
-        failureMessage: "The agreement registration was not created.",
+        ...agreementRegistrationCall(agreementRegistry, agreementDeposit, address, agreementHash, pinned.uri),
+        failureMessage: AGREEMENT_NOT_CREATED,
     });
     return { agreementHash, hash, ipfsURI: pinned.uri };
 }
@@ -189,7 +205,7 @@ export function usePublishProcessDesign() {
         const perProcessCap = await maxOrdersResolvablePerProcess(client);
         if (snapshot.orders.length > perProcessCap) {
             throw new Error(
-                `Process design has ${snapshot.orders.length} orders; ${perProcessCap} is the most the SDK plans to fit in one atomic resolveProcess on this chain (its own estimate from the block's gas limit, not a limit the chain enforces). Compose multiple processes instead.`,
+                `Process design has ${snapshot.orders.length} orders; ${resolveCapSentence(perProcessCap)} Compose multiple processes instead.`,
             );
         }
         const deposit = await readRegistrationDeposit(client, registry, KEY_REGISTRY_ABI as Abi, KEY_REGISTRY_NAME);
@@ -264,15 +280,7 @@ export function usePublishProcessDesign() {
                     clauses: built.agreements[agreementHash].clauses,
                 };
                 const pinned = await DEFAULT_IPFS_SERVICE.publishJSON(JSON.parse(canonicalize(doc)));
-                const call = {
-                    address: agreementRegistry,
-                    abi: KEY_REGISTRY_ABI as Abi,
-                    functionName: "register",
-                    args: [AGREEMENT_KIND, agreementHash, pinned.uri],
-                    value: agreementDeposit,
-                    account: address,
-                    revertMessage: agreementRegisterRevertMessage(agreementHash),
-                };
+                const call = agreementRegistrationCall(agreementRegistry, agreementDeposit, address, agreementHash, pinned.uri);
                 await simulateWrite(client, call);
                 toRegister.push({ agreementHash, uri: pinned.uri, call });
             }
@@ -287,7 +295,7 @@ export function usePublishProcessDesign() {
                 ...call,
                 client,
                 writeContractAsync,
-                failureMessage: "The agreement registration was not created.",
+                failureMessage: AGREEMENT_NOT_CREATED,
             });
             agreements.push({ agreementHash, hash: agreementTx, ipfsURI: uri });
         }

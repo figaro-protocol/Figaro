@@ -99,7 +99,6 @@ import { useHandoffMessageSigner } from "@/lib/data/handoff/useCeremonyChannel";
 import type { SealedReplyKey } from "@figaro-protocol/sdk/handoff";
 import type { NetworkRead } from "@/lib/shared/networkRead";
 import { NO_PUSH_CHANNEL_LINE } from "@/lib/data/handoff/nullChannel";
-import { CONTRACTS } from "@/lib/core/contracts";
 import { useRuntimeServices } from "@/lib/data/runtimeServicesContext";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import { tokenFigure } from "@/lib/shared/utils";
@@ -108,6 +107,7 @@ import { getE2EModeSession } from "@/lib/shared/e2e";
 import { bindsProcessDesign } from "@/lib/registries/memberListing";
 import { extractErrorMessage } from "@/lib/shared/errors";
 import { sleep } from "@figaro-protocol/sdk";
+import { configuredCore } from "@/lib/core/configuredCore";
 
 type Hex = `0x${string}`;
 
@@ -594,8 +594,7 @@ export function useDispatchRace() {
         quote?: { ceiling: bigint };
     }) => {
         const { checkout, racedNodeId } = args;
-        const core = CONTRACTS.core as Hex | undefined;
-        if (!core) throw new Error("Core contract address is not configured.");
+        const core = configuredCore();
         setError(null);
         setResult(null);
         finishedRef.current = false;
