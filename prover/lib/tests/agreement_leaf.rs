@@ -9,7 +9,7 @@ use figaro_kernel::kernel::{derive_commitment_ids, format_leaf};
 use figaro_kernel::types::*;
 
 mod common;
-use common::run_both_with_state;
+use common::{refused_with, run_both_with_state};
 use figaro_test_support::{
     batch, domain, make_signing_key, provenance_leaf_bytes, provenance_leaf_key, root_order,
     signed_attestation, signed_commit, BUYER_KEY, SELLER1_KEY,
@@ -121,9 +121,10 @@ fn a_provenance_attestation_of_an_uncommitted_leaf_is_refused() {
             inclusion_proof: vec![],
         };
         let (input, _) = provenance_attestation(committed, witness, keccak256(b"evidence"));
-        match run_both_with_state(&input).map(|_| ()) {
-            Err(KernelError::InvalidInclusionProof) => {}
-            other => panic!("expected InvalidInclusionProof, got {other:?}"),
-        }
+        refused_with(
+            run_both_with_state(&input),
+            KernelError::InvalidInclusionProof,
+            &format!("uncommitted leaf {other}"),
+        );
     }
 }

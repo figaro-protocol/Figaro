@@ -341,30 +341,16 @@ fn check_wallet_code_codec(
 /// The mirror's error under FigaroCore's name. FigaroCore reports arithmetic
 /// overflow as a Solidity panic and a malformed signature through
 /// OpenZeppelin's ECDSA errors; every other name is FigaroCore's own.
-fn kernel_name(e: &KernelError) -> &'static str {
+fn kernel_name(e: &KernelError) -> String {
     match e {
-        KernelError::DeadlineExpired => "DeadlineExpired",
-        KernelError::InvalidBuyerSignature => "InvalidBuyerSignature",
-        KernelError::InvalidSellerSignature => "InvalidSellerSignature",
-        KernelError::ZeroPayment => "ZeroPayment",
-        KernelError::ProcessAlreadyExists => "ProcessAlreadyExists",
-        KernelError::UnknownProcess => "UnknownProcess",
-        KernelError::RunningTotalMismatch { .. } => "RunningTotalMismatch",
-        KernelError::NotProcessBuyer => "NotProcessBuyer",
-        KernelError::TokenMismatch => "TokenMismatch",
-        KernelError::OrderNotCommitted(_) => "OrderNotCommitted",
-        KernelError::NoActiveOrders => "NoActiveOrders",
-        KernelError::IncompleteOrderList { .. } => "IncompleteOrderList",
-        KernelError::DuplicateCommitment => "DuplicateCommitment",
-        KernelError::InvalidRootRunningTotal => "InvalidRootRunningTotal",
-        KernelError::ProcessAlreadyResolved => "ProcessAlreadyResolved",
-        KernelError::Overflow => "Panic",
-        KernelError::InvalidSignature => "ECDSAInvalidSignature",
-        KernelError::UnknownOrder => "UnknownOrder",
-        KernelError::OrderAlreadyResolved => "OrderAlreadyResolved",
-        KernelError::NotAuthorized => "NotAuthorized",
-        KernelError::InvalidInclusionProof => "InvalidInclusionProof",
-        _ => "outside the kernel",
+        KernelError::Overflow => "Panic".to_string(),
+        KernelError::InvalidSignature => "ECDSAInvalidSignature".to_string(),
+        // The variant's name: its Debug text up to the fields.
+        other => {
+            let debug = format!("{other:?}");
+            let end = debug.find([' ', '(', '{']).unwrap_or(debug.len());
+            debug[..end].to_string()
+        }
     }
 }
 
@@ -614,7 +600,7 @@ fn the_mirror_answers_every_operation_as_the_kernel_did() {
             (Err(e), kernel_error) => {
                 rejected += 1;
                 *refusals.entry(kernel_error.to_string()).or_default() += 1;
-                if !same_error(kernel_error, kernel_name(&e)) {
+                if !same_error(kernel_error, &kernel_name(&e)) {
                     divergences.push(format!(
                         "step {i} ({kind}): the kernel rejected with {kernel_error}, the mirror with {e}"
                     ));
