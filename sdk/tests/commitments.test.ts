@@ -16,6 +16,7 @@ import {
 } from "../src/commitments.js";
 import type { Address, Hex, EIP712Domain, Commitment } from "../src/types.js";
 import { BUYER, SELLER, TOKEN, CHAIN_ID } from "./parties.js";
+import { commitmentOfVector } from "./madeUpCommitment.js";
 
 const CORE_ADDR = "0x1234567890abcdef1234567890abcdef12345678" as Address;
 const AGREEMENT = "0x0000000000000000000000000000000000000000000000000000000000000001" as Hex;
@@ -45,17 +46,21 @@ describe("computeDeadline", () => {
 
 describe("buildCommitment", () => {
     const domain: EIP712Domain = buildDomain(CHAIN_ID, CORE_ADDR);
+    /** A root order of 1,000 between the buyer and the seller. */
+    const params = {
+        processId: "0x0000000000000000000000000000000000000000000000000000000000000000" as Hex,
+        buyer: BUYER,
+        seller: SELLER,
+        token: TOKEN,
+        payment: 1000n,
+        runningTotal: 1000n,
+        checkoutHash: AGREEMENT,
+    };
 
     it("builds typed data with deterministic salt/deadline", () => {
         const { commitment, typedData } = buildCommitment(
             {
-                processId: "0x0000000000000000000000000000000000000000000000000000000000000000" as Hex,
-                buyer: BUYER,
-                seller: SELLER,
-                token: TOKEN,
-                payment: 1000n,
-                runningTotal: 1000n,
-                checkoutHash: AGREEMENT,
+                ...params,
                 salt: 42n,
                 commitDeadline: 9999n,
             },
@@ -81,13 +86,7 @@ describe("buildCommitment", () => {
     it("auto-generates salt when omitted; deadline is the caller's chain time", () => {
         const { commitment } = buildCommitment(
             {
-                processId: "0x0000000000000000000000000000000000000000000000000000000000000000" as Hex,
-                buyer: BUYER,
-                seller: SELLER,
-                token: TOKEN,
-                payment: 1000n,
-                runningTotal: 1000n,
-                checkoutHash: AGREEMENT,
+                ...params,
                 commitDeadline: 1_900_000_000n,
             },
             domain,
@@ -102,13 +101,7 @@ describe("buildCommitment", () => {
     it("keeps a salt of zero the caller gave", () => {
         const { commitment } = buildCommitment(
             {
-                processId: "0x0000000000000000000000000000000000000000000000000000000000000000" as Hex,
-                buyer: BUYER,
-                seller: SELLER,
-                token: TOKEN,
-                payment: 1000n,
-                runningTotal: 1000n,
-                checkoutHash: AGREEMENT,
+                ...params,
                 salt: 0n,
                 commitDeadline: 9999n,
             },
@@ -157,16 +150,10 @@ describe("order-hash derivation (mirrors CommitmentTypes.sol)", () => {
             orderHash: Hex;
         }[];
     };
-    const asCommitment = (c: Record<keyof Commitment, string>): Commitment => ({
-        processId: c.processId as Hex, buyer: c.buyer as Address, seller: c.seller as Address, token: c.token as Address,
-        payment: BigInt(c.payment), runningTotal: BigInt(c.runningTotal), checkoutHash: c.checkoutHash as Hex,
-        salt: BigInt(c.salt), commitDeadline: BigInt(c.commitDeadline),
-    });
-
     it.each(vectors.vectors.map((v) => [v.label, v] as const))(
         "the %s vector: struct hash, process id and order hash are the ones FigaroCore computes",
         (_label, v) => {
-            const c = asCommitment(v.commitment);
+            const c = commitmentOfVector(v.commitment);
             expect(hashCommitmentStruct(c)).toBe(v.structHash);
             expect(computeCommitmentProcessId(c, vectors.chainId, vectors.verifyingContract)).toBe(v.processId);
             expect(computeOrderHash(c, vectors.chainId, vectors.verifyingContract)).toBe(v.orderHash);

@@ -16,6 +16,11 @@ import type { Agreement } from "../src/agreement.js";
 import { ANVIL_ACCOUNTS } from "../../test/fixtures/anvilAccounts.js";
 import { CHAIN_ID, HIGH_ADDRESS, LOW_ADDRESS } from "./parties.js";
 
+const HASH = `0x${"ab".repeat(32)}` as const;
+const SUBJECT = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48" as const;
+/** One binding of the subject to the design `HASH`, `extra` naming what a test adds or changes. */
+const binding = (extra: Record<string, unknown> = {}) => ({ bindingId: "b-1", subjectAddress: SUBJECT, processDesignHash: HASH, ...extra });
+
 describe("member profile metadata parser", () => {
     const VALID_DOC = {
         name: "Bob Pizza",
@@ -204,11 +209,7 @@ describe("member profile metadata parser", () => {
         it("absent stays absent — subscriptions are independent of bindings", () => {
             const result = parseMemberProfileDocument({
                 name: "Bob",
-                processDesignBindings: [{
-                    bindingId: "b-1",
-                    subjectAddress: "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
-                    processDesignHash: HASH,
-                }],
+                processDesignBindings: [binding({ processDesignHash: HASH })],
             });
 
             expect(result.buyerProcessDesigns).toBeUndefined();
@@ -358,13 +359,10 @@ describe("member profile metadata parser", () => {
     });
 
     describe("process design bindings carry the full processDesignHash", () => {
-        const HASH = `0x${"ab".repeat(32)}`;
-        const SUBJECT = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48";
-
         it("parses a binding's processDesignHash and round-trips it", () => {
             const first = parseMemberProfileDocument({
                 name: "Bob",
-                processDesignBindings: [{ bindingId: "b-1", subjectAddress: SUBJECT, processDesignHash: HASH }],
+                processDesignBindings: [binding()],
             });
             expect(first.processDesignBindings?.[0]?.processDesignHash).toBe(HASH);
             expect(parseMemberProfileDocument(first)).toEqual(first);
@@ -383,12 +381,10 @@ describe("member profile metadata parser", () => {
     });
 
     describe("a binding declares the paths its seller accepts orders on", () => {
-        const HASH = `0x${"ab".repeat(32)}` as const;
         const OTHER = `0x${"cd".repeat(32)}` as const;
-        const SUBJECT = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48";
         const withPaths = (paths: unknown) => ({
             name: "Bob",
-            processDesignBindings: [{ bindingId: "b-1", subjectAddress: SUBJECT, processDesignHash: HASH, paths }],
+            processDesignBindings: [binding({ paths })],
         });
 
         it("parses both paths and round-trips them", () => {
@@ -401,7 +397,7 @@ describe("member profile metadata parser", () => {
         it("a binding that declares none accepts the direct path alone", () => {
             const first = parseMemberProfileDocument({
                 name: "Bob",
-                processDesignBindings: [{ bindingId: "b-1", subjectAddress: SUBJECT, processDesignHash: HASH }],
+                processDesignBindings: [binding()],
             });
             expect(first.processDesignBindings?.[0]?.paths).toBeUndefined();
             expect(acceptedPaths(first, HASH)).toEqual(["direct"]);
@@ -426,14 +422,12 @@ describe("member profile metadata parser", () => {
     });
 
     describe("a co-seller binding may name one item in each co-seller's own catalog", () => {
-        const HASH = `0x${"ab".repeat(32)}`;
-        const SUBJECT = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48";
         const CLAUSE = `0x${"cd".repeat(32)}`;
         const SWIFT = ANVIL_ACCOUNTS[7];
         const ROSSO = ANVIL_ACCOUNTS[6];
         const profileWith = (coSeller: Record<string, unknown>) => ({
             name: "Bob",
-            processDesignBindings: [{ bindingId: "b-1", subjectAddress: SUBJECT, processDesignHash: HASH, coSellerBindings: [coSeller] }],
+            processDesignBindings: [binding({ coSellerBindings: [coSeller] })],
         });
 
         it("parses the item map keyed by the lowercased address and round-trips it", () => {
@@ -558,12 +552,9 @@ describe("checkSellerBindsProcessDesign — the seller's own bound process desig
 });
 
 describe("member profile — the edges of each check", () => {
-    const HASH = `0x${"ab".repeat(32)}` as const;
     const HIGHER = `0x${"cd".repeat(32)}` as const;
-    const SUBJECT = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48";
     const CLAUSE = `0x${"cd".repeat(32)}`;
     const SWIFT = ANVIL_ACCOUNTS[7];
-    const binding = (extra: Record<string, unknown> = {}) => ({ bindingId: "b-1", subjectAddress: SUBJECT, processDesignHash: HASH, ...extra });
     const coSeller = (extra: Record<string, unknown>) => ({ name: "Bob", processDesignBindings: [binding({ coSellerBindings: [{ clauseKey: CLAUSE, addresses: [SWIFT], ...extra }] })] });
 
     it("keeps each field's own value, never its label", () => {
@@ -641,7 +632,7 @@ describe("member profile — the edges of each check", () => {
         const profile: Pick<MemberProfileMetadata, "processDesignBindings"> = {
             processDesignBindings: [
                 { bindingId: "b-0", subjectAddress: SUBJECT, processDesignHash: HIGHER, paths: ["batch"] },
-                { bindingId: "b-1", subjectAddress: SUBJECT, processDesignHash: HASH },
+                binding(),
             ],
         };
         expect(acceptedPaths(profile, HASH)).toEqual(["direct"]);

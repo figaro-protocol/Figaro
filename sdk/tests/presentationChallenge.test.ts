@@ -10,21 +10,14 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { concat, encodePacked, keccak256, type Hex } from "viem";
-import { hashCommitmentStruct, presentationChallenge, type Commitment } from "../src/index.js";
+import { hashCommitmentStruct, presentationChallenge } from "../src/index.js";
+import { commitmentOfVector } from "./madeUpCommitment.js";
 
 const FIXTURE = JSON.parse(readFileSync(path.resolve(__dirname, "../../test/fixtures/eip712-vectors.json"), "utf8"));
 
-function commitmentOf(raw: Record<string, string>): Commitment {
-    return {
-        processId: raw.processId as Hex, buyer: raw.buyer as Hex, seller: raw.seller as Hex, token: raw.token as Hex,
-        payment: BigInt(raw.payment!), runningTotal: BigInt(raw.runningTotal!), checkoutHash: raw.checkoutHash as Hex,
-        salt: BigInt(raw.salt!), commitDeadline: BigInt(raw.commitDeadline!),
-    };
-}
-
 const vector = (label: string) => FIXTURE.vectors.find((v: { label: string }) => v.label === label);
-const ROOT = commitmentOf(vector("root").commitment);
-const SUB = commitmentOf(vector("sub").commitment);
+const ROOT = commitmentOfVector(vector("root").commitment);
+const SUB = commitmentOfVector(vector("sub").commitment);
 const CORE = FIXTURE.verifyingContract as Hex;
 const VERIFIER = FIXTURE.batch.verifyingContract as Hex;
 const CHAIN = FIXTURE.chainId as number;

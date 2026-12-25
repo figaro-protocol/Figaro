@@ -38,6 +38,16 @@ async function sign(c: Commitment) {
     });
 }
 
+/** Whether viem alone takes `signature` for the buyer's over the commitment. */
+const viemAccepts = (signature: Hex) => verifyTypedData({
+    address: BUYER.address,
+    domain: buildDomain(CHAIN_ID, CORE),
+    types: COMMITMENT_TYPES,
+    primaryType: "Commitment",
+    message: commitment,
+    signature,
+});
+
 /** The high-s twin of a signature: (r, n - s, the other parity). It recovers
  *  to the same signer, and FigaroCore and the proof refuse it
  *  (docs/THREAT_MODEL.md C-8). */
@@ -69,14 +79,7 @@ describe("verifyCommitmentSignature", () => {
 
     it("refuses the high-s twin of a genuine signature, as FigaroCore does, though viem recovers the signer from it", async () => {
         const twin = highSTwin(await sign(commitment));
-        const recovered = await verifyTypedData({
-            address: BUYER.address,
-            domain: buildDomain(CHAIN_ID, CORE),
-            types: COMMITMENT_TYPES,
-            primaryType: "Commitment",
-            message: commitment,
-            signature: twin,
-        });
+        const recovered = await viemAccepts(twin);
         expect(recovered).toBe(true);
         expect(await verifyCommitmentSignature(commitment, twin, BUYER.address, CTX)).toBe(false);
     });
@@ -84,14 +87,7 @@ describe("verifyCommitmentSignature", () => {
     it("refuses a genuine signature written with a last byte of 0 or 1, as FigaroCore does", async () => {
         const sig = await sign(commitment);
         const zeroOrOne = `${sig.slice(0, 130)}${sig.endsWith("1b") ? "00" : "01"}` as Hex;
-        expect(await verifyTypedData({
-            address: BUYER.address,
-            domain: buildDomain(CHAIN_ID, CORE),
-            types: COMMITMENT_TYPES,
-            primaryType: "Commitment",
-            message: commitment,
-            signature: zeroOrOne,
-        })).toBe(true);
+        expect(await viemAccepts(zeroOrOne)).toBe(true);
         expect(await verifyCommitmentSignature(commitment, zeroOrOne, BUYER.address, CTX)).toBe(false);
     });
 
