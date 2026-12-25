@@ -13,6 +13,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { reviveBigints } from "../../../test/fixtures/reviveBigints";
 
 const { COORDINATOR, MAINNET_ROUTER, PERMIT2, MAINNET_SHAPED_RECORD } = vi.hoisted(() => {
 const COORDINATOR = ("0x" + "c0".repeat(20)) as `0x${string}`;
@@ -43,22 +44,14 @@ import { quoteFundingInput, quoteFundingLeg, translateListedPrice } from "@/lib/
 import { _resetSwapVenueCache_TESTING_ONLY } from "@/lib/composability/swapVenue";
 
 type Recorded = { blockNumber: { bigint: string }; cases: Array<Record<string, unknown>>; reads: Array<{ address: string; functionName: string; args: unknown[]; result: unknown }> };
-const revive = (v: unknown): unknown => {
-    if (Array.isArray(v)) return v.map(revive);
-    if (v && typeof v === "object") {
-        if ("bigint" in v) return BigInt((v as { bigint: string }).bigint);
-        return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, revive(x)]));
-    }
-    return v;
-};
 // Vitest cwd = frontend/; the fixture is the SDK's.
 const mainnet = (JSON.parse(readFileSync(path.resolve(process.cwd(), "../sdk/tests/fixtures/uniswap-v3-pools.json"), "utf8")) as { mainnet: Recorded }).mainnet;
 const block = BigInt(mainnet.blockNumber.bigint);
-const captured = revive(mainnet.cases.find((c) => c.id === "mainnet-weth-in-usdc-out")) as {
+const captured = reviveBigints(mainnet.cases.find((c) => c.id === "mainnet-weth-in-usdc-out")) as {
     tokenIn: `0x${string}`; tokenOut: `0x${string}`; amountOut: bigint; perTier: Record<string, { quoter: bigint }>;
 };
 const QUOTER_ANSWER = captured.perTier["500"].quoter;
-const answers = new Map(mainnet.reads.map((r) => [`${r.address}|${r.functionName}|${JSON.stringify(r.args)}`, revive(r.result)]));
+const answers = new Map(mainnet.reads.map((r) => [`${r.address}|${r.functionName}|${JSON.stringify(r.args)}`, reviveBigints(r.result)]));
 
 const publicClient = {
     getBlockNumber: async () => block,
