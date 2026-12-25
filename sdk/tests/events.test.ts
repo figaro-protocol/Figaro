@@ -10,9 +10,9 @@ import { fetchDiscoveryEvents } from "../src/discovery.js";
 import { FigaroContext } from "../src/agent/context.js";
 import { OrderState } from "../src/types.js";
 import type { Address, FigaroAddresses } from "../src/types.js";
-import { logClient, orderCommittedLog, orderResolvedLog, processResolvedLog } from "./coreLogs.js";
+import { logClient, noDiscoveryEvents, orderCommittedLog, orderResolvedLog, processResolvedLog } from "./coreLogs.js";
 import { word } from "./hex.js";
-import { BUYER, CORE, SELLER, TOKEN, VERIFIER, COORDINATOR } from "./parties.js";
+import { BUYER, CORE, SELLER, VERIFIER, COORDINATOR } from "./parties.js";
 
 function fakeLog(blockNumber: bigint, address: string = CORE): Log {
     return { blockNumber, address } as unknown as Log;
@@ -557,10 +557,7 @@ describe("FigaroContext — the edges of each check", () => {
         expect(client.getLogs).toHaveBeenCalledWith({ address: KEYS, fromBlock: 0n, toBlock: 50n });
         expect(client.getLogs).toHaveBeenCalledWith({ address: MEMBERS, fromBlock: 0n, toBlock: 50n });
         expect(applied).toHaveBeenCalledTimes(1);
-        expect(applied.mock.calls[0][0]).toEqual({
-            clauseRegistered: [], clauseWithdrawn: [], memberRegistered: [], memberWithdrawn: [],
-            processDesignRegistered: [], processDesignWithdrawn: [], agreementRegistered: [], agreementWithdrawn: [],
-        });
+        expect(applied.mock.calls[0][0]).toEqual(noDiscoveryEvents());
     });
 
     it("gives the active processes, and each catalog as the discovery graph holds it", async () => {
@@ -586,14 +583,10 @@ describe("FigaroContext — the edges of each check", () => {
         // A later order of process 1 that names OTHER as its buyer. FigaroCore
         // refuses such a commit (`NotProcessBuyer`), so no chain holds one;
         // over events that did, the per-order reading is the one kept.
-        const later = {
-            address: CORE, blockNumber: 4n, logIndex: 0, transactionHash: word(0xf2),
-            data: encodeAbiParameters(
-                parseAbiParameters("address, address, uint256, uint256, bytes32, uint256, uint256"),
-                [SELLER, TOKEN, 5n, 15n, word(0xc0), 1n, 2n],
-            ),
-            topics: encodeEventTopics({ abi: CORE_ABI, eventName: "OrderCommitted", args: { orderHash: word(2), processId: word(1), buyer: OTHER } }),
-        } as unknown as Log;
+        const later = orderCommittedLog(
+            { address: CORE, blockNumber: 4n, transactionHash: word(0xf2) },
+            { orderHash: word(2), processId: word(1), buyer: OTHER, payment: 5n, runningTotal: 15n },
+        );
         const ctx = new FigaroContext(logClient({ logs: [committed(CORE, 1, 3n, 0), later] }), { core: CORE });
         await ctx.sync();
         expect(ctx.getProcess(word(1))!.rootBuyer.toLowerCase()).toBe(BUYER.toLowerCase());

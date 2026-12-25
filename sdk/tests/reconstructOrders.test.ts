@@ -63,21 +63,23 @@ describe("planProcessOrders — pure structure", () => {
     });
 });
 
+/** What realizes the two-order chain: the merchant paid 100, the courier 40. */
+const OPTS = {
+    buyer: BUYER,
+    token: TOKEN,
+    chainId: CHAIN_ID,
+    core: CORE,
+    nodes: (p: { nodeId: string }) => (p.nodeId === "merchant" ? { seller: SELLER_A, payment: 100n } : { seller: SELLER_B, payment: 40n }),
+    salt: () => 1n,
+    deadline: 1770000000n,
+};
+
 describe("reconstructOrdersFromProcessDesign — realization", () => {
     it("realizes the chain: real parent hashes, running cumulative, root-derived processId", async () => {
         const seen: string[] = [];
         const orders = await reconstructOrdersFromProcessDesign(processDesign, {
-            buyer: BUYER,
-            token: TOKEN,
-            chainId: CHAIN_ID,
-            core: CORE,
+            ...OPTS,
             specs: SPECS,
-            nodes: (p) =>
-                p.nodeId === "merchant"
-                    ? { seller: SELLER_A, payment: 100n }
-                    : { seller: SELLER_B, payment: 40n },
-            salt: () => 1n,
-            deadline: 1770000000n,
             onOrder: (o) => {
                 seen.push(o.nodeId);
             },
@@ -112,17 +114,8 @@ describe("reconstructOrdersFromProcessDesign — realization", () => {
     it("every realized order carries the process design's own hash as agreement.provenance, under its signed root", async () => {
         for (const specs of [SPECS, undefined]) {
             const orders = await reconstructOrdersFromProcessDesign(processDesign, {
-                buyer: BUYER,
-                token: TOKEN,
-                chainId: CHAIN_ID,
-                core: CORE,
+                ...OPTS,
                 specs,
-                nodes: (p) =>
-                    p.nodeId === "merchant"
-                        ? { seller: SELLER_A, payment: 100n }
-                        : { seller: SELLER_B, payment: 40n },
-                salt: () => 1n,
-                deadline: 1770000000n,
             });
             for (const order of orders) {
                 const entry = processDesign.processDesign.agreements.find((a) => a.id === order.nodeId)!;

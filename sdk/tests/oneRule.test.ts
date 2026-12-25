@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import { agreementFromClauses, isNewProcessId, ZERO_PROCESS_ID } from "../src/index.js";
 import { DiscoveryGraph } from "../src/discovery.js";
 import { Topology } from "../src/state.js";
-import { coreEvents } from "./coreLogs.js";
+import { coreEvents, madeUpCommitted, noDiscoveryEvents } from "./coreLogs.js";
 import type { Hex, OrderCommittedEvent } from "../src/types.js";
 import { word } from "./hex.js";
 import { BUYER, SELLER } from "./parties.js";
@@ -35,17 +35,16 @@ describe("one rule, one answer", () => {
         const upper = `0x${"AB".repeat(32)}` as Hex;
         const lower = upper.toLowerCase() as Hex;
         const at = { blockNumber: 1, logIndex: 0, transactionHash: null };
-        const none = { clauseRegistered: [], clauseWithdrawn: [], memberRegistered: [], memberWithdrawn: [], agreementRegistered: [], agreementWithdrawn: [] };
         const graph = new DiscoveryGraph();
-        graph.applyEvents({ ...none, processDesignWithdrawn: [], processDesignRegistered: [{ processDesignHash: upper, registeredBy: SELLER, contentURI: "ipfs://x", ...at }] });
+        graph.applyEvents(noDiscoveryEvents({ processDesignRegistered: [{ processDesignHash: upper, registeredBy: SELLER, contentURI: "ipfs://x", ...at }] }));
         expect(graph.getProcessDesign(lower)?.contentURI).toBe("ipfs://x");
-        graph.applyEvents({ ...none, processDesignRegistered: [], processDesignWithdrawn: [{ processDesignHash: lower, registeredBy: SELLER, ...at }] });
+        graph.applyEvents(noDiscoveryEvents({ processDesignWithdrawn: [{ processDesignHash: lower, registeredBy: SELLER, ...at }] }));
         expect(graph.getProcessDesigns()).toEqual([]);
     });
 
-    const committed = (n: number, logIndex: number): OrderCommittedEvent => ({
-        orderHash: word(n), processId: word(9), buyer: BUYER, seller: SELLER, token: SELLER, payment: 1n, runningTotal: BigInt(n),
-        checkoutHash: word(0), salt: 0n, commitDeadline: 0n, blockNumber: 5, logIndex, transactionHash: null,
+    const committed = (n: number, logIndex: number): OrderCommittedEvent => madeUpCommitted({
+        orderHash: word(n), processId: word(9), token: SELLER, runningTotal: BigInt(n),
+        salt: 0n, commitDeadline: 0n, blockNumber: 5, logIndex,
     });
 
     it("replays one block's commits by their place in it", () => {

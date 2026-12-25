@@ -12,13 +12,35 @@ import {
     type Abi, type AbiEvent, type Address, type Hex, type Log, type PublicClient,
 } from "viem";
 import { CORE_ABI } from "../src/abis.js";
+import type { DiscoveryEvents } from "../src/discovery.js";
 import type { CoreEvents } from "../src/state.js";
+import type { OrderCommittedEvent } from "../src/types.js";
 import { word } from "./hex.js";
 import { BUYER, SELLER, TOKEN, ZERO_ADDRESS } from "./parties.js";
 
 /** The Core's decoded events with no event in them, but for those `overrides` gives. */
 export function coreEvents(overrides: Partial<CoreEvents> = {}): CoreEvents {
     return { orderCommitted: [], orderResolved: [], processResolved: [], ...overrides };
+}
+
+/** The registries' decoded events with no event in them, but for those `overrides` gives. */
+export function noDiscoveryEvents(overrides: Partial<DiscoveryEvents> = {}): DiscoveryEvents {
+    return {
+        clauseRegistered: [], clauseWithdrawn: [], memberRegistered: [], memberWithdrawn: [],
+        processDesignRegistered: [], processDesignWithdrawn: [], agreementRegistered: [], agreementWithdrawn: [],
+        ...overrides,
+    };
+}
+
+/** A decoded `OrderCommitted` event, made up: a root order of one unit between
+ *  the tests' buyer and seller in block 1. A test names what it looks at. */
+export function madeUpCommitted(over: Partial<OrderCommittedEvent> = {}): OrderCommittedEvent {
+    return {
+        orderHash: word(1), processId: word(1), buyer: BUYER, seller: SELLER, token: TOKEN,
+        payment: 1n, runningTotal: 1n, checkoutHash: word(0), salt: 1n, commitDeadline: 999999999n,
+        blockNumber: 1, transactionHash: null,
+        ...over,
+    };
 }
 
 /** Where a log stands: its emitter, its block, and its place in the block. */
