@@ -14,6 +14,7 @@ import { keccak256, toBytes } from "viem";
 import { agreementHashOf, canonicalize, computeClauseKey, processDesignHashOf } from "@figaro-protocol/sdk";
 import { fetchAnchoredClauseSpec, fetchAnchoredRegisteredAgreement, fetchAnchoredProcessDesign } from "../anchoredContent.mjs";
 import { fetchIpfsBytes } from "../ipfsRead.mjs";
+import { listenLoopback } from "./helpers.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // The bytes a clause is pinned as — its canonical serialization, `block`
@@ -39,8 +40,8 @@ async function gateway(bodies) {
         if (!(cid in byCid)) { res.statusCode = 404; return res.end(); }
         res.end(byCid[cid]);
     });
-    await new Promise((r) => server.listen(0, "127.0.0.1", r));
-    return { url: `http://127.0.0.1:${server.address().port}`, close: () => new Promise((r) => server.close(r)) };
+    const { origin, close } = await listenLoopback(server);
+    return { url: origin, close };
 }
 
 test("a clause spec whose protocol half hashes to its key is read, in any byte form and with any block", async () => {
@@ -162,8 +163,7 @@ test("a gateway body past the size cap is cut off AT the cap, never buffered who
         res.on("close", () => { finished = written; });
         pump();
     });
-    await new Promise((r) => server.listen(0, "127.0.0.1", r));
-    const gw = `http://127.0.0.1:${server.address().port}`;
+    const { origin: gw, close } = await listenLoopback(server);
     try {
         await assert.rejects(fetchIpfsBytes("endless", { gateways: [gw], maxBytes: CAP }), /more than the 65536-byte cap/);
         while (finished === null) await new Promise((r) => setTimeout(r, 10));
@@ -173,6 +173,6 @@ test("a gateway body past the size cap is cut off AT the cap, never buffered who
         await assert.rejects(fetchIpfsBytes("declared", { gateways: [gw], maxBytes: CAP }), /more than the 65536-byte cap/);
     } finally {
         server.closeAllConnections();
-        await new Promise((r) => server.close(r));
+        await close();
     }
 });
