@@ -3,9 +3,12 @@ import { withOg } from "@/lib/shared/pageMetadata";
 import { OnboardingShell } from "@/components/members/OnboardingShell";
 import { OnboardingProfileForm } from "@/components/members/OnboardingProfileForm";
 
+const DESCRIPTION =
+    "Your stable identity: name, description, location, branding, and the set of tokens you accept for resolution. Pinned to IPFS when you publish.";
+
 export const metadata: Metadata = withOg({
     title: "Identity — Member onboarding",
-    description: "Your stable identity: name, description, location, branding, and the set of tokens you accept for resolution. Pinned to IPFS when you publish.",
+    description: DESCRIPTION,
 });
 
 export default function OnboardingProfilePage() {
@@ -15,7 +18,7 @@ export default function OnboardingProfilePage() {
             title="Your identity"
             description={
                 <p>
-                    Your stable identity: name, description, location, branding, and the set of tokens you accept for resolution. Pinned to IPFS when you publish.
+                    {DESCRIPTION}
                 </p>
             }
         >

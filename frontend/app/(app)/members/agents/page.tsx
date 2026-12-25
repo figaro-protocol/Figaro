@@ -3,9 +3,12 @@ import { withOg } from "@/lib/shared/pageMetadata";
 import { OnboardingShell } from "@/components/members/OnboardingShell";
 import { OnboardingAgentsForm } from "@/components/members/OnboardingAgentsForm";
 
+const DESCRIPTION =
+    "Optional. ERC-8004-compatible service endpoints — where other members route offers and calls to this wallet. Endpoints declare reachability, not what runs the wallet: skip them and the wallet is simply unreachable for inbound coordination; nothing else changes.";
+
 export const metadata: Metadata = withOg({
     title: "Agent endpoints — Member onboarding",
-    description: "Optional ERC-8004-compatible service endpoints — where other members route offers and calls to this wallet. Skip it and the wallet is simply unreachable for inbound coordination; nothing else changes.",
+    description: DESCRIPTION,
 });
 
 export default function OnboardingAgentsPage() {
@@ -15,7 +18,7 @@ export default function OnboardingAgentsPage() {
             title="Agent endpoints"
             description={
                 <p>
-                    Optional. ERC-8004-compatible service endpoints &mdash; where other members route offers and calls to this wallet. Endpoints declare reachability, not what runs the wallet: skip them and the wallet is simply unreachable for inbound coordination; nothing else changes.
+                    {DESCRIPTION}
                 </p>
             }
         >
