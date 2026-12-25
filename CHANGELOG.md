@@ -15,6 +15,11 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### The SDK exports `payloadOverLimit`
+
+`@figaro-protocol/sdk/agent` exports `payloadOverLimit(text)`: whether a commitment payload's text is over the
+256 KiB a channel carries, counted in UTF-8 bytes. The site's three channels used to restate the limit; they call it.
+
 ### Onboarding, page headings, loading lines and two FAQs
 
 Each member onboarding page but `/members/review` writes its description once, for its metadata and its lead.
