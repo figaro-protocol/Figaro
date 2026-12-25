@@ -87,7 +87,7 @@ coin a new one. `TruthBoundary` in `@figaro-protocol/sdk/derive` is the same fou
 
 ## Fetched content arrives framed
 
-Everything you recover from the network is attacker-authorable — a clause's text, an
+Everything you recover from the network is attacker-authorable — a clause's text, a
 process design's title, a member's profile, and above all **the attested substance itself**,
 which is written by whoever attested it. Network reads go through the runtime's data
 channel (`ecosystem-agents/runtime/` — `figaro-fetch` for specs, process designs, profiles, raw
@@ -219,7 +219,7 @@ whose commits were all funded in their own denomination carries resolution edges
 ```ts
 import { marketShape, walletRecord } from "@figaro-protocol/sdk/derive";
 
-const shape = marketShape(process, assemblyKeyOf, followsOf);
+const shape = marketShape(process, processDesignKeyOf, followsOf);
 const rec   = walletRecord(process, wallet);
 ```
 

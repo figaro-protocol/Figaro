@@ -4,11 +4,11 @@
  * The review screen is the last thing a designer reads before an irreversible
  * anchor, so the terms it shows must be the terms in the bytes it sends. This
  * pins that: `projectSnapshotForReview` returns the composition of the SAME
- * assembly `snapshotToAssembly` builds and publish serializes — same
+ * process design `snapshotToProcessDesign` builds and publish serializes — same
  * clauses, same hash — keyed back onto the canvas's own order ids.
  *
  * The regression it guards: a review that read the composition its own way
- * showed every order as "No terms yet" while the draft, and the assembly
+ * showed every order as "No terms yet" while the draft, and the process design
  * publish would have anchored, carried the composed clauses.
  *
  * Orders are composed the way the canvas composes them (synthetic session →
@@ -21,21 +21,21 @@ import { keyOf, pinSpec, primeClauseSpecs, authoredSpec } from "./primeClauseSpe
 import { loadPinnedBesideFiles } from "../support/pinnedSpec";
 import {
     projectSnapshotForReview,
-    snapshotAssemblyIdentity,
-    snapshotToAssembly,
-    assemblyComposedByAgreement,
-    assemblyComposedClauses,
-    unfilledAssemblyTerms,
-    assemblyClauseDefaults,
-} from "@/lib/designer/draftToAssembly";
+    snapshotProcessDesignIdentity,
+    snapshotToProcessDesign,
+    processDesignComposedByAgreement,
+    processDesignComposedClauses,
+    unfilledProcessDesignClauses,
+    processDesignClauseDefaults,
+} from "@/lib/designer/draftToProcessDesign";
 import { drawCanvas, snapshotOf, type DrawnCanvas } from "../support/designSnapshot";
-import { deriveProcessDesignSlug } from "@/lib/shared/assembly";
+import { deriveProcessDesignSlug } from "@/lib/shared/processDesign";
 import type { DesignSnapshot } from "@/lib/designer/syntheticDesignStore";
 
 /** The clauses the beta tester composed, by scope — the files the cache is
  *  primed from; every read below locates a clause by `keyOf(name)`. */
 const ORDER_CLAUSES = ["figaro-schedule", "figaro-acceptance-criteria"] as const;
-const ASSEMBLY_CLAUSES = [
+const PROCESS_DESIGN_CLAUSES = [
     "figaro-arbitration-kleros",
     "figaro-applicable-law",
     "figaro-utility-token",
@@ -63,7 +63,7 @@ describe("projectSnapshotForReview — the review reads the bytes publish sends"
     let composed: DesignSnapshot;
 
     beforeAll(async () => {
-        await primeClauseSpecs([...ORDER_CLAUSES, ...ASSEMBLY_CLAUSES, ...COMMERCE]);
+        await primeClauseSpecs([...ORDER_CLAUSES, ...PROCESS_DESIGN_CLAUSES, ...COMMERCE]);
         drawn = drawCanvas();
         composed = reviewDraft(drawn, {
             // What ticking a checkbox in the order drawer leaves behind: the
@@ -107,35 +107,35 @@ describe("projectSnapshotForReview — the review reads the bytes publish sends"
             .map((c) => `${c.clauseId}#${c.version}`).sort();
         expect(listed(drawn.orders[0].orderHash)).toEqual(["figaro-acceptance-criteria#1", "figaro-schedule#1"]);
         expect(listed(drawn.orders[1].orderHash)).toEqual(["figaro-acceptance-criteria#1"]);
-        // The same listing the /view path reads off a published assembly.
-        expect(assemblyComposedClauses(review.hydrated)["agreement-0"].map((c) => c.clauseKey).sort())
+        // The same listing the /view path reads off a published process design.
+        expect(processDesignComposedClauses(review.hydrated)["agreement-0"].map((c) => c.clauseKey).sort())
             .toEqual(keys(ORDER_CLAUSES).sort());
     });
 
-    it("keys the projection by the CANVAS's order ids, not the assembly's local labels", () => {
+    it("keys the projection by the CANVAS's order ids, not the process design's local labels", () => {
         const review = projectSnapshotForReview(composed);
         if (!review.ok) throw new Error(review.error);
         expect(Object.keys(review.composedByOrderId).sort())
             .toEqual(drawn.orders.map((o) => o.orderHash).sort());
-        // The assembly itself still speaks its own labels — the re-keying is
+        // The process design itself still speaks its own labels — the re-keying is
         // the projection's, so a review node finds its own composition.
-        expect(review.assembly.agreements.map((a) => a.id)).toEqual(["agreement-0", "agreement-1"]);
+        expect(review.processDesign.agreements.map((a) => a.id)).toEqual(["agreement-0", "agreement-1"]);
     });
 
-    it("is the SAME BYTES publish anchors — one assembly, one hash", () => {
+    it("is the SAME BYTES publish anchors — one process design, one hash", () => {
         const review = projectSnapshotForReview(composed);
         if (!review.ok) throw new Error(review.error);
-        const published = serializeProcessDesign(snapshotToAssembly(composed).assembly);
+        const published = serializeProcessDesign(snapshotToProcessDesign(composed).processDesign);
         expect(review.processDesignHash).toBe(published.processDesignHash);
         expect(review.slug).toBe(deriveProcessDesignSlug(published.processDesignHash));
         // And the canvas's own identity readout agrees with the review's.
-        expect(snapshotAssemblyIdentity(composed).processDesignHash).toBe(review.processDesignHash);
+        expect(snapshotProcessDesignIdentity(composed).processDesignHash).toBe(review.processDesignHash);
     });
 
-    it("carries the assembly-scoped terms and their design fills", () => {
+    it("carries the process-design-scoped terms and their design fills", () => {
         const review = projectSnapshotForReview(composed);
         if (!review.ok) throw new Error(review.error);
-        for (const clauseKey of keys(ASSEMBLY_CLAUSES)) {
+        for (const clauseKey of keys(PROCESS_DESIGN_CLAUSES)) {
             expect(review.processClauses).toHaveProperty(clauseKey);
         }
         expect(review.processClauses[keyOf("figaro-utility-token")]).toEqual({ currency: "MOCK" });
@@ -155,12 +155,12 @@ describe("projectSnapshotForReview — the review reads the bytes publish sends"
         expect(other.processDesignHash).not.toBe(first.processDesignHash);
     });
 
-    it("reads a assembly's composition the same way for a published assembly", () => {
+    it("reads a process design's composition the same way for a published process design", () => {
         const review = projectSnapshotForReview(composed);
         if (!review.ok) throw new Error(review.error);
         // The `/view` path reads the pinned bytes directly — keyed by the
-        // assembly's agreement ids.
-        const byAgreement = assemblyComposedByAgreement(review.hydrated);
+        // process design's agreement ids.
+        const byAgreement = processDesignComposedByAgreement(review.hydrated);
         expect(Object.keys(byAgreement)).toEqual(["agreement-0", "agreement-1"]);
         expect(Object.keys(byAgreement["agreement-0"]).sort()).toEqual(keys(ORDER_CLAUSES).sort());
     });
@@ -170,11 +170,11 @@ describe("projectSnapshotForReview — malformed and empty compositions", () => 
     let drawn: DrawnCanvas;
 
     beforeAll(async () => {
-        await primeClauseSpecs([...ORDER_CLAUSES, ...ASSEMBLY_CLAUSES, ...COMMERCE]);
+        await primeClauseSpecs([...ORDER_CLAUSES, ...PROCESS_DESIGN_CLAUSES, ...COMMERCE]);
         drawn = drawCanvas();
     });
 
-    it("refuses, without throwing, when an assembly-scoped clause sits on an order", () => {
+    it("refuses, without throwing, when a process-design-scoped clause sits on an order", () => {
         const review = projectSnapshotForReview(reviewDraft(drawn, {
             clausesByOrderId: { [drawn.orders[0].orderHash]: { [keyOf("figaro-applicable-law")]: {} } },
         }));
@@ -183,7 +183,7 @@ describe("projectSnapshotForReview — malformed and empty compositions", () => 
         expect(review.error).toContain("figaro-applicable-law");
     });
 
-    it("refuses, without throwing, when an agreement-scoped clause sits at assembly level", () => {
+    it("refuses, without throwing, when an agreement-scoped clause sits at process design level", () => {
         const review = projectSnapshotForReview(reviewDraft(drawn, {
             processClauses: { [keyOf("figaro-schedule")]: {} },
         }));
@@ -210,7 +210,7 @@ describe("projectSnapshotForReview — an order's line items are any clause's", 
     let itemized: `0x${string}`;
 
     beforeAll(async () => {
-        await primeClauseSpecs([...ORDER_CLAUSES, ...ASSEMBLY_CLAUSES, ...COMMERCE]);
+        await primeClauseSpecs([...ORDER_CLAUSES, ...PROCESS_DESIGN_CLAUSES, ...COMMERCE]);
         drawn = drawCanvas();
         const stranger = {
             clauseId: "a-strangers-itemized-bill",
@@ -271,16 +271,16 @@ describe("projectSnapshotForReview — an order's line items are any clause's", 
     });
 });
 
-// A required assembly term left empty is named, and a filled one is not —
+// A required process design clause left empty is named, and a filled one is not —
 // the review's Confirm reads this list (beta r5: a utility-token pin
 // published with no currency).
-describe("unfilledAssemblyTerms", () => {
+describe("unfilledProcessDesignClauses", () => {
     beforeAll(async () => {
-        await primeClauseSpecs([...ASSEMBLY_CLAUSES, ...COMMERCE]);
+        await primeClauseSpecs([...PROCESS_DESIGN_CLAUSES, ...COMMERCE]);
     });
 
     it("names a selected term whose required design fill is empty", () => {
-        const missing = unfilledAssemblyTerms({ [keyOf("figaro-utility-token")]: {} });
+        const missing = unfilledProcessDesignClauses({ [keyOf("figaro-utility-token")]: {} });
         expect(missing).toEqual([
             { clauseKey: keyOf("figaro-utility-token"), clauseTitle: expect.any(String), fieldLabel: expect.any(String) },
         ]);
@@ -288,22 +288,22 @@ describe("unfilledAssemblyTerms", () => {
     });
 
     it("is empty once the fill is present", () => {
-        expect(unfilledAssemblyTerms({
+        expect(unfilledProcessDesignClauses({
             [keyOf("figaro-utility-token")]: { currency: "0x000000000000000000000000000000000000dEaD" },
         })).toEqual([]);
     });
 
     it("ignores a term with no required design fill, and an unknown clause", () => {
-        expect(unfilledAssemblyTerms({ [keyOf("figaro-commerce")]: {}, [`0x${"ee".repeat(32)}`]: {} })).toEqual([]);
+        expect(unfilledProcessDesignClauses({ [keyOf("figaro-commerce")]: {}, [`0x${"ee".repeat(32)}`]: {} })).toEqual([]);
     });
 });
 
-// Toggling an assembly term on starts from the spec's declared defaults, so a
+// Toggling a process design clause on starts from the spec's declared defaults, so a
 // required fill with a default is filled from the first moment; one without
 // a default stays for the designer.
-describe("assemblyClauseDefaults", () => {
+describe("processDesignClauseDefaults", () => {
     it("seeds a required design fill from its declared default", async () => {
-        // No protocol clause declares a default on an assembly-scoped design
+        // No protocol clause declares a default on a process-design-scoped design
         // fill (the forum clauses are the buyer's), so the exemplar is a
         // registered spec of its own: the kleros spec with the subcourt as a
         // defaulted design fill, under another id.
@@ -320,18 +320,18 @@ describe("assemblyClauseDefaults", () => {
         const pinned = pinSpec(defaulted);
         const { clauseKey } = pinned;
         await loadPinnedBesideFiles({ "mem://arbitration-defaulted": pinned });
-        const seeded = assemblyClauseDefaults(clauseKey);
+        const seeded = processDesignClauseDefaults(clauseKey);
         expect(seeded.klerosCourt).toBe("general");
-        expect(unfilledAssemblyTerms({ [clauseKey]: seeded })).toEqual([]);
+        expect(unfilledProcessDesignClauses({ [clauseKey]: seeded })).toEqual([]);
     });
 
     it("seeds nothing for a buyer-filled clause — the forum clauses have no design fill", () => {
-        expect(assemblyClauseDefaults(keyOf("figaro-arbitration-kleros"))).toEqual({});
-        expect(assemblyClauseDefaults(keyOf("figaro-applicable-law"))).toEqual({});
+        expect(processDesignClauseDefaults(keyOf("figaro-arbitration-kleros"))).toEqual({});
+        expect(processDesignClauseDefaults(keyOf("figaro-applicable-law"))).toEqual({});
     });
 
     it("leaves a fill with no default empty, and an unknown clause seeds nothing", () => {
-        expect(assemblyClauseDefaults(keyOf("figaro-utility-token"))).not.toHaveProperty("currency");
-        expect(assemblyClauseDefaults(`0x${"ee".repeat(32)}`)).toEqual({});
+        expect(processDesignClauseDefaults(keyOf("figaro-utility-token"))).not.toHaveProperty("currency");
+        expect(processDesignClauseDefaults(`0x${"ee".repeat(32)}`)).toEqual({});
     });
 });

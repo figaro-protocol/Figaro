@@ -51,11 +51,11 @@ const s = vi.hoisted(() => ({
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).signingWagmiMock<{ primaryType: string; message: { [field: string]: unknown } }>({ address: () => s.address }, (typedData) => { s.walletPrompts.push(typedData); }));
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x00000000000000000000000000000000000000c0" }));
-// The seller's binding is pinned by its own test (sellerBoundAssembly); here it
+// The seller's binding is pinned by its own test (sellerBoundProcessDesign); here it
 // passes. `verifyCommitmentSignature` is the SDK's own, unmocked.
 vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@figaro-protocol/sdk")>()),
-    checkSellerBindsProcess: async () => ({ ok: true }),
+    checkSellerBindsProcessDesign: async () => ({ ok: true }),
 }));
 const confirm = vi.fn(async (..._args: unknown[]) => true);
 vi.mock("@/lib/checkout/orderPreview", async (importOriginal) => ({

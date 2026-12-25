@@ -56,7 +56,7 @@ async function signedOffer(): Promise<CommitmentPayload> {
         agreements: [{ id: "agreement-0", clauses: { [COMMERCE]: {}, [PRIVATE_KEY]: {} }, follows: [] }],
     });
     return buildBuyerOffer(buyerW, {
-        assembly: design, seller: SELLER.address, currency: TOKEN, payment: 500n, chainId: CHAIN_ID, core: CORE,
+        processDesign: design, seller: SELLER.address, currency: TOKEN, payment: 500n, chainId: CHAIN_ID, core: CORE,
         deadline: DEADLINE, specs: SPECS,
         overrides: {
             [COMMERCE]: itemLine(500n),

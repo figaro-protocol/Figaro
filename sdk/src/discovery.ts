@@ -4,7 +4,7 @@
  * The cold-start half of an agent's state. Where `state.ts`/`Topology`
  * reconstructs the processes an agent is ALREADY in, this module reconstructs
  * what EXISTS on the network — the registry families a fresh-key agent has
- * never seen: clauses, members, agreements, assemblies.
+ * never seen: clauses, members, agreements, process designs.
  *
  * It is a PARALLEL family, deliberately not folded into `Topology`: the
  * registries have no on-chain edges among themselves or to FigaroCore
@@ -15,9 +15,9 @@
  * Surfacing derives from the LIVE stake (the registries' staked-intent model):
  * an entry whose stake has been withdrawn is de-surfaced. The families
  * withdraw differently, and the reducer honors each:
- *   - clauses/agreements/assemblies — binding permanent, withdraw terminal ⇒
+ *   - clauses/agreements/process-designs — binding permanent, withdraw terminal ⇒
  *     set-difference (a withdrawn agreement stays readable by key, so an
- *     assembly composed from it keeps hydrating: `getAgreementBinding`).
+ *     process design composed from it keeps hydrating: `getAgreementBinding`).
  *   - members — requesting withdrawal clears the guard and allows re-registration
  *     ⇒ the live state is order-dependent; the most-recent lifecycle event per
  *     address wins. De-surfacing is the REQUEST, not the later ETH release.
@@ -38,8 +38,8 @@ import type {
     ClauseWithdrawnEvent,
     MemberRegisteredEvent,
     MemberWithdrawalRequestedEvent,
-    ProcessRegisteredEvent,
-    ProcessWithdrawnEvent,
+    ProcessDesignRegisteredEvent,
+    ProcessDesignWithdrawnEvent,
     AgreementRegisteredEvent,
     AgreementWithdrawnEvent,
     RegisteredClause,
@@ -167,12 +167,12 @@ export function parseMembersRegistryLogs(logs: Log[]): MembersRegistryEvents {
 }
 
 export interface ProcessRegistryEvents {
-    registered: ProcessRegisteredEvent[];
-    withdrawn: ProcessWithdrawnEvent[];
+    registered: ProcessDesignRegisteredEvent[];
+    withdrawn: ProcessDesignWithdrawnEvent[];
 }
 
 /** The list of keys' entries of `PROCESS_DESIGN_KIND`: the process designs, by `processDesignHash`. */
-export function parseProcessRegistryLogs(logs: Log[]): ProcessRegistryEvents {
+export function parseProcessDesignRegistryLogs(logs: Log[]): ProcessRegistryEvents {
     const { registered, withdrawn } = parseKeyRegistryLogs(logs, PROCESS_DESIGN_KIND);
     return {
         registered: registered.map(({ key, ...rest }) => ({ processDesignHash: key, ...rest })),
@@ -201,8 +201,8 @@ export interface DiscoveryEvents {
     clauseWithdrawn: ClauseWithdrawnEvent[];
     memberRegistered: MemberRegisteredEvent[];
     memberWithdrawn: MemberWithdrawalRequestedEvent[];
-    assemblyRegistered: ProcessRegisteredEvent[];
-    assemblyWithdrawn: ProcessWithdrawnEvent[];
+    processDesignRegistered: ProcessDesignRegisteredEvent[];
+    processDesignWithdrawn: ProcessDesignWithdrawnEvent[];
     agreementRegistered: AgreementRegisteredEvent[];
     agreementWithdrawn: AgreementWithdrawnEvent[];
 }
@@ -233,7 +233,7 @@ export async function fetchDiscoveryEvents(
             : Promise.resolve({ registered: [], withdrawn: [] } as MembersRegistryEvents),
     ]);
     const clause = parseClauseRegistryLogs(keyLogs);
-    const assembly = parseProcessRegistryLogs(keyLogs);
+    const processDesign = parseProcessDesignRegistryLogs(keyLogs);
     const agreement = parseAgreementRegistryLogs(keyLogs);
 
     return {
@@ -241,8 +241,8 @@ export async function fetchDiscoveryEvents(
         clauseWithdrawn: clause.withdrawn,
         memberRegistered: seller.registered,
         memberWithdrawn: seller.withdrawn,
-        assemblyRegistered: assembly.registered,
-        assemblyWithdrawn: assembly.withdrawn,
+        processDesignRegistered: processDesign.registered,
+        processDesignWithdrawn: processDesign.withdrawn,
         agreementRegistered: agreement.registered,
         agreementWithdrawn: agreement.withdrawn,
     };
@@ -275,8 +275,8 @@ interface AgreementEntry {
     agreement: AgreementBinding;
 }
 
-interface AssemblyEntry {
-    assembly: RegisteredProcessDesign;
+interface ProcessDesignEntry {
+    processDesign: RegisteredProcessDesign;
     withdrawn: boolean;
 }
 
@@ -295,14 +295,14 @@ interface MemberEntry {
  */
 export class DiscoveryGraph {
     private readonly clauses = new Map<string, ClauseEntry>(); // key: lowercased clause key
-    private readonly assemblies = new Map<string, AssemblyEntry>(); // key: lowercased processDesignHash
+    private readonly processDesigns = new Map<string, ProcessDesignEntry>(); // key: lowercased processDesignHash
     private readonly agreements = new Map<string, AgreementEntry>(); // key: lowercased agreement hash
     private readonly members = new Map<string, MemberEntry>(); // key: lowercased address
 
     /** Apply a batch of registry events (e.g. from fetchDiscoveryEvents). */
     applyEvents(events: DiscoveryEvents): void {
         this.applyClauseEvents(events.clauseRegistered, events.clauseWithdrawn);
-        this.applyAssemblyEvents(events.assemblyRegistered, events.assemblyWithdrawn);
+        this.applyProcessDesignEvents(events.processDesignRegistered, events.processDesignWithdrawn);
         this.applyAgreementEvents(events.agreementRegistered ?? [], events.agreementWithdrawn ?? []);
         this.applyMemberEvents(events.memberRegistered, events.memberWithdrawn);
     }
@@ -314,9 +314,9 @@ export class DiscoveryGraph {
         return [...this.clauses.values()].filter((e) => !e.clause.stakeWithdrawn).map((e) => e.clause);
     }
 
-    /** All live-staked assemblies. */
-    getAssemblies(): RegisteredProcessDesign[] {
-        return [...this.assemblies.values()].filter((e) => !e.withdrawn).map((e) => e.assembly);
+    /** All live-staked process designs. */
+    getProcessDesigns(): RegisteredProcessDesign[] {
+        return [...this.processDesigns.values()].filter((e) => !e.withdrawn).map((e) => e.processDesign);
     }
 
     /** All live-staked registered agreements — what a drawer offers for a
@@ -333,7 +333,7 @@ export class DiscoveryGraph {
     }
 
     /** A registered agreement's binding by key WHATEVER its stake — the
-     *  binding is never cleared, so hydration of an assembly composed from a
+     *  binding is never cleared, so hydration of a process design composed from a
      *  withdrawn agreement reads its `contentURI` here; `stakeWithdrawn` says
      *  whether it is still offered. Undefined only if never registered. */
     getAgreementBinding(agreementHash: Hex): AgreementBinding | undefined {
@@ -353,10 +353,10 @@ export class DiscoveryGraph {
         return e && !e.clause.stakeWithdrawn ? e.clause : undefined;
     }
 
-    /** A single assembly by processDesignHash; undefined if unknown or de-surfaced. */
-    getAssembly(processDesignHash: Hex): RegisteredProcessDesign | undefined {
-        const e = this.assemblies.get(processDesignHash.toLowerCase());
-        return e && !e.withdrawn ? e.assembly : undefined;
+    /** A single process design by processDesignHash; undefined if unknown or de-surfaced. */
+    getProcessDesign(processDesignHash: Hex): RegisteredProcessDesign | undefined {
+        const e = this.processDesigns.get(processDesignHash.toLowerCase());
+        return e && !e.withdrawn ? e.processDesign : undefined;
     }
 
     /** A single member by address; undefined if unknown or de-surfaced. */
@@ -389,12 +389,12 @@ export class DiscoveryGraph {
         }
     }
 
-    private applyAssemblyEvents(registered: ProcessRegisteredEvent[], withdrawn: ProcessWithdrawnEvent[]): void {
+    private applyProcessDesignEvents(registered: ProcessDesignRegisteredEvent[], withdrawn: ProcessDesignWithdrawnEvent[]): void {
         for (const e of registered) {
             // processDesignHash is first-write-wins and permanent — first-seen wins.
-            if (!this.assemblies.has(e.processDesignHash.toLowerCase())) {
-                this.assemblies.set(e.processDesignHash.toLowerCase(), {
-                    assembly: {
+            if (!this.processDesigns.has(e.processDesignHash.toLowerCase())) {
+                this.processDesigns.set(e.processDesignHash.toLowerCase(), {
+                    processDesign: {
                         processDesignHash: e.processDesignHash,
                         registeredBy: e.registeredBy,
                         contentURI: e.contentURI,
@@ -404,7 +404,7 @@ export class DiscoveryGraph {
             }
         }
         for (const w of withdrawn) {
-            const entry = this.assemblies.get(w.processDesignHash.toLowerCase());
+            const entry = this.processDesigns.get(w.processDesignHash.toLowerCase());
             if (entry) entry.withdrawn = true; // withdraw is terminal for a composition
         }
     }

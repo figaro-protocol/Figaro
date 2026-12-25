@@ -27,18 +27,18 @@ npm install   # once; pulls @figaro-protocol/sdk from ../../sdk
 RPC_URL=… DEPLOYMENT_RECORD=…/deployments/<chainId>.json \
 IPFS_GATEWAY_URL=… npx figaro-fetch clause <clauseKey>
 npx figaro-fetch agreement <agreementHash>
-npx figaro-fetch assembly <processDesignHash>
+npx figaro-fetch processDesign <processDesignHash>
 npx figaro-fetch profile <address>
 npx figaro-fetch ipfs <cid>
 npx figaro-fetch witness <contentRef>
 ```
 
-`clause`, `agreement`, `assembly` and `profile` resolve through the live registries
+`clause`, `agreement`, `processDesign` and `profile` resolve through the live registries
 (`fetchDiscoveryEvents` → `DiscoveryGraph`); `ipfs` reads its CID straight from the
 gateway, and `witness` needs no registry at all — an `Attestation`
 event's `contentRef` IS the content address (a raw block multihashed with
 keccak-256), so the fingerprint is the lookup, and the bytes are verified to
-hash back to it before anything is printed. `clause`, `agreement` and `assembly`
+hash back to it before anything is printed. `clause`, `agreement` and `processDesign`
 verify the same way, against the registry's key: a clause is read by its 32-byte key, and the
 spec fetched from its `contentURI`, parsed with its top-level `block` dropped and
 canonicalized, must hash (`keccak256`) to that clause key, a registered agreement (`agreementHashOf`,
@@ -59,7 +59,7 @@ agreements and process designs from the one list of keys the deployment record n
 `keyRegistry` (`addressesFromDeploymentRecord`). `deployments/11155111.json` names
 three older registries, `clauseRegistry`, `processRegistry` and
 `agreementRegistry`, and no `keyRegistry`, so against that deployment record `clause`,
-`agreement` and `assembly` find no entry; `profile`, `ipfs` and `witness` read as
+`agreement` and `processDesign` find no entry; `profile`, `ipfs` and `witness` read as
 above.
 
 Agents fetch through this tool — never through bare `curl`/gateway reads —

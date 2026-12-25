@@ -250,13 +250,13 @@ describe("marketShape", () => {
         processResolved: [{ processId: PROCESS_ID, buyer: BUYER, orderCount: 2n, blockNumber: 5 }],
     });
 
-    it("aggregates volume, cadence, pairs, and shapes per caller-attributed assembly", () => {
+    it("aggregates volume, cadence, pairs, and shapes per caller-attributed process design", () => {
         const graph = projectProcessGraph(events);
-        const shape = marketShape(graph, (pid) => (pid === PROCESS_ID ? "assembly-x" : undefined));
+        const shape = marketShape(graph, (pid) => (pid === PROCESS_ID ? "process-design-x" : undefined));
 
         expect(shape.boundary).toBe("protocol-derived");
         expect(shape.unattributedProcessCount).toBe(1); // PID2 has no attribution
-        const group = shape.groups.get("assembly-x")!;
+        const group = shape.groups.get("process-design-x")!;
         expect(group.processCount).toBe(1);
         expect(group.orderCount).toBe(2);
         expect(group.distinctPairCount).toBe(2); // buyer→seller, buyer→seller2
@@ -285,10 +285,10 @@ describe("marketShape", () => {
         ]);
         const shape = marketShape(
             projectProcessGraph(fanOut),
-            () => "assembly-y",
+            () => "process-design-y",
             (orderHash) => parents.get(orderHash) ?? [],
         );
-        expect(shape.groups.get("assembly-y")!.shapes).toEqual([
+        expect(shape.groups.get("process-design-y")!.shapes).toEqual([
             { orderCount: 3, depth: 1, maxWidth: 2, processCount: 1 },
         ]);
     });
@@ -302,8 +302,8 @@ describe("marketShape", () => {
         });
         // The root's leaf is known ([]); the sub-order's is not (undefined).
         const known = new Map<Hex, Hex[]>([[OHASH, []]]);
-        const group = marketShape(projectProcessGraph(twoOrders), () => "assembly-z", (h) => known.get(h))
-            .groups.get("assembly-z")!;
+        const group = marketShape(projectProcessGraph(twoOrders), () => "process-design-z", (h) => known.get(h))
+            .groups.get("process-design-z")!;
         expect(group.shapes).toEqual([]);
         expect(group.unshapedProcessCount).toBe(1);
         expect(group.processCount).toBe(1);

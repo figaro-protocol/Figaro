@@ -14,8 +14,8 @@ export type {
     MemberAgentServices,
     MemberAssetReferences,
     CoSellerBinding,
-    ProcessBindingRecord,
-    BuyerProcessSubscription,
+    ProcessDesignBindingRecord,
+    BuyerProcessDesignSubscription,
     AgentServiceInfo,
 } from "@figaro-protocol/sdk";
 

@@ -1,12 +1,12 @@
 /**
  * anchoredContent — registry-anchored documents, verified before use.
  *
- * A clause spec, a registered agreement and an assembly are fetched
+ * A clause spec, a registered agreement and a process design are fetched
  * from IPFS through whatever gateway the host configured, and the registries
  * anchor each one on chain: the clause key in the list of keyss a clause by the hash of its
  * canonical spec without `block` (the clause key), the agreement key in the list of keyss a registered
  * agreement by `agreementHashOf` of its document, the process design key in the list of keyss the
- * assembly by its assembly hash. A gateway can serve any bytes, so the
+ * process design by its process design hash. A gateway can serve any bytes, so the
  * bytes are checked against the anchor before anything reads them, by the
  * SDK's `anchorClauseSpec`, `anchorRegisteredAgreement` and `anchorProcessDesign` —
  * the functions the frontend verifies with. A
@@ -63,7 +63,7 @@ export async function fetchAnchoredClauseSpec(clause, options = {}) {
  * A registered agreement's document, verified against its agreement hash:
  * `agreementHashOf` of the parsed document (the root over its composed
  * clauses — the editorial fields are outside the key) must equal the key. Read from the
- * binding whatever its stake: a binding is never cleared, so an assembly
+ * binding whatever its stake: a binding is never cleared, so a process design
  * composed from a withdrawn agreement still hydrates.
  *
  * @param agreement  a `AgreementBinding` from the discovery graph
@@ -92,28 +92,28 @@ export async function fetchAnchoredRegisteredAgreement(agreement, options = {}) 
 }
 
 /**
- * A live assembly's pinned document, verified against its assembly hash.
+ * A live process design's pinned document, verified against its process design hash.
  *
  * @param registered  a `RegisteredProcessDesign` from the discovery graph
  *                  (`contentURI`, `processDesignHash`)
- * @returns `{ assembly, text }`, or `{ absent }` naming why. Throws only when
+ * @returns `{ processDesign, text }`, or `{ absent }` naming why. Throws only when
  *          every gateway failed to answer.
  */
-export async function fetchAnchoredAssembly(registered, options = {}) {
+export async function fetchAnchoredProcessDesign(registered, options = {}) {
     const text = await fetchUriText(registered.contentURI, options);
     if (text === null) return { absent: "not served" };
-    const assembly = parseUntrusted(text);
-    if (assembly === null || typeof assembly !== "object" || !Array.isArray(assembly.agreements)) {
-        return { absent: "not an assembly" };
+    const processDesign = parseUntrusted(text);
+    if (processDesign === null || typeof processDesign !== "object" || !Array.isArray(processDesign.agreements)) {
+        return { absent: "not a process design" };
     }
-    if (anchorProcessDesign(assembly, registered.processDesignHash) === null) {
+    if (anchorProcessDesign(processDesign, registered.processDesignHash) === null) {
         let recomputed;
         try {
-            recomputed = processDesignHashOf(assembly);
+            recomputed = processDesignHashOf(processDesign);
         } catch {
             recomputed = "no root";
         }
         return { absent: `hashes to ${recomputed}, the registry anchors ${registered.processDesignHash}` };
     }
-    return { assembly, text };
+    return { processDesign, text };
 }

@@ -25,7 +25,7 @@ import { publicClient } from "@/lib/shared/publicClient";
 import type { OrderFeeConfirmation } from "@/lib/fee/orderFee";
 
 // ── The buyer's preview (what the confirm gate + sign flow consume) ─────────
-// Built by the checkout walk (`assemblyCheckout` drives the SDK's
+// Built by the checkout walk (`processDesignCheckout` drives the SDK's
 // reconstructOrdersFromProcessDesign and shapes each realized order into this).
 
 export interface OrderPreview {

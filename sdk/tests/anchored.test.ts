@@ -36,7 +36,7 @@ const spec = { clauseId: "test-anchor", version: 1, title: "T", description: "D"
 
 const composed = { name: "Editorial", clauses: { [keyOf("figaro-commerce")]: {} } };
 
-const assembly: ProcessDesign = {
+const processDesign: ProcessDesign = {
     name: "Editorial",
     agreements: [{ id: "agreement-0", agreementHash: agreementHashOf(composed), clauses: {}, follows: [] }],
 };
@@ -99,33 +99,33 @@ describe("anchorClauseSpec", () => {
 });
 
 describe("anchorProcessDesign", () => {
-    it("returns the assembly its assembly hash names, editorial prose aside", () => {
-        const hash = processDesignHashOf(assembly);
-        expect(anchorProcessDesign(assembly, hash)).toBe(assembly);
-        const renamed = { ...assembly, name: "Renamed" };
+    it("returns the process design its process design hash names, editorial prose aside", () => {
+        const hash = processDesignHashOf(processDesign);
+        expect(anchorProcessDesign(processDesign, hash)).toBe(processDesign);
+        const renamed = { ...processDesign, name: "Renamed" };
         expect(anchorProcessDesign(renamed, hash)).toBe(renamed);
     });
     it("keeps the designer's image and its words, and the hash is the one without them", () => {
-        const pictured = { ...assembly, imageURI: "ipfs://bafyimage", imageAlt: "A harbor at dawn" };
-        expect(processDesignHashOf(pictured)).toBe(processDesignHashOf(assembly));
-        const anchored = anchorProcessDesign(pictured, processDesignHashOf(assembly));
+        const pictured = { ...processDesign, imageURI: "ipfs://bafyimage", imageAlt: "A harbor at dawn" };
+        expect(processDesignHashOf(pictured)).toBe(processDesignHashOf(processDesign));
+        const anchored = anchorProcessDesign(pictured, processDesignHashOf(processDesign));
         expect(anchored?.imageURI).toBe("ipfs://bafyimage");
         expect(anchored?.imageAlt).toBe("A harbor at dawn");
-        const bare = anchorProcessDesign(assembly, processDesignHashOf(assembly));
+        const bare = anchorProcessDesign(processDesign, processDesignHashOf(processDesign));
         expect(bare).not.toBeNull();
         expect(bare?.imageURI).toBeUndefined();
         expect(bare?.imageAlt).toBeUndefined();
     });
     it("refuses a changed composition", () => {
-        const changed = { ...assembly, agreements: [{ ...assembly.agreements[0], follows: ["agreement-1"] }] };
-        expect(anchorProcessDesign(changed, processDesignHashOf(assembly))).toBeNull();
+        const changed = { ...processDesign, agreements: [{ ...processDesign.agreements[0], follows: ["agreement-1"] }] };
+        expect(anchorProcessDesign(changed, processDesignHashOf(processDesign))).toBeNull();
     });
     it("refuses an agreement whose key is malformed or reserved", () => {
         for (const agreementHash of ["0x1234", PROVENANCE_LEAF_KEY, PROCESS_CLAUSES_LEAF_KEY]) {
             expect(anchorProcessDesign({ agreements: [{ id: "agreement-0", agreementHash, clauses: {} }] }, OTHER)).toBeNull();
         }
     });
-    it("refuses a document that is not a assembly", () => {
+    it("refuses a document that is not a process design", () => {
         expect(anchorProcessDesign({ name: "no agreements" }, OTHER)).toBeNull();
         expect(anchorProcessDesign("text", OTHER)).toBeNull();
         expect(anchorProcessDesign(null, OTHER)).toBeNull();
@@ -167,7 +167,7 @@ describe("hydrateProcessDesign", () => {
     const key = agreementHashOf(composed);
     const two: ProcessDesign = {
         agreements: [
-            assembly.agreements[0],
+            processDesign.agreements[0],
             { id: "agreement-1", agreementHash: key, clauses: {}, follows: ["agreement-0"] },
         ],
     };
@@ -176,7 +176,7 @@ describe("hydrateProcessDesign", () => {
         const reads: string[] = [];
         const hydrated = await hydrateProcessDesign(two, async (k) => { reads.push(k); return JSON.stringify(composed); });
         expect(reads).toEqual([key]);
-        expect(hydrated?.assembly).toBe(two);
+        expect(hydrated?.processDesign).toBe(two);
         expect(hydrated?.agreements[key.toLowerCase() as `0x${string}`]).toEqual(composed);
     });
 
@@ -236,7 +236,7 @@ describe("hydrateProcessDesign: a clause key stands at one level", () => {
 
     it("hydrates a design whose pin stands for the whole design only", async () => {
         const { design, read } = over(composed);
-        expect((await hydrateProcessDesign(design, read))?.assembly).toBe(design);
+        expect((await hydrateProcessDesign(design, read))?.processDesign).toBe(design);
     });
 });
 
@@ -366,9 +366,9 @@ describe("the anchor functions — the edges of each check", () => {
 
     it("a process design and an agreement are plain objects: nothing, or a function that carries the lists, is refused", () => {
         expect(anchorProcessDesign(undefined, OTHER)).toBeNull();
-        const designFn = Object.assign(() => 0, { agreements: assembly.agreements });
-        expect(processDesignHashOf(designFn as never)).toBe(processDesignHashOf(assembly));
-        expect(anchorProcessDesign(designFn, processDesignHashOf(assembly))).toBeNull();
+        const designFn = Object.assign(() => 0, { agreements: processDesign.agreements });
+        expect(processDesignHashOf(designFn as never)).toBe(processDesignHashOf(processDesign));
+        expect(anchorProcessDesign(designFn, processDesignHashOf(processDesign))).toBeNull();
 
         expect(anchorAgreement(undefined, OTHER)).toBeNull();
         const agreementFn = Object.assign(() => 0, { clauses: agreement.clauses });

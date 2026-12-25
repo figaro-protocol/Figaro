@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import { QueryParamPage, processIdParam } from "@/components/shared/QueryParamPage";
 import { ProcessFinancialsView } from "../_components/ProcessFinancialsView";
-import { ProcessClauseEvidence } from "../_components/ProcessClauseEvidence";
+import { ProcessDesignClauseEvidence } from "../_components/ProcessDesignClauseEvidence";
 import { orderCheckoutHashes } from "../_components/orderCheckoutHashes";
 import { HashVerifier } from "../_components/HashVerifier";
 import { RecoursePanel } from "@/components/runtime/RecoursePanel";
@@ -19,7 +19,7 @@ import type { NetworkRead } from "@/lib/shared/networkRead";
  * (on-chain-evidence paper, 1-indexed: Layer 2 bonding + Layer 3 coordination, then the
  * evidentiary data exported to an off-chain forum at Layers 4–5), escalation happens
  * while the process stands open, before the buyer resolves, so the panel lives here, beside the
- * audit-bundle PDF the forum would receive. Process-scoped: one panel per
+ * audit-bundle PDF the forum would receive. Process-design-scoped: one panel per
  * process — not one per order.
  */
 function ProcessDisputeSection({ processId, read }: { processId: string; read: NetworkRead<Order[]> }) {
@@ -32,7 +32,7 @@ function ProcessDispute({ processId, orders }: { processId: string; orders: Orde
     const checkoutHashes = useMemo(() => orderCheckoutHashes(orders), [orders]);
     const agreements = useProcessAgreements(checkoutHashes);
 
-    // Layer-3 recourse is whatever the assembly's dispute-resolution clauses
+    // Layer-3 recourse is whatever the process design's dispute-resolution clauses
     // named — read off the committed orders by spec, not a global default.
     const recourses = useMemo(() => deriveProcessRecourse(orders, agreements), [orders, agreements]);
 
@@ -79,7 +79,7 @@ function ProcessAudit({ processId }: { processId: `0x${string}` }) {
             <ProcessFinancialsView processId={processId} read={ordersRead} />
 
             <div className="border-t border-default pt-12">
-                <ProcessClauseEvidence read={ordersRead} />
+                <ProcessDesignClauseEvidence read={ordersRead} />
             </div>
 
             <div className="border-t border-default pt-12">

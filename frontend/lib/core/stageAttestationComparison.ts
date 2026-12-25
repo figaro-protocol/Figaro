@@ -4,7 +4,7 @@
  * each fingerprint, never stored.
  *
  * Clause-agnostic: the caller decides which (clause, stage) pairs take part
- * (on the process view, a declared witness stage of an assembly-scoped clause,
+ * (on the process view, a declared witness stage of a process-design-scoped clause,
  * read from the clause's own spec), and the comparison runs over the stage's
  * declared fields alone. No clause is named here.
  *

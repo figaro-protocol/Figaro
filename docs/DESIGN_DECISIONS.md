@@ -716,7 +716,7 @@ of one always means the same thing.
 
 **Pattern**: A process design's `processDesignHash` is a merkle root over one
 leaf per agreement — key the agreement's `agreementHash`, content the canonical
-`{"agreement":i,"clauses":{…},"follows":[…]}` — plus, when any are composed, the process clauses
+`{"agreement":i,"clauses":{…},"follows":[…]}` — plus, when any are composed, the process design clauses
 leaf. The tree's leaves carry a domain word of their own (`PROCESS_LEAF_DOMAIN`,
 `computeProcessLeaf` and `agreementLeafBytes`, `sdk/src/process.ts`), which is
 what stops an agreement-format tree from opening one
@@ -748,9 +748,9 @@ reserves no key but zero under any kind (`src/registries/KeyRegistry.sol`),
 and a registration under it is a listing no reader hydrates as an agreement,
 since no document's clauses hash to it.
 
-**Tests**: the SDK rebuilds the agreement leaves, the process clauses leaf, the root and
+**Tests**: the SDK rebuilds the agreement leaves, the process design clauses leaf, the root and
 the membership proofs of `test/fixtures/process-design-vectors.json`
-(`sdk/tests/assemblyParity.test.ts`).
+(`sdk/tests/processDesignParity.test.ts`).
 
 ---
 
@@ -1178,12 +1178,12 @@ own data carries).
 
 ## 34. The sign gate refuses an agreement whose design it could not read
 
-**Pattern**: An agreement whose provenance leaf names a design (an
+**Pattern**: An agreement whose provenance leaf names a design (a
 `processDesignHash` and an `agreementHash`) is signed only against that design in
 hand. The gate (`validateCommitmentAgreement`, thrown by
 `assertAgreementSignable`, `sdk/src/projection.ts`) takes the design as a
 required argument, and `designIssues` refuses the agreement when the design is
-`null`: "the agreement instantiates assembly …, which was not read, so its
+`null`: "the agreement instantiates process design …, which was not read, so its
 designer values cannot be checked". Every reader that hands the gate its
 design answers `null` on a failed or empty read: the reference frontend's
 `readSigningInputs` (`frontend/lib/checkout/orderCommitmentFlow.ts`) and the

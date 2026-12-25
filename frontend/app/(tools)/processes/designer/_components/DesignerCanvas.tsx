@@ -35,7 +35,7 @@
  * applies the seed in a mount effect — localStorage is client-only.
  */
 
-import { assemblyClauseDefaults, toggleClauseByKey } from "@/lib/designer/draftToAssembly";
+import { processDesignClauseDefaults, toggleClauseByKey } from "@/lib/designer/draftToProcessDesign";
 import Link from "@/components/shared/Link";
 import { PublishTargetNotice } from "@/components/shared/PublishTargetNotice";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -68,11 +68,11 @@ import {
     type DesignSnapshot,
 } from "@/lib/designer/syntheticDesignStore";
 import { AgreementDrawer } from "./AgreementDrawer";
-import { useRegisterDesignedAgreement } from "@/lib/designer/publishAssembly";
-import { AssemblyTermsPanel } from "./AssemblyTermsPanel";
+import { useRegisterDesignedAgreement } from "@/lib/designer/publishProcessDesign";
+import { ProcessDesignClausesPanel } from "./ProcessDesignClausesPanel";
 import { CompositionAssist } from "./CompositionAssist";
-import { AssemblyIdentity } from "./AssemblyIdentity";
-import { assemblyToDraft } from "@/lib/designer/assemblyToDraft";
+import { ProcessDesignIdentity } from "./ProcessDesignIdentity";
+import { processDesignToDraft } from "@/lib/designer/processDesignToDraft";
 import type { HydratedProcessDesign } from "@figaro-protocol/sdk";
 import {
     warmRegisteredAgreement,
@@ -236,8 +236,8 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
     const [session] = useState<SyntheticProcessSession>(() => initial.session);
     const [orders, setOrders] = useState<Order[]>(() => initial.orders);
     // Per-order clause selection (the Registry checkboxes). Keyed by order id;
-    // values are the clause keys picked on that order. Feeds the assembly
-    // assembly's per-order `clauses`, and persists into the draft snapshot.
+    // values are the clause keys picked on that order. Feeds the process design
+    // process design's per-order `clauses`, and persists into the draft snapshot.
     const [clausesByOrderId, setClausesByOrderId] = useState<
         Record<string, Record<string, Record<string, unknown>>>
     >(() => initial.clausesByOrderId);
@@ -253,12 +253,12 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
     useEffect(() => {
         for (const key of Object.values(registeredByOrderId)) warmRegisteredAgreement(key);
     }, [registeredByOrderId]);
-    // The assembly-scoped terms, clause key → the designer's values.
-    const [processClauses, setAssemblyClauses] = useState<
+    // The process-design-scoped terms, clause key → the designer's values.
+    const [processClauses, setProcessDesignClauses] = useState<
         Record<string, Record<string, unknown>>
     >(() => initial.processClauses);
     // Editorial metadata — the designer's own words (free-form, NOT a taxonomy).
-    // Carried into the assembly but EXCLUDED from the content hash, so
+    // Carried into the process design but EXCLUDED from the content hash, so
     // renaming never forks the slug. Blank = unnamed; display falls back to slug.
     const [name, setName] = useState<string>(initial.name);
     const [summary, setSummary] = useState<string>(() => initial.summary);
@@ -274,7 +274,7 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
     const DESCRIPTION_MAX = 600;
     const chainId = useChainId();
     const publicClient = usePublicClient();
-    // Chain-aware cap on assembly node count. The hard cap is the RESOLVE
+    // Chain-aware cap on process design node count. The hard cap is the RESOLVE
     // ceiling — every order must resolve in one atomic resolveProcess within a
     // transaction (about 550 under the chain's cap on one transaction's gas,
     // the block's budget where that is smaller), the same ceiling the publish-time guard
@@ -333,7 +333,7 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
         setSlug(init.slug);
         setClausesByOrderId(init.clausesByOrderId);
         setRegisteredByOrderId(init.registeredByOrderId);
-        setAssemblyClauses(init.processClauses);
+        setProcessDesignClauses(init.processClauses);
     }, [session]);
     useEffect(() => {
         if (seed.kind === "blank") {
@@ -395,7 +395,7 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
     const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
 
     const toggleClause = useCallback((orderId: string, clauseKey: string, next: boolean) => {
-        // The same toggle as the assembly terms, by key; an order's fresh pick
+        // The same toggle as the process design clauses, by key; an order's fresh pick
         // starts empty.
         const out = toggleClauseByKey(clausesByOrderId[orderId] ?? {}, clauseKey, next, {});
         setClausesByOrderId((prev) => ({ ...prev, [orderId]: out }));
@@ -447,7 +447,7 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
         [],
     );
 
-    // True when the assembly already holds the most orders this chain can
+    // True when the process design already holds the most orders this chain can
     // resolve atomically in one block. null maxOrders (ceiling not yet read, or
     // read failed) means no client-side cap — the publish-time guard still bites.
     const atOrderCapacity = maxOrders !== null && orders.length >= maxOrders;
@@ -520,7 +520,7 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
 
     const handleReset = useCallback(() => {
         // Reset clears the canvas and starts over: the orders, every composed
-        // clause, every bound agreement, the assembly's terms and the
+        // clause, every bound agreement, the process design's terms and the
         // editorial identity. The blank canvas is an unnamed design, as on
         // `/processes/designer/new?fresh=1`, so the autosave effect writes
         // it under the new design's key; a named draft the canvas had open
@@ -530,36 +530,36 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
         setSelectedOrderId(null);
     }, [applyInitial, holdNewDesign]);
 
-    /** Apply a assembly imported through composition-assist to the live
+    /** Apply a process design imported through composition-assist to the live
      *  canvas — the same hydration the draft seed and the fork bridge use.
      *  Replaces the current composition (confirmed when it's non-trivial);
      *  the result is ordinary unsaved canvas state, so review/edit/publish
-     *  stay the designer's act. Throws on a assembly the chain-loaded specs
+     *  stay the designer's act. Throws on a process design the chain-loaded specs
      *  can't project — the assist panel surfaces it before state is touched.
      *  Returns false when the designer declines the replace-confirmation. */
-    const handleImportAssembly = useCallback((hydratedImport: HydratedProcessDesign, composeKeys: ReadonlySet<string>): boolean => {
-        const assembly = hydratedImport.assembly;
+    const handleImportProcessDesign = useCallback((hydratedImport: HydratedProcessDesign, composeKeys: ReadonlySet<string>): boolean => {
+        const processDesign = hydratedImport.processDesign;
         // Hydrate FIRST — a throw here (unregistered clause, bad topology)
         // must leave the canvas untouched.
-        const draft = assemblyToDraft(hydratedImport, { slug: "", name: assembly.name ?? "", composeKeys });
+        const draft = processDesignToDraft(hydratedImport, { slug: "", name: processDesign.name ?? "", composeKeys });
         const nonTrivial = orders.length > 1
             || Object.values(clausesByOrderId).some((c) => Object.keys(c).length > 0);
         if (nonTrivial) {
             if (!window.confirm("Replace the current canvas with the imported process design? The current state stays autosaved until then.")) return false;
         }
-        // The imported assembly is an unnamed design: its work autosaves as
+        // The imported process design is an unnamed design: its work autosaves as
         // the new design's, and a named draft the canvas had open is left as
         // it was.
         holdNewDesign();
         applyInitial({
             ...snapshotToInitial(draft),
-            // The agent fills the editorial identity per the assembly shape —
+            // The agent fills the editorial identity per the process design shape —
             // carry it; blanks fall back exactly like a hand-typed draft.
-            name: assembly.name ?? "",
-            summary: assembly.summary ?? "",
-            description: assembly.description ?? "",
-            imageURI: assembly.imageURI ?? "",
-            imageAlt: assembly.imageAlt ?? "",
+            name: processDesign.name ?? "",
+            summary: processDesign.summary ?? "",
+            description: processDesign.description ?? "",
+            imageURI: processDesign.imageURI ?? "",
+            imageAlt: processDesign.imageAlt ?? "",
             slug: null,
         });
         setSelectedOrderId(null);
@@ -650,7 +650,7 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
     }, [saveCanvasAsDraft, router, keepingE2e]);
 
     // A draft saves as soon as there's a node to save. Publishing, though, puts
-    // the assembly on the network for others to discover — so it REQUIRES the
+    // the process design on the network for others to discover — so it REQUIRES the
     // editorial identity: name + short + long description. None are optional.
     // The slug stays content-derived; these are pinned alongside it and excluded
     // from the hash, so editing them never re-slugs.
@@ -740,7 +740,7 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
                         const result = buildSnapshot();
                         return result.ok ? result.snapshot : null;
                     }}
-                    onImportAssembly={handleImportAssembly}
+                    onImportProcessDesign={handleImportProcessDesign}
                 />
                 {savedHint && (
                     <span className="ml-auto text-[11px] text-ink-muted truncate" data-testid="designer-saved-hint">
@@ -790,8 +790,8 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
                 </Button>
             </div>
             <div className="flex-1 overflow-hidden flex flex-row">
-                {/* LEFT — assembly inspector: the REQUIRED editorial identity
-                    (name + short + long description). Assembly-scoped and
+                {/* LEFT — process design inspector: the REQUIRED editorial identity
+                    (name + short + long description). Process-design-scoped and
                     whole-session, so it lives beside the canvas — not as a band
                     above it — and the graph keeps its full height. Required to
                     publish; pinned to IPFS but excluded from the slug hash. */}
@@ -892,21 +892,21 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
                     {/* The live composition identity — derived from the same
                         walk publish anchors, so a composed value's change
                         (a disclosure regime, a pinned token) is VISIBLY a
-                        different assembly, not a silent mutation of this one. */}
-                    <AssemblyIdentity snapshot={identitySnapshot} />
+                        different process design, not a silent mutation of this one. */}
+                    <ProcessDesignIdentity snapshot={identitySnapshot} />
 
-                    {/* Assembly-level composition — clauses declaring
+                    {/* Process-design-level composition — clauses declaring
                         design.scope: "process"; the drawer excludes them, so
                         the two surfaces partition the registry by scope. */}
-                    <AssemblyTermsPanel
+                    <ProcessDesignClausesPanel
                         values={processClauses}
                         onToggleClause={(clauseKey, next) => {
                             // The same toggle as an order's terms; a fresh
-                            // assembly term starts from the spec's declared defaults.
-                            setAssemblyClauses(toggleClauseByKey(processClauses, clauseKey, next, assemblyClauseDefaults(clauseKey)));
+                            // process design clause starts from the spec's declared defaults.
+                            setProcessDesignClauses(toggleClauseByKey(processClauses, clauseKey, next, processDesignClauseDefaults(clauseKey)));
                         }}
                         onSetClauseField={(clauseKey, field, value) => {
-                            setAssemblyClauses((prev) => ({
+                            setProcessDesignClauses((prev) => ({
                                 ...prev,
                                 [clauseKey]: withFieldValue(prev[clauseKey], field, value),
                             }));

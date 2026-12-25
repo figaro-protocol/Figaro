@@ -2,7 +2,7 @@
  * buyer-assigned.devnet.spec.ts — BUYER-ASSIGNED COORDINATION: the buyer picks
  * the courier at checkout, end to end.
  *
- * The SAME delivery assembly as local-commerce — one composition, one
+ * The SAME delivery process design as local-commerce — one composition, one
  * content-addressed identity — adopted DIFFERENTLY: the merchant binds it
  * with NO courier designation. Coordination is an ADOPTION property, not
  * stored composition: a binding WITH a designation runs seller-assigned;
@@ -10,11 +10,11 @@
  * to the buyer's choice — the SellerCatalogPicker, this spec's NEW
  * coverage (no other e2e drives the unbound path).
  *
- *   ensure   → the delivery assembly is discovered by SHAPE (or authored
+ *   ensure   → the delivery process design is discovered by SHAPE (or authored
  *              once, via the shared author-if-absent helper local-commerce
  *              uses — both specs adopt the same anchored composition).
  *   bind     → the merchant (Ridgeway Hardware, a pre-populated seller) pins the
- *              assembly through the seller-edit surface and designates
+ *              process design through the seller-edit surface and designates
  *              NOBODY — that absence IS buyer-assigned.
  *   checkout → the buyer orders from the merchant; the P&L's courier row
  *              reads "(choose below)"; the picker renders (unbound path);
@@ -31,7 +31,7 @@
  *              net +payment, buyer net −total, escrow back to baseline.
  *   audit    → the financials render one statement per seller + the
  *              consolidation (the ladder/witness runtime is local-commerce's
- *              assertion on this same assembly — not duplicated here).
+ *              assertion on this same process design — not duplicated here).
  *
  * Cast (scenario labels only — FigaroCore sees ordinary wallets):
  *   buyer    anvil[4]  (also kit-diamond's buyer and clause-authoring's author)
@@ -75,8 +75,8 @@ test.describe('BUYER-ASSIGNED — the buyer picks the courier at checkout (devne
 
         await standAtDeliveryDevice(page);
 
-        // ── ENSURE the delivery assembly (shared author-if-absent). ──
-        // ── BIND (idempotent): Aurora pins the assembly and designates NOBODY.
+        // ── ENSURE the delivery process design (shared author-if-absent). ──
+        // ── BIND (idempotent): Aurora pins the process design and designates NOBODY.
         //    The co-seller editor is left untouched — the ABSENCE of a
         //    designation is what makes this adoption buyer-assigned. ──
         const { deliverySlug, deliveryHash } = await ensureDeliveryBound(page, MERCHANT);
@@ -86,8 +86,8 @@ test.describe('BUYER-ASSIGNED — the buyer picks the courier at checkout (devne
 
         // ── The COURIER the buyer will pick — DISCOVERED from MembersRegistry
         //    events + IPFS (never a roster): the first seller, not the
-        //    merchant, whose profile binds the delivery assembly — every
-        //    seller in a process must have bound its assembly, and the picker
+        //    merchant, whose profile binds the delivery process design — every
+        //    seller in a process must have bound its process design, and the picker
         //    offers no other. Filtered to anvil-held wallets:
         //    the spec later DRIVES the courier (accept + bond), and foreign
         //    sellers (the relay smoke's device-unique seller) legitimately
@@ -99,7 +99,7 @@ test.describe('BUYER-ASSIGNED — the buyer picks the courier at checkout (devne
                 && s.address.toLowerCase() !== MERCHANT.toLowerCase()
                 && s.processBindings.some((b) => isBindingOf(b, deliveryHash)),
         );
-        expect(courier, 'a non-merchant, anvil-held seller bound to the delivery assembly exists on-chain to pick').toBeTruthy();
+        expect(courier, 'a non-merchant, anvil-held seller bound to the delivery process design exists on-chain to pick').toBeTruthy();
         const COURIER = courier!.address;
 
         // ── BASELINES before any commit pulls bonds (deltas, never absolutes). ──
@@ -115,7 +115,7 @@ test.describe('BUYER-ASSIGNED — the buyer picks the courier at checkout (devne
         await openCheckout(page, BUYER, MERCHANT);
 
         // A multi-binding merchant offers the method choice; a single-binding
-        // one preselects. Either way the delivery assembly drives this order.
+        // one preselects. Either way the delivery process design drives this order.
         const method = await chooseMethod(page, deliverySlug);
         expect(method, 'the order runs under the delivery process design').toBe(deliverySlug);
 
@@ -136,7 +136,7 @@ test.describe('BUYER-ASSIGNED — the buyer picks the courier at checkout (devne
         await expect(breakdown, 'the picked courier prices into the P&L').not.toContainText('(choose below)', { timeout: 15000 });
 
         // The buyer authors the transaction particulars (modality request,
-        // hand-off mode, proximity band, geolocation endpoints) — assemblies
+        // hand-off mode, proximity band, geolocation endpoints) — process designs
         // arrive value-free by construction.
         await fillDeliveryCheckout(page);
 
@@ -196,7 +196,7 @@ test.describe('BUYER-ASSIGNED — the buyer picks the courier at checkout (devne
         expect(coreF, 'FigaroCore escrow returned to its baseline').toBe(core0);
 
         // ── AUDIT (lean — the runtime legs are local-commerce's assertion on
-        //    this same assembly): the financials render a statement per seller
+        //    this same process design): the financials render a statement per seller
         //    plus the consolidation. ──
         await openAuditFinancials(page, processId);
         await expect(

@@ -1,9 +1,9 @@
 /**
  * projection.ts — from composed clauses to the canonical Agreement, and from
- * a design's orders to the assembly. The deterministic projection
+ * a design's orders to the process design. The deterministic projection
  * rules BOTH parties (and any second frontend) must reproduce byte-exactly,
  * because their outputs are hashed: `checkoutHash` (the merkle root the
- * commitment signs) and `processDesignHash` (assembly identity).
+ * commitment signs) and `processDesignHash` (process design identity).
  *
  * The SDK holds NO clause-spec cache. Every function takes a `SpecSource` —
  * the consumer's window onto the live the list of keys (clause kind)→IPFS spec set. A spec
@@ -18,7 +18,7 @@
  * currency fill),
  * `design.scope` (`"process"`: composed once for the whole design and folded
  * into every agreement at checkout), `design.fills` (the fields whose values
- * the DESIGNER composes into the assembly; every other clause's assembly
+ * the DESIGNER composes into the process design; every other clause's process design
  * values are `{}` and its fields fill at checkout), and the `checkout` fills
  * (`catalogueFills` / `profileFills` / `catalogueMeasures` — which fields the
  * catalog and member-profile folds write). `parseProjectionHints` extracts
@@ -65,7 +65,7 @@ import { hexEqual, errorMessage, isPlainRecord, isAddressHex, isBytes32Hex, type
 
 /** The slice of a clause spec's `block` the reference tooling collects the
  *  data by — the phase-section attributes that steer which values it
- *  writes into the assembly and the checkout folds, and which fields its
+ *  writes into the process design and the checkout folds, and which fields its
  *  quantity sources read, lifted out of the sectioned block. Another frontend may collect the data differently; no
  *  fingerprint function reads these. */
 export interface ProjectionHints {
@@ -78,9 +78,9 @@ export interface ProjectionHints {
      *  per-order, a term of one relationship. */
     scope?: string;
     /** The spec's `block.design.fills` — the content fields (by name) the
-     *  DESIGNER authors into the assembly (the tailoring: a pinned consent
+     *  DESIGNER authors into the process design (the tailoring: a pinned consent
      *  document, a pinned denomination); their values survive into the
-     *  published assembly. Absent/empty = the designer only selects the
+     *  published process design. Absent/empty = the designer only selects the
      *  clause. */
     designFills?: readonly string[];
     /** The spec's `block.checkout.catalogueFills` — the content fields (by
@@ -440,7 +440,7 @@ function parseFillList(raw: unknown, path: string, errors: SpecParseError[]): re
 }
 
 /** Whether the spec lists `fieldName` in `block.design.fills`: the designer
- *  authors its value into the assembly. The list says who fills the field
+ *  authors its value into the process design. The list says who fills the field
  *  and nothing of what it means; a reader that needs a role reads the mark
  *  for that role (the denomination pin reads the article and the scope
  *  beside the list, `specDenominationPinField`). */
@@ -500,10 +500,10 @@ export function publicForm(agreement: Agreement, specs: SpecSource): Agreement {
 
 /** The DESIGNER-authored field names of a clause (`block.design.fills`) —
  *  the tailoring that adapts a generic clause to a specific application
- *  (a pinned consent document, a pinned denomination). The assembly
+ *  (a pinned consent document, a pinned denomination). The process design
  *  keeps the designer's values for a clause declaring fills; every other
  *  clause's fields are transaction particulars, filled at checkout — the
- *  assembly carries `{}` for it. Empty for clauses the designer only
+ *  process design carries `{}` for it. Empty for clauses the designer only
  *  selects. */
 export function specDesignFills(spec: ProjectionSpecView): readonly string[] {
     return spec.hints?.designFills ?? [];
@@ -522,7 +522,7 @@ export function specIsProcessLog(spec: ProjectionSpecView): boolean {
  *  denomination pin, a dispute forum), composed ONCE for the whole design and
  *  folded into EVERY agreement at checkout so every party signs it. Every other
  *  clause is agreement-scoped: a term of one relationship, composed per order. */
-export function specIsProcessScoped(spec: ProjectionSpecView): boolean {
+export function specIsProcessDesignScoped(spec: ProjectionSpecView): boolean {
     return spec.hints?.scope === "process";
 }
 
@@ -677,7 +677,7 @@ export function specCheckoutDerivations(spec: ProjectionSpecView): Readonly<Reco
  *  (`fillDeployTimeCurrency`) are the reference tooling's own, steered by it;
  *  the chain holds a process to the one token its commitments sign. */
 export function specDenominationPinField(spec: ProjectionSpecView): string | undefined {
-    if (!specIsProcessScoped(spec) || spec.hints?.article !== "denomination") return undefined;
+    if (!specIsProcessDesignScoped(spec) || spec.hints?.article !== "denomination") return undefined;
     const pins = spec.fields.filter((f) =>
         f.type === "string" && f.format === "address-hex" && specDeclaresDesignFill(spec, f.name));
     return pins.length === 1 ? pins[0]!.name : undefined;
@@ -850,7 +850,7 @@ export function withPrivateFieldTree(specs: SpecSource, clauseEntry: AgreementCl
 
 /**
  * Build the order's agreement and merkle tree from its complete clause map.
- * `clauses` is `{ [clauseKey]: fieldValues }` — the pinned assembly's clauses,
+ * `clauses` is `{ [clauseKey]: fieldValues }` — the pinned process design's clauses,
  * valued for this order. Clauses are sorted by clause key so the pinned JSON
  * is deterministic; the merkle root sorts its own leaves, so order never
  * affects the hash.
@@ -922,17 +922,17 @@ interface DesignOrderBag {
 }
 
 /** The clause bags a design gives the order an agreement instantiates: one
- *  per assembly agreement binding the registered agreement the provenance
- *  names — the assembly-scoped clauses with that agreement's clauses (its
+ *  per process design agreement binding the registered agreement the provenance
+ *  names — the process-design-scoped clauses with that agreement's clauses (its
  *  registered agreement's, its own fills over them) beside them, as the
- *  assembly walk builds every order's bag (`planProcessOrders`), and the
+ *  process design walk builds every order's bag (`planProcessOrders`), and the
  *  number of entries that entry follows. */
 function designClauseBags(
     design: HydratedProcessDesign,
     agreementHash: Hex,
 ): DesignOrderBag[] {
-    const processClauses = design.assembly.processClauses ?? {};
-    return design.assembly.agreements
+    const processClauses = design.processDesign.processClauses ?? {};
+    return design.processDesign.agreements
         .filter((entry) => hexEqual(entry.agreementHash, agreementHash))
         .map((entry) => {
             const composed = agreementClauses(design, entry);
@@ -941,7 +941,7 @@ function designClauseBags(
                 clauses[key.toLowerCase()] = values;
             }
             // Every clause the order carries: its registered agreement's, and
-            // the assembly-scoped clauses the walk folds into every order.
+            // the process-design-scoped clauses the walk folds into every order.
             const required = new Set(Object.keys(composed).map((key) => key.toLowerCase()));
             for (const key of Object.keys(processClauses)) required.add(key.toLowerCase());
             return { clauses, required: [...required], edges: processDesignFollows(entry).length };
@@ -988,8 +988,8 @@ function designerValueIssues(
 }
 
 /** The design check: the agreement names, in its provenance leaf, the
- *  registered agreement and the assembly it instantiates; `design` is that
- *  assembly, hydrated (each registered agreement read and verified against
+ *  registered agreement and the process design it instantiates; `design` is that
+ *  process design, hydrated (each registered agreement read and verified against
  *  its key). The design must be the one the provenance names, and every
  *  designer value must arrive unchanged in one of the orders the design
  *  gives that registered agreement. `null` is "no design in hand": an
@@ -1008,7 +1008,7 @@ function designIssues(
         return provenance === undefined ? [] : [{
             clause: "(provenance)",
             path: "processDesignHash",
-            message: `the agreement instantiates assembly ${provenance.processDesignHash}, which was not read, so its designer values cannot be checked`,
+            message: `the agreement instantiates process design ${provenance.processDesignHash}, which was not read, so its designer values cannot be checked`,
         }];
     }
     if (provenance === undefined) {
@@ -1016,7 +1016,7 @@ function designIssues(
     }
     let processDesignHash: Hex;
     try {
-        processDesignHash = processDesignHashOf(design.assembly);
+        processDesignHash = processDesignHashOf(design.processDesign);
     } catch (cause) {
         return [{ clause: "(provenance)", path: "processDesignHash", message: `the design does not hash: ${errorMessage(cause)}` }];
     }
@@ -1024,7 +1024,7 @@ function designIssues(
         return [{
             clause: "(provenance)",
             path: "processDesignHash",
-            message: `the agreement instantiates assembly ${provenance.processDesignHash}; the design read is ${processDesignHash}`,
+            message: `the agreement instantiates process design ${provenance.processDesignHash}; the design read is ${processDesignHash}`,
         }];
     }
     let bags: DesignOrderBag[];
@@ -1037,7 +1037,7 @@ function designIssues(
         return [{
             clause: "(provenance)",
             path: "agreementHash",
-            message: `assembly ${provenance.processDesignHash} binds no registered agreement ${provenance.agreementHash}`,
+            message: `process design ${provenance.processDesignHash} binds no registered agreement ${provenance.agreementHash}`,
         }];
     }
     // The order matches one of the design's orders for that registered
@@ -1055,7 +1055,7 @@ function designIssues(
     // content or withheld — is a term the signer never selected, so it is
     // refused whatever it carries.
     const carried = new Set(agreement.clauses.map((s) => s.clause.toLowerCase()));
-    const named = `assembly ${deriveProcessDesignSlug(provenance.processDesignHash)} (${provenance.processDesignHash})`;
+    const named = `process design ${deriveProcessDesignSlug(provenance.processDesignHash)} (${provenance.processDesignHash})`;
     let first: CommitmentAgreementIssue[] | undefined;
     for (const bag of bags) {
         const found: CommitmentAgreementIssue[] = bag.required
@@ -1091,7 +1091,7 @@ function designIssues(
 }
 
 /** Every blinding value a design's clause data carries, by clause key
- *  (lowercased) and field: the assembly's own clause data, each entry's
+ *  (lowercased) and field: the process design's own clause data, each entry's
  *  fills and each registered agreement's clauses. A design is public and the
  *  same in every order, so any such value blinds nothing. A clause whose spec
  *  is not loaded is passed over (the agreement's own check refuses it). */
@@ -1109,8 +1109,8 @@ function designBlindingValues(design: HydratedProcessDesign, specs: SpecSource):
             }
         }
     };
-    scan(design.assembly.processClauses);
-    for (const entry of design.assembly.agreements) scan(entry.clauses);
+    scan(design.processDesign.processClauses);
+    for (const entry of design.processDesign.agreements) scan(entry.clauses);
     for (const registered of Object.values(design.agreements ?? {})) scan(registered?.clauses);
     return found;
 }
@@ -1202,7 +1202,7 @@ export interface FollowedOrderRead {
  * For that entry, each order the leaf names, in the entry's order: is
  * recorded on the chain (a read in `followed`), in the process the
  * commitment joins (`processId`), and its agreement, read and checked, names
- * the same assembly and the registered agreement of the entry the design
+ * the same process design and the registered agreement of the entry the design
  * entry follows at that place. The first entry every edge matches passes;
  * when none does, the first entry's issues are returned. An agreement with
  * no provenance or no topology leaf, a design not in hand, and an agreement
@@ -1218,7 +1218,7 @@ export function followedOrderIssues(
     const provenance = agreement.provenance;
     const follows = agreement.follows;
     if (!provenance || !Array.isArray(follows) || design == null) return [];
-    const entries = design.assembly.agreements;
+    const entries = design.processDesign.agreements;
     const byId = new Map(entries.map((entry) => [entry.id, entry]));
     const candidates = entries.filter((entry) =>
         hexEqual(entry.agreementHash, provenance.agreementHash)
@@ -1239,7 +1239,7 @@ export function followedOrderIssues(
                 return issue(`the order follows ${edge}, whose agreement was not read, so its place in the design cannot be checked`);
             }
             if (!hexEqual(parentAgreement.provenance.processDesignHash, provenance.processDesignHash)) {
-                return issue(`the order follows ${edge}, which instantiates assembly ${parentAgreement.provenance.processDesignHash}; this order instantiates ${provenance.processDesignHash}`);
+                return issue(`the order follows ${edge}, which instantiates process design ${parentAgreement.provenance.processDesignHash}; this order instantiates ${provenance.processDesignHash}`);
             }
             const parentEntry = byId.get(parentId);
             if (!parentEntry || !hexEqual(parentEntry.agreementHash, parentAgreement.provenance.agreementHash)) {
@@ -1449,8 +1449,8 @@ function blindingValueIssues(
  * clause's content, `{}` included, is validated over its fields); where a denomination pin is composed, the pin equals the token of
  * the commitment about to be signed; the order carries every clause of the
  * design its provenance names (the registered agreement's and the
- * assembly-scoped ones) and every designer value (`block.design.fills`) the
- * design sets arrives unchanged — `design` is the hydrated assembly the
+ * process-design-scoped ones) and every designer value (`block.design.fills`) the
+ * design sets arrives unchanged — `design` is the hydrated process design the
  * agreement's provenance names, `null` when none was read, and an agreement
  * naming a design then fails (a buyer or a seller never drops a designed
  * clause or changes a designer's value); and the `checkoutHash` about to be
@@ -1610,7 +1610,7 @@ function commitmentAgreementIssues(
         issues.push({
             clause: pinned.clauseEntry.clause,
             path: pinned.field,
-            message: `this assembly is denominated by design (${pin}); the commitment currency ${commitment.token} contradicts the pinned term`,
+            message: `this process design is denominated by design (${pin}); the commitment currency ${commitment.token} contradicts the pinned term`,
         });
     }
 
@@ -1660,7 +1660,7 @@ function agreementRefusal(label: string, verb: string, issues: readonly Commitme
  * merkle root.
  *
  * `commitment` is the commitment being signed. `design` is the hydrated
- * assembly the agreement's provenance names, or `null` when the caller read
+ * process design the agreement's provenance names, or `null` when the caller read
  * none — which refuses any agreement naming a design.
  */
 export function assertAgreementSignable(
@@ -1689,9 +1689,9 @@ export function assertPublicFormAnswerable(
     if (!check.ok) throw agreementRefusal(label, "answer", check.issues, specs);
 }
 
-// ── Assembly building (design-time projection) ─────────────────────────────
+// ── Process design building (design-time projection) ─────────────────────────────
 
-/** The DAG slice of a design-time order the assembly build reads:
+/** The DAG slice of a design-time order the process design build reads:
  *  its (synthetic) hash and its parent edges. */
 export interface ProcessOrderNode {
     orderHash: string;
@@ -1747,18 +1747,18 @@ function composedSpec(specs: SpecSource, clauseKey: Hex, level: string): Project
     return spec;
 }
 
-/** The clauses that bind a whole process design, as its assembly carries them:
+/** The clauses that bind a whole process design, as its process design carries them:
  *  each one's spec declares `design.scope: "process"`, and only its
  *  `design.fills` values are kept, the value-free rule agreements follow. The
  *  one rule for a drawn design and a written one. */
-function composeProcessClauses(
+function composeProcessDesignClauses(
     processClauses: Readonly<Record<Hex, Record<string, unknown>>>,
     specs: SpecSource,
 ): Record<Hex, Record<string, unknown>> {
     const out: Record<Hex, Record<string, unknown>> = {};
     for (const [clauseKey, values] of Object.entries(processClauses) as [Hex, Record<string, unknown>][]) {
         const spec = composedSpec(specs, clauseKey, "for the whole process design");
-        if (!specIsProcessScoped(spec)) {
+        if (!specIsProcessDesignScoped(spec)) {
             throw new Error(
                 `${clauseLabel(clauseKey, spec)} does not declare design.scope "process" — compose it on an order, not for the whole process design`,
             );
@@ -1768,29 +1768,29 @@ function composeProcessClauses(
     return out;
 }
 
-/** What a design-time build produces: the assembly (one agreement per
+/** What a design-time build produces: the process design (one agreement per
  *  canvas order, each binding a registered agreement by key) and the
  *  agreements newly composed for it, keyed by `agreementHashOf` — the ones to
  *  pin and register on the list of keys under the agreement kind (one stake each; a key already
- *  registered is skipped) before the assembly is registered. */
+ *  registered is skipped) before the process design is registered. */
 export interface BuiltProcessDesign {
-    assembly: ProcessDesign;
+    processDesign: ProcessDesign;
     agreements: Record<Hex, RegisteredAgreement>;
 }
 
 /** Compose ONE agreement's registered agreement from the clauses a designer
- *  selected: the scope check (an assembly-scoped clause never composes on an
+ *  selected: the scope check (a process-design-scoped clause never composes on an
  *  order; a composed key's spec must be loaded), the value-free rule (only
  *  `block.design.fills` values survive), and the floor (at least one clause,
  *  `assertComposesAClause`).
  *  The result is the registered agreement's
  *  document and its key — what the list of keys (agreement kind) takes, whether the
- *  designer registers it on its own or an assembly's publish registers it
+ *  designer registers it on its own or a process design's publish registers it
  *  for an agreement. `buildProcessDesign` composes every new agreement through
  *  this one function.
  *
  *  The agreement carries exactly the clauses the designer selected: nothing
- *  is written in. No topology is composed: who follows whom is the assembly
+ *  is written in. No topology is composed: who follows whom is the process design
  *  entry's `follows`. */
 export function composeOrderAgreement(args: {
     /** clauseKey → the designer's composed values for this order. */
@@ -1804,7 +1804,7 @@ export function composeOrderAgreement(args: {
             throw new Error(`clause ${clauseKey} is composed on an order but its spec is not loaded`);
         }
         assertKnownScope(clauseKey, spec);
-        if (specIsProcessScoped(spec)) {
+        if (specIsProcessDesignScoped(spec)) {
             throw new Error(
                 `${clauseLabel(clauseKey, spec)} declares design.scope "process" — compose it once for the whole process design, not on an order`,
             );
@@ -1825,7 +1825,7 @@ export function composeOrderAgreement(args: {
     return { composed, agreementHash: agreementHashOf(composed) };
 }
 
-/** Build the assembly from the design's orders. Each canvas order
+/** Build the process design from the design's orders. Each canvas order
  *  becomes one agreement binding a registered agreement: EITHER a
  *  registered agreement bound as is (`registeredByOrderId`), OR the clauses
  *  the designer composed for it (`clausesByOrderId`), which become a new
@@ -1855,27 +1855,27 @@ export function buildProcessDesign(args: {
 }): BuiltProcessDesign {
     const { name, summary, description, imageURI, imageAlt, orders, clausesByOrderId, registeredByOrderId, processClauses, specs } = args;
     // SCOPE VERIFICATION: a clause binds where its spec
-    // declares — an assembly-scoped clause composed on an order (or an
-    // agreement-scoped clause composed at assembly level) is a build error,
+    // declares — a process-design-scoped clause composed on an order (or an
+    // agreement-scoped clause composed at process design level) is a build error,
     // never a silent no-op. Both directions refused, no clause composed here
     // stands at both levels; a registered agreement bound as is was composed
     // elsewhere, and `assertClauseKeysAtOneLevel` below refuses a key it
-    // shares with the process clauses. A composed key whose spec is not
+    // shares with the process design clauses. A composed key whose spec is not
     // loaded is a build error too: the build never composes a clause it
     // cannot read.
     for (const clauseMap of Object.values(clausesByOrderId)) {
         for (const clauseKey of Object.keys(clauseMap) as Hex[]) {
             const spec = composedSpec(specs, clauseKey, "on an order");
-            if (specIsProcessScoped(spec)) {
+            if (specIsProcessDesignScoped(spec)) {
                 throw new Error(
                     `${clauseLabel(clauseKey, spec)} declares design.scope "process" — compose it once for the whole process design, not on an order`,
                 );
             }
         }
     }
-    const assemblySelection = composeProcessClauses(processClauses ?? {}, specs);
+    const processDesignSelection = composeProcessDesignClauses(processClauses ?? {}, specs);
     // Re-label each design-time (synthetic) order id to a clean local label
-    // naming the future agreement. The assembly carries no chain ids and no
+    // naming the future agreement. The process design carries no chain ids and no
     // party addresses.
     const idToLocal = new Map(orders.map((o, i) => [o.orderHash, `agreement-${i}`]));
     const agreements: Record<Hex, RegisteredAgreement> = {};
@@ -1902,17 +1902,17 @@ export function buildProcessDesign(args: {
         agreements[agreementHash] = registeredAgreement;
         return { id, agreementHash, clauses: {}, follows: parents };
     });
-    const assembly: ProcessDesign = {
+    const processDesign: ProcessDesign = {
         ...(name ? { name } : {}),
         ...(summary ? { summary } : {}),
         ...(description ? { description } : {}),
         ...(imageURI ? { imageURI } : {}),
         ...(imageAlt ? { imageAlt } : {}),
-        ...(Object.keys(assemblySelection).length > 0 ? { processClauses: assemblySelection } : {}),
+        ...(Object.keys(processDesignSelection).length > 0 ? { processClauses: processDesignSelection } : {}),
         agreements: entries,
     };
-    assertClauseKeysAtOneLevel({ assembly, agreements: { ...boundAsIs, ...agreements } });
-    return { assembly, agreements };
+    assertClauseKeysAtOneLevel({ processDesign, agreements: { ...boundAsIs, ...agreements } });
+    return { processDesign, agreements };
 }
 
 /**
@@ -1974,13 +1974,13 @@ export function composeAuthoredAgreements(
 }
 
 /**
- * Build an AUTHORED assembly (`process-designs/*.json`) over authored agreements:
+ * Build an AUTHORED process design (`process-designs/*.json`) over authored agreements:
  * each agreement names the agreement it binds (`agreements[].agreement`,
  * the authored agreement's name) and carries its own topology as
  * `follows` (`agreement-<j>` labels); `processClauses` are written by
  * clause name. The entry binds the named agreement's hash — the same key
  * whether a designer registers that agreement on its own or this seeding
- * registers it — and carries the written `follows` (`[]` when absent). Returns the assembly and each DISTINCT agreement once, keyed.
+ * registers it — and carries the written `follows` (`[]` when absent). Returns the process design and each DISTINCT agreement once, keyed.
  * Seed time only.
  */
 export function composeAuthoredProcessDesign(
@@ -1999,7 +1999,7 @@ export function composeAuthoredProcessDesign(
         agreements?: { id?: string; agreement?: string; follows?: string[]; clauses?: unknown }[];
     };
     if (!Array.isArray(doc.agreements) || doc.agreements.length === 0) {
-        throw new Error("the authored assembly has no agreements");
+        throw new Error("the authored process design has no agreements");
     }
     const agreements: Record<Hex, RegisteredAgreement> = {};
     const entries: ProcessDesignAgreement[] = doc.agreements.map((entry, i) => {
@@ -2018,44 +2018,44 @@ export function composeAuthoredProcessDesign(
         agreements[agreementHash] = { clauses: bound.clauses };
         return { id, agreementHash, clauses: {}, follows: parents };
     });
-    const assembly: ProcessDesign = {
+    const processDesign: ProcessDesign = {
         ...(doc.name !== undefined ? { name: doc.name } : {}),
         ...(doc.summary !== undefined ? { summary: doc.summary } : {}),
         ...(doc.description !== undefined ? { description: doc.description } : {}),
         ...(doc.imageURI !== undefined ? { imageURI: doc.imageURI } : {}),
         ...(doc.imageAlt !== undefined ? { imageAlt: doc.imageAlt } : {}),
         ...(doc.faq !== undefined ? { faq: doc.faq } : {}),
-        ...(doc.processClauses !== undefined ? { processClauses: composeProcessClauses(doc.processClauses, specs) } : {}),
+        ...(doc.processClauses !== undefined ? { processClauses: composeProcessDesignClauses(doc.processClauses, specs) } : {}),
         agreements: entries,
     };
-    assertClauseKeysAtOneLevel({ assembly, agreements });
-    return { assembly, agreements };
+    assertClauseKeysAtOneLevel({ processDesign, agreements });
+    return { processDesign, agreements };
 }
 
 /**
- * Fill the deployment's denomination into a built assembly. A reference
- * assembly is written once and anchored on every chain, but the token it is
+ * Fill the deployment's denomination into a built process design. A reference
+ * process design is written once and anchored on every chain, but the token it is
  * denominated in exists only on a deployed chain (the devnet's deployment,
  * Sepolia's ruled token), so the written file leaves the pin unfilled and the
  * seeding fills it before anchoring: the anchored `processDesignHash` is over the
- * filled assembly, never the written one. Unfilled, the pin is what the format
+ * filled process design, never the written one. Unfilled, the pin is what the format
  * reads it as, a required field missing, so the written file signs nothing as
  * it stands. Read by the spec's shape, never by a clause or field name: every
  * clause whose spec declares a denomination pin (`specDenominationPinField`:
- * assembly-scoped, of the denomination article, with exactly one
+ * process-design-scoped, of the denomination article, with exactly one
  * designer-filled `address-hex` field) has that field, when the file left it
  * unfilled, set to `tokenAddress`. A field already filled is never overwritten;
- * an assembly with no such field is returned as it was. Seed time only.
+ * a process design with no such field is returned as it was. Seed time only.
  */
 export function fillDeployTimeCurrency<T extends { processClauses?: Record<string, Record<string, unknown>> }>(
-    assembly: T,
+    processDesign: T,
     tokenAddress: Address,
     specs: SpecSource,
 ): T {
     if (!isAddressHex(tokenAddress) || /^0x0{40}$/.test(tokenAddress)) {
         throw new Error(`the deployment's token is not an address: ${String(tokenAddress)}`);
     }
-    const entries = assembly.processClauses ?? {};
+    const entries = processDesign.processClauses ?? {};
     let filledAny = false;
     const filled = Object.fromEntries(Object.entries(entries).map(([clauseKey, values]) => {
         const spec = specs.get(clauseKey as Hex);
@@ -2066,18 +2066,18 @@ export function fillDeployTimeCurrency<T extends { processClauses?: Record<strin
         filledAny = true;
         return [clauseKey, { ...(values ?? {}), [field]: tokenAddress }];
     }));
-    return filledAny ? { ...assembly, processClauses: filled } : assembly;
+    return filledAny ? { ...processDesign, processClauses: filled } : processDesign;
 }
 
 /**
- * The token a WRITTEN reference assembly's unfilled denomination pin is filled
+ * The token a WRITTEN reference process design's unfilled denomination pin is filled
  * with at seeding (`fillDeployTimeCurrency`). A written file may name, beside
  * the pin, the deployment's own address the designer pins:
  * `"deployTimeCurrency": { "deployment": "<key>" }` pins the address the
  * deployment holds under that key, read from `deployment`, the deployment's
  * addresses keyed as `deployments/<chainId>.json` keys them. A file that names
  * none takes `deploymentToken`, the deployment's token for every other pinned
- * reference. Read from the written file, never the built assembly:
+ * reference. Read from the written file, never the built process design:
  * `composeAuthoredProcessDesign` drops the key, so the name enters no hash;
  * only the address it resolves to does, through the pin. Throws when the named
  * address is not an address of the deployment, or when the file names none
@@ -2106,17 +2106,17 @@ export function deployTimeCurrencyOf(
     return deploymentToken;
 }
 
-export function serializeProcessDesign(assembly: ProcessDesign): {
+export function serializeProcessDesign(processDesign: ProcessDesign): {
     json: string;
     processDesignHash: `0x${string}`;
 } {
     // The pinned document carries everything — INCLUDING the editorial
-    // name/summary/description. But the assembly hash (→ slug + on-chain
+    // name/summary/description. But the process design hash (→ slug + on-chain
     // anchor) derives from the COMPOSITION ONLY, so editorial edits never
     // fork identity: identical compositions collapse to one binding regardless
     // of their prose.
-    const json = canonicalize(assembly);
-    const processDesignHash = processDesignHashOf(assembly);
+    const json = canonicalize(processDesign);
+    const processDesignHash = processDesignHashOf(processDesign);
     return { json, processDesignHash };
 }
 

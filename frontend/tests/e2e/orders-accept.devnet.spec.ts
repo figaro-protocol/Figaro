@@ -2,7 +2,7 @@
  * orders-accept.devnet.spec.ts
  *
  * The inbox→orders→badge CONSOLIDATION, end to end. A buyer orders from a seller
- * bound to a published assembly and relays the commitment over the coordination
+ * bound to a published process design and relays the commitment over the coordination
  * channel; the SELLER then sees it in the "Your turn" clause on `/orders` (the
  * surface that replaced the separate inbox), accepts it THERE, and the order
  * commits on-chain and moves to "Active". No inbox, no notification feed,
@@ -15,20 +15,20 @@
  *
  * Single page, two wallets (the multi-wallet fixture): buyer (anvil[0]) places +
  * relays; switch to the seller — DISCOVERED from chain as the wallet bound to
- * the single-order anchored assembly (the authoring gate binds one), never a
+ * the single-order anchored process design (the authoring gate binds one), never a
  * hardcoded roster; the mock coordination channel
  * (localStorage-backed, same origin) replays the relayed commitment into the
  * seller's /orders, where `awaitsMyCounterSign` surfaces the "Your turn" card.
  *
- * Depends on populate-test-data (clauses + seed assembly + members) and the `devnet-authoring` gate (members-onboarding):
- * the published assembly and the bound seller must already exist. Iterate with
+ * Depends on populate-test-data (clauses + seed process design + members) and the `devnet-authoring` gate (members-onboarding):
+ * the published process design and the bound seller must already exist. Iterate with
  * `--no-deps` once the gate has seeded the chain.
  */
 import { test, expect, ANVIL_ACCOUNTS } from './devnet-multi-test';
 import { parseEther, maxUint256, type Hex, type PublicClient } from 'viem';
 import { calculateBonds, founderOf, orderFee, orderFeePaidIn, orderFeeShares, readProcessDesigner, type ProcessDesignerReader } from '@figaro-protocol/sdk';
 import {
-    discoverAnchoredAssemblies, expectOrderFeeSharesReceived, referenceAssemblySlug, readLocalDeploymentConfig, memberProfileBindings, holdIpfsApi, primeRegisteredClauseSpecs,
+    discoverAnchoredProcessDesigns, expectOrderFeeSharesReceived, referenceProcessDesignSlug, readLocalDeploymentConfig, memberProfileBindings, holdIpfsApi, primeRegisteredClauseSpecs,
     anchoredProcessDesignHash, isBindingOf, LOCAL_ANVIL, publishSealingKeys, localPublicClient, fillPosCheckout,
 } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
@@ -47,26 +47,26 @@ const BUYER = ANVIL_ACCOUNTS[0] as Hex;
 
 /** The scenario under test is the POS reference (`process-designs/pos.json` — the
  *  onboarding set's one-order counter sale; this spec is its named test in
- *  process-designs/README.md). The assembly is DISCOVERED by shape from chain →
+ *  process-designs/README.md). The process design is DISCOVERED by shape from chain →
  *  IPFS (single order composing modalities but not content-handoff — the pos
  *  signature), and the POS seller is seeded in-spec, bound to it (the
  *  shared-world idempotent re-assert every spec uses; the wallet must be
  *  anvil-held so the fixture can drive its accept). */
 const POS_SELLER = ANVIL_ACCOUNTS[31] as Hex;
-async function findPosAssembly(): Promise<string> {
+async function findPosProcessDesign(): Promise<string> {
     // Identify pos.json by IDENTITY (its processDesignHash → slug), NOT by a
     // clause-shape heuristic. The old filter (single-order + has-modalities +
     // no-content-handoff) is closed-world AND ambiguous — it also matched other
-    // single-order compositions (e.g. the aerial-survey assemblies), so `.find()`
-    // could seed + order the WRONG assembly, one whose required fields this POS
+    // single-order compositions (e.g. the aerial-survey process designs), so `.find()`
+    // could seed + order the WRONG process design, one whose required fields this POS
     // checkout flow does not fill.
-    const slug = referenceAssemblySlug('pos.json');
-    const anchored = (await discoverAnchoredAssemblies()).some((t) => t.slug === slug);
+    const slug = referenceProcessDesignSlug('pos.json');
+    const anchored = (await discoverAnchoredProcessDesigns()).some((t) => t.slug === slug);
     expect(anchored, 'the pos reference (process-designs/pos.json) is anchored — run populate-test-data').toBe(true);
     return slug;
 }
 async function ensurePosSeller(): Promise<Hex> {
-    const slug = await findPosAssembly();
+    const slug = await findPosProcessDesign();
     const processDesignHash = await anchoredProcessDesignHash(slug);
     const bound = (await memberProfileBindings(POS_SELLER)).some((b) => isBindingOf(b, processDesignHash));
     if (!bound) {
@@ -142,7 +142,7 @@ test.describe('Orders consolidation — buyer orders → seller accepts on /orde
         // Share panel appears once SIGNED (commitStep = awaiting-seller) — but the
         // root commitment is NOT relayed until the buyer sends it. Click "Send via
         // XMTP" (mock channel in devnet → persisted to localStorage), so the seller's
-        // /orders can replay it. (assemblyCheckout's auto-relay is sub-orders only.)
+        // /orders can replay it. (processDesignCheckout's auto-relay is sub-orders only.)
         await page.getByTestId('buyer-share-panel').waitFor({ timeout: 60000 });
         // While the channel holds the Send (beta r9: "froze the screen… with no
         // progress message"), the panel names the recipient and Send stays closed —
@@ -208,7 +208,7 @@ test.describe('Orders consolidation — buyer orders → seller accepts on /orde
         const plannedBaseFee = feePaid.fee / orderFee(true, 1n);
         expect(plannedBaseFee > 0n && feePaid.fee === orderFee(true, plannedBaseFee), 'the fee is the order fee, of an order that opens its process, at one base fee').toBe(true);
         const designer = await readProcessDesigner(
-            publicClient as unknown as ProcessDesignerReader, config.keyRegistry as Hex, await anchoredProcessDesignHash(await findPosAssembly()),
+            publicClient as unknown as ProcessDesignerReader, config.keyRegistry as Hex, await anchoredProcessDesignHash(await findPosProcessDesign()),
         );
         expect(designer?.depositWithdrawn, 'the pos design has a designer of record, whose deposit stands').toBe(false);
         const shares = orderFeeShares(feePaid.fee, { designer: designer!.registeredBy, dao: config.daoTreasury as Hex, founder: founderOf(LOCAL_ANVIL.id) });

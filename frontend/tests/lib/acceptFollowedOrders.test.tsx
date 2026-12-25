@@ -112,15 +112,15 @@ function anchorDesign(): void {
     CHILD_REGISTERED = { clauses: clausesOf("Child terms") };
     ROOT_HASH = agreementHashOf(ROOT_REGISTERED);
     CHILD_HASH = agreementHashOf(CHILD_REGISTERED);
-    const assembly: ProcessDesign = {
+    const processDesign: ProcessDesign = {
         agreements: [
             { id: "agreement-0", agreementHash: ROOT_HASH, clauses: {} },
             { id: "agreement-1", agreementHash: CHILD_HASH, clauses: {}, follows: ["agreement-0"] },
         ],
     };
-    processDesignHash = processDesignHashOf(assembly);
+    processDesignHash = processDesignHashOf(processDesign);
     // Each key is bound under its own kind: a read under the other kind finds nothing.
-    keyRegistered(PROCESS_DESIGN_KIND, processDesignHash, pin(assembly), 1n);
+    keyRegistered(PROCESS_DESIGN_KIND, processDesignHash, pin(processDesign), 1n);
     keyRegistered(AGREEMENT_KIND, ROOT_HASH, pin(ROOT_REGISTERED), 1n);
     keyRegistered(AGREEMENT_KIND, CHILD_HASH, pin(CHILD_REGISTERED), 1n);
 }

@@ -95,12 +95,12 @@ export const registeredAgreementArb: fc.Arbitrary<RegisteredAgreement> = fc.reco
     clauses,
 }));
 
-/** An assembly: one to six agreements, each binding a random
+/** A process design: one to six agreements, each binding a random
  *  agreement hash (a key may repeat across agreements), each agreement
  *  after the root naming earlier agreements as parents in its own `follows`
  *  (the entry's field the design hash covers, src/process.ts), with
- *  optional fills and optional assembly-scoped terms. */
-export const assemblyArb: fc.Arbitrary<ProcessDesign> = fc.record({
+ *  optional fills and optional process-design-scoped terms. */
+export const processDesignArb: fc.Arbitrary<ProcessDesign> = fc.record({
     keys: fc.array(bytes32Arb, { minLength: 1, maxLength: 6 }),
     edges: fc.array(fc.array(fc.nat(), { maxLength: 2 }), { minLength: 6, maxLength: 6 }),
     fills: fc.array(fc.dictionary(bytes32Arb, clauseDataArb, { maxKeys: 2 }), { minLength: 6, maxLength: 6 }),

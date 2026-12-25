@@ -347,7 +347,7 @@ describe("DataExplorer — a listed process can be carried into the audit view",
                 ]),
             },
             attributionByProcess: new Map([[PROCESS.toLowerCase(), MARKET.toLowerCase()]]),
-            assemblyNames: new Map([[MARKET.toLowerCase(), "Equipment hire"]]),
+            processDesignNames: new Map([[MARKET.toLowerCase(), "Equipment hire"]]),
             pinsByDesign: new Map([[MARKET.toLowerCase(), [TOKEN]]]),
             tokenMeta: new Map([[TOKEN, { symbol: "AAA", decimals: 0 }]]),
         } as unknown as Partial<GraphCorpus>);
@@ -427,7 +427,7 @@ describe("DataExplorer — a listed process can be carried into the audit view",
             value: corpus({
                 process: { boundary: "protocol-enforced", processes: new Map([[PROCESS, processOf(PROCESS)]]) },
                 attributionByProcess: new Map([[PROCESS.toLowerCase(), MARKET.toLowerCase()]]),
-                assemblyNames: new Map([[MARKET.toLowerCase(), "Fan-out design"]]),
+                processDesignNames: new Map([[MARKET.toLowerCase(), "Fan-out design"]]),
                 designByProcess: new Map([[PROCESS.toLowerCase(), {
                     processDesignHash: MARKET,
                     entries: [{ id: "root", follows: [] }, { id: "left", follows: ["root"] }, { id: "right", follows: ["root"] }],

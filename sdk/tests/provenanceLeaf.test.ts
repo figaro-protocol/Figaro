@@ -1,6 +1,6 @@
 /**
  * provenanceLeaf.test.ts — the agreement format's reserved leaf. An agreement
- * names the registered agreement and the registered assembly it instantiates
+ * names the registered agreement and the registered process design it instantiates
  * through one leaf whose key is a constant of the format
  * (`PROVENANCE_LEAF_KEY`) and whose bytes are reproduced from the two keys —
  * never a clause, never a registry read.
@@ -81,7 +81,7 @@ describe("the reserved provenance leaf", () => {
     });
 
     it("refuses to prove a design the agreement does not name", () => {
-        expect(() => buildProvenanceInclusionProof(bare)).toThrow(/names no assembly/);
+        expect(() => buildProvenanceInclusionProof(bare)).toThrow(/names no process design/);
     });
 });
 
@@ -98,8 +98,8 @@ describe("attesting the provenance leaf", () => {
         expect(verifyInclusionProof(computeCheckoutHash(withDesign), leaf, inputs.proof)).toBe(true);
     });
 
-    it("refuses an agreement that names no assembly", () => {
-        expect(() => provenanceLeafAttestation(bare)).toThrow(/names no assembly/);
+    it("refuses an agreement that names no process design", () => {
+        expect(() => provenanceLeafAttestation(bare)).toThrow(/names no process design/);
     });
 
     it("decodes the leaf's bytes back to both keys only when they are the format's bytes exactly", () => {

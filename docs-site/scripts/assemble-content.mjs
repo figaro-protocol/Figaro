@@ -33,7 +33,7 @@ const SOURCES = [
     ['ecosystem-agents/README.md', 'building/agents/index.md', 'Agent prompts'],
     ['ecosystem-agents/figaro-operator.md', 'building/agents/operator.md', 'Operator'],
     ['ecosystem-agents/figaro-clause-designer.md', 'building/agents/clause-designer.md', 'Clause designer'],
-    ['ecosystem-agents/figaro-assembly-designer.md', 'building/agents/assembly-designer.md', 'Process designer'],
+    ['ecosystem-agents/figaro-process-designer.md', 'building/agents/process-designer.md', 'Process designer'],
     ['ecosystem-agents/figaro-analyst.md', 'building/agents/analyst.md', 'Analyst'],
 ];
 

@@ -58,7 +58,7 @@ const READING_FIELDS = [
     BLINDING_FIELD,
 ];
 
-/** A clause no file in `clauses/` holds: assembly-scoped, two private
+/** A clause no file in `clauses/` holds: process-design-scoped, two private
  *  witness stages, registered by no one but this test. */
 const PRIVATE = pinSpec({
     clauseId: "test-private-filings-panel",

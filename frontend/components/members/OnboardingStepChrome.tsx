@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { useMounted } from "@/lib/shared/useMounted";
 import { onboardingNextHref, useOnboardingState, type OnboardingStep } from "@/lib/registries/onboardingState";
-import { useAssemblyChoices, type AssemblyChoice } from "@/lib/registries/assemblyChoices";
+import { useProcessDesignChoices, type ProcessDesignChoice } from "@/lib/registries/processDesignChoices";
 import { presentValue } from "@/lib/shared/networkRead";
 
 /**
@@ -129,14 +129,14 @@ export function useOnboardingStepState(step: OnboardingStep["id"]) {
 }
 
 /**
- * The published assemblies a wizard step lists as rows. Until the read is
+ * The published process designs a wizard step lists as rows. Until the read is
  * present the step lists no row (`choices` is empty) and `choicesLoaded` is
  * false, so a step that writes from the list waits for it. `readFailed` says
  * the read failed: the step then says the network could not be read in place
  * of its rows, and saves nothing.
  */
-export function useListedAssemblyChoices(): { choicesLoaded: boolean; choices: AssemblyChoice[]; readFailed: boolean } {
-    const { read } = useAssemblyChoices();
+export function useListedProcessDesignChoices(): { choicesLoaded: boolean; choices: ProcessDesignChoice[]; readFailed: boolean } {
+    const { read } = useProcessDesignChoices();
     const choices = useMemo(() => presentValue(read) ?? [], [read]);
     return { choicesLoaded: read.status === "present", choices, readFailed: read.status === "failed" };
 }

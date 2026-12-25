@@ -133,7 +133,7 @@
  *                           ../../deployments/<the RPC's chain id>.json)
  *   SETTLEMENT_TOKEN      — ERC-20 the order resolves in (default: the token the
  *                           chain's registration plan fills the reference
- *                           assemblies with, ../../deployments/<chainId>.expected.json
+ *                           process designs with, ../../deployments/<chainId>.expected.json
  *                           § registrations.processDesignToken)
  *   PAYMENT               — payment in the token's base units (default 1000000)
  *   WITNESS_CLAUSE        — the file in clauses/ the order's one clause is
@@ -250,7 +250,7 @@ const payerNeedsCodeToo = sellerNeedsCode && buyerNeedsCode;
 
 const record = JSON.parse(fs.readFileSync(RECORD_PATH, 'utf-8'));
 // The chain's own token: the one its registration plan fills the reference
-// assemblies' denomination pin with.
+// process designs' denomination pin with.
 const planFile = path.resolve(__dirname, `../../deployments/${record.chainId}.expected.json`);
 const TOKEN = process.env.SETTLEMENT_TOKEN
     ?? (fs.existsSync(planFile) ? JSON.parse(fs.readFileSync(planFile, 'utf-8')).registrations?.processDesignToken : undefined);

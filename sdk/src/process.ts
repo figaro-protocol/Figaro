@@ -1,15 +1,15 @@
 /**
- * @figaro-protocol/sdk — Assembly and agreement identity
+ * @figaro-protocol/sdk — Process design and agreement identity
  *
  * Two design-time registry families key by content, each a merkle ROOT built
  * with the agreement format's own leaf convention. the agreement key in the list of keyss
  * a registered agreement by `agreementHashOf(composed)` — the root over one
  * leaf per composed clause (the clause key and the designer's fills), so
  * membership of a clause in a registered agreement is a merkle proof
- * (`buildRegisteredClauseInclusionProof`). the process design key in the list of keyss an assembly by
+ * (`buildRegisteredClauseInclusionProof`). the process design key in the list of keyss a process design by
  * `processDesignHash` — the root over its agreements (each a registered
- * agreement hash and the agreement's own fills) and its assembly-scoped
- * terms, so membership of an agreement in an assembly is a merkle proof
+ * agreement hash and the agreement's own fills) and its process-design-scoped
+ * terms, so membership of an agreement in a process design is a merkle proof
  * (`buildAgreementInclusionProof`).
  * This module is both families' key derivation — pure functions over the
  * documents, no chain access — and the one authoring resolver that turns the
@@ -37,10 +37,10 @@ import type { ProjectionSpecView } from "./projection.js";
 
 /** A registered agreement's pinned document: the clauses composed for ONE
  *  agreement, value-free, with the designer's fills. It names no topology —
- *  who follows whom is the assembly's fact (each entry's own `follows`), so
- *  one registered agreement sits in any entry of any assembly.
+ *  who follows whom is the process design's fact (each entry's own `follows`), so
+ *  one registered agreement sits in any entry of any process design.
  *  The editorial fields are the designer's own words, pinned in the document
- *  and EXCLUDED from the key, as the assembly's are. */
+ *  and EXCLUDED from the key, as the process design's are. */
 export interface RegisteredAgreement {
     name?: string;
     summary?: string;
@@ -93,14 +93,14 @@ export function buildRegisteredClauseInclusionProof(
     return { leaf, proof, fillsHash };
 }
 
-// ── The assembly document (the pinned assembly, hydrated off-chain) ──────────
+// ── The process design document (the pinned process design, hydrated off-chain) ──────────
 
-/** One agreement of an assembly: the registered agreement it binds and the
+/** One agreement of a process design: the registered agreement it binds and the
  *  agreement's own fills over it. */
 export interface ProcessDesignAgreement {
     /** Local label for the agreement — `agreement-<index>`, stable within the
-     *  assembly; the reference target another entry's `follows` names. NOT a
-     *  chain id, and NOT a party — the assembly is party-agnostic. */
+     *  process design; the reference target another entry's `follows` names. NOT a
+     *  chain id, and NOT a party — the process design is party-agnostic. */
     id: string;
     /** The registered agreement this agreement binds (the list of keys (agreement kind)
      *  key). */
@@ -117,7 +117,7 @@ export interface ProcessDesignAgreement {
     follows?: string[];
 }
 
-/** One question a designer answers about their assembly, in plain words. */
+/** One question a designer answers about their process design, in plain words. */
 export interface ProcessDesignFaqEntry {
     question: string;
     answer: string;
@@ -126,7 +126,7 @@ export interface ProcessDesignFaqEntry {
 export interface ProcessDesign {
     /** EDITORIAL — the designer's own words, for legibility (the content-derived
      *  slug is opaque at scale). Free-form prose, NOT a taxonomy. Pinned in the
-     *  document but EXCLUDED from the assembly hash — identity stays
+     *  document but EXCLUDED from the process design hash — identity stays
      *  composition-derived, so renaming never forks the slug. All optional. */
     name?: string;
     summary?: string;
@@ -139,32 +139,32 @@ export interface ProcessDesign {
      *  has no image; a reader supplies none in its place. */
     imageURI?: string;
     imageAlt?: string;
-    /** EDITORIAL — the questions a party to THIS assembly asks and the
+    /** EDITORIAL — the questions a party to THIS process design asks and the
      *  designer's answers: where orders come from, what a party needs in hand,
      *  how and when each side is paid under this design. Rendered wherever the
-     *  assembly is offered to a user; the users' FAQ surfaces every published
-     *  assembly's entries from the registry at runtime. Excluded from the
-     *  assembly hash like the rest of the editorial prose. */
+     *  process design is offered to a user; the users' FAQ surfaces every published
+     *  process design's entries from the registry at runtime. Excluded from the
+     *  process design hash like the rest of the editorial prose. */
     faq?: readonly ProcessDesignFaqEntry[];
-    /** ASSEMBLY-SCOPED clauses — clauses declaring
+    /** PROCESS-DESIGN-SCOPED clauses — clauses declaring
      *  `design.scope: "process"`, composed ONCE for the whole design
      *  (clauseKey → the designer's values, `design.fills` only — same
      *  value-free rule as agreements). At checkout every one of these folds
-     *  into EVERY agreement, so every party signs the assembly-wide term in
+     *  into EVERY agreement, so every party signs the process-design-wide term in
      *  their own agreement. Sparse: absent when none composed; when present,
      *  one leaf of the composition tree (`PROCESS_CLAUSES_LEAF_KEY`). */
     processClauses?: Record<Hex, Record<string, unknown>>;
     /** The composition: one agreement per future FigaroCore order, in
-     *  assembly order — each a registered agreement and its own fills. */
+     *  process design order — each a registered agreement and its own fills. */
     agreements: ProcessDesignAgreement[];
 }
 
-/** An assembly with every agreement's registered agreement
+/** A process design with every agreement's registered agreement
  *  beside it, keyed by lowercased `agreementHash` — what checkout plans from.
  *  Each document is read from the list of keys' binding and verified
  *  against its key (`anchorRegisteredAgreement`) before it lands here. */
 export interface HydratedProcessDesign {
-    assembly: ProcessDesign;
+    processDesign: ProcessDesign;
     agreements: Record<Hex, RegisteredAgreement>;
 }
 
@@ -219,8 +219,8 @@ export class ProcessDesignRefusedError extends Error {
  *  agreement as is (`buildProcessDesign`, `composeAuthoredProcessDesign`)
  *  calls it. */
 export function assertClauseKeysAtOneLevel(hydrated: HydratedProcessDesign): void {
-    const designLevel = new Map(Object.keys(hydrated.assembly.processClauses ?? {}).map((key) => [key.toLowerCase(), key]));
-    for (const entry of hydrated.assembly.agreements) {
+    const designLevel = new Map(Object.keys(hydrated.processDesign.processClauses ?? {}).map((key) => [key.toLowerCase(), key]));
+    for (const entry of hydrated.processDesign.agreements) {
         for (const clauseKey of Object.keys(agreementClauses(hydrated, entry))) {
             const key = designLevel.get(clauseKey.toLowerCase());
             if (key !== undefined) {
@@ -266,16 +266,16 @@ export function rootAgreementOf<E extends Pick<ProcessDesignAgreement, "id" | "f
     return root;
 }
 
-/** Every clause a hydrated assembly composes — the assembly-scoped clauses
+/** Every clause a hydrated process design composes — the process-design-scoped clauses
  *  plus each agreement's — as one sorted, de-duplicated key list: each of these must be live on the list of keys under the clause kind for the design to
  *  check out. */
 export function processDesignComposedClauseKeys(
-    assembly: ProcessDesign,
+    processDesign: ProcessDesign,
     agreements: Readonly<Record<Hex, RegisteredAgreement>>,
 ): Hex[] {
-    const hydrated: HydratedProcessDesign = { assembly, agreements: agreements as Record<Hex, RegisteredAgreement> };
-    const keys = new Set<Hex>(Object.keys(assembly.processClauses ?? {}) as Hex[]);
-    for (const entry of assembly.agreements) {
+    const hydrated: HydratedProcessDesign = { processDesign, agreements: agreements as Record<Hex, RegisteredAgreement> };
+    const keys = new Set<Hex>(Object.keys(processDesign.processClauses ?? {}) as Hex[]);
+    for (const entry of processDesign.agreements) {
         for (const clauseKey of Object.keys(agreementClauses(hydrated, entry)) as Hex[]) keys.add(clauseKey);
     }
     return Array.from(keys).sort();
@@ -283,33 +283,33 @@ export function processDesignComposedClauseKeys(
 
 // ── The composition tree ────────────────────────────────────────────────────
 
-/** The label the process clauses leaf's key is the hash of — a bare string no
+/** The label the process design clauses leaf's key is the hash of — a bare string no
  *  spec or agreement document serializes to. */
 export const PROCESS_CLAUSES_LEAF_LABEL = "figaro-process-clauses";
 
-/** The reserved key of the composition tree's process clauses leaf, whose
+/** The reserved key of the composition tree's process design clauses leaf, whose
  *  bytes are the canonical JSON of `processClauses`. */
 export const PROCESS_CLAUSES_LEAF_KEY: Hex = keccak256(toHex(PROCESS_CLAUSES_LEAF_LABEL));
 
-/** The label the assembly tree's leaf domain is the hash of — a bare string
+/** The label the process design tree's leaf domain is the hash of — a bare string
  *  no spec or agreement document serializes to. */
 export const PROCESS_LEAF_DOMAIN_LABEL = "figaro-process-design-leaf";
 
-/** The domain mixed into every leaf of the assembly tree (the agreement
- *  leaves and the process clauses leaf), `keccak256("figaro-process-design-leaf")`:
- *  an assembly root is built as `keccak256(keccak256(domain ‖ key ‖ dataHash))`
+/** The domain mixed into every leaf of the process design tree (the agreement
+ *  leaves and the process design clauses leaf), `keccak256("figaro-process-design-leaf")`:
+ *  a process design hash is built as `keccak256(keccak256(domain ‖ key ‖ dataHash))`
  *  per leaf where the agreement format builds `keccak256(keccak256(key ‖
  *  dataHash))`, so a tree over agreements and a tree over clauses never share
- *  one shape and no agreement root can pass as an assembly root. No contract
+ *  one shape and no agreement root can pass as a process design hash. No contract
  *  and no proof program holds it: the tree is the readers' and the designers'
  *  format, and the list of keys (process design kind) stores its root without opening it. */
 export const PROCESS_LEAF_DOMAIN: Hex = keccak256(toHex(PROCESS_LEAF_DOMAIN_LABEL));
 
-/** A leaf of the assembly tree: the domain, the leaf's key (an agreement's
- *  `agreementHash`, or the process clauses leaf's key) and the keccak256 of its
+/** A leaf of the process design tree: the domain, the leaf's key (an agreement's
+ *  `agreementHash`, or the process design clauses leaf's key) and the keccak256 of its
  *  committed bytes, double-hashed as every leaf of the format is. */
 export function computeProcessLeaf(key: Hex, dataHash: Hex): Hex {
-    if (!isBytes32Hex(key) || !isBytes32Hex(dataHash)) throw new Error("an assembly leaf takes a 32-byte key and a 32-byte data hash");
+    if (!isBytes32Hex(key) || !isBytes32Hex(dataHash)) throw new Error("a process design leaf takes a 32-byte key and a 32-byte data hash");
     return keccak256(keccak256(concat([PROCESS_LEAF_DOMAIN, key, dataHash])));
 }
 
@@ -317,7 +317,7 @@ export function computeProcessLeaf(key: Hex, dataHash: Hex): Hex {
  *  `{"agreement":i,"clauses":{…},"follows":[…]}` (`agreement`, the agreement's index) of the agreement's own fills
  *  and the labels of the entries it follows (`[]` on the root and when
  *  absent; object keys sorted, arrays in authored order). `i` is the
- *  agreement's 0-based position in the assembly. */
+ *  agreement's 0-based position in the process design. */
 export function agreementLeafBytes(entry: Pick<ProcessDesignAgreement, "clauses" | "follows">, i: number): Hex {
     if (!Number.isSafeInteger(i) || i < 0) throw new Error(`entry index is not a non-negative integer: ${i}`);
     const follows = entry.follows ?? [];
@@ -336,7 +336,7 @@ export function agreementLeafBytes(entry: Pick<ProcessDesignAgreement, "clauses"
 }
 
 /** The two format keys an agreement hash may never be: the provenance leaf's
- *  and the process clauses leaf's. Throws for either. */
+ *  and the process design clauses leaf's. Throws for either. */
 export function assertNotReservedKey(agreementHash: Hex, where = "agreementHash"): void {
     const k = agreementHash.toLowerCase();
     if (k === PROVENANCE_LEAF_KEY.toLowerCase() || k === PROCESS_CLAUSES_LEAF_KEY.toLowerCase()) {
@@ -344,7 +344,7 @@ export function assertNotReservedKey(agreementHash: Hex, where = "agreementHash"
     }
 }
 
-/** An agreement's leaf in the assembly tree — the assembly leaf shape with
+/** An agreement's leaf in the process design tree — the process design leaf shape with
  *  the agreement's own `agreementHash` as the key and
  *  `keccak256(agreementLeafBytes)` as the data hash. Throws for a reserved key. */
 function agreementLeaf(entry: ProcessDesignAgreement, i: number): Hex {
@@ -353,48 +353,48 @@ function agreementLeaf(entry: ProcessDesignAgreement, i: number): Hex {
 }
 
 /** Every leaf of the composition tree, sorted as the tree is built: one per
- *  agreement, plus the process clauses leaf when any assembly-scoped clause is
+ *  agreement, plus the process design clauses leaf when any process-design-scoped clause is
  *  composed. */
-export function processDesignLeaves(assembly: ProcessDesign): Hex[] {
-    const leaves = assembly.agreements.map((entry, i) => agreementLeaf(entry, i));
-    const terms = assembly.processClauses;
+export function processDesignLeaves(processDesign: ProcessDesign): Hex[] {
+    const leaves = processDesign.agreements.map((entry, i) => agreementLeaf(entry, i));
+    const terms = processDesign.processClauses;
     if (terms && Object.keys(terms).length > 0) {
         leaves.push(computeProcessLeaf(PROCESS_CLAUSES_LEAF_KEY, hashClauseData({ clause: PROCESS_CLAUSES_LEAF_KEY, data: terms })));
     }
     return sortLeaves(leaves);
 }
 
-/** The assembly's identity — the merkle root over its agreement leaves and its
- *  process clauses leaf (`processDesignLeaves`, each in the assembly tree's own
+/** The process design's identity — the merkle root over its agreement leaves and its
+ *  process design clauses leaf (`processDesignLeaves`, each in the process design tree's own
  *  leaf shape, `computeProcessLeaf`), built by the format's tree
  *  (`buildMerkleRoot`): a one-leaf tree's root is its leaf.
  *  Editorial prose is excluded, so renaming never forks identity. This is
  *  the hash the process design key in the list of keyss bindings on. Publishers anchor it;
  *  readers recompute it from a fetched document to verify integrity. */
 export function processDesignHashOf(
-    assembly: ProcessDesign,
+    processDesign: ProcessDesign,
 ): Hex {
-    return buildMerkleRoot(processDesignLeaves(assembly));
+    return buildMerkleRoot(processDesignLeaves(processDesign));
 }
 
 /** The membership proof of agreement `i` under `processDesignHashOf`:
  *  its leaf, its sorted-pair proof, and `agreementContentHash` =
  *  `keccak256(agreementLeafBytes(entry, i))`: what a reader opens to see that
  *  an agreement is one of a process design's. Throws for an index outside
- *  the assembly. */
+ *  the process design. */
 export function buildAgreementInclusionProof(
-    assembly: ProcessDesign,
+    processDesign: ProcessDesign,
     i: number,
 ): { leaf: Hex; proof: Hex[]; agreementContentHash: Hex } {
-    const entry = assembly.agreements[i];
-    if (!entry) throw new Error(`agreement ${i} is not in the assembly (${assembly.agreements.length} agreements)`);
+    const entry = processDesign.agreements[i];
+    if (!entry) throw new Error(`agreement ${i} is not in the process design (${processDesign.agreements.length} agreements)`);
     const agreementContentHash = keccak256(agreementLeafBytes(entry, i));
-    const { leaf, proof } = buildLeafInclusionProof(processDesignLeaves(assembly), agreementLeaf(entry, i));
+    const { leaf, proof } = buildLeafInclusionProof(processDesignLeaves(processDesign), agreementLeaf(entry, i));
     return { leaf, proof, agreementContentHash };
 }
 
 /** The published slug — presentation only, a deterministic pure function of
- *  the assembly hash. Identical compositions → identical slug; distinct
+ *  the process design hash. Identical compositions → identical slug; distinct
  *  compositions → distinct slug. The slug exists nowhere on-chain: the
  *  registry keys bindings by `processDesignHash`, and every reader derives the
  *  slug from the event's hash. */
@@ -414,7 +414,7 @@ export interface AuthoredSpecSet {
  * Resolve the clause NAMES in an authored source document to clause KEYS.
  *
  * A human authors `agreements/*.json` agreements, `process-designs/*.json`
- * assemblies and `members/*.json` documents by clause name; a published
+ * process designs and `members/*.json` documents by clause name; a published
  * document carries keys. Each name is
  * matched against the loaded specs' own `clauseId` — written `name@version`,
  * the spec's `version` must match too. A name two loaded specs share, written
@@ -425,7 +425,7 @@ export interface AuthoredSpecSet {
  *
  * Rewritten in an authored agreement: the top-level `clauses` keys. In a
  * process design: every `agreements[].clauses` and `processClauses` key; a
- * process design that carries `assemblyClauses` is refused, so a clause composed
+ * process design that carries `processDesignClauses` is refused, so a clause composed
  * for the whole process design is never dropped under a name no reader reads. In a
  * member profile: `processBindings[].coSellerBindings[].clauseId` (becomes
  * `clauseKey`), and the `profileClauseValues` keys. In a catalog: every
@@ -474,11 +474,11 @@ export function resolveAuthoredClauseKeys<T extends object>(doc: T, specs: Autho
 
     if (!isPlainRecord(doc)) return doc;
     const src = doc as Record<string, unknown>;
-    if ("clauseVersions" in src || "assemblyClauseVersions" in src) {
+    if ("clauseVersions" in src || "processDesignClauseVersions" in src) {
         throw new Error("the document carries a version map — write a clause as name@version instead");
     }
-    if ("assemblyClauses" in src) {
-        throw new Error("the document carries assemblyClauses — write the clauses composed for the whole process design under processClauses");
+    if ("processDesignClauses" in src) {
+        throw new Error("the document carries processDesignClauses — write the clauses composed for the whole process design under processClauses");
     }
     const out: Record<string, unknown> = { ...src };
     if ("clauses" in src) out.clauses = rekey(src.clauses, "clauses");

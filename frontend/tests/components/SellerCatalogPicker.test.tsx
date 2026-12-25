@@ -13,7 +13,7 @@ vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: state.
 // The catalog lookup is the module's own; only the binding test is stood in for.
 vi.mock("@/lib/registries/memberListing", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/memberListing")>()),
-    bindsAssembly: () => true,
+    bindsProcessDesign: () => true,
 }));
 vi.mock("@/lib/registries/useRegisteredCatalogs", () => ({
     useRegisteredCatalogs: () => ({ read: { status: "present", value: [{

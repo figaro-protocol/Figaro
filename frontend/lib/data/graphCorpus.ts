@@ -84,7 +84,7 @@ import { specSource } from "@/lib/shared/clauseSpecSource";
 import { readTokenSymbolAndDecimals, type TokenSymbolAndDecimals } from "@/lib/shared/tokenSymbolAndDecimals";
 import { activeChain } from "@/lib/shared/chains";
 import { hexEqual } from "@/lib/shared/evm";
-import { useAssemblyChoices } from "@/lib/registries/assemblyChoices";
+import { useProcessDesignChoices } from "@/lib/registries/processDesignChoices";
 import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
 import { ABSENT, FAILED, PENDING, present, readNetwork, applyUntilCleanup, presentValue, type NetworkRead } from "@/lib/shared/networkRead";
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
@@ -126,8 +126,8 @@ export interface GraphCorpus {
     /** The commit transactions whose funding legs this pass did not read
      *  (`discoverCommitFundingLegs`): shown as unread, never as no swap. */
     fundingUnread: FundingLegsUnread;
-    /** processDesignHash (lowercased) → registered assembly name. */
-    assemblyNames: Map<string, string>;
+    /** processDesignHash (lowercased) → registered process design name. */
+    processDesignNames: Map<string, string>;
     /** processId (lowercased) → the processDesignHash (lowercased) the SDK's
      *  `attributeProcessDesigns` names for it. A process absent from this map
      *  is the honest unattributed case. The market layer draws its markets
@@ -148,13 +148,13 @@ export interface GraphCorpus {
     designByProcess: Map<string, DesignedEdges>;
 }
 
-/** A published assembly in the minimal shape this read needs: its registered
+/** A published process design in the minimal shape this read needs: its registered
  *  identity and name, plus every composed clause set the designer composed
- *  (the assembly-scoped set, where a denomination pin composes once, and each
+ *  (the process-design-scoped set, where a denomination pin composes once, and each
  *  agreement's own set), each keyed by clause key. */
-interface CorpusAssembly {
+interface CorpusProcessDesign {
     processDesignHash: `0x${string}`;
-    /** The registered agreement each agreement binds, in assembly order. */
+    /** The registered agreement each agreement binds, in process design order. */
     agreementHashes: readonly `0x${string}`[];
     name: string;
     /** The design's entries and the entries each follows, by the design's own
@@ -213,11 +213,11 @@ async function readCommitFundingLegs(
 function designLinkOf(
     processId: Hex,
     attributionByProcess: ReadonlyMap<string, string>,
-    assemblies: readonly Pick<CorpusAssembly, "processDesignHash" | "entries">[],
+    processDesigns: readonly Pick<CorpusProcessDesign, "processDesignHash" | "entries">[],
 ): DesignedEdges | undefined {
     const key = attributionByProcess.get(processId.toLowerCase());
     if (key === undefined) return undefined;
-    const design = assemblies.find((a) => hexEqual(a.processDesignHash, key));
+    const design = processDesigns.find((a) => hexEqual(a.processDesignHash, key));
     if (!design) return undefined;
     return { processDesignHash: design.processDesignHash, entries: design.entries };
 }
@@ -243,7 +243,7 @@ async function readTokenMeta(
 }
 
 /**
- * One full pass. `deps` exist so the hook can hand in the assemblies it already
+ * One full pass. `deps` exist so the hook can hand in the process designs it already
  * loaded. Every read of one pass, scans and point reads alike, goes through
  * one view (`openHistoryView`): one of the page's endpoints, never a wallet's,
  * which is what makes this surface walletless, and the same endpoint for
@@ -253,7 +253,7 @@ async function readTokenMeta(
 async function readGraphCorpus(
     deps?: {
         chainId?: number;
-        assemblies?: readonly CorpusAssembly[];
+        processDesigns?: readonly CorpusProcessDesign[];
     },
     onChainProjection?: (corpus: GraphCorpus) => void,
 ): Promise<GraphCorpus> {
@@ -271,7 +271,7 @@ async function readGraphCorpus(
 
     const ordered = [...attestations].sort((a, b) => b.blockNumber - a.blockNumber);
     const attempted = Math.min(ordered.length, SUBSTANCE_RECOVERY_CAP);
-    const projectWith = await corpusProjector({ client, chainId, scope, assemblies: deps?.assemblies ?? [], core, attestations, fundingLegs, fundingUnread, attempted });
+    const projectWith = await corpusProjector({ client, chainId, scope, processDesigns: deps?.processDesigns ?? [], core, attestations, fundingLegs, fundingUnread, attempted });
 
     // 2. DRAW what the chain alone holds. Content a party withheld costs the
     //    gateway its own miss deadline, and several such misses hold every
@@ -307,7 +307,7 @@ async function corpusProjector(input: {
     client: PublicClient;
     chainId: number;
     scope: ReadScope | null;
-    assemblies: readonly CorpusAssembly[];
+    processDesigns: readonly CorpusProcessDesign[];
     core: Awaited<ReturnType<typeof getCoreEvents>>["events"];
     attestations: Awaited<ReturnType<typeof getAllAttestationRecords>>;
     fundingLegs: Awaited<ReturnType<typeof readCommitFundingLegs>>["legs"];
@@ -315,13 +315,13 @@ async function corpusProjector(input: {
     attempted: number;
 }): Promise<(contentByRef: ReadonlyMap<string, Hex>, recovering: boolean) => GraphCorpus> {
     const { client, chainId, scope, core, attestations, fundingLegs, fundingUnread, attempted } = input;
-    const deps = { assemblies: input.assemblies };
+    const deps = { processDesigns: input.processDesigns };
     const specs = specSource();
     const pinsByDesign = new Map<string, readonly string[]>();
-    for (const design of deps.assemblies) {
+    for (const design of deps.processDesigns) {
         pinsByDesign.set(design.processDesignHash.toLowerCase(), readUtilityTokenPins(design.clauseSets, specs).map((pin) => pin.toLowerCase()));
     }
-    const pins = readUtilityTokenPins(deps.assemblies.flatMap((a) => a.clauseSets), specs);
+    const pins = readUtilityTokenPins(deps.processDesigns.flatMap((a) => a.clauseSets), specs);
     const resolution = projectResolutionGraph(core);
     const valueFlow = projectValueFlow(resolution, fundingLegs, pins);
     const tokenMeta = await readTokenMeta(client, valueFlow.nodes.map((n) => n.token));
@@ -331,7 +331,7 @@ async function corpusProjector(input: {
 function projectCorpus(input: {
     chainId: number;
     scope: ReadScope | null;
-    deps: { assemblies: readonly CorpusAssembly[] };
+    deps: { processDesigns: readonly CorpusProcessDesign[] };
     core: Awaited<ReturnType<typeof getCoreEvents>>["events"];
     attestations: Awaited<ReturnType<typeof getAllAttestationRecords>>;
     attempted: number;
@@ -353,20 +353,20 @@ function projectCorpus(input: {
     const process = projectProcessGraph(core);
     const overlays = extractOverlays(records, specs);
 
-    const attribution = attributeProcessDesigns({ overlays, designs: deps?.assemblies ?? [] });
+    const attribution = attributeProcessDesigns({ overlays, designs: deps?.processDesigns ?? [] });
     const byProcess = new Map<string, string>();
     for (const [processId, { processDesignHash }] of attribution.byProcess) {
         byProcess.set(processId, processDesignHash.toLowerCase());
     }
     const designByProcess = new Map<string, DesignedEdges>();
     for (const processId of process.processes.keys()) {
-        const design = designLinkOf(processId, byProcess, deps?.assemblies ?? []);
+        const design = designLinkOf(processId, byProcess, deps?.processDesigns ?? []);
         if (design) designByProcess.set(processId.toLowerCase(), design);
     }
 
-    const assemblyNames = new Map<string, string>();
-    for (const assembly of deps?.assemblies ?? []) {
-        assemblyNames.set(assembly.processDesignHash.toLowerCase(), assembly.name);
+    const processDesignNames = new Map<string, string>();
+    for (const processDesign of deps?.processDesigns ?? []) {
+        processDesignNames.set(processDesign.processDesignHash.toLowerCase(), processDesign.name);
     }
 
     return {
@@ -379,7 +379,7 @@ function projectCorpus(input: {
         substance: { attempted, recovered: contentByRef.size, total: attestations.length, recovering },
         tokenMeta,
         fundingUnread,
-        assemblyNames,
+        processDesignNames,
         attributionByProcess: byProcess,
         pinsByDesign,
         contestedProcesses: attribution.contested,
@@ -390,26 +390,26 @@ function projectCorpus(input: {
 /**
  * Whether the corpus read's two off-chain inputs have finished loading: the
  * clause-spec cache's load pass finished (`loaded`), and every published
- * assembly's hydration reached a terminal state — loaded or error, never
- * still loading. A failed assembly-registry read counts as finished too:
+ * process design's hydration reached a terminal state — loaded or error, never
+ * still loading. A failed process-design-registry read counts as finished too:
  * attribution is then absent, which the read states, and the rest of the
  * corpus still renders.
  *
  * The read waits for this because every pass recovers substance from the
  * gateway, and a withheld attestation (its content never pinned, by its
  * party's choice) costs the gateway's own miss timeout per pass. Restarting
- * the read on each assembly's landing — the assembly, then every agreement's
+ * the read on each process design's landing — the process design, then every agreement's
  * agreement — stacks those timeouts and the corpus never lands.
  */
 export function corpusInputsLoaded(
-    assemblies: readonly { state: "loading" | "loaded" | "error" }[] | null,
-    assembliesFailed: boolean,
+    processDesigns: readonly { state: "loading" | "loaded" | "error" }[] | null,
+    processDesignsFailed: boolean,
     specsLoaded: boolean,
 ): boolean {
     if (!specsLoaded) return false;
-    if (assembliesFailed) return true;
-    if (assemblies === null) return false;
-    return assemblies.every((a) => a.state !== "loading");
+    if (processDesignsFailed) return true;
+    if (processDesigns === null) return false;
+    return processDesigns.every((a) => a.state !== "loading");
 }
 
 /**
@@ -425,32 +425,32 @@ export function corpusInputsLoaded(
  */
 export function useGraphCorpus(): NetworkRead<GraphCorpus> {
     const { version: specVersion, loaded: specsLoaded, failed: specsFailed, readFailed: specsReadFailed } = useClauseSpecs();
-    const { read: choicesRead } = useAssemblyChoices();
+    const { read: choicesRead } = useProcessDesignChoices();
     const choices = presentValue(choicesRead);
-    const assembliesFailed = choicesRead.status === "absent" || choicesRead.status === "failed";
+    const processDesignsFailed = choicesRead.status === "absent" || choicesRead.status === "failed";
     const [corpus, setCorpus] = useState<NetworkRead<GraphCorpus>>(PENDING);
     // Display: a disagreement found after the graphs were drawn reads them
     // again, and that read fails.
     const disagreed = useHistoryDisagreements();
 
-    // The loaded assemblies, in the minimal shape the read needs: the
+    // The loaded process designs, in the minimal shape the read needs: the
     // registered identity + name, and each agreement's composed clause values
     // (where the designer's utility-token pin lives).
-    const assemblies = useMemo<CorpusAssembly[]>(
+    const processDesigns = useMemo<CorpusProcessDesign[]>(
         () =>
             (choices ?? [])
-                .flatMap((a) => (a.hydratedAssembly === null ? [] : [{ a, hydrated: a.hydratedAssembly }]))
+                .flatMap((a) => (a.hydratedProcessDesign === null ? [] : [{ a, hydrated: a.hydratedProcessDesign }]))
                 .map(({ a, hydrated }) => ({
                     processDesignHash: a.processDesignHash,
-                    agreementHashes: hydrated.assembly.agreements.map((entry) => entry.agreementHash),
+                    agreementHashes: hydrated.processDesign.agreements.map((entry) => entry.agreementHash),
                     name: a.name,
-                    entries: hydrated.assembly.agreements.map((entry) => ({ id: entry.id, follows: [...(entry.follows ?? [])] })),
+                    entries: hydrated.processDesign.agreements.map((entry) => ({ id: entry.id, follows: [...(entry.follows ?? [])] })),
                     clauseSets: designClauseSets(hydrated),
                 })),
         [choices],
     );
 
-    const inputsLoaded = corpusInputsLoaded(choices, assembliesFailed, specsLoaded);
+    const inputsLoaded = corpusInputsLoaded(choices, processDesignsFailed, specsLoaded);
 
     // A failed clause-registry read: nothing is known of the terms the corpus
     // reads, so the corpus is failed (absent when there was nothing to read),
@@ -467,14 +467,14 @@ export function useGraphCorpus(): NetworkRead<GraphCorpus> {
         const drawn = (corpusSoFar: GraphCorpus) => {
             if (!canceled) setCorpus(present(corpusSoFar));
         };
-        const cleanup = applyUntilCleanup(readNetwork("useGraphCorpus", () => readGraphCorpus({ assemblies }, drawn)), setCorpus);
+        const cleanup = applyUntilCleanup(readNetwork("useGraphCorpus", () => readGraphCorpus({ processDesigns }, drawn)), setCorpus);
         return () => {
             canceled = true;
             cleanup();
         };
         // `specVersion` bumps as clause specs resolve from IPFS: overlays
         // decode and provenance attributions appear without a reload.
-    }, [specsFailed, inputsLoaded, assemblies, specVersion, disagreed]);
+    }, [specsFailed, inputsLoaded, processDesigns, specVersion, disagreed]);
 
     return corpus;
 }

@@ -5,7 +5,7 @@
  * order.
  */
 import type { agreementHashOf, Hex, HydratedProcessDesign } from "@figaro-protocol/sdk";
-import type { BoundAssembly } from "@/lib/registries/useMemberBoundAssemblies";
+import type { BoundProcessDesign } from "@/lib/registries/useMemberBoundProcessDesigns";
 import { hydrateAuthored } from "../lib/primeClauseSpecs";
 import { BUYER, SELLER, TOKEN } from "./parties";
 
@@ -30,7 +30,7 @@ export function coffeeCheckout<F = undefined>(design: HydratedProcessDesign, cla
         currency: TOKEN as Hex,
         payment: 1_000_000n,
         lineItems: [{ itemId: "i1", name: "Coffee", quantity: 1, unitPrice: "1000000" }],
-        assembly: { slug: "asm-race", name: "Race", hydratedAssembly: design, coSellerBindings: [] } as BoundAssembly,
+        processDesign: { slug: "asm-race", name: "Race", hydratedProcessDesign: design, coSellerBindings: [] } as BoundProcessDesign,
         sellerCatalogs: [],
         tokenDecimals: 6,
         clauseFills,

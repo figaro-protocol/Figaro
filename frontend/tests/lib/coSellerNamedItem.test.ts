@@ -7,12 +7,12 @@
  * available item prices it, as before.
  */
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { planProcessOrders } from "@/lib/checkout/assemblyCheckout";
+import { planProcessOrders } from "@/lib/checkout/processDesignCheckout";
 import { buyerBondLegs, deriveKitBreakdown } from "@/lib/checkout/checkoutDerivations";
-import { requiredCoSellerClauses } from "@/lib/registries/assemblyChoices";
-import type { BoundAssembly } from "@/lib/registries/useMemberBoundAssemblies";
+import { requiredCoSellerClauses } from "@/lib/registries/processDesignChoices";
+import type { BoundProcessDesign } from "@/lib/registries/useMemberBoundProcessDesigns";
 import { parseMemberCatalogDocument } from "@/lib/registries/memberCatalogMetadataParser";
-import { primeClauseSpecs, referenceAssembly } from "./primeClauseSpecs";
+import { primeClauseSpecs, referenceProcessDesign } from "./primeClauseSpecs";
 
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x0Dac9D673a37cEAfc220eb0B5646375A6Eb88cb5" }));
@@ -27,13 +27,13 @@ const catalogsWith = (courierItems: Array<{ id: string; name: string; price: str
     { address: COURIER, name: "Courier", items: courierItems },
 ] as never;
 
-const bound = (itemIds?: Record<string, string>): BoundAssembly => {
-    const hydratedAssembly = referenceAssembly("local-commerce.json");
-    const [clauseKey] = requiredCoSellerClauses(hydratedAssembly);
+const bound = (itemIds?: Record<string, string>): BoundProcessDesign => {
+    const hydratedProcessDesign = referenceProcessDesign("local-commerce.json");
+    const [clauseKey] = requiredCoSellerClauses(hydratedProcessDesign);
     return {
         slug: "asm-test",
         name: "Local commerce",
-        hydratedAssembly,
+        hydratedProcessDesign,
         coSellerBindings: [{ clauseKey: clauseKey as `0x${string}`, addresses: [COURIER], ...(itemIds ? { itemIds } : {}) }],
     };
 };
@@ -43,8 +43,8 @@ const ITEMS = [
     { id: "ride-long", name: "Long ride", price: "5", available: true },
 ];
 
-const breakdown = (assembly: BoundAssembly, items: typeof ITEMS) => deriveKitBreakdown({
-    pickedAssembly: assembly,
+const breakdown = (processDesign: BoundProcessDesign, items: typeof ITEMS) => deriveKitBreakdown({
+    pickedProcessDesign: processDesign,
     leadAddress: LEAD,
     sellerCatalogs: catalogsWith(items),
     cartTotal: 10n,
@@ -56,14 +56,14 @@ const breakdown = (assembly: BoundAssembly, items: typeof ITEMS) => deriveKitBre
     sellerSelection: null,
 });
 
-const plan = (assembly: BoundAssembly, items: typeof ITEMS) => planProcessOrders(
+const plan = (processDesign: BoundProcessDesign, items: typeof ITEMS) => planProcessOrders(
     {
         buyer: BUYER,
         leadSellerAddress: LEAD,
         currency: TOKEN,
         payment: 10n,
         lineItems: [{ itemId: "meal", name: "Meal", quantity: 1, unitPrice: "10" }],
-        assembly,
+        processDesign,
         sellerCatalogs: catalogsWith(items),
         tokenDecimals: 0,
         salt: () => 1n,
@@ -182,9 +182,9 @@ describe("the swap legs the funding panel quotes, from the breakdown the page sh
     beforeAll(async () => { await primeClauseSpecs(); });
 
     it("one leg for each planned order, each the bond that order's commitment locks", async () => {
-        const assembly = bound({ [COURIER]: "ride-long" });
-        const legs = buyerBondLegs(breakdown(assembly, ITEMS), null);
-        const orders = await plan(assembly, ITEMS);
+        const processDesign = bound({ [COURIER]: "ride-long" });
+        const legs = buyerBondLegs(breakdown(processDesign, ITEMS), null);
+        const orders = await plan(processDesign, ITEMS);
         // The lead's order pays 10 and the courier's 5: two different bonds.
         expect(orders.map((o) => o.commitment.payment)).toEqual([10n, 5n]);
         expect(legs).toEqual(orders.map((o) => 2n * o.commitment.payment));

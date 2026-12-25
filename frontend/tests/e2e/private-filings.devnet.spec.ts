@@ -12,7 +12,7 @@
  *
  *   register → a clause no file in `clauses/` holds, written here: a public
  *              committed field and a private witness stage 1 (the reading
- *              and its blinding field), assembly-scoped, registered
+ *              and its blinding field), process-design-scoped, registered
  *              permissionlessly on the list of keys under the clause kind (per-run name)
  *   commit   → one order, buyer anvil[0] and seller anvil[14], its agreement
  *              composing the commerce clause and that clause, signed by both
@@ -47,7 +47,7 @@ import { decodeContentFromSpec, parseClauseSpec } from '@figaro-protocol/sdk/cla
 import {
     keyOf, pinJSONToIPFS, primeRegisteredClauseSpecs, seedAgreementLocator, keptWitnessEntries, moveKeptWitnessesAside,
 } from './devnet-helpers';
-import { registerProbeClause } from './probeAssembly';
+import { registerProbeClause } from './probeProcessDesign';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { commitRootOrder, rootOrderFrom, resolveRootOrder, attestations, openOrderPage, witnessCapability, witnessInput, witnessExecute } from './devnet-steps';
 

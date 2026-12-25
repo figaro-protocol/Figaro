@@ -7,7 +7,7 @@
  * aerial-survey reference — discovered from chain + IPFS by SHAPE (single
  * order composing the credential clause, the geo clause, and the each-own
  * data-terms regime), integrity re-hashed — runs once as a bonded process
- * through the SDK's ONE assembly walk (`reconstructOrdersFromProcessDesign`):
+ * through the SDK's ONE process design walk (`reconstructOrdersFromProcessDesign`):
  * sign → both bonds lock → commit → three attestations → resolve. The three
  * attestations set up BOTH substance postures in one run:
  *
@@ -16,7 +16,7 @@
  *     leaf's own bytes, PUBLISHED — pinned to Kubo as a raw block multihashed
  *     keccak-256, so the on-chain `contentRef` IS the content address. This
  *     is what makes the process ATTRIBUTABLE: the market-shape layer keys on
- *     the assembly hash those bytes decode to, with no spec.
+ *     the process design hash those bytes decode to, with no spec.
  *   - GEOLOCATION (seller): content published the same way — the geo clause
  *     family draws a DECODED overlay row.
  *   - DATA-TERMS (seller): content NOT published — the anchors are real, the
@@ -26,7 +26,7 @@
  * contract reads, gateway round-trips, the REGISTERED specs loaded under their
  * keys) — never from the screen that claims to have written it:
  *
- *   - market shape: the seeded assembly's row shows exactly the process /
+ *   - market shape: the seeded process design's row shows exactly the process /
  *     order / pair counts and the committed + resolved volume the chain
  *     reports for the processes whose PUBLISHED provenance decodes to its
  *     processDesignHash;
@@ -109,7 +109,7 @@ import {
     type VenueEvent,
 } from '@figaro-protocol/sdk/derive';
 import { formatToken } from '@/lib/shared/utils';
-import { LOCAL_ANVIL, RPC_URL, discoverAnchoredAssemblies, localPublicClient, pinWitnessBytes, readAgreementBinding, readLocalDeploymentConfig, keyOf, primeRegisteredClauseSpecs } from './devnet-helpers';
+import { LOCAL_ANVIL, RPC_URL, discoverAnchoredProcessDesigns, localPublicClient, pinWitnessBytes, readAgreementBinding, readLocalDeploymentConfig, keyOf, primeRegisteredClauseSpecs } from './devnet-helpers';
 import { CORE_ABI } from '@/lib/core/contracts';
 import { TEST_TOKEN_ABI, sendAs, attestDirect, commitDesignOrder, attestations, fundDevnetWallets } from './devnet-steps';
 
@@ -236,25 +236,25 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
         //    how any new wallet arrives — and MOCK via the open mock mint. ──
         await fundDevnetWallets([surveyor.address, client.address]);
 
-        // ── ADOPT from chain + IPFS: anchored assemblies resolved in full —
+        // ── ADOPT from chain + IPFS: anchored process designs resolved in full —
         //    each agreement's agreement read by key from the list of keys under the agreement kind
         //    and verified — selected by SHAPE (single order composing the
         //    credential clause, the GEO clause, and the each-own data-terms
         //    regime) — never a hardcoded slug. ──
-        const anchored = await discoverAnchoredAssemblies();
+        const anchored = await discoverAnchoredProcessDesigns();
         const aerial = anchored.find((a) =>
             a.agreements.length === 1
             && CREDENTIAL in a.agreements[0].clauses
             && GEO in a.agreements[0].clauses
             && (a.agreements[0].clauses[DATA_TERMS] as { disclosure?: string } | undefined)?.disclosure === 'each-own');
         expect(aerial, 'the geo-bearing aerial-survey reference is anchored — run populate-test-data first').toBeTruthy();
-        expect(processDesignHashOf(aerial!.hydrated.assembly), 'the pinned assembly re-hashes to its anchored identity')
+        expect(processDesignHashOf(aerial!.hydrated.processDesign), 'the pinned process design re-hashes to its anchored identity')
             .toBe(aerial!.processDesignHash);
         // CHAIN FACT: the agreement's agreement is a live registration, read by key.
         const aerialAgreementHash = aerial!.agreements[0].agreementHash;
         expect(await readAgreementBinding(aerialAgreementHash), 'the agreement binds a registered agreement').not.toBeNull();
-        const assemblyName = aerial!.name ?? '';
-        expect(assemblyName, 'the anchored assembly carries its registered display name').not.toBe('');
+        const processDesignName = aerial!.name ?? '';
+        expect(processDesignName, 'the anchored process design carries its registered display name').not.toBe('');
 
         // ── The REGISTERED specs (Registered → IPFS — the same read
         //    every consumer does, primed before the test and verified against
@@ -270,7 +270,7 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
         const geoKey = GEO;
         const termsKey = DATA_TERMS;
 
-        // ── ONE bonded process through the SDK's ONE assembly walk: the
+        // ── ONE bonded process through the SDK's ONE process design walk: the
         //    client (buyer) books the surveyor (seller); value legs asserted
         //    from the token contract (the e2e value-legs rule). ──
         const seeded = await commitDesignOrder(aerial!, client, surveyor, parseEther('1'), {
@@ -387,7 +387,7 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
             [...attributionByProcess.entries()].filter(([, k]) => k === marketKey).map(([p]) => p),
         );
         expect(marketProcessIds.has(processId.toLowerCase()),
-            'the seeded process is attributed to the adopted assembly by its PUBLISHED provenance alone').toBe(true);
+            'the seeded process is attributed to the adopted process design by its PUBLISHED provenance alone').toBe(true);
         const marketOrders = allCommitted.filter((e) => marketProcessIds.has((e.args.processId as string).toLowerCase()));
         const marketPairs = new Set(marketOrders.map((e) => `${(e.args.buyer as string).toLowerCase()}→${(e.args.seller as string).toLowerCase()}`));
         let marketCommitted = 0n;
@@ -446,14 +446,14 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
         // gateway has answered for every attestation, withheld ones included.
         await expect(page.getByTestId('corpus-line'), 'the substance read resolves').toContainText('substance recovered for', { timeout: 60_000 });
 
-        // Market shape — boundary named, then the seeded assembly's row held
-        // to the fold. The search narrowing by assembly hash is the UI
+        // Market shape — boundary named, then the seeded process design's row held
+        // to the fold. The search narrowing by process design hash is the UI
         // action; the resolved row is the reaction.
         await expect(page.getByTestId('layer-boundary')).toContainText('protocol-derived');
         await page.getByTestId('market-search').fill(marketKey);
         await expect(page.getByTestId('market-count')).toContainText('1 market attributed', { timeout: 60_000 });
-        const marketRow = page.locator('li').filter({ hasText: assemblyName }).first();
-        await expect(marketRow, 'the seeded assembly renders under its REGISTERED name').toBeVisible();
+        const marketRow = page.locator('li').filter({ hasText: processDesignName }).first();
+        await expect(marketRow, 'the seeded process design renders under its REGISTERED name').toBeVisible();
         await expect(marketRow).toContainText(
             `${plural(marketProcessIds.size, 'process', 'processes')} · ${plural(marketOrders.length, 'order', 'orders')} · ${plural(marketPairs.size, 'distinct buyer→seller pair', 'distinct buyer→seller pairs')}`,
         );
@@ -820,7 +820,7 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
             // process leave it unattributed.
             const expectedAttribution = new Map<string, string>();
             const designByContentRef = new Map<string, string>();
-            for (const design of await discoverAnchoredAssemblies()) {
+            for (const design of await discoverAnchoredProcessDesigns()) {
                 for (const entry of design.agreements) {
                     designByContentRef.set(provenanceContentRef(entry.agreementHash as Hex, design.processDesignHash).toLowerCase(), design.processDesignHash.toLowerCase());
                 }

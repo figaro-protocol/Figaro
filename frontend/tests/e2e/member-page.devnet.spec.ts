@@ -10,7 +10,7 @@
  *   1. Pin a MemberCatalogMetadata JSON to local Kubo.
  *   2. Register/update the seller through the canonical idempotent
  *      seeder (devnet-helpers.seedRegisteredMember) with a profile
- *      pointing at the catalog AND binding an assembly DISCOVERED
+ *      pointing at the catalog AND binding a process design DISCOVERED
  *      from the list of keys under the process design kind (frontend/scripts/populate-test-data.mjs anchors
  *      them before Playwright runs). The binding is what lets the page
  *      offer an order; the live stake alone is what lists the member.
@@ -41,7 +41,7 @@ import { PROCESS_DESIGN_KIND } from '@figaro-protocol/sdk';
 import { seedOneItemSeller } from './devnet-steps';
 
 
-/** Discover an anchored assembly slug from chain (never a roster) — the
+/** Discover an anchored process design slug from chain (never a roster) — the
  *  seeded profile binds one so the page offers an order under it. */
 async function discoverAnchoredProcessDesignHash(): Promise<Hex> {
     const registry = keyRegistryAddress();
@@ -50,7 +50,7 @@ async function discoverAnchoredProcessDesignHash(): Promise<Hex> {
     }
     const events = await registeredKeys(PROCESS_DESIGN_KIND);
     if (events.length === 0) {
-        throw new Error('no anchored assemblies on this devnet — run frontend/scripts/populate-test-data.mjs first');
+        throw new Error('no anchored process designs on this devnet — run frontend/scripts/populate-test-data.mjs first');
     }
     return events[events.length - 1].args.key as Hex;
 }

@@ -5,7 +5,7 @@
  * `FigaroCore` refuses a commit past `commitDeadline` by `block.timestamp`, so
  * a deadline from a skewed device clock expires early or late against the
  * clock that judges it. `chainDeadline` (`lib/checkout/orderPreview.ts`) is
- * what the checkout walk (`executeAssemblyCheckout`) and the dispatch race
+ * what the checkout walk (`executeProcessDesignCheckout`) and the dispatch race
  * draft with.
  *
  * Proves: the deadline follows the block's timestamp when the device clock

@@ -19,9 +19,9 @@ vi.mock("@/lib/registries/contracts", async (importOriginal) =>
 
 const ANCHORED_HASH = `0x${"a1".repeat(32)}`;
 const UNANCHORED_HASH = `0x${"b2".repeat(32)}`;
-vi.mock("@/lib/registries/useProcessRegistry", () => {
+vi.mock("@/lib/registries/useProcessDesignRegistry", () => {
     const published = { read: { status: "present", value: [{ processDesignHash: `0x${"a1".repeat(32)}` }] }, refetch: () => undefined };
-    return { usePublishedAssemblies: () => published };
+    return { usePublishedProcessDesigns: () => published };
 });
 
 vi.mock("@/lib/shared/ipfsService", async (importOriginal) =>

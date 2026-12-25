@@ -3,9 +3,9 @@
 /**
  * Process recourse + evidence hand-off panel.
  *
- * Figaro does NOT run arbitration — the forum the assembly's dispute-resolution
+ * Figaro does NOT run arbitration — the forum the process design's dispute-resolution
  * clause names does. This panel does the one thing Figaro owns:
- *   - shows the dispute-resolution clause(s) the assembly composed, resolved
+ *   - shows the dispute-resolution clause(s) the process design composed, resolved
  *     GENERICALLY by article and rendered from each clause's own spec — the
  *     panel knows no clause, so any ADR / applicable-law clause (present or
  *     future) surfaces here unchanged;
@@ -17,7 +17,7 @@
  *     resolve.kleros.io — named only in the composition layer), deep-links a
  *     party into it with that evidence.
  *
- * Process-scoped. Mount it in any process detail view.
+ * Process-design-scoped. Mount it in any process detail view.
  */
 
 import { useCallback, useState } from "react";
@@ -40,7 +40,7 @@ const NO_ORDERS: readonly Order[] = [];
 
 interface RecoursePanelProps {
     processId: `0x${string}`;
-    /** The dispute-resolution clause(s) the assembly composed, resolved
+    /** The dispute-resolution clause(s) the process design composed, resolved
      *  generically by article (any ADR/applicable-law clause, present or
      *  future). Rendered from each clause's own spec; a forum that integrates
      *  its own dispute UI gets a deep-link via the composition layer. */
@@ -65,7 +65,7 @@ export function RecoursePanel({
     const [bundleCID, setBundleCID] = useState<string | null>(null);
     const [pdfBlob, setPdfBlob] = useState<Blob | null>(null);
 
-    // Build the process-scoped audit bundle in-browser, pin it to IPFS.
+    // Build the process-design-scoped audit bundle in-browser, pin it to IPFS.
     // The pin is public, so the file carries private content by its
     // fingerprint only (`forPublicPin`): a private clause and a private
     // witness, kept or received, are named, never shown; their holder hands
@@ -126,7 +126,7 @@ export function RecoursePanel({
                 Dispute Resolution
             </h3>
 
-            {/* ── Recourse forum(s) the assembly composed ─────── */}
+            {/* ── Recourse forum(s) the process design composed ─────── */}
             {recourses && recourses.length > 0 && (
                 <div
                     className="mb-3 rounded border border-default bg-subtle p-2 space-y-1"
@@ -194,7 +194,7 @@ export function RecoursePanel({
                         {loading ? "Building…" : bundleCID ? "Rebuild evidence bundle" : "Prepare evidence bundle"}
                     </Button>
                     <p className="text-[10px] text-ink-body leading-tight">
-                        Builds the process-scoped audit bundle (timeline, contracts,
+                        Builds the process-design-scoped audit bundle (timeline, contracts,
                         clause data, attestations, financials) in your browser and pins
                         the PDF to IPFS. Attach the pinned URI as evidence on the forum.
                     </p>

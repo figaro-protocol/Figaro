@@ -31,11 +31,11 @@ function registry(design, registeredAgreements) {
     const byHash = new Map(registeredAgreements.map((doc) => [agreementHashOf(doc).toLowerCase(), doc]));
     return {
         discovery: {
-            getAssemblies: () => [{ processDesignHash: DESIGN_HASH, contentURI: "ipfs://design" }],
+            getProcessDesigns: () => [{ processDesignHash: DESIGN_HASH, contentURI: "ipfs://design" }],
             getAgreementBinding: (hash) => (byHash.has(hash.toLowerCase()) ? { agreementHash: hash, contentURI: hash } : undefined),
         },
         readers: {
-            fetchDesign: async () => ({ assembly: design }),
+            fetchDesign: async () => ({ processDesign: design }),
             fetchAgreement: async (binding) => ({ composed: byHash.get(binding.agreementHash.toLowerCase()) }),
         },
     };

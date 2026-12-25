@@ -3,7 +3,7 @@
  *
  * The join under test: the members registry's logs, the list of keys' logs
  * and bindings, and the documents pinned behind them → the real
- * `useRegisteredCatalogs` and the real `useMemberBoundAssemblies` → the real
+ * `useRegisteredCatalogs` and the real `useMemberBoundProcessDesigns` → the real
  * `CheckoutView`. Neither hook is doubled. The only stand-ins are the node's
  * log read, the node's `bindings` read and the IPFS transport, each answering
  * with what the network would hold: encoded logs, the list's binding row, and
@@ -18,7 +18,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import "../support/registryNetReads";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { PROCESS_DESIGN_KIND, canonicalize, type Hex } from "@figaro-protocol/sdk";
-import { primeClauseSpecs, referenceAssembly } from "../lib/primeClauseSpecs";
+import { primeClauseSpecs, referenceProcessDesign } from "../lib/primeClauseSpecs";
 import { present } from "@/lib/shared/networkRead";
 
 const SELLER = ANVIL_ACCOUNTS[2] as Hex;
@@ -86,9 +86,9 @@ describe("CheckoutView — the seller's catalog and bound process design, read f
     });
 
     it("renders nothing when the process design's pinned document is not the one its key names", async () => {
-        const { assembly } = referenceAssembly("pos.json");
+        const { processDesign } = referenceProcessDesign("pos.json");
         const uri = net.bindings.get(`${PROCESS_DESIGN_KIND.toLowerCase()}:${designHash.toLowerCase()}`)![3];
-        net.served.set(uri.slice("ipfs://".length), canonicalize({ ...assembly, agreements: [] }));
+        net.served.set(uri.slice("ipfs://".length), canonicalize({ ...processDesign, agreements: [] }));
         render(<CheckoutView sellerAddress={SELLER} />);
         await waitFor(() => expect(screen.getByTestId("checkout-view")).toBeTruthy(), { timeout: 5000 });
         expect(screen.queryByTestId("method-static")).toBeNull();
@@ -100,8 +100,8 @@ describe("CheckoutView — the seller's catalog and bound process design, read f
     // agreement; the SDK refuses it (`ProcessDesignRefusedError`), and that is
     // an answer about the design, not a read that failed.
     it("a bound process design the SDK refuses: the page says it is refused and why, offers no method, and does not call it unread", async () => {
-        const { assembly, agreements } = referenceAssembly("pos.json");
-        const first = assembly.agreements[0];
+        const { processDesign, agreements } = referenceProcessDesign("pos.json");
+        const first = processDesign.agreements[0];
         const twice = Object.keys(agreements[first.agreementHash.toLowerCase() as Hex].clauses)[0];
         clearNet();
         const refused = registerReferenceDesign("pos.json", (design) => ({ ...design, processClauses: { ...design.processClauses, [twice]: {} } }));

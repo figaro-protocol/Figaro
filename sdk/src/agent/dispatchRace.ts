@@ -33,7 +33,7 @@
  *
  * The race window (how long the buyer waits) and k (how many candidates) are
  * caller policy — checkout-time buyer behavior, never a stored field on the
- * payload, the assembly, or any profile.
+ * payload, the process design, or any profile.
  */
 
 import type { WalletClient } from "viem";
@@ -65,7 +65,7 @@ function draftShapeRefusal(payload: CommitmentPayload): string | null {
  * definition: a payload already carrying a buyer signature is an offer and
  * belongs to the origination handshake, so it is rejected here to keep the two
  * legs distinct (a draft order is an order no party has signed yet; a draft
- * agreement or assembly is the designer's, before registration).
+ * agreement or process design is the designer's, before registration).
  *
  * Checks: no signatures present, the draft names me as seller, the agreement
  * hashes to the committed `checkoutHash` (the sender cannot pin one agreement
@@ -76,8 +76,8 @@ function draftShapeRefusal(payload: CommitmentPayload): string | null {
  * `validateOffer` does: a draft whose clause breaks its spec, or whose
  * denomination pin contradicts the token the candidate would bond against, is
  * refused before any signature. ALWAYS checks,
- * as `validateOffer` does, that the candidate has bound the assembly the draft
- * instantiates (`checkSellerBindsProcess`, the candidate's OWN profile read
+ * as `validateOffer` does, that the candidate has bound the process design the draft
+ * instantiates (`checkSellerBindsProcessDesign`, the candidate's OWN profile read
  * through `readProfile` at acceptance time); a draft with no provenance leaf,
  * no reader, or an unreadable or unbinding profile is refused. With a
  * `policy`, ALSO applies the operator's economic floor (root-shape, currency
@@ -108,7 +108,7 @@ export async function validateDraft(
  *     draft) is declined (`checkDeadlineCap`).
  *   - REFUSE-ALL FLOOR: a clean draft countersigns ONLY when an explicit
  *     `accept` returns true.
- * A malformed/tampered draft, or one under an assembly the candidate has not
+ * A malformed/tampered draft, or one under a process design the candidate has not
  * bound (`validateDraft`), THROWS — the candidate never countersigns it. There
  * is no buyer signature to verify; that is the point.
  *
@@ -349,9 +349,9 @@ function setAtPath(node: unknown, path: readonly string[], value: string): Recor
 }
 
 export interface BuildQuoteRequestParams {
-    /** The assembly, each agreement's registered agreement hydrated beside
-     *  its assembly. */
-    assembly: HydratedProcessDesign;
+    /** The process design, each agreement's registered agreement hydrated beside
+     *  its process design. */
+    processDesign: HydratedProcessDesign;
     buyer: Address;
     /** The candidate this request drafts against — one request per candidate,
      *  each naming its exact counterparty (no counterparty deferral). */
@@ -406,7 +406,7 @@ function unpricedLineFields(
  */
 export function buildQuoteRequest(params: BuildQuoteRequestParams): CommitmentPayload {
     const specs = requireSpecs(params.specs, "buildQuoteRequest");
-    const instantiated = withAgreementBlinding(instantiateRootAgreement(params.assembly, {
+    const instantiated = withAgreementBlinding(instantiateRootAgreement(params.processDesign, {
         buyer: params.buyer, seller: params.seller, overrides: params.overrides,
     }), specs);
     const unpriced = unpricedLineFields(instantiated, params.pricedFields, specs);
@@ -440,7 +440,7 @@ export function buildQuoteRequest(params: BuildQuoteRequestParams): CommitmentPa
  *   - PRICING FLOOR: `quote` is the operator's pricing function — `null`
  *     declines; a figure above the ceiling or below the payment floor (≥ 1)
  *     declines. No pricing function → decline. Autonomy is never the default.
- * A malformed/tampered request, or one under an assembly the candidate has not
+ * A malformed/tampered request, or one under a process design the candidate has not
  * bound (`validateDraft`), THROWS. The counter-draft is built through the
  * same substitution the buyer will reconstruct with — the quote changes the
  * price and nothing else, by construction.

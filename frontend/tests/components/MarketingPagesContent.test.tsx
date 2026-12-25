@@ -18,10 +18,10 @@ vi.mock("@/components/registries/RegistryCountLink", () => ({
     RegistryCountLink: ({ family }: { family: string }) => <span data-testid="registry-count">{family}</span>,
 }));
 vi.mock("@/components/registries/RegistryExplorer", () => ({ RegistryExplorer: () => <div data-testid="registry-explorer" /> }));
-vi.mock("@/components/assemblies/DesignAgreements", () => ({ DesignAgreements: () => <div data-testid="design-agreements" /> }));
-vi.mock("@/components/assemblies/AssemblyFaqs", () => ({ AssemblyFaqs: () => <div data-testid="assembly-faqs" /> }));
-vi.mock("@/app/(marketing)/(participate)/communities/_components/AssembliesShowcase", () => ({
-    AssembliesShowcase: () => <div data-testid="assemblies-showcase" />,
+vi.mock("@/components/process-designs/DesignAgreements", () => ({ DesignAgreements: () => <div data-testid="design-agreements" /> }));
+vi.mock("@/components/process-designs/ProcessDesignFaqs", () => ({ ProcessDesignFaqs: () => <div data-testid="process-design-faqs" /> }));
+vi.mock("@/app/(marketing)/(participate)/communities/_components/ProcessDesignsShowcase", () => ({
+    ProcessDesignsShowcase: () => <div data-testid="process-designs-showcase" />,
 }));
 
 const REPO = path.resolve(process.cwd(), "..");
@@ -315,7 +315,7 @@ describe("the /faq page", () => {
 
     it("ends with the published process designs' own questions", async () => {
         const { container } = await show(load);
-        expect(container.lastElementChild).toBe(screen.getByTestId("assembly-faqs"));
+        expect(container.lastElementChild).toBe(screen.getByTestId("process-design-faqs"));
     });
 });
 
@@ -472,7 +472,7 @@ describe.each([
 describe("the pages that read the network", () => {
     it.each([
         ["/clauses", () => import("@/app/(marketing)/(build)/clauses/page"), "clauses"],
-        ["/processes", () => import("@/app/(marketing)/(build)/processes/page"), "assemblies"],
+        ["/processes", () => import("@/app/(marketing)/(build)/processes/page"), "process-designs"],
         ["/members", () => import("@/app/(marketing)/(participate)/members/page"), "members"],
     ] as [string, Loader, string][])("%s shows the live count of its own registry family", async (_route, load, family) => {
         await show(load);
@@ -488,7 +488,7 @@ describe("the pages that read the network", () => {
 
     it("/communities mounts the showcase between its heading and the line about agreements", async () => {
         const { container } = await show(() => import("@/app/(marketing)/(participate)/communities/page"));
-        const order = [screen.getByRole("heading", { level: 1 }), screen.getByTestId("assemblies-showcase"), screen.getByTestId("communities-agreements-link")];
+        const order = [screen.getByRole("heading", { level: 1 }), screen.getByTestId("process-designs-showcase"), screen.getByTestId("communities-agreements-link")];
         expect(order[0].compareDocumentPosition(order[1]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(order[1].compareDocumentPosition(order[2]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(container).toHaveTextContent("read from the registry as this page opens");

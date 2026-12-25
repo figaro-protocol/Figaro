@@ -20,7 +20,7 @@ export function emptyCorpus(over: Partial<GraphCorpus> = {}): GraphCorpus {
         substance: { attempted: 0, recovered: 0, total: 0 },
         tokenMeta: new Map(),
         fundingUnread: { receipts: 0, transactions: 0 },
-        assemblyNames: new Map(),
+        processDesignNames: new Map(),
         attributionByProcess: new Map(),
         pinsByDesign: new Map(),
         contestedProcesses: new Set(),

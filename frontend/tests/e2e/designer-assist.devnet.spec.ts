@@ -4,18 +4,18 @@
  *
  * COMPOSITION-ASSIST — the canvas's hand-off surface to the designer's own
  * agent (punch-list block 9). The world is the public ecosystem seam
- * (`figaro-assembly-designer` runs in the USER's runtime, for the user's
- * wallet); the canvas's job is the round-trip assembly: export the current
- * draft as the canonical Assembly JSON, and import a assembly back
+ * (`figaro-process-designer` runs in the USER's runtime, for the user's
+ * wallet); the canvas's job is the round-trip process design: export the current
+ * draft as the canonical Process design JSON, and import a process design back
  * onto the live canvas as ordinary unsaved state.
  *
  * This spec proves the round-trip through the UI on both ends: compose a
  * two-order draft with a clause selection, export it from the assist panel,
- * reset the canvas blank, paste the exported assembly back, and watch the
+ * reset the canvas blank, paste the exported process design back, and watch the
  * composition — nodes, clause selection, editorial name — return. The
- * exported JSON stands in for the agent leg: the assembly IS the interface,
+ * exported JSON stands in for the agent leg: the process design IS the interface,
  * so a round-tripped export exercises exactly what an agent-composed
- * assembly exercises.
+ * process design exercises.
  */
 import { test, expect } from './devnet-multi-test';
 import type { Hex } from 'viem';
@@ -29,7 +29,7 @@ test.beforeAll(async () => {
     PROCESS_CLAUSE = keyOf('figaro-merchant-process');
 });
 
-test.describe('COMPOSITION-ASSIST — export the draft, import a assembly, composing stays the designer\'s act (devnet)', () => {
+test.describe('COMPOSITION-ASSIST — export the draft, import a process design, composing stays the designer\'s act (devnet)', () => {
     test.setTimeout(180_000);
 
     test('a composed draft round-trips through the assist panel', async ({ page }) => {
@@ -49,33 +49,33 @@ test.describe('COMPOSITION-ASSIST — export the draft, import a assembly, compo
         await composeClauseOn(page, PROCESS_CLAUSE, subId);
 
         await page.getByTestId('designer-name-input').fill('Assist round trip');
-        // The export is the assembly publish would anchor.
+        // The export is the process design publish would anchor.
 
         // ── EXPORT: the assist panel serializes the live draft. ──
         await page.getByTestId('designer-assist-open').click();
         await page.getByTestId('designer-assist-panel').waitFor({ state: 'visible', timeout: 10000 });
-        const exported = await page.getByTestId('designer-assist-assembly').inputValue();
-        // The handoff is the assembly (one agreement per drawn order, each
+        const exported = await page.getByTestId('designer-assist-process-design').inputValue();
+        // The handoff is the process design (one agreement per drawn order, each
         // binding an agreement by key) beside the agreements composed for it.
-        const { assembly, agreements } = JSON.parse(exported) as {
-            assembly: { name?: string; agreements: Array<{ id: string; agreementHash: string }> };
+        const { processDesign, agreements } = JSON.parse(exported) as {
+            processDesign: { name?: string; agreements: Array<{ id: string; agreementHash: string }> };
             agreements: Record<string, { clauses: Record<string, unknown> }>;
         };
-        expect(assembly.name, 'the editorial name rides the assembly').toBe('Assist round trip');
-        expect(assembly.agreements, 'one agreement per drawn order').toHaveLength(2);
+        expect(processDesign.name, 'the editorial name rides the process design').toBe('Assist round trip');
+        expect(processDesign.agreements, 'one agreement per drawn order').toHaveLength(2);
         expect(
-            assembly.agreements.some((entry) => PROCESS_CLAUSE in (agreements[entry.agreementHash]?.clauses ?? {})),
+            processDesign.agreements.some((entry) => PROCESS_CLAUSE in (agreements[entry.agreementHash]?.clauses ?? {})),
             'the drawer selection lands in the exported composition',
         ).toBe(true);
 
         // Close the panel, then RESET the canvas to blank — the import must
-        // rebuild the composition from the assembly alone.
+        // rebuild the composition from the process design alone.
         await page.keyboard.press('Escape');
         await page.getByTestId('designer-reset').click();
         await expect(orderNodes).toHaveCount(1, { timeout: 10000 });
         await expect(page.getByTestId('designer-name-input')).toHaveValue('');
 
-        // ── IMPORT: paste the exported assembly back (the agent-leg stand-in). ──
+        // ── IMPORT: paste the exported process design back (the agent-leg stand-in). ──
         await page.getByTestId('designer-assist-open').click();
         await page.getByTestId('designer-assist-panel').waitFor({ state: 'visible', timeout: 10000 });
         await page.getByTestId('designer-assist-import-input').fill(exported);
@@ -83,11 +83,11 @@ test.describe('COMPOSITION-ASSIST — export the draft, import a assembly, compo
 
         // The panel closes; the composition is back on the canvas.
         await expect(page.getByTestId('designer-assist-panel')).toHaveCount(0, { timeout: 10000 });
-        await expect(orderNodes, 'both orders return from the assembly').toHaveCount(2, { timeout: 10000 });
+        await expect(orderNodes, 'both orders return from the process design').toHaveCount(2, { timeout: 10000 });
         await expect(page.getByTestId('designer-name-input')).toHaveValue('Assist round trip');
 
         // The clause selection survived: the non-root node's registry tab
-        // shows the process clause checked.
+        // shows the process design clause checked.
         const importedIds = await canvas.ids();
         await canvas.openRoot();
         let found = false;

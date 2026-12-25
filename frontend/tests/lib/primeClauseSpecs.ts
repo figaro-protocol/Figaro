@@ -91,13 +91,13 @@ export function authoredSpecSet(): { list(): { clauseKey: Hex; clauseId: string;
     return { list: () => specs };
 }
 
-/** An authored document (assembly, profile, catalog) with its clause names
+/** An authored document (process design, profile, catalog) with its clause names
  *  resolved to keys over `clauses/` — what the seeding pins. */
 export function resolveAuthored<T extends object>(doc: T): T {
     return resolveAuthoredClauseKeys(doc, authoredSpecSet());
 }
 
-/** The reference assemblies' authored agreements (`agreements/*.json`),
+/** The reference process designs' authored agreements (`agreements/*.json`),
  *  composed over the primed specs by name, each pick resolved within the set
  *  (`composeAuthoredAgreements`) — what the seeding registers. */
 export function authoredAgreements(): Record<string, RegisteredAgreement> {
@@ -109,30 +109,30 @@ export function authoredAgreements(): Record<string, RegisteredAgreement> {
     return Object.fromEntries(Object.entries(composeAuthoredAgreements(authored, specSource())).map(([name, { document }]) => [name, document]));
 }
 
-/** A reference assembly (`process-designs/<name>`) built exactly as the seeding
+/** A reference process design (`process-designs/<name>`) built exactly as the seeding
  *  builds it: over the authored agreements its agreements name
- *  (`composeAuthoredProcessDesign`), every registered agreement beside the assembly,
+ *  (`composeAuthoredProcessDesign`), every registered agreement beside the process design,
  *  keyed by lowercased key, as a registry read hands them to checkout. */
-export function referenceAssembly(name: string): HydratedProcessDesign {
+export function referenceProcessDesign(name: string): HydratedProcessDesign {
     const authored = JSON.parse(readFileSync(path.resolve(process.cwd(), "../process-designs", name), "utf8")) as object;
-    const { assembly, agreements } = composeAuthoredProcessDesign(authored, authoredAgreements(), specSource());
+    const { processDesign, agreements } = composeAuthoredProcessDesign(authored, authoredAgreements(), specSource());
     const byKey: Record<Hex, RegisteredAgreement> = {};
     for (const [key, doc] of Object.entries(agreements)) byKey[key.toLowerCase() as Hex] = doc;
-    return { assembly, agreements: byKey };
+    return { processDesign, agreements: byKey };
 }
 
 /** The inline clause sets keyed as written: the one copy the SDK's tests share, which refuses an agreement of no clause. */
 const hydrateInline = hydrateInlineWith(agreementHashOf);
 
-/** A hydrated assembly from the INLINE shape a test writes
+/** A hydrated process design from the INLINE shape a test writes
  *  (`agreements[].clauses` by clause key or name, `agreements[].follows` the
  *  `agreement-<j>` labels of the entries it follows): each entry's
  *  `follows` carried onto it and each agreement's agreement keyed — every
- *  registered agreement beside the assembly, keyed by lowercased key, as a
+ *  registered agreement beside the process design, keyed by lowercased key, as a
  *  registry read hands them to checkout. By default each inline agreement
  *  composes as the seeding composes an authored one
  *  (`composeAuthoredAgreement` over the primed specs, value-free but for
- *  design fills; prime the specs first) and the assembly builds over them
+ *  design fills; prime the specs first) and the process design builds over them
  *  (`composeAuthoredProcessDesign`); `{ compose: false }` keys each inline clause set as
  *  written, values included, and refuses an agreement of no clause (`test/fixtures/hydrateInline.ts`). */
 export function hydrateAuthored(authored: object, opts: { compose?: boolean } = {}): HydratedProcessDesign {
@@ -147,9 +147,9 @@ export function hydrateAuthored(authored: object, opts: { compose?: boolean } = 
             byName[id] = composeAuthoredAgreement({ clauses: entry.clauses }, specSource()).document;
             return { id, agreement: id, ...(entry.follows ? { follows: [...entry.follows] } : {}) };
         });
-        const { assembly, agreements } = composeAuthoredProcessDesign({ ...rest, agreements: entries }, byName, specSource());
+        const { processDesign, agreements } = composeAuthoredProcessDesign({ ...rest, agreements: entries }, byName, specSource());
         for (const [key, doc] of Object.entries(agreements)) byKey[key.toLowerCase() as Hex] = doc;
-        return { assembly, agreements: byKey };
+        return { processDesign, agreements: byKey };
     }
     return hydrateInline(authored as InlineDesign & Omit<ProcessDesign, "agreements">);
 }

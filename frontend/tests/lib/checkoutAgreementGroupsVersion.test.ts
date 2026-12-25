@@ -1,5 +1,5 @@
 /**
- * deriveAgreementGroups reads each clause's spec by the KEY the assembly
+ * deriveAgreementGroups reads each clause's spec by the KEY the process design
  * composed — never another spec of the same name. A stranger may register a
  * `figaro-consent` lookalike (version 99) under an article this reader has no
  * rule for (`mandatory`), with no designer fill; it is another key, and both
@@ -52,22 +52,22 @@ describe("deriveAgreementGroups — spec reads by key", () => {
         expect(rowOf(groups, "agreement-0", V99.clauseKey)?.fields.map((f) => f.name)).toEqual(["documents"]);
     });
 
-    it("keeps an assembly-scoped consent clause in the assembly terms", () => {
+    it("keeps a process-design-scoped consent clause in the process design clauses", () => {
         const groups = groupsFor({ processClauses: { [SPEC_V1.clauseKey]: DOCUMENTS }, agreements: [{ id: "agreement-0", clauses: { [V99.clauseKey]: DOCUMENTS } }] });
-        expect(reviewed(groups, "assembly")).toEqual([SPEC_V1.clauseKey]);
-        expect(rowOf(groups, "assembly", SPEC_V1.clauseKey)?.fillable).toBe(false);
+        expect(reviewed(groups, "process-design")).toEqual([SPEC_V1.clauseKey]);
+        expect(rowOf(groups, "process-design", SPEC_V1.clauseKey)?.fillable).toBe(false);
     });
 
-    it("reads an assembly-scoped clause under the `mandatory` article as an ordinary assembly term", () => {
+    it("reads a process-design-scoped clause under the `mandatory` article as an ordinary process design clause", () => {
         const groups = groupsFor({
             processClauses: { [V99.clauseKey]: DOCUMENTS },
             agreements: [{ id: "agreement-0", clauses: { [SPEC_V1.clauseKey]: DOCUMENTS } }],
         });
-        expect(reviewed(groups, "assembly")).toEqual([V99.clauseKey]);
-        expect(rowOf(groups, "assembly", V99.clauseKey)).toMatchObject({ fillable: true });
+        expect(reviewed(groups, "process-design")).toEqual([V99.clauseKey]);
+        expect(rowOf(groups, "process-design", V99.clauseKey)).toMatchObject({ fillable: true });
     });
 
-    it("lists every clause the agreement carries, in the assembly's order", () => {
+    it("lists every clause the agreement carries, in the process design's order", () => {
         const groups = groupsFor({
             agreements: [{ id: "agreement-0", clauses: { [V99.clauseKey]: DOCUMENTS, [UNLOADED]: {} } }],
         });
@@ -78,7 +78,7 @@ describe("deriveAgreementGroups — spec reads by key", () => {
 /**
  * The buyer's form reads the same key. A lookalike of the same name that drops
  * the designer's fill and adds a required term (v50 here) changes neither the
- * fields the checkout offers for the assembly's clause nor the terms the
+ * fields the checkout offers for the process design's clause nor the terms the
  * place-order gate demands of it.
  */
 describe("buyerAuthoredFields — the offered fields are the composed key's", () => {

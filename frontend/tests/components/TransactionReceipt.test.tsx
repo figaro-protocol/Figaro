@@ -1,6 +1,6 @@
 /**
  * TransactionReceipt — the shared receipt-panel primitive that
- * RegisterClauseForm, ViewAssemblyClient, OnboardingReview and MemberLanding's
+ * RegisterClauseForm, ViewProcessDesignClient, OnboardingReview and MemberLanding's
  * leave receipt render. Read-only: it renders a result
  * already produced by a completed transaction and never initiates one.
  */

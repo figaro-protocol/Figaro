@@ -9,7 +9,7 @@ describe("Breadcrumb", () => {
                 items={[
                     { label: "Specifications", href: "/spec" },
                     { label: "Designer", href: "/processes/designer" },
-                    { label: "New assembly" },
+                    { label: "New process design" },
                 ]}
             />,
         );

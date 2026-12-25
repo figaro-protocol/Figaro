@@ -1,6 +1,6 @@
 /**
  * registerAgreement — the one registration path for a composed
- * agreement, whether the drawer registers it on its own or an assembly's
+ * agreement, whether the drawer registers it on its own or a process design's
  * publish registers an agreement's new agreement: a key the registry
  * already binds is skipped with nothing sent (first write wins); otherwise
  * the document is pinned, the registration simulated with the registry's
@@ -16,7 +16,7 @@ vi.mock("@/lib/shared/publicClient", () => ({
     publicClient: {},
 }));
 
-import { registerAgreement } from "@/lib/designer/publishAssembly";
+import { registerAgreement } from "@/lib/designer/publishProcessDesign";
 import { activeChain } from "@/lib/shared/chains";
 
 const DESIGNER = "0x1111111111111111111111111111111111111111" as const;

@@ -67,7 +67,7 @@ export function belongingCorpus(over: Partial<GraphCorpus> = {}): GraphCorpus {
         process,
         attributionByProcess: new Map([[PROCESS, GATED]]),
         pinsByDesign: new Map([[GATED, [TOKEN]]]),
-        assemblyNames: new Map([[GATED, "Equipment hire"]]),
+        processDesignNames: new Map([[GATED, "Equipment hire"]]),
         tokenMeta: new Map([[TOKEN, { symbol: "TKN", decimals: 6 }]]),
         ...over,
     });

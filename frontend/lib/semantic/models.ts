@@ -8,11 +8,11 @@ import type { ResolutionUniverse } from "@figaro-protocol/sdk";
 type TruthClass =
     | "protocol-enforced"
     | "protocol-derived"
-    | "assembly-declared"
+    | "process-design-declared"
     | "indexer-derived"
     | "ui-local";
 
-type ScopeType = "assembly" | "process" | "order" | "mechanism";
+type ScopeType = "process-design" | "process" | "order" | "mechanism";
 
 interface SemanticSource {
     truthClass: TruthClass;
@@ -88,7 +88,7 @@ export interface AttestProvenanceLeafCapabilityAction {
     kind: "attest-provenance-leaf";
     orderHash: string;
     /** The agreement's `provenance`: the registered agreement the order
-     *  instantiated, and the assembly root of its registered assembly. */
+     *  instantiated, and the process design hash of its registered process design. */
     agreementHash: `0x${string}`;
     processDesignHash: `0x${string}`;
     party: "buyer";

@@ -84,8 +84,8 @@ describe("example clause specs — parse + validate sample content", () => {
     it("figaro-utility-token spec parses cleanly and declares its token pin as a designer fill", () => {
         const parsed = parseClauseSpec(utilityTokenSpecRaw);
         expect(parsed.ok).toBe(true);
-        // The designer authors the token pin into the assembly (block.design.fills)
-        // — the tailoring that adapts the generic assembly, and the
+        // The designer authors the token pin into the process design (block.design.fills)
+        // — the tailoring that adapts the generic process design, and the
         // declaration every pin lookup routes on.
         expect((utilityTokenSpecRaw as { block: { design: { fills: string[] } } }).block.design.fills).toEqual(["currency"]);
     });

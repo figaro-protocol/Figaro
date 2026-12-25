@@ -24,7 +24,7 @@ import { ERROR_TEXT, flush } from "../support/readStates";
 import { cartLine } from "../support/checkoutPageMock";
 
 const LISTED = "0x00000000000000000000000000000000000000b1"; // the seller's list-price token
-const DENOM = "0x00000000000000000000000000000000000000d2"; // the assembly's denomination
+const DENOM = "0x00000000000000000000000000000000000000d2"; // the process design's denomination
 const BUYER = "0x00000000000000000000000000000000000000e5";
 const ROUTER = "0x00000000000000000000000000000000000000c3";
 
@@ -51,7 +51,7 @@ vi.mock("@/lib/registries/useRegisteredCatalogs", async () => {
         }),
     };
 });
-vi.mock("@/lib/registries/useMemberBoundAssemblies", async () => (await import("../support/checkoutPageMock")).heldDesignMock("one", "One", [{ id: "agreement-0" }]));
+vi.mock("@/lib/registries/useMemberBoundProcessDesigns", async () => (await import("../support/checkoutPageMock")).heldDesignMock("one", "One", [{ id: "agreement-0" }]));
 // The designer pinned the denomination: every price listed in LISTED is translated.
 vi.mock("@figaro-protocol/sdk", async (importOriginal) =>
     (await import("../support/checkoutPageMock")).pinnedDesignSdkMock(await importOriginal<typeof import("@figaro-protocol/sdk")>()));

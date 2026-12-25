@@ -17,7 +17,7 @@ vi.mock("@/lib/registries/useRegisteredMembers", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/useRegisteredMembers")>()),
     useRegisteredMembers: () => ({ read: m.members, refetch: () => undefined }),
 }));
-vi.mock("@/lib/registries/useProcessRegistry", () => ({ usePublishedAssemblies: () => ({ read: m.published, refetch: () => undefined }) }));
+vi.mock("@/lib/registries/useProcessDesignRegistry", () => ({ usePublishedProcessDesigns: () => ({ read: m.published, refetch: () => undefined }) }));
 
 import { useMemberListings } from "@/lib/registries/useMemberListings";
 import { processBindingsOf } from "../support/memberLandingReads";
@@ -52,7 +52,7 @@ describe("useMemberListings — a projection of the one member read", () => {
     it("a member with an anchored binding lists, under its lowercased address", () => {
         const r = listings({ status: "present", value: [row("0xABC", profileOf("Mara", ASM))] });
         expect(r.status === "present" && r.value).toEqual([
-            expect.objectContaining({ address: "0xabc", name: "Mara", bindings: [{ assemblyHash: ASM }] }),
+            expect.objectContaining({ address: "0xabc", name: "Mara", bindings: [{ processDesignHash: ASM }] }),
         ]);
     });
 
@@ -70,7 +70,7 @@ describe("useMemberListings — a projection of the one member read", () => {
 
     it("a member with one anchored and one claimed-only binding lists with the anchored one alone", () => {
         const r = listings({ status: "present", value: [row("0xabc", profileOf("Mixed", UNPUBLISHED, ASM))] });
-        expect(r.status === "present" && r.value.map((l) => l.bindings)).toEqual([[{ assemblyHash: ASM }]]);
+        expect(r.status === "present" && r.value.map((l) => l.bindings)).toEqual([[{ processDesignHash: ASM }]]);
     });
 
     it("the members registry read failed: failed", () => {

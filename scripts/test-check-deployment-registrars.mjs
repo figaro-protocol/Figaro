@@ -7,8 +7,8 @@
 //   node --test scripts/test-check-deployment-registrars.mjs
 //
 // Cases: the right registrar holds; a wrong registrar, an unregistered key and
-// a withdrawn deposit each fail, for an agreement and for an assembly; a name
-// with no file fails; an assembly planned without its token fails.
+// a withdrawn deposit each fail, for an agreement and for a process design; a name
+// with no file fails; a process design planned without its token fails.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -41,20 +41,20 @@ async function run(planOverride, bindings) {
 
 const keysOf = () => {
     const p = plannedRegistrations(plan);
-    return { agreement: p.agreements[0].key, assembly: p.assemblies[0].key };
+    return { agreement: p.agreements[0].key, processDesign: p.processDesigns[0].key };
 };
 const held = (by) => [by, 1n, false, "ipfs://x"];
 
-test("the named registrar holds for an agreement and an assembly", async () => {
+test("the named registrar holds for an agreement and a process design", async () => {
     const k = keysOf();
-    const { passed, failed } = await run(plan, new Map([[k.agreement, held(SEEDER)], [k.assembly, held(SEEDER)]]));
+    const { passed, failed } = await run(plan, new Map([[k.agreement, held(SEEDER)], [k.processDesign, held(SEEDER)]]));
     assert.deepEqual(failed, []);
     assert.equal(passed.length, 2);
 });
 
 test("a registrar other than the named wallet fails, for both families", async () => {
     const k = keysOf();
-    const { passed, failed } = await run(plan, new Map([[k.agreement, held(STRANGER)], [k.assembly, held(STRANGER)]]));
+    const { passed, failed } = await run(plan, new Map([[k.agreement, held(STRANGER)], [k.processDesign, held(STRANGER)]]));
     assert.equal(passed.length, 0);
     assert.equal(failed.length, 2);
     for (const f of failed) assert.match(f, /registered by 0x7099.*expected 0xf39F/i);
@@ -69,7 +69,7 @@ test("an unregistered key fails", async () => {
 test("a withdrawn deposit fails", async () => {
     const k = keysOf();
     const gone = [SEEDER, 1n, true, "ipfs://x"];
-    const { failed } = await run(plan, new Map([[k.agreement, gone], [k.assembly, gone]]));
+    const { failed } = await run(plan, new Map([[k.agreement, gone], [k.processDesign, gone]]));
     assert.equal(failed.length, 2);
     for (const f of failed) assert.match(f, /withdrawn/);
 });
@@ -81,13 +81,13 @@ test("a name with no file in agreements/ or process-designs/ fails", () => {
 
 test("a process design planned without its token fails: its key depends on it", () => {
     const p = plannedRegistrations({ processDesigns: { "aerial-survey": "seeder" } });
-    assert.equal(p.assemblies.length, 0);
+    assert.equal(p.processDesigns.length, 0);
     assert.match(p.errors[0], /not decided/);
 });
 
 test("a wallet the expectations file does not define fails", async () => {
     const k = keysOf();
-    const { failed } = await run({ ...plan, agreements: { "aerial-survey-flight": "ghost" } }, new Map([[k.agreement, held(SEEDER)], [k.assembly, held(SEEDER)]]));
+    const { failed } = await run({ ...plan, agreements: { "aerial-survey-flight": "ghost" } }, new Map([[k.agreement, held(SEEDER)], [k.processDesign, held(SEEDER)]]));
     assert.equal(failed.length, 1);
     assert.match(failed[0], /not decided/);
 });

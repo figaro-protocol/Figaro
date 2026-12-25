@@ -226,7 +226,7 @@ export function AgreementReview({ commitment, agreement }: Props) {
             )}
 
             {/* Consent terms — the /faq framing, verbatim register:
-                consent is an AGREEMENT concern (the assembly composes a
+                consent is an AGREEMENT concern (the process design composes a
                 consent clause and affixes its documents to the trade);
                 the signature over the checkoutHash IS the recorded
                 acceptance — no separate ceremony, no checkbox. */}
@@ -290,7 +290,7 @@ export function AgreementReview({ commitment, agreement }: Props) {
             )}
 
             {/* Provenance — the registered agreement this order instantiates and
-                the assembly's assembly root, both committed under the
+                the process design's process design hash, both committed under the
                 checkoutHash as the provenance leaf. */}
             {agreement?.provenance && (
                 <ReviewSection title="Provenance" testId="preview-provenance">
@@ -300,7 +300,7 @@ export function AgreementReview({ commitment, agreement }: Props) {
                             {agreement.provenance.agreementHash}
                         </dd>
                         <dt className="text-ink-muted">Process design root</dt>
-                        <dd className="font-mono text-ink-primary break-all" data-testid="preview-provenance-assembly-hash">
+                        <dd className="font-mono text-ink-primary break-all" data-testid="preview-provenance-process-design-hash">
                             {agreement.provenance.processDesignHash}
                         </dd>
                     </dl>
@@ -308,7 +308,7 @@ export function AgreementReview({ commitment, agreement }: Props) {
             )}
 
             {/* The orders this order follows — the topology leaf, written by
-                checkout from the assembly entry and committed under the
+                checkout from the process design entry and committed under the
                 checkoutHash beside the provenance. An empty list says the
                 order follows none; an absent leaf renders nothing, since an
                 absent leaf is not an empty list. */}

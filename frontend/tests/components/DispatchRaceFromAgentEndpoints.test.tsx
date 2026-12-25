@@ -42,7 +42,7 @@ import { sealingDeployment } from "@/lib/data/handoff/sealedOrders";
 import { DispatchRacePanel } from "@/components/runtime/DispatchRacePanel";
 import { useDispatchRace } from "@/lib/checkout/dispatchRace";
 import type { MemberCatalog } from "@/lib/registries/types";
-import type { BoundAssembly } from "@/lib/registries/useMemberBoundAssemblies";
+import type { BoundProcessDesign } from "@/lib/registries/useMemberBoundProcessDesigns";
 import { keyOf, primeClauseSpecs } from "../lib/primeClauseSpecs";
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from "../anvilAccounts";
 import { rootAndSubDesign } from "../support/racedCheckout";
@@ -104,7 +104,7 @@ beforeAll(async () => {
     await primeClauseSpecs(["figaro-commerce"]);
     const clauses = { [keyOf("figaro-commerce")]: {} };
     hydrated = rootAndSubDesign(clauses, clauses);
-    designHash = processDesignHashOf(hydrated.assembly);
+    designHash = processDesignHashOf(hydrated.processDesign);
 });
 
 function catalog(address: string, price: string): MemberCatalog {
@@ -175,7 +175,7 @@ function Harness({ catalogs }: { catalogs: MemberCatalog[] }) {
                     currency: TOKEN,
                     payment: 10n,
                     lineItems: [{ itemId: "i1", name: "Coffee", quantity: 1, unitPrice: "10" }],
-                    assembly: { slug: "asm-race", name: "Race", hydratedAssembly: hydrated, coSellerBindings: [] } as BoundAssembly,
+                    processDesign: { slug: "asm-race", name: "Race", hydratedProcessDesign: hydrated, coSellerBindings: [] } as BoundProcessDesign,
                     sellerCatalogs: catalogs,
                     tokenDecimals: 0,
                     clauseFills: {},

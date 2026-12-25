@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
     acceptedPaths,
-    checkSellerBindsProcess,
+    checkSellerBindsProcessDesign,
     parseMemberProfileDocument,
     profileRelayUrl,
     profileSealingKey,
@@ -357,7 +357,7 @@ describe("member profile metadata parser", () => {
         });
     });
 
-    describe("assembly bindings carry the full processDesignHash", () => {
+    describe("process design bindings carry the full processDesignHash", () => {
         const HASH = `0x${"ab".repeat(32)}`;
         const SUBJECT = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48";
 
@@ -370,7 +370,7 @@ describe("member profile metadata parser", () => {
             expect(parseMemberProfileDocument(first)).toEqual(first);
         });
 
-        it("refuses a binding that names its assembly by anything but a 32-byte processDesignHash", () => {
+        it("refuses a binding that names its process design by anything but a 32-byte processDesignHash", () => {
             expect(() => parseMemberProfileDocument({
                 name: "Bob",
                 processBindings: [{ bindingId: "b-1", subjectAddress: SUBJECT }],
@@ -408,7 +408,7 @@ describe("member profile metadata parser", () => {
             expect(acceptedPaths(parseMemberProfileDocument(withPaths([])), HASH)).toEqual(["direct"]);
         });
 
-        it("an assembly the profile does not bind is accepted on no path", () => {
+        it("a process design the profile does not bind is accepted on no path", () => {
             expect(acceptedPaths(parseMemberProfileDocument(withPaths(["batch"])), OTHER)).toEqual([]);
         });
 
@@ -466,7 +466,7 @@ describe("member profile metadata parser", () => {
     });
 });
 
-describe("checkSellerBindsProcess — the seller's own bound assemblies, read at the edge", () => {
+describe("checkSellerBindsProcessDesign — the seller's own bound process designs, read at the edge", () => {
     const SELLER = ANVIL_ACCOUNTS[1];
     const BUYER = ANVIL_ACCOUNTS[0];
     const BOUND = `0x${"11".repeat(32)}` as const;
@@ -485,9 +485,9 @@ describe("checkSellerBindsProcess — the seller's own bound assemblies, read at
         processBindings: [{ bindingId: "b", subjectAddress: SELLER, processDesignHash }],
     });
 
-    it("accepts an order under an assembly the seller's profile binds", async () => {
+    it("accepts an order under a process design the seller's profile binds", async () => {
         const reads: string[] = [];
-        const check = await checkSellerBindsProcess(agreementUnder(BOUND), SELLER, async (member) => {
+        const check = await checkSellerBindsProcessDesign(agreementUnder(BOUND), SELLER, async (member) => {
             reads.push(member);
             return profileBinding(BOUND);
         });
@@ -497,61 +497,61 @@ describe("checkSellerBindsProcess — the seller's own bound assemblies, read at
     });
 
     it("refuses a batch-path order under a binding that declares only the direct path, and accepts it where the binding declares the batch path", async () => {
-        const directOnly = await checkSellerBindsProcess(agreementUnder(BOUND), SELLER, async () => profileBinding(BOUND), "batch");
+        const directOnly = await checkSellerBindsProcessDesign(agreementUnder(BOUND), SELLER, async () => profileBinding(BOUND), "batch");
         expect(directOnly.ok).toBe(false);
         expect(directOnly.reason).toMatch(/does not accept the batch path/);
         const both: MemberProfileMetadata = {
             name: "Seller",
             processBindings: [{ bindingId: "b", subjectAddress: SELLER, processDesignHash: BOUND, paths: ["direct", "batch"] }],
         };
-        expect(await checkSellerBindsProcess(agreementUnder(BOUND), SELLER, async () => both, "batch")).toEqual({ ok: true });
-        expect(await checkSellerBindsProcess(agreementUnder(BOUND), SELLER, async () => both, "direct")).toEqual({ ok: true });
+        expect(await checkSellerBindsProcessDesign(agreementUnder(BOUND), SELLER, async () => both, "batch")).toEqual({ ok: true });
+        expect(await checkSellerBindsProcessDesign(agreementUnder(BOUND), SELLER, async () => both, "direct")).toEqual({ ok: true });
     });
 
     it("takes a null path as a path the binding does not accept, never as none named", async () => {
-        const check = await checkSellerBindsProcess(agreementUnder(BOUND), SELLER, async () => profileBinding(BOUND), null as never);
+        const check = await checkSellerBindsProcessDesign(agreementUnder(BOUND), SELLER, async () => profileBinding(BOUND), null as never);
         expect(check.ok).toBe(false);
         expect(check.reason).toMatch(/does not accept the null path/);
     });
 
     it("matches the binding case-insensitively", async () => {
         const upper = `0x${"AB".repeat(32)}` as const;
-        const check = await checkSellerBindsProcess(agreementUnder(upper.toLowerCase() as `0x${string}`), SELLER, async () => profileBinding(upper));
+        const check = await checkSellerBindsProcessDesign(agreementUnder(upper.toLowerCase() as `0x${string}`), SELLER, async () => profileBinding(upper));
         expect(check.ok).toBe(true);
     });
 
-    it("refuses an order under an assembly the seller has not bound, naming it by slug and full hash", async () => {
-        const check = await checkSellerBindsProcess(agreementUnder(OTHER), SELLER, async () => profileBinding(BOUND));
+    it("refuses an order under a process design the seller has not bound, naming it by slug and full hash", async () => {
+        const check = await checkSellerBindsProcessDesign(agreementUnder(OTHER), SELLER, async () => profileBinding(BOUND));
         expect(check.ok).toBe(false);
         expect(check.reason).toContain(deriveProcessDesignSlug(OTHER));
         expect(check.reason).toContain(OTHER);
         expect(check.reason).toMatch(/has not bound/);
     });
 
-    it("refuses an order whose agreement carries no provenance leaf — every process instantiates an assembly", async () => {
-        const check = await checkSellerBindsProcess(agreementUnder(), SELLER, async () => profileBinding(BOUND));
+    it("refuses an order whose agreement carries no provenance leaf — every process instantiates a process design", async () => {
+        const check = await checkSellerBindsProcessDesign(agreementUnder(), SELLER, async () => profileBinding(BOUND));
         expect(check.ok).toBe(false);
-        expect(check.reason).toMatch(/names no assembly/);
+        expect(check.reason).toMatch(/names no process design/);
     });
 
     it("refuses when no profile reader is given", async () => {
-        const check = await checkSellerBindsProcess(agreementUnder(BOUND), SELLER, undefined);
+        const check = await checkSellerBindsProcessDesign(agreementUnder(BOUND), SELLER, undefined);
         expect(check.ok).toBe(false);
         expect(check.reason).toMatch(/no member-profile reader/);
     });
 
     it("refuses when the seller publishes no profile (null) or its profile cannot be read (a throw)", async () => {
-        const absent = await checkSellerBindsProcess(agreementUnder(BOUND), SELLER, async () => null);
+        const absent = await checkSellerBindsProcessDesign(agreementUnder(BOUND), SELLER, async () => null);
         expect(absent.ok).toBe(false);
         expect(absent.reason).toMatch(/publishes no member profile/);
         expect(absent.reason).toContain(BOUND);
-        const thrown = await checkSellerBindsProcess(agreementUnder(BOUND), SELLER, async () => { throw new Error("gateway down"); });
+        const thrown = await checkSellerBindsProcessDesign(agreementUnder(BOUND), SELLER, async () => { throw new Error("gateway down"); });
         expect(thrown.ok).toBe(false);
         expect(thrown.reason).toMatch(/could not be read/);
     });
 
     it("refuses a profile that binds nothing", async () => {
-        const check = await checkSellerBindsProcess(agreementUnder(BOUND), SELLER, async () => ({ name: "Seller" }));
+        const check = await checkSellerBindsProcessDesign(agreementUnder(BOUND), SELLER, async () => ({ name: "Seller" }));
         expect(check.ok).toBe(false);
         expect(check.reason).toMatch(/has not bound/);
     });
@@ -661,7 +661,7 @@ describe("member profile — the edges of each check", () => {
             version: "a1", buyer: ANVIL_ACCOUNTS[0], seller, clauses: [],
             provenance: { agreementHash: `0x${"33".repeat(32)}`, processDesignHash: HASH },
         };
-        const check = await checkSellerBindsProcess(agreement, seller, async () => ({
+        const check = await checkSellerBindsProcessDesign(agreement, seller, async () => ({
             name: "Seller", processBindings: [{ bindingId: "b", subjectAddress: seller, processDesignHash: HIGHER }],
         }));
         expect(check.ok).toBe(false);

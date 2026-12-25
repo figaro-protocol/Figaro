@@ -25,14 +25,14 @@
  *
  * A third test covers the REVIEW screen — the last surface a designer reads
  * before an irreversible anchor. Terms composed in the drawer (and at the
- * assembly level) must be stated there, on the client-side transition the
+ * process design level) must be stated there, on the client-side transition the
  * Review button performs, with no reload to re-hydrate anything: same chips,
  * same ticks, same composition identity as the canvas. The regression it
  * guards is a review that showed every order as "No terms yet" while the
- * draft — and the assembly publish would have anchored — carried them.
+ * draft — and the process design publish would have anchored — carried them.
  *
  * Another test covers unsaved work: orders, an edge, a clause composed in the
- * drawer, an assembly term and the editorial identity (the description half
+ * drawer, a process design clause and the editorial identity (the description half
  * typed), with no Save. A reload brings every piece back, and so does leaving
  * for the designer hub and returning with the browser's back button: the
  * canvas resumes the new design's autosave on /processes/designer/new.
@@ -43,7 +43,7 @@
  * the enum options render through the spec's own valueLabels (a labeled
  * choice, not a raw token), and changing the chosen value MOVES the canvas's
  * live composition identity — the designer sees that a regime variant is a
- * SIBLING assembly, not a setting on the one they are editing. Every enum
+ * SIBLING process design, not a setting on the one they are editing. Every enum
  * value is DISCOVERED from the rendered spec; nothing is hardcoded.
  *
  * Requires Anvil + ./scripts/deploy-local.sh + Kubo + the dev server.
@@ -53,7 +53,7 @@ import type { Hex } from 'viem';
 import { keyOf, primeRegisteredClauseSpecs, canvasOrders, openOrderRegistry, registryClause, DESIGNER_HUB_PATH, waitForDesignerCanvas, openNewDesign, reviewDraft, saveDraft, reopenDraft } from './devnet-helpers';
 import type { Page } from '@playwright/test';
 import { DRAFT_INDEX_KEY, NEW_DESIGN_AUTOSAVE_KEY } from '@/lib/designer/syntheticDesignStore';
-import { composedClauseChip } from './probeAssembly';
+import { composedClauseChip } from './probeProcessDesign';
 
 let GEO_CLAUSE_KEY: Hex;
 let CONSENT_CLAUSE_KEY: Hex;
@@ -63,7 +63,7 @@ let CONSENT_CLAUSE_KEY: Hex;
 let REGIME_CLAUSE_KEY: Hex;
 const REGIME_FIELD = 'disclosure';
 // The composition a beta tester drew: two order-scoped terms plus a
-// dispute forum composed once for the whole assembly.
+// dispute forum composed once for the whole process design.
 let SCHEDULE_CLAUSE_KEY: Hex;
 let ACCEPTANCE_CLAUSE_KEY: Hex;
 let FORUM_CLAUSE_KEY: Hex;
@@ -154,9 +154,9 @@ test.describe('Designer AgreementDrawer (devnet)', () => {
         const geoToggle = await openGeoToggle(page);
         await geoToggle.check();
 
-        // ── An assembly-scoped term ──────────────────────────────────────────
-        const forumToggle = page.getByTestId(`assembly-terms-clause-${FORUM_CLAUSE_KEY}`);
-        await expect(forumToggle, 'the assembly-terms panel surfaces the forum clause').toHaveCount(1, { timeout: 20000 });
+        // ── A process-design-scoped term ──────────────────────────────────────────
+        const forumToggle = page.getByTestId(`process-design-clauses-clause-${FORUM_CLAUSE_KEY}`);
+        await expect(forumToggle, 'the process-design-clauses panel surfaces the forum clause').toHaveCount(1, { timeout: 20000 });
         await forumToggle.check();
 
         // ── The editorial identity; the description left half typed, no blur ─
@@ -193,8 +193,8 @@ test.describe('Designer AgreementDrawer (devnet)', () => {
             await expect(page.getByTestId('designer-summary-input'), `${when}: the summary`).toHaveValue('Two legs, one join');
             await expect(page.getByTestId('designer-description-input'), `${when}: the half-typed description`).toHaveValue('The buyer rec');
             await expect(
-                page.getByTestId(`assembly-terms-clause-${FORUM_CLAUSE_KEY}`),
-                `${when}: the assembly term`,
+                page.getByTestId(`process-design-clauses-clause-${FORUM_CLAUSE_KEY}`),
+                `${when}: the process design clause`,
             ).toBeChecked({ timeout: 20000 });
             await expect(identity, `${when}: the same composition identity`).toHaveText(identityBefore, { timeout: 30000 });
             await expect(await openGeoToggle(page), `${when}: the clause composed on the root`).toBeChecked();
@@ -283,10 +283,10 @@ test.describe('Designer AgreementDrawer (devnet)', () => {
         const commerceToggle = registryClause(page, keyOf('figaro-commerce'));
         await expect(commerceToggle, 'the drawer offers the commerce clause as a checkbox').toHaveCount(1, { timeout: 30000 });
         await commerceToggle.check();
-        const hashReadout = page.getByTestId('designer-assembly-hash');
+        const hashReadout = page.getByTestId('designer-process-design-hash');
         await expect(hashReadout).toBeVisible({ timeout: 30000 });
         const before = await hashReadout.getAttribute('title');
-        expect(before, 'the identity readout carries the full assembly hash').toMatch(/^0x[0-9a-f]{64}$/);
+        expect(before, 'the identity readout carries the full process design hash').toMatch(/^0x[0-9a-f]{64}$/);
 
         // Compose the regime clause on the root order.
         const regimeToggle = registryClause(page, REGIME_CLAUSE_KEY);
@@ -328,11 +328,11 @@ test.describe('Designer AgreementDrawer (devnet)', () => {
         const first = await hashReadout.getAttribute('title');
 
         // Pick a DIFFERENT regime — same clauses, same topology, one changed
-        // design fill: a different assembly hash, i.e. a sibling assembly.
+        // design fill: a different process design hash, i.e. a sibling process design.
         await page.getByTestId(`drawer-field-${REGIME_CLAUSE_KEY}-${REGIME_FIELD}-${tokens[1]}`).check();
         await expect(
             hashReadout,
-            'flipping a design fill is a DIFFERENT assembly, visibly — not a silent mutation of the same one',
+            'flipping a design fill is a DIFFERENT process design, visibly — not a silent mutation of the same one',
         ).not.toHaveAttribute('title', first!, { timeout: 10000 });
 
         // Editorial prose is excluded from the composition subset — renaming
@@ -362,10 +362,10 @@ test.describe('Designer AgreementDrawer (devnet)', () => {
             await box.check();
         }
 
-        // ── Compose one ASSEMBLY-scoped term — a dispute forum, composed once
+        // ── Compose one PROCESS-DESIGN-scoped term — a dispute forum, composed once
         //    for the whole design and folded into every agreement at checkout ──
-        const forumToggle = page.getByTestId(`assembly-terms-clause-${FORUM_CLAUSE_KEY}`);
-        await expect(forumToggle, 'the assembly-terms panel surfaces the forum clause').toHaveCount(1, { timeout: 20000 });
+        const forumToggle = page.getByTestId(`process-design-clauses-clause-${FORUM_CLAUSE_KEY}`);
+        await expect(forumToggle, 'the process-design-clauses panel surfaces the forum clause').toHaveCount(1, { timeout: 20000 });
         await forumToggle.check();
 
         // The canvas states the composition on the node itself — the reading the
@@ -374,15 +374,15 @@ test.describe('Designer AgreementDrawer (devnet)', () => {
         await expect(canvasChips, 'the canvas node states both composed terms').toHaveCount(2, { timeout: 10000 });
 
         // The identity the canvas shows is the one the review must show.
-        const canvasHash = await page.getByTestId('designer-assembly-hash').getAttribute('title');
-        expect(canvasHash, 'the canvas states a full assembly hash').toMatch(/^0x[0-9a-f]{64}$/);
+        const canvasHash = await page.getByTestId('designer-process-design-hash').getAttribute('title');
+        expect(canvasHash, 'the canvas states a full process design hash').toMatch(/^0x[0-9a-f]{64}$/);
 
         // Publishing needs the editorial identity; Review is the gate before it.
         // ── Review: the CLIENT-SIDE transition, with no reload to re-hydrate ──
         await reviewDraft(page, {
             name: `Review fidelity ${Date.now()}`,
             summary: 'The review states what the canvas holds.',
-            description: 'Two order terms and one assembly term, composed through the UI.',
+            description: 'Two order terms and one process design clause, composed through the UI.',
         });
         await expect(page.getByTestId('view-source-badge')).toContainText('review', { timeout: 30000 });
 
@@ -401,11 +401,11 @@ test.describe('Designer AgreementDrawer (devnet)', () => {
             ).toHaveCount(1);
         }
 
-        // The assembly-scoped term travels too — invisible here, it would be
+        // The process-design-scoped term travels too — invisible here, it would be
         // anchored unread.
         await expect(
-            page.getByTestId('view-assembly-terms').getByTestId(`assembly-terms-clause-${FORUM_CLAUSE_KEY}`),
-            'the review states the assembly-scoped term the canvas composed',
+            page.getByTestId('view-process-design-clauses').getByTestId(`process-design-clauses-clause-${FORUM_CLAUSE_KEY}`),
+            'the review states the process-design-scoped term the canvas composed',
         ).toBeChecked({ timeout: 20000 });
 
         // The drawer agrees with the chips: the composed clauses are ticked.
@@ -419,9 +419,9 @@ test.describe('Designer AgreementDrawer (devnet)', () => {
             ).toBeChecked({ timeout: 20000 });
         }
 
-        // One assembly, one hash: the identity reviewed is the identity composed.
+        // One process design, one hash: the identity reviewed is the identity composed.
         await expect(
-            page.getByTestId('designer-assembly-hash'),
+            page.getByTestId('designer-process-design-hash'),
             'the review carries the canvas composition, byte for byte',
         ).toHaveAttribute('title', canvasHash!, { timeout: 20000 });
 

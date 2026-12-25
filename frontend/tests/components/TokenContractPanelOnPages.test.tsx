@@ -57,7 +57,7 @@ vi.mock("@/lib/registries/useRegisteredCatalogs", async () => {
     const { catalogsMock, kitchen, MEAL } = await import("../support/checkoutPageMock");
     return catalogsMock(kitchen({ items: [MEAL] }));
 });
-vi.mock("@/lib/registries/useMemberBoundAssemblies", async () => (await import("../support/checkoutPageMock")).designMock("plain", "Plain", () => [{ id: "agreement-0" }]));
+vi.mock("@/lib/registries/useMemberBoundProcessDesigns", async () => (await import("../support/checkoutPageMock")).designMock("plain", "Plain", () => [{ id: "agreement-0" }]));
 vi.mock("@figaro-protocol/sdk", async (importOriginal) =>
     (await import("../support/checkoutPageMock")).pinnedDesignSdkMock(await importOriginal<typeof import("@figaro-protocol/sdk")>(), { designHash: `0x${"00".repeat(32)}`, plan: () => [] }));
 vi.mock("@/lib/checkout", async () => (await import("../support/checkoutPageMock")).checkoutMock(() => m.address, () => ({

@@ -1,8 +1,8 @@
 /**
  * Attestations compared — whether the parties' filings under one stage of an
- * assembly-scoped clause agree, derived at read time.
+ * process-design-scoped clause agree, derived at read time.
  *
- * The clause here is made up: an assembly-scoped spec with a declared witness
+ * The clause here is made up: a process-design-scoped spec with a declared witness
  * stage, loaded into the spec cache as `useClauseSpecs` loads a registered
  * one. The reader names no clause, so a spec it has never seen flows through
  * it: two parties filing the same values agree (array order carries no
@@ -125,7 +125,7 @@ async function verdict(clauseKey: Hex): Promise<HTMLElement> {
     return el;
 }
 
-describe("StageAttestationComparison — the parties' filings under one assembly-scoped stage", () => {
+describe("StageAttestationComparison — the parties' filings under one process-design-scoped stage", () => {
     it("two parties filing the same values agree, whatever the order of their array items and the case of their hex", async () => {
         const reordered = {
             ...variation,

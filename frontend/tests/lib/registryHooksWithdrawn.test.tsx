@@ -1,10 +1,10 @@
 /**
- * A withdrawn clause, agreement or assembly leaves view in the registry hooks
+ * A withdrawn clause, agreement or process design leaves view in the registry hooks
  * (K4: surfacing derives from the LIVE stake). Each hook reads real encoded
  * `Registered` and `DepositWithdrawn` logs through its own row projection,
  * from a list of keys that also holds entries and withdrawals of every other
  * kind, which no hook lists or folds into its own:
- *  - `usePublishedAgreements` and `useAllPublishedAssemblies` (the network-wide
+ *  - `usePublishedAgreements` and `useAllPublishedProcessDesigns` (the network-wide
  *    read) drop a withdrawn entry; the registering wallet's read and
  *    `includeWithdrawn` keep it, flagged.
  *  - `useAllRegisteredClauses` keeps every row flagged (spec loading never
@@ -33,7 +33,7 @@ vi.mock("@/lib/registries/contracts", async (importOriginal) =>
 import { KEY_REGISTRY_ABI, AGREEMENT_KIND, CLAUSE_KIND, PROCESS_DESIGN_KIND } from "@figaro-protocol/sdk";
 import { useAllRegisteredClauses } from "@/lib/registries/useClauseRegistry";
 import { usePublishedAgreements } from "@/lib/registries/useAgreementRegistry";
-import { useAllPublishedAssemblies, usePublishedAssemblies } from "@/lib/registries/useProcessRegistry";
+import { useAllPublishedProcessDesigns, usePublishedProcessDesigns } from "@/lib/registries/useProcessDesignRegistry";
 import { isLiveRegistration } from "@/lib/shared/clauseSpecSource";
 import { createRegistryEventScan } from "@/lib/registries/registryEventScan";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
@@ -97,7 +97,7 @@ describe("a withdrawn entry leaves view in the registry hooks", () => {
         expect(optedRead.value?.map((r) => r.agreementHash)).toEqual([KEY_LIVE, KEY_GONE]);
     });
 
-    it("assemblies: the network-wide read drops the withdrawn one; the wallet's read keeps it flagged", async () => {
+    it("process designs: the network-wide read drops the withdrawn one; the wallet's read keeps it flagged", async () => {
         chainHolds(
             PROCESS_DESIGN_KIND,
             [
@@ -108,12 +108,12 @@ describe("a withdrawn entry leaves view in the registry hooks", () => {
             "Registered",
         );
 
-        const all = renderHook(() => useAllPublishedAssemblies());
+        const all = renderHook(() => useAllPublishedProcessDesigns());
         const allRead = await settled(all.result);
         expect(allRead.status).toBe("present");
         expect(allRead.value?.map((r) => r.processDesignHash)).toEqual([KEY_LIVE]);
 
-        const own = renderHook(() => usePublishedAssemblies(REGISTRANT));
+        const own = renderHook(() => usePublishedProcessDesigns(REGISTRANT));
         const ownRead = await settled(own.result);
         expect(ownRead.value?.map((r) => [r.processDesignHash, r.stakeWithdrawn])).toEqual([
             [KEY_LIVE, false],
@@ -176,7 +176,7 @@ describe("a withdrawn entry leaves view in the registry hooks", () => {
         const hooks = [
             renderHook(() => useAllRegisteredClauses()),
             renderHook(() => usePublishedAgreements(undefined)),
-            renderHook(() => useAllPublishedAssemblies()),
+            renderHook(() => useAllPublishedProcessDesigns()),
         ];
         for (const h of hooks) {
             const read = await settled(h.result);

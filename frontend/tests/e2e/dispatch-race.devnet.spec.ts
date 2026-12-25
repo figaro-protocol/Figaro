@@ -2,7 +2,7 @@
  * dispatch-race.devnet.spec.ts — MARKET FORMATION WITH ZERO CONTRACTS: the
  * countersign-first dispatch race, end to end, UI on every wallet.
  *
- * The SAME delivery assembly as buyer-assigned — the merchant binds it with
+ * The SAME delivery process design as buyer-assigned — the merchant binds it with
  * NO courier designation — resolved by the RACE instead of the manual picker:
  *
  *   seed     → two couriers (anvil[25]/[26], re-seeded through the canonical
@@ -93,8 +93,8 @@ test.describe('DISPATCH RACE — countersign-first market formation, zero contra
 
         await standAtDeliveryDevice(page);
 
-        // ── ENSURE the delivery assembly (shared author-if-absent). ──
-        // ── BIND (idempotent): Aurora pins the assembly, designating NOBODY —
+        // ── ENSURE the delivery process design (shared author-if-absent). ──
+        // ── BIND (idempotent): Aurora pins the process design, designating NOBODY —
         //    the absence IS what makes the courier node race-able. ──
         const { deliverySlug, deliveryHash } = await ensureDeliveryBound(page, MERCHANT);
         await expectNoCourierDesignated(MERCHANT, deliveryHash, 'the merchant binding designates no courier — the node is genuinely unbound');

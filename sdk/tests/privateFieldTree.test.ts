@@ -425,9 +425,9 @@ describe("M2. two entries built from the same input data never share a per-field
     it("an offer built from data that carries a seed draws its own", async () => {
         const BUYER = privateKeyToAccount(ANVIL_KEYS[0]);
         const wallet = createWalletClient({ account: BUYER, transport: http("http://localhost:0") });
-        const assembly = hydrateAuthored({ agreements: [{ id: "agreement-0", clauses: { [COMMERCE_KEY]: {}, [FLAG.clauseKey]: {} }, follows: [] }] });
+        const processDesign = hydrateAuthored({ agreements: [{ id: "agreement-0", clauses: { [COMMERCE_KEY]: {}, [FLAG.clauseKey]: {} }, follows: [] }] });
         const params = {
-            assembly, seller: S, currency: "0xcccccccccccccccccccccccccccccccccccccccc" as Hex, payment: 1000n, chainId: CHAIN_ID,
+            processDesign, seller: S, currency: "0xcccccccccccccccccccccccccccccccccccccccc" as Hex, payment: 1000n, chainId: CHAIN_ID,
             core: "0x000000000000000000000000000000000000c0de" as Hex, deadline: 1_900_000_000n, specs: SPECS,
             overrides: { [COMMERCE_KEY]: COMMERCE, [FLAG.clauseKey]: input },
         };

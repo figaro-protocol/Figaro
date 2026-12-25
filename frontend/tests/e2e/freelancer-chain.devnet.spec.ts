@@ -1,14 +1,14 @@
 /**
  * freelancer-chain.devnet.spec.ts
  *
- * FREELANCE VALUE CHAIN — the reference assembly's named test
+ * FREELANCE VALUE CHAIN — the reference process design's named test
  * (process-designs/freelancer-value-chain.json; family 8b — a lead freelancer and
  * two contributors, each a co-equal bonded order in one process, every
  * deliverable traveling the encrypted content hand-off, one resolution).
  *
  * The spec CONSUMES the anchored reference (registry → IPFS, discovered by
  * shape: three orders, every one composing the content hand-off — no other
- * anchored assembly does), seeds its three sellers (the lead's binding
+ * anchored process design does), seeds its three sellers (the lead's binding
  * designates the contributors through the per-clause commit-order cursor),
  * and runs the chain end to end with every value leg from chain:
  *
@@ -50,7 +50,7 @@ import { projectResolutionGraph, projectValueFlow, readFundingLegs } from '@figa
 import { mnemonicToAccount, privateKeyToAccount } from 'viem/accounts';
 import { parseUnits, type Hex } from 'viem';
 import {
-    LOCAL_ANVIL, confirmAgreementPreviews, fillFreelancerChainCheckout, findFreelancerChainAssembly, latestMemberProfileURI, readLocalDeploymentConfig, resolveIpfsURI, waitForConnected,
+    LOCAL_ANVIL, confirmAgreementPreviews, fillFreelancerChainCheckout, findFreelancerChainProcessDesign, latestMemberProfileURI, readLocalDeploymentConfig, resolveIpfsURI, waitForConnected,
     keyOf, primeRegisteredClauseSpecs, anchoredProcessDesignHash, setVenueRate, venueRate, swapCoordinatorStated, publishSealingKeys, committedThrough, localPublicClient, readOrderEvents,
 } from './devnet-helpers';
 import { formatToken } from '@/lib/shared/utils';
@@ -71,7 +71,7 @@ const BUYER = ANVIL_ACCOUNTS[0] as Hex;
 // Indices 22-24: DEDICATED to this spec, past the populate-seeded sellers
 // (5-12) and every other spec's self-seeded range. Self-seeding a
 // populate-owned index (this spec once used 9/10/11 = Saffron/Pomodoro/Harbor)
-// STOMPS the shared catalog that adopters like assembly-chain read
+// STOMPS the shared catalog that adopters like process-design-chain read
 // read-only — the wallet-index-collision class. anvil runs --accounts 47.
 const CHAIN_SELLERS: Array<{ index: number; label: string; item: string; price: string }> = [
     { index: 22, label: 'lead', item: 'Lead deliverable', price: '2' },
@@ -136,7 +136,7 @@ test.describe('FREELANCE VALUE CHAIN — three bonded deliverables over the encr
         const token = config.tokenAddress as Hex;
         const balanceOf = (who: Hex) => tokenBalance(token, who);
 
-        const slug = await findFreelancerChainAssembly();
+        const slug = await findFreelancerChainProcessDesign();
         const sellers = CHAIN_SELLERS.map((s) => ({
             ...s,
             address: mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: s.index }).address as Hex,
@@ -299,7 +299,7 @@ test.describe('FREELANCE VALUE CHAIN — three bonded deliverables over the encr
         const { router: venue } = await swapCoordinatorStated();
         const publicClient = localPublicClient();
 
-        const slug = await findFreelancerChainAssembly();
+        const slug = await findFreelancerChainProcessDesign();
         const sellers = CHAIN_SELLERS.map((s) => ({
             ...s,
             address: mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: s.index }).address as Hex,

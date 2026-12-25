@@ -43,7 +43,7 @@ export function attestationReceipt(
     clauseId: Hex,
 ): { clauseDataHash: Hex; proof: readonly Hex[] } | { problem: string } {
     if (hexEqual(clauseId, PROVENANCE_LEAF_KEY)) {
-        if (agreement.provenance === undefined) return { problem: "The signed agreement names no assembly — no provenance leaf to attest" };
+        if (agreement.provenance === undefined) return { problem: "The signed agreement names no process design — no provenance leaf to attest" };
         return provenanceLeafAttestation(agreement);
     }
     // The clauseId here is a runtime value (the clause being attested), not a

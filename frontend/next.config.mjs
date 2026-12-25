@@ -185,7 +185,7 @@ function assertSiteRpcMapInProductionBuild() {
 //     points straight at the chain endpoint in every environment (see
 //     `lib/shared/publicClient.ts`).
 //   - Dynamic route segments over open-world ids → query params. An id (any
-//     processId / seller address / assembly slug) is unknowable at build time,
+//     processId / seller address / process design slug) is unknowable at build time,
 //     so `generateStaticParams` cannot enumerate it. The id-bearing routes read
 //     it client-side from a query param behind a Suspense boundary:
 //       /orders/view?process=<id>   /audit/view?process=<id>

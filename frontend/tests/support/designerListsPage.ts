@@ -18,7 +18,7 @@ vi.mock("@/lib/registries/useWithdrawStake", async () => (await import("./design
 vi.mock("@/lib/registries/withdrawGate", async (importOriginal) =>
     (await import("./designerRegistriesMock")).openWithdrawGate(await importOriginal<typeof import("@/lib/registries/withdrawGate")>()));
 vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({}) }));
-vi.mock("@/components/assemblies/AssemblyShapeLine", () => ({ AssemblyShapeLine: () => null }));
+vi.mock("@/components/process-designs/ProcessDesignShapeLine", () => ({ ProcessDesignShapeLine: () => null }));
 
 /** The key each row registers under. */
 export const KEY = `0x${"a1".repeat(32)}` as const;
@@ -27,9 +27,9 @@ const TX = `0x${"ab".repeat(32)}`;
 export const ROWS = {
     clause: (by: string) => ({ clauseKey: KEY, contentURI: "ipfs://QmClause", registeredBy: by, blockNumber: 7n, transactionHash: TX, stakeWithdrawn: false }),
     agreement: (by: string) => ({ agreementHash: KEY, contentURI: "ipfs://QmAgreement", registeredBy: by, blockNumber: 7n, transactionHash: TX, stakeWithdrawn: false }),
-    assembly: (by: string) => ({
-        processDesignHash: KEY, slug: "point-of-sale", name: "Point of sale", contentURI: "ipfs://QmAssembly",
-        registeredBy: by, blockNumber: 7n, state: "loaded", hydratedAssembly: null,
+    processDesign: (by: string) => ({
+        processDesignHash: KEY, slug: "point-of-sale", name: "Point of sale", contentURI: "ipfs://QmProcessDesign",
+        registeredBy: by, blockNumber: 7n, state: "loaded", hydratedProcessDesign: null,
     }),
 };
 
@@ -47,6 +47,6 @@ export const lists = {
 vi.mock("@/lib/shared/viewedWallet", () => ({
     useViewedWallet: (connected: `0x${string}` | undefined) => lists.named ?? connected,
 }));
-vi.mock("@/lib/registries/assemblyChoices", () => ({ useAssemblyChoices: (subject: string | undefined) => lists.read(ROWS.assembly, subject) }));
+vi.mock("@/lib/registries/processDesignChoices", () => ({ useProcessDesignChoices: (subject: string | undefined) => lists.read(ROWS.processDesign, subject) }));
 vi.mock("@/lib/registries/useAgreementRegistry", async () =>
     (await import("./designerRegistriesMock")).listedAgreementsMock((subject: string | undefined) => lists.read(ROWS.agreement, subject)));

@@ -71,7 +71,7 @@ vi.mock("@/lib/composability/useSwapComposition", () => ({
     }),
 }));
 vi.mock("@/lib/registries/useRegisteredCatalogs", async () => (await import("../support/checkoutPageMock")).twoTokenKitchenMock());
-vi.mock("@/lib/registries/useMemberBoundAssemblies", async () => (await import("../support/checkoutPageMock")).twoOrderDesignMock());
+vi.mock("@/lib/registries/useMemberBoundProcessDesigns", async () => (await import("../support/checkoutPageMock")).twoOrderDesignMock());
 vi.mock("@figaro-protocol/sdk", async (importOriginal) =>
     (await import("../support/checkoutPageMock")).unboundSubOrderSdkMock(await importOriginal<typeof import("@figaro-protocol/sdk")>()));
 vi.mock("@/lib/checkout", async () => (await import("../support/checkoutPageMock")).recordedCheckoutMock(H, () => ({
@@ -83,10 +83,10 @@ vi.mock("@/lib/checkout", async () => (await import("../support/checkoutPageMock
     }),
 })));
 // Three orders: the root and two sub-orders.
-vi.mock("@/lib/checkout/assemblyCheckout", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/checkout/assemblyCheckout")>()),
+vi.mock("@/lib/checkout/processDesignCheckout", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/checkout/processDesignCheckout")>()),
     checkoutMeasureRefusals: () => [],
-    executeAssemblyCheckout: (await import("../support/checkoutPageMock")).refusedWalk(H, 2),
+    executeProcessDesignCheckout: (await import("../support/checkoutPageMock")).refusedWalk(H, 2),
 }));
 vi.mock("@/lib/checkout/cartStore", async () => (await import("../support/checkoutPageMock")).cartMock());
 vi.mock("@/lib/checkout/dispatchRace", async () => (await import("../support/checkoutPageMock")).wonRaceMock());

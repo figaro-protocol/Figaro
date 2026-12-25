@@ -370,7 +370,7 @@ describe("overlayRows — the open graph class", () => {
         expect(row.provenanceLeaf).toBe(true);
         expect(row.clauseId).toBeNull();
         expect(row.specResolved).toBe(true);
-        expect(row.title).toBe("Assembly provenance");
+        expect(row.title).toBe("Process design provenance");
         expect(row.posture).toBe("decoded");
     });
 
@@ -394,7 +394,7 @@ describe("overlayRows — the open graph class", () => {
         expect(overlayRows([])).toEqual([]);
     });
 
-    it("narrows to ONE market by what its processes attested, not by what its assembly composed", () => {
+    it("narrows to ONE market by what its processes attested, not by what its process design composed", () => {
         const mine = `0x${"aa".repeat(32)}` as `0x${string}`;
         const theirs = `0x${"bb".repeat(32)}` as `0x${string}`;
         const attribution = new Map([

@@ -32,7 +32,7 @@ import { MEMBERS_REGISTRY_ABI, REGISTRY_CONTRACTS } from "@/lib/registries/contr
 import { cachedGetLogsMulti } from "@/lib/core/indexer";
 import { historyRead, type HistoryReadOptions } from "@/lib/core/eventCache";
 
-// Event defs come from the canonical SDK ABI, like the clause/assembly readers.
+// Event defs come from the canonical SDK ABI, like the clause/process-design readers.
 const EV_MEMBER_REGISTERED = getAbiItem({ abi: MEMBERS_REGISTRY_ABI, name: "MemberRegistered" });
 const EV_MEMBER_PROFILE_UPDATED = getAbiItem({ abi: MEMBERS_REGISTRY_ABI, name: "MemberProfileUpdated" });
 // The DE-SURFACING event, deliberately NOT `MemberWithdrawn`. Withdrawal is two
@@ -80,8 +80,8 @@ function foldMembers(events: MembersRegistryEvents): DiscoveryGraph {
         clauseWithdrawn: [],
         memberRegistered: events.registered,
         memberWithdrawn: events.withdrawn,
-        assemblyRegistered: [],
-        assemblyWithdrawn: [],
+        processDesignRegistered: [],
+        processDesignWithdrawn: [],
         agreementRegistered: [],
         agreementWithdrawn: [],
     });

@@ -1,11 +1,11 @@
 /**
- * reconstructOrders.ts — ONE walk from an assembly to its orders.
+ * reconstructOrders.ts — ONE walk from a process design to its orders.
  *
- * Every consumer that turns a assembly into FigaroCore orders — an agent
+ * Every consumer that turns a process design into FigaroCore orders — an agent
  * originating a chain (`@figaro-protocol/sdk/agent` `buildChainOffers`), a checkout
- * realizing a bound assembly, a designer displaying a draft — performs the
+ * realizing a bound process design, a designer displaying a draft — performs the
  * same walk: order the registered agreements so parents precede children,
- * detect the root, replace assembly-local parent ids with real EIP-712 order
+ * detect the root, replace process-design-local parent ids with real EIP-712 order
  * hashes, accumulate cumulative value, and derive each order's hash and the
  * process id from the root. This module is that walk's single home.
  *
@@ -21,7 +21,7 @@
  * A DAG of orders under one root: FigaroCore sees a LINEAR sequence of
  * commits updating a monotonic cumulative-value accumulator; DAG topology is
  * off-chain (each order's parents' order hashes in its agreement's topology
- * leaf, `Agreement.follows`, written from the assembly entry's `follows`).
+ * leaf, `Agreement.follows`, written from the process design entry's `follows`).
  */
 
 import { agreementClauses, processDesignFollows, processDesignHashOf } from "./process.js";
@@ -50,41 +50,41 @@ import { hexEqual, type Address, type Commitment, type Hex } from "./types.js";
 
 /** One agreement, in commit order. */
 export interface PlannedProcessOrder {
-    /** Agreement id (matches `assembly.agreements[].id`). */
+    /** Agreement id (matches `processDesign.agreements[].id`). */
     nodeId: string;
     /** The registered agreement the agreement binds. */
     agreementHash: Hex;
-    /** The agreement's clause bag (clauseKey → values): the assembly-scoped
+    /** The agreement's clause bag (clauseKey → values): the process-design-scoped
      *  clauses, the registered agreement's clauses and the agreement's own
      *  fills over them. */
     clauses: Record<string, Record<string, unknown>>;
-    /** Assembly-local parent node ids (empty on the root). */
+    /** Process-design-local parent node ids (empty on the root). */
     parentLocalIds: string[];
     /** Position in commit order — 0 is the root. */
     index: number;
 }
 
 /**
- * The assembly's agreements in commit order (parents before children, root
+ * The process design's agreements in commit order (parents before children, root
  * first), each with its clause bag read from its hydrated registered
  * agreement. Throws on a cyclic topology and on an agreement whose agreement
- * is not hydrated; a assembly whose first node has parents (a sub-order with
+ * is not hydrated; a process design whose first node has parents (a sub-order with
  * no root) is rejected by the realization layer.
  */
 export function planProcessOrders(hydrated: HydratedProcessDesign): PlannedProcessOrder[] {
-    const { assembly } = hydrated;
-    const byId = new Map(assembly.agreements.map((a) => [a.id, a]));
+    const { processDesign } = hydrated;
+    const byId = new Map(processDesign.agreements.map((a) => [a.id, a]));
     const orderedIds = topologicalOrder(
-        assembly.agreements.map((a) => a.id),
+        processDesign.agreements.map((a) => a.id),
         (id) => [...processDesignFollows(byId.get(id) as ProcessDesignAgreement)],
         "throw",
     );
-    // THE ASSEMBLY-SCOPE FOLD: the assembly's
-    // assembly-scoped clauses — terms of the composition itself (a
+    // THE PROCESS-DESIGN-SCOPE FOLD: the process design's
+    // process-design-scoped clauses — terms of the composition itself (a
     // denomination pin, a dispute forum) — fold into EVERY node's clause bag,
     // so every agreement carries them and every party signs them. Mechanical:
     // neither the designer nor any party repeats anything.
-    const processClauses = assembly.processClauses ?? {};
+    const processClauses = processDesign.processClauses ?? {};
     return orderedIds.map((id, index) => {
         const entry = byId.get(id) as ProcessDesignAgreement;
         return {
@@ -97,10 +97,10 @@ export function planProcessOrders(hydrated: HydratedProcessDesign): PlannedProce
     });
 }
 
-/** Build an Agreement from a assembly node's clause bag: each clause key → a
+/** Build an Agreement from a process design node's clause bag: each clause key → a
  *  clause, caller overrides merged in (`mergeOverrides`: a value for a clause
  *  the bag does not hold adds that clause, never drops). The key is the clause's identity, so
- *  the assembly pinned WHICH clause it composed and no registry read is made. */
+ *  the process design pinned WHICH clause it composed and no registry read is made. */
 export function agreementFromClauses(
     clauses: Record<string, Record<string, unknown>>,
     buyer: Address,
@@ -124,7 +124,7 @@ export interface ReconstructNodeSpec {
     seller: Address;
     /** This node's payment (the value it adds). */
     payment: bigint;
-    /** Per-clause field values merged onto the assembly's clause data (e.g.
+    /** Per-clause field values merged onto the process design's clause data (e.g.
      *  the line-items clause's `{ lineItems }`). Keyed by clause key; the SDK
      *  names none. The payment and the token are the commitment's, never a
      *  clause's. */
@@ -136,7 +136,7 @@ export interface ReconstructParams {
     currency: Address;
     chainId: number;
     core: Address;
-    /** One spec per assembly node id. */
+    /** One spec per process design node id. */
     nodes: (planned: PlannedProcessOrder) => ReconstructNodeSpec;
     /**
      * When supplied, agreements build through the spec-default projection
@@ -203,21 +203,21 @@ export async function reconstructOrdersFromProcessDesign(
     const realHash = new Map<string, Hex>();
     let rootProcessId: Hex | null = null;
     let cumulative = 0n;
-    // The assembly's OWN assembly hash — every realized order carries it,
+    // The process design's OWN process design hash — every realized order carries it,
     // beside its agreement's agreement hash, as the agreement's provenance
     // leaf (see fillWalkProvenance).
-    const processDesignHash = processDesignHashOf(hydrated.assembly);
+    const processDesignHash = processDesignHashOf(hydrated.processDesign);
     const out: ReconstructedOrder[] = [];
 
     for (const node of planned) {
         const spec = params.nodes(node);
         const isRoot = node.index === 0;
         if (!isRoot && rootProcessId === null) {
-            throw new Error("assembly has a sub-order but no root");
+            throw new Error("process design has a sub-order but no root");
         }
 
         cumulative += spec.payment;
-        // Assembly-local parent ids → the REAL order hashes built for those
+        // Process-design-local parent ids → the REAL order hashes built for those
         // nodes, written into the agreement's topology leaf ([] on the root).
         const follows = realParents(node, realHash);
         const clauses = node.clauses;
@@ -282,7 +282,7 @@ export async function reconstructOrdersFromProcessDesign(
     return out;
 }
 
-/** A node's assembly-local parent ids, as the REAL order hashes built for
+/** A node's process-design-local parent ids, as the REAL order hashes built for
  *  those nodes. Empty for the root. */
 function realParents(node: PlannedProcessOrder, realHash: Map<string, Hex>): Hex[] {
     return node.parentLocalIds.map((localId) => {
@@ -295,7 +295,7 @@ function realParents(node: PlannedProcessOrder, realHash: Map<string, Hex>): Hex
 /** Write the orders the order follows — their order hashes, `[]` for the
  *  root — into the agreement's topology leaf (`Agreement.follows`) BEFORE
  *  hashing: the agreement format's own field, never a clause, filled at
- *  instantiation from the assembly entry's `follows`, as the provenance is.
+ *  instantiation from the process design entry's `follows`, as the provenance is.
  *  An agreement already naming the SAME edges in the same order passes
  *  (case-insensitive); one naming other edges throws — an agreement
  *  claiming another place in the process than the one the walk gives it is
@@ -314,7 +314,7 @@ export function fillWalkTopology(agreement: Agreement, follows: readonly Hex[], 
 }
 
 /** Write the order's provenance — the registered agreement its agreement
- *  binds and the instantiated assembly's OWN assembly hash — into the
+ *  binds and the instantiated process design's OWN process design hash — into the
  *  agreement's provenance leaf (`Agreement.provenance`) BEFORE hashing: the
  *  agreement format's own field, never a clause; neither hash can
  *  appear inside the composition it hashes, so it fills at instantiation,

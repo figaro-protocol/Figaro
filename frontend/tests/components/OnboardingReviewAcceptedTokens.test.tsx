@@ -29,8 +29,8 @@ const m = vi.hoisted(() => ({
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock());
 // The registry's published process designs: the read is the transport.
-vi.mock("@/lib/registries/assemblyChoices", () => ({
-    useAssemblyChoices: () => ({ read: m.choices, refetch: vi.fn() }),
+vi.mock("@/lib/registries/processDesignChoices", () => ({
+    useProcessDesignChoices: () => ({ read: m.choices, refetch: vi.fn() }),
 }));
 vi.mock("@/hooks/useTokenSymbol", () => ({
     useTokenSymbol: (address: string) => ({ data: address.toLowerCase() === TOKEN_B ? "BBB" : undefined }),
@@ -45,11 +45,11 @@ const PIN = pinSpec(canonical);
 
 /** A loaded published process design whose design-scoped clauses pin `currency`. */
 function choice(processDesignHash: string, currency: string) {
-    const hydratedAssembly = {
-        assembly: { name: "d", agreements: [], processClauses: { [PIN.clauseKey]: { currency } } },
+    const hydratedProcessDesign = {
+        processDesign: { name: "d", agreements: [], processClauses: { [PIN.clauseKey]: { currency } } },
         agreements: {},
     } as unknown as HydratedProcessDesign;
-    return { processDesignHash, hydratedAssembly, state: "loaded" };
+    return { processDesignHash, hydratedProcessDesign, state: "loaded" };
 }
 
 describe("/members/review — the accepted tokens", () => {
@@ -63,7 +63,7 @@ describe("/members/review — the accepted tokens", () => {
         review.deposit = { status: "pending" };
         review.state = {
             profile: { name: "Seller", defaultTokenAddress: TOKEN_A, acceptedTokens: [{ address: TOKEN_A, symbol: "AAA" }] },
-            assemblies: [{ processDesignHash: BOUND, bindingId: "b" }],
+            processDesigns: [{ processDesignHash: BOUND, bindingId: "b" }],
         };
     });
 

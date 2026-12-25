@@ -395,7 +395,7 @@ describe("the agreement format's provenance leaf — the reserved key, never a c
 
     it("is described as the agreement's provenance leaf, by the format constant", () => {
         expect(describeAttestation(PROVENANCE_LEAF_KEY, 0)).toEqual({
-            clauseTitle: "Assembly provenance",
+            clauseTitle: "Process design provenance",
             eventLabel: "provenance attested",
             eventCode: "provenance-leaf",
         });

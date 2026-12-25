@@ -99,7 +99,7 @@ function roleCapabilities(
     const isSeller = hexEqual(order.seller, normalized);
 
     // DERIVE means derive: this model READS the committed process — it never
-    // alters it. The process shape is fixed by the assembly the buyer selected
+    // alters it. The process shape is fixed by the process design the buyer selected
     // at checkout; there is no runtime composition.
     const out: CapabilityModel[] = [];
 
@@ -288,7 +288,7 @@ function roleCapabilities(
                 });
             }
             // The agreement FORMAT's provenance leaf — the link from this
-            // order to the assembly it instantiated — is the buyer's to
+            // order to the process design it instantiated — is the buyer's to
             // attest, beside the clauses, keyed by the reserved key (a
             // format rule, never a clause name).
             if (party === "buyer" && agreement.provenance !== undefined) {
@@ -301,7 +301,7 @@ function roleCapabilities(
                     const capId = `${order.processId}:${orderIdStr}:provenance-leaf-buyer-reassert`;
                     choices.push({
                         id: capId,
-                        label: "Assembly provenance",
+                        label: "Process design provenance",
                         actionKind: "reassert-provenance-leaf",
                         action: {
                             executionType: "transaction",

@@ -5,7 +5,7 @@ import { MarketingHero } from "@/components/marketing/MarketingHero";
 import { MarketingSection } from "@/components/marketing/MarketingSection";
 import { FaqJumpIndex, faqSection, type FaqQuestion } from "@/components/marketing/FaqJumpIndex";
 import { LayeredDefenseFigure } from "@/components/figures/LayeredDefenseFigure";
-import { AssemblyFaqs } from "@/components/assemblies/AssemblyFaqs";
+import { ProcessDesignFaqs } from "@/components/process-designs/ProcessDesignFaqs";
 import { repositoryBlob } from "@/lib/shared/repository";
 import { PROSE_LINK } from "@/components/shared/proseLink";
 
@@ -152,7 +152,7 @@ export default function Faq() {
                 </p>
             </MarketingSection>
 
-            <AssemblyFaqs />
+            <ProcessDesignFaqs />
         </>
     );
 }

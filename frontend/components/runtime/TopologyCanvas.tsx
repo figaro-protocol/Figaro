@@ -5,7 +5,7 @@
  *
  * Lays out a bonded-process order graph over a react-flow canvas: depth
  * layout, edge construction, double-click zoom, auto-fit. The node itself
- * lives in `./topology/OrderNode`. Consumed by the assembly designer
+ * lives in `./topology/OrderNode`. Consumed by the process design designer
  * (`designerMode`); a future live process view would render it read-only.
  */
 

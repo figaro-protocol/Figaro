@@ -63,10 +63,10 @@ function defaultNodeClauseFields(): ClauseFields {
 /**
  * The single synthetic display-Order choreography: build the agreement from the
  * order's clauses, hash it, and assemble the display `Order`. Every synthetic-Order producer — the canvas node-spawn paths here
- * and the assembly fork/`/view` reconstruction in `assemblyToDraft` —
+ * and the process design fork/`/view` reconstruction in `processDesignToDraft` —
  * routes through this one builder.
  *
- * Designer drafts are VALUE-FREE: the published assembly carries no amounts
+ * Designer drafts are VALUE-FREE: the published process design carries no amounts
  * (commerce values are checkout-time fills) and designer-mode nodes render no
  * amounts, so no cumulative value or bond is derived here — those exist only
  * on runtime orders, where the chain is the source. The value fields the
@@ -87,7 +87,7 @@ export function buildSyntheticOrder(params: {
     clauseFields: ClauseFields;
     follows?: string[];
 }): CreatedOrder {
-    // The clause map IS the seller's pinned assembly, valued for this order —
+    // The clause map IS the seller's pinned process design, valued for this order —
     // buildOrderAgreement projects it, names no clause.
     const { checkoutHash } = buildOrderAgreement(
         params.buyer,
@@ -126,9 +126,9 @@ export function buildSyntheticOrder(params: {
 export function createSyntheticRootOrder(
     session: SyntheticProcessSession,
     /** Per-root clause-field overrides. Merged onto defaultNodeClauseFields().
-     *  Used by `assemblyToDraft` to seed a pinned assembly's own clause
+     *  Used by `processDesignToDraft` to seed a pinned process design's own clause
      *  fields into the new draft's root — whatever fields it composed, read
-     *  from the assembly; no clause is named here. */
+     *  from the process design; no clause is named here. */
     clauseFieldOverrides?: ClauseFields,
 ): CreatedOrder {
     const orderIndex = session.nextOrderIndex++;

@@ -3,7 +3,7 @@
  * measures a spec declares, catalog-sourced class leaves, the priced lines
  * and the derived fields a spec marks. Clauses are found by what their specs
  * declare, through the SpecSource, never by clause id or field name. Migrated
- * from the frontend's assemblyCheckoutFold suite when the fills promoted to
+ * from the frontend's processDesignCheckoutFold suite when the fills promoted to
  * the SDK.
  */
 import { describe, expect, it } from "vitest";
@@ -25,7 +25,7 @@ import {
     readUtilityTokenPins,
     registerCheckoutDerivation,
     resolveSubOrderPricing,
-    type ProcessCheckoutLineItem,
+    type ProcessDesignCheckoutLineItem,
 } from "../src/checkoutPlan.js";
 import { fillWalkProvenance } from "../src/reconstructOrders.js";
 import type { Agreement } from "../src/agreement.js";
@@ -35,7 +35,7 @@ import { keyOf, rawSpecOf, specSourceFromFixtures, specSourceOf, specSourceWithR
 
 type ClauseFields = Record<string, Record<string, unknown>>;
 
-const line = (over: Partial<ProcessCheckoutLineItem>): ProcessCheckoutLineItem => ({
+const line = (over: Partial<ProcessDesignCheckoutLineItem>): ProcessDesignCheckoutLineItem => ({
     itemId: "i", name: "Item", quantity: 1, unitPrice: "1", ...over,
 });
 
@@ -283,7 +283,7 @@ describe("readUtilityTokenPin — routed on the spec's denomination shape, never
         }, COMMERCE_AND_PIN)).toBe(TOKEN);
     });
 
-    it("is undefined for an unpinned assembly composing only commerce", () => {
+    it("is undefined for an unpinned process design composing only commerce", () => {
         expect(readUtilityTokenPin({
             [keyOf("figaro-commerce")]: { lineItems: [] },
         }, COMMERCE_AND_PIN)).toBeUndefined();
@@ -306,7 +306,7 @@ describe("readUtilityTokenPins over designClauseSets: every pin of the hydrated 
         composed: ClauseFields;
         fills?: ClauseFields;
     }): HydratedProcessDesign => ({
-        assembly: {
+        processDesign: {
             ...(over.processClauses ? { processClauses: over.processClauses } : {}),
             agreements: [{ id: "agreement-0", agreementHash: AGREEMENT, clauses: over.fills ?? {} }],
         },
@@ -348,7 +348,7 @@ describe("fillClassClauses — catalog-sourced values folded onto their leaves",
         expect(fillClassClauses(clauses, [line({ clauseValues: { [keyOf("figaro-commerce")]: { x: 1 } } })], COMMERCE)).toEqual(clauses);
     });
 
-    it("assembly's committed value WINS over the catalog's (terms outrank master data)", () => {
+    it("process design's committed value WINS over the catalog's (terms outrank master data)", () => {
         const out = fillClassClauses({ [keyOf("figaro-freight-class")]: { nmfcClass: "70" } }, [
             line({ clauseValues: { [keyOf("figaro-freight-class")]: { nmfcClass: "100", nmfcItem: "156600" } } }),
         ], FREIGHT);
@@ -364,7 +364,7 @@ describe("fillClassClauses — catalog-sourced values folded onto their leaves",
         expect(out[keyOf("figaro-freight-class")]).not.toHaveProperty("rate");
     });
 
-    it("an empty-string assembly entry is not a pin — the catalog value fills it", () => {
+    it("an empty-string process design entry is not a pin — the catalog value fills it", () => {
         const out = fillClassClauses({ [keyOf("figaro-freight-class")]: { nmfcClass: "" } }, [
             line({ clauseValues: { [keyOf("figaro-freight-class")]: { nmfcClass: "100" } } }),
         ], FREIGHT);

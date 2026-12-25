@@ -3,14 +3,14 @@
 /**
  * CheckoutView — the buyer's order surface at `/s/checkout?seller=<address>`.
  *
- * Driven EXCLUSIVELY by the seller's bound assembly. The checkout names no
- * clause and knows no modality: it reads the assembly from the seller's
- * profile, walks the assembly's own topology + clauses, computes the bond,
+ * Driven EXCLUSIVELY by the seller's bound process design. The checkout names no
+ * clause and knows no modality: it reads the process design from the seller's
+ * profile, walks the process design's own topology + clauses, computes the bond,
  * validates the off-chain spec, runs the bilateral / multi-order commit, and redirects to
- * `/orders/view?process=<processId>`. Every order's clauses come straight from the assembly
- * assembly; every sub-order's seller is resolved generically from the assembly's
+ * `/orders/view?process=<processId>`. Every order's clauses come straight from the process design
+ * process design; every sub-order's seller is resolved generically from the process design's
  * `coSellerBindings`. No courier picker, no modality taxonomy, no
- * buyer-set pricing — those are the assembly's concerns, not the checkout's.
+ * buyer-set pricing — those are the process design's concerns, not the checkout's.
  *
  * The cart is read-only here: it is the buyer's line-item selection, edited on
  * the browse page. Checkout reads it, it does not mutate it.
@@ -48,13 +48,13 @@ import { PageUnread } from "@/components/shared/PageUnread";
 import { ProcessDesignRefusedNotice } from "@/components/shared/ProcessDesignRefusedNotice";
 import { getProcessDesignRefusal } from "@/lib/registries/useAgreementRegistry";
 import { MemberNotFound } from "@/app/(app)/s/_components/MemberNotFound";
-import { checkoutMeasureRefusals, executeAssemblyCheckout, type AssemblyCheckoutParams } from "@/lib/checkout/assemblyCheckout";
+import { checkoutMeasureRefusals, executeProcessDesignCheckout, type ProcessDesignCheckoutParams } from "@/lib/checkout/processDesignCheckout";
 import {
     deriveAgreementGroups,
     buyerBondLegs,
     deriveKitBreakdown,
     unfilledRequiredFills,
-    mergeAssemblyTermFills,
+    mergeProcessDesignClauseFills,
     unpriceablePriceRefusal,
 } from "@/lib/checkout/checkoutDerivations";
 import { AGENT_DELIVERY_SIGNATURE_LINE, agentDeliveryFailureLine, postToAgentEndpoint, useDispatchRace } from "@/lib/checkout/dispatchRace";
@@ -87,7 +87,7 @@ import { hexEqual, normalizeAddressParam } from "@/lib/shared/evm";
 import { truncateHex } from "@/lib/shared/formatHex";
 import { parseSendableToken, typedAmountRefusal } from "@/lib/shared/typedAmount";
 import { tokenFigure, tokenFigureWithSymbol } from "@/lib/shared/utils";
-import { useMemberBoundAssemblies, withBoundCoSellers } from "@/lib/registries/useMemberBoundAssemblies";
+import { useMemberBoundProcessDesigns, withBoundCoSellers } from "@/lib/registries/useMemberBoundProcessDesigns";
 import { displayNameForAddress, findListingByAddress, sellerPageHref } from "@/lib/registries/memberListing";
 import { formatMass, formatVolume } from "@/lib/registries/unitConversion";
 import { getClauseSpec, specSource } from "@/lib/shared/clauseSpecSource";
@@ -114,7 +114,7 @@ interface ListedPrice {
     quantity: number;
 }
 
-/** A clause of the assembly that declares a composition with composition
+/** A clause of the process design that declares a composition with composition
  *  fields: an interface this frontend does not perform. Its title and the
  *  interface it names, for the one line the page shows. */
 interface UnperformedComposition {
@@ -176,18 +176,18 @@ export function CheckoutView({ sellerAddress }: Props) {
     const { items } = useCartStore();
     const connectInjected = useConnectInjected();
 
-    const boundRead = useMemberBoundAssemblies(sellerAddressTyped, { ownAct: true });
-    const sellerBoundAssemblies = useMemo(
+    const boundRead = useMemberBoundProcessDesigns(sellerAddressTyped, { ownAct: true });
+    const sellerBoundProcessDesigns = useMemo(
         () => (boundRead.status === "present" ? boundRead.value : []),
         [boundRead],
     );
-    // Every seller in a process must have bound the order's assembly: a
+    // Every seller in a process must have bound the order's process design: a
     // co-seller the lead seller designates is used only when its own
-    // profile binds the assembly too — otherwise its sub-order falls to the
+    // profile binds the process design too — otherwise its sub-order falls to the
     // buyer's checkout choice, never to a seller that would refuse it.
-    const boundAssemblies = useMemo(
-        () => sellerBoundAssemblies.map((a) => withBoundCoSellers(a, sellerCatalogs)),
-        [sellerBoundAssemblies, sellerCatalogs],
+    const boundProcessDesigns = useMemo(
+        () => sellerBoundProcessDesigns.map((a) => withBoundCoSellers(a, sellerCatalogs)),
+        [sellerBoundProcessDesigns, sellerCatalogs],
     );
 
     // The process designs the seller's profile binds that the SDK refuses for
@@ -199,25 +199,25 @@ export function CheckoutView({ sellerAddress }: Props) {
         return reason ? [{ processDesignHash: binding.processDesignHash, reason }] : [];
     });
 
-    // The buyer's options ARE the seller's bound assemblies — each is one
-    // option, labeled by the assembly's own name and keyed by its slug.
+    // The buyer's options ARE the seller's bound process designs — each is one
+    // option, labeled by the process design's own name and keyed by its slug.
     // Fill-mechanism variants (a catalog-bound co-seller, a buyer pick)
-    // are DISTINCT assemblies, so picking the assembly picks the mechanism;
+    // are DISTINCT process designs, so picking the process design picks the mechanism;
     // the checkout hardcodes no taxonomy and reads no coordination field —
     // the mechanism is derived from binding state.
-    const assemblyOptions: { slug: string; name: string }[] = useMemo(
-        () => boundAssemblies.map((a) => ({ slug: a.slug, name: a.name })),
-        [boundAssemblies],
+    const processDesignOptions: { slug: string; name: string }[] = useMemo(
+        () => boundProcessDesigns.map((a) => ({ slug: a.slug, name: a.name })),
+        [boundProcessDesigns],
     );
-    // The buyer's chosen assembly slug, when the seller offers more than one.
+    // The buyer's chosen process design slug, when the seller offers more than one.
     const [selectedSlug, setSelectedSlug] = useState<string | undefined>(undefined);
 
-    // The assembly the buyer is ordering from attaches to the member PROFILE. One
-    // bound assembly -> use it; several -> the buyer's selected slug disambiguates which.
-    // Every order commits against a published assembly — there is no fallback.
-    const pickedAssembly = boundAssemblies.length === 1
-        ? boundAssemblies[0]
-        : boundAssemblies.find((a) => a.slug === selectedSlug);
+    // The process design the buyer is ordering from attaches to the member PROFILE. One
+    // bound process design -> use it; several -> the buyer's selected slug disambiguates which.
+    // Every order commits against a published process design — there is no fallback.
+    const pickedProcessDesign = boundProcessDesigns.length === 1
+        ? boundProcessDesigns[0]
+        : boundProcessDesigns.find((a) => a.slug === selectedSlug);
 
     // The buyer's checkout-time co-seller choice for a sub-order the
     // adopting seller's catalog leaves unbound (the buyer assigns it).
@@ -226,7 +226,7 @@ export function CheckoutView({ sellerAddress }: Props) {
     // The path the order runs on, the buyer's pick among the paths every
     // named seller accepts in its binding: the lead seller, each designated
     // co-seller and the co-seller the buyer picked (`offeredPaths`). Each is
-    // a read: the lead's from its bound assembly, each co-seller's from its
+    // a read: the lead's from its bound process design, each co-seller's from its
     // discovered profile. The batch path is offered only while a relay is in
     // use whose report matches the chain, read from the buyer's own setting
     // and the named sellers' profiles, and whose operator the buyer's wallet
@@ -235,17 +235,17 @@ export function CheckoutView({ sellerAddress }: Props) {
     const [pathPick, setPathPick] = useState<ResolutionUniverse>("direct");
     const namedCoSellers = useMemo(
         () => [
-            ...(pickedAssembly?.coSellerBindings ?? []).flatMap((cb) => cb.addresses),
+            ...(pickedProcessDesign?.coSellerBindings ?? []).flatMap((cb) => cb.addresses),
             ...(sellerSelection ? [sellerSelection.seller] : []),
         ] as `0x${string}`[],
-        [pickedAssembly, sellerSelection],
+        [pickedProcessDesign, sellerSelection],
     );
     const sellersPaths = useMemo((): NetworkRead<ResolutionUniverse[]>[] => {
-        if (!pickedAssembly) return [];
-        const lead = present<ResolutionUniverse[]>(pickedAssembly.paths ?? ["direct"]);
+        if (!pickedProcessDesign) return [];
+        const lead = present<ResolutionUniverse[]>(pickedProcessDesign.paths ?? ["direct"]);
         if (namedCoSellers.length === 0) return [lead];
         if (catalogsRead.status !== "present") return [lead, catalogsRead];
-        const processDesignHash = processDesignHashOf(pickedAssembly.hydratedAssembly.assembly);
+        const processDesignHash = processDesignHashOf(pickedProcessDesign.hydratedProcessDesign.processDesign);
         return [
             lead,
             ...namedCoSellers.map((a): NetworkRead<ResolutionUniverse[]> => {
@@ -255,7 +255,7 @@ export function CheckoutView({ sellerAddress }: Props) {
                 return member ? present(acceptedPaths(member, processDesignHash)) : PENDING;
             }),
         ];
-    }, [pickedAssembly, namedCoSellers, catalogsRead.status, sellerCatalogs]);
+    }, [pickedProcessDesign, namedCoSellers, catalogsRead.status, sellerCatalogs]);
     const verifierNamed = !!getBatchVerifier();
     const relayParties = useMemo(
         () => [sellerAddressTyped, ...namedCoSellers].filter((a): a is `0x${string}` => !!a),
@@ -274,9 +274,9 @@ export function CheckoutView({ sellerAddress }: Props) {
         ? null
         : pathsOffered.value.includes(pathPick) ? pathPick : pathsOffered.value[0] ?? null;
 
-    // The process denomination. Resolution order: the assembly's UTILITY-TOKEN
+    // The process denomination. Resolution order: the process design's UTILITY-TOKEN
     // PIN (the designer's design.fills tailoring on the root agreement — the
-    // one token the whole assembly runs in, part of its identity), else the
+    // one token the whole process design runs in, part of its identity), else the
     // BUYER'S PICK from the seller's accepted array (the social layer — the
     // seller is PAID in the picked token and spends it onward; the pick is
     // what the commitment carries), else the seller's declared default (the
@@ -285,8 +285,8 @@ export function CheckoutView({ sellerAddress }: Props) {
     // The pin binds the whole process design (design.scope:
     // "process") — a term of the composition, folded into
     // every agreement at checkout; the old root-order convention is dead.
-    const utilityTokenPin = pickedAssembly
-        ? readUtilityTokenPin(pickedAssembly.hydratedAssembly.assembly.processClauses ?? {}, specSource())
+    const utilityTokenPin = pickedProcessDesign
+        ? readUtilityTokenPin(pickedProcessDesign.hydratedProcessDesign.processDesign.processClauses ?? {}, specSource())
         : undefined;
     const sellerDefault = memberCatalog?.defaultTokenAddress as `0x${string}` | undefined;
     // What this surface already knows, offered to the format inputs as
@@ -364,7 +364,7 @@ export function CheckoutView({ sellerAddress }: Props) {
     const decimalsReady = tokenDecimals !== undefined;
     // The buyer's GENERAL-clause field fills, nodeId → clause key → values.
     // Design time is structural: general clauses arrive
-    // from the assembly as `{}`; their transaction particulars are filled
+    // from the process design as `{}`; their transaction particulars are filled
     // here, at checkout. Spec-routed — the checkout names no clause.
     const [clauseFills, setClauseFills] = useState<Record<string, Record<string, Record<string, unknown>>>>({});
     // The blinding value of each private clause of each order, drawn once
@@ -384,13 +384,13 @@ export function CheckoutView({ sellerAddress }: Props) {
     // option (a one-option dropdown is noise — the static line shows it).
     // Adjusted during render, on the render the offered slugs change
     // (`useDepsChanged`): the adjustment reads only the slugs.
-    const assemblyOptionsChanged = useDepsChanged([assemblyOptions.map((o) => o.slug).join("\n")]);
-    if (assemblyOptionsChanged) {
-        if (selectedSlug && !assemblyOptions.some((o) => o.slug === selectedSlug)) {
+    const processDesignOptionsChanged = useDepsChanged([processDesignOptions.map((o) => o.slug).join("\n")]);
+    if (processDesignOptionsChanged) {
+        if (selectedSlug && !processDesignOptions.some((o) => o.slug === selectedSlug)) {
             setSelectedSlug(undefined);
         }
-        if (assemblyOptions.length === 1 && selectedSlug !== assemblyOptions[0].slug) {
-            setSelectedSlug(assemblyOptions[0].slug);
+        if (processDesignOptions.length === 1 && selectedSlug !== processDesignOptions[0].slug) {
+            setSelectedSlug(processDesignOptions[0].slug);
         }
     }
 
@@ -417,11 +417,11 @@ export function CheckoutView({ sellerAddress }: Props) {
     useEffect(() => {
         raceOutcomeNow.current = raceOutcome;
     }, [raceOutcome]);
-    // Buyer-entered units per assembly node id — the "checkout-quantity" rate
+    // Buyer-entered units per process design node id — the "checkout-quantity" rate
     // source's input (hours, seats, …). Read by the SAME pricing call the
     // commit walk makes, so the shown figure equals what commits.
     const [subOrderQuantities, setSubOrderQuantities] = useState<Record<string, number>>({});
-    // A new assembly clears the co-seller choice, during render on the render
+    // A new process design clears the co-seller choice, during render on the render
     // it is picked (`useDepsChanged`).
     const selectedSlugChanged = useDepsChanged([selectedSlug]);
     if (selectedSlugChanged) setSellerSelection(null);
@@ -437,23 +437,23 @@ export function CheckoutView({ sellerAddress }: Props) {
     // Filter cart to items from THIS merchant only — the buyer's line-item input,
     // read-only here (edited on the browse page).
     const cartItems = items.filter((it) => it.sellerId === sellerAddressLower);
-    // Assembly-level fills (the "assembly" review group) apply to EVERY
-    // node: expand them under each assembly order id, the designer's values
+    // Process-design-level fills (the "process design" review group) apply to EVERY
+    // node: expand them under each process design order id, the designer's values
     // the floor and the buyer's entries filling only the buyer's fields
-    // (`mergeAssemblyTermFills`), so the walk and the price preview see one
+    // (`mergeProcessDesignClauseFills`), so the walk and the price preview see one
     // merged map.
-    const assemblyClauseFills = pickedAssembly?.hydratedAssembly.assembly.processClauses ?? {};
-    const assemblyFills = clauseFills["assembly"] ?? {};
-    const mergedAssemblyEntries = Object.fromEntries(
-        (Object.keys(assemblyClauseFills) as `0x${string}`[]).map((clauseKey) => [
+    const processDesignClauseFills = pickedProcessDesign?.hydratedProcessDesign.processDesign.processClauses ?? {};
+    const processDesignFills = clauseFills["process-design"] ?? {};
+    const mergedProcessDesignEntries = Object.fromEntries(
+        (Object.keys(processDesignClauseFills) as `0x${string}`[]).map((clauseKey) => [
             clauseKey,
-            mergeAssemblyTermFills(assemblyClauseFills[clauseKey], assemblyFills[clauseKey]),
+            mergeProcessDesignClauseFills(processDesignClauseFills[clauseKey], processDesignFills[clauseKey]),
         ]),
     );
     const mergedClauseFills: typeof clauseFills = Object.fromEntries(
-        (pickedAssembly?.hydratedAssembly.assembly.agreements ?? []).map((o, i) => {
+        (pickedProcessDesign?.hydratedProcessDesign.processDesign.agreements ?? []).map((o, i) => {
             const nodeId = String(o.id ?? i);
-            return [nodeId, { ...mergedAssemblyEntries, ...(clauseFills[nodeId] ?? {}) }];
+            return [nodeId, { ...mergedProcessDesignEntries, ...(clauseFills[nodeId] ?? {}) }];
         }),
     );
     // A race winner's order keeps the values its draft was built with, so the
@@ -462,19 +462,19 @@ export function CheckoutView({ sellerAddress }: Props) {
     // Where a value cannot be drawn (no Web Crypto), the page says so among
     // the refusals below and nothing is signed.
     const blindingRefusals: string[] = [];
-    const expandedClauseFills: typeof clauseFills = pickedAssembly
-        ? withCheckoutBlinding(pickedAssembly.hydratedAssembly, mergedClauseFills, specSource(), blindingKept.current, (r) => blindingRefusals.push(r))
+    const expandedClauseFills: typeof clauseFills = pickedProcessDesign
+        ? withCheckoutBlinding(pickedProcessDesign.hydratedProcessDesign, mergedClauseFills, specSource(), blindingKept.current, (r) => blindingRefusals.push(r))
         : mergedClauseFills;
     // The enum values each composed clause's `block.checkout.heldValues`
     // filters by what the chain in use holds (`useHeldValues`), read before
     // the form offers them; a field with no hint offers every value.
     const heldValueClauseKeys = ((): string[] => {
-        if (!pickedAssembly) return [];
+        if (!pickedProcessDesign) return [];
         try {
-            const hydrated = pickedAssembly.hydratedAssembly;
+            const hydrated = pickedProcessDesign.hydratedProcessDesign;
             return [
-                ...Object.keys(hydrated.assembly.processClauses ?? {}),
-                ...hydrated.assembly.agreements.flatMap((order) => Object.keys(agreementClauses(hydrated, order))),
+                ...Object.keys(hydrated.processDesign.processClauses ?? {}),
+                ...hydrated.processDesign.agreements.flatMap((order) => Object.keys(agreementClauses(hydrated, order))),
             ];
         } catch {
             return [];
@@ -482,9 +482,9 @@ export function CheckoutView({ sellerAddress }: Props) {
     })();
     const heldValues = useHeldValues(heldValueClauseKeys, clauseSpecsLoaded);
     const subOrderPlan = (() => {
-        if (!pickedAssembly || pickedAssembly.hydratedAssembly.assembly.agreements.length <= 1) return [];
+        if (!pickedProcessDesign || pickedProcessDesign.hydratedProcessDesign.processDesign.agreements.length <= 1) return [];
         try {
-            return planSubOrderSellers(pickedAssembly);
+            return planSubOrderSellers(pickedProcessDesign);
         } catch {
             return [];
         }
@@ -498,7 +498,7 @@ export function CheckoutView({ sellerAddress }: Props) {
     // its node lists nothing here.
     const listedKit = memberCatalog && tokenDecimals !== undefined
         ? deriveKitBreakdown({
-            pickedAssembly,
+            pickedProcessDesign,
             leadAddress: memberCatalog.address as `0x${string}`,
             sellerCatalogs,
             cartTotal: 0n,
@@ -647,10 +647,10 @@ export function CheckoutView({ sellerAddress }: Props) {
     // performed elsewhere and gets no line. Read off the spec, naming no
     // clause and no interface.
     const unperformedCompositions = ((): UnperformedComposition[] => {
-        if (!pickedAssembly) return [];
+        if (!pickedProcessDesign) return [];
         const out = new Map<string, UnperformedComposition>();
-        for (const order of pickedAssembly.hydratedAssembly.assembly.agreements) {
-            for (const cid of Object.keys(agreementClauses(pickedAssembly.hydratedAssembly, order))) {
+        for (const order of pickedProcessDesign.hydratedProcessDesign.processDesign.agreements) {
+            for (const cid of Object.keys(agreementClauses(pickedProcessDesign.hydratedProcessDesign, order))) {
                 const spec = getClauseSpec(cid);
                 const composes = spec?.block?.design.composes;
                 if (composes && spec.block!.checkout.compositionFields.length > 0 && !out.has(cid)) {
@@ -676,9 +676,9 @@ export function CheckoutView({ sellerAddress }: Props) {
         || hexEqual(buyer, sellerSelection?.seller)
         || hexEqual(buyer, raceOutcome?.selection.seller)
     );
-    // Ready to place when a profile-bound assembly is resolved (chosen, when the
+    // Ready to place when a profile-bound process design is resolved (chosen, when the
     // seller offers more than one) and any buyer-chosen co-seller is selected.
-    const orderReady = !!pickedAssembly
+    const orderReady = !!pickedProcessDesign
         && !!currency
         && decimalsReady
         && !translationHeld
@@ -690,8 +690,8 @@ export function CheckoutView({ sellerAddress }: Props) {
     // The root is the SDK's (`rootAgreementOf`); a design with none has no
     // root to review, and the place-order handler refuses it.
     const pickedRoot = (() => {
-        if (!pickedAssembly) return undefined;
-        try { return rootAgreementOf(pickedAssembly.hydratedAssembly.assembly); } catch { return undefined; }
+        if (!pickedProcessDesign) return undefined;
+        try { return rootAgreementOf(pickedProcessDesign.hydratedProcessDesign.processDesign); } catch { return undefined; }
     })();
     // A line's amount, or null while its translated price is unknown (no
     // quote, nothing typed) — never 0: the price summary and the commit are
@@ -715,7 +715,7 @@ export function CheckoutView({ sellerAddress }: Props) {
     // returns, where hooks can't run — and the pre-extraction code
     // recomputed per render too. The win is the PURITY, in lib.
     const kitBreakdown = cartTotal === null || tokenDecimals === undefined ? null : deriveKitBreakdown({
-        pickedAssembly,
+        pickedProcessDesign,
         leadAddress: memberCatalog.address as `0x${string}`,
         sellerCatalogs,
         cartTotal,
@@ -755,11 +755,11 @@ export function CheckoutView({ sellerAddress }: Props) {
     const marginHeld = marginHolds(fundingToken, buyerMargin);
     const buyerFundingRequest = fundingRequestOf(fundingToken, buyerMargin, swapFunding.allowance);
 
-    // Every order in the assembly — root + sub-orders — surfaced for review:
+    // Every order in the process design — root + sub-orders — surfaced for review:
     // the buyer signs and bonds ALL of them. Each clause renders its COMPOSED
     // values (the terms the buyer is agreeing to), spec-driven.
     const agreementGroups = deriveAgreementGroups({
-        pickedAssembly,
+        pickedProcessDesign,
         leadAddress: memberCatalog.address as `0x${string}`,
         sellerCatalogs,
     });
@@ -793,8 +793,8 @@ export function CheckoutView({ sellerAddress }: Props) {
     const walkInputsFrom = (
         fills: typeof clauseFills,
         outcome: typeof raceOutcome,
-    ): Omit<AssemblyCheckoutParams, "buyer"> | null => {
-        if (!pickedAssembly || !currency || tokenDecimals === undefined || cartTotal === null) return null;
+    ): Omit<ProcessDesignCheckoutParams, "buyer"> | null => {
+        if (!pickedProcessDesign || !currency || tokenDecimals === undefined || cartTotal === null) return null;
         // A pick whose amount does not stand (unpriceable, or its translation
         // not yet known) leaves nothing to walk.
         if (buyerChoosesCoSeller && sellerSelection && !pickedSelection) return null;
@@ -831,7 +831,7 @@ export function CheckoutView({ sellerAddress }: Props) {
                 catalogItem: catalogItemOf(item.catalogItemId),
                 clauseValues: item.clauseValues,
             })),
-            assembly: pickedAssembly,
+            processDesign: pickedProcessDesign,
             sellerCatalogs,
             tokenDecimals,
             subOrderSelections: Object.keys(selections).length > 0 ? selections : undefined,
@@ -850,9 +850,9 @@ export function CheckoutView({ sellerAddress }: Props) {
     // setter of this page, empties the store, so every order draws anew, and
     // resets the race the old orders won (`race` is then null). One check,
     // at the one place seeds leave, so a setter added later cannot pass it.
-    const buildWalkParams = (): { params: AssemblyCheckoutParams; race: typeof raceOutcome } | null => {
+    const buildWalkParams = (): { params: ProcessDesignCheckoutParams; race: typeof raceOutcome } | null => {
         const unseeded = walkInputsFrom(mergedClauseFills, null);
-        if (!buyer || !unseeded || !orderPath || !pickedAssembly) return null;
+        if (!buyer || !unseeded || !orderPath || !pickedProcessDesign) return null;
         const bound = seedsForSignedInputs(
             { fills: blindingKept.current, signedInputs: blindingFor.current },
             signedInputsOf({ ...unseeded, buyer }),
@@ -862,7 +862,7 @@ export function CheckoutView({ sellerAddress }: Props) {
         blindingFor.current = bound.signedInputs;
         const outcome = bound.changed ? null : raceOutcome;
         if (outcome) Object.assign((blindingKept.current[outcome.nodeId] ??= {}), outcome.blinding);
-        const fills = withCheckoutBlinding(pickedAssembly.hydratedAssembly, mergedClauseFills, specSource(), blindingKept.current);
+        const fills = withCheckoutBlinding(pickedProcessDesign.hydratedProcessDesign, mergedClauseFills, specSource(), blindingKept.current);
         const inputs = walkInputsFrom(fills, outcome);
         return inputs ? { params: { ...inputs, buyer, path: orderPath }, race: outcome } : null;
     };
@@ -930,11 +930,11 @@ export function CheckoutView({ sellerAddress }: Props) {
             return;
         }
         const leadSellerAddress = memberCatalog.address as `0x${string}`;
-        // Every order commits against a published, profile-bound assembly — no
+        // Every order commits against a published, profile-bound process design — no
         // synthesized fallback. `orderReady` already guarantees this; assert it
         // for the type. FigaroCore sees a linear commit chain; the parent edges
-        // are off-chain topology reconstructed from the assembly.
-        if (!pickedAssembly) {
+        // are off-chain topology reconstructed from the process design.
+        if (!pickedProcessDesign) {
             setCheckoutError("This seller has no published process design to order from.");
             return;
         }
@@ -954,7 +954,7 @@ export function CheckoutView({ sellerAddress }: Props) {
             // The whole commit algorithm — root prepare/validate, the bilateral
             // single-order relay, or the multi-order walk (sub-orders signed +
             // relayed to their bound sellers, root through the buyer-share-panel
-            // last) — lives in lib/checkout/assemblyCheckout. The surface keeps
+            // last) — lives in lib/checkout/processDesignCheckout. The surface keeps
             // guards and error display only. A completed race adds its
             // reproduction inputs (fixed salts + deadline) and the winner's
             // countersignature.
@@ -970,7 +970,7 @@ export function CheckoutView({ sellerAddress }: Props) {
             // sum is checked against the allowance there; each sign then
             // takes its order's quote.
             let attemptFunding: BuyerFundingRequest | undefined;
-            await executeAssemblyCheckout(
+            await executeProcessDesignCheckout(
                 raceOutcome
                     ? {
                         ...walkParams,
@@ -1352,7 +1352,7 @@ export function CheckoutView({ sellerAddress }: Props) {
                         </div>}
 
                         {/* Inline agreement terms — the clauses the buyer is
-                            bonding to, read straight from the assembly. A pre-sign
+                            bonding to, read straight from the process design. A pre-sign
                             review; the per-order wallet sign is then confirmed in
                             the shared agreement-preview modal. */}
                         {agreementGroups.length > 0 && (
@@ -1431,26 +1431,26 @@ export function CheckoutView({ sellerAddress }: Props) {
                             </div>
                         )}
 
-                        {/* Which bound assembly to order from — shown only when the
+                        {/* Which bound process design to order from — shown only when the
                             seller offers more than one. The options + labels come
-                            from the assemblies themselves; the checkout hardcodes
+                            from the process designs themselves; the checkout hardcodes
                             no modality. */}
                         {refusedDesigns.map((refused) => (
                             <ProcessDesignRefusedNotice key={refused.processDesignHash} {...refused} testId="checkout-design-refused" />
                         ))}
-                        {assemblyOptions.length === 1 && (
+                        {processDesignOptions.length === 1 && (
                             <div>
                                 <p className="text-xs font-semibold text-ink-muted mb-1">Method</p>
                                 <p
                                     className="text-sm text-ink-primary"
                                     data-testid="method-static"
-                                    data-method={assemblyOptions[0].slug}
+                                    data-method={processDesignOptions[0].slug}
                                 >
-                                    {assemblyOptions[0].name}
+                                    {processDesignOptions[0].name}
                                 </p>
                             </div>
                         )}
-                        {assemblyOptions.length > 1 && (
+                        {processDesignOptions.length > 1 && (
                             <div>
                                 <label
                                     htmlFor="method-select"
@@ -1470,7 +1470,7 @@ export function CheckoutView({ sellerAddress }: Props) {
                                     <option value="" data-testid="option-method-unset">
                                         Select one
                                     </option>
-                                    {assemblyOptions.map((opt) => (
+                                    {processDesignOptions.map((opt) => (
                                         <option key={opt.slug} value={opt.slug} data-testid={`option-method-${opt.slug}`}>
                                             {opt.name}
                                         </option>
@@ -1488,9 +1488,9 @@ export function CheckoutView({ sellerAddress }: Props) {
                             checkout-time buyer behavior, never stored. */}
                         {buyerChoosesCoSeller && (
                             <>
-                                {!raceOutcome && pickedAssembly && (
+                                {!raceOutcome && pickedProcessDesign && (
                                     <SellerCatalogPicker
-                                        processDesignHash={processDesignHashOf(pickedAssembly.hydratedAssembly.assembly)}
+                                        processDesignHash={processDesignHashOf(pickedProcessDesign.hydratedProcessDesign.processDesign)}
                                         onSelect={setSellerSelection}
                                     />
                                 )}
@@ -1541,7 +1541,7 @@ export function CheckoutView({ sellerAddress }: Props) {
                             buyer's wallet can pay. A read in
                             flight is a loading line; a failed read leaves the
                             place empty; present and empty is the refusal. */}
-                        {pickedAssembly && pathsOffered.status !== "absent" && pathsOffered.status !== "failed" && (
+                        {pickedProcessDesign && pathsOffered.status !== "absent" && pathsOffered.status !== "failed" && (
                             <div className="space-y-1 text-xs text-ink-body" data-testid="checkout-path-choice">
                                 {pathsOffered.status === "pending" && (
                                     <p className="text-ink-muted" data-testid="checkout-path-reading">Reading the paths the sellers accept…</p>
@@ -1580,7 +1580,7 @@ export function CheckoutView({ sellerAddress }: Props) {
                         )}
                         {/* The relay setting, wherever a relay is needed: here,
                             when every named seller accepts the batch path. */}
-                        {pickedAssembly && batchPossible && (
+                        {pickedProcessDesign && batchPossible && (
                             <RelayPanel
                                 relays={checkoutRelays}
                                 testIdPrefix="checkout"
@@ -1590,7 +1590,7 @@ export function CheckoutView({ sellerAddress }: Props) {
                         {/* The acts of the order, the one the flow is in
                             marked: derived from the flow's state, stored
                             nowhere (`buyerCheckoutStrip`). */}
-                        {assemblyOptions.length > 0 && (() => {
+                        {processDesignOptions.length > 0 && (() => {
                             const strip = buyerCheckoutStrip(commitStep, isApproving);
                             return <StepIndicator steps={strip.steps} currentStepId={strip.current} label="Order progress" testId="checkout-step-strip" />;
                         })()}
@@ -1627,10 +1627,10 @@ export function CheckoutView({ sellerAddress }: Props) {
                             </p>
                         )}
 
-                        {/* The order is placed against a bound assembly: with
+                        {/* The order is placed against a bound process design: with
                             none bound there is nothing to order, so the
                             button's place is empty. */}
-                        {assemblyOptions.length > 0 && (
+                        {processDesignOptions.length > 0 && (
                         <Button
                             onClick={handlePlaceOrder}
                             disabled={
@@ -1674,7 +1674,7 @@ export function CheckoutView({ sellerAddress }: Props) {
                             beside the button before the click. The signatures
                             that follow send nothing, and on the batch path the
                             relay's batch carries the commit. */}
-                        {assemblyOptions.length > 0 && lockedTotal !== null && orderPath && !isApproving && !placingOrder
+                        {processDesignOptions.length > 0 && lockedTotal !== null && orderPath && !isApproving && !placingOrder
                             && needsApproval(lockedTotal) && (
                             <GasCostLine call={approveCall(lockedTotal)} testId="checkout-approval-gas-cost" />
                         )}

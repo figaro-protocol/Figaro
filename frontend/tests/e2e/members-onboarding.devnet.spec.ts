@@ -3,17 +3,17 @@
  *
  * MEMBER REGISTRATION WIZARD (lifecycle Phase 2) — the UI test that a wallet can
  * register through the real wizard (no welcome — /join owns the pitch):
- * identity → assemblies → catalog → buyer → agents → endpoints → review →
+ * identity → process designs → catalog → buyer → agents → endpoints → review →
  * publish, ending anchored on `MembersRegistry`, pinned to IPFS, and surfacing
- * on `/s/view` and `/discover`. The buyer step subscribes an assembly the
+ * on `/s/view` and `/discover`. The buyer step subscribes a process design the
  * wallet buys through — the pinned document must carry BOTH halves: the
  * seller's binding and the buyer's subscription.
  *
- * Assemblies precede Catalog because the bindings decide which clauses the
+ * Process designs precede Catalog because the bindings decide which clauses the
  * seller's trades carry, and those clauses decide which item fields the
  * catalog asks for. The walk asserts that direction: on the catalog step,
- * every clause rendered belongs to a clause the BOUND assembly
- * composes, and a catalog-authored clause from an unbound assembly is
+ * every clause rendered belongs to a clause the BOUND process design
+ * composes, and a catalog-authored clause from an unbound process design is
  * absent.
  *
  * The draft is browser-side and wallet-keyed, so the walk reloads mid-wizard
@@ -40,7 +40,7 @@
 import { clampPublicGeohash } from "@figaro-protocol/sdk/clauses";
 import { expect, type Page } from "@playwright/test";
 import { test, gotoAsWallet } from "./devnet-multi-test";
-import { assertPinnedInIpfs, holdWalletSend, discoverAnchoredAssemblies, discoverMembers, discoverSeedAssemblies, isBindingOf, primeRegisteredClauseSpecs, readLocalDeploymentConfig, type DiscoveredAssembly, membersRegistryAddress, registeredKeys, latestMemberProfileURI, resolveIpfsURI, designerPinnedToken } from "./devnet-helpers";
+import { assertPinnedInIpfs, holdWalletSend, discoverAnchoredProcessDesigns, discoverMembers, discoverSeedProcessDesigns, isBindingOf, primeRegisteredClauseSpecs, readLocalDeploymentConfig, type DiscoveredProcessDesign, membersRegistryAddress, registeredKeys, latestMemberProfileURI, resolveIpfsURI, designerPinnedToken } from "./devnet-helpers";
 import { PROCESS_DESIGN_KIND } from '@figaro-protocol/sdk';
 // The one place the seller-page route is written — the spec follows the same
 // route the site links, never a second copy of the string.
@@ -73,7 +73,7 @@ async function waitForMembersReady(page: import("@playwright/test").Page) {
 }
 
 /** Walk the registration wizard as the member's wallet and register
- *  on-chain, binding EXACTLY the given assembly. */
+ *  on-chain, binding EXACTLY the given process design. */
 /** The wizard writes its draft to wallet-scoped localStorage in an effect after
  *  paint; a person cannot reload faster than that, but a spec can. Wait for the
  *  draft to carry `needle` before reloading, so the reload measures persistence
@@ -92,9 +92,9 @@ async function draftCarries(page: Page, needle: string): Promise<void> {
 
 async function onboardViaWizard(
     page: import("@playwright/test").Page,
-    assembly: DiscoveredAssembly,
+    processDesign: DiscoveredProcessDesign,
 ) {
-    const slug = assembly.slug;
+    const slug = processDesign.slug;
     // The registry call's URI exists only once the profile is pinned: its
     // send is held while the review is read for its gas cost.
     const held = await holdWalletSend(page, membersRegistryAddress());
@@ -132,28 +132,28 @@ async function onboardViaWizard(
     await page.getByRole("button", { name: /^Next/ }).click();
     await expect(page).toHaveURL(/\/members\/processes/);
 
-    // Assemblies come BEFORE the catalog: the bindings decide which clauses
+    // Process designs come BEFORE the catalog: the bindings decide which clauses
     // the seller's trades carry, and those clauses decide which item fields
     // the catalog step asks for. An update-mode run hydrates
     // the wallet's prior bindings — clear them first: this scenario's premise
     // is EXACTLY ONE single-order binding (the bilateral flow orders-accept
     // consumes), and the cleared state also makes the empty seller side
     // assertable.
-    const rows = page.locator('[data-testid^="seller-assembly-row-"]');
+    const rows = page.locator('[data-testid^="seller-process-design-row-"]');
     await rows.first().waitFor({ state: 'visible', timeout: 30_000 });
     // The binding surface tells a seller what a designer's token pin means
-    // before it binds: every payment and bond under the assembly moves in
-    // that token. Discovered from chain — the anchored assembly whose
-    // assembly-scoped terms pin a token, read by its declared field — and
+    // before it binds: every payment and bond under the process design moves in
+    // that token. Discovered from chain — the anchored process design whose
+    // process-design-scoped terms pin a token, read by its declared field — and
     // read off its row, with the pinned address verbatim.
     await primeRegisteredClauseSpecs();
-    const pinned = (await discoverAnchoredAssemblies()).find((a) => designerPinnedToken(a) !== undefined);
-    expect(pinned, 'an anchored assembly whose designer pinned its token').toBeDefined();
-    await expect(page.getByTestId(`seller-assembly-pinned-token-${pinned!.slug}`)).toContainText(designerPinnedToken(pinned!)!);
-    // An assembly with no pin carries no such note.
-    const open = (await discoverAnchoredAssemblies()).find((a) => designerPinnedToken(a) === undefined);
-    if (open) await expect(page.getByTestId(`seller-assembly-pinned-token-${open.slug}`)).toHaveCount(0);
-    const checkedBoxes = page.locator('[data-testid^="seller-assembly-row-"] input[type="checkbox"]:checked');
+    const pinned = (await discoverAnchoredProcessDesigns()).find((a) => designerPinnedToken(a) !== undefined);
+    expect(pinned, 'an anchored process design whose designer pinned its token').toBeDefined();
+    await expect(page.getByTestId(`seller-process-design-pinned-token-${pinned!.slug}`)).toContainText(designerPinnedToken(pinned!)!);
+    // A process design with no pin carries no such note.
+    const open = (await discoverAnchoredProcessDesigns()).find((a) => designerPinnedToken(a) === undefined);
+    if (open) await expect(page.getByTestId(`seller-process-design-pinned-token-${open.slug}`)).toHaveCount(0);
+    const checkedBoxes = page.locator('[data-testid^="seller-process-design-row-"] input[type="checkbox"]:checked');
     while (await checkedBoxes.count() > 0) {
         await checkedBoxes.first().uncheck();
     }
@@ -164,41 +164,41 @@ async function onboardViaWizard(
     await page.goBack({ waitUntil: "domcontentloaded" });
     await expect(page).toHaveURL(/\/members\/processes/);
     await rows.first().waitFor({ state: 'visible', timeout: 30_000 });
-    // Then bind the single-order seed assembly, by slug from shape discovery.
-    const assemblyRow = page.getByTestId(`seller-assembly-row-${slug}`);
-    await assemblyRow.waitFor({ state: 'visible', timeout: 30_000 });
+    // Then bind the single-order seed process design, by slug from shape discovery.
+    const processDesignRow = page.getByTestId(`seller-process-design-row-${slug}`);
+    await processDesignRow.waitFor({ state: 'visible', timeout: 30_000 });
 
     // The row must read as its designer WROTE it — the name and the summary
-    // from the pinned assembly, compared against the assembly read
+    // from the pinned process design, compared against the process design read
     // out-of-band, with the slug secondary. A picker of bare slugs is how a
-    // seller binds the wrong assembly.
-    if (assembly.name) {
-        await expect(assemblyRow).toContainText(assembly.name);
+    // seller binds the wrong process design.
+    if (processDesign.name) {
+        await expect(processDesignRow).toContainText(processDesign.name);
     }
-    if (assembly.summary) {
+    if (processDesign.summary) {
         await expect(
-            page.getByTestId(`seller-assembly-summary-${slug}`),
-        ).toHaveText(assembly.summary);
+            page.getByTestId(`seller-process-design-summary-${slug}`),
+        ).toHaveText(processDesign.summary);
     }
-    await expect(assemblyRow).toContainText(slug);
+    await expect(processDesignRow).toContainText(slug);
 
-    await assemblyRow.locator('input[type="checkbox"]').first().check();
+    await processDesignRow.locator('input[type="checkbox"]').first().check();
     // The binding survives a reload: it is the seller's declaration, held in
     // this browser under this wallet until they publish it. The binding the
-    // draft holds names the assembly by its full hash.
-    await draftCarries(page, assembly.processDesignHash);
+    // draft holds names the process design by its full hash.
+    await draftCarries(page, processDesign.processDesignHash);
     await page.reload({ waitUntil: "domcontentloaded" });
     await expect(
-        page.getByTestId(`seller-assembly-row-${slug}`).locator('input[type="checkbox"]').first(),
+        page.getByTestId(`seller-process-design-row-${slug}`).locator('input[type="checkbox"]').first(),
     ).toBeChecked({ timeout: 30_000 });
 
     await page.getByRole("button", { name: /^Next/ }).click();
     await expect(page).toHaveURL(/\/members\/buyer/);
 
-    // Buy through: subscribe an assembly the wallet buys through. Subscribing is
+    // Buy through: subscribe a process design the wallet buys through. Subscribing is
     // the buying posture's verb (a profile declaration), distinct from the
     // BINDING on the step before.
-    const buyerRow = page.getByTestId(`buyer-assembly-row-${slug}`);
+    const buyerRow = page.getByTestId(`buyer-process-design-row-${slug}`);
     await buyerRow.waitFor({ state: 'visible', timeout: 30_000 });
     const buyerCheckbox = buyerRow.locator('input[type="checkbox"]').first();
     if (!(await buyerCheckbox.isChecked())) {
@@ -208,13 +208,13 @@ async function onboardViaWizard(
     await expect(page).toHaveURL(/\/members\/catalog/);
 
     // Catalog: one product. The clauses on an item derive from the
-    // assemblies bound on the Sell through step, so a member who binds none sees none.
+    // process designs bound on the Sell through step, so a member who binds none sees none.
     await page.locator('[id^="item-"][id$="-name"]').first().fill(SELLER.product.name);
     await page.locator('[id^="item-"][id$="-price"]').first().fill(SELLER.product.price);
 
     // The items survive a reload too. The restored values also mean the step
-    // has hydrated, so the clauses below are read after the assembly
-    // assemblies have had their chance to resolve.
+    // has hydrated, so the clauses below are read after the process design
+    // process designs have had their chance to resolve.
     await draftCarries(page, SELLER.product.name);
     await page.reload({ waitUntil: "domcontentloaded" });
     await expect(page.locator('[id^="item-"][id$="-name"]').first())
@@ -222,11 +222,11 @@ async function onboardViaWizard(
     await expect(page.locator('[id^="item-"][id$="-price"]').first())
         .toHaveValue(SELLER.product.price);
 
-    // Every clause on the item belongs to a clause the BOUND assembly
-    // composes — computed from the anchored assembly, never a name list. A
-    // seller of one item bound to a counter-sale assembly is asked for no
+    // Every clause on the item belongs to a clause the BOUND process design
+    // composes — computed from the anchored process design, never a name list. A
+    // seller of one item bound to a counter-sale process design is asked for no
     // freight class, no hazmat number, no cold-chain range.
-    const composed = new Set(assembly.agreements.flatMap((a) => Object.keys(a.clauses ?? {})));
+    const composed = new Set(processDesign.agreements.flatMap((a) => Object.keys(a.clauses ?? {})));
     // The clause GROUPS are the direct children of the item's clause;
     // the field controls nest below them.
     const renderedClauseKeys = await page
@@ -239,13 +239,13 @@ async function onboardViaWizard(
     for (const clauseKey of renderedClauseKeys) {
         expect(
             composed.has(clauseKey),
-            `the catalog asks for "${clauseKey}", which the bound assembly does not compose`,
+            `the catalog asks for "${clauseKey}", which the bound process design does not compose`,
         ).toBe(true);
     }
 
     // And the filter BITES: a catalog-authored clause composed by some OTHER
-    // anchored assembly, but not by this one, has no clause here.
-    const unboundClause = (await discoverAnchoredAssemblies())
+    // anchored process design, but not by this one, has no clause here.
+    const unboundClause = (await discoverAnchoredProcessDesigns())
         .filter((a) => a.slug !== slug)
         .flatMap((a) => a.agreements.flatMap((ag) => Object.keys(ag.clauses ?? {})))
         .find((clauseKey) => !composed.has(clauseKey));
@@ -309,12 +309,12 @@ test.describe("member registration wizard (devnet)", () => {
     test("a wallet registers through the wizard — anchored on MembersRegistry, pinned, surfacing", async ({ page }) => {
         const config = readLocalDeploymentConfig();
 
-        // The single-order seed assembly, discovered from the live registry by
+        // The single-order seed process design, discovered from the live registry by
         // SHAPE (never a hardcoded slug): the blank one-order composition.
         // This wallet's scenario premise is the bilateral flow — exactly this
         // one binding.
-        const singleOrderAssembly = (await discoverSeedAssemblies()).blank;
-        expect(singleOrderAssembly, 'a single-order assembly is anchored (run populate-test-data)').toBeTruthy();
+        const singleOrderProcessDesign = (await discoverSeedProcessDesigns()).blank;
+        expect(singleOrderProcessDesign, 'a single-order process design is anchored (run populate-test-data)').toBeTruthy();
 
         // Mainnet semantics: a member registers ONCE and persists. Walk the
         // wizard when this wallet isn't registered yet — or when its CURRENT
@@ -334,14 +334,14 @@ test.describe("member registration wizard (devnet)", () => {
             // The buyer half is part of the premise: at least one subscription.
             // An older seller-only profile gets repaired in update mode.
             const buyerSubs = (doc.buyerProcessDesigns ?? []) as Array<{ processDesignHash: string }>;
-            conformant = bindings.length === 1 && isBindingOf(bindings[0], singleOrderAssembly!.processDesignHash)
+            conformant = bindings.length === 1 && isBindingOf(bindings[0], singleOrderProcessDesign!.processDesignHash)
                 && !!permitToken
                 && acceptedTokens.some((t) => t.address?.toLowerCase() === permitToken)
                 && buyerSubs.length >= 1;
         }
         let promisedSellerPage: string | undefined;
         if (!uriBefore || !conformant) {
-            promisedSellerPage = await onboardViaWizard(page, singleOrderAssembly!);
+            promisedSellerPage = await onboardViaWizard(page, singleOrderProcessDesign!);
         }
 
         // ── Anchored on MembersRegistry, profile URI on IPFS ─────────────────
@@ -364,8 +364,8 @@ test.describe("member registration wizard (devnet)", () => {
                 "the second accepted token is in the pinned profile",
             ).toBe(true);
             expect(
-                buyerSubs.some((s) => s.processDesignHash.toLowerCase() === singleOrderAssembly!.processDesignHash.toLowerCase()),
-                "the subscription is the assembly the buyer step subscribed",
+                buyerSubs.some((s) => s.processDesignHash.toLowerCase() === singleOrderProcessDesign!.processDesignHash.toLowerCase()),
+                "the subscription is the process design the buyer step subscribed",
             ).toBe(true);
         }
 

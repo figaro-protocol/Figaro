@@ -486,7 +486,7 @@ jobs:
                   NEXT_PUBLIC_XMTP_GATEWAY_HOST=http://localhost:5152
                   EOF
 
-            - name: Deploy protocol stack (+ clauses, agreements, reference assemblies)
+            - name: Deploy protocol stack (+ clauses, agreements, reference process designs)
               run: bash scripts/deploy-local.sh
 
             # test:e2e:devnet (frontend/package.json): the preflight and the

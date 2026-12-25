@@ -4,7 +4,7 @@
  * The join under test: the list of keys' `Registered` and `DepositWithdrawn`
  * logs → the real `useAllRegisteredClauses` (the SDK's parse, the withdraw
  * fold, the lowercased key) → the real `AgreementDrawer` and the real
- * `AssemblyTermsPanel`. The reader is not doubled: the only stand-in is the
+ * `ProcessDesignClausesPanel`. The reader is not doubled: the only stand-in is the
  * node's log read, which answers with encoded logs.
  *
  * What differs on a network differs here: one clause's stake was withdrawn
@@ -31,7 +31,7 @@ vi.mock("@/lib/registries/useAgreementRegistry", async (importOriginal) => ({
 }));
 
 import { AgreementDrawer } from "@/app/(tools)/processes/designer/_components/AgreementDrawer";
-import { AssemblyTermsPanel } from "@/app/(tools)/processes/designer/_components/AssemblyTermsPanel";
+import { ProcessDesignClausesPanel } from "@/app/(tools)/processes/designer/_components/ProcessDesignClausesPanel";
 import { createSyntheticRootOrder, startSyntheticSession } from "@/lib/designer/syntheticProcess";
 import { keyOf, primeClauseSpecs } from "../lib/primeClauseSpecs";
 import { clearNet, keyRegistered, keyWithdrawn, net } from "../support/registryNet";
@@ -75,17 +75,17 @@ describe("the designer's surfaces offer what the list of keys holds under the cl
     });
 
     it("the terms panel offers the clause of process-design scope the list holds, and none of agreement scope", async () => {
-        render(<AssemblyTermsPanel values={{}} onToggleClause={() => {}} onSetClauseField={() => {}} />);
-        await waitFor(() => expect(screen.getByTestId(`assembly-terms-clause-${keyOf("figaro-applicable-law")}`)).toBeTruthy());
-        expect(screen.queryByTestId(`assembly-terms-clause-${keyOf("figaro-commerce")}`)).toBeNull();
+        render(<ProcessDesignClausesPanel values={{}} onToggleClause={() => {}} onSetClauseField={() => {}} />);
+        await waitFor(() => expect(screen.getByTestId(`process-design-clauses-clause-${keyOf("figaro-applicable-law")}`)).toBeTruthy());
+        expect(screen.queryByTestId(`process-design-clauses-clause-${keyOf("figaro-commerce")}`)).toBeNull();
     });
 
     it("a failed read of the list offers no clause on either surface", async () => {
         net.logsFail = true;
         renderDrawer();
-        render(<AssemblyTermsPanel values={{}} onToggleClause={() => {}} onSetClauseField={() => {}} />);
+        render(<ProcessDesignClausesPanel values={{}} onToggleClause={() => {}} onSetClauseField={() => {}} />);
         await new Promise((r) => setTimeout(r, 50));
         expect(document.querySelector('[data-testid^="drawer-registry-clause-"]')).toBeNull();
-        expect(document.querySelector('[data-testid^="assembly-terms-clause-"]')).toBeNull();
+        expect(document.querySelector('[data-testid^="process-design-clauses-clause-"]')).toBeNull();
     });
 });

@@ -10,16 +10,16 @@
  * agreement alone, no oracle and no reference back to the mutable catalog.
  *
  * Self-contained (permissionless-clause discipline): the spec authors its own
- * 2-order assembly, onboards its own lead + rate-priced hauler THROUGH the
+ * 2-order process design, onboards its own lead + rate-priced hauler THROUGH the
  * wizard (driving the pricing-policy UI), binds + designates in the same
  * wizard, and checks out as the buyer. It stops at the buyer's signature:
  * the relayed order is read out of band, and nothing is committed. Everything discovered from
- * chain + IPFS by SHAPE; idempotent (content-addressed assembly,
+ * chain + IPFS by SHAPE; idempotent (content-addressed process design,
  * conformance-checked bindings). No seeded state consumed.
  *
  * Scope: through the buyer's SIGN + relay (the payment the buyer signs is
  * the deliverable). The accept/resolve/audit legs run the same machinery
- * assembly-chain and local-commerce already certify.
+ * process-design-chain and local-commerce already certify.
  */
 import { test } from './devnet-multi-test';
 import { mnemonicToAccount } from 'viem/accounts';
@@ -77,7 +77,7 @@ test.describe('RATE PRICING — a contributor prices per started km of the commi
         //    endpoints the rate will derive from.
         //    ONBOARD (idempotent): the lead (fixed price) binds + designates
         //    the hauler; the hauler (RATE item, entered through the wizard's
-        //    pricing-policy fields) binds the assembly it hauls for.
+        //    pricing-policy fields) binds the process design it hauls for.
         //    CHECKOUT: the buyer orders from the lead. The P&L derives the
         //    hauled leg LIVE: rate × ceil(km between the committed endpoints),
         //    shown before anything is signed.
@@ -108,7 +108,7 @@ test.describe('RATE PRICING — a contributor prices per started km of the commi
                 geohash: ORIGIN_GEOHASH,
                 product: { name: 'Haul', price: RATE, rate: { unit: 'km', source: 'order-geodistance' } },
             },
-            // The buyer authors the committed endpoints HERE (assemblies arrive
+            // The buyer authors the committed endpoints HERE (process designs arrive
             // value-free); the rate derivation prices from these fills.
             fill: async () => {
                 await checkoutField(page, GEO_CLAUSE, 'origin').fill(ORIGIN_GEOHASH);
@@ -119,7 +119,7 @@ test.describe('RATE PRICING — a contributor prices per started km of the commi
             // The kit total = lead 1 + rate × ceil(km), to the wei.
             total: EXPECTED_TOTAL,
             messages: {
-                designFound: 'the published rate assembly is discoverable by shape',
+                designFound: 'the published rate process design is discoverable by shape',
                 leadBound: "the lead's pinned profile carries the binding + hauler designation",
                 providerBound: "the hauler's pinned profile carries the binding",
                 rateOnPage: "the hauler's item displays as a rate per unit",

@@ -38,7 +38,7 @@ export interface SyncResult {
     /** Number of new MemberRegistered/MemberProfileUpdated events ingested. */
     newMembers: number;
     /** Number of new registrations ingested from the list of keys under the process design kind. */
-    newAssemblies: number;
+    newProcessDesigns: number;
     /** Number of new registrations ingested from the list of keys under the agreement kind. */
     newAgreements: number;
     /** Block number synced up to. */
@@ -54,7 +54,7 @@ export class FigaroContext {
      *  of both paths, each order and process marked with the path that
      *  emitted it. */
     readonly topology: Topology;
-    /** What EXISTS on the network — the live clause/seller/assembly catalog.
+    /** What EXISTS on the network — the live clause/seller/process-design catalog.
      *  A parallel family (registries have no on-chain edges to FigaroCore), so
      *  a distinct reducer, never folded into `topology`. */
     readonly discovery: DiscoveryGraph;
@@ -93,7 +93,7 @@ export class FigaroContext {
                 newResolutions: 0,
                 newClauses: 0,
                 newMembers: 0,
-                newAssemblies: 0,
+                newProcessDesigns: 0,
                 newAgreements: 0,
                 syncedToBlock: this.lastSyncedBlock,
             };
@@ -123,7 +123,7 @@ export class FigaroContext {
             newResolutions: direct.orderResolved.length + (batch?.orderResolved.length ?? 0),
             newClauses: discoveryEvents.clauseRegistered.length,
             newMembers: discoveryEvents.memberRegistered.length,
-            newAssemblies: discoveryEvents.assemblyRegistered.length,
+            newProcessDesigns: discoveryEvents.processDesignRegistered.length,
             newAgreements: discoveryEvents.agreementRegistered.length,
             syncedToBlock: currentBlock,
         };
@@ -184,20 +184,20 @@ export class FigaroContext {
         return this.discovery.getMembers();
     }
 
-    /** All live-staked assemblies on the network — the assemblies an agent can
+    /** All live-staked process designs on the network — the process designs an agent can
      *  instantiate from a cold start. */
-    getAssemblies(): RegisteredProcessDesign[] {
-        return this.discovery.getAssemblies();
+    getProcessDesigns(): RegisteredProcessDesign[] {
+        return this.discovery.getProcessDesigns();
     }
 
     /** All live-staked registered agreements — what a designer composes a new
-     *  assembly from. */
+     *  process design from. */
     getAgreements(): AgreementBinding[] {
         return this.discovery.getAgreements();
     }
 
     /** A registered agreement's binding by key WHATEVER its stake — what
-     *  hydrating an assembly's agreement reads (`hydrateProcessDesign`). */
+     *  hydrating a process design's agreement reads (`hydrateProcessDesign`). */
     getAgreementBinding(agreementHash: Hex): AgreementBinding | undefined {
         return this.discovery.getAgreementBinding(agreementHash);
     }

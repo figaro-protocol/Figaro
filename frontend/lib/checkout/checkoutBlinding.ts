@@ -15,7 +15,7 @@
  */
 import { agreementClauses, canonicalContentHash, withClauseBlinding, type Hex, type HydratedProcessDesign, type SpecSource } from "@figaro-protocol/sdk";
 
-/** A checkout's fills: assembly node id → clause key → field values. */
+/** A checkout's fills: process design node id → clause key → field values. */
 export type CheckoutFills = Record<string, Record<string, Record<string, unknown>>>;
 
 /** The seeds a draft keeps, and the fingerprint of the signed inputs they
@@ -94,9 +94,9 @@ export function freshBlindingStore(
  * a design is public and the same in every order, so only the draft's own
  * draw is kept (told apart by where it came from, never by the value). A clause whose
  * spec is not loaded is skipped and drawn once it loads. Entries of `fills`
- * that name no order of the assembly pass through unchanged. It runs while a
+ * that name no order of the process design pass through unchanged. It runs while a
  * page renders, so it never throws: an order whose registered agreement the
- * hydrated assembly does not carry contributes the clauses its fills name
+ * hydrated process design does not carry contributes the clauses its fills name
  * (the checkout walk refuses that order on its own), and where this browser
  * has no Web Crypto to draw from, the clause is left with no value (the sign
  * gate then refuses the order, so nothing is signed without one) and
@@ -111,8 +111,8 @@ export function withCheckoutBlinding(
 ): CheckoutFills {
     const out: CheckoutFills = { ...fills };
     let refused = false;
-    const processClauses = hydrated.assembly.processClauses ?? {};
-    hydrated.assembly.agreements.forEach((entry, i) => {
+    const processClauses = hydrated.processDesign.processClauses ?? {};
+    hydrated.processDesign.agreements.forEach((entry, i) => {
         const nodeId = String(entry.id ?? i);
         const nodeFills = fills[nodeId] ?? {};
         const keys = new Set([...Object.keys(processClauses), ...registeredClauseKeys(hydrated, entry), ...Object.keys(nodeFills)]);
@@ -133,7 +133,7 @@ export function withCheckoutBlinding(
             if (Object.keys(drawn).length === 0) continue;
             if (nodeOut === nodeFills) nodeOut = { ...nodeFills };
             // The draft's own draw stands over whatever the fills carry: the
-            // fills fold in values from the design (`mergeAssemblyTermFills`)
+            // fills fold in values from the design (`mergeProcessDesignClauseFills`)
             // and the form offers no input for the field, so a value there
             // is never the buyer's own.
             nodeOut[clauseKey] = { ...nodeFills[clauseKey], ...drawn };
@@ -166,9 +166,9 @@ export function redrawNodeBlinding(
     };
 }
 
-/** The clause keys of the registered agreement an assembly entry binds, or
- *  none when the hydrated assembly does not carry it. */
-function registeredClauseKeys(hydrated: HydratedProcessDesign, entry: HydratedProcessDesign["assembly"]["agreements"][number]): string[] {
+/** The clause keys of the registered agreement a process design entry binds, or
+ *  none when the hydrated process design does not carry it. */
+function registeredClauseKeys(hydrated: HydratedProcessDesign, entry: HydratedProcessDesign["processDesign"]["agreements"][number]): string[] {
     try {
         return Object.keys(agreementClauses(hydrated, entry));
     } catch {

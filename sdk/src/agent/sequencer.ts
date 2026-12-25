@@ -10,7 +10,7 @@
  * Participants can always fall back to direct FigaroCore submission.
  *
  * The batched surface is FigaroCore + attestation ops only. Registry
- * mutations (clause/seller/assembly registration) are once-per-registration
+ * mutations (clause/seller/process-design registration) are once-per-registration
  * ETH-staked intents that stay on the direct path.
  *
  * A batched attestation carries exactly what `AttestationCoordinator`

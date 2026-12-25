@@ -5,10 +5,10 @@
  * `fetchRegisteredAgreement` reads the list of keys (agreement kind) binding BY KEY, the
  * pinned document at its `contentURI`, and verifies the document against the
  * key: no binding, a document that is not JSON, or one whose clauses key
- * elsewhere is ABSENCE (null), and `hydrateAnchoredAssembly` then offers no
- * assembly — never a fallback to another copy. A gateway that did not answer
+ * elsewhere is ABSENCE (null), and `hydrateAnchoredProcessDesign` then offers no
+ * process design — never a fallback to another copy. A gateway that did not answer
  * with the document is a read that failed: the read rejects, keeps nothing,
- * and `hydrateAnchoredAssembly` rejects with it.
+ * and `hydrateAnchoredProcessDesign` rejects with it.
  *
  * The designer binds a registered agreement to an agreement as is
  * (`registeredByOrderId`), and composes a new one for another: the build
@@ -48,8 +48,8 @@ vi.mock("@/lib/shared/ipfsService", async (importOriginal) => {
     };
 });
 
-import { fetchRegisteredAgreement, getRegisteredAgreement, getRegisteredAgreementLoadError, hydrateAnchoredAssembly } from "@/lib/registries/useAgreementRegistry";
-import { projectSnapshotForReview } from "@/lib/designer/draftToAssembly";
+import { fetchRegisteredAgreement, getRegisteredAgreement, getRegisteredAgreementLoadError, hydrateAnchoredProcessDesign } from "@/lib/registries/useAgreementRegistry";
+import { projectSnapshotForReview } from "@/lib/designer/draftToProcessDesign";
 import { drawCanvas, snapshotOf } from "../support/designSnapshot";
 import type { DesignSnapshot } from "@/lib/designer/syntheticDesignStore";
 import { keyOf, primeClauseSpecs } from "./primeClauseSpecs";
@@ -128,7 +128,7 @@ describe("fetchRegisteredAgreement — the binding by key, the document verified
         expect((await fetchRegisteredAgreement(key))?.clauses).toEqual(doc.clauses);
     });
 
-    it("hydrates an assembly only when every agreement's agreement reads", async () => {
+    it("hydrates a process design only when every agreement's agreement reads", async () => {
         const present = { clauses: { [keyOf("figaro-commerce")]: {} } };
         const presentKey = register(present, "ipfs://present");
         const absentKey = agreementHashOf({ clauses: { [keyOf("figaro-commerce")]: { never: true } } });
@@ -136,8 +136,8 @@ describe("fetchRegisteredAgreement — the binding by key, the document verified
             { id: "agreement-0", agreementHash: presentKey, clauses: {} },
             { id: "agreement-1", agreementHash: absentKey, clauses: {} },
         ];
-        expect(await hydrateAnchoredAssembly({ agreements: entries })).toBeNull();
-        const whole = await hydrateAnchoredAssembly({ agreements: [entries[0]] });
+        expect(await hydrateAnchoredProcessDesign({ agreements: entries })).toBeNull();
+        const whole = await hydrateAnchoredProcessDesign({ agreements: [entries[0]] });
         expect(whole?.agreements[presentKey.toLowerCase() as Hex]?.clauses).toEqual(present.clauses);
     });
 
@@ -145,7 +145,7 @@ describe("fetchRegisteredAgreement — the binding by key, the document verified
         const present = { clauses: { [keyOf("figaro-commerce")]: { here: true } } };
         const presentKey = register(present, "ipfs://present-2");
         const unanswered = register({ clauses: { [keyOf("figaro-commerce")]: { late: true } } }, "ipfs://unanswered", null);
-        await expect(hydrateAnchoredAssembly({
+        await expect(hydrateAnchoredProcessDesign({
             agreements: [
                 { id: "agreement-0", agreementHash: presentKey, clauses: {} },
                 { id: "agreement-1", agreementHash: unanswered, clauses: {} },
@@ -187,7 +187,7 @@ describe("the designer binds a registered agreement to one agreement and compose
         expect(Object.keys(review.newAgreements[newKeys[0] as Hex].clauses))
             .toEqual([keyOf("figaro-acceptance-criteria")]);
         // The bound agreement's entry carries no fill, and its own topology: the root's empty list.
-        expect(review.assembly.agreements[0]).toMatchObject({ clauses: {}, follows: [] });
+        expect(review.processDesign.agreements[0]).toMatchObject({ clauses: {}, follows: [] });
     });
 
     it("refuses an agreement that binds and composes — the SDK's message reaches the review", async () => {
@@ -215,8 +215,8 @@ describe("the designer binds a registered agreement to one agreement and compose
             clausesByOrderId: { [base.subId]: { [keyOf("figaro-commerce")]: {} } },
         });
         if (!review.ok) throw new Error(review.error);
-        expect(review.assembly.agreements[0]).toMatchObject({ agreementHash: boundKey, clauses: {}, follows: [] });
-        expect(review.assembly.agreements[1].follows).toEqual(["agreement-0"]);
+        expect(review.processDesign.agreements[0]).toMatchObject({ agreementHash: boundKey, clauses: {}, follows: [] });
+        expect(review.processDesign.agreements[1].follows).toEqual(["agreement-0"]);
     });
 
     it("refuses a binding this tab has not read — the build never binds an agreement it cannot read", () => {

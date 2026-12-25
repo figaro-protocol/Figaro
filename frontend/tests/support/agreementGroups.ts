@@ -9,10 +9,10 @@ import { deriveAgreementGroups } from "@/lib/checkout/checkoutDerivations";
 
 const LEAD = "0x1111111111111111111111111111111111111111" as const;
 
-/** The groups `deriveAgreementGroups` reads from `hydratedAssembly`, the lead seller a made-up address. */
-export const groupsOf = (hydratedAssembly: HydratedProcessDesign) =>
+/** The groups `deriveAgreementGroups` reads from `hydratedProcessDesign`, the lead seller a made-up address. */
+export const groupsOf = (hydratedProcessDesign: HydratedProcessDesign) =>
     deriveAgreementGroups({
-        pickedAssembly: { hydratedAssembly, coSellerBindings: [] },
+        pickedProcessDesign: { hydratedProcessDesign, coSellerBindings: [] },
         leadAddress: LEAD,
         sellerCatalogs: [] as never,
     });

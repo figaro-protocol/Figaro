@@ -2,10 +2,10 @@
  * The sign gate on both sign flows reads the design an agreement names and
  * refuses what it cannot read or verify. `useOrderCommitmentFlow`'s sign step
  * (`acceptOrder` → `signAs`, the path every signature takes) and its
- * broadcast of a fully signed payload (`commitOrder`) read the assembly the
+ * broadcast of a fully signed payload (`commitOrder`) read the process design the
  * agreement's provenance leaf names from the list of keys under the process design kind → IPFS, every
  * registered agreement from the list of keys under the agreement kind → IPFS, verify each against
- * its root or key, and run `assertAgreementSignable` with it. An assembly
+ * its root or key, and run `assertAgreementSignable` with it. A process design
  * that cannot be fetched, one that does not hash to its root, a registered
  * agreement whose content does not match its key, an order missing a clause
  * of the registered agreement it names, a designer value a party changed, and
@@ -33,7 +33,7 @@ import {
 } from "@figaro-protocol/sdk";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { registeredLog } from "../support/registeredLog";
-import { keyOf, primeClauseSpecs, referenceAssembly, authoredSpec, pinSpec } from "./primeClauseSpecs";
+import { keyOf, primeClauseSpecs, referenceProcessDesign, authoredSpec, pinSpec } from "./primeClauseSpecs";
 import { specSource, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 
@@ -110,7 +110,7 @@ vi.mock("@figaro-protocol/sdk", async (importOriginal) => {
 });
 
 // The seller's own profile binds every design a case makes: the binding
-// check (`sellerBoundAssembly.test.tsx`) passes, so each case reaches the
+// check (`sellerBoundProcessDesign.test.tsx`) passes, so each case reaches the
 // design read it is about.
 const designed: Hex[] = [];
 vi.mock("@/lib/registries/profileFetcher", async (importOriginal) => ({
@@ -137,19 +137,19 @@ function design(
     const documents = [{ documentHash: `0x${"d0".repeat(32)}`, documentVersion: "1.0.0", documentTitle: `Terms ${caseId}` }];
     const registered: RegisteredAgreement = { clauses: { [keyOf("figaro-commerce")]: {}, [keyOf("figaro-consent")]: { documents }, ...extraClauses } };
     const agreementHash = agreementHashOf(registered);
-    const assembly: ProcessDesign = {
+    const processDesign: ProcessDesign = {
         ...(processClauses ? { processClauses: processClauses(documents) } : {}),
         agreements: [{ id: "agreement-0", agreementHash, clauses: {} }],
     };
-    const processDesignHash = processDesignHashOf(assembly);
+    const processDesignHash = processDesignHashOf(processDesign);
     designed.push(processDesignHash);
     const anchor = () => {
-        bindings.set(`${PROCESS_DESIGN_KIND}:${processDesignHash}`.toLowerCase(), `ipfs://assembly-${caseId}`);
+        bindings.set(`${PROCESS_DESIGN_KIND}:${processDesignHash}`.toLowerCase(), `ipfs://process-design-${caseId}`);
         bindings.set(`${AGREEMENT_KIND}:${agreementHash}`.toLowerCase(), `ipfs://agreement-${caseId}`);
-        pinned.set(`ipfs://assembly-${caseId}`, JSON.stringify(assembly));
+        pinned.set(`ipfs://process-design-${caseId}`, JSON.stringify(processDesign));
         pinned.set(`ipfs://agreement-${caseId}`, JSON.stringify(registered));
     };
-    return { documents, registered, agreementHash, assembly, processDesignHash, anchor, id: caseId };
+    return { documents, registered, agreementHash, processDesign, processDesignHash, anchor, id: caseId };
 }
 
 /** The order `d` designs, its consent clause carrying `consent` — or, with
@@ -217,16 +217,16 @@ describe("both sign flows read and verify the design the agreement names", () =>
         expect(commitSignedOrder).not.toHaveBeenCalled();
     });
 
-    it("refuses an agreement whose assembly does not verify against its assembly root", async () => {
+    it("refuses an agreement whose process design does not verify against its process design hash", async () => {
         const d = design();
         d.anchor();
-        pinned.set(`ipfs://assembly-${d.id}`, JSON.stringify({ ...d.assembly, processClauses: { [keyOf("figaro-consent")]: {} } }));
+        pinned.set(`ipfs://process-design-${d.id}`, JSON.stringify({ ...d.processDesign, processClauses: { [keyOf("figaro-consent")]: {} } }));
         const { result } = renderHook(() => useOrderCommitmentFlow());
         await expect(result.current.acceptOrder(payloadFor(d))).rejects.toThrow(/was not read/);
         await expect(result.current.commitOrder(signed(payloadFor(d)))).rejects.toThrow(/was not read/);
         expect(commitSignedOrder).not.toHaveBeenCalled();
         // The gate fetched the pinned design, found it unverified, and read no agreement under it.
-        expect(fetched).toContain(`ipfs://assembly-${d.id}`);
+        expect(fetched).toContain(`ipfs://process-design-${d.id}`);
         expect(fetched).not.toContain(`ipfs://agreement-${d.id}`);
     });
 
@@ -239,7 +239,7 @@ describe("both sign flows read and verify the design the agreement names", () =>
         await expect(result.current.commitOrder(signed(payloadFor(d)))).rejects.toThrow(/was not read/);
         expect(commitSignedOrder).not.toHaveBeenCalled();
         // Both pinned documents were fetched; the agreement's content failed its key.
-        expect(fetched).toContain(`ipfs://assembly-${d.id}`);
+        expect(fetched).toContain(`ipfs://process-design-${d.id}`);
         expect(fetched).toContain(`ipfs://agreement-${d.id}`);
     });
 
@@ -253,10 +253,10 @@ describe("both sign flows read and verify the design the agreement names", () =>
         expect(commitSignedOrder).not.toHaveBeenCalled();
     });
 
-    it("refuses an order missing a clause of the registered agreement it names, naming the assembly by slug and full hash", async () => {
+    it("refuses an order missing a clause of the registered agreement it names, naming the process design by slug and full hash", async () => {
         const d = design();
         d.anchor();
-        const missing = new RegExp(`figaro-consent clause: the order does not carry this clause, which assembly ${deriveProcessDesignSlug(d.processDesignHash)} \\(${d.processDesignHash}\\) composes`);
+        const missing = new RegExp(`figaro-consent clause: the order does not carry this clause, which process design ${deriveProcessDesignSlug(d.processDesignHash)} \\(${d.processDesignHash}\\) composes`);
         const { result } = renderHook(() => useOrderCommitmentFlow());
         await expect(result.current.acceptOrder(payloadFor(d, null))).rejects.toThrow(missing);
         await expect(result.current.commitOrder(signed(payloadFor(d, null)))).rejects.toThrow(missing);
@@ -284,7 +284,7 @@ describe("the sign gate refuses what it cannot read — and reads a registered s
     const geoData = { geocodeStandard: "geohash", origin: "u4pruy", destination: "u4pruz" };
     beforeAll(async () => {
         await primeClauseSpecs(["figaro-commerce", "figaro-consent"]);
-        // From here the spec bytes come from the pinned map, as the assemblies do.
+        // From here the spec bytes come from the pinned map, as the process designs do.
         setClauseSpecFetcher(async (uri) => {
             const body = pinned.get(uri);
             if (body === undefined) throw new Error(`not pinned: ${uri}`);
@@ -337,13 +337,13 @@ describe("the sign gate judges the order the checkout walk planned", () => {
     beforeEach(() => { commitSignedOrder.mockClear(); });
 
     async function planned() {
-        const { planProcessOrders } = await import("@/lib/checkout/assemblyCheckout");
-        const hydratedAssembly = referenceAssembly("pos.json");
-        const processDesignHash = processDesignHashOf(hydratedAssembly.assembly);
+        const { planProcessOrders } = await import("@/lib/checkout/processDesignCheckout");
+        const hydratedProcessDesign = referenceProcessDesign("pos.json");
+        const processDesignHash = processDesignHashOf(hydratedProcessDesign.processDesign);
         designed.push(processDesignHash);
         bindings.set(`${PROCESS_DESIGN_KIND}:${processDesignHash}`.toLowerCase(), "ipfs://design-pos");
-        pinned.set("ipfs://design-pos", JSON.stringify(hydratedAssembly.assembly));
-        for (const [agreementHash, document] of Object.entries(hydratedAssembly.agreements)) {
+        pinned.set("ipfs://design-pos", JSON.stringify(hydratedProcessDesign.processDesign));
+        for (const [agreementHash, document] of Object.entries(hydratedProcessDesign.agreements)) {
             bindings.set(`${AGREEMENT_KIND}:${agreementHash}`.toLowerCase(), `ipfs://agreement-${agreementHash}`);
             pinned.set(`ipfs://agreement-${agreementHash}`, JSON.stringify(document));
         }
@@ -354,14 +354,14 @@ describe("the sign gate judges the order the checkout walk planned", () => {
                 currency: CURRENCY,
                 payment: 1_000_000n,
                 lineItems: [{ itemId: "i1", name: "Coffee", quantity: 1, unitPrice: "1000000" }],
-                assembly: { slug: "asm-pos", name: "Point of sale", hydratedAssembly, coSellerBindings: [] },
+                processDesign: { slug: "asm-pos", name: "Point of sale", hydratedProcessDesign, coSellerBindings: [] },
                 sellerCatalogs: [],
                 tokenDecimals: 6,
                 salt: () => 1n,
                 deadline: 4_000_000_000n,
                 // What the buyer fills at checkout: the fields no other party fills.
                 clauseFills: {
-                    [hydratedAssembly.assembly.agreements[0].id]: {
+                    [hydratedProcessDesign.processDesign.agreements[0].id]: {
                         [keyOf("figaro-modalities")]: { modality: "pickup" },
                         [keyOf("figaro-geolocation")]: { origin: "u4pruy", destination: "u4prvz" },
                     },

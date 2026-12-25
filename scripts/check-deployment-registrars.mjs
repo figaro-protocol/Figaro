@@ -23,12 +23,12 @@ import path from "node:path";
 import { zeroAddress } from "viem";
 import { agreementHashOf, processDesignHashOf } from "../sdk/dist/index.js";
 import {
-    PROCESS_DESIGNS_DIR, loadAuthoredAgreements, loadAuthoredSpecs, readDeployedAssembly,
+    PROCESS_DESIGNS_DIR, loadAuthoredAgreements, loadAuthoredSpecs, readDeployedProcessDesign,
 } from "../frontend/scripts/populate-clauses.mjs";
 import { same } from "./same-hex.mjs";
 
-/** The keys the plan names: `{ agreements: [{ name, key, wallet }], assemblies: [{ name, key, wallet, token }], errors: [...] }`.
- *  `record` is the deployment record, read for a pin a written assembly names in it. */
+/** The keys the plan names: `{ agreements: [{ name, key, wallet }], processDesigns: [{ name, key, wallet, token }], errors: [...] }`.
+ *  `record` is the deployment record, read for a pin a written process design names in it. */
 export function plannedRegistrations(plan, record = {}) {
     const errors = [];
     const authored = loadAuthoredSpecs();
@@ -39,20 +39,20 @@ export function plannedRegistrations(plan, record = {}) {
         if (!doc) { errors.push(`agreements/${name}.json does not exist`); continue; }
         agreements.push({ name, key: agreementHashOf(doc), wallet });
     }
-    const assemblies = [];
+    const processDesigns = [];
     for (const [name, wallet] of Object.entries(plan.processDesigns ?? {})) {
         const file = path.join(PROCESS_DESIGNS_DIR, `${name}.json`);
         if (!fs.existsSync(file)) { errors.push(`process-designs/${name}.json does not exist`); continue; }
         let deployed;
         try {
-            deployed = readDeployedAssembly(file, { record, deploymentToken: plan.processDesignToken ?? undefined }, authored, agreementsByName);
+            deployed = readDeployedProcessDesign(file, { record, deploymentToken: plan.processDesignToken ?? undefined }, authored, agreementsByName);
         } catch (e) {
             errors.push(`process-designs/${name}: not decided — ${/^not decided/.test(e.message) ? "registrations.processDesignToken is not named, and the key depends on it" : e.message}`);
             continue;
         }
-        assemblies.push({ name, key: processDesignHashOf(deployed.assembly), wallet, token: deployed.token });
+        processDesigns.push({ name, key: processDesignHashOf(deployed.processDesign), wallet, token: deployed.token });
     }
-    return { agreements, assemblies, errors };
+    return { agreements, processDesigns, errors };
 }
 
 /**
@@ -63,7 +63,7 @@ export function plannedRegistrations(plan, record = {}) {
  */
 export async function checkRegistrars({ planned, readBinding, walletAddress, ok, bad }) {
     for (const why of planned.errors) bad("registrations", why);
-    for (const [family, rows] of [["agreement", planned.agreements], ["assembly", planned.assemblies]]) {
+    for (const [family, rows] of [["agreement", planned.agreements], ["process-design", planned.processDesigns]]) {
         for (const { name, key, wallet } of rows) {
             const label = `${family} ${name} registered by ${wallet}`;
             const [registeredBy, , withdrawn] = await readBinding(family, key);

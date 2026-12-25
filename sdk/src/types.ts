@@ -18,7 +18,7 @@ const BYTES32_HEX_RE = /^0x[0-9a-fA-F]{64}$/;
 const ADDRESS_HEX_RE = /^0x[0-9a-fA-F]{40}$/;
 
 /** True for a 32-byte hex string (`0x` + 64 hex chars) — order hashes,
- *  process ids, content fingerprints, assembly hashes. */
+ *  process ids, content fingerprints, process design hashes. */
 export function isBytes32Hex(value: unknown): value is Hex {
     return typeof value === "string" && BYTES32_HEX_RE.test(value);
 }
@@ -246,7 +246,7 @@ export interface AttestationEvent {
 // ── Discovery: registry events (the registry families) ───────────────────────
 //
 // Parallel to the core process events above. A cold-start agent folds these to
-// learn what clauses, members, agreements and assemblies EXIST — the registries are the
+// learn what clauses, members, agreements and process designs EXIST — the registries are the
 // network's catalog. Every event carries `logIndex` because member liveness
 // is order-dependent within a block (see DiscoveryGraph), unlike the core
 // process events whose block-ordering suffices.
@@ -298,7 +298,7 @@ export interface MemberWithdrawalRequestedEvent {
 /** The list of keys' `Registered`. Identity IS
  *  `processDesignHash`; the human slug is derived off-chain
  *  (`deriveProcessDesignSlug`). */
-export interface ProcessRegisteredEvent {
+export interface ProcessDesignRegisteredEvent {
     processDesignHash: Hex;
     registeredBy: Address;
     contentURI: string;
@@ -309,7 +309,7 @@ export interface ProcessRegisteredEvent {
 }
 
 /** The list of keys' `DepositWithdrawn` — keyed by `processDesignHash` directly. */
-export interface ProcessWithdrawnEvent {
+export interface ProcessDesignWithdrawnEvent {
     processDesignHash: Hex;
     registeredBy: Address;
     blockNumber: number;
@@ -339,7 +339,7 @@ export interface AgreementWithdrawnEvent {
 
 // ── Discovery: live views (deposit-withdrawn entries filtered out) ─────────
 //
-// What `getClauses/getMembers/getAssemblies` return: the LIVE-staked set, each
+// What `getClauses/getMembers/getProcessDesigns` return: the LIVE-staked set, each
 // a pointer (contentURI/metadataURI) the consumer hydrates from IPFS itself —
 // the SDK stays viem-only and never fetches off-chain documents.
 

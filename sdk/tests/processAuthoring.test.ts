@@ -35,7 +35,7 @@ describe("process design — slug and leaf", () => {
     });
 
     it("refuses a leaf whose key or whose data hash is not 32 bytes, each alone", () => {
-        const refusal = "an assembly leaf takes a 32-byte key and a 32-byte data hash";
+        const refusal = "a process design leaf takes a 32-byte key and a 32-byte data hash";
         expect(() => computeProcessLeaf("0x12", K1)).toThrow(refusal);
         expect(() => computeProcessLeaf(K1, "0x12")).toThrow(refusal);
         expect(computeProcessLeaf(K1, K2)).toMatch(/^0x[0-9a-f]{64}$/);
@@ -92,7 +92,7 @@ describe("authoring resolver — documents", () => {
     it("refuses either version map, each alone", () => {
         const refusal = "the document carries a version map";
         expect(() => resolved({ clauseVersions: {} })).toThrow(refusal);
-        expect(() => resolved({ assemblyClauseVersions: {} })).toThrow(refusal);
+        expect(() => resolved({ processDesignClauseVersions: {} })).toThrow(refusal);
     });
 
     it("copies a list entry that is no record unchanged", () => {

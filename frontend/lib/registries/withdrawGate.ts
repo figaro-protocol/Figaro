@@ -3,11 +3,11 @@
 /**
  * withdrawGate — the ADVISORY, off-chain half of the K4 commits==resolves gate.
  *
- * A clause's, an assembly's or a registered agreement's designer of record
+ * A clause's, a process design's or a registered agreement's designer of record
  * must not reclaim their registration stake while trades COMPOSED FROM it are
  * still in flight. The whole join lives in `@figaro-protocol/sdk/derive`
  * (`deriveInFlightOrders` + `deriveClauseWithdrawGate` /
- * `deriveProcessWithdrawGate` / `deriveAgreementWithdrawGate`, the last two
+ * `deriveProcessDesignWithdrawGate` / `deriveAgreementWithdrawGate`, the last two
  * attributing an order by its verified agreement's decoded provenance
  * `{ agreementHash, processDesignHash }`) — this hook does
  * ONLY the I/O the SDK deliberately does not: read the order events through
@@ -36,7 +36,7 @@ import { useDepsChanged } from "@/lib/shared/useDepsChanged";
 import {
     deriveInFlightOrders,
     deriveClauseWithdrawGate,
-    deriveProcessWithdrawGate,
+    deriveProcessDesignWithdrawGate,
     deriveAgreementWithdrawGate,
     type InFlightAgreement,
     type WithdrawGate,
@@ -50,9 +50,9 @@ import type { WitnessHolder } from "@/lib/shared/holderStorage";
 import { isValidAddress } from "@/lib/shared/evm";
 import { useHistoryDisagreements } from "@/lib/core/useHistoryDisagreements";
 
-export type WithdrawClauseOrAssembly =
+export type WithdrawClauseOrProcessDesign =
     | { kind: "clause"; clauseKey: `0x${string}` }
-    | { kind: "assembly"; processDesignHash: `0x${string}` }
+    | { kind: "process-design"; processDesignHash: `0x${string}` }
     | { kind: "agreement"; agreementHash: `0x${string}` };
 
 /** Read every in-flight order off-chain, then resolve each to its committed
@@ -87,7 +87,7 @@ async function resolveInFlightAgreements(holder: WitnessHolder | null): Promise<
 }
 
 /**
- * The withdraw gate for one clause, assembly or agreement, as a
+ * The withdraw gate for one clause, process design or agreement, as a
  * `NetworkRead`: `pending` while reading (and for a null target), `absent`
  * when the chain or a witnessed body could not be read — the surface then
  * renders no reclaim affordance — and `present` once derived. Only VERIFIED
@@ -95,7 +95,7 @@ async function resolveInFlightAgreements(holder: WitnessHolder | null): Promise<
  * `gate.unverifiedCount > 0` is a caveat via `withdrawUnverifiedCaveat`.
  */
 // lint-allow-duplicate-symbol: the hook that derives the SDK's WithdrawGate from the chain and IPFS
-export function useWithdrawGate(clauseOrProcess: WithdrawClauseOrAssembly | null): {
+export function useWithdrawGate(clauseOrProcess: WithdrawClauseOrProcessDesign | null): {
     gate: NetworkRead<WithdrawGate>;
 } {
     const [gate, setGate] = useState<NetworkRead<WithdrawGate>>(PENDING);
@@ -104,20 +104,20 @@ export function useWithdrawGate(clauseOrProcess: WithdrawClauseOrAssembly | null
     const holder = useWitnessHolder();
     const holderKey = holder ? `${holder.chainId}:${holder.address.toLowerCase()}` : null;
 
-    // A stable identity for the clause or assembly so the effect re-runs only
-    // when the target changes (an assembly is identified by its assembly hash).
-    const clauseOrAssemblyKey = useMemo(() => {
+    // A stable identity for the clause or process design so the effect re-runs only
+    // when the target changes (a process design is identified by its process design hash).
+    const clauseOrProcessDesignKey = useMemo(() => {
         if (!clauseOrProcess) return null;
         switch (clauseOrProcess.kind) {
             case "clause": return `clause:${clauseOrProcess.clauseKey}`;
-            case "assembly": return `assembly:${clauseOrProcess.processDesignHash}`;
+            case "process-design": return `process-design:${clauseOrProcess.processDesignHash}`;
             case "agreement": return `agreement:${clauseOrProcess.agreementHash}`;
         }
     }, [clauseOrProcess]);
 
     // A new target reads as pending from the render it changes in
     // (`useDepsChanged`); the effect reads the chain only.
-    const targetChanged = useDepsChanged([clauseOrAssemblyKey, holderKey]);
+    const targetChanged = useDepsChanged([clauseOrProcessDesignKey, holderKey]);
     if (targetChanged) setGate(PENDING);
     // A disagreement found after the gate opened reads it again, and the
     // read fails, so no reclaim stays offered on rows put in doubt.
@@ -130,15 +130,15 @@ export function useWithdrawGate(clauseOrProcess: WithdrawClauseOrAssembly | null
             const agreements = await resolveInFlightAgreements(holder);
             return clauseOrProcess.kind === "clause"
                 ? deriveClauseWithdrawGate(clauseOrProcess.clauseKey, agreements)
-                : clauseOrProcess.kind === "assembly"
-                    ? deriveProcessWithdrawGate(clauseOrProcess.processDesignHash, agreements)
+                : clauseOrProcess.kind === "process-design"
+                    ? deriveProcessDesignWithdrawGate(clauseOrProcess.processDesignHash, agreements)
                     : deriveAgreementWithdrawGate(clauseOrProcess.agreementHash, agreements);
         }), setGate);
-        // clauseOrAssemblyKey and holderKey capture the meaningful identity;
+        // clauseOrProcessDesignKey and holderKey capture the meaningful identity;
         // clauseOrProcess and holder are read fresh in the closure from the
         // same render that produced the keys.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [clauseOrAssemblyKey, holderKey, disagreed]);
+    }, [clauseOrProcessDesignKey, holderKey, disagreed]);
 
     return { gate };
 }

@@ -4,7 +4,7 @@
  * requirements on the execution runtime").
  *
  * Everything an agent syncs is attacker-authorable: clause text, member
- * profiles, catalog descriptions, assemblies, offer envelopes,
+ * profiles, catalog descriptions, process designs, offer envelopes,
  * coordination messages. This module is the ONE way such content reaches a
  * model: inside a typed envelope, rendered as a delimited block whose
  * boundary carries a per-render random nonce — content cannot know the

@@ -27,7 +27,7 @@ export type Order = Omit<SdkOrder, SdkOrderLoosened> & {
     token?: string;          // ERC-20 token address (from OrderCommitted event)
     checkoutHash?: string;  // bytes32 — opaque off-chain agreement ref
     /** Design-time first-class topology edges: the orders this order follows —
-     *  the assembly entry's `follows`. Set by the designer when edges
+     *  the process design entry's `follows`. Set by the designer when edges
      *  are drawn, so topology is read straight from the order and never
      *  recovered by loading its agreement. Undefined for runtime/chain orders,
      *  whose topology lives in the committed agreement's topology leaf

@@ -17,8 +17,8 @@ import { serializeCommitmentPayload, type CommitmentPayload } from '@figaro-prot
 import { specSource } from '@/lib/shared/clauseSpecSource';
 import { CORE_ABI } from '@/lib/core/contracts';
 import {
-    anchoredProcessDesignHash, deliveryClauseKeys, discoverAnchoredAssemblies, discoverSeedAssemblies, ensureDeliveryAssembly, holdWalletSend, isBindingOf, LOCAL_ANVIL, localPublicClient,
-    memberProfileBindings, pinJSONToIPFS, readLocalDeploymentConfig, RPC_URL, seedRegisteredMember, waitForConnected, authorizeFundingToken, type DiscoveredAssembly,
+    anchoredProcessDesignHash, deliveryClauseKeys, discoverAnchoredProcessDesigns, discoverSeedProcessDesigns, ensureDeliveryProcessDesign, holdWalletSend, isBindingOf, LOCAL_ANVIL, localPublicClient,
+    memberProfileBindings, pinJSONToIPFS, readLocalDeploymentConfig, RPC_URL, seedRegisteredMember, waitForConnected, authorizeFundingToken, type DiscoveredProcessDesign,
     type SeedMemberProfile, confirmAgreementPreviews, drawTwoOrderDesign, onboardSeller, publishOrAdoptReviewed, publishSealingKeys, registryClause, reviewDraft, TEST_TOKEN_ABI,
     keyRegistryAddress, registeredKeys,
 } from './devnet-helpers';
@@ -176,7 +176,7 @@ export async function attestDirect(
  * resolve it and reads the net legs of the whole trade. `label`, when given, opens every message.
  */
 export async function commitDesignOrder(
-    adopted: DiscoveredAssembly, buyer: PrivateKeyAccount, seller: PrivateKeyAccount, payment: bigint,
+    adopted: DiscoveredProcessDesign, buyer: PrivateKeyAccount, seller: PrivateKeyAccount, payment: bigint,
     overrides: Record<string, Record<string, unknown>>, label?: string, reference = 'the reference',
 ) {
     const said = label === undefined ? '' : `${label}: `;
@@ -193,7 +193,7 @@ export async function commitDesignOrder(
     expect(orders, `${said}${reference} is a single-order composition`).toHaveLength(1);
     const order = orders[0];
     // The walk sets the agreement's provenance leaf itself: its registered agreement and the adopted design.
-    expect(order.agreement.provenance, `${said}the agreement names its registered agreement and the adopted assembly`)
+    expect(order.agreement.provenance, `${said}the agreement names its registered agreement and the adopted process design`)
         .toEqual({ agreementHash: adopted.agreements[0].agreementHash, processDesignHash: adopted.processDesignHash });
 
     const buyerSig = await buyer.signTypedData(order.typedData);
@@ -694,7 +694,7 @@ export async function ensureDesignBound(page: Page, member: Hex, slug: string): 
     const bound = async () => (await memberProfileBindings(member)).some((b) => isBindingOf(b, hash));
     if (!(await bound())) {
         await gotoAsWallet(page, member, '/members/edit/processes?e2e=devnet');
-        const row = page.getByTestId(`seller-assembly-row-${slug}`);
+        const row = page.getByTestId(`seller-process-design-row-${slug}`);
         await row.waitFor({ state: 'visible', timeout: 30000 });
         await row.locator('input[type="checkbox"]').first().check();
         await page.getByRole('button', { name: 'Save changes' }).click();
@@ -705,7 +705,7 @@ export async function ensureDesignBound(page: Page, member: Hex, slug: string): 
 
 /** The delivery design exists, authored when the chain holds none, and `merchant`'s published profile binds it. */
 export async function ensureDeliveryBound(page: Page, merchant: Hex): Promise<{ deliverySlug: string; deliveryHash: Hex }> {
-    const deliverySlug = await ensureDeliveryAssembly(page);
+    const deliverySlug = await ensureDeliveryProcessDesign(page);
     return { deliverySlug, deliveryHash: await ensureDesignBound(page, merchant, deliverySlug) };
 }
 
@@ -874,7 +874,7 @@ export async function seedSingleOrderTrade(page: Page, keys: { buyer: Hex; selle
         accounts: [buyer, seller],
         chain: LOCAL_ANVIL, rpcUrl: RPC_URL, defaultAccount: buyer.address,
     });
-    const { blank } = await discoverSeedAssemblies();
+    const { blank } = await discoverSeedProcessDesigns();
     expect(blank, 'a single-order process design is registered (run populate-test-data)').toBeTruthy();
     const processDesignHash = blank!.processDesignHash;
     await seedOneItemSeller(keys.seller, {
@@ -921,7 +921,7 @@ export async function signRatePricedOrder(page: Page, trade: {
     messages: { designFound: string; leadBound: string; providerBound: string; rateOnPage: string; billed: string; total: string };
 }): Promise<void> {
     const { buyer, lead, provider, messages } = trade;
-    const [processClause, quantityClause] = trade.clauses;
+    const [processDesignClause, quantityClause] = trade.clauses;
     const unit = provider.product.rate.unit;
 
     // The canvas steps run only when the chain does not hold the design yet;
@@ -929,17 +929,17 @@ export async function signRatePricedOrder(page: Page, trade: {
     // clauses are selected here, and their values are the buyer's, at checkout.
     // Two agreements: the rate-priced one composes commerce, the ladder and
     // the quantity clause and nothing more; the lead's composes commerce alone.
-    const findDesign = async (): Promise<string | undefined> => (await discoverAnchoredAssemblies()).find((design) => {
+    const findDesign = async (): Promise<string | undefined> => (await discoverAnchoredProcessDesigns()).find((design) => {
         if (design.agreements.length !== 2) return false;
         const keysets = design.agreements.map((entry) => Object.keys(entry.clauses ?? {}));
-        const priced = keysets.find((keys) => keys.includes(processClause) && keys.includes(quantityClause));
-        const leading = keysets.find((keys) => !keys.includes(processClause));
+        const priced = keysets.find((keys) => keys.includes(processDesignClause) && keys.includes(quantityClause));
+        const leading = keysets.find((keys) => !keys.includes(processDesignClause));
         return !!priced && priced.length === 3 && !!leading && leading.length === 1;
     })?.slug;
     let slug = await findDesign();
     const author = async (): Promise<string> => {
         await drawTwoOrderDesign(page);
-        await registryClause(page, processClause).check();
+        await registryClause(page, processDesignClause).check();
         await registryClause(page, quantityClause).check();
         return publishOrAdoptReviewed(page, await reviewDraft(page, trade.designText));
     };
@@ -949,10 +949,10 @@ export async function signRatePricedOrder(page: Page, trade: {
     const processDesignHash = await anchoredProcessDesignHash(slug!);
 
     const leadConformant = async () => designates(
-        (await memberProfileBindings(lead.wallet)).find((b) => isBindingOf(b, processDesignHash)), processClause, provider.wallet,
+        (await memberProfileBindings(lead.wallet)).find((b) => isBindingOf(b, processDesignHash)), processDesignClause, provider.wallet,
     );
     if (!(await leadConformant())) {
-        await onboardSeller(page, { ...lead, slugs: [slug!], designate: { clauseKey: processClause, coSeller: provider.wallet } });
+        await onboardSeller(page, { ...lead, slugs: [slug!], designate: { clauseKey: processDesignClause, coSeller: provider.wallet } });
     }
     await expect.poll(leadConformant, { timeout: 60000, message: messages.leadBound }).toBe(true);
     const providerBound = async () => (await memberProfileBindings(provider.wallet)).some((b) => isBindingOf(b, processDesignHash));

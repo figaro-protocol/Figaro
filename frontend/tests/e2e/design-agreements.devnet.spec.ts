@@ -16,12 +16,12 @@
 import { test, expect } from '@playwright/test';
 import { PROCESS_DESIGN_KIND } from '@figaro-protocol/sdk';
 import { getClauseSpec } from '@/lib/shared/clauseSpecSource';
-import { discoverAnchoredAssemblies, primeRegisteredClauseSpecs, readKeyBinding } from './devnet-helpers';
+import { discoverAnchoredProcessDesigns, primeRegisteredClauseSpecs, readKeyBinding } from './devnet-helpers';
 
 test.describe('The agreements of a process design (devnet) — read as terms, with no wallet', () => {
     test('a registered design shows the answers on closing, each of its agreements and every clause title its anchored specs carry', async ({ page }) => {
         await primeRegisteredClauseSpecs();
-        const discovered = await discoverAnchoredAssemblies();
+        const discovered = await discoverAnchoredProcessDesigns();
         expect(discovered.length, 'no anchored process designs on this devnet — run populate-test-data first').toBeGreaterThan(0);
 
         // CHAIN FACT: the subject is a design the list of keys binds under the
@@ -33,7 +33,7 @@ test.describe('The agreements of a process design (devnet) — read as terms, wi
         // The titles the page must show, from the anchored specs: every clause
         // of the whole design's terms and of each agreement whose spec loaded.
         const clauseKeys = [
-            ...Object.keys(design.hydrated.assembly.processClauses ?? {}),
+            ...Object.keys(design.hydrated.processDesign.processClauses ?? {}),
             ...design.agreements.flatMap((a) => Object.keys(a.clauses)),
         ];
         const expectedTitles = clauseKeys

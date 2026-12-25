@@ -7,7 +7,7 @@
  * whether its profile has a seller side, a buyer side or both. Its claimed
  * process designs are narrowed to the ones the list of keys holds under the
  * process design kind (`projectCheckedMembers`), and an order is offered to a
- * member only under one of those (`bindsAssembly`).
+ * member only under one of those (`bindsProcessDesign`).
  *
  * A member whose profile or catalog no gateway answered with is left out on
  * its own, never listed with no items in place of the ones that could not be
@@ -20,7 +20,7 @@ import type { MemberCatalog } from "@/lib/registries/types";
 import type { MemberProfileMetadata } from "@/lib/registries/memberProfileMetadata";
 import type { MemberCatalogMetadata } from "@/lib/registries/memberCatalogMetadata";
 import { projectCheckedMembers, useRegisteredMembers, type ProfiledMemberRow } from "@/lib/registries/useRegisteredMembers";
-import { usePublishedAssemblies } from "@/lib/registries/useProcessRegistry";
+import { usePublishedProcessDesigns } from "@/lib/registries/useProcessDesignRegistry";
 import { resolveMemberDocumentUri } from "@/lib/shared/ipfsService";
 import { PENDING, type NetworkRead } from "@/lib/shared/networkRead";
 
@@ -61,7 +61,7 @@ function catalogOf(row: ProfiledMemberRow, publishedHashes: ReadonlySet<string>)
 export function useRegisteredCatalogs(options: { ownAct?: boolean } = {}): { read: NetworkRead<MemberCatalog[]> } {
     const ownAct = options.ownAct === true;
     const { read: members } = useRegisteredMembers({ catalogs: true, ownAct });
-    const { read: published } = usePublishedAssemblies(undefined, { ownAct });
+    const { read: published } = usePublishedProcessDesigns(undefined, { ownAct });
     const read = useMemo((): NetworkRead<MemberCatalog[]> => {
         // A member whose catalog's first read is in flight holds the list, as
         // its profile's does.

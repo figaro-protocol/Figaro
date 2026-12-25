@@ -37,11 +37,11 @@ export type RegistryLifecycleFigureProps = BaseFigureProps;
  *    First-write-wins is anti-DISPLACEMENT: a clause key is `keccak256` of the
  *    canonical spec without `block`, so there is nothing to squat but bytes — a
  *    lookalike spec of the same name is another key. What the registry
- *    guarantees is that a binding, once made, cannot be rebound. (An assembly
- *    key is the assembly hash of its pinned document, so both families key
+ *    guarantees is that a binding, once made, cannot be rebound. (A process design
+ *    key is the process design hash of its pinned document, so both families key
  *    by a hash of what was pinned and neither has a caller-chosen name. They
  *    differ in what the hash covers — a clause spec without its `block`, the
- *    composition subset of an assembly document — and that is why this
+ *    composition subset of a process design document — and that is why this
  *    panel's subheading names each family's key on its own line.)
  *  - The withdraw gate lives at the PROTOCOL SURFACE, not in the contract:
  *    "SDK/frontend refuse while commits > resolves", because the count of orders

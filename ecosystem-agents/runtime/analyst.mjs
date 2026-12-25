@@ -55,7 +55,7 @@ import {
 import { frame } from "./dataChannel.mjs";
 import { ipfsGateways } from "./ipfsRead.mjs";
 import { fetchWitnessContent } from "./witnessContent.mjs";
-import { fetchAnchoredClauseSpec, fetchAnchoredRegisteredAgreement, fetchAnchoredAssembly } from "./anchoredContent.mjs";
+import { fetchAnchoredClauseSpec, fetchAnchoredRegisteredAgreement, fetchAnchoredProcessDesign } from "./anchoredContent.mjs";
 
 // ── Serialization ───────────────────────────────────────────────────────────
 
@@ -271,7 +271,7 @@ export async function recoverWitnessContents(attestations, {
  *
  * `designs` lists each verified design with its registered agreements' keys:
  * what attributes a provenance attestation whose content was not recovered
- * (`attributeProcessDesigns`, through `assemblyAttribution`). `pins` is read
+ * (`attributeProcessDesigns`, through `processDesignAttribution`). `pins` is read
  * with the SDK's fold, the one the site reads it with: each design is
  * hydrated (`hydrateProcessDesign`: every registered agreement read from its
  * binding, whatever its stake, and verified against its key), its composed
@@ -284,15 +284,15 @@ export async function recoverWitnessContents(attestations, {
  * stands both for the whole design and in an agreement it binds.
  */
 export async function readDesigns(discovery, specs, {
-    gateways, fetchDesign = fetchAnchoredAssembly, fetchAgreement = fetchAnchoredRegisteredAgreement,
+    gateways, fetchDesign = fetchAnchoredProcessDesign, fetchAgreement = fetchAnchoredRegisteredAgreement,
 } = {}) {
     const designs = [];
     const clauseSets = [];
-    for (const registered of discovery.getAssemblies()) {
+    for (const registered of discovery.getProcessDesigns()) {
         try {
             const hit = await fetchDesign(registered, { gateways });
             if (hit.absent) continue;
-            const design = hit.assembly;
+            const design = hit.processDesign;
             designs.push({
                 processDesignHash: registered.processDesignHash,
                 agreementHashes: design.agreements.map((entry) => entry.agreementHash).filter(isBytes32Hex),
@@ -427,7 +427,7 @@ export async function syncCorpus({
  * A process no source keys is `undefined` — counted as unattributed, never
  * binned under a fabricated key.
  */
-function assemblyAttribution(corpus) {
+function processDesignAttribution(corpus) {
     const byProcess = new Map();
     for (const { agreement, order } of corpus.held.byHash.values()) {
         const key = agreement.provenance?.processDesignHash;
@@ -484,7 +484,7 @@ export function graphInventory(corpus) {
             // and nothing else. Its registrant chose it: framed.
             clauseId: framedClauseId(g),
             // The agreement format's reserved leaf (the buyer's attestation of
-            // the registered agreement and the assembly the order
+            // the registered agreement and the process design the order
             // instantiated), recognised by the SDK against the format
             // constant — never by a clause name.
             provenanceLeaf: g.provenanceLeaf === true,
@@ -519,13 +519,13 @@ export function graphInventory(corpus) {
     };
 }
 
-/** Per-assembly market aggregates. Unattributed processes are REPORTED, not
+/** Per-process-design market aggregates. Unattributed processes are REPORTED, not
  *  hidden: on a walletless read that number is usually the whole corpus, and
  *  saying so is the answer. Beside them, the value-flow graph: the
  *  denominations the market moves in and the swap legs between them, as the
  *  SDK's `ValueFlowGraph`. */
 export function marketShapeAnswer(corpus) {
-    const shape = marketShape(corpus.graphs.process, assemblyAttribution(corpus), parentEdges(corpus));
+    const shape = marketShape(corpus.graphs.process, processDesignAttribution(corpus), parentEdges(corpus));
     return {
         truthBoundary: shape.boundary,
         attribution: "the provenance leaf — of the agreements held or purchased, and the parties' public attestations of it; a process none keys, or two attestations name two designs for, is unattributed",

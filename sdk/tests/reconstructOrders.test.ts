@@ -1,5 +1,5 @@
 /**
- * reconstructOrders — the ONE assembly → orders walk. Structure via
+ * reconstructOrders — the ONE process design → orders walk. Structure via
  * `planProcessOrders` (commit order, clause bags, local parents)
  * and realization via `reconstructOrdersFromProcessDesign` (real parent hashes,
  * running cumulative value, root-derived processId, onOrder seam ordering).
@@ -26,7 +26,7 @@ const SPECS = specSourceFromFixtures(["figaro-commerce"]);
 const SELLER_B = ANVIL_ACCOUNTS[6];
 
 /** Child listed FIRST to prove commit order comes from topology, not input. */
-const assembly = hydrateAuthored({
+const processDesign = hydrateAuthored({
     agreements: [
         {
             id: "courier",
@@ -42,8 +42,8 @@ const assembly = hydrateAuthored({
 });
 
 describe("planProcessOrders — pure structure", () => {
-    it("orders nodes root-first with local parents and the assembly's clause bags", () => {
-        const planned = planProcessOrders(assembly);
+    it("orders nodes root-first with local parents and the process design's clause bags", () => {
+        const planned = planProcessOrders(processDesign);
         expect(planned.map((p) => p.nodeId)).toEqual(["merchant", "courier"]);
         expect(planned[0].parentLocalIds).toEqual([]);
         expect(planned[1].parentLocalIds).toEqual(["merchant"]);
@@ -66,7 +66,7 @@ describe("planProcessOrders — pure structure", () => {
 describe("reconstructOrdersFromProcessDesign — realization", () => {
     it("realizes the chain: real parent hashes, running cumulative, root-derived processId", async () => {
         const seen: string[] = [];
-        const orders = await reconstructOrdersFromProcessDesign(assembly, {
+        const orders = await reconstructOrdersFromProcessDesign(processDesign, {
             buyer: BUYER,
             currency: TOKEN,
             chainId: CHAIN_ID,
@@ -109,9 +109,9 @@ describe("reconstructOrdersFromProcessDesign — realization", () => {
         }
     });
 
-    it("every realized order carries the assembly's own assembly hash as agreement.provenance, under its signed root", async () => {
+    it("every realized order carries the process design's own process design hash as agreement.provenance, under its signed root", async () => {
         for (const specs of [SPECS, undefined]) {
-            const orders = await reconstructOrdersFromProcessDesign(assembly, {
+            const orders = await reconstructOrdersFromProcessDesign(processDesign, {
                 buyer: BUYER,
                 currency: TOKEN,
                 chainId: CHAIN_ID,
@@ -125,10 +125,10 @@ describe("reconstructOrdersFromProcessDesign — realization", () => {
                 deadline: 1770000000n,
             });
             for (const order of orders) {
-                const entry = assembly.assembly.agreements.find((a) => a.id === order.nodeId)!;
+                const entry = processDesign.processDesign.agreements.find((a) => a.id === order.nodeId)!;
                 expect(order.agreement.provenance).toEqual({
                     agreementHash: entry.agreementHash,
-                    processDesignHash: processDesignHashOf(assembly.assembly),
+                    processDesignHash: processDesignHashOf(processDesign.processDesign),
                 });
                 expect(order.checkoutHash).toBe(computeCheckoutHash(order.agreement));
                 expect(order.commitment.checkoutHash).toBe(order.checkoutHash);
@@ -138,7 +138,7 @@ describe("reconstructOrdersFromProcessDesign — realization", () => {
         }
     });
 
-    it("rejects a assembly whose commit order starts with a parented node", async () => {
+    it("rejects a process design whose commit order starts with a parented node", async () => {
         const dangling = hydrateAuthored({
             agreements: [
                 { id: "only", clauses: { [keyOf("figaro-modalities")]: {} }, follows: ["ghost"] },

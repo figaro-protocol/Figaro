@@ -7,8 +7,8 @@
  * cargo spec, read from `clauses/`; no rule names it.
  */
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { checkoutMeasureRefusals, planProcessOrders } from "@/lib/checkout/assemblyCheckout";
-import type { BoundAssembly } from "@/lib/registries/useMemberBoundAssemblies";
+import { checkoutMeasureRefusals, planProcessOrders } from "@/lib/checkout/processDesignCheckout";
+import type { BoundProcessDesign } from "@/lib/registries/useMemberBoundProcessDesigns";
 import { publishMemberCatalog } from "@/lib/registries/catalogPublisher";
 import { parseMemberCatalogDocument } from "@/lib/registries/memberCatalogMetadataParser";
 import { hydrateAuthored, keyOf, primeClauseSpecs } from "./primeClauseSpecs";
@@ -20,10 +20,10 @@ const BUYER = "0x1111111111111111111111111111111111111111" as const;
 const LEAD = "0x2222222222222222222222222222222222222222" as const;
 const TOKEN = "0x3333333333333333333333333333333333333333" as const;
 
-const shipment = (): BoundAssembly => ({
+const shipment = (): BoundProcessDesign => ({
     slug: "asm-test",
     name: "Shipment",
-    hydratedAssembly: hydrateAuthored({ agreements: [{ clauses: { "figaro-cargo": {} } }] }),
+    hydratedProcessDesign: hydrateAuthored({ agreements: [{ clauses: { "figaro-cargo": {} } }] }),
     coSellerBindings: [],
 });
 
@@ -32,7 +32,7 @@ const inputs = (catalogItem: Record<string, unknown> | undefined) => ({
     currency: TOKEN,
     payment: 10n,
     lineItems: [{ itemId: "crate", name: "Crate", quantity: 2, unitPrice: "5", ...(catalogItem ? { catalogItem } : {}) }],
-    assembly: shipment(),
+    processDesign: shipment(),
     sellerCatalogs: [{ address: LEAD, name: "Shipper", items: [] }] as never,
     tokenDecimals: 0,
 });
@@ -44,7 +44,7 @@ const plan = (catalogItem: Record<string, unknown> | undefined) => planProcessOr
         currency: TOKEN,
         payment: 10n,
         lineItems: [{ itemId: "crate", name: "Crate", quantity: 2, unitPrice: "5", ...(catalogItem ? { catalogItem } : {}) }],
-        assembly: shipment(),
+        processDesign: shipment(),
         sellerCatalogs: [{ address: LEAD, name: "Shipper", items: [] }] as never,
         tokenDecimals: 0,
         salt: () => 1n,

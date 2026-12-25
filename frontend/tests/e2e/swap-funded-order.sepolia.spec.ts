@@ -164,7 +164,7 @@ test.describe('SWAP-FUNDED ORDER — the on-ramp through the real venue, traded 
             await addBtn.click();
             await page.getByTestId('btn-review-order').click();
             await page.getByTestId('checkout-view').waitFor({ timeout: 60_000 });
-            // The pos assembly's buyer-authored fields, as the smoke fills them
+            // The pos process design's buyer-authored fields, as the smoke fills them
             // (the fields are the clauses' declared inputs, rendered from the spec).
             await fillPosCheckout(page, 'consume-onsite');
             // The on-ramp: the seller accepts the funding token, the buyer lacks

@@ -62,8 +62,8 @@ vi.mock("@/lib/registries/useMembersRegistry", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/useMembersRegistry")>()),
     useMemberProfile: () => ({ read: { status: "present", value: { registered: w.chain.registered } }, refetch: () => {} }),
 }));
-vi.mock("@/lib/registries/assemblyChoices", () => ({
-    useAssemblyChoices: () => ({ read: { status: "present", value: [] }, refetch: vi.fn() }),
+vi.mock("@/lib/registries/processDesignChoices", () => ({
+    useProcessDesignChoices: () => ({ read: { status: "present", value: [] }, refetch: vi.fn() }),
 }));
 vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: undefined }) }));
 vi.mock("@/components/shared/ContentImage", () => ({ ContentImage: () => null }));
@@ -93,7 +93,7 @@ beforeEach(() => {
     w.state = {
         profile: { name: "Seller", defaultTokenAddress: TOKEN, acceptedTokens: [{ address: TOKEN, symbol: "TKN" }] },
         // A binding drafted before the wallet connected carries a placeholder subject.
-        assemblies: [{ processDesignHash: DESIGN, bindingId: "draft", subjectAddress: ZERO_ADDRESS }],
+        processDesigns: [{ processDesignHash: DESIGN, bindingId: "draft", subjectAddress: ZERO_ADDRESS }],
         catalog: { items: [ITEM] },
     };
 });
@@ -128,7 +128,7 @@ describe("/members/review — Publish & register sends what the member reviewed"
     });
 
     it("a profile with only a buyer side registers, with no seller side pinned", async () => {
-        w.state = { ...w.state, assemblies: [], buyerProcessDesigns: [{ processDesignHash: DESIGN }] };
+        w.state = { ...w.state, processDesigns: [], buyerProcessDesigns: [{ processDesignHash: DESIGN }] };
         render(<OnboardingReviewPage />);
         expect(screen.queryByRole("alert")).toBeNull();
         fireEvent.click(await screen.findByRole("button", { name: "Publish & register" }));
@@ -140,7 +140,7 @@ describe("/members/review — Publish & register sends what the member reviewed"
     });
 
     it("a profile with neither side is refused, and nothing is pinned or sent", () => {
-        w.state = { ...w.state, assemblies: [], buyerProcessDesigns: [] };
+        w.state = { ...w.state, processDesigns: [], buyerProcessDesigns: [] };
         render(<OnboardingReviewPage />);
         expect(screen.getByRole("alert").textContent).toMatch(/both empty: pick at least one published process design/);
         expect(screen.queryByRole("button", { name: "Publish & register" })).toBeNull();

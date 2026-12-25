@@ -9,7 +9,7 @@
  * order, and when; each entry's content is the seller's attestation
  * (docs/DATA_LAYER.md § "Truth boundaries"). FigaroCore logs
  * the buyer's actions directly (commit / resolveProcess); the off-chain
- * sellers attest theirs via whatever process clause their order carries —
+ * sellers attest theirs via whatever process design clause their order carries —
  * including clauses this codebase has never seen.
  *
  * The content shape is `(uint8 eventType, string evidenceUri)`; eventType
@@ -57,7 +57,7 @@ interface ProcessLogEntry {
     heldReceived?: boolean;
 }
 
-/** One process clause's event timeline — the per-clause group the PDF
+/** One process design clause's event timeline — the per-clause group the PDF
  *  renders as its own section. One group per clause key: two specs that
  *  share a name are two clauses. */
 interface ProcessLogGroup {
@@ -72,7 +72,7 @@ interface ProcessLogGroup {
 }
 
 export interface ProcessLogsDocument extends ExtractedDocument {
-    /** Per-clause event timelines, one group per process clause that
+    /** Per-clause event timelines, one group per process design clause that
      *  attested on this order, in first-seen order. */
     logs: ProcessLogGroup[];
     /** Attestations of this order the section could not place in a clause's

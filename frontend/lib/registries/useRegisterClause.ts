@@ -45,7 +45,7 @@ export interface RegisterClauseOutcome {
 
 /**
  * Register a clause on the list of keys' `register` (payable). Mirrors the
- * assembly publish flow (`usePublishAssembly`) for clauses: pin the RAW spec
+ * process design publish flow (`usePublishProcessDesign`) for clauses: pin the RAW spec
  * document's canonical bytes (`canonicalize`, `block` included, so a reader
  * gets the presentation with the spec), take the clause key as `keccak256` of
  * the canonical bytes of the spec without `block` (`computeClauseKey`), read the

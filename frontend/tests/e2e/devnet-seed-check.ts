@@ -4,8 +4,8 @@
  * The `devnet-authoring` and `devnet` projects trade against what
  * `frontend/scripts/populate-test-data.mjs` anchors before Playwright starts
  * (`npm run test:e2e:devnet`). This reads the chain out-of-band for that
- * seed — its blank single-agreement assembly, named "Devnet seed", among the
- * anchored assemblies `discoverAnchoredAssemblies` returns — and stops the run
+ * seed — its blank single-agreement process design, named "Devnet seed", among the
+ * anchored process designs `discoverAnchoredProcessDesigns` returns — and stops the run
  * with one line when it is absent, before any spec runs.
  *
  * It runs only when the run selects a project that shares the seed: the
@@ -18,7 +18,7 @@
 import fs from 'fs';
 import path from 'path';
 import type { FullConfig, FullProject } from '@playwright/test';
-import { E2E_CHAIN, RPC_URL, discoverAnchoredAssemblies } from './devnet-helpers';
+import { E2E_CHAIN, RPC_URL, discoverAnchoredProcessDesigns } from './devnet-helpers';
 
 const SEED_PROJECTS = ['devnet-authoring', 'devnet'];
 const SEED_NAME = 'Devnet seed';
@@ -99,9 +99,9 @@ export default async function devnetSeedCheck(config: FullConfig): Promise<void>
         && projectHasFilteredSpec(p, fileFilters));
     if (!sharesSeed) return;
 
-    let anchored: Awaited<ReturnType<typeof discoverAnchoredAssemblies>>;
+    let anchored: Awaited<ReturnType<typeof discoverAnchoredProcessDesigns>>;
     try {
-        anchored = await discoverAnchoredAssemblies();
+        anchored = await discoverAnchoredProcessDesigns();
     } catch (cause) {
         failWith(`devnet not reachable at ${RPC_URL}: ${(cause as Error).message.split('\n')[0]}`);
     }

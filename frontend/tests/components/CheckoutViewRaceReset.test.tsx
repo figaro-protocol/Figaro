@@ -32,7 +32,7 @@ vi.mock("@/lib/registries/useRegisteredCatalogs", async () => {
     const { catalogsMock, kitchen } = await import("../support/checkoutPageMock");
     return catalogsMock(kitchen());
 });
-vi.mock("@/lib/registries/useMemberBoundAssemblies", async () => (await import("../support/checkoutPageMock")).twoOrderDesignMock());
+vi.mock("@/lib/registries/useMemberBoundProcessDesigns", async () => (await import("../support/checkoutPageMock")).twoOrderDesignMock());
 vi.mock("@figaro-protocol/sdk", async (importOriginal) => {
     const { pinnedDesignSdkMock, subOrderPlan, DESIGN_HASH } = await import("../support/checkoutPageMock");
     return pinnedDesignSdkMock(await importOriginal<typeof import("@figaro-protocol/sdk")>(), {
@@ -43,11 +43,11 @@ vi.mock("@figaro-protocol/sdk", async (importOriginal) => {
     });
 });
 vi.mock("@/lib/checkout", async () => (await import("../support/checkoutPageMock")).checkoutMock(() => "0x00000000000000000000000000000000000000b1", () => ({ balance: 10n ** 30n })));
-vi.mock("@/lib/checkout/assemblyCheckout", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/checkout/assemblyCheckout")>()),
+vi.mock("@/lib/checkout/processDesignCheckout", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/checkout/processDesignCheckout")>()),
     checkoutMeasureRefusals: () => [],
     // Every attempt fails after reading its inputs.
-    executeAssemblyCheckout: async (params: { clauseFills?: Record<string, Record<string, Record<string, unknown>>> }) => {
+    executeProcessDesignCheckout: async (params: { clauseFills?: Record<string, Record<string, Record<string, unknown>>> }) => {
         RACE.walks.push(params);
         if (RACE.hold) await RACE.hold;
         throw new Error("the relay refused");

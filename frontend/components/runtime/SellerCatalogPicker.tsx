@@ -15,7 +15,7 @@
  *
  * Either way: the address resolves the seller's catalog, and the buyer
  * selects an item from its published price list — only from a seller whose
- * profile binds the order's assembly (`processDesignHash`): every seller in a
+ * profile binds the order's process design (`processDesignHash`): every seller in a
  * process must have bound it, so a seller that has not is never offered.
  *
  * Catalogs come from `useRegisteredCatalogs` — the discovered member
@@ -33,8 +33,8 @@ import type { CatalogItemMetadata } from "@/lib/registries/memberCatalogMetadata
 import { presentValue } from "@/lib/shared/networkRead";
 import { useSymbolOrDeclared } from "@/hooks/useSymbolOrDeclared";
 import { Input } from "@/components/ui/Input";
-import { bindsAssembly, findListingByAddress } from "@/lib/registries/memberListing";
-import { deriveProcessDesignSlug } from "@/lib/shared/assembly";
+import { bindsProcessDesign, findListingByAddress } from "@/lib/registries/memberListing";
+import { deriveProcessDesignSlug } from "@/lib/shared/processDesign";
 
 export interface SellerSelection {
     seller: `0x${string}`;
@@ -45,7 +45,7 @@ export interface SellerSelection {
 }
 
 interface Props {
-    /** The assembly hash of the assembly the order instantiates — the
+    /** The process design hash of the process design the order instantiates — the
      *  picked seller's profile must bind it. */
     processDesignHash: `0x${string}`;
     /** Reports the completed selection, or `null` while incomplete. */
@@ -69,7 +69,7 @@ export function SellerCatalogPicker({ processDesignHash, onSelect }: Props) {
     // free-form seller label, never a closed tag the picker may branch on (the
     // coordination context comes from the order's coordination clause, not from
     // an item's category string).
-    const sellerHasNotBound = !!memberCatalog && !bindsAssembly(memberCatalog, processDesignHash);
+    const sellerHasNotBound = !!memberCatalog && !bindsProcessDesign(memberCatalog, processDesignHash);
     const catalogItems = useMemo(
         () => (memberCatalog && !sellerHasNotBound ? memberCatalog.items : []),
         [memberCatalog, sellerHasNotBound],

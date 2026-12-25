@@ -26,7 +26,7 @@ const m = vi.hoisted(() => ({
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock());
 vi.mock("@/lib/registries/useRegisteredCatalogs", async () => (await import("../support/checkoutPageMock")).mealAndRideCatalogsMock());
-vi.mock("@/lib/registries/useMemberBoundAssemblies", async () => (await import("../support/checkoutPageMock")).designMock("stranger", "Stranger", () => m.agreements));
+vi.mock("@/lib/registries/useMemberBoundProcessDesigns", async () => (await import("../support/checkoutPageMock")).designMock("stranger", "Stranger", () => m.agreements));
 vi.mock("@figaro-protocol/sdk", async (importOriginal) =>
     (await import("../support/checkoutPageMock")).pinnedDesignSdkMock(await importOriginal<typeof import("@figaro-protocol/sdk")>(), {
         // The design here carries no agreement hashes; the picker it feeds is a stub.

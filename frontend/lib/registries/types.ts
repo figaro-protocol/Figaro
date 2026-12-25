@@ -1,6 +1,6 @@
 import type { CatalogItemMetadata, UnitSystem } from "@/lib/registries/memberCatalogMetadata";
 import type { AcceptedTokenMetadata } from "@/lib/registries/acceptedTokenMetadata";
-import type { ProcessBindingRecord, MemberAgentServices } from "@/lib/registries/memberProfileMetadata";
+import type { ProcessDesignBindingRecord, MemberAgentServices } from "@/lib/registries/memberProfileMetadata";
 
 /**
  * Buyer-side projection of a member's profile + catalog.
@@ -8,7 +8,7 @@ import type { ProcessBindingRecord, MemberAgentServices } from "@/lib/registries
  * Sources:
  *  - profile (`MemberProfileMetadata`): name, slug, description,
  *    specialty, location (geohash + addressText), branding, accepted
- *    tokens, default token, agent services, assembly bindings.
+ *    tokens, default token, agent services, process design bindings.
  *  - catalog (`MemberCatalogMetadata`): items.
  *
  * Carries no closed-taxonomy fields. A field like `cuisine`, `rating`,
@@ -42,10 +42,10 @@ export interface MemberCatalog {
     profileClauseValues?: Readonly<Record<string, Record<string, unknown>>>;
     /** ERC-8004-compatible service endpoints (optional, for agent-driven members). */
     agentServices?: MemberAgentServices;
-    /** The assemblies the member has bound as a seller, each by its full
-     *  assembly hash — the set a buyer's checkout reads to offer only
-     *  sellers that bound the order's assembly (`bindsAssembly`). */
-    processBindings?: ProcessBindingRecord[];
+    /** The process designs the member has bound as a seller, each by its full
+     *  process design hash — the set a buyer's checkout reads to offer only
+     *  sellers that bound the order's process design (`bindsProcessDesign`). */
+    processBindings?: ProcessDesignBindingRecord[];
     /** Member's preferred display unit system for mass / volume. Storage
      *  is always metric; this field only governs UI formatting. */
     unitSystem?: UnitSystem;

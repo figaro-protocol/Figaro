@@ -139,7 +139,7 @@ The evidence a party hands a forum is the stated exception: it is whole and says
 lacks. `/audit/view` names each read it could not make in the list "What this evidence file
 does not contain" (`Unread`, `sdk/src/derive/scope.ts`; the tests
 `frontend/tests/components/ReadStateFindings.test.tsx`,
-`ProcessClauseEvidenceHeld.test.tsx` and `AuditViewKeptPrivateTerms.test.tsx`).
+`ProcessDesignClauseEvidenceHeld.test.tsx` and `AuditViewKeptPrivateTerms.test.tsx`).
 
 The sign gate is the other: it refuses what it cannot read, where a display shows absence
 (`designIssues`, `sdk/src/projection.ts`). Why is `docs/DESIGN_DECISIONS.md` § 34.

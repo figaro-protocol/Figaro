@@ -81,8 +81,8 @@ export type {
     ClauseWithdrawnEvent,
     MemberRegisteredEvent,
     MemberWithdrawalRequestedEvent,
-    ProcessRegisteredEvent,
-    ProcessWithdrawnEvent,
+    ProcessDesignRegisteredEvent,
+    ProcessDesignWithdrawnEvent,
     AgreementRegisteredEvent,
     AgreementWithdrawnEvent,
     RegisteredClause,
@@ -149,14 +149,14 @@ export type {
 export { reconstruct, Topology, isProcessRoot } from "./state.js";
 export type { CoreEvents } from "./state.js";
 
-// Discovery — the cold-start catalog (clauses, members, assemblies)
+// Discovery — the cold-start catalog (clauses, members, process designs)
 export {
     clauseKeyPreimage,
     computeClauseKey,
     parseKeyRegistryLogs,
     parseClauseRegistryLogs,
     parseMembersRegistryLogs,
-    parseProcessRegistryLogs,
+    parseProcessDesignRegistryLogs,
     parseAgreementRegistryLogs,
     fetchDiscoveryEvents,
     reconstructDiscovery,
@@ -390,7 +390,7 @@ export {
 } from "./anchored.js";
 export { anchorClauseSpecAtUri, clauseSpecViewAtUri } from "./clauseSpecAtUri.js";
 
-// Agreement + assembly projection (the reference tooling's rules for collecting the data a party signs)
+// Agreement + process design projection (the reference tooling's rules for collecting the data a party signs)
 export {
     assertAgreementSignable,
     assertPublicClauseValues,
@@ -415,7 +415,7 @@ export {
     specCatalogueMeasures,
     specProfileFills,
     specIsProcessLog,
-    specIsProcessScoped,
+    specIsProcessDesignScoped,
     specDesignFills,
     specPricedLines,
     specMarkedFields,
@@ -453,7 +453,7 @@ export type {
     AuthoredAgreement,
 } from "./projection.js";
 
-// The ONE assembly → orders walk (+ the generic topology math under it)
+// The ONE process design → orders walk (+ the generic topology math under it)
 export {
     planProcessOrders,
     reconstructOrdersFromProcessDesign,
@@ -497,10 +497,10 @@ export {
     listedPriceInSmallestUnit,
 } from "./checkoutPlan.js";
 export type {
-    ProcessCheckoutLineItem,
+    ProcessDesignCheckoutLineItem,
     BuyerFieldSet,
     BuyerFieldValues,
-    BoundProcessPlanInput,
+    BoundProcessDesignPlanInput,
     MissingCatalogueMeasure,
     PricingCatalog,
     RateQuantityContext,
@@ -511,7 +511,7 @@ export type {
     CheckoutDerivationRule,
 } from "./checkoutPlan.js";
 
-// Assembly identity (the process design key in the list of keys + derived slug) + the assembly
+// Process design identity (the process design key in the list of keys + derived slug) + the process design
 // shape and its accessors (topology parents, composed clause keys) + the
 // authoring resolver (clause names in a source document → clause keys)
 export {
@@ -554,7 +554,7 @@ export {
     parseMemberProfileDocument,
     tryParseMemberProfileDocument,
     projectAgentServices,
-    checkSellerBindsProcess,
+    checkSellerBindsProcessDesign,
     acceptedPaths,
     profileRelayUrl,
     profileSealingKey,
@@ -568,8 +568,8 @@ export type {
     MemberAssetReferences,
     MemberSealingKey,
     CoSellerBinding,
-    ProcessBindingRecord,
-    BuyerProcessSubscription,
+    ProcessDesignBindingRecord,
+    BuyerProcessDesignSubscription,
     AgentServiceInfo,
     MemberProfileReader,
     ProcessBindingCheck,

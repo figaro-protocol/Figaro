@@ -1,7 +1,7 @@
 /**
  * planSubOrderSellers (the per-clause binding cursor) + resolveSubOrderPricing
  * (live contributor pricing, fixed + rate). Migrated from the frontend's
- * assemblySubOrderPlan suite when checkout planning promoted to the SDK.
+ * processDesignSubOrderPlan suite when checkout planning promoted to the SDK.
  */
 import { describe, expect, it } from "vitest";
 import {
@@ -11,7 +11,7 @@ import {
     registerRateQuantitySource,
     listRateQuantitySources,
     getRateQuantityResolver,
-    type BoundProcessPlanInput,
+    type BoundProcessDesignPlanInput,
     type PricingCatalog,
 } from "../src/checkoutPlan.js";
 import { buildOrderAgreement } from "../src/projection.js";
@@ -47,12 +47,12 @@ const GEO_SPECS_NO_DEFAULT = (() => {
 })();
 const SCHEDULE_SPECS = specSourceFromFixtures(["figaro-schedule"]);
 
-const assembly: BoundProcessPlanInput = {
+const processDesign: BoundProcessDesignPlanInput = {
     coSellerBindings: [
         { clauseKey: PROX, addresses: [SWIFT, MERCATO] },
         { clauseKey: EMISSIONS, addresses: [ROSSO] },
     ],
-    hydratedAssembly: hydrateAuthored({
+    hydratedProcessDesign: hydrateAuthored({
         name: "Kit",
         agreements: [
             { id: "A", clauses: { [keyOf("figaro-modalities")]: {} }, follows: [] },
@@ -90,25 +90,25 @@ const catalogs = [
 ] as unknown as PricingCatalog[];
 
 const orderById = (id: string) =>
-    planSubOrderSellers(assembly).map((p) => p.node).find((o) => o.nodeId === id)!;
+    planSubOrderSellers(processDesign).map((p) => p.node).find((o) => o.nodeId === id)!;
 const payArgs = (node: { clauses: Record<string, Record<string, unknown>> }, seller: `0x${string}`) => ({
     node, seller, sellerCatalogs: catalogs, tokenDecimals: 18, specs: NO_SPECS,
 });
 
 describe("planSubOrderSellers", () => {
     it("orders sub-orders topologically (parents before children)", () => {
-        expect(planSubOrderSellers(assembly).map((p) => p.node.nodeId)).toEqual(["B", "C", "D"]);
+        expect(planSubOrderSellers(processDesign).map((p) => p.node.nodeId)).toEqual(["B", "C", "D"]);
     });
 
     it("assigns sellers by binding, drawing shared-clause siblings by commit order", () => {
-        const plan = planSubOrderSellers(assembly);
+        const plan = planSubOrderSellers(processDesign);
         expect(plan.find((p) => p.node.nodeId === "B")!.seller).toBe(SWIFT); // proximity cursor 0
         expect(plan.find((p) => p.node.nodeId === "C")!.seller).toBe(ROSSO); // emissions
         expect(plan.find((p) => p.node.nodeId === "D")!.seller).toBe(MERCATO); // proximity cursor 1
     });
 
     it("returns a null seller when no binding covers the order's clause", () => {
-        const unbound: BoundProcessPlanInput = { ...assembly, coSellerBindings: [] };
+        const unbound: BoundProcessDesignPlanInput = { ...processDesign, coSellerBindings: [] };
         expect(planSubOrderSellers(unbound).every((p) => p.seller === null)).toBe(true);
     });
 });
@@ -126,8 +126,8 @@ describe("a co-seller binding that names an item in the co-seller's catalog", ()
         },
         { address: MERCATO, items: [{ id: "kit-assemble", name: "Assemble", price: "0.25", available: true }] },
     ] as unknown as PricingCatalog[];
-    const named: BoundProcessPlanInput = {
-        ...assembly,
+    const named: BoundProcessDesignPlanInput = {
+        ...processDesign,
         coSellerBindings: [
             { clauseKey: PROX, addresses: [SWIFT, MERCATO], itemIds: { [SWIFT.toLowerCase()]: "kit-rivets" } },
             { clauseKey: EMISSIONS, addresses: [ROSSO] },
@@ -215,7 +215,7 @@ describe("resolveSubOrderPricing — fixed items", () => {
     });
 
     it("sums to the displayed total with bigint arithmetic (regression: no string-concat)", () => {
-        const plan = planSubOrderSellers(assembly);
+        const plan = planSubOrderSellers(processDesign);
         const rootPayment = 1000000000000000000n; // product price on the lead/root
         const total = plan.reduce(
             (sum, { node, seller }) => sum + resolveSubOrderPricing(payArgs(node, seller!)).payment,

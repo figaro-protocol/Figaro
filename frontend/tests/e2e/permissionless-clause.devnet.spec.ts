@@ -7,7 +7,7 @@
  *
  *   drawer   → the event-driven designer drawer surfaces it (read from the live
  *              the list of keys (clause kind) → IPFS, never a bundled list)
- *   encode   → composing it into an assembly carries its clause into the
+ *   encode   → composing it into a process design carries its clause into the
  *              published agreement
  *   commit   → a real bilateral order commits that agreement on-chain
  *   runtime  → the order's seller advances the clause's lifecycle through the
@@ -30,10 +30,10 @@
  * code IS the open-world property, now structural: there is no validator to register.
  *
  * Self-contained: registers its OWN novel clause, authors + publishes its OWN
- * assembly, onboards its OWN member (anvil[14], shared only with rate-pricing —
+ * process design, onboards its OWN member (anvil[14], shared only with rate-pricing —
  * both onboard it idempotently and neither depends on the other's state). It does
  * NOT snapshot/revert — devnet is a mainnet rehearsal, so it leaves its state
- * on-chain and a per-run nonce (minted below) keeps every clause and assembly unique.
+ * on-chain and a per-run nonce (minted below) keeps every clause and process design unique.
  *
  * Requires Anvil + ./scripts/deploy-local.sh + Kubo + the dev server (:3100).
  */
@@ -43,7 +43,7 @@ import {
 } from 'viem';
 import { privateKeyToAccount, mnemonicToAccount } from 'viem/accounts';
 import { keyOf, primeRegisteredClauseSpecs, publishSealingKeys, onboardSeller, pinnedAgreementText, localPublicClient, checkoutField, registryClause, publishSingleOrderDesign } from './devnet-helpers';
-import { makeProbeSpec, makeProbeWitnessSpec, registerProbeClause } from './probeAssembly';
+import { makeProbeSpec, makeProbeWitnessSpec, registerProbeClause } from './probeProcessDesign';
 import { ANVIL_KEYS, ANVIL_MNEMONIC } from '../anvilAccounts';
 import { anchorAgreement } from '@figaro-protocol/sdk';
 import { acceptNextOrder, committedOrders, confirmPreview, openCheckout, placeOrder, resolveProcess, sendSealed, tradeBalances, nextCommitted, verifyAgreementOnAudit, openOrders, openOrderPage, witnessCapability, witnessInput, witnessExecute, openAuditEvidence } from './devnet-steps';
@@ -69,7 +69,7 @@ test.beforeAll(async () => {
 const NOVEL_FIRST_STAGE_LABEL = 'Probe opened';
 
 // The probe clause spec + its permissionless registration are shared with the
-// other publish specs in `./probeAssembly` (makeProbeSpec / registerProbeClause):
+// other publish specs in `./probeProcessDesign` (makeProbeSpec / registerProbeClause):
 // a runtime-attestable lifecycle clause carrying only `block.design.article` —
 // runtime-attestability is DERIVED from its enum ladder, not declared.
 
@@ -87,7 +87,7 @@ test.describe('PERMISSIONLESS CLAUSE — the definition of green (devnet)', () =
     // test's own assertions. Modeled on orders-accept.devnet.spec.ts.
     test('a never-seen clause flows drawer → encode → commit → runtime attest → audit with zero code changes', async ({ page }) => {
 
-        // Per-RUN (per-attempt) nonce: makes this run's clause id + assembly content
+        // Per-RUN (per-attempt) nonce: makes this run's clause id + process design content
         // unique, so the content-addressed slug never collides with a prior run's or
         // a prior retry's first-write-wins registration on the persistent devnet.
         const runNonce = `${Date.now()}`;
@@ -109,15 +109,15 @@ test.describe('PERMISSIONLESS CLAUSE — the definition of green (devnet)', () =
         const NOVEL_KEY = await registerProbeClause(NOVEL_SPEC);
         const WITNESS_KEY = await registerProbeClause(WITNESS_SPEC);
 
-        // ── DRAWER: author an assembly carrying the novel clause, via the REAL
+        // ── DRAWER: author a process design carrying the novel clause, via the REAL
         //    designer. The clause appears ONLY because the drawer read it from
         //    the live registry → IPFS (event-driven, zero code change). ──
         // The designer composes the commerce clause beside the never-seen
         // clauses, as any clause: nothing is written in.
         const slug = await publishSingleOrderDesign(page, {
-            name: `Probe assembly ${Date.now()}`,
+            name: `Probe process design ${Date.now()}`,
             summary: 'Acceptance probe: a never-seen clause end to end.',
-            description: 'Single-node assembly carrying figaro-probe-attest — the open-world certification.',
+            description: 'Single-node process design carrying figaro-probe-attest — the open-world certification.',
         }, async () => {
             const novel = registryClause(page, NOVEL_KEY);
             await expect(
@@ -138,16 +138,16 @@ test.describe('PERMISSIONLESS CLAUSE — the definition of green (devnet)', () =
             await witnessNovel.check();
         });
 
-        // ── PUBLIC INVENTORY: the freshly-published assembly is discoverable on the
+        // ── PUBLIC INVENTORY: the freshly-published process design is discoverable on the
         //    public /registries explorer (on-chain Registered → standalone
         //    indexer → render), adoptable by any reader exactly as on mainnet. This
         //    closes the author → IPFS pin → Registered → visible round-trip. ──
-        await page.goto('/registries?family=assemblies&e2e=devnet', { waitUntil: 'domcontentloaded' });
-        await expect(page.locator(`#assembly-${slug}`)).toBeVisible({ timeout: 30000 });
+        await page.goto('/registries?family=process-designs&e2e=devnet', { waitUntil: 'domcontentloaded' });
+        await expect(page.locator(`#process-design-${slug}`)).toBeVisible({ timeout: 30000 });
 
         // ── BIND: onboard anvil[14] as a member through the REAL wizard, binding
-        //    the novel assembly. (No code knows this clause; the seller binds the
-        //    assembly the same way it would any other.) ──
+        //    the novel process design. (No code knows this clause; the seller binds the
+        //    process design the same way it would any other.) ──
         await onboardSeller(page, {
             wallet: SELLER,
             name: 'Probe Seller',
@@ -175,7 +175,7 @@ test.describe('PERMISSIONLESS CLAUSE — the definition of green (devnet)', () =
         await openCheckout(page, BUYER, SELLER);
         // The NEVER-SEEN witness clause's required committed policy is filled
         // on the generic checkout fill surface — spec-routed, zero per-clause
-        // code (assemblies arrive value-free by construction).
+        // code (process designs arrive value-free by construction).
         await checkoutField(page, WITNESS_KEY, 'probePolicy').fill('probe-policy-token');
         // The never-seen lifecycle clause's one field names no filler, so the buyer fills it.
         await page.locator(`[data-testid^="checkout-field-"][data-testid$="-${NOVEL_KEY}-probeStage-probe-opened"]`).check();
@@ -208,7 +208,7 @@ test.describe('PERMISSIONLESS CLAUSE — the definition of green (devnet)', () =
 
         const queryCommitted = () => committedOrders(BUYER);
         const event = await nextCommitted(queryCommitted, committedBefore, 'a new OrderCommitted lands on-chain');
-        expect(event.args.seller?.toLowerCase(), 'committed against the novel-assembly seller').toBe(SELLER.toLowerCase());
+        expect(event.args.seller?.toLowerCase(), 'committed against the novel-process-design seller').toBe(SELLER.toLowerCase());
         const processId = event.args.processId!;
         const payment = event.args.payment!;
         const receipt = await localPublicClient().getTransactionReceipt({ hash: event.transactionHash });

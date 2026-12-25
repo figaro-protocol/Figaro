@@ -90,7 +90,7 @@ export async function buyerDraft(params: Parameters<typeof buildBuyerOffer>[1]):
     return draft;
 }
 
-export const assembly = hydrateAuthored({
+export const processDesign = hydrateAuthored({
     agreements: [{
         id: "root",
         clauses: { [keyOf("figaro-commerce")]: { lineItems: [] } },
@@ -101,7 +101,7 @@ export const SPECS = specSourceFromFixtures(["figaro-commerce"]);
 
 export async function buildOffer(): Promise<CommitmentPayload> {
     return buildBuyerOffer(buyerW, {
-        assembly, buyer: BUYER.address, seller: SELLER.address,
+        processDesign, buyer: BUYER.address, seller: SELLER.address,
         currency: TOKEN, payment: PAYMENT, chainId: CHAIN_ID, core: CORE, salt: 1n, deadline: 0n,
         specs: SPECS,
     });
@@ -113,7 +113,7 @@ export async function buildOffer(): Promise<CommitmentPayload> {
 export const sellerHandler: OfferHandler = (offer) => counterSignOffer(
     sellerW, offer, { chainId: CHAIN_ID, core: CORE, chainNow: 0n }, SPECS, () => true,
     POLICY,
-    assembly, profileBinding(assembly),
+    processDesign, profileBinding(processDesign),
 );
 
 /** Asserts that both signatures of `signed` recover over its commitment: the

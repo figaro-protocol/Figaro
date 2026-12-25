@@ -77,7 +77,7 @@ export function belongingMarketFacts(corpus: GraphCorpus, wallet: string): Belon
     return {
         participation: participationOfWallet(reading, wallet),
         pinsByDesign: corpus.pinsByDesign,
-        designNames: corpus.assemblyNames,
+        designNames: corpus.processDesignNames,
         tokenSymbols,
         recovering: corpus.substance.recovering,
     };

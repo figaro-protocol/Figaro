@@ -1,13 +1,13 @@
 /**
  * fillDeployTimeCurrency — the deployment's token filled into the denomination
- * pin a written reference assembly leaves unfilled, against the REAL specs
- * (`clauses/`), agreements and assemblies (`agreements/`, `process-designs/`).
+ * pin a written reference process design leaves unfilled, against the REAL specs
+ * (`clauses/`), agreements and process designs (`agreements/`, `process-designs/`).
  *
  * The written file names no token: a live ERC-20 address exists only on a
  * deployed chain, so `figaro-utility-token` is composed as `{}` and the seeding
  * fills it before anchoring. The format reads the unfilled pin as what it is,
  * a required field missing, never as a pin to some token; the fill is read by
- * the spec's shape (assembly scope, the denomination article, a designer-filled
+ * the spec's shape (process design scope, the denomination article, a designer-filled
  * `address-hex` field), never by a clause or field name.
  */
 import { readdirSync, readFileSync } from "node:fs";
@@ -18,7 +18,7 @@ import {
     processDesignHashOf,
     composeAuthoredAgreements,
     fillDeployTimeCurrency,
-    specIsProcessScoped,
+    specIsProcessDesignScoped,
     type BuiltProcessDesign,
     type RegisteredAgreement,
 } from "../src/index.js";
@@ -43,12 +43,12 @@ const built = (file: string): BuiltProcessDesign => composeAuthoredProcessDesign
 const TOKEN = "0x6Bb43E3C52dd24CEeD652B9069A97cc9E21c99EB" as const;
 const OTHER = "0x0000000000000000000000000000000000000002" as const;
 
-/** The assembly-scoped denomination clauses an assembly composes, with the
+/** The process-design-scoped denomination clauses a process design composes, with the
  *  designer-filled address fields each declares — read from the specs. */
-function denominationPins(assembly: BuiltProcessDesign["assembly"]): { clauseKey: Hex; fields: string[] }[] {
-    return (Object.keys(assembly.processClauses ?? {}) as Hex[]).flatMap((clauseKey) => {
+function denominationPins(processDesign: BuiltProcessDesign["processDesign"]): { clauseKey: Hex; fields: string[] }[] {
+    return (Object.keys(processDesign.processClauses ?? {}) as Hex[]).flatMap((clauseKey) => {
         const spec = SPECS.get(clauseKey);
-        if (!spec || !specIsProcessScoped(spec) || spec.hints?.article !== "denomination") return [];
+        if (!spec || !specIsProcessDesignScoped(spec) || spec.hints?.article !== "denomination") return [];
         const fills = spec.hints?.designFills ?? [];
         return [{ clauseKey, fields: spec.fields.filter((f) => f.type === "string" && f.format === "address-hex" && fills.includes(f.name)).map((f) => f.name) }];
     });
@@ -72,14 +72,14 @@ describe("the written reference leaves its denomination pin unfilled", () => {
 
 describe("fillDeployTimeCurrency — the deployment's token, read by the spec's shape", () => {
     it("fills exactly the denomination pin's designer-filled address field, and nothing else", () => {
-        const { assembly } = built("equipment-hire.json");
-        const pins = denominationPins(assembly);
+        const { processDesign } = built("equipment-hire.json");
+        const pins = denominationPins(processDesign);
         expect(pins).toHaveLength(1);
         expect(pins[0].fields).toEqual(["currency"]);
-        const filled = fillDeployTimeCurrency(assembly, TOKEN, SPECS);
+        const filled = fillDeployTimeCurrency(processDesign, TOKEN, SPECS);
         expect(filled.processClauses?.[pins[0].clauseKey]).toEqual({ currency: TOKEN });
         // Everything but the pin is byte-identical: the agreements, the prose, the other terms.
-        const { processClauses: a, ...restBefore } = assembly;
+        const { processClauses: a, ...restBefore } = processDesign;
         const { processClauses: b, ...restAfter } = filled;
         expect(restAfter).toEqual(restBefore);
         expect(Object.keys(b ?? {})).toEqual(Object.keys(a ?? {}));
@@ -87,49 +87,49 @@ describe("fillDeployTimeCurrency — the deployment's token, read by the spec's 
         expect(validateContent(filled.processClauses![pins[0].clauseKey], SPECS.get(keyOf("figaro-utility-token"))!).ok).toBe(true);
     });
 
-    it("the anchored identity is the FILLED assembly's: the written file's hash never matches it, and the token picks the hash", () => {
-        const { assembly } = built("equipment-hire.json");
-        const withToken = processDesignHashOf(fillDeployTimeCurrency(assembly, TOKEN, SPECS));
-        const withOther = processDesignHashOf(fillDeployTimeCurrency(assembly, OTHER, SPECS));
-        expect(withToken).not.toBe(processDesignHashOf(assembly));
+    it("the anchored identity is the FILLED process design's: the written file's hash never matches it, and the token picks the hash", () => {
+        const { processDesign } = built("equipment-hire.json");
+        const withToken = processDesignHashOf(fillDeployTimeCurrency(processDesign, TOKEN, SPECS));
+        const withOther = processDesignHashOf(fillDeployTimeCurrency(processDesign, OTHER, SPECS));
+        expect(withToken).not.toBe(processDesignHashOf(processDesign));
         expect(withToken).not.toBe(withOther);
     });
 
     it("never overwrites a pin the designer filled", () => {
-        const { assembly } = built("equipment-hire.json");
-        const once = fillDeployTimeCurrency(assembly, TOKEN, SPECS);
+        const { processDesign } = built("equipment-hire.json");
+        const once = fillDeployTimeCurrency(processDesign, TOKEN, SPECS);
         const twice = fillDeployTimeCurrency(once, OTHER, SPECS);
         expect(twice).toBe(once);
         expect(processDesignHashOf(twice)).toBe(processDesignHashOf(once));
     });
 
-    it("an assembly with no denomination pin is returned as it was", () => {
+    it("a process design with no denomination pin is returned as it was", () => {
         // Every reference that composes no pin: the pinned one (equipment
         // hire) is found by the spec's shape.
-        const unpinned = names("process-designs").filter((f) => denominationPins(built(f).assembly).length === 0);
+        const unpinned = names("process-designs").filter((f) => denominationPins(built(f).processDesign).length === 0);
         expect(unpinned.length).toBeGreaterThan(0);
         for (const file of unpinned) {
-            const { assembly } = built(file);
-            expect(fillDeployTimeCurrency(assembly, TOKEN, SPECS)).toBe(assembly);
+            const { processDesign } = built(file);
+            expect(fillDeployTimeCurrency(processDesign, TOKEN, SPECS)).toBe(processDesign);
         }
     });
 
     it("refuses a token that is not an address, the zero address included", () => {
-        const { assembly } = built("equipment-hire.json");
-        expect(() => fillDeployTimeCurrency(assembly, `0x${"0".repeat(40)}`, SPECS)).toThrow(/not an address/);
-        expect(() => fillDeployTimeCurrency(assembly, "0x1234" as `0x${string}`, SPECS)).toThrow(/not an address/);
+        const { processDesign } = built("equipment-hire.json");
+        expect(() => fillDeployTimeCurrency(processDesign, `0x${"0".repeat(40)}`, SPECS)).toThrow(/not an address/);
+        expect(() => fillDeployTimeCurrency(processDesign, "0x1234" as `0x${string}`, SPECS)).toThrow(/not an address/);
     });
 
     it("reads the pin by shape: a clause of another article with an address field is left alone", () => {
         // A registration that declares a designer-filled address-hex
-        // `currency` at assembly scope, under another article than the
-        // denomination: composed at assembly scope, it is still no pin.
+        // `currency` at process design scope, under another article than the
+        // denomination: composed at process design scope, it is still no pin.
         const raw = rawSpecOf("figaro-utility-token") as { block: { design: Record<string, unknown> } };
         const other = viewOf({ ...raw, title: "another article", block: { ...raw.block, design: { ...raw.block.design, article: "coordination" } } });
         const specs = specSourceWithRegistrations(SPECS, [other]);
-        const { assembly } = built("equipment-hire.json");
-        const base: Record<Hex, Record<string, unknown>> = assembly.processClauses ?? {};
-        const odd = { ...assembly, processClauses: { ...base, [other.clauseKey]: {} } as Record<Hex, Record<string, unknown>> };
+        const { processDesign } = built("equipment-hire.json");
+        const base: Record<Hex, Record<string, unknown>> = processDesign.processClauses ?? {};
+        const odd = { ...processDesign, processClauses: { ...base, [other.clauseKey]: {} } as Record<Hex, Record<string, unknown>> };
         const filled = fillDeployTimeCurrency(odd, TOKEN, specs);
         expect(filled.processClauses?.[other.clauseKey]).toEqual({});
     });

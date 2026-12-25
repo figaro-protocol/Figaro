@@ -17,8 +17,8 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock())
 const CATALOGS: { read: { status: string; value?: never[] } } = { read: { status: "absent" } };
 vi.mock("@/lib/registries/useRegisteredCatalogs", () => ({ useRegisteredCatalogs: () => CATALOGS }));
 const BOUND: { status: string; value?: never[] } = { status: "absent" };
-vi.mock("@/lib/registries/useMemberBoundAssemblies", () => ({
-    useMemberBoundAssemblies: () => BOUND,
+vi.mock("@/lib/registries/useMemberBoundProcessDesigns", () => ({
+    useMemberBoundProcessDesigns: () => BOUND,
     withBoundCoSellers: (a: unknown) => a,
 }));
 vi.mock("@/lib/checkout", async () => (await import("../support/checkoutPageMock")).checkoutMock());

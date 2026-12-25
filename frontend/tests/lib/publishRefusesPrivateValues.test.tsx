@@ -75,9 +75,9 @@ vi.mock("@/lib/registries/useMembersRegistry", async (importOriginal) => ({
     useUpdateProfile: () => ({ updateProfile: s.updateProfile, isPending: false, isConfirming: false, isSuccess: false, error: null }),
 }));
 vi.mock("@/lib/registries/profileErasure", () => ({ unpinSupersededProfileArtifacts: async () => undefined }));
-vi.mock("@/lib/designer/draftToAssembly", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/designer/draftToAssembly")>()),
-    snapshotToAssembly: () => s.built,
+vi.mock("@/lib/designer/draftToProcessDesign", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/designer/draftToProcessDesign")>()),
+    snapshotToProcessDesign: () => s.built,
 }));
 vi.mock("@/lib/shared/ipfsService", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@/lib/shared/ipfsService")>();
@@ -92,7 +92,7 @@ vi.mock("@/lib/shared/ipfsService", async (importOriginal) => {
     };
 });
 
-import { registerAgreement, usePublishAssembly } from "@/lib/designer/publishAssembly";
+import { registerAgreement, usePublishProcessDesign } from "@/lib/designer/publishProcessDesign";
 import { publishMemberCatalog } from "@/lib/registries/catalogPublisher";
 import { usePublishMemberProfile } from "@/lib/registries/usePublishMemberProfile";
 import { useUpdateMemberProfile } from "@/lib/registries/useUpdateMemberProfile";
@@ -143,30 +143,30 @@ describe("the designer's publish", () => {
     function builtWith(clauses: Record<Hex, Record<string, unknown>>) {
         const doc: RegisteredAgreement = { clauses };
         const agreementHash = agreementHashOf(doc);
-        const assembly: ProcessDesign = { agreements: [{ id: "agreement-0", agreementHash, clauses: {}, follows: [] }] };
-        return { assembly, agreements: { [agreementHash]: doc } };
+        const processDesign: ProcessDesign = { agreements: [{ id: "agreement-0", agreementHash, clauses: {}, follows: [] }] };
+        return { processDesign, agreements: { [agreementHash]: doc } };
     }
     const snapshot = { orders: [] } as unknown as DesignSnapshot;
 
-    it("usePublishAssembly refuses a private value that reached the build, before any pin", async () => {
+    it("usePublishProcessDesign refuses a private value that reached the build, before any pin", async () => {
         s.built = builtWith(values(PRIVATE.clauseKey));
-        const { result } = renderHook(() => usePublishAssembly());
+        const { result } = renderHook(() => usePublishProcessDesign());
         expect((await caught(() => result.current.publish(snapshot)))?.message).toMatch(/private field grade/);
         expect(s.pins).toEqual([]);
         expect(s.write).not.toHaveBeenCalled();
     });
 
-    it("usePublishAssembly refuses a private value in the process design's own clause data", async () => {
+    it("usePublishProcessDesign refuses a private value in the process design's own clause data", async () => {
         const built = builtWith(values(PUBLIC.clauseKey));
-        s.built = { ...built, assembly: { ...built.assembly, processClauses: values(PRIVATE.clauseKey) } };
-        const { result } = renderHook(() => usePublishAssembly());
+        s.built = { ...built, processDesign: { ...built.processDesign, processClauses: values(PRIVATE.clauseKey) } };
+        const { result } = renderHook(() => usePublishProcessDesign());
         expect((await caught(() => result.current.publish(snapshot)))?.message).toMatch(/the process design is pinned in public/);
         expect(s.pins).toEqual([]);
     });
 
-    it("usePublishAssembly pins a value of a field with no disposition", async () => {
+    it("usePublishProcessDesign pins a value of a field with no disposition", async () => {
         s.built = builtWith(values(PUBLIC.clauseKey));
-        const { result } = renderHook(() => usePublishAssembly());
+        const { result } = renderHook(() => usePublishProcessDesign());
         expect(await caught(() => result.current.publish(snapshot))).toBeUndefined();
         expect(s.pins).toContainEqual(expect.objectContaining({ clauses: values(PUBLIC.clauseKey) }));
     });

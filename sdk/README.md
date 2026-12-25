@@ -97,7 +97,7 @@ const hydrate = async (a) => {
     return binding ? readIpfs(binding.contentURI) : null;     // a failed read is absence
   });
 };
-const hydratedDesign = await hydrate(ctx.getAssemblies()[0]);   // the process design you trade under, or null
+const hydratedDesign = await hydrate(ctx.getProcessDesigns()[0]);   // the process design you trade under, or null
 
 // The seller's readers, called when an offer arrives: its own profile, and the
 // process design the offer's provenance leaf names.
@@ -112,7 +112,7 @@ const readProfile = async (member) => {
   return parseMemberProfileDocument(JSON.parse(new TextDecoder().decode(bytes), strippingReviver));
 };
 const readDesign = async ({ processDesignHash }) => {
-  const a = ctx.getAssemblies().find((x) => x.processDesignHash.toLowerCase() === processDesignHash.toLowerCase());
+  const a = ctx.getProcessDesigns().find((x) => x.processDesignHash.toLowerCase() === processDesignHash.toLowerCase());
   return a ? hydrate(a) : null;
 };
 
@@ -130,7 +130,7 @@ channel.register(seller, makeSellerOfferHandler(sellerWallet, pub, addresses, {
 const sent = [];
 const keeping = { sendOffer: async (to, offer) => { sent.push(offer); return channel.sendOffer(to, offer); } };
 const tx = await originateProcess(buyerWallet, pub, addresses, {
-  channel: keeping, assembly: hydratedDesign, seller, currency: token, payment, chainId, core: addresses.core,
+  channel: keeping, processDesign: hydratedDesign, seller, currency: token, payment, chainId, core: addresses.core,
   deadline: computeDeadline(await readChainTimestamp(pub)),   // chain time, never the machine clock
   specs, overrides,                                            // overrides: the buyer's fields, by clause key
 });
@@ -143,7 +143,7 @@ What the two loops refuse, in this SDK's gate:
   `readDesign` refuses every offer whose provenance leaf names a process
   design.
 - The handler counter-signs only an order under a process design its
-  seller's profile binds (`checkSellerBindsProcess`). That is this SDK's
+  seller's profile binds (`checkSellerBindsProcessDesign`). That is this SDK's
   rule for its sellers; no contract reads a binding, and `commit` reads no
   term.
 - Both sides run `assertAgreementSignable` before they sign, and the buyer
@@ -362,7 +362,7 @@ definition) constant is a **root** export.
 | `canonicalContentHash` | root | `keccak256` over the canonical serialization — a clause's key when given the spec without its `block`, and the hash of a designer's fills in an agreement's clause leaf. |
 | `capGeohashGrain` | `/clauses` | Truncate a geohash to its disposition's grain cap: 6 characters when public, 12 when private. |
 | `canonicalize` | root | THE canonical-JSON convention: sorted keys at every depth, array order kept, no whitespace. |
-| `checkSellerBindsProcess` | root | The seller's bound-process-design check: the process design an order's provenance leaf names must be one the seller's own profile binds, read through a `MemberProfileReader` at acceptance time; refuses a missing provenance leaf, a missing reader and an unreadable profile. Every seller acceptance path runs it. |
+| `checkSellerBindsProcessDesign` | root | The seller's bound-process-design check: the process design an order's provenance leaf names must be one the seller's own profile binds, read through a `MemberProfileReader` at acceptance time; refuses a missing provenance leaf, a missing reader and an unreadable profile. Every seller acceptance path runs it. |
 | `checkEndpointLogAgreement` | root | Agreement over the event sets N endpoints returned for one pinned range — pure, caller-fetched. |
 | `checkAgreementPresentations` | root | Check each presentation shown against the request its agreement's clause declares and against the order's challenge; one outcome for each request, `unchecked` where no verifier is registered for the standard. |
 | `makePresentationAttachments` | root | Make, through the holder's own maker, one presentation for each request an agreement declares, bound to the order's challenge. |
@@ -384,7 +384,7 @@ definition) constant is a **root** export.
 | `depthsOverParents` | root | Depth per node over in-set parent edges — root = 0, child = max(parent depths) + 1. |
 | `deriveAnchored` | root | What is read out of an `Anchored` document, typed `Anchored` too; a rejecting parse throws through. |
 | `deriveAgreementWithdrawGate` | `/derive` | Whether a registered agreement's stake is withdrawable: in-flight processes whose provenance names its key. |
-| `deriveProcessWithdrawGate` | `/derive` | Whether a process design's stake is withdrawable: in-flight processes whose provenance names its process design hash. |
+| `deriveProcessDesignWithdrawGate` | `/derive` | Whether a process design's stake is withdrawable: in-flight processes whose provenance names its process design hash. |
 | `deriveClauseWithdrawGate` | `/derive` | Whether a clause's stake is withdrawable, and what still blocks it. |
 | `deriveInFlightOrders` | `/derive` | Every committed order whose process has not resolved. |
 | `derivePricedFields` | root | The copies of a quoted figure inside the clauses, read from the composed clauses' specs: the unit price of each line of every clause whose spec marks priced lines (`block.checkout.pricedLines`); empty when no such clause is composed or the specs are not cached. The quote itself moves the commitment's payment, so an empty list still quotes. |
@@ -1050,8 +1050,8 @@ import { commitWithOrderFee } from "@figaro-protocol/sdk";
 const ctx = new FigaroContext(client, addresses);
 await ctx.sync();
 
-// Discover what exists (cold start): getAssemblies() / getMembers() / getClauses()
-const assemblies = ctx.getAssemblies();
+// Discover what exists (cold start): getProcessDesigns() / getMembers() / getClauses()
+const processDesigns = ctx.getProcessDesigns();
 
 // FigaroContext wraps the low-level discovery primitives, which are ROOT
 // `@figaro-protocol/sdk` exports — NOT `@figaro-protocol/sdk/agent`. Use them directly for a
@@ -1061,7 +1061,7 @@ const discovery = reconstructDiscovery(await fetchDiscoveryEvents(client, addres
 
 // Propose actions on a process the agent is in, and originations from discovery
 const actions = proposeActions(ctx.getProcess(processId)!, myAddress);
-const initiations = proposeInitiations(assemblies, myAddress);
+const initiations = proposeInitiations(processDesigns, myAddress);
 
 // Human-in-the-loop: queue actions for approval with optional review context
 type ApprovalContext = {
@@ -1182,10 +1182,10 @@ channel.register(sellerAddr, makeSellerOfferHandler(sellerWallet, publicClient, 
            // `tryParseMemberProfileDocument`; null when unreadable. An offer
            // under a process design the profile does not bind, an offer with no
            // provenance leaf, and every offer when this reader is omitted or
-           // returns null are REFUSED (`checkSellerBindsProcess`)
+           // returns null are REFUSED (`checkSellerBindsProcessDesign`)
 }));
 const tx = await originateProcess(buyerWallet, publicClient, addresses, {
-    channel, assembly, buyer, seller, currency, payment, chainId, core, overrides,
+    channel, processDesign, buyer, seller, currency, payment, chainId, core, overrides,
     deadline, // CHAIN time: computeDeadline(await readChainTimestamp(publicClient))
     specs,    // same gate before the buyer signs; required
 });
@@ -1256,7 +1256,7 @@ const a2a = new A2aChannel({
     sealing,                             // as above
 });
 const a2aTx = await originateProcess(buyerWallet, publicClient, addresses,
-    { channel: a2a, assembly, buyer, seller, currency, payment, chainId, core, overrides,
+    { channel: a2a, processDesign, buyer, seller, currency, payment, chainId, core, overrides,
       deadline, specs });   // the same chain-time deadline and the same required sign gate
 // SELLER: the SDK ships no server. `makeA2aOfferResponder` is a pure
 // request→response function any server drives (node:http, express, a
@@ -1297,7 +1297,7 @@ const bitchat = new BitchatChannel({
     transport, localPeerId: myPeerId, messageType: 0x7f, peers, replyTimeoutMs: 60_000, sealing,
 });
 const bitchatTx = await originateProcess(buyerWallet, publicClient, addresses,
-    { channel: bitchat, assembly, buyer, seller, currency, payment, chainId, core, overrides,
+    { channel: bitchat, processDesign, buyer, seller, currency, payment, chainId, core, overrides,
       deadline, specs });
 // SELLER: serve the same handler on its own transport; returns a stop function.
 const stopServing = serveBitchatOffers({
@@ -1371,9 +1371,9 @@ channel.register(courierAddr, makeSellerQuoteHandler(courierWallet, { chainId, c
 // with no priced lines quotes with []. The list is read from the buyer's own
 // root agreement, its fills applied: no clause key and no path is written here.
 const pricedFields = derivePricedFields(
-    instantiateRootAgreement(assembly, { buyer, seller: candidates[0], overrides }).clauses, specs);
+    instantiateRootAgreement(processDesign, { buyer, seller: candidates[0], overrides }).clauses, specs);
 const drafts = candidates.map((seller) => buildQuoteRequest({
-    assembly, buyer, seller, currency, ceiling, chainId, core,
+    processDesign, buyer, seller, currency, ceiling, chainId, core,
     pricedFields,
     overrides,
     deadline,                                      // CHAIN time: computeDeadline(await readChainTimestamp(publicClient))
@@ -1632,7 +1632,7 @@ import {
   geohashesMatch,
   deriveInFlightOrders,
   deriveClauseWithdrawGate,
-  deriveProcessWithdrawGate,
+  deriveProcessDesignWithdrawGate,
   deriveAgreementWithdrawGate,
 } from "@figaro-protocol/sdk/derive";
 
@@ -1680,7 +1680,7 @@ const inFlight = deriveInFlightOrders(events); // committed, process unresolved
 // by the two keys each verified agreement's provenance leaf names.
 const clauseGate = deriveClauseWithdrawGate(clauseKey, agreements);
 const agreementGate = deriveAgreementWithdrawGate(agreementHash, agreements);
-const assemblyGate = deriveProcessWithdrawGate(processDesignHash, agreements);
+const processDesignGate = deriveProcessDesignWithdrawGate(processDesignHash, agreements);
 // gate.canWithdraw === (inFlightCount === 0); unverifiedCount is a caveat
 ```
 
@@ -1746,7 +1746,7 @@ const valueFlow = projectValueFlow(resolution, swapLegs, pins);
 // edges, and marketShape counts its process as unshaped. `heldAgreement` is
 // your own store of agreement documents, by order hash.
 const edges = processEdges(process, (order) => heldAgreement(order.orderHash));
-const shape = marketShape(process, (processId) => assemblyKeyFor(processId), followsOfEdges(edges));
+const shape = marketShape(process, (processId) => processDesignKeyFor(processId), followsOfEdges(edges));
 const rec   = walletRecord(process, "0x…");        // empty arrays = no history
 ```
 
@@ -2382,7 +2382,7 @@ import {
 // DESIGN: per canvas order either bind a registered agreement as is
 // (`registeredByOrderId`, the hydrated document) or compose clauses (`clausesByOrderId`),
 // which become a NEW agreement carrying exactly those clauses.
-const { assembly, agreements } = buildProcessDesign({
+const { processDesign, agreements } = buildProcessDesign({
   name, orders, clausesByOrderId, registeredByOrderId, processClauses, specs,
 });
 // `agreements` holds only the newly composed ones: pin each as canonical JSON
@@ -2399,7 +2399,7 @@ for (const [agreementHash, composed] of Object.entries(agreements)) {
   });
 }
 // Then the process design, keyed by its root.
-const { json, processDesignHash } = serializeProcessDesign(assembly);
+const { json, processDesignHash } = serializeProcessDesign(processDesign);
 ```
 
 Readers go the other way. `parseAgreementRegistryLogs` and
@@ -2413,18 +2413,18 @@ keeps hydrating.
 ```ts
 import { anchorProcessDesign, hydrateProcessDesign, agreementClauses, buildAgreementInclusionProof } from "@figaro-protocol/sdk";
 
-const anchored = anchorProcessDesign(JSON.parse(assemblyText, strippingReviver), registered.processDesignHash);
-const assembly = anchored && await hydrateProcessDesign(anchored, async (agreementHash) => {
+const anchored = anchorProcessDesign(JSON.parse(processDesignText, strippingReviver), registered.processDesignHash);
+const processDesign = anchored && await hydrateProcessDesign(anchored, async (agreementHash) => {
   const binding = graph.getAgreementBinding(agreementHash);
   return binding ? fetchText(binding.contentURI) : null;   // anchorRegisteredAgreement checks it
 });
-if (!assembly) { /* absence: the process design is not offered */ }
+if (!processDesign) { /* absence: the process design is not offered */ }
 // What agreement i instantiates: its registered agreement, the agreement's fills over it.
-const clauses = agreementClauses(assembly, assembly.assembly.agreements[i]);
+const clauses = agreementClauses(processDesign, processDesign.processDesign.agreements[i]);
 // Its membership under the root. An attestation to the provenance leaf carries
 // none of this: it carries the leaf's proof under the order's signed
 // checkoutHash (buildProvenanceInclusionProof).
-const { leaf, proof, agreementContentHash } = buildAgreementInclusionProof(assembly.assembly, i);
+const { leaf, proof, agreementContentHash } = buildAgreementInclusionProof(processDesign.processDesign, i);
 ```
 
 `composeAuthoredAgreement(doc, specs)`, `composeAuthoredAgreements(docsByName, specs)` and `composeAuthoredProcessDesign(doc, agreementsByName, specs)`
@@ -2489,20 +2489,20 @@ const linesOverride = (clauses, lineItems) => {
   }));
 };
 
-// 1. Hydrate the adopted process design (the section above): `assembly` is a
+// 1. Hydrate the adopted process design (the section above): `processDesign` is a
 //    HydratedProcessDesign — the anchored process design beside each agreement's
 //    registered agreement, each verified against its key.
 
 // PURE STRUCTURE for display (no parties, values, or signatures): commit-ordered
 // nodes with their clause bags (keyed by clause key) + local parent edges.
-const planned = planProcessOrders(assembly);
+const planned = planProcessOrders(processDesign);
 
 // 2. The full realization. `specs` present ⇒ checkout semantics (spec-default
 //    projection via buildOrderAgreement, process-log clauses stay empty
 //    anchors); omit it for the raw override-merge, which fills no default.
 //    Commits MUST be submitted in the returned order — root first — so the
 //    FigaroCore sees a consistent running cumulative total.
-const orders = await reconstructOrdersFromProcessDesign(assembly, {
+const orders = await reconstructOrdersFromProcessDesign(processDesign, {
   buyer, currency, chainId, core: addresses.core, specs,
   // Chain time, never the host clock: every commitment carries this deadline.
   deadline: computeDeadline(await readChainTimestamp(client)),
@@ -2630,7 +2630,7 @@ sub-order — looks like this:
 import {
   reconstructOrdersFromProcessDesign, fillPricedLines, fillClassClauses,
   fillProfileClauses, profileValuesFor, readChainTimestamp, computeDeadline,
-  type ProcessCheckoutLineItem, type PlannedProcessOrder,
+  type ProcessDesignCheckoutLineItem, type PlannedProcessOrder,
 } from "@figaro-protocol/sdk";
 
 // Hardcoded here for brevity. Building `lineItems` from a fetched
@@ -2641,18 +2641,18 @@ import {
 // line rather than sign a rounded one; see `CatalogItemMetadata.price`'s doc
 // comment), `clauseValues` copied through UNCHANGED, and the item itself as
 // `catalogItem` (the declared catalog measures read from it).
-const lineItems: ProcessCheckoutLineItem[] = [
+const lineItems: ProcessDesignCheckoutLineItem[] = [
   { itemId: "espresso", name: "Espresso", quantity: 2, unitPrice: "150000000000000000" },
 ];
 
-await reconstructOrdersFromProcessDesign(assembly, {
+await reconstructOrdersFromProcessDesign(processDesign, {
   buyer, currency, chainId, core: addresses.core!, specs,
   deadline: computeDeadline(await readChainTimestamp(client)),
   nodes: (planned: PlannedProcessOrder) => {
     // `planned.clauses` is ALREADY the process-design-scope FOLD over the order
     // agreement's clauses: planProcessOrders (the walk
     // `reconstructOrdersFromProcessDesign` runs internally) merges
-    // `assembly.processClauses` into `agreementClauses(assembly, entry)` before you
+    // `processDesign.processClauses` into `agreementClauses(processDesign, entry)` before you
     // ever see it — start the fills from `planned.clauses`, never from a map
     // you build yourself.
     const filled = fillProfileClauses(
@@ -2672,14 +2672,14 @@ await reconstructOrdersFromProcessDesign(assembly, {
 **The sequencing nuance the fold does NOT save you from.** Each fill above
 finds its target clause by what its spec declares, searching only the keys of the map
 you pass it (`composedClauseWhere`, `checkoutPlan.ts`) — it never reads
-`assembly.processClauses` itself. So the fold's guarantee is scoped to
+`processDesign.processClauses` itself. So the fold's guarantee is scoped to
 `planned.clauses`, not to whatever local map your own code builds. The moment
 you have a reason to rebuild that map from the hydrated process design yourself, you
 must re-apply the same fold by hand before running any fill:
 
 ```ts
-const entry = assembly.assembly.agreements.find((a) => a.id === planned.nodeId)!;
-const clauses = { ...assembly.assembly.processClauses, ...agreementClauses(assembly, entry) }; // ← the pre-merge
+const entry = processDesign.processDesign.agreements.find((a) => a.id === planned.nodeId)!;
+const clauses = { ...processDesign.processDesign.processClauses, ...agreementClauses(processDesign, entry) }; // ← the pre-merge
 const filled = fillProfileClauses(clauses, profileValuesFor(seller, memberCatalogs), specs);
 ```
 
@@ -2715,15 +2715,15 @@ registration at all.
     requires its own. Treat it as non-clearable once set; a patch that drops
     it orphans the document.
   - `processBindings`: one
-    [`ProcessBindingRecord`](https://figaroprotocol.com/sdk-api/interfaces/index.ProcessBindingRecord.html) per process design
+    [`ProcessDesignBindingRecord`](https://figaroprotocol.com/sdk-api/interfaces/index.ProcessDesignBindingRecord.html) per process design
     the wallet sells through, with its
     [`CoSellerBinding`](https://figaroprotocol.com/sdk-api/interfaces/index.CoSellerBinding.html) entries. In this SDK's gate a
     seller accepts an order only under a process design this list binds
-    (`checkSellerBindsProcess`), the designated sub-order co-sellers included;
+    (`checkSellerBindsProcessDesign`), the designated sub-order co-sellers included;
     no contract reads a binding. The parser refuses an `itemIds` key that is
     not one of `addresses`, keeps each known path of `paths` once and leaves
     out a path it does not know. Given the order's path,
-    `checkSellerBindsProcess` refuses an order on a path the binding does not
+    `checkSellerBindsProcessDesign` refuses an order on a path the binding does not
     accept.
   - `services` is an open set of endpoints keyed by transport (the ERC-8004
     shape: `mcp`, `a2a`, `rest`, `did`, `ens`, or any key the member names),
@@ -2844,7 +2844,7 @@ to are the field its spec marks in `block.checkout.dataSources`
 
 ### 1. SELL — the data product is a catalog item
 
-A data product is an ordinary item in the seller's own catalog, sold through an
+A data product is an ordinary item in the seller's own catalog, sold through a
 process design that composes the data clauses. Nothing about it lives on the profile:
 WHAT is sold and on WHICH terms are the data-license clause's own fields, filled
 on the item's `clauseValues` (the clause declares them catalog-filled, so the
@@ -3080,14 +3080,14 @@ import {
 } from "@figaro-protocol/sdk";
 
 const graph = reconstructDiscovery(await fetchDiscoveryEvents(client, addresses, fromBlock));
-for (const a of graph.getAssemblies()) {
+for (const a of graph.getProcessDesigns()) {
   const anchored = anchorProcessDesign(await (await fetch(gateway(a.contentURI))).json(), a.processDesignHash);
   const hydrated = anchored && await hydrateProcessDesign(anchored, async (key) => {
     const binding = graph.getAgreementBinding(key);
     return binding ? (await fetch(gateway(binding.contentURI))).text() : null;
   });
   if (!hydrated) continue;  // absence: not offered
-  const composed = Object.keys(agreementClauses(hydrated, hydrated.assembly.agreements[0])) as `0x${string}`[];
+  const composed = Object.keys(agreementClauses(hydrated, hydrated.processDesign.agreements[0])) as `0x${string}`[];
   // By the spec's data-sources mark (`block.checkout.dataSources`), never by a field name.
   const licenses = composed.some((c) => { const spec = specs.get(c); return spec !== undefined && specDataSources(spec) !== undefined; });
   if (licenses) { /* this process design sells access to the data of named processes */ }

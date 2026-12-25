@@ -4,14 +4,14 @@
  *
  * The scenario: a renter hires a piece of equipment from an owner directly —
  * the same one-order shape as the POS reference (commerce + topology +
- * modalities + geolocation), PLUS `figaro-utility-token` composed at ASSEMBLY
+ * modalities + geolocation), PLUS `figaro-utility-token` composed at PROCESS DESIGN
  * scope: the designer's own ERC-20 pin. When a composition carries that pin,
  * checkout takes the commitment's token from it and no token picker renders —
  * even for a seller who accepts more than one token. The pin leaf, committed
  * under the checkoutHash, and the commitment's token carry the SAME address.
  *
  *   discover → the reference is identified by IDENTITY (processDesignHash →
- *              slug), computed from the written assembly with the live
+ *              slug), computed from the written process design with the live
  *              deployment's token filled into the denomination pin the file
  *              leaves unfilled — the exact fill populate-test-data performs
  *              before anchoring (`process-designs/*.json` is written once but a
@@ -40,7 +40,7 @@ import { parseEther, parseUnits, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { anchorAgreement, calculateBonds } from '@figaro-protocol/sdk';
 import {
-    discoverAnchoredAssemblies, referenceAssemblySlugWithLiveCurrency, readLocalDeploymentConfig, memberProfileBindings, keyOf, primeRegisteredClauseSpecs, anchoredProcessDesignHash,
+    discoverAnchoredProcessDesigns, referenceProcessDesignSlugWithLiveCurrency, readLocalDeploymentConfig, memberProfileBindings, keyOf, primeRegisteredClauseSpecs, anchoredProcessDesignHash,
     isBindingOf, publishSealingKeys, pinnedAgreementText, LOCAL_ANVIL, venueRate, pinnedCatalogOf, DELIVERY_DEVICE,
 } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
@@ -61,19 +61,19 @@ const BUYER = ANVIL_ACCOUNTS[0] as Hex;
 const SELLER_KEY = ANVIL_KEYS[34] as Hex;
 const SELLER = privateKeyToAccount(SELLER_KEY).address as Hex;
 
-async function findEquipmentHireAssembly(tokenAddress: Hex): Promise<string> {
+async function findEquipmentHireProcessDesign(tokenAddress: Hex): Promise<string> {
     // Identity, never a clause-shape heuristic (several single-order
     // compositions share the pos/freelancer/equipment-hire shape) — the
-    // slug is hashed from the SUBSTITUTED assembly, mirroring exactly what
+    // slug is hashed from the SUBSTITUTED process design, mirroring exactly what
     // populate-test-data anchored under.
-    const slug = referenceAssemblySlugWithLiveCurrency('equipment-hire.json', tokenAddress);
-    const anchored = (await discoverAnchoredAssemblies()).some((t) => t.slug === slug);
+    const slug = referenceProcessDesignSlugWithLiveCurrency('equipment-hire.json', tokenAddress);
+    const anchored = (await discoverAnchoredProcessDesigns()).some((t) => t.slug === slug);
     expect(anchored, 'the equipment-hire reference (process-designs/equipment-hire.json) is anchored — run populate-test-data').toBe(true);
     return slug;
 }
 
 async function ensureEquipmentHireSeller(mockToken: Hex, permitToken: Hex): Promise<Hex> {
-    const slug = await findEquipmentHireAssembly(mockToken);
+    const slug = await findEquipmentHireProcessDesign(mockToken);
     const processDesignHash = await anchoredProcessDesignHash(slug);
     const bound = (await memberProfileBindings(SELLER)).some((b) => isBindingOf(b, processDesignHash));
     if (!bound) {
@@ -92,7 +92,7 @@ async function ensureEquipmentHireSeller(mockToken: Hex, permitToken: Hex): Prom
             processDesignHash,
             extra: {
                 // BOTH devnet tokens accepted — the picker would normally
-                // render (more than one accepted token); the assembly's pin
+                // render (more than one accepted token); the process design's pin
                 // must suppress it regardless. The default is deliberately
                 // the OTHER token, so the pin is shown to override the
                 // seller's own default too, not just coincide with it.
@@ -144,7 +144,7 @@ test.describe('THE UTILITY-TOKEN REFERENCE — equipment hire, denominated by de
         await openCheckout(page, BUYER, SELLER_ADDR, { itemId: ITEM_ID });
 
         // ── (a) NO TOKEN PICKER: the seller accepts two tokens (the picker's
-        //    own render condition is satisfied), but the assembly's pin
+        //    own render condition is satisfied), but the process design's pin
         //    hides it — the "denominated by design" notice shows instead. ──
         await expect(
             page.getByTestId('payment-token-picker'),
@@ -187,7 +187,7 @@ test.describe('THE UTILITY-TOKEN REFERENCE — equipment hire, denominated by de
         // ── (b) THE COMMITMENT'S CURRENCY, read back from chain, is the pin. ──
         expect(
             (event.args.token as string).toLowerCase(),
-            'the OrderCommitted currency is the assembly\'s pinned token',
+            'the OrderCommitted currency is the process design\'s pinned token',
         ).toBe(mockToken.toLowerCase());
 
         // ── (b2) THE PAYMENT is the amount the buyer signed: the venue's

@@ -1,5 +1,5 @@
 /**
- * Process-scoped audit-bundle PDF builder.
+ * Process-design-scoped audit-bundle PDF builder.
  *
  * Pure async helper consumed by both surfaces that emit the audit-bundle
  * PDF: `DownloadAuditBundleButton` (browser download) and `RecoursePanel`'s

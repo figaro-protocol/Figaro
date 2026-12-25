@@ -540,7 +540,7 @@ export function overlayRows(graphs: readonly OverlayGraph[]): OverlayRow[] {
             boundary: g.boundary,
             clauseKey: g.clauseKey,
             clauseId,
-            title: g.spec?.title ?? (g.provenanceLeaf ? "Assembly provenance" : truncateHex(g.clauseKey, { head: 10, tail: 0 })),
+            title: g.spec?.title ?? (g.provenanceLeaf ? "Process design provenance" : truncateHex(g.clauseKey, { head: 10, tail: 0 })),
             specResolved: g.spec !== null || g.provenanceLeaf,
             provenanceLeaf: g.provenanceLeaf,
             entryCount: g.entries.length,
@@ -551,7 +551,7 @@ export function overlayRows(graphs: readonly OverlayGraph[]): OverlayRow[] {
             firstBlock: blocks.length > 0 ? Math.min(...blocks) : null,
             lastBlock: blocks.length > 0 ? Math.max(...blocks) : null,
             posture: decodedCount > 0 ? "decoded" : "fingerprint-only",
-            text: [g.clauseKey, clauseId ?? "", g.spec?.title ?? (g.provenanceLeaf ? "Assembly provenance" : ""), g.spec?.description ?? ""].join(" "),
+            text: [g.clauseKey, clauseId ?? "", g.spec?.title ?? (g.provenanceLeaf ? "Process design provenance" : ""), g.spec?.description ?? ""].join(" "),
         };
     });
     return rows.sort((a, b) => byFirstBlock(a.firstBlock, b.firstBlock) || a.clauseKey.localeCompare(b.clauseKey));
@@ -591,8 +591,8 @@ export interface DenominationRow {
     processCount: number;
     settledOrderCount: number;
     settledVolume: bigint;
-    /** The token a designer PINNED as an assembly's denomination — a
-     *  registered fact read off the assemblies, never a bundled token list. */
+    /** The token a designer PINNED as a process design's denomination — a
+     *  registered fact read off the process designs, never a bundled token list. */
     pinned: boolean;
     text: string;
 }

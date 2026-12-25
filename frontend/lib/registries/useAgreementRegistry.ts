@@ -1,6 +1,6 @@
 /**
  * useAgreementRegistry — on-chain hooks for the list of keys (agreement kind). Parallel
- * to `useProcessRegistry` (assemblies) and the clause-registry wiring
+ * to `useProcessDesignRegistry` (process designs) and the clause-registry wiring
  * (clauses) per the separation-of-concerns doctrine: the agreement family has
  * its own anchor, its own events and its own reader.
  *
@@ -8,11 +8,11 @@
  * event-derived read hook, the register revert translator, and the
  * one reader of a registered agreement — `fetchRegisteredAgreement`, which reads
  * the binding BY KEY (whatever its stake: bindings are never cleared, so an
- * assembly composed from an agreement keeps working after its stake is
+ * process design composed from an agreement keeps working after its stake is
  * reclaimed), fetches the pinned document from IPFS, and verifies it against
- * the key (`anchorRegisteredAgreement`). `hydrateAnchoredAssembly` runs the SDK's
- * `hydrateProcessDesign` over that reader: an assembly is offered only when every
- * agreement's agreement reads and verifies — any absence is the assembly's
+ * the key (`anchorRegisteredAgreement`). `hydrateAnchoredProcessDesign` runs the SDK's
+ * `hydrateProcessDesign` over that reader: a process design is offered only when every
+ * agreement's agreement reads and verifies — any absence is the process design's
  * absence, never a fallback to another copy. This file imports nothing from
  * `wagmi`; the withdraw hook, which needs a wallet, is `useWithdrawAgreement`
  * in `@/lib/registries/useWithdrawStake`.
@@ -120,7 +120,7 @@ function noteVerified(): void {
 }
 
 /** The registered agreement for a key, when this tab has read and verified it
- *  — the synchronous face the design-time build reads (`snapshotToAssembly`),
+ *  — the synchronous face the design-time build reads (`snapshotToProcessDesign`),
  *  as the clause build reads the warm spec cache. Undefined while unread. */
 export function getRegisteredAgreement(agreementHash: string): Anchored<RegisteredAgreement> | undefined {
     return verified.get(agreementHash.toLowerCase());
@@ -239,13 +239,13 @@ export function processDesignRefusedText(processDesignHash: string, reason: stri
  *  a design the SDK refuses, whose reason is then kept under the design's
  *  hash (`getProcessDesignRefusal`). */
 export async function hydrateOrReject(
-    assembly: Anchored<ProcessDesign> | ProcessDesign,
+    processDesign: Anchored<ProcessDesign> | ProcessDesign,
     readAgreement: (agreementHash: `0x${string}`) => Promise<unknown>,
 ): Promise<HydratedProcessDesign | null> {
     const unanswered: unknown[] = [];
     let hydrated: HydratedProcessDesign | null;
     try {
-        hydrated = await hydrateProcessDesign(assembly, async (agreementHash) => {
+        hydrated = await hydrateProcessDesign(processDesign, async (agreementHash) => {
             try {
                 return await readAgreement(agreementHash);
             } catch (err) {
@@ -255,20 +255,20 @@ export async function hydrateOrReject(
         });
     } catch (err) {
         if (!(err instanceof ProcessDesignRefusedError)) throw err;
-        refusedDesigns.set(processDesignHashOf(assembly).toLowerCase(), err.message);
+        refusedDesigns.set(processDesignHashOf(processDesign).toLowerCase(), err.message);
         return null;
     }
     if (hydrated === null && unanswered.length > 0) throw unanswered[0];
     return hydrated;
 }
 
-/** Hydrate an anchored assembly: every agreement's registered agreement read
+/** Hydrate an anchored process design: every agreement's registered agreement read
  *  through `fetchRegisteredAgreement` and verified against its key. Null when
  *  any agreement's agreement is absent, or the design is refused
- *  (`getProcessDesignRefusal`) — the assembly is not offered. Rejects
+ *  (`getProcessDesignRefusal`) — the process design is not offered. Rejects
  *  when a gateway did not answer with one of them. */
-export function hydrateAnchoredAssembly(
-    assembly: Anchored<ProcessDesign> | ProcessDesign,
+export function hydrateAnchoredProcessDesign(
+    processDesign: Anchored<ProcessDesign> | ProcessDesign,
 ): Promise<HydratedProcessDesign | null> {
-    return hydrateOrReject(assembly, (agreementHash) => fetchRegisteredAgreement(agreementHash));
+    return hydrateOrReject(processDesign, (agreementHash) => fetchRegisteredAgreement(agreementHash));
 }

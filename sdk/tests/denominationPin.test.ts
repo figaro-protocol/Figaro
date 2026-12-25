@@ -2,7 +2,7 @@
  * The sign gate's token-pin check, on a stranger's clause.
  *
  * `specDenominationPinField` reads the spec's hints, lifted from its `block`:
- * assembly scope, the `denomination` article, and exactly one designer-filled
+ * process design scope, the `denomination` article, and exactly one designer-filled
  * `address-hex` field. `validateCommitmentAgreement` then refuses a
  * commitment whose token differs from the pinned one. The `block` is outside
  * the clause key, so the same clause served under another article, or with

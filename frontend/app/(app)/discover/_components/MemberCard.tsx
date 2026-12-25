@@ -16,19 +16,19 @@ import { AcceptedTokenList } from "@/components/members/AcceptedTokenList";
 interface MemberCardProps {
     listing: Listing;
     /**
-     * Called when the user clicks an assembly pill on the card. Lifts
+     * Called when the user clicks a process design pill on the card. Lifts
      * filter state to the parent `MemberDiscovery`. If omitted, pills
      * render as non-interactive labels.
      */
-    onAssemblyClick?: (slug: string) => void;
+    onProcessDesignClick?: (slug: string) => void;
 }
 
 export function MemberCard({
     listing,
-    onAssemblyClick,
+    onProcessDesignClick,
 }: MemberCardProps) {
     const href = listingClickThroughHref(listing);
-    const assemblies = listingProcessDesignSlugs(listing);
+    const processDesigns = listingProcessDesignSlugs(listing);
     const { resolutionHistory } = useMemberResolutionHistory(listing.address);
     // The full accepted set: the declared tokens and each bound process
     // design's pin, derived here and stored nowhere.
@@ -108,16 +108,16 @@ export function MemberCard({
                 </p>
             )}
 
-            {/* Assembly pills — clickable filter triggers when callback supplied. */}
+            {/* Process design pills — clickable filter triggers when callback supplied. */}
             <div className="flex flex-wrap gap-1.5 mb-3">
-                {assemblies.map((slug) =>
-                    onAssemblyClick ? (
+                {processDesigns.map((slug) =>
+                    onProcessDesignClick ? (
                         <Button
                             key={slug}
                             type="button"
                             variant="secondary"
                             size="compact"
-                            onClick={() => onAssemblyClick(slug)}
+                            onClick={() => onProcessDesignClick(slug)}
                             className="px-2 py-0.5 rounded-full text-ink-body hover:border-default-strong"
                             aria-label={`Filter by ${slug}`}
                         >

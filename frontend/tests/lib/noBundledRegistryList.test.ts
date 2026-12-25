@@ -7,7 +7,7 @@
  * root) are the seeding's source, registered on the network like any
  * stranger's. No module of the app imports one of them, and the site's
  * public folder serves none, so the only way a page meets a clause, an
- * agreement, an assembly or a member is a read of the network. The spec cache
+ * agreement, a process design or a member is a read of the network. The spec cache
  * every page reads starts empty (`tests/lib/clauseSpecSource.test.ts`,
  * "starts empty — no bundled specs").
  */
@@ -55,7 +55,7 @@ describe("no list is bundled: a page meets the registries' objects only through 
         expect(treeSourceFiles(FRONTEND, APP_DIRS).length).toBeGreaterThan(100);
     });
 
-    it("no module of the app imports the repository's clauses, agreements, assemblies or members", () => {
+    it("no module of the app imports the repository's clauses, agreements, process designs or members", () => {
         const found: string[] = [];
         for (const file of treeSourceFiles(FRONTEND, APP_DIRS)) {
             for (const spec of specifiers(readFileSync(file, "utf8"))) {
@@ -66,7 +66,7 @@ describe("no list is bundled: a page meets the registries' objects only through 
         expect(found).toEqual([]);
     });
 
-    it("the site's public folder serves no clause, agreement, assembly or member document", () => {
+    it("the site's public folder serves no clause, agreement, process design or member document", () => {
         const names = new Set(
             SEED_SETS.flatMap((dir) => filesUnder(dir)).map((f) => path.basename(f)).filter((n) => n.endsWith(".json")),
         );

@@ -5,10 +5,10 @@ import { keyOf, primeClauseSpecs } from "../lib/primeClauseSpecs";
 
 /**
  * The profile-authored clause values are the member's master data the member's
- * BOUND assemblies read at checkout. The beta panel's caterer met every
+ * BOUND process designs read at checkout. The beta panel's caterer met every
  * registered clause's profile fields, marked required, on the Identity step
  * before anything was bound. Two rules, both asserted here: the section is
- * scoped to the clauses the caller names (the bound assemblies' composition),
+ * scoped to the clauses the caller names (the bound process designs' composition),
  * and no field carries a required mark — a seller authors what applies.
  */
 

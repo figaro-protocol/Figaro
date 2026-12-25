@@ -27,7 +27,7 @@ vi.mock("@/lib/registries/useRegisterClause", () => ({
 vi.mock("@/lib/registries/useWithdrawStake", async () => (await import("../support/designerRegistriesMock")).idleWithdrawalsMock());
 vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({}) }));
 vi.mock("@/lib/registries/registryWrites", () => ({ useRegistryWriteVersion: () => 0 }));
-vi.mock("@/lib/registries/assemblyChoices", () => ({ useAssemblyChoices: () => mocks.scan }));
+vi.mock("@/lib/registries/processDesignChoices", () => ({ useProcessDesignChoices: () => mocks.scan }));
 vi.mock("@/lib/registries/useAgreementRegistry", async () => (await import("../support/designerRegistriesMock")).listedAgreementsMock(() => mocks.scan, () => undefined));
 
 import { ClausesList } from "@/app/(tools)/processes/designer/_components/ClausesList";

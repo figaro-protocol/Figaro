@@ -17,8 +17,8 @@
  *   3. the agreement NAMES the clauses it composes — `Agreement.clauses[].clause`,
  *      each the clause's key — and, in its provenance leaf
  *      (`Agreement.provenance`, under the same hash), the registered agreement
- *      and the assembly it instantiated. A clause is attributed by its key
- *      among the clauses; an agreement and an assembly by the provenance's
+ *      and the process design it instantiated. A clause is attributed by its key
+ *      among the clauses; an agreement and a process design by the provenance's
  *      `agreementHash` and `processDesignHash`.
  *
  * `canWithdraw(clauseOrProcess) == (inFlightCount === 0)`.
@@ -28,10 +28,10 @@
  * fetched/verified is passed here as `agreement: null` and lands in
  * `unverifiedCount` — an informational caveat, never a veto, because agreement
  * bodies are PARTY-PRIVATE — a reader holds a
- * URI only for orders their own wallet witnessed — so a clause-or-assembly author can
+ * URI only for orders their own wallet witnessed — so a clause-or-process-design author can
  * never verify a stranger's trade; blocking on unverifiable foreign agreements
  * would dead-lock every author's withdraw whenever ANY trade is in flight
- * anywhere on the network. Absence stays absence: a clause or assembly with NO in-flight orders resolves to
+ * anywhere on the network. Absence stays absence: a clause or process design with NO in-flight orders resolves to
  * `canWithdraw: true` (reads-at-edge — resolved-empty is absence, not error).
  */
 
@@ -88,11 +88,11 @@ export interface InFlightAgreement {
 }
 
 export interface WithdrawGate {
-    /** True iff no in-flight trade VERIFIABLY composes the clause or assembly — the
+    /** True iff no in-flight trade VERIFIABLY composes the clause or process design — the
      *  advisory "safe to reclaim the stake now" signal
      *  (`inFlightCount === 0`; unverified trades never block). */
     canWithdraw: boolean;
-    /** In-flight trades that verifiably compose the clause or assembly. */
+    /** In-flight trades that verifiably compose the clause or process design. */
     inFlightCount: number;
     /** In-flight trades whose agreement could not be verified — surfaced as an
      *  informational caveat, never blocking: terms are party-private, and the
@@ -157,11 +157,11 @@ function provenanceGate(
 }
 
 /**
- * Withdraw gate for an ASSEMBLY. A trade is composed from the assembly iff
+ * Withdraw gate for a PROCESS DESIGN. A trade is composed from the process design iff
  * one of its verified orders' provenance names the `processDesignHash`.
  * Counted per process.
  */
-export function deriveProcessWithdrawGate(
+export function deriveProcessDesignWithdrawGate(
     processDesignHash: Hex,
     agreements: readonly InFlightAgreement[],
 ): WithdrawGate {
@@ -171,8 +171,8 @@ export function deriveProcessWithdrawGate(
 /**
  * Withdraw gate for a REGISTERED AGREEMENT. A trade is composed from the
  * agreement iff one of its verified orders' provenance names the
- * `agreementHash` — whichever assembly the agreement sits in. Counted per
- * process, as the assembly gate.
+ * `agreementHash` — whichever process design the agreement sits in. Counted per
+ * process, as the process design gate.
  */
 export function deriveAgreementWithdrawGate(
     agreementHash: Hex,

@@ -127,9 +127,9 @@ vi.mock("@/lib/checkout/orderCommitmentFlow", async (importOriginal) => ({
         answerAndReturn: (...a: unknown[]) => m.answer(...a),
     }),
 }));
-vi.mock("@/lib/registries/useProcessRegistry", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/registries/useProcessRegistry")>()),
-    fetchHydratedAssemblyByHash: async () => null,
+vi.mock("@/lib/registries/useProcessDesignRegistry", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/registries/useProcessDesignRegistry")>()),
+    fetchHydratedProcessDesignByHash: async () => null,
 }));
 vi.mock("@/lib/registries/contracts", async (importOriginal) =>
     (await import("../support/registryNet")).keyRegistryAt(await importOriginal<typeof import("@/lib/registries/contracts")>(), "0x00000000000000000000000000000000000000c1"));

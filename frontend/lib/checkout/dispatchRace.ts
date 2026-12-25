@@ -9,7 +9,7 @@
  * filled by racing the market instead of picking by hand:
  *
  *   1. Candidates are the live discovered-seller set whose profile binds
- *      the assembly (every seller in a process must have bound it — a
+ *      the process design (every seller in a process must have bound it — a
  *      candidate that has not would refuse the draft) and whose catalog can
  *      price the node (`resolveSubOrderPricing` — the ruled first-available-
  *      item rule, rate items included): `pricedRaceCandidates`. A registry
@@ -35,7 +35,7 @@
  *      window, gives way to the next answer.
  *
  * The race window and the candidate count are checkout-time buyer policy —
- * never a stored field on the payload, the assembly, or any profile.
+ * never a stored field on the payload, the process design, or any profile.
  *
  * THE CHOREOGRAPHY IS THE SDK'S (`startRace` — one loop, written once):
  * this surface drafts the candidates, supplies each one's
@@ -76,7 +76,7 @@ import {
 } from "@figaro-protocol/sdk/agent";
 import type { MemberAgentServices } from "@/lib/registries/memberProfileMetadata";
 import { generateSalt } from "@figaro-protocol/sdk";
-import { planProcessOrders, type AssemblyCheckoutParams } from "@/lib/checkout/assemblyCheckout";
+import { planProcessOrders, type ProcessDesignCheckoutParams } from "@/lib/checkout/processDesignCheckout";
 import { redrawNodeBlinding } from "@/lib/checkout/checkoutBlinding";
 import { chainDeadline } from "@/lib/checkout/orderPreview";
 import { commitmentOrderHash } from "@/lib/core/signedCommitment";
@@ -105,7 +105,7 @@ import { specSource } from "@/lib/shared/clauseSpecSource";
 import { tokenFigure } from "@/lib/shared/utils";
 import { hexEqual } from "@/lib/shared/evm";
 import { getE2EModeSession } from "@/lib/shared/e2e";
-import { bindsAssembly } from "@/lib/registries/memberListing";
+import { bindsProcessDesign } from "@/lib/registries/memberListing";
 import { extractErrorMessage } from "@/lib/shared/errors";
 import { sleep } from "@figaro-protocol/sdk";
 
@@ -158,9 +158,9 @@ export type DispatchRaceStep = "idle" | "drafting" | "signing" | "racing" | "don
 
 /**
  * The race's candidate set for one node: the live discovered-seller catalogs
- * whose profile binds the assembly and whose catalog can price the node —
+ * whose profile binds the process design and whose catalog can price the node —
  * the same registry read the manual path uses. A candidate that has not
- * bound the assembly would refuse the draft (every seller's accept gate
+ * bound the process design would refuse the draft (every seller's accept gate
  * checks its own bindings), so it is never raced. The buyer's own catalog is
  * skipped (the buyer does not race itself over the channel). Sorted
  * best-priced first so the buyer's k (`maxCandidates`, a policy knob, never
@@ -168,19 +168,19 @@ export type DispatchRaceStep = "idle" | "drafting" | "signing" | "racing" | "don
  * figure is only the eligibility/ranking signal; the quote sets the price.
  */
 export function pricedRaceCandidates(args: {
-    checkout: Pick<AssemblyCheckoutParams, "buyer" | "assembly" | "sellerCatalogs" | "tokenDecimals" | "clauseFills" | "subOrderQuantities">;
+    checkout: Pick<ProcessDesignCheckoutParams, "buyer" | "processDesign" | "sellerCatalogs" | "tokenDecimals" | "clauseFills" | "subOrderQuantities">;
     racedNodeId: string;
     maxCandidates?: number;
 }): Array<{ address: Hex; services: MemberAgentServices | undefined; pricing: SubOrderPricing }> {
     const { checkout, racedNodeId } = args;
-    const hydrated = checkout.assembly.hydratedAssembly;
-    const node = hydrated.assembly.agreements.find((a) => a.id === racedNodeId);
-    if (!node) throw new Error(`Assembly node "${racedNodeId}" not found.`);
+    const hydrated = checkout.processDesign.hydratedProcessDesign;
+    const node = hydrated.processDesign.agreements.find((a) => a.id === racedNodeId);
+    if (!node) throw new Error(`Process design node "${racedNodeId}" not found.`);
     const specs = specSource();
-    const processDesignHash = processDesignHashOf(hydrated.assembly);
+    const processDesignHash = processDesignHashOf(hydrated.processDesign);
     const nodeClauses = { ...agreementClauses(hydrated, node), ...(checkout.clauseFills?.[racedNodeId] ?? {}) };
     return checkout.sellerCatalogs
-        .filter((cat) => !hexEqual(cat.address, checkout.buyer) && bindsAssembly(cat, processDesignHash))
+        .filter((cat) => !hexEqual(cat.address, checkout.buyer) && bindsProcessDesign(cat, processDesignHash))
         .map((cat) => ({
             address: cat.address as Hex,
             services: cat.agentServices,
@@ -212,7 +212,7 @@ export function pricedRaceCandidates(args: {
  * use, possibly none) are attached as the quote request's terms.
  */
 export async function draftRaceCandidates(args: {
-    checkout: Omit<AssemblyCheckoutParams, "salt" | "deadline" | "subOrderRace">;
+    checkout: Omit<ProcessDesignCheckoutParams, "salt" | "deadline" | "subOrderRace">;
     racedNodeId: string;
     candidates: ReadonlyArray<{ address: Hex; endpoint: string | undefined; pricing: SubOrderPricing }>;
     quote?: { ceiling: bigint };
@@ -221,7 +221,7 @@ export async function draftRaceCandidates(args: {
     chainId: number;
 }): Promise<RaceCandidateState[]> {
     const { checkout, racedNodeId, chainId } = args;
-    const hydrated = checkout.assembly.hydratedAssembly;
+    const hydrated = checkout.processDesign.hydratedProcessDesign;
     const specs = specSource();
     const drafts: RaceCandidateState[] = [];
     for (const { address: candidate, endpoint, pricing } of args.candidates) {
@@ -562,7 +562,7 @@ export function useDispatchRace() {
             reply: winner.reply,
             salt: (nodeId: string) => {
                 const s = ctx.salts.get(nodeId);
-                if (s === undefined) throw new Error(`No race salt for assembly node "${nodeId}" — the race fixed a salt for every node at draft time.`);
+                if (s === undefined) throw new Error(`No race salt for process design node "${nodeId}" — the race fixed a salt for every node at draft time.`);
                 return s;
             },
             deadline: ctx.deadline,
@@ -587,7 +587,7 @@ export function useDispatchRace() {
      * reconstruction instead of exact match.
      */
     const start = useCallback(async (args: {
-        checkout: Omit<AssemblyCheckoutParams, "salt" | "deadline" | "subOrderRace">;
+        checkout: Omit<ProcessDesignCheckoutParams, "salt" | "deadline" | "subOrderRace">;
         racedNodeId: string;
         windowMs?: number;
         maxCandidates?: number;
@@ -602,14 +602,14 @@ export function useDispatchRace() {
         runRef.current = null;
         try {
             setStep("drafting");
-            const hydrated = checkout.assembly.hydratedAssembly;
+            const hydrated = checkout.processDesign.hydratedProcessDesign;
             const specs = specSource();
 
             // The candidate set, resolved fresh here: the members whose
-            // profiles bind this assembly and whose catalogs can price the node.
+            // profiles bind this process design and whose catalogs can price the node.
             const priced = pricedRaceCandidates({ checkout, racedNodeId, maxCandidates: args.maxCandidates });
             if (priced.length === 0) {
-                throw new Error("No registered member that has bound this assembly lists an item that prices this order — nothing to race.");
+                throw new Error("No registered member that has bound this process design lists an item that prices this order — nothing to race.");
             }
             // Route each candidate — through the DID-verifying resolver where a
             // DID is declared — in parallel: a slow or hostile document host
@@ -620,15 +620,15 @@ export function useDispatchRace() {
             })));
             setQuoting(!!args.quote);
 
-            // Fix the reproduction inputs ONCE: a salt per assembly node and a
+            // Fix the reproduction inputs ONCE: a salt per process design node and a
             // single deadline. Every dry walk and the final checkout use them.
             const deadline = await chainDeadline();
             const salts = new Map<string, bigint>(
-                hydrated.assembly.agreements.map((a) => [a.id, generateSalt()]),
+                hydrated.processDesign.agreements.map((a) => [a.id, generateSalt()]),
             );
             const saltFn = (nodeId: string) => {
                 const s = salts.get(nodeId);
-                if (s === undefined) throw new Error(`No race salt for assembly node "${nodeId}".`);
+                if (s === undefined) throw new Error(`No race salt for process design node "${nodeId}".`);
                 return s;
             };
             ctxRef.current = { nodeId: racedNodeId, salts, deadline, decimals: checkout.tokenDecimals };

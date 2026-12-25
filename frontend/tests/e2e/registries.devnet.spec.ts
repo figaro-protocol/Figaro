@@ -13,17 +13,17 @@
  *   - a clause's pinned document AS STORED — the served bytes verbatim, their
  *     hash to the anchor on chain, and the permalink that opens it;
  *   - an agreement row's stake label and the stored-document verdict;
- *   - an assembly row's link to its detail route;
- *   - the "assemblies composing it" facet, holding its promise;
+ *   - a process design row's link to its detail route;
+ *   - the "process designs composing it" facet, holding its promise;
  *   - a deep link with a facet: the trail and the narrowed rows.
  *
  * Requires Anvil + ./deploy-local.sh + frontend/scripts/populate-test-data.mjs
- * (which anchors the reference assemblies and registers the seeded members).
+ * (which anchors the reference process designs and registers the seeded members).
  */
 import { test, expect } from '@playwright/test';
 import { CLAUSE_KIND, AGREEMENT_KIND, PROCESS_DESIGN_KIND, computeClauseKey } from '@figaro-protocol/sdk';
-import { deriveProcessDesignSlug } from '@/lib/shared/assembly';
-import { discoverAnchoredAssemblies, readAgreementBinding, resolveIpfsURI, readKeyBinding, registeredKeys } from './devnet-helpers';
+import { deriveProcessDesignSlug } from '@/lib/shared/processDesign';
+import { discoverAnchoredProcessDesigns, readAgreementBinding, resolveIpfsURI, readKeyBinding, registeredKeys } from './devnet-helpers';
 
 test.describe('Registry explorer (devnet) — the disclosures and facets over the chain\'s rows', () => {
     test('a clause shows the pinned document AS STORED, and its bytes hash to the anchor on chain', async ({ page }) => {
@@ -107,48 +107,48 @@ test.describe('Registry explorer (devnet) — the disclosures and facets over th
         await expect(row.getByTestId(`stored-verdict-agreement-${agreementHash}`)).toContainText(/reproduces the anchor/i, { timeout: 30_000 });
     });
 
-    test('an assembly row links to its detail route', async ({ page }) => {
+    test('a process design row links to its detail route', async ({ page }) => {
         const events = await registeredKeys(PROCESS_DESIGN_KIND);
-        expect(events.length, 'no anchored assemblies on this devnet — run populate-test-data first').toBeGreaterThan(0);
+        expect(events.length, 'no anchored process designs on this devnet — run populate-test-data first').toBeGreaterThan(0);
         const slug = deriveProcessDesignSlug(events[events.length - 1].args.key as `0x${string}`);
 
-        await page.goto('/registries?family=assemblies');
-        const row = page.locator(`#assembly-${slug}`);
+        await page.goto('/registries?family=process-designs');
+        const row = page.locator(`#process-design-${slug}`);
         await expect(row).toBeVisible({ timeout: 30_000 });
-        await expect(row.getByTestId(`assembly-view-${slug}`), 'the row links to its own process design')
+        await expect(row.getByTestId(`process-design-view-${slug}`), 'the row links to its own process design')
             .toHaveAttribute('href', new RegExp(`/processes/designer/view/?\\?slug=${slug}(&|$)`));
     });
 
-    test('"assemblies composing it" keeps its promise — only the assemblies whose assembly composes the clause remain', async ({ page }) => {
-        // Truth from chain → IPFS: every anchored assembly, and which compose the chosen clause.
-        // Each assembly hydrated: its agreements' agreements read by key
+    test('"process designs composing it" keeps its promise — only the process designs whose process design composes the clause remain', async ({ page }) => {
+        // Truth from chain → IPFS: every anchored process design, and which compose the chosen clause.
+        // Each process design hydrated: its agreements' agreements read by key
         // from the list of keys under the agreement kind → IPFS and verified.
-        const discovered = await discoverAnchoredAssemblies();
+        const discovered = await discoverAnchoredProcessDesigns();
         expect(discovered.length).toBeGreaterThan(1);
-        const assemblies = discovered.map((d) => {
-            const clauses = new Set<string>(Object.keys(d.hydrated.assembly.processClauses ?? {}));
+        const processDesigns = discovered.map((d) => {
+            const clauses = new Set<string>(Object.keys(d.hydrated.processDesign.processClauses ?? {}));
             for (const a of d.agreements) for (const id of Object.keys(a.clauses)) clauses.add(id);
             return { slug: d.slug, clauses };
         });
-        // Pick a clause composed by SOME but not ALL assemblies — the facet must narrow.
+        // Pick a clause composed by SOME but not ALL process designs — the facet must narrow.
         const counts = new Map<string, number>();
-        for (const t of assemblies) for (const id of t.clauses) counts.set(id, (counts.get(id) ?? 0) + 1);
-        const clauseKey = [...counts.entries()].find(([, n]) => n > 0 && n < assemblies.length)?.[0];
-        expect(clauseKey, 'a clause composed by a strict subset of the anchored assemblies').toBeTruthy();
-        const composing = assemblies.filter((t) => t.clauses.has(clauseKey!)).map((t) => t.slug).sort();
-        expect(composing.length, 'the facet has rows to narrow away').toBeLessThan(assemblies.length);
+        for (const t of processDesigns) for (const id of t.clauses) counts.set(id, (counts.get(id) ?? 0) + 1);
+        const clauseKey = [...counts.entries()].find(([, n]) => n > 0 && n < processDesigns.length)?.[0];
+        expect(clauseKey, 'a clause composed by a strict subset of the anchored process designs').toBeTruthy();
+        const composing = processDesigns.filter((t) => t.clauses.has(clauseKey!)).map((t) => t.slug).sort();
+        expect(composing.length, 'the facet has rows to narrow away').toBeLessThan(processDesigns.length);
 
         await page.goto('/registries?family=clauses');
         const row = page.locator(`#clause-${clauseKey}`);
         await expect(row).toBeVisible({ timeout: 30_000 });
         await row.getByRole('button', { name: 'process designs composing it' }).click();
 
-        // The URL carries the facet INTO the assemblies family (the click's promise).
-        await expect(page).toHaveURL(new RegExp(`family=assemblies.*clause=${clauseKey}|clause=${clauseKey}.*family=assemblies`));
+        // The URL carries the facet INTO the process designs family (the click's promise).
+        await expect(page).toHaveURL(new RegExp(`family=process-designs.*clause=${clauseKey}|clause=${clauseKey}.*family=process-designs`));
         await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toContainText(`composing ${clauseKey}`);
-        // Assemblies resolve from the local node; the row set resolves to exactly the composing slugs.
+        // Process designs resolve from the local node; the row set resolves to exactly the composing slugs.
         await expect.poll(async () => {
-            const ids = await page.locator('li[id^="assembly-"]').evaluateAll((els) => els.map((e) => e.id.replace(/^assembly-/, '')));
+            const ids = await page.locator('li[id^="process-design-"]').evaluateAll((els) => els.map((e) => e.id.replace(/^process-design-/, '')));
             return ids.sort();
         }, { timeout: 30_000 }).toEqual(composing);
     });

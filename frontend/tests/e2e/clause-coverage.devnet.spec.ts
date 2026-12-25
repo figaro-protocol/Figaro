@@ -21,10 +21,10 @@
  *
  * There is NO probe clause here — the probe (register an UNKNOWN clause at
  * test time) is permissionless-clause's instrument. These clauses are known,
- * so each rung's composition is FIXED, and assembly identity is the
+ * so each rung's composition is FIXED, and process design identity is the
  * composition (editorial names are excluded from the processDesignHash). On the
  * persistent devnet that means the first run against a deployment ANCHORS
- * each rung's assembly and every later run ADOPTS it — the protocol-correct
+ * each rung's process design and every later run ADOPTS it — the protocol-correct
  * behavior (identical composition = one binding, first-write-wins). The
  * publish leg therefore accepts both outcomes: a fresh receipt, or the
  * Review screen's anchored notice (the registry binding, read at the edge)
@@ -62,7 +62,7 @@ import { readLocalDeploymentConfig, assertPinnedInIpfs, keyOf, primeRegisteredCl
 import { keccak256 } from 'viem';
 import { ANVIL_KEYS, ANVIL_MNEMONIC } from '../anvilAccounts';
 import { anchorAgreement, ATTESTATION_COORDINATOR_ABI } from '@figaro-protocol/sdk';
-import { clauseIsAssemblyScoped, getClauseSpec } from '@/lib/shared/clauseSpecSource';
+import { clauseIsProcessDesignScoped, getClauseSpec } from '@/lib/shared/clauseSpecSource';
 import type { Page } from '@playwright/test';
 import { acceptNextOrder, committedOrders, openCheckout, placeOrder, sendSealed, tradeBalances, nextCommitted, verifyAgreementOnAudit, attestations, confirmPreview, openOrderPage, witnessCapability, witnessInput, witnessExecute, openAuditEvidence } from './devnet-steps';
 
@@ -131,7 +131,7 @@ interface ClauseRung {
 // Each helper takes the clause by its spec's name and resolves the key at
 // call time — inside a test, after the chain priming.
 /** Checkout-time general-clause field input (`checkout-field-<orderId>-<clauseKey>-<field>`;
- *  prefix+suffix matched — the assembly-local order id varies per assembly). */
+ *  prefix+suffix matched — the process-design-local order id varies per process design). */
 const checkoutFill = (name: string, field: string, value: string) =>
     async (page: Page) =>
         checkoutField(page, keyOf(name), field).fill(value);
@@ -139,12 +139,12 @@ const checkoutFill = (name: string, field: string, value: string) =>
 const checkoutPick = (name: string, field: string, option: string) =>
     async (page: Page) =>
         checkoutField(page, keyOf(name), `${field}-${option}`).check();
-/** Assembly-terms panel checkbox (`assembly-terms-clause-<clauseKey>`): compose an
- *  ASSEMBLY-SCOPED clause with no design fills — its values are the buyer's at
+/** Process-design-clauses panel checkbox (`process-design-clauses-clause-<clauseKey>`): compose an
+ *  PROCESS-DESIGN-SCOPED clause with no design fills — its values are the buyer's at
  *  checkout, once for every agreement of the process. */
-const assemblyTermsCompose = (name: string) =>
+const processDesignClausesCompose = (name: string) =>
     async (page: Page) =>
-        page.getByTestId(`assembly-terms-clause-${keyOf(name)}`).check();
+        page.getByTestId(`process-design-clauses-clause-${keyOf(name)}`).check();
 /** Wizard catalog clause-values input (suffix-matched — the item uid is dynamic). */
 const catalogFill = (name: string, field: string, value: string) =>
     async (page: Page) =>
@@ -213,15 +213,15 @@ const RUNGS: ClauseRung[] = [
         },
     },
     {
-        // PROCESS-SCOPED (design.scope: "process"), BUYER-FILLED: the designer
-        // composes the clause once on the AssemblyTermsPanel with no values;
+        // PROCESS-DESIGN-SCOPED (design.scope: "process"), BUYER-FILLED: the designer
+        // composes the clause once on the ProcessDesignClausesPanel with no values;
         // the buyer chooses the law and the forum at checkout, once for every
         // agreement of the process, and both are required once the clause is
         // composed. The spec constrains applicableLaw to a shaped jurisdiction
         // token (pattern ^[A-Za-z][A-Za-z0-9-]{1,15}$; prose fails off-chain
         // validation); convention per the field description is ISO 3166-2 — 'US-NY'.
         clauseId: 'figaro-applicable-law',
-        design: assemblyTermsCompose('figaro-applicable-law'),
+        design: processDesignClausesCompose('figaro-applicable-law'),
         checkout: all(
             checkoutFill('figaro-applicable-law', 'applicableLaw', 'US-NY'),
             checkoutFill('figaro-applicable-law', 'forum', 'JAMS-arbitration'),
@@ -233,11 +233,11 @@ const RUNGS: ClauseRung[] = [
         },
     },
     {
-        // PROCESS-SCOPED (design.scope: "process"), BUYER-FILLED: the same
+        // PROCESS-DESIGN-SCOPED (design.scope: "process"), BUYER-FILLED: the same
         // recourse family as figaro-applicable-law; the subcourt is the buyer's
         // choice at checkout and carries no default.
         clauseId: 'figaro-arbitration-kleros',
-        design: assemblyTermsCompose('figaro-arbitration-kleros'),
+        design: processDesignClausesCompose('figaro-arbitration-kleros'),
         checkout: checkoutPick('figaro-arbitration-kleros', 'klerosCourt', 'blockchain-technical'),
         auditTexts: ['Kleros decentralized arbitration', 'Blockchain — Technical'],
         leaf: (data) => {
@@ -249,7 +249,7 @@ const RUNGS: ClauseRung[] = [
     },
     {
         // THE UTILITY-TOKEN PIN: the designer pins the one ERC-20 the whole
-        // assembly's processes run in — an ASSEMBLY-SCOPED designer fill (like
+        // process design's processes run in — a PROCESS-DESIGN-SCOPED designer fill (like
         // the recourse clauses above), identity-bearing in the
         // processDesignHash. Generic: the clause names no token and carries no
         // economics. Checkout resolves the process currency from the pin,
@@ -258,7 +258,7 @@ const RUNGS: ClauseRung[] = [
         clauseId: 'figaro-utility-token',
         design: async (page) => {
             const token = readLocalDeploymentConfig().tokenAddress as string;
-            await page.getByTestId(`assembly-terms-field-${keyOf('figaro-utility-token')}-currency`).fill(token);
+            await page.getByTestId(`process-design-clauses-field-${keyOf('figaro-utility-token')}-currency`).fill(token);
         },
         auditTexts: ['Utility token'],
         leaf: (data, clauseEntries) => {
@@ -469,9 +469,9 @@ test.describe('PER-CLAUSE COVERAGE — each seeded clause no other e2e drives fl
 
     // Node-side spec cache, primed from the CHAIN (this process never loads
     // the browser's `useClauseSpecs` hook), so `keyOf` locates each rung's
-    // clause and `clauseIsAssemblyScoped` below classifies it from its
+    // clause and `clauseIsProcessDesignScoped` below classifies it from its
     // registered spec — the SAME classification AgreementDrawer /
-    // AssemblyTermsPanel apply in the browser, read here to pick the right
+    // ProcessDesignClausesPanel apply in the browser, read here to pick the right
     // leg, never a hardcoded clause list.
     test.beforeAll(async () => { await primeRegisteredClauseSpecs(); });
 
@@ -483,7 +483,7 @@ test.describe('PER-CLAUSE COVERAGE — each seeded clause no other e2e drives fl
             // specs the chain registered.
             const rungKey = keyOf(rung.clauseId);
 
-            // ── DRAWER + ENCODE: author the rung's assembly on the REAL canvas —
+            // ── DRAWER + ENCODE: author the rung's process design on the REAL canvas —
             //    the target clause surfaced from the live registry and filled
             //    through the generic field editors. Editorial name is STABLE:
             //    identity is the composition, and the composition is fixed. ──
@@ -492,9 +492,9 @@ test.describe('PER-CLAUSE COVERAGE — each seeded clause no other e2e drives fl
             // any clause: nothing is written in, and an order composing no
             // clause does not publish.
             //
-            // PROCESS-SCOPED clauses (design.scope: "process") compose ONCE on the AssemblyTermsPanel, never per
+            // PROCESS-DESIGN-SCOPED clauses (design.scope: "process") compose ONCE on the ProcessDesignClausesPanel, never per
             // order — AgreementDrawer's registry list excludes them by design
-            // (AgreementDrawer.tsx / AssemblyTermsPanel.tsx partition the live
+            // (AgreementDrawer.tsx / ProcessDesignClausesPanel.tsx partition the live
             // registry by declared scope). Everything else keeps the per-order
             // drawer leg. Derived from the registered spec, never a hardcoded
             // clause list.
@@ -513,27 +513,27 @@ test.describe('PER-CLAUSE COVERAGE — each seeded clause no other e2e drives fl
                         .getByTestId(`drawer-registry-clause-${rungKey}`)
                     : registryClause(page, rungKey);
             };
-            const assemblyScoped = clauseIsAssemblyScoped(rungKey);
+            const processDesignScoped = clauseIsProcessDesignScoped(rungKey);
 
             // ── PUBLISH OR ADOPT: on a fresh deployment the publish anchors the
-            //    assembly (receipt names the content slug); on a re-run the
+            //    process design (receipt names the content slug); on a re-run the
             //    composition is already bound (first-write-wins), the Review
             //    screen reads that binding at the edge, names the anchored slug
-            //    and closes publish — the rung ADOPTS that assembly. The chain
+            //    and closes publish — the rung ADOPTS that process design. The chain
             //    fact, read out-of-band, decides which branch to expect; either
             //    way the slug comes from the network's answer, never derived
             //    locally. ──
             const slug = await publishSingleOrderDesign(page, {
                 name: `Coverage: ${rung.clauseId}`,
                 summary: `Per-clause coverage rung: ${rung.clauseId}.`,
-                description: `Single-node assembly composing ${rung.clauseId} for the coverage suite.`,
+                description: `Single-node process design composing ${rung.clauseId} for the coverage suite.`,
             }, async () => {
-                const checkbox = assemblyScoped
-                    ? page.getByTestId(`assembly-terms-clause-${rungKey}`)
+                const checkbox = processDesignScoped
+                    ? page.getByTestId(`process-design-clauses-clause-${rungKey}`)
                     : await drawerCheckbox();
                 await expect(
                     checkbox,
-                    `the ${assemblyScoped ? 'assembly-terms panel' : 'drawer'} surfaces ${rung.clauseId} from the live registry (drawer leg)`,
+                    `the ${processDesignScoped ? 'process-design-clauses panel' : 'drawer'} surfaces ${rung.clauseId} from the live registry (drawer leg)`,
                 ).toHaveCount(1, { timeout: 20000 });
                 await checkbox.check();
                 if (rung.design) await rung.design(page);
@@ -541,7 +541,7 @@ test.describe('PER-CLAUSE COVERAGE — each seeded clause no other e2e drives fl
 
             // ── BIND: onboard anvil[16] through the REAL wizard — one catalog
             //    item (plus the rung's catalog-authored clause values) and
-            //    EXACTLY this rung's assembly bound (earlier rungs' bindings are
+            //    EXACTLY this rung's process design bound (earlier rungs' bindings are
             //    unchecked so checkout is unambiguous). Rows are slug-keyed. ──
             await onboardSeller(page, {
                 wallet: SELLER,
@@ -552,7 +552,7 @@ test.describe('PER-CLAUSE COVERAGE — each seeded clause no other e2e drives fl
                 only: true,
                 product: { name: 'Coverage item', price: '1' },
                 // Profile-sourced clause values render on the step that binds, scoped to
-                // the clauses the checked assemblies compose.
+                // the clauses the checked process designs compose.
                 onProcesses: () => rung.profile?.(page),
                 onCatalog: () => rung.catalog?.(page),
             });
@@ -571,7 +571,7 @@ test.describe('PER-CLAUSE COVERAGE — each seeded clause no other e2e drives fl
             await openCheckout(page, BUYER, SELLER);
             // GENERAL-clause transaction particulars are authored HERE, on the
             // checkout's spec-routed fill surface — the
-            // assembly arrived value-free by construction.
+            // process design arrived value-free by construction.
             if (rung.checkout) await rung.checkout(page);
             await placeOrder(page);
             // The signing moment — a rung may assert what the preview tells

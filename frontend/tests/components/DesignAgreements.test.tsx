@@ -35,16 +35,16 @@ const m = vi.hoisted(() => ({
 
 vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/agreements", () => new URLSearchParams(m.query)));
 vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => m.specs }));
-vi.mock("@/lib/registries/useProcessRegistry", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/registries/useProcessRegistry")>()),
-    usePublishedAssemblies: () => ({ read: m.rows, refetch: () => undefined }),
+vi.mock("@/lib/registries/useProcessDesignRegistry", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/registries/useProcessDesignRegistry")>()),
+    usePublishedProcessDesigns: () => ({ read: m.rows, refetch: () => undefined }),
 }));
 vi.mock("@/lib/checkout/registeredDesign", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/checkout/registeredDesign")>()),
     readRegisteredDesign: async () => m.design,
 }));
 
-import { DesignAgreements } from "@/components/assemblies/DesignAgreements";
+import { DesignAgreements } from "@/components/process-designs/DesignAgreements";
 import { CONNECT_PROMPT } from "../lib/__fixtures__/noWallet";
 
 let hydrated: HydratedProcessDesign;
@@ -128,7 +128,7 @@ describe("DesignAgreements", () => {
 
     it("optional: the designer's questions and a withdrawn stake show only when present", async () => {
         m.query = `hash=${KEY}`;
-        const withFaq = { ...hydrated, assembly: { ...hydrated.assembly, faq: [{ question: "Who carries it?", answer: "The second seller." }] } };
+        const withFaq = { ...hydrated, processDesign: { ...hydrated.processDesign, faq: [{ question: "Who carries it?", answer: "The second seller." }] } };
         m.design = registered(withFaq, true);
         render(<DesignAgreements />);
         await waitFor(() => expect(screen.getByText("The designer's answers.")).toBeInTheDocument());

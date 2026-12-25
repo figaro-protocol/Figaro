@@ -34,7 +34,7 @@ import { openSealedOrder, verifyPublishedSealingKey, type SealedCommitmentPayloa
 import type { MemberSealingKey } from '@figaro-protocol/sdk';
 import { parseClauseSpec } from '@figaro-protocol/sdk/clauses';
 import { encodeGeohash } from '@figaro-protocol/sdk/derive';
-import { deriveProcessDesignSlug } from '@/lib/shared/assembly';
+import { deriveProcessDesignSlug } from '@/lib/shared/processDesign';
 import { DRAFT_INDEX_KEY, NEW_DESIGN_AUTOSAVE_KEY } from '@/lib/designer/syntheticDesignStore';
 import { clauseLadderField, labelEnumValue, loadClauseSpec, setClauseSpecFetcher, specSource } from '@/lib/shared/clauseSpecSource';
 import { keyOf } from '../lib/primeClauseSpecs';
@@ -413,7 +413,7 @@ export function readLocalDeploymentConfig(): DeploymentConfig {
 
 // Specs never call evm_snapshot/evm_revert (lint-no-devnet-revert): devnet is
 // a mainnet REHEARSAL, so specs leave their state on-chain and stay idempotent
-// via a per-run nonce (see probeAssembly.ts).
+// via a per-run nonce (see probeProcessDesign.ts).
 // (evmIncreaseTime is unused too: K4's registries carry no time-locked path
 // to exercise.)
 
@@ -429,16 +429,16 @@ export interface SeedMemberProfile {
     location?: { geohash?: string };
     acceptedTokens?: Array<{ address: `0x${string}`; symbol: string; chainId: number }>;
     defaultTokenAddress?: `0x${string}`;
-    /** The assemblies this seller adopts. The assembly-driven checkout only
+    /** The process designs this seller adopts. The process-design-driven checkout only
      *  enables place-order for a seller whose profile binds a PUBLISHED
-     *  assembly — a profile without bindings is browse-only. */
+     *  process design — a profile without bindings is browse-only. */
     processBindings?: Array<{
         bindingId: string;
         subjectAddress: `0x${string}`;
-        /** The bound assembly's full the list of keys (process design kind) assembly hash. */
+        /** The bound process design's full the list of keys (process design kind) process design hash. */
         processDesignHash: `0x${string}`;
         coSellerBindings: Array<{ clauseKey: string; addresses: string[] }>;
-        /** The paths the seller accepts this assembly's orders on
+        /** The paths the seller accepts this process design's orders on
          *  (`acceptedPaths`); absent, the direct path alone. */
         paths?: Array<'direct' | 'batch'>;
     }>;
@@ -584,7 +584,7 @@ async function pinTextToIPFS(text: string): Promise<{ cid: string; uri: string }
 }
 
 // ── Standard scenario-authoring verification ────────────────────────────────
-// After a scenario test publishes an assembly, mainnet-compliance means it must
+// After a scenario test publishes a process design, mainnet-compliance means it must
 // be (1) anchored on-chain, (2) PINNED in IPFS, and (3) SURFACED on /processes.
 // (1) is a getContractEvents check in the spec; (2) and (3) are these helpers,
 // meant to be called by every scenario-<slug> authoring spec.
@@ -645,19 +645,19 @@ export interface DiscoveredMember {
     }>;
 }
 
-/** Does this profile binding name the assembly with this assembly hash?
+/** Does this profile binding name the process design with this process design hash?
  *  A binding records the full hash; the slug a UI testid carries is derived
  *  from it. */
 export function isBindingOf(binding: { processDesignHash?: string }, processDesignHash: string): boolean {
     return !!binding.processDesignHash && binding.processDesignHash.toLowerCase() === processDesignHash.toLowerCase();
 }
 
-/** The full assembly hash of the ANCHORED assembly a slug is derived
+/** The full process design hash of the ANCHORED process design a slug is derived
  *  from — what a profile binding records. Read from the registry's events;
- *  throws when no anchored assembly derives that slug. */
+ *  throws when no anchored process design derives that slug. */
 export async function anchoredProcessDesignHash(slug: string): Promise<`0x${string}`> {
-    const found = (await discoverAnchoredAssemblies()).find((a) => a.slug === slug);
-    if (!found) throw new Error(`no anchored assembly derives the slug ${slug}`);
+    const found = (await discoverAnchoredProcessDesigns()).find((a) => a.slug === slug);
+    if (!found) throw new Error(`no anchored process design derives the slug ${slug}`);
     return found.processDesignHash;
 }
 
@@ -885,17 +885,17 @@ export async function clearStorageKeepingSealingKeys(page: Page): Promise<void> 
 
 /** The design a payload's provenance names, read from the chain when it is
  *  needed — the list of keys (process design kind) → IPFS, each agreement verified against its key:
- *  the `readDesign` a seller handler takes. Null when no anchored assembly has
- *  that assembly hash. */
+ *  the `readDesign` a seller handler takes. Null when no anchored process design has
+ *  that process design hash. */
 export function chainDesignReader(): (provenance: { processDesignHash: string }) => Promise<HydratedProcessDesign | null> {
     return async (provenance) => {
-        const found = (await discoverAnchoredAssemblies())
+        const found = (await discoverAnchoredProcessDesigns())
             .find((a) => a.processDesignHash.toLowerCase() === provenance.processDesignHash.toLowerCase());
         return found?.hydrated ?? null;
     };
 }
 
-/** A seller's live assembly bindings, read from its latest pinned profile
+/** A seller's live process design bindings, read from its latest pinned profile
  *  (chain events → IPFS). Empty when unregistered or unresolvable. */
 export async function memberProfileBindings(
     seller: `0x${string}`,
@@ -955,21 +955,21 @@ export async function confirmAgreementPreviews(
         .toBe(expectedOrders);
 }
 
-/** An anchored assembly HYDRATED — its assembly verified against its
- *  assembly root, every agreement's registered agreement read from
+/** An anchored process design HYDRATED — its process design verified against its
+ *  process design hash, every agreement's registered agreement read from
  *  the list of keys (agreement kind) by key and verified against it — with each agreement
  *  own clauses resolved (its agreement's, its own fills merged over
- *  them): enough for a spec to select an assembly by SHAPE (order count,
+ *  them): enough for a spec to select a process design by SHAPE (order count,
  *  clause keys) instead of a hardcoded slug. */
-export interface DiscoveredAssembly {
+export interface DiscoveredProcessDesign {
     slug: string;
     processDesignHash: `0x${string}`;
-    /** Per agreement, in assembly order: its id, the agreement hash it binds,
+    /** Per agreement, in process design order: its id, the agreement hash it binds,
      *  the clauses it instantiates, and the labels of the entries it follows. */
     agreements: Array<{ id: string; agreementHash: Hex; clauses: Record<string, Record<string, unknown>>; follows: string[] }>;
-    /** The assembly and the agreements beside it, as checkout reads them. */
+    /** The process design and the agreements beside it, as checkout reads them. */
     hydrated: HydratedProcessDesign;
-    /** The designer's editorial prose from the pinned assembly — what a
+    /** The designer's editorial prose from the pinned process design — what a
      *  reading surface must show instead of the bare slug. Absent when the
      *  designer wrote none. */
     name?: string;
@@ -1002,30 +1002,30 @@ function authoredAgreementsBuilt(): Record<string, RegisteredAgreement> {
     return Object.fromEntries(Object.entries(composeAuthoredAgreements(authored, authoredSpecSource())).map(([name, { document }]) => [name, document]));
 }
 
-/** A reference assembly (`process-designs/<name>`) built exactly as the seeding
+/** A reference process design (`process-designs/<name>`) built exactly as the seeding
  *  builds it before registering: over the authored agreements its order
- *  entries name, each distinct agreement beside the assembly (`composeAuthoredProcessDesign`). */
-export function referenceAssemblyBuilt(name: string): BuiltProcessDesign {
+ *  entries name, each distinct agreement beside the process design (`composeAuthoredProcessDesign`). */
+export function referenceProcessDesignBuilt(name: string): BuiltProcessDesign {
     const doc = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../../process-designs', name), 'utf8')) as object;
     return composeAuthoredProcessDesign(doc, authoredAgreementsBuilt(), authoredSpecSource());
 }
 
-/** The slug of a REFERENCE assembly identified by its IDENTITY — the
+/** The slug of a REFERENCE process design identified by its IDENTITY — the
  *  processDesignHash over its canonical composition, the same one
  *  populate-test-data anchors it under (names resolved to keys first). An
- *  assembly IS its composition; it is never a "kind" inferred from which
- *  clauses it happens to carry, so a spec that wants a SPECIFIC assembly must
+ *  process design IS its composition; it is never a "kind" inferred from which
+ *  clauses it happens to carry, so a spec that wants a SPECIFIC process design must
  *  name it by identity, never select it with a clause-shape heuristic.
  *  `name` is the file in `process-designs/`. */
-export function referenceAssemblySlug(name: string): string {
+export function referenceProcessDesignSlug(name: string): string {
     return deriveProcessDesignSlug(referenceProcessDesignHash(name));
 }
 
-/** The assembly hash of a REFERENCE assembly — the identity
- *  `referenceAssemblySlug` derives its slug from, and what a profile binding
+/** The process design hash of a REFERENCE process design — the identity
+ *  `referenceProcessDesignSlug` derives its slug from, and what a profile binding
  *  records. `name` is the file in `process-designs/`. */
 export function referenceProcessDesignHash(name: string): `0x${string}` {
-    return processDesignHashOf(referenceAssemblyBuilt(name).assembly);
+    return processDesignHashOf(referenceProcessDesignBuilt(name).processDesign);
 }
 
 /** Identity of a reference whose written copy leaves its denomination pin
@@ -1034,18 +1034,18 @@ export function referenceProcessDesignHash(name: string): `0x${string}` {
  *  BEFORE anchoring (the SDK's `fillDeployTimeCurrency`) with the deployment's
  *  token, or with the record's entry the written file names
  *  (`deployTimeCurrency`, read by `deployTimeCurrencyOf`), so a spec wanting such a reference's slug hashes
- *  the FILLED, key-resolved assembly — the raw file's hash never matches what
+ *  the FILLED, key-resolved process design — the raw file's hash never matches what
  *  is anchored. `name` is the file in `process-designs/`; `record` is the
  *  deployment the seeding read, keyed as the record is. */
-export function referenceAssemblySlugWithLiveCurrency(
+export function referenceProcessDesignSlugWithLiveCurrency(
     name: string,
     tokenAddress: `0x${string}`,
     record: Readonly<Record<string, unknown>> = readLocalDeploymentConfig(),
 ): string {
     const written = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../../process-designs', name), 'utf8')) as object;
     const token = deployTimeCurrencyOf(written, record, tokenAddress);
-    const assembly = fillDeployTimeCurrency(referenceAssemblyBuilt(name).assembly, token, authoredSpecSource());
-    return deriveProcessDesignSlug(processDesignHashOf(assembly));
+    const processDesign = fillDeployTimeCurrency(referenceProcessDesignBuilt(name).processDesign, token, authoredSpecSource());
+    return deriveProcessDesignSlug(processDesignHashOf(processDesign));
 }
 
 /** A registered agreement's binding, read BY KEY from the list of keys under the agreement kind
@@ -1069,23 +1069,23 @@ export async function readRegisteredAgreementDocument(agreementHash: Hex): Promi
     return { binding, document: JSON.parse(new TextDecoder().decode(bytes)) };
 }
 
-/** Hydrate a assembly out of band: each agreement's agreement read by key
+/** Hydrate a process design out of band: each agreement's agreement read by key
  *  from the list of keys under the agreement kind (whatever its stake) and fetched from IPFS — the
  *  SDK verifies each against its key. Null when any is absent. */
-async function hydrateFromChain(assembly: ProcessDesign): Promise<HydratedProcessDesign | null> {
-    return hydrateProcessDesign(assembly, async (agreementHash) => {
+async function hydrateFromChain(processDesign: ProcessDesign): Promise<HydratedProcessDesign | null> {
+    return hydrateProcessDesign(processDesign, async (agreementHash) => {
         const binding = await readAgreementBinding(agreementHash);
         if (!binding) return null;
         return new Uint8Array(await fetchPinnedBytes(binding.contentURI));
     });
 }
 
-/** Every anchored assembly, discovered from chain → IPFS (Registered
- *  events + assembly docs, each agreement's agreement from the list of keys under the agreement kind
- *  → IPFS), in anchoring order. Mainnet-realistic tolerance: a assembly or an
+/** Every anchored process design, discovered from chain → IPFS (Registered
+ *  events + process design docs, each agreement's agreement from the list of keys under the agreement kind
+ *  → IPFS), in anchoring order. Mainnet-realistic tolerance: a process design or an
  *  agreement that fails to fetch, parse or verify is skipped — anyone can
  *  anchor a garbage URI; consumers must tolerate it. */
-export async function discoverAnchoredAssemblies(): Promise<DiscoveredAssembly[]> {
+export async function discoverAnchoredProcessDesigns(): Promise<DiscoveredProcessDesign[]> {
     const publicClient = localPublicClient();
     const config = readLocalDeploymentConfig();
     const processRegistry = keyRegistryAddress();
@@ -1093,38 +1093,38 @@ export async function discoverAnchoredAssemblies(): Promise<DiscoveredAssembly[]
         address: processRegistry, abi: KEY_REGISTRY_ABI,
         eventName: 'Registered', args: { kind: PROCESS_DESIGN_KIND }, fromBlock: 0n,
     });
-    const out: DiscoveredAssembly[] = [];
+    const out: DiscoveredProcessDesign[] = [];
     for (const ev of anchored) {
         const { key: processDesignHash, contentURI } = ev.args as { key?: `0x${string}`; contentURI?: string };
         if (!processDesignHash || !contentURI) continue;
         try {
-            const assembly = anchorProcessDesign(await (await fetch(resolveIpfsURI(contentURI))).json(), processDesignHash);
-            if (!assembly || assembly.agreements.length === 0) continue;
-            const hydrated = await hydrateFromChain(assembly);
+            const processDesign = anchorProcessDesign(await (await fetch(resolveIpfsURI(contentURI))).json(), processDesignHash);
+            if (!processDesign || processDesign.agreements.length === 0) continue;
+            const hydrated = await hydrateFromChain(processDesign);
             if (!hydrated) continue;
             out.push({
                 slug: deriveProcessDesignSlug(processDesignHash), processDesignHash,
-                agreements: assembly.agreements.map((entry) => ({
+                agreements: processDesign.agreements.map((entry) => ({
                     id: entry.id, agreementHash: entry.agreementHash, clauses: agreementClauses(hydrated, entry),
                     follows: processDesignFollows(entry),
                 })),
                 hydrated,
-                name: assembly.name,
-                summary: assembly.summary ?? assembly.description,
+                name: processDesign.name,
+                summary: processDesign.summary ?? processDesign.description,
             });
         } catch {
-            continue; // unresolvable / non-JSON assembly — not discoverable
+            continue; // unresolvable / non-JSON process design — not discoverable
         }
     }
     return out;
 }
 
-/** The token an anchored assembly's designer pins (its assembly-scoped
+/** The token an anchored process design's designer pins (its process-design-scoped
  *  utility-token term, read by the clause's declared field); undefined for a
  *  design open to any token. A shape finder for a scenario that trades in the
  *  devnet's own token keeps to the open designs. Callers prime the clause specs first (`primeRegisteredClauseSpecs`). */
-export function designerPinnedToken(a: DiscoveredAssembly): Hex | undefined {
-    return readUtilityTokenPin(a.hydrated.assembly.processClauses ?? {}, specSource()) as Hex | undefined;
+export function designerPinnedToken(a: DiscoveredProcessDesign): Hex | undefined {
+    return readUtilityTokenPin(a.hydrated.processDesign.processClauses ?? {}, specSource()) as Hex | undefined;
 }
 
 /** The pinned BYTES behind a registration's content URI: Kubo's `cat` for an
@@ -1298,9 +1298,9 @@ export function resolveIpfsURI(uri: string): string {
 
 
 
-// ── The DELIVERY scenario assembly (shared by local-commerce + buyer-assigned) ─
+// ── The DELIVERY scenario process design (shared by local-commerce + buyer-assigned) ─
 // One composition, one content-addressed identity: the seller-assigned and
-// buyer-assigned runtimes are the SAME assembly adopted differently (a binding
+// buyer-assigned runtimes are the SAME process design adopted differently (a binding
 // WITH a courier designation vs one WITHOUT — coordination is an adoption
 // property, not stored composition, post the figaro-coordination retirement).
 
@@ -1323,22 +1323,22 @@ export function deliveryClauseKeys(): Record<keyof typeof DELIVERY_CLAUSE_NAMES,
     ) as Record<keyof typeof DELIVERY_CLAUSE_NAMES, Hex>;
 }
 
-/** The two assemblies `frontend/scripts/populate-test-data.mjs` seeds, recognized
+/** The two process designs `frontend/scripts/populate-test-data.mjs` seeds, recognized
  *  by SHAPE among the anchored ones — never by slug, name or registration order
- *  (the deploy anchors the reference assemblies before the seeds):
+ *  (the deploy anchors the reference process designs before the seeds):
  *  - `blank` — the one-order composition with the fewest clauses: nothing beyond
  *    what every agreement folds (the earliest such, on a tie);
- *  - `chain` — three orders, a sub-order carrying the courier process clause. */
-export async function discoverSeedAssemblies(): Promise<{
-    anchored: DiscoveredAssembly[]; blank?: DiscoveredAssembly; chain?: DiscoveredAssembly;
+ *  - `chain` — three orders, a sub-order carrying the courier process design clause. */
+export async function discoverSeedProcessDesigns(): Promise<{
+    anchored: DiscoveredProcessDesign[]; blank?: DiscoveredProcessDesign; chain?: DiscoveredProcessDesign;
 }> {
     await primeRegisteredClauseSpecs();
     const { courier } = deliveryClauseKeys();
-    const anchored = await discoverAnchoredAssemblies();
-    const clauseCount = (a: DiscoveredAssembly) => Object.keys(a.agreements[0].clauses ?? {}).length;
+    const anchored = await discoverAnchoredProcessDesigns();
+    const clauseCount = (a: DiscoveredProcessDesign) => Object.keys(a.agreements[0].clauses ?? {}).length;
     const blank = anchored
         .filter((a) => a.agreements.length === 1)
-        .reduce<DiscoveredAssembly | undefined>((min, a) => (!min || clauseCount(a) < clauseCount(min) ? a : min), undefined);
+        .reduce<DiscoveredProcessDesign | undefined>((min, a) => (!min || clauseCount(a) < clauseCount(min) ? a : min), undefined);
     const chain = anchored.find(
         (a) => a.agreements.length === 3
             && a.agreements.some((o) => Object.keys(o.clauses ?? {}).includes(courier)),
@@ -1358,14 +1358,14 @@ export async function standAtDeliveryDevice(page: Page, device: { lat: number; l
 
 /** A checkout-view general-clause field control, suffix-matched — the testid
  *  is `checkout-field-<orderId>-<clauseKey>-<field>[-<option>]` and the
- *  assembly-local order id varies per assembly. */
+ *  process-design-local order id varies per process design. */
 export function checkoutField(page: Page, clauseKey: Hex, fieldPath: string) {
     return page.locator(`[data-testid^="checkout-field-"][data-testid$="-${clauseKey}-${fieldPath}"]`).first();
 }
 
-/** Fill the delivery assembly's GENERAL-clause transaction particulars on the
+/** Fill the delivery process design's GENERAL-clause transaction particulars on the
  *  buyer's checkout view. Design time is STRUCTURAL:
- *  assemblies arrive value-free by construction; the buyer authors the
+ *  process designs arrive value-free by construction; the buyer authors the
  *  modality request, the hand-off mode, the proximity band, and the
  *  geolocation endpoints HERE. Call after `checkout-view` renders, before
  *  placing the order. */
@@ -1396,12 +1396,12 @@ export async function fillPosCheckout(page: Page, modality: 'consume-onsite' | '
 }
 
 /** The freelancer-value-chain reference (`process-designs/freelancer-value-chain.json`),
- *  found by SHAPE over the anchored assemblies: exactly three orders, every
+ *  found by SHAPE over the anchored process designs: exactly three orders, every
  *  one composing the content hand-off. Returns its slug. */
-export async function findFreelancerChainAssembly(): Promise<string> {
+export async function findFreelancerChainProcessDesign(): Promise<string> {
     await primeRegisteredClauseSpecs();
     const content = keyOf('figaro-content-handoff');
-    const t = (await discoverAnchoredAssemblies()).find((a) =>
+    const t = (await discoverAnchoredProcessDesigns()).find((a) =>
         a.agreements.length === 3
         && a.agreements.every((o) => content in (o.clauses ?? {})));
     expect(t, 'the freelancer-value-chain reference is anchored (process-designs/ — run populate-test-data)').toBeTruthy();
@@ -1552,7 +1552,7 @@ export async function openNewDesign(page: Page, wallet?: string): Promise<void> 
 /**
  * PUBLISH OR ADOPT the reviewed composition and return its content slug. Opens
  * the Review screen for the draft `handle` with the publish intent and reads the
- * composition it would anchor from `designer-assembly-hash`'s title. The
+ * composition it would anchor from `designer-process-design-hash`'s title. The
  * chain fact — the list of keys' `bindings(kind, key)`, read out-of-band — decides the
  * branch: unbound, the publish anchors it and the receipt names the slug; bound
  * (first-write-wins), the Review screen reads that binding at the edge, closes
@@ -1572,7 +1572,7 @@ export async function publishOrAdoptReviewed(
     await confirmBtn.waitFor({ state: 'visible', timeout: 30000 });
     await waitForConnected(page);
     await onPublishScreen?.();
-    const reviewedHash = await page.getByTestId('designer-assembly-hash').getAttribute('title') as `0x${string}`;
+    const reviewedHash = await page.getByTestId('designer-process-design-hash').getAttribute('title') as `0x${string}`;
     expect(reviewedHash, 'the review screen states the composition it would anchor').toMatch(/^0x[0-9a-f]{64}$/i);
     const { registeredAt } = await readKeyBinding(PROCESS_DESIGN_KIND, reviewedHash);
     if (registeredAt > 0n) {
@@ -1587,7 +1587,7 @@ export async function publishOrAdoptReviewed(
     // gates on the clause specs having loaded).
     await expect(confirmBtn).toBeEnabled({ timeout: 30000 });
     await confirmBtn.click();
-    await expect(page.getByTestId('assembly-publish-receipt')).toBeVisible({ timeout: 60000 });
+    await expect(page.getByTestId('process-design-publish-receipt')).toBeVisible({ timeout: 60000 });
     const slug = (await page.getByTestId('receipt-slug').textContent())?.trim() ?? '';
     expect(slug, 'publish receipt shows the content slug').toMatch(/^asm-/);
     return slug;
@@ -1750,17 +1750,17 @@ export async function authorizeFundingToken(page: Page): Promise<void> {
         .toHaveAttribute('data-authorization', 'ready', { timeout: 60000 });
 }
 
-/** The delivery assembly's SHAPE — how every consumer recognizes it on-chain
+/** The delivery process design's SHAPE — how every consumer recognizes it on-chain
  *  without a hardcoded slug: exactly two orders, the sub-order carrying the
- *  courier process clause, the hand-off clause (the QR-interaction declarer),
+ *  courier process design clause, the hand-off clause (the QR-interaction declarer),
  *  geolocation, AND the proximity policy (the hand-off witness) — and no
  *  token pinned by its designer (`designerPinnedToken`). Internal —
- *  consumers go through `ensureDeliveryAssembly`. */
-async function findDeliveryAssembly(): Promise<string | undefined> {
+ *  consumers go through `ensureDeliveryProcessDesign`. */
+async function findDeliveryProcessDesign(): Promise<string | undefined> {
     await primeRegisteredClauseSpecs();
     const DELIVERY_CLAUSES = deliveryClauseKeys();
-    const assemblies = await discoverAnchoredAssemblies();
-    return assemblies.find(
+    const processDesigns = await discoverAnchoredProcessDesigns();
+    return processDesigns.find(
         (t) => t.agreements.length === 2
             && designerPinnedToken(t) === undefined
             && t.agreements.some((o) => {
@@ -1774,14 +1774,14 @@ async function findDeliveryAssembly(): Promise<string | undefined> {
 }
 
 /**
- * Ensure the delivery assembly is ANCHORED — discover it by shape, and when
+ * Ensure the delivery process design is ANCHORED — discover it by shape, and when
  * absent AUTHOR it on the real designer canvas and publish (idempotent: the
  * composition is content-addressed, first-write-wins; a re-run adopts).
  * Caller must have granted geolocation permission and pinned the device
  * coordinates (`DELIVERY_DEVICE`) on the browser context. Returns the slug.
  */
-export async function ensureDeliveryAssembly(page: Page): Promise<string> {
-    let deliverySlug = await findDeliveryAssembly();
+export async function ensureDeliveryProcessDesign(page: Page): Promise<string> {
+    let deliverySlug = await findDeliveryProcessDesign();
     const DELIVERY_CLAUSES = deliveryClauseKeys();
     if (!deliverySlug) {
         await openFreshDesigner(page);
@@ -1817,7 +1817,7 @@ export async function ensureDeliveryAssembly(page: Page): Promise<string> {
         // The hand-off mode, proximity band, and geohashes are transaction
         // particulars — authored by the buyer at checkout, never here.
 
-        // Editorial identity + publish (pin assembly → Registered).
+        // Editorial identity + publish (pin process design → Registered).
         const handle = await reviewDraft(page, {
             name: 'Local commerce',
             summary: 'Merchant delivery: a merchant order plus one co-equal courier order.',
@@ -1825,8 +1825,8 @@ export async function ensureDeliveryAssembly(page: Page): Promise<string> {
         });
         const published = await publishOrAdoptReviewed(page, handle);
 
-        deliverySlug = await findDeliveryAssembly();
-        expect(deliverySlug, 'the published delivery assembly is discoverable by shape').toBe(published);
+        deliverySlug = await findDeliveryProcessDesign();
+        expect(deliverySlug, 'the published delivery process design is discoverable by shape').toBe(published);
     }
     return deliverySlug!;
 }
@@ -1913,20 +1913,20 @@ export async function onboardSeller(page: Page, opts: {
     await page.getByRole('button', { name: /^Next/ }).click();
     await expect(page).toHaveURL(/\/members\/processes/);
 
-    await page.locator('[data-testid^="seller-assembly-row-"]').first().waitFor({ state: 'visible', timeout: 30000 });
+    await page.locator('[data-testid^="seller-process-design-row-"]').first().waitFor({ state: 'visible', timeout: 30000 });
     if (opts.only) {
-        const bound = page.locator('[data-testid^="seller-assembly-row-"] input[type="checkbox"]:checked');
+        const bound = page.locator('[data-testid^="seller-process-design-row-"] input[type="checkbox"]:checked');
         while ((await bound.count()) > 0) await bound.first().uncheck();
     }
     for (const slug of opts.slugs) {
-        const row = page.getByTestId(`seller-assembly-row-${slug}`);
+        const row = page.getByTestId(`seller-process-design-row-${slug}`);
         await row.waitFor({ state: 'visible', timeout: 30000 });
         // The bind checkbox sits in the row's label, beside the slug; the
         // co-seller editor's controls below it are not in that label.
         await row.getByRole('checkbox', { name: new RegExp(slug) }).check();
     }
     if (opts.designate) {
-        const coSellers = page.getByTestId(`seller-assembly-co-sellers-${opts.slugs[0]}`);
+        const coSellers = page.getByTestId(`seller-process-design-co-sellers-${opts.slugs[0]}`);
         await coSellers.waitFor({ state: 'visible', timeout: 30000 });
         await coSellers
             .getByTestId(`co-seller-${opts.designate.clauseKey}-input-0`)

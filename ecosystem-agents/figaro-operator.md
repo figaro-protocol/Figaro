@@ -105,7 +105,7 @@ close its own frame. Two rules follow:
 
 1. **Sync** — `FigaroContext.sync()`: reconstruct the processes the wallet is in AND the
    live network catalog (clauses/sellers/process designs). `getMyProcesses(address)` for
-   what it's already party to; `getAssemblies()` for what it could originate against.
+   what it's already party to; `getProcessDesigns()` for what it could originate against.
    Each order and process carries the path whose contract emitted it (`path`: `"direct"`
    for `FigaroCore`, `"batch"` for `FigaroBatchVerifier`), read from the emitter's address.
 2. **Propose** — `proposeActions(process, myAddress)` returns the actions available on a
@@ -227,7 +227,7 @@ without the clause, term and designer checks.
   checks refuse, each its own:
   - The SDK's content check (`assertAgreementSignable`): with no `readDesign` it has no
     design to hold the designer's values against, and it refuses an agreement that names one.
-  - The binding check (`checkSellerBindsProcess`, inside `validateOffer`): it refuses a payload
+  - The binding check (`checkSellerBindsProcessDesign`, inside `validateOffer`): it refuses a payload
     with no provenance leaf, a handler with no `readProfile`, a profile that cannot be read,
     and a process design your profile does not bind — bind the process design in your profile's `processBindings` (by its
   full `processDesignHash`) before you serve it.
@@ -239,7 +239,7 @@ channel.register(sellerAddr, makeSellerOfferHandler(sellerWallet, publicClient, 
   specs, readDesign, readProfile,
 }));
 const result = await originateProcess(buyerWallet, publicClient, addresses, {
-  channel, assembly, seller, currency, payment, chainId, core, overrides, deadline, specs,
+  channel, processDesign, seller, currency, payment, chainId, core, overrides, deadline, specs,
 });
 ```
 
@@ -257,8 +257,8 @@ composed:
 ```ts
 import { agreementClauses, buyerFieldNames, fillBuyerFields, fillPricedLines, specPricedLines } from "@figaro-protocol/sdk";
 
-const root = assembly.assembly.agreements[0];
-const base = agreementClauses(assembly, root);
+const root = processDesign.processDesign.agreements[0];
+const base = agreementClauses(processDesign, root);
 // The buyer's fields are the ones each composed spec makes the buyer's
 // (`buyerFieldNames`: named in no fills list, no catalog measure, no mark the
 // walk fills). A field name means something only inside its own clause's
@@ -306,7 +306,7 @@ commitment's token must equal that pin, or the gate refuses.
 And the **provenance** — the agreement's `agreementHash` and the process design's
 `processDesignHash` — is written by the instantiation itself, with or without `specs`:
 `instantiateRootAgreement` and the process design walk set `agreement.provenance` on every order to
-the registered agreement its agreement holds and `processDesignHashOf(assembly)` — the
+the registered agreement its agreement holds and `processDesignHashOf(processDesign)` — the
 agreement format's reserved provenance leaf (key `PROVENANCE_LEAF_KEY`,
 `keccak256("figaro-agreement-provenance")`; bytes
 `{"agreementHash":"0x<lowercase hex>","processDesignHash":"0x<lowercase hex>"}`), a leaf of the
@@ -398,7 +398,7 @@ in flight. Derive that before withdrawing:
 ```ts
 import { fetchCoreEvents } from "@figaro-protocol/sdk";
 import { deriveInFlightOrders, deriveClauseWithdrawGate, deriveAgreementWithdrawGate,
-         deriveProcessWithdrawGate } from "@figaro-protocol/sdk/derive";
+         deriveProcessDesignWithdrawGate } from "@figaro-protocol/sdk/derive";
 
 // fromBlock is `deploymentBlock` from the same deployment record you mapped `addresses`
 // out of — never 0n. Public RPC endpoints cap the eth_getLogs range, so a from-genesis

@@ -7,10 +7,10 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { validateCommitmentAgreement, type Hex, type HydratedProcessDesign } from "@figaro-protocol/sdk";
 import { specSource } from "@/lib/shared/clauseSpecSource";
-import { planProcessOrders } from "@/lib/checkout/assemblyCheckout";
+import { planProcessOrders } from "@/lib/checkout/processDesignCheckout";
 import { freshBlindingStore, seedsForSignedInputs, signedInputsOf, withCheckoutBlinding, type CheckoutFills, type KeptSeeds } from "@/lib/checkout/checkoutBlinding";
-import { mergeAssemblyTermFills } from "@/lib/checkout/checkoutDerivations";
-import type { BoundAssembly } from "@/lib/registries/useMemberBoundAssemblies";
+import { mergeProcessDesignClauseFills } from "@/lib/checkout/checkoutDerivations";
+import type { BoundProcessDesign } from "@/lib/registries/useMemberBoundProcessDesigns";
 import { hydrateAuthored, keyOf, primeClauseSpecs } from "./primeClauseSpecs";
 import { coffeeCheckout } from "../support/racedCheckout";
 import { loadPinnedBesideFiles } from "../support/pinnedSpec";
@@ -61,7 +61,7 @@ describe("withCheckoutBlinding", () => {
 
     it("keeps only the draft's own draw: a value the fills carry is drawn over, since the fills fold in the design's values", () => {
         const designed = `0x${"56".repeat(32)}`;
-        const fills: CheckoutFills = { "agreement-0": { [PRIVATE.clauseKey]: mergeAssemblyTermFills({ blinding: designed }, { grade: "a" }) } };
+        const fills: CheckoutFills = { "agreement-0": { [PRIVATE.clauseKey]: mergeProcessDesignClauseFills({ blinding: designed }, { grade: "a" }) } };
         const out = withCheckoutBlinding(hydrated, fills, specSource(), {});
         expect(isBlindingValue(out["agreement-0"][PRIVATE.clauseKey].blinding)).toBe(true);
         expect(out["agreement-0"][PRIVATE.clauseKey].blinding).not.toBe(designed);
@@ -86,23 +86,23 @@ describe("a rebuild of a checkout draft keeps its checkoutHash", () => {
 
 describe("a design that carries a blinding value never gives the signed one", () => {
     const DESIGNED = `0x${"5d".repeat(32)}`;
-    const designWith = (where: "agreement" | "assembly"): HydratedProcessDesign => {
+    const designWith = (where: "agreement" | "process-design"): HydratedProcessDesign => {
         const clauses = where === "agreement"
             ? { [commerceKey]: {}, [PRIVATE.clauseKey]: { blinding: DESIGNED } }
             : { [commerceKey]: {} };
         return hydrateAuthored({
-            ...(where === "assembly" ? { processClauses: { [PRIVATE.clauseKey]: { blinding: DESIGNED } } } : {}),
+            ...(where === "process-design" ? { processClauses: { [PRIVATE.clauseKey]: { blinding: DESIGNED } } } : {}),
             agreements: [{ id: "agreement-0", clauses }],
         }, { compose: false });
     };
 
-    it.each(["agreement", "assembly"] as const)("the checkout draws its own value over the one the design's %s clause data carries", async (where) => {
+    it.each(["agreement", "process-design"] as const)("the checkout draws its own value over the one the design's %s clause data carries", async (where) => {
         const design = designWith(where);
-        // The checkout page's own merge: an assembly clause's designer values
-        // are the floor of the buyer's fills (`mergeAssemblyTermFills`).
-        const assemblyEntry = design.assembly.processClauses?.[PRIVATE.clauseKey];
+        // The checkout page's own merge: a process design clause's designer values
+        // are the floor of the buyer's fills (`mergeProcessDesignClauseFills`).
+        const processDesignEntry = design.processDesign.processClauses?.[PRIVATE.clauseKey];
         const fills: CheckoutFills = {
-            "agreement-0": { [PRIVATE.clauseKey]: assemblyEntry ? mergeAssemblyTermFills(assemblyEntry, { grade: "b" }) : { grade: "b" } },
+            "agreement-0": { [PRIVATE.clauseKey]: processDesignEntry ? mergeProcessDesignClauseFills(processDesignEntry, { grade: "b" }) : { grade: "b" } },
         };
         const draft = withCheckoutBlinding(design, fills, specSource(), {});
         const [order] = await planProcessOrders(params(design, draft), { chainId: 31337 });
@@ -161,7 +161,7 @@ describe("the kept seeds stand only for the signed inputs they were drawn for", 
         currency: TOKEN,
         payment: 1000n,
         lineItems: [{ itemId: "meal", name: "Meal", quantity: 1, unitPrice: "1000" }],
-        assembly: { slug: "one", name: "One", hydratedAssembly: hydrated, coSellerBindings: [] } as unknown as BoundAssembly,
+        processDesign: { slug: "one", name: "One", hydratedProcessDesign: hydrated, coSellerBindings: [] } as unknown as BoundProcessDesign,
         sellerCatalogs: [],
         tokenDecimals: 18,
         subOrderQuantities: {} as Record<string, number>,
@@ -196,7 +196,7 @@ describe("the kept seeds stand only for the signed inputs they were drawn for", 
         const s = signer();
         const first = s.sign(base());
         s.failAfterRace();
-        const other = { ...base(), assembly: { slug: "two", name: "Two", hydratedAssembly: hydrated, coSellerBindings: [{ seller: SELLER }] } as unknown as BoundAssembly };
+        const other = { ...base(), processDesign: { slug: "two", name: "Two", hydratedProcessDesign: hydrated, coSellerBindings: [{ seller: SELLER }] } as unknown as BoundProcessDesign };
         const next = s.sign(other);
         expect(isBlindingValue(next)).toBe(true);
         expect(next).not.toBe(first);

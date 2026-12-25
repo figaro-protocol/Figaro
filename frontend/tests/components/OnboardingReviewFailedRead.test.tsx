@@ -18,7 +18,7 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ 
 // own object, since one case empties it in place.
 const STATE = {
     ...FILLED_DRAFT,
-    assemblies: [{ bindingId: "b", subjectAddress: WALLET, processDesignHash: `0x${"ab".repeat(32)}` }],
+    processDesigns: [{ bindingId: "b", subjectAddress: WALLET, processDesignHash: `0x${"ab".repeat(32)}` }],
     catalog: { items: [...FILLED_DRAFT.catalog.items] as unknown[] },
 };
 review.state = STATE;

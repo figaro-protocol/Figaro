@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { withOg } from "@/lib/shared/pageMetadata";
-import { DesignAgreements } from "@/components/assemblies/DesignAgreements";
+import { DesignAgreements } from "@/components/process-designs/DesignAgreements";
 import { MarketingHero } from "@/components/marketing/MarketingHero";
 
 export const metadata: Metadata = withOg({

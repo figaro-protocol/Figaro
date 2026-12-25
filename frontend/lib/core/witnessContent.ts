@@ -155,7 +155,7 @@ export async function publishWitnessContent(params: PublishWitnessContentParams)
         // The agreement FORMAT's provenance leaf has no spec: its bytes are
         // the format's own (`{"agreementHash":…,"processDesignHash":…}`,
         // reproducible from a registered — public — agreement hash and
-        // assembly root), so they pin as-is when
+        // process design hash), so they pin as-is when
         // `decodeProvenanceContent` reads them, and not at all otherwise.
         if (decodeProvenanceContent(content) === null) {
             console.warn(`[witnessContent] content under the provenance leaf is not the format's bytes — withheld`);

@@ -5,9 +5,9 @@
  * the explorer's canonical questions, answerable by anyone from public
  * events. Pure, no I/O.
  *
- * - Market-shape: per-assembly aggregates over the process graph. Assembly
+ * - Market-shape: per-process-design aggregates over the process graph. Process design
  *   attribution is CALLER-SUPPLIED (a provenance-overlay decode, or the
- *   structural assembly fingerprint the withdraw gate uses) — the query never
+ *   structural process design fingerprint the withdraw gate uses) — the query never
  *   guesses, and an unattributed process is counted as such, never binned
  *   under a fabricated key. Chain shapes come from caller-supplied parent
  *   edges (each agreement's `follows`) via `depthsOverParents`. FigaroCore
@@ -56,7 +56,7 @@ export interface DenominationVolume {
     settled: bigint;
 }
 
-/** One assembly's market aggregates. */
+/** One process design's market aggregates. */
 export interface MarketShapeGroup {
     /** The caller's attribution key (e.g. a registered processDesignHash). */
     key: string;
@@ -78,7 +78,7 @@ export interface MarketShapeGroup {
 }
 
 /** The market-shape answer. Protocol-derived: the underlying events are
- *  protocol-enforced, but the per-assembly grouping rides provenance links
+ *  protocol-enforced, but the per-process-design grouping rides provenance links
  *  whose semantic meaning is declared, not checked by FigaroCore. */
 export interface MarketShape {
     boundary: "protocol-derived";
@@ -113,10 +113,10 @@ function chainShapeOf(
 }
 
 /**
- * Per-assembly market aggregates over the process graph.
+ * Per-process-design market aggregates over the process graph.
  *
  * @param graph            the projected process graph
- * @param assemblyKeyOf    caller-supplied attribution: processId → assembly
+ * @param processDesignKeyOf    caller-supplied attribution: processId → process design
  *                         key, `undefined` when the process is unattributed
  * @param followsOf  caller-supplied parent edges from each
  *                         agreement's `follows`, `undefined` for an order whose
@@ -126,7 +126,7 @@ function chainShapeOf(
  */
 export function marketShape(
     graph: ProcessGraph,
-    assemblyKeyOf: (processId: Hex) => string | undefined,
+    processDesignKeyOf: (processId: Hex) => string | undefined,
     followsOf?: (orderHash: Hex) => readonly Hex[] | undefined,
 ): MarketShape {
     const groups = new Map<string, MarketShapeGroup>();
@@ -136,7 +136,7 @@ export function marketShape(
     let unattributedProcessCount = 0;
 
     for (const process of graph.processes.values()) {
-        const key = assemblyKeyOf(process.processId);
+        const key = processDesignKeyOf(process.processId);
         if (key === undefined) {
             unattributedProcessCount += 1;
             continue;
@@ -341,7 +341,7 @@ function marketKeyOf(grouping: MarketGrouping, design: string | undefined, token
  * The reading asked by market: each process's market key under `grouping`,
  * and the wallets and process designs of each market. The grouping changes
  * the key a process is given and nothing else, so the same key map counts a
- * market (`marketShape`'s `assemblyKeyOf`) and narrows its processes.
+ * market (`marketShape`'s `processDesignKeyOf`) and narrows its processes.
  */
 export function participationByMarket(reading: Participation, grouping: MarketGrouping): ParticipationByMarket {
     const keyByProcess = new Map<string, string>();

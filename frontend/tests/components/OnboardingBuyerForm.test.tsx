@@ -19,8 +19,8 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ 
 vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => m.mounted }));
 vi.mock("@/lib/registries/onboardingState", async (importOriginal) =>
     (await import("../support/onboardingDraft")).onboardingStateMock(await importOriginal<typeof import("@/lib/registries/onboardingState")>(), () => m.onboarding));
-vi.mock("@/lib/registries/assemblyChoices", () => ({ useAssemblyChoices: () => ({ read: { status: "present", value: [] } }) }));
-vi.mock("@/components/members/AssemblyChoiceRow", () => ({ AssemblyChoiceRow: () => null }));
+vi.mock("@/lib/registries/processDesignChoices", () => ({ useProcessDesignChoices: () => ({ read: { status: "present", value: [] } }) }));
+vi.mock("@/components/members/ProcessDesignChoiceRow", () => ({ ProcessDesignChoiceRow: () => null }));
 
 import { OnboardingBuyerForm } from "@/components/members/OnboardingBuyerForm";
 import { onboardingNextHref, onboardingPrevHref } from "@/lib/registries/onboardingState";
@@ -28,7 +28,7 @@ import { onboardingNextHref, onboardingPrevHref } from "@/lib/registries/onboard
 beforeEach(() => {
     m.mounted = true;
     m.push = vi.fn();
-    // The member's saved draft: one assembly subscribed. One object across
+    // The member's saved draft: one process design subscribed. One object across
     // renders, as the hook keeps it.
     m.onboarding = wizardDraft({ buyerProcessDesigns: [{ processDesignHash: SUBSCRIBED }] });
 });

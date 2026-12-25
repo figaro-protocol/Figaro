@@ -20,10 +20,10 @@ vi.mock("@/lib/core/eventCache", async () => ({
     ...(await import("../support/registryNet")).logReads(),
 }));
 
-const assembliesMock = vi.fn();
-vi.mock("@/lib/registries/useProcessRegistry", () => ({
-    usePublishedAssemblies: () => assembliesMock(),
-    useAllPublishedAssemblies: () => assembliesMock(),
+const processDesignsMock = vi.fn();
+vi.mock("@/lib/registries/useProcessDesignRegistry", () => ({
+    usePublishedProcessDesigns: () => processDesignsMock(),
+    useAllPublishedProcessDesigns: () => processDesignsMock(),
 }));
 
 vi.mock("@/app/(app)/discover/_components/useDeviceLocation", () => ({
@@ -51,7 +51,7 @@ function binding(bindingId: string, subjectAddress: string, processDesignHash: s
 describe("the member listings read from the registry's logs and each member's own profile", () => {
     beforeEach(() => {
         clearNet();
-        assembliesMock.mockReturnValue({ read: { status: "present", value: [{ processDesignHash: HELD }] } });
+        processDesignsMock.mockReturnValue({ read: { status: "present", value: [{ processDesignHash: HELD }] } });
     });
 
     it("keeps only the bindings the list of keys holds, and lists a member left with none", async () => {
@@ -73,7 +73,7 @@ describe("the member listings read from the registry's logs and each member's ow
         const listings = read.status === "present" ? read.value : [];
         expect(listings.map((l) => l.name)).toEqual(["Binds Two", "Binds None Held"]);
         expect(listings[0].address.toLowerCase()).toBe(BOTH.toLowerCase());
-        expect(listings[0].bindings.map((b) => b.assemblyHash)).toEqual([HELD]);
+        expect(listings[0].bindings.map((b) => b.processDesignHash)).toEqual([HELD]);
         expect(listings[1].bindings).toEqual([]);
     });
 

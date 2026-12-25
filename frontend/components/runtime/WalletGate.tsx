@@ -6,7 +6,7 @@
  *
  * This is the one place the "if (!address) { hint + <ConnectWallet /> }
  * else { ... }" pattern lives — do not reimplement it inline in an
- * assembly-runtime view or a member-wizard form.
+ * process-design-runtime view or a member-wizard form.
  *
  * Usage:
  *

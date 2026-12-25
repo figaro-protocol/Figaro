@@ -7,7 +7,7 @@
  *
  * Every reference resolves through a mark a clause's spec declares in its `block`,
  * never by clause id and never by a field's name, so a layout projects identically
- * over an assembly this codebase has never seen. A section names the words a spec
+ * over a process design this codebase has never seen. A section names the words a spec
  * uses in `block.runtime.documentPart` (cargo, freight-class, delivery-terms,
  * carriage); a route is the one `block.checkout.endpoints` marks. That is what
  * makes this open-world: the layouts are hardcoded here, but they carry no

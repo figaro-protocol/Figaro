@@ -1,14 +1,14 @@
 /**
  * members-wizard-catalog.devnet.spec.ts
  *
- * The member wizard's catalog and assemblies steps, driven as a person drives
+ * The member wizard's catalog and process designs steps, driven as a person drives
  * them, each fact read back OUT-OF-BAND (chain events → the pinned documents on
  * IPFS), never from the screen that wrote it.
  *
  *   - CSV import: a CSV file is chosen on the Catalog step → the wizard shows
  *     the parsed rows → Review → publish → the pinned catalog document the
  *     member's profile points at carries those items.
- *   - Assemblies step: the rows come in a stable order — the registry's own,
+ *   - Process designs step: the rows come in a stable order — the registry's own,
  *     most recently anchored first — derived here from chain events, held
  *     through a toggle and a reload.
  *   - Update path: a catalog item edited after the wallet's profile is already
@@ -29,9 +29,9 @@ import { sellerPageHref } from '@/lib/registries/memberListing';
 import { test, gotoAsWallet, ANVIL_ACCOUNTS } from './devnet-multi-test';
 import type { Hex } from 'viem';
 import { KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND } from '@figaro-protocol/sdk';
-import { deriveProcessDesignSlug } from '@/lib/shared/assembly';
+import { deriveProcessDesignSlug } from '@/lib/shared/processDesign';
 import {
-    discoverAnchoredAssemblies, latestMemberProfileURI, localPublicClient, referenceAssemblySlug, referenceProcessDesignHash, keyRegistryAddress, registeredKeys, pinnedCatalogOf,
+    discoverAnchoredProcessDesigns, latestMemberProfileURI, localPublicClient, referenceProcessDesignSlug, referenceProcessDesignHash, keyRegistryAddress, registeredKeys, pinnedCatalogOf,
 } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { seedOneItemSeller } from './devnet-steps';
@@ -45,9 +45,9 @@ interface CatalogDoc { items: Array<{ id: string; name: string; price: string }>
 /** Replace the wizard wallet's profile with the known baseline: bound to the pos
  *  reference, one item. Returns the baseline item's name. */
 async function seedBaseline(runTag: string): Promise<{ itemName: string; slug: string }> {
-    const slug = referenceAssemblySlug('pos.json');
+    const slug = referenceProcessDesignSlug('pos.json');
     expect(
-        (await discoverAnchoredAssemblies()).some((a) => a.slug === slug),
+        (await discoverAnchoredProcessDesigns()).some((a) => a.slug === slug),
         'the pos reference (process-designs/pos.json) is anchored — run populate-test-data',
     ).toBe(true);
     const itemName = `Baseline loaf ${runTag}`;
@@ -70,11 +70,11 @@ async function pinnedCatalog(): Promise<CatalogDoc> {
     return catalog!;
 }
 
-/** The slugs the Assemblies step must list, in the order it must list them,
- *  from the registry's events alone: every anchored assembly whose stake is
+/** The slugs the Process designs step must list, in the order it must list them,
+ *  from the registry's events alone: every anchored process design whose stake is
  *  still held, the most recently anchored first (a block's own logs keep their
  *  log order). */
-async function expectedAssemblyOrder(): Promise<string[]> {
+async function expectedProcessDesignOrder(): Promise<string[]> {
     const [registered, withdrawn] = await Promise.all([
         registeredKeys(PROCESS_DESIGN_KIND),
         localPublicClient().getContractEvents({
@@ -89,11 +89,11 @@ async function expectedAssemblyOrder(): Promise<string[]> {
         .map(({ e }) => deriveProcessDesignSlug(e.args.key as Hex));
 }
 
-/** The slugs the Assemblies step lists right now, top to bottom. */
-async function listedAssemblySlugs(page: Page): Promise<string[]> {
-    const testids = await page.locator('[data-testid^="seller-assembly-row-"]')
+/** The slugs the Process designs step lists right now, top to bottom. */
+async function listedProcessDesignSlugs(page: Page): Promise<string[]> {
+    const testids = await page.locator('[data-testid^="seller-process-design-row-"]')
         .evaluateAll((rows) => rows.map((r) => r.getAttribute('data-testid') ?? ''));
-    return testids.map((id) => id.slice('seller-assembly-row-'.length));
+    return testids.map((id) => id.slice('seller-process-design-row-'.length));
 }
 
 const next = (page: Page) => page.getByRole('button', { name: /^Next/ });
@@ -117,7 +117,7 @@ async function walkToCatalog(page: Page, slug: string): Promise<void> {
     await next(page).click();
     await expect(page).toHaveURL(/\/members\/processes/, { timeout: 30_000 });
 
-    const row = page.getByTestId(`seller-assembly-row-${slug}`);
+    const row = page.getByTestId(`seller-process-design-row-${slug}`);
     await row.waitFor({ state: 'visible', timeout: 30_000 });
     await row.locator('input[type="checkbox"]').first().check();
     await next(page).click();
@@ -139,7 +139,7 @@ async function publishFromCatalog(page: Page): Promise<void> {
         .toBeVisible({ timeout: 60_000 });
 }
 
-test.describe('member wizard — catalog and assemblies steps (devnet)', () => {
+test.describe('member wizard — catalog and process designs steps (devnet)', () => {
     test.setTimeout(240_000);
 
     test('CSV import: the parsed rows show, publish pins them in the catalog', async ({ page }) => {
@@ -217,10 +217,10 @@ test.describe('member wizard — catalog and assemblies steps (devnet)', () => {
         await expect(detail.getByText(first.name, { exact: true }), 'the first publish\'s item is gone').toHaveCount(0);
     });
 
-    test('assemblies step: the rows keep the registry\'s order through a toggle and a reload', async ({ page }) => {
+    test('process designs step: the rows keep the registry\'s order through a toggle and a reload', async ({ page }) => {
         const { slug } = await seedBaseline(Date.now().toString(36));
-        const expected = await expectedAssemblyOrder();
-        expect(expected.length, 'assemblies are anchored — run populate-test-data').toBeGreaterThan(1);
+        const expected = await expectedProcessDesignOrder();
+        expect(expected.length, 'process designs are anchored — run populate-test-data').toBeGreaterThan(1);
 
         await gotoAsWallet(page, WIZARD, '/members/identity?e2e=devnet');
         await expect(page.locator('#profile-name')).toBeVisible({ timeout: 30_000 });
@@ -230,28 +230,28 @@ test.describe('member wizard — catalog and assemblies steps (devnet)', () => {
         await next(page).click();
         await expect(page).toHaveURL(/\/members\/processes/, { timeout: 30_000 });
 
-        // Every anchored assembly is a row, in the chain's order — never a
-        // list that waits on its assemblies to settle into place.
-        const rows = page.locator('[data-testid^="seller-assembly-row-"]');
+        // Every anchored process design is a row, in the chain's order — never a
+        // list that waits on its process designs to settle into place.
+        const rows = page.locator('[data-testid^="seller-process-design-row-"]');
         await expect(rows).toHaveCount(expected.length, { timeout: 30_000 });
-        expect(await listedAssemblySlugs(page), 'rows follow the registry order').toEqual(expected);
+        expect(await listedProcessDesignSlugs(page), 'rows follow the registry order').toEqual(expected);
 
         // Binding a row does not move it (a selected row stays where it was).
-        const boundRow = page.getByTestId(`seller-assembly-row-${slug}`);
+        const boundRow = page.getByTestId(`seller-process-design-row-${slug}`);
         await boundRow.locator('input[type="checkbox"]').first().check();
         await expect(boundRow.locator('input[type="checkbox"]').first()).toBeChecked();
-        expect(await listedAssemblySlugs(page), 'a toggle leaves the order alone').toEqual(expected);
+        expect(await listedProcessDesignSlugs(page), 'a toggle leaves the order alone').toEqual(expected);
 
         // A reload restores the draft and the same order. The draft's binding
-        // names the assembly by its full assembly hash.
+        // names the process design by its full process design hash.
         await page.waitForFunction(
             (needle) => Object.keys(window.localStorage).some((k) => (window.localStorage.getItem(k) ?? '').includes(needle)),
             referenceProcessDesignHash('pos.json'), { timeout: 15_000 },
         );
         await page.reload({ waitUntil: 'domcontentloaded' });
         await expect(rows).toHaveCount(expected.length, { timeout: 30_000 });
-        await expect(page.getByTestId(`seller-assembly-row-${slug}`).locator('input[type="checkbox"]').first())
+        await expect(page.getByTestId(`seller-process-design-row-${slug}`).locator('input[type="checkbox"]').first())
             .toBeChecked({ timeout: 30_000 });
-        expect(await listedAssemblySlugs(page), 'a reload leaves the order alone').toEqual(expected);
+        expect(await listedProcessDesignSlugs(page), 'a reload leaves the order alone').toEqual(expected);
     });
 });

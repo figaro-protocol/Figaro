@@ -23,8 +23,8 @@ const state = vi.hoisted(() => ({
     symbols: {} as Record<string, string | undefined>,
 }));
 
-vi.mock("@/lib/registries/useMemberBoundAssemblies", () => ({
-    useMemberBoundAssemblies: () => state.bound,
+vi.mock("@/lib/registries/useMemberBoundProcessDesigns", () => ({
+    useMemberBoundProcessDesigns: () => state.bound,
 }));
 vi.mock("@/hooks/useTokenSymbol", () => ({
     useTokenSymbol: (address: string) => ({ data: state.symbols[address.toLowerCase()] }),
@@ -40,8 +40,8 @@ const PIN = pinSpec(canonical);
 
 /** A bound process design whose design-scoped clauses are `processClauses`. */
 function boundDesign(processClauses: Record<string, Record<string, unknown>> | undefined) {
-    const hydratedAssembly = { assembly: { name: "d", agreements: [], processClauses }, agreements: {} } as unknown as HydratedProcessDesign;
-    return { slug: "d", name: "d", hydratedAssembly, coSellerBindings: [] };
+    const hydratedProcessDesign = { processDesign: { name: "d", agreements: [], processClauses }, agreements: {} } as unknown as HydratedProcessDesign;
+    return { slug: "d", name: "d", hydratedProcessDesign, coSellerBindings: [] };
 }
 
 function Shown() {

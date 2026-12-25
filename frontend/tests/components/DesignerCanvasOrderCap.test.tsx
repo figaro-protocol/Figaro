@@ -29,11 +29,11 @@ vi.mock("next/navigation", async () => (await import("../support/navigationMock"
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => h.client }));
 vi.mock("@/lib/registries/useAgreementRegistry", async () => (await import("../support/designerRegistriesMock")).noRegisteredAgreementsMock());
 
-import { NewAssemblyClient } from "@/app/(tools)/processes/designer/new/NewAssemblyClient";
+import { NewProcessDesignClient } from "@/app/(tools)/processes/designer/new/NewProcessDesignClient";
 
 async function mountAt(gasLimit: bigint) {
     h.gasLimit = gasLimit;
-    await mountCanvas(<NewAssemblyClient />);
+    await mountCanvas(<NewProcessDesignClient />);
     return screen.findByTestId("designer-node-capacity");
 }
 

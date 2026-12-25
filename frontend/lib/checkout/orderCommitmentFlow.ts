@@ -4,7 +4,7 @@
  * orderCommitmentFlow.ts — the SIGN step of the order flow (+ share / commit).
  *
  * Preview and APPROVE happen first and TOGETHER, OUTSIDE this hook: the page
- * builds the preview (the SDK walk (assemblyCheckout)) and approves the bond via
+ * builds the preview (the SDK walk (processDesignCheckout)) and approves the bond via
  * `useTokenApproval`, wired beside the preview so the approval can never be
  * forgotten. This hook owns only the deliberate SIGN step that follows, plus
  * the share / commit it leads into:
@@ -16,8 +16,8 @@
  * Every seller accept path — `acceptOrder`, `counterSignAndReturn`,
  * `quoteAndReturn`, `answerAndReturn` — first reads the seller's OWN profile (MembersRegistry →
  * metadataURI → IPFS, at accept time) and refuses an order under an
- * assembly that profile does not bind, or one naming no assembly
- * (`checkSellerBindsProcess`).
+ * process design that profile does not bind, or one naming no process design
+ * (`checkSellerBindsProcessDesign`).
  *
  * It owns the EIP-712 domain and the confirm gate — before every sign, and
  * before the standalone commit broadcast (`commitOrder`). It does NOT approve
@@ -40,7 +40,7 @@ import {
 import {
     COMMITMENT_TYPES,
     buildDomain,
-    checkSellerBindsProcess,
+    checkSellerBindsProcessDesign,
     computeCheckoutHash,
     followedOrderIssues,
     hashCommitmentStruct,
@@ -63,7 +63,7 @@ import type { WitnessHolder } from "@/lib/shared/holderStorage";
 import { assertAgreementSignable, isNewProcessId, type HydratedProcessDesign } from "@figaro-protocol/sdk";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import { loadAgreementSpecs } from "@/lib/registries/agreementSpecs";
-import { fetchHydratedAssemblyByHash } from "@/lib/registries/useProcessRegistry";
+import { fetchHydratedProcessDesignByHash } from "@/lib/registries/useProcessDesignRegistry";
 import { getProcessDesignRefusal, processDesignRefusedText } from "@/lib/registries/useAgreementRegistry";
 import { coreCommitCall, useFigaroActions } from "@/lib/core/useFigaroActions";
 import { useRuntimeServices } from "@/lib/data/runtimeServicesContext";
@@ -262,7 +262,7 @@ function assertSigningDomain(core: string | undefined, chainId: number): asserts
 }
 
 /** The design the agreement names in its provenance leaf, read from the
- *  chain and IPFS and verified against its assembly root and every
+ *  chain and IPFS and verified against its process design hash and every
  *  registered agreement's hash — the input the sign gate checks the
  *  designer's values against. Null when the agreement names none, the read
  *  fails or the SDK refuses the design (`getProcessDesignRefusal`); the gate
@@ -271,7 +271,7 @@ async function readSigningDesign(agreement: Agreement): Promise<HydratedProcessD
     const provenance = agreement.provenance;
     if (!provenance) return null;
     try {
-        return await fetchHydratedAssemblyByHash(provenance.processDesignHash);
+        return await fetchHydratedProcessDesignByHash(provenance.processDesignHash);
     } catch {
         return null;
     }
@@ -291,7 +291,7 @@ function bindingRefusal(reason: string | undefined): string | undefined {
         : `${reason ? `${reason}. ` : ""}Whether the seller has bound this process design could not be decided. ${historyDisagreementSentence(split)}`;
 }
 
-/** The seller-binding gate of an order (`checkSellerBindsProcess`):
+/** The seller-binding gate of an order (`checkSellerBindsProcessDesign`):
  *  the seller's own profile, read now from the members registry, binds the
  *  process design the agreement names, on `path` when one is given. A refusal
  *  carries its reason as the person reads it (`bindingRefusal`). It needs no
@@ -303,7 +303,7 @@ export async function readSellerBinding(
     chainId: number,
     path?: ResolutionUniverse,
 ): Promise<{ ok: true } | { ok: false; reason: string }> {
-    const bound = await checkSellerBindsProcess(agreement, seller, profileReaderForChain(chainId), path);
+    const bound = await checkSellerBindsProcessDesign(agreement, seller, profileReaderForChain(chainId), path);
     return bound.ok ? { ok: true } : { ok: false, reason: `Refusing this order — ${bindingRefusal(bound.reason)}` };
 }
 
@@ -776,7 +776,7 @@ export function useOrderCommitmentFlow() {
         }
         await assertPathAccepted(incoming.commitment, path, funding !== undefined || !!incoming.buyerFunding?.enabled, opts?.relay);
         if (path !== "batch") await assertCarriedLegSendable(incoming);
-        // A seller accepts only an order under an assembly its own
+        // A seller accepts only an order under a process design its own
         // profile binds, on a path its binding accepts — read now, from
         // the registry, never from the payload.
         if (role === "seller") {
@@ -879,7 +879,7 @@ export function useOrderCommitmentFlow() {
      * which is exactly why countersigning first is safe: the countersignature
      * is the candidate's availability answer, binding only if the buyer
      * commits this struct before its deadline. The SDK's draft gate rejects a
-     * tampered draft, a draft under an assembly this wallet's own profile does
+     * tampered draft, a draft under a process design this wallet's own profile does
      * not bind — and a payload that already carries a buyer signature
      * (that is an offer; it accepts through `acceptOrder`). Signing runs the
      * SAME off-chain validation + confirm gate as every other signature. The bond is

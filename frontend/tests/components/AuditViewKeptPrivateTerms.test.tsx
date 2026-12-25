@@ -34,7 +34,7 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ 
 vi.mock("@/hooks/useProcessAgreements", () => ({ useProcessAgreementReads: () => agreementReads }));
 vi.mock("@/lib/core/attestationIndexer", () => ({ getAttestationsByOrder: async () => [] }));
 
-import { ProcessClauseEvidence } from "@/app/(app)/audit/_components/ProcessClauseEvidence";
+import { ProcessDesignClauseEvidence } from "@/app/(app)/audit/_components/ProcessDesignClauseEvidence";
 import { buildOrderAgreement, computeCheckoutHash, publicForm } from "@figaro-protocol/sdk";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import { keepCommittedPrivateClauses } from "@/lib/core/witnessContent";
@@ -62,7 +62,7 @@ beforeAll(async () => {
 describe("the audit view shows a party its own kept private terms", () => {
     it("the connected party that keeps the copy sees its values, marked as held in this browser and published nowhere", async () => {
         wallet.address = BUYER;
-        render(<ProcessClauseEvidence read={orders as never} />);
+        render(<ProcessDesignClauseEvidence read={orders as never} />);
         const field = await screen.findByTestId(`audit-field-${privateSpec.clauseKey}-grade`);
         expect(field.textContent).toContain("grade-b-kept");
         expect(field.textContent).toContain("this wallet's own copy in this browser");
@@ -72,7 +72,7 @@ describe("the audit view shows a party its own kept private terms", () => {
 
     it("a visitor with no wallet sees the clause withheld: no value, and the list of what the evidence lacks names it", async () => {
         wallet.address = undefined;
-        render(<ProcessClauseEvidence read={orders as never} />);
+        render(<ProcessDesignClauseEvidence read={orders as never} />);
         await screen.findByTestId(`audit-clause-${privateSpec.clauseKey}`);
         expect(screen.queryByTestId(`audit-field-${privateSpec.clauseKey}-grade`)).toBeNull();
         expect(screen.queryByTestId(`audit-clause-kept-${privateSpec.clauseKey}`)).toBeNull();
@@ -82,7 +82,7 @@ describe("the audit view shows a party its own kept private terms", () => {
 
     it("a wallet that keeps no copy sees the clause withheld", async () => {
         wallet.address = OTHER;
-        render(<ProcessClauseEvidence read={orders as never} />);
+        render(<ProcessDesignClauseEvidence read={orders as never} />);
         await screen.findByTestId(`audit-clause-${privateSpec.clauseKey}`);
         expect(screen.queryByTestId(`audit-field-${privateSpec.clauseKey}-grade`)).toBeNull();
         expect(screen.getByTestId("audit-clause-evidence").textContent).not.toContain("grade-b-kept");

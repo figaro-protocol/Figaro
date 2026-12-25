@@ -41,17 +41,17 @@ export function validateCatalogClauseValues(item: CatalogItemMetadata): string[]
 /**
  * The catalog-filled clauses a member's items actually offer:
  * every registered clause with `block.checkout.catalogueFills` that one of the
- * assemblies this member has BOUND composes. Two derivations, one direction —
+ * process designs this member has BOUND composes. Two derivations, one direction —
  * the bindings decide the clauses, the clauses decide the fields; the
  * catalog never opens a field no trade of this member's can carry.
  *
- * Empty until an assembly is bound, and empty for a member whose bound
- * assemblies compose no product-property clause (the member of one mug sees no
- * hazmat class). A bound assembly whose assembly has not resolved yet
+ * Empty until a process design is bound, and empty for a member whose bound
+ * process designs compose no product-property clause (the member of one mug sees no
+ * hazmat class). A bound process design whose process design has not resolved yet
  * contributes nothing rather than everything — absence, read at the edge.
  *
- * `choices` is the live registry projection (`useAssemblyChoices`); nothing
- * here knows any clause or assembly by name.
+ * `choices` is the live registry projection (`useProcessDesignChoices`); nothing
+ * here knows any clause or process design by name.
  */
 export function catalogClausesForBindings(
     bindings: readonly { processDesignHash: string }[],

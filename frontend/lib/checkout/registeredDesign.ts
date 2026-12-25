@@ -5,7 +5,7 @@
  * The key is the process design's hash. The list of keys holds the entry
  * under the process design kind and that key (`KeyRegistry.bindings`), and the
  * document is read from its pin and verified against the key
- * (`fetchHydratedAssembly`). A slug is only the first 16 hex characters of a
+ * (`fetchHydratedProcessDesign`). A slug is only the first 16 hex characters of a
  * key (`deriveProcessDesignSlug`), so a slug resolves to a key only when one
  * registered key carries it.
  *
@@ -17,7 +17,7 @@
 import type { HydratedProcessDesign } from "@figaro-protocol/sdk";
 import { KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, getKeyRegistry } from "@/lib/registries/contracts";
 import { readRegistryBinding } from "@/lib/registries/registryDocument";
-import { fetchHydratedAssembly } from "@/lib/registries/useProcessRegistry";
+import { fetchHydratedProcessDesign } from "@/lib/registries/useProcessDesignRegistry";
 import { publicClient } from "@/lib/shared/publicClient";
 import { FAILED, present, readNetworkDocument, type NetworkRead } from "@/lib/shared/networkRead";
 
@@ -48,7 +48,7 @@ export async function readRegisteredDesign(
     const [registeredBy, , stakeWithdrawn, contentURI] = binding.value;
     let hydrated: HydratedProcessDesign | null;
     try {
-        hydrated = await fetchHydratedAssembly(contentURI, processDesignHash);
+        hydrated = await fetchHydratedProcessDesign(contentURI, processDesignHash);
     } catch {
         // No gateway answered with the design or one of its agreements.
         hydrated = null;

@@ -37,7 +37,7 @@
  * SIGNED struct verbatim — a root order's calldata carries `processId = 0`,
  * exactly what the parties signed — so no processId restoration is needed.
  *
- * Note the calldata-decoding caution in ProcessClauseEvidence (witness VALUES
+ * Note the calldata-decoding caution in ProcessDesignClauseEvidence (witness VALUES
  * must never be faked from calldata) does not apply here: the signatures are
  * genuinely in calldata by construction — they are what FigaroCore verified.
  *

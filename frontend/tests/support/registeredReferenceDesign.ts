@@ -4,7 +4,7 @@
  * reads the clause specs, and through them modules a factory stands in for.
  */
 import { AGREEMENT_KIND, PROCESS_DESIGN_KIND, canonicalize, processDesignHashOf, type Hex, type ProcessDesign } from "@figaro-protocol/sdk";
-import { referenceAssembly } from "../lib/primeClauseSpecs";
+import { referenceProcessDesign } from "../lib/primeClauseSpecs";
 import { keyRegistered, pinText } from "./registryNet";
 
 /**
@@ -14,14 +14,14 @@ import { keyRegistered, pinText } from "./registryNet";
  * pinned, for a design a registrant wrote by hand.
  */
 export function registerReferenceDesign(name: string, alter: (design: ProcessDesign) => ProcessDesign = (design) => design): Hex {
-    const reference = referenceAssembly(name);
+    const reference = referenceProcessDesign(name);
     const agreements = reference.agreements;
-    const assembly = alter(reference.assembly);
+    const processDesign = alter(reference.processDesign);
     let block = 10n;
     for (const [agreementHash, doc] of Object.entries(agreements)) {
         keyRegistered(AGREEMENT_KIND, agreementHash as Hex, pinText(canonicalize(doc)), block++);
     }
-    const designHash = processDesignHashOf(assembly);
-    keyRegistered(PROCESS_DESIGN_KIND, designHash, pinText(canonicalize(assembly)), block++);
+    const designHash = processDesignHashOf(processDesign);
+    keyRegistered(PROCESS_DESIGN_KIND, designHash, pinText(canonicalize(processDesign)), block++);
     return designHash;
 }

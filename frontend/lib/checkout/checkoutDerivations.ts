@@ -29,7 +29,7 @@ import {
 import { calculateBonds } from "@figaro-protocol/sdk";
 import type { FieldSpec } from "@figaro-protocol/sdk/clauses";
 
-type PlanAssembly = Parameters<typeof planSubOrderSellers>[0];
+type PlanProcessDesign = Parameters<typeof planSubOrderSellers>[0];
 type PricingCatalogs = Parameters<typeof resolveSubOrderPricing>[0]["sellerCatalogs"];
 type ListingCatalogs = Parameters<typeof displayNameForAddress>[0];
 
@@ -122,10 +122,10 @@ export function pricedByBuyer(listed: SubOrderPricing, unitPrice: bigint | undef
  * Built from the SAME planSubOrderSellers + resolveSubOrderPricing the
  * commit walks (same checkout-entered quantities included), so the shown
  * figures — rate derivations and all — equal what commits. Null for a
- * single-order assembly (no breakdown to show).
+ * single-order process design (no breakdown to show).
  */
 export function deriveKitBreakdown(args: {
-    pickedAssembly: PlanAssembly | undefined;
+    pickedProcessDesign: PlanProcessDesign | undefined;
     leadAddress: `0x${string}`;
     sellerCatalogs: ListingCatalogs & PricingCatalogs;
     cartTotal: bigint;
@@ -143,12 +143,12 @@ export function deriveKitBreakdown(args: {
      *  signs for it. */
     sellerSelection: CandidatePick | null;
 }): KitBreakdown | null {
-    const assembly = args.pickedAssembly;
-    if (!assembly || assembly.hydratedAssembly.assembly.agreements.length <= 1) return null;
+    const processDesign = args.pickedProcessDesign;
+    if (!processDesign || processDesign.hydratedProcessDesign.processDesign.agreements.length <= 1) return null;
     const nameOf = (addr: `0x${string}`) => displayNameForAddress(args.sellerCatalogs, addr);
     let plan: ReturnType<typeof planSubOrderSellers>;
     try {
-        plan = planSubOrderSellers(assembly);
+        plan = planSubOrderSellers(processDesign);
     } catch {
         return null;
     }
@@ -166,7 +166,7 @@ export function deriveKitBreakdown(args: {
             if (seller) {
                 // The buyer's checkout fills join the node BEFORE pricing —
                 // a rate source (order-geodistance) derives from clause
-                // content, and assemblies arrive value-free by construction.
+                // content, and process designs arrive value-free by construction.
                 // Same merge the commit walk performs, so shown = committed.
                 const listed = resolveSubOrderPricing({
                     node: { clauses: { ...node.clauses, ...args.clauseFills[node.nodeId] } },
@@ -208,7 +208,7 @@ export function deriveKitBreakdown(args: {
 export interface AgreementGroup {
     key: string;
     label: string;
-    /** `clauseKey` is the key the assembly composed for the clause — every
+    /** `clauseKey` is the key the process design composed for the clause — every
      *  spec read the row makes is keyed on it.
      *  `fields` is the buyer's field complement for THIS row — the spec's
      *  content fields named in no fills list (`buyerAuthoredFields`, with the
@@ -219,43 +219,43 @@ export interface AgreementGroup {
 }
 
 /**
- * The per-order agreement review rows: every order in the assembly — root +
+ * The per-order agreement review rows: every order in the process design — root +
  * sub-orders — surfaced for review, each clause rendering its COMPOSED
  * values, spec-driven. Every clause the agreement carries is listed, since
  * the buyer signs each one. The profile fold and
  * the mechanical-fill subtraction are the SAME ones the order build applies,
  * so the buyer reviews what will actually commit. Every spec read is EXACT —
  * the spec the clause's key names, never another spec of the same name: a
- * stranger's spec of the same name declares nothing about this assembly's
+ * stranger's spec of the same name declares nothing about this process design's
  * clause.
  */
 export function deriveAgreementGroups(args: {
-    pickedAssembly: PlanAssembly | undefined;
+    pickedProcessDesign: PlanProcessDesign | undefined;
     leadAddress: `0x${string}`;
     sellerCatalogs: ListingCatalogs & Parameters<typeof profileValuesFor>[1];
 }): AgreementGroup[] {
-    const { pickedAssembly, leadAddress, sellerCatalogs } = args;
-    if (!pickedAssembly) return [];
-    const hydrated = pickedAssembly.hydratedAssembly;
-    const orders = hydrated.assembly.agreements;
+    const { pickedProcessDesign, leadAddress, sellerCatalogs } = args;
+    if (!pickedProcessDesign) return [];
+    const hydrated = pickedProcessDesign.hydratedProcessDesign;
+    const orders = hydrated.processDesign.agreements;
     const nameOf = (addr: `0x${string}`) => displayNameForAddress(sellerCatalogs, addr);
     let plan: ReturnType<typeof planSubOrderSellers> = [];
     if (orders.length > 1) {
-        try { plan = planSubOrderSellers(pickedAssembly); } catch { plan = []; }
+        try { plan = planSubOrderSellers(pickedProcessDesign); } catch { plan = []; }
     }
     const sellerOf = new Map(plan.map(({ node, seller }) => [node.nodeId, seller]));
     let rootId: string | undefined;
-    try { rootId = rootAgreementOf(hydrated.assembly).id; } catch { rootId = undefined; }
-    // ASSEMBLY TERMS first — the assembly's assembly-scoped clauses (a
+    try { rootId = rootAgreementOf(hydrated.processDesign).id; } catch { rootId = undefined; }
+    // PROCESS DESIGN TERMS first — the process design's process-design-scoped clauses (a
     // denomination pin, a dispute forum), reviewed and buyer-filled ONCE;
     // the checkout walk folds them into every agreement, so every party
     // signs them. Same fillable rules as per-order clauses; keyed by the
-    // reserved group key "assembly" (never a assembly order id).
-    const assemblyClauseFills: Record<string, Record<string, unknown>> = hydrated.assembly.processClauses ?? {};
-    const assemblyGroup: AgreementGroup[] = Object.keys(assemblyClauseFills).length === 0 ? [] : [{
-        key: "assembly",
-        label: "Assembly terms (every agreement)",
-        clauses: Object.entries(assemblyClauseFills)
+    // reserved group key "process design" (never a process design order id).
+    const processDesignClauseFills: Record<string, Record<string, unknown>> = hydrated.processDesign.processClauses ?? {};
+    const processDesignGroup: AgreementGroup[] = Object.keys(processDesignClauseFills).length === 0 ? [] : [{
+        key: "process-design",
+        label: "Process design clauses (every agreement)",
+        clauses: Object.entries(processDesignClauseFills)
             .map(([clauseKey, fields]) => {
             // Every fills list is FIELD-level, not clause-level: a clause the
             // designer tailored (a pinned geocoder, a consent document) can
@@ -271,7 +271,7 @@ export function deriveAgreementGroups(args: {
             };
         }),
     }];
-    return [...assemblyGroup, ...orders.map((entry, i) => {
+    return [...processDesignGroup, ...orders.map((entry, i) => {
         // The agreement's clauses: its registered agreement's, with the
         // entry's own fills merged over them.
         const order = { id: entry.id, clauses: agreementClauses(hydrated, entry) };
@@ -293,14 +293,14 @@ export function deriveAgreementGroups(args: {
         return {
             key: String(order.id ?? i),
             label: assigned ? nameOf(assigned) : "(to be assigned)",
-            // The assembly's own clause order.
+            // The process design's own clause order.
             clauses: (Object.keys(order.clauses) as `0x${string}`[])
                 .map((clauseKey) => {
                     const fields = previewClauses[clauseKey];
                     // A GENERAL clause's fields are transaction particulars
                     // the buyer fills here — every content field named in no
                     // fills list: not the designer's tailoring (from the
-                    // assembly), not the seller's catalog items, not the
+                    // process design), not the seller's catalog items, not the
                     // seller's standing declarations (the profile), not a
                     // field the walk fills mechanically. The complement is
                     // FIELD-granular, so a clause the seller's catalog fills
@@ -334,7 +334,7 @@ export function deriveAgreementGroups(args: {
  * field-granular (`clauseBlockBinding`: the buyer owns every content field no
  * phase's actor fills, derived as the complement, never stored): subtracted
  * are the designer's tailoring (`block.design.fills`, already valued on the
- * assembly), the seller's catalog items (`block.checkout.catalogueFills`, and
+ * process design), the seller's catalog items (`block.checkout.catalogueFills`, and
  * the item measures `block.checkout.catalogueMeasures` reads), the seller's
  * standing declarations (`block.checkout.profileFills`) and, for a
  * per-order row, the fields the checkout walk fills mechanically
@@ -392,13 +392,13 @@ function isDemandedOfBuyer(field: FieldSpec): boolean {
     return field.type !== "bigint";
 }
 
-/** The values of ONE assembly-scoped clause as checkout writes them into every
+/** The values of ONE process-design-scoped clause as checkout writes them into every
  *  order: the designer's values (`processClauses`, the design fills) are the
  *  floor and the buyer's entries fill only the buyer's fields — a buyer entry
  *  never stands where a designer's value stands. The sign gate refuses a
  *  changed designer value anyway (`designerValueIssues`); this keeps the form
  *  and the walk from ever showing one. */
-export function mergeAssemblyTermFills(
+export function mergeProcessDesignClauseFills(
     designerValues: Readonly<Record<string, unknown>> | undefined,
     buyerFills: Readonly<Record<string, unknown>> | undefined,
 ): Record<string, unknown> {
@@ -422,7 +422,7 @@ export interface MissingFill {
  * reaches the gate and comes back as a spec-path dump ("$.acceptanceBasis:
  * required field is missing"), which is a developer's sentence, not a buyer's.
  *
- * Spec-routed and clause-agnostic: a value already composed on the assembly (or
+ * Spec-routed and clause-agnostic: a value already composed on the process design (or
  * folded from the seller's profile) counts as filled, and a field carrying a
  * spec `default` is never demanded — the agreement build applies it.
  */

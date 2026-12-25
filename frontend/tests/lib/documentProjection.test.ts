@@ -49,7 +49,7 @@ const commerce = (lineItems: { name: string; quantity: number }[]) =>
 
 const doc = (docs: ReturnType<typeof projectDocuments>, genre: string) => docs.filter((d) => d.genre === genre);
 
-describe("projectDocuments — generic engine over declared assemblies", () => {
+describe("projectDocuments — generic engine over declared process designs", () => {
     it("commercial-invoice: one per SELLER, applies where a commerce leaf exists", async () => {
         await primeClauseSpecs(ALL);
         const orders = [
@@ -187,7 +187,7 @@ describe("projectDocuments — generic engine over declared assemblies", () => {
         expect(doc(docs, "commercial-invoice")).toHaveLength(1);
     });
 
-    it("a NEW genre is a data entry — the engine renders an unseen assembly with zero code", async () => {
+    it("a NEW genre is a data entry — the engine renders an unseen process design with zero code", async () => {
         await primeClauseSpecs(["figaro-commerce"]);
         const packingList: DocumentLayout = {
             genre: "packing-list", title: "Packing list", scope: "order",

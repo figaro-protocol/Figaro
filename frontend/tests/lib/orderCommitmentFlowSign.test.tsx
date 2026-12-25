@@ -89,11 +89,11 @@ vi.mock("@/lib/registries/profileFetcher", async (importOriginal) =>
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x00000000000000000000000000000000000000c0" }));
 // The counterparty's signature and the seller's binding are each pinned by
-// their own tests (sellerBoundAssembly, signGateDesignRead); here they pass.
+// their own tests (sellerBoundProcessDesign, signGateDesignRead); here they pass.
 vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@figaro-protocol/sdk")>()),
     verifyCommitmentSignature: async () => true,
-    checkSellerBindsProcess: async () => ({ ok: true }),
+    checkSellerBindsProcessDesign: async () => ({ ok: true }),
 }));
 // The draft gate is pinned by its own tests; here a draft passes it.
 vi.mock("@figaro-protocol/sdk/agent", async (importOriginal) => ({

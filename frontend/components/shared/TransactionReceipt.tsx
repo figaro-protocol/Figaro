@@ -48,7 +48,7 @@ const DEFAULT_INLINE_ROWS_CLASSNAME = "text-xs text-ink-muted font-mono break-al
 /**
  * Shared receipt panel: heading, prose, label/value rows, actions. Replaces
  * the hand-rolled `<dl>`-based receipt markup duplicated across the clause
- * registration, assembly publish, and member onboarding publish flows
+ * registration, process design publish, and member onboarding publish flows
  * Read-only by construction — it renders a
  * result already produced by a completed transaction; it never initiates one.
  */

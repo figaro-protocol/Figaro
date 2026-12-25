@@ -21,7 +21,7 @@ Five different hashes are computed over what you write, and mixing them up is th
 
 **4. `agreementHash` — a registered agreement's identity.** The merkle root over one leaf per composed clause, `keccak256(keccak256(clauseKey ‖ keccak256(fills)))` under the agreement format's leaf convention (`agreementHashOf(doc)`; a one-clause agreement's hash is its leaf, and `buildRegisteredClauseInclusionProof` proves a clause's membership): the clause keys the agreement composes and the designer's fills, value-free, with no topology; the document's `name`, `summary` and `description` are excluded. It is `agreementHashOf(doc)`, and it is the key the list of keys binds on under `AGREEMENT_KIND`. It is a design-time key: never confuse it with (3), the root of one filled order.
 
-**5. `processDesignHash` — a process design's identity.** A merkle root over the process design's agreements, built with the process design tree's own leaf convention, the leaf of (2) with `processLeafDomain = keccak256("figaro-process-design-leaf")` mixed into the hash so that no agreement root opens a process design leaf: one leaf per agreement keyed by its `agreementHash`, plus one leaf for the clauses that bind the whole process design (`scope: "process"`) when any are composed; editorial prose excluded. It is `processDesignHashOf(assembly)`, and it is the key the list of keys binds on under `PROCESS_DESIGN_KIND`. Identical compositions collapse to one binding; renaming never forks identity.
+**5. `processDesignHash` — a process design's identity.** A merkle root over the process design's agreements, built with the process design tree's own leaf convention, the leaf of (2) with `processLeafDomain = keccak256("figaro-process-design-leaf")` mixed into the hash so that no agreement root opens a process design leaf: one leaf per agreement keyed by its `agreementHash`, plus one leaf for the clauses that bind the whole process design (`scope: "process"`) when any are composed; editorial prose excluded. It is `processDesignHashOf(processDesign)`, and it is the key the list of keys binds on under `PROCESS_DESIGN_KIND`. Identical compositions collapse to one binding; renaming never forks identity.
 
 ```ts
 import { computeClauseKey, computeCheckoutHash, agreementHashOf,
@@ -30,7 +30,7 @@ import { computeClauseKey, computeCheckoutHash, agreementHashOf,
 computeClauseKey(spec);              // (1) the clause key — keccak256 of the canonical spec without its block
 computeCheckoutHash(agreement);     // (3) the checkoutHash both parties sign
 agreementHashOf(composed);            // (4) a registered agreement's agreementHash — its identity
-processDesignHashOf(assembly);   // (5) a process design's processDesignHash — the merkle root over its agreements
+processDesignHashOf(processDesign);   // (5) a process design's processDesignHash — the merkle root over its agreements
 // (2) the clause leaf falls out of the agreement's merkle tree; inspect it with
 //     buildSignedClauseInclusionProof(agreement, clauseKey)
 ```
@@ -113,12 +113,12 @@ A process design is a merkle tree of agreements, one leaf per agreement, each a 
 
 **The designer's own words and image.** `name`, `summary`, `description`, `faq`, `imageURI` and `imageAlt` are optional, and none is part of `processDesignHashOf`. `imageURI` is a content-addressed locator (`ipfs://<cid>`), and `imageAlt` is the designer's words for a reader who cannot see the image. A design already registered keeps its key when its document is pinned again with an image. Nothing on the chain reads the image, and a reader may show it or ignore it; a document that names no image has none (`sdk/src/process-design.schema.json`).
 
-**The root.** `processDesignHash = processDesignHashOf(assembly)` is a merkle root with the process design tree's own leaf convention, `keccak256(keccak256(processLeafDomain ‖ key ‖ keccak256(bytes)))` with `processLeafDomain = keccak256("figaro-process-design-leaf")`, sorted-pair hashing:
+**The root.** `processDesignHash = processDesignHashOf(processDesign)` is a merkle root with the process design tree's own leaf convention, `keccak256(keccak256(processLeafDomain ‖ key ‖ keccak256(bytes)))` with `processLeafDomain = keccak256("figaro-process-design-leaf")`, sorted-pair hashing:
 
 - one leaf per agreement `i` (0-based, process design order): key the agreement's `agreementHash`; bytes the canonical JSON `{"agreement":i,"clauses":{…},"follows":[…]}` (`agreementLeafBytes(slot, i)`; object keys sorted, arrays in process design order, `follows` `[]` when absent);
-- one **process clauses leaf**, present only when `processClauses` is non-empty: key `PROCESS_CLAUSES_LEAF_KEY` = `keccak256("figaro-process-clauses")`; bytes the canonical JSON of `processClauses`.
+- one **process design clauses leaf**, present only when `processClauses` is non-empty: key `PROCESS_CLAUSES_LEAF_KEY` = `keccak256("figaro-process-clauses")`; bytes the canonical JSON of `processClauses`.
 
-A one-leaf tree's root is its leaf. Agreements are ordered, so one registered agreement may hold two. **Membership is proved, never looked up:** `buildAgreementInclusionProof(assembly, i)` returns the sorted-pair proof of agreement `i`'s leaf under `processDesignHash`, and `agreementContentHash = keccak256(agreementLeafBytes(slot, i))`. The list of keys stores the root and a URI and checks nothing about the agreements inside it; an entry under `AGREEMENT_KIND` names no process design that uses it.
+A one-leaf tree's root is its leaf. Agreements are ordered, so one registered agreement may hold two. **Membership is proved, never looked up:** `buildAgreementInclusionProof(processDesign, i)` returns the sorted-pair proof of agreement `i`'s leaf under `processDesignHash`, and `agreementContentHash = keccak256(agreementLeafBytes(slot, i))`. The list of keys stores the root and a URI and checks nothing about the agreements inside it; an entry under `AGREEMENT_KIND` names no process design that uses it.
 
 **An agreement carries the clauses its designer composed.** Nothing is written in: `buildProcessDesign` and `composeOrderAgreement` keep exactly the selection, value-free but for design fills, and refuse only an agreement composing no clause. No clause is required: the commitment carries the payment and the token, so an agreement that composes no clause declaring `lineItems` still carries its payment, and only the list of what the payment buys goes uncommitted. In the protocol's clause set `figaro-commerce` holds the line items, agreement-scoped; compose it where the parties commit that list.
 
@@ -131,10 +131,10 @@ The `processDesignHash` covers the composition and nothing else: a different reg
 ```ts
 import { processDesignHashOf, buildAgreementInclusionProof, deriveProcessDesignSlug } from "@figaro-protocol/sdk";
 
-const h = processDesignHashOf(assembly);            // the registry key: the merkle root over the agreements
-buildAgreementInclusionProof(assembly, 0);                   // the first agreement's membership proof under h
+const h = processDesignHashOf(processDesign);            // the registry key: the merkle root over the agreements
+buildAgreementInclusionProof(processDesign, 0);                   // the first agreement's membership proof under h
 deriveProcessDesignSlug(h);                                  // "asm-<first 8 bytes>" — off-chain, never stored
-processDesignHashOf({ ...assembly, name: "Anything" }) === h;  // true: prose is excluded
+processDesignHashOf({ ...processDesign, name: "Anything" }) === h;  // true: prose is excluded
 ```
 
 Compute the root from the *raw* process design, before any buyer, catalog, or pricing fill touches it; compute it after merging those fills and you get a hash the registry never anchored.

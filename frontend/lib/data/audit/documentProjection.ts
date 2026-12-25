@@ -9,7 +9,7 @@
  * and how. A new genre is a new `DocumentLayout` (data), zero engine or renderer
  * code. Every reference resolves through a mark a clause's spec declares in its
  * `block` (a document section, a route, priced lines), never by clause id and
- * never by a field's name, so a layout projects identically over an assembly
+ * never by a field's name, so a layout projects identically over a process design
  * this codebase has never seen.
  *
  * The layouts are a hardcoded array in `documentLayouts.ts`. Per maintainer

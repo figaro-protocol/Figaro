@@ -10,7 +10,7 @@
  * out, naming neither service as right; it goes when the disagreement goes;
  * with no contracts given, any contract's event counts. Does not prove: which
  * page places it where (`OrderTimelineView`, `ReclaimStakeRow`,
- * `ViewAssemblyClient`).
+ * `ViewProcessDesignClient`).
  */
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";

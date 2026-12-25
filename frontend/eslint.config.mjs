@@ -147,7 +147,7 @@ const eslintConfig = [
         //  - DesignerCanvas: the mount restores the draft or the autosave
         //    (clearing a stale one), and the autosave stamps its time after
         //    each write.
-        //  - ViewAssemblyClient: the resolution reads the named draft first,
+        //  - ViewProcessDesignClient: the resolution reads the named draft first,
         //    then steps a retry counter kept in a ref through the registry scan.
         //  - PrivateFilingsPanel: the count it shows is what keeping the
         //    confirmed filings in storage returned.
@@ -161,7 +161,7 @@ const eslintConfig = [
         //    reads, turns true only after it.
         files: [
             "app/(tools)/processes/designer/_components/DesignerCanvas.tsx",
-            "app/(tools)/processes/designer/view/ViewAssemblyClient.tsx",
+            "app/(tools)/processes/designer/view/ViewProcessDesignClient.tsx",
             "components/runtime/PrivateFilingsPanel.tsx",
             "lib/data/handoff/useCeremonyChannel.ts",
             "lib/registries/onboardingState.ts",

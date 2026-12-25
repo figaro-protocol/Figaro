@@ -89,12 +89,12 @@ export interface Agreement {
     clauses: AgreementClause[];
     /** Where this agreement came from at design time: the registered
      *  agreement (`agreementHash`, the agreement key in the list of keys) the order's
-     *  entry binds, and the registered assembly (`processDesignHash`, the
+     *  entry binds, and the registered process design (`processDesignHash`, the
      *  the process design key in the list of keys) the entry sits in. Carried by the agreement
      *  FORMAT as one reserved leaf (`PROVENANCE_LEAF_KEY`), never by a
      *  clause. Checkout writes it from the entry the order instantiates; a
      *  design cannot carry it, since neither hash can appear inside the
-     *  composition it hashes. Every process instantiates an assembly, so a
+     *  composition it hashes. Every process instantiates a process design, so a
      *  signed agreement carries it; an agreement built without a design (a
      *  test fixture, a bare pair) leaves it absent and has no provenance
      *  leaf. */
@@ -103,10 +103,10 @@ export interface Agreement {
      *  order the design names them, empty for the process's root. Carried by
      *  the agreement FORMAT as one leaf of a shape of its own
      *  (`computeTopologyLeaf`), never by a clause. Checkout writes it from the
-     *  assembly entry the order instantiates (`ProcessDesignAgreement.follows`,
+     *  process design entry the order instantiates (`ProcessDesignAgreement.follows`,
      *  local labels there, order hashes here), as it writes the provenance; a
      *  registered agreement carries none, since who follows whom is the
-     *  assembly's. An agreement built from a design carries it, an empty list
+     *  process design's. An agreement built from a design carries it, an empty list
      *  included, so absence never reads as "no edges"; an agreement built
      *  without a design (a test fixture, a bare pair) leaves it absent and has
      *  no topology leaf. */
@@ -114,7 +114,7 @@ export interface Agreement {
 }
 
 /** The two design-time keys the provenance leaf names: the registered
- *  agreement and the registered assembly an order instantiates. */
+ *  agreement and the registered process design an order instantiates. */
 export interface AgreementProvenance {
     agreementHash: Hex;
     processDesignHash: Hex;
@@ -159,7 +159,7 @@ export function computeProvenanceLeaf(agreementHash: Hex, processDesignHash: Hex
 /** The provenance leaf's fingerprint — `keccak256(provenanceLeafBytes(…))`:
  *  the leaf's clause data hash, and the `contentRef` of an attestation that
  *  re-asserts it. A reader links a provenance attestation to its agreement
- *  and assembly by computing this for a registered pair and comparing. */
+ *  and process design by computing this for a registered pair and comparing. */
 export function provenanceContentRef(agreementHash: Hex, processDesignHash: Hex): Hex {
     return keccak256(provenanceLeafBytes(agreementHash, processDesignHash));
 }
@@ -189,13 +189,13 @@ export function decodeProvenanceContent(content: Hex): AgreementProvenance | nul
 // ── The topology leaf — the agreement format's own, in a shape of its own ───
 
 /** The label the topology leaf's domain is the hash of — a bare string no
- *  spec serializes to, as the provenance and assembly labels are. */
+ *  spec serializes to, as the provenance and process design labels are. */
 export const TOPOLOGY_LEAF_LABEL = "figaro-agreement-topology";
 
 /** The domain mixed into the topology leaf, `keccak256("figaro-agreement-topology")`.
  *  No contract and no proof program holds it: the leaf is read by the
  *  parties and the readers that rebuild the root, never attested and never
- *  counted. An assembly leaf's inner preimage is also 96 bytes (domain, key,
+ *  counted. A process design leaf's inner preimage is also 96 bytes (domain, key,
  *  data hash), and it is kept apart from the topology leaf by its first
  *  word, the domain: `PROCESS_LEAF_DOMAIN` (`keccak256("figaro-process-design-leaf")`,
  *  sdk/src/process.ts) against this one. */
@@ -264,7 +264,7 @@ function sortedReplacer(_key: string, value: unknown): unknown {
  * Deterministic JSON serialization: sorted object keys at every depth,
  * preserved array order, no whitespace. THE one canonical-JSON convention —
  * agreement clauses, agreement documents (`agreementHashOf`) and the
- * assembly's entry and terms leaves hash this form, and it is the byte form the reference tooling PINS a clause
+ * process design's entry and terms leaves hash this form, and it is the byte form the reference tooling PINS a clause
  * spec in. The clause key (`computeClauseKey`) is the hash of this form of
  * the spec without its top-level `block`; a clause reader parses what it
  * fetched and recomputes it (`anchorClauseSpec`), so the byte form a spec is
@@ -689,7 +689,7 @@ function layerAbove(layer: readonly Hex[]): Hex[] {
 
 /** The sorted-pair merkle root over leaves already in `sortLeaves` order —
  *  the one tree builder: an agreement's root (`computeCheckoutHash`) and an
- *  assembly's (`processDesignHashOf`) are both this function. A one-leaf
+ *  process design's (`processDesignHashOf`) are both this function. A one-leaf
  *  tree's root is its leaf; an empty tree's is bytes32(0). */
 export function buildMerkleRoot(leaves: readonly Hex[]): Hex {
     if (leaves.length === 0) return ZERO_BYTES32;
@@ -770,7 +770,7 @@ export function buildSignedClauseInclusionProof(
  */
 export function buildProvenanceInclusionProof(agreement: Agreement): { leaf: Hex; proof: Hex[] } {
     if (agreement.provenance === undefined) {
-        throw new Error("Agreement names no assembly: no provenance leaf to prove");
+        throw new Error("Agreement names no process design: no provenance leaf to prove");
     }
     const { agreementHash, processDesignHash } = agreement.provenance;
     return buildLeafInclusionProof(agreementLeaves(agreement), computeProvenanceLeaf(agreementHash, processDesignHash));
@@ -783,7 +783,7 @@ export function buildProvenanceInclusionProof(agreement: Agreement): { leaf: Hex
  * the leaf's fingerprint as both `clauseDataHash` and `contentRef` (the
  * attestation re-asserts the committed leaf), its inclusion proof, and stage
  * 0. The buyer files it while the process is open, as every attestation is; the data corpus links the process
- * to its registered agreement and assembly through that attestation. Throws if the agreement names no
+ * to its registered agreement and process design through that attestation. Throws if the agreement names no
  * design.
  */
 export function provenanceLeafAttestation(agreement: Agreement): {

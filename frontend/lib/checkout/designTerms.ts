@@ -190,9 +190,9 @@ export function projectDesignTerms(hydrated: HydratedProcessDesign): DesignTerms
     let incomplete = false;
     // The design's own terms: checkout reads them without the walk's
     // mechanical fields (`deriveAgreementGroups`), and so does this.
-    const process = termsOf(hydrated.assembly.processClauses ?? {}, () => NO_FIELDS);
+    const process = termsOf(hydrated.processDesign.processClauses ?? {}, () => NO_FIELDS);
     incomplete ||= process.leftOut;
-    const entries = hydrated.assembly.agreements;
+    const entries = hydrated.processDesign.agreements;
     const positionOf = new Map(entries.map((entry, i) => [entry.id, i + 1]));
     const agreements = entries.flatMap((entry, i): AgreementTerms[] => {
         let clauses: Record<string, Record<string, unknown>>;

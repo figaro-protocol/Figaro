@@ -546,7 +546,7 @@ function SignPageContent() {
         if (!parsed?.agreement || !commitment) return null;
         if (designRead.status !== "present") return null;
         // A design the agreement names that could not be read is the
-        // validator's own refusal (its verdict names the unread assembly), and
+        // validator's own refusal (its verdict names the unread process design), and
         // the review shows it before any signature: the gate refuses what it
         // cannot read, and the party reads why rather than no verdict at all.
         // A public form is checked for what a candidate can read of it
@@ -557,7 +557,7 @@ function SignPageContent() {
         // The design read resolved empty: the review says which design was
         // not read, apart from the other issues. With no design in hand, the
         // validator's one `(provenance) processDesignHash` issue is that unread
-        // assembly (`designIssues`), so it is the heading and not an item; a
+        // process design (`designIssues`), so it is the heading and not an item; a
         // malformed provenance raises no such issue and is not called unread.
         const unreadIssue = designRead.value.design === null
             ? check.issues.find((issue) => issue.clause === "(provenance)" && issue.path === "processDesignHash")

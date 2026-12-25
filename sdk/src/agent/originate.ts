@@ -1,7 +1,7 @@
 /**
- * @figaro-protocol/sdk/agent — Assembly instantiation + origination handshake
+ * @figaro-protocol/sdk/agent — Process design instantiation + origination handshake
  *
- * Turns a DISCOVERED assembly (its assembly, hydrated off-SDK from the
+ * Turns a DISCOVERED process design (its process design, hydrated off-SDK from the
  * registry's contentURI) into a signable root order, and drives the two-party
  * offer/accept that originates the process. The buyer builds and signs its half;
  * the seller VALIDATES the terms and counter-signs; the buyer submits via
@@ -10,9 +10,9 @@
  * Scope: the ROOT order (a two-party bonded process — the minimal real
  * origination). Multi-order DAG instantiation (sub-orders bonded against
  * cumulative value through its own link) is the documented extension; the frontend's
- * `assemblyCheckout` is the reference for that walk.
+ * `processDesignCheckout` is the reference for that walk.
  *
- * The SDK names no clause: instantiation reads the assembly's clause bag
+ * The SDK names no clause: instantiation reads the process design's clause bag
  * verbatim and merges the buyer's per-clause overrides keyed by the clause keys
  * the buyer composed. The payment and the token are the commitment's own
  * fields; no clause carries them.
@@ -32,7 +32,7 @@ import { agreementClauses, processDesignHashOf, rootAgreementOf } from "../proce
 import type { ProcessDesign, HydratedProcessDesign, ProcessDesignAgreement } from "../process.js";
 import { reconstructOrdersFromProcessDesign, agreementFromClauses, mergeOverrides, fillWalkProvenance, fillWalkTopology } from "../reconstructOrders.js";
 import { calculateBonds, calculateRootApproval } from "../bonds.js";
-import { checkSellerBindsProcess, type MemberProfileReader } from "../memberProfile.js";
+import { checkSellerBindsProcessDesign, type MemberProfileReader } from "../memberProfile.js";
 import {
     checkAgreementPresentations,
     makePresentationAttachments,
@@ -40,7 +40,7 @@ import {
     type PresentationMaker,
 } from "../presentation.js";
 
-// ── Assembly (the pinned document, hydrated off-SDK) ─────────────────
+// ── Process design (the pinned document, hydrated off-SDK) ─────────────────
 // The shapes' single home is ../process.js; re-exported here so the /agent
 // subpath keeps offering them alongside instantiate/originate.
 
@@ -55,45 +55,45 @@ export type { ProcessDesign, HydratedProcessDesign, ProcessDesignAgreement };
 export interface InstantiateParams {
     buyer: Address;
     seller: Address;
-    /** Per-clause field overrides merged onto the assembly's clause data — the
+    /** Per-clause field overrides merged onto the process design's clause data — the
      *  buyer supplies its terms (typically the line-items clause's
      *  `{ lineItems }`). Keyed by clause key; the SDK names none. */
     overrides?: Record<string, Record<string, unknown>>;
 }
 
 /**
- * Instantiate a hydrated assembly's ROOT agreement into a signable
+ * Instantiate a hydrated process design's ROOT agreement into a signable
  * Agreement. Merges the buyer's overrides onto the agreement's clause bag
  * (its registered agreement's clauses and its own fills); the resulting
  * merkle root becomes the commitment's `checkoutHash`.
  */
 export function instantiateRootAgreement(hydrated: HydratedProcessDesign, params: InstantiateParams): Agreement {
-    const { assembly } = hydrated;
-    if (assembly.agreements.length === 0) throw new Error("assembly has no agreements to instantiate");
+    const { processDesign } = hydrated;
+    if (processDesign.agreements.length === 0) throw new Error("process design has no agreements to instantiate");
     // A root follows no other entry, so it signs the empty topology. A design
     // whose every entry follows another has none; signing `[]` for an entry
     // whose design names its predecessors would commit a topology the design
     // never stated, so it is refused.
-    const root = rootAgreementOf(assembly);
+    const root = rootAgreementOf(processDesign);
 
-    // THE ASSEMBLY-SCOPE FOLD, exactly as the walk performs
-    // it: the assembly's assembly-scoped clauses — terms of the composition
+    // THE PROCESS-DESIGN-SCOPE FOLD, exactly as the walk performs
+    // it: the process design's process-design-scoped clauses — terms of the composition
     // itself (a denomination pin, a dispute forum) — fold into the root
     // clause bag, so the agreement carries them and every party signs them.
     // Skipping the fold was the audit-confirmed parity hole: the pin escaped
     // the sign gate.
-    const processClauses = assembly.processClauses ?? {};
+    const processClauses = processDesign.processClauses ?? {};
     const folded = { ...processClauses, ...agreementClauses(hydrated, root) };
     const merged = mergeOverrides(folded, params.overrides);
     // The one clause-bag → Agreement builder (root and multi-order alike)
-    // lives with the assembly walk: ../reconstructOrders.js. The agreement
+    // lives with the process design walk: ../reconstructOrders.js. The agreement
     // names the registered agreement and the design it instantiates in its
     // provenance leaf, and the root's empty topology in its topology leaf,
     // the same fills the walk performs on every order.
     return fillWalkTopology(
         fillWalkProvenance(
             agreementFromClauses(merged, params.buyer, params.seller),
-            { agreementHash: root.agreementHash, processDesignHash: processDesignHashOf(assembly) },
+            { agreementHash: root.agreementHash, processDesignHash: processDesignHashOf(processDesign) },
             root.id ?? "root",
         ),
         [],
@@ -128,9 +128,9 @@ export function withAgreementBlinding(agreement: Agreement, specs: SpecSource): 
 // ── Buyer side: build + sign the offer ────────────────────────────────────────
 
 export interface BuildOfferParams extends Omit<InstantiateParams, "buyer">, OfferBuyer {
-    /** The discovered assembly, each agreement's registered agreement
-     *  hydrated beside its assembly. */
-    assembly: HydratedProcessDesign;
+    /** The discovered process design, each agreement's registered agreement
+     *  hydrated beside its process design. */
+    processDesign: HydratedProcessDesign;
     currency: Address;
     /** The root order's payment (== the process's opening cumulative value). */
     payment: bigint;
@@ -148,7 +148,7 @@ export interface BuildOfferParams extends Omit<InstantiateParams, "buyer">, Offe
 }
 
 /**
- * Buyer builds the root commitment from a discovered assembly and signs its half.
+ * Buyer builds the root commitment from a discovered process design and signs its half.
  * `wallet.account` is the buyer. Returns the offer envelope (buyerSig filled)
  * ready to send over a `CoordinationChannel`. The merkle-leaf sign gate runs
  * before the signature — the buyer-side half of the check `validateOffer` runs
@@ -159,7 +159,7 @@ export async function buildBuyerOffer(wallet: WalletClient, params: BuildOfferPa
     if (!account) throw new Error("buildBuyerOffer: wallet has no account");
     const buyer = signingBuyer(account.address, params.buyer);
     const specs = requireSpecs(params.specs, "buildBuyerOffer");
-    const agreement = withAgreementBlinding(instantiateRootAgreement(params.assembly, {
+    const agreement = withAgreementBlinding(instantiateRootAgreement(params.processDesign, {
         buyer, seller: params.seller, overrides: params.overrides,
     }), specs);
     const checkoutHash = computeCheckoutHash(agreement);
@@ -169,7 +169,7 @@ export async function buildBuyerOffer(wallet: WalletClient, params: BuildOfferPa
         payment: params.payment, runningTotal: params.payment,
         checkoutHash, salt: params.salt, commitDeadline: params.deadline,
     }, domain);
-    assertAgreementSignable(agreement, checkoutHash, specs, commitment, params.assembly, "This offer");
+    assertAgreementSignable(agreement, checkoutHash, specs, commitment, params.processDesign, "This offer");
     const buyerSig = await wallet.signTypedData({ account, ...typedData });
     return { commitment, agreement, buyerSig };
 }
@@ -251,15 +251,15 @@ export interface SellerSignCtx {
  * `SpecSource` gets no leaf/struct check here (structural + policy checks
  * still run).
  *
- * ALWAYS checks that the seller has bound the assembly the offer instantiates
- * (`checkSellerBindsProcess`): the agreement's provenance leaf names it, and
+ * ALWAYS checks that the seller has bound the process design the offer instantiates
+ * (`checkSellerBindsProcessDesign`): the agreement's provenance leaf names it, and
  * `readProfile` reads the seller's OWN profile (MembersRegistry → metadataURI
  * → IPFS) at acceptance time. An offer with no provenance leaf, no reader, an
- * unreadable profile, or an assembly the profile does not bind is refused.
+ * unreadable profile, or a process design the profile does not bind is refused.
  *
  * With a `policy`, ALSO checks the economic fields the seller bonds against:
  * root-shape, the currency allowlist, and the magnitude cap. WITHOUT a `policy`,
- * only the structural, bound-assembly (+ merkle-leaf, when `specs` is given)
+ * only the structural, bound-process-design (+ merkle-leaf, when `specs` is given)
  * checks run — the seller-facing seam (`counterSignOffer`) treats an absent
  * policy as a DECLINE, so a bare integration never vouches for economic fields
  * it has not been told to bound.
@@ -280,7 +280,7 @@ export async function validateOffer(
  * The term check a payload passes on the offer leg (`validateOffer`) and on the
  * race draft leg (`validateDraft`): it names me as seller, its agreement hashes to
  * the committed `checkoutHash`, the agreement's parties match the commitment, the
- * seller has bound the assembly the agreement instantiates, the merkle-leaf seam
+ * seller has bound the process design the agreement instantiates, the merkle-leaf seam
  * holds when `specs` is given, and the economic floor holds when `policy` is
  * given. `noun` ("offer" or "draft") names the payload in the refusal. The
  * signature checks differ by leg and stay with each caller. `form` "public"
@@ -307,7 +307,7 @@ export async function checkPayloadTerms(
         || !hexEqual(payload.agreement.seller, c.seller)) {
         return { ok: false, reason: "agreement parties do not match the commitment" };
     }
-    const bound = await checkSellerBindsProcess(payload.agreement, c.seller, readProfile);
+    const bound = await checkSellerBindsProcessDesign(payload.agreement, c.seller, readProfile);
     if (!bound.ok) return bound;
     if (specs) {
         try {
@@ -447,7 +447,7 @@ export function checkDeadlineCap(c: Commitment, policy: OfferPolicy, chainNow: b
 /**
  * Seller validates an inbound offer and counter-signs, or declines. `wallet` is
  * the seller. An offer that fails `validateOffer` (tampered, malformed, under
- * an assembly the seller's profile — read through `readProfile` — does not
+ * a process design the seller's profile — read through `readProfile` — does not
  * bind, or with no provenance leaf), or whose buyer signature does not recover
  * to the named buyer, THROWS — the seller never counter-signs it.
  *
@@ -482,7 +482,7 @@ export async function counterSignOffer(
     readProfile?: MemberProfileReader,
 ): Promise<CommitmentPayload | null> {
     // The gate: no specs, a malformed or tampered offer, or one under an
-    // assembly the seller has not bound, THROWS.
+    // process design the seller has not bound, THROWS.
     await gateSellerLeg(wallet, "counterSignOffer", "the offer", offer, validateOffer, specs, design, readProfile);
 
     const buyerSigValid = await verifyCommitmentSignature(
@@ -607,7 +607,7 @@ export interface OriginateParams extends BuildOfferParams {
 }
 
 /**
- * BUYER LOOP — originate a process end-to-end from a discovered assembly:
+ * BUYER LOOP — originate a process end-to-end from a discovered process design:
  * instantiate the root order, sign, send the offer over the channel, and — once
  * the seller counter-signs — approve the buyer's bond and submit the two-party
  * commit. Returns the tx result, or `null` if the seller declined / no
@@ -678,14 +678,14 @@ export interface SellerOfferHandlerOpts {
      *  used to originate or display the offer) is the one to pass here. */
     specs: SpecSource;
     /** Reads the design an offer's agreement names (its provenance leaf):
-     *  the assembly by its assembly hash, every registered agreement
+     *  the process design by its process design hash, every registered agreement
      *  verified against its key; null when it cannot be read. The gate checks
      *  the designer's values against it, and an offer whose design is not read
      *  is refused. */
     readDesign?: (provenance: AgreementProvenance) => Promise<HydratedProcessDesign | null>;
     /** Reads the seller's OWN member profile at acceptance time
      *  (MembersRegistry → metadataURI → IPFS, parsed): the gate accepts an
-     *  offer only under an assembly that profile binds. OMIT it and the
+     *  offer only under a process design that profile binds. OMIT it and the
      *  handler refuses every offer. */
     readProfile?: MemberProfileReader;
     /** Approve the seller's 2× cumulative-value bond before returning the signed
@@ -712,10 +712,10 @@ export async function readOfferDesign(
 
 /**
  * SELLER LOOP — build an `OfferHandler` to register on a channel. On an inbound
- * offer it validates (the anti-tamper gate and the bound-assembly check),
+ * offer it validates (the anti-tamper gate and the bound-process-design check),
  * applies the accept policy, and — if accepting — approves its bond then
  * counter-signs. A declined offer returns `null` (and does NOT approve the
- * bond); a malformed offer, or one under an assembly the seller has not bound,
+ * bond); a malformed offer, or one under a process design the seller has not bound,
  * throws. With no `accept` business rule OR no economic `policy` the handler
  * declines everything (both floors); with no `readProfile` it refuses
  * everything; with no `specs` it refuses everything, and it needs `readDesign`
@@ -764,7 +764,7 @@ export function makeSellerOfferHandler(
 // updating a monotonic cumulative-value accumulator; DAG topology is off-chain
 // (each order's parents in its agreement's topology leaf). Beyond the root case:
 //   - parents: a sub-order's topology leaf carries its parents' REAL EIP-712
-//     order hashes, not the assembly-local ids — so orders are built in
+//     order hashes, not the process-design-local ids — so orders are built in
 //     dependency order and each order's hash is fed to its children.
 //   - cumulative value: each order commits against the running total (root's
 //     payment, then + each sub's), which FigaroCore matches exactly — so commits
@@ -774,7 +774,7 @@ export function makeSellerOfferHandler(
 // `reconstructOrdersFromProcessDesign`); this module supplies the signing seam.
 
 export interface ChainNodeSpec {
-    /** Assembly node id (matches `assembly.agreements[].id`). */
+    /** Process design node id (matches `processDesign.agreements[].id`). */
     nodeId: string;
     /** The seller for this node — the buyer's counterparty choice. A single
      *  seller across multiple nodes is fine: bond approval is additive. */
@@ -786,9 +786,9 @@ export interface ChainNodeSpec {
 }
 
 export interface BuildChainParams {
-    /** The discovered assembly, each agreement's registered agreement
-     *  hydrated beside its assembly. */
-    assembly: HydratedProcessDesign;
+    /** The discovered process design, each agreement's registered agreement
+     *  hydrated beside its process design. */
+    processDesign: HydratedProcessDesign;
     currency: Address;
     chainId: number;
     core: Address;
@@ -813,7 +813,7 @@ export interface ChainOffer {
 
 /**
  * Build the whole chain's buyer-signed offers, in commit order. Walks the
- * assembly through the ONE walk (`reconstructOrdersFromProcessDesign`): the root
+ * process design through the ONE walk (`reconstructOrdersFromProcessDesign`): the root
  * signs `processId = 0`; sub-orders name the root's derived processId, carry
  * their parents' real order hashes, and commit against the running cumulative
  * value. Every order is signed by the buyer here (in the walk's `onOrder`
@@ -826,7 +826,7 @@ export async function buildChainOffers(wallet: WalletClient, params: BuildChainP
     const specs = requireSpecs(params.specs, "buildChainOffers");
     const specByNode = new Map(params.nodes.map((n) => [n.nodeId, n]));
     const out: ChainOffer[] = [];
-    await reconstructOrdersFromProcessDesign(params.assembly, {
+    await reconstructOrdersFromProcessDesign(params.processDesign, {
         buyer,
         currency: params.currency,
         chainId: params.chainId,
@@ -834,7 +834,7 @@ export async function buildChainOffers(wallet: WalletClient, params: BuildChainP
         specs,
         nodes: (planned) => {
             const spec = specByNode.get(planned.nodeId);
-            if (!spec) throw new Error(`no seller/payment spec for assembly node "${planned.nodeId}"`);
+            if (!spec) throw new Error(`no seller/payment spec for process design node "${planned.nodeId}"`);
             // The buyer collects this order's data here: each private
             // clause's blinding value is drawn once, over the order's whole
             // clause bag, before the walk hashes it. Any value the bag
@@ -851,7 +851,7 @@ export async function buildChainOffers(wallet: WalletClient, params: BuildChainP
         onOrder: async (order) => {
             assertAgreementSignable(
                 order.agreement, order.commitment.checkoutHash, specs,
-                order.commitment, params.assembly, `Order "${order.nodeId}"`,
+                order.commitment, params.processDesign, `Order "${order.nodeId}"`,
             );
             const buyerSig = await wallet.signTypedData({ account, ...order.typedData });
             out.push({

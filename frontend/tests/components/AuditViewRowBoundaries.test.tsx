@@ -39,7 +39,7 @@ vi.mock("@/hooks/useProcessAgreements", () => ({ useProcessAgreementReads: () =>
 vi.mock("@/lib/core/attestationIndexer", () => ({ getAttestationsByOrder: async () => rows }));
 vi.mock("@/components/runtime/DownloadAuditBundleButton", () => ({ DownloadAuditBundleButton: () => null }));
 
-import { ProcessClauseEvidence } from "@/app/(app)/audit/_components/ProcessClauseEvidence";
+import { ProcessDesignClauseEvidence } from "@/app/(app)/audit/_components/ProcessDesignClauseEvidence";
 import { ProcessFinancialsView } from "@/app/(app)/audit/_components/ProcessFinancialsView";
 import { buildOrderAgreement } from "@figaro-protocol/sdk";
 import { specSource } from "@/lib/shared/clauseSpecSource";
@@ -88,7 +88,7 @@ describe("/audit/view — every row names what backs it", () => {
             orderHash: ORDER, processId: PROCESS, attester: SELLER,
             clauseId: spec.clauseKey, stage: 1, contentRef: `0x${String(n).repeat(64)}`, transactionHash: null, blockNumber: 5 + n, universe: "direct",
         })));
-        render(<ProcessClauseEvidence read={ordersRead.current as never} />);
+        render(<ProcessDesignClauseEvidence read={ordersRead.current as never} />);
 
         for (const party of ["buyer", "seller"]) {
             expectLabel(await screen.findByTestId(`audit-sig-${party}-${ORDER}`), "protocol-enforced");

@@ -5,7 +5,7 @@
  * agreement names: the forum, Layer 4 (arbitration). Layers 1 (chain security),
  * 2 (bonding, with the evidence the Core emits) and 3 (co-seller coordination
  * under atomic resolution) are always on, and Layer 5 (law) stands regardless.
- * The parties' agreement NAMES the forum — the dispute-resolution clause(s) the assembly
+ * The parties' agreement NAMES the forum — the dispute-resolution clause(s) the process design
  * designer composed into the order(s).
  *
  * This reader is OPEN-WORLD: it recognizes a recourse clause by its

@@ -11,12 +11,12 @@
  * decrypted, with the value the envelope carried, against that on-chain
  * anchor. The chain never learns the bytes.
  *
- *   compose  → the assembly composing figaro-content-handoff is authored on
+ *   compose  → the process design composing figaro-content-handoff is authored on
  *              the REAL canvas and published — or ADOPTED when the identical
  *              composition is already anchored (first-write-wins; the
  *              Review screen names the slug); identity is the composition
  *   bind     → a fresh member registers through the REAL wizard and binds
- *              the assembly (funded by a plain ETH transfer — the one
+ *              the process design (funded by a plain ETH transfer — the one
  *              mainnet-real way a new wallet arrives)
  *   commit   → the buyer PICKS encrypted-transfer at checkout (the mode is
  *              a transaction particular), places, relays; the seller
@@ -88,7 +88,7 @@ test.beforeAll(async () => {
 const SELLER_GEOHASH = '9q8yyk';
 
 const BUYER = privateKeyToAccount(ANVIL_KEYS[0] as Hex).address; // anvil[0] — the fixture default buyer
-// This scenario's seller — anvil[19], SHARED with assembly-withdraw and
+// This scenario's seller — anvil[19], SHARED with process-design-withdraw and
 // clause-authoring by design: every sharer's wizard leg self-establishes
 // (uncheck all bindings, bind its own), the tolerance the wizard's
 // profile-update path exists for.
@@ -112,7 +112,7 @@ test.describe('CONTENT DELIVERY — the digital hand-off ceremony, encrypted to 
         //    the buyer — how any new wallet arrives on mainnet. ──
         await fundDevnetWallets([SELLER]);
 
-        // ── COMPOSE-OR-ADOPT: author the digital-deliverable assembly on the
+        // ── COMPOSE-OR-ADOPT: author the digital-deliverable process design on the
         //    real canvas; identity is the composition, so a re-run adopts the
         //    anchored slug the Review screen names. ──
         await openFreshDesigner(page);
@@ -138,7 +138,7 @@ test.describe('CONTENT DELIVERY — the digital hand-off ceremony, encrypted to 
         const slug = await publishOrAdoptReviewed(page, handle);
 
         // ── BIND: the member onboards through the REAL wizard and binds
-        //    exactly this assembly. ──
+        //    exactly this process design. ──
         await onboardSeller(page, {
             wallet: SELLER,
             name: 'Digital Deliverables Studio',

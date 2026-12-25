@@ -1,6 +1,6 @@
 /**
  * The registration lists of one address (`/processes/designer`: the published
- * assemblies, the registered agreements, the registered clauses;
+ * process designs, the registered agreements, the registered clauses;
  * `/clauses/register`: the registered clauses) with no wallet connected.
  *
  * Reading needs no wallet: the address is the connected wallet's or the one
@@ -54,7 +54,7 @@ import { RegisteredClausesReclaim } from "@/app/(tools)/clauses/register/_compon
 /** Each list: its component, its test-id prefix, its row's test id, its reclaim control's test id, its public list. */
 const LISTS = [
     ["ClausesList", ClausesList, "clauses", `clause-row-${KEY}`, null, "/registries?family=clauses"],
-    ["PublishedList", PublishedList, "published", "published-row-point-of-sale", null, "/registries?family=assemblies"],
+    ["PublishedList", PublishedList, "published", "published-row-point-of-sale", null, "/registries?family=process-designs"],
     ["RegisteredAgreementsReclaim", RegisteredAgreementsReclaim, "agreements-reclaim", `agreement-reclaim-row-${KEY}`, "agreement-withdraw-button", "/registries?family=agreements"],
     ["RegisteredClausesReclaim", RegisteredClausesReclaim, "clauses-reclaim", `clause-reclaim-row-${KEY}`, "clause-withdraw-button", "/registries?family=clauses"],
 ] as const;

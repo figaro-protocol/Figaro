@@ -224,7 +224,7 @@ describe("the direct path's events, read by the SDK's readers", () => {
         const discovery = await fetchDiscoveryEvents(publicClient, addresses, fromBlock);
         expect(discovery.clauseRegistered.map((e) => [e.clauseKey, e.registeredBy, e.contentURI])).toEqual([[CLAUSE_KEY, deployer.address, "ipfs://clause"]]);
         expect(discovery.agreementRegistered.map((e) => [e.agreementHash, e.registeredBy, e.contentURI])).toEqual([[AGREEMENT_KEY, deployer.address, "ipfs://agreement"]]);
-        expect(discovery.assemblyRegistered.map((e) => [e.processDesignHash, e.registeredBy, e.contentURI])).toEqual([[DESIGN, deployer.address, "ipfs://design"]]);
+        expect(discovery.processDesignRegistered.map((e) => [e.processDesignHash, e.registeredBy, e.contentURI])).toEqual([[DESIGN, deployer.address, "ipfs://design"]]);
         expect(discovery.memberRegistered.map((e) => [e.member, e.metadataURI, e.updated])).toEqual([
             [deployer.address, "ipfs://designer", false],
             [sellerOne.address, "ipfs://seller-one", false],

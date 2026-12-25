@@ -13,7 +13,7 @@
  *   published preimage; pure, all IPFS I/O stays with the caller
  * - Geo math: geohash encode/decode, prefix matching, Haversine distance
  * - Withdraw gate: the commits==resolves stake-reclaim gate — in-flight trades
- *   composed from a clause or assembly, derived from chain + IPFS
+ *   composed from a clause or process design, derived from chain + IPFS
  * - Truth boundaries: the trust labels of docs/DATA_LAYER.md — every
  *   graph projection names the guarantee behind its rows
  * - Base graphs: Process + Resolution projections (protocol-enforced), pure
@@ -55,7 +55,7 @@ export { witnessContentCid, witnessContentCidBase32 } from "./witnessContent.js"
 export {
     deriveInFlightOrders,
     deriveClauseWithdrawGate,
-    deriveProcessWithdrawGate,
+    deriveProcessDesignWithdrawGate,
     deriveAgreementWithdrawGate,
 } from "./withdraw.js";
 export type {

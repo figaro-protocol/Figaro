@@ -80,7 +80,7 @@ vi.mock("@/lib/core/indexer", async (importOriginal) => ({
 }));
 vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@figaro-protocol/sdk")>()),
-    checkSellerBindsProcess: async (_a: unknown, _s: unknown, _r: unknown, path?: string) => {
+    checkSellerBindsProcessDesign: async (_a: unknown, _s: unknown, _r: unknown, path?: string) => {
         s.bindingPaths.push(path);
         return { ok: true };
     },

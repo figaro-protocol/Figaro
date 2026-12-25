@@ -15,8 +15,8 @@ import type { Hex, HydratedProcessDesign } from "@figaro-protocol/sdk";
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x0Dac9D673a37cEAfc220eb0B5646375A6Eb88cb5" }));
 
-import { executeAssemblyCheckout, type AssemblyCheckoutDeps } from "@/lib/checkout/assemblyCheckout";
-import type { BoundAssembly } from "@/lib/registries/useMemberBoundAssemblies";
+import { executeProcessDesignCheckout, type ProcessDesignCheckoutDeps } from "@/lib/checkout/processDesignCheckout";
+import type { BoundProcessDesign } from "@/lib/registries/useMemberBoundProcessDesigns";
 import { hydrateAuthored, keyOf, pinSpec, primeClauseSpecs } from "./primeClauseSpecs";
 import { coffeeCheckout } from "../support/racedCheckout";
 import { loadPinnedBesideFiles } from "../support/pinnedSpec";
@@ -60,7 +60,7 @@ describe("the checkout walk over a declared composition", () => {
     it("places the root, the bound sub-order and the unbound sub-order, and reads no composition step from its caller", async () => {
         const signRoot = vi.fn(async () => ({}) as never);
         const signAndShare = vi.fn(async () => ({}) as never);
-        const deps: AssemblyCheckoutDeps = { chainId: 31337, readResolveCap: async () => 10, signRoot, signAndShare };
+        const deps: ProcessDesignCheckoutDeps = { chainId: 31337, readResolveCap: async () => 10, signRoot, signAndShare };
         // Every capability the walk asks its caller for, by name.
         const asked = new Set<string>();
         const watched = new Proxy(deps, {
@@ -69,15 +69,15 @@ describe("the checkout walk over a declared composition", () => {
                 return Reflect.get(target, key, receiver);
             },
         });
-        await executeAssemblyCheckout(
+        await executeProcessDesignCheckout(
             {
                 ...coffeeCheckout(hydrated),
-                assembly: {
+                processDesign: {
                     slug: "asm-zq",
                     name: "Stranger",
-                    hydratedAssembly: hydrated,
+                    hydratedProcessDesign: hydrated,
                     coSellerBindings: [{ clauseKey: BINDING.clauseKey, addresses: [BOUND_SELLER] }],
-                } as BoundAssembly,
+                } as BoundProcessDesign,
                 sellerCatalogs: [
                     { address: BOUND_SELLER, name: "Bound", items: [{ id: "leg", name: "Leg", price: "0.25", available: true }] },
                 ] as never,

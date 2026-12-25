@@ -10,7 +10,7 @@
  *
  *   GET  /status                        what this corpus is, and how far it synced  [holdings: token]
  *   GET  /graphs                        the projected graphs + their truth boundaries
- *   GET  /queries/market-shape          per-assembly aggregates          [token]
+ *   GET  /queries/market-shape          per-process-design aggregates          [token]
  *   GET  /queries/wallet-record?wallet= one wallet's public trading record
  *   GET  /queries/trade-story?process=   one process, narrated from the data        [holdings: token]
  *   POST /prompt   {"question": "…"}    the model loop — 404 when unconfigured [token]
@@ -118,7 +118,7 @@ export function analystTools(corpus) {
         },
         {
             name: "market_shape",
-            description: "Per-assembly market aggregates over the process graph: process and order counts, distinct buyer-seller pairs, per-denomination volumes, commit cadence in block numbers, and chain shapes. Processes with no held agreement are reported as unattributed.",
+            description: "Per-process-design market aggregates over the process graph: process and order counts, distinct buyer-seller pairs, per-denomination volumes, commit cadence in block numbers, and chain shapes. Processes with no held agreement are reported as unattributed.",
             input_schema: { type: "object", properties: {}, required: [] },
             run: () => marketShapeAnswer(corpus),
         },

@@ -14,7 +14,7 @@ export async function forgeBuyerOffer(
 ): Promise<CommitmentPayload> {
     const account = wallet.account;
     if (!account) throw new Error("forgeBuyerOffer: wallet has no account");
-    const agreement = instantiateRootAgreement(params.assembly, {
+    const agreement = instantiateRootAgreement(params.processDesign, {
         buyer: account.address, seller: params.seller, overrides: params.overrides,
     });
     const checkoutHash = computeCheckoutHash(agreement);

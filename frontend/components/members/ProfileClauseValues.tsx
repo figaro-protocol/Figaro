@@ -11,8 +11,8 @@
  * designer fills or checkout derivation). Optional throughout: a member
  * fills what applies and leaves the rest blank, so a field's checkout
  * `required` never marks it here (`ClauseValuesEditor`'s rule). Scoped by `clauseKeys` to the clauses the
- * member's bound assemblies compose — the same derivation the catalog
- * step makes — so a member is asked only what its own assemblies read.
+ * member's bound process designs compose — the same derivation the catalog
+ * step makes — so a member is asked only what its own process designs read.
  *
  * Testids: `profile-clause-<clauseKey>-<field>[-<option>]`.
  */
@@ -41,7 +41,7 @@ export function ProfileClauseValues({
 }: {
     values: ProfileClauseValuesMap;
     onChange: (next: ProfileClauseValuesMap) => void;
-    /** The clauses the member's bound assemblies compose; only their
+    /** The clauses the member's bound process designs compose; only their
      *  profile-filled fields render. Absent = every registered clause. */
     clauseKeys?: readonly string[];
 }) {

@@ -21,8 +21,8 @@ import { activeChain } from "@/lib/shared/chains";
 import { useCallback, useEffect, useState } from "react";
 import { readJsonStorage, removeStorage, writeJsonStorage } from "@/lib/shared/storage";
 import type {
-    ProcessBindingRecord,
-    BuyerProcessSubscription,
+    ProcessDesignBindingRecord,
+    BuyerProcessDesignSubscription,
     MemberAgentServices,
     MemberAssetReferences,
     MemberProfileMetadata,
@@ -86,12 +86,12 @@ interface OnboardingState {
     walletAddress?: `0x${string}`;
     profile?: OnboardingProfileDraft;
     catalog?: OnboardingCatalogDraft;
-    /** Per-assembly bindings declared on the assemblies step. */
-    assemblies?: ProcessBindingRecord[];
+    /** Per-process-design bindings declared on the process designs step. */
+    processDesigns?: ProcessDesignBindingRecord[];
     /** The buyer's process design subscriptions, declared on the buyer step —
      *  which process designs this wallet buys through and monetizes data
-     *  from. Independent of `assemblies` (the bindings the member sells through). */
-    buyerProcessDesigns?: BuyerProcessSubscription[];
+     *  from. Independent of `processDesigns` (the bindings the member sells through). */
+    buyerProcessDesigns?: BuyerProcessDesignSubscription[];
     /** Agent endpoints declared on screen 6 (advanced; optional). */
     services?: MemberAgentServices;
     /** True when the on-chain register/updateProfile transaction has confirmed. */
@@ -110,7 +110,7 @@ const EMPTY_STATE: OnboardingState = {};
 // does not yet have is adopted from it (and the anonymous copy removed), so
 // nothing typed before connecting is lost. The wallet is a signer, not a login.
 //
-// A draft is one chain's: the tokens it accepts and the assemblies it binds
+// A draft is one chain's: the tokens it accepts and the process designs it binds
 // are addresses and registrations of the page's chain, so a draft begun on
 // one network is not offered on another.
 const draftScope = () => `figaro:onboarding:${activeChain.id}`;
@@ -223,7 +223,7 @@ export function useOnboardingState(walletAddress: `0x${string}` | undefined): Us
 
 export interface OnboardingStep {
     /** Stable id used in URLs and step-indicator keys. */
-    id: "profile" | "catalog" | "assemblies" | "buyer" | "agents" | "endpoints" | "review";
+    id: "profile" | "catalog" | "process-designs" | "buyer" | "agents" | "endpoints" | "review";
     /** 1-based step number for the visible indicator. */
     number: number;
     /** Human-readable label. */
@@ -242,10 +242,10 @@ export interface OnboardingStep {
 // No welcome step: /join owns the membership
 // pitch, so the wizard opens directly on Identity.
 //
-// The two assembly steps are one loop walked twice — the assemblies a member
-// sells through (it BINDS them) and the assemblies it buys through (it
+// The two process design steps are one loop walked twice — the process designs a member
+// sells through (it BINDS them) and the process designs it buys through (it
 // SUBSCRIBES them). They sit side by side, and both precede Catalog,
-// because the authority runs that way: the assemblies a member binds decide
+// because the authority runs that way: the process designs a member binds decide
 // which clauses its trades carry, and the clauses decide which item fields
 // exist to fill (a freight class, a hazmat number, a cold-chain range). Ask for
 // the items first and the catalog has nothing to derive from, so it opens every
@@ -254,7 +254,7 @@ export const ONBOARDING_STEPS: readonly OnboardingStep[] = [
     { id: "profile", number: 1, label: "Identity", path: "identity", optional: false },
     // Both sides are optional; the review step refuses a draft that names a
     // process design on neither.
-    { id: "assemblies", number: 2, label: "Sell through", path: "processes", optional: true },
+    { id: "process-designs", number: 2, label: "Sell through", path: "processes", optional: true },
     { id: "buyer", number: 3, label: "Buy through", path: "buyer", optional: true },
     { id: "catalog", number: 4, label: "Catalog", path: "catalog", optional: false },
     // Both postures are declared before agents, so the agents step delegates

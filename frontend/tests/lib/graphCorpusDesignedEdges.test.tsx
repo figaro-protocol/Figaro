@@ -29,7 +29,7 @@ import "../support/noAnalyst";
 import { COORDINATOR, CORE, VERIFIER } from "../support/parties";
 import { render, screen } from "@testing-library/react";
 import { orderCommittedLog, word, type FixtureLog } from "./__fixtures__/coreLogs";
-import { assemblyChoice, loadedDesign } from "../support/assemblyChoice";
+import { processDesignChoice, loadedDesign } from "../support/processDesignChoice";
 import { cachedGetLogsMock, CLIENT, provenanceAttestation } from "../support/graphCorpusNet";
 
 const { CHOICES, params } = vi.hoisted(() => ({
@@ -40,7 +40,7 @@ const { CHOICES, params } = vi.hoisted(() => ({
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: VERIFIER }, coordinator: () => COORDINATOR, batchVerifier: () => VERIFIER }));
 vi.mock("@/lib/core/witnessContent", () => ({ fetchWitnessContent: async () => null }));
-vi.mock("@/lib/registries/assemblyChoices", () => ({ useAssemblyChoices: () => CHOICES.current }));
+vi.mock("@/lib/registries/processDesignChoices", () => ({ useProcessDesignChoices: () => CHOICES.current }));
 vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/data/explore", () => params.current));
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => CLIENT }));
 
@@ -60,7 +60,7 @@ function designLoaded() {
     CHOICES.current = {
         read: {
             status: "present" as const,
-            value: [assemblyChoice({ processDesignHash: DESIGN, name: "Fan-out", hydratedAssembly: loadedDesign(AGREEMENT, designEntries) })],
+            value: [processDesignChoice({ processDesignHash: DESIGN, name: "Fan-out", hydratedProcessDesign: loadedDesign(AGREEMENT, designEntries) })],
         },
         refetch: () => undefined,
     };

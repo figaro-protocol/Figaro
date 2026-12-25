@@ -9,7 +9,7 @@
  * legend of what each label means, a note.
  * Invoice, bill of lading, financial statements: all the same
  * `RenderedDocument` shape, all this one component. A new genre is a new
- * assembly / projector in `lib/data/audit/` — this renderer never changes.
+ * process design / projector in `lib/data/audit/` — this renderer never changes.
  */
 
 import type { TruthBoundary } from "@figaro-protocol/sdk/derive";

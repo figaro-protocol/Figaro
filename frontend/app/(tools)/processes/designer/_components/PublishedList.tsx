@@ -1,17 +1,17 @@
 "use client";
 
 /**
- * PublishedList — renders one address's published assemblies: the connected
+ * PublishedList — renders one address's published process designs: the connected
  * wallet's, or the one `?wallet=0x…` names (`OneAddressList`); with neither,
  * the list's place says so and reads nothing.
  *
- * Reads from `useAssemblyChoices(subject)` which combines the
+ * Reads from `useProcessDesignChoices(subject)` which combines the
  * `Registered` event log with a lazy hydrated read (name,
  * order count, clause set). The same hook backs the member-profile
- * assembly picker, so the two surfaces can't drift on what they show
- * about an assembly.
+ * process design picker, so the two surfaces can't drift on what they show
+ * about a process design.
  *
- * Each row has a Fork button (re-uses the hydrated assembly the hook already
+ * Each row has a Fork button (re-uses the hydrated process design the hook already
  * fetched) and an Inspect link to /view/[slug]. States are
  * `RegistryListState`'s: loading, failed (nothing), empty, list. A fork is a
  * local draft, signed by no one, so it is offered whoever's list it is.
@@ -22,11 +22,11 @@ import Link from "@/components/shared/Link";
 import { Button } from "@/components/ui/Button";
 import { useRouter } from "next/navigation";
 import {
-    type AssemblyChoice,
-    useAssemblyChoices,
-} from "@/lib/registries/assemblyChoices";
-import { AssemblyShapeLine } from "@/components/assemblies/AssemblyShapeLine";
-import { forkPublishedAssembly } from "@/lib/designer/forkAssembly";
+    type ProcessDesignChoice,
+    useProcessDesignChoices,
+} from "@/lib/registries/processDesignChoices";
+import { ProcessDesignShapeLine } from "@/components/process-designs/ProcessDesignShapeLine";
+import { forkPublishedProcessDesign } from "@/lib/designer/forkProcessDesign";
 import { designerViewHref } from "@/lib/shared/designerViewHref";
 import { truncateHex } from "@/lib/shared/formatHex";
 import { OneAddressList, RegistryListState, type ListedAddress } from "@/components/shared/RegistryListState";
@@ -34,7 +34,7 @@ import { LIST_ROW, TOOL_LINK } from "./toolClasses";
 
 export function PublishedList() {
     return (
-        <OneAddressList testId="published" what="published process designs" publicHref="/registries?family=assemblies">
+        <OneAddressList testId="published" what="published process designs" publicHref="/registries?family=process-designs">
             {(listed) => <PublishedOf {...listed} />}
         </OneAddressList>
     );
@@ -42,16 +42,16 @@ export function PublishedList() {
 
 function PublishedOf({ subject, signer }: ListedAddress) {
     const router = useRouter();
-    const { read } = useAssemblyChoices(subject);
+    const { read } = useProcessDesignChoices(subject);
     const handleFork = useCallback(
-        (choice: AssemblyChoice) => {
-            if (choice.state !== "loaded" || !choice.hydratedAssembly) {
+        (choice: ProcessDesignChoice) => {
+            if (choice.state !== "loaded" || !choice.hydratedProcessDesign) {
                 window.alert(
                     `Content for "${choice.slug}" is not yet available. Wait for it to load (or check the IPFS gateway) before forking.`,
                 );
                 return;
             }
-            forkPublishedAssembly(choice.slug, choice.hydratedAssembly, router);
+            forkPublishedProcessDesign(choice.slug, choice.hydratedProcessDesign, router);
         },
         [router],
     );
@@ -81,7 +81,7 @@ function PublishedOf({ subject, signer }: ListedAddress) {
                         <p className="font-mono text-[11px] text-ink-muted mt-0.5">
                             /{choice.slug}
                         </p>
-                        <AssemblyShapeLine
+                        <ProcessDesignShapeLine
                             choice={choice}
                             className="text-[11px] mt-1"
                             testId={`published-shape-${choice.slug}`}

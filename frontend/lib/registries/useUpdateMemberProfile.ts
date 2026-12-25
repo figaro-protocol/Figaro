@@ -2,7 +2,7 @@
  * lib/registries/useUpdateMemberProfile.ts
  *
  * Shared edit-side write path for the four member-managed
- * surfaces (profile / catalog-link / assemblies / agents).
+ * surfaces (profile / catalog-link / process designs / agents).
  * Each of these resolves on-chain through one mechanism —
  * `MembersRegistry.updateProfile(metadataURI)` — so they share
  * the same workflow:

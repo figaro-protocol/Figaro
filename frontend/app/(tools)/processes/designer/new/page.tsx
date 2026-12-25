@@ -1,14 +1,14 @@
 import type { Metadata } from "next";
 import { withOg } from "@/lib/shared/pageMetadata";
 import { SearchParamsBoundary } from "@/components/shared/QueryParamPage";
-import { NewAssemblyClient } from "./NewAssemblyClient";
+import { NewProcessDesignClient } from "./NewProcessDesignClient";
 
 /**
- * /processes/designer/new — topology-canvas designer for fresh assemblies.
+ * /processes/designer/new — topology-canvas designer for fresh process designs.
  *
  * Server component — exports static metadata; renders the client
- * NewAssemblyClient (which carries all the React state, autosave,
- * and TopologyCanvas wiring). `NewAssemblyClient` reads `useSearchParams`
+ * NewProcessDesignClient (which carries all the React state, autosave,
+ * and TopologyCanvas wiring). `NewProcessDesignClient` reads `useSearchParams`
  * (the optional `?draft=` and `?fresh=` seeds), so it mounts behind the shared
  * `SearchParamsBoundary` — required for the static export prerender.
  */
@@ -21,7 +21,7 @@ export const metadata: Metadata = withOg({
 export default function Page() {
     return (
         <SearchParamsBoundary>
-            <NewAssemblyClient />
+            <NewProcessDesignClient />
         </SearchParamsBoundary>
     );
 }

@@ -280,7 +280,7 @@ function MarketView({ corpus, state, onQuery }: { corpus: GraphCorpus; state: Da
     const rows = useMemo(
         () => sortMarketRows(
             marketRows(drawing, {
-                designName: (design) => corpus.assemblyNames.get(design.toLowerCase()),
+                designName: (design) => corpus.processDesignNames.get(design.toLowerCase()),
                 tokenSymbol: (token) => corpus.tokenMeta.get(token.toLowerCase())?.symbol,
                 pinsByDesign: corpus.pinsByDesign,
             }),
@@ -449,7 +449,7 @@ function MarketView({ corpus, state, onQuery }: { corpus: GraphCorpus; state: Da
 function MarketTokenSourceLine({ row, corpus }: { row: MarketRow; corpus: GraphCorpus }) {
     const source = row.tokenSource;
     const tokenName = (token: string) => corpus.tokenMeta.get(token.toLowerCase())?.symbol ?? truncateHex(token);
-    const designName = (design: string) => corpus.assemblyNames.get(design.toLowerCase()) ?? truncateHex(design);
+    const designName = (design: string) => corpus.processDesignNames.get(design.toLowerCase()) ?? truncateHex(design);
     if (source.kind === "unknown") return null;
     const run = row.participation.designs;
     return (
@@ -608,7 +608,7 @@ function ProcessList({ rows, corpus, testId }: { rows: readonly ProcessRow[]; co
  *  the design's entries by the design's own labels. They are the design's,
  *  never what the parties signed, and no entry is named as an order. */
 function DesignedEdgesLine({ edges, processId, corpus }: { edges: DesignedEdges; processId: string; corpus: GraphCorpus }) {
-    const name = corpus.assemblyNames.get(edges.processDesignHash.toLowerCase());
+    const name = corpus.processDesignNames.get(edges.processDesignHash.toLowerCase());
     const following = edges.entries.filter((e) => e.follows.length > 0);
     return (
         <span className="block" data-testid={`process-designed-edges-${processId.toLowerCase()}`}>

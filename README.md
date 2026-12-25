@@ -14,7 +14,7 @@ the process holds as one. That contract has two operations, commit and resolve,
 and nothing else.
 
 Everything people touch is built above it: terms are clauses, written once and
-registered for anyone to compose, and an assembly composes agreements into a
+registered for anyone to compose, and a process design composes agreements into a
 reusable design of a process; offer is the buyer's signature over the
 commitment, and acceptance is the seller's counter-signature;
 capacity is any wallet, a person's or an agent's, registered under a stake;
@@ -39,10 +39,10 @@ detail. The paper at `/papers/figaro-as-a-cryptoeconomic-system` says why; `docs
   audit's scope with everything else the handover lists
   (`docs/AUDITOR_HANDOVER.md` § "Scope").
 - **Protocol contracts** — `src/registries/` and `src/composability/`: the two registries
-  (clauses, agreements, assemblies, members — permissionless, first-write-wins, under a
+  (clauses, agreements, process designs, members — permissionless, first-write-wins, under a
   stake) and the swap-and-commit coordinator. Each contract's NatSpec states its surface.
-- **Clauses and assemblies** — `clauses/` (the canonical specs, the registry's
-  seed data) and `process-designs/` (reference assemblies, anchored at deploy).
+- **Clauses and process designs** — `clauses/` (the canonical specs, the registry's
+  seed data) and `process-designs/` (reference process designs, anchored at deploy).
   `docs/CLAUSES.md` (adding a clause here), `process-designs/README.md`.
 - **SDK** — `sdk/`, published as `@figaro-protocol/sdk`: reading and
   reconstructing state, building and signing commitments, validating and
@@ -55,7 +55,7 @@ detail. The paper at `/papers/figaro-as-a-cryptoeconomic-system` says why; `docs
   generated SDK reference. `frontend/app/` holds the routes.
 - **Public agent prompts** — `ecosystem-agents/`: four prompts that act for a
   user's own wallet, never this repository — `figaro-operator`,
-  `figaro-clause-designer`, `figaro-assembly-designer`, `figaro-analyst`.
+  `figaro-clause-designer`, `figaro-process-designer`, `figaro-analyst`.
   `ecosystem-agents/README.md`.
 - **Verification** — `test/` (Foundry), `formal/` (TLA+ and Lean 4),
   `certora/`, `src/echidna/`. `docs/VERIFICATION_MAP.md` maps each invariant to
@@ -78,7 +78,7 @@ src/                        Solidity contracts (0.8.39, Foundry)
   mocks/  echidna/          test contracts, never deployed to a public network
 
 clauses/                    canonical clause specs
-process-designs/                 reference assemblies
+process-designs/                 reference processDesigns
 sdk/                        @figaro-protocol/sdk (TypeScript)
 prover/                     Rust proof apparatus
 frontend/                   the site (Next.js, static export)

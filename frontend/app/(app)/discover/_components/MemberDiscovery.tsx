@@ -45,10 +45,10 @@ export function MemberDiscovery() {
     const allListings = useMemo(() => (read.status === "present" ? read.value : []), [read]);
 
     const [searchQuery, setSearchQuery] = useState("");
-    const [assemblyFilter, setAssemblyFilter] = useState<string | null>(null);
+    const [processDesignFilter, setProcessDesignFilter] = useState<string | null>(null);
     const location = useDeviceLocation(5);
 
-    const knownAssemblies = useMemo(() => {
+    const knownProcessDesigns = useMemo(() => {
         const set = new Set<string>();
         for (const l of allListings) {
             for (const slug of listingProcessDesignSlugs(l)) set.add(slug);
@@ -70,8 +70,8 @@ export function MemberDiscovery() {
             );
         }
 
-        if (assemblyFilter) {
-            list = list.filter((l) => listingProcessDesignSlugs(l).includes(assemblyFilter));
+        if (processDesignFilter) {
+            list = list.filter((l) => listingProcessDesignSlugs(l).includes(processDesignFilter));
         }
 
         if (location.geohash) {
@@ -79,10 +79,10 @@ export function MemberDiscovery() {
         }
 
         return list;
-    }, [allListings, searchQuery, assemblyFilter, location.geohash]);
+    }, [allListings, searchQuery, processDesignFilter, location.geohash]);
 
-    const handleAssemblyPillClick = (slug: string) => {
-        setAssemblyFilter((current) => (current === slug ? null : slug));
+    const handleProcessDesignPillClick = (slug: string) => {
+        setProcessDesignFilter((current) => (current === slug ? null : slug));
     };
 
     return (
@@ -141,14 +141,14 @@ export function MemberDiscovery() {
                 />
             </section>
 
-            {/* Assembly filter row */}
+            {/* Process design filter row */}
             <section className="flex flex-wrap gap-2 items-center">
                 <span className="text-xs font-semibold text-ink-muted mr-1">
                     Process design
                 </span>
-                <FilterPill active={assemblyFilter === null} onClick={() => setAssemblyFilter(null)}>All</FilterPill>
-                {knownAssemblies.map((slug) => (
-                    <FilterPill key={slug} active={assemblyFilter === slug} onClick={() => handleAssemblyPillClick(slug)}>{slug}</FilterPill>
+                <FilterPill active={processDesignFilter === null} onClick={() => setProcessDesignFilter(null)}>All</FilterPill>
+                {knownProcessDesigns.map((slug) => (
+                    <FilterPill key={slug} active={processDesignFilter === slug} onClick={() => handleProcessDesignPillClick(slug)}>{slug}</FilterPill>
                 ))}
             </section>
 
@@ -170,7 +170,7 @@ export function MemberDiscovery() {
                     <MemberCard
                         key={l.address}
                         listing={l}
-                        onAssemblyClick={handleAssemblyPillClick}
+                        onProcessDesignClick={handleProcessDesignPillClick}
                     />
                 ))}
             </section>

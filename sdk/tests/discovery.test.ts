@@ -6,7 +6,7 @@ import {
     computeClauseKey,
     parseClauseRegistryLogs,
     parseMembersRegistryLogs,
-    parseProcessRegistryLogs,
+    parseProcessDesignRegistryLogs,
     parseAgreementRegistryLogs,
     fetchDiscoveryEvents,
     type DiscoveryEvents,
@@ -32,8 +32,8 @@ function mkEvents(overrides: Partial<DiscoveryEvents> = {}): DiscoveryEvents {
         clauseWithdrawn: [],
         memberRegistered: [],
         memberWithdrawn: [],
-        assemblyRegistered: [],
-        assemblyWithdrawn: [],
+        processDesignRegistered: [],
+        processDesignWithdrawn: [],
         agreementRegistered: [],
         agreementWithdrawn: [],
         ...overrides,
@@ -89,20 +89,20 @@ describe("DiscoveryGraph — clauses", () => {
     });
 });
 
-describe("DiscoveryGraph — assemblies", () => {
-    it("surfaces registered assemblies and de-surfaces on withdraw", () => {
+describe("DiscoveryGraph — process designs", () => {
+    it("surfaces registered process designs and de-surfaces on withdraw", () => {
         const g = reconstructDiscovery(mkEvents({
-            assemblyRegistered: [
+            processDesignRegistered: [
                 { processDesignHash: COMP_1, registeredBy: ASM_REGISTERED_BY, contentURI: "ipfs://a1", blockNumber: 1, logIndex: 0, transactionHash: TX },
                 { processDesignHash: COMP_2, registeredBy: ASM_REGISTERED_BY, contentURI: "ipfs://a2", blockNumber: 1, logIndex: 1, transactionHash: TX },
             ],
-            assemblyWithdrawn: [{ processDesignHash: COMP_1, registeredBy: ASM_REGISTERED_BY, blockNumber: 9, logIndex: 0 }],
+            processDesignWithdrawn: [{ processDesignHash: COMP_1, registeredBy: ASM_REGISTERED_BY, blockNumber: 9, logIndex: 0 }],
         }));
-        const live = g.getAssemblies();
+        const live = g.getProcessDesigns();
         expect(live).toHaveLength(1);
         expect(live[0].processDesignHash).toBe(COMP_2);
-        expect(g.getAssembly(COMP_1)).toBeUndefined();
-        expect(g.getAssembly(COMP_2)?.contentURI).toBe("ipfs://a2");
+        expect(g.getProcessDesign(COMP_1)).toBeUndefined();
+        expect(g.getProcessDesign(COMP_2)?.contentURI).toBe("ipfs://a2");
     });
 });
 
@@ -251,7 +251,7 @@ describe("registry log parsers (decode round-trip — no chain)", () => {
             [{ type: "string" }], ["ipfs://a"], 1n, 0);
         const wd = mkLog("DepositWithdrawn(bytes32,bytes32,address,uint256)", [PROCESS_DESIGN_KIND, COMP_1, addrTopic(ASM_REGISTERED_BY)],
             [{ type: "uint256" }], [10n], 2n, 0);
-        const parsed = parseProcessRegistryLogs([reg, wd]);
+        const parsed = parseProcessDesignRegistryLogs([reg, wd]);
         expect(parsed.registered[0].processDesignHash).toBe(COMP_1);
         expect(parsed.registered[0].contentURI).toBe("ipfs://a");
         expect(parsed.withdrawn[0].processDesignHash).toBe(COMP_1);
@@ -275,7 +275,7 @@ describe("registry log parsers (decode round-trip — no chain)", () => {
         // One stream, split by kind: an agreement's registration is no clause's
         // and no process design's, and a kind no tool names is none of the three.
         expect(parseClauseRegistryLogs([reg]).registered).toHaveLength(0);
-        expect(parseProcessRegistryLogs([reg]).registered).toHaveLength(0);
+        expect(parseProcessDesignRegistryLogs([reg]).registered).toHaveLength(0);
         const strangers = mkLog("Registered(bytes32,bytes32,address,string)", [keccak256(toBytes("a stranger's kind")), AGR, addrTopic(ASM_REGISTERED_BY)],
             [{ type: "string" }], ["ipfs://s"], 7n, 0);
         expect(parseAgreementRegistryLogs([strangers]).registered).toHaveLength(0);
@@ -284,14 +284,14 @@ describe("registry log parsers (decode round-trip — no chain)", () => {
     it("end-to-end: decoded logs fold to the correct live view", () => {
         const regLog = mkLog("Registered(bytes32,bytes32,address,string)", [PROCESS_DESIGN_KIND, COMP_2, addrTopic(ASM_REGISTERED_BY)],
             [{ type: "string" }], ["ipfs://live"], 1n, 0);
-        const { registered, withdrawn } = parseProcessRegistryLogs([regLog]);
+        const { registered, withdrawn } = parseProcessDesignRegistryLogs([regLog]);
         const g = reconstructDiscovery({
             clauseRegistered: [], clauseWithdrawn: [], memberRegistered: [], memberWithdrawn: [],
-            assemblyRegistered: registered, assemblyWithdrawn: withdrawn,
+            processDesignRegistered: registered, processDesignWithdrawn: withdrawn,
             agreementRegistered: [], agreementWithdrawn: [],
         });
-        expect(g.getAssemblies()).toHaveLength(1);
-        expect(g.getAssembly(COMP_2)?.contentURI).toBe("ipfs://live");
+        expect(g.getProcessDesigns()).toHaveLength(1);
+        expect(g.getProcessDesign(COMP_2)?.contentURI).toBe("ipfs://live");
     });
 
     it("the edges of each check: a registration is no withdrawal and a withdrawal no registration, in either registry", () => {
@@ -328,24 +328,24 @@ describe("computeClauseKey and DiscoveryGraph — the edges of each check", () =
                 { clauseKey: KEY_1, contentURI: "ipfs://first", registeredBy: CLAUSE_REGISTERED_BY, blockNumber: 1, logIndex: 0, transactionHash: null },
                 { clauseKey: KEY_1, contentURI: "ipfs://second", registeredBy: MEMBER_A, blockNumber: 2, logIndex: 0, transactionHash: null },
             ],
-            assemblyRegistered: [
+            processDesignRegistered: [
                 { processDesignHash: COMP_1, registeredBy: ASM_REGISTERED_BY, contentURI: "ipfs://first", blockNumber: 1, logIndex: 0, transactionHash: null },
                 { processDesignHash: COMP_1, registeredBy: MEMBER_A, contentURI: "ipfs://second", blockNumber: 2, logIndex: 0, transactionHash: null },
-            ] as DiscoveryEvents["assemblyRegistered"],
+            ] as DiscoveryEvents["processDesignRegistered"],
         }));
         expect(g.getClauses()).toEqual([{ clauseKey: KEY_1, contentURI: "ipfs://first", registeredBy: CLAUSE_REGISTERED_BY, stakeWithdrawn: false }]);
-        expect(g.getAssemblies()).toEqual([{ processDesignHash: COMP_1, registeredBy: ASM_REGISTERED_BY, contentURI: "ipfs://first" }]);
+        expect(g.getProcessDesigns()).toEqual([{ processDesignHash: COMP_1, registeredBy: ASM_REGISTERED_BY, contentURI: "ipfs://first" }]);
     });
 
     it("a withdrawal of a key never registered changes nothing and throws nothing", () => {
         const g = new DiscoveryGraph();
         g.applyEvents(mkEvents({
             clauseWithdrawn: [{ clauseKey: KEY_2, registeredBy: CLAUSE_REGISTERED_BY, blockNumber: 3, logIndex: 0 }],
-            assemblyWithdrawn: [{ processDesignHash: COMP_2, registeredBy: ASM_REGISTERED_BY, blockNumber: 3, logIndex: 0 }],
+            processDesignWithdrawn: [{ processDesignHash: COMP_2, registeredBy: ASM_REGISTERED_BY, blockNumber: 3, logIndex: 0 }],
             agreementWithdrawn: [{ agreementHash: KEY_2, registeredBy: CLAUSE_REGISTERED_BY, blockNumber: 3, logIndex: 0 }],
         } as Partial<DiscoveryEvents>));
         expect(g.getClauses()).toEqual([]);
-        expect(g.getAssemblies()).toEqual([]);
+        expect(g.getProcessDesigns()).toEqual([]);
         expect(g.getAgreements()).toEqual([]);
     });
 
@@ -376,7 +376,7 @@ describe("DiscoveryGraph — empty", () => {
         const g = reconstructDiscovery(mkEvents());
         expect(g.getClauses()).toEqual([]);
         expect(g.getMembers()).toEqual([]);
-        expect(g.getAssemblies()).toEqual([]);
+        expect(g.getProcessDesigns()).toEqual([]);
         expect(g.getAgreements()).toEqual([]);
     });
 });

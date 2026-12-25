@@ -10,7 +10,7 @@
  *   - the GENERIC timeline — every attestation on the process, labeled
  *     straight from its clause's off-chain spec (`describeAttestation`), the
  *     clauseId taken from the event DATA.
- *   - the ATTESTATIONS COMPARED reader — for any assembly-scoped clause's
+ *   - the ATTESTATIONS COMPARED reader — for any process-design-scoped clause's
  *     declared stage, whether the parties' filings agree (derived, never stored).
  *   - the PRIVATE FILINGS panel — per order this wallet is a party to, the
  *     request for the counterparty's private filings and the sealed send of
@@ -375,7 +375,7 @@ export function OrderTimelineView({ processId }: Props) {
                 </ol>
             </section>
 
-            {/* Attestations compared — for every assembly-scoped clause whose
+            {/* Attestations compared — for every process-design-scoped clause whose
                 declared stage more than one party attested, whether their
                 filings agree, field by field. Derived from the same log and
                 the content its fingerprints resolve to; read-only, ungated. */}

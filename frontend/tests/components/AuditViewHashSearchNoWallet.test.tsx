@@ -20,7 +20,7 @@ const net = vi.hoisted(() => ({ params: new URLSearchParams() }));
 vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/audit/view", () => net.params));
 vi.mock("@/lib/core/agreementFetch", () => ({ fetchAgreement: async () => ({ status: "absent" }) }));
 vi.mock("@/app/(app)/audit/_components/ProcessFinancialsView", () => ({ ProcessFinancialsView: () => null }));
-vi.mock("@/app/(app)/audit/_components/ProcessClauseEvidence", () => ({ ProcessClauseEvidence: () => null }));
+vi.mock("@/app/(app)/audit/_components/ProcessDesignClauseEvidence", () => ({ ProcessDesignClauseEvidence: () => null }));
 vi.mock("@/components/runtime/RecoursePanel", () => ({ RecoursePanel: () => null }));
 vi.mock("@/components/runtime/AgreementPinErasure", () => ({ AgreementPinErasure: () => null }));
 

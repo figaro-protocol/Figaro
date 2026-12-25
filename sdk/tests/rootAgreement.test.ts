@@ -63,9 +63,9 @@ describe("the SDK's readers of the root use the one rule", () => {
     it("the root is the order the planner commits first, and the one instantiateRootAgreement signs", () => {
         const d = design({ id: "b", follows: ["a"] }, { id: "a", follows: [] });
         expect(planProcessOrders(d)[0]!.nodeId).toBe("a");
-        expect(rootAgreementOf(d.assembly).id).toBe("a");
+        expect(rootAgreementOf(d.processDesign).id).toBe("a");
         expect(instantiateRootAgreement(d, { buyer: BUYER, seller: SELLER }).follows).toEqual([]);
-        expect(planSubOrderSellers({ hydratedAssembly: d, coSellerBindings: [] }).map((s) => s.node.nodeId)).toEqual(["b"]);
+        expect(planSubOrderSellers({ hydratedProcessDesign: d, coSellerBindings: [] }).map((s) => s.node.nodeId)).toEqual(["b"]);
     });
 
     it("a design whose every entry names a parent is refused by both readers, never planned around a stand-in root", () => {
@@ -73,15 +73,15 @@ describe("the SDK's readers of the root use the one rule", () => {
         // the list's first entry as a stand-in root and the other refused;
         // both refuse.
         const d = design({ id: "b", follows: ["a"] }, { id: "a", follows: ["ghost"] });
-        expect(() => planSubOrderSellers({ hydratedAssembly: d, coSellerBindings: [] })).toThrow(/no root agreement/);
+        expect(() => planSubOrderSellers({ hydratedProcessDesign: d, coSellerBindings: [] })).toThrow(/no root agreement/);
         expect(() => instantiateRootAgreement(d, { buyer: BUYER, seller: SELLER })).toThrow(/no root agreement/);
     });
 
     it("a design with two entries that follow nothing: the first is the root, and the second is planned as a sub-order", () => {
         const d = design({ id: "a", follows: [] }, { id: "b", follows: [] });
         expect(planProcessOrders(d)[0]!.nodeId).toBe("a");
-        expect(rootAgreementOf(d.assembly).id).toBe("a");
+        expect(rootAgreementOf(d.processDesign).id).toBe("a");
         expect(instantiateRootAgreement(d, { buyer: BUYER, seller: SELLER }).follows).toEqual([]);
-        expect(planSubOrderSellers({ hydratedAssembly: d, coSellerBindings: [] }).map((s) => s.node.nodeId)).toEqual(["b"]);
+        expect(planSubOrderSellers({ hydratedProcessDesign: d, coSellerBindings: [] }).map((s) => s.node.nodeId)).toEqual(["b"]);
     });
 });

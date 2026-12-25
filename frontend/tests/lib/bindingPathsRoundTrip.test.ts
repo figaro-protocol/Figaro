@@ -1,11 +1,11 @@
 /**
- * The seller's binding form writes each assembly's path declaration as it
+ * The seller's binding form writes each process design's path declaration as it
  * read it: `["batch"]` stays `["batch"]`, an absent declaration stays absent,
  * and a toggle changes the one path toggled. The builder and the toggle are
- * the form's own (`components/members/OnboardingAssembliesForm.tsx`).
+ * the form's own (`components/members/OnboardingProcessDesignsForm.tsx`).
  */
 import { describe, expect, it } from "vitest";
-import { buildBindings, toggledPath } from "@/components/members/OnboardingAssembliesForm";
+import { buildBindings, toggledPath } from "@/components/members/OnboardingProcessDesignsForm";
 
 const WALLET = "0x00000000000000000000000000000000000000a1" as const;
 const A = `0x${"aa".repeat(32)}`;

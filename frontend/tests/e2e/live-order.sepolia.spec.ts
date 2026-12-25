@@ -5,7 +5,7 @@
  * One trade, end to end, exactly as a stranger would do it on the live site:
  *   1. a member registers through the onboarding WIZARD (identity, one
  *      catalog item priced in the denomination, binds the `pos`
- *      reference assembly, publishes — the app pins profile + catalog,
+ *      reference process design, publishes — the app pins profile + catalog,
  *      MembersRegistry.register lands with the stake);
  *   2. `/discover` lists the seller (the buyer's surface);
  *   3. the buyer orders the item on `/s/view` → checkout → signs → relays;
@@ -15,7 +15,7 @@
  * Every step is asserted OUT-OF-BAND from the chain (MemberRegistered,
  * OrderCommitted, exact ERC-20 bond/payment deltas, ProcessResolved, the
  * resolved order's provenance leaf decoded to its registered agreement and
- * assembly, each bound on its registry) — never from the screen that claims
+ * process design, each bound on its registry) — never from the screen that claims
  * to have written it.
  *
  * TWO NETWORKS, ONE SPEC (`E2E_CHAIN`, tests/e2e/devnet-helpers.ts):
@@ -39,7 +39,7 @@ import {
 } from '@figaro-protocol/sdk';
 import { CORE_ABI, ERC20_ABI } from '@/lib/core/contracts';
 import {
-    E2E_CHAIN, assertPinnedInIpfs, readAgreementBinding, readLocalDeploymentConfig, referenceAssemblySlug, referenceProcessDesignHash, isBindingOf, resolveIpfsURI, scanContractEvents,
+    E2E_CHAIN, assertPinnedInIpfs, readAgreementBinding, readLocalDeploymentConfig, referenceProcessDesignSlug, referenceProcessDesignHash, isBindingOf, resolveIpfsURI, scanContractEvents,
     primeRegisteredClauseSpecs, witnessedAgreementLocator, publishSealingKeys, clearStorageKeepingSealingKeys, localPublicClient, isRegisteredMember, readKeyBinding, setChainBalance,
     latestMemberProfileURI, DELIVERY_DEVICE, fillPosCheckout,
 } from './devnet-helpers';
@@ -101,7 +101,7 @@ test.describe('LIVE ORDER — a public deployment traded through the real UI', (
             await clearStorageKeepingSealingKeys(page);
 
             // ═══ 1. MEMBER — the wizard ═══════════════════════════════════════
-            const posSlug = referenceAssemblySlug('pos.json');
+            const posSlug = referenceProcessDesignSlug('pos.json');
             const posHash = referenceProcessDesignHash('pos.json');
             const sellerName = `Smoke counter ${seller.address.slice(2, 8)}`;
             // Idempotent on a persisted network: a rerun must NOT walk the
@@ -141,11 +141,11 @@ test.describe('LIVE ORDER — a public deployment traded through the real UI', (
             await page.locator('input[name="defaultTokenAddress"]').first().check();
             await page.getByRole('button', { name: /^Next/ }).click();
             await expect(page).toHaveURL(/\/members\/processes/);
-            const rows = page.locator('[data-testid^="seller-assembly-row-"]');
+            const rows = page.locator('[data-testid^="seller-process-design-row-"]');
             await rows.first().waitFor({ state: 'visible', timeout: 120_000 });
-            const checked = page.locator('[data-testid^="seller-assembly-row-"] input[type="checkbox"]:checked');
+            const checked = page.locator('[data-testid^="seller-process-design-row-"] input[type="checkbox"]:checked');
             while (await checked.count() > 0) await checked.first().uncheck();
-            const posRow = page.getByTestId(`seller-assembly-row-${posSlug}`);
+            const posRow = page.getByTestId(`seller-process-design-row-${posSlug}`);
             await posRow.waitFor({ state: 'visible', timeout: 120_000 });
             await posRow.locator('input[type="checkbox"]').first().check();
             await page.getByRole('button', { name: /^Next/ }).click();
@@ -258,7 +258,7 @@ test.describe('LIVE ORDER — a public deployment traded through the real UI', (
             expect(coreT2, 'escrow back to baseline').toBe(coreT0);
 
             // ═══ 5b. PROVENANCE — the resolved order names its registered
-            //    agreement and its assembly, each bound on its registry ═══════
+            //    agreement and its process design, each bound on its registry ═══════
             // The committed agreement, fetched through the gateway at the URI
             // the buyer's app pinned it under and verified against the
             // commitment's checkoutHash; its provenance leaf is one of the
@@ -269,14 +269,14 @@ test.describe('LIVE ORDER — a public deployment traded through the real UI', (
             const committedAgreement = anchorAgreement(await (await fetch(resolveIpfsURI(agreementUri!))).json(), checkoutHash);
             expect(committedAgreement, 'the pinned agreement hashes to the committed checkoutHash').not.toBeNull();
             const provenance = committedAgreement!.provenance;
-            expect(provenance, 'the order names the assembly it instantiates').toBeTruthy();
+            expect(provenance, 'the order names the process design it instantiates').toBeTruthy();
             expect(agreementLeaves(committedAgreement!), 'the provenance leaf is a leaf of the committed tree')
                 .toContain(computeProvenanceLeaf(provenance!.agreementHash, provenance!.processDesignHash));
             const decoded = decodeProvenanceContent(provenanceLeafBytes(provenance!.agreementHash, provenance!.processDesignHash));
             expect(decoded, 'the provenance leaf decodes to both keys').toEqual(provenance);
-            expect(deriveProcessDesignSlug(decoded!.processDesignHash), 'the assembly is the bound pos reference').toBe(posSlug);
+            expect(deriveProcessDesignSlug(decoded!.processDesignHash), 'the process design is the bound pos reference').toBe(posSlug);
             expect(await readAgreementBinding(decoded!.agreementHash), 'the agreement hash is registered on the list of keys under the agreement kind').not.toBeNull();
-            expect((await readKeyBinding(PROCESS_DESIGN_KIND, decoded!.processDesignHash)).registeredAt, 'the assembly root is registered on the list of keys under the process design kind').toBeGreaterThan(0n);
+            expect((await readKeyBinding(PROCESS_DESIGN_KIND, decoded!.processDesignHash)).registeredAt, 'the process design hash is registered on the list of keys under the process design kind').toBeGreaterThan(0n);
 
             // ═══ 6. AUDIT — the record renders ════════════════════════════════
             await page.goto(`/audit/view?process=${processId}&e2e=devnet`, { waitUntil: 'domcontentloaded' });

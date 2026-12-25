@@ -4,7 +4,7 @@
  * Regression: `writeJson` deliberately swallows serialization failures (an
  * authoring session must survive a quota error), which means a stray bigint
  * field on an `Order` makes `saveNamedDraft` silently persist NOTHING — the
- * review page then reports "Assembly not found" for a draft the user just
+ * review page then reports "Process design not found" for a draft the user just
  * saved. That exact bug shipped when `buildSyntheticOrder` spread
  * `...calculateBonds(...)` (whose `totalLocked` is a bigint the serializer
  * doesn't convert). Only a round-trip through the real store catches the
@@ -13,7 +13,7 @@
  *
  * The second suite covers the OTHER direction the canvas depends on: a design
  * fill's round-trip out of the draft and into the composition's identity
- * (`draftToAssembly` — the one walk publish uses).
+ * (`draftToProcessDesign` — the one walk publish uses).
  */
 import { beforeEach, describe, expect, it } from "vitest";
 import { agreementHashOf, buildOrderAgreement, serializeProcessDesign } from "@figaro-protocol/sdk";
@@ -32,9 +32,9 @@ import { buildSyntheticOrder, syntheticAddress } from "@/lib/designer/syntheticP
 import { designerStorage } from "../support/browserState";
 import { drawCanvas, snapshotOf } from "../support/designSnapshot";
 import {
-    snapshotAssemblyIdentity,
-    snapshotToAssembly,
-} from "@/lib/designer/draftToAssembly";
+    snapshotProcessDesignIdentity,
+    snapshotToProcessDesign,
+} from "@/lib/designer/draftToProcessDesign";
 import { clauseDesignFills, getClauseSpec, specSource } from "@/lib/shared/clauseSpecSource";
 import { keyOf, primeClauseSpecs } from "./primeClauseSpecs";
 
@@ -54,7 +54,7 @@ describe("syntheticDesignStore round-trip", () => {
         const loaded = loadNamedDraft("asm-draft-roundtrip");
 
         // A silent serialization failure comes back as null — the exact
-        // "Assembly not found" review-page symptom.
+        // "Process design not found" review-page symptom.
         expect(loaded).not.toBeNull();
         expect(loaded!.orders).toHaveLength(2);
         expect(loaded!.orders[1].payment).toBe(sub.payment);
@@ -67,12 +67,12 @@ describe("syntheticDesignStore round-trip", () => {
 });
 
 /**
- * The design-fill → assembly → identity round-trip, driven through the
+ * The design-fill → process design → identity round-trip, driven through the
  * disclosure regime (`figaro-data-terms`, `block.design.fills: ["disclosure"]`)
  * because it is the case the ruling turns on: the regime is composed at design
  * time, what the canvas control writes is the clause's design fill, and the
  * fill is part of the processDesignHash — so regime variants are SIBLING
- * assemblies, not a setting on one assembly (the shipped `aerial-survey` /
+ * process designs, not a setting on one process design (the shipped `aerial-survey` /
  * `aerial-survey-open-data` pair is exactly this difference).
  *
  * Every enum value comes from the clause's own spec; nothing here hardcodes a
@@ -122,32 +122,32 @@ describe("design fills are the composition's identity — the disclosure regime"
         }
     });
 
-    it("the composed regime survives into the assembly JSON — a design fill is NOT stripped", () => {
+    it("the composed regime survives into the process design JSON — a design fill is NOT stripped", () => {
         for (const regime of regimeValues()) {
-            const { assembly, agreements } = snapshotToAssembly(draft({ [FIELD]: regime }));
+            const { processDesign, agreements } = snapshotToProcessDesign(draft({ [FIELD]: regime }));
             // The value sits in the agreement the agreement binds, and so in
-            // its key — the assembly carries that key.
-            const agreementHash = assembly.agreements[0].agreementHash;
+            // its key — the process design carries that key.
+            const agreementHash = processDesign.agreements[0].agreementHash;
             const composed = agreements[agreementHash].clauses[CLAUSE as `0x${string}`] as Record<string, unknown>;
             expect(composed, `${regime} is composed onto the agreement`).toEqual({ [FIELD]: regime });
             expect(agreementHashOf(agreements[agreementHash])).toBe(agreementHash);
             // And it is in the CANONICAL bytes, not just the in-memory object.
-            const { json } = serializeProcessDesign(assembly);
+            const { json } = serializeProcessDesign(processDesign);
             expect(JSON.parse(json).agreements[0].agreementHash).toBe(agreementHash);
         }
     });
 
-    it("each regime is a DISTINCT composition — regime variants are sibling assemblies", () => {
+    it("each regime is a DISTINCT composition — regime variants are sibling process designs", () => {
         const identities = regimeValues().map((regime) => ({
             regime,
-            ...snapshotAssemblyIdentity(draft({ [FIELD]: regime })),
+            ...snapshotProcessDesignIdentity(draft({ [FIELD]: regime })),
         }));
         for (const i of identities) {
             expect(i.error, `${i.regime} derives an identity`).toBeNull();
             expect(i.processDesignHash).toMatch(/^0x[0-9a-f]{64}$/u);
         }
         const hashes = identities.map((i) => i.processDesignHash);
-        expect(new Set(hashes).size, "one assembly hash per regime").toBe(hashes.length);
+        expect(new Set(hashes).size, "one process design hash per regime").toBe(hashes.length);
         // The slug is a pure function of the hash, so siblings never collide
         // on the published route either.
         expect(new Set(identities.map((i) => i.slug)).size).toBe(identities.length);
@@ -157,30 +157,30 @@ describe("design fills are the composition's identity — the disclosure regime"
         // Optional-field handling: an unfilled design fill is a valid committed
         // state (absence, not a default) — and a different composition from any
         // filled one, so it can never be confused for one.
-        const unfilled = snapshotAssemblyIdentity(draft({}));
+        const unfilled = snapshotProcessDesignIdentity(draft({}));
         expect(unfilled.error).toBeNull();
-        const filled = regimeValues().map((r) => snapshotAssemblyIdentity(draft({ [FIELD]: r })).processDesignHash);
+        const filled = regimeValues().map((r) => snapshotProcessDesignIdentity(draft({ [FIELD]: r })).processDesignHash);
         expect(filled).not.toContain(unfilled.processDesignHash);
     });
 
     it("editorial prose is excluded — renaming leaves the identity unmoved", () => {
         const regime = regimeValues()[0];
-        const a = snapshotAssemblyIdentity(draft({ [FIELD]: regime }, "One name"));
-        const b = snapshotAssemblyIdentity(draft({ [FIELD]: regime }, "A completely different name"));
+        const a = snapshotProcessDesignIdentity(draft({ [FIELD]: regime }, "One name"));
+        const b = snapshotProcessDesignIdentity(draft({ [FIELD]: regime }, "A completely different name"));
         expect(b.processDesignHash).toBe(a.processDesignHash);
     });
 
     it("the identity survives the draft's save → load round-trip unchanged", () => {
         const regime = regimeValues()[regimeValues().length - 1];
         const snapshot = draft({ [FIELD]: regime });
-        const before = snapshotAssemblyIdentity(snapshot);
+        const before = snapshotProcessDesignIdentity(snapshot);
         saveNamedDraft(snapshot);
         const loaded = loadNamedDraft(snapshot.slug);
         expect(loaded).not.toBeNull();
         // A design fill dropped by the persistence layer would show up here as
         // a MOVED hash — the composition the designer reopens would publish as
-        // a different assembly than the one they saved.
-        expect(snapshotAssemblyIdentity(loaded!).processDesignHash).toBe(before.processDesignHash);
+        // a different process design than the one they saved.
+        expect(snapshotProcessDesignIdentity(loaded!).processDesignHash).toBe(before.processDesignHash);
     });
 
     it("a clause with NO design fills contributes no values — its identity is fill-blind", () => {
@@ -203,8 +203,8 @@ describe("design fills are the composition's identity — the disclosure regime"
             ...base,
             clausesByOrderId: { [root.orderHash]: { [dimweight]: { unit: "cm-kg" } } },
         };
-        expect(snapshotAssemblyIdentity(withStrayValues).processDesignHash)
-            .toBe(snapshotAssemblyIdentity(base).processDesignHash);
+        expect(snapshotProcessDesignIdentity(withStrayValues).processDesignHash)
+            .toBe(snapshotProcessDesignIdentity(base).processDesignHash);
     });
 });
 

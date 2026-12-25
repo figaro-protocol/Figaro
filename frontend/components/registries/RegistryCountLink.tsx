@@ -11,7 +11,7 @@
  * `/processes`, character-identical and already drifting on where the "for
  * agents" note pointed); they live here now, keyed by `family`. Whatever is
  * genuinely family-specific — what a clause's article declaration sorts by,
- * what an assembly row is keyed by — stays on the page.
+ * what a process design row is keyed by — stays on the page.
  *
  * `members` carries NO scaffolding by design: /members is a one-subject page
  * whose only outbound links are the wizard and
@@ -21,7 +21,7 @@
 import Link from "@/components/shared/Link";
 import { useMemo } from "react";
 import { useAllRegisteredClauses } from "@/lib/registries/useClauseRegistry";
-import { usePublishedAssemblies } from "@/lib/registries/useProcessRegistry";
+import { usePublishedProcessDesigns } from "@/lib/registries/useProcessDesignRegistry";
 import { usePublishedAgreements } from "@/lib/registries/useAgreementRegistry";
 import { useRegisteredMembers } from "@/lib/registries/useRegisteredMembers";
 import { REGISTRY_FAMILY_NAMES } from "@/components/registries/registryFamilyNames";
@@ -40,10 +40,10 @@ const SCAFFOLDING: Record<
     { registry: string; event: string; dir: string } | null
 > = {
     clauses: { registry: "the list of keys (clause kind)", event: "Registered", dir: "clauses" },
-    // The reference agreements are derived from the reference assemblies'
+    // The reference agreements are derived from the reference process designs'
     // files, one per distinct agreement composition.
     agreements: { registry: "the list of keys (agreement kind)", event: "Registered", dir: "process-designs" },
-    assemblies: { registry: "the list of keys (process design kind)", event: "Registered", dir: "process-designs" },
+    processDesigns: { registry: "the list of keys (process design kind)", event: "Registered", dir: "process-designs" },
     members: null,
 };
 
@@ -51,15 +51,15 @@ const SCAFFOLDING: Record<
  *  never a count of zero. */
 function useFamilyCount(family: RegistryFamily): NetworkRead<number> {
     const clauses = useAllRegisteredClauses();
-    const assemblies = usePublishedAssemblies(undefined);
+    const processDesigns = usePublishedProcessDesigns(undefined);
     const agreements = usePublishedAgreements(undefined);
     const members = useRegisteredMembers();
     return useMemo(() => {
         if (family === "clauses") return mapRead(clauses.read, (rows) => rows.filter(isLiveRegistration).length);
         if (family === "agreements") return mapRead(agreements.read, (rows) => rows.length);
-        if (family === "assemblies") return mapRead(assemblies.read, (rows) => rows.length);
+        if (family === "process-designs") return mapRead(processDesigns.read, (rows) => rows.length);
         return mapRead(members.read, (rows) => rows.filter(isLiveRegistration).length);
-    }, [family, clauses.read, assemblies.read, agreements.read, members.read]);
+    }, [family, clauses.read, processDesigns.read, agreements.read, members.read]);
 }
 
 export function RegistryCountLink({ family }: { family: RegistryFamily }) {

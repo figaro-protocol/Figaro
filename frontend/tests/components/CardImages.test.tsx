@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { render } from "@testing-library/react";
-import { ProcessDesignImageView } from "@/components/assemblies/ProcessDesignImageView";
-import { processDesignImageOf } from "@/lib/registries/assemblyChoices";
-import { assemblyChoice } from "../support/assemblyChoice";
+import { ProcessDesignImageView } from "@/components/process-designs/ProcessDesignImageView";
+import { processDesignImageOf } from "@/lib/registries/processDesignChoices";
+import { processDesignChoice } from "../support/processDesignChoice";
 import { MemberCard } from "@/app/(app)/discover/_components/MemberCard";
 import { profileToListing } from "@/lib/registries/memberListing";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
@@ -17,7 +17,7 @@ vi.mock("@/lib/registries/useMemberResolutionHistory", () => ({
     useMemberResolutionHistory: () => ({ resolutionHistory: null }),
 }));
 
-const CHOICE = assemblyChoice();
+const CHOICE = processDesignChoice();
 
 const CID = "bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi";
 

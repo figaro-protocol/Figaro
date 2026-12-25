@@ -2,14 +2,14 @@
  * `/members/catalog` with no wallet connected: the wallet signs, it is never a
  * login.
  *
- * The page reads the item fields each bound assembly's clauses ask the catalog
- * for. The anonymous draft binds one registered assembly; the registry read
+ * The page reads the item fields each bound process design's clauses ask the catalog
+ * for. The anonymous draft binds one registered process design; the registry read
  * answers it with the freight-class clause (its spec, from `clauses/`,
  * declares the catalog fills), and the page asks for those fields in the item
  * row. Nothing asks the visitor to connect.
  *
  * Stood in for: the wallet (none connected), the draft's storage, the
- * assembly registry's answer, the image upload. The page, the form, the
+ * process design registry's answer, the image upload. The page, the form, the
  * clause-spec cache and the fill derivation are real.
  */
 import React from "react";
@@ -27,15 +27,15 @@ const m = vi.hoisted(() => ({
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock());
 vi.mock("@/components/members/IpfsImageUpload", () => ({ IpfsImageUpload: () => null }));
-vi.mock("@/lib/registries/assemblyChoices", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/registries/assemblyChoices")>()),
-    useAssemblyChoices: () => ({
+vi.mock("@/lib/registries/processDesignChoices", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/registries/processDesignChoices")>()),
+    useProcessDesignChoices: () => ({
         read: { status: "present", value: [{ processDesignHash: m.design, clauses: [m.clauseKey], state: "loaded", name: "Freight" }] },
     }),
 }));
 vi.mock("@/lib/registries/onboardingState", async (importOriginal) =>
     (await import("../support/onboardingDraft")).onboardingStateMock(await importOriginal<typeof import("@/lib/registries/onboardingState")>(), () =>
-        wizardDraft({ profile: MEMBER_DRAFT_PROFILE, assemblies: [{ processDesignHash: m.design }] }, "anonymous")));
+        wizardDraft({ profile: MEMBER_DRAFT_PROFILE, processDesigns: [{ processDesignHash: m.design }] }, "anonymous")));
 
 import OnboardingCatalogPage from "@/app/(app)/members/catalog/page";
 import { CONNECT_PROMPT } from "../lib/__fixtures__/noWallet";
@@ -46,7 +46,7 @@ describe("/members/catalog", () => {
         m.clauseKey = keyOf("figaro-freight-class");
     });
 
-    it("no wallet, read present: the item fields the bound assembly's clause asks for show, and no prompt to connect stands in for them", async () => {
+    it("no wallet, read present: the item fields the bound process design's clause asks for show, and no prompt to connect stands in for them", async () => {
         render(<OnboardingCatalogPage />);
         expect(await screen.findByText("Item properties the process designs you bound ask for (all optional)")).toBeInTheDocument();
         expect(screen.getByText("Freight class")).toBeInTheDocument();

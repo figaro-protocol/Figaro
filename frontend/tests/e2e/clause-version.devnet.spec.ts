@@ -7,7 +7,7 @@
  * registrations surface as two drawer rows under two keys, each labeled by
  * its spec's own title and version (the labels a reader cannot tell apart —
  * the key is the identity); composing the lookalike's row publishes an
- * assembly whose pinned assembly is keyed by the LOOKALIKE's key and never
+ * process design whose pinned process design is keyed by the LOOKALIKE's key and never
  * names the original's.
  *
  * Verification is out-of-band (registry reads, chain event → IPFS fetch),
@@ -18,14 +18,14 @@
  */
 import { test, expect } from './devnet-multi-test';
 import { CLAUSE_KIND } from '@figaro-protocol/sdk';
-import { makeProbeSpec, registerProbeClause } from './probeAssembly';
-import { discoverAnchoredAssemblies, readAgreementBinding, publishOrAdoptReviewed, composeCommerceOn, reviewDraft, readKeyBinding, registryClause, canvasOrders, openNewDesign } from './devnet-helpers';
+import { makeProbeSpec, registerProbeClause } from './probeProcessDesign';
+import { discoverAnchoredProcessDesigns, readAgreementBinding, publishOrAdoptReviewed, composeCommerceOn, reviewDraft, readKeyBinding, registryClause, canvasOrders, openNewDesign } from './devnet-helpers';
 
 
 test.setTimeout(240_000);
 
 test.describe('clause lookalike (devnet)', () => {
-    test('a lookalike of a registered clause is a second clause under its own key; composing it keys the assembly by it', async ({ page }) => {
+    test('a lookalike of a registered clause is a second clause under its own key; composing it keys the process design by it', async ({ page }) => {
         // Surface browser-side read failures in the test output — the loaded
         // gate turns a cold-cache publish into a disabled button, and the
         // console names WHY the registry read failed.
@@ -74,22 +74,22 @@ test.describe('clause lookalike (devnet)', () => {
         await lookalikeBox.check();
         await expect(originalBox, 'composing the lookalike leaves the original unselected').not.toBeChecked();
         const handle = await reviewDraft(page, {
-            name: `Lookalike probe assembly ${nonce}`,
+            name: `Lookalike probe process design ${nonce}`,
             summary: 'Lookalike coverage: composed on the lookalike registration.',
-            description: 'Single-node assembly composing a lookalike of a per-run probe clause.',
+            description: 'Single-node process design composing a lookalike of a per-run probe clause.',
         });
         const slug = await publishOrAdoptReviewed(page, handle);
 
-        // Out-of-band: the anchored assembly's agreement binds a registered
-        // agreement keyed by the lookalike's key, and the assembly hash
+        // Out-of-band: the anchored process design's agreement binds a registered
+        // agreement keyed by the lookalike's key, and the process design hash
         // the chain keys on derives that slug.
-        const anchored = (await discoverAnchoredAssemblies()).find((a) => a.slug === slug);
+        const anchored = (await discoverAnchoredProcessDesigns()).find((a) => a.slug === slug);
         expect(anchored, 'the published composition is anchored on-chain, its agreements registered').toBeTruthy();
         for (const entry of anchored!.agreements) {
             expect(await readAgreementBinding(entry.agreementHash), `agreement ${entry.id} binds a registered agreement`).not.toBeNull();
         }
         const composedKeys = anchored!.agreements.flatMap((a) => Object.keys(a.clauses).map((k) => k.toLowerCase()));
-        expect(composedKeys, 'the pinned assembly is keyed by the lookalike').toContain(lookalikeKey.toLowerCase());
+        expect(composedKeys, 'the pinned process design is keyed by the lookalike').toContain(lookalikeKey.toLowerCase());
         expect(composedKeys, 'and never names the original').not.toContain(originalKey.toLowerCase());
     });
 });

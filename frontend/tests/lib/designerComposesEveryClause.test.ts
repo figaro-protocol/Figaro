@@ -14,7 +14,7 @@ import path from "node:path";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { keyOf, pinSpec, primeClauseSpecs, authoredSpec } from "./primeClauseSpecs";
 import { loadPinnedBesideFiles } from "../support/pinnedSpec";
-import { projectSnapshotForReview } from "@/lib/designer/draftToAssembly";
+import { projectSnapshotForReview } from "@/lib/designer/draftToProcessDesign";
 import { groupClausesByArticle } from "@/lib/shared/clauseSpecSource";
 import { drawCanvas, snapshotOf } from "../support/designSnapshot";
 import type { DesignSnapshot } from "@/lib/designer/syntheticDesignStore";
@@ -33,7 +33,7 @@ function snapshotComposing(clauses: Record<string, Record<string, unknown>>): De
 function carried(snapshot: DesignSnapshot): string[] {
     const review = projectSnapshotForReview(snapshot);
     if (!review.ok) throw new Error(review.error);
-    const [entry] = review.assembly.agreements;
+    const [entry] = review.processDesign.agreements;
     return Object.keys(review.hydrated.agreements[entry.agreementHash.toLowerCase() as `0x${string}`].clauses).sort();
 }
 
@@ -60,7 +60,7 @@ describe("an agreement carries exactly the clauses its designer composed", () =>
         expect(Object.keys(review.composedByOrderId[order]).sort()).toEqual([keyOf("figaro-commerce"), keyOf("figaro-schedule")].sort());
     });
 
-    it("builds the same assembly whatever DAO wallet the build names", () => {
+    it("builds the same process design whatever DAO wallet the build names", () => {
         const snapshot = snapshotComposing({ [keyOf("figaro-schedule")]: {} });
         delete process.env.NEXT_PUBLIC_DAO_TREASURY;
         const unnamed = projectSnapshotForReview(snapshot);
