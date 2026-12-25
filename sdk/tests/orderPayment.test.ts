@@ -5,7 +5,8 @@
  * renamed field fails.
  */
 import { describe, expect, it } from "vitest";
-import { decodeAbiParameters, encodeAbiParameters, encodeFunctionData, encodePacked, getAddress, keccak256, toHex, verifyTypedData } from "viem";
+import { decodeAbiParameters, encodeAbiParameters, encodeFunctionData, encodePacked, getAddress, toHex, verifyTypedData } from "viem";
+import { labelHash } from "./hex.js";
 import { privateKeyToAccount } from "viem/accounts";
 import { computeCheckoutHash, computeProvenanceLeaf, verifyInclusionProof, type Agreement } from "../src/agreement.js";
 import { batchPayment, type SequencerQuote } from "../src/agent/sequencer.js";
@@ -108,7 +109,7 @@ describe("the payment sent with a commit", () => {
         version: "a1",
         buyer: PARTY,
         seller: OPERATOR,
-        clauses: [{ clause: keccak256(toHex("a clause")), data: { value: "1" } }],
+        clauses: [{ clause: labelHash("a clause"), data: { value: "1" } }],
         provenance: { agreementHash: `0x${"a1".repeat(32)}`, processDesignHash: `0x${"d1".repeat(32)}` },
     };
 

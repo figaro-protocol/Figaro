@@ -19,11 +19,10 @@ import { computeCheckoutHash, buildProvenanceInclusionProof, verifyInclusionProo
 import { keyOf, specSourceFromFixtures } from "./specFixtures.js";
 import { hydrateAuthored } from "./hydrate.js";
 import { ANVIL_ACCOUNTS } from "../../test/fixtures/anvilAccounts.js";
-import { BUYER, TOKEN, CORE, CHAIN_ID } from "./parties.js";
+import { BUYER, TOKEN, CORE, CHAIN_ID, SELLER2 as SELLER_A } from "./parties.js";
 
 const SPECS = specSourceFromFixtures(["figaro-commerce"]);
 
-const SELLER_A = ANVIL_ACCOUNTS[16];
 const SELLER_B = ANVIL_ACCOUNTS[6];
 
 /** Child listed FIRST to prove commit order comes from topology, not input. */

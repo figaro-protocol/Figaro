@@ -137,17 +137,20 @@ describe("withClauseBlinding — the committed set of one clause", () => {
     });
 });
 
+/** What the buyer fills in at the checkout: the line, and the private clause's own field. */
+const overrides = { [COMMERCE]: LINE, [PRIVATE_KEY]: { grade: "c" } };
+/** The agreement's entry for the clause of `key`. */
+const clauseOf = (agreement: Agreement, key: Hex) =>
+    agreement.clauses.find((c) => c.clause.toLowerCase() === key.toLowerCase())!;
+
 describe("the agent paths draw the blinding value where they collect the buyer's data", () => {
     const assembly = hydrateAuthored({
         agreements: [{ id: "agreement-0", clauses: { [COMMERCE]: {}, [PRIVATE_KEY]: {} }, follows: [] }],
     });
-    const overrides = { [COMMERCE]: LINE, [PRIVATE_KEY]: { grade: "c" } };
     const offerParams = () => ({
         assembly, seller: SELLER.address, currency: TOKEN, payment: 1000n, chainId: CHAIN_ID, core: CORE,
         deadline: DEADLINE, overrides, specs: SPECS,
     });
-    const clauseOf = (agreement: Agreement, key: Hex) =>
-        agreement.clauses.find((c) => c.clause.toLowerCase() === key.toLowerCase())!;
 
     it("buildBuyerOffer: two offers of one private value differ, each passes the sign gate, and the public clause carries none", async () => {
         const one = await buildBuyerOffer(buyerW, offerParams());
@@ -244,9 +247,6 @@ describe("a blinding value that comes from the design is never kept and never si
         processClauses: { [PRIVATE_KEY]: { blinding: DESIGNED } },
         agreements: [{ id: "agreement-0", clauses: { [COMMERCE]: {} }, follows: [] }],
     });
-    const overrides = { [COMMERCE]: LINE, [PRIVATE_KEY]: { grade: "c" } };
-    const clauseOf = (agreement: Agreement, key: Hex) =>
-        agreement.clauses.find((c) => c.clause.toLowerCase() === key.toLowerCase())!;
     const signedWith = (hydrated: typeof design, blinding: Hex) => {
         const built = instantiateRootAgreement(hydrated, { buyer: BUYER.address, seller: SELLER.address, overrides });
         const agreement: Agreement = {

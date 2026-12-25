@@ -6,6 +6,7 @@ import { marketShape, participation, participationByMarket, participationOfWalle
 import { Topology } from "../src/state.js";
 import type { CoreEvents } from "../src/state.js";
 import { coreEvents } from "./coreLogs.js";
+import { word } from "./hex.js";
 import type { ProcessGraph } from "../src/derive/graphs.js";
 import { OrderState } from "../src/types.js";
 import type { Hex, Address, OrderCommittedEvent } from "../src/types.js";
@@ -350,21 +351,20 @@ describe("walletRecord", () => {
 
 describe("marketShape and walletRecord — the edges of each check", () => {
     const PID3 = `0x${"00".repeat(31)}21` as Hex;
-    const O = (n: number) => `0x${"00".repeat(31)}${n.toString(16).padStart(2, "0")}` as Hex;
 
     /** Three processes of one buyer in one token. The first has two orders,
      *  at blocks 1 and 7, and is resolved; the two others have one order
      *  each, at blocks 3 and 5, and are open. */
     const three = coreEvents({
         orderCommitted: [
-            mkCommit({ orderHash: O(0x31), blockNumber: 1 }),
-            mkCommit({ orderHash: O(0x32), seller: SELLER2, payment: 150n, runningTotal: 250n, blockNumber: 7 }),
-            mkCommit({ orderHash: O(0x33), processId: PID2, payment: 70n, runningTotal: 70n, blockNumber: 3 }),
-            mkCommit({ orderHash: O(0x34), processId: PID3, payment: 30n, runningTotal: 30n, blockNumber: 5 }),
+            mkCommit({ orderHash: word(0x31), blockNumber: 1 }),
+            mkCommit({ orderHash: word(0x32), seller: SELLER2, payment: 150n, runningTotal: 250n, blockNumber: 7 }),
+            mkCommit({ orderHash: word(0x33), processId: PID2, payment: 70n, runningTotal: 70n, blockNumber: 3 }),
+            mkCommit({ orderHash: word(0x34), processId: PID3, payment: 30n, runningTotal: 30n, blockNumber: 5 }),
         ],
         orderResolved: [
-            { orderHash: O(0x31), processId: PROCESS_ID, sellerPayout: 300n, buyerPayout: 100n, blockNumber: 8 },
-            { orderHash: O(0x32), processId: PROCESS_ID, sellerPayout: 650n, buyerPayout: 150n, blockNumber: 8 },
+            { orderHash: word(0x31), processId: PROCESS_ID, sellerPayout: 300n, buyerPayout: 100n, blockNumber: 8 },
+            { orderHash: word(0x32), processId: PROCESS_ID, sellerPayout: 650n, buyerPayout: 150n, blockNumber: 8 },
         ],
         processResolved: [{ processId: PROCESS_ID, buyer: BUYER, orderCount: 2n, blockNumber: 8 }],
     });
@@ -393,7 +393,7 @@ describe("marketShape and walletRecord — the edges of each check", () => {
 
     it("gives a group's commit blocks in rising order, whatever order the processes were read in", () => {
         const topology = new Topology();
-        for (const [processId, orderHash, blockNumber] of [[PROCESS_ID, O(0x41), 9], [PID2, O(0x42), 1], [PID3, O(0x43), 5]] as const) {
+        for (const [processId, orderHash, blockNumber] of [[PROCESS_ID, word(0x41), 9], [PID2, word(0x42), 1], [PID3, word(0x43), 5]] as const) {
             topology.applyEvents(coreEvents({ orderCommitted: [mkCommit({ processId, orderHash, blockNumber })] }));
         }
         const graph: ProcessGraph = { boundary: "protocol-enforced", processes: topology.processes, topology };

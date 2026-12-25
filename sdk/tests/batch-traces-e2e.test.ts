@@ -82,15 +82,14 @@ import {
     encodeAbiParameters,
     encodePacked,
     http,
-    keccak256,
     numberToHex,
     parseAbi,
     sliceHex,
-    stringToHex,
     type Address,
     type Hex,
     type Log,
 } from "viem";
+import { labelHash } from "./hex.js";
 import { privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts";
 import { foundry } from "viem/chains";
 import { spawn, type ChildProcess } from "node:child_process";
@@ -386,7 +385,7 @@ describe("Batch E2E: the model's traces through the Core and the proof program",
     async function newParties(tag: string, initial: bigint): Promise<Party[]> {
         const parties: Party[] = [];
         for (let i = 0; i < 4; i++) {
-            const account = privateKeyToAccount(keccak256(stringToHex(`traces-e2e ${tag} ${ROLE[i]}`)));
+            const account = privateKeyToAccount(labelHash(`traces-e2e ${tag} ${ROLE[i]}`));
             const wallet = createWalletClient({ chain: foundry, transport, account });
             await testClient.setBalance({ address: account.address, value: 10n ** 20n });
             for (const [token, spender] of [
@@ -444,9 +443,9 @@ describe("Batch E2E: the model's traces through the Core and the proof program",
             seller: seller.account.address,
             clauses: [
                 { clause: run.clause, data: { trace: run.t, order: oid } },
-                { clause: keccak256(stringToHex(`traces-e2e other clause ${run.t}`)), data: { order: oid } },
+                { clause: labelHash(`traces-e2e other clause ${run.t}`), data: { order: oid } },
             ],
-            provenance: { agreementHash: keccak256(stringToHex(`traces-e2e agreement ${run.t}`)), processDesignHash: run.design },
+            provenance: { agreementHash: labelHash(`traces-e2e agreement ${run.t}`), processDesignHash: run.design },
         };
         const deadline = (await readChainTimestamp(publicClient)) + 24n * 3600n;
         const params = (token: Address, processId: Hex) => ({
@@ -457,7 +456,7 @@ describe("Batch E2E: the model's traces through the Core and the proof program",
             payment: BigInt(row[C_PAYMENT]),
             runningTotal: BigInt(row[C_CUMULATIVE]),
             checkoutHash: computeCheckoutHash(agreement),
-            salt: BigInt(keccak256(stringToHex(`traces-e2e salt ${run.t} ${oid}`))),
+            salt: BigInt(labelHash(`traces-e2e salt ${run.t} ${oid}`)),
             commitDeadline: deadline,
         });
         const direct = buildCommitment(params(tokenD, root ? ZERO_ID : run.processId.direct.get(pid)!), buildDomain(CHAIN_ID, core));
@@ -469,7 +468,7 @@ describe("Batch E2E: the model's traces through the Core and the proof program",
             b: batch.commitment,
             clauseDataHash,
             proof: buildSignedClauseInclusionProof(agreement, run.clause).proof,
-            contentRef: keccak256(stringToHex(`traces-e2e content ${run.t} ${oid}`)),
+            contentRef: labelHash(`traces-e2e content ${run.t} ${oid}`),
         };
         run.orders.push(order);
         if (!run.processOrders.has(pid)) run.processOrders.set(pid, []);
@@ -688,8 +687,8 @@ describe("Batch E2E: the model's traces through the Core and the proof program",
         for (let w = 0; w < fixture.traceCount; w += WAVE) {
             const wave: TraceRun[] = [];
             for (let t = w; t < Math.min(w + WAVE, fixture.traceCount); t++) {
-                const clause = keccak256(stringToHex(`traces-e2e clause ${t}`));
-                const design = keccak256(stringToHex(`traces-e2e process design ${t}`));
+                const clause = labelHash(`traces-e2e clause ${t}`);
+                const design = labelHash(`traces-e2e process design ${t}`);
                 const rows = fixture.traces[t].rows;
                 wave.push({
                     t,
@@ -808,7 +807,7 @@ describe("Batch E2E: the model's traces through the Core and the proof program",
     it("a step the Core refuses is refused by the relay or the proof program, and never lands", async () => {
         const parties = await newParties("refusals", 1000n);
         const [b1, b2, s1, s2] = parties;
-        const clause = keccak256(stringToHex("traces-e2e clause refusals"));
+        const clause = labelHash("traces-e2e clause refusals");
         const checkoutHash = computeCheckoutHash({
             version: "a1",
             buyer: b1.account.address,
@@ -937,7 +936,7 @@ describe("Batch E2E: the model's traces through the Core and the proof program",
         await commitBoth("a commit of zero payment", () => ({ payment: 0n, runningTotal: 0n, salt: 11n }));
         await commitBoth("a commit the buyer did not sign", () => ({ payment: 1n, runningTotal: 1n, salt: 12n, buyerSigner: s2 }));
         await commitBoth("an extension whose cumulative value is off by one", (p) => ({ processId: ids[p], payment: 1n, runningTotal: 7n, salt: 13n }));
-        await commitBoth("an extension of a process nobody opened", () => ({ processId: keccak256(stringToHex("nobody opened this")), payment: 1n, runningTotal: 6n, salt: 14n }));
+        await commitBoth("an extension of a process nobody opened", () => ({ processId: labelHash("nobody opened this"), payment: 1n, runningTotal: 6n, salt: 14n }));
         await commitBoth("an extension by another buyer", (p) => ({ processId: ids[p], buyer: b2, payment: 1n, runningTotal: 6n, salt: 15n }));
         {
             // A replay: the root order, as signed and landed.

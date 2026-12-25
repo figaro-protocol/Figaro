@@ -19,7 +19,8 @@
  * `fundingLegs.test.ts` compares the committed fixture with this output and
  * rewrites it under `HARVEST_FUNDING_LEG_RECEIPTS=1`.
  */
-import { encodeAbiParameters, encodeEventTopics, erc20Abi, keccak256, toHex, type Hex } from "viem";
+import { encodeAbiParameters, encodeEventTopics, erc20Abi, type Hex } from "viem";
+import { labelHash } from "./hex.js";
 import { ERC20_ABI } from "../src/abis.js";
 import { computeCommitmentProcessId, computeOrderHash } from "../src/commitments.js";
 import type { Address, Commitment } from "../src/types.js";
@@ -126,13 +127,13 @@ function commitment(label: string): Commitment {
         processId: `0x${"00".repeat(32)}`,
         buyer: A.buyer, seller: A.seller, token: A.token,
         payment: E18, runningTotal: E18,
-        checkoutHash: keccak256(toHex(label)),
+        checkoutHash: labelHash(label),
         salt: BigInt(label.length), commitDeadline: 1_900_000_000n,
     };
 }
 
 function receipt(label: string, to: Address, blockNumber: number, events: Event[]): FixtureReceipt {
-    const transactionHash = keccak256(toHex(`funding-leg-receipt:${label}`));
+    const transactionHash = labelHash(`funding-leg-receipt:${label}`);
     return {
         transactionHash, to, blockNumber,
         logs: events.map((e, logIndex) => ({ ...encode(e), blockNumber, transactionHash, logIndex })),

@@ -248,21 +248,20 @@ describe("the resolve memory and state gas constants, SDK and Foundry in lockste
 });
 
 describe("a chain without the transaction cap passes its own figure", () => {
-    const uncapped = 1n << 62n;
 
     it("readProcessResolveCapacity derives the ceiling under the caller's cap", async () => {
-        const capacity = await readProcessResolveCapacity(stubClient(1000n, 199_000_000n), CORE, PROCESS_ID, uncapped);
+        const capacity = await readProcessResolveCapacity(stubClient(1000n, 199_000_000n), CORE, PROCESS_ID, UNCAPPED);
         expect(capacity).toEqual({ activeOrderCount: 1000, cap: 1459, remaining: 459 });
     });
 
     it("maxOrdersResolvablePerProcess derives the ceiling under the caller's cap", async () => {
-        await expect(maxOrdersResolvablePerProcess(stubClient(0n, 199_000_000n), uncapped)).resolves.toBe(1459);
+        await expect(maxOrdersResolvablePerProcess(stubClient(0n, 199_000_000n), UNCAPPED)).resolves.toBe(1459);
     });
 
     it("assertOrderFitsResolveCap admits past the default cap under the caller's own", async () => {
         const client = stubClient(900n, 199_000_000n);
         await expect(assertOrderFitsResolveCap(client, CORE, PROCESS_ID)).rejects.toThrow(/permanently unresolvable/);
-        await expect(assertOrderFitsResolveCap(client, CORE, PROCESS_ID, uncapped)).resolves.toBeUndefined();
+        await expect(assertOrderFitsResolveCap(client, CORE, PROCESS_ID, UNCAPPED)).resolves.toBeUndefined();
     });
 });
 

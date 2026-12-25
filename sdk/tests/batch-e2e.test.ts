@@ -42,6 +42,7 @@ import {
     type Hex,
     type Address,
 } from "viem";
+import { labelHash } from "./hex.js";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { foundry } from "viem/chains";
 import type { ChildProcess } from "node:child_process";
@@ -198,13 +199,13 @@ describe("Batch E2E: SDK → Sequencer → BatchVerifier", () => {
         encodeContentFromSpec(parsedSpec, JSON.parse(CLAUSE_DATA), { stage: 0 }),
     );
     // The process design and the agreement the provenance leaf names.
-    const PROCESS_DESIGN = keccak256(stringToHex("batch-e2e-process-design"));
+    const PROCESS_DESIGN = labelHash("batch-e2e-process-design");
     const agreement: Agreement = {
         version: "a1",
         buyer: buyerAccount.address,
         seller: sellerAccount.address,
         clauses: [{ clause: clauseKey, data: JSON.parse(CLAUSE_DATA) }],
-        provenance: { agreementHash: keccak256(stringToHex("batch-e2e-agreement")), processDesignHash: PROCESS_DESIGN },
+        provenance: { agreementHash: labelHash("batch-e2e-agreement"), processDesignHash: PROCESS_DESIGN },
     };
     const checkoutHash = computeCheckoutHash(agreement);
     // The clause leaf's proof under that root: the attestation carries it.
@@ -337,7 +338,7 @@ describe("Batch E2E: SDK → Sequencer → BatchVerifier", () => {
         const processId = hashTypedData(typedData) as Hex;
         const orderHash = computeOrderHash(commitment, CHAIN_ID, batchVerifierAddress);
 
-        const clauseDataHash = keccak256(stringToHex(CLAUSE_DATA));
+        const clauseDataHash = labelHash(CLAUSE_DATA);
         const attestTyped = batchAttestationTypedData(
             "seller",
             { target: commitment, clauseId: clauseKey, stage: 0, contentRef, clauseDataHash, proof: clauseProof },

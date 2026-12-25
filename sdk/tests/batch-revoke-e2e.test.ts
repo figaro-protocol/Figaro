@@ -45,6 +45,7 @@ import {
 } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { foundry } from "viem/chains";
+import { word } from "./hex.js";
 import type { ChildProcess } from "node:child_process";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -220,7 +221,7 @@ describe("Batch E2E: a revocation mid-flight dead-letters the revoker alone", ()
                     token: tokenAddress,
                     payment: PAYMENT,
                     runningTotal: PAYMENT,
-                    checkoutHash: keccak256(`0x${salt.toString(16).padStart(64, "0")}`),
+                    checkoutHash: keccak256(word(salt)),
                     salt,
                     commitDeadline: computeDeadline(await readChainTimestamp(publicClient)),
                 },

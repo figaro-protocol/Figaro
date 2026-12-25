@@ -370,10 +370,12 @@ describe("the founder's address", () => {
     });
 });
 
+/** The calldata of a bundle of `c` sent to Multicall3. */
+const input = (c: readonly Call3Value[]) => encodeFunctionData({ abi: MULTICALL3_ABI, functionName: "aggregate3Value", args: [c] });
+
 describe("orderFeePaidIn: the fee read back from the commit's transaction", () => {
     const shares = orderFeeShares(1000n, { designer: DESIGNER, dao: DAO, founder: FOUNDER });
     const { calls } = orderFeeCalls(CORE, ROOT, SIG, SIG, shares);
-    const input = (c: readonly Call3Value[]) => encodeFunctionData({ abi: MULTICALL3_ABI, functionName: "aggregate3Value", args: [c] });
     /** The fee a bundle sent to Multicall3 paid, which the test expects to be read. */
     const read = (c: readonly Call3Value[]) => {
         const paid = orderFeePaidIn({ from: SENDER, to: MULTICALL3_ADDRESS, input: input(c) });
@@ -442,7 +444,6 @@ describe("orderFeePaidIn: the fee read back from the commit's transaction", () =
 describe("orderFeeBundleIn: the one parse of the bundle's calldata", () => {
     const shares = orderFeeShares(1000n, { designer: DESIGNER, dao: DAO, founder: FOUNDER });
     const { calls } = orderFeeCalls(CORE, ROOT, SIG, SIG, shares);
-    const input = (c: readonly Call3Value[]) => encodeFunctionData({ abi: MULTICALL3_ABI, functionName: "aggregate3Value", args: [c] });
     const lower = (c: Call3Value) => ({ ...c, target: c.target.toLowerCase() });
 
     it("splits the calls before the last from the last, in order and as carried", () => {

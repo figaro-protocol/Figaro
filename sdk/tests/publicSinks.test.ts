@@ -16,7 +16,8 @@
  * method fails here until it is added to the sweep.
  */
 import { describe, expect, it } from "vitest";
-import { encodeFunctionData, keccak256, stringToHex } from "viem";
+import { encodeFunctionData, stringToHex } from "viem";
+import { labelHash } from "./hex.js";
 import { buildBuyerOffer } from "../src/agent/originate.js";
 import { candidateForm } from "../src/agent/dispatchRace.js";
 import { serializeCommitmentPayload, type CommitmentPayload } from "../src/agent/coordination.js";
@@ -95,7 +96,7 @@ function attestationInputs(offer: CommitmentPayload) {
         stage: 0,
         clauseDataHash: hashClauseData(clauseEntry),
         inclusionProof: buildSignedClauseInclusionProof(offer.agreement, PRIVATE_KEY).proof,
-        contentRef: keccak256(stringToHex(`Report: delivered through the gate, code ${GATE_CODE}`)),
+        contentRef: labelHash(`Report: delivered through the gate, code ${GATE_CODE}`),
     };
 }
 

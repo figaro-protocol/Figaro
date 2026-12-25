@@ -48,7 +48,7 @@ import {
     type OfferPolicy,
 } from "../src/agent/index.js";
 import type { FigaroAddresses } from "../src/types.js";
-import { ANVIL_URL, MOCK_ERC20_ABI, deployContract, loadBytecode, requireAnvil } from "./batchHarness.js";
+import { ANVIL_URL, MOCK_ERC20_ABI, deployContract, loadBytecode, requireAnvil, tokenBalances } from "./batchHarness.js";
 import { commitDirect } from "./commitDirect.js";
 import { buildFundingLegReceipts } from "./fundingLegReceipts.js";
 import { readFundingLegs } from "../src/derive/fundingLegs.js";
@@ -231,9 +231,7 @@ describe("SDK Integration (Anvil)", () => {
     }, 60_000);
 
     it("RFQ round-trip: quote request → counter-drafts → cheapest wins → commit → resolve; the loser holds NOTHING", async () => {
-        const balanceOf = (who: Address) => publicClient.readContract({
-            address: tokenAddress, abi: MOCK_ERC20_ABI, functionName: "balanceOf", args: [who],
-        }) as Promise<bigint>;
+        const balances = (...holders: Address[]) => tokenBalances(publicClient, tokenAddress, ...holders);
 
         // The LOSING quoter: a wallet with ZERO tokens and ZERO approvals —
         // quoting is signature-only exposure, so it needs nothing to bid.
@@ -287,9 +285,7 @@ describe("SDK Integration (Anvil)", () => {
             .then((h) => publicClient.waitForTransactionReceipt({ hash: h }));
         await sellerWallet.writeContract({ address: tokenAddress, abi: MOCK_ERC20_ABI, functionName: "approve", args: [coreAddress, bonds.sellerBond] })
             .then((h) => publicClient.waitForTransactionReceipt({ hash: h }));
-        const [buyer0, winner0, loser0, core0] = await Promise.all([
-            balanceOf(buyerAccount.address), balanceOf(sellerAccount.address), balanceOf(loserAccount.address), balanceOf(coreAddress),
-        ]);
+        const [buyer0, winner0, loser0, core0] = await balances(buyerAccount.address, sellerAccount.address, loserAccount.address, coreAddress);
         expect(loser0, "the losing quoter holds ZERO tokens — quoting needed none").toBe(0n);
 
         // ── 4. The buyer signs EXACTLY ONE quote — the selection — and
@@ -303,7 +299,7 @@ describe("SDK Integration (Anvil)", () => {
             .then(({ hash }) => publicClient.waitForTransactionReceipt({ hash }));
         expect(commitReceipt.status).toBe("success");
         {
-            const [b, w, c] = await Promise.all([balanceOf(buyerAccount.address), balanceOf(sellerAccount.address), balanceOf(coreAddress)]);
+            const [b, w, c] = await balances(buyerAccount.address, sellerAccount.address, coreAddress);
             expect(buyer0 - b, "buyer bonded 2× the QUOTED price, not the ceiling").toBe(bonds.buyerBond);
             expect(winner0 - w, "winner bonded 2× the quoted cumulative value").toBe(bonds.sellerBond);
             expect(c - core0, "the Core holds both bonds in the quote's denomination").toBe(bonds.buyerBond + bonds.sellerBond);
@@ -320,9 +316,7 @@ describe("SDK Integration (Anvil)", () => {
         const resolveReceipt = await resolveProcess(buyerWallet, coreAddress, proc!.processId, [winner!.reply.commitment])
             .then(({ hash }) => publicClient.waitForTransactionReceipt({ hash }));
         expect(resolveReceipt.status).toBe("success");
-        const [buyerF, winnerF, loserF, coreF] = await Promise.all([
-            balanceOf(buyerAccount.address), balanceOf(sellerAccount.address), balanceOf(loserAccount.address), balanceOf(coreAddress),
-        ]);
+        const [buyerF, winnerF, loserF, coreF] = await balances(buyerAccount.address, sellerAccount.address, loserAccount.address, coreAddress);
         expect(buyer0 - buyerF, "buyer net paid exactly the winning quote").toBe(WINNING_QUOTE);
         expect(winnerF - winner0, "winner net earned exactly their quote").toBe(WINNING_QUOTE);
         expect(loserF - loser0, "the losing quoter is untouched — signature-only exposure").toBe(0n);

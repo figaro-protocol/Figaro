@@ -2,7 +2,6 @@ import { describe, it, expect } from "vitest";
 import { reconstruct, Topology, isProcessRoot } from "../src/state.js";
 import { coreEvents } from "./coreLogs.js";
 import { OrderState } from "../src/types.js";
-import { keccak256, toHex } from "viem";
 import { computeCommitmentProcessId, computeOrderHash } from "../src/commitments.js";
 import type {
     Commitment,
@@ -13,7 +12,7 @@ import type {
     ProcessResolvedEvent,
 } from "../src/types.js";
 import { BUYER, SELLER, TOKEN, CORE, CHAIN_ID } from "./parties.js";
-import { word } from "./hex.js";
+import { labelHash, word } from "./hex.js";
 
 const OTHER_BUYER = "0xdddddddddddddddddddddddddddddddddddddddd" as Address;
 
@@ -28,7 +27,7 @@ function commitSequence(buyer: Address, payments: bigint[], salt: bigint, firstB
         runningTotal += payment;
         const commitment: Commitment = {
             processId, buyer, seller: SELLER, token: TOKEN, payment, runningTotal,
-            checkoutHash: keccak256(toHex(`checkout ${salt} ${i}`)),
+            checkoutHash: labelHash(`checkout ${salt} ${i}`),
             salt: salt + BigInt(i), commitDeadline: 999999999n,
         };
         const id = computeCommitmentProcessId(commitment, CHAIN_ID, CORE);

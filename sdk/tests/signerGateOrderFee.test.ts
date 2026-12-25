@@ -12,7 +12,7 @@ import { MULTICALL3_ABI, MULTICALL3_ADDRESS, orderFee, orderFeeCalls, orderFeeSh
 import { CORE_ABI } from "../src/abis.js";
 import { FEE_DAO as DAO, FEE_DESIGNER as DESIGNER, FEE_ORDER as ROOT, FEE_SIG as SIG, addr } from "./madeUpCommitment.js";
 import { CHAIN_ID } from "./parties.js";
-import { policy as basePolicy, refusal } from "./signerFixtures.js";
+import { NOTHING_SPENT, policy as basePolicy, refusal } from "./signerFixtures.js";
 
 const RECORD = {
     figaroCore: addr("c0"), attestationCoordinator: addr("a7"), witnessSwapAndCommitCoordinator: addr("c5"),
@@ -45,7 +45,7 @@ const send = (calls: readonly Call3Value[], value: bigint, p = policy()) => eval
     to: MULTICALL3_ADDRESS,
     data: encodeFunctionData({ abi: MULTICALL3_ABI, functionName: "aggregate3Value", args: [calls] }),
     value, gas: GAS, maxFeePerGas: CAP, chainId: CHAIN_ID,
-}, { token: 0n, native: 0n });
+}, NOTHING_SPENT);
 const sum = (calls: readonly Call3Value[]) => calls.reduce((s, c) => s + c.value, 0n);
 
 describe("gate — an order fee's bundle", () => {
@@ -118,7 +118,7 @@ describe("gate — an order fee's bundle", () => {
         const nothing = calls.map((c, i) => (i === 0 ? { ...c, value: 0n } : c));
         expect(send(nothing, sum(nothing))).toEqual(refusal("the Multicall3 bundle carries a transfer of nothing"));
         expect(send([], 0n)).toEqual(refusal("the Multicall3 bundle is empty"));
-        expect(evaluateTransaction(policy(), { to: MULTICALL3_ADDRESS, data: `${AGGREGATE3_VALUE_SELECTOR}00`, value: 0n, gas: GAS, maxFeePerGas: CAP, chainId: CHAIN_ID }, { token: 0n, native: 0n }))
+        expect(evaluateTransaction(policy(), { to: MULTICALL3_ADDRESS, data: `${AGGREGATE3_VALUE_SELECTOR}00`, value: 0n, gas: GAS, maxFeePerGas: CAP, chainId: CHAIN_ID }, NOTHING_SPENT))
             .toEqual(refusal("Multicall3 calldata does not decode as aggregate3Value — never signed blind"));
     });
 
@@ -142,7 +142,7 @@ describe("gate — an order fee's bundle", () => {
         const derived = policyCallsFromRecord(RECORD, TOKEN);
         const other = "0x82ad56cb" as Hex; // aggregate3
         const p = policy({ ...derived.contracts, [MULTICALL3_TARGET]: [AGGREGATE3_VALUE_SELECTOR, other] });
-        expect(evaluateTransaction(p, { to: MULTICALL3_ADDRESS, data: `${other}00`, value: 0n, gas: GAS, maxFeePerGas: CAP, chainId: CHAIN_ID }, { token: 0n, native: 0n }))
+        expect(evaluateTransaction(p, { to: MULTICALL3_ADDRESS, data: `${other}00`, value: 0n, gas: GAS, maxFeePerGas: CAP, chainId: CHAIN_ID }, NOTHING_SPENT))
             .toEqual(refusal(`selector ${other} on Multicall3 is not one the gate reads — only aggregate3Value (${AGGREGATE3_VALUE_SELECTOR})`));
     });
 

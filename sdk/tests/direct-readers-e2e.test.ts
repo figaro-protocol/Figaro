@@ -27,9 +27,10 @@
  */
 import { beforeAll, describe, expect, it } from "vitest";
 import {
-    createPublicClient, createWalletClient, http, keccak256, parseAbi, stringToHex,
+    createPublicClient, createWalletClient, http, parseAbi,
     type Account, type Address,
 } from "viem";
+import { labelHash } from "./hex.js";
 import { privateKeyToAccount } from "viem/accounts";
 import { foundry } from "viem/chains";
 import {
@@ -59,9 +60,9 @@ const PAY_ONE = 300n;
 const PAY_TWO = 200n;
 const RT_TWO = PAY_ONE + PAY_TWO;
 
-const CLAUSE_KEY = keccak256(stringToHex("direct-readers clause"));
-const AGREEMENT_KEY = keccak256(stringToHex("direct-readers agreement"));
-const DESIGN = keccak256(stringToHex("direct-readers process design"));
+const CLAUSE_KEY = labelHash("direct-readers clause");
+const AGREEMENT_KEY = labelHash("direct-readers agreement");
+const DESIGN = labelHash("direct-readers process design");
 
 describe("the direct path's events, read by the SDK's readers", () => {
     const transport = http(ANVIL_URL);
@@ -194,7 +195,7 @@ describe("the direct path's events, read by the SDK's readers", () => {
 
         // ── An attestation, then the closing, on the rebuilt commitments ──
         const { proof } = buildSignedClauseInclusionProof(first, CLAUSE_KEY);
-        const contentRef = keccak256(stringToHex("first order's report"));
+        const contentRef = labelHash("first order's report");
         await send(sellerOne, coordinator, ATTESTATION_COORDINATOR_ABI, "attestAsSeller",
             [r1, CLAUSE_KEY, 1, hashClauseData(first.clauses[0]), proof, contentRef]);
         await send(buyer, core, CORE_ABI, "resolveProcess", [processId, [r1, r2]]);
