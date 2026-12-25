@@ -35,7 +35,7 @@ import {
     ladderLabelsOf, primeRegisteredClauseSpecs, standAtDeliveryDevice,
 } from './devnet-helpers';
 import {
-    C, CARRIER, COMMIT_ORDER, CUSTOMS, DEVICE, FORWARDER, INLAND, INSPECTOR, PRICES, SHIPPER, TRADELENS_BUYER as BUYER, findTradelensProcessDesign, signTradelensChain,
+    C, CARRIER, COMMIT_ORDER, CUSTOMS, DEVICE, FORWARDER, INLAND, INSPECTOR, PRICES, SHIPPER, TRADELENS_BUYER as BUYER, findTradelensProcessDesign, signTradelensChain, echoPageErrors,
 } from './tradelensScenario';
 import { committedOrders, walkLadderStages, resolveProcess, witnessInput, mintTestTokens, attestations, openOrderPage, witnessCapability, witnessExecute, openAuditEvidence, expectEvidenceLeaves, coreTokenBalances, orderAcceptor } from './devnet-steps';
 
@@ -69,10 +69,7 @@ test.describe('TRADELENS RUNTIME — six sellers bond, the container story attes
             base.set(who.toLowerCase(), await balanceOf(who));
         }
 
-        page.on('pageerror', (err) => console.log(`[tradelens-rt][pageerror] ${err.message}`));
-        page.on('console', (msg) => {
-            if (msg.type() === 'error') console.log(`[tradelens-rt][console.error] ${msg.text()}`);
-        });
+        echoPageErrors(page, 'tradelens-rt');
 
         // ── CHECKOUT: sign the six orders, relay to the shipper. ──
         await signTradelensChain(page);

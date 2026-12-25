@@ -67,6 +67,7 @@ import {
     confirmAgreementPreviews, deliveryClauseKeys, keyOf, primeRegisteredClauseSpecs, discoverAnchoredProcessDesigns, readLocalDeploymentConfig, memberProfileBindings,
     publishOrAdoptReviewed, anchoredProcessDesignHash, isBindingOf, composeCommerceOn, openFreshDesigner, publishSealingKeys, reviewDraft, onboardSeller, canvasOrders,
     openOrderRegistry, pinnedAgreementText, localPublicClient, pinnedCatalogOf,
+    registryClause,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS } from '../anvilAccounts';
 import { anchorAgreement, calculateBonds } from '@figaro-protocol/sdk';
@@ -149,7 +150,7 @@ test.describe('KIT DIAMOND — a DAG join: one buyer, four orders, two parents o
             // Design time is STRUCTURAL: select the clauses
             // and the nesting; the mode/band CHOICES are the buyer's, at checkout.
             const composeHandoffProximity = async () => {
-                await page.getByTestId(`drawer-registry-clause-${DELIVERY_CLAUSES.handoff}`).check();
+                await registryClause(page, DELIVERY_CLAUSES.handoff).check();
                 await page
                     .getByTestId(`drawer-nested-handoff-${DELIVERY_CLAUSES.proximity}`)
                     .getByTestId(`drawer-registry-clause-${DELIVERY_CLAUSES.proximity}`)
@@ -162,15 +163,15 @@ test.describe('KIT DIAMOND — a DAG join: one buyer, four orders, two parents o
             // B — component supplier: merchant PROCESS ladder (the designation
             // key) + hand-off + the proximity witness.
             await openNode(bId);
-            await page.getByTestId(`drawer-registry-clause-${DELIVERY_CLAUSES.merchant}`).check();
+            await registryClause(page, DELIVERY_CLAUSES.merchant).check();
             await composeHandoffProximity();
             // C — component supplier: merchant PROCESS ladder + emissions.
             await openNode(cId);
-            await page.getByTestId(`drawer-registry-clause-${DELIVERY_CLAUSES.merchant}`).check();
-            await page.getByTestId(`drawer-registry-clause-${EMISSIONS_CLAUSE}`).check();
+            await registryClause(page, DELIVERY_CLAUSES.merchant).check();
+            await registryClause(page, EMISSIONS_CLAUSE).check();
             // D — the final leg: courier PROCESS ladder + hand-off + proximity.
             await openNode(dId);
-            await page.getByTestId(`drawer-registry-clause-${DELIVERY_CLAUSES.courier}`).check();
+            await registryClause(page, DELIVERY_CLAUSES.courier).check();
             await composeHandoffProximity();
 
             // Editorial identity + publish.

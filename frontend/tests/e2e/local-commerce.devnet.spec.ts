@@ -88,7 +88,7 @@ import { maxUint256, parseEther, type Hex } from 'viem';
 import {
     assertPinnedInIpfs, confirmAgreementPreviews, deliveryClauseKeys, keyOf, primeRegisteredClauseSpecs, DELIVERY_DEVICE, ensureDeliveryProcessDesign, fillDeliveryCheckout, ladderLabelsOf,
     memberProfileBindings, anchoredProcessDesignHash, isBindingOf, deployPayoutRoutingStandIn, namePayoutRoutingContract, publishSealingKeys,
-    pinnedAgreementText, standAtDeliveryDevice,
+    pinnedAgreementText, standAtDeliveryDevice, ipfsCat,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS } from '../anvilAccounts';
 import { anchorAgreement } from '@figaro-protocol/sdk';
@@ -549,7 +549,7 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
         // (the boundary rule, ARCHITECTURE.md § "The other boundary").
         {
             const cid = evidenceUri.replace('ipfs://', '');
-            const res = await fetch(`http://127.0.0.1:5001/api/v0/cat?arg=${encodeURIComponent(cid)}`, { method: 'POST' });
+            const res = await ipfsCat(encodeURIComponent(cid));
             expect(res.ok, 'the evidence artifact is fetchable from Kubo').toBe(true);
             const evidence = await res.json() as { kind: string; lat?: number; lon?: number; geohash?: string; rawCaptureHash?: string };
             expect(evidence.kind, 'the artifact records the capture kind').toBe('geolocation-cross-check');

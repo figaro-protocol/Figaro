@@ -109,7 +109,7 @@ import {
     type VenueEvent,
 } from '@figaro-protocol/sdk/derive';
 import { formatToken } from '@/lib/shared/utils';
-import { LOCAL_ANVIL, RPC_URL, discoverAnchoredProcessDesigns, localPublicClient, pinWitnessBytes, readAgreementBinding, readLocalDeploymentConfig, keyOf, primeRegisteredClauseSpecs } from './devnet-helpers';
+import { LOCAL_ANVIL, RPC_URL, discoverAnchoredProcessDesigns, localPublicClient, pinWitnessBytes, readAgreementBinding, readLocalDeploymentConfig, keyOf, primeRegisteredClauseSpecs, IPFS_GATEWAY_URL } from './devnet-helpers';
 import { CORE_ABI } from '@/lib/core/contracts';
 import { TEST_TOKEN_ABI, sendAs, attestDirect, commitDesignOrder, attestations, fundDevnetWallets } from './devnet-steps';
 
@@ -183,10 +183,9 @@ async function expectedLegEdges(
 // ── The out-of-band substance seam, shared by all three tests: pin
 //    (`pinWitnessBytes`, devnet-helpers) / recover witness bytes the way any
 //    stranger derives them from the event alone. ──
-const GATEWAY = (process.env.NEXT_PUBLIC_IPFS_GATEWAY_URL ?? 'http://127.0.0.1:8080').replace(/\/$/, '');
 const fetchWitnessBytes = async (contentRef: string): Promise<Hex | null> => {
     try {
-        const res = await fetch(`${GATEWAY}/ipfs/${witnessCid(contentRef)}`);
+        const res = await fetch(`${IPFS_GATEWAY_URL}/ipfs/${witnessCid(contentRef)}`);
         if (!res.ok) return null;
         const hex = bytesToHex(new Uint8Array(await res.arrayBuffer()));
         return keccak256(hex).toLowerCase() === contentRef.toLowerCase() ? hex : null;
@@ -674,8 +673,8 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
             ...process.env,
             RPC_URL,
             DEPLOYMENT_RECORD: DEPLOYMENT_RECORD_PATH,
-            IPFS_GATEWAY_URL: GATEWAY,
-            IPFS_FALLBACK_GATEWAY_URL: GATEWAY,
+            IPFS_GATEWAY_URL,
+            IPFS_FALLBACK_GATEWAY_URL: IPFS_GATEWAY_URL,
             FIGARO_ANALYST_PORT: String(ANALYST_PORT),
             FIGARO_ANALYST_BEARER_FILE: tokenFile,
             FIGARO_ANALYST_CORS_ORIGINS: siteOrigin,

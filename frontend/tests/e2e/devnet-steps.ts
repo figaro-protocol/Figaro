@@ -5,7 +5,7 @@
  * a figure, a refusal) stays in the test, between the steps.
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { createWalletClient, formatEther, http, keccak256, parseEther, parseUnits, stringToHex, type Hex } from 'viem';
+import { formatEther, keccak256, parseEther, parseUnits, stringToHex, type Hex } from 'viem';
 import { privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import { buildCommitment, buildDomain, buildOrderAgreement, buildSignedClauseInclusionProof, calculateBonds, generateSalt, hashClauseData } from '@figaro-protocol/sdk';
 import { ATTESTATION_COORDINATOR_ABI, KEY_REGISTRY_ABI } from '@figaro-protocol/sdk';
@@ -18,7 +18,7 @@ import { specSource } from '@/lib/shared/clauseSpecSource';
 import { CORE_ABI } from '@/lib/core/contracts';
 import {
     anchoredProcessDesignHash, deliveryClauseKeys, discoverAnchoredProcessDesigns, discoverSeedProcessDesigns, ensureDeliveryProcessDesign, holdWalletSend, isBindingOf, LOCAL_ANVIL, localPublicClient,
-    memberProfileBindings, pinJSONToIPFS, readLocalDeploymentConfig, RPC_URL, seedRegisteredMember, waitForConnected, authorizeFundingToken, type DiscoveredProcessDesign,
+    memberProfileBindings, pinJSONToIPFS, walletOf, readLocalDeploymentConfig, RPC_URL, seedRegisteredMember, waitForConnected, authorizeFundingToken, type DiscoveredProcessDesign,
     type SeedMemberProfile, confirmAgreementPreviews, drawTwoOrderDesign, onboardSeller, publishOrAdoptReviewed, publishSealingKeys, registryClause, reviewDraft, TEST_TOKEN_ABI,
     keyRegistryAddress, registeredKeys,
 } from './devnet-helpers';
@@ -56,8 +56,6 @@ export const tokenDecimals = (token: Hex): Promise<number> =>
 /** The symbol `token` states, read from the token contract. */
 export const tokenSymbol = (token: Hex): Promise<string> =>
     localPublicClient().readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'symbol' });
-
-const walletOf = (account: PrivateKeyAccount) => createWalletClient({ account, chain: LOCAL_ANVIL, transport: http(RPC_URL) });
 
 /** `who` sends one contract call, with `value` of the chain's own token when the call takes a payment, and it succeeds on the chain. */
 export async function sendAs(who: PrivateKeyAccount, call: Parameters<ReturnType<typeof walletOf>['writeContract']>[0], value?: bigint) {
