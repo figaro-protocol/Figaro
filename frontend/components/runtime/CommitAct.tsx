@@ -23,6 +23,7 @@ import type { ResolutionUniverse } from "@figaro-protocol/sdk";
 import type { ComponentProps } from "react";
 import { Button } from "@/components/ui/Button";
 import { commitBroadcastCall } from "@/lib/checkout/orderCommitmentFlow";
+import { CHAIN_TIME_UNREAD_TEXT, DEADLINE_PASSED_TEXT, deadlinePassed } from "@/lib/checkout/commitDeadline";
 import { usePayloadPath } from "@/lib/checkout/pathChoice";
 import { useCheckedRelay } from "@/lib/registries/useCheckedRelay";
 import { namedPathContract } from "@/lib/core/signedCommitment";
@@ -48,7 +49,11 @@ import { FAILED, PENDING, present, type NetworkRead } from "@/lib/shared/network
  *    device clock: the Core refuses a commitment whose deadline is before
  *    the block that carries it, so past it no act is offered, and none is
  *    offered while the chain's time is unread. `watchDeadline: false` reads
- *    no block (a page whose order on screen is not one to send yet). */
+ *    no block (a page whose order on screen is not one to send yet). The
+ *    flow reads the chain's time again when the party confirms, before
+ *    anything is asked of the wallet (`assertDeadlineStands`,
+ *    `lib/checkout/commitDeadline.ts`): a deadline that passes with the
+ *    agreement preview open stops the act there, in the same words. */
 export function useCommitActReads(
     payload: CommitmentPayload | null,
     account: `0x${string}` | undefined,
@@ -85,7 +90,7 @@ export function useCommitActReads(
     const chainTime: NetworkRead<bigint> = !watchDeadline
         ? PENDING
         : latest.data ? present(latest.data.timestamp) : latest.isError ? FAILED : PENDING;
-    const expired = !!commitment && chainTime.status === "present" && chainTime.value > commitment.commitDeadline;
+    const expired = !!commitment && chainTime.status === "present" && deadlinePassed(commitment, chainTime.value);
     const offered = chainTime.status === "present" && !expired;
 
     /** The gas cost's call: the next transaction this wallet sends for the
@@ -140,19 +145,20 @@ export function CommitActButton({ reads, onAct, acting, words, testId, size, cla
 }
 
 /** Why no commit act is offered: the deadline has passed by the chain's
- *  time, or the chain's time could not be read. Nothing otherwise. */
+ *  time, or the chain's time could not be read. Nothing otherwise. The words
+ *  are the ones the flow stops a confirmed act with (`commitDeadline.ts`). */
 export function CommitDeadlineHold({ reads, testIdPrefix, className = "" }: { reads: CommitActReads; testIdPrefix: string; className?: string }) {
     if (reads.expired) {
         return (
             <p className={`${className} text-xs text-ink-muted`.trim()} data-testid={`${testIdPrefix}-expired`}>
-                Its deadline has passed on the chain, so this order can no longer be sent.
+                {DEADLINE_PASSED_TEXT}
             </p>
         );
     }
     if (reads.chainTime.status === "failed") {
         return (
             <p className={`${className} text-xs text-warning-fg`.trim()} data-testid={`${testIdPrefix}-time-unread`}>
-                The chain&rsquo;s time could not be read, so it is not known whether the deadline has passed; nothing is offered until it is read.
+                {CHAIN_TIME_UNREAD_TEXT}
             </p>
         );
     }

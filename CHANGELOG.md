@@ -31,6 +31,23 @@ Found by reading the 81 places where the SDK's tests and the browser specs did o
 - **`payout-routing.sepolia.spec.ts`** keeps the sealing keys when it clears storage, as the two specs
   sharing its browser profile do; **`live-order.sepolia.spec.ts`** no longer waits for a checkbox the
   wizard does not render.
+### The site: an order's deadline is read again when the party confirms
+
+- **A deadline that passes with the agreement preview open stops the act before the wallet is asked.** The
+  deadline was held against the chain's latest block only when a commit act was offered. When it passed
+  while the preview stood open, the party confirmed, the act sent its bond approval, and only then the Core
+  refused the simulated commit (`DeadlineExpired`): the party paid gas for an approval it could not use. No
+  token was lost. The order flow now reads the chain's time once more right after each confirm
+  (`assertDeadlineStands`, `frontend/lib/checkout/commitDeadline.ts`, called by the sign step and the commit
+  step of `frontend/lib/checkout/orderCommitmentFlow.ts`), before a signature, a bond approval or a commit:
+  past the deadline, or with the chain's time unread, it stops there, in the words the act card holds an
+  order with, which stand once in that file. It covers the accept and both sends on `/orders`, every
+  counter-signature and send on `/sign`, and the buyer's signature at checkout.
+- `core-refusal-text.devnet.spec.ts` holds the new stop on a chain (no `OrderCommitted`, no bond moved, no
+  approval sent), and holds the text of a refusal of the Core with one a page still reaches: one order
+  accepted from two tabs, whose second commit the Core refuses (`ProcessAlreadyExists`).
+- Tests: `frontend/tests/lib/orderCommitmentFlowSign.test.tsx`,
+  `frontend/tests/components/OrdersListDeadlineAtConfirm.test.tsx`.
 
 ### The site: a refused process design reads as refused, `/sign` holds the deadline, and "Active" is one word
 

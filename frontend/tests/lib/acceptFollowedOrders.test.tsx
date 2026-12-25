@@ -46,7 +46,7 @@ const PROCESS = `0x${"9a".repeat(32)}` as Hex;
 /** An order hash no row's fields hash to. */
 const UNHASHED_ORDER = `0x${"01".repeat(32)}` as Hex;
 
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).signingWagmiMock({ address: () => SELLER, client: () => ({}) }));
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).signingWagmiMock({ address: () => SELLER }));
 
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x00000000000000000000000000000000000000c0" }));

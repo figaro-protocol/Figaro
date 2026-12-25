@@ -43,7 +43,11 @@ const CURRENCY = `0x${"ab".repeat(20)}` as Hex;
 /** The one list of keys every kind is read from. */
 const KEY_REGISTRY = `0x${"a5".repeat(20)}` as Hex;
 
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).signingWagmiMock({ address: () => SELLER, client: () => chainClient }));
+vi.mock("wagmi", async () => {
+    // The chain's time, which the flow reads at each confirm, beside the registry reads.
+    const timed = (await import("../support/chainTimeMock")).chainTimeClient();
+    return (await import("../support/wagmiMock")).signingWagmiMock({ address: () => SELLER, client: () => ({ ...chainClient, ...timed }) });
+});
 
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x00000000000000000000000000000000000000c0" }));

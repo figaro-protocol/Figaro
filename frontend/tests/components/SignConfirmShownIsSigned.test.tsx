@@ -27,7 +27,7 @@ const CURRENCY = `0x${"ab".repeat(20)}` as Hex;
 
 const s = vi.hoisted(() => ({ typedData: [] as Array<{ primaryType: string; message: Record<string, unknown> }> }));
 
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).signingWagmiMock<{ primaryType: string; message: Record<string, unknown> }>({ address: () => BUYER, client: () => ({ chain: { id: 31337 } }) }, (typedData) => { s.typedData.push(typedData); }));
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).signingWagmiMock<{ primaryType: string; message: Record<string, unknown> }>({ address: () => BUYER }, (typedData) => { s.typedData.push(typedData); }));
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x00000000000000000000000000000000000000c0" }));
 vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({
