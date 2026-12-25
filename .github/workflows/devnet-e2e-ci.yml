@@ -20,7 +20,8 @@ name: Devnet E2E CI
 #     `devnet-standalone` project's four specs on the same chain. The nightly
 #     schedule, a dispatch with suite=full, and a pull request that touches a
 #     flow path (the app routes, frontend/lib, the SDK's source, the
-#     contracts, or this file). The full scope deploys with the relay this
+#     contracts, the browser specs with their helpers and seeding scripts,
+#     or this file). The full scope deploys with the relay this
 #     tree builds and then runs the `devnet-relay` project's three specs
 #     (batch-events, batch-process, relay-transport), which start that relay.
 #   - spine: the `orders-accept` spec (the bilateral spine) only. A push to
@@ -131,6 +132,10 @@ jobs:
                   flow() {
                       case "$1" in
                           "frontend/app/(app)/"* | frontend/lib/* | sdk/src/* | src/* | .github/workflows/devnet-e2e-ci.yml) ;;
+                          # The specs themselves, their helpers and the scripts
+                          # that seed the chain they run on: a change to one is
+                          # proven only by running it.
+                          frontend/tests/e2e/* | frontend/scripts/* | frontend/playwright.config.ts) ;;
                           *) return 1 ;;
                       esac
                   }
