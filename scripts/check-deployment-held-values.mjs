@@ -110,3 +110,10 @@ export function contentUrl(uri, gateway) {
     if (/^https:\/\//.test(uri)) return uri;
     return null;
 }
+
+/** The response to a GET of `uri` where `contentUrl` reads it, bounded at 30 s;
+ *  null where it reads none. */
+export async function fetchContent(uri, gateway) {
+    const url = contentUrl(uri, gateway);
+    return url ? fetch(url, { signal: AbortSignal.timeout(30_000) }) : null;
+}
