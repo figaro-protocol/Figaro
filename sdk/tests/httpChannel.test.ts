@@ -8,7 +8,7 @@ import { serializeCommitmentPayload } from "../src/agent/coordination.js";
 import { prepareOffer } from "../src/agent/sealedOffer.js";
 import { COMMITMENT_TYPES, buildDomain } from "../src/commitments.js";
 import type { DIDDocument } from "../src/agent/did.js";
-import { BUYER, SELLER, PUBLISHED, SEALED_SEND, SEALED_ANSWER, buildOffer, sellerHandler, startSellerServer, sellerDidDocument } from "./offerHandshake.js";
+import { BUYER, SELLER, PUBLISHED, SEALED_SEND, SEALED_ANSWER, buildOffer, sellerHandler, startSellerServer, sellerDidDocument, withSellerServer } from "./offerHandshake.js";
 import { CHAIN_ID, CORE } from "./parties.js";
 
 // ── Fixtures (no chain — signing is local; the socket is real) ────────────────
@@ -17,8 +17,7 @@ import { CHAIN_ID, CORE } from "./parties.js";
 
 describe("HttpChannel — offer round-trip over a real HTTP socket", () => {
     it("carries a buyer offer to the seller and returns a verifiable counter-signature", async () => {
-        const { url, stop } = await startSellerServer(makeHttpOfferResponder(sellerHandler, SEALED_ANSWER));
-        try {
+        await withSellerServer(makeHttpOfferResponder(sellerHandler, SEALED_ANSWER), async (url) => {
             const channel = new HttpChannel({ resolveEndpoint: async () => url, ...SEALED_SEND });
             const offer = await buildOffer();
             const signed = await channel.sendOffer(SELLER.address, offer);
@@ -35,9 +34,7 @@ describe("HttpChannel — offer round-trip over a real HTTP socket", () => {
             expect(ok).toBe(true);
             // The buyer's original signature is untouched by the wire.
             expect(signed!.buyerSig).toBe(offer.buyerSig);
-        } finally {
-            await stop();
-        }
+        });
     });
 
     it("returns null when the seller declines a clean offer (204)", async () => {

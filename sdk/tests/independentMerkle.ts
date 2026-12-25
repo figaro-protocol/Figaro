@@ -46,6 +46,11 @@ export function clauseLeaf(clauseKey: string, dataHash: string): `0x${string}` {
     return hex(keccak_256(keccak_256(cat(bytes(clauseKey), bytes(dataHash)))));
 }
 
+/** A leaf of a process design's own tree, under its own domain. */
+export function processDesignLeaf(key: string, dataHash: string): `0x${string}` {
+    return keccakHex(keccakHex(keccakHex(utf8Hex("figaro-process-design-leaf")), key, dataHash));
+}
+
 /** The root over the leaves, sorted ascending, odd node promoted. */
 export function rootOf(leaves: readonly string[]): `0x${string}` {
     if (leaves.length === 0) return `0x${"00".repeat(32)}`;

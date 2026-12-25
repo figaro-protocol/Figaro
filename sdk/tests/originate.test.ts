@@ -20,7 +20,7 @@ import { computeCheckoutHash } from "../src/agreement.js";
 import { buildDomain, COMMITMENT_TYPES } from "../src/commitments.js";
 import { processDesignHashOf } from "../src/process.js";
 import type { Address } from "../src/types.js";
-import { keyOf, specSourceFromFixtures } from "./specFixtures.js";
+import { DESIGNER_DOCUMENTS, DESIGNER_EVENTS, keyOf, specSourceFromFixtures } from "./specFixtures.js";
 import { hydrateAuthored, profileBinding } from "./hydrate.js";
 import { BUYER, CHAIN_NOW, COMMERCE_DESIGN as processDesign, DEADLINE, POLICY as policy, SELLER, SPECS, buyerW, itemLine, sellerW } from "./offerHandshake.js";
 import type { PublicClient } from "viem";
@@ -346,23 +346,21 @@ describe("the designer's values — never changed by a buyer or a seller", () =>
     // designer's value; the sign gate refuses an agreement whose clause
     // carries another, wherever the override came from.
     const DESIGN_SPECS = specSourceFromFixtures(["figaro-commerce", "figaro-consent", "figaro-applicable-law", "figaro-property-transfer"]);
-    const DOCS = [{ documentHash: `0x${"d0".repeat(32)}`, documentVersion: "1.0.0", documentTitle: "Terms of Service" }];
     const FORGED = [{ documentHash: `0x${"ee".repeat(32)}`, documentVersion: "1.0.0", documentTitle: "Terms of Service" }];
-    // The designer's value of a PROCESS-DESIGN-SCOPED clause with a design fill …
-    const EVENTS = ["Sale of the consignment agreed mid-voyage, ownership passing at resolution"];
-    // … and the buyer's fill, at checkout, of the forum clause the designer
-    // composed with no values — once for the whole process.
+    // DESIGNER_EVENTS is the designer's value of a PROCESS-DESIGN-SCOPED clause
+    // with a design fill; FORUM is the buyer's fill, at checkout, of the forum
+    // clause the designer composed with no values — once for the whole process.
     const FORUM = { applicableLaw: "England-Wales", forum: "LCIA-arbitration" };
     const designed = hydrateAuthored({
         processDesignClauses: {
-            [keyOf("figaro-property-transfer")]: { anticipatedEvents: EVENTS },
+            [keyOf("figaro-property-transfer")]: { anticipatedEvents: DESIGNER_EVENTS },
             [keyOf("figaro-applicable-law")]: {},
         },
         agreements: [{
             id: "agreement-0",
             clauses: {
                 [keyOf("figaro-commerce")]: {},
-                [keyOf("figaro-consent")]: { documents: DOCS },
+                [keyOf("figaro-consent")]: { documents: DESIGNER_DOCUMENTS },
             },
             follows: [],
         }],

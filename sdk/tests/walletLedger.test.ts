@@ -5,9 +5,8 @@ import type { ReadScope } from "../src/derive/scope.js";
 import { calculateBonds, calculateResolution } from "../src/bonds.js";
 import type { CoreEvents } from "../src/state.js";
 import type { Hex, Address, OrderCommittedEvent } from "../src/types.js";
-import { BUYER, SELLER, SELLER2, TOKEN, CHAIN_ID } from "./parties.js";
+import { BUYER, SELLER, SELLER2, TOKEN, TOKEN2, CHAIN_ID } from "./parties.js";
 
-const TOKEN2 = "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee" as Address;
 const PID = `0x${"01".repeat(32)}` as Hex;
 const PID2 = `0x${"11".repeat(32)}` as Hex;
 const O1 = `0x${"02".repeat(32)}` as Hex;

@@ -30,7 +30,7 @@ import { MAX_OFFER_WIRE_BYTES, prepareOffer } from "../src/agent/sealedOffer.js"
 import { COMMITMENT_TYPES, buildDomain } from "../src/commitments.js";
 import { didWebEndpointResolver } from "../src/agent/httpChannel.js";
 import type { DIDDocument } from "../src/agent/did.js";
-import { BUYER, SELLER, SELLER_KEY, SEALED_SEND, SEALED_ANSWER, buildOffer, sellerHandler, startSellerServer, sellerDidDocument } from "./offerHandshake.js";
+import { BUYER, SELLER, SELLER_KEY, SEALED_SEND, SEALED_ANSWER, buildOffer, sellerHandler, startSellerServer, sellerDidDocument, verifies, withSellerServer } from "./offerHandshake.js";
 import { CHAIN_ID, CORE, DEPLOYMENT } from "./parties.js";
 
 describe("the A2A envelope codec", () => {
@@ -62,25 +62,13 @@ describe("the A2A envelope codec", () => {
 
 describe("A2aChannel over a real socket", () => {
     it("carries the full origination handshake — offer out, counter-signed envelope back, both sigs verify", async () => {
-        const { url, stop } = await startSellerServer(makeA2aOfferResponder(sellerHandler, SEALED_ANSWER));
-        try {
+        await withSellerServer(makeA2aOfferResponder(sellerHandler, SEALED_ANSWER), async (url) => {
             const channel = new A2aChannel({ resolveEndpoint: async () => url, ...SEALED_SEND });
             const offer = await buildOffer();
             const signed = await channel.sendOffer(SELLER.address, offer);
             expect(signed).not.toBeNull();
-            const domain = buildDomain(CHAIN_ID, CORE);
-            for (const [sig, signer] of [
-                [signed!.buyerSig!, BUYER.address],
-                [signed!.sellerSig!, SELLER.address],
-            ] as const) {
-                expect(await verifyTypedData({
-                    address: signer, domain, types: COMMITMENT_TYPES,
-                    primaryType: "Commitment", message: signed!.commitment as never, signature: sig,
-                })).toBe(true);
-            }
-        } finally {
-            await stop();
-        }
+            await verifies(signed!);
+        });
     });
 
     it("a policy decline is a result message with no envelope — sendOffer returns null", async () => {
@@ -122,7 +110,7 @@ describe("A2aChannel over a real socket", () => {
         // published format states (counter-signature elided — interop here
         // is about the WIRE). The SDK's sealing functions stand in for the
         // seller's own implementation of that format.
-        const { url, stop } = await startSellerServer(async (body) => {
+        await withSellerServer(async (body) => {
             const req = JSON.parse(body);
             const opened = await openSealedOrder({
                 message: parseSealedOrderMessage(JSON.stringify(req.params.message.parts[0].data)),
@@ -141,15 +129,12 @@ describe("A2aChannel over a real socket", () => {
                     },
                 }),
             };
-        });
-        try {
+        }, async (url) => {
             const channel = new A2aChannel({ resolveEndpoint: async () => url, ...SEALED_SEND });
             const offer = await buildOffer();
             const echoed = await channel.sendOffer(SELLER.address, offer);
             expect(echoed?.commitment.checkoutHash).toBe(offer.commitment.checkoutHash);
-        } finally {
-            await stop();
-        }
+        });
     });
 });
 
@@ -165,8 +150,7 @@ describe("A2aChannel over a real socket", () => {
 describe("A2aChannel + didWebEndpointResolver", () => {
     it("resolves the seller's declared A2AEndpoint and completes the handshake over it", async () => {
         const responder = makeA2aOfferResponder(sellerHandler, SEALED_ANSWER);
-        const { url, stop } = await startSellerServer(responder);
-        try {
+        await withSellerServer(responder, async (url) => {
             const didDoc = sellerDidDocument("a2a", "A2AEndpoint", url);
             // The DID document is served over the injected fetch; the OFFER
             // rides the real socket — only discovery is stubbed, the wire is not.
@@ -190,9 +174,7 @@ describe("A2aChannel + didWebEndpointResolver", () => {
                 address: SELLER.address, domain, types: COMMITMENT_TYPES,
                 primaryType: "Commitment", message: reply!.commitment, signature: reply!.sellerSig as `0x${string}`,
             })).toBe(true);
-        } finally {
-            await stop();
-        }
+        });
     });
 
     it("refuses to route when the DID does not bind the seller address", async () => {

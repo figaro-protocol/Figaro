@@ -13,8 +13,8 @@ import { parsedSpec, specSourceOf } from "./specFixtures.js";
 import { PROVENANCE_LEAF_KEY, provenanceLeafBytes, provenanceContentRef } from "../src/agreement.js";
 
 const ATTESTER = "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" as Address;
-const PID = "0x0000000000000000000000000000000000000000000000000000000000000001" as Hex;
-const OHASH = "0x0000000000000000000000000000000000000000000000000000000000000002" as Hex;
+const PID = word(1);
+const OHASH = word(2);
 
 // A clause family NO Figaro surface has ever named — the open-class probe:
 // extraction must carry it exactly as it carries a canonical family.

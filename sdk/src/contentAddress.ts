@@ -63,7 +63,8 @@ const CHUNK_SIZE = 262_144;
 const MAX_LINKS = 174;
 
 const BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
-const BASE32_ALPHABET = "abcdefghijklmnopqrstuvwxyz234567";
+/** The digits of multibase base32 lowercase (`b`), in order. */
+export const BASE32_ALPHABET = "abcdefghijklmnopqrstuvwxyz234567";
 
 function base58Decode(text: string): Uint8Array | null {
     let value = 0n;

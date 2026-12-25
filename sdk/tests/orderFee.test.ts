@@ -223,31 +223,22 @@ describe("commitWithOrderFee", () => {
         expect(simulated[0].value).toBe(162_000n * GWEI);
     });
 
-    it("sends the share of a designer whose transfer fails in the simulation to the DAO: the fee is the same", async () => {
-        const { publicClient, walletClient, sent } = stubs(GWEI, [DESIGNER]);
+    // Whose transfer fails in the simulation, the role refused, and who is paid the designer's, the DAO's and the founder's share.
+    it.each([
+        ["sends the share of a designer whose transfer fails in the simulation to the DAO: the fee is the same", DESIGNER, "designer", [DAO, DAO, FOUNDER]],
+        ["sends the founder's share to the DAO when the founder's transfer fails", FOUNDER, "founder", [DESIGNER, DAO, DAO]],
+    ] as const)("%s", async (_name, failing, role, [designers, daos, founders]) => {
+        const { publicClient, walletClient, sent } = stubs(GWEI, [failing]);
         const out = await commitWithOrderFee(walletClient, publicClient, ADDRESSES, ROOT, SIG, SIG, DESIGN);
-        expect(out.refused).toEqual(["designer"]);
+        expect(out.refused).toEqual([role]);
         expect(sent[0].calls.map((c) => [c.target, c.value])).toEqual([
-            [DAO, 97_200n * GWEI],
-            [DAO, 48_600n * GWEI],
-            [FOUNDER, 16_200n * GWEI],
+            [designers, 97_200n * GWEI],
+            [daos, 48_600n * GWEI],
+            [founders, 16_200n * GWEI],
             [CORE, 0n],
         ]);
         expect(sent[0].value).toBe(out.fee);
         expect(sent[0].calls.every((c) => !c.allowFailure)).toBe(true);
-    });
-
-    it("sends the founder's share to the DAO when the founder's transfer fails", async () => {
-        const { publicClient, walletClient, sent } = stubs(GWEI, [FOUNDER]);
-        const out = await commitWithOrderFee(walletClient, publicClient, ADDRESSES, ROOT, SIG, SIG, DESIGN);
-        expect(out.refused).toEqual(["founder"]);
-        expect(sent[0].calls.map((c) => [c.target, c.value])).toEqual([
-            [DESIGNER, 97_200n * GWEI],
-            [DAO, 48_600n * GWEI],
-            [DAO, 16_200n * GWEI],
-            [CORE, 0n],
-        ]);
-        expect(sent[0].value).toBe(out.fee);
     });
 
     it("refuses, and sends nothing, a sub-order that would leave its process unresolvable", async () => {

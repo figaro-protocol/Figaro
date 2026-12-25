@@ -126,6 +126,15 @@ export function parseKeyRegistryLogs(logs: Log[], kind: Hex): KeyRegistryEvents 
     };
 }
 
+/** The list of keys' entries of `kind`, each with its key under `name`, the
+ *  name that kind's events carry it by. */
+function parseKindLogs<N extends string>(logs: Log[], kind: Hex, name: N) {
+    const named = <E extends { key: Hex }>({ key, ...rest }: E) =>
+        ({ [name]: key, ...rest }) as unknown as Record<N, Hex> & Omit<E, "key">;
+    const { registered, withdrawn } = parseKeyRegistryLogs(logs, kind);
+    return { registered: registered.map(named), withdrawn: withdrawn.map(named) };
+}
+
 export interface ClauseRegistryEvents {
     registered: ClauseRegisteredEvent[];
     withdrawn: ClauseWithdrawnEvent[];
@@ -133,11 +142,7 @@ export interface ClauseRegistryEvents {
 
 /** The list of keys' entries of `CLAUSE_KIND`: the clauses, by clause key. */
 export function parseClauseRegistryLogs(logs: Log[]): ClauseRegistryEvents {
-    const { registered, withdrawn } = parseKeyRegistryLogs(logs, CLAUSE_KIND);
-    return {
-        registered: registered.map(({ key, ...rest }) => ({ clauseKey: key, ...rest })),
-        withdrawn: withdrawn.map(({ key, ...rest }) => ({ clauseKey: key, ...rest })),
-    };
+    return parseKindLogs(logs, CLAUSE_KIND, "clauseKey");
 }
 
 export interface MembersRegistryEvents {
@@ -173,11 +178,7 @@ export interface ProcessDesignRegistryEvents {
 
 /** The list of keys' entries of `PROCESS_DESIGN_KIND`: the process designs, by `processDesignHash`. */
 export function parseProcessDesignRegistryLogs(logs: Log[]): ProcessDesignRegistryEvents {
-    const { registered, withdrawn } = parseKeyRegistryLogs(logs, PROCESS_DESIGN_KIND);
-    return {
-        registered: registered.map(({ key, ...rest }) => ({ processDesignHash: key, ...rest })),
-        withdrawn: withdrawn.map(({ key, ...rest }) => ({ processDesignHash: key, ...rest })),
-    };
+    return parseKindLogs(logs, PROCESS_DESIGN_KIND, "processDesignHash");
 }
 
 export interface AgreementRegistryEvents {
@@ -187,11 +188,7 @@ export interface AgreementRegistryEvents {
 
 /** The list of keys' entries of `AGREEMENT_KIND`: the registered agreements, by `agreementHash`. */
 export function parseAgreementRegistryLogs(logs: Log[]): AgreementRegistryEvents {
-    const { registered, withdrawn } = parseKeyRegistryLogs(logs, AGREEMENT_KIND);
-    return {
-        registered: registered.map(({ key, ...rest }) => ({ agreementHash: key, ...rest })),
-        withdrawn: withdrawn.map(({ key, ...rest }) => ({ agreementHash: key, ...rest })),
-    };
+    return parseKindLogs(logs, AGREEMENT_KIND, "agreementHash");
 }
 
 // ── Bulk fetch ───────────────────────────────────────────────────────────────
@@ -289,6 +286,27 @@ interface MemberEntry {
     at: ChainPosition;
 }
 
+/** Folds one kind's events into `entries`, by lowercased key: the first
+ *  registration of a key makes its entry and a later one changes nothing, and
+ *  a withdrawal marks the entry it names, if there is one. */
+function foldKeyed<R, W, E>(
+    entries: Map<string, E>,
+    registered: R[],
+    withdrawn: W[],
+    keyOf: (event: R | W) => Hex,
+    entryOf: (event: R) => E,
+    withdraw: (entry: E) => void,
+): void {
+    for (const e of registered) {
+        const key = keyOf(e).toLowerCase();
+        if (!entries.has(key)) entries.set(key, entryOf(e));
+    }
+    for (const w of withdrawn) {
+        const entry = entries.get(keyOf(w).toLowerCase());
+        if (entry) withdraw(entry);
+    }
+}
+
 /**
  * Mutable discovery graph — the "shadow catalog" an agent maintains, sibling
  * to `Topology`. Incrementally updated as new registry events arrive.
@@ -368,67 +386,47 @@ export class DiscoveryGraph {
     // ── Internal event handlers ──────────────────────────────────────────────
 
     private applyClauseEvents(registered: ClauseRegisteredEvent[], withdrawn: ClauseWithdrawnEvent[]): void {
-        for (const e of registered) {
-            const key = e.clauseKey.toLowerCase();
-            // Binding is permanent (registered[key] never cleared); a repeat is
-            // impossible on-chain, so first-seen wins and later duplicates are ignored.
-            if (!this.clauses.has(key)) {
-                this.clauses.set(key, {
-                    clause: {
-                        clauseKey: e.clauseKey,
-                        contentURI: e.contentURI,
-                        registeredBy: e.registeredBy,
-                        stakeWithdrawn: false,
-                    },
-                });
-            }
-        }
-        for (const w of withdrawn) {
-            const entry = this.clauses.get(w.clauseKey.toLowerCase());
-            if (entry) entry.clause = { ...entry.clause, stakeWithdrawn: true }; // withdraw is terminal for a clause key
-        }
+        // Binding is permanent (registered[key] never cleared); a repeat is
+        // impossible on-chain, so first-seen wins and later duplicates are ignored.
+        foldKeyed(this.clauses, registered, withdrawn, (e) => e.clauseKey,
+            (e) => ({
+                clause: {
+                    clauseKey: e.clauseKey,
+                    contentURI: e.contentURI,
+                    registeredBy: e.registeredBy,
+                    stakeWithdrawn: false,
+                },
+            }),
+            (entry) => { entry.clause = { ...entry.clause, stakeWithdrawn: true }; }); // withdraw is terminal for a clause key
     }
 
     private applyProcessDesignEvents(registered: ProcessDesignRegisteredEvent[], withdrawn: ProcessDesignWithdrawnEvent[]): void {
-        for (const e of registered) {
-            // processDesignHash is first-write-wins and permanent — first-seen wins.
-            if (!this.processDesigns.has(e.processDesignHash.toLowerCase())) {
-                this.processDesigns.set(e.processDesignHash.toLowerCase(), {
-                    processDesign: {
-                        processDesignHash: e.processDesignHash,
-                        registeredBy: e.registeredBy,
-                        contentURI: e.contentURI,
-                    },
-                    withdrawn: false,
-                });
-            }
-        }
-        for (const w of withdrawn) {
-            const entry = this.processDesigns.get(w.processDesignHash.toLowerCase());
-            if (entry) entry.withdrawn = true; // withdraw is terminal for a composition
-        }
+        // processDesignHash is first-write-wins and permanent — first-seen wins.
+        foldKeyed(this.processDesigns, registered, withdrawn, (e) => e.processDesignHash,
+            (e) => ({
+                processDesign: {
+                    processDesignHash: e.processDesignHash,
+                    registeredBy: e.registeredBy,
+                    contentURI: e.contentURI,
+                },
+                withdrawn: false,
+            }),
+            (entry) => { entry.withdrawn = true; }); // withdraw is terminal for a composition
     }
 
     private applyAgreementEvents(registered: AgreementRegisteredEvent[], withdrawn: AgreementWithdrawnEvent[]): void {
-        for (const e of registered) {
-            const key = e.agreementHash.toLowerCase();
-            // agreementHash is first-write-wins and permanent — first-seen wins.
-            if (!this.agreements.has(key)) {
-                this.agreements.set(key, {
-                    agreement: {
-                        agreementHash: e.agreementHash,
-                        contentURI: e.contentURI,
-                        registeredBy: e.registeredBy,
-                        registeredAt: e.blockNumber,
-                        stakeWithdrawn: false,
-                    },
-                });
-            }
-        }
-        for (const w of withdrawn) {
-            const entry = this.agreements.get(w.agreementHash.toLowerCase());
-            if (entry) entry.agreement = { ...entry.agreement, stakeWithdrawn: true }; // withdraw is terminal for an agreement hash
-        }
+        // agreementHash is first-write-wins and permanent — first-seen wins.
+        foldKeyed(this.agreements, registered, withdrawn, (e) => e.agreementHash,
+            (e) => ({
+                agreement: {
+                    agreementHash: e.agreementHash,
+                    contentURI: e.contentURI,
+                    registeredBy: e.registeredBy,
+                    registeredAt: e.blockNumber,
+                    stakeWithdrawn: false,
+                },
+            }),
+            (entry) => { entry.agreement = { ...entry.agreement, stakeWithdrawn: true }; }); // withdraw is terminal for an agreement hash
     }
 
     private applyMemberEvents(registered: MemberRegisteredEvent[], withdrawn: MemberWithdrawalRequestedEvent[]): void {

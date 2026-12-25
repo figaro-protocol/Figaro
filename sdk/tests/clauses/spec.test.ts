@@ -32,77 +32,47 @@ describe("parseClauseSpec — meta-clause validation", () => {
     });
 
     it("rejects unknown field type", () => {
-        const result = parseClauseSpec({
-            clauseId: "t", version: 1, title: "T", description: "D",
-            fields: [{ name: "x", type: "wat", required: true }],
-        });
+        const result = parseClauseSpec(rawSpecWith([{ name: "x", type: "wat", required: true }]));
         expect(result.ok).toBe(false);
         expect(narrow(result, "ok", false).errors[0].path).toBe("$.fields[0].type");
     });
 
     it("accepts any string as a format — the axis is OPEN (a closed set would make a third-party clause with a novel format unparseable)", () => {
-        const known = parseClauseSpec({
-            clauseId: "t", version: 1, title: "T", description: "D",
-            fields: [{ name: "addr", type: "string", required: true, format: "address-hex" }],
-        });
+        const known = parseClauseSpec(rawSpecWith([{ name: "addr", type: "string", required: true, format: "address-hex" }]));
         expect(known.ok).toBe(true);
 
-        const novel = parseClauseSpec({
-            clauseId: "t", version: 1, title: "T", description: "D",
-            fields: [{ name: "loc", type: "string", required: true, format: "geohash" }],
-        });
+        const novel = parseClauseSpec(rawSpecWith([{ name: "loc", type: "string", required: true, format: "geohash" }]));
         expect(novel.ok).toBe(true);
 
         // Only the SHAPE of the declaration is checked.
-        const malformed = parseClauseSpec({
-            clauseId: "t", version: 1, title: "T", description: "D",
-            fields: [{ name: "x", type: "string", required: true, format: 7 }],
-        });
+        const malformed = parseClauseSpec(rawSpecWith([{ name: "x", type: "string", required: true, format: 7 }]));
         expect(malformed.ok).toBe(false);
-        const empty = parseClauseSpec({
-            clauseId: "t", version: 1, title: "T", description: "D",
-            fields: [{ name: "x", type: "string", required: true, format: "" }],
-        });
+        const empty = parseClauseSpec(rawSpecWith([{ name: "x", type: "string", required: true, format: "" }]));
         expect(empty.ok).toBe(false);
     });
 
     it("parses a field disposition and rejects an unknown one", () => {
-        const priv = parseClauseSpec({
-            clauseId: "t", version: 1, title: "T", description: "D",
-            fields: [{ name: "coords", type: "string", required: true, disposition: "private" }, BLINDING_FIELD],
-        });
+        const priv = parseClauseSpec(rawSpecWith([{ name: "coords", type: "string", required: true, disposition: "private" }, BLINDING_FIELD]));
         expect(priv.ok).toBe(true);
         expect(narrow(priv, "ok", true).spec.fields[0].disposition).toBe("private");
 
         // Absent ⇒ carried as undefined; consumers default it to "public".
-        const bare = parseClauseSpec({
-            clauseId: "t", version: 1, title: "T", description: "D",
-            fields: [{ name: "loc", type: "string", required: true }],
-        });
+        const bare = parseClauseSpec(rawSpecWith([{ name: "loc", type: "string", required: true }]));
         expect(bare.ok).toBe(true);
         expect(narrow(bare, "ok", true).spec.fields[0].disposition).toBeUndefined();
 
-        const bad = parseClauseSpec({
-            clauseId: "t", version: 1, title: "T", description: "D",
-            fields: [{ name: "x", type: "string", required: true, disposition: "secret" }],
-        });
+        const bad = parseClauseSpec(rawSpecWith([{ name: "x", type: "string", required: true, disposition: "secret" }]));
         expect(bad.ok).toBe(false);
         expect(narrow(bad, "ok", false).errors[0].path).toBe("$.fields[0].disposition");
     });
 
     it("parses formatFromField (value-driven input format) and rejects a non-string", () => {
-        const ok = parseClauseSpec({
-            clauseId: "t", version: 1, title: "T", description: "D",
-            fields: [{ name: "origin", type: "string", required: true, formatFromField: "geocodeStandard" }],
-        });
+        const ok = parseClauseSpec(rawSpecWith([{ name: "origin", type: "string", required: true, formatFromField: "geocodeStandard" }]));
         expect(ok.ok).toBe(true);
         const f = narrow(ok, "ok", true).spec.fields[0];
         expect(f.type === "string" && f.formatFromField).toBe("geocodeStandard");
 
-        const bad = parseClauseSpec({
-            clauseId: "t", version: 1, title: "T", description: "D",
-            fields: [{ name: "x", type: "string", required: true, formatFromField: "" }],
-        });
+        const bad = parseClauseSpec(rawSpecWith([{ name: "x", type: "string", required: true, formatFromField: "" }]));
         expect(bad.ok).toBe(false);
         expect(narrow(bad, "ok", false).errors[0].path).toBe("$.fields[0].formatFromField");
     });
@@ -119,10 +89,7 @@ describe("parseClauseSpec — meta-clause validation", () => {
             name: "tags", required: true, type: "array", items: { name: "*", required: true, type: "string" },
         });
         // A malformed item spec is refused at its own path: the parser reads it.
-        const bad = parseClauseSpec({
-            clauseId: "t", version: 1, title: "T", description: "D",
-            fields: [{ name: "tags", type: "array", required: true, items: { type: "nonsense", name: "*", required: true } }],
-        });
+        const bad = parseClauseSpec(rawSpecWith([{ name: "tags", type: "array", required: true, items: { type: "nonsense", name: "*", required: true } }]));
         expect(!bad.ok && bad.errors.map((e) => e.path)).toEqual(["$.fields[0].items.type"]);
     });
 
@@ -143,34 +110,22 @@ describe("parseClauseSpec — meta-clause validation", () => {
                 { name: "lon", required: true, type: "integer" },
             ],
         });
-        const bad = parseClauseSpec({
-            clauseId: "t", version: 1, title: "T", description: "D",
-            fields: [{ name: "loc", type: "object", required: true, fields: [{ name: "lat", type: "nonsense", required: true }] }],
-        });
+        const bad = parseClauseSpec(rawSpecWith([{ name: "loc", type: "object", required: true, fields: [{ name: "lat", type: "nonsense", required: true }] }]));
         expect(!bad.ok && bad.errors.map((e) => e.path)).toEqual(["$.fields[0].fields[0].type"]);
     });
 
     it("validates enum requires non-empty values array", () => {
-        const result = parseClauseSpec({
-            clauseId: "t", version: 1, title: "T", description: "D",
-            fields: [{ name: "x", type: "enum", required: true, values: [] }],
-        });
+        const result = parseClauseSpec(rawSpecWith([{ name: "x", type: "enum", required: true, values: [] }]));
         expect(!result.ok && result.errors).toEqual([{ path: "$.fields[0].values", message: "enum requires a non-empty values array" }]);
     });
 
     it("rejects an enum past the uint8 encode ceiling AT PARSE TIME — never after first-write-wins registration", () => {
         const values = Array.from({ length: 257 }, (_, i) => `v${i}`);
-        const result = parseClauseSpec({
-            clauseId: "t", version: 1, title: "T", description: "D",
-            fields: [{ name: "x", type: "enum", required: true, values }],
-        });
+        const result = parseClauseSpec(rawSpecWith([{ name: "x", type: "enum", required: true, values }]));
         expect(result.ok).toBe(false);
         expect(narrow(result, "ok", false).errors[0].message).toMatch(/256/);
         // Exactly 256 still parses — the full uint8 range is legitimate.
-        const atCap = parseClauseSpec({
-            clauseId: "t", version: 1, title: "T", description: "D",
-            fields: [{ name: "x", type: "enum", required: true, values: values.slice(0, 256) }],
-        });
+        const atCap = parseClauseSpec(rawSpecWith([{ name: "x", type: "enum", required: true, values: values.slice(0, 256) }]));
         expect(atCap.ok).toBe(true);
     });
 
@@ -188,18 +143,12 @@ describe("parseClauseSpec — meta-clause validation", () => {
     });
 
     it("rejects bigint min/max as a number (must be string)", () => {
-        const result = parseClauseSpec({
-            clauseId: "t", version: 1, title: "T", description: "D",
-            fields: [{ name: "amount", type: "bigint", required: true, min: 0 }],
-        });
+        const result = parseClauseSpec(rawSpecWith([{ name: "amount", type: "bigint", required: true, min: 0 }]));
         expect(!result.ok && result.errors).toEqual([{ path: "$.fields[0].min", message: "min must be a decimal string for bigint" }]);
     });
 
     it("rejects invalid regex pattern", () => {
-        const result = parseClauseSpec({
-            clauseId: "t", version: 1, title: "T", description: "D",
-            fields: [{ name: "x", type: "string", required: true, pattern: "(unclosed" }],
-        });
+        const result = parseClauseSpec(rawSpecWith([{ name: "x", type: "string", required: true, pattern: "(unclosed" }]));
         expect(!result.ok && result.errors).toEqual([{ path: "$.fields[0].pattern", message: "pattern must be written in the portable core" }]);
     });
 
@@ -252,26 +201,17 @@ describe("parseClauseSpec — meta-clause validation", () => {
     // reference clause declares a sentinel, and every klerosCourt value
     // (`general` among them) names a real Kleros court.
     it("preserves an enum sentinel and rejects a non-member sentinel", () => {
-        const ok = parseClauseSpec({
-            clauseId: "t", version: 1, title: "T", description: "D",
-            fields: [{ name: "court", type: "enum", values: ["none", "a"], sentinel: "none", required: true }],
-        });
+        const ok = parseClauseSpec(rawSpecWith([{ name: "court", type: "enum", values: ["none", "a"], sentinel: "none", required: true }]));
         expect(ok.ok).toBe(true);
         const f = narrow(ok, "ok", true).spec.fields[0];
         expect(f.type === "enum" && f.sentinel).toBe("none");
 
-        const bad = parseClauseSpec({
-            clauseId: "t", version: 1, title: "T", description: "D",
-            fields: [{ name: "court", type: "enum", values: ["a"], sentinel: "zzz", required: true }],
-        });
+        const bad = parseClauseSpec(rawSpecWith([{ name: "court", type: "enum", values: ["a"], sentinel: "zzz", required: true }]));
         expect(bad.ok).toBe(false);
     });
 
     it("rejects a default equal to the enum sentinel", () => {
-        const result = parseClauseSpec({
-            clauseId: "t", version: 1, title: "T", description: "D",
-            fields: [{ name: "court", type: "enum", values: ["none", "a"], sentinel: "none", default: "none", required: false }],
-        });
+        const result = parseClauseSpec(rawSpecWith([{ name: "court", type: "enum", values: ["none", "a"], sentinel: "none", default: "none", required: false }]));
         expect(!result.ok && result.errors.map((e) => e.path)).toEqual(["$.fields[0].default"]);
     });
 

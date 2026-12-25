@@ -432,6 +432,19 @@ export function fieldSetRuleErrors(fields: readonly FieldSpec[], path: string): 
     return errors;
 }
 
+/** A field spec's bound on a count (`minLength`, `maxItems`): `undefined` when
+ *  the spec carries none, and `null`, with the error pushed, when it carries
+ *  anything but a non-negative integer. */
+function countBound(raw: Record<string, unknown>, name: string, path: string, errors: SpecParseError[]): number | undefined | null {
+    const value = raw[name];
+    if (value === undefined) return undefined;
+    if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
+        errors.push({ path: `${path}.${name}`, message: `${name} must be a non-negative integer` });
+        return null;
+    }
+    return value;
+}
+
 function parseFieldSpecCore(raw: unknown, path: string, errors: SpecParseError[], depth: number): FieldSpec | null {
     if (!isObject(raw)) {
         errors.push({ path, message: "field spec must be an object" });
@@ -501,19 +514,10 @@ function parseFieldSpecCore(raw: unknown, path: string, errors: SpecParseError[]
                 }
                 spec.formatFromField = raw.formatFromField;
             }
-            if (raw.minLength !== undefined) {
-                if (typeof raw.minLength !== "number" || !Number.isSafeInteger(raw.minLength) || raw.minLength < 0) {
-                    errors.push({ path: `${path}.minLength`, message: "minLength must be a non-negative integer" });
-                    return null;
-                }
-                spec.minLength = raw.minLength;
-            }
-            if (raw.maxLength !== undefined) {
-                if (typeof raw.maxLength !== "number" || !Number.isSafeInteger(raw.maxLength) || raw.maxLength < 0) {
-                    errors.push({ path: `${path}.maxLength`, message: "maxLength must be a non-negative integer" });
-                    return null;
-                }
-                spec.maxLength = raw.maxLength;
+            for (const bound of ["minLength", "maxLength"] as const) {
+                const count = countBound(raw, bound, path, errors);
+                if (count === null) return null;
+                if (count !== undefined) spec[bound] = count;
             }
             if (raw.pattern !== undefined) {
                 if (typeof raw.pattern !== "string") {
@@ -633,19 +637,10 @@ function parseFieldSpecCore(raw: unknown, path: string, errors: SpecParseError[]
             const items = parseFieldSpec({ ...raw.items, name: "*", required: true }, `${path}.items`, errors, depth + 1);
             if (items === null) return null;
             const spec: ArrayFieldSpec = { ...base, type: "array", items };
-            if (raw.minItems !== undefined) {
-                if (typeof raw.minItems !== "number" || !Number.isSafeInteger(raw.minItems) || raw.minItems < 0) {
-                    errors.push({ path: `${path}.minItems`, message: "minItems must be a non-negative integer" });
-                    return null;
-                }
-                spec.minItems = raw.minItems;
-            }
-            if (raw.maxItems !== undefined) {
-                if (typeof raw.maxItems !== "number" || !Number.isSafeInteger(raw.maxItems) || raw.maxItems < 0) {
-                    errors.push({ path: `${path}.maxItems`, message: "maxItems must be a non-negative integer" });
-                    return null;
-                }
-                spec.maxItems = raw.maxItems;
+            for (const bound of ["minItems", "maxItems"] as const) {
+                const count = countBound(raw, bound, path, errors);
+                if (count === null) return null;
+                if (count !== undefined) spec[bound] = count;
             }
             return spec;
         }

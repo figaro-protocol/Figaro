@@ -13,11 +13,9 @@ import {
     evaluateSimulation,
     APPROVE_SELECTOR,
 } from "../src/signer/index.js";
-import { COMMIT_SELECTOR, CORE, NATIVE_CEILINGS, NOTHING_SPENT, SIGNER_CHAIN_ID, TOKEN, policy as basePolicy, refusal } from "./signerFixtures.js";
+import { COMMIT_SELECTOR, CORE, ME, NATIVE_CEILINGS, NOTHING_SPENT, SIGNER_CHAIN_ID, TOKEN, policy as basePolicy, refusal } from "./signerFixtures.js";
+import { HIGH_ADDRESS, LOW_ADDRESS } from "./parties.js";
 
-const ME = "0x7777777777777777777777777777777777777777" as Address;
-const LOW = "0x0000000000000000000000000000000000000001" as Address;
-const HIGH = "0xffffffffffffffffffffffffffffffffffffffff" as Address;
 /** An allowlisted contract whose address sorts after the token's. */
 const AFTER_TOKEN = "0x4444444444444444444444444444444444444444" as Address;
 
@@ -56,7 +54,7 @@ describe("gate — typed data, the domain", () => {
         for (const verifyingContract of [undefined, 5, true, null, {}, ""]) {
             expect(typed({ chainId: SIGNER_CHAIN_ID, verifyingContract })).toEqual(refusal("verifyingContract (missing) is not on the domain allowlist"));
         }
-        expect(typed({ chainId: SIGNER_CHAIN_ID, verifyingContract: HIGH })).toEqual(refusal(`verifyingContract ${HIGH} is not on the domain allowlist`));
+        expect(typed({ chainId: SIGNER_CHAIN_ID, verifyingContract: HIGH_ADDRESS })).toEqual(refusal(`verifyingContract ${HIGH_ADDRESS} is not on the domain allowlist`));
     });
 });
 
@@ -69,11 +67,11 @@ describe("gate — typed data, a Commitment", () => {
     const granted = (token: bigint) => ({ allow: true, risk: { token, native: 0n }, reason: `ok: Commitment under ${CORE}` });
 
     it("counts the seller's bond alone when the buyer is another wallet, whichever sorts first", () => {
-        for (const buyer of [LOW, HIGH]) expect(commit({ buyer, seller: ME })).toEqual(granted(600n));
+        for (const buyer of [LOW_ADDRESS, HIGH_ADDRESS]) expect(commit({ buyer, seller: ME })).toEqual(granted(600n));
     });
 
     it("counts the buyer's bond alone when the seller is another wallet, whichever sorts first", () => {
-        for (const seller of [LOW, HIGH]) expect(commit({ buyer: ME, seller })).toEqual(granted(200n));
+        for (const seller of [LOW_ADDRESS, HIGH_ADDRESS]) expect(commit({ buyer: ME, seller })).toEqual(granted(200n));
     });
 
     it("reads a party that is no string as another wallet", () => {
@@ -85,7 +83,7 @@ describe("gate — typed data, a Commitment", () => {
 
     it("refuses a Commitment the wallet is no party of, wherever the two parties sort", () => {
         const neither = refusal("wallet is neither buyer nor seller of the Commitment");
-        for (const [buyer, seller] of [[LOW, HIGH], [HIGH, LOW], [LOW, LOW], [HIGH, HIGH]]) {
+        for (const [buyer, seller] of [[LOW_ADDRESS, HIGH_ADDRESS], [HIGH_ADDRESS, LOW_ADDRESS], [LOW_ADDRESS, LOW_ADDRESS], [HIGH_ADDRESS, HIGH_ADDRESS]]) {
             expect(commit({ buyer, seller })).toEqual(neither);
         }
     });
@@ -93,23 +91,23 @@ describe("gate — typed data, a Commitment", () => {
     it("refuses a payment or a running total that is no quantity, each alone", () => {
         const notQuantities = refusal("Commitment payment/runningTotal are not quantities");
         for (const bad of [null, undefined, "abc", -1, {}]) {
-            expect(commit({ buyer: ME, seller: HIGH, payment: bad })).toEqual(notQuantities);
-            expect(commit({ buyer: ME, seller: HIGH, runningTotal: bad })).toEqual(notQuantities);
+            expect(commit({ buyer: ME, seller: HIGH_ADDRESS, payment: bad })).toEqual(notQuantities);
+            expect(commit({ buyer: ME, seller: HIGH_ADDRESS, runningTotal: bad })).toEqual(notQuantities);
         }
     });
 
     it("grants a payment of zero and a running total of zero", () => {
-        expect(commit({ buyer: LOW, seller: ME, payment: "0" })).toEqual(granted(600n));
-        expect(commit({ buyer: ME, seller: HIGH, payment: 0n, runningTotal: 0n })).toEqual(granted(0n));
-        expect(commit({ buyer: ME, seller: HIGH, payment: 0, runningTotal: 0 })).toEqual(granted(0n));
+        expect(commit({ buyer: LOW_ADDRESS, seller: ME, payment: "0" })).toEqual(granted(600n));
+        expect(commit({ buyer: ME, seller: HIGH_ADDRESS, payment: 0n, runningTotal: 0n })).toEqual(granted(0n));
+        expect(commit({ buyer: ME, seller: HIGH_ADDRESS, payment: 0, runningTotal: 0 })).toEqual(granted(0n));
     });
 
     it("refuses a token that is not the policy's, lower or higher, and names one that is no string as missing", () => {
-        for (const token of [LOW, HIGH]) {
-            expect(commit({ buyer: ME, seller: HIGH, token })).toEqual(refusal(`Commitment token ${token} is not the policy token`));
+        for (const token of [LOW_ADDRESS, HIGH_ADDRESS]) {
+            expect(commit({ buyer: ME, seller: HIGH_ADDRESS, token })).toEqual(refusal(`Commitment token ${token} is not the policy token`));
         }
         for (const token of [undefined, 5, true, null, ""]) {
-            expect(commit({ buyer: ME, seller: HIGH, token })).toEqual(refusal("Commitment token (missing) is not the policy token"));
+            expect(commit({ buyer: ME, seller: HIGH_ADDRESS, token })).toEqual(refusal("Commitment token (missing) is not the policy token"));
         }
     });
 });
@@ -230,7 +228,7 @@ describe("gate — an approve", () => {
     });
 
     it("refuses a spender outside the allowlist", () => {
-        expect(tx(TOKEN, approve(HIGH, 1n))).toEqual(refusal(`approve spender ${HIGH} is not an allowlisted contract`));
+        expect(tx(TOKEN, approve(HIGH_ADDRESS, 1n))).toEqual(refusal(`approve spender ${HIGH_ADDRESS} is not an allowlisted contract`));
     });
 });
 

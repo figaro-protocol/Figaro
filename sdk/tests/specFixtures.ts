@@ -5,7 +5,7 @@
  * carrying its clause key (`computeClauseKey` = keccak256 of the canonical
  * bytes of the spec without its top-level `block`).
  */
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import type { Hex } from "viem";
 import { parseClauseSpec, type ClauseSpec } from "../src/clauses/index.js";
@@ -54,6 +54,12 @@ export const rawSpecWith = (fields: unknown, stages?: unknown) => ({
 /** `rawSpecWith(fields, stages)`, parsed. */
 export const parsedSpecWith = (fields: unknown, stages?: unknown): ClauseSpec => parsedSpec(rawSpecWith(fields, stages));
 
+/** A designer's values for two clauses whose specs carry a design fill: the
+ *  documents of `figaro-consent`, and the anticipated events of
+ *  `figaro-property-transfer`. */
+export const DESIGNER_DOCUMENTS = [{ documentHash: `0x${"d0".repeat(32)}`, documentVersion: "1.0.0", documentTitle: "Terms of Service" }];
+export const DESIGNER_EVENTS = ["Sale of the consignment agreed mid-voyage, ownership passing at resolution"];
+
 /** A projection view of a raw spec document, keyed by its own hash. */
 export function viewOf(raw: Record<string, unknown>): ProjectionSpecView {
     return { ...parsedSpec(raw), clauseKey: computeClauseKey(raw), hints: parseProjectionHints(raw) };
@@ -62,6 +68,22 @@ export function viewOf(raw: Record<string, unknown>): ProjectionSpecView {
 /** A SpecSource over the named `clauses/*.json` specs, read by key. */
 export function specSourceFromFixtures(names: readonly string[]): SpecSource {
     return specSourceOf(names.map((name) => viewOf(rawSpecOf(name))));
+}
+
+/** A SpecSource over every spec in `clauses/`. */
+export function specSourceOfEveryClause(): SpecSource {
+    return specSourceFromFixtures(readdirSync(CLAUSES_DIR).filter((f) => f.endsWith(".json")).map((f) => f.replace(/\.json$/, "")));
+}
+
+/** Every authored agreement in `agreements/`, as written, by its file's name
+ *  without `.json`: what `composeAuthoredAgreements` takes. */
+export function authoredAgreements(): Record<string, object> {
+    const dir = path.resolve(CLAUSES_DIR, "../agreements");
+    const byName: Record<string, object> = {};
+    for (const file of readdirSync(dir).filter((f) => f.endsWith(".json"))) {
+        byName[file.replace(/\.json$/, "")] = JSON.parse(readFileSync(path.join(dir, file), "utf8"));
+    }
+    return byName;
 }
 
 /** A SpecSource over the given views, read by key (case-insensitive). */

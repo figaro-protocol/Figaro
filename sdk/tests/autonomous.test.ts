@@ -8,7 +8,7 @@ import { orderToCommitment, restoreSignedProcessId, computeCommitmentProcessId, 
 import { OrderState } from "../src/types.js";
 import type { Order, Commitment, FigaroAddresses, Address, Hex } from "../src/types.js";
 import type { InitiateProcessAction, ResolveProcessAction, AttestAction } from "../src/agent/proposer.js";
-import { CORE, BUYER, SELLER, TOKEN, CHAIN_ID, COORDINATOR } from "./parties.js";
+import { CORE, BUYER, SELLER, TOKEN, CHAIN_ID, COORDINATOR, LOW_ADDRESS, VERIFIER } from "./parties.js";
 
 const AGREEMENT = "0x00000000000000000000000000000000000000000000000000000000000a9ee1" as Hex;
 const PROCESS = "0x0000000000000000000000000000000000000000000000000000000000000009" as Hex;
@@ -301,7 +301,6 @@ describe("prepareAttestationContent — the headless attestation preflight", () 
 });
 
 describe("the agent's writes — the edges of each check", () => {
-    const VERIFIER = "0x000000000000000000000000000000000000ba7c" as Address;
     const resolveAction = (commitments: Commitment[], path?: "batch"): ResolveProcessAction => ({
         type: "resolve-process", description: "", processId: PROCESS, caller: BUYER, commitments, settlements: [],
         totalBuyerPayout: 0n, totalSellerPayout: 0n, ...(path ? { path } : {}),
@@ -318,9 +317,8 @@ describe("the agent's writes — the edges of each check", () => {
     });
 
     it("resolveProcess refuses a wallet whose address sorts before the buyer's", async () => {
-        const low = "0x0000000000000000000000000000000000000001" as Address;
-        const { wallet: other, calls } = recordingWallet({ address: low });
-        await expect(resolveProcess(other, CORE, PROCESS, [second])).rejects.toThrow(`wallet account ${low} is not the rootBuyer ${BUYER}`);
+        const { wallet: other, calls } = recordingWallet({ address: LOW_ADDRESS });
+        await expect(resolveProcess(other, CORE, PROCESS, [second])).rejects.toThrow(`wallet account ${LOW_ADDRESS} is not the rootBuyer ${BUYER}`);
         expect(calls).toHaveLength(0);
     });
 

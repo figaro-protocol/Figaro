@@ -10,22 +10,19 @@ import { A2aChannel, makeA2aOfferResponder } from "../src/agent/a2aChannel.js";
 import type { OfferHandler } from "../src/agent/coordination.js";
 import { HttpChannel, makeHttpOfferResponder } from "../src/agent/httpChannel.js";
 import {
-    SELLER, SEALED_ANSWER, SEALED_SEND, buildOffer, repriced, reworded, sellerHandler, startSellerServer, verifies,
+    SELLER, SEALED_ANSWER, SEALED_SEND, buildOffer, repriced, reworded, sellerHandler, verifies, withSellerServer,
 } from "./offerHandshake.js";
 
 describe.each([
     { name: "HttpChannel", Channel: HttpChannel, responder: makeHttpOfferResponder, refusal: /HTTP 422/ },
     { name: "A2aChannel", Channel: A2aChannel, responder: makeA2aOfferResponder, refusal: /rejected/ },
 ])("$name over a real socket", ({ Channel, responder, refusal }) => {
-    /** A seller served by `handler`, and a buyer's channel that resolves to it. */
-    async function open(handler: OfferHandler) {
-        const { url, stop } = await startSellerServer(responder(handler, SEALED_ANSWER));
-        return { channel: new Channel({ resolveEndpoint: async () => url, ...SEALED_SEND }), stop };
-    }
+    /** Runs `body` with a buyer's channel that resolves to a seller served by `handler`. */
+    const withChannel = (handler: OfferHandler, body: (channel: HttpChannel | A2aChannel) => Promise<void>) =>
+        withSellerServer(responder(handler, SEALED_ANSWER), (url) => body(new Channel({ resolveEndpoint: async () => url, ...SEALED_SEND })));
 
     it("carries the offer to the seller and returns the envelope with both signatures over the same commitment", async () => {
-        const { channel, stop } = await open(sellerHandler);
-        try {
+        await withChannel(sellerHandler, async (channel) => {
             const offer = await buildOffer();
             const signed = await channel.sendOffer(SELLER.address, offer);
             expect(signed?.sellerSig).toBeTruthy();
@@ -35,30 +32,22 @@ describe.each([
             expect(signed!.commitment.checkoutHash).toBe(offer.commitment.checkoutHash);
             // The wire leaves the buyer's signature as it was.
             expect(signed!.buyerSig).toBe(offer.buyerSig);
-        } finally {
-            await stop();
-        }
+        });
     });
 
     it("returns null when the seller declines a clean offer", async () => {
-        const { channel, stop } = await open(async () => null);
-        try {
+        await withChannel(async () => null, async (channel) => {
             expect(await channel.sendOffer(SELLER.address, await buildOffer())).toBeNull();
-        } finally {
-            await stop();
-        }
+        });
     });
 
     it.each([
         ["its payment raised", repriced],
         ["a clause's data changed", reworded],
     ])("throws, and never reads as a decline, when the seller refuses an offer with %s after signing", async (_what, tamper) => {
-        const { channel, stop } = await open(sellerHandler);
-        try {
+        await withChannel(sellerHandler, async (channel) => {
             await expect(channel.sendOffer(SELLER.address, tamper(await buildOffer()))).rejects.toThrow(refusal);
-        } finally {
-            await stop();
-        }
+        });
     });
 
     it("returns null, and throws nothing, when the seller has no endpoint", async () => {

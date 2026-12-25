@@ -10,14 +10,13 @@ import { word } from "./hex.js";
 import type { ProcessGraph } from "../src/derive/graphs.js";
 import { OrderState } from "../src/types.js";
 import type { Hex, Address, OrderCommittedEvent } from "../src/types.js";
-import { BUYER, SELLER, SELLER2, TOKEN, PROCESS_ID } from "./parties.js";
+import { BUYER, SELLER, SELLER2, TOKEN, TOKEN2, PROCESS_ID } from "./parties.js";
 
-const TOKEN2 = "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee" as Address;
 const VENUE = "0xffffffffffffffffffffffffffffffffffffffff" as Address;
-const PID2 = "0x0000000000000000000000000000000000000000000000000000000000000011" as Hex;
-const OHASH = "0x0000000000000000000000000000000000000000000000000000000000000002" as Hex;
-const OHASH2 = "0x0000000000000000000000000000000000000000000000000000000000000003" as Hex;
-const OHASH3 = "0x0000000000000000000000000000000000000000000000000000000000000004" as Hex;
+const PID2 = word(0x11);
+const OHASH = word(2);
+const OHASH2 = word(3);
+const OHASH3 = word(4);
 
 function mkCommit(overrides: Partial<OrderCommittedEvent> = {}): OrderCommittedEvent {
     return {

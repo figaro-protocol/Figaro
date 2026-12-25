@@ -13,12 +13,12 @@ import {
     BLOCKLIST_SIGNATURES, UPGRADE_STORAGE_KEYS, codePushes, readTokenReport, type TokenFinding,
 } from "../src/index.js";
 import { word } from "./hex.js";
+import { ZERO_ADDRESS } from "./parties.js";
 
 const TOKEN: Address = "0x1111111111111111111111111111111111111111";
 const IMPL: Address = "0x2222222222222222222222222222222222222222";
 const BEACON: Address = "0x3333333333333333333333333333333333333333";
 const HOLDER: Address = "0x4444444444444444444444444444444444444444";
-const ZERO: Address = "0x0000000000000000000000000000000000000000";
 const BLOCK = 77n;
 const addrWord = (a: Address) => `0x${a.slice(2).toLowerCase().padStart(64, "0")}` as Hex;
 
@@ -306,7 +306,7 @@ describe("readTokenReport — blocklist", () => {
 
     it("guesses from a view that answers, for the probe's holder or the zero address", async () => {
         const sel = toFunctionSelector("function isBlocked(address)");
-        for (const [p, asked] of [[probe, HOLDER], [undefined, ZERO]] as const) {
+        for (const [p, asked] of [[probe, HOLDER], [undefined, ZERO_ADDRESS]] as const) {
             const { client } = stubClient({ code: tokenCode(PLAIN_CODE), calls: { [`${TOKEN.toLowerCase()}:${sel}`]: word(1n) }, simulate: EXACT });
             expect(by((await readTokenReport(client, TOKEN, p)).findings, "blocklist")).toEqual([
                 expect.objectContaining({ certainty: "guess", signature: "isBlocked(address)", answer: true, answeredFor: asked }),

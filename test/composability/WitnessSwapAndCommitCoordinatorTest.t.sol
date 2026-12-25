@@ -494,31 +494,36 @@ contract WitnessSwapAndCommitCoordinatorTest is WitnessSwapLegs {
     function test_aCommitmentNamingTheCoordinatorAsBuyerFailsRecoveryAtTheCoreAndThroughIt() public {
         CommitmentTypes.Commitment memory c = _rootCommitment(20);
         c.buyer = address(coord);
-        (bytes memory bSig, bytes memory sSig) = _signBoth(c);
-
-        vm.expectRevert(FigaroCore.InvalidBuyerSignature.selector);
-        core.commit(c, bSig, sSig);
-
-        _fundInput(seller, sellerInput, 2 * P);
-        WitnessSwapAndCommitCoordinator.SwapFunding memory leg = _leg(c, SELLER, sellerInput, 2 * P, SELLER_KEY);
-        vm.prank(relayer);
-        vm.expectRevert(FigaroCore.InvalidBuyerSignature.selector);
-        coord.swapAndCommit(c, bSig, sSig, _disabled(), leg);
+        _assertRecoveryFails(c, FigaroCore.InvalidBuyerSignature.selector, SELLER);
     }
 
     function test_aCommitmentNamingTheCoordinatorAsSellerFailsRecoveryAtTheCoreAndThroughIt() public {
         CommitmentTypes.Commitment memory c = _rootCommitment(21);
         c.seller = address(coord);
+        _assertRecoveryFails(c, FigaroCore.InvalidSellerSignature.selector, BUYER);
+    }
+
+    /// @dev `c` names the coordinator as a party, so its recovery fails with
+    ///      `refusal`: straight at the Core, and through the coordinator with
+    ///      the leg of `funded`, the other party's role, funded.
+    function _assertRecoveryFails(CommitmentTypes.Commitment memory c, bytes4 refusal, uint8 funded) internal {
         (bytes memory bSig, bytes memory sSig) = _signBoth(c);
 
-        vm.expectRevert(FigaroCore.InvalidSellerSignature.selector);
+        vm.expectRevert(refusal);
         core.commit(c, bSig, sSig);
 
-        _fundInput(buyer, buyerInput, 2 * P);
-        WitnessSwapAndCommitCoordinator.SwapFunding memory leg = _leg(c, BUYER, buyerInput, 2 * P, BUYER_KEY);
+        WitnessSwapAndCommitCoordinator.SwapFunding memory buyerLeg = _disabled();
+        WitnessSwapAndCommitCoordinator.SwapFunding memory sellerLeg = _disabled();
+        if (funded == SELLER) {
+            _fundInput(seller, sellerInput, 2 * P);
+            sellerLeg = _leg(c, SELLER, sellerInput, 2 * P, SELLER_KEY);
+        } else {
+            _fundInput(buyer, buyerInput, 2 * P);
+            buyerLeg = _leg(c, BUYER, buyerInput, 2 * P, BUYER_KEY);
+        }
         vm.prank(relayer);
-        vm.expectRevert(FigaroCore.InvalidSellerSignature.selector);
-        coord.swapAndCommit(c, bSig, sSig, leg, _disabled());
+        vm.expectRevert(refusal);
+        coord.swapAndCommit(c, bSig, sSig, buyerLeg, sellerLeg);
     }
 
     /// @dev Only the root buyer's own address resolves. A call from the

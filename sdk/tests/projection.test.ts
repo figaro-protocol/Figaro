@@ -39,7 +39,7 @@ import {
 } from "../src/index.js";
 import * as sdk from "../src/index.js";
 import { namedPrivateFieldIssues, withSpecDefaults } from "../src/projection.js";
-import { keyOf, rawSpecOf, specSourceFromFixtures, specSourceOf, specSourceWithRegistrations, viewOf, BLINDING_FIELD } from "./specFixtures.js";
+import { DESIGNER_DOCUMENTS, DESIGNER_EVENTS, keyOf, rawSpecOf, specSourceFromFixtures, specSourceOf, specSourceWithRegistrations, viewOf, BLINDING_FIELD } from "./specFixtures.js";
 import { writeHarvestedFixture } from "./harvest.js";
 import { madeUpCommitment } from "./madeUpCommitment.js";
 import { BUYER, SELLER2 as SELLER, TOKEN } from "./parties.js";
@@ -903,14 +903,12 @@ describe("a private field's value never reaches a public document", () => {
 
 describe("the sign gate's design check — the designer's values against the design the agreement names", () => {
     const DESIGN_SPECS = specSourceFromFixtures(["figaro-commerce", "figaro-consent", "figaro-property-transfer"]);
-    const DOCS = [{ documentHash: `0x${"d0".repeat(32)}`, documentVersion: "1.0.0", documentTitle: "Terms of Service" }];
-    // The designer's value of a PROCESS-DESIGN-SCOPED clause with a design fill.
-    const EVENTS = ["Sale of the consignment agreed mid-voyage, ownership passing at resolution"];
-    const registered = { clauses: { [keyOf("figaro-commerce")]: {}, [keyOf("figaro-consent")]: { documents: DOCS } } };
+    // DESIGNER_EVENTS is the designer's value of a PROCESS-DESIGN-SCOPED clause with a design fill.
+    const registered = { clauses: { [keyOf("figaro-commerce")]: {}, [keyOf("figaro-consent")]: { documents: DESIGNER_DOCUMENTS } } };
     const agreementHash = agreementHashOf(registered);
     const design: HydratedProcessDesign = {
         processDesign: {
-            processDesignClauses: { [keyOf("figaro-property-transfer")]: { anticipatedEvents: EVENTS } },
+            processDesignClauses: { [keyOf("figaro-property-transfer")]: { anticipatedEvents: DESIGNER_EVENTS } },
             agreements: [{ id: "agreement-0", agreementHash, clauses: {} }],
         },
         agreements: { [agreementHash.toLowerCase() as `0x${string}`]: registered },
@@ -927,22 +925,22 @@ describe("the sign gate's design check — the designer's values against the des
     };
 
     it("passes an agreement carrying the design's values", () => {
-        const { agreement, checkoutHash } = instantiate({ documents: DOCS }, { anticipatedEvents: EVENTS });
+        const { agreement, checkoutHash } = instantiate({ documents: DESIGNER_DOCUMENTS }, { anticipatedEvents: DESIGNER_EVENTS });
         expect(validateCommitmentAgreement(agreement, checkoutHash, DESIGN_SPECS, COMMITMENT, design).ok).toBe(true);
     });
 
     it("refuses a designer value a party changed, agreement-scoped and process-design-scoped alike", () => {
-        const forged = [{ ...DOCS[0], documentHash: `0x${"ee".repeat(32)}` }];
-        const a = instantiate({ documents: forged }, { anticipatedEvents: EVENTS });
+        const forged = [{ ...DESIGNER_DOCUMENTS[0], documentHash: `0x${"ee".repeat(32)}` }];
+        const a = instantiate({ documents: forged }, { anticipatedEvents: DESIGNER_EVENTS });
         expect(() => assertAgreementSignable(a.agreement, a.checkoutHash, DESIGN_SPECS, COMMITMENT, design))
             .toThrow(/figaro-consent documents: .*designer/);
-        const b = instantiate({ documents: DOCS }, { anticipatedEvents: ["Another event"] });
+        const b = instantiate({ documents: DESIGNER_DOCUMENTS }, { anticipatedEvents: ["Another event"] });
         expect(() => assertAgreementSignable(b.agreement, b.checkoutHash, DESIGN_SPECS, COMMITMENT, design))
             .toThrow(/figaro-property-transfer anticipatedEvents: .*designer/);
     });
 
     it("refuses an order missing a clause of the registered agreement it names, agreement-scoped and process-design-scoped alike, by slug and full hash", () => {
-        const { agreement: full } = instantiate({ documents: DOCS }, { anticipatedEvents: EVENTS });
+        const { agreement: full } = instantiate({ documents: DESIGNER_DOCUMENTS }, { anticipatedEvents: DESIGNER_EVENTS });
         for (const dropped of ["figaro-consent", "figaro-property-transfer"]) {
             const short = { ...full, clauses: full.clauses.filter((s) => s.clause !== keyOf(dropped)) };
             const check = validateCommitmentAgreement(short, computeCheckoutHash(short), DESIGN_SPECS, COMMITMENT, design);
@@ -1200,7 +1198,7 @@ describe("the sign gate's design check — the designer's values against the des
     });
 
     it("refuses an order carrying a clause the design does not compose — a registered one with content, and an unregistered one withheld", () => {
-        const { agreement } = instantiate({ documents: DOCS }, { anticipatedEvents: EVENTS });
+        const { agreement } = instantiate({ documents: DESIGNER_DOCUMENTS }, { anticipatedEvents: DESIGNER_EVENTS });
         // A clause of a REGISTERED spec the design never composed, well-formed
         // (a process log's empty anchor), so the one issue is the design's.
         const withLog = specSourceOf([...DESIGN_SPECS.list(), viewOf(rawSpecOf("figaro-merchant-process"))]);
@@ -1226,7 +1224,7 @@ describe("the sign gate's design check — the designer's values against the des
     });
 
     it("refuses a design that is not the one the agreement's provenance names", () => {
-        const { agreement, checkoutHash } = instantiate({ documents: DOCS }, { applicableLaw: "England-Wales" },
+        const { agreement, checkoutHash } = instantiate({ documents: DESIGNER_DOCUMENTS }, { applicableLaw: "England-Wales" },
             { agreementHash, processDesignHash: `0x${"5e".repeat(32)}` });
         expect(() => assertAgreementSignable(agreement, checkoutHash, DESIGN_SPECS, COMMITMENT, design))
             .toThrow(/provenance/);

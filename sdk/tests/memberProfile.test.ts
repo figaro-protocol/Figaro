@@ -14,7 +14,7 @@ import { deriveProcessDesignSlug } from "../src/process.js";
 import { generateOrderKeypair } from "../src/handoff/index.js";
 import type { Agreement } from "../src/agreement.js";
 import { ANVIL_ACCOUNTS } from "../../test/fixtures/anvilAccounts.js";
-import { CHAIN_ID } from "./parties.js";
+import { CHAIN_ID, HIGH_ADDRESS, LOW_ADDRESS } from "./parties.js";
 
 describe("member profile metadata parser", () => {
     const VALID_DOC = {
@@ -623,9 +623,7 @@ describe("member profile — the edges of each check", () => {
 
     it("an empty list of accepted tokens needs no default, and a default is refused unless it is one of them", () => {
         expect(parseMemberProfileDocument({ name: "Bob", acceptedTokens: [] }).acceptedTokens).toEqual([]);
-        const low = "0x0000000000000000000000000000000000000001";
-        const high = "0xffffffffffffffffffffffffffffffffffffffff";
-        expect(() => parseMemberProfileDocument({ name: "Bob", acceptedTokens: [low, high], defaultTokenAddress: SWIFT })).toThrow(/defaultTokenAddress must be one of acceptedTokens/);
+        expect(() => parseMemberProfileDocument({ name: "Bob", acceptedTokens: [LOW_ADDRESS, HIGH_ADDRESS], defaultTokenAddress: SWIFT })).toThrow(/defaultTokenAddress must be one of acceptedTokens/);
     });
 
     it("keeps only the services and the capabilities that are strings, and reads services from a plain object alone", () => {

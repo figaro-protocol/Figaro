@@ -23,7 +23,7 @@ import { ERC20_ABI } from "../src/abis.js";
 import type { Address, Hex } from "../src/types.js";
 import { buildFundingLegReceipts } from "./fundingLegReceipts.js";
 import { writeHarvestedFixture } from "./harvest.js";
-import { BUYER, CORE, OTHER, SELLER } from "./parties.js";
+import { BUYER, CORE, HIGH_ADDRESS, LOW_ADDRESS, OTHER, PERMIT2, SELLER, ZERO_ADDRESS } from "./parties.js";
 
 const FIXTURE_PATH = path.resolve(__dirname, "fixtures/funding-leg-receipts.json");
 const GENERATED = `${JSON.stringify(buildFundingLegReceipts(), null, 4)}\n`;
@@ -240,9 +240,6 @@ describe("readCommitFundingLegs — every commit's receipt, read once", () => {
 
 describe("readFundingLegs — the edges of each check", () => {
     const commitment = { buyer: BUYER, seller: SELLER, token: DENOM };
-    const LOW = "0x0000000000000000000000000000000000000001" as Address;
-    const HIGH = "0xffffffffffffffffffffffffffffffffffffffff" as Address;
-    const ZERO = "0x0000000000000000000000000000000000000000" as Address;
     const LOW_TOKEN = "0x0000000000000000000000000000000000000900" as Address;
     const HIGH_TOKEN = "0x0000000000000000000000000000000000000a05" as Address;
     const PAYLOAD = { party: BUYER, tokenIn: IN_A, tokenOut: DENOM, amountIn: 100n, amountOut: 200n };
@@ -259,7 +256,7 @@ describe("readFundingLegs — the edges of each check", () => {
     });
 
     it("a party's input token sent anywhere but the coordinator opens no leg", () => {
-        expect(withExtra(1, transfer(IN_A, BUYER, LOW, 999n), transfer(IN_A, BUYER, HIGH, 999n))).toEqual([[VENUE, PAYLOAD]]);
+        expect(withExtra(1, transfer(IN_A, BUYER, LOW_ADDRESS, 999n), transfer(IN_A, BUYER, HIGH_ADDRESS, 999n))).toEqual([[VENUE, PAYLOAD]]);
     });
 
     it("an input token whose address sorts before the denomination's opens a leg", () => {
@@ -273,17 +270,17 @@ describe("readFundingLegs — the edges of each check", () => {
     });
 
     it("the denomination reaching the party from anyone but the coordinator is no output", () => {
-        expect(withExtra(3, transfer(DENOM, LOW, BUYER, 7n))).toEqual([[VENUE, PAYLOAD]]);
-        expect(withExtra(3, transfer(DENOM, HIGH, BUYER, 7n))).toEqual([[VENUE, PAYLOAD]]);
+        expect(withExtra(3, transfer(DENOM, LOW_ADDRESS, BUYER, 7n))).toEqual([[VENUE, PAYLOAD]]);
+        expect(withExtra(3, transfer(DENOM, HIGH_ADDRESS, BUYER, 7n))).toEqual([[VENUE, PAYLOAD]]);
     });
 
     it("another token leaving the coordinator names no venue and returns no input", () => {
-        expect(withExtra(1, transfer(LOW_TOKEN, HUB, LOW, 4n), transfer(HIGH_TOKEN, HUB, HIGH, 4n))).toEqual([[VENUE, PAYLOAD]]);
+        expect(withExtra(1, transfer(LOW_TOKEN, HUB, LOW_ADDRESS, 4n), transfer(HIGH_TOKEN, HUB, HIGH_ADDRESS, 4n))).toEqual([[VENUE, PAYLOAD]]);
         expect(withExtra(3, transfer(LOW_TOKEN, HUB, BUYER, 5n), transfer(HIGH_TOKEN, HUB, BUYER, 5n))).toEqual([[VENUE, PAYLOAD]]);
     });
 
     it("the denomination the coordinator sends to anyone but the party is no output", () => {
-        expect(withExtra(3, transfer(DENOM, HUB, LOW, 3n), transfer(DENOM, HUB, HIGH, 3n))).toEqual([[VENUE, PAYLOAD]]);
+        expect(withExtra(3, transfer(DENOM, HUB, LOW_ADDRESS, 3n), transfer(DENOM, HUB, HIGH_ADDRESS, 3n))).toEqual([[VENUE, PAYLOAD]]);
     });
 
     it("the first forward of the denomination is the output, and a later one changes neither it nor the venue", () => {
@@ -296,9 +293,9 @@ describe("readFundingLegs — the edges of each check", () => {
     });
 
     it("the venue is the first address the coordinator hands the input to, the zero address too", () => {
-        expect(withExtra(2, transfer(IN_A, HUB, HIGH, 1n))).toEqual([[VENUE, PAYLOAD]]);
-        const logs = [transfer(IN_A, BUYER, HUB, 100n), transfer(IN_A, HUB, ZERO, 100n), transfer(IN_A, HUB, HIGH, 1n), transfer(DENOM, HUB, BUYER, 200n)];
-        expect(readFundingLegs(logs, commitment, HUB).map((l) => [l.venue, l.payload])).toEqual([[ZERO, PAYLOAD]]);
+        expect(withExtra(2, transfer(IN_A, HUB, HIGH_ADDRESS, 1n))).toEqual([[VENUE, PAYLOAD]]);
+        const logs = [transfer(IN_A, BUYER, HUB, 100n), transfer(IN_A, HUB, ZERO_ADDRESS, 100n), transfer(IN_A, HUB, HIGH_ADDRESS, 1n), transfer(DENOM, HUB, BUYER, 200n)];
+        expect(readFundingLegs(logs, commitment, HUB).map((l) => [l.venue, l.payload])).toEqual([[ZERO_ADDRESS, PAYLOAD]]);
     });
 
     it("a log of the transfer's signature with four topics or two is no ERC-20 transfer", () => {
@@ -370,7 +367,6 @@ describe("readCommitFundingLegs — the edges of each check", () => {
 });
 
 describe("discoverCommitFundingLegs — the coordinator is read from each receipt, never from a list", () => {
-    const PERMIT2 = "0x000000000022D473030F116dDEE9F6B43aC78BA3" as Address;
     const ROUTER = "0x00000000000000000000000000000000000000a9" as Address;
     const OTHER_HUB = "0x00000000000000000000000000000000000000d2" as Address;
     const TX2 = ("0x" + "78".repeat(32)) as Hex;
