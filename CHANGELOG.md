@@ -34,6 +34,26 @@ Decided after reviewing the duplicates work.
   (`frontend/components/members/MemberLanding.tsx`).
 - **`scripts/check-solc-0839-bugs.sh` runs in the guards job** (`.github/workflows/guards-ci.yml`).
   `docs/VERIFICATION_MAP.md` cited it as evidence and no workflow ran it.
+### Found by reviewing the duplicates work: a mutant runner that could not compile, a refusal read as a failed read
+
+Found by reading every change of the duplicates work again, and by running each suite before it and after it.
+
+- **The Certora mutant runner copies the harness's helper.** The verifier's harness imports
+  `test/helpers/VerifierSteps.sol` since the harness steps were shared, and `scripts/test-certora-mutants.sh`
+  copied only `src/`, `certora/` and OpenZeppelin into a mutant's tree, so no mutant could compile. It copies
+  `test/helpers` too, and refuses, before any job is sent, a tree that lacks a file a harness imports.
+- **An entry that fills a clause its agreement does not compose is a refused design.** `agreementClauses` throws
+  `ProcessDesignRefusedError` for it, where it threw a plain error that the site read as a failed read.
+- **A tool's release that cannot be read stops the job.** Four steps read `tool-versions` inside an `echo`, where
+  a failed read left the release empty and the install took whatever was newest. Each reads first.
+- **The guest key build runs cargo with `--locked`** (`scripts/prover-box/build-guest.sh`), as every other cargo
+  call of the release does.
+- **The checkout's refused-design test no longer depends on timing.** It read the whole page for "could not be
+  read", and the token's own panel says exactly that once its read fails, so the test passed only while that line
+  had not landed yet (it failed on an idle machine). It reads the page without that panel.
+- **Three tests can now fail:** the figure's locked-equals-paid check sums the figures it draws, where it compared
+  two written sums; the trailing slash of the site's address is read from `siteUrl`, where a URL hid it; a
+  visitor that is no party is given the time a party's panels take to mount before their absence is asserted.
 
 ### Tests that could pass when the thing they name was broken, and the permit token's one symbol
 
@@ -552,6 +572,18 @@ A pull request that adds a copy of code the repository already holds fails CI
 consecutive lines of code standing in two places, in any language: contracts, Rust, TypeScript, scripts,
 workflows and tests. The check compares the change with the branch it merges into and keeps no list of
 allowed copies; a copy that was there before passes until it is removed.
+
+The same check reads named values. A declaration `NAME = <value>` whose value holds a long literal (an
+address, a key, a hash, a phrase) and which a second file declares under the same name with the same
+value is a copy of one line, and adding one fails. `--list-values` prints those the tree holds.
+
+It also reads a copy whose names were changed. Eight consecutive lines that are the same once every
+name and every literal is set aside are a copy too, and adding one fails. `--list-renamed` prints those
+the tree holds.
+
+One more place for a copy the tree already held is a copy added: the check let a third place pass, because
+it knew the lines. And the code helpers kept in a `fixtures` folder are read (`test/fixtures/hydrateInline.ts`
+among them); the folder's data was never a language the check reads.
 
 ### A share paid to the DAO stays its own transfer
 

@@ -471,7 +471,9 @@ describe("/orders/view hands the address and content panels the path the order w
 
     it("a visitor that is no party to the batched order is shown neither panel", async () => {
         await openOrderAs("0x00000000000000000000000000000000000000e9", VERIFIER);
-        expect(screen.queryByTestId("interaction-address-panel")).toBeNull();
+        // A party's panels mount after the status pill (the cases above wait for them), so the
+        // absence is read after the same wait, not at the pill.
+        await expect(screen.findByTestId("interaction-address-panel", {}, { timeout: 1500 })).rejects.toThrow();
         expect(screen.queryByTestId("interaction-content-panel")).toBeNull();
     });
 });
