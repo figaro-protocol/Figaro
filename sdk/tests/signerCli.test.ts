@@ -8,45 +8,26 @@
 import { describe, it, expect, afterEach } from "vitest";
 import { spawn, type ChildProcess } from "node:child_process";
 import * as net from "node:net";
-import { createCipheriv, pbkdf2Sync } from "node:crypto";
 import { createRequire } from "node:module";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
-import { keccak256 } from "viem";
 import { signerHealth } from "../src/signer/account.js";
 import { secp256k1 } from "@noble/curves/secp256k1";
 import { hexToBytes } from "viem";
 import { encodeBip32Path } from "../src/signer/ledger.js";
-import { COMMIT_SELECTOR, CORE, KEY, RAW_POLICY as BASE_POLICY, VERIFIER, WALLET } from "./signerFixtures.js";
+import { CORE, CORE_ONLY, KEY, RAW_POLICY as BASE_POLICY, VERIFIER, WALLET, sealPbkdf2 } from "./signerFixtures.js";
 
 const CLI = fileURLToPath(new URL("../src/signer/cli.ts", import.meta.url));
 const VITE_NODE = createRequire(import.meta.url).resolve("vite-node/cli");
 
 const PASS = "correct horse battery staple";
 /** The policy file the CLI reads: the Core is the one contract allowlisted. */
-const RAW_POLICY = { ...BASE_POLICY, contracts: { [CORE]: [COMMIT_SELECTOR] } };
+const RAW_POLICY = { ...BASE_POLICY, contracts: CORE_ONLY.contracts };
 
 /** `KEY` sealed under `PASS` as a Web3 Secret Storage file. */
-function keystoreFile() {
-    const salt = Buffer.alloc(32, 7);
-    const iv = Buffer.alloc(16, 9);
-    const dk = pbkdf2Sync(PASS, salt, 1000, 32, "sha256");
-    const cipher = createCipheriv("aes-128-ctr", dk.subarray(0, 16), iv);
-    const ciphertext = Buffer.concat([cipher.update(Buffer.from(KEY.slice(2), "hex")), cipher.final()]);
-    return {
-        version: 3,
-        crypto: {
-            cipher: "aes-128-ctr",
-            ciphertext: ciphertext.toString("hex"),
-            cipherparams: { iv: iv.toString("hex") },
-            kdf: "pbkdf2",
-            kdfparams: { c: 1000, dklen: 32, prf: "hmac-sha256", salt: salt.toString("hex") },
-            mac: keccak256(Buffer.concat([dk.subarray(16, 32), ciphertext])),
-        },
-    };
-}
+const keystoreFile = () => ({ version: 3, crypto: sealPbkdf2(Buffer.from(KEY.slice(2), "hex"), PASS) });
 
 /** A fresh home with a policy file and a keystore file in it. */
 function home(policy: unknown = RAW_POLICY) {

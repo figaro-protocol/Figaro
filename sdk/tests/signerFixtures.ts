@@ -5,8 +5,15 @@
  * name, so a signature for one is seen not to pass on the other. The
  * addresses are ordered: the Core below the verifier below the token.
  */
+import { createCipheriv, pbkdf2Sync, scryptSync } from "node:crypto";
+import * as fs from "node:fs";
+import * as net from "node:net";
+import * as os from "node:os";
+import * as path from "node:path";
+import { keccak256 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { APPROVE_SELECTOR, validatePolicy, type SignerPolicy } from "../src/signer/index.js";
+import type { KeystoreV3 } from "../src/signer/keystore.js";
+import { APPROVE_SELECTOR, resolveSignerPaths, validatePolicy, type SignerPolicy } from "../src/signer/index.js";
 import { buildCommitment, buildDomain } from "../src/commitments.js";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
 
@@ -28,6 +35,15 @@ export const OTHER_KEY: Hex = ANVIL_KEYS[2];
 export const OTHER = privateKeyToAccount(OTHER_KEY).address;
 /** A selector that stands for the Core's commit. */
 export const COMMIT_SELECTOR: Hex = "0xaaaaaaaa";
+
+/** The overrides of a policy in which the Core alone verifies and is the one contract allowlisted. */
+export const CORE_ONLY = { verifyingContracts: [CORE], contracts: { [CORE]: [COMMIT_SELECTOR] } };
+
+/** A commit call on the Core, as the gate evaluates one. */
+export const COMMIT_CALL = { to: CORE, data: `${COMMIT_SELECTOR}00` as Hex, value: 0n, gas: 100_000n, maxFeePerGas: 10n, chainId: SIGNER_CHAIN_ID };
+/** `COMMIT_CALL` as a complete EIP-1559 transaction, as a wallet client hands
+ *  one to the signer. */
+export const COMMIT_TX = { ...COMMIT_CALL, maxPriorityFeePerGas: 1n, nonce: 0, type: "eip1559" as const };
 
 /** A policy document as an operator writes it: token ceilings and no ETH. */
 export const RAW_POLICY = {
@@ -69,3 +85,88 @@ export const NOTHING_SPENT = { token: 0n, native: 0n };
 
 /** The gate's verdict for a request refused with `reason`: nothing at risk. */
 export const refusal = (reason: string) => ({ allow: false, risk: { token: 0n, native: 0n }, reason });
+
+/** A fresh signer directory under the temp directory, and its three files as
+ *  the signer resolves them. Keep `prefix` short: a socket's path is bounded. */
+export function freshSignerDir(prefix: string) {
+    const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
+    return { dir, ...resolveSignerPaths({ dir }, os.homedir()) };
+}
+
+/** One reply line of the signer's socket. */
+export type Reply = { id: number; ok: boolean; result?: Record<string, unknown>; error?: string };
+
+/** Write each piece to the socket in turn and collect the reply lines. Ends
+ *  when `want` replies have come, when the daemon closes the connection, or
+ *  after `waitMs` with no further reply. With `pastEnd`, the client goes on
+ *  writing after the daemon has closed its side, and ends on the time alone. */
+export function converse(socketPath: string, pieces: string[], want: number, waitMs = 4000, pastEnd = false): Promise<{ replies: Reply[]; closed: boolean }> {
+    return new Promise((resolve, reject) => {
+        const conn = net.connect({ path: socketPath, allowHalfOpen: pastEnd });
+        let closed = false;
+        const replies: Reply[] = [];
+        let buf = "";
+        let done = false;
+        const finish = (byEnd: boolean) => {
+            if (done) return;
+            done = true;
+            clearTimeout(timer);
+            conn.destroy();
+            resolve({ replies, closed: closed || byEnd });
+        };
+        const timer = setTimeout(() => finish(false), waitMs);
+        conn.on("connect", () => {
+            void (async () => {
+                for (const piece of pieces) {
+                    if (done || conn.destroyed || conn.writableEnded) return;
+                    await new Promise<void>((written) => conn.write(piece, () => written()));
+                    await new Promise((r) => setTimeout(r, 30));
+                }
+            })();
+        });
+        conn.on("data", (chunk) => {
+            buf += chunk.toString("utf-8");
+            let nl: number;
+            while ((nl = buf.indexOf("\n")) >= 0) {
+                replies.push(JSON.parse(buf.slice(0, nl)) as Reply);
+                buf = buf.slice(nl + 1);
+            }
+            if (replies.length >= want) finish(false);
+        });
+        conn.on("end", () => { closed = true; if (!pastEnd) finish(true); });
+        conn.on("error", (e: NodeJS.ErrnoException) => (e.code === "EPIPE" || e.code === "ECONNRESET" ? finish(true) : reject(e)));
+    });
+}
+
+// ── Keystore files ──────────────────────────────────────────────────────────
+
+const SALT = Buffer.from("5a".repeat(32), "hex");
+const IV = Buffer.from("1b".repeat(16), "hex");
+
+export type KeystoreCrypto = NonNullable<KeystoreV3["crypto"]>;
+
+/** Seal `plain` under `dk` as a Web3 Secret Storage file does. */
+function seal(dk: Buffer, plain: Buffer, kdf: string, kdfparams: Record<string, unknown>): KeystoreCrypto {
+    const cipher = createCipheriv("aes-128-ctr", dk.subarray(0, 16), IV);
+    const ciphertext = Buffer.concat([cipher.update(plain), cipher.final()]);
+    return {
+        cipher: "aes-128-ctr",
+        ciphertext: ciphertext.toString("hex"),
+        cipherparams: { iv: IV.toString("hex") },
+        kdf,
+        kdfparams,
+        mac: keccak256(Buffer.concat([dk.subarray(16, 32), ciphertext])),
+    };
+}
+
+/** `plain` sealed under `passphrase`, the key derived by PBKDF2. */
+export function sealPbkdf2(plain: Buffer, passphrase: string, dklen = 32): KeystoreCrypto {
+    const dk = pbkdf2Sync(passphrase, SALT, 1000, dklen, "sha256");
+    return seal(dk, plain, "pbkdf2", { c: 1000, dklen, prf: "hmac-sha256", salt: SALT.toString("hex") });
+}
+
+/** `plain` sealed under `passphrase`, the key derived by scrypt. */
+export function sealScrypt(plain: Buffer, passphrase: string, n: number, r: number, dklen = 32): KeystoreCrypto {
+    const dk = scryptSync(passphrase, SALT, dklen, { N: n, r, p: 1, maxmem: 256 * n * r });
+    return seal(dk, plain, "scrypt", { n, r, p: 1, dklen, salt: SALT.toString("hex") });
+}

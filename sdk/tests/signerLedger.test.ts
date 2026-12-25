@@ -11,8 +11,6 @@
 
 import { describe, it, expect } from "vitest";
 import * as fs from "node:fs";
-import * as os from "node:os";
-import * as path from "node:path";
 import {
     keccak256, hexToBytes, toHex, concat, domainSeparator, hashStruct, serializeTransaction,
     parseTransaction, recoverTransactionAddress,
@@ -30,7 +28,7 @@ import {
     APPROVE_SELECTOR,
     type LedgerTransport,
 } from "../src/signer/index.js";
-import { COMMIT_SELECTOR, CORE, KEY, OTHER, OTHER_KEY, SIGNER_CHAIN_ID, WALLET, commitmentTypedData, policy } from "./signerFixtures.js";
+import { CORE, CORE_ONLY, KEY, OTHER, OTHER_KEY, SIGNER_CHAIN_ID, WALLET, commitmentTypedData, freshSignerDir, policy } from "./signerFixtures.js";
 
 const PATH = "m/44'/60'/0'/0/0";
 
@@ -162,12 +160,11 @@ describe("ledger custody", () => {
     });
 
     it("runs behind the same daemon and socket the keystore custody does", async () => {
-        const dir = fs.mkdtempSync(path.join(os.tmpdir(), "signer-ledger-"));
-        const socketPath = path.join(dir, "signer.sock");
+        const { dir, socketPath, auditPath, journalPath } = freshSignerDir("signer-ledger-");
         const custody = await ledgerCustody({ transport: mockLedger().transport, path: PATH });
         const daemon = createSignerDaemon({
-            policy: policy({ verifyingContracts: [CORE], contracts: { [CORE]: [COMMIT_SELECTOR] }, egress: [] }), custody, socketPath,
-            auditPath: path.join(dir, "audit.jsonl"), journalPath: path.join(dir, "window.jsonl"),
+            policy: policy({ ...CORE_ONLY, egress: [] }), custody, socketPath,
+            auditPath, journalPath,
             simulate: async () => ({ reverted: false }),
         });
         await daemon.listen();
@@ -183,9 +180,8 @@ describe("ledger custody", () => {
     });
 
     it("takes one custody, never both or neither", () => {
-        const dir = fs.mkdtempSync(path.join(os.tmpdir(), "signer-ledger-one-"));
+        const { dir, ...files } = freshSignerDir("signer-ledger-one-");
         const r = { policy: policy() };
-        const files = { socketPath: path.join(dir, "s.sock"), auditPath: path.join(dir, "a.jsonl"), journalPath: path.join(dir, "w.jsonl") };
         expect(() => createSignerDaemon({ policy: r.policy, ...files })).toThrow(/one custody/);
         expect(() => createSignerDaemon({
             policy: r.policy, ...files, privateKey: KEY,

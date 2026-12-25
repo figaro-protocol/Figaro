@@ -2,43 +2,19 @@
  * The signer's keystore custody, `decryptKeystore` of `src/signer/keystore.ts`:
  * what it decrypts and each file it refuses, by the refusal's own words.
  */
-import { createCipheriv, pbkdf2Sync, scryptSync } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { keccak256, type Hex } from "viem";
+import type { Hex } from "viem";
 import { decryptKeystore, type KeystoreV3 } from "../src/signer/keystore.js";
+import { sealPbkdf2, sealScrypt, type KeystoreCrypto } from "./signerFixtures.js";
 
 const KEY = `0x${"0123456789abcdef".repeat(4)}` as Hex;
 const PASS = "open sesame";
-const SALT = Buffer.from("5a".repeat(32), "hex");
-const IV = Buffer.from("1b".repeat(16), "hex");
-
-type Crypto = NonNullable<KeystoreV3["crypto"]>;
-
-/** Seal `plain` under `dk` as a Web3 Secret Storage file does. */
-function seal(dk: Buffer, plain: Buffer, kdf: string, kdfparams: Record<string, unknown>): Crypto {
-    const cipher = createCipheriv("aes-128-ctr", dk.subarray(0, 16), IV);
-    const ciphertext = Buffer.concat([cipher.update(plain), cipher.final()]);
-    return {
-        cipher: "aes-128-ctr",
-        ciphertext: ciphertext.toString("hex"),
-        cipherparams: { iv: IV.toString("hex") },
-        kdf,
-        kdfparams,
-        mac: keccak256(Buffer.concat([dk.subarray(16, 32), ciphertext])),
-    };
-}
+type Crypto = KeystoreCrypto;
 
 const keyBytes = Buffer.from(KEY.slice(2), "hex");
 
-function pbkdf2Crypto(plain: Buffer = keyBytes, dklen = 32): Crypto {
-    const dk = pbkdf2Sync(PASS, SALT, 1000, dklen, "sha256");
-    return seal(dk, plain, "pbkdf2", { c: 1000, dklen, prf: "hmac-sha256", salt: SALT.toString("hex") });
-}
-
-function scryptCrypto(n: number, r: number, dklen = 32): Crypto {
-    const dk = scryptSync(PASS, SALT, dklen, { N: n, r, p: 1, maxmem: 256 * n * r });
-    return seal(dk, keyBytes, "scrypt", { n, r, p: 1, dklen, salt: SALT.toString("hex") });
-}
+const pbkdf2Crypto = (plain: Buffer = keyBytes, dklen = 32): Crypto => sealPbkdf2(plain, PASS, dklen);
+const scryptCrypto = (n: number, r: number, dklen = 32): Crypto => sealScrypt(keyBytes, PASS, n, r, dklen);
 
 const v3 = (crypto: Crypto): KeystoreV3 => ({ version: 3, crypto });
 const withParams = (c: Crypto, patch: Record<string, unknown>): Crypto => ({ ...c, kdfparams: { ...c.kdfparams, ...patch } });

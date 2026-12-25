@@ -8,18 +8,18 @@
 
 import { describe, it, expect, afterEach } from "vitest";
 import * as fs from "node:fs";
-import * as net from "node:net";
 import * as os from "node:os";
 import * as path from "node:path";
 import type { Hex } from "viem";
 import {
     createSignerDaemon,
+    resolveSignerPaths,
     reviveTypedMessage,
     signerHealth,
 } from "../src/signer/index.js";
 import type { SignerCustody } from "../src/signer/custody.js";
 import { MAX_REQUEST_LINE_CHARS, wireStringify } from "../src/signer/wire.js";
-import { COMMIT_SELECTOR, CORE, KEY, NATIVE_CEILINGS, OTHER, SIGNER_CHAIN_ID, WALLET, commitmentTypedData as commitment, policy as basePolicy } from "./signerFixtures.js";
+import { COMMIT_SELECTOR, CORE, KEY, NATIVE_CEILINGS, OTHER, SIGNER_CHAIN_ID, WALLET, commitmentTypedData as commitment, converse, freshSignerDir, policy as basePolicy } from "./signerFixtures.js";
 
 const COMMIT_DATA = `${COMMIT_SELECTOR}00` as Hex;
 
@@ -46,7 +46,7 @@ afterEach(async () => {
     for (const d of open.splice(0)) await d.close();
 });
 
-const freshDir = () => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "signer-d-")));
+const freshDir = () => freshSignerDir("signer-d-").dir;
 
 /** A listening daemon over a stand-in custody. `sign` replaces what the
  *  custody answers; `simulation` what the simulation answers. */
@@ -65,11 +65,7 @@ async function stand(opts: {
         signTypedData: async (t) => { typed.push(t); return sign(); },
         signTransaction: async (t) => { transactions.push(t); return sign(); },
     };
-    const paths = {
-        socketPath: path.join(dir, "signer.sock"),
-        auditPath: path.join(dir, "audit.jsonl"),
-        journalPath: path.join(dir, "window.jsonl"),
-    };
+    const paths = resolveSignerPaths({ dir }, os.homedir());
     const daemon = createSignerDaemon({
         policy: policy(), custody, ...paths,
         simulate: async (tx) => { simulated.push(tx); return (opts.simulation ?? (async () => ({ reverted: false })))(); },
@@ -80,50 +76,6 @@ async function stand(opts: {
     const audit = () => (fs.existsSync(paths.auditPath) ? fs.readFileSync(paths.auditPath, "utf-8").trim().split("\n").filter(Boolean) : [])
         .map((l) => JSON.parse(l) as Record<string, unknown>);
     return { dir, ...paths, typed, transactions, simulated, custody, daemon, audit };
-}
-
-type Reply = { id: number; ok: boolean; result?: Record<string, unknown>; error?: string };
-
-/** Write each piece to the socket in turn and collect the reply lines. Ends
- *  when `want` replies have come, when the daemon closes the connection, or
- *  after `waitMs` with no further reply. With `pastEnd`, the client goes on
- *  writing after the daemon has closed its side, and ends on the time alone. */
-function converse(socketPath: string, pieces: string[], want: number, waitMs = 4000, pastEnd = false): Promise<{ replies: Reply[]; closed: boolean }> {
-    return new Promise((resolve, reject) => {
-        const conn = net.connect({ path: socketPath, allowHalfOpen: pastEnd });
-        let closed = false;
-        const replies: Reply[] = [];
-        let buf = "";
-        let done = false;
-        const finish = (byEnd: boolean) => {
-            if (done) return;
-            done = true;
-            clearTimeout(timer);
-            conn.destroy();
-            resolve({ replies, closed: closed || byEnd });
-        };
-        const timer = setTimeout(() => finish(false), waitMs);
-        conn.on("connect", () => {
-            void (async () => {
-                for (const piece of pieces) {
-                    if (done || conn.destroyed || conn.writableEnded) return;
-                    await new Promise<void>((written) => conn.write(piece, () => written()));
-                    await new Promise((r) => setTimeout(r, 30));
-                }
-            })();
-        });
-        conn.on("data", (chunk) => {
-            buf += chunk.toString("utf-8");
-            let nl: number;
-            while ((nl = buf.indexOf("\n")) >= 0) {
-                replies.push(JSON.parse(buf.slice(0, nl)) as Reply);
-                buf = buf.slice(nl + 1);
-            }
-            if (replies.length >= want) finish(false);
-        });
-        conn.on("end", () => { closed = true; if (!pastEnd) finish(true); });
-        conn.on("error", (e: NodeJS.ErrnoException) => (e.code === "EPIPE" || e.code === "ECONNRESET" ? finish(true) : reject(e)));
-    });
 }
 
 const one = async (s: Stand, line: string) => (await converse(s.socketPath, [`${line}\n`], 1)).replies[0];
@@ -182,9 +134,7 @@ describe("reviveTypedMessage — what it leaves as it is", () => {
 });
 
 describe("signer daemon — what it starts on", () => {
-    const paths = (dir: string) => ({
-        socketPath: path.join(dir, "signer.sock"), auditPath: path.join(dir, "audit.jsonl"), journalPath: path.join(dir, "window.jsonl"),
-    });
+    const paths = (dir: string) => resolveSignerPaths({ dir }, os.homedir());
     const custody: SignerCustody = { address: WALLET, signTypedData: async () => "0x", signTransaction: async () => "0x" };
 
     it("takes one custody: refuses both, and refuses neither", () => {

@@ -13,7 +13,7 @@ import {
     evaluateSimulation,
     APPROVE_SELECTOR,
 } from "../src/signer/index.js";
-import { COMMIT_SELECTOR, CORE, ME, NATIVE_CEILINGS, NOTHING_SPENT, SIGNER_CHAIN_ID, TOKEN, policy as basePolicy, refusal } from "./signerFixtures.js";
+import { COMMIT_CALL, COMMIT_SELECTOR, CORE, ME, NATIVE_CEILINGS, NOTHING_SPENT, SIGNER_CHAIN_ID, TOKEN, policy as basePolicy, refusal } from "./signerFixtures.js";
 import { HIGH_ADDRESS, LOW_ADDRESS } from "./parties.js";
 
 /** An allowlisted contract whose address sorts after the token's. */
@@ -139,7 +139,7 @@ describe("gate — typed data, a resolution and an unknown type", () => {
 });
 
 describe("gate — a transaction", () => {
-    const TX = { to: CORE, data: `${COMMIT_SELECTOR}00`, value: 0n, gas: 100_000n, maxFeePerGas: 10n, chainId: SIGNER_CHAIN_ID };
+    const TX = COMMIT_CALL;
     const tx = (over: Record<string, unknown>, spent = NOTHING_SPENT, p = policy()) => evaluateTransaction(p, { ...TX, ...over }, spent);
     const granted = (native: bigint, token = 0n, selector: string = COMMIT_SELECTOR, to: string = CORE) =>
         ({ allow: true, risk: { token, native }, reason: `ok: ${selector} on ${to}` });
@@ -202,7 +202,7 @@ describe("gate — an approve", () => {
     const word = (hex: string) => hex.replace(/^0x/, "").padStart(64, "0");
     const approve = (spender: string, amount: bigint, trailing = "") => `${APPROVE_SELECTOR}${word(spender)}${amount.toString(16).padStart(64, "0")}${trailing}`;
     const tx = (to: string, data: string) => evaluateTransaction(
-        policy(), { to, data, value: 0n, gas: 100_000n, maxFeePerGas: 10n, chainId: SIGNER_CHAIN_ID }, NOTHING_SPENT,
+        policy(), { ...COMMIT_CALL, to, data }, NOTHING_SPENT,
     );
     const granted = (token: bigint, to: string) => ({ allow: true, risk: { token, native: 1_000_000n }, reason: `ok: ${APPROVE_SELECTOR} on ${to}` });
 
