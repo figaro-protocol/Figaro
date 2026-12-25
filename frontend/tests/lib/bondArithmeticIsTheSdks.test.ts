@@ -93,6 +93,12 @@ function doublings(file: string): Hit[] {
     const text = readFileSync(file, "utf8");
     const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
     const hits: Hit[] = [];
+    const hit = (node: ts.Node) =>
+        hits.push({
+            file: path.relative(ROOT, file),
+            line: source.getLineAndCharacterOfPosition(node.getStart()).line + 1,
+            text: node.getText(),
+        });
     const visit = (node: ts.Node) => {
         if (ts.isBinaryExpression(node)) {
             const op = node.operatorToken.kind;
@@ -115,18 +121,10 @@ function doublings(file: string): Hit[] {
                 && PAYOUT.test(node.left.getText())
                 && isRead(node.right) && PAYMENT.test(node.right.getText());
             if (resolvedByHand || paymentAsPayout) {
-                hits.push({
-                    file: path.relative(ROOT, file),
-                    line: source.getLineAndCharacterOfPosition(node.getStart()).line + 1,
-                    text: node.getText(),
-                });
+                hit(node);
             }
             if (doubled && FIGURE_NAME.test(`${node.left.getText()} ${node.right.getText()} ${nameGiven(node)}`)) {
-                hits.push({
-                    file: path.relative(ROOT, file),
-                    line: source.getLineAndCharacterOfPosition(node.getStart()).line + 1,
-                    text: node.getText(),
-                });
+                hit(node);
             }
         }
         ts.forEachChild(node, visit);
