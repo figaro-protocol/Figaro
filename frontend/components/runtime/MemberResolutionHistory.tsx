@@ -22,8 +22,8 @@ interface Props {
     isLoading: boolean;
 }
 
-/** One currency's total in that token's own units, its decimals() read from the chain. */
-function CurrencyTotal({ total, currency }: { total: bigint; currency: string }) {
+/** One token's total in that token's own units, its decimals() read from the chain. */
+function TokenTotal({ total, currency }: { total: bigint; currency: string }) {
     const { decimals } = useTokenDecimals(currency as `0x${string}`);
     return <span className="tabular-nums">{tokenFigure(total, decimals)}</span>;
 }
@@ -82,7 +82,7 @@ export function MemberResolutionHistory({ record, isLoading }: Props) {
                             {record.valueTransacted.map((v, i) => (
                                 <span key={v.currency}>
                                     {i > 0 ? ", " : ""}
-                                    <CurrencyTotal total={v.total} currency={v.currency} />{" "}
+                                    <TokenTotal total={v.total} currency={v.currency} />{" "}
                                     <span className="font-mono text-ink-muted">{truncateHex(v.currency)}</span>
                                 </span>
                             ))}

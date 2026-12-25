@@ -23,7 +23,7 @@ import { MULTICALL3_ABI, MULTICALL3_ADDRESS, checkContentAddress } from '@figaro
 import { publishBytesWith, publishTargetFromEnv } from '../../scripts/contentPublishTarget';
 import {
     KEY_REGISTRY_ABI, CLAUSE_KIND, AGREEMENT_KIND, PROCESS_DESIGN_KIND, anchorProcessDesign, canonicalize, computeClauseKey, hydrateProcessDesign, parseProjectionHints,
-    agreementClauses, processDesignFollows, composeAuthoredProcessDesign, fillDeployTimeCurrency, deployTimeCurrencyOf, composeAuthoredAgreements, processDesignHashOf,
+    agreementClauses, processDesignFollows, composeAuthoredProcessDesign, fillDeployTimeToken, deployTimeTokenOf, composeAuthoredAgreements, processDesignHashOf,
     readSwapCoordinatorContracts, readUtilityTokenPin, parseMemberProfileDocument, verifyCommitmentSignature, type ProcessDesign, type BuiltProcessDesign, type MemberProfileReader,
     type RegisteredAgreement, type Hex, type HydratedProcessDesign, type ProjectionSpecView, type SpecSource,
 } from '@figaro-protocol/sdk';
@@ -1041,20 +1041,20 @@ export function referenceProcessDesignHash(name: string): `0x${string}` {
 /** Identity of a reference whose written copy leaves its denomination pin
  *  unfilled (a live token address is new every fresh deploy, so
  *  `process-designs/*.json` cannot ship a real one). The seeding fills the pin
- *  BEFORE anchoring (the SDK's `fillDeployTimeCurrency`) with the deployment's
+ *  BEFORE anchoring (the SDK's `fillDeployTimeToken`) with the deployment's
  *  token, or with the record's entry the written file names
- *  (`deployTimeCurrency`, read by `deployTimeCurrencyOf`), so a spec wanting such a reference's slug hashes
+ *  (`deployTimeToken`, read by `deployTimeTokenOf`), so a spec wanting such a reference's slug hashes
  *  the FILLED, key-resolved process design — the raw file's hash never matches what
  *  is anchored. `name` is the file in `process-designs/`; `record` is the
  *  deployment the seeding read, keyed as the record is. */
-export function referenceProcessDesignSlugWithLiveCurrency(
+export function referenceProcessDesignSlugWithLiveToken(
     name: string,
     tokenAddress: `0x${string}`,
     record: Readonly<Record<string, unknown>> = readLocalDeploymentConfig(),
 ): string {
     const written = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../../process-designs', name), 'utf8')) as object;
-    const token = deployTimeCurrencyOf(written, record, tokenAddress);
-    const processDesign = fillDeployTimeCurrency(referenceProcessDesignBuilt(name).processDesign, token, authoredSpecSource());
+    const token = deployTimeTokenOf(written, record, tokenAddress);
+    const processDesign = fillDeployTimeToken(referenceProcessDesignBuilt(name).processDesign, token, authoredSpecSource());
     return deriveProcessDesignSlug(processDesignHashOf(processDesign));
 }
 

@@ -39,7 +39,7 @@ export interface CatalogItemMetadata {
     id: string;
     name: string;
     description?: string;
-    /** HUMAN DECIMAL, in whole currency units — `"180"` means 180 tokens, NOT
+    /** HUMAN DECIMAL, in whole token units — `"180"` means 180 tokens, NOT
      *  180 wei. Written in the amount grammar (`isDecimalAmountString`: digits,
      *  an optional fraction, no sign, no grouping separator); the parser
      *  refuses any other string. Checkout converts it exactly to the token's
@@ -47,7 +47,7 @@ export interface CatalogItemMetadata {
      *
      *  Do not confuse it with its two siblings, which use the OPPOSITE
      *  convention: `ProcessDesignCheckoutLineItem.unitPrice` and the commerce
-     *  clause's `payment` are both in the currency's SMALLEST unit. Writing a
+     *  clause's `payment` are both in the token's SMALLEST unit. Writing a
      *  smallest-unit value here silently overprices the item by 10^decimals on
      *  a real bonded order. */
     price: string;

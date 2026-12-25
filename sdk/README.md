@@ -120,7 +120,7 @@ const readDesign = async ({ processDesignHash }) => {
 const channel = new InProcessChannel();                        // HttpChannel or A2aChannel across machines
 channel.register(seller, makeSellerOfferHandler(sellerWallet, pub, addresses, {
   accept: (offer) => true,                                     // your business rule
-  policy: { requireRootShape: true, currencyAllowlist: [token], maxValue: 10_000n },
+  policy: { requireRootShape: true, tokenAllowlist: [token], maxValue: 10_000n },
   specs, readDesign, readProfile,                              // readers of the design an offer names and of the seller's profile
 }));
 
@@ -533,7 +533,7 @@ definition) constant is a **root** export.
 | `agreementClauses` | root | The clauses an agreement instantiates: its registered agreement's, with the agreement's own fills over them. |
 | `composeAuthoredAgreement` | root | SEED-TIME only: a written agreement file (`agreements/*.json`, clause names, the designer's fills) → the document the seeding pins and its key. |
 | `composeAuthoredProcessDesign` | root | SEED-TIME only: a written process design (`process-designs/*.json`, agreements naming their agreements) over the composed written agreements → the process design and each distinct agreement once. |
-| `fillDeployTimeCurrency` | root | SEED-TIME only: the deployment's token filled into the denomination pin a written reference process design leaves unfilled (a clause that binds the whole process design (`scope: "process"`) of the denomination article, its designer-filled `address-hex` field), before anchoring. |
+| `fillDeployTimeToken` | root | SEED-TIME only: the deployment's token filled into the denomination pin a written reference process design leaves unfilled (a clause that binds the whole process design (`scope: "process"`) of the denomination article, its designer-filled `address-hex` field), before anchoring. |
 | `processDesignComposedClauseKeys` | root | Every clause key a hydrated process design composes, sorted — each must be live on the list of keys under the clause kind for the design to check out. |
 | `processDesignHashOf` | root | The `processDesignHash` the list of keys' process design entries binds — the merkle root over the agreements and the process design terms. |
 | `topologicalOrder` | root | Order ids so every node follows its parents; `throw` or degrade on a cycle. |
@@ -765,7 +765,7 @@ const { permit2, router } = await readSwapCoordinatorContracts(publicClient, coo
 // its factory, the factory each tier's pool, and the pool its price, liquidity
 // and ticks, all read at one block. `null` means no swap is offered.
 const priced = await quoteExactOutputFromPools(publicClient, {
-  router, tokenIn: inputToken, tokenOut: resolutionCurrency,
+  router, tokenIn: inputToken, tokenOut: resolutionToken,
   amountOut: bondAmount, readCap: 256,
 });
 if (!priced) throw new Error("no pool prices this swap now");
@@ -775,7 +775,7 @@ const swapData = encodeFunctionData({
   functionName: "exactOutputSingle",
   args: [{
     tokenIn: inputToken,
-    tokenOut: resolutionCurrency,
+    tokenOut: resolutionToken,
     fee: priced.fee,           // the cheapest tier for the bond amount
     recipient: coordinator,
     amountOut: bondAmount,
@@ -808,7 +808,7 @@ accepts a `Commit` operation that is the commitment plus both signatures and
 nothing else — no funding leg in the wire format, none in the proof — and
 `FigaroBatchVerifier.settleBatch` pulls each party's NET deposit with
 `transferFrom` when the batch lands. So on the batch path: **swap in your own
-wallet first**, then sign the commitment in the process currency, hold that
+wallet first**, then sign the commitment in the process token, hold that
 balance, and approve `FigaroBatchVerifier` (not `FigaroCore`) until the batch resolves.
 Approve only what the trade needs: the verifier checks proofs over BN254, a curve
 now advised insecure, and a forged proof could take what is approved to it
@@ -1162,12 +1162,12 @@ await attestAsBuyer(
 import { originateProcess, makeSellerOfferHandler, InProcessChannel } from "@figaro-protocol/sdk/agent";
 // REFUSE-ALL FLOOR, BOTH HALVES: with no `accept` business rule OR no economic
 // `policy` the handler declines EVERY offer. Autonomy is opt-in — these are
-// where you bound currency/magnitude before the seller bonds against them.
+// where you bound token/magnitude before the seller bonds against them.
 // (A `() => true` accept-all is possible but unsafe.)
 channel.register(sellerAddr, makeSellerOfferHandler(sellerWallet, publicClient, addresses, {
     accept: (offer) => offer.commitment.token === myAcceptedToken
         && offer.commitment.runningTotal <= myMaxBond,
-    policy: { requireRootShape: true, currencyAllowlist: [myAcceptedToken], maxValue: myMaxBond },
+    policy: { requireRootShape: true, tokenAllowlist: [myAcceptedToken], maxValue: myMaxBond },
     specs, // the merkle-leaf sign gate, required — a spec violation, a pin
            // contradiction or a missing required term REFUSES before counter-signing; omit it
            // and every offer is REFUSED
@@ -1360,7 +1360,7 @@ import { derivePricedFields } from "@figaro-protocol/sdk";
 channel.register(courierAddr, makeSellerQuoteHandler(courierWallet, { chainId, core }, {
     chainClient: publicClient,                     // required, as for the race handler
     quote: (draft) => myPriceFor(draft),           // null declines; > ceiling declines
-    policy: { requireRootShape: true, currencyAllowlist: [myToken], maxValue: myMaxBond },
+    policy: { requireRootShape: true, tokenAllowlist: [myToken], maxValue: myMaxBond },
     specs, readDesign, readProfile,                // the same gate as every seller handler
 }));
 // A priced field names its clause by KEY — the keccak256 of the canonical
@@ -2247,7 +2247,7 @@ import type { SpecSource, ProjectionSpecView } from "@figaro-protocol/sdk";
 // `emptyAnchor`, are the manual's clauses page
 // (https://figaroprotocol.com/docs/protocol/clauses/#the-clause-spec-format). The
 // SDK's readers of them: `specIsProcessLog`, `specDenominationPinField`, and
-// `fillDeployTimeCurrency`, which fills an empty denomination pin with a
+// `fillDeployTimeToken`, which fills an empty denomination pin with a
 // deployment's token.
 //
 // `warnProcessLogFillsTrap(view)` catches the one construction that

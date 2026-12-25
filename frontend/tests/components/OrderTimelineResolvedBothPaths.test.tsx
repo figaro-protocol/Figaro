@@ -73,7 +73,7 @@ import { CONNECT_PROMPT } from "../lib/__fixtures__/noWallet";
 
 const PAYMENT = 7n * 10n ** 18n;
 /** The token `orderCommittedLog` names in every commitment. */
-const CURRENCY = "0x00000000000000000000000000000000000000c1";
+const TOKEN = "0x00000000000000000000000000000000000000c1";
 const RECIPIENT = "0x0000000000000000000000000000000000005e11";
 
 function logsAt(emitter: string) {
@@ -180,7 +180,7 @@ describe.each([
         fireEvent.click(screen.getByTestId("payout-routing-execute"));
         await waitFor(() => expect(routeTokenPayoutMock).toHaveBeenCalledTimes(1));
         const [token, legs] = routeTokenPayoutMock.mock.calls[0] as unknown as [string, unknown];
-        expect(token.toLowerCase()).toBe(CURRENCY);
+        expect(token.toLowerCase()).toBe(TOKEN);
         expect(legs).toEqual([{ recipient: RECIPIENT, amount: 15n * 10n ** 17n }]);
     });
 

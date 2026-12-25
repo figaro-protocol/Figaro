@@ -88,16 +88,16 @@ describe("projectDocuments — generic engine over declared process designs", ()
 
     it("commercial-invoice: the currency is the commitment's token, never a clause's copy", async () => {
         await primeClauseSpecs(ALL);
-        const currencyOf = (agreements: Map<string, Agreement>) => doc(
+        const tokenOf = (agreements: Map<string, Agreement>) => doc(
             projectDocuments(DOCUMENT_LAYOUTS, [mkOrder({ orderHash: "0xA", seller: "0xS", payment: 5n, checkoutHash: "0xh" })], agreements),
             "commercial-invoice",
         )[0].header.find((h) => h.label === "Currency (BT-5)")!.value;
         // No clause names a token: the commitment's stands.
-        expect(currencyOf(new Map([["0xh", agreement([commerce([{ name: "Part", quantity: 1 }])])]]))).toBe("0xToKeN");
+        expect(tokenOf(new Map([["0xh", agreement([commerce([{ name: "Part", quantity: 1 }])])]]))).toBe("0xToKeN");
         // A clause that names another token is not read.
         const disagreeing = agreement([commerce([{ name: "Part", quantity: 1 }])]);
         disagreeing.clauses[0].data = { ...disagreeing.clauses[0].data, currency: "0xOTHER" };
-        expect(currencyOf(new Map([["0xh", disagreeing]]))).toBe("0xToKeN");
+        expect(tokenOf(new Map([["0xh", disagreeing]]))).toBe("0xToKeN");
     });
 
     it("bill-of-lading: one per CARRIAGE LEG, with generic cargo/freight leaf parts", async () => {

@@ -24,10 +24,10 @@
                 }
             }
         },
-        "deployTimeCurrency": {
+        "deployTimeToken": {
             "type": "object",
             "required": ["deployment"],
-            "description": "WRITTEN form only: the deployment's own address that fills the denomination pin the file leaves unfilled, in place of the deployment's token, named by its key in deployments/<chainId>.json (`{ \"deployment\": \"<key>\" }` pins the address the deployment holds under that key). Read at seeding by `deployTimeCurrencyOf` (sdk/src/projection.ts); `composeAuthoredProcessDesign` drops it, so it enters no hash and no pinned document — only the address it resolves to does, through the pin.",
+            "description": "WRITTEN form only: the deployment's own address that fills the denomination pin the file leaves unfilled, in place of the deployment's token, named by its key in deployments/<chainId>.json (`{ \"deployment\": \"<key>\" }` pins the address the deployment holds under that key). Read at seeding by `deployTimeTokenOf` (sdk/src/projection.ts); `composeAuthoredProcessDesign` drops it, so it enters no hash and no pinned document — only the address it resolves to does, through the pin.",
             "properties": {
                 "deployment": { "type": "string", "minLength": 1 }
             }

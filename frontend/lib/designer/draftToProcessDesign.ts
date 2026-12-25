@@ -262,13 +262,13 @@ export interface MissingProcessDesignClause {
  *  which fields the designer fills (`block.design.fills`); a required one
  *  left empty would anchor a process design whose every agreement is missing a
  *  term it promises (beta r5: a utility-token pin published with no
- *  currency). The review refuses to publish while this is non-empty. */
+ *  token). The review refuses to publish while this is non-empty. */
 /**
  * The design fills a clause declares defaults for, as the values a fresh
  * selection starts from: toggling a process design clause on seeds them, so a
  * required fill with a declared default (a forum's subcourt) is filled
  * from the first moment and the anchored process design carries it explicitly.
- * A fill with no default (a utility token's currency) stays empty, and
+ * A fill with no default (a utility token's token) stays empty, and
  * `unfilledProcessDesignClauses` names it until the designer fills it. Read from
  * the spec the key names — never another spec of the same name.
  */

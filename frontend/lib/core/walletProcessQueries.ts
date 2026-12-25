@@ -4,7 +4,7 @@
  * Role-aware process queries. The `/orders` page calls this for BOTH roles
  * (buyer and seller) and merges the rows into one actor-neutral list — every
  * order the wallet is on. One row per commitment the wallet holds in a given
- * role, plus that order's metadata (counterparty, payment, currency, status).
+ * role, plus that order's metadata (counterparty, payment, token, status).
  *
  * Role asymmetry, straight from FigaroCore's star shape:
  *  - BUYER: the buyer is the buyer on EVERY order in its process

@@ -98,7 +98,7 @@ test.describe('MIXED PAIRING — a human buyer races an agent service and a huma
         //    two floors); the commit-ready payload (both sigs) is stashed for
         //    the broadcast step. Shape-dispatch exactly as the operator doc
         //    describes. ──
-        const policy: OfferPolicy = { currencyAllowlist: [token], maxValue: parseUnits('1000', 18) };
+        const policy: OfferPolicy = { tokenAllowlist: [token], maxValue: parseUnits('1000', 18) };
         const respondToRaceDraft = makeHttpOfferResponder(
             // The agent reads its OWN profile when a draft arrives (a draft under
             // a process design it has not bound is refused) and runs the sign gate

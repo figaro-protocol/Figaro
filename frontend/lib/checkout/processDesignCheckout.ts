@@ -237,13 +237,13 @@ export async function executeProcessDesignCheckout(
 
     // UTILITY-TOKEN PIN VERIFICATION: when the process design pins
     // its denomination (a process-design-scoped term, part of the
-    // processDesignHash), the commitment currency MUST be that token — refuse
+    // processDesignHash), the commitment token MUST be that token — refuse
     // before any signature rather than let the signed struct contradict the
     // signed term.
     const pin = readUtilityTokenPin(processDesign.processClauses ?? {}, specs);
     if (pin && !hexEqual(pin, currency)) {
         throw new Error(
-            `this process design is denominated by design (${pin}); the commitment currency ${currency} contradicts the pinned term`,
+            `this process design is denominated by design (${pin}); the commitment token ${currency} contradicts the pinned term`,
         );
     }
 

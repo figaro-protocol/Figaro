@@ -741,7 +741,7 @@ function ValueFlowView({ corpus }: { corpus: GraphCorpus }) {
                     </ul>
                 )}
                 <p className="text-xs text-ink-muted leading-relaxed max-w-3xl">
-                    A process is monotoken by construction &mdash; <code className="font-mono">currency</code> is
+                    A process is monotoken by construction &mdash; <code className="font-mono">token</code> is
                     a signed field of every commitment &mdash; so these totals are per denomination
                     and never sum across them.
                 </p>

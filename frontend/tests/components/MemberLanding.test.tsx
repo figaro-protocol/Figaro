@@ -259,7 +259,7 @@ describe("MemberLanding — the owed stake is reclaimed only when the chain says
         expect(mocks.withdraw).not.toHaveBeenCalled();
     });
 
-    it("owed with a release time read: the wait is told as the stake's, in no chain's currency by name", async () => {
+    it("owed with a release time read: the wait is told as the stake's, naming no chain's native token", async () => {
         mocks.withdrawal = withdrawalStatus({ pending: { status: "present", value: OWED }, releaseAt: { status: "present", value: 1_900_000_000n } });
         const { container } = render(<MemberLanding />);
         await reclaim();

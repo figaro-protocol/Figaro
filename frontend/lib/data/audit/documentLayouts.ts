@@ -31,7 +31,7 @@ import type { DocumentLayout } from "@/lib/data/audit/documentProjection";
  *  was committed. The norm separates a VAT identifier (BT-31 seller, BT-48 buyer) from a
  *  tax registration identifier (BT-32); a profile states one number and not which of
  *  these it is, so the rows carry no BT identifier.
- *  Applies wherever a clause whose spec marks priced lines was committed; its currency
+ *  Applies wherever a clause whose spec marks priced lines was committed; its token
  *  is the commitment's token, never a clause's. */
 const COMMERCIAL_INVOICE: DocumentLayout = {
     genre: "commercial-invoice",

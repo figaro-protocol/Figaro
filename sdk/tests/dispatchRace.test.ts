@@ -209,7 +209,7 @@ function requestFor(candidate: Address): CommitmentPayload {
     });
 }
 
-const quotePolicy: OfferPolicy = { requireRootShape: true, currencyAllowlist: [TOKEN], maxValue: 10_000n };
+const quotePolicy: OfferPolicy = { requireRootShape: true, tokenAllowlist: [TOKEN], maxValue: 10_000n };
 
 describe("buildQuoteRequest + substitutePricedValue", () => {
     it("prices the draft at the ceiling through the shared substitution — unsigned, terms attached", async () => {
@@ -450,7 +450,7 @@ describe("requestQuotes over the coordination channel", () => {
 });
 
 describe("the merkle-leaf seam on the race + quote legs (sdk/README.md § 'Projection')", () => {
-    const BAD_CURRENCY = "0xdddddddddddddddddddddddddddddddddddddddd" as Address;
+    const BAD_TOKEN = "0xdddddddddddddddddddddddddddddddddddddddd" as Address;
     const fullCommerce = (payment: string) => ({
         [keyOf("figaro-commerce")]: {
             lineItems: [{ itemId: "x", name: "Item", quantity: 1, unitPrice: payment }],
@@ -467,7 +467,7 @@ describe("the merkle-leaf seam on the race + quote legs (sdk/README.md § 'Proje
         const offer = await forgeBuyerOffer(buyerW, {
             processDesign: processDesign, seller: candidate, currency: TOKEN, payment: 1000n,
             chainId: CHAIN_ID, core: CORE, deadline: DEADLINE,
-            overrides: restatedCommerce(BAD_CURRENCY, "1000"),
+            overrides: restatedCommerce(BAD_TOKEN, "1000"),
         });
         const { buyerSig: _stripped, ...draft } = offer;
         return draft;
@@ -519,7 +519,7 @@ describe("the merkle-leaf seam on the race + quote legs (sdk/README.md § 'Proje
         const tampered = buildQuoteRequest({
             processDesign: processDesign, buyer: BUYER.address, seller: COURIER_A.address, currency: TOKEN,
             ceiling: CEILING, chainId: CHAIN_ID, core: CORE, pricedFields: PRICED, deadline: DEADLINE, specs: SPECS,
-            overrides: restatedCommerce(BAD_CURRENCY, "0"),
+            overrides: restatedCommerce(BAD_TOKEN, "0"),
         });
         await expect(quoteDraft(courierAW, tampered, CTX, SPECS, () => 700n, quotePolicy, processDesign, BOUND))
             .rejects.toThrow(/unknown field "currency"/);

@@ -510,7 +510,7 @@ export function deriveProcessModelFromRuntime(
     orders: Order[],
     agreements: Map<string, Agreement>,
     address?: string,
-    currencyAddress?: string,
+    tokenAddress?: string,
     attestations: RuntimeAttestation[] = [],
 ): ProcessModel {
     const processOrders = orders

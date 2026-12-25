@@ -138,7 +138,7 @@ export async function bindDesign({ readProfile }, wallet, processDesignHash, { n
  *  later order does not. */
 export const sellerHandler = ({ specs, readDesign, readProfile }, wallet, { root = true } = {}) =>
     makeSellerOfferHandler(wallet, pub, addresses, {
-        accept: () => true, policy: { ...(root ? { requireRootShape: true } : {}), currencyAllowlist: [TOKEN], maxValue: 10_000n },
+        accept: () => true, policy: { ...(root ? { requireRootShape: true } : {}), tokenAllowlist: [TOKEN], maxValue: 10_000n },
         specs, readDesign, readProfile,
     });
 

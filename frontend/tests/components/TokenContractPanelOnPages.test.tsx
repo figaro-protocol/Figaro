@@ -25,7 +25,7 @@ import { primeClauseSpecs } from "../lib/primeClauseSpecs";
 
 const BUYER = ANVIL_ACCOUNTS[1] as Hex;
 const SELLER = ANVIL_ACCOUNTS[2] as Hex;
-const CURRENCY = `0x${"ab".repeat(20)}` as Hex;
+const TOKEN = `0x${"ab".repeat(20)}` as Hex;
 const DENOM = "0x00000000000000000000000000000000000000d2";
 
 const m = vi.hoisted(() => ({
@@ -106,7 +106,7 @@ describe("/sign — before this party's own signature", () => {
         const panel = screen.getByTestId("sign-token-contract");
         expect(screen.getByTestId("sign-token-contract-loading").textContent).toBe("Reading this token's contract…");
         expect(precedes(panel, screen.getByTestId("token-approval-flow"))).toBe(true);
-        expect(m.calls.at(-1)).toEqual({ token: CURRENCY, probe: { holder: SELLER, amount: 4000n } });
+        expect(m.calls.at(-1)).toEqual({ token: TOKEN, probe: { holder: SELLER, amount: 4000n } });
         expect(m.signs).toEqual([]);
     });
 
@@ -118,7 +118,7 @@ describe("/sign — before this party's own signature", () => {
         await flush();
         await flush();
         expect(precedes(screen.getByTestId("sign-token-contract"), screen.getByTestId("token-approval-flow"))).toBe(true);
-        expect(m.calls.at(-1)).toEqual({ token: CURRENCY, probe: { holder: BUYER, amount: 2000n } });
+        expect(m.calls.at(-1)).toEqual({ token: TOKEN, probe: { holder: BUYER, amount: 2000n } });
         expect(m.signs).toEqual([]);
     });
 
@@ -135,7 +135,7 @@ describe("/sign — before this party's own signature", () => {
         await flush();
         await flush();
         expect(screen.getByTestId("sign-token-contract")).toBeTruthy();
-        expect(m.calls.at(-1)).toEqual({ token: CURRENCY, probe: undefined });
+        expect(m.calls.at(-1)).toEqual({ token: TOKEN, probe: undefined });
     });
 });
 
@@ -145,7 +145,7 @@ describe("/orders — the Your turn card, before the accept", () => {
         render(<YourTurnCard act="accept" payload={payload({ buyer: true })} onAct={vi.fn()} onDismiss={vi.fn()} isActing={false} listings={[]} />);
         await flush();
         expect(precedes(screen.getByTestId("orders-token-contract"), screen.getByTestId("btn-accept-order"))).toBe(true);
-        expect(m.calls.at(-1)).toEqual({ token: CURRENCY, probe: { holder: SELLER, amount: 4000n } });
+        expect(m.calls.at(-1)).toEqual({ token: TOKEN, probe: { holder: SELLER, amount: 4000n } });
         expect(m.signs).toEqual([]);
     });
 });

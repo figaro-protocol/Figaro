@@ -21,12 +21,12 @@
  *   commit   → the buyer checks out; no picker; the seller lists in its
  *              default (MPMT), so the checkout translates the listed price
  *              into the pin (MOCK) at the venue's quote and the buyer signs
- *              that amount; the commitment currency is the pin and the
+ *              that amount; the commitment token is the pin and the
  *              payment is the signed amount, read back from the
  *              OrderCommitted event; the catalog's MPMT price on IPFS is
  *              untouched
  *   evidence → the committed agreement (network SSoT, IPFS-pinned) carries
- *              the figaro-utility-token leaf, whose currency is the token
+ *              the figaro-utility-token leaf, whose token is the token
  *              the OrderCommitted event names
  *   resolve  → buyer dominance resolves the process; every value leg — bond
  *              lock at commit, net payment at resolve — moves in the pinned
@@ -40,7 +40,7 @@ import { parseEther, parseUnits, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { anchorAgreement, calculateBonds } from '@figaro-protocol/sdk';
 import {
-    discoverAnchoredProcessDesigns, referenceProcessDesignSlugWithLiveCurrency, readLocalDeploymentConfig, memberProfileBindings, keyOf, primeRegisteredClauseSpecs, anchoredProcessDesignHash,
+    discoverAnchoredProcessDesigns, referenceProcessDesignSlugWithLiveToken, readLocalDeploymentConfig, memberProfileBindings, keyOf, primeRegisteredClauseSpecs, anchoredProcessDesignHash,
     isBindingOf, publishSealingKeys, pinnedAgreementText, LOCAL_ANVIL, venueRate, pinnedCatalogOf, DELIVERY_DEVICE,
 } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
@@ -66,7 +66,7 @@ async function findEquipmentHireProcessDesign(tokenAddress: Hex): Promise<string
     // compositions share the pos/freelancer/equipment-hire shape) — the
     // slug is hashed from the SUBSTITUTED process design, mirroring exactly what
     // populate-test-data anchored under.
-    const slug = referenceProcessDesignSlugWithLiveCurrency('equipment-hire.json', tokenAddress);
+    const slug = referenceProcessDesignSlugWithLiveToken('equipment-hire.json', tokenAddress);
     const anchored = (await discoverAnchoredProcessDesigns()).some((t) => t.slug === slug);
     expect(anchored, 'the equipment-hire reference (process-designs/equipment-hire.json) is anchored — run populate-test-data').toBe(true);
     return slug;
@@ -184,10 +184,10 @@ test.describe('THE UTILITY-TOKEN REFERENCE — equipment hire, denominated by de
         const event = await nextCommitted(queryCommitted, committedBefore.length, 'a new OrderCommitted lands on-chain');
         expect(event.args.seller?.toLowerCase(), 'committed against the equipment-hire seller').toBe(SELLER_ADDR.toLowerCase());
 
-        // ── (b) THE COMMITMENT'S CURRENCY, read back from chain, is the pin. ──
+        // ── (b) THE COMMITMENT'S TOKEN, read back from chain, is the pin. ──
         expect(
             (event.args.token as string).toLowerCase(),
-            'the OrderCommitted currency is the process design\'s pinned token',
+            'the OrderCommitted token is the process design\'s pinned token',
         ).toBe(mockToken.toLowerCase());
 
         // ── (b2) THE PAYMENT is the amount the buyer signed: the venue's
@@ -218,7 +218,7 @@ test.describe('THE UTILITY-TOKEN REFERENCE — equipment hire, denominated by de
 
         // ── (c) THE PROVENANCE PAIR: the committed agreement (network SSoT,
         //    IPFS-pinned) carries the commerce leaf AND the figaro-utility-token
-        //    leaf, both with the SAME currency as the pin. ──
+        //    leaf, both with the SAME token as the pin. ──
         const checkoutHash = event.args.checkoutHash as `0x${string}`;
         const agreementJson = await pinnedAgreementText(page, checkoutHash, [BUYER, SELLER_ADDR]);
         const agreement = JSON.parse(agreementJson) as {

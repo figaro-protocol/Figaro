@@ -88,7 +88,7 @@ the registry.
 ## Step 3 — Refuse Core-changing compositions (and teach why)
 
 Name the invariant each would break:
-- **Multi-currency within one process** → breaks same-unit bond comparability. Compose N
+- **Multi-token within one process** → breaks same-unit bond comparability. Compose N
   monotoken processes, or a wallet-side swap before commit.
 - **Centralized resolution** (any resolver but the root buyer) → breaks buyer dominance, and with it the sellers' Nash
   equilibrium: each performs because all are paid together.

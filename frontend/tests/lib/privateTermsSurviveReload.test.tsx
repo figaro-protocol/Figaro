@@ -29,7 +29,7 @@ import { privateGradeClause } from "../support/privateGradeClause";
 const BUYER = ANVIL_ACCOUNTS[5] as Hex;
 const SELLER = "0x00000000000000000000000000000000000000a1" as Hex;
 const OTHER = "0x00000000000000000000000000000000000000e1";
-const CURRENCY = `0x${"ab".repeat(20)}` as Hex;
+const TOKEN = `0x${"ab".repeat(20)}` as Hex;
 const CHAIN_ID = 31337;
 
 const PRIVATE = privateGradeClause("test-reload-private");
@@ -93,7 +93,7 @@ beforeAll(async () => {
     signedGrade = data.grade;
     signedBlinding = data.blinding;
     const commitment: Commitment = {
-        processId: ZERO_PROCESS_ID as Hex, buyer: BUYER, seller: SELLER, token: CURRENCY,
+        processId: ZERO_PROCESS_ID as Hex, buyer: BUYER, seller: SELLER, token: TOKEN,
         payment: 100n, runningTotal: 100n, checkoutHash, salt: 9n, commitDeadline: 9_999_999_999n,
     };
 
@@ -125,7 +125,7 @@ async function evidenceFor(holder: { address: string; chainId: number } | null, 
     // The agreement read back from the pin carries the private clause withheld.
     expect(agreement.clauses[0].dataHash).toBeDefined();
     const order = {
-        orderHash: `0x${"0a".repeat(32)}`, processId: `0x${"0f".repeat(32)}`, buyer: BUYER, seller: SELLER, token: CURRENCY,
+        orderHash: `0x${"0a".repeat(32)}`, processId: `0x${"0f".repeat(32)}`, buyer: BUYER, seller: SELLER, token: TOKEN,
         checkoutHash, payment: 100n, runningTotal: 100n, state: OrderState.Active,
         sellerBond: 0n, buyerBond: 0n, salt: 9n, commitDeadline: 9_999_999_999n,
     } as unknown as import("@/lib/core/store").Order;

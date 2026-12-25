@@ -107,17 +107,17 @@ import type { Commitment } from "@figaro-protocol/sdk";
 import type { PublicClient } from "viem";
 
 const PARTY = `0x${"0a".repeat(20)}` as `0x${string}`;
-const CURRENCY = `0x${"cc".repeat(20)}` as `0x${string}`;
+const BOND_TOKEN = `0x${"cc".repeat(20)}` as `0x${string}`;
 const TOKEN = `0x${"1a".repeat(20)}` as `0x${string}`;
 
 const renderFunding = () =>
-    renderHook(() => useSwapFunding({ party: PARTY, currency: CURRENCY, acceptedTokens: [{ address: TOKEN, symbol: "AAA" }] }));
+    renderHook(() => useSwapFunding({ party: PARTY, currency: BOND_TOKEN, acceptedTokens: [{ address: TOKEN, symbol: "AAA" }] }));
 
 const leg = {
     publicClient: client as unknown as PublicClient,
     chainId: 31337,
     inputToken: TOKEN,
-    currency: CURRENCY,
+    currency: BOND_TOKEN,
     bondAmount: 1_000n,
     deadline: 9_999_999_999n,
 };

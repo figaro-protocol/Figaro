@@ -98,11 +98,11 @@ export async function getSellerResolutionHistory(
         if (resolvedProcessIds.has(pid)) completedProcesses++;
     }
 
-    const valueByCurrency = new Map<string, bigint>();
+    const valueByToken = new Map<string, bigint>();
     for (const log of sellerOrders) {
         const currency = getStringArg(log, "token")?.toLowerCase();
         if (!currency) continue;
-        valueByCurrency.set(currency, (valueByCurrency.get(currency) ?? 0n) + getBigIntArg(log, "payment"));
+        valueByToken.set(currency, (valueByToken.get(currency) ?? 0n) + getBigIntArg(log, "payment"));
     }
 
     const buyersServed = new Set(
@@ -146,7 +146,7 @@ export async function getSellerResolutionHistory(
         activeProcesses: sellerProcessIds.size - completedProcesses,
         ordersSold: sellerOrders.length,
         ordersBought: buyerOrders.length,
-        valueTransacted: [...valueByCurrency.entries()].map(([currency, total]) => ({ currency, total })),
+        valueTransacted: [...valueByToken.entries()].map(([currency, total]) => ({ currency, total })),
         buyersServed: buyersServed.size,
         sellersUsed: sellersUsed.size,
         attestationsEmitted,

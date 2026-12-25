@@ -80,7 +80,7 @@ function draftShapeRefusal(payload: CommitmentPayload): string | null {
  * instantiates (`checkSellerBindsProcessDesign`, the candidate's OWN profile read
  * through `readProfile` at acceptance time); a draft with no provenance leaf,
  * no reader, or an unreadable or unbinding profile is refused. With a
- * `policy`, ALSO applies the operator's economic floor (root-shape, currency
+ * `policy`, ALSO applies the operator's economic floor (root-shape, token
  * allowlist, magnitude cap) — the same floor `validateOffer` applies, reached
  * here through it.
  */
@@ -102,7 +102,7 @@ export async function validateDraft(
  * `wallet` is the candidate. Mirrors `counterSignOffer`'s two operator-supplied
  * opt-IN floors — autonomy is never the default:
  *   - ECONOMIC FLOOR: countersigning exposes the candidate to being committed
- *     at the draft's `payment`/`runningTotal` in its `currency`
+ *     at the draft's `payment`/`runningTotal` in its `token`
  *     until `deadline`, so with NO `policy` the draft is declined, and a
  *     deadline past the policy's cap from `ctx.chainNow` (absent → every
  *     draft) is declined (`checkDeadlineCap`).
@@ -356,7 +356,7 @@ export interface BuildQuoteRequestParams {
     /** The candidate this request drafts against — one request per candidate,
      *  each naming its exact counterparty (no counterparty deferral). */
     seller: Address;
-    currency: Address;
+    token: Address;
     /** The buyer's CEILING — their reservation price. The draft is built at
      *  it, and a valid quote is ≤ it (the cap rule is enforceable because the
      *  ceiling is inside the drafted struct). */
@@ -419,7 +419,7 @@ export function buildQuoteRequest(params: BuildQuoteRequestParams): CommitmentPa
         processId: ZERO_PROCESS_ID,
         buyer: params.buyer,
         seller: params.seller,
-        token: params.currency,
+        token: params.token,
         payment: params.ceiling,
         runningTotal: params.ceiling,
         checkoutHash: computeCheckoutHash(agreement),
@@ -485,7 +485,7 @@ export async function quoteDraft(
  *  quote and the buyer's reconstruction, so the two are equal by construction
  *  or the quote is dishonest. Only the priced fields, `payment`, the
  *  re-derived `runningTotal` (same upstream base), and
- *  `checkoutHash` move; salt, deadline, parties, currency, processId are the
+ *  `checkoutHash` move; salt, deadline, parties, token, processId are the
  *  draft's. Exported for human-driven quote surfaces (a person entering the
  *  figure IS the pricing function; the confirm gate replaces the autonomous
  *  floors, exactly as accept does). */

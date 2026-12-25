@@ -230,16 +230,16 @@ export async function buildAuditBundleData(
 
     // The process token's decimals(), read from the chain; absent when unreadable.
     let tokenDecimals: number | undefined;
-    const processCurrency = orders[0]?.token as `0x${string}` | undefined;
+    const processToken = orders[0]?.token as `0x${string}` | undefined;
     const view = await viewed.catch(() => null);
-    if (processCurrency && view === null) {
+    if (processToken && view === null) {
         missing.push({
             part: "Amounts of the contract pages, in the token's units",
             reason: "no endpoint of this page answered, so the amounts are shown in the token's smallest unit",
         });
-    } else if (processCurrency && view !== null) {
+    } else if (processToken && view !== null) {
         tokenDecimals = await readProcessDecimals(
-            view.client, processCurrency, missing,
+            view.client, processToken, missing,
             "Amounts of the contract pages, in the token's units",
             "so the amounts are shown in the token's smallest unit",
         );

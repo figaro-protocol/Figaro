@@ -24,7 +24,7 @@ interface LegDraft {
 }
 
 interface Props {
-    /** The resolved order's ERC-20 currency — what the receipts arrived in and
+    /** The resolved order's ERC-20 token — what the receipts arrived in and
      *  what routes onward. */
     currency: `0x${string}`;
 }

@@ -15,7 +15,7 @@
  *
  * Six `block` attributes are the reference tooling's rules for collecting
  * the data a party signs: `design.article` (`"denomination"`: the deploy-time
- * currency fill),
+ * token fill),
  * `design.scope` (`"process"`: composed once for the whole design and folded
  * into every agreement at checkout), `design.fills` (the fields whose values
  * the DESIGNER composes into the process design; every other clause's process design
@@ -674,7 +674,7 @@ export function specCheckoutDerivations(spec: ProjectionSpecView): Readonly<Reco
  *  the `block` decides whether a clause pins: a view with no hints, or one
  *  filed under another article, pins nothing. The sign gate's token check
  *  (`validateCommitmentAgreement`) and the reference seeding
- *  (`fillDeployTimeCurrency`) are the reference tooling's own, steered by it;
+ *  (`fillDeployTimeToken`) are the reference tooling's own, steered by it;
  *  the chain holds a process to the one token its commitments sign. */
 export function specDenominationPinField(spec: ProjectionSpecView): string | undefined {
     if (!specIsProcessDesignScoped(spec) || spec.hints?.article !== "denomination") return undefined;
@@ -1610,7 +1610,7 @@ function commitmentAgreementIssues(
         issues.push({
             clause: pinned.clauseEntry.clause,
             path: pinned.field,
-            message: `this process design is denominated by design (${pin}); the commitment currency ${commitment.token} contradicts the pinned term`,
+            message: `this process design is denominated by design (${pin}); the commitment token ${commitment.token} contradicts the pinned term`,
         });
     }
 
@@ -2047,7 +2047,7 @@ export function composeAuthoredProcessDesign(
  * unfilled, set to `tokenAddress`. A field already filled is never overwritten;
  * a process design with no such field is returned as it was. Seed time only.
  */
-export function fillDeployTimeCurrency<T extends { processClauses?: Record<string, Record<string, unknown>> }>(
+export function fillDeployTimeToken<T extends { processClauses?: Record<string, Record<string, unknown>> }>(
     processDesign: T,
     tokenAddress: Address,
     specs: SpecSource,
@@ -2071,9 +2071,9 @@ export function fillDeployTimeCurrency<T extends { processClauses?: Record<strin
 
 /**
  * The token a WRITTEN reference process design's unfilled denomination pin is filled
- * with at seeding (`fillDeployTimeCurrency`). A written file may name, beside
+ * with at seeding (`fillDeployTimeToken`). A written file may name, beside
  * the pin, the deployment's own address the designer pins:
- * `"deployTimeCurrency": { "deployment": "<key>" }` pins the address the
+ * `"deployTimeToken": { "deployment": "<key>" }` pins the address the
  * deployment holds under that key, read from `deployment`, the deployment's
  * addresses keyed as `deployments/<chainId>.json` keys them. A file that names
  * none takes `deploymentToken`, the deployment's token for every other pinned
@@ -2083,20 +2083,20 @@ export function fillDeployTimeCurrency<T extends { processClauses?: Record<strin
  * address is not an address of the deployment, or when the file names none
  * and no deployment token was given. Seed time only.
  */
-export function deployTimeCurrencyOf(
+export function deployTimeTokenOf(
     written: object,
     deployment: Readonly<Record<string, unknown>>,
     deploymentToken: Address | undefined,
 ): Address {
-    const named = (written as { deployTimeCurrency?: { deployment?: unknown } }).deployTimeCurrency;
+    const named = (written as { deployTimeToken?: { deployment?: unknown } }).deployTimeToken;
     if (named !== undefined) {
         const entry = named?.deployment;
         if (typeof entry !== "string" || entry.length === 0) {
-            throw new Error(`deployTimeCurrency names no address of the deployment: ${JSON.stringify(named)}`);
+            throw new Error(`deployTimeToken names no address of the deployment: ${JSON.stringify(named)}`);
         }
         const address = deployment[entry];
         if (typeof address !== "string" || !isAddressHex(address) || /^0x0{40}$/.test(address)) {
-            throw new Error(`the deployment's "${entry}", which deployTimeCurrency names, is not an address: ${String(address)}`);
+            throw new Error(`the deployment's "${entry}", which deployTimeToken names, is not an address: ${String(address)}`);
         }
         return address as Address;
     }

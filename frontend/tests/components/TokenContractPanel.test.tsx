@@ -1,5 +1,5 @@
 /**
- * TokenContractPanel — what the bond's token's own contract can do, shown
+ * TokenContractPanel — what the bond token's own contract can do, shown
  * before a party signs. It renders the SDK's `readTokenReport` through
  * `useTokenContractRead`; here that hook is stood in for, so each state of
  * the read is set by the test:

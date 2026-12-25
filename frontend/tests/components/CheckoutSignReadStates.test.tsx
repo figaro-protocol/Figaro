@@ -31,7 +31,7 @@ import { FAILED, PENDING, present } from "@/lib/shared/networkRead";
 
 const BUYER = ANVIL_ACCOUNTS[1] as Hex;
 const SELLER = ANVIL_ACCOUNTS[2] as Hex;
-const CURRENCY = `0x${"ab".repeat(20)}` as Hex;
+const TOKEN = `0x${"ab".repeat(20)}` as Hex;
 const OTHER_TOKEN = `0x${"1a".repeat(20)}` as Hex;
 
 const m = vi.hoisted(() => ({
@@ -105,7 +105,7 @@ import { MEAL, cartLine, kitchen } from "../support/checkoutPageMock";
 // ── /s/checkout ─────────────────────────────────────────────────────────────
 
 /** The seller's registered catalog: one item, listed in the denomination. */
-const CATALOG = kitchen({ address: SELLER.toLowerCase(), defaultTokenAddress: CURRENCY, acceptedTokens: [{ address: CURRENCY }], items: [MEAL] });
+const CATALOG = kitchen({ address: SELLER.toLowerCase(), defaultTokenAddress: TOKEN, acceptedTokens: [{ address: TOKEN }], items: [MEAL] });
 const CART_LINE = cartLine({ sellerId: SELLER.toLowerCase() });
 /** Whatever row a bound process design would put on the page: the method, its terms. */
 const FROM_BOUND = ["method-static", "select-method", "checkout-agreement-terms"];
@@ -219,7 +219,7 @@ function linkedPayload(processId?: Hex): Promise<string> {
     return sealedLinkSearch(order, SELLER);
 }
 
-const PROFILE = { name: "Kitchen", acceptedTokens: [{ address: CURRENCY, symbol: "TKN" }, { address: OTHER_TOKEN, symbol: "AAA" }] };
+const PROFILE = { name: "Kitchen", acceptedTokens: [{ address: TOKEN, symbol: "TKN" }, { address: OTHER_TOKEN, symbol: "AAA" }] };
 /** The seller's catalog, listed in a token other than the order's denomination. */
 const LISTED_ELSEWHERE = { ...CATALOG, defaultTokenAddress: OTHER_TOKEN, acceptedTokens: [{ address: OTHER_TOKEN }] };
 

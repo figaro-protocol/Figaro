@@ -34,7 +34,7 @@ import { oneItemOrder, signCommitment } from "../support/signedOrder";
 
 const CHAIN_ID = 31337;
 const CORE = "0x00000000000000000000000000000000000000c0" as Hex;
-const CURRENCY = `0x${"ab".repeat(20)}` as Hex;
+const TOKEN = `0x${"ab".repeat(20)}` as Hex;
 
 // Deterministic anvil test keys (devnet-only, publicly known).
 const buyerAccount = privateKeyToAccount(ANVIL_KEYS[1]);
@@ -70,7 +70,7 @@ const { useOrderCommitmentFlow } = await import("@/lib/checkout/orderCommitmentF
 /** An order between the two keys, its agreement merkled into the signed
  *  checkoutHash so the sign gate passes it. */
 function order(shape: { processId: Hex; payment: bigint; runningTotal: bigint }) {
-    return oneItemOrder(buyerAccount.address, sellerAccount.address, { ...shape, token: CURRENCY, salt: 9n });
+    return oneItemOrder(buyerAccount.address, sellerAccount.address, { ...shape, token: TOKEN, salt: 9n });
 }
 
 const PATHS = [

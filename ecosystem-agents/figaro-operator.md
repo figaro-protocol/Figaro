@@ -235,7 +235,7 @@ without the clause, term and designer checks.
 ```ts
 channel.register(sellerAddr, makeSellerOfferHandler(sellerWallet, publicClient, addresses, {
   accept: (offer) => offer.commitment.token === myAcceptedToken,
-  policy: { requireRootShape: true, currencyAllowlist: [myAcceptedToken], maxValue: myMaxBond },
+  policy: { requireRootShape: true, tokenAllowlist: [myAcceptedToken], maxValue: myMaxBond },
   specs, readDesign, readProfile,
 }));
 const result = await originateProcess(buyerWallet, publicClient, addresses, {

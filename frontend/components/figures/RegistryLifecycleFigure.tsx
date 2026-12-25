@@ -23,7 +23,7 @@ export type RegistryLifecycleFigureProps = BaseFigureProps;
  *    fold — while `pendingDeposit` accrues and `releaseAt = block.timestamp +
  *    withdrawalCooldown`.
  *  - `withdraw()` reverts `CooldownActive(releaseAt)` before that timestamp and
- *    otherwise returns the stake, in the chain's own currency. `withdrawable(member)` is a VIEW, so the chain
+ *    otherwise returns the stake, in the native token. `withdrawable(member)` is a VIEW, so the chain
  *    answers "may I claim yet", never a client clock.
  *  - Re-registration is available from the moment of the request (the guard is
  *    already cleared) and costs a SECOND deposit; the first stays locked for

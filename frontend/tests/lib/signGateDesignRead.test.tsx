@@ -39,7 +39,7 @@ import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 
 const BUYER = ANVIL_ACCOUNTS[1] as Hex;
 const SELLER = ANVIL_ACCOUNTS[2] as Hex;
-const CURRENCY = `0x${"ab".repeat(20)}` as Hex;
+const TOKEN = `0x${"ab".repeat(20)}` as Hex;
 /** The one list of keys every kind is read from. */
 const KEY_REGISTRY = `0x${"a5".repeat(20)}` as Hex;
 
@@ -171,7 +171,7 @@ function payloadFor(
         processId: `0x${"00".repeat(32)}` as Hex,
         buyer: BUYER,
         seller: SELLER,
-        token: CURRENCY,
+        token: TOKEN,
         payment: 1000n,
         runningTotal: 1000n,
         checkoutHash: computeCheckoutHash(agreement),
@@ -351,7 +351,7 @@ describe("the sign gate judges the order the checkout walk planned", () => {
             {
                 buyer: BUYER,
                 leadSellerAddress: SELLER,
-                currency: CURRENCY,
+                currency: TOKEN,
                 payment: 1_000_000n,
                 lineItems: [{ itemId: "i1", name: "Coffee", quantity: 1, unitPrice: "1000000" }],
                 processDesign: { slug: "asm-pos", name: "Point of sale", hydratedProcessDesign, coSellerBindings: [] },

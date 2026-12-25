@@ -39,8 +39,8 @@ const SPECS = specSourceFromFixtures([
 const params = { processDesign: processDesign, currency: TOKEN, chainId: CHAIN_ID, core: CORE, nodes, salt: () => 42n, deadline: DEADLINE, specs: SPECS };
 
 // A chain-tolerant operator policy: no requireRootShape (sub-orders carry the
-// running cumulative value), the chain's currency, cap above the 1800 total.
-const policy: OfferPolicy = { currencyAllowlist: [TOKEN], maxValue: 10_000n };
+// running cumulative value), the chain's token, cap above the 1800 total.
+const policy: OfferPolicy = { tokenAllowlist: [TOKEN], maxValue: 10_000n };
 // Every seller's own profile binds the chain's process design.
 const BOUND = profileBinding(processDesign);
 

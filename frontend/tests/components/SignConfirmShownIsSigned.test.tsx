@@ -23,7 +23,7 @@ import { specSource } from "@/lib/shared/clauseSpecSource";
 
 const BUYER = ANVIL_ACCOUNTS[1] as Hex;
 const SELLER = ANVIL_ACCOUNTS[2] as Hex;
-const CURRENCY = `0x${"ab".repeat(20)}` as Hex;
+const TOKEN = `0x${"ab".repeat(20)}` as Hex;
 
 const s = vi.hoisted(() => ({ typedData: [] as Array<{ primaryType: string; message: Record<string, unknown> }> }));
 
@@ -52,7 +52,7 @@ function preview() {
     }, specSource());
     const commitment: Commitment = {
         processId: `0x${"0f".repeat(32)}` as Hex,
-        buyer: BUYER, seller: SELLER, token: CURRENCY,
+        buyer: BUYER, seller: SELLER, token: TOKEN,
         payment: 100n, runningTotal: 300n, checkoutHash: computeCheckoutHash(agreement), salt: 9n, commitDeadline: 9_999_999_999n,
     };
     return { agreement, checkoutHash: commitment.checkoutHash, commitment };

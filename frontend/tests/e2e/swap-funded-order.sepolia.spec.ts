@@ -96,9 +96,9 @@ test.describe('SWAP-FUNDED ORDER — the on-ramp through the real venue, traded 
         // The buyer must hold NONE of the denomination worth a bond, or the
         // on-ramp is never offered: move it to the seller (real tokens, real
         // moves — on Sepolia the seller simply ends up with more USDC).
-        const buyerCurrency = await tokenBalance(currency, buyer.address);
-        if (buyerCurrency >= buyerBond) {
-            await sendAs(buyer, { address: currency, abi: TEST_TOKEN_ABI, functionName: 'transfer', args: [seller.address, buyerCurrency] });
+        const buyerToken = await tokenBalance(currency, buyer.address);
+        if (buyerToken >= buyerBond) {
+            await sendAs(buyer, { address: currency, abi: TEST_TOKEN_ABI, functionName: 'transfer', args: [seller.address, buyerToken] });
         }
         // The buyer must hold the funding token: Sepolia wraps 0.0005 ETH (a
         // few USDC worth on the testnet pools); devnet mints the mock.
@@ -150,7 +150,7 @@ test.describe('SWAP-FUNDED ORDER — the on-ramp through the real venue, traded 
 
             // ═══ 1. BUYER — checkout with the on-ramp ═════════════════════════
             const buyerFundingBefore = await tokenBalance(fundingToken, buyer.address);
-            const coreCurrencyBefore = await tokenBalance(currency, core);
+            const coreTokenBefore = await tokenBalance(currency, core);
             const queryCommitted = () => scanContractEvents(publicClient, { address: core, abi: CORE_ABI, eventName: 'OrderCommitted', args: { buyer: buyer.address } });
             const committedBefore = (await queryCommitted()).length;
 
@@ -210,7 +210,7 @@ test.describe('SWAP-FUNDED ORDER — the on-ramp through the real venue, traded 
             // bundle, on every chain; the call inside it that commits is the coordinator's.
             expect(await committedThrough(publicClient, event.transactionHash), 'the commit went through the coordinator (swapAndCommit), not straight to FigaroCore').toBe(coordinator.toLowerCase());
             expect(event.args.payment).toBe(price);
-            const [buyerFundingAfter, coreCurrencyAfter, coordCurrency, coordFunding] = await Promise.all([
+            const [buyerFundingAfter, coreTokenAfter, coordToken, coordFunding] = await Promise.all([
                 tokenBalance(fundingToken, buyer.address), tokenBalance(currency, core), tokenBalance(currency, coordinator), tokenBalance(fundingToken, coordinator),
             ]);
             const spent = buyerFundingBefore - buyerFundingAfter;
@@ -222,8 +222,8 @@ test.describe('SWAP-FUNDED ORDER — the on-ramp through the real venue, traded 
             expect(legs[0].payload.tokenIn.toLowerCase(), `the leg's input is ${fundingSymbol}`).toBe(fundingToken.toLowerCase());
             expect(spent, `the buyer paid exactly the swap's input in ${fundingSymbol}`).toBe(legs[0].payload.amountIn);
             expect(spent > 0n, `the buyer paid for the bond in ${fundingSymbol}`).toBe(true);
-            expect(coreCurrencyAfter - coreCurrencyBefore, 'FigaroCore holds both bonds in the denomination').toBe(buyerBond + sellerBond);
-            expect(coordCurrency, 'the coordinator retains no denomination').toBe(0n);
+            expect(coreTokenAfter - coreTokenBefore, 'FigaroCore holds both bonds in the denomination').toBe(buyerBond + sellerBond);
+            expect(coordToken, 'the coordinator retains no denomination').toBe(0n);
             expect(coordFunding, 'the coordinator retains no funding token').toBe(0n);
             testInfo.annotations.push({ type: 'chain', description: `commit ${event.transactionHash} via coordinator; buyer spent ${formatUnits(spent, 18)} ${fundingSymbol} for a ${formatUnits(buyerBond, decimals)} ${symbol} bond` });
         } finally {

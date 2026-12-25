@@ -31,14 +31,14 @@ import { useSwapFunding } from "@/lib/composability/useSwapFunding";
 import { approvalWagmi, resetApprovalWagmi } from "../support/tokenApprovalWagmi";
 
 const PARTY = `0x${"0a".repeat(20)}` as `0x${string}`;
-const CURRENCY = `0x${"cc".repeat(20)}` as `0x${string}`;
+const TOKEN = `0x${"cc".repeat(20)}` as `0x${string}`;
 const PERMIT2 = `0x${"a2".repeat(20)}` as `0x${string}`;
 const TOKEN_A = `0x${"1a".repeat(20)}` as `0x${string}`;
 const TOKEN_B = `0x${"1b".repeat(20)}` as `0x${string}`;
 const ACCEPTED: AcceptedTokenMetadata[] = [
     { address: TOKEN_A, symbol: "AAA" },
     // The denomination itself, in another case: never a funding candidate.
-    { address: CURRENCY.toUpperCase().replace("0X", "0x") as `0x${string}`, symbol: "CUR" },
+    { address: TOKEN.toUpperCase().replace("0X", "0x") as `0x${string}`, symbol: "CUR" },
     { address: TOKEN_B, symbol: "BBB" },
 ];
 
@@ -48,7 +48,7 @@ beforeEach(() => {
 });
 
 const render = (args: Partial<Parameters<typeof useSwapFunding>[0]> = {}) =>
-    renderHook(() => useSwapFunding({ party: PARTY, currency: CURRENCY, acceptedTokens: ACCEPTED, ...args }));
+    renderHook(() => useSwapFunding({ party: PARTY, currency: TOKEN, acceptedTokens: ACCEPTED, ...args }));
 
 describe("useSwapFunding — the candidates", () => {
     it("are the party's accepted tokens minus the denomination", () => {

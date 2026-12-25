@@ -18,7 +18,7 @@ import type {
 import { keyOf } from "./specFixtures.js";
 import { BUYER, SELLER } from "./parties.js";
 
-const CURRENCY = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48" as Address;
+const TOKEN = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48" as Address;
 
 const PROC_A = ("0x" + "a".repeat(64)) as Hex;
 const PROC_B = ("0x" + "b".repeat(64)) as Hex;
@@ -31,7 +31,7 @@ function committed(overrides: Partial<OrderCommittedEvent> = {}): OrderCommitted
         processId: PROC_A,
         buyer: BUYER,
         seller: SELLER,
-        token: CURRENCY,
+        token: TOKEN,
         payment: 1000n,
         runningTotal: 1000n,
         checkoutHash: CHECKOUT_HASH,

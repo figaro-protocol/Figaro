@@ -30,7 +30,7 @@ it rather than translating it into something else.
 - **Composition — legality, and the network effect.** Any process composes with the rest of the chain: an
   arbitration forum, a swap, fiscal routing. Composing a forum in fixes jurisdiction in advance; where
   none is composed, outside forums still rule on the same data while the process stands open.
-- **Registries — publishing.** Any signer participates; a listing is a live stake in the chain's own currency
+- **Registries — publishing.** Any signer participates; a listing is a live stake in the native token
   in a public registry, never an issued credential, and no trade needs one. This site and the SDK's
   `commitWithOrderFee` send an order fee beside a direct-path commit; no contract charges it, and the batch path
   carries none. https://figaroprotocol.com/faq/#compatibility

@@ -98,7 +98,7 @@
  *                                   leaves unfilled (Sepolia: USDC)
  *   DEPLOYMENT_RECORD             — the deployment record's path: a written
  *                                   reference that names an address of the deployment for
- *                                   its pin (`deployTimeCurrency`) is
+ *                                   its pin (`deployTimeToken`) is
  *                                   filled with that entry's address instead
  *
  * INCREMENTAL RELEASE controls (the nudge-per-session Sepolia rollout):
@@ -153,7 +153,7 @@ import {
     KEY_REGISTRY_ABI, CLAUSE_KIND, AGREEMENT_KIND, PROCESS_DESIGN_KIND, computeClauseKey, canonicalize,
     processDesignHashOf, deriveProcessDesignSlug, parseProjectionHints,
     processDesignComposedClauseKeys, resolveAuthoredClauseKeys, composeAuthoredAgreements, composeAuthoredProcessDesign,
-    agreementHashOf, fillDeployTimeCurrency, deployTimeCurrencyOf,
+    agreementHashOf, fillDeployTimeToken, deployTimeTokenOf,
 } from '@figaro-protocol/sdk';
 import { parseClauseSpec } from '@figaro-protocol/sdk/clauses';
 import { mined } from '../../scripts/mined.mjs';
@@ -689,17 +689,17 @@ export function readBuiltProcessDesign(file, authored = loadAuthoredSpecs(), agr
 
 /** An authored reference process design built as a deployment anchors it: its
  *  denomination pin, when the written file leaves it unfilled, filled with
- *  the token the file names in the deployment record (`deployTimeCurrency`)
+ *  the token the file names in the deployment record (`deployTimeToken`)
  *  or else with `deploymentToken`
- *  (`deployTimeCurrencyOf`, then `fillDeployTimeCurrency`, both the SDK's).
+ *  (`deployTimeTokenOf`, then `fillDeployTimeToken`, both the SDK's).
  *  `{ processDesign, agreements, token }`; throws when the token is not decided.
  *  The ONE build every anchoring and every check of an anchored key reads.
  *  Seed time only. */
 export function readDeployedProcessDesign(file, { record = {}, deploymentToken } = {}, authored = loadAuthoredSpecs(), agreementsByName = loadAuthoredAgreements(authored)) {
     const written = JSON.parse(fs.readFileSync(file, 'utf8'));
     const built = composeAuthoredProcessDesign(written, agreementsByName, authored);
-    const token = deployTimeCurrencyOf(written, record, deploymentToken);
-    return { processDesign: fillDeployTimeCurrency(built.processDesign, token, authored), agreements: built.agreements, token };
+    const token = deployTimeTokenOf(written, record, deploymentToken);
+    return { processDesign: fillDeployTimeToken(built.processDesign, token, authored), agreements: built.agreements, token };
 }
 
 /** The key a reference process design (`process-designs/<name>.json`) is
@@ -734,7 +734,7 @@ export function resolveAuthoredProcessDesigns(profile, deployment = {}, authored
 
 /** The deployment record `DEPLOYMENT_RECORD` names (its path), parsed; `{}`
  *  when unset. A reference process design that pins an address of the deployment
- *  (`deployTimeCurrency`) reads its token here. */
+ *  (`deployTimeToken`) reads its token here. */
 export function readDeploymentRecordEnv() {
     const file = process.env.DEPLOYMENT_RECORD;
     return file ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};

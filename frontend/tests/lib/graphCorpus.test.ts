@@ -32,11 +32,11 @@ describe("readUtilityTokenPins — the pin read from the composed key's spec", (
     });
     afterAll(() => _resetClauseSpecCache_TESTING_ONLY());
 
-    it("yields the pin when the process design composes the key of the spec that fills currency", () => {
+    it("yields the pin when the process design composes the key of the spec that fills token", () => {
         expect(readUtilityTokenPins(clauseSets(V2.clauseKey), specSource())).toEqual([TOKEN]);
     });
 
-    it("yields none when the process design composes the key of the spec that leaves currency plain", () => {
+    it("yields none when the process design composes the key of the spec that leaves token plain", () => {
         expect(readUtilityTokenPins(clauseSets(V1.clauseKey), specSource())).toEqual([]);
     });
 });

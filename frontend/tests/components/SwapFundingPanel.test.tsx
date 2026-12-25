@@ -15,7 +15,7 @@ const PARTY = "0x2222222222222222222222222222222222222222" as const;
 
 describe("SwapFundingPanel — the panel shows the state it was given", () => {
     const props = {
-        candidates: [], party: PARTY, currencySymbol: "MOCK", decimals: 18,
+        candidates: [], party: PARTY, tokenSymbol: "MOCK", decimals: 18,
         fundingToken: TOKEN, onSelect: () => {}, onAuthorize: () => {}, authorizeCall: null, margin: null,
     };
 
@@ -67,7 +67,7 @@ describe("SwapFundingPanel — the slippage margin field", () => {
     const state = (over: Partial<Parameters<typeof fundingMargin>[0]> = {}) =>
         fundingMargin({ text: null, defaultBps: 100, quotedInput: 1_000_000n, balance: 10_000_000n, ...over });
     const props = {
-        candidates: [], party: PARTY, currencySymbol: "MOCK",
+        candidates: [], party: PARTY, tokenSymbol: "MOCK",
         fundingToken: TOKEN, onSelect: () => {}, onAuthorize: () => {}, authorizeCall: null, authorization: "ready" as const,
     };
     const margin = (over: Partial<Parameters<typeof fundingMargin>[0]> = {}, extra: Record<string, unknown> = {}) => ({
@@ -128,7 +128,7 @@ describe("SwapFundingPanel — the slippage margin field", () => {
 // caller passes null and the panel states no figure.
 describe("SwapFundingPanel — the shortfall in the process's token", () => {
     const props = {
-        candidates: [], party: PARTY, currencySymbol: "MOCK",
+        candidates: [], party: PARTY, tokenSymbol: "MOCK",
         fundingToken: null, onSelect: () => {}, onAuthorize: () => {}, authorizeCall: null, authorization: "none" as const, margin: null,
     };
 

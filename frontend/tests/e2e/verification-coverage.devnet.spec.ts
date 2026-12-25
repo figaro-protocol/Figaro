@@ -74,8 +74,8 @@ test.describe('VERIFICATION COVERAGE — a committed order on /sign, evidence re
         const checkoutHash = event.args.checkoutHash! as Hex;
 
         // Value leg — the bond lock, read from the token contract: a balance in
-        // the currency the order committed in, at a given block. The checkout
-        // picks the currency from the seller's accepted tokens, so the spec reads
+        // the token the order committed in, at a given block. The checkout
+        // picks the token from the seller's accepted tokens, so the spec reads
         // whichever one the event names, just before and at the commit.
         const { buyerBond, sellerBond } = calculateBonds(event.args.runningTotal!, event.args.payment!);
         const currency = event.args.token! as Hex;

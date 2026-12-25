@@ -825,7 +825,7 @@ export interface SubOrderPricing {
      *  contributor, else the contributor's first available item; null when
      *  there is none to price from. */
     item: CatalogItemMetadata | null;
-    /** The payment the buyer signs, in the currency's smallest unit. 0n when
+    /** The payment the buyer signs, in the token's smallest unit. 0n when
      *  unpriceable (no item, a listed price that is not an exact amount, or
      *  a rate quantity that doesn't resolve). */
     payment: bigint;

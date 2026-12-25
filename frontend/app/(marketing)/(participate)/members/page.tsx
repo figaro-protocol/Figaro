@@ -36,7 +36,7 @@ export default function Join() {
             <MarketingSection title="What a member is.">
                 <p className="text-base text-ink-body leading-relaxed">
                     <>
-                        A member is a wallet with a published profile &mdash; a person, a business, or a software agent. Publishing one is what makes you findable: it does not grant access, because nothing here gates access. No application, no approval, no one to say yes. You post a reclaimable stake in the chain&rsquo;s own currency and you are listed. Buyer and seller are the same kind of member: buying needs only a wallet &mdash; no registration, no stake &mdash; and registering is how either side becomes findable. How a buyer then finds you and agrees a price is on <Link href="/trade" className="text-ink-heading hover:underline">Trade</Link>.
+                        A member is a wallet with a published profile &mdash; a person, a business, or a software agent. Publishing one is what makes you findable: it does not grant access, because nothing here gates access. No application, no approval, no one to say yes. You post a reclaimable stake in the native token and you are listed. Buyer and seller are the same kind of member: buying needs only a wallet &mdash; no registration, no stake &mdash; and registering is how either side becomes findable. How a buyer then finds you and agrees a price is on <Link href="/trade" className="text-ink-heading hover:underline">Trade</Link>.
                     </>
                 </p>
             </MarketingSection>
@@ -83,7 +83,7 @@ export default function Join() {
                     </table>
                 </div>
                 <p className="text-base text-ink-body leading-relaxed mb-8">
-                    Registration is permissionless and posts a reclaimable stake in the chain&rsquo;s own currency, on the terms every registry here shares (<Link href="/registries#stake" className="text-ink-heading hover:underline">what the stake does, and what withdrawing it leaves behind</Link>). What is specific to a participant registration is that it is keyed to your wallet. Leaving de-lists you at once, and the stake returns after a wait. The review step shows this network&rsquo;s wait and the live amount before you sign.
+                    Registration is permissionless and posts a reclaimable stake in the native token, on the terms every registry here shares (<Link href="/registries#stake" className="text-ink-heading hover:underline">what the stake does, and what withdrawing it leaves behind</Link>). What is specific to a participant registration is that it is keyed to your wallet. Leaving de-lists you at once, and the stake returns after a wait. The review step shows this network&rsquo;s wait and the live amount before you sign.
                 </p>
                 <div className="mb-8">
                     <RegistryCountLink family="members" />

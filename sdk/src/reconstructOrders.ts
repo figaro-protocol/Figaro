@@ -133,7 +133,7 @@ export interface ReconstructNodeSpec {
 
 export interface ReconstructParams {
     buyer: Address;
-    currency: Address;
+    token: Address;
     chainId: number;
     core: Address;
     /** One spec per process design node id. */
@@ -246,7 +246,7 @@ export async function reconstructOrdersFromProcessDesign(
                 processId: isRoot ? ZERO_PROCESS_ID : (rootProcessId as Hex),
                 buyer: params.buyer,
                 seller: spec.seller,
-                token: params.currency,
+                token: params.token,
                 payment: spec.payment,
                 runningTotal: cumulative,
                 checkoutHash,

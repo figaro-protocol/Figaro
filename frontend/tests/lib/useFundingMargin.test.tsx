@@ -29,7 +29,7 @@ vi.mock("@/lib/composability/swapFunding", () => ({
 import { useFundingMargin } from "@/lib/composability/useFundingMargin";
 
 const TOKEN = `0x${"1a".repeat(20)}` as `0x${string}`;
-const CURRENCY = `0x${"cc".repeat(20)}` as `0x${string}`;
+const BOND_TOKEN = `0x${"cc".repeat(20)}` as `0x${string}`;
 const PARTY = `0x${"0a".repeat(20)}` as `0x${string}`;
 
 beforeEach(() => { h.quotes = []; h.balance = { status: "present", value: 10_000n }; });
@@ -37,10 +37,10 @@ beforeEach(() => { h.quotes = []; h.balance = { status: "present", value: 10_000
 describe("useFundingMargin", () => {
     it("quotes the venue for the bond, shows the venue's margin, and the cap follows the party's edit", async () => {
         const { result } = renderHook(() =>
-            useFundingMargin({ party: PARTY, currency: CURRENCY, fundingToken: TOKEN, fundingSymbol: "AAA" }).marginFor(2_000n),
+            useFundingMargin({ party: PARTY, currency: BOND_TOKEN, fundingToken: TOKEN, fundingSymbol: "AAA" }).marginFor(2_000n),
         );
         await waitFor(() => expect(result.current.maxInput).toBe(1_010n));
-        expect(h.quotes).toEqual([[{ tag: "client" }, "0xd0", { inputToken: TOKEN, currency: CURRENCY, bondAmount: 2_000n }]]);
+        expect(h.quotes).toEqual([[{ tag: "client" }, "0xd0", { inputToken: TOKEN, currency: BOND_TOKEN, bondAmount: 2_000n }]]);
         expect(result.current).toMatchObject({ text: "1", bps: 100, venue: "uniswap-v3", decimals: 6, symbol: "AAA", refusal: null });
         act(() => result.current.onChange("3"));
         expect(result.current).toMatchObject({ text: "3", bps: 300, maxInput: 1_030n, refusal: null });
@@ -51,7 +51,7 @@ describe("useFundingMargin", () => {
     it("refuses a margin whose cap the balance cannot cover", async () => {
         h.balance = { status: "present", value: 1_020n };
         const { result } = renderHook(() =>
-            useFundingMargin({ party: PARTY, currency: CURRENCY, fundingToken: TOKEN, fundingSymbol: "AAA" }).marginFor(2_000n),
+            useFundingMargin({ party: PARTY, currency: BOND_TOKEN, fundingToken: TOKEN, fundingSymbol: "AAA" }).marginFor(2_000n),
         );
         await waitFor(() => expect(result.current.maxInput).toBe(1_010n));
         act(() => result.current.onChange("5"));
@@ -59,8 +59,8 @@ describe("useFundingMargin", () => {
     });
 
     it("quotes nothing while no funding token is chosen or the bond is unknown", async () => {
-        renderHook(() => useFundingMargin({ party: PARTY, currency: CURRENCY, fundingToken: null, fundingSymbol: "" }).marginFor(2_000n));
-        renderHook(() => useFundingMargin({ party: PARTY, currency: CURRENCY, fundingToken: TOKEN, fundingSymbol: "AAA" }).marginFor(null));
+        renderHook(() => useFundingMargin({ party: PARTY, currency: BOND_TOKEN, fundingToken: null, fundingSymbol: "" }).marginFor(2_000n));
+        renderHook(() => useFundingMargin({ party: PARTY, currency: BOND_TOKEN, fundingToken: TOKEN, fundingSymbol: "AAA" }).marginFor(null));
         await new Promise((r) => setTimeout(r, 0));
         expect(h.quotes).toEqual([]);
     });

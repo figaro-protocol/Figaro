@@ -69,7 +69,7 @@ const SELLERS = [
 ];
 
 /** The devnet's deployment record (`scripts/deploy-local.sh` writes it): the
- *  entries a reference names for its pin (`deployTimeCurrency`) are read
+ *  entries a reference names for its pin (`deployTimeToken`) are read
  *  here. */
 const DEVNET_RECORD = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../.deployments/local.json');
 const readDevnetRecord = () => (fs.existsSync(DEVNET_RECORD) ? JSON.parse(fs.readFileSync(DEVNET_RECORD, 'utf8')) : {});
@@ -109,7 +109,7 @@ const SEED_AGREEMENTS = Object.fromEntries(Object.entries(composeAuthoredAgreeme
 // The anchoring lives in populate-clauses.mjs — the ONE reference-process-design
 // population path, shared by devnet (EOA + mock token, here) and
 // testnet/mainnet (treasury + ruled token) — and the deployment's token fills
-// the denomination pin through the SDK's `fillDeployTimeCurrency`. This file
+// the denomination pin through the SDK's `fillDeployTimeToken`. This file
 // keeps only the devnet TEST SCAFFOLDING.
 
 /** The blank single-agreement composition: the commerce clause only — the

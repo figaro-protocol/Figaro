@@ -131,7 +131,7 @@ export interface BuildOfferParams extends Omit<InstantiateParams, "buyer">, Offe
     /** The discovered process design, each agreement's registered agreement
      *  hydrated beside its process design. */
     processDesign: HydratedProcessDesign;
-    currency: Address;
+    token: Address;
     /** The root order's payment (== the process's opening cumulative value). */
     payment: bigint;
     chainId: number;
@@ -165,7 +165,7 @@ export async function buildBuyerOffer(wallet: WalletClient, params: BuildOfferPa
     const checkoutHash = computeCheckoutHash(agreement);
     const domain = buildDomain(params.chainId, params.core);
     const { commitment, typedData } = buildCommitment({
-        processId: ZERO_PROCESS_ID, buyer, seller: params.seller, token: params.currency,
+        processId: ZERO_PROCESS_ID, buyer, seller: params.seller, token: params.token,
         payment: params.payment, runningTotal: params.payment,
         checkoutHash, salt: params.salt, commitDeadline: params.deadline,
     }, domain);
@@ -182,10 +182,10 @@ export interface OfferCheck { ok: boolean; reason?: string }
  * The operator's economic floor for an inbound offer — the counterpart to the
  * `accept` refuse-all floor, for the offer's *economic fields* rather than its
  * business fit. A seller counter-signing bonds 2× the offer's
- * `runningTotal` in the offer's `currency`, so a hostile offer can
- * carry an absurd magnitude or an unexpected currency; this policy bounds both.
+ * `runningTotal` in the offer's `token`, so a hostile offer can
+ * carry an absurd magnitude or an unexpected token; this policy bounds both.
  * Everything here is OPERATOR-SUPPLIED — the allowlist is the operator's own set
- * of currencies, never a bundled token list. Passing a policy is opt-IN: with
+ * of tokens, never a bundled token list. Passing a policy is opt-IN: with
  * none, the seller-facing seam DECLINES (see `counterSignOffer`), mirroring the
  * `accept` floor's unspecified case.
  */
@@ -196,10 +196,10 @@ export interface OfferPolicy {
      *  id). OMIT (or false) for a seller that serves sub-orders in a chain, where
      *  `processId` is the root's derived id and cumulative value exceeds payment. */
     requireRootShape?: boolean;
-    /** The operator's currency allowlist — the offer's `currency` must be one of
+    /** The operator's token allowlist — the offer's `token` must be one of
      *  these (case-insensitive). REQUIRED when a policy is supplied: an empty or
-     *  absent allowlist vouches for no currency, so the offer is rejected. */
-    currencyAllowlist?: Address[];
+     *  absent allowlist vouches for no token, so the offer is rejected. */
+    tokenAllowlist?: Address[];
     /** The operator's magnitude cap — neither `payment` nor
      *  `runningTotal` may exceed it. REQUIRED when a policy is
      *  supplied: an absent cap leaves magnitude unbounded, so the offer is
@@ -241,11 +241,11 @@ export interface SellerSignCtx {
  * With `specs` supplied, ALSO runs the merkle-leaf seam
  * (`assertAgreementSignable` — sdk/README.md § "Projection: from Composed
  * Clauses to the Hashed Agreement"): every clause conforms to its clause spec, and any composed
- * denomination pin equals the currency the seller is about to bond against —
- * the commitment struct's `currency` field. This is off-chain validation run on the
+ * denomination pin equals the token the seller is about to bond against —
+ * the commitment struct's `token` field. This is off-chain validation run on the
  * SELLER's side of the handshake (the buyer-side builders —
  * `buildBuyerOffer`, `buildChainOffers` — run the same gate when given
- * `specs`); `checkOfferPolicy`'s currency check alone only bounds the
+ * `specs`); `checkOfferPolicy`'s token check alone only bounds the
  * STRUCT field against an allowlist and cannot see a leaf that disagrees with
  * it. WITHOUT `specs`, this check is skipped — a bare integration with no
  * `SpecSource` gets no leaf/struct check here (structural + policy checks
@@ -258,7 +258,7 @@ export interface SellerSignCtx {
  * unreadable profile, or a process design the profile does not bind is refused.
  *
  * With a `policy`, ALSO checks the economic fields the seller bonds against:
- * root-shape, the currency allowlist, and the magnitude cap. WITHOUT a `policy`,
+ * root-shape, the token allowlist, and the magnitude cap. WITHOUT a `policy`,
  * only the structural, bound-process-design (+ merkle-leaf, when `specs` is given)
  * checks run — the seller-facing seam (`counterSignOffer`) treats an absent
  * policy as a DECLINE, so a bare integration never vouches for economic fields
@@ -413,11 +413,11 @@ export function checkOfferPolicy(c: Commitment, policy: OfferPolicy): OfferCheck
         && !(isNewProcessId(c.processId) && c.runningTotal === c.payment)) {
         return { ok: false, reason: "offer is not a well-formed root order (processId 0 and runningTotal == payment)" };
     }
-    if (!policy.currencyAllowlist || policy.currencyAllowlist.length === 0) {
-        return { ok: false, reason: "offer policy supplies no currency allowlist — no currency is vouched for" };
+    if (!policy.tokenAllowlist || policy.tokenAllowlist.length === 0) {
+        return { ok: false, reason: "offer policy supplies no token allowlist — no token is vouched for" };
     }
-    if (!policy.currencyAllowlist.some((a) => hexEqual(a, c.token))) {
-        return { ok: false, reason: `offer currency ${c.token} is not in the policy allowlist` };
+    if (!policy.tokenAllowlist.some((a) => hexEqual(a, c.token))) {
+        return { ok: false, reason: `offer token ${c.token} is not in the policy allowlist` };
     }
     if (policy.maxValue === undefined) {
         return { ok: false, reason: "offer policy supplies no magnitude cap — magnitude is unbounded" };
@@ -458,17 +458,17 @@ export function checkDeadlineCap(c: Commitment, policy: OfferPolicy, chainNow: b
  *     gate. A clean offer counter-signs ONLY when an explicit `accept` returns
  *     true; omit it (or return false) and the offer is declined.
  *   - ECONOMIC FLOOR: `policy` bounds the economic fields the seller bonds
- *     against (root-shape, currency allowlist, magnitude cap) and the deadline
+ *     against (root-shape, token allowlist, magnitude cap) and the deadline
  *     until which the buyer can commit it (`checkDeadlineCap`, measured from
  *     `ctx.chainNow`; absent, the offer is declined). Counter-signing
  *     bonds the seller against attacker-chosen `runningTotal` /
- *     `currency`, so with NO policy the offer is declined — a bare integration
- *     never silently vouches for unbounded magnitudes or an unexpected currency.
+ *     `token`, so with NO policy the offer is declined — a bare integration
+ *     never silently vouches for unbounded magnitudes or an unexpected token.
  *
  * SPEC FLOOR: `specs` is required. The anti-tamper gate runs the merkle-leaf
  * seam (`validateOffer`'s `assertAgreementSignable` check): an offer whose
  * clause breaks its spec, or whose denomination pin disagrees with the
- * commitment's `currency`, THROWS here too, before any signature — the same
+ * commitment's `token`, THROWS here too, before any signature — the same
  * treatment as every other structural tamper. Without `specs` it THROWS.
  */
 export async function counterSignOffer(
@@ -552,21 +552,21 @@ export function offerToExecutionInputs(offer: CommitmentPayload): { commitment: 
 
 // ── Bond approval ─────────────────────────────────────────────────────────────
 
-/** Approve `core` to pull `amount` of `currency` — a party's bond. ADDITIVE: a
+/** Approve `core` to pull `amount` of `token` — a party's bond. ADDITIVE: a
  *  seller on multiple nodes of one chain approves each bond in turn (all
  *  handshakes precede any commit), and plain `approve()` OVERWRITES — only the
  *  last node's allowance would survive. Reads the current allowance and approves
  *  `current + amount`, so it covers every bond (over-approval is harmless).
  *  Awaits the receipt so the allowance is on chain before the counterparty's
  *  `commit`. */
-async function approveBond(wallet: WalletClient, publicClient: PublicClient, core: Address, currency: Address, amount: bigint): Promise<void> {
+async function approveBond(wallet: WalletClient, publicClient: PublicClient, core: Address, token: Address, amount: bigint): Promise<void> {
     const account = wallet.account;
     if (!account) throw new Error("approveBond: wallet has no account");
     const current = await publicClient.readContract({
-        address: currency, abi: ERC20_ABI, functionName: "allowance", args: [account.address, core],
+        address: token, abi: ERC20_ABI, functionName: "allowance", args: [account.address, core],
     });
     const hash = await wallet.writeContract({
-        chain: wallet.chain ?? null, account, address: currency, abi: ERC20_ABI, functionName: "approve", args: [core, current + amount],
+        chain: wallet.chain ?? null, account, address: token, abi: ERC20_ABI, functionName: "approve", args: [core, current + amount],
     });
     await publicClient.waitForTransactionReceipt({ hash });
 }
@@ -642,7 +642,7 @@ export async function originateProcess(
     }
     const { commitment, buyerSig, sellerSig } = offerToExecutionInputs({ ...offer, sellerSig: signed.sellerSig });
     if (params.approveBond !== false) {
-        await approveBond(wallet, publicClient, addresses.core, params.currency, calculateRootApproval(params.payment).buyerApproval);
+        await approveBond(wallet, publicClient, addresses.core, params.token, calculateRootApproval(params.payment).buyerApproval);
     }
     // The commit goes with the order fee, as every commit this SDK sends does.
     const { hash } = await commitWithOrderFee(
@@ -665,15 +665,15 @@ export interface SellerOfferHandlerOpts {
      *  struct and attached to the reply. */
     presentations?: AgentPresentationOpts;
     /** Economic floor: the operator's bounds on the offer's economic fields
-     *  (root-shape, currency allowlist, magnitude cap, deadline cap — measured
+     *  (root-shape, token allowlist, magnitude cap, deadline cap — measured
      *  from the chain's clock, read at each offer). OMIT it and the handler
      *  declines every offer — counter-signing bonds the seller against
-     *  attacker-chosen magnitudes/currency, so vouching for them is opt-IN. */
+     *  attacker-chosen magnitudes/token, so vouching for them is opt-IN. */
     policy?: OfferPolicy;
     /** The clause-spec source for the merkle-leaf seam (`assertAgreementSignable`,
      *  wired through `validateOffer`'s anti-tamper gate): an offer whose
      *  clause breaks its spec, or whose denomination pin disagrees with the
-     *  commitment's `currency`, is refused (thrown) before counter-signing. OMIT it and the
+     *  commitment's `token`, is refused (thrown) before counter-signing. OMIT it and the
      *  handler refuses every offer — the caller's own SpecSource (the same one
      *  used to originate or display the offer) is the one to pass here. */
     specs: SpecSource;
@@ -789,7 +789,7 @@ export interface BuildChainParams {
     /** The discovered process design, each agreement's registered agreement
      *  hydrated beside its process design. */
     processDesign: HydratedProcessDesign;
-    currency: Address;
+    token: Address;
     chainId: number;
     core: Address;
     /** One spec per registered agreement (root + subs). */
@@ -828,7 +828,7 @@ export async function buildChainOffers(wallet: WalletClient, params: BuildChainP
     const out: ChainOffer[] = [];
     await reconstructOrdersFromProcessDesign(params.processDesign, {
         buyer,
-        currency: params.currency,
+        token: params.token,
         chainId: params.chainId,
         core: params.core,
         specs,
@@ -900,7 +900,7 @@ export async function originateChain(
 
     if (params.approveBond !== false) {
         const total = params.nodes.reduce((sum, n) => sum + n.payment, 0n);
-        await approveBond(wallet, publicClient, addresses.core, params.currency, calculateRootApproval(total).buyerApproval);
+        await approveBond(wallet, publicClient, addresses.core, params.token, calculateRootApproval(total).buyerApproval);
     }
 
     // Ordered commit: root first, subs in cumulative order (== offers order).

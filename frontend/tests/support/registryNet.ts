@@ -166,14 +166,14 @@ export const pinMealCatalog = (member: string) => pin({
 });
 
 /** The token the members here price in, "DNM". */
-export const CURRENCY: Hex = `0x${"ab".repeat(20)}`;
+export const TOKEN: Hex = `0x${"ab".repeat(20)}`;
 
-/** A member's profile document: priced in `CURRENCY` at `decimals`, bound to
+/** A member's profile document: priced in `TOKEN` at `decimals`, bound to
  *  `design` under "b1", with whatever else `more` states. */
 export const boundProfile = (member: Hex, name: string, design: Hex, decimals: number, more: Record<string, unknown> = {}) => ({
     name,
-    defaultTokenAddress: CURRENCY,
-    acceptedTokens: [{ address: CURRENCY, symbol: "DNM", decimals }],
+    defaultTokenAddress: TOKEN,
+    acceptedTokens: [{ address: TOKEN, symbol: "DNM", decimals }],
     processBindings: [{ bindingId: "b1", subjectAddress: member, processDesignHash: design, coSellerBindings: [] }],
     ...more,
 });

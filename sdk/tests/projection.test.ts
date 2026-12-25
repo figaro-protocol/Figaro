@@ -225,7 +225,7 @@ describe("the sign gate reads the token and the payment from the commitment, nev
             [keyOf("figaro-utility-token")]: { currency: OTHER_TOKEN },
         });
         expect(() => assertAgreementSignable(agreement, checkoutHash, SPECS, COMMITMENT, null))
-            .toThrow(/figaro-utility-token currency: this process design is denominated by design .* the commitment currency .* contradicts the pinned term/);
+            .toThrow(/figaro-utility-token currency: this process design is denominated by design .* the commitment token .* contradicts the pinned term/);
     });
 });
 

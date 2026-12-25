@@ -352,7 +352,7 @@ const channel = new InProcessChannel();
 for (const [i, s] of SELLERS.entries()) {
     const handler = makeSellerOfferHandler(walletOf(s.key), pub, addresses, {
         accept: (offer) => offer.commitment.token.toLowerCase() === TOKEN.toLowerCase(),
-        policy: { requireRootShape: i === 0, currencyAllowlist: [TOKEN], maxValue: parseEther("1000") },
+        policy: { requireRootShape: i === 0, tokenAllowlist: [TOKEN], maxValue: parseEther("1000") },
         specs, readDesign, readProfile,
     });
     channel.register(s.key.address, async (offer) => {

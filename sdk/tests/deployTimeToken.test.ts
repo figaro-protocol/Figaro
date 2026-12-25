@@ -1,5 +1,5 @@
 /**
- * fillDeployTimeCurrency — the deployment's token filled into the denomination
+ * fillDeployTimeToken — the deployment's token filled into the denomination
  * pin a written reference process design leaves unfilled, against the REAL specs
  * (`clauses/`), agreements and process designs (`agreements/`, `process-designs/`).
  *
@@ -17,7 +17,7 @@ import {
     composeAuthoredProcessDesign,
     processDesignHashOf,
     composeAuthoredAgreements,
-    fillDeployTimeCurrency,
+    fillDeployTimeToken,
     specIsProcessDesignScoped,
     type BuiltProcessDesign,
     type RegisteredAgreement,
@@ -70,13 +70,13 @@ describe("the written reference leaves its denomination pin unfilled", () => {
     });
 });
 
-describe("fillDeployTimeCurrency — the deployment's token, read by the spec's shape", () => {
+describe("fillDeployTimeToken — the deployment's token, read by the spec's shape", () => {
     it("fills exactly the denomination pin's designer-filled address field, and nothing else", () => {
         const { processDesign } = built("equipment-hire.json");
         const pins = denominationPins(processDesign);
         expect(pins).toHaveLength(1);
         expect(pins[0].fields).toEqual(["currency"]);
-        const filled = fillDeployTimeCurrency(processDesign, TOKEN, SPECS);
+        const filled = fillDeployTimeToken(processDesign, TOKEN, SPECS);
         expect(filled.processClauses?.[pins[0].clauseKey]).toEqual({ currency: TOKEN });
         // Everything but the pin is byte-identical: the agreements, the prose, the other terms.
         const { processClauses: a, ...restBefore } = processDesign;
@@ -89,16 +89,16 @@ describe("fillDeployTimeCurrency — the deployment's token, read by the spec's 
 
     it("the anchored identity is the FILLED process design's: the written file's hash never matches it, and the token picks the hash", () => {
         const { processDesign } = built("equipment-hire.json");
-        const withToken = processDesignHashOf(fillDeployTimeCurrency(processDesign, TOKEN, SPECS));
-        const withOther = processDesignHashOf(fillDeployTimeCurrency(processDesign, OTHER, SPECS));
+        const withToken = processDesignHashOf(fillDeployTimeToken(processDesign, TOKEN, SPECS));
+        const withOther = processDesignHashOf(fillDeployTimeToken(processDesign, OTHER, SPECS));
         expect(withToken).not.toBe(processDesignHashOf(processDesign));
         expect(withToken).not.toBe(withOther);
     });
 
     it("never overwrites a pin the designer filled", () => {
         const { processDesign } = built("equipment-hire.json");
-        const once = fillDeployTimeCurrency(processDesign, TOKEN, SPECS);
-        const twice = fillDeployTimeCurrency(once, OTHER, SPECS);
+        const once = fillDeployTimeToken(processDesign, TOKEN, SPECS);
+        const twice = fillDeployTimeToken(once, OTHER, SPECS);
         expect(twice).toBe(once);
         expect(processDesignHashOf(twice)).toBe(processDesignHashOf(once));
     });
@@ -110,14 +110,14 @@ describe("fillDeployTimeCurrency — the deployment's token, read by the spec's 
         expect(unpinned.length).toBeGreaterThan(0);
         for (const file of unpinned) {
             const { processDesign } = built(file);
-            expect(fillDeployTimeCurrency(processDesign, TOKEN, SPECS)).toBe(processDesign);
+            expect(fillDeployTimeToken(processDesign, TOKEN, SPECS)).toBe(processDesign);
         }
     });
 
     it("refuses a token that is not an address, the zero address included", () => {
         const { processDesign } = built("equipment-hire.json");
-        expect(() => fillDeployTimeCurrency(processDesign, `0x${"0".repeat(40)}`, SPECS)).toThrow(/not an address/);
-        expect(() => fillDeployTimeCurrency(processDesign, "0x1234" as `0x${string}`, SPECS)).toThrow(/not an address/);
+        expect(() => fillDeployTimeToken(processDesign, `0x${"0".repeat(40)}`, SPECS)).toThrow(/not an address/);
+        expect(() => fillDeployTimeToken(processDesign, "0x1234" as `0x${string}`, SPECS)).toThrow(/not an address/);
     });
 
     it("reads the pin by shape: a clause of another article with an address field is left alone", () => {
@@ -130,7 +130,7 @@ describe("fillDeployTimeCurrency — the deployment's token, read by the spec's 
         const { processDesign } = built("equipment-hire.json");
         const base: Record<Hex, Record<string, unknown>> = processDesign.processClauses ?? {};
         const odd = { ...processDesign, processClauses: { ...base, [other.clauseKey]: {} } as Record<Hex, Record<string, unknown>> };
-        const filled = fillDeployTimeCurrency(odd, TOKEN, specs);
+        const filled = fillDeployTimeToken(odd, TOKEN, specs);
         expect(filled.processClauses?.[other.clauseKey]).toEqual({});
     });
 });

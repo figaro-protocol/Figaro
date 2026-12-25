@@ -47,7 +47,7 @@ interface ContractClause {
 
 export interface ContractDocument extends ExtractedDocument {
     parties: { buyer: string; seller: string };
-    /** Currency address for the order's payment denomination. */
+    /** Token address for the order's payment denomination. */
     currency: string;
     /** Payment value (P) in token smallest units. */
     payment: bigint;
@@ -114,7 +114,7 @@ export function extractContract(
     order: Order,
     agreement: Agreement,
 ): ContractDocument {
-    // Currency: the commitment's own, from the chain's event (`order.token`).
+    // Token: the commitment's own, from the chain's event (`order.token`).
     // A clause's copy of the token is never read here: a clause that names
     // another token than the commitment would show a token the chain did not move.
     return {

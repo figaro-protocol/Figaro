@@ -252,7 +252,7 @@ const RUNGS: ClauseRung[] = [
         // process design's processes run in — a PROCESS-DESIGN-SCOPED designer fill (like
         // the recourse clauses above), identity-bearing in the
         // processDesignHash. Generic: the clause names no token and carries no
-        // economics. Checkout resolves the process currency from the pin,
+        // economics. Checkout resolves the process token from the pin,
         // ahead of the buyer's payment-token pick and the seller default; the
         // commerce clause restates neither the token nor the payment.
         clauseId: 'figaro-utility-token',

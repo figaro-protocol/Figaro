@@ -115,7 +115,7 @@ describe("deriveAgreementGroups — a row's fields, its fillable flag and the ga
         const demanded = unfilledRequiredFills(groupsFor(authored), {}).map((m) => `${m.groupKey}:${m.fieldName}`).sort();
         // hazmat's unNumber, properShippingName and hazardClass are required
         // and catalog-sourced; dimweight's billedMassGrams and divisor are
-        // required and the walk's and the profile's; the pin's currency is
+        // required and the walk's and the profile's; the pin's token is
         // the designer's. None is the buyer's to fill.
         expect(demanded).toEqual(["agreement-0:handlingNote", "processDesign:memo"]);
         const filled = unfilledRequiredFills(groupsFor(authored), {

@@ -265,7 +265,7 @@ describe("SDK Integration (Anvil)", () => {
         });
 
         // ── 2. Both candidates price and countersign over the channel. ──
-        const quotePolicy: OfferPolicy = { requireRootShape: true, currencyAllowlist: [tokenAddress], maxValue: CEILING };
+        const quotePolicy: OfferPolicy = { requireRootShape: true, tokenAllowlist: [tokenAddress], maxValue: CEILING };
         const channel = new InProcessChannel();
         channel.register(sellerAccount.address, makeSellerQuoteHandler(sellerWallet, ctx, { quote: () => WINNING_QUOTE, policy: quotePolicy, specs: GATE_SPECS, readDesign: async () => processDesign, readProfile: profileBinding(processDesign), chainClient: publicClient }));
         channel.register(loserAccount.address, makeSellerQuoteHandler(loserWallet, ctx, { quote: () => LOSING_QUOTE, policy: quotePolicy, specs: GATE_SPECS, readDesign: async () => processDesign, readProfile: profileBinding(processDesign), chainClient: publicClient }));

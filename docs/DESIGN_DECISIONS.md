@@ -305,10 +305,10 @@ keep. The token is the parties' choice; a non-rebasing wrapper (wstETH in place
 of stETH) keeps the bond.
 
 **The same holds for a token with an issuer blocklist.** Resolution is atomic:
-if the currency refuses a transfer to one party, the whole process stays open
+if the token refuses a transfer to one party, the whole process stays open
 — every bond held, every other seller unpaid — until the issuer relents. That
-is the token's own term, chosen by the parties when they chose the currency;
-`FigaroCore` has no path around a currency that will not move. A currency
+is the token's own term, chosen by the parties when they chose the token;
+`FigaroCore` has no path around a token that will not move. A token
 whose issuer can block a wallet is an issuer inside the process. Tokens
 that return nothing from `transfer` (USDT's shape) and tokens with six
 decimals are bonded and paid exactly; `FigaroCore` decodes through `SafeERC20` and never
@@ -333,19 +333,19 @@ builder's tool for that read.
 
 ---
 
-## 10. Single currency per process — multi-token is a composition concern
+## 10. Single token per process — multi-token is a composition concern
 
 **Pattern**: `commit` binds every order in a process to one `token` address;
-sub-orders with a mismatched currency revert (`TokenMismatch`). Two parties
+sub-orders with a mismatched token revert (`TokenMismatch`). Two parties
 cannot buy and sell in different tokens within the same process.
 
 **Why it looks correct and IS correct**: The bonds are computed from chain state
 alone, twice the payment for the buyer and twice the running total for each
 seller — no oracle, no DEX dependency, no pre-agreed
-FX rate. Mixing currencies within one process would require all three to compare
+FX rate. Mixing tokens within one process would require all three to compare
 the bonds at resolution, and each reintroduces a
 discretionary actor (oracle seller, DEX router, a counterparty picking the
-rate). Single-currency binding in `FigaroCore` is what keeps the bonds free of
+rate). Single-token binding in `FigaroCore` is what keeps the bonds free of
 all three.
 
 **Composition, with no Core change**: a trade with N sellers in N tokens is N
@@ -2016,7 +2016,7 @@ none is built.
    itself notes exist.
 4. The layer boundaries decide who builds it. The bundle is composability, the
    sixth layer: it sets the allowance the Core's pull spends and never becomes
-   a party. It delivers no bond currency, so it is not the funding placement of
+   a party. It delivers no bond token, so it is not the funding placement of
    `docs/OPEN_WORLD.md` § "Where a composed contract may stand — the four
    placements". A stranger who wants a dedicated contract may deploy
    one; the Core accepts its `commit` as it accepts any sender's. A stranger
@@ -2025,12 +2025,12 @@ none is built.
 **How it stands beside the swap coordinator**: the two do different jobs.
 `WitnessSwapAndCommitCoordinator` lets a party bond in a token it does not hold:
 it pulls the input token through a Permit2 witness, swaps, and forwards the
-bond currency to the party's own address
+bond token to the party's own address
 (`swapAndCommit` and `_fund`, `src/composability/WitnessSwapAndCommitCoordinator.sol`). It
 gives no allowance to the Core. The party still needs an
-`approve(FigaroCore, …)` for the bond currency, as its NatSpec states. Permit2
+`approve(FigaroCore, …)` for the bond token, as its NatSpec states. Permit2
 cannot stand in for that approval, since the Core pulls by the token's own
-`transferFrom` and never through Permit2. A permit for the bond currency, where
+`transferFrom` and never through Permit2. A permit for the bond token, where
 the token has one, can precede the coordinator's call in the same batch, by
 the means of item 1, with no change to the coordinator.
 
@@ -2040,7 +2040,7 @@ the means of item 1, with no change to the coordinator.
 `spender` the verifier can be sent by any wallet before the batch lands. The
 operation stream carries no permit, so it is never part of a batch.
 
-**What a party still does**: a party whose bond currency has no EIP-2612
+**What a party still does**: a party whose bond token has no EIP-2612
 `permit` approves in a transaction of its own. Whether a tool bundles the
 permit with the commit is that tool's choice.
 
@@ -2134,12 +2134,12 @@ browsers that disagree look like a broken order.
 **Why it is correct**:
 
 1. The coordinator is never a party. It pulls a party's input token, swaps
-   it, forwards the bond currency to that party's own address, and calls
+   it, forwards the bond token to that party's own address, and calls
    `FigaroCore.commit`, which pulls each bond from the party the commitment
    names
    (`WitnessSwapAndCommitCoordinator` `src/composability/WitnessSwapAndCommitCoordinator.sol:117`, its NatSpec,
    and `commit` `WitnessSwapAndCommitCoordinator.sol:265`). The bilateral signature is unchanged by it.
-2. Each party obtains the tokens of its own bond. How a party comes to hold the bond currency
+2. Each party obtains the tokens of its own bond. How a party comes to hold the bond token
    is its own act, as its wallet is: the Core reads only that the tokens are
    there at the pull. So the coordinator is the funding party's own choice,
    and no counterparty, designer or term has a say in it.
@@ -2631,7 +2631,7 @@ which pays its designer, the DAO and the founder.
 | 7 | Permissionless clause registry | registry/discovery | Namespace squatting | The key is the hash of the canonical spec without its `block`: there is nothing to squat but bytes, two specs with one name are two clauses; integrity routes through the key, never the registry; garbage pollutes discovery only, priced by the stake |
 | 8 | Price and counterparty fixed at signing | — | A market protocol with no price-setting contract looks unfinished | An order open at signing breaks the exact-match running total; a contract filling it in would have to be the seller, which cannot sign; prices are found before signing, by any means |
 | 9 | Strict token compatibility rejection | Core-critical | Overly restrictive | Bond math requires exact amounts; the token is the parties' choice, and a non-rebasing wrapper keeps the bond |
-| 10 | Single currency per process | Core-critical | Can't do multi-token commerce | The bonds, twice the payment and twice the running total, are computed from chain state alone only in one currency; a trade in several tokens is several processes, or a swap at the commit |
+| 10 | Single token per process | Core-critical | Can't do multi-token commerce | The bonds, twice the payment and twice the running total, are computed from chain state alone only in one token; a trade in several tokens is several processes, or a swap at the commit |
 | 11 | No `transferTitle` / `endorse` / `nominate` for BoLs | Core-critical | Industry-standard MLETR-aligned eBLs are negotiable; CargoX / TradeTrust / TradeLens all implement this | Single-buyer invariant + parties-fixed-at-commit + no-escape-hatches each separately rule it out; cargo doesn't carry rights, the commitment does |
 | 12 | `commitDeadline` alongside `salt` | Core-critical | Redundant / auction residue | Salt is identity, deadline is expiry of the unconsummated signature window; no-cancel `FigaroCore` needs signatures to age out |
 | 13 | Committed `lineItems.name` / `cargo.marks` are public | privacy/evidence | Wallet-linkable purchase content leaks | Mechanism needs line items beyond the endpoints (invoices, disputes, price checks); mitigation is compositional (discreet catalog naming, coded marks) + wallet pseudonymity |

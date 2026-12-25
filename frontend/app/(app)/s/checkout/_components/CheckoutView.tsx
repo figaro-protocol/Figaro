@@ -340,8 +340,8 @@ export function CheckoutView({ sellerAddress }: Props) {
     const [translationEdits, setTranslationEdits] = useState<Record<string, string>>({});
     // A new denomination clears them, during render on the render it changes
     // (`useDepsChanged`).
-    const currencyChanged = useDepsChanged([currency]);
-    if (currencyChanged) setTranslationEdits({});
+    const tokenChanged = useDepsChanged([currency]);
+    if (tokenChanged) setTranslationEdits({});
     // The lead's quote basis's symbol — the token its catalog (and so the
     // cart) is priced in: read from the token, else as the seller declared it.
     const basisSymbol = useSymbolOrDeclared(sellerDefault, memberCatalog?.acceptedTokens);
@@ -1505,14 +1505,14 @@ export function CheckoutView({ sellerAddress }: Props) {
                         )}
 
                         {/* Swap-funded bond leg: shown when the buyer's balance
-                            in the process currency can't cover the locked total
+                            in the process token can't cover the locked total
                             and the seller accepts other tokens the coordinator
                             can swap from. */}
                         {hasInsufficientBalance && fundingCandidates.length > 0 && buyer && (
                             <SwapFundingPanel
                                 candidates={fundingCandidates}
                                 party={buyer}
-                                currencySymbol={tokenSymbol}
+                                tokenSymbol={tokenSymbol}
                                 fundingToken={fundingToken}
                                 onSelect={swapFunding.setFundingToken}
                                 authorization={buyerFunding}

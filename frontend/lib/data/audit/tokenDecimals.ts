@@ -3,7 +3,7 @@ import type { Unread } from "@figaro-protocol/sdk/derive";
 import { readTokenDecimals } from "@/lib/shared/tokenSymbolAndDecimals";
 
 /**
- * The process token's `decimals()`, read from the chain. One currency per
+ * The process token's `decimals()`, read from the chain. One token per
  * process (the Core's rule), so one read covers every amount of an evidence
  * file. A token that does not answer adds a missing part named `part`, whose
  * reason ends with `consequence` (what the file shows in place of the

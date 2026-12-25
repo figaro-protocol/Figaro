@@ -110,9 +110,9 @@ describe("origination handshake (real signatures, no chain)", () => {
         expect(signed).toBeNull();
     });
 
-    it("ECONOMIC FLOOR: an offer whose currency is outside the policy declines (null), not a throw", async () => {
+    it("ECONOMIC FLOOR: an offer whose token is outside the policy declines (null), not a throw", async () => {
         const offer = await buildBuyerOffer(buyerW, offerParams());
-        const otherOnly: OfferPolicy = { ...policy, currencyAllowlist: ["0xdddddddddddddddddddddddddddddddddddddddd" as Address] };
+        const otherOnly: OfferPolicy = { ...policy, tokenAllowlist: ["0xdddddddddddddddddddddddddddddddddddddddd" as Address] };
         const signed = await counterSignOffer(sellerW, offer, { chainId: CHAIN_ID, core: CORE, chainNow: CHAIN_NOW }, SPECS, () => true, otherOnly, processDesign, BOUND);
         expect(signed).toBeNull();
     });
@@ -139,13 +139,13 @@ describe("validateOffer — the economic floor (operator policy)", () => {
     it("accepts a non-root shape when requireRootShape is omitted (a sub-order seller)", async () => {
         const offer = await buildBuyerOffer(buyerW, offerParams());
         offer.commitment.runningTotal = 1800n; // running total on a sub-order
-        const subPolicy: OfferPolicy = { currencyAllowlist: [TOKEN], maxValue: 10_000n };
+        const subPolicy: OfferPolicy = { tokenAllowlist: [TOKEN], maxValue: 10_000n };
         expect((await validateOffer(offer, SELLER.address, subPolicy, undefined, null, BOUND)).ok).toBe(true);
     });
 
-    it("rejects a currency outside the operator allowlist", async () => {
+    it("rejects a token outside the operator allowlist", async () => {
         const offer = await buildBuyerOffer(buyerW, offerParams());
-        const otherOnly: OfferPolicy = { ...policy, currencyAllowlist: ["0xdddddddddddddddddddddddddddddddddddddddd" as Address] };
+        const otherOnly: OfferPolicy = { ...policy, tokenAllowlist: ["0xdddddddddddddddddddddddddddddddddddddddd" as Address] };
         expect((await validateOffer(offer, SELLER.address, otherOnly, undefined, null, BOUND)).reason).toMatch(/not in the policy allowlist/i);
     });
 
@@ -157,13 +157,13 @@ describe("validateOffer — the economic floor (operator policy)", () => {
 
     it("an opted-in policy with an empty allowlist vouches for nothing (rejects)", async () => {
         const offer = await buildBuyerOffer(buyerW, offerParams());
-        const noList: OfferPolicy = { currencyAllowlist: [], maxValue: 10_000n };
-        expect((await validateOffer(offer, SELLER.address, noList, undefined, null, BOUND)).reason).toMatch(/no currency allowlist/i);
+        const noList: OfferPolicy = { tokenAllowlist: [], maxValue: 10_000n };
+        expect((await validateOffer(offer, SELLER.address, noList, undefined, null, BOUND)).reason).toMatch(/no token allowlist/i);
     });
 
     it("an opted-in policy with no cap leaves magnitude unbounded (rejects)", async () => {
         const offer = await buildBuyerOffer(buyerW, offerParams());
-        const noCap: OfferPolicy = { currencyAllowlist: [TOKEN] };
+        const noCap: OfferPolicy = { tokenAllowlist: [TOKEN] };
         expect((await validateOffer(offer, SELLER.address, noCap, undefined, null, BOUND)).reason).toMatch(/no magnitude cap/i);
     });
 });
@@ -206,12 +206,12 @@ describe("origination handshake — the anti-tamper gate (security)", () => {
     // refused with the same anti-tamper treatment as every other structural
     // check, but ONLY when the seller's SpecSource is supplied (`specs`).
     it("rejects an offer whose commerce clause restates a token", async () => {
-        const BAD_CURRENCY = "0xdddddddddddddddddddddddddddddddddddddddd" as Address;
+        const BAD_TOKEN = "0xdddddddddddddddddddddddddddddddddddddddd" as Address;
         const restated = {
             ...offerParams(),
             overrides: {
                 [keyOf("figaro-commerce")]: {
-                    currency: BAD_CURRENCY,
+                    currency: BAD_TOKEN,
                     lineItems: [{ itemId: "x", name: "Item", quantity: 1, unitPrice: "1000" }],
                 },
             },
@@ -524,7 +524,7 @@ describe("checkPayloadTerms — the one term check the offer leg and the race dr
 
     it("applies the operator's economic floor when a policy is given", async () => {
         const offer = await buildBuyerOffer(buyerW, offerParams());
-        const tight: OfferPolicy = { requireRootShape: true, currencyAllowlist: [TOKEN], maxValue: 1n };
+        const tight: OfferPolicy = { requireRootShape: true, tokenAllowlist: [TOKEN], maxValue: 1n };
         expect((await checkPayloadTerms(offer, SELLER.address, "offer", tight, undefined, null, BOUND)).ok).toBe(false);
         expect((await checkPayloadTerms(offer, SELLER.address, "offer", policy, undefined, null, BOUND)).ok).toBe(true);
     });
@@ -552,7 +552,7 @@ describe("countersignUnderFloors — the two opt-in floors, then the seller's si
         const go = (pol: OfferPolicy | undefined, accept: ((p: CommitmentPayload) => boolean) | undefined) =>
             countersignUnderFloors(sellerW, offer, ctx, pol, accept, "test");
         expect(await go(undefined, yes)).toBeNull();
-        expect(await go({ requireRootShape: true, currencyAllowlist: [TOKEN], maxValue: 1n }, yes)).toBeNull();
+        expect(await go({ requireRootShape: true, tokenAllowlist: [TOKEN], maxValue: 1n }, yes)).toBeNull();
         expect(await go(policy, undefined)).toBeNull();
         expect(await go(policy, () => false)).toBeNull();
         const signed = await go(policy, yes);

@@ -273,7 +273,7 @@ describe("projectSnapshotForReview — an order's line items are any clause's", 
 
 // A required process design clause left empty is named, and a filled one is not —
 // the review's Confirm reads this list (beta r5: a utility-token pin
-// published with no currency).
+// published with no token).
 describe("unfilledProcessDesignClauses", () => {
     beforeAll(async () => {
         await primeClauseSpecs([...PROCESS_DESIGN_CLAUSES, ...COMMERCE]);

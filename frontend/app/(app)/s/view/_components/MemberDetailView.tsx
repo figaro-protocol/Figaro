@@ -67,7 +67,7 @@ export function MemberDetailView({ sellerAddress }: Props) {
     // The seller's declared denomination, or undefined — never a coined
     // default (resolved-empty = absence).
     const currency = memberCatalog?.defaultTokenAddress as `0x${string}` | undefined;
-    const { decimals: currencyDecimals } = useTokenDecimals(currency);
+    const { decimals: tokenDecimals } = useTokenDecimals(currency);
     const tokenSymbol = useSymbolOrDeclared(currency, memberCatalog?.acceptedTokens);
 
     // The full accepted set: the profile's declared tokens and each bound
@@ -322,7 +322,7 @@ export function MemberDetailView({ sellerAddress }: Props) {
                             </p>
                         ) : (
                             <>
-                                <CartLineList items={cartItems} decimals={currencyDecimals} tokenSymbol={tokenSymbol} showSubtotal />
+                                <CartLineList items={cartItems} decimals={tokenDecimals} tokenSymbol={tokenSymbol} showSubtotal />
                                 <Link href={`/s/checkout?seller=${sellerAddressLower}`} className="block">
                                     <Button className="w-full" data-testid="btn-review-order">
                                         Review order ({cartCount})

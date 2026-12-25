@@ -203,7 +203,7 @@ Relative to the bilateral signature, a composed contract stands in exactly four 
 | # | Placement | Relative to the signature | What the contract supplies |
 |---|---|---|---|
 | 1 | **Terms in** | before | deterministic output that becomes content `fields` both parties sign under `checkoutHash` |
-| 2 | **Funding at the Core's pull** | inside the `commit` tx | bond currency, delivered to the party's own EOA |
+| 2 | **Funding at the Core's pull** | inside the `commit` tx | bond token, delivered to the party's own EOA |
 | 3 | **Attested auxiliary** (Path A) | after commit, off the bond path | an external receipt, attested against the root order under a purpose-built clause |
 | 4 | **Resolution consumer** | after resolution | consequences derived from Core state |
 

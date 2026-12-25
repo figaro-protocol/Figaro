@@ -38,7 +38,7 @@ import { oneItemOrder } from "../support/signedOrder";
 
 const BUYER = ANVIL_ACCOUNTS[1] as Hex;
 const SELLER = ANVIL_ACCOUNTS[2] as Hex;
-const CURRENCY = `0x${"ab".repeat(20)}` as Hex;
+const TOKEN = `0x${"ab".repeat(20)}` as Hex;
 
 // The order of the accept path's acts: the sign (which follows the terms
 // confirm), the caller's pre-broadcast step, the broadcast.
@@ -107,7 +107,7 @@ function profileBinding(...processDesignHashes: Hex[]): MemberProfileMetadata {
 }
 
 function payloadUnder(d: ReturnType<typeof design> | null, opts: { buyerSig?: boolean; payment?: bigint } = {}): CommitmentPayload {
-    const { agreement, commitment } = oneItemOrder(BUYER, SELLER, { token: CURRENCY, payment: opts.payment ?? 1000n }, d ? {
+    const { agreement, commitment } = oneItemOrder(BUYER, SELLER, { token: TOKEN, payment: opts.payment ?? 1000n }, d ? {
         clauses: { [keyOf("figaro-consent")]: { documents: d.documents } },
         agreement: (built) => ({ ...built, follows: [], provenance: { agreementHash: d.agreementHash, processDesignHash: d.processDesignHash } }),
     } : {});
