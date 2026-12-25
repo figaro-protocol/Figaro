@@ -29,7 +29,7 @@ import { failed } from '../../scripts/url-host.mjs';
 // identity (processDesignHash). Nothing is re-implemented here.
 import { MEMBERS_REGISTRY_ABI, ERC20_ABI } from '@figaro-protocol/sdk';
 import {
-    AGREEMENTS_DIR, PROCESS_DESIGNS_DIR, LOCAL_ANVIL, anchorBuiltProcessDesign, loadAuthoredSpecs, pinJSON,
+    AGREEMENTS_DIR, LOCAL_ANVIL, anchorBuiltProcessDesign, loadAuthoredSpecs, pinJSON,
     deployedProcessDesignHash, loadAuthoredAgreements,
     populateClauses, populateReferenceProcessDesigns, registrarAccount, sendCall,
 } from './populate-clauses.mjs';

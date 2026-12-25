@@ -854,7 +854,7 @@ export async function publishSealingKeys(
     // counts as none, and the wallet publishes again.
     const signedKeyOf = async (who: Hex): Promise<string | null> => {
         const field = (await readProfile(who))?.handoffSealingKey;
-        const read = await verifyPublishedSealingKey(field, { member: who, chainId: 31337 });
+        const read = await verifyPublishedSealingKey(field, { member: who, chainId: LOCAL_ANVIL.id });
         return read.status === 'present' ? read.publicKeyHex.toLowerCase() : null;
     };
     for (const who of wallets) {
