@@ -43,6 +43,7 @@ import type { Order } from "@/lib/core/store";
 import { keyOf, pinSpec, primeClauseSpecs } from "./primeClauseSpecs";
 import { storageEntries, storageRefusesWrites } from "../support/browserState";
 import { loadPinned, loadPinnedSpecs } from "../support/pinnedSpec";
+import { AGREEMENT_HASH, COMPOSITION } from "../support/parties";
 import { clauseBlock, termClause } from "../support/termClause";
 import { BLINDING_FIELD } from "../support/privateGradeClause";
 
@@ -53,6 +54,9 @@ const H = { address: "0x00000000000000000000000000000000000000a1", chainId: 3133
 const GOLDEN_BYTES = new Uint8Array([0, 0, 0, 1, ...new TextEncoder().encode("hello-witness-content")]);
 const GOLDEN_REF = "0xf79b5d7502f9be068188a0f4a287418d11bd6e8aaa42c3ba28777e707571b7d6";
 const GOLDEN_KUBO_KEY = "bafkrwihxtnoxkaxzxydidcfa6srioqmncg6w5cvkilb3ukdxpzyhk4nx2y";
+
+/** The blinding value a private reading is encoded with. */
+const BLINDING = `0x${"c7".repeat(32)}`;
 
 const PRIVATE_SPEC = {
     clauseId: "test-private-witness",
@@ -88,16 +92,18 @@ function proximityContent(): Hex {
     );
 }
 
+/** The console's warnings, silenced and recorded; the caller restores it. */
+const spyOnWarn = () => vi.spyOn(console, "warn").mockImplementation(() => {});
+
+/** Publishes `content` as the proximity clause's stage-1 witness through `pin`. */
+const publishProximity = (content: Hex, pin: Parameters<typeof publishWitnessContent>[0]["ipfs"]["pinKeccakRawBlock"]) =>
+    publishWitnessContent({ clauseId: keyOf("figaro-proximity-policy"), stage: 1, content, ipfs: { pinKeccakRawBlock: pin } });
+
 describe("publishWitnessContent", () => {
     it("pins public-disposition stage content as the exact preimage bytes", async () => {
         const content = proximityContent();
-        const pinKeccakRawBlock = vi.fn().mockResolvedValue("f01551b20" + keccak256(content).slice(2));
-        await publishWitnessContent({
-            clauseId: keyOf("figaro-proximity-policy"),
-            stage: 1,
-            content,
-            ipfs: { pinKeccakRawBlock },
-        });
+        const pinKeccakRawBlock = vi.fn().mockResolvedValue(witnessContentCid(keccak256(content)));
+        await publishProximity(content, pinKeccakRawBlock);
         expect(pinKeccakRawBlock).toHaveBeenCalledExactlyOnceWith(hexToBytes(content));
     });
 
@@ -106,17 +112,12 @@ describe("publishWitnessContent", () => {
         // as if they were that clause's content. What's under test is the
         // base32 encoding of the derived CID matching what Kubo itself said.
         const pinKeccakRawBlock = vi.fn().mockResolvedValue(GOLDEN_KUBO_KEY);
-        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        const warn = spyOnWarn();
         expect(keccak256(GOLDEN_BYTES)).toBe(GOLDEN_REF);
         // The SDK export IS the derivation under test: both CID forms, direct.
         expect(witnessContentCidBase32(GOLDEN_REF)).toBe(GOLDEN_KUBO_KEY);
         expect(witnessContentCid(GOLDEN_REF)).toBe("f01551b20" + GOLDEN_REF.slice(2));
-        await publishWitnessContent({
-            clauseId: keyOf("figaro-proximity-policy"),
-            stage: 1,
-            content: toHex(GOLDEN_BYTES),
-            ipfs: { pinKeccakRawBlock },
-        });
+        await publishProximity(toHex(GOLDEN_BYTES), pinKeccakRawBlock);
         expect(pinKeccakRawBlock).toHaveBeenCalledOnce();
         expect(warn).not.toHaveBeenCalled();
         warn.mockRestore();
@@ -124,13 +125,8 @@ describe("publishWitnessContent", () => {
 
     it("warns loudly when the node pinned under some other CID", async () => {
         const pinKeccakRawBlock = vi.fn().mockResolvedValue("bafybeisomethingelse");
-        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-        await publishWitnessContent({
-            clauseId: keyOf("figaro-proximity-policy"),
-            stage: 1,
-            content: proximityContent(),
-            ipfs: { pinKeccakRawBlock },
-        });
+        const warn = spyOnWarn();
+        await publishProximity(proximityContent(), pinKeccakRawBlock);
         expect(warn).toHaveBeenCalledOnce();
         warn.mockRestore();
     });
@@ -148,7 +144,7 @@ describe("publishWitnessContent", () => {
 
     it("withholds on an unknown spec (fail-closed), loudly", async () => {
         const pinKeccakRawBlock = vi.fn();
-        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        const warn = spyOnWarn();
         await publishWitnessContent({
             clauseId: `0x${"ee".repeat(32)}`,
             stage: 1,
@@ -162,26 +158,18 @@ describe("publishWitnessContent", () => {
 
     it("swallows a pin failure — the attestation already landed", async () => {
         const pinKeccakRawBlock = vi.fn().mockRejectedValue(new Error("node down"));
-        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-        await expect(publishWitnessContent({
-            clauseId: keyOf("figaro-proximity-policy"),
-            stage: 1,
-            content: proximityContent(),
-            ipfs: { pinKeccakRawBlock },
-        })).resolves.toBeUndefined();
+        const warn = spyOnWarn();
+        await expect(publishProximity(proximityContent(), pinKeccakRawBlock)).resolves.toBeUndefined();
         expect(warn).toHaveBeenCalledOnce();
         warn.mockRestore();
     });
 });
 
 describe("publishWitnessContent — the agreement format's provenance leaf", () => {
-    const COMPOSITION = `0x${"9a".repeat(32)}` as Hex;
-    const AGREEMENT_HASH = `0x${"8b".repeat(32)}` as Hex;
-
     it("pins the format's own bytes as-is, with no spec", async () => {
         const content = provenanceLeafBytes(AGREEMENT_HASH, COMPOSITION);
-        const pinKeccakRawBlock = vi.fn().mockResolvedValue("f01551b20" + keccak256(content).slice(2));
-        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        const pinKeccakRawBlock = vi.fn().mockResolvedValue(witnessContentCid(keccak256(content)));
+        const warn = spyOnWarn();
         await publishWitnessContent({ clauseId: PROVENANCE_LEAF_KEY, stage: 0, content, ipfs: { pinKeccakRawBlock } });
         expect(pinKeccakRawBlock).toHaveBeenCalledExactlyOnceWith(hexToBytes(content));
         expect(warn).not.toHaveBeenCalled();
@@ -190,7 +178,7 @@ describe("publishWitnessContent — the agreement format's provenance leaf", () 
 
     it("pins nothing under the reserved key that is not the format's bytes", async () => {
         const pinKeccakRawBlock = vi.fn();
-        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        const warn = spyOnWarn();
         await publishWitnessContent({ clauseId: PROVENANCE_LEAF_KEY, stage: 0, content: "0x1234", ipfs: { pinKeccakRawBlock } });
         expect(pinKeccakRawBlock).not.toHaveBeenCalled();
         expect(warn).toHaveBeenCalledOnce();
@@ -255,7 +243,7 @@ describe("unpinWitnessContent", () => {
 
 describe("the attester keeps its own private witness content", () => {
     const ORDER = `0x${"0d".repeat(32)}` as Hex;
-    const values = { secretReading: "41.2", blinding: `0x${"c7".repeat(32)}` };
+    const values = { secretReading: "41.2", blinding: BLINDING };
     const privateContent = () => {
         const spec = getClauseSpec(PRIVATE.clauseKey);
         if (!spec) throw new Error("private spec not loaded");
@@ -374,7 +362,7 @@ describe("privacy is judged by the set the content was encoded from", () => {
         const atOne = encodeContentFromSpec(spec, { note: "on the scale" }, { stage: 1 });
         expect(keepPrivateWitnessContent(H, { orderHash: ORDER, clauseId: LADDER.clauseKey, stage: 1, content: atOne })).toBe("public");
         expect(keptEntries()).toEqual([]);
-        const pinPublic = vi.fn().mockResolvedValue("f01551b20" + keccak256(atOne).slice(2));
+        const pinPublic = vi.fn().mockResolvedValue(witnessContentCid(keccak256(atOne)));
         await publishWitnessContent({ clauseId: LADDER.clauseKey, stage: 1, content: atOne, ipfs: { pinKeccakRawBlock: pinPublic } });
         expect(pinPublic).toHaveBeenCalledExactlyOnceWith(hexToBytes(atOne));
         expect(extractProcessLogs(order, [att(LADDER.clauseKey, 1, atOne)], () => null).missing).toEqual([]);
@@ -411,19 +399,25 @@ describe("privacy is judged by the set the content was encoded from", () => {
         const content = encodeContentFromSpec(getClauseSpec(PUBLIC.clauseKey)!, { reading: "7" }, { stage: 1 });
         expect(keepPrivateWitnessContent(H, { orderHash: ORDER, clauseId: PUBLIC.clauseKey, stage: 1, content })).toBe("public");
         expect(window.localStorage.length).toBe(0);
-        const pinKeccakRawBlock = vi.fn().mockResolvedValue("f01551b20" + keccak256(content).slice(2));
+        const pinKeccakRawBlock = vi.fn().mockResolvedValue(witnessContentCid(keccak256(content)));
         await publishWitnessContent({ clauseId: PUBLIC.clauseKey, stage: 1, content, ipfs: { pinKeccakRawBlock } });
         expect(pinKeccakRawBlock).toHaveBeenCalledExactlyOnceWith(hexToBytes(content));
         expect(extractProcessLogs(order, [att(PUBLIC.clauseKey, 1, content)], () => null).missing).toEqual([]);
     });
 });
 
+/** The private clause's stage-1 bytes for one reading. */
+const contentOf = (reading: string) =>
+    encodeContentFromSpec(getClauseSpec(PRIVATE.clauseKey)!, { secretReading: reading, blinding: BLINDING }, { stage: 1 });
+/** Where a content of `order`'s private stage-1 witness is kept and read. */
+const placeIn = (order: Hex) => (content: Hex) => ({ orderHash: order, clauseId: PRIVATE.clauseKey, stage: 1, contentRef: keccak256(content) });
+
 /** Every stored value under the kept prefix, by storage key. */
 const keptEntries = () => storageEntries(KEPT_WITNESS_STORAGE_KEY);
 
 describe("the kept values are read from the checked bytes", () => {
     const ORDER = `0x${"2d".repeat(32)}` as Hex;
-    const values = { secretReading: "41.2", blinding: `0x${"c7".repeat(32)}` };
+    const values = { secretReading: "41.2", blinding: BLINDING };
 
     it("a tampered stored values entry does not reach the evidence file", () => {
         window.localStorage.clear();
@@ -444,9 +438,7 @@ describe("the kept values are read from the checked bytes", () => {
 
 describe("each kept witness is an entry of its own", () => {
     const ORDER = `0x${"3d".repeat(32)}` as Hex;
-    const contentOf = (reading: string) =>
-        encodeContentFromSpec(getClauseSpec(PRIVATE.clauseKey)!, { secretReading: reading, blinding: `0x${"c7".repeat(32)}` }, { stage: 1 });
-    const placeOf = (content: Hex) => ({ orderHash: ORDER, clauseId: PRIVATE.clauseKey, stage: 1, contentRef: keccak256(content) });
+    const placeOf = placeIn(ORDER);
 
     it("two interleaved keeps both survive", () => {
         window.localStorage.clear();
@@ -493,9 +485,7 @@ describe("a kept copy belongs to its wallet on its chain", () => {
     const ORDER = `0x${"4d".repeat(32)}` as Hex;
     const OTHER_WALLET = { address: "0x00000000000000000000000000000000000000b1", chainId: 31337 };
     const OTHER_CHAIN = { address: H.address, chainId: 11155111 };
-    const contentOf = (reading: string) =>
-        encodeContentFromSpec(getClauseSpec(PRIVATE.clauseKey)!, { secretReading: reading, blinding: `0x${"c7".repeat(32)}` }, { stage: 1 });
-    const placeOf = (content: Hex) => ({ orderHash: ORDER, clauseId: PRIVATE.clauseKey, stage: 1, contentRef: keccak256(content) });
+    const placeOf = placeIn(ORDER);
 
     it("only the wallet that kept it, on the chain it kept it on, reads it; with no wallet nothing is read", () => {
         window.localStorage.clear();

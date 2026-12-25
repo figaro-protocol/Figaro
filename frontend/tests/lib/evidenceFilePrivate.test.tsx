@@ -84,6 +84,20 @@ beforeAll(async () => {
     }];
 });
 
+/** The text of the evidence file's pages for one order's bundle of `of`'s
+ *  process, with the file's list of what it lacks. */
+function pdfText(of: Order, bundle: ReturnType<typeof buildAuditBundle>, missing: typeof bundle.missing = []): string {
+    const { container } = render(
+        <AuditBundlePdf data={{
+            processId: of.processId, buyer: BUYER, missing, generatedAt: new Date(0),
+            perOrderBundles: [bundle], documents: [],
+        } as unknown as Parameters<typeof AuditBundlePdf>[0]["data"]} />,
+    );
+    const text = container.textContent ?? "";
+    container.remove();
+    return text;
+}
+
 describe("the evidence file, built by the party that holds the private content", () => {
     it("holds each private clause's blinding value, so the forum rebuilds the clause leaf", () => {
         const bundle = buildAuditBundle(order, agreement, attestations, { heldWitness: () => ({ content: witness, values: witnessValues }) });
@@ -119,14 +133,7 @@ describe("the evidence file, built by a reader that does not hold the private co
         expect(bundle.clauseData.clauses.map((c) => c.withheld)).toEqual([true]);
         // The file's list of what it lacks takes each bundle's own list, as
         // the evidence file's builder gathers it (`auditBundlePdf.ts`).
-        const { container } = render(
-            <AuditBundlePdf data={{
-                processId: order.processId, buyer: BUYER, missing: bundle.missing, generatedAt: new Date(0),
-                perOrderBundles: [bundle], documents: [],
-            } as unknown as Parameters<typeof AuditBundlePdf>[0]["data"]} />,
-        );
-        const text = container.textContent ?? "";
-        container.remove();
+        const text = pdfText(order, bundle, bundle.missing);
         expect(text).toContain("Private grade");
         expect(text).not.toContain("Committed with no field values.");
         // The list names the withheld clause once, and nowhere else does.
@@ -146,13 +153,7 @@ describe("the evidence file, built by a reader that does not hold the private co
 describe("the evidence file's pages show what its builder holds", () => {
     it("the clause-data page shows the blinding value, and the process-log page the held content's values and bytes", () => {
         const bundle = buildAuditBundle(order, agreement, attestations, { heldWitness: () => ({ content: witness, values: witnessValues }) });
-        const { container } = render(
-            <AuditBundlePdf data={{
-                processId: order.processId, buyer: BUYER, missing: [], generatedAt: new Date(0),
-                perOrderBundles: [bundle], documents: [],
-            } as unknown as Parameters<typeof AuditBundlePdf>[0]["data"]} />,
-        );
-        const text = container.textContent ?? "";
+        const text = pdfText(order, bundle);
         expect(text).toContain(BLINDING);
         expect(text).toContain("41.2");
         expect(text).toContain(witnessValues.blinding as string);
@@ -160,22 +161,14 @@ describe("the evidence file's pages show what its builder holds", () => {
     });
 
     it("says of each private filing it holds whether its builder kept it when filing or received it from the counterparty", () => {
-        const pdfText = (received: boolean) => {
+        const textFor = (received: boolean) => {
             const bundle = buildAuditBundle(order, agreement, attestations, { heldWitness: () => ({ content: witness, values: witnessValues, received }) });
             expect(bundle.processLogs.logs[0].events[0].heldReceived).toBe(received);
-            const { container } = render(
-                <AuditBundlePdf data={{
-                    processId: order.processId, buyer: BUYER, missing: [], generatedAt: new Date(0),
-                    perOrderBundles: [bundle], documents: [],
-                } as unknown as Parameters<typeof AuditBundlePdf>[0]["data"]} />,
-            );
-            const text = container.textContent ?? "";
-            container.remove();
-            return text;
+            return pdfText(order, bundle);
         };
         // The seller attested; the buyer received a copy sealed to it.
-        expect(pdfText(true)).toContain(`Copy received from the attester ${SELLER}, its counterparty on this order, and kept in the browser profile this file was built in.`);
-        expect(pdfText(false)).toContain(`Copy kept in the browser profile this file was built in, when the attester ${SELLER} filed the attestation from it.`);
+        expect(textFor(true)).toContain(`Copy received from the attester ${SELLER}, its counterparty on this order, and kept in the browser profile this file was built in.`);
+        expect(textFor(false)).toContain(`Copy kept in the browser profile this file was built in, when the attester ${SELLER} filed the attestation from it.`);
     });
 });
 
@@ -205,15 +198,7 @@ beforeAll(async () => {
 
 const clauseOf = (doc: ReturnType<typeof extractClauseData>, key: Hex) => doc.clauses.find((c) => c.clauseKey === key)!;
 
-function pageText(a: Agreement): string {
-    const { container } = render(
-        <AuditBundlePdf data={{
-            processId: markedOrder.processId, buyer: BUYER, missing: [], generatedAt: new Date(0),
-            perOrderBundles: [buildAuditBundle(markedOrder, a, [])], documents: [],
-        }} />,
-    );
-    return container.textContent ?? "";
-}
+const pageText = (a: Agreement): string => pdfText(markedOrder, buildAuditBundle(markedOrder, a, []));
 
 describe("the evidence file's clause data marks the private clauses", () => {
     it("marks a clause whose spec marks a field private, and not one whose field has no disposition", () => {

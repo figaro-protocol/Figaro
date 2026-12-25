@@ -73,6 +73,11 @@ const keyReader = (status: "present" | "absent" | "failed" | "pending"): Sealing
     status === "present" ? signedKeyRead(SELLER, sellerKey.publicKeyHex) : { status } as Awaited<ReturnType<SealingKeyReader>>;
 const prepare = (status: Parameters<typeof keyReader>[0]) =>
     prepareOrder({ payload: ORDER, recipientAddress: SELLER, orderId: "o", chainId: 31337, readKey: keyReader(status) });
+/** The buyer's order to the seller, sealed and awaiting the seller's answer. */
+const sendAwaited = (orderId: string) => prepareOrder({
+    payload: ORDER, recipientAddress: SELLER, orderId, chainId: 31337, readKey: keyReader("present"),
+    awaitAnswer: true, senderAddress: BUYER,
+});
 
 /** A carrier that records every method any code calls on it, by name, with
  *  what it was handed: a send by any name is seen. */
@@ -145,10 +150,7 @@ describe("what leaves the page", () => {
 
     it("an order this tab sent and awaits an answer on opens as an order for the wallet it was sent to, never as that answer", async () => {
         // The buyer sends from this tab, then the seller's wallet connects in it.
-        const sent = await prepareOrder({
-            payload: ORDER, recipientAddress: SELLER, orderId: "awaited-order", chainId: 31337, readKey: keyReader("present"),
-            awaitAnswer: true, senderAddress: BUYER,
-        });
+        const sent = await sendAwaited("awaited-order");
         keepSealingKey({ address: SELLER, chainId: 31337 }, { publicKeyHex: sellerKey.publicKeyHex, privateKeyHex: sellerKey.privateKeyHex });
         expect(await openOrderText(orderLinkText(sent), { address: SELLER, chainId: 31337 }))
             .toEqual({ status: "opened", text: serializeCommitmentPayload(ORDER) });
@@ -158,10 +160,7 @@ describe("what leaves the page", () => {
         const buyerKey = generateOrderKeypair();
         const buyer = { address: BUYER, chainId: 31337 };
         keepSealingKey(buyer, { publicKeyHex: buyerKey.publicKeyHex, privateKeyHex: buyerKey.privateKeyHex });
-        const sent = await prepareOrder({
-            payload: ORDER, recipientAddress: SELLER, orderId: "awaited-order", chainId: 31337, readKey: keyReader("present"),
-            awaitAnswer: true, senderAddress: BUYER,
-        });
+        const sent = await sendAwaited("awaited-order");
         if (sent.form !== "sealed") throw new Error("expected sealed");
         const answerFrom = async (seller: string) => sealOrder({
             recipientAddress: BUYER,
@@ -187,10 +186,7 @@ describe("what leaves the page", () => {
             threadId: `0x${"5e".repeat(32)}`,
         });
         // A new order to the same seller, awaited on a new thread.
-        const sent = await prepareOrder({
-            payload: ORDER, recipientAddress: SELLER, orderId: "new-order", chainId: 31337, readKey: keyReader("present"),
-            awaitAnswer: true, senderAddress: BUYER,
-        });
+        const sent = await sendAwaited("new-order");
         if (sent.form !== "sealed") throw new Error("expected sealed");
         const replayed = { ...old, threadId: sent.message.threadId };
         expect(await openInbound(replayed, buyer)).toEqual({ status: "refused", refusal: "wrong-thread" });

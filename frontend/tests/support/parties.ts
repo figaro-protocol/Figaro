@@ -31,6 +31,10 @@ export const CORE = "0x1111111111111111111111111111111111111111" as const;
 export const VERIFIER = "0x2222222222222222222222222222222222222222" as const;
 export const COORDINATOR = "0x3333333333333333333333333333333333333333" as const;
 
+/** The two hashes an agreement's provenance leaf holds. */
+export const COMPOSITION = `0x${"9a".repeat(32)}` as Hex;
+export const AGREEMENT_HASH = `0x${"8b".repeat(32)}` as Hex;
+
 export const PROCESS = `0x${"ba".repeat(32)}` as Hex;
 export const ORDER = `0x${"0b".repeat(32)}` as Hex;
 
