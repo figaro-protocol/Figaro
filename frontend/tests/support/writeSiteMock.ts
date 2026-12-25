@@ -58,3 +58,20 @@ export function membersRegistryClient(registered: () => boolean, stake: bigint) 
 
 /** The commitment handed to a committing write site: a payment of 100 units, open until a far deadline. */
 export const WRITE_SITE_COMMITMENT = madeUpCommitment({ payment: 100n, runningTotal: 100n, checkoutHash: `0x${"cc".repeat(32)}`, commitDeadline: 9_999_999_999n });
+
+/**
+ * `@/lib/shared/ipfsService` with a pin transport that publishes a document at
+ * `uri`, after `onPublish` has seen it. A test stands it in from an async
+ * factory, over the module it imported.
+ */
+export function publishingIpfsMock<M extends object>(actual: M, onPublish?: (doc: Record<string, unknown>) => void, uri = "ipfs://bafyprofile") {
+    return {
+        ...actual,
+        DEFAULT_IPFS_SERVICE: {
+            publishJSON: async (doc: Record<string, unknown>) => {
+                onPublish?.(doc);
+                return { uri };
+            },
+        },
+    };
+}

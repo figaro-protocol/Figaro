@@ -35,10 +35,8 @@ vi.mock("wagmi", async () => {
         return new Promise((resolve) => { w.release = () => resolve(TX); });
     }));
 });
-vi.mock("@/lib/shared/ipfsService", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/shared/ipfsService")>()),
-    DEFAULT_IPFS_SERVICE: { publishJSON: async () => ({ uri: "ipfs://bafyprofile" }) },
-}));
+vi.mock("@/lib/shared/ipfsService", async (importOriginal) =>
+    (await import("../support/writeSiteMock")).publishingIpfsMock(await importOriginal<typeof import("@/lib/shared/ipfsService")>()));
 
 import { usePublishMemberProfile } from "@/lib/registries/usePublishMemberProfile";
 import { useUpdateProfile } from "@/lib/registries/useMembersRegistry";

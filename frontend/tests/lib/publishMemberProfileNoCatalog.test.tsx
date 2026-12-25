@@ -33,15 +33,8 @@ vi.mock("@/lib/registries/catalogPublisher", () => ({
         return { uri: "ipfs://bafycatalog" };
     },
 }));
-vi.mock("@/lib/shared/ipfsService", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/shared/ipfsService")>()),
-    DEFAULT_IPFS_SERVICE: {
-        publishJSON: async (doc: Record<string, unknown>) => {
-            w.profilePins.push(doc);
-            return { uri: "ipfs://bafyprofile" };
-        },
-    },
-}));
+vi.mock("@/lib/shared/ipfsService", async (importOriginal) =>
+    (await import("../support/writeSiteMock")).publishingIpfsMock(await importOriginal<typeof import("@/lib/shared/ipfsService")>(), (doc) => { w.profilePins.push(doc); }));
 
 import { usePublishMemberProfile } from "@/lib/registries/usePublishMemberProfile";
 
