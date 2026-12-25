@@ -150,7 +150,7 @@
                 },
                 "scope": {
                     "enum": ["agreement", "process-design"],
-                    "description": "What the clause binds. \"agreement\" (the default) = a term of ONE relationship, composed per order in the drawer. \"process\" = a term of the whole process design (a denomination pin, a dispute forum): composed ONCE for the whole process design, carried once in its processDesignClauses (identity-bearing — part of the processDesignHash), and folded into EVERY agreement at checkout so every party signs it. Composing a process-design-scoped clause on an order — or an agreement-scoped one for the whole process design — is a build/publish ERROR, never a silent no-op."
+                    "description": "What the clause binds. \"agreement\" (the default) = a term of ONE relationship, composed per order in the drawer. \"process-design\" = a term of the whole process design (a denomination pin, a dispute forum): composed ONCE for the whole process design, carried once in its processDesignClauses (identity-bearing — part of the processDesignHash), and folded into EVERY agreement at checkout so every party signs it. Composing a process-design-scoped clause on an order — or an agreement-scoped one for the whole process design — is a build/publish ERROR, never a silent no-op."
                 },
                 "nestsUnder": {
                     "type": ["string", "null"],

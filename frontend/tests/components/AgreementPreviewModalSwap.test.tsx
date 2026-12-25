@@ -19,8 +19,8 @@ const balance = vi.hoisted(() => ({ read: { status: "pending" } as NetworkRead<b
 vi.mock("@/lib/core/useTokenBalance", () => ({
     default: (...args: unknown[]) => { balance.args = args; return { read: balance.read, refetch: () => {} }; },
 }));
-// The chain's answers per token: the funding token has 6 decimals, the process
-// token (`token`) 18. Read with 18, 1_025_000_000 would show as 0.000000001025.
+// The chain's answers per token: the funding token has 6 decimals, the process's
+// token (`SWAP.token`) 18. Read with 18, 1_025_000_000 would show as 0.000000001025.
 const token = vi.hoisted(() => ({
     decimals: {} as Record<string, number | undefined>,
     symbols: {} as Record<string, string | undefined>,

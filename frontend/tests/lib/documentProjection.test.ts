@@ -86,7 +86,7 @@ describe("projectDocuments — generic engine over declared process designs", ()
         expect(labels().some((h) => h.label.endsWith("tax identifier"))).toBe(false);
     });
 
-    it("commercial-invoice: the token is the commitment's token, never a clause's copy", async () => {
+    it("commercial-invoice: the Currency (BT-5) field is the commitment's token, never a clause's copy", async () => {
         await primeClauseSpecs(ALL);
         const tokenOf = (agreements: Map<string, Agreement>) => doc(
             projectDocuments(DOCUMENT_LAYOUTS, [mkOrder({ orderHash: "0xA", seller: "0xS", payment: 5n, checkoutHash: "0xh" })], agreements),

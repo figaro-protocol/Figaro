@@ -129,14 +129,14 @@ describe("proposeInitiations", () => {
 
     it("proposes one initiate-process per discovered process design, buyer = me", () => {
         const processDesigns: RegisteredProcessDesign[] = [
-            { processDesignHash: COMP, registeredBy: REGISTERED_BY, contentURI: "ipfs://asm" },
+            { processDesignHash: COMP, registeredBy: REGISTERED_BY, contentURI: "ipfs://design" },
         ];
         const inits = proposeInitiations(processDesigns, BUYER);
         expect(inits).toHaveLength(1);
         expect(inits[0].type).toBe("initiate-process");
         expect(inits[0].buyer).toBe(BUYER);
         expect(inits[0].processDesignHash).toBe(COMP);
-        expect(inits[0].contentURI).toBe("ipfs://asm");
+        expect(inits[0].contentURI).toBe("ipfs://design");
         // No process exists yet — FigaroCore derives the id at root commit.
         expect(inits[0].processId).toBe(`0x${"0".repeat(64)}`);
     });

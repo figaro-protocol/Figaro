@@ -47,7 +47,7 @@ vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: "TKN" 
 import { TokenContractPanel } from "@/components/runtime/TokenContractPanel";
 
 /** Words the panel never shows, in any state: no verdict on a token, no
- *  "report" (an attestation in Figaro), no token, no bare record. */
+ *  "report" (an attestation in Figaro), no "currency", no bare record. */
 const NEVER = /\bsafe\b|verified|trusted|audited|\bscore|currency|\breport|\brecord\b/i;
 
 function report(findings: TokenFinding[]): NetworkRead<TokenReport> {

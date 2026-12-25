@@ -271,14 +271,14 @@ describe("syntheticDesignStore — a stored draft the store cannot read", () => 
     beforeEach(() => window.localStorage.clear());
 
     /** A draft whose order lacks the fields the store requires (no `token`,
-     *  no `commitDeadline`; `token` and `deadline` in their place): the
+     *  no `commitDeadline`; `asset` and `deadline` in their place): the
      *  store cannot rebuild an order from it. */
     const earlierDraft = (slug: string) => ({
         slug, name: "Earlier", processId: `0x${"11".repeat(32)}`, nextOrderIndex: 1, nextSellerIndex: 1,
         orders: [{
             orderHash: `0x${"22".repeat(32)}`, processId: `0x${"11".repeat(32)}`,
             buyer: `0x${"00".repeat(20)}`, seller: `0x${"00".repeat(20)}`,
-            token: `0x${"33".repeat(20)}`, deadline: "0", payment: "0", state: 0, salt: "0",
+            asset: `0x${"33".repeat(20)}`, deadline: "0", payment: "0", state: 0, salt: "0",
         }],
         createdAt: 1, updatedAt: 1,
     });

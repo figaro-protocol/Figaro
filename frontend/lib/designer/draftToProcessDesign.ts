@@ -268,7 +268,7 @@ export interface MissingProcessDesignClause {
  * selection starts from: toggling a process design clause on seeds them, so a
  * required fill with a declared default (a forum's subcourt) is filled
  * from the first moment and the anchored process design carries it explicitly.
- * A fill with no default (a utility token's token) stays empty, and
+ * A fill with no default (the utility-token clause's `token`) stays empty, and
  * `unfilledProcessDesignClauses` names it until the designer fills it. Read from
  * the spec the key names — never another spec of the same name.
  */

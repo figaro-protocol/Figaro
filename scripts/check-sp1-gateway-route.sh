@@ -94,9 +94,9 @@ if [ -z "$ROUTE_CODE" ] || [ "$ROUTE_CODE" = "0x" ]; then
   echo "❌ the routed verifier $ROUTE_ADDR has no code on chain $CHAIN_ID."
   exit 1
 fi
-ROUTE_PROCESS_DESIGN=$(cast disassemble "$ROUTE_CODE")
+ROUTE_DISASSEMBLY=$(cast disassemble "$ROUTE_CODE")
 for OP in SSTORE SLOAD DELEGATECALL CALLCODE SELFDESTRUCT CREATE CREATE2; do
-  if printf '%s\n' "$ROUTE_PROCESS_DESIGN" | grep -q -E "[: ]$OP( |\$)"; then
+  if printf '%s\n' "$ROUTE_DISASSEMBLY" | grep -q -E "[: ]$OP( |\$)"; then
     echo "❌ the routed verifier $ROUTE_ADDR holds the opcode $OP: it could keep an owner or a pause, or change what it runs."
     exit 1
   fi

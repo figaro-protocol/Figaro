@@ -167,26 +167,26 @@ describe("Process design parity vectors — the composition tree's lock", () => 
             }
             expect(rootOf(a.clauses.map((c: { leaf: Hex }) => c.leaf))).toBe(a.agreementHash);
         }
-        for (const asm of frozen.processDesigns) {
-            for (const entry of asm.agreements) {
+        for (const design of frozen.processDesigns) {
+            for (const entry of design.agreements) {
                 expect(keccakHex(utf8Hex(entry.agreementBytes))).toBe(entry.agreementContentHash);
                 expect(designLeaf(entry.agreementHash, entry.agreementContentHash)).toBe(entry.leaf);
-                expect(ozVerify(asm.processDesignHash, entry.leaf, entry.membershipProof)).toBe(true);
+                expect(ozVerify(design.processDesignHash, entry.leaf, entry.membershipProof)).toBe(true);
                 expect(entry.provenance.leafKey).toBe(keccakHex(utf8Hex("figaro-agreement-provenance")));
                 expect(keccakHex(utf8Hex(entry.provenance.clauseData))).toBe(entry.provenance.clauseDataHash);
                 expect(clauseLeaf(entry.provenance.leafKey, entry.provenance.clauseDataHash)).toBe(entry.provenance.leaf);
             }
-            const leaves = [...asm.agreements.map((entry: { leaf: Hex }) => entry.leaf), ...(asm.terms ? [asm.terms.leaf] : [])];
-            expect(rootOf(leaves)).toBe(asm.processDesignHash);
+            const leaves = [...design.agreements.map((entry: { leaf: Hex }) => entry.leaf), ...(design.terms ? [design.terms.leaf] : [])];
+            expect(rootOf(leaves)).toBe(design.processDesignHash);
         }
         // The process designs that compose terms of their own: each process design clauses leaf is
         // rebuilt from its bytes. The fixture holds at least one.
-        const withTerms = frozen.processDesigns.filter((asm: { terms?: unknown }) => asm.terms);
+        const withTerms = frozen.processDesigns.filter((design: { terms?: unknown }) => design.terms);
         expect(withTerms.length).toBeGreaterThan(0);
-        for (const asm of withTerms) {
-            expect(asm.terms.leafKey).toBe(keccakHex(utf8Hex("figaro-process-design-clauses")));
-            expect(keccakHex(utf8Hex(asm.terms.termsBytes))).toBe(asm.terms.clauseDataHash);
-            expect(designLeaf(asm.terms.leafKey, asm.terms.clauseDataHash)).toBe(asm.terms.leaf);
+        for (const design of withTerms) {
+            expect(design.terms.leafKey).toBe(keccakHex(utf8Hex("figaro-process-design-clauses")));
+            expect(keccakHex(utf8Hex(design.terms.termsBytes))).toBe(design.terms.clauseDataHash);
+            expect(designLeaf(design.terms.leafKey, design.terms.clauseDataHash)).toBe(design.terms.leaf);
         }
     });
 });
