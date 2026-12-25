@@ -32,7 +32,7 @@ import { projectResolutionGraph, walletLedger, type ReadScope } from '@figaro-pr
 import { LOCAL_ANVIL, localPublicClient, orderEmitters, readOrderEvents, newestResolvedProcess } from './devnet-helpers';
 import { formatToken } from '@/lib/shared/utils';
 import { truncateHex } from '@/lib/shared/formatHex';
-import { TEST_TOKEN_ABI } from './devnet-steps';
+import { tokenSymbol, tokenDecimals } from './devnet-steps';
 
 
 /** The other address form of a local node: `127.0.0.1` ⇄ `localhost`. */
@@ -77,10 +77,7 @@ test.describe('THE WALLET LEDGER AND A SECOND ENDPOINT — /data/explore against
         // unreadable token shows base units against its address.
         const amountText = async (token: Hex) => {
             try {
-                const [decimals, symbol] = await Promise.all([
-                    chain.readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'decimals' }),
-                    chain.readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'symbol' }),
-                ]);
+                const [decimals, symbol] = await Promise.all([tokenDecimals(token), tokenSymbol(token)]);
                 return (v: bigint) => `${formatToken(v, Number(decimals))} ${symbol}`;
             } catch {
                 return (v: bigint) => `${v.toString()} (base units of ${truncateHex(token)})`;

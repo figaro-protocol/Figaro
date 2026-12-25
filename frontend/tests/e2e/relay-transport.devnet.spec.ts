@@ -43,10 +43,10 @@ import {
 } from './devnet-helpers';
 import { attachLocalSigner } from './local-signer';
 import { publishProbeProcessDesign } from './probeProcessDesign';
-import { expectBatchCompleted, requireRelayBinary, withRelay, batchPathOption } from './relayProcess';
-import { BATCH_VERIFIER_ABI, CORE_ABI, ERC20_ABI, calculateBonds } from '@figaro-protocol/sdk';
+import { expectBatchCompleted, requireRelayBinary, withRelay, appOriginOf, takeBatchPath } from './relayProcess';
+import { BATCH_VERIFIER_ABI, CORE_ABI, calculateBonds } from '@figaro-protocol/sdk';
 import { SequencerClient } from '@figaro-protocol/sdk/agent';
-import { confirmPreview, openCheckout, sendSealed, tokenBalance, specKey, tokenAllowance, attestations, openOrders, openOrderPage, witnessCapability, witnessExecute, seedOneItemSeller, fundDevnetWallets, mintTestTokens, clickResolve, placeOrder } from './devnet-steps';
+import { openCheckout, sendSealed, tokenBalance, specKey, tokenAllowance, attestations, openOrderPage, witnessCapability, witnessExecute, seedOneItemSeller, fundDevnetWallets, mintTestTokens, clickResolve, placeOrder, acceptNextOrder, tokenDecimals } from './devnet-steps';
 
 const RELAY_PORT = 3012;
 
@@ -83,7 +83,7 @@ test.describe('RELAY TRANSPORT — a trade on the batch path, every act in the U
 
         const balanceOf = (who: Hex) => tokenBalance(token, who);
         const allowanceToVerifier = (who: Hex) => tokenAllowance(token, who, verifier);
-        const decimals = await publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'decimals' }) as number;
+        const decimals = await tokenDecimals(token);
         // The one catalog item is priced at 1 token: the order's payment.
         const payment = 10n ** BigInt(decimals);
         const bonds = calculateBonds(payment, payment);
@@ -91,8 +91,7 @@ test.describe('RELAY TRANSPORT — a trade on the batch path, every act in the U
 
         // The relay lets the app under test submit from the browser: its origin
         // is the one BROWSER_SUBMIT_ORIGINS entry.
-        expect(baseURL, 'the devnet project names the app\'s base URL').toBeTruthy();
-        const appOrigin = new URL(baseURL!).origin;
+        const appOrigin = appOriginOf(baseURL);
         await withRelay({ port: RELAY_PORT, signerKey: RELAY_SIGNER_KEY, scratchPrefix: 'figaro-relay-transport-', browserOrigins: [appOrigin] }, async (relay) => {
             // PRECONDITION, out of band: the relay proves with the program whose
             // key the devnet's verifier holds (the deploy pins the key the built
@@ -141,11 +140,11 @@ test.describe('RELAY TRANSPORT — a trade on the batch path, every act in the U
             // ── CHECKOUT: the buyer is offered both paths and picks the batch path. ──
             await openCheckout(page, buyer.address, seller.address);
             await expect(page.getByTestId('checkout-path-option-direct'), 'the direct path is offered').toBeVisible({ timeout: 60000 });
-            const batchOption = batchPathOption(page);
-            await expect(batchOption, 'the batch path is offered once the profile\'s relay passes the check').toBeEnabled({ timeout: 60000 });
-            await expect(page.getByTestId('checkout-relay-in-use'), 'the relay in use is the one the profile names').toContainText(relay.url, { timeout: 60000 });
-            await batchOption.check();
-            await expect(page.getByTestId('checkout-path-batch'), 'the order is signed for the verifier').toContainText(verifier, { ignoreCase: true });
+            await takeBatchPath(page, verifier, {
+                offered: 'the batch path is offered once the profile\'s relay passes the check',
+                signed: 'the order is signed for the verifier',
+                onOffered: () => expect(page.getByTestId('checkout-relay-in-use'), 'the relay in use is the one the profile names').toContainText(relay.url, { timeout: 60000 }),
+            });
             await page.locator(`[data-testid^="checkout-field-"][data-testid$="-${probeClauseKey}-probeStage-probe-opened"]`).check();
             await placeOrder(page, undefined, 20000, { within: 60000, message: 'the order is placed only once the path and the relay are read' });
             await confirmAgreementPreviews(page, 1);
@@ -156,13 +155,10 @@ test.describe('RELAY TRANSPORT — a trade on the batch path, every act in the U
 
             // ── ACCEPT: the seller counter-signs; the app sends the order to the relay. ──
             const committedBefore = (await committedAt(verifier)).length;
-            await openOrders(page, seller.address);
-            await page.getByTestId('order-your-turn-card').first().waitFor({ state: 'visible', timeout: 30000 });
-            await expect(page.getByTestId('orders-relay-in-use').first(), 'the card sends through the relay the profile names').toContainText(relay.url, { timeout: 60000 });
-            const accept = page.getByTestId('btn-accept-order').first();
-            await expect(accept, 'the accept opens once the order\'s path and the relay are read').toBeEnabled({ timeout: 60000 });
-            await accept.click();
-            await confirmPreview(page);
+            await acceptNextOrder(page, seller.address, {
+                onShown: () => expect(page.getByTestId('orders-relay-in-use').first(), 'the card sends through the relay the profile names').toContainText(relay.url, { timeout: 60000 }),
+                enabled: { within: 60000, message: 'the accept opens once the order\'s path and the relay are read' },
+            });
             await expect.poll(async () => (await committedAt(verifier)).length, {
                 timeout: 180_000, message: 'the relay lands the batch that carries the commit',
             }).toBe(committedBefore + 1);

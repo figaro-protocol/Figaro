@@ -166,6 +166,30 @@ export async function submitRelayCommit(
 /** On the open checkout, the option that sends the order by the batch path. */
 export const batchPathOption = (page: Page): Locator => page.getByTestId('checkout-path-option-batch');
 
+/**
+ * On the open checkout, the buyer picks the batch path once it is offered
+ * (`offered` is that wait's message), and the checkout states that its orders
+ * are signed for `verifier` (`signed`). `onOffered` reads the checkout between
+ * the offer and the pick.
+ */
+export async function takeBatchPath(page: Page, verifier: Hex, { offered, signed, onOffered }: {
+    offered: string;
+    signed: string;
+    onOffered?: () => Promise<void>;
+}): Promise<void> {
+    const option = batchPathOption(page);
+    await expect(option, offered).toBeEnabled({ timeout: 60000 });
+    await onOffered?.();
+    await option.check();
+    await expect(page.getByTestId('checkout-path-batch'), signed).toContainText(verifier, { ignoreCase: true });
+}
+
+/** The origin of the app under test, which a relay must let submit. */
+export function appOriginOf(baseURL: string | undefined): string {
+    expect(baseURL, 'the devnet project names the app\'s base URL').toBeTruthy();
+    return new URL(baseURL!).origin;
+}
+
 /** The open order page reads a process a relay's batch resolved: completed, the payment sent, and no resolve offered. */
 export async function expectBatchCompleted(page: Page): Promise<void> {
     await page.getByTestId('order-timeline-view').waitFor({ timeout: 60000 });

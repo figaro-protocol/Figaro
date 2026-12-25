@@ -111,7 +111,7 @@ import {
 import { formatToken } from '@/lib/shared/utils';
 import { LOCAL_ANVIL, RPC_URL, discoverAnchoredProcessDesigns, localPublicClient, pinWitnessBytes, readAgreementBinding, readLocalDeploymentConfig, keyOf, primeRegisteredClauseSpecs, IPFS_GATEWAY_URL, aerialSurveyFills } from './devnet-helpers';
 import { CORE_ABI } from '@/lib/core/contracts';
-import { TEST_TOKEN_ABI, sendAs, attestDirect, commitDesignOrder, attestations, fundDevnetWallets } from './devnet-steps';
+import { sendAs, attestDirect, commitDesignOrder, attestations, fundDevnetWallets, tokenSymbol, tokenDecimals } from './devnet-steps';
 
 
 // ── This spec's DEDICATED wallets: keys derived from the spec's own label
@@ -391,10 +391,7 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
         }
 
         // The denomination's own metadata + event-folded node counts.
-        const [symbol, decimals] = await Promise.all([
-            publicClient.readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'symbol' }),
-            publicClient.readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'decimals' }),
-        ]);
+        const [symbol, decimals] = await Promise.all([tokenSymbol(token), tokenDecimals(token)]);
         const tokenOrders = allCommitted.filter((e) => (e.args.token as string).toLowerCase() === token.toLowerCase());
         const tokenProcessCount = new Set(tokenOrders.map((e) => (e.args.processId as string).toLowerCase())).size;
         const tokenSettledOrders = tokenOrders.filter((e) => resolvedOrderHashes.has((e.args.orderHash as string).toLowerCase())).length;
@@ -567,10 +564,8 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
             const row = page.getByTestId(`value-flow-leg-${edge.tokenIn.toLowerCase()}-${edge.tokenOut.toLowerCase()}`);
             await expect(row, 'the leg is an edge between its two denominations').toBeVisible();
             const [inSymbol, inDecimals, outSymbol, outDecimals] = await Promise.all([
-                publicClient.readContract({ address: edge.tokenIn, abi: TEST_TOKEN_ABI, functionName: 'symbol' }),
-                publicClient.readContract({ address: edge.tokenIn, abi: TEST_TOKEN_ABI, functionName: 'decimals' }),
-                publicClient.readContract({ address: edge.tokenOut, abi: TEST_TOKEN_ABI, functionName: 'symbol' }),
-                publicClient.readContract({ address: edge.tokenOut, abi: TEST_TOKEN_ABI, functionName: 'decimals' }),
+                tokenSymbol(edge.tokenIn), tokenDecimals(edge.tokenIn),
+                tokenSymbol(edge.tokenOut), tokenDecimals(edge.tokenOut),
             ]);
             await expect(row).toContainText(`${inSymbol} → ${outSymbol}`);
             await expect(row).toContainText(plural(edge.legCount, 'leg', 'legs'));

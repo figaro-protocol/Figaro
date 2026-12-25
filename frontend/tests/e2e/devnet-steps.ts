@@ -580,15 +580,22 @@ export async function openOrders(page: Page, wallet: Hex): Promise<void> {
  * The seller accepts the next order waiting on it. With `only`, exactly one
  * order waits: the locators are strict, so a second one fails the step.
  * `onPreview` reads the agreement preview before the seller confirms it.
+ * `patience` is how long the card may take to show, `onShown` reads the card
+ * once it shows, and `enabled` awaits the accept into being enabled.
  */
-export async function acceptNextOrder(page: Page, seller: Hex, { only = false, onPreview }: {
+export async function acceptNextOrder(page: Page, seller: Hex, { only = false, patience = 30000, onShown, enabled, onPreview }: {
     only?: boolean;
+    patience?: number;
+    onShown?: () => Promise<void>;
+    enabled?: { within: number; message?: string };
     onPreview?: (modal: Locator) => Promise<void>;
 } = {}): Promise<void> {
     await openOrders(page, seller);
     const card = page.getByTestId('order-your-turn-card');
     const accept = page.getByTestId('btn-accept-order');
-    await (only ? card : card.first()).waitFor({ state: 'visible', timeout: 30000 });
+    await (only ? card : card.first()).waitFor({ state: 'visible', timeout: patience });
+    await onShown?.();
+    if (enabled) await expect(only ? accept : accept.first(), enabled.message).toBeEnabled({ timeout: enabled.within });
     await (only ? accept : accept.first()).click();
     await confirmPreview(page, onPreview);
 }
