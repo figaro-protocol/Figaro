@@ -53,8 +53,8 @@ import { createPublicClient, http } from 'viem';
 import { failed } from '../../scripts/url-host.mjs';
 import { MEMBERS_REGISTRY_ABI, parseMemberProfileDocument, resolveAuthoredClauseKeys } from '@figaro-protocol/sdk';
 import {
-    VAULT_ABI, loadAuthoredSpecs, pinJSON, pinService, readDeploymentRecordEnv, registrarWalletClient, resolveAuthoredProcessDesigns,
-    resolveChain, sendCall, vaultOwnerClients,
+    loadAuthoredSpecs, pinJSON, pinService, readDeploymentRecordEnv, registrarSetup, resolveAuthoredProcessDesigns,
+    resolveChain, sendCall,
 } from './populate-clauses.mjs';
 import { readEnvLocal } from './env-local.mjs';
 
@@ -83,23 +83,7 @@ async function main() {
     const chain = await resolveChain();
     const publicClient = createPublicClient({ chain, transport: http(RPC_URL) });
 
-    const vault = process.env.REGISTRAR_VAULT;
-    if (vault && (process.env.REGISTRAR_LEDGER_HD_PATH || process.env.REGISTRAR_IMPERSONATE)) {
-        throw new Error('REGISTRAR_VAULT and REGISTRAR_LEDGER_HD_PATH / REGISTRAR_IMPERSONATE are two registrars — one per invocation');
-    }
-    let ownerClients;
-    if (vault) {
-        if (!(process.env.VAULT_OWNER_KEYS ?? '').trim() && process.env.VAULT_IMPERSONATE_THRESHOLD !== '1') throw new Error('REGISTRAR_VAULT is set but VAULT_OWNER_KEYS is missing');
-        ownerClients = await vaultOwnerClients({ chain, rpcUrl: RPC_URL, publicClient, vault });
-    }
-    // In vault mode the executing owner sends every transaction the run sends.
-    const walletClient = vault ? ownerClients[0] : await registrarWalletClient({ chain, rpcUrl: RPC_URL });
-    if (vault) {
-        for (const c of ownerClients) {
-            const ok = await publicClient.readContract({ address: vault, abi: VAULT_ABI, functionName: 'isOwner', args: [c.account.address] });
-            if (!ok) throw new Error(`${c.account.address} is not an owner of vault ${vault}`);
-        }
-    }
+    const { vault, ownerClients, walletClient } = await registrarSetup({ chain, publicClient });
     const member = vault ?? walletClient.account.address;
     // The profile speaks for the wallet that registers it — refuse a document
     // that names another wallet as its subject.

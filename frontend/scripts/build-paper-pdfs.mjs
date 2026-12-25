@@ -23,13 +23,13 @@
 
 /* global document, CSSFontFaceRule -- the page.evaluate callbacks below run in the browser, where `document` is the page's */
 import { spawn, spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir, cpus } from "node:os";
 import { extname, join } from "node:path";
 import { JSDOM } from "jsdom";
 import { chromium } from "@playwright/test";
 import { commitEpoch } from "../../scripts/build-commit.mjs";
-import { paperExportDir, paperFigureFile, paperSvgFigures, paperToLatex } from "./paper-latex.mjs";
+import { paperExportDir, paperFigureFile, paperPageSlugs, paperSvgFigures, paperToLatex } from "./paper-latex.mjs";
 
 const started = Date.now();
 
@@ -62,13 +62,7 @@ if (tectonic.error || tectonic.status !== 0) {
 
 if (!existsSync(papersDir)) fail(`no papers in the export: ${papersDir} does not exist (run next build first)`);
 
-/** Every exported paper page: a papers/<slug>/index.html carrying the paper shell. */
-const papers = readdirSync(papersDir)
-    .filter((slug) => {
-        const file = join(papersDir, slug, "index.html");
-        return existsSync(file) && readFileSync(file, "utf8").includes("paper-header");
-    })
-    .sort();
+const papers = paperPageSlugs(papersDir);
 if (papers.length === 0) fail(`no paper pages under ${papersDir}`);
 
 const work = mkdtempSync(join(tmpdir(), "figaro-paper-pdfs-"));

@@ -535,6 +535,18 @@ export async function sendCall({ publicClient, walletClient, vault, ownerClients
     await mined(publicClient, hash, what);
 }
 
+/** Whether the list of keys already binds `key` under `kind`. Idempotency via
+ *  STATE, not an event scan: `bindings[kind][key].registeredAt` is the
+ *  contract's own already-registered test. A fromBlock:0 log scan works on
+ *  devnet's short chain but exceeds every public provider's getLogs range cap
+ *  on a real network (as the Sepolia fork shows). */
+async function isBound(publicClient, registry, kind, key) {
+    const [, registeredAt] = await publicClient.readContract({
+        address: registry, abi: KEY_REGISTRY_ABI, functionName: 'bindings', args: [kind, key],
+    });
+    return registeredAt > 0n;
+}
+
 /** Pin `document`'s canonical bytes (sorted keys at every depth, no
  *  whitespace), then register `key` under `kind` on the list of keys with the
  *  deposit the registry asks, as the invocation's one registrar. In vault mode
@@ -763,10 +775,7 @@ export async function populateClauses({ publicClient, walletClient, registry, ip
         // SEED_PROCESS_DESIGNS / SEED_CLAUSES: only the selected clauses.
         if (only && !only.has(clauseKey)) continue;
         const label = `${spec.clauseId} v${spec.version}`;
-        const [, registeredAt] = await publicClient.readContract({
-            address: registry, abi: KEY_REGISTRY_ABI, functionName: 'bindings', args: [CLAUSE_KIND, clauseKey],
-        });
-        if (registeredAt > 0n) {
+        if (await isBound(publicClient, registry, CLAUSE_KIND, clauseKey)) {
             log(`  · ${label} — already registered, skipped`);
             continue;
         }
@@ -815,10 +824,7 @@ export async function populateClauses({ publicClient, walletClient, registry, ip
  *  the keyed clauses. In vault mode the multisig is msg.sender, so the DAO is
  *  the agreement's designer of record. */
 export async function registerAgreement({ publicClient, walletClient, registry, ipfsApiUrl, agreementHash, document, vault, ownerClients, log = console.log }) {
-    const [, registeredAt] = await publicClient.readContract({
-        address: registry, abi: KEY_REGISTRY_ABI, functionName: 'bindings', args: [AGREEMENT_KIND, agreementHash],
-    });
-    if (registeredAt !== 0n && registeredAt !== 0) {
+    if (await isBound(publicClient, registry, AGREEMENT_KIND, agreementHash)) {
         log(`    · agreement ${agreementHash} — already registered, skipped`);
         return { registered: false };
     }
@@ -862,14 +868,7 @@ export async function anchorProcessDesign({ publicClient, walletClient, registry
     const processDesignHash = processDesignHashOf(processDesign);
     const slug = deriveProcessDesignSlug(processDesignHash);
 
-    // Idempotency via STATE, not an event scan: `bindings[hash].registeredAt`
-    // is the contract's own already-registered test. A fromBlock:0 log scan
-    // works on devnet's short chain but exceeds every public provider's
-    // getLogs range cap on a real network (as the Sepolia fork shows).
-    const [, registeredAt] = await publicClient.readContract({
-        address: registry, abi: KEY_REGISTRY_ABI, functionName: 'bindings', args: [PROCESS_DESIGN_KIND, processDesignHash],
-    });
-    if (registeredAt !== 0n && registeredAt !== 0) {
+    if (await isBound(publicClient, registry, PROCESS_DESIGN_KIND, processDesignHash)) {
         log(`  · ${slug} — already anchored, skipped`);
         return { slug, anchored: false };
     }
@@ -917,15 +916,11 @@ export async function populateReferenceProcessDesigns({ publicClient, walletClie
     return anchored;
 }
 
-async function main() {
-    const env = readEnvLocal();
-    const registry = process.env.NEXT_PUBLIC_KEY_REGISTRY ?? env.NEXT_PUBLIC_KEY_REGISTRY;
-    const ipfsApiUrl = process.env.NEXT_PUBLIC_IPFS_API_URL ?? env.NEXT_PUBLIC_IPFS_API_URL ?? 'http://127.0.0.1:5001';
-    if (!registry) throw new Error('NEXT_PUBLIC_KEY_REGISTRY missing — deploy the contracts first.');
-
-    const chain = await resolveChain();
-    const publicClient = createPublicClient({ chain, transport: http(RPC_URL) });
-    // ONE registrar per invocation: a key, a Ledger account, or a vault.
+/** The invocation's ONE registrar as the environment names it — a key, a
+ *  Ledger account, or a vault — with the wallet client that sends for it and,
+ *  in vault mode, the owner clients that approve. Refuses two registrars, a
+ *  vault with no owner keys and a configured signer the vault does not own. */
+export async function registrarSetup({ chain, publicClient }) {
     const vault = process.env.REGISTRAR_VAULT;
     const founderStyle = process.env.REGISTRAR_LEDGER_HD_PATH || process.env.REGISTRAR_IMPERSONATE;
     if (vault && founderStyle) {
@@ -953,6 +948,18 @@ async function main() {
             if (!ok) throw new Error(`${c.account.address} is not an owner of vault ${vault} — check VAULT_OWNER_KEYS / VAULT_LEDGER_HD_PATH`);
         }
     }
+    return { vault, founderStyle, ownerClients, walletClient };
+}
+
+async function main() {
+    const env = readEnvLocal();
+    const registry = process.env.NEXT_PUBLIC_KEY_REGISTRY ?? env.NEXT_PUBLIC_KEY_REGISTRY;
+    const ipfsApiUrl = process.env.NEXT_PUBLIC_IPFS_API_URL ?? env.NEXT_PUBLIC_IPFS_API_URL ?? 'http://127.0.0.1:5001';
+    if (!registry) throw new Error('NEXT_PUBLIC_KEY_REGISTRY missing — deploy the contracts first.');
+
+    const chain = await resolveChain();
+    const publicClient = createPublicClient({ chain, transport: http(RPC_URL) });
+    const { vault, founderStyle, ownerClients, walletClient } = await registrarSetup({ chain, publicClient });
 
     // SEED_PROCESS_DESIGNS: a nudge = named reference process designs + exactly the
     // clauses they compose. Resolved from the process designs themselves, so the
