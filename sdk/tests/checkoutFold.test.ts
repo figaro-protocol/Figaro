@@ -32,6 +32,7 @@ import type { Agreement } from "../src/agreement.js";
 import type { HydratedProcessDesign } from "../src/process.js";
 import { specDesignFills, specPricedLines, specProfileFills, withSpecDefaults } from "../src/projection.js";
 import { keyOf, rawSpecOf, specSourceFromFixtures, specSourceOf, specSourceWithRegistrations, viewOf } from "./specFixtures.js";
+import { SELLER } from "./parties.js";
 
 type ClauseFields = Record<string, Record<string, unknown>>;
 
@@ -737,7 +738,6 @@ describe("every spec-routed fill reads the spec each composed key names", () => 
         expect(bookingWindow({ clauses: { [window.fake]: span }, specs: window.specs })).toBe(3);
 
         // resolveSubOrderPricing hands the resolver the node's own clauses.
-        const SELLER = "0x00000000000000000000000000000000000000a1" as const;
         const catalogs = [{
             address: SELLER,
             items: [{

@@ -21,6 +21,8 @@ export const SIGNER_CHAIN_ID = 11155111;
 export const CORE: Address = "0x1111111111111111111111111111111111111111";
 export const VERIFIER: Address = "0x2222222222222222222222222222222222222222";
 export const TOKEN: Address = "0x3333333333333333333333333333333333333333";
+/** The wallet a gate is asked about, where no test needs its key. */
+export const ME: Address = "0x7777777777777777777777777777777777777777";
 /** An account that is not the signer's wallet. */
 export const OTHER_KEY: Hex = ANVIL_KEYS[2];
 export const OTHER = privateKeyToAccount(OTHER_KEY).address;

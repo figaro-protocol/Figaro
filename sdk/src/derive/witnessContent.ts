@@ -18,6 +18,7 @@
 
 import { hexToBytes } from "viem";
 import { type Hex, isBytes32Hex } from "../types.js";
+import { BASE32_ALPHABET } from "../contentAddress.js";
 
 // CIDv1 prefix for [raw codec 0x55, keccak-256 multihash 0x1b, digest length
 // 32], multibase base16 ("f"). Appending the fingerprint's hex yields the CID.
@@ -38,8 +39,6 @@ export function witnessContentCid(contentRef: Hex): string {
 // Kubo reports block/put CIDs in multibase base32 lowercase; encoding the same
 // CID bytes that way lets a pin be verified verbatim against what the node
 // reported — detecting a node that ignored the requested multihash.
-const BASE32_ALPHABET = "abcdefghijklmnopqrstuvwxyz234567";
-
 function base32Lower(bytes: Uint8Array): string {
     let bits = 0;
     let value = 0;

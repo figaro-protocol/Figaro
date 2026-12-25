@@ -163,7 +163,7 @@ export function recordingFetch(route: (url: string) => Responder) {
 
 /** Stand up a real node:http server running `responder` (at any path); returns its URL and a stop. */
 export async function startSellerServer(
-    responder: (body: string) => Promise<{ status: number; body: string }>,
+    responder: Responder,
 ): Promise<{ url: string; stop: () => Promise<void> }> {
     const server: Server = createServer((req, res) => {
         let body = "";
@@ -181,6 +181,17 @@ export async function startSellerServer(
         url: `http://127.0.0.1:${port}/offer`,
         stop: () => new Promise<void>((resolve) => server.close(() => resolve())),
     };
+}
+
+/** Runs `body` against a seller's server that answers with `responder`, and
+ *  stops the server after it, whether `body` returns or throws. */
+export async function withSellerServer<T>(responder: Responder, body: (url: string) => Promise<T>): Promise<T> {
+    const { url, stop } = await startSellerServer(responder);
+    try {
+        return await body(url);
+    } finally {
+        await stop();
+    }
 }
 
 /** The seller's did:web document, naming one service. */

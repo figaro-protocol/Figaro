@@ -8,14 +8,12 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, it, expect } from "vitest";
-import type { Address } from "viem";
 import {
     validatePolicy, evaluateTypedData, GATED_PRIMARY_TYPES, type SignerPolicy,
 } from "../src/signer/index.js";
 import { policyForbidsPrimaryType } from "../src/signer/policy.js";
-import { COMMIT_SELECTOR, CORE, NOTHING_SPENT, RAW_POLICY, SIGNER_CHAIN_ID, policy as basePolicy, refusal } from "./signerFixtures.js";
+import { COMMIT_SELECTOR, CORE, ME, NOTHING_SPENT, RAW_POLICY, SIGNER_CHAIN_ID, policy as basePolicy, refusal } from "./signerFixtures.js";
 
-const ME = "0x7777777777777777777777777777777777777777" as Address;
 const PROCESS = `0x${"ab".repeat(32)}`;
 const ORDER = `0x${"cd".repeat(32)}`;
 

@@ -24,8 +24,8 @@ import type { ProcessDesign, RegisteredAgreement } from "../src/process.js";
 import { PROVENANCE_LEAF_KEY, buildMerkleRoot, canonicalize, computeClauseLeaf, hashClauseData, sortLeaves } from "../src/agreement.js";
 import { composeAuthoredProcessDesign, composeAuthoredAgreement, composeAuthoredAgreements } from "../src/projection.js";
 import { hydrateAuthored } from "./hydrate.js";
-import { keccakHex, ozVerify, rootOf, utf8Hex } from "./independentMerkle.js";
-import { keyOf, rawSpecOf, specSourceFromFixtures, specSourceOf, viewOf } from "./specFixtures.js";
+import { keccakHex, ozVerify, processDesignLeaf, rootOf, utf8Hex } from "./independentMerkle.js";
+import { authoredAgreements, keyOf, rawSpecOf, specSourceFromFixtures, specSourceOf, specSourceOfEveryClause, viewOf } from "./specFixtures.js";
 
 describe("processDesignComposedClauseKeys", () => {
     it("unions the process-design-scoped clauses with every agreement's clauses, sorted and de-duplicated", () => {
@@ -112,8 +112,7 @@ describe("the composition tree", () => {
                 { id: "agreement-1", agreementHash: B, clauses: {}, follows: ["agreement-0"] },
             ],
         };
-        const domain = keccakHex(utf8Hex("figaro-process-design-leaf"));
-        const leaf = (key: string, data: string) => keccakHex(keccakHex(domain, key, keccakHex(utf8Hex(data))));
+        const leaf = (key: string, data: string) => processDesignLeaf(key, keccakHex(utf8Hex(data)));
         const leaves = [
             leaf(A, `{"agreement":0,"clauses":{"${COMMERCE}":{"x":1}},"follows":[]}`),
             leaf(B, `{"agreement":1,"clauses":{},"follows":["agreement-0"]}`),
@@ -340,14 +339,8 @@ describe("composeAuthoredAgreement + composeAuthoredProcessDesign (seed-time der
     });
 
     it("derives every reference process design in process-designs/ over agreements/ against clauses/, each agreement file bound", () => {
-        const clausesDir = path.resolve(__dirname, "../../clauses");
-        const all = specSourceOf(readdirSync(clausesDir).filter((f) => f.endsWith(".json"))
-            .map((f) => viewOf(JSON.parse(readFileSync(path.join(clausesDir, f), "utf8")))));
-        const agreementsDir = path.resolve(__dirname, "../../agreements");
-        const authoredByName: Record<string, object> = {};
-        for (const file of readdirSync(agreementsDir).filter((f) => f.endsWith(".json"))) {
-            authoredByName[file.replace(/\.json$/, "")] = JSON.parse(readFileSync(path.join(agreementsDir, file), "utf8"));
-        }
+        const all = specSourceOfEveryClause();
+        const authoredByName = authoredAgreements();
         const byName: Record<string, RegisteredAgreement> = {};
         for (const [name, { document, agreementHash }] of Object.entries(composeAuthoredAgreements(authoredByName, all))) {
             expect(document.name, `${name}.json carries its name`).toBeTruthy();
@@ -424,9 +417,7 @@ describe("resolveAuthoredClauseKeys (seed-time authoring resolver)", () => {
     });
 
     it("resolves every authored agreement in agreements/ and every reference process design's process-design-scoped clauses against clauses/", () => {
-        const clausesDir = path.resolve(__dirname, "../../clauses");
-        const all = specSourceOf(readdirSync(clausesDir).filter((f) => f.endsWith(".json"))
-            .map((f) => viewOf(JSON.parse(readFileSync(path.join(clausesDir, f), "utf8")))));
+        const all = specSourceOfEveryClause();
         const agreementsDir = path.resolve(__dirname, "../../agreements");
         for (const file of readdirSync(agreementsDir).filter((f) => f.endsWith(".json"))) {
             const resolved = resolveAuthoredClauseKeys(JSON.parse(readFileSync(path.join(agreementsDir, file), "utf8")), all) as {

@@ -10,7 +10,7 @@
  * case a positional reading gets wrong ("C follows R", "B follows A").
  */
 import { describe, expect, it } from "vitest";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { commitOrder, projectProcessGraph } from "../src/derive/graphs.js";
 import { followsOfEdges, marketShape, processEdges, signedFollows } from "../src/derive/queries.js";
@@ -20,7 +20,7 @@ import { computeCheckoutHash, type Agreement } from "../src/agreement.js";
 import type { HydratedProcessDesign, RegisteredAgreement } from "../src/process.js";
 import type { CoreEvents } from "../src/state.js";
 import type { Hex, Order, OrderCommittedEvent } from "../src/types.js";
-import { specSourceOf, viewOf } from "./specFixtures.js";
+import { authoredAgreements, specSourceOfEveryClause } from "./specFixtures.js";
 import { BUYER, SELLER, TOKEN, CORE, CHAIN_ID } from "./parties.js";
 import { word } from "./hex.js";
 
@@ -123,16 +123,9 @@ describe("processEdges — sibling orders committed out of the design's order", 
 
 /** The reference process design, derived as the seeding derives it. */
 function referenceDesign(file: string): HydratedProcessDesign {
-    const clausesDir = path.join(ROOT, "clauses");
-    const specs = specSourceOf(readdirSync(clausesDir).filter((f) => f.endsWith(".json"))
-        .map((f) => viewOf(JSON.parse(readFileSync(path.join(clausesDir, f), "utf8")))));
-    const agreementsDir = path.join(ROOT, "agreements");
-    const written: Record<string, object> = {};
-    for (const f of readdirSync(agreementsDir).filter((f) => f.endsWith(".json"))) {
-        written[f.replace(/\.json$/, "")] = JSON.parse(readFileSync(path.join(agreementsDir, f), "utf8"));
-    }
+    const specs = specSourceOfEveryClause();
     const byName: Record<string, RegisteredAgreement> = {};
-    for (const [name, { document }] of Object.entries(composeAuthoredAgreements(written, specs))) byName[name] = document;
+    for (const [name, { document }] of Object.entries(composeAuthoredAgreements(authoredAgreements(), specs))) byName[name] = document;
     const authored = JSON.parse(readFileSync(path.join(ROOT, "process-designs", file), "utf8"));
     return composeAuthoredProcessDesign(authored, byName, specs);
 }

@@ -92,15 +92,22 @@ const raceHandler = (account: typeof A, design: typeof withPrivate, accept: (d: 
 /** True when every clause of the payload's agreement carries its content. */
 const isWhole = (payload: CommitmentPayload) => payload.agreement.clauses.every((c) => c.data !== undefined);
 
+/** A race among A, B and C under `design`: each answers with its own handler,
+ *  and the drafts price them at 3000, 1000 and 2000, so B is the cheapest. */
+async function raceOfThree(design: typeof withPrivate) {
+    const { channel, register, sent } = recordingChannel();
+    for (const account of [A, B, C]) register(account.address, raceHandler(account, design));
+    const drafts = [
+        await draftFor(design, A.address, 3000n),
+        await draftFor(design, B.address, 1000n),
+        await draftFor(design, C.address, 2000n),
+    ];
+    return { channel, sent, drafts };
+}
+
 describe("a race over a draft that holds a private clause: two steps", () => {
     it("no message to a losing candidate carries the private value or a blinding value; the winner receives the draft whole and counter-signs it", async () => {
-        const { channel, register, sent } = recordingChannel();
-        for (const account of [A, B, C]) register(account.address, raceHandler(account, withPrivate));
-        const drafts = [
-            await draftFor(withPrivate, A.address, 3000n),
-            await draftFor(withPrivate, B.address, 1000n),
-            await draftFor(withPrivate, C.address, 2000n),
-        ];
+        const { channel, sent, drafts } = await raceOfThree(withPrivate);
         const blindings = drafts.map(blindingOf);
 
         const { replies, winner } = await requestCounterSignatures(channel, drafts, RACE_CTX);
@@ -253,13 +260,7 @@ describe("the quote leg's confirmation holds the winner to its answer", () => {
 
 describe("a race over a draft that holds no private clause: one step, as before", () => {
     it("each candidate receives the draft whole, answers with a countersignature, and the cheapest wins", async () => {
-        const { channel, register, sent } = recordingChannel();
-        for (const account of [A, B, C]) register(account.address, raceHandler(account, publicOnly));
-        const drafts = [
-            await draftFor(publicOnly, A.address, 3000n),
-            await draftFor(publicOnly, B.address, 1000n),
-            await draftFor(publicOnly, C.address, 2000n),
-        ];
+        const { channel, sent, drafts } = await raceOfThree(publicOnly);
 
         const { replies, winner } = await requestCounterSignatures(channel, drafts, RACE_CTX);
 

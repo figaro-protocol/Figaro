@@ -34,9 +34,7 @@ import {
     type CommitmentPayload,
 } from "../src/agent/coordination.js";
 import type { Commitment } from "../src/types.js";
-import { CHAIN_ID } from "./parties.js";
-
-const PERMIT2 = "0x000000000022D473030F116dDEE9F6B43aC78BA3" as const;
+import { CHAIN_ID, PERMIT2 } from "./parties.js";
 
 /** A string constant of a Solidity source, read from the file itself: the
  *  first string literal after `<name> =`, so every type string below is the
@@ -245,7 +243,6 @@ describe("CommitmentPayload — buyerFunding wire format", () => {
 
 describe("readSwapCoordinatorContracts — the coordinator states its Permit2 and router", () => {
     const COORDINATOR = "0x00000000000000000000000000000000000000c0";
-    const PERMIT2 = "0x000000000022d473030f116ddee9f6b43ac78ba3";
     const ROUTER = "0x3bfa4769fb09eefc5a80d6e87c3b9c650f7ae48e";
 
     it("asks the coordinator for each, and returns what it answers", async () => {
@@ -257,7 +254,7 @@ describe("readSwapCoordinatorContracts — the coordinator states its Permit2 an
             },
         } as unknown as Parameters<typeof readSwapCoordinatorContracts>[0];
         const read = await readSwapCoordinatorContracts(client, COORDINATOR);
-        expect(read.permit2.toLowerCase()).toBe(PERMIT2);
+        expect(read.permit2.toLowerCase()).toBe(PERMIT2.toLowerCase());
         expect(read.router.toLowerCase()).toBe(ROUTER);
         expect(asked.map((a) => a.functionName).sort()).toEqual(["permit2", "router"]);
         expect(asked.every((a) => a.address === COORDINATOR)).toBe(true);

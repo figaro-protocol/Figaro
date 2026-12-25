@@ -23,7 +23,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { keccak256, toHex, type Hex } from "viem";
 import { describe, expect, it } from "vitest";
-import { clauseLeaf, keccakHex, ozVerify, rootOf, utf8Hex } from "./independentMerkle.js";
+import { clauseLeaf, keccakHex, ozVerify, processDesignLeaf, rootOf, utf8Hex } from "./independentMerkle.js";
 import {
     computeProcessLeaf,
     PROCESS_DESIGN_CLAUSES_LEAF_KEY,
@@ -157,8 +157,6 @@ describe("Process design parity vectors — the composition tree's lock", () => 
         // the process design's own tree is read by no contract and no proof
         // program, so this rebuild is the only check of it outside the SDK.
         const frozen = JSON.parse(readFileSync(FIXTURE_PATH, "utf8"));
-        const domain = keccakHex(utf8Hex("figaro-process-design-leaf"));
-        const designLeaf = (key: string, dataHash: string) => keccakHex(keccakHex(domain, key, dataHash));
         for (const a of frozen.agreements) {
             for (const c of a.clauses) {
                 expect(keccakHex(utf8Hex(c.fillsBytes))).toBe(c.fillsHash);
@@ -170,7 +168,7 @@ describe("Process design parity vectors — the composition tree's lock", () => 
         for (const design of frozen.processDesigns) {
             for (const entry of design.agreements) {
                 expect(keccakHex(utf8Hex(entry.agreementBytes))).toBe(entry.agreementContentHash);
-                expect(designLeaf(entry.agreementHash, entry.agreementContentHash)).toBe(entry.leaf);
+                expect(processDesignLeaf(entry.agreementHash, entry.agreementContentHash)).toBe(entry.leaf);
                 expect(ozVerify(design.processDesignHash, entry.leaf, entry.membershipProof)).toBe(true);
                 expect(entry.provenance.leafKey).toBe(keccakHex(utf8Hex("figaro-agreement-provenance")));
                 expect(keccakHex(utf8Hex(entry.provenance.clauseData))).toBe(entry.provenance.clauseDataHash);
@@ -186,7 +184,7 @@ describe("Process design parity vectors — the composition tree's lock", () => 
         for (const design of withTerms) {
             expect(design.terms.leafKey).toBe(keccakHex(utf8Hex("figaro-process-design-clauses")));
             expect(keccakHex(utf8Hex(design.terms.termsBytes))).toBe(design.terms.clauseDataHash);
-            expect(designLeaf(design.terms.leafKey, design.terms.clauseDataHash)).toBe(design.terms.leaf);
+            expect(processDesignLeaf(design.terms.leafKey, design.terms.clauseDataHash)).toBe(design.terms.leaf);
         }
     });
 });
