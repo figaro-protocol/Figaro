@@ -75,7 +75,7 @@ import { tokenFigure, tokenFigureWithSymbol } from "@/lib/shared/utils";
 import { useCommitmentPayloadInbox, useIsUncommitted, type InboxEntry } from "@/lib/checkout/orderPendingSellerSignature";
 import { CONTRACTS } from "@/lib/core/contracts";
 import { isE2EMockSession } from "@/lib/shared/e2e";
-import { truncateHex } from "@/lib/shared/formatHex";
+import { truncateHex, shortHash } from "@/lib/shared/formatHex";
 import { nearResolveCeiling } from "@/lib/shared/resolveCeiling";
 import { StepIndicator } from "@/components/shared/StepIndicator";
 import { TransactionExplorerLink } from "@/components/shared/TransactionExplorerLink";
@@ -851,7 +851,7 @@ function SignPageContent() {
                             <div className="flex justify-between">
                                 <span>Process</span>
                                 <span className="font-mono">
-                                    {truncateHex(commitment.processId, { head: 10, tail: 0 })}
+                                    {shortHash(commitment.processId)}
                                 </span>
                             </div>
                         )}

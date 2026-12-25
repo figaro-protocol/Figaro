@@ -52,7 +52,7 @@ import { hexEqual } from "@/lib/shared/evm";
 import { extractErrorMessage } from "@/lib/shared/errors";
 import { useCopied } from "@/lib/shared/clipboard";
 import { useRuntimeServices } from "@/lib/data/runtimeServicesContext";
-import { truncateHex } from "@/lib/shared/formatHex";
+import { truncateHex, shortHash } from "@/lib/shared/formatHex";
 import { formatBlockTimestamp } from "@/lib/shared/formatTimestamp";
 import {
     checkedSealingKey,
@@ -288,7 +288,7 @@ export function CommitmentSharePanel({
                     <div className="flex justify-between">
                         <span>Process</span>
                         <span className="font-mono">
-                            {truncateHex(commitment.processId, { head: 10, tail: 0 })}
+                            {shortHash(commitment.processId)}
                         </span>
                     </div>
                 )}

@@ -56,7 +56,7 @@ import useProcessResolveCapacity from "@/hooks/useProcessResolveCapacity";
 import { useMemberListings } from "@/lib/registries/useMemberListings";
 import { displayNameForAddress } from "@/lib/registries/memberListing";
 import { describeAttestation } from "@/lib/shared/clauseSpecSource";
-import { truncateHex } from "@/lib/shared/formatHex";
+import { truncateHex, shortHash } from "@/lib/shared/formatHex";
 import { hexEqual } from "@/lib/shared/evm";
 import { nearResolveCeiling } from "@/lib/shared/resolveCeiling";
 import { counterpartyOf, partyRoleOf } from "@/lib/core/walletProcessQueries";
@@ -135,7 +135,7 @@ export function OrderTimelineView({ processId }: Props) {
             <div className={PAGE_UNREAD_FRAME}>
                 <PageEyebrow>Order</PageEyebrow>
                 <p className="text-sm text-ink-body">
-                    No order is committed under process <code className="font-mono text-xs">{truncateHex(processId, { head: 10, tail: 0 })}</code>.
+                    No order is committed under process <code className="font-mono text-xs">{shortHash(processId)}</code>.
                 </p>
             </div>
         );

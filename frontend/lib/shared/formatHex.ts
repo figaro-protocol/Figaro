@@ -29,3 +29,9 @@ export function truncateHex(value: string | undefined | null, options: TruncateH
     if (tail === 0) return `${value.slice(0, head)}…`;
     return `${value.slice(0, head)}…${value.slice(-tail)}`;
 }
+
+/** The short form of a 32-byte hash or key where no name stands for it: its
+ *  first ten characters. */
+export function shortHash(value: string | undefined | null): string {
+    return truncateHex(value, { head: 10, tail: 0 });
+}
