@@ -33,6 +33,6 @@ export function hydrateInlineWith(agreementHashOf: (agreement: { clauses: Clause
             return { id: entry.id, agreementHash, clauses: {}, follows: [...(entry.follows ?? [])] };
         });
         const { agreements: _inline, ...rest } = authored;
-        return { assembly: { ...rest, agreements: entries } as Omit<D, "agreements"> & { agreements: typeof entries }, agreements };
+        return { processDesign: { ...rest, agreements: entries } as Omit<D, "agreements"> & { agreements: typeof entries }, agreements };
     };
 }

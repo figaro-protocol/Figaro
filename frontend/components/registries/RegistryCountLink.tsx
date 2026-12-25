@@ -43,7 +43,7 @@ const SCAFFOLDING: Record<
     // The reference agreements are derived from the reference process designs'
     // files, one per distinct agreement composition.
     agreements: { registry: "the list of keys (agreement kind)", event: "Registered", dir: "process-designs" },
-    processDesigns: { registry: "the list of keys (process design kind)", event: "Registered", dir: "process-designs" },
+    "process-designs": { registry: "the list of keys (process design kind)", event: "Registered", dir: "process-designs" },
     members: null,
 };
 

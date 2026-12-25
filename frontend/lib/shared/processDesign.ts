@@ -36,6 +36,4 @@ export {
     processDesignFollows,
     processDesignHashOf,
     deriveProcessDesignSlug,
-    // The name the frozen /communities page imports; it moves when that page is unfrozen.
-    deriveProcessDesignSlug as deriveProcessDesignSlug,
 } from "@figaro-protocol/sdk";

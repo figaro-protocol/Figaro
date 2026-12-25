@@ -325,7 +325,7 @@ export function facetValues(rows: readonly ExplorerRow[], family: RegistryFamily
 /** The breadcrumb trail a deep-linked arrival sees — derived from the
  *  active state, never a stored taxonomy. The last item is hrefless. */
 export function explorerBreadcrumb(state: ExplorerQuery): BreadcrumbItem[] {
-    const familyLabel = { clauses: "Clauses", agreements: "Agreements", processDesigns: "Process designs", members: "Members" }[state.family];
+    const familyLabel = { clauses: "Clauses", agreements: "Agreements", "process-designs": "Process designs", members: "Members" }[state.family];
     const trail: BreadcrumbItem[] = [
         { label: "Terms", href: "/terms" },
         { label: "Registries", href: "/registries" },
@@ -345,6 +345,6 @@ export function explorerBreadcrumb(state: ExplorerQuery): BreadcrumbItem[] {
 export const FAMILY_CONCEPT_ROUTE: Record<RegistryFamily, string> = {
     clauses: "/clauses",
     agreements: "/processes",
-    processDesigns: "/processes",
+    "process-designs": "/processes",
     members: "/members",
 };
