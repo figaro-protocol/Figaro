@@ -23,7 +23,7 @@ vi.mock("@/lib/core/eventCache", async () => (await import("../support/historyVi
 vi.mock("@/lib/registries/contracts", async (importOriginal) =>
     (await import("../support/registryNet")).keyRegistryAt(await importOriginal<typeof import("@/lib/registries/contracts")>(), "0x3333333333333333333333333333333333333333"));
 // The seller's saved draft: one process design bound.
-const ONBOARDING = wizardDraft({ processDesigns: [sellerBinding(BOUND)] }, WALLET, mocks.update);
+const ONBOARDING = wizardDraft({ processBindings: [sellerBinding(BOUND)] }, WALLET, mocks.update);
 vi.mock("@/lib/registries/onboardingState", async () => (await import("../support/onboardingDraft")).onboardingStateAloneMock(() => ONBOARDING));
 vi.mock("@/components/members/DisclosurePolicyEditor", () => ({ DisclosurePolicyEditor: () => null }));
 vi.mock("@/components/members/ProfileClauseValues", () => ({ ProfileClauseValues: () => null }));
@@ -41,8 +41,8 @@ describe("OnboardingProcessDesignsForm — a failed registry read takes no actio
         mocks.cachedGetContractEvents.mockResolvedValue([]);
         render(<OnboardingProcessDesignsForm />);
         await waitFor(() => expect(mocks.update).toHaveBeenCalled());
-        const written = mocks.update.mock.calls.at(-1)![0] as { processDesigns: Array<{ processDesignHash: string; subjectAddress: string }> };
-        expect(written.processDesigns.map((b) => [b.subjectAddress, b.processDesignHash])).toEqual([[WALLET, BOUND]]);
+        const written = mocks.update.mock.calls.at(-1)![0] as { processBindings: Array<{ processDesignHash: string; subjectAddress: string }> };
+        expect(written.processBindings.map((b) => [b.subjectAddress, b.processDesignHash])).toEqual([[WALLET, BOUND]]);
     });
 
     it("the list of keys (process design kind) read fails: no autosave wipes the seller's bindings", async () => {
@@ -52,8 +52,8 @@ describe("OnboardingProcessDesignsForm — a failed registry read takes no actio
         await waitFor(() => expect(mocks.cachedGetContractEvents).toHaveBeenCalled());
         await new Promise((r) => setTimeout(r, 30));
         const wiped = mocks.update.mock.calls.some(
-            ([patch]) => Array.isArray((patch as { processDesigns?: unknown[] }).processDesigns)
-                && (patch as { processDesigns: unknown[] }).processDesigns.length === 0,
+            ([patch]) => Array.isArray((patch as { processBindings?: unknown[] }).processBindings)
+                && (patch as { processBindings: unknown[] }).processBindings.length === 0,
         );
         expect(wiped).toBe(false);
         // The autosave waits for the read: nothing is written to the draft at all.

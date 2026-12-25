@@ -117,7 +117,7 @@ describe("deriveAgreementGroups — a row's fields, its fillable flag and the ga
         // and catalog-sourced; dimweight's billedMassGrams and divisor are
         // required and the walk's and the profile's; the pin's currency is
         // the designer's. None is the buyer's to fill.
-        expect(demanded).toEqual(["agreement-0:handlingNote", "process-design:memo"]);
+        expect(demanded).toEqual(["agreement-0:handlingNote", "processDesign:memo"]);
         const filled = unfilledRequiredFills(groupsFor(authored), {
             "agreement-0": { [CATALOG_PLUS.clauseKey]: { handlingNote: "fragile" } },
             processDesign: { [DESIGN_PLUS.clauseKey]: { memo: "studio booking" } },
