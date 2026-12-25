@@ -81,6 +81,20 @@ describe("verifyCommitmentSignature", () => {
         expect(await verifyCommitmentSignature(commitment, twin, BUYER.address, CTX)).toBe(false);
     });
 
+    it("refuses a genuine signature written with a last byte of 0 or 1, as FigaroCore does", async () => {
+        const sig = await sign(commitment);
+        const zeroOrOne = `${sig.slice(0, 130)}${sig.endsWith("1b") ? "00" : "01"}` as Hex;
+        expect(await verifyTypedData({
+            address: BUYER.address,
+            domain: buildDomain(CHAIN_ID, CORE),
+            types: COMMITMENT_TYPES,
+            primaryType: "Commitment",
+            message: commitment,
+            signature: zeroOrOne,
+        })).toBe(true);
+        expect(await verifyCommitmentSignature(commitment, zeroOrOne, BUYER.address, CTX)).toBe(false);
+    });
+
     it("rejects a garbage signature", async () => {
         expect(await verifyCommitmentSignature(commitment, `0x${"00".repeat(65)}`, BUYER.address, CTX)).toBe(false);
     });

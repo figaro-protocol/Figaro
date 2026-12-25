@@ -15,6 +15,26 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### The SDK's signature checks refuse what the Core refuses, the two-sellers race has its test again, and the compiler check runs
+
+Decided after reviewing the duplicates work.
+
+- **`verifyCommitmentSignature` and `verifyResolveProcessSignature` accept one signature form.** viem
+  recovers the signer from the high-s twin of a signature and from one written with a last byte of 0 or 1.
+  `FigaroCore` and the proof refuse both (`docs/THREAT_MODEL.md` C-8), so a check that exists to refuse early
+  what the chain would revert passed them. Both checks now answer `false` unless the signature is 65 bytes,
+  ends in 27 or 28 and has `s` in the lower half of the curve order (`sdk/src/commitments.ts`). No token was
+  at risk: the chain reverted such an order.
+- **`test_subOrder_staleRunningTotal_reverts` is back** in `test/core/kernel/FigaroCoreTest.t.sol`. It is
+  the scenario of `docs/THREAT_MODEL.md` C-10, two sellers' sub-orders signed for one running total, and no
+  other contract test has two sellers meet on one total. It now also checks that the refused order moved no
+  running total and no token, and that the order signed again commits. `docs/VERIFICATION_MAP.md` K-5 cites it.
+- **A registration with no profile URI shows no "Loading profile…" line.** `MembersRegistry.register`
+  accepts an empty URI, and the member's page then showed the line for good
+  (`frontend/components/members/MemberLanding.tsx`).
+- **`scripts/check-solc-0839-bugs.sh` runs in the guards job** (`.github/workflows/guards-ci.yml`).
+  `docs/VERIFICATION_MAP.md` cited it as evidence and no workflow ran it.
+
 ### Tests that could pass when the thing they name was broken, and the permit token's one symbol
 
 Found by reading the 81 places where the SDK's tests and the browser specs did one step in two ways.
