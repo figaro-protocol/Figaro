@@ -23,7 +23,8 @@ runs:
           env:
               TOOL: ${{ inputs.tool }}
           run: |
-              echo "version=$(bash "$GITHUB_WORKSPACE/scripts/tool-version.sh" "$TOOL")" >> "$GITHUB_OUTPUT"
+              version=$(bash "$GITHUB_WORKSPACE/scripts/tool-version.sh" "$TOOL")
+              echo "version=$version" >> "$GITHUB_OUTPUT"
               echo "rust=${RUST_TOOLCHAIN:?call the rust-toolchain action first}" >> "$GITHUB_OUTPUT"
 
         # The tool is built from source once per release and cached; a cache

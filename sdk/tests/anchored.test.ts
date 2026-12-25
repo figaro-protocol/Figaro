@@ -217,6 +217,13 @@ describe("hydrateProcessDesign: a clause key stands at one level", () => {
         await expect(hydrateProcessDesign(design, read)).rejects.toBeInstanceOf(ProcessDesignRefusedError);
     });
 
+    it("refuses, as a refusal, a design whose entry fills a clause its agreement does not compose", async () => {
+        const registered = { clauses: { [keyOf("figaro-commerce")]: {} } };
+        const { design, read } = over(registered, PIN, { [keyOf("figaro-handoff")]: { x: 1 } });
+        await expect(hydrateProcessDesign(design, read)).rejects.toThrow(/does not compose/);
+        await expect(hydrateProcessDesign(design, read)).rejects.toBeInstanceOf(ProcessDesignRefusedError);
+    });
+
     it("refuses it when the agreement composes the clause with no value, and when the entry fills it", async () => {
         const registered = { clauses: { [PIN]: {} } };
         const bare = over(registered);
