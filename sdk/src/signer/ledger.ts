@@ -18,7 +18,7 @@
 
 import {
     concat, domainSeparator as hashDomainSeparator, hashStruct, hashTypedData, keccak256, recoverAddress, serializeTransaction, toHex,
-    getAddress, getTransactionType, recoverTransactionAddress, type Address, type Hex, type TransactionSerializable,
+    getAddress, getTransactionType, hexToBytes, recoverTransactionAddress, type Address, type Hex, type TransactionSerializable,
 } from "viem";
 import type { SignerCustody } from "./custody.js";
 import { hexEqual } from "../types.js";
@@ -129,14 +129,14 @@ export async function ledgerCustody(opts: LedgerCustodyOptions): Promise<SignerC
             const domainSeparator = hashDomainSeparator({ domain: td.domain } as never);
             const structHash = hashStruct({ data: td.message, primaryType: td.primaryType, types: td.types } as never);
             const sig = await send(transport, INS_SIGN_EIP712_HASHED, 0x00, new Uint8Array([
-                ...pathBytes, ...hexBytes(domainSeparator), ...hexBytes(structHash),
+                ...pathBytes, ...hexToBytes(domainSeparator), ...hexToBytes(structHash),
             ]));
             const hash = hashTypedData(typedData as never);
             const { r, s, yParity } = await recoverParity(hash, sig, address);
             return concat([r, s, toHex(27 + yParity, { size: 1 })]);
         },
         async signTransaction(tx: TransactionSerializable) {
-            const unsigned = hexBytes(serializeTransaction(tx));
+            const unsigned = hexToBytes(serializeTransaction(tx));
             const payload = new Uint8Array([...pathBytes, ...unsigned]);
             let sig: Uint8Array = new Uint8Array();
             for (let at = 0; at < payload.length; at += MAX_CHUNK) {
@@ -159,8 +159,4 @@ export async function ledgerCustody(opts: LedgerCustodyOptions): Promise<SignerC
             return signed;
         },
     };
-}
-
-function hexBytes(h: Hex): Uint8Array {
-    return Uint8Array.from(Buffer.from(h.slice(2), "hex"));
 }

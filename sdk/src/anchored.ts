@@ -62,13 +62,8 @@ export type Anchored<T> = T & { readonly [ANCHORED]: true };
  *  reader of the `block` takes `anchorClauseSpecAtUri`, which checks the CID
  *  too. Bytes that are not UTF-8 JSON are not a spec. */
 export function anchorClauseSpec(fetched: Uint8Array | string, clauseKey: Hex | string): Anchored<unknown> | null {
-    let doc: unknown;
-    try {
-        const text = typeof fetched === "string" ? fetched : new TextDecoder("utf-8", { fatal: true }).decode(fetched);
-        doc = JSON.parse(text, strippingReviver);
-    } catch {
-        return null;
-    }
+    const doc = parseJsonDocument(fetched);
+    if (doc === undefined) return null;
     return hexEqual(computeClauseKey(doc), clauseKey) ? (doc as Anchored<unknown>) : null;
 }
 
@@ -86,14 +81,7 @@ export function anchorRegisteredAgreement(
     agreementHash: Hex | string,
 ): Anchored<RegisteredAgreement> | null {
     let doc: unknown = raw;
-    if (typeof raw === "string" || raw instanceof Uint8Array) {
-        try {
-            const text = typeof raw === "string" ? raw : new TextDecoder("utf-8", { fatal: true }).decode(raw);
-            doc = JSON.parse(text, strippingReviver);
-        } catch {
-            return null;
-        }
-    }
+    if (typeof raw === "string" || raw instanceof Uint8Array) doc = parseJsonDocument(raw);
     if (!isPlainRecord(doc)) return null;
     const clauses = (doc as { clauses?: unknown }).clauses;
     if (!isPlainRecord(clauses)) return null;
@@ -110,6 +98,17 @@ export function anchorRegisteredAgreement(
         return null;
     }
     return hexEqual(recomputed, agreementHash) ? (doc as unknown as Anchored<RegisteredAgreement>) : null;
+}
+
+/** Fetched bytes (which must be UTF-8) or text, parsed as JSON with
+ *  prototype-pollution keys stripped; `undefined` when they are not that. */
+function parseJsonDocument(raw: Uint8Array | string): unknown {
+    try {
+        const text = typeof raw === "string" ? raw : new TextDecoder("utf-8", { fatal: true }).decode(raw);
+        return JSON.parse(text, strippingReviver);
+    } catch {
+        return undefined;
+    }
 }
 
 /**

@@ -19,6 +19,22 @@ import { keccak256, parseAbi, parseAbiItem, stringToHex } from "viem";
 export const COMMITMENT_TUPLE =
     "(bytes32 processId, address buyer, address seller, address token, uint256 payment, uint256 runningTotal, bytes32 checkoutHash, uint256 salt, uint256 commitDeadline)";
 
+// ── Event signatures two or three ABIs below carry ──────────────────────────
+
+const SIG_ORDER_COMMITTED =
+    "event OrderCommitted(bytes32 indexed orderHash, bytes32 indexed processId, address indexed buyer, address seller, address token, uint256 payment, uint256 runningTotal, bytes32 checkoutHash, uint256 salt, uint256 commitDeadline)";
+const SIG_ORDER_SELLER =
+    "event OrderSeller(bytes32 indexed orderHash, address indexed seller)";
+const SIG_ORDER_RESOLVED =
+    "event OrderResolved(bytes32 indexed orderHash, bytes32 indexed processId, uint256 sellerPayout, uint256 buyerPayout)";
+const SIG_PROCESS_RESOLVED =
+    "event ProcessResolved(bytes32 indexed processId, address indexed buyer, uint256 orderCount)";
+const SIG_ATTESTATION =
+    "event Attestation(bytes32 indexed orderHash, bytes32 indexed processId, address indexed attester, bytes32 clauseId, uint8 stage, bytes32 contentRef)";
+// EIP-5267's event, inherited from OpenZeppelin's EIP712.
+const SIG_DOMAIN_CHANGED =
+    "event EIP712DomainChanged()";
+
 // ── FigaroCore ABI ──────────────────────────────────────────────────────────
 
 export const CORE_ABI = parseAbi([
@@ -33,12 +49,11 @@ export const CORE_ABI = parseAbi([
     "function orderStatus(bytes32 orderHash) view returns (uint8)",
 
     // ── Events ──────────────────────────────────────────────────────
-    "event OrderCommitted(bytes32 indexed orderHash, bytes32 indexed processId, address indexed buyer, address seller, address token, uint256 payment, uint256 runningTotal, bytes32 checkoutHash, uint256 salt, uint256 commitDeadline)",
-    "event OrderSeller(bytes32 indexed orderHash, address indexed seller)",
-    "event OrderResolved(bytes32 indexed orderHash, bytes32 indexed processId, uint256 sellerPayout, uint256 buyerPayout)",
-    "event ProcessResolved(bytes32 indexed processId, address indexed buyer, uint256 orderCount)",
-    // EIP-5267's event, inherited from OpenZeppelin's EIP712.
-    "event EIP712DomainChanged()",
+    SIG_ORDER_COMMITTED,
+    SIG_ORDER_SELLER,
+    SIG_ORDER_RESOLVED,
+    SIG_PROCESS_RESOLVED,
+    SIG_DOMAIN_CHANGED,
 
     // ── Errors (must mirror src/core/kernel/FigaroCore.sol) ──────────────────────
     // Carried in the ABI so viem can decode reverts by name rather than
@@ -87,21 +102,13 @@ export const CORE_ABI = parseAbi([
 
 // ── Individual event ABIs (for log filtering) ───────────────────────────────
 
-export const EV_ORDER_COMMITTED = parseAbiItem(
-    "event OrderCommitted(bytes32 indexed orderHash, bytes32 indexed processId, address indexed buyer, address seller, address token, uint256 payment, uint256 runningTotal, bytes32 checkoutHash, uint256 salt, uint256 commitDeadline)",
-);
+export const EV_ORDER_COMMITTED = parseAbiItem(SIG_ORDER_COMMITTED);
 
-export const EV_ORDER_SELLER = parseAbiItem(
-    "event OrderSeller(bytes32 indexed orderHash, address indexed seller)",
-);
+export const EV_ORDER_SELLER = parseAbiItem(SIG_ORDER_SELLER);
 
-export const EV_ORDER_RESOLVED = parseAbiItem(
-    "event OrderResolved(bytes32 indexed orderHash, bytes32 indexed processId, uint256 sellerPayout, uint256 buyerPayout)",
-);
+export const EV_ORDER_RESOLVED = parseAbiItem(SIG_ORDER_RESOLVED);
 
-export const EV_PROCESS_RESOLVED = parseAbiItem(
-    "event ProcessResolved(bytes32 indexed processId, address indexed buyer, uint256 orderCount)",
-);
+export const EV_PROCESS_RESOLVED = parseAbiItem(SIG_PROCESS_RESOLVED);
 
 // ── AttestationCoordinator ABI ──────────────────────────────────────────────
 //
@@ -125,16 +132,14 @@ export const ATTESTATION_COORDINATOR_ABI = parseAbi([
     // clause-content validator. Matches the batched path's bytes32 convention.
     `function attestAsSeller(${COMMITMENT_TUPLE} target, bytes32 clauseId, uint8 stage, bytes32 clauseDataHash, bytes32[] proof, bytes32 contentRef) external`,
     `function attestAsBuyer(${COMMITMENT_TUPLE} target, bytes32 clauseId, uint8 stage, bytes32 clauseDataHash, bytes32[] proof, bytes32 contentRef) external`,
-    "event Attestation(bytes32 indexed orderHash, bytes32 indexed processId, address indexed attester, bytes32 clauseId, uint8 stage, bytes32 contentRef)",
+    SIG_ATTESTATION,
     "error InvalidInclusionProof(bytes32 checkoutHash, bytes32 clauseId)",
     "error NotAuthorized()",
     "error UnknownOrder()",
     "error OrderAlreadyResolved()",
 ]);
 
-export const EV_ATTESTATION = parseAbiItem(
-    "event Attestation(bytes32 indexed orderHash, bytes32 indexed processId, address indexed attester, bytes32 clauseId, uint8 stage, bytes32 contentRef)",
-);
+export const EV_ATTESTATION = parseAbiItem(SIG_ATTESTATION);
 
 // ── WitnessSwapAndCommitCoordinator ABI ─────────────────────────────────────
 //
@@ -283,10 +288,10 @@ export const BATCH_VERIFIER_ABI = parseAbi([
     // ── The Core's own order and process events, emitted from the stream ──
     // Filter on the verifier's address beside FigaroCore's: the same events,
     // the same fields, ids derived under the verifier's EIP-712 domain.
-    "event OrderCommitted(bytes32 indexed orderHash, bytes32 indexed processId, address indexed buyer, address seller, address token, uint256 payment, uint256 runningTotal, bytes32 checkoutHash, uint256 salt, uint256 commitDeadline)",
-    "event OrderSeller(bytes32 indexed orderHash, address indexed seller)",
-    "event OrderResolved(bytes32 indexed orderHash, bytes32 indexed processId, uint256 sellerPayout, uint256 buyerPayout)",
-    "event ProcessResolved(bytes32 indexed processId, address indexed buyer, uint256 orderCount)",
+    SIG_ORDER_COMMITTED,
+    SIG_ORDER_SELLER,
+    SIG_ORDER_RESOLVED,
+    SIG_PROCESS_RESOLVED,
     // The batch's whole operation stream and its replay inputs: the state
     // behind any root is rebuilt from these logs alone.
     "event BatchOperations(uint64 indexed batchId, uint64 blockTimestamp, bytes operations)",
@@ -302,9 +307,8 @@ export const BATCH_VERIFIER_ABI = parseAbi([
     // ── Events (Attestation shares its topic with the coordinator's —
     //    indexers filter by address) ─────────────────────────────────
     "event BatchSettled(uint64 indexed batchId, bytes32 indexed prevStateRoot, bytes32 indexed newStateRoot, uint256 positionCount)",
-    // EIP-5267's event, inherited from OpenZeppelin's EIP712.
-    "event EIP712DomainChanged()",
-    "event Attestation(bytes32 indexed orderHash, bytes32 indexed processId, address indexed attester, bytes32 clauseId, uint8 stage, bytes32 contentRef)",
+    SIG_DOMAIN_CHANGED,
+    SIG_ATTESTATION,
 
     // ── Errors (every error abi/FigaroBatchVerifier.json compiles;
     //    sdk/tests/abiParity requires it) ───────────────────────────

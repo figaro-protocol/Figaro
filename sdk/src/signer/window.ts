@@ -7,8 +7,8 @@
  */
 
 import * as fs from "node:fs";
-import * as path from "node:path";
 import type { SpentWindow } from "./gate.js";
+import { appendJsonLine } from "./paths.js";
 import { parseAmount } from "./policy.js";
 
 interface JournalEntry {
@@ -78,8 +78,7 @@ export class SpendJournal {
     record(nowSecs: number, token: bigint, native: bigint): void {
         if (token === 0n && native === 0n) return;
         const entry: JournalEntry = { ts: nowSecs, token: token.toString(), native: native.toString() };
-        fs.mkdirSync(path.dirname(this.file), { recursive: true });
-        fs.appendFileSync(this.file, `${JSON.stringify(entry)}\n`);
+        appendJsonLine(this.file, entry);
         this.entries.push(entry);
     }
 }

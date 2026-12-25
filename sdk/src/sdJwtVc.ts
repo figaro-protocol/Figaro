@@ -35,7 +35,7 @@ import { ed25519 } from "@noble/curves/ed25519";
 import { sha256 } from "@noble/hashes/sha2";
 import { utf8ToBytes } from "@noble/hashes/utils";
 import { b64UrlDecodeCanonical, b64UrlEncode } from "./handoff/ecdh.js";
-import { strippedKeyPath } from "./safeJson.js";
+import { setOwnField, strippedKeyPath } from "./safeJson.js";
 import { errorMessage, isPlainRecord } from "./types.js";
 import { StatusIndexOutOfBounds, statusListValue, statusTypeName } from "./tokenStatusList.js";
 import {
@@ -164,10 +164,6 @@ export function jwsVerifies(jws: CompactJws, jwk: Record<string, unknown>, what:
 /** The claims SD-JWT VC § 2.2.2.3 keeps out of disclosures, subclaims included. */
 const UNDISCLOSABLE: ReadonlySet<string> = new Set(["iss", "nbf", "exp", "cnf", "vct", "vct#integrity", "aka_vcts", "status"]);
 
-function put(out: Record<string, unknown>, name: string, value: unknown): void {
-    Object.defineProperty(out, name, { value, enumerable: true, writable: true, configurable: true });
-}
-
 /**
  * The Processed SD-JWT Payload of RFC 9901 § 7.1 step 3 to step 5: the
  * issuer JWT's payload with each disclosure put in place of its digest,
@@ -228,7 +224,7 @@ export function processedSdJwtPayload(
         const out: Record<string, unknown> = {};
         for (const [key, child] of Object.entries(value)) {
             if (key === "_sd" || (top && key === "_sd_alg")) continue;
-            put(out, key, walk(child, false, sealed || (top && undisclosable.has(key))));
+            setOwnField(out, key, walk(child, false, sealed || (top && undisclosable.has(key))));
         }
         if (Object.prototype.hasOwnProperty.call(value, "_sd")) {
             const digests = value._sd;
@@ -242,7 +238,7 @@ export function processedSdJwtPayload(
                     throw new Error(`a disclosure names the claim ${JSON.stringify(name)}, which it may not`);
                 }
                 if (sealed || (top && undisclosable.has(name))) throw new Error(`a disclosure carries ${JSON.stringify(name)}, which SD-JWT VC keeps out of disclosures`);
-                put(out, name, walk(found[2], false, sealed));
+                setOwnField(out, name, walk(found[2], false, sealed));
             }
         }
         return out;

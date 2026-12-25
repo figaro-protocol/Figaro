@@ -732,10 +732,15 @@ export function stageOfKey(key: string): number | undefined {
     return stage <= 255 ? stage : undefined;
 }
 
+/** Whether a value is a stage number, the on-chain `uint8 stage`. */
+export function isStageNumber(value: unknown): value is number {
+    return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 255;
+}
+
 /** The `stages` key of a stage, the inverse of `stageOfKey`; `undefined`
  *  when the number is not a `uint8`. */
 export function stageKey(stage: number): string | undefined {
-    return Number.isInteger(stage) && stage >= 0 && stage <= 255 ? String(stage) : undefined;
+    return isStageNumber(stage) ? String(stage) : undefined;
 }
 
 /** The field set a spec declares for `stage` in `stages`, or `undefined`

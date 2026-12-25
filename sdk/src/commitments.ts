@@ -113,10 +113,33 @@ export function hashCommitmentStruct(c: Commitment): Hex {
  *  signer, and the same signature can be written with a last byte of 0 or 1.
  *  FigaroCore (OpenZeppelin's `ECDSA`) and the proof refuse both, and viem's
  *  recovery accepts both, so the checks below refuse them here. Throws on
- *  bytes that are no signature; both callers answer `false` for that. */
+ *  bytes that are no signature; `verifiesInCoreForm` answers `false` for that. */
 function hasCoreSignatureForm(signature: Hex): boolean {
     const v = signature.length === 132 ? signature.slice(130) : "";
     return (v === "1b" || v === "1c") && hexToBigInt(parseSignature(signature).s) <= secp256k1.CURVE.n / 2n;
+}
+
+/** `verify`'s answer for a signature in the form FigaroCore accepts
+ *  (`hasCoreSignatureForm`); `false` for any other, and when either throws. A
+ *  predicate: a structurally-malformed signature (e.g. r=0) makes
+ *  verifyTypedData THROW during recovery — for a "did this verify?" check
+ *  that is a `false`, not an exception the caller must guard. */
+async function verifiesInCoreForm(signature: Hex, verify: () => Promise<boolean>): Promise<boolean> {
+    try {
+        return hasCoreSignatureForm(signature) && (await verify());
+    } catch {
+        return false;
+    }
+}
+
+/** The EIP-712 typed data a party signs for a commitment. */
+export function commitmentTypedData(domain: EIP712Domain, commitment: Commitment) {
+    return { domain, types: COMMITMENT_TYPES, primaryType: "Commitment" as const, message: commitment };
+}
+
+/** The EIP-712 typed data the buyer signs for a batch-path resolve. */
+export function resolveTypedData(domain: EIP712Domain, processId: Hex, runningTotal: bigint) {
+    return { domain, types: RESOLVE_PROCESS_TYPES, primaryType: "ResolveProcess" as const, message: { processId, runningTotal } };
 }
 
 /**
@@ -135,22 +158,11 @@ export async function verifyCommitmentSignature(
     signer: Address,
     ctx: { chainId: number; core: Address },
 ): Promise<boolean> {
-    // A predicate: a structurally-malformed signature (e.g. r=0) makes
-    // verifyTypedData THROW during recovery — for a "did this verify?" check
-    // that is a `false`, not an exception the caller must guard.
-    try {
-        if (!hasCoreSignatureForm(signature)) return false;
-        return await verifyTypedData({
-            address: signer,
-            domain: buildDomain(ctx.chainId, ctx.core),
-            types: COMMITMENT_TYPES,
-            primaryType: "Commitment",
-            message: commitment,
-            signature,
-        });
-    } catch {
-        return false;
-    }
+    return verifiesInCoreForm(signature, () => verifyTypedData({
+        address: signer,
+        ...commitmentTypedData(buildDomain(ctx.chainId, ctx.core), commitment),
+        signature,
+    }));
 }
 
 // ── Batch-path resolve authorization ────────────────────────────────────────
@@ -202,12 +214,7 @@ export function hashResolveProcess(
     runningTotal: bigint,
     ctx: { chainId: number; core: Address },
 ): Hex {
-    return hashTypedData({
-        domain: buildDomain(ctx.chainId, ctx.core),
-        types: RESOLVE_PROCESS_TYPES,
-        primaryType: "ResolveProcess",
-        message: { processId, runningTotal },
-    });
+    return hashTypedData(resolveTypedData(buildDomain(ctx.chainId, ctx.core), processId, runningTotal));
 }
 
 /**
@@ -235,19 +242,11 @@ export async function verifyResolveProcessSignature(
     signer: Address,
     ctx: { chainId: number; core: Address },
 ): Promise<boolean> {
-    try {
-        if (!hasCoreSignatureForm(signature)) return false;
-        return await verifyTypedData({
-            address: signer,
-            domain: buildDomain(ctx.chainId, ctx.core),
-            types: RESOLVE_PROCESS_TYPES,
-            primaryType: "ResolveProcess",
-            message: { processId, runningTotal },
-            signature,
-        });
-    } catch {
-        return false;
-    }
+    return verifiesInCoreForm(signature, () => verifyTypedData({
+        address: signer,
+        ...resolveTypedData(buildDomain(ctx.chainId, ctx.core), processId, runningTotal),
+        signature,
+    }));
 }
 
 /** The order's process id: a root order (processId == 0) uses the full EIP-712
@@ -258,12 +257,7 @@ export function computeCommitmentProcessId(
     coreAddress: Address,
 ): Hex {
     return isNewProcessId(c.processId)
-        ? hashTypedData({
-            domain: buildDomain(chainId, coreAddress),
-            types: COMMITMENT_TYPES,
-            primaryType: "Commitment",
-            message: c,
-        })
+        ? hashTypedData(commitmentTypedData(buildDomain(chainId, coreAddress), c))
         : c.processId;
 }
 
@@ -466,14 +460,7 @@ export function buildCommitment(params: CommitmentParams, domain: EIP712Domain) 
         commitDeadline: params.commitDeadline,
     };
 
-    const typedData = {
-        domain,
-        types: COMMITMENT_TYPES,
-        primaryType: "Commitment" as const,
-        message: commitment,
-    };
-
-    return { commitment, typedData };
+    return { commitment, typedData: commitmentTypedData(domain, commitment) };
 }
 
 /**

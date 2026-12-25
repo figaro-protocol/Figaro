@@ -60,6 +60,12 @@ export function assertPrivateDir(dir: string): void {
     }
 }
 
+/** Append `value` to `file` as one JSON line, creating its directory. */
+export function appendJsonLine(file: string, value: unknown): void {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.appendFileSync(file, `${JSON.stringify(value)}\n`);
+}
+
 /** Refuse the three files split across directories. */
 export function assertOneDir(paths: SignerPaths): void {
     const dirs = new Set([paths.socketPath, paths.auditPath, paths.journalPath].map((p) => path.resolve(path.dirname(p))));

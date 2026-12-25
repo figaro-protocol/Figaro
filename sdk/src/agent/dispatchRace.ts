@@ -37,11 +37,11 @@
  */
 
 import type { WalletClient } from "viem";
-import { buildCommitment, buildDomain, hashCommitmentStruct, readChainTimestamp, ZERO_PROCESS_ID } from "../commitments.js";
+import { buildDomain, hashCommitmentStruct, readChainTimestamp } from "../commitments.js";
 import { computeCheckoutHash, type Agreement, type AgreementProvenance } from "../agreement.js";
 import { hexEqual, type Hex, type Address, type Commitment } from "../types.js";
 import type { CommitmentPayload, CoordinationChannel, PricedField, QuoteRequestTerms } from "./coordination.js";
-import { checkDeadlineCap, checkOfferPolicy, withinOfferPolicy, checkPayloadTerms, checkSellerSignature, countersignUnderFloors, gateSellerLeg, instantiateRootAgreement, readOfferDesign, requireSpecs, withAgreementBlinding, signCommitmentAs, verifyRaceReply, type OfferCheck, type OfferPolicy, type SellerSignCtx } from "./originate.js";
+import { checkDeadlineCap, checkOfferPolicy, withinOfferPolicy, checkPayloadTerms, checkSellerSignature, countersignUnderFloors, gateSellerLeg, blindedRootAgreement, buildRootCommitment, readOfferDesign, requireSpecs, signCommitmentAs, verifyRaceReply, type OfferCheck, type OfferPolicy, type SellerSignCtx } from "./originate.js";
 
 // One owner for the reply check: the offer loops and the race both use it.
 export { verifyRaceReply };
@@ -406,22 +406,20 @@ function unpricedLineFields(
  */
 export function buildQuoteRequest(params: BuildQuoteRequestParams): CommitmentPayload {
     const specs = requireSpecs(params.specs, "buildQuoteRequest");
-    const instantiated = withAgreementBlinding(instantiateRootAgreement(params.processDesign, {
+    const instantiated = blindedRootAgreement(params.processDesign, {
         buyer: params.buyer, seller: params.seller, overrides: params.overrides,
-    }), specs);
+    }, specs);
     const unpriced = unpricedLineFields(instantiated, params.pricedFields, specs);
     if (unpriced.length > 0) {
         throw new Error(`buildQuoteRequest: pricedFields leaves out the unit price of ${unpriced.length} priced line(s) (${unpriced.map((f) => `${f.clause} ${f.path}`).join(", ")}); name every one, or the quote moves the payment and leaves those lines at the drafted figure`);
     }
     const agreement = substitutePricedValue(instantiated, params.pricedFields, params.ceiling);
     const domain = buildDomain(params.chainId, params.core);
-    const { commitment } = buildCommitment({
-        processId: ZERO_PROCESS_ID,
+    const { commitment } = buildRootCommitment({
         buyer: params.buyer,
         seller: params.seller,
         token: params.token,
         payment: params.ceiling,
-        runningTotal: params.ceiling,
         checkoutHash: computeCheckoutHash(agreement),
         salt: params.salt,
         commitDeadline: params.deadline,

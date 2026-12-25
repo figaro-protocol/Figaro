@@ -20,7 +20,7 @@
  * No operation carries a party's content.
  */
 
-import { isPlainRecord, isSignature65Hex, isAddressHex, isBytes32Hex, type Hex, type Address, type Commitment, type EIP712Domain } from "../types.js";
+import { isPlainRecord, isSignature65Hex, isAddressHex, isBytes32Hex, isQuantityString, type Hex, type Address, type Commitment, type EIP712Domain } from "../types.js";
 import { buildDomain, computeCommitmentProcessId, computeOrderHash } from "../commitments.js";
 import { buildProvenanceInclusionProof, type Agreement } from "../agreement.js";
 import { readCappedBytes } from "../cappedRead.js";
@@ -269,7 +269,7 @@ export function parseSequencerQuote(body: unknown, statusCode = 200): SequencerQ
     };
     const wei = (field: string): bigint => {
         const value = body[field];
-        return typeof value === "string" && /^(0x[0-9a-fA-F]+|[0-9]+)$/.test(value) ? BigInt(value) : refuse(`carries no ${field}`);
+        return isQuantityString(value) ? BigInt(value) : refuse(`carries no ${field}`);
     };
     const count = (field: string): number => {
         const value = body[field];
@@ -421,6 +421,15 @@ export function toSequencerSig(sig: Hex): SequencerSignature {
     };
 }
 
+/** The fields both forms of a resolve carry, in their wire order. */
+function resolveFields(processId: Hex, runningTotal: bigint, commitments: Commitment[]) {
+    return {
+        process_id: processId,
+        running_total: runningTotal.toString(),
+        commitments: commitments.map(toSequencerCommitment),
+    };
+}
+
 /** The witness a convenience submission carries. */
 function attestationWitness(args: { clauseDataHash: Hex; inclusionProof: Hex[] }): SequencerAttestationWitness {
     return { clause_data_hash: args.clauseDataHash, inclusion_proof: args.inclusionProof };
@@ -543,9 +552,7 @@ export class SequencerClient {
     ): Promise<SubmitResult> {
         return this.submit({
             type: "Resolve",
-            process_id: processId,
-            running_total: runningTotal.toString(),
-            commitments: commitments.map(toSequencerCommitment),
+            ...resolveFields(processId, runningTotal, commitments),
             buyer_sig: toSequencerSig(buyerSig),
         });
     }
@@ -571,9 +578,7 @@ export class SequencerClient {
     ): Promise<SubmitResult> {
         return this.submit({
             type: "ResolveByWalletCode",
-            process_id: processId,
-            running_total: runningTotal.toString(),
-            commitments: commitments.map(toSequencerCommitment),
+            ...resolveFields(processId, runningTotal, commitments),
             authorization,
         });
     }
