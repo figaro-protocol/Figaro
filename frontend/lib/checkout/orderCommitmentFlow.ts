@@ -68,7 +68,7 @@ import { getProcessDesignRefusal, processDesignRefusedText } from "@/lib/registr
 import { coreCommitCall, useFigaroActions } from "@/lib/core/useFigaroActions";
 import { useRuntimeServices } from "@/lib/data/runtimeServicesContext";
 import { hexEqual, isValidAddress, ZERO_ADDRESS } from "@/lib/shared/evm";
-import { extractErrorMessage, ZERO_PAYMENT_MESSAGE } from "@/lib/shared/errors";
+import { extractErrorMessage, ZERO_PAYMENT_MESSAGE, BOTH_SIGNATURES_REQUIRED } from "@/lib/shared/errors";
 import { bondOfRole, counterpartyOf, partyRoleOf, type PartyRole } from "@/lib/core/walletProcessQueries";
 import {
     requestSignConfirmation,
@@ -384,6 +384,30 @@ async function signingInputsOrRefuse(agreement: Agreement, chainId: number): Pro
     return design;
 }
 
+/** The draft gate of an answer: the signing inputs are read, `validate` checks
+ *  the draft against them, and a draft it refuses stops the action in the
+ *  refusal's words. */
+async function checkDraftOrRefuse(
+    validate: typeof validateDraft | typeof validatePublicDraft,
+    incoming: CommitmentPayload,
+    address: `0x${string}`,
+    chainId: number,
+): Promise<void> {
+    const design = await signingInputsOrRefuse(incoming.agreement, chainId);
+    const check = await validate(incoming, address, undefined, specSource(), design, profileReaderForChain(chainId));
+    if (!check.ok) throw new Error(`Refusing this draft — ${bindingRefusal(check.reason)}`);
+}
+
+/** Keep this wallet's own presentations before it signs. Where the browser
+ *  refuses them, nothing is signed. */
+function keepPresentationsOrRefuse(...args: Parameters<typeof keepOwnPresentations>): void {
+    if (keepOwnPresentations(...args) === "refused") {
+        throw new Error("This browser could not keep your credential presentation for this wallet, so nothing was signed. Connect the wallet and allow this site to store data, then sign again.");
+    }
+}
+
+const CONNECT_WALLET_FIRST = "Connect a wallet first.";
+
 export function useOrderCommitmentFlow() {
     const { address } = useAccount();
     // The page's chain, never the wallet's: wagmi's config lists one chain
@@ -541,17 +565,7 @@ export function useOrderCommitmentFlow() {
             domain: buildDomain(chainId, verifyingContract),
             types: COMMITMENT_TYPES,
             primaryType: "Commitment",
-            message: {
-                processId: commitment.processId,
-                buyer: commitment.buyer,
-                seller: commitment.seller,
-                token: commitment.token,
-                payment: commitment.payment,
-                runningTotal: commitment.runningTotal,
-                checkoutHash: commitment.checkoutHash,
-                salt: commitment.salt,
-                commitDeadline: commitment.commitDeadline,
-            },
+            message: commitment,
         });
         return sig as Hex;
     }, [address, chainId, signTypedDataAsync, publicClient]);
@@ -567,7 +581,7 @@ export function useOrderCommitmentFlow() {
         preview: OrderPreview,
         funding?: BuyerFundingRequest,
     ): Promise<CommitmentPayload> => {
-        if (!address) throw new Error("Connect a wallet first.");
+        if (!address) throw new Error(CONNECT_WALLET_FIRST);
         return runStep("Order failed", async () => {
             // The path the buyer picked at checkout; the direct path where
             // none was picked. A swap-funded bond is the direct path's alone
@@ -655,7 +669,7 @@ export function useOrderCommitmentFlow() {
         funding?: BuyerFundingRequest,
         opts?: { sellerSig?: Hex; onNotSent?: (payload: CommitmentPayload, reason: NotSentReason) => void },
     ): Promise<CommitmentPayload> => {
-        if (!address) throw new Error("Connect a wallet first.");
+        if (!address) throw new Error(CONNECT_WALLET_FIRST);
         const signed = await signCommitment(preview, funding);
         // The orders it follows travel beside it, in their public form, so
         // its seller can check its edges (`acceptOrder`).
@@ -800,11 +814,9 @@ export function useOrderCommitmentFlow() {
         // This wallet's own presentations, made for the contract of the path
         // it signs for: kept before it signs, so the order's committed row
         // finds them when the wallet attests.
-        if (keepOwnPresentations(address ? { address, chainId } : null, {
+        keepPresentationsOrRefuse(address ? { address, chainId } : null, {
             commitment: incoming.commitment, chainId, contract: pathContract(path), attachments: opts?.ownPresentations,
-        }) === "refused") {
-            throw new Error("This browser could not keep your credential presentation for this wallet, so nothing was signed. Connect the wallet and allow this site to store data, then sign again.");
-        }
+        });
 
         setStep("signing");
         // The seller's optional on-ramp is quoted before the sign so its
@@ -925,23 +937,19 @@ export function useOrderCommitmentFlow() {
         incoming: CommitmentPayload,
         ownPresentations?: readonly PresentationAttachment[] | null,
     ): Promise<CommitmentPayload> => {
-        if (!address) throw new Error("Connect a wallet first.");
+        if (!address) throw new Error(CONNECT_WALLET_FIRST);
         return runStep("Counter-sign failed", async () => {
             // The FULL draft gate — the specs (resolved through the registry
             // first) and the design the agreement names — so a bad request is
             // refused before the person is asked anything.
-            const design = await signingInputsOrRefuse(incoming.agreement, chainId);
-            const check = await validateDraft(incoming, address, undefined, specSource(), design, profileReaderForChain(chainId));
-            if (!check.ok) throw new Error(`Refusing this draft — ${bindingRefusal(check.reason)}`);
+            await checkDraftOrRefuse(validateDraft, incoming, address, chainId);
             await assertAnswerCanGo(incoming);
             // This wallet's own presentations ride the answer: kept before it
             // signs, under the order's hash on the direct path a draft is
             // signed for.
-            if (keepOwnPresentations({ address, chainId }, {
+            keepPresentationsOrRefuse({ address, chainId }, {
                 commitment: incoming.commitment, chainId, contract: pathContract("direct"), attachments: ownPresentations,
-            }) === "refused") {
-                throw new Error("This browser could not keep your credential presentation for this wallet, so nothing was signed. Connect the wallet and allow this site to store data, then sign again.");
-            }
+            });
             setStep("signing");
             const sellerSig = await signAs(incoming.commitment, incoming.agreement);
             const returned: CommitmentPayload = { ...incoming, sellerSig };
@@ -972,14 +980,12 @@ export function useOrderCommitmentFlow() {
         incoming: CommitmentPayload,
         quotedPayment: bigint,
     ): Promise<CommitmentPayload> => {
-        if (!address) throw new Error("Connect a wallet first.");
+        if (!address) throw new Error(CONNECT_WALLET_FIRST);
         return runStep("Quote failed", async () => {
             // The FULL draft gate — the specs (resolved through the registry
             // first) and the design the agreement names — so a bad request is
             // refused before the person is asked anything.
-            const design = await signingInputsOrRefuse(incoming.agreement, chainId);
-            const check = await validateDraft(incoming, address, undefined, specSource(), design, profileReaderForChain(chainId));
-            if (!check.ok) throw new Error(`Refusing this draft — ${bindingRefusal(check.reason)}`);
+            await checkDraftOrRefuse(validateDraft, incoming, address, chainId);
             const terms = incoming.quoteRequest;
             if (!terms) {
                 throw new Error("This draft carries no quote request — counter-sign it instead.");
@@ -1018,11 +1024,9 @@ export function useOrderCommitmentFlow() {
         incoming: CommitmentPayload,
         quotedPayment?: bigint,
     ): Promise<CommitmentPayload> => {
-        if (!address) throw new Error("Connect a wallet first.");
+        if (!address) throw new Error(CONNECT_WALLET_FIRST);
         return runStep("Answer failed", async () => {
-            const design = await signingInputsOrRefuse(incoming.agreement, chainId);
-            const check = await validatePublicDraft(incoming, address, undefined, specSource(), design, profileReaderForChain(chainId));
-            if (!check.ok) throw new Error(`Refusing this draft — ${bindingRefusal(check.reason)}`);
+            await checkDraftOrRefuse(validatePublicDraft, incoming, address, chainId);
             if (incoming.quoteRequest) {
                 if (quotedPayment === undefined) throw new Error("This draft asks for your price — name it first.");
                 const refusal = quoteRefusal(quotedPayment, incoming.commitment.payment);
@@ -1090,7 +1094,7 @@ export function useOrderCommitmentFlow() {
         await opts?.beforeBroadcast?.();
         setStep("committing");
         if (path === "batch") {
-            if (!payload.buyerSig || !payload.sellerSig) throw new Error("Both signatures are required before an order can be committed.");
+            if (!payload.buyerSig || !payload.sellerSig) throw new Error(BOTH_SIGNATURES_REQUIRED);
             const payment = await price.pay?.() ?? {};
             const receipt = await commitThroughRelay(opts?.relay ?? null, payload.commitment, payload.buyerSig, payload.sellerSig, payment);
             setRelayReceipt(receipt);

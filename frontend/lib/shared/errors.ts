@@ -209,3 +209,6 @@ export function extractErrorMessage(
 export function resolveCapSentence(cap: number): string {
     return `${cap} is the most the SDK plans to fit in one atomic resolveProcess on this chain (its own estimate from the block's gas limit, not a limit the chain enforces).`;
 }
+
+/** The refusal of a commit whose payload lacks a signature. */
+export const BOTH_SIGNATURES_REQUIRED = "Both signatures are required before an order can be committed.";

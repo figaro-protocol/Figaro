@@ -18,10 +18,7 @@ import { commitmentOrderHash } from "@/lib/core/signedCommitment";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import type { IpfsService } from "@/lib/shared/ipfsService";
 import { sendOrder, type OrderCarrier, type SealingKeyReader } from "@/lib/data/handoff/sealedOrders";
-
-interface WalletMessageSigner {
-    signMessage(params: { message: string }): Promise<`0x${string}`>;
-}
+import type { WalletMessageSigner } from "@/lib/data/handoff/handoffMessagingService";
 
 /** The transport capabilities this module needs — structural, so this module
  *  names no concrete transport. `HandoffMessagingService` (`lib/data/handoff/`) satisfies it. */
