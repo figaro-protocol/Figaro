@@ -43,10 +43,10 @@ import { formatUnits, parseUnits, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
     LOCAL_ANVIL, RPC_URL, confirmAgreementPreviews, discoverAnchoredProcessDesigns, fillFreelancerChainCheckout, findFreelancerChainProcessDesign, isBindingOf, keyOf,
-    memberProfileBindings, primeRegisteredClauseSpecs, readLocalDeploymentConfig, waitForConnected, publishSealingKeys,
+    memberProfileBindings, primeRegisteredClauseSpecs, waitForConnected, publishSealingKeys,
 } from './devnet-helpers';
 import { attachLocalSigner } from './local-signer';
-import { acceptNextOrder, committedOrders, openCheckout, placeOrder, sendSealed, tokenBalance, resolveProcess, specKey, tokenDecimals, tokenSymbol, nextCommitted, seedOneItemSeller, fundDevnetWallets } from './devnet-steps';
+import { acceptNextOrder, committedOrders, openCheckout, placeOrder, sendSealed, resolveProcess, specKey, tokenDecimals, tokenSymbol, nextCommitted, seedOneItemSeller, fundDevnetWallets, coreTokenBalances, contributorBreakdown } from './devnet-steps';
 
 
 const BUYER_KEY = specKey('checkout-parity.devnet.spec.ts', 'buyer');
@@ -67,10 +67,7 @@ test.describe('CHECKOUT PARITY — every seller, the bound process design, every
     test.setTimeout(480_000);
 
     test('the checkout and each preview state the figures the payments fix, and the chain moves exactly those', async ({ page }) => {
-        const config = readLocalDeploymentConfig();
-        const core = config.figaroCore as Hex;
-        const token = config.tokenAddress as Hex;
-        const balanceOf = (who: Hex) => tokenBalance(token, who);
+        const { core, token, balanceOf } = coreTokenBalances();
         const [decimals, symbol] = await Promise.all([tokenDecimals(token), tokenSymbol(token)]);
         const figure = (amount: bigint) => formatUnits(amount, decimals);
 
@@ -147,7 +144,7 @@ test.describe('CHECKOUT PARITY — every seller, the bound process design, every
             .toHaveAttribute('data-method', slug, { timeout: 30000 });
 
         // Every seller: one row each, named by its profile, priced from its own catalog.
-        const breakdown = page.getByTestId('cart-contributor-breakdown');
+        const breakdown = contributorBreakdown(page);
         await expect(breakdown, 'the checkout prices each seller in its own row').toBeVisible({ timeout: 30000 });
         await expect(breakdown.locator('[data-testid^="kit-row-payment-"]'), 'one priced row per seller').toHaveCount(SELLERS.length);
         for (const [i, s] of SELLERS.entries()) {

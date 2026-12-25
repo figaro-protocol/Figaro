@@ -116,7 +116,7 @@ test.describe('/sign counter-sign — shared review before commit (devnet)', () 
         });
 
         // ── On-chain truth: exactly one NEW OrderCommitted for the buyer ──
-        const event = await nextCommitted(queryCommitted, committedBefore.length, 'a new OrderCommitted lands on-chain for the buyer');
+        const event = await nextCommitted(queryCommitted, committedBefore.length);
         expect(event.args.seller?.toLowerCase(), 'committed against the bound seller')
             .toBe(SELLER.toLowerCase());
         const receipt = await publicClient.getTransactionReceipt({ hash: event.transactionHash });

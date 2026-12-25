@@ -56,7 +56,7 @@ import {
 import { formatToken } from '@/lib/shared/utils';
 import { truncateHex } from '@/lib/shared/formatHex';
 import { ANVIL_ACCOUNTS, ANVIL_KEYS, ANVIL_MNEMONIC } from '../anvilAccounts';
-import { TEST_TOKEN_ABI, acceptNextOrder, committedOrders, openCheckout, placeOrder, sendSealed, tokenBalance, openOrderPage, resolveOpenProcess, resolveProcess, sendAs, mintTestTokens, attestations, confirmPreview, authorizeIfAsked, fundBondFromToken, nextCommitted, openAuditEvidence, seedOneItemSeller } from './devnet-steps';
+import { TEST_TOKEN_ABI, acceptNextOrder, committedOrders, openCheckout, placeOrder, sendSealed, tokenBalance, openOrderPage, resolveOpenProcess, resolveProcess, sendAs, mintTestTokens, attestations, confirmPreview, authorizeIfAsked, fundBondFromToken, nextCommitted, openAuditEvidence, seedOneItemSeller, coreTokenBalances } from './devnet-steps';
 
 let CONTENT_CLAUSE: Hex;
 test.beforeAll(async () => {
@@ -131,10 +131,7 @@ test.describe('FREELANCE VALUE CHAIN — three bonded deliverables over the encr
     test.setTimeout(600_000);
 
     test('client signs, freelancers bond and deliver, one resolve pays the chain', async ({ page }) => {
-        const config = readLocalDeploymentConfig();
-        const core = config.figaroCore as Hex;
-        const token = config.tokenAddress as Hex;
-        const balanceOf = (who: Hex) => tokenBalance(token, who);
+        const { core, token, balanceOf } = coreTokenBalances();
 
         const slug = await findFreelancerChainProcessDesign();
         const sellers = CHAIN_SELLERS.map((s) => ({

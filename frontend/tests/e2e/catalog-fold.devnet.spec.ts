@@ -48,7 +48,7 @@ import { type Hex } from 'viem';
 import { privateKeyToAccount, mnemonicToAccount } from 'viem/accounts';
 import { keyOf, primeRegisteredClauseSpecs, publishSealingKeys, onboardSeller, pinnedAgreementText, registryClause, publishSingleOrderDesign } from './devnet-helpers';
 import { ANVIL_KEYS, ANVIL_MNEMONIC } from '../anvilAccounts';
-import { acceptNextOrder, committedOrders, confirmPreview, openCheckout, placeOrder, sendSealed, tradeBalances, nextCommitted, openAuditEvidence, verifyAgreementOnAudit } from './devnet-steps';
+import { committedOrders, confirmPreview, openCheckout, placeOrder, sendSealed, tradeBalances, openAuditEvidence, verifyAgreementOnAudit, acceptCommitted } from './devnet-steps';
 
 // Clause keys are located by the names their specs carry (`keyOf`), over
 // the specs the chain registered — primed once per file.
@@ -130,11 +130,7 @@ test.describe('CATALOG→LEAF fold — physical catalog data derives onto the ca
         // ── ACCEPT: the seller counter-signs → the order commits on-chain ──
         // This browser context relayed one order to this seller: exactly one
         // card, so the accept is this order's (a strict locator).
-        await acceptNextOrder(page, SELLER, { only: true });
-
-        const queryCommitted = () => committedOrders(BUYER);
-        const event = await nextCommitted(queryCommitted, committedBefore, 'a new OrderCommitted lands on-chain');
-        expect(event.args.seller?.toLowerCase(), 'committed against the cargo seller').toBe(SELLER.toLowerCase());
+        const event = await acceptCommitted(page, BUYER, SELLER, committedBefore, 'committed against the cargo seller', { only: true });
         const processId = event.args.processId!;
         const checkoutHash = event.args.checkoutHash as `0x${string}`;
 

@@ -32,7 +32,7 @@ import {
     anchoredProcessDesignHash, isBindingOf, LOCAL_ANVIL, publishSealingKeys, localPublicClient, fillPosCheckout,
 } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
-import { confirmPreview, mintTestTokens, openCheckout, resolveProcess, tradeBalances, nextCommitted, openAuditFinancials, tokenAllowance, committedOrders, acceptNextOrder, seedOneItemSeller } from './devnet-steps';
+import { confirmPreview, mintTestTokens, openCheckout, resolveProcess, tradeBalances, nextCommitted, openAuditFinancials, tokenAllowance, committedOrders, acceptNextOrder, seedOneItemSeller, auditCashflowRows } from './devnet-steps';
 
 // Clause keys are located by the names their specs carry (`keyOf`), over
 // the specs the chain registered — primed once per file.
@@ -177,7 +177,7 @@ test.describe('Orders consolidation — buyer orders → seller accepts on /orde
         // (Pattern 14: on a persisted devnet a generic row locator can match a
         // PRIOR run's order — confirm the action by the chain event it lands,
         // then assert THAT exact order's row in the UI.)
-        const event = await nextCommitted(queryCommitted, committedBefore.length, 'a new OrderCommitted lands on-chain for the buyer');
+        const event = await nextCommitted(queryCommitted, committedBefore.length);
 
         // ── UI reaction: THIS order's row reaches Active on /orders with NO
         // reload — the live watcher path (regression guard: unstable onLogs refs
@@ -262,7 +262,7 @@ test.describe('Orders consolidation — buyer orders → seller accepts on /orde
         await openAuditFinancials(page, processId);
         // One order: one cash-flow row per FigaroCore transfer, one of each kind,
         // and one for the order fee its commit paid.
-        const cashflowRows = page.locator('[data-testid="document-lines-financial-statements-process"] tbody tr');
+        const cashflowRows = auditCashflowRows(page);
         await expect(cashflowRows, 'one cash-flow row per FigaroCore transfer of the one order, and one for its order fee').toHaveCount(5, { timeout: 30000 });
         for (const kind of ['commit-buyer-deposit', 'commit-seller-deposit', 'resolve-buyer-refund', 'resolve-seller-payout', 'commit-order-fee']) {
             await expect(cashflowRows.filter({ hasText: kind }), `one ${kind} row`).toHaveCount(1);

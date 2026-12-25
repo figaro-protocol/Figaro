@@ -50,14 +50,13 @@ import {
     confirmAgreementPreviews,
     discoverMembers,
     fillDeliveryCheckout,
-    readLocalDeploymentConfig,
     isBindingOf,
     publishSealingKeys,
     standAtDeliveryDevice,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS, ANVIL_MNEMONIC } from '../anvilAccounts';
 import { calculateBonds } from '@figaro-protocol/sdk';
-import { acceptOrderAs, committedOrders, openCheckout, placeOrder, resolveProcess, sendSealed, tokenBalance, chooseMethod, ensureDeliveryBound, expectNoCourierDesignated, openAuditFinancials } from './devnet-steps';
+import { acceptOrderAs, committedOrders, openCheckout, placeOrder, resolveProcess, sendSealed, chooseMethod, ensureDeliveryBound, expectNoCourierDesignated, openAuditFinancials, coreTokenBalances, contributorBreakdown } from './devnet-steps';
 
 
 const BUYER = ANVIL_ACCOUNTS[4] as Hex; // anvil[4] — shared with kit-diamond and clause-authoring
@@ -68,10 +67,7 @@ test.describe('BUYER-ASSIGNED — the buyer picks the courier at checkout (devne
 
     test('unbound binding → picker checkout → commits against the buyer\'s pick → one resolve pays both', async ({ page }) => {
 
-        const config = readLocalDeploymentConfig();
-        const core = config.figaroCore as Hex;
-        const token = config.tokenAddress as Hex;
-        const balanceOf = (who: Hex) => tokenBalance(token, who);
+        const { core, balanceOf } = coreTokenBalances();
 
         await standAtDeliveryDevice(page);
 
@@ -122,7 +118,7 @@ test.describe('BUYER-ASSIGNED — the buyer picks the courier at checkout (devne
         // The unbound courier node surfaces as the buyer's choice: the P&L row
         // reads "(choose below)" and the picker renders. On the designated
         // path (local-commerce) this surface never mounts.
-        const breakdown = page.getByTestId('cart-contributor-breakdown');
+        const breakdown = contributorBreakdown(page);
         await expect(breakdown, 'the P&L renders the per-contributor breakdown').toBeVisible({ timeout: 30000 });
         await expect(breakdown, 'the unbound node awaits the buyer\'s choice').toContainText('(choose below)');
         const picker = page.getByTestId('seller-catalog-picker');

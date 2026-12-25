@@ -13,7 +13,7 @@ import { chromium, expect, type BrowserContext, type Page, type TestInfo } from 
 import { formatUnits, type Hex } from 'viem';
 import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import { E2E_CHAIN, LOCAL_ANVIL, RPC_URL, localPublicClient, waitForConnected } from './devnet-helpers';
-import { tokenBalance } from './devnet-steps';
+import { confirmPreview, nextCommitted, tokenBalance } from './devnet-steps';
 import { attachLocalSigner } from './local-signer';
 import { acceptDialogs, gotoAsWallet } from './devnet-multi-test';
 
@@ -101,4 +101,23 @@ export async function openSmokeContext(testInfo: TestInfo, parties: { seller: Pr
         await ctx.close();
         throw error;
     }
+}
+
+/**
+ * The smoke seller accepts the order waiting on it, on its orders page, and
+ * confirms the agreement preview; then the chain gains the order:
+ * `queryCommitted` (the spec's own read of `OrderCommitted`) holds one event
+ * more than `before`. Returns it. The waits are a public chain's;
+ * `cardPatience` is how long the order may take to reach the seller's page.
+ */
+export async function smokeSellerAccepts<E>(
+    page: Page, switchTo: (address: Hex, url: string) => Promise<void>, seller: Hex,
+    queryCommitted: () => Promise<readonly E[]>, before: number, cardPatience: number,
+): Promise<E> {
+    await switchTo(seller, '/orders?e2e=devnet');
+    await page.getByTestId('orders-list').waitFor({ timeout: 60_000 });
+    await page.getByTestId('order-your-turn-card').first().waitFor({ state: 'visible', timeout: cardPatience });
+    await page.getByTestId('btn-accept-order').first().click();
+    await confirmPreview(page, undefined, 120_000);
+    return nextCommitted(queryCommitted, before, 'OrderCommitted lands on-chain', { timeout: 600_000, intervals: [5_000] });
 }

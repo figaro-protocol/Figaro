@@ -59,7 +59,7 @@ import { ANVIL_KEYS, ANVIL_MNEMONIC } from '../anvilAccounts';
 import { decodeContentFromSpec, encodeContentFromSpec } from '@figaro-protocol/sdk/clauses';
 import { getClauseSpec } from '@/lib/shared/clauseSpecSource';
 import type { Page } from '@playwright/test';
-import { acceptNextOrder, committedOrders, confirmPreview, openCheckout, placeOrder, sendSealed, tradeBalances, nextCommitted, attestations, openOrders, openOrderPage, fundDevnetWallets } from './devnet-steps';
+import { committedOrders, confirmPreview, openCheckout, placeOrder, sendSealed, tradeBalances, attestations, openOrders, openOrderPage, fundDevnetWallets, acceptCommitted } from './devnet-steps';
 
 /** The kept private witness entry in this browser whose place ends at the
  *  content reference, read out of band from localStorage; null when none. */
@@ -199,11 +199,7 @@ test.describe('CONTENT DELIVERY — the digital hand-off ceremony, encrypted to 
             E2E_HANDOFF_OVER_XMTP ? 'the order crossed the broker, not the mock bus' : 'the order crossed the mock bus')
             .toBe(!E2E_HANDOFF_OVER_XMTP);
 
-        await acceptNextOrder(page, SELLER);
-
-        const queryCommitted = () => committedOrders(BUYER);
-        const event = await nextCommitted(queryCommitted, committedBefore, 'a new OrderCommitted lands on-chain');
-        expect(event.args.seller?.toLowerCase(), 'committed against the digital seller').toBe(SELLER.toLowerCase());
+        const event = await acceptCommitted(page, BUYER, SELLER, committedBefore, 'committed against the digital seller');
         const processId = event.args.processId!;
 
         // Value leg — the bond LOCK, read from the token contract.

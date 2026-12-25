@@ -1333,6 +1333,10 @@ export function deliveryClauseKeys(): Record<keyof typeof DELIVERY_CLAUSE_NAMES,
     ) as Record<keyof typeof DELIVERY_CLAUSE_NAMES, Hex>;
 }
 
+/** The property-transfer clause's key, located by the name its spec carries over the specs
+ *  `primeRegisteredClauseSpecs` loaded (call it first). */
+export const propertyTransferClauseKey = (): Hex => keyOf('figaro-property-transfer');
+
 /** The two process designs `frontend/scripts/populate-test-data.mjs` seeds, recognized
  *  by SHAPE among the anchored ones — never by slug, name or registration order
  *  (the deploy anchors the reference process designs before the seeds):

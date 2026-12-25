@@ -44,8 +44,8 @@ import {
     latestMemberProfileURI, DELIVERY_DEVICE, fillPosCheckout,
     sellerProcessDesignRows,
 } from './devnet-helpers';
-import { ITEM_PRICE, SMOKE_TRADE_TIMEOUT, expectSmokeWalletsFunded, openSmokeContext, smokeParties } from './live-order-shared';
-import { tokenBalance, mintTestTokens, nextCommitted, placeOrder, confirmPreview, sendSealed } from './devnet-steps';
+import { ITEM_PRICE, SMOKE_TRADE_TIMEOUT, expectSmokeWalletsFunded, openSmokeContext, smokeParties, smokeSellerAccepts } from './live-order-shared';
+import { tokenBalance, mintTestTokens, placeOrder, confirmPreview, sendSealed, addToCartButton, cartToCheckout, clickResolve, auditCashflowRows } from './devnet-steps';
 
 // Clause keys are located by the names their specs carry (`keyOf`), over
 // the specs the chain registered — primed once per file.
@@ -201,11 +201,12 @@ test.describe('LIVE ORDER — a public deployment traded through the real UI', (
             }, { timeout: E2E_CHAIN === 'sepolia' ? 420_000 : 60_000, intervals: [1_000], message: 'the seller surfaces on /discover' }).toBe(true);
 
             // ═══ 3. BUYER — order → checkout → sign → relay ═══════════════════
-            const committedBefore = (await scanContractEvents(publicClient, { address: core, abi: CORE_ABI, eventName: 'OrderCommitted', args: { buyer: buyer.address } })).length;
+            const queryCommitted = () => scanContractEvents(publicClient, { address: core, abi: CORE_ABI, eventName: 'OrderCommitted', args: { buyer: buyer.address } });
+            const committedBefore = (await queryCommitted()).length;
             const [buyerT0, sellerT0, coreT0] = await Promise.all([balanceOf(buyer.address), balanceOf(seller.address), balanceOf(core)]);
             await switchTo(buyer.address, `/s/view?seller=${seller.address}&e2e=devnet`);
             await page.getByTestId('member-detail-view').waitFor({ timeout: 120_000 });
-            const addBtn = page.locator('[data-testid^="btn-add-"]').first();
+            const addBtn = addToCartButton(page);
             // The catalog may still be propagating on the gateway for the
             // browser's own read — reload until the item renders.
             await expect.poll(async () => {
@@ -216,23 +217,14 @@ test.describe('LIVE ORDER — a public deployment traded through the real UI', (
                 await page.waitForTimeout(8_000);
                 return addBtn.isVisible().catch(() => false);
             }, { timeout: E2E_CHAIN === 'sepolia' ? 300_000 : 60_000, intervals: [1_000], message: 'the catalog item renders on the seller page' }).toBe(true);
-            await addBtn.click();
-            await page.getByTestId('btn-review-order').click();
-            await page.getByTestId('checkout-view').waitFor({ timeout: 60_000 });
+            await cartToCheckout(page, undefined, 60_000);
             await fillPosCheckout(page, 'consume-onsite');
             await placeOrder(page, 'buyer connected + order ready → "Place order"', 60_000);
             await confirmPreview(page, undefined, 60_000);
             await sendSealed(page, undefined, { panel: 300_000, answer: 60_000 });
 
             // ═══ 4. SELLER — accept on /orders = counter-sign + commit ════════
-            await switchTo(seller.address, '/orders?e2e=devnet');
-            await page.getByTestId('orders-list').waitFor({ timeout: 60_000 });
-            await page.getByTestId('order-your-turn-card').first().waitFor({ state: 'visible', timeout: 120_000 });
-            await page.getByTestId('btn-accept-order').first().click();
-            await page.getByTestId('agreement-preview-modal').waitFor({ state: 'visible', timeout: 120_000 });
-            await page.getByTestId('preview-confirm').click();
-            const queryCommitted = () => scanContractEvents(publicClient, { address: core, abi: CORE_ABI, eventName: 'OrderCommitted', args: { buyer: buyer.address } });
-            const event = await nextCommitted(queryCommitted, committedBefore, 'OrderCommitted lands on-chain', { timeout: 600_000, intervals: [5_000] });
+            const event = await smokeSellerAccepts(page, switchTo, seller.address, queryCommitted, committedBefore, 120_000);
             const processId = event.args.processId!;
             expect(event.args.seller?.toLowerCase(), 'committed against the wizard seller').toBe(seller.address.toLowerCase());
             const receipt = await publicClient.getTransactionReceipt({ hash: event.transactionHash });
@@ -249,9 +241,7 @@ test.describe('LIVE ORDER — a public deployment traded through the real UI', (
             const resolvedBefore = (await scanContractEvents(publicClient, { address: core, abi: CORE_ABI, eventName: 'ProcessResolved', args: { buyer: buyer.address } })).length;
             await switchTo(buyer.address, `/orders/view?process=${processId}&e2e=devnet`);
             await page.getByTestId('order-timeline-view').waitFor({ timeout: 120_000 });
-            const resolveBtn = page.getByTestId('capability-execute-resolve-process');
-            await expect(resolveBtn, 'the buyer can resolve').toBeEnabled({ timeout: 120_000 });
-            await resolveBtn.click();
+            await clickResolve(page, 'the buyer can resolve', 120_000);
             await expect.poll(async () => (await scanContractEvents(publicClient, { address: core, abi: CORE_ABI, eventName: 'ProcessResolved', args: { buyer: buyer.address } })).length, { timeout: 600_000, intervals: [5_000], message: 'ProcessResolved lands on-chain' }).toBe(resolvedBefore + 1);
             const [buyerT2, sellerT2, coreT2] = await Promise.all([balanceOf(buyer.address), balanceOf(seller.address), balanceOf(core)]);
             expect(buyerT0 - buyerT2, 'buyer net paid exactly the payment').toBe(event.args.payment!);
@@ -283,7 +273,7 @@ test.describe('LIVE ORDER — a public deployment traded through the real UI', (
             await page.goto(`/audit/view?process=${processId}&e2e=devnet`, { waitUntil: 'domcontentloaded' });
             await page.getByTestId('audit-page').waitFor({ timeout: 120_000 });
             await expect(page.getByTestId('financials-view'), 'the audit package renders').toBeVisible({ timeout: 120_000 });
-            await expect(page.locator('[data-testid="document-lines-financial-statements-process"] tbody tr').first(), 'the on-chain events surface in the cash-flow log').toBeVisible({ timeout: 120_000 });
+            await expect(auditCashflowRows(page).first(), 'the on-chain events surface in the cash-flow log').toBeVisible({ timeout: 120_000 });
             testInfo.annotations.push({ type: 'resolved', description: `process ${processId} resolved; buyer −${formatUnits(event.args.payment!, decimals)} ${symbol}, seller +${formatUnits(event.args.payment!, decimals)} ${symbol}` });
         } finally {
             await ctx.close();

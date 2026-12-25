@@ -26,9 +26,9 @@
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
 import { type Hex } from 'viem';
 import { calculateBonds } from '@figaro-protocol/sdk';
-import { readLocalDeploymentConfig, waitForConnected, publishSealingKeys, mockBusMessageTypes } from './devnet-helpers';
+import { waitForConnected, publishSealingKeys, mockBusMessageTypes } from './devnet-helpers';
 import { ANVIL_ACCOUNTS } from '../anvilAccounts';
-import { committedOrders, confirmPreview, placeOrder, tokenBalance, nextCommitted, resolvedProcesses, openCheckout, resolveProcess, authorizeIfAsked } from './devnet-steps';
+import { committedOrders, confirmPreview, placeOrder, nextCommitted, resolvedProcesses, openCheckout, resolveProcess, authorizeIfAsked, coreTokenBalances } from './devnet-steps';
 import { WIZARD_MEMBER } from './test-helpers';
 
 // anvil[13] — the wizard-registered seller, bound to the seed process design.
@@ -42,10 +42,7 @@ test.describe('a trade over the links-only channel, with no messaging network (d
     test.setTimeout(240_000);
 
     test('the order travels as a copied link, commits, and the buyer closes the process', async ({ page }) => {
-        const config = readLocalDeploymentConfig();
-        const core = config.figaroCore as Hex;
-        const token = config.tokenAddress as Hex;
-        const balanceOf = (who: Hex) => tokenBalance(token, who);
+        const { core, balanceOf } = coreTokenBalances();
         const committedEvents = () => committedOrders(BUYER);
         const committedBefore = await committedEvents();
         const [buyer0, seller0, core0] = await Promise.all([balanceOf(BUYER), balanceOf(SELLER), balanceOf(core)]);
@@ -90,7 +87,7 @@ test.describe('a trade over the links-only channel, with no messaging network (d
         await confirmPreview(page);
 
         // ── On-chain: one new OrderCommitted for this buyer and seller ──
-        const committed = await nextCommitted(committedEvents, committedBefore.length, 'a new OrderCommitted lands on-chain for the buyer');
+        const committed = await nextCommitted(committedEvents, committedBefore.length);
         expect(committed.args.seller?.toLowerCase()).toBe(SELLER.toLowerCase());
         await expect(page.getByText('Commitment submitted on-chain.')).toBeVisible({ timeout: 30000 });
         const payment = committed.args.payment!;

@@ -64,7 +64,7 @@ import {
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS, ANVIL_MNEMONIC } from '../anvilAccounts';
 import { calculateBonds } from '@figaro-protocol/sdk';
-import { acceptOrderAs, committedOrders, confirmPreview, placeOrder, resolveProcess, sendSealed, tokenBalance, ensureDesignBound, openAudit, openSellerPage, cartToCheckout, tokenAllowance, authorizeIfAsked, fundBondFromToken, nextCommitted, openOrderPage, expectEvidenceLeaves, designates, mintTestTokens } from './devnet-steps';
+import { acceptOrderAs, committedOrders, confirmPreview, placeOrder, resolveProcess, sendSealed, tokenBalance, ensureDesignBound, openAudit, openSellerPage, cartToCheckout, tokenAllowance, authorizeIfAsked, fundBondFromToken, nextCommitted, openOrderPage, expectEvidenceLeaves, designates, mintTestTokens, contributorBreakdown, auditCashflowRows, witnessExecute } from './devnet-steps';
 
 
 const BUYER = ANVIL_ACCOUNTS[0] as Hex; // anvil[0] — the fixture's default buyer
@@ -214,7 +214,7 @@ test.describe('VALUE-ADDED CHAIN — one buyer binds three sellers; one resolve 
         // The P&L, externalized BEFORE signing: one row per contributor, each
         // priced live from that contributor's own catalog (lead 1 + courier 1 +
         // supplier 1), and the buyer's total lock = 2× the chain total.
-        const breakdown = page.getByTestId('cart-contributor-breakdown');
+        const breakdown = contributorBreakdown(page);
         await expect(breakdown, 'checkout shows the per-contributor breakdown').toBeVisible({ timeout: 30000 });
         await expect(page.getByTestId('cart-kit-total'), 'the chain total sums every contributor')
             .toHaveText(/^3(\.0*)?$/, { timeout: 15000 });
@@ -364,7 +364,7 @@ test.describe('VALUE-ADDED CHAIN — one buyer binds three sellers; one resolve 
             seller: Hex, stageLabel: string, expectedOnTimeline: number, label: string,
         ) => {
             await openOrderPage(page, seller, processId);
-            const attest = page.getByTestId('capability-execute-submit-clause-attestation').first();
+            const attest = witnessExecute(page).first();
             await expect(attest, `${label}'s generic attest capability surfaces`).toBeVisible({ timeout: 30000 });
             await expect(attest).toBeEnabled({ timeout: 30000 });
             await attest.click();
@@ -420,7 +420,7 @@ test.describe('VALUE-ADDED CHAIN — one buyer binds three sellers; one resolve 
             'the consolidated statement renders',
         ).toBeVisible({ timeout: 30000 });
         await expect(
-            page.locator('[data-testid="document-lines-financial-statements-process"] tbody tr'),
+            auditCashflowRows(page),
             'per order, one cash-flow row per FigaroCore transfer (two bonds in, payout and refund out) and one for the order fee its commit paid: 3 orders × 5',
         ).toHaveCount(15, { timeout: 30000 });
 

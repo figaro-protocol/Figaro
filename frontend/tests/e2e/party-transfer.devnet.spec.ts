@@ -54,7 +54,7 @@ import {
 } from '@figaro-protocol/sdk';
 import { encodeContentFromSpec } from '@figaro-protocol/sdk/clauses';
 import { getClauseSpec, specSource } from '@/lib/shared/clauseSpecSource';
-import { keyOf, localPublicClient, pinJSONToIPFS, primeRegisteredClauseSpecs, readLocalDeploymentConfig, seedAgreementLocator } from './devnet-helpers';
+import { keyOf, localPublicClient, pinJSONToIPFS, primeRegisteredClauseSpecs, readLocalDeploymentConfig, seedAgreementLocator, propertyTransferClauseKey } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { commitRootOrder, tokenBalance, mintTestTokens, rootOrderFrom, resolveRootOrder, attestations, openOrderPage } from './devnet-steps';
 
@@ -78,7 +78,7 @@ test.describe('PARTY TRANSFER — a party sends tokens to another party of an op
         // ── The clauses, located by name over what the chain registered. ──
         await primeRegisteredClauseSpecs();
         const COMMERCE = keyOf('figaro-commerce');
-        const TRANSFER = keyOf('figaro-property-transfer');
+        const TRANSFER = propertyTransferClauseKey();
         const transferSpec = getClauseSpec(TRANSFER);
         expect(transferSpec?.stages?.[STAGE], 'the property-transfer clause\'s registered spec declares stage 1').toBeTruthy();
 

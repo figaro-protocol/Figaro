@@ -141,7 +141,7 @@ test.describe('checkout process design choice — two bindings force the buyer t
         await acceptNextOrder(page, SELLER.address);
 
         // ── On-chain truth: exactly one NEW OrderCommitted for the buyer ──
-        const event = await nextCommitted(queryCommitted, committedBefore.length, 'a new OrderCommitted lands on-chain for the buyer');
+        const event = await nextCommitted(queryCommitted, committedBefore.length);
         expect(event.args.seller?.toLowerCase(), 'committed against the two-binding seller')
             .toBe(SELLER.address.toLowerCase());
         const receipt = await publicClient.getTransactionReceipt({ hash: event.transactionHash });

@@ -40,7 +40,7 @@ import { keccak256, stringToHex, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { encodeContentFromSpec } from '@figaro-protocol/sdk/clauses';
 import { clauseIsProcessDesignScoped, getClauseSpec } from '@/lib/shared/clauseSpecSource';
-import { keyOf, pinWitnessBytes, primeRegisteredClauseSpecs, readLocalDeploymentConfig } from './devnet-helpers';
+import { keyOf, pinWitnessBytes, primeRegisteredClauseSpecs, readLocalDeploymentConfig, propertyTransferClauseKey } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { commitRootOrder, rootOrderFrom, resolveRootOrder, attestDirect, attestations, openOrderPage } from './devnet-steps';
 
@@ -60,7 +60,7 @@ test.describe('ATTESTATIONS COMPARED — the order page compares the parties\' f
         // ── The clauses, located by name over what the chain registered. ──
         await primeRegisteredClauseSpecs();
         const COMMERCE = keyOf('figaro-commerce');
-        const TRANSFER = keyOf('figaro-property-transfer');
+        const TRANSFER = propertyTransferClauseKey();
         const transferSpec = getClauseSpec(TRANSFER);
         expect(transferSpec, 'the property-transfer clause is registered and its spec loads').toBeTruthy();
         expect(clauseIsProcessDesignScoped(TRANSFER), 'its spec declares it composed for the whole process design').toBe(true);

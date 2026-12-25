@@ -33,9 +33,9 @@ import {
 } from './devnet-helpers';
 import { attachLocalSigner } from './local-signer';
 import { publishProbeProcessDesign } from './probeProcessDesign';
-import { expectBatchCompleted, requireRelayBinary, withRelay } from './relayProcess';
+import { expectBatchCompleted, requireRelayBinary, withRelay, batchPathOption } from './relayProcess';
 import { BATCH_VERIFIER_ABI, ERC20_ABI, calculateBonds } from '@figaro-protocol/sdk';
-import { confirmPreview, openCheckout, sendSealed, tokenBalance, attestations, specKey, openOrders, openOrderPage, witnessCapability, witnessExecute, seedOneItemSeller, fundDevnetWallets, mintTestTokens } from './devnet-steps';
+import { confirmPreview, openCheckout, sendSealed, tokenBalance, attestations, specKey, openOrders, openOrderPage, witnessCapability, witnessExecute, seedOneItemSeller, fundDevnetWallets, mintTestTokens, clickResolve } from './devnet-steps';
 
 const RELAY_PORT = 3013;
 
@@ -127,7 +127,7 @@ test.describe('BATCH PROCESS — two orders on the batch path through the UI (de
             await publishSealingKeys(page, [lead.address, coSeller.address]);
             // ── CHECKOUT: the batch path, two orders signed. ──
             await openCheckout(page, buyer.address, lead.address);
-            const batchOption = page.getByTestId('checkout-path-option-batch');
+            const batchOption = batchPathOption(page);
             await expect(batchOption, 'the batch path is offered: both sellers accept it and the relay passes the check').toBeEnabled({ timeout: 60000 });
             await batchOption.check();
             await expect(page.getByTestId('checkout-path-batch'), 'the orders are signed for the verifier').toContainText(verifier, { ignoreCase: true });
@@ -194,9 +194,7 @@ test.describe('BATCH PROCESS — two orders on the batch path through the UI (de
 
             // ── RESOLVE: the buyer, on the order page, through the relay. ──
             await openOrderPage(page, buyer.address, processId, undefined, 60000);
-            const resolveBtn = page.getByTestId('capability-execute-resolve-process');
-            await expect(resolveBtn, 'the buyer can resolve the batched process').toBeEnabled({ timeout: 60000 });
-            await resolveBtn.click();
+            await clickResolve(page, 'the buyer can resolve the batched process', 60000);
             const resolved = () => publicClient.getContractEvents({
                 address: verifier, abi: BATCH_VERIFIER_ABI, eventName: 'ProcessResolved', args: { processId }, fromBlock: 0n,
             });

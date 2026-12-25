@@ -52,7 +52,7 @@ import { publishProbeProcessDesign } from './probeProcessDesign';
 import { PROCESS_DESIGN_KIND } from '@figaro-protocol/sdk';
 import { deriveProcessDesignSlug } from '@/lib/shared/processDesign';
 import { ANVIL_MNEMONIC } from '../anvilAccounts';
-import { acceptNextOrder, committedOrders, confirmPreview, openCheckout, placeOrder, resolveProcess, sendSealed, tradeBalances, nextCommitted, stakeBaseline, expectReclaimHeldInFlight, expectForeignInFlightCaveat, fundDevnetWallets } from './devnet-steps';
+import { committedOrders, confirmPreview, openCheckout, placeOrder, resolveProcess, sendSealed, tradeBalances, stakeBaseline, expectReclaimHeldInFlight, expectForeignInFlightCaveat, fundDevnetWallets, acceptCommitted } from './devnet-steps';
 
 
 
@@ -121,11 +121,7 @@ test.describe('The list of keys (process design kind) withdraw — the commits==
 
         // This browser context relayed one order to this seller: exactly one
         // card, so the accept is this order's (a strict locator).
-        await acceptNextOrder(page, SELLER, { only: true });
-
-        const queryCommitted = () => committedOrders(BUYER);
-        const event = await nextCommitted(queryCommitted, committedBefore, 'a new OrderCommitted lands on-chain');
-        expect(event.args.seller?.toLowerCase(), 'committed against the bound seller').toBe(SELLER.toLowerCase());
+        const event = await acceptCommitted(page, BUYER, SELLER, committedBefore, 'committed against the bound seller', { only: true });
         const processId = event.args.processId!;
         const payment = event.args.payment!;
 
