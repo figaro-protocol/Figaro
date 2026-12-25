@@ -42,6 +42,7 @@ import {
     E2E_CHAIN, assertPinnedInIpfs, readAgreementBinding, readLocalDeploymentConfig, referenceProcessDesignSlug, referenceProcessDesignHash, isBindingOf, resolveIpfsURI, scanContractEvents,
     primeRegisteredClauseSpecs, witnessedAgreementLocator, publishSealingKeys, clearStorageKeepingSealingKeys, localPublicClient, isRegisteredMember, readKeyBinding, setChainBalance,
     latestMemberProfileURI, DELIVERY_DEVICE, fillPosCheckout,
+    sellerProcessDesignRows,
 } from './devnet-helpers';
 import { ITEM_PRICE, SMOKE_TRADE_TIMEOUT, expectSmokeWalletsFunded, openSmokeContext, smokeParties } from './live-order-shared';
 import { tokenBalance, mintTestTokens, nextCommitted, placeOrder, confirmPreview, sendSealed } from './devnet-steps';
@@ -141,7 +142,7 @@ test.describe('LIVE ORDER — a public deployment traded through the real UI', (
             await page.locator('input[name="defaultTokenAddress"]').first().check();
             await page.getByRole('button', { name: /^Next/ }).click();
             await expect(page).toHaveURL(/\/members\/processes/);
-            const rows = page.locator('[data-testid^="seller-process-design-row-"]');
+            const rows = sellerProcessDesignRows(page);
             await rows.first().waitFor({ state: 'visible', timeout: 120_000 });
             const checked = page.locator('[data-testid^="seller-process-design-row-"] input[type="checkbox"]:checked');
             while (await checked.count() > 0) await checked.first().uncheck();

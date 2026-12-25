@@ -167,6 +167,14 @@ test("a named value the base held in that file passes, and so does one that move
     assert.deepEqual(addedValues(two, new Map([["sdk/tests/parties.ts", `export const BUYER = "${PLANTED}";\n`]])), []);
 });
 
+test("a file renamed brings its named values with it, and a third file that declares one is still a copy added", () => {
+    const two = new Map([...VALUES, ["sdk/tests/two.test.ts", `const BUYER = "${PLANTED}";\n`]]);
+    const moved = new Map([...VALUES, ["sdk/tests/renamed.test.ts", `const BUYER = "${PLANTED}";\n`]]);
+    assert.deepEqual(addedValues(two, moved), []);
+    const third = addedValues(two, new Map([...two, ["sdk/tests/three.test.ts", `const BUYER = "${PLANTED}";\n`]]));
+    assert.deepEqual(third.map((v) => v.file), ["sdk/tests/three.test.ts"]);
+});
+
 test("another name, another value and a short value are no copy", () => {
     for (const line of [
         `const SELLER = "${PLANTED}";`,

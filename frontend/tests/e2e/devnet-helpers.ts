@@ -143,6 +143,16 @@ export async function moveKeptWitnessesAside(page: Page): Promise<Record<string,
     return kept;
 }
 
+/** The rows of the "sell through" step: one per published process design. */
+export const sellerProcessDesignRows = (page: Page) => page.locator('[data-testid^="seller-process-design-row-"]');
+
+/** The process design hash the review screen states it would anchor. */
+export async function reviewedProcessDesignHash(page: Page): Promise<`0x${string}`> {
+    const hash = await page.getByTestId('designer-process-design-hash').getAttribute('title') as `0x${string}`;
+    expect(hash, 'the review screen states the composition it would anchor').toMatch(/^0x[0-9a-f]{64}$/i);
+    return hash;
+}
+
 /**
  * The agreement committed under `checkoutHash`, as the network holds it: its
  * address is the one the page's browser keeps for the first of `wallets` that
@@ -1572,8 +1582,7 @@ export async function publishOrAdoptReviewed(
     await confirmBtn.waitFor({ state: 'visible', timeout: 30000 });
     await waitForConnected(page);
     await onPublishScreen?.();
-    const reviewedHash = await page.getByTestId('designer-process-design-hash').getAttribute('title') as `0x${string}`;
-    expect(reviewedHash, 'the review screen states the composition it would anchor').toMatch(/^0x[0-9a-f]{64}$/i);
+    const reviewedHash = await reviewedProcessDesignHash(page);
     const { registeredAt } = await readKeyBinding(PROCESS_DESIGN_KIND, reviewedHash);
     if (registeredAt > 0n) {
         const anchored = page.getByTestId('review-already-anchored');

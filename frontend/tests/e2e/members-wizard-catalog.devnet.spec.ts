@@ -32,6 +32,7 @@ import { KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND } from '@figaro-protocol/sdk';
 import { deriveProcessDesignSlug } from '@/lib/shared/processDesign';
 import {
     discoverAnchoredProcessDesigns, latestMemberProfileURI, localPublicClient, referenceProcessDesignSlug, referenceProcessDesignHash, keyRegistryAddress, registeredKeys, pinnedCatalogOf,
+    sellerProcessDesignRows,
 } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { seedOneItemSeller } from './devnet-steps';
@@ -232,7 +233,7 @@ test.describe('member wizard — catalog and process designs steps (devnet)', ()
 
         // Every anchored process design is a row, in the chain's order — never a
         // list that waits on its process designs to settle into place.
-        const rows = page.locator('[data-testid^="seller-process-design-row-"]');
+        const rows = sellerProcessDesignRows(page);
         await expect(rows).toHaveCount(expected.length, { timeout: 30_000 });
         expect(await listedProcessDesignSlugs(page), 'rows follow the registry order').toEqual(expected);
 

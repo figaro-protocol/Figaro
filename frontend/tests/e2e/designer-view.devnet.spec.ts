@@ -21,10 +21,9 @@
  *
  * Additive UI-tier coverage. Requires Anvil + ./deploy-local.sh + Kubo.
  */
-import type { Hex } from 'viem';
 import { test, expect, ANVIL_ACCOUNTS } from './devnet-multi-test';
 import { composedClauseChip, publishProbeProcessDesign } from './probeProcessDesign';
-import { discoverAnchoredProcessDesigns, readKeyBinding, reviewDraft } from './devnet-helpers';
+import { discoverAnchoredProcessDesigns, readKeyBinding, reviewDraft, reviewedProcessDesignHash } from './devnet-helpers';
 import { PROCESS_DESIGN_KIND } from '@/lib/registries/contracts';
 import { deriveProcessDesignSlug } from '@/lib/shared/processDesign';
 
@@ -91,8 +90,7 @@ test.describe('Process design read-only inspector — /view?slug= (devnet)', () 
         });
         await page.waitForURL(/\/processes\/designer\/view\/?\?slug=.*intent=publish/, { timeout: 15000 });
         await expect(page.getByTestId('review-banner')).toBeVisible({ timeout: 30000 });
-        const reviewedHash = await page.getByTestId('designer-process-design-hash').getAttribute('title') as Hex;
-        expect(reviewedHash, 'the review screen states the composition it would anchor').toMatch(/^0x[0-9a-f]{64}$/i);
+        const reviewedHash = await reviewedProcessDesignHash(page);
         // The chain fact, read out-of-band — never from the screen that claims it:
         // the binding under the reviewed hash exists, and it is the one just published.
         const { registeredBy, registeredAt } = await readKeyBinding(PROCESS_DESIGN_KIND, reviewedHash);

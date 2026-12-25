@@ -40,7 +40,7 @@
 import { clampPublicGeohash } from "@figaro-protocol/sdk/clauses";
 import { expect, type Page } from "@playwright/test";
 import { test, gotoAsWallet } from "./devnet-multi-test";
-import { assertPinnedInIpfs, holdWalletSend, discoverAnchoredProcessDesigns, discoverMembers, discoverSeedProcessDesigns, isBindingOf, primeRegisteredClauseSpecs, readLocalDeploymentConfig, type DiscoveredProcessDesign, membersRegistryAddress, registeredKeys, latestMemberProfileURI, resolveIpfsURI, designerPinnedToken } from "./devnet-helpers";
+import { assertPinnedInIpfs, sellerProcessDesignRows, holdWalletSend, discoverAnchoredProcessDesigns, discoverMembers, discoverSeedProcessDesigns, isBindingOf, primeRegisteredClauseSpecs, readLocalDeploymentConfig, type DiscoveredProcessDesign, membersRegistryAddress, registeredKeys, latestMemberProfileURI, resolveIpfsURI, designerPinnedToken } from "./devnet-helpers";
 import { PROCESS_DESIGN_KIND } from '@figaro-protocol/sdk';
 // The one place the seller-page route is written — the spec follows the same
 // route the site links, never a second copy of the string.
@@ -139,7 +139,7 @@ async function onboardViaWizard(
     // is EXACTLY ONE single-order binding (the bilateral flow orders-accept
     // consumes), and the cleared state also makes the empty seller side
     // assertable.
-    const rows = page.locator('[data-testid^="seller-process-design-row-"]');
+    const rows = sellerProcessDesignRows(page);
     await rows.first().waitFor({ state: 'visible', timeout: 30_000 });
     // The binding surface tells a seller what a designer's token pin means
     // before it binds: every payment and bond under the process design moves in
