@@ -48,9 +48,10 @@ scripts, the agent prompts, the documents, the contracts' comments and the forma
   `figaro-process-design-clauses`, and the SDK's `PROCESS_CLAUSES_LEAF_KEY` / `PROCESS_CLAUSES_LEAF_LABEL` are
   `PROCESS_DESIGN_CLAUSES_LEAF_KEY` / `PROCESS_DESIGN_CLAUSES_LEAF_LABEL`. The hash of every process design that
   carries such clauses changes.
-- A clause spec's `block.design.scope` is `"agreement"` or `"process-design"` (was `"process"`). The five reference
-  clauses that declare it have new clause keys; in one of them, the utility-token clause, the field `currency` is
-  `token`.
+- A clause spec's `block.design.scope` is `"agreement"` or `"process-design"` (was `"process"`). Five reference
+  clauses declare it. The scope stands in a spec's `block`, which a clause key does not cover, so only two keys
+  change: `figaro-arbitration-kleros-core`, whose description names the scope, and `figaro-utility-token`, whose
+  field `currency` is `token`. The four fixtures that freeze these values are regenerated.
 - A member profile's field `processBindings` is `processDesignBindings` (`parseProcessDesignBindings`).
 - A published process design's slug is `process-design-<first 8 bytes>` (was `asm-…`), and a draft's handle
   `process-design-draft-<random>`.
