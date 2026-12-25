@@ -54,6 +54,10 @@ const H = { address: "0x00000000000000000000000000000000000000a1", chainId: 3133
 const GOLDEN_BYTES = new Uint8Array([0, 0, 0, 1, ...new TextEncoder().encode("hello-witness-content")]);
 const GOLDEN_REF = "0xf79b5d7502f9be068188a0f4a287418d11bd6e8aaa42c3ba28777e707571b7d6";
 const GOLDEN_KUBO_KEY = "bafkrwihxtnoxkaxzxydidcfa6srioqmncg6w5cvkilb3ukdxpzyhk4nx2y";
+/** A witness content address written out here, not through the SDK: the
+ *  multibase prefix `f`, CIDv1, the raw codec and keccak-256 at 32 bytes, then
+ *  the hash. The stand-in pins answer it, so a wrong `witnessContentCid` shows. */
+const writtenCid = (ref: string) => "f01551b20" + ref.slice(2);
 
 /** The blinding value a private reading is encoded with. */
 const BLINDING = `0x${"c7".repeat(32)}`;
@@ -102,7 +106,7 @@ const publishProximity = (content: Hex, pin: NonNullable<Parameters<typeof publi
 describe("publishWitnessContent", () => {
     it("pins public-disposition stage content as the exact preimage bytes", async () => {
         const content = proximityContent();
-        const pinKeccakRawBlock = vi.fn().mockResolvedValue(witnessContentCid(keccak256(content)));
+        const pinKeccakRawBlock = vi.fn().mockResolvedValue(writtenCid(keccak256(content)));
         await publishProximity(content, pinKeccakRawBlock);
         expect(pinKeccakRawBlock).toHaveBeenCalledExactlyOnceWith(hexToBytes(content));
     });
@@ -116,7 +120,7 @@ describe("publishWitnessContent", () => {
         expect(keccak256(GOLDEN_BYTES)).toBe(GOLDEN_REF);
         // The SDK export IS the derivation under test: both CID forms, direct.
         expect(witnessContentCidBase32(GOLDEN_REF)).toBe(GOLDEN_KUBO_KEY);
-        expect(witnessContentCid(GOLDEN_REF)).toBe("f01551b20" + GOLDEN_REF.slice(2));
+        expect(witnessContentCid(GOLDEN_REF)).toBe(writtenCid(GOLDEN_REF));
         await publishProximity(toHex(GOLDEN_BYTES), pinKeccakRawBlock);
         expect(pinKeccakRawBlock).toHaveBeenCalledOnce();
         expect(warn).not.toHaveBeenCalled();
@@ -168,7 +172,7 @@ describe("publishWitnessContent", () => {
 describe("publishWitnessContent — the agreement format's provenance leaf", () => {
     it("pins the format's own bytes as-is, with no spec", async () => {
         const content = provenanceLeafBytes(AGREEMENT_HASH, COMPOSITION);
-        const pinKeccakRawBlock = vi.fn().mockResolvedValue(witnessContentCid(keccak256(content)));
+        const pinKeccakRawBlock = vi.fn().mockResolvedValue(writtenCid(keccak256(content)));
         const warn = spyOnWarn();
         await publishWitnessContent({ clauseId: PROVENANCE_LEAF_KEY, stage: 0, content, ipfs: { pinKeccakRawBlock } });
         expect(pinKeccakRawBlock).toHaveBeenCalledExactlyOnceWith(hexToBytes(content));
@@ -202,7 +206,7 @@ describe("fetchWitnessContent", () => {
         const content = await fetchWitnessContent(GOLDEN_REF, { fetch: doFetch });
         expect(content).toBe(toHex(GOLDEN_BYTES));
         const url = doFetch.mock.calls[0][0] as string;
-        expect(url).toContain("/ipfs/f01551b20" + GOLDEN_REF.slice(2));
+        expect(url).toContain("/ipfs/" + writtenCid(GOLDEN_REF));
     });
 
     it("rejects bytes that do not hash back to the fingerprint", async () => {
@@ -225,7 +229,7 @@ describe("unpinWitnessContent", () => {
     it("unpins the CID the fingerprint derives", async () => {
         const unpin = vi.fn().mockResolvedValue(undefined);
         await unpinWitnessContent(GOLDEN_REF, { unpin });
-        expect(unpin).toHaveBeenCalledExactlyOnceWith("f01551b20" + GOLDEN_REF.slice(2));
+        expect(unpin).toHaveBeenCalledExactlyOnceWith(writtenCid(GOLDEN_REF));
     });
 
     it("rejects a refused unpin with the service's answer (the content stays pinned)", async () => {
@@ -362,7 +366,7 @@ describe("privacy is judged by the set the content was encoded from", () => {
         const atOne = encodeContentFromSpec(spec, { note: "on the scale" }, { stage: 1 });
         expect(keepPrivateWitnessContent(H, { orderHash: ORDER, clauseId: LADDER.clauseKey, stage: 1, content: atOne })).toBe("public");
         expect(keptEntries()).toEqual([]);
-        const pinPublic = vi.fn().mockResolvedValue(witnessContentCid(keccak256(atOne)));
+        const pinPublic = vi.fn().mockResolvedValue(writtenCid(keccak256(atOne)));
         await publishWitnessContent({ clauseId: LADDER.clauseKey, stage: 1, content: atOne, ipfs: { pinKeccakRawBlock: pinPublic } });
         expect(pinPublic).toHaveBeenCalledExactlyOnceWith(hexToBytes(atOne));
         expect(extractProcessLogs(order, [att(LADDER.clauseKey, 1, atOne)], () => null).missing).toEqual([]);
@@ -399,7 +403,7 @@ describe("privacy is judged by the set the content was encoded from", () => {
         const content = encodeContentFromSpec(getClauseSpec(PUBLIC.clauseKey)!, { reading: "7" }, { stage: 1 });
         expect(keepPrivateWitnessContent(H, { orderHash: ORDER, clauseId: PUBLIC.clauseKey, stage: 1, content })).toBe("public");
         expect(window.localStorage.length).toBe(0);
-        const pinKeccakRawBlock = vi.fn().mockResolvedValue(witnessContentCid(keccak256(content)));
+        const pinKeccakRawBlock = vi.fn().mockResolvedValue(writtenCid(keccak256(content)));
         await publishWitnessContent({ clauseId: PUBLIC.clauseKey, stage: 1, content, ipfs: { pinKeccakRawBlock } });
         expect(pinKeccakRawBlock).toHaveBeenCalledExactlyOnceWith(hexToBytes(content));
         expect(extractProcessLogs(order, [att(PUBLIC.clauseKey, 1, content)], () => null).missing).toEqual([]);
