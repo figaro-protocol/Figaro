@@ -44,19 +44,19 @@
  *             receipt through the SDK's `readFundingLegs`, is an edge in the
  *             value-flow graph; one resolve pays every seller in MOCK.
  */
-import { test, expect, gotoAsWallet } from './devnet-multi-test';
+import { test, expect } from './devnet-multi-test';
 import { calculateBonds } from '@figaro-protocol/sdk';
 import { projectResolutionGraph, projectValueFlow, readFundingLegs } from '@figaro-protocol/sdk/derive';
 import { privateKeyToAccount } from 'viem/accounts';
 import { parseUnits, type Hex } from 'viem';
 import {
-    LOCAL_ANVIL, confirmAgreementPreviews, fillFreelancerChainCheckout, findFreelancerChainProcessDesign, latestMemberProfileURI, readLocalDeploymentConfig, resolveIpfsURI, waitForConnected,
+    LOCAL_ANVIL, confirmAgreementPreviews, fillFreelancerChainCheckout, findFreelancerChainProcessDesign, latestMemberProfileURI, readLocalDeploymentConfig, resolveIpfsURI, 
     keyOf, primeRegisteredClauseSpecs, anchoredProcessDesignHash, setVenueRate, venueRate, swapCoordinatorStated, publishSealingKeys, committedThrough, localPublicClient, readOrderEvents,
 } from './devnet-helpers';
 import { formatToken } from '@/lib/shared/utils';
 import { truncateHex } from '@/lib/shared/formatHex';
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from '../anvilAccounts';
-import { TEST_TOKEN_ABI, acceptNextOrder, committedOrders, openCheckout, placeOrder, sendSealed, tokenBalance, openOrderPage, resolveOpenProcess, resolveProcess, sendAs, mintTestTokens, attestations, confirmPreview, authorizeIfAsked, fundBondFromToken, nextCommitted, openAuditEvidence, seedOneItemSeller, coreTokenBalances } from './devnet-steps';
+import { TEST_TOKEN_ABI, acceptNextOrder, committedOrders, openCheckout, placeOrder, sendSealed, tokenBalance, openOrderPage, resolveOpenProcess, resolveProcess, sendAs, mintTestTokens, attestations, confirmPreview, authorizeIfAsked, fundBondFromToken, nextCommitted, openAuditEvidence, seedOneItemSeller, coreTokenBalances, openSign } from './devnet-steps';
 
 let CONTENT_CLAUSE: Hex;
 test.beforeAll(async () => {
@@ -378,8 +378,7 @@ test.describe('FREELANCE VALUE CHAIN — three bonded deliverables over the encr
             // ── ACCEPTS at /sign in walk order. ──
             const signAs = async (s: ChainSeller, expectListed: { listed: string; signed: string } | null, funded: boolean, bondAtLink = 0n) => {
                 const before = (await queryCommitted()).length;
-                await gotoAsWallet(page, s.address, '/sign?e2e=devnet');
-                await waitForConnected(page);
+                await openSign(page, s.address);
                 await page.getByTestId('agreement-review').waitFor({ state: 'visible', timeout: 60000 });
                 // A seller that lists in another token reads its listed price
                 // beside the signed amount; one that lists in the denomination

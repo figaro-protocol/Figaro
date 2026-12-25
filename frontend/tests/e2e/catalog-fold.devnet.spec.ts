@@ -45,8 +45,8 @@
  */
 import { test, expect, ANVIL_ACCOUNTS } from './devnet-multi-test';
 import { type Hex } from 'viem';
-import { keyOf, primeRegisteredClauseSpecs, publishSealingKeys, onboardSeller, pinnedAgreementText, registryClause, publishSingleOrderDesign } from './devnet-helpers';
-import { committedOrders, confirmPreview, openCheckout, placeOrder, sendSealed, tradeBalances, openAuditEvidence, verifyAgreementOnAudit, acceptCommitted } from './devnet-steps';
+import { keyOf, primeRegisteredClauseSpecs, onboardSeller, pinnedAgreementText, registryClause, publishSingleOrderDesign } from './devnet-helpers';
+import { committedOrders, tradeBalances, openAuditEvidence, verifyAgreementOnAudit, acceptCommitted, placeSealedOrder } from './devnet-steps';
 
 // Clause keys are located by the names their specs carry (`keyOf`), over
 // the specs the chain registered — primed once per file.
@@ -116,13 +116,7 @@ test.describe('CATALOG→LEAF fold — physical catalog data derives onto the ca
         // Bond-escrow baseline in the payment token — the value leg is asserted
         // as deltas after the commit (robust to persistent-devnet residue).
         const balances = await tradeBalances(BUYER, SELLER);
-        // Every order goes sealed to its recipient's published key: each wallet
-        // this run sends an order to publishes one first, in this context.
-        await publishSealingKeys(page, [SELLER]);
-        await openCheckout(page, BUYER, SELLER);
-        await placeOrder(page);
-        await confirmPreview(page);
-        await sendSealed(page);
+        await placeSealedOrder(page, BUYER, SELLER);
 
         // ── ACCEPT: the seller counter-signs → the order commits on-chain ──
         // This browser context relayed one order to this seller: exactly one

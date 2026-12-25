@@ -30,9 +30,9 @@
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
 import { formatUnits, parseUnits, type Hex } from 'viem';
 import {
-    LOCAL_ANVIL, latestMemberProfileURI, localPublicClient, readLocalDeploymentConfig, setVenueRate, swapCoordinatorStated, waitForConnected, venueRate, pinnedCatalogOf,
+    LOCAL_ANVIL, latestMemberProfileURI, localPublicClient, readLocalDeploymentConfig, setVenueRate, swapCoordinatorStated, venueRate, pinnedCatalogOf,
 } from './devnet-helpers';
-import { seedSingleOrderTrade, openCheckout, specKey, tokenAllowance, tokenDecimals, tokenSymbol, checkoutLockedTotal } from './devnet-steps';
+import { seedSingleOrderTrade, openCheckout, specKey, tokenAllowance, tokenDecimals, tokenSymbol, checkoutLockedTotal, expectDirectCheckout } from './devnet-steps';
 
 
 const BUYER_KEY = specKey('checkout-payment-quote.devnet.spec.ts', 'buyer');
@@ -97,8 +97,7 @@ test.describe('CHECKOUT, PAYMENT QUOTE — a quote token named on /endpoints, qu
 
             // ── CHECKOUT ──
             await openCheckout(page, buyer.address, seller.address, { itemId: ITEM_ID });
-            await waitForConnected(page);
-            await expect(page.getByTestId('checkout-path-direct'), 'the order is on the direct path').toBeVisible({ timeout: 30_000 });
+            await expectDirectCheckout(page);
 
             const lockedTotal = await checkoutLockedTotal(page, decimals);
             expect(lockedTotal, 'the buyer locks twice the listed price').toBe(2n * payment);

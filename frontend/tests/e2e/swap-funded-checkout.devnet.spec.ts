@@ -34,19 +34,19 @@
  * Depends on populate-test-data and the devnet-authoring gate (the wizard
  * seller accepting both devnet tokens).
  */
-import { test, expect, gotoAsWallet } from './devnet-multi-test';
+import { test, expect } from './devnet-multi-test';
 import { parseUnits, type Hex, type TransactionReceipt } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { calculateBonds } from '@figaro-protocol/sdk';
 import { projectResolutionGraph, projectValueFlow, readFundingLegs, type SwapLeg, type VenueEvent } from '@figaro-protocol/sdk/derive';
 import {
-    authorizeFundingToken, latestMemberProfileURI, localPublicClient, readLocalDeploymentConfig, setVenueRate, waitForConnected, swapCoordinatorStated, publishSealingKeys,
+    latestMemberProfileURI, localPublicClient, readLocalDeploymentConfig, setVenueRate, swapCoordinatorStated, publishSealingKeys,
     committedThrough, venueRate, pinnedCatalogOf, readOrderEvents,
 } from './devnet-helpers';
 import { formatToken } from '@/lib/shared/utils';
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from '../anvilAccounts';
 import type { Page } from '@playwright/test';
-import { TEST_TOKEN_ABI, acceptNextOrder, resolveProcess, sendSealed, nextCommitted, openCheckout, tokenBalance, tokenDecimals, sendAs, mintTestTokens, committedOrders, placeOrder, confirmPreview, authorizeIfAsked } from './devnet-steps';
+import { TEST_TOKEN_ABI, acceptNextOrder, resolveProcess, sendSealed, nextCommitted, openCheckout, tokenBalance, tokenDecimals, sendAs, mintTestTokens, committedOrders, placeOrder, confirmPreview, authorizeIfAsked, openSign, pickFundingToken } from './devnet-steps';
 import { WIZARD_MEMBER } from './test-helpers';
 
 
@@ -152,8 +152,7 @@ test.describe('THE PAYMENT TOKEN — the pick is the denomination; the invariant
      *  `salt`), asserts the listed price is read beside the amount it is
      *  asked to sign, then authorizes the bond when the allowance is short. */
     async function sellerReviewsAtSign(page: Page, itemId: string, listedPrice: string, signedAmount: string, salt: string) {
-        await gotoAsWallet(page, SELLER, '/sign?e2e=devnet');
-        await waitForConnected(page);
+        await openSign(page, SELLER);
         await page.getByTestId('agreement-review').waitFor({ state: 'visible', timeout: 60000 });
         await expect(page.getByTestId('agreement-review').getByTestId('preview-salt'), 'the order on screen is the one the buyer just sent')
             .toHaveText(salt, { timeout: 60000 });
@@ -274,8 +273,7 @@ test.describe('THE PAYMENT TOKEN — the pick is the denomination; the invariant
         const shortfallShown = page.getByTestId('swap-funding-shortfall');
         await expect(shortfallShown, 'the shortfall is the bond less the balance, in MPMT')
             .toHaveText(`You are ${formatToken(signedBond - pickedHeld, 18)} MPMT short of your bond.`);
-        await page.getByTestId(`funding-token-option-${defaultToken.toLowerCase()}`).click();
-        await authorizeFundingToken(page);
+        await pickFundingToken(page, defaultToken);
         await placeAndShare(page, { expectSwap: true });
         // The seller accepts on /orders (its countersignature, no funding leg).
         await acceptNextOrder(page, SELLER);
@@ -332,8 +330,7 @@ test.describe('THE PAYMENT TOKEN — the pick is the denomination; the invariant
         // MPMT and still bonds from MOCK); the toggle discloses the panel.
         await page.getByTestId('seller-funding-toggle').click();
         await page.getByTestId('swap-funding-panel').waitFor({ state: 'visible', timeout: 30000 });
-        await page.getByTestId(`funding-token-option-${defaultToken.toLowerCase()}`).click();
-        await authorizeFundingToken(page);
+        await pickFundingToken(page, defaultToken);
         await expect(counterSign, 'the counter-sign waits for the funding authorization').toBeEnabled({ timeout: 60000 });
         await counterSign.click();
         await confirmPreview(page, async () => {

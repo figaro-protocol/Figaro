@@ -46,7 +46,7 @@ import { publishProbeProcessDesign } from './probeProcessDesign';
 import { expectBatchCompleted, requireRelayBinary, withRelay, batchPathOption } from './relayProcess';
 import { BATCH_VERIFIER_ABI, CORE_ABI, ERC20_ABI, calculateBonds } from '@figaro-protocol/sdk';
 import { SequencerClient } from '@figaro-protocol/sdk/agent';
-import { confirmPreview, openCheckout, sendSealed, tokenBalance, specKey, tokenAllowance, attestations, openOrders, openOrderPage, witnessCapability, witnessExecute, seedOneItemSeller, fundDevnetWallets, mintTestTokens, clickResolve } from './devnet-steps';
+import { confirmPreview, openCheckout, sendSealed, tokenBalance, specKey, tokenAllowance, attestations, openOrders, openOrderPage, witnessCapability, witnessExecute, seedOneItemSeller, fundDevnetWallets, mintTestTokens, clickResolve, placeOrder } from './devnet-steps';
 
 const RELAY_PORT = 3012;
 
@@ -147,10 +147,7 @@ test.describe('RELAY TRANSPORT — a trade on the batch path, every act in the U
             await batchOption.check();
             await expect(page.getByTestId('checkout-path-batch'), 'the order is signed for the verifier').toContainText(verifier, { ignoreCase: true });
             await page.locator(`[data-testid^="checkout-field-"][data-testid$="-${probeClauseKey}-probeStage-probe-opened"]`).check();
-            const place = page.getByTestId('btn-place-order');
-            await expect(place).toHaveText(/Place order/, { timeout: 20000 });
-            await expect(place, 'the order is placed only once the path and the relay are read').toBeEnabled({ timeout: 60000 });
-            await place.click();
+            await placeOrder(page, undefined, 20000, { within: 60000, message: 'the order is placed only once the path and the relay are read' });
             await confirmAgreementPreviews(page, 1);
             await sendSealed(page);
             // CHAIN FACT: the buyer's bond is approved to the verifier, not to FigaroCore.

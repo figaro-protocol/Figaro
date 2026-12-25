@@ -57,12 +57,12 @@
  */
 import { test, expect, ANVIL_ACCOUNTS } from './devnet-multi-test';
 import { decodeFunctionData, type Hex } from 'viem';
-import { readLocalDeploymentConfig, assertPinnedInIpfs, keyOf, primeRegisteredClauseSpecs, publishSealingKeys, onboardSeller, openOrderRegistry, pinnedAgreementText, localPublicClient, checkoutField, registryClause, canvasOrders, publishSingleOrderDesign } from './devnet-helpers';
+import { readLocalDeploymentConfig, assertPinnedInIpfs, keyOf, primeRegisteredClauseSpecs, onboardSeller, openOrderRegistry, pinnedAgreementText, localPublicClient, checkoutField, registryClause, canvasOrders, publishSingleOrderDesign } from './devnet-helpers';
 import { keccak256 } from 'viem';
 import { anchorAgreement, ATTESTATION_COORDINATOR_ABI } from '@figaro-protocol/sdk';
 import { clauseIsProcessDesignScoped, getClauseSpec } from '@/lib/shared/clauseSpecSource';
 import type { Page } from '@playwright/test';
-import { committedOrders, openCheckout, placeOrder, sendSealed, tradeBalances, verifyAgreementOnAudit, attestations, confirmPreview, openOrderPage, witnessCapability, witnessInput, witnessExecute, openAuditEvidence, acceptCommitted, expectWitnessLanded } from './devnet-steps';
+import { committedOrders, tradeBalances, verifyAgreementOnAudit, attestations, openOrderPage, witnessCapability, witnessInput, witnessExecute, openAuditEvidence, acceptCommitted, expectWitnessLanded, placeSealedOrder } from './devnet-steps';
 
 
 
@@ -562,19 +562,15 @@ test.describe('PER-CLAUSE COVERAGE — each seeded clause no other e2e drives fl
             // robust to whatever residue prior rungs left on the persistent
             // devnet. This is the value leg: the chain is the point.
             const balances = await tradeBalances(BUYER, SELLER);
-            // Every order goes sealed to its recipient's published key: each wallet
-            // this run sends an order to publishes one first, in this context.
-            await publishSealingKeys(page, [SELLER]);
-            await openCheckout(page, BUYER, SELLER);
-            // GENERAL-clause transaction particulars are authored HERE, on the
-            // checkout's spec-routed fill surface — the
-            // process design arrived value-free by construction.
-            if (rung.checkout) await rung.checkout(page);
-            await placeOrder(page);
-            // The signing moment — a rung may assert what the preview tells
-            // the party before the signature (e.g. the consent-terms notice).
-            await confirmPreview(page, async () => { await rung.preview?.(page); });
-            await sendSealed(page);
+            await placeSealedOrder(page, BUYER, SELLER, {
+                // GENERAL-clause transaction particulars are authored HERE, on the
+                // checkout's spec-routed fill surface — the
+                // process design arrived value-free by construction.
+                fill: async () => { await rung.checkout?.(page); },
+                // The signing moment — a rung may assert what the preview tells
+                // the party before the signature (e.g. the consent-terms notice).
+                onPreview: async () => { await rung.preview?.(page); },
+            });
 
             const event = await acceptCommitted(page, BUYER, SELLER, committedBefore, 'committed against the coverage seller');
             const processId = event.args.processId!;

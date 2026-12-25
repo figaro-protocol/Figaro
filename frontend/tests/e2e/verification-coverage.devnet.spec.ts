@@ -27,9 +27,9 @@
  */
 import { test, expect, gotoAsWallet, ANVIL_ACCOUNTS } from './devnet-multi-test';
 import { type Hex } from 'viem';
-import { readLocalDeploymentConfig, keyOf, primeRegisteredClauseSpecs, waitForConnected, RPC_URL, publishSealingKeys, LOCAL_ANVIL } from './devnet-helpers';
+import { readLocalDeploymentConfig, keyOf, primeRegisteredClauseSpecs, waitForConnected, RPC_URL, LOCAL_ANVIL } from './devnet-helpers';
 import { calculateBonds, computeClauseLeaf } from '@figaro-protocol/sdk';
-import { acceptNextOrder, committedOrders, confirmPreview, openCheckout, placeOrder, sendSealed, nextCommitted, tokenBalance, openAudit } from './devnet-steps';
+import { acceptNextOrder, committedOrders, nextCommitted, tokenBalance, openAudit, placeSealedOrder, openSign } from './devnet-steps';
 import { WIZARD_MEMBER } from './test-helpers';
 
 // Clause keys are located by the names their specs carry (`keyOf`), over
@@ -57,13 +57,7 @@ test.describe('VERIFICATION COVERAGE — a committed order on /sign, evidence re
         const queryCommitted = () => committedOrders(BUYER);
         const committedBefore = (await queryCommitted()).length;
 
-        // Every order goes sealed to its recipient's published key: each wallet
-        // this run sends an order to publishes one first, in this context.
-        await publishSealingKeys(page, [SELLER]);
-        await openCheckout(page, BUYER, SELLER);
-        await placeOrder(page);
-        await confirmPreview(page);
-        await sendSealed(page);
+        await placeSealedOrder(page, BUYER, SELLER);
 
         await acceptNextOrder(page, SELLER);
 
@@ -91,8 +85,7 @@ test.describe('VERIFICATION COVERAGE — a committed order on /sign, evidence re
         //    page reads which received orders the chain already holds, so it
         //    offers this one for no counter-signature, and no second
         //    OrderCommitted lands. ──
-        await gotoAsWallet(page, SELLER, '/sign?e2e=devnet');
-        await waitForConnected(page);
+        await openSign(page, SELLER);
         await expect(page.getByTestId('commitment-channel-status'), 'the page listens on the channel that carries the offer')
             .toBeVisible({ timeout: 60000 });
         await expect(page.getByTestId('sign-received-reading'), 'the read of the received orders against the chain ends')

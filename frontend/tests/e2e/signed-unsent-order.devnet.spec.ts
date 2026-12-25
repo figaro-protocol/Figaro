@@ -19,7 +19,7 @@
 // signed payload and its hand-off to the channel, both read from the page.
 import { test, expect, ANVIL_ACCOUNTS } from './devnet-multi-test';
 import { holdIpfsApi, waitForConnected, publishSealingKeys, fillPosCheckout } from './devnet-helpers';
-import { confirmPreview, openCheckout } from './devnet-steps';
+import { confirmPreview, openCheckout, placeOrder } from './devnet-steps';
 import type { Hex } from 'viem';
 
 const STATIONER = ANVIL_ACCOUNTS[5] as Hex;
@@ -37,9 +37,7 @@ test.describe('signed, not yet sent (devnet)', () => {
         // The point-of-sale reference's particulars: the buyer collects at the
         // counter; the geolocation endpoints carry jurisdiction, typed.
         await fillPosCheckout(page, 'pickup');
-        const place = page.getByTestId('btn-place-order');
-        await expect(place).toHaveText(/Place order/, { timeout: 30_000 });
-        await place.click();
+        await placeOrder(page, undefined, 30_000);
         await confirmPreview(page);
         await page.getByTestId('buyer-share-panel').waitFor({ timeout: 60_000 });
         // Signed. Navigate away WITHOUT sending.

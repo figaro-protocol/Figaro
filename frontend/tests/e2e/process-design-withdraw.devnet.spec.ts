@@ -46,10 +46,10 @@
  */
 import { test, expect, gotoAsWallet, ANVIL_ACCOUNTS } from './devnet-multi-test';
 import { type Hex } from 'viem';
-import { waitForConnected, publishSealingKeys, onboardSeller, registeredKeys } from './devnet-helpers';
+import { waitForConnected, onboardSeller, registeredKeys } from './devnet-helpers';
 import { publishProbeProcessDesign } from './probeProcessDesign';
 import { PROCESS_DESIGN_KIND, deriveProcessDesignSlug } from '@figaro-protocol/sdk';
-import { committedOrders, confirmPreview, openCheckout, placeOrder, resolveProcess, sendSealed, tradeBalances, stakeBaseline, expectReclaimHeldInFlight, expectForeignInFlightCaveat, fundDevnetWallets, acceptCommitted } from './devnet-steps';
+import { committedOrders, resolveProcess, tradeBalances, stakeBaseline, expectReclaimHeldInFlight, expectForeignInFlightCaveat, fundDevnetWallets, acceptCommitted, placeSealedOrder } from './devnet-steps';
 
 
 
@@ -106,15 +106,10 @@ test.describe('The list of keys (process design kind) withdraw — the commits==
         const committedBefore = (await committedOrders(BUYER)).length;
         const balances = await tradeBalances(BUYER, SELLER);
 
-        // Every order goes sealed to its recipient's published key: each wallet
-        // this run sends an order to publishes one first, in this context.
-        await publishSealingKeys(page, [SELLER]);
-        await openCheckout(page, BUYER, SELLER);
-        // The probe clause's one field names no filler, so the buyer fills it.
-        await page.locator(`[data-testid^="checkout-field-"][data-testid$="-${probeClauseKey}-probeStage-probe-opened"]`).check();
-        await placeOrder(page);
-        await confirmPreview(page);
-        await sendSealed(page);
+        await placeSealedOrder(page, BUYER, SELLER, {
+            // The probe clause's one field names no filler, so the buyer fills it.
+            fill: () => page.locator(`[data-testid^="checkout-field-"][data-testid$="-${probeClauseKey}-probeStage-probe-opened"]`).check(),
+        });
 
         // This browser context relayed one order to this seller: exactly one
         // card, so the accept is this order's (a strict locator).

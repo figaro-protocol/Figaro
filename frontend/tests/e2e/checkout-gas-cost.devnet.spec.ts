@@ -29,9 +29,9 @@
 import { test, expect } from './devnet-multi-test';
 import { formatEther, type Hex } from 'viem';
 import {
-    readLocalDeploymentConfig, waitForConnected, localPublicClient,
+    readLocalDeploymentConfig, localPublicClient,
 } from './devnet-helpers';
-import { TEST_TOKEN_ABI, openCheckout, seedSingleOrderTrade, specKey, tokenAllowance, tokenDecimals, resetAllowance, checkoutLockedTotal } from './devnet-steps';
+import { TEST_TOKEN_ABI, openCheckout, seedSingleOrderTrade, specKey, tokenAllowance, tokenDecimals, resetAllowance, checkoutLockedTotal, expectDirectCheckout } from './devnet-steps';
 
 
 const BUYER_KEY = specKey('checkout-gas-cost.devnet.spec.ts', 'buyer');
@@ -61,8 +61,7 @@ test.describe('CHECKOUT GAS COST — the first transaction states its gas cost b
 
         // ── CHECKOUT: the buyer adds the item and opens the checkout. ──
         await openCheckout(page, buyer.address, seller.address);
-        await waitForConnected(page);
-        await expect(page.getByTestId('checkout-path-direct'), 'the order is on the direct path').toBeVisible({ timeout: 30_000 });
+        await expectDirectCheckout(page);
 
         // ── FIGURE: beside Place order, before any click. ──
         const lockedTotal = await checkoutLockedTotal(page, decimals);

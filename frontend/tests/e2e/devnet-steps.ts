@@ -270,10 +270,15 @@ export async function signedOrderPayload(
     return { commitment: order.commitment, agreement: order.agreement, buyerSig, ...(seller ? { sellerSig: await sign(seller) } : {}) };
 }
 
-/** `wallet` opens `/sign` and pastes the order `payload` for review. */
-export async function pasteOnSign(page: Page, wallet: Hex, payload: CommitmentPayload): Promise<void> {
+/** `wallet`'s `/sign` page, opened and connected. */
+export async function openSign(page: Page, wallet: Hex): Promise<void> {
     await gotoAsWallet(page, wallet, '/sign?e2e=devnet');
     await waitForConnected(page);
+}
+
+/** `wallet` opens `/sign` and pastes the order `payload` for review. */
+export async function pasteOnSign(page: Page, wallet: Hex, payload: CommitmentPayload): Promise<void> {
+    await openSign(page, wallet);
     await page.getByTestId('input-commitment-payload').fill(serializeCommitmentPayload(payload));
     await page.getByTestId('btn-parse-payload').click();
 }
@@ -428,6 +433,12 @@ export async function openCheckout(page: Page, buyer: Hex, seller: Hex, { itemId
     return cartToCheckout(page, itemId);
 }
 
+/** The open checkout is connected and states that the order takes the direct path. */
+export async function expectDirectCheckout(page: Page): Promise<void> {
+    await waitForConnected(page);
+    await expect(page.getByTestId('checkout-path-direct'), 'the order is on the direct path').toBeVisible({ timeout: 30_000 });
+}
+
 /** The total the open checkout states the buyer locks, in the token's own units of `decimals` decimals. */
 export async function checkoutLockedTotal(page: Page, decimals: number): Promise<bigint> {
     return parseUnits((await page.getByTestId('checkout-locked-total').textContent({ timeout: 30000 }))?.trim() ?? '', decimals);
@@ -452,10 +463,15 @@ export async function registerAgreementFromDrawer(page: Page): Promise<Hex> {
 }
 
 /** The buyer clicks "Place order" once the checkout is ready for it. `ready` is the message of that check, where a spec has its own;
- *  `patience` is how long the check waits, which a public chain's run lengthens. */
-export async function placeOrder(page: Page, ready = 'the buyer is connected and the order is ready → "Place order"', patience = 20000): Promise<void> {
+ *  `patience` is how long the check waits, which a public chain's run lengthens. With `enabled`, the button is also
+ *  awaited into being enabled before the click. */
+export async function placeOrder(
+    page: Page, ready = 'the buyer is connected and the order is ready → "Place order"', patience = 20000,
+    enabled?: { within: number; message?: string },
+): Promise<void> {
     const place = page.getByTestId('btn-place-order');
     await expect(place, ready).toHaveText(/Place order/, { timeout: patience });
+    if (enabled) await expect(place, enabled.message).toBeEnabled({ timeout: enabled.within });
     await place.click();
 }
 
@@ -477,6 +493,31 @@ export async function sendSealed(page: Page, sent?: string, patience: { panel?: 
 }
 
 /**
+ * The buyer's direct order to `seller`, up to the sealed send: the seller
+ * publishes a sealing key (every order goes sealed to its recipient's
+ * published key), then the buyer opens the checkout, places the order,
+ * confirms the preview and sends. `fill` authors the checkout's particulars
+ * before the order is placed; `onPreview` reads the preview before the confirm.
+ */
+export async function placeSealedOrder(page: Page, buyer: Hex, seller: Hex, { fill, onPreview }: {
+    fill?: () => Promise<void>;
+    onPreview?: (modal: Locator) => Promise<void>;
+} = {}): Promise<void> {
+    await publishSealingKeys(page, [seller]);
+    await openCheckout(page, buyer, seller);
+    await fill?.();
+    await placeOrder(page);
+    await confirmPreview(page, onPreview);
+    await sendSealed(page);
+}
+
+/** The open `/sign` page offers the seller neither a bond approval nor a counter-signature. `refused` names, in each message, the terms the page refuses. */
+export async function expectNoSellerAct(page: Page, why = ''): Promise<void> {
+    await expect(page.getByRole('button', { name: /Authorize Payment/ }), `no bond approval is asked for${why}`).toHaveCount(0);
+    await expect(page.getByTestId('btn-counter-sign'), `no counter-signature is offered${why && ` for${why}`}`).toHaveCount(0);
+}
+
+/**
  * On the open `/sign` page, the page offers the seller its act (`next`: the
  * counter-sign, the return, the quote) or first asks it to authorize its
  * bond, which the seller then does. Leaves `next` visible.
@@ -486,6 +527,12 @@ export async function authorizeIfAsked(page: Page, next: Locator, message?: stri
     await expect(next.or(authorize), message).toBeVisible({ timeout: 60000 });
     if (await authorize.isVisible().catch(() => false)) await authorize.click();
     await next.waitFor({ state: 'visible', timeout: 60000 });
+}
+
+/** In the open funding panel, the party picks `token` and authorizes it. */
+export async function pickFundingToken(page: Page, token: Hex): Promise<void> {
+    await page.getByTestId(`funding-token-option-${token.toLowerCase()}`).click();
+    await authorizeFundingToken(page);
 }
 
 /**
@@ -504,8 +551,7 @@ export async function fundBondFromToken(page: Page, fundingToken: Hex, short: bo
     await beforeOpen?.();
     if (!short) await toggle.click();
     await page.getByTestId('swap-funding-panel').waitFor({ state: 'visible', timeout: 30000 });
-    await page.getByTestId(`funding-token-option-${fundingToken.toLowerCase()}`).click();
-    await authorizeFundingToken(page);
+    await pickFundingToken(page, fundingToken);
 }
 
 /** `wallet`'s orders page, opened and connected. */
@@ -546,6 +592,17 @@ export async function nextCommitted<E>(
     await expect.poll(async () => (await queryCommitted()).length, { timeout: 60000, ...patience, message }).toBe(before + 1);
     const events = await queryCommitted();
     return events[events.length - 1];
+}
+
+/** Note on the test the order a commit landed, with its transaction's receipt. */
+export function noteOrderCommitted(
+    event: { args: { orderHash?: string; payment?: bigint; runningTotal?: bigint } },
+    receipt: { transactionHash: Hex; blockNumber: bigint; gasUsed: bigint },
+): void {
+    test.info().annotations.push({
+        type: 'OrderCommitted',
+        description: `order=${event.args.orderHash} payment=${event.args.payment} runningTotal=${event.args.runningTotal} tx=${receipt.transactionHash} block=${receipt.blockNumber} gasUsed=${receipt.gasUsed}`,
+    });
 }
 
 /**
@@ -820,8 +877,7 @@ export async function answerDraftInTab(page: Page, candidate: Hex, actTestId: st
     beforeAct?: (tab: Page) => Promise<void>;
 } = {}): Promise<Page> {
     const tab = await newWalletPage(page.context());
-    await gotoAsWallet(tab, candidate, '/sign?e2e=devnet');
-    await waitForConnected(tab);
+    await openSign(tab, candidate);
     // The wallet-wide listener replays the bus; the party filter surfaces
     // exactly this candidate's draft.
     await tab.getByTestId('agreement-review').waitFor({ state: 'visible', timeout: 60000 });

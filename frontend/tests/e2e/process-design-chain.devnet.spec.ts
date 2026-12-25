@@ -55,15 +55,15 @@
  *
  * Requires Anvil + ./scripts/deploy-local.sh + populate-test-data + Kubo + :3100.
  */
-import { test, expect, gotoAsWallet } from './devnet-multi-test';
+import { test, expect } from './devnet-multi-test';
 import { parseEther, type Hex } from 'viem';
 import {
     confirmAgreementPreviews, discoverSeedProcessDesigns, latestMemberProfileURI, readLocalDeploymentConfig, memberProfileBindings, keyOf, primeRegisteredClauseSpecs, isBindingOf,
-    waitForConnected, swapCoordinatorStated, publishSealingKeys, onboardSeller, committedThrough, localPublicClient, checkoutField,
+    swapCoordinatorStated, publishSealingKeys, onboardSeller, committedThrough, localPublicClient, checkoutField,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS } from '../anvilAccounts';
 import { calculateBonds } from '@figaro-protocol/sdk';
-import { committedOrders, confirmPreview, placeOrder, resolveProcess, sendSealed, tokenBalance, ensureDesignBound, openAudit, openSellerPage, cartToCheckout, tokenAllowance, authorizeIfAsked, fundBondFromToken, nextCommitted, openOrderPage, expectEvidenceLeaves, designates, mintTestTokens, contributorBreakdown, auditCashflowRows, witnessExecute, orderAcceptor, tradeBalances } from './devnet-steps';
+import { committedOrders, confirmPreview, placeOrder, resolveProcess, sendSealed, tokenBalance, ensureDesignBound, openAudit, openSellerPage, cartToCheckout, tokenAllowance, authorizeIfAsked, fundBondFromToken, nextCommitted, openOrderPage, expectEvidenceLeaves, designates, mintTestTokens, contributorBreakdown, auditCashflowRows, witnessExecute, orderAcceptor, tradeBalances, openSign } from './devnet-steps';
 
 
 const BUYER = ANVIL_ACCOUNTS[0] as Hex; // anvil[0] — the fixture's default buyer
@@ -258,8 +258,7 @@ test.describe('VALUE-ADDED CHAIN — one buyer binds three sellers; one resolve 
         // by kit-diamond.
         const courierEvent = await (async () => {
             const before = (await queryCommitted()).length;
-            await gotoAsWallet(page, COURIER, '/sign?e2e=devnet');
-            await waitForConnected(page);
+            await openSign(page, COURIER);
             await page.getByTestId('agreement-review').waitFor({ state: 'visible', timeout: 60000 });
             // Bond authorization auto-completes when a prior run's allowance
             // survives — the click is conditional (devnet persists).

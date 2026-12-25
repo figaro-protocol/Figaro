@@ -44,7 +44,7 @@ import {
     discoverAnchoredProcessDesigns, primeRegisteredClauseSpecs, readLocalDeploymentConfig, seedRegisteredMember, designerPinnedToken, type DiscoveredProcessDesign,
 } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
-import { committedOrders, outOfBandRootOrder, signedOrderPayload, pasteOnSign, tradeBalances } from './devnet-steps';
+import { committedOrders, outOfBandRootOrder, signedOrderPayload, pasteOnSign, tradeBalances, expectNoSellerAct } from './devnet-steps';
 
 // anvil[0] signs as the buyer out of band; anvil[1] is the seller it names.
 const BUYER = privateKeyToAccount(ANVIL_KEYS[0]);
@@ -161,10 +161,7 @@ test.describe('the sign gate reads the design an agreement names (devnet)', () =
 
         /** Refused terms are offered no bond approval, and the
          *  counter-signature waits on that approval: neither shows. */
-        const notOffered = async () => {
-            await expect(page.getByRole('button', { name: /Authorize Payment/ }), 'no bond approval is asked for refused terms').toHaveCount(0);
-            await expect(page.getByTestId('btn-counter-sign'), 'no counter-signature is offered for refused terms').toHaveCount(0);
-        };
+        const notOffered = () => expectNoSellerAct(page, ' refused terms');
         /** The broadcast of a fully signed payload raises the gate's refusal. */
         const raised = async (expected: RegExp) => {
             const button = page.getByTestId('btn-broadcast');
