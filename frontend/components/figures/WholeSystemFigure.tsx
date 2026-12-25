@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { BaseFigureProps } from "@/components/figures/BaseFigureProps";
 import { FigureFrame } from "@/components/figures/FigureFrame";
+import { TextLines } from "@/components/figures/TextLines";
 
 export interface WholeSystemFigureProps extends BaseFigureProps {
     /** The <figcaption>; the figure carries none unless the citing page passes one. */
@@ -120,11 +121,7 @@ export function WholeSystemFigure({ idPrefix = "whole-system", className, svgPro
                         <text x={42} y={part.y + 21} {...NAME}>
                             {part.name}
                         </text>
-                        {part.gloss.map((line, i) => (
-                            <text key={i} x={42} y={part.y + 39 + i * 16} {...GLOSS}>
-                                {line}
-                            </text>
-                        ))}
+                        <TextLines lines={part.gloss} x={42} y={part.y + 39} leading={16} {...GLOSS} />
                     </g>
                 );
             })}
@@ -151,11 +148,7 @@ export function WholeSystemFigure({ idPrefix = "whole-system", className, svgPro
 
             {/* ── The graph composed above the rules ────────────────── */}
             <rect x={12} y={108} width={312} height={84} rx={12} {...TILE} />
-            {GRAPH_LINES.map((line, i) => (
-                <text key={line} x={168} y={134 + i * 22} textAnchor="middle" {...STRONG}>
-                    {line}
-                </text>
-            ))}
+            <TextLines lines={GRAPH_LINES} x={168} y={134} leading={22} textAnchor="middle" {...STRONG} />
             <text x={168} y={100} textAnchor="middle" {...LABEL}>
                 the graph composed above the rules
             </text>

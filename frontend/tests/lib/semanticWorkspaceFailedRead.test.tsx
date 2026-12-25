@@ -6,12 +6,13 @@
  * contractWriteSites.test.tsx.)
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
+import "../support/orderPageNoActs";
 import { renderHook, waitFor } from "@testing-library/react";
-import { OrderState, type Order } from "@/lib/core/store";
+import { madeUpOrder } from "../support/madeUpOrder";
 
 const PROCESS = `0x${"ab".repeat(32)}`;
 // One active order as the store folds it from OrderCommitted.
-const ORDER: Order = {
+const ORDER = madeUpOrder({
     orderHash: `0x${"01".repeat(32)}`,
     processId: PROCESS,
     buyer: ANVIL_ACCOUNTS[1],
@@ -19,18 +20,12 @@ const ORDER: Order = {
     token: "0x0000000000000000000000000000000000000001",
     payment: 100n,
     runningTotal: 100n,
-    buyerBond: 200n,
-    sellerBond: 200n,
-    salt: 1n,
     commitDeadline: 0n,
-    checkoutHash: `0x${"cd".repeat(32)}`,
-    state: OrderState.Active,
-};
+});
 
 const mocks = vi.hoisted(() => ({
     attestations: vi.fn(),
     derive: vi.fn(),
-    register: vi.fn(),
 }));
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => "0x70997970C51812dc3A010C7d01b50e0d17dc79C8" }, {
@@ -40,28 +35,10 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ 
 vi.mock("@/hooks/useWalletProcessIds", () => ({ useWalletProcessIds: () => [] }));
 const ORDERS = { status: "present", value: [ORDER] };
 vi.mock("@/hooks/useProcessOrders", () => ({ useProcessOrders: () => ORDERS }));
-vi.mock("@/hooks/useProcessAgreements", () => ({ useProcessAgreements: () => new Map() }));
-vi.mock("@/lib/core/useTokenApproval", () => ({ default: () => ({ needsApproval: () => false, approve: vi.fn(), refetchAllowance: vi.fn() }) }));
-vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(18));
-vi.mock("@/lib/core/useFigaroActions", () => ({ useFigaroActions: () => ({ resolveProcess: vi.fn(), hash: undefined, isPending: false }) }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ version: 0 }) }));
-vi.mock("@/lib/core/useAttestationCoordinatorActions", () => ({
-    useAttestationCoordinatorActions: () => ({ isPending: false, isConfirming: false, isSuccess: false, submitAttestation: vi.fn() }),
-}));
-vi.mock("@/lib/registries/useMembersRegistry", () => ({
-    useRegisterMember: () => ({ register: mocks.register, isPending: false, isConfirming: false, isSuccess: false }),
-    useUpdateProfile: () => ({ updateProfile: vi.fn(), isPending: false, isConfirming: false, isSuccess: false }),
-    useWithdrawDeposit: () => ({ withdraw: vi.fn(), isPending: false, isConfirming: false, isSuccess: false }),
-    useWithdrawalCooldown: () => ({ data: 60n }),
-}));
 vi.mock("@/lib/core/attestationIndexer", () => ({ getAttestationsByProcess: (...a: unknown[]) => mocks.attestations(...a) }));
 vi.mock("@/lib/semantic/deriveProcessModelFromRuntime", () => ({
     deriveProcessModelFromRuntime: (...a: unknown[]) => mocks.derive(...a),
 }));
-vi.mock("@/lib/semantic/createCapabilityExecutors", () => ({
-    createCapabilityExecutors: () => ({ executorCallbacks: {} }),
-}));
-
 import { useSemanticProcessWorkspace } from "@/hooks/useSemanticProcessWorkspace";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 

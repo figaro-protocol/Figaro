@@ -23,6 +23,8 @@ vi.mock("@/lib/data/handoff/xmtpChannel", () => ({
 
 import { getHandoffChannel } from "@/lib/data/handoff/channel";
 import * as nullChannel from "@/lib/data/handoff/nullChannel";
+import { deferred } from "../support/readStates";
+import { signMessage } from "../support/xmtpStream";
 
 // Read off the namespace, so the suite loads before the error exists and the
 // test fails on it rather than the whole file.
@@ -31,19 +33,15 @@ const { NoPushChannelError, NO_PUSH_CHANNEL_LINE } = nullChannel as unknown as {
     NO_PUSH_CHANNEL_LINE: string;
 };
 
-const signMessage = async () => "0xsig" as `0x${string}`;
-
 describe("getHandoffChannel single-flight", () => {
     beforeEach(() => {
         createXmtpChannelMock.mockReset();
     });
 
     it("concurrent callers for one address share a single channel creation", async () => {
-        let release!: (ch: HandoffChannel) => void;
+        const creation = deferred<HandoffChannel>();
         const channel = { tag: "one" } as unknown as HandoffChannel;
-        createXmtpChannelMock.mockImplementation(
-            () => new Promise<HandoffChannel>((resolve) => { release = resolve; }),
-        );
+        createXmtpChannelMock.mockImplementation(() => creation.promise);
 
         // Both requests arrive while creation is in flight (the header badge
         // and the /orders subscriptions retrying on the same render pass).
@@ -51,7 +49,7 @@ describe("getHandoffChannel single-flight", () => {
         const b = getHandoffChannel("0xaaaa000000000000000000000000000000000001", signMessage);
         // The flight reaches Client.create only after its lazy import resolves.
         await vi.waitFor(() => expect(createXmtpChannelMock).toHaveBeenCalledTimes(1));
-        release(channel);
+        creation.resolve(channel);
 
         expect(await a).toBe(channel);
         expect(await b).toBe(channel);

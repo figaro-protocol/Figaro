@@ -140,8 +140,10 @@ interface ParsedCid {
 
 /** The CID a URI names: `ipfs://<cid>`, `/ipfs/<cid>` or a bare CID, with no
  *  path below it (a path names a file inside a directory, which the bytes of
- *  that file alone cannot prove). */
-function cidOfUri(uri: string): string | null {
+ *  that file alone cannot prove). `null` when it names none, and for a value
+ *  that is not a string. */
+export function cidOfUri(uri: string): string | null {
+    if (typeof uri !== "string") return null;
     const parsed = parseIpfsUri(uri);
     return parsed !== null && parsed.path === "" ? parsed.cid : null;
 }

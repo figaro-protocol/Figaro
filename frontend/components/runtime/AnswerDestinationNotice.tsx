@@ -11,7 +11,7 @@
  * of the buyer's profile (nothing goes until it is read). No answer goes
  * unsealed, and the page offers no choice to send one. Read-only.
  */
-import { Button } from "@/components/ui/Button";
+import { SealingKeyHoldNotice } from "@/components/runtime/SealingKeyHoldNotice";
 import type { AnswerDestination } from "@/lib/data/handoff/sealedOrders";
 
 export function AnswerDestinationNotice({
@@ -47,39 +47,18 @@ export function AnswerDestinationNotice({
                 </p>
             );
         case "failed":
-            return (
-                <div className="space-y-1" data-testid="answer-destination" data-destination="failed">
-                    <p className="text-xs text-warning-fg">
-                        {buyerName}&apos;s member profile could not be read, so it is not known where your answer would go.
-                        Nothing is signed or sent until it is read.
-                    </p>
-                    <Button size="sm" variant="secondary" onClick={onRetry} data-testid="answer-destination-retry">
-                        Read again
-                    </Button>
-                </div>
-            );
         case "no-key":
-            return (
-                <div className="space-y-1" data-testid="answer-destination" data-destination="no-key">
-                    <p className="text-xs text-warning-fg">
-                        Your answer is not sent: {buyerName} must publish its sealing key in its member profile first.
-                    </p>
-                    <Button size="sm" variant="secondary" onClick={onRetry} data-testid="answer-destination-retry">
-                        Read again
-                    </Button>
-                </div>
-            );
         case "unbound-key":
             return (
-                <div className="space-y-1" data-testid="answer-destination" data-destination="unbound-key">
-                    <p className="text-xs text-warning-fg">
-                        Your answer is not sent: the sealing key {buyerName}&apos;s profile names is not signed by its wallet,
-                        so it may not be {buyerName}&apos;s. {buyerName} must publish its key again, signed.
-                    </p>
-                    <Button size="sm" variant="secondary" onClick={onRetry} data-testid="answer-destination-retry">
-                        Read again
-                    </Button>
-                </div>
+                <SealingKeyHoldNotice
+                    hold={destination === "failed" ? "read-failed" : destination}
+                    name={buyerName}
+                    held="answer"
+                    testId="answer-destination"
+                    destination={destination}
+                    onRetry={onRetry}
+                    retryTestId="answer-destination-retry"
+                />
             );
     }
 }

@@ -1,6 +1,6 @@
 import { calculateBonds, calculateResolution } from "@figaro-protocol/sdk";
 import type { BaseFigureProps } from "@/components/figures/BaseFigureProps";
-import { ArrowMarker } from "@/components/figures/ArrowMarker";
+import { ArrowMarker, MidArrowBranch } from "@/components/figures/ArrowMarker";
 import { paymentWavePath } from "@/components/figures/BuyerSellerExchangeFigure";
 import { FigureFrame } from "@/components/figures/FigureFrame";
 
@@ -82,9 +82,7 @@ export function ProcessExchangeFigure({
         >
             <defs>
                 <ArrowMarker id={arrowId} />
-                <marker id={payArrowId} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
-                    <path d="M0,0 L10,5 L0,10 z" className="fill-ink-heading" />
-                </marker>
+                <ArrowMarker id={payArrowId} payment />
             </defs>
 
             {/* ── The buyer: what it locks, one vertex for each order, what comes back ── */}
@@ -93,8 +91,7 @@ export function ProcessExchangeFigure({
             <text x={xBuyer} y="50" fontSize="10" textAnchor="middle" className="fill-ink-muted">2 × each payment</text>
             <text x={(vBuyer + vSeller) / 2} y="50" fontSize="10" textAnchor="middle" className="fill-ink-muted">Before the trade</text>
 
-            <line x1={xBuyer} y1={yTop} x2={(xBuyer + vBuyer) / 2} y2={(yTop + yFirst) / 2} strokeWidth="1.5" className="stroke-ink-muted" markerEnd={`url(#${arrowId})`} />
-            <line x1={(xBuyer + vBuyer) / 2} y1={(yTop + yFirst) / 2} x2={vBuyer} y2={yFirst} strokeWidth="1.5" className="stroke-ink-muted" />
+            <MidArrowBranch from={[xBuyer, yTop]} to={[vBuyer, yFirst]} arrowId={arrowId} />
             <line x1={vBuyer} y1={yFirst} x2={vBuyer} y2={yLast} strokeWidth="1.5" className="stroke-ink-muted" />
             <line x1={vBuyer} y1={yLast} x2={xBuyer} y2={yBottom} strokeWidth="1.5" className="stroke-ink-muted" markerEnd={`url(#${arrowId})`} />
 
@@ -110,8 +107,7 @@ export function ProcessExchangeFigure({
                         <path d={paymentWavePath(vBuyer, vSeller, y)} fill="none" strokeWidth="2.5" className="stroke-ink-heading" markerEnd={`url(#${payArrowId})`} />
                         <text x={(vBuyer + vSeller) / 2} y={y - 14} fontSize="14" fontWeight="600" textAnchor="middle" className="fill-ink-heading">pays {o.netTransfer.toString()}</text>
 
-                        <line x1={xSeller} y1={y - reach} x2={(xSeller + vSeller) / 2} y2={y - reach / 2} strokeWidth="1.5" className="stroke-ink-muted" markerEnd={`url(#${arrowId})`} />
-                        <line x1={(xSeller + vSeller) / 2} y1={y - reach / 2} x2={vSeller} y2={y} strokeWidth="1.5" className="stroke-ink-muted" />
+                        <MidArrowBranch from={[xSeller, y - reach]} to={[vSeller, y]} arrowId={arrowId} />
                         <line x1={vSeller} y1={y} x2={xSeller} y2={y + reach} strokeWidth="1.5" className="stroke-ink-muted" markerEnd={`url(#${arrowId})`} />
 
                         <text x={xLabel} y={y - reach - 4} fontSize="12" fontWeight="600" className="fill-ink-primary">locks {o.sellerBond.toString()}</text>

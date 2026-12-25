@@ -62,10 +62,9 @@ import {
 import { useWithdrawAssembly } from "@/lib/registries/useWithdrawStake";
 import { processDesignImageOf } from "@/lib/registries/assemblyChoices";
 import { ProcessDesignImageView } from "@/components/assemblies/ProcessDesignImageView";
-import { readNetwork } from "@/lib/shared/networkRead";
-import { WITHDRAW_GATE_EVENTS, WITHDRAW_GATE_UNDECIDED, useWithdrawGate, withdrawBlockedReason, withdrawGateOpen, withdrawUnverifiedCaveat } from "@/lib/registries/withdrawGate";
-import { HistoryDisagreementNotice } from "@/components/runtime/HistoryDisagreementNotice";
-import { CONTRACTS, getBatchVerifier } from "@/lib/core/contracts";
+import { readNetworkDocument } from "@/lib/shared/networkRead";
+import { readRegistryBinding } from "@/lib/registries/registryDocument";
+import { ReclaimStakeButton, ReclaimStakeNotices, useReclaimStake } from "@/components/registries/ReclaimStake";
 import { usePublishAssembly } from "@/lib/designer/publishAssembly";
 import { assemblyToOrders } from "@/lib/designer/assemblyToDraft";
 import {
@@ -81,10 +80,14 @@ import { truncateHex } from "@/lib/shared/formatHex";
 import { useRegisteredAgreementsVersion, warmRegisteredAgreement } from "@/lib/registries/useAgreementRegistry";
 import { designerEditHref, forkPublishedAssembly } from "@/lib/designer/forkAssembly";
 import { hexEqual } from "@/lib/shared/evm";
+import { designerViewHref } from "@/lib/shared/designerViewHref";
 import { matchDesignSlug } from "@/lib/checkout/registeredDesign";
 import type { Order } from "@/lib/core/store";
 import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
+import { ProcessDesignRefusedNotice } from "@/components/shared/ProcessDesignRefusedNotice";
+import { getProcessDesignRefusal } from "@/lib/registries/useAgreementRegistry";
 import type { DesignSnapshot } from "@/lib/designer/syntheticDesignStore";
+import { TOOL_LINK } from "../_components/toolClasses";
 
 type ResolvedSource =
     | { kind: "loading" }
@@ -108,9 +111,15 @@ type ResolvedSource =
     /** A read answered with nothing usable (no registry named, a binding not
      *  found, content that does not hash to its key): the page renders nothing. */
     | { kind: "absent" }
+    /** The SDK refuses the design for what it holds: the page says so with
+     *  the SDK's reason, shows no process design and offers no act. */
+    | { kind: "refused"; processDesignHash: `0x${string}`; reason: string }
     /** A read failed: the page says that the network could not be read, and
      *  shows no process design and offers no act. */
     | { kind: "failed" };
+
+/** A notice of the page, in a strip of its own under the toolbar. */
+const PAGE_STRIP = "px-6 py-3 border-b border-default bg-subtle";
 
 export function ViewAssemblyClient({ slug }: { slug: string }) {
     const router = useRouter();
@@ -139,16 +148,17 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
     const { publish } = usePublishAssembly();
     const { address } = useAccount();
     const { withdraw } = useWithdrawAssembly();
-    const { busy: withdrawing, error: withdrawError, run: runWithdraw } = useBusyAction();
-    // The advisory commits==resolves gate for THIS assembly — in-flight trades
-    // composed from it (derived from chain + IPFS by the SDK). Null (no
-    // assembly) for drafts/errors; the hook no-ops. The reclaim affordance
-    // reads `.canWithdraw`.
-    const { gate: withdrawGate } = useWithdrawGate(
-        resolved.kind === "published"
-            ? { kind: "assembly", processDesignHash: resolved.processDesignHash }
-            : null,
-    );
+    // The reclaim of this published design's stake, the registries' one
+    // (`ReclaimStake`): offered to the wallet the binding names as registrant
+    // and to no one else. A draft, and a page with nothing read, has no target.
+    const publishedBinding = resolved.kind === "published" ? resolved.binding : null;
+    const reclaim = useReclaimStake({
+        target: resolved.kind === "published" ? { kind: "assembly", processDesignHash: resolved.processDesignHash } : null,
+        noun: "process design",
+        withdraw,
+        signerIsRegistrant: !!publishedBinding && !!address && hexEqual(publishedBinding.registeredBy, address),
+        stakeWithdrawn: publishedBinding?.stakeWithdrawn === true,
+    });
     // `assemblyToOrders` builds synthetic agreements through the chain-loaded
     // clause specs; the on-chain resolution path below waits for the cache
     // (the `useClauseSpecs` contract). Drafts don't build, so they resolve
@@ -232,20 +242,16 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
                 const hydratedAssembly = await fetchHydratedAssembly(row.contentURI, row.processDesignHash);
                 if (canceled) return;
                 if (!hydratedAssembly) {
-                    setResolved({ kind: "absent" });
+                    const reason = getProcessDesignRefusal(row.processDesignHash);
+                    setResolved(reason ? { kind: "refused", processDesignHash: row.processDesignHash, reason } : { kind: "absent" });
                     return;
                 }
                 // The binding is authoritative for registeredBy + withdrawn
                 // state. A failed read is `failed` — never the event's
                 // registeredBy with a not-withdrawn assumption.
-                const binding = await readNetwork("ViewAssemblyClient.bindings", async () => {
-                    const b = (await client.readContract({
-                        address: registry,
-                        abi: KEY_REGISTRY_ABI,
-                        functionName: "bindings",
-                        args: [PROCESS_DESIGN_KIND, row.processDesignHash],
-                    })) as readonly [`0x${string}`, bigint, boolean, string];
-                    return { registeredBy: b[0], stakeWithdrawn: b[2] };
+                const binding = await readNetworkDocument("ViewAssemblyClient.bindings", async () => {
+                    const b = await readRegistryBinding(registry, KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, row.processDesignHash, client);
+                    return b && { registeredBy: b[0], stakeWithdrawn: b[2] };
                 });
                 if (canceled) return;
                 // Only a registration whose stake is read surfaces.
@@ -352,15 +358,9 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
         const registry = getKeyRegistry();
         if (!reviewedHash || !client || !registry) return;
         let canceled = false;
-        client.readContract({
-            address: registry,
-            abi: KEY_REGISTRY_ABI,
-            functionName: "bindings",
-            args: [PROCESS_DESIGN_KIND, reviewedHash],
-        }).then((binding) => {
+        readRegistryBinding(registry, KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, reviewedHash, client).then((binding) => {
             if (canceled) return;
-            const [registeredBy, registeredAt] = binding as readonly [`0x${string}`, bigint, boolean, string];
-            setAnchoredBinding(registeredAt > 0n ? { registeredBy } : null);
+            setAnchoredBinding(binding && { registeredBy: binding[0] });
         }).catch(() => { /* unknown — publish's simulate stays the backstop */ });
         return () => {
             canceled = true;
@@ -425,17 +425,6 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
         router.push("/processes/designer");
     }, [router]);
 
-    const handleWithdraw = useCallback(async () => {
-        if (resolved.kind !== "published") return;
-        await runWithdraw("Withdrawing the stake failed.", async () => {
-            await withdraw(resolved.processDesignHash);
-            // Reflect the reclaim locally — the binding stays; only the stake moved.
-            setResolved((prev) => (prev.kind === "published"
-                ? { ...prev, binding: { ...prev.binding, stakeWithdrawn: true } }
-                : prev));
-        });
-    }, [resolved, withdraw, runWithdraw]);
-
     const handleFork = useCallback(() => {
         if (resolved.kind !== "published") return;
         forkPublishedAssembly(slug, resolved.hydratedAssembly, router);
@@ -450,6 +439,14 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
     }
 
     if (resolved.kind === "absent") return null;
+
+    if (resolved.kind === "refused") {
+        return (
+            <div className="min-h-screen bg-canvas p-8">
+                <ProcessDesignRefusedNotice processDesignHash={resolved.processDesignHash} reason={resolved.reason} testId="assembly-view-refused" />
+            </div>
+        );
+    }
 
     if (resolved.kind === "failed") {
         return (
@@ -473,7 +470,7 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
                 </p>
                 <Link
                     href="/processes/designer"
-                    className="text-xs px-3 py-1.5 rounded border border-default bg-paper hover:border-default-strong"
+                    className={TOOL_LINK}
                 >
                     ← Back to process designs
                 </Link>
@@ -517,9 +514,9 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
                 actions={
                     <div className="flex items-center gap-3 pt-2">
                         <Link
-                            href={`/processes/designer/view?slug=${encodeURIComponent(receipt.slug)}&just-published=1`}
+                            href={designerViewHref(receipt.slug, "just-published=1")}
                             className="text-sm text-ink-muted hover:text-ink-heading underline"
-                            title={`Opens the public read-only view at /processes/designer/view?slug=${receipt.slug}`}
+                            title={`Opens the public read-only view at ${designerViewHref(receipt.slug)}`}
                         >
                             Open public read-only view →
                         </Link>
@@ -539,15 +536,6 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
     }
 
     const orders = resolved.orders;
-    // The connected wallet designed this published assembly — the reclaim
-    // affordance (and its caveat strip) renders only for them.
-    const binding = resolved.kind === "published" ? resolved.binding : null;
-    const isAuthor = !!binding && !!address && hexEqual(binding.registeredBy, address);
-    const stakeWithdrawn = binding?.stakeWithdrawn === true;
-    // Unverifiable in-flight trades: informational only (party-private terms),
-    // never disabling. Shown visibly while the reclaim is still available.
-    const withdrawCaveat =
-        isAuthor && !stakeWithdrawn ? withdrawUnverifiedCaveat(withdrawGate) : null;
     // Editorial prose the designer attached — read from the pinned assembly
     // (published) or the local snapshot (draft). Both optional.
     const editorial =
@@ -572,7 +560,7 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
         <div className="ml-auto flex items-center gap-2">
             <Link
                 href={designerEditHref(slug)}
-                className="text-xs px-3 py-1.5 rounded border border-default bg-paper hover:border-default-strong text-ink-heading"
+                className={`${TOOL_LINK} text-ink-heading`}
                 data-testid="review-back-to-editor"
             >
                 ← Back to editor
@@ -622,32 +610,8 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
         </Link>
     ) : (
         <div className="ml-auto flex items-center gap-2">
-            {isAuthor && (stakeWithdrawn || (withdrawGate.status !== "absent" && withdrawGate.status !== "failed")) && (
-                <Button
-                    type="button"
-                    variant="outline"
-                    size="compact"
-                    onClick={handleWithdraw}
-                    // The designer alone withdraws its stake; the advisory commits==resolves
-                    // gate: disabled while any VERIFIED in-flight trade composes
-                    // this assembly, while the gate is still being read, or once
-                    // already reclaimed; a gate that could not be read offers no
-                    // reclaim at all. Unverified trades never disable — they
-                    // render as the caveat strip below the toolbar. The title
-                    // names why.
-                    disabled={withdrawing || stakeWithdrawn || !withdrawGateOpen(withdrawGate)}
-                    className="border-default text-ink-heading font-semibold"
-                    data-testid="view-withdraw-button"
-                    title={
-                        stakeWithdrawn
-                            ? "This process design's registration stake has already been reclaimed."
-                            : (withdrawBlockedReason(withdrawGate)
-                                ?? "Reclaim your registration stake. The binding stays anchored; the process design de-surfaces for new orders.")
-                    }
-                >
-                    {stakeWithdrawn ? "Stake reclaimed" : withdrawing ? "Reclaiming…" : "Reclaim stake"}
-                </Button>
-            )}
+            {/* The notices of this reclaim stand in the page strips below the toolbar. */}
+            <ReclaimStakeButton reclaim={reclaim} testId="view-withdraw-button" className="border-default text-ink-heading font-semibold" />
             <Button
                 type="button"
                 variant="outline"
@@ -776,7 +740,7 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
                         >
                             This composition is already anchored on the list of keys under the process design kind as{" "}
                             <Link
-                                href={`/processes/designer/view?slug=${encodeURIComponent(deriveProcessDesignSlug(review.processDesignHash))}`}
+                                href={designerViewHref(deriveProcessDesignSlug(review.processDesignHash))}
                                 className="font-mono underline"
                             >
                                 {deriveProcessDesignSlug(review.processDesignHash)}
@@ -794,7 +758,7 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
             >
                 <Link
                     href="/processes/designer"
-                    className="text-xs px-3 py-1.5 rounded border border-default bg-paper hover:border-default-strong"
+                    className={TOOL_LINK}
                 >
                     ← Process designs
                 </Link>
@@ -828,38 +792,15 @@ export function ViewAssemblyClient({ slug }: { slug: string }) {
                     )}
                 </div>
             )}
-            {isPublishReview && <PublishTargetNotice className="px-6 py-3 border-b border-default bg-subtle" />}
+            {isPublishReview && <PublishTargetNotice className={PAGE_STRIP} />}
             {publishError && (
-                <div className="px-6 py-3 border-b border-default bg-subtle">
+                <div className={PAGE_STRIP}>
                     <p className="text-sm text-error-fg" role="alert" data-testid="publish-error">
                         Publish failed: {publishError}
                     </p>
                 </div>
             )}
-            {withdrawError && (
-                <div className="px-6 py-3 border-b border-default bg-subtle">
-                    <p className="text-sm text-error-fg" role="alert" data-testid="withdraw-error">
-                        Reclaim failed: {withdrawError}
-                    </p>
-                </div>
-            )}
-            {isAuthor && !stakeWithdrawn && withdrawGate.status === "failed" && (
-                <div className="px-6 py-3 border-b border-default bg-subtle">
-                    <HistoryDisagreementNotice
-                        lead={WITHDRAW_GATE_UNDECIDED}
-                        eventNames={WITHDRAW_GATE_EVENTS}
-                        contracts={[CONTRACTS.core, getBatchVerifier()]}
-                        testId="withdraw-gate-disagreement"
-                    />
-                </div>
-            )}
-            {withdrawCaveat && (
-                <div className="px-6 py-3 border-b border-default bg-subtle">
-                    <p className="text-xs text-ink-muted" role="status" data-testid="withdraw-caveat">
-                        {withdrawCaveat}
-                    </p>
-                </div>
-            )}
+            <ReclaimStakeNotices reclaim={reclaim} testIdPrefix="withdraw" stripClassName={PAGE_STRIP} />
             <div className="flex-1 overflow-hidden flex flex-row">
                 {/* LEFT — the composition's whole-assembly face: the identity a
                     designer compared on the canvas, and the assembly-scoped

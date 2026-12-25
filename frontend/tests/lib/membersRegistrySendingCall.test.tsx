@@ -13,6 +13,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { decodeFunctionData, encodeFunctionData, type Abi } from "viem";
 import { MEMBERS_REGISTRY_ABI } from "@figaro-protocol/sdk";
+import { TX, membersRegistryClient } from "../support/writeSiteMock";
 
 const w = vi.hoisted(() => {
     process.env.NEXT_PUBLIC_MEMBERS_REGISTRY = "0x00000000000000000000000000000000000e3b01";
@@ -26,20 +27,15 @@ const w = vi.hoisted(() => {
 });
 const REGISTRY = "0x00000000000000000000000000000000000e3b01";
 const STAKE = 5n * 10n ** 16n;
-const TX = `0x${"77".repeat(32)}` as const;
 
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => w.wallet, client: () => w.client }, {
-    useWriteContract: () => ({
-        writeContractAsync: (config: Record<string, unknown>) => {
-            w.sent.push(config);
-            return new Promise((resolve) => { w.release = () => resolve(TX); });
-        },
-        data: undefined,
-        isPending: false,
-        error: null,
-    }),
-    useWaitForTransactionReceipt: () => ({ isLoading: false, isSuccess: false, data: undefined }),
-}));
+vi.mock("wagmi", async () => {
+    const { wagmiMock, writeHooks } = await import("../support/wagmiMock");
+    // The wallet's send is held open until the test releases it.
+    return wagmiMock({ address: () => w.wallet, client: () => w.client }, writeHooks(() => (config: Record<string, unknown>) => {
+        w.sent.push(config);
+        return new Promise((resolve) => { w.release = () => resolve(TX); });
+    }));
+});
 vi.mock("@/lib/shared/ipfsService", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/shared/ipfsService")>()),
     DEFAULT_IPFS_SERVICE: { publishJSON: async () => ({ uri: "ipfs://bafyprofile" }) },
@@ -56,12 +52,7 @@ beforeEach(() => {
     w.sent = [];
     w.release = undefined;
     w.registered = false;
-    w.client = {
-        readContract: vi.fn(async ({ functionName }: { functionName: string }) =>
-            functionName === "registered" ? w.registered : STAKE),
-        simulateContract: vi.fn(async () => ({ request: {} })),
-        waitForTransactionReceipt: vi.fn(async () => ({ status: "success" })),
-    };
+    w.client = membersRegistryClient(() => w.registered, STAKE);
 });
 
 /** Start `send` and wait until it reaches the wallet; return the send, to

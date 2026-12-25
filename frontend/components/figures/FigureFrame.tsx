@@ -1,6 +1,11 @@
 import type { ReactNode, SVGProps } from "react";
 import { cn } from "@/lib/shared/utils";
 
+/** The <figure>'s measure on the content rail, and the <figcaption>'s
+ *  class: a plain-HTML figure, which has no SVG to frame, wears the same two. */
+export const FIGURE_MEASURE = "w-full max-w-xl mx-auto";
+export const FIGCAPTION = "mt-3 text-center text-sm text-ink-muted";
+
 /**
  * The shared chrome of every SVG content figure: a `<figure>` on the
  * content rail wrapping one accessible `<svg role="img">` whose
@@ -20,9 +25,9 @@ export interface FigureFrameProps {
     /** Accessible <desc> text. */
     desc: ReactNode;
     viewBox: string;
-    /** The <figure> measure; figures on a wider rail override (max-w-2xl). */
-    frameClassName?: string;
-    /** Page-provided class, merged onto the <figure> after `frameClassName`. */
+    /** The figure stands on the wider rail (`max-w-2xl`) instead of the content rail. */
+    wide?: boolean;
+    /** Page-provided class, merged onto the <figure> after its measure. */
     className?: string;
     /** Extra classes on the <svg> (e.g. a currentColor context). */
     svgClassName?: string;
@@ -40,7 +45,7 @@ export function FigureFrame({
     title,
     desc,
     viewBox,
-    frameClassName = "w-full max-w-xl mx-auto",
+    wide = false,
     className,
     svgClassName,
     svgProps,
@@ -52,7 +57,7 @@ export function FigureFrame({
     const descId = `${idPrefix}-desc`;
 
     return (
-        <figure className={cn(frameClassName, className)}>
+        <figure className={cn(wide ? "w-full max-w-2xl mx-auto" : FIGURE_MEASURE, className)}>
             {beforeSvg}
             <svg
                 viewBox={viewBox}
@@ -67,7 +72,7 @@ export function FigureFrame({
                 {children}
             </svg>
             {caption != null && (
-                <figcaption className="mt-3 text-center text-sm text-ink-muted">{caption}</figcaption>
+                <figcaption className={FIGCAPTION}>{caption}</figcaption>
             )}
         </figure>
     );

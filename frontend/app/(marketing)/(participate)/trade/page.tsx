@@ -3,6 +3,7 @@ import { withOg } from "@/lib/shared/pageMetadata";
 import Link from "@/components/shared/Link";
 import { MarketingHero } from "@/components/marketing/MarketingHero";
 import { MarketingSection } from "@/components/marketing/MarketingSection";
+import { PROSE_LINK } from "@/components/shared/proseLink";
 
 export const metadata: Metadata = withOg({
     title: "Find sellers, agree a price — Figaro",
@@ -34,7 +35,7 @@ export default function TradePage() {
                 </p>
                 <p className="text-base text-ink-body leading-relaxed">
                     Why asking several sellers at once binds the buyer to one order only is in{" "}
-                    <Link href="/papers/markets-without-a-venue" className="text-ink-heading font-medium hover:underline">
+                    <Link href="/papers/markets-without-a-venue" className={PROSE_LINK}>
                         Markets Without a Venue
                     </Link>
                     .
@@ -44,25 +45,25 @@ export default function TradePage() {
             <MarketingSection bottomPad="wide">
                 <p className="text-base text-ink-body leading-relaxed mb-3">
                     The same way of finding sellers holds for a repair at the door, a freight leg across an ocean, a season of work, a survey flight: what you can trade is{" "}
-                    <Link href="/communities" className="text-ink-heading font-medium hover:underline">
+                    <Link href="/communities" className={PROSE_LINK}>
                         every published process
                     </Link>
                     .
                 </p>
                 <p className="text-base text-ink-body leading-relaxed">
                     What you need in hand, gas and tokens, is on{" "}
-                    <Link href="/faq#compatibility" className="text-ink-heading font-medium hover:underline">
+                    <Link href="/faq#compatibility" className={PROSE_LINK}>
                         the FAQ
                     </Link>
                     .
                 </p>
                 <p className="text-base text-ink-body leading-relaxed mt-3">
                     To order, start at{" "}
-                    <Link href="/discover" className="text-ink-heading font-medium hover:underline">
+                    <Link href="/discover" className={PROSE_LINK}>
                         Discover
                     </Link>
                     ; to sell, at{" "}
-                    <Link href="/members" className="text-ink-heading font-medium hover:underline">
+                    <Link href="/members" className={PROSE_LINK}>
                         Join
                     </Link>
                     .

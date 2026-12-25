@@ -8,6 +8,7 @@
  */
 import React from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import "../support/auditNoVerdict";
 import "../support/clauseSpecsLoaded";
 import { ORDER, PROCESS } from "../support/parties";
 import { render, screen } from "@testing-library/react";
@@ -18,10 +19,8 @@ const ORDERS = { status: "present", value: [{ orderHash: ORDER, processId: PROCE
 const { rows, agreementReads } = vi.hoisted(() => ({ rows: [] as unknown[], agreementReads: new Map<string, unknown>() }));
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock());
-vi.mock("@/hooks/useProcessOrders", () => ({ useProcessOrders: () => ORDERS }));
 vi.mock("@/hooks/useProcessAgreements", () => ({ useProcessAgreementReads: () => agreementReads }));
 vi.mock("@/lib/core/attestationIndexer", () => ({ getAttestationsByOrder: async () => rows }));
-vi.mock("@/lib/data/audit/signatureVerdicts", () => ({ verifyOrderCommitSignatures: async () => { throw new Error("no verdict"); } }));
 vi.mock("@/lib/core/witnessContent", () => ({
     resolveHeldWitnessContent: async () => null,
     readHeldAgreement: (_holder: unknown, agreement: unknown) => agreement,
@@ -29,48 +28,34 @@ vi.mock("@/lib/core/witnessContent", () => ({
     heldWitnessReader: () => (place: { contentRef: string }) =>
         place.contentRef === HELD_REF ? { content: "0x00", values: { reading: "7" } } : null,
 }));
-vi.mock("@/components/runtime/WitnessPinErasure", () => ({ WitnessPinErasure: () => null }));
 vi.mock("@/lib/core/useWitnessHolder", () => ({ useWitnessHolder: () => ({ address: "0x0000000000000000000000000000000000000002", chainId: 31337 }) }));
 vi.mock("@/components/runtime/CredentialVerifyButton", () => ({ CredentialVerifyButton: () => null }));
 
 import { ProcessClauseEvidence } from "@/app/(app)/audit/_components/ProcessClauseEvidence";
 import { buildOrderAgreement, publicForm } from "@figaro-protocol/sdk";
-import { loadClauseSpec, setClauseSpecFetcher, specSource } from "@/lib/shared/clauseSpecSource";
+import { specSource } from "@/lib/shared/clauseSpecSource";
 import { present } from "@/lib/shared/networkRead";
 import { pinSpec } from "../lib/primeClauseSpecs";
-import { BLINDING_FIELD } from "../support/privateGradeClause";
+import { loadPinnedSpecs } from "../support/pinnedSpec";
+import { clauseBlock, termClause } from "../support/termClause";
+import { BLINDING_FIELD, privateTermClause } from "../support/privateGradeClause";
 
-const spec = pinSpec({
+const spec = termClause({
     clauseId: "figaro-test-held-stage",
-    version: 1,
     title: "Held stage",
     description: "A made-up clause with a private stage-1 witness.",
-    fields: [{ name: "term", type: "string", required: true }],
     stages: {
         "1": [
             { name: "reading", type: "string", required: true, disposition: "private" },
             BLINDING_FIELD,
         ],
     },
-    block: {
-        design: { article: "test-article", scope: "agreement", nestsUnder: null, fills: [], composes: null },
-        checkout: { catalogueFills: [], profileFills: [] },
-        runtime: { interaction: null },
-    },
+    block: clauseBlock("test-article"),
 });
 
 // A private committed value: its content is withheld from the public form of
 // the agreement, which carries only its data hash.
-const privateSpec = pinSpec({
-    clauseId: "figaro-test-withheld-term",
-    version: 1,
-    title: "Withheld term",
-    description: "A made-up clause with a private committed value.",
-    fields: [
-        { name: "grade", type: "string", required: true, disposition: "private" },
-        BLINDING_FIELD,
-    ],
-});
+const privateSpec = privateTermClause("figaro-test-withheld-term", "Withheld term");
 
 // A clause that declares no committed field: the parties sign it with none.
 const emptySpec = pinSpec({
@@ -83,9 +68,7 @@ const emptySpec = pinSpec({
 });
 
 beforeAll(async () => {
-    const bytes = new Map([[spec.clauseKey, spec.bytes], [privateSpec.clauseKey, privateSpec.bytes], [emptySpec.clauseKey, emptySpec.bytes]]);
-    setClauseSpecFetcher(async (uri: string) => bytes.get(uri.replace("mem://", "") as `0x${string}`)!);
-    for (const key of bytes.keys()) await loadClauseSpec(key, `mem://${key}`);
+    await loadPinnedSpecs(spec, privateSpec, emptySpec);
 });
 
 const row = (ref: string) => ({
@@ -96,7 +79,7 @@ const row = (ref: string) => ({
 describe("ProcessClauseEvidence names missing only what this device does not hold", () => {
     it("a held private attestation is not named missing; one not held is", async () => {
         rows.splice(0, rows.length, row(HELD_REF), row(NOT_HELD_REF));
-        render(<ProcessClauseEvidence processId={PROCESS} />);
+        render(<ProcessClauseEvidence read={ORDERS as never} />);
         await screen.findAllByTestId(`audit-content-ref-${spec.clauseKey}-1`);
         const block = await screen.findByTestId("audit-missing-parts");
         expect(block.textContent).toContain(NOT_HELD_REF);
@@ -114,7 +97,7 @@ describe("ProcessClauseEvidence tells a withheld clause from a clause signed wit
         agreementReads.clear();
         agreementReads.set(ORDERS.value[0].checkoutHash, present(agreement));
         rows.splice(0, rows.length);
-        render(<ProcessClauseEvidence processId={PROCESS} />);
+        render(<ProcessClauseEvidence read={ORDERS as never} />);
         return screen.findByTestId(`audit-order-${ORDER}`);
     }
 

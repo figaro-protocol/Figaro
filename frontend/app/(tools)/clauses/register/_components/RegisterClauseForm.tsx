@@ -26,6 +26,7 @@ import { TransactionReceipt } from "@/components/shared/TransactionReceipt";
 import { useMounted } from "@/lib/shared/useMounted";
 import { useBusyAction } from "@/lib/shared/useBusyAction";
 import { noteRegistryWrite } from "@/lib/registries/registryWrites";
+import { plural } from "@/lib/shared/utils";
 import {
     useRegisterClause,
     type RegisterClauseOutcome,
@@ -54,6 +55,9 @@ export function validate(specText: string): Validation {
     // parseClauseSpec succeeds only when `raw` is an object; narrow for the pin.
     return { state: "valid", raw: raw as Record<string, unknown> };
 }
+
+/** The box of a refusal: a spec that does not parse, a registration that failed. */
+const ERROR_BOX = "rounded-lg border border-error/30 bg-error/10 p-4";
 
 export function RegisterClauseForm() {
     const mounted = useMounted();
@@ -132,7 +136,7 @@ export function RegisterClauseForm() {
             {/* Validation feedback — derived live from the pasted text. */}
             {validation.state === "syntax" && (
                 <div
-                    className="rounded-lg border border-error/30 bg-error/10 p-4"
+                    className={ERROR_BOX}
                     data-testid="clause-validation-errors"
                     role="alert"
                 >
@@ -142,12 +146,12 @@ export function RegisterClauseForm() {
             )}
             {validation.state === "invalid" && (
                 <div
-                    className="rounded-lg border border-error/30 bg-error/10 p-4"
+                    className={ERROR_BOX}
                     data-testid="clause-validation-errors"
                     role="alert"
                 >
                     <p className="text-sm font-semibold text-error-fg mb-2">
-                        Spec is not well-formed — fix {validation.errors.length} issue{validation.errors.length === 1 ? "" : "s"}:
+                        Spec is not well-formed — fix {plural(validation.errors.length, "issue", "issues")}:
                     </p>
                     <ul className="space-y-1">
                         {validation.errors.map((err, i) => (
@@ -170,7 +174,7 @@ export function RegisterClauseForm() {
             )}
 
             {submitError && (
-                <div className="rounded-lg border border-error/30 bg-error/10 p-4" role="alert">
+                <div className={ERROR_BOX} role="alert">
                     <p className="text-sm text-error-fg" data-testid="clause-register-error">
                         Registration failed: {submitError}
                     </p>

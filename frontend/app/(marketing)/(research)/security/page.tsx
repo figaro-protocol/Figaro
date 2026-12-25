@@ -4,6 +4,7 @@ import Link from "@/components/shared/Link";
 import { MarketingHero } from "@/components/marketing/MarketingHero";
 import { MarketingSection } from "@/components/marketing/MarketingSection";
 import { REPOSITORY_URL, repositoryBlob } from "@/lib/shared/repository";
+import { PROSE_LINK } from "@/components/shared/proseLink";
 
 export const metadata: Metadata = withOg({
     title: "Security — Figaro",
@@ -36,15 +37,15 @@ export default function Security() {
 
             <MarketingSection title="Verifying what you are served" sectionId="delivery">
                 <p className="text-base text-ink-body leading-relaxed">
-                    The contracts being verified says nothing about the page in front of you &mdash; a frontend could still misrepresent what you sign. What stands between you and that today is the two checks under signing, on the <Link href="/faq#signing" className="text-ink-heading font-medium hover:underline">FAQ</Link>: recompute the fingerprint on your own machine before you sign, and check the signatures against the chain afterward. Both run outside this site&apos;s reach, and the limitation stated there stands as written.</p>
+                    The contracts being verified says nothing about the page in front of you &mdash; a frontend could still misrepresent what you sign. What stands between you and that today is the two checks under signing, on the <Link href="/faq#signing" className={PROSE_LINK}>FAQ</Link>: recompute the fingerprint on your own machine before you sign, and check the signatures against the chain afterward. Both run outside this site&apos;s reach, and the limitation stated there stands as written.</p>
             </MarketingSection>
 
             <MarketingSection title="The verification stack" sectionId="verification">
                 <p className="text-base text-ink-body leading-relaxed mb-5">
-                    What is in place today is a verification stack of independent benches, each from a different angle: most on the protocol&apos;s contracts, and one on the payoff comparisons behind the two Nash equilibria. Several, and not one, because each catches a class of defect the others structurally cannot. Each bench, and every count derived from the tree, is set out in the <a href="/docs/verification/security/" className="text-ink-heading font-medium hover:underline">builder documentation</a>. What each class of check reaches, and what it structurally cannot, is the subject of the paper <Link href="/papers/verified-resolution-kernel" className="text-ink-heading font-medium hover:underline">What Formal Verification Transfers to a Bonded Contract</Link>. Verification is what the posture rests on.
+                    What is in place today is a verification stack of independent benches, each from a different angle: most on the protocol&apos;s contracts, and one on the payoff comparisons behind the two Nash equilibria. Several, and not one, because each catches a class of defect the others structurally cannot. Each bench, and every count derived from the tree, is set out in the <a href="/docs/verification/security/" className={PROSE_LINK}>builder documentation</a>. What each class of check reaches, and what it structurally cannot, is the subject of the paper <Link href="/papers/verified-resolution-kernel" className={PROSE_LINK}>What Formal Verification Transfers to a Bonded Contract</Link>. Verification is what the posture rests on.
                 </p>
                 <p className="text-base text-ink-body leading-relaxed">
-                    Found a vulnerability? Report it privately &mdash; <a href={`${REPOSITORY_URL}/security/advisories/new`} target="_blank" rel="noopener noreferrer" className="text-ink-heading font-medium hover:underline">GitHub private vulnerability reporting</a>, or the alternate channel in <a href={repositoryBlob("SECURITY.md")} target="_blank" rel="noopener noreferrer" className="text-ink-heading font-medium hover:underline">SECURITY.md</a> &mdash; never a public issue.
+                    Found a vulnerability? Report it privately &mdash; <a href={`${REPOSITORY_URL}/security/advisories/new`} target="_blank" rel="noopener noreferrer" className={PROSE_LINK}>GitHub private vulnerability reporting</a>, or the alternate channel in <a href={repositoryBlob("SECURITY.md")} target="_blank" rel="noopener noreferrer" className={PROSE_LINK}>SECURITY.md</a> &mdash; never a public issue.
                 </p>
             </MarketingSection>
 

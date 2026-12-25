@@ -6,9 +6,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { ogCard, withOg } from "@/lib/shared/pageMetadata";
 
-vi.mock("@/app/providers", () => ({ Providers: () => null }));
-vi.mock("@/components/shared/ToolsHeader", () => ({ ToolsHeader: () => null }));
-vi.mock("@/components/shared/WalletTierFooter", () => ({ WalletTierFooter: () => null }));
+vi.mock("@/components/shared/WalletTierShell", () => ({ WalletTierShell: () => null }));
 
 const IMAGE = { url: "/opengraph-image", width: 1200, height: 630, alt: "My word is my bond" };
 

@@ -13,6 +13,7 @@
  * `checkoutHash` are each refused before anything is signed or broadcast.
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/orderFlowQuiet";
 import { renderHook } from "@testing-library/react";
 import {
     AGREEMENT_KIND,
@@ -28,15 +29,11 @@ import {
     type Commitment,
     type Hex,
     type RegisteredAgreement,
-    canonicalize,
-    computeClauseKey,
     withholdClauseContent,
 } from "@figaro-protocol/sdk";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { registeredLog } from "../support/registeredLog";
-import { keyOf, primeClauseSpecs, referenceAssembly } from "./primeClauseSpecs";
+import { keyOf, primeClauseSpecs, referenceAssembly, authoredSpec, pinSpec } from "./primeClauseSpecs";
 import { specSource, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 
@@ -46,17 +43,12 @@ const CURRENCY = `0x${"ab".repeat(20)}` as Hex;
 /** The one list of keys every kind is read from. */
 const KEY_REGISTRY = `0x${"a5".repeat(20)}` as Hex;
 
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => SELLER, client: () => chainClient }, {
-    useWalletClient: () => ({ data: null }),
-    useSignTypedData: () => ({ signTypedDataAsync: async () => `0x${"11".repeat(65)}` }),
-}));
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).signingWagmiMock({ address: () => SELLER, client: () => chainClient }));
 
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x00000000000000000000000000000000000000c0" }));
-vi.mock("@/lib/registries/contracts", async (importOriginal) => {
-    const actual = await importOriginal<typeof import("@/lib/registries/contracts")>();
-    return { ...actual, REGISTRY_CONTRACTS: { ...actual.REGISTRY_CONTRACTS, keyRegistry: KEY_REGISTRY }, getKeyRegistry: () => KEY_REGISTRY };
-});
+vi.mock("@/lib/registries/contracts", async (importOriginal) =>
+    (await import("../support/registryNet")).keyRegistryAt(await importOriginal<typeof import("@/lib/registries/contracts")>(), KEY_REGISTRY));
 
 // The chain: the list's `bindings(kind, key)` → the contentURI the key is
 // pinned at, or unregistered; and the list of keys' `Registered` events of the clause kind
@@ -121,28 +113,30 @@ vi.mock("@/lib/registries/profileFetcher", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/profileFetcher")>()),
     profileReaderForChain: () => async () => ({
         name: "Seller",
-        processBindings: designed.map((processDesignHash, i) => ({ bindingId: `b-${i}`, subjectAddress: SELLER, processDesignHash })),
+        processBindings: (await import("../support/memberLandingReads")).processBindingsOf(SELLER, designed),
     }),
 }));
 
 const commitSignedOrder = vi.fn(async () => `0x${"cc".repeat(32)}` as Hex);
 vi.mock("@/lib/core/orderCommitted", () => ({ commitSignedOrder: (...args: unknown[]) => commitSignedOrder(...(args as [])) }));
-vi.mock("@/lib/fee/orderFee", async () => (await import("../support/orderFeeMock")).orderFeeMock());
-vi.mock("@/lib/core/useFigaroActions", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/core/useFigaroActions")>()), useFigaroActions: () => ({ commit: vi.fn() }) }));
-vi.mock("@/lib/composability/useSwapAndCommitActions", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/composability/useSwapAndCommitActions")>()), useSwapAndCommitActions: () => ({ swapAndCommit: vi.fn() }) }));
-vi.mock("@/lib/data/runtimeServicesContext", () => ({ useRuntimeServices: () => ({}) }));
 
 const { useOrderCommitmentFlow } = await import("@/lib/checkout/orderCommitmentFlow");
 
 /** A design of its own per case (a distinct consent document), so the
  *  registered-agreement read cache never carries one case into the next. */
 let caseId = 0;
-function design(extraClauses: Record<string, Record<string, unknown>> = {}) {
+function design(
+    extraClauses: Record<string, Record<string, unknown>> = {},
+    processClauses?: (documents: unknown[]) => Record<string, Record<string, unknown>>,
+) {
     caseId += 1;
     const documents = [{ documentHash: `0x${"d0".repeat(32)}`, documentVersion: "1.0.0", documentTitle: `Terms ${caseId}` }];
     const registered: RegisteredAgreement = { clauses: { [keyOf("figaro-commerce")]: {}, [keyOf("figaro-consent")]: { documents }, ...extraClauses } };
     const agreementHash = agreementHashOf(registered);
-    const assembly: ProcessDesign = { agreements: [{ id: "agreement-0", agreementHash, clauses: {} }] };
+    const assembly: ProcessDesign = {
+        ...(processClauses ? { processClauses: processClauses(documents) } : {}),
+        agreements: [{ id: "agreement-0", agreementHash, clauses: {} }],
+    };
     const processDesignHash = processDesignHashOf(assembly);
     designed.push(processDesignHash);
     const anchor = () => {
@@ -208,6 +202,17 @@ describe("both sign flows read and verify the design the agreement names", () =>
         expect(fetched).toEqual([]);
     });
 
+    it("refuses, as refused and not as unread, an agreement whose design holds one clause key at two levels", async () => {
+        // The consent clause its registered agreement composes, written for the whole process design too.
+        const d = design({}, (documents) => ({ [keyOf("figaro-consent")]: { documents } }));
+        d.anchor();
+        const { result } = renderHook(() => useOrderCommitmentFlow());
+        const refused = new RegExp(`Refusing this order — The process design ${d.processDesignHash} is refused: clause ${keyOf("figaro-consent")} is composed for the whole process design and also in agreement agreement-0`, "i");
+        await expect(result.current.acceptOrder(payloadFor(d))).rejects.toThrow(refused);
+        await expect(result.current.commitOrder(signed(payloadFor(d)))).rejects.toThrow(refused);
+        expect(commitSignedOrder).not.toHaveBeenCalled();
+    });
+
     it("refuses an agreement whose assembly does not verify against its assembly root", async () => {
         const d = design();
         d.anchor();
@@ -270,9 +275,7 @@ describe("both sign flows read and verify the design the agreement names", () =>
 describe("the sign gate refuses what it cannot read — and reads a registered spec the cache had not warmed", () => {
     // A clause whose spec this file never primes: its key is the hash of the
     // canonical spec `clauses/figaro-geolocation.json` holds, without `block`.
-    const raw = readFileSync(path.resolve(process.cwd(), "../clauses/figaro-geolocation.json"), "utf8");
-    const geoBytes = canonicalize(JSON.parse(raw));
-    const geoKey = computeClauseKey(JSON.parse(raw));
+    const { clauseKey: geoKey, bytes: geoBytes } = pinSpec(authoredSpec("figaro-geolocation"));
     // Public geohashes at the neighborhood grain the SDK's validation caps them to.
     const geoData = { geocodeStandard: "geohash", origin: "u4pruy", destination: "u4pruz" };
     beforeAll(async () => {

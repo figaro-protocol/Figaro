@@ -25,6 +25,7 @@ import {
     type Commitment,
 } from "@figaro-protocol/sdk";
 import { revertOf } from "../support/contractRevert";
+import { TX, WRITE_SITE_COMMITMENT, writeClient } from "../support/writeSiteMock";
 import devnet from "../../../deployments/31337.expected.json";
 
 const w = vi.hoisted(() => {
@@ -45,16 +46,15 @@ const w = vi.hoisted(() => {
     };
 });
 
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => w.address, client: () => w.client }, {
-    useWriteContract: () => ({ writeContractAsync: w.write, data: undefined, isPending: false, error: null }),
-    useWaitForTransactionReceipt: () => ({ isLoading: false, isSuccess: false, data: undefined }),
-}));
+vi.mock("wagmi", async () => {
+    const { wagmiMock, writeHooks } = await import("../support/wagmiMock");
+    return wagmiMock({ address: () => w.address, client: () => w.client }, writeHooks(() => w.write));
+});
 vi.mock("@/lib/shared/publicClient", () => ({ publicClient: {} }));
 vi.mock("@/lib/composability/contracts", () => ({
     getWitnessSwapAndCommitCoordinator: () => "0x00000000000000000000000000000000000c0a01",
 }));
 
-import { madeUpCommitment } from "../support/madeUpCommitment";
 import { useFigaroActions } from "@/lib/core/useFigaroActions";
 import { useSwapAndCommitActions } from "@/lib/composability/useSwapAndCommitActions";
 import { quoteOrderFee, type FeeRecipientsClient } from "@/lib/fee/orderFee";
@@ -66,9 +66,7 @@ const DAO = "0x00000000000000000000000000000000000da001";
 const DESIGNER = "0x00000000000000000000000000000000000de501";
 const FOUNDER = devnet.wallets.founder;
 const DESIGN_HASH = `0x${"ab".repeat(32)}` as `0x${string}`;
-const TX = `0x${"77".repeat(32)}` as `0x${string}`;
 const BASE_FEE = 3n * 10n ** 9n;
-const COMMITMENT = madeUpCommitment({ payment: 100n, runningTotal: 100n, checkoutHash: `0x${"cc".repeat(32)}`, commitDeadline: 9_999_999_999n });
 const AGREEMENT = { clauses: [], provenance: { agreementHash: DESIGN_HASH, processDesignHash: DESIGN_HASH } } as unknown as Agreement;
 const FEE = orderFee(true, BASE_FEE);
 
@@ -79,7 +77,7 @@ beforeEach(() => {
     w.refusing = new Set();
     w.designer = DESIGNER;
     w.withdrawn = false;
-    w.client = {
+    w.client = writeClient({
         chain: { id: 31337 },
         getCode: vi.fn(async () => "0x6001"),
         getBlock: vi.fn(async () => ({ baseFeePerGas: BASE_FEE, timestamp: 50n })),
@@ -92,8 +90,7 @@ beforeEach(() => {
             if (functionName !== "aggregate3Value") return { request: {} };
             return { result: args[0].map((c) => ({ success: !w.refusing.has(c.target.toLowerCase()), returnData: "0x" })) };
         }),
-        waitForTransactionReceipt: vi.fn(async () => ({ status: "success" })),
-    };
+    });
     w.write = vi.fn(async () => TX);
 });
 
@@ -117,7 +114,7 @@ function sharesOf(calls: readonly Call3Value[]) {
     return transfers.map((t) => [t.target.toLowerCase(), t.value] as const);
 }
 
-const commitWith = (agreement: Agreement | null) => renderHook(() => useFigaroActions()).result.current.commit(COMMITMENT, "0x01", "0x02", agreement);
+const commitWith = (agreement: Agreement | null) => renderHook(() => useFigaroActions()).result.current.commit(WRITE_SITE_COMMITMENT, "0x01", "0x02", agreement);
 
 describe("useFigaroActions.commit — the order fee and FigaroCore's commit in one Multicall3 transaction", () => {
     it("sends aggregate3Value to Multicall3 with the fee as its value: 60% designer, 30% DAO, 10% founder, then the commit", async () => {
@@ -135,7 +132,7 @@ describe("useFigaroActions.commit — the order fee and FigaroCore's commit in o
         expect(committing.target.toLowerCase()).toBe(CORE);
         expect(committing.allowFailure).toBe(false);
         expect(committing.value).toBe(0n);
-        expect(committing.callData).toBe(encodeFunctionData({ abi: CORE_ABI as Abi, functionName: "commit", args: [COMMITMENT, "0x01", "0x02"] }));
+        expect(committing.callData).toBe(encodeFunctionData({ abi: CORE_ABI as Abi, functionName: "commit", args: [WRITE_SITE_COMMITMENT, "0x01", "0x02"] }));
     });
 
     it("simulates the commit alone before the bundle, and the bundle it sends before sending it", async () => {
@@ -213,7 +210,7 @@ describe("useFigaroActions.commit — the order fee and FigaroCore's commit in o
 describe("useSwapAndCommitActions — the order fee and the coordinator's swapAndCommit in one Multicall3 transaction", () => {
     it("carries the coordinator's swapAndCommit as the last call, after the same shares", async () => {
         const h = renderHook(() => useSwapAndCommitActions()).result.current;
-        await expect(h.swapAndCommit(COMMITMENT, "0x01", "0x02", AGREEMENT)).resolves.toBe(TX);
+        await expect(h.swapAndCommit(WRITE_SITE_COMMITMENT, "0x01", "0x02", AGREEMENT)).resolves.toBe(TX);
         const { config, calls } = sentBundle();
         expect(config.value).toBe(FEE);
         expect(sharesOf(calls).reduce((sum, [, value]) => sum + value, 0n)).toBe(FEE);
@@ -221,13 +218,13 @@ describe("useSwapAndCommitActions — the order fee and the coordinator's swapAn
         expect(committing.target.toLowerCase()).toBe(SWAP_COORDINATOR);
         const decoded = decodeFunctionData({ abi: WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI as Abi, data: committing.callData });
         expect(decoded.functionName).toBe("swapAndCommit");
-        expect(decoded.args).toEqual([COMMITMENT, "0x01", "0x02", DISABLED_SWAP_FUNDING_LEG, DISABLED_SWAP_FUNDING_LEG]);
+        expect(decoded.args).toEqual([WRITE_SITE_COMMITMENT, "0x01", "0x02", DISABLED_SWAP_FUNDING_LEG, DISABLED_SWAP_FUNDING_LEG]);
     });
 
     it("a swap that would revert is reported by the coordinator's error name, and nothing is sent", async () => {
         simulate().mockImplementationOnce(async () => { throw revertOf(WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI, "OutputBelowBond", [1n, 2n]); });
         const h = renderHook(() => useSwapAndCommitActions()).result.current;
-        await expect(h.swapAndCommit(COMMITMENT, "0x01", "0x02", AGREEMENT)).rejects.toThrow("The swap produced less of the process token than the bond needs.");
+        await expect(h.swapAndCommit(WRITE_SITE_COMMITMENT, "0x01", "0x02", AGREEMENT)).rejects.toThrow("The swap produced less of the process token than the bond needs.");
         expect(w.write).not.toHaveBeenCalled();
     });
 });
@@ -239,7 +236,7 @@ describe("quoteOrderFee — the confirmation shows the fee the send charges", ()
         Object.fromEntries(shares.map((x) => [x.role, { to: x.to.toLowerCase(), value: x.value }]));
 
     it("quotes at the latest base fee the fee and the shares the bundle then carries", async () => {
-        const q = await quote(COMMITMENT, AGREEMENT);
+        const q = await quote(WRITE_SITE_COMMITMENT, AGREEMENT);
         expect(q.feeWei).toBe(FEE);
         await commitWith(AGREEMENT);
         const { config, calls } = sentBundle();
@@ -249,13 +246,13 @@ describe("quoteOrderFee — the confirmation shows the fee the send charges", ()
     });
 
     it("an order of an open process quotes the fee of its kind", async () => {
-        const q = await quote({ ...COMMITMENT, processId: `0x${"01".repeat(32)}` }, AGREEMENT);
+        const q = await quote({ ...WRITE_SITE_COMMITMENT, processId: `0x${"01".repeat(32)}` }, AGREEMENT);
         expect(q.feeWei).toBe(orderFee(false, BASE_FEE));
     });
 
     it("the share of a designer the order lacks is quoted as paid to the DAO, at its own value, with the reason shown; the fee is the same", async () => {
         w.withdrawn = true;
-        const q = await quote(COMMITMENT, AGREEMENT);
+        const q = await quote(WRITE_SITE_COMMITMENT, AGREEMENT);
         expect(q.feeWei).toBe(FEE);
         expect(byRole(q.shares)).toEqual({
             designer: { to: DAO, value: (FEE * 60n) / 100n },

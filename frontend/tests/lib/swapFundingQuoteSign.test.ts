@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { COMMITMENT } from "../support/swapFundingNet";
+import { COMMITMENT, FUNDING_LEG } from "../support/swapFundingNet";
 
 import { decodeFunctionData } from "viem";
 import { hashCommitmentStruct, type Commitment } from "@figaro-protocol/sdk";
@@ -29,14 +29,7 @@ describe("quoteFundingLeg → signFundingLeg (item 1)", () => {
     beforeEach(() => { vi.clearAllMocks(); _resetSwapVenueCache_TESTING_ONLY(); });
 
     it("signs the exact quote it produced — maxInput/nonce/swapData match", async () => {
-        const quote = await quoteFundingLeg({
-            publicClient,
-            chainId: 31337,
-            inputToken: ("0x" + "11".repeat(20)) as `0x${string}`,
-            currency: ("0x" + "22".repeat(20)) as `0x${string}`,
-            bondAmount: 5000n,
-            deadline: 9_999_999_999n,
-        });
+        const quote = await quoteFundingLeg({ publicClient, ...FUNDING_LEG });
         expect(quote.maxInput).toBe(10_000n); // 1:2 rate
 
         let signedMaxInput: bigint | null = null;
@@ -57,23 +50,16 @@ describe("quoteFundingLeg → signFundingLeg (item 1)", () => {
         expect(leg.enabled).toBe(true);
     });
 
-    const leg = {
-        chainId: 31337,
-        inputToken: ("0x" + "11".repeat(20)) as `0x${string}`,
-        currency: ("0x" + "22".repeat(20)) as `0x${string}`,
-        bondAmount: 5000n,
-        deadline: 9_999_999_999n,
-    };
     const MOCK_SWAP = mockSwapVenueSwapAbi();
 
     it("with no margin chosen, the cap carries the venue's own margin (0 on the devnet venue) and the quote says so", async () => {
-        const quote = await quoteFundingLeg({ publicClient, ...leg });
+        const quote = await quoteFundingLeg({ publicClient, ...FUNDING_LEG });
         expect(quote.slippageBps).toBe(0);
         expect(quote.maxInput).toBe(10_000n);
     });
 
     it("the party's chosen margin sets the cap, the rebuilt route, and the witness the party signs", async () => {
-        const quote = await quoteFundingLeg({ publicClient, ...leg, slippageBps: 250 });
+        const quote = await quoteFundingLeg({ publicClient, ...FUNDING_LEG, slippageBps: 250 });
         expect(quote.slippageBps).toBe(250);
         expect(quote.maxInput).toBe(10_250n); // 10000 + 2.5%
         // The route the witness binds spends the same cap.
@@ -91,8 +77,8 @@ describe("quoteFundingLeg → signFundingLeg (item 1)", () => {
     });
 
     it("refuses a margin below 0 or above the 10% cap, and builds no quote", async () => {
-        await expect(quoteFundingLeg({ publicClient, ...leg, slippageBps: -1 })).rejects.toThrow(/out of range/);
-        await expect(quoteFundingLeg({ publicClient, ...leg, slippageBps: 1_001 })).rejects.toThrow(/out of range/);
+        await expect(quoteFundingLeg({ publicClient, ...FUNDING_LEG, slippageBps: -1 })).rejects.toThrow(/out of range/);
+        await expect(quoteFundingLeg({ publicClient, ...FUNDING_LEG, slippageBps: 1_001 })).rejects.toThrow(/out of range/);
     });
 });
 

@@ -26,10 +26,10 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CORE, VERIFIER } from "../support/parties";
-import { renderHook, waitFor } from "@testing-library/react";
 import { walletRecord } from "@figaro-protocol/sdk/derive";
 import { orderCommittedLog, orderResolvedLog, processResolvedLog, word, type FixtureLog } from "./__fixtures__/coreLogs";
 import { cachedGetLogsMock } from "../support/graphCorpusNet";
+import { emitsFrom } from "../support/historyViewMock";
 
 const { NO_ASSEMBLIES } = vi.hoisted(() => ({
     NO_ASSEMBLIES: { read: { status: "present" as const, value: [] }, refetch: () => undefined },
@@ -40,8 +40,8 @@ vi.mock("@/lib/core/contracts", async (importOriginal) =>
 vi.mock("@/lib/registries/assemblyChoices", () => ({ useAssemblyChoices: () => NO_ASSEMBLIES }));
 vi.mock("@/lib/core/attestationIndexer", () => ({ getAllAttestationRecords: async () => [] }));
 
-import { useGraphCorpus, type GraphCorpus } from "@/lib/data/graphCorpus";
-import { denominationRows, processRowsForMarket, walletOrderRows, walletRecordSummary } from "@/lib/data/explorer";
+import { readCorpus } from "../support/readCorpus";
+import { denominationRows, drawMarkets, processRowsForMarket, walletOrderRows, walletRecordSummary } from "@/lib/data/explorer";
 
 const PROCESS = word(0xba7c);
 const ORDER = word(0x0bd1);
@@ -56,17 +56,9 @@ const processClosed = processResolvedLog({ address: VERIFIER, blockNumber: 9n, p
 
 /** The verifier emits `logs`, each under its own event name; the Core emits nothing. */
 function verifierEmits(logs: Record<string, FixtureLog[]>) {
-    cachedGetLogsMock.mockImplementation(async (_id: number, opts: { address: string; eventName: string }) =>
-        opts.address === VERIFIER ? (logs[opts.eventName] ?? []) : [],
-    );
+    emitsFrom(cachedGetLogsMock, VERIFIER, logs);
 }
 
-async function readCorpus(): Promise<GraphCorpus> {
-    const { result } = renderHook(() => useGraphCorpus());
-    await waitFor(() => expect(result.current.status).toBe("present"));
-    if (result.current.status !== "present") throw new Error("corpus not present");
-    return result.current.value;
-}
 
 describe("/data/explore reads a batched trade's order events from FigaroBatchVerifier", () => {
     beforeEach(() => {
@@ -76,7 +68,7 @@ describe("/data/explore reads a batched trade's order events from FigaroBatchVer
     it("OrderCommitted from the verifier — market layer: the process is counted and listed", async () => {
         verifierEmits({ OrderCommitted: [committed] });
         const corpus = await readCorpus();
-        expect(corpus.market.unattributedProcessCount).toBe(1);
+        expect(drawMarkets(corpus.process, corpus.attributionByProcess, "design").shape.unattributedProcessCount).toBe(1);
         expect(processRowsForMarket(corpus.process, corpus.attributionByProcess, null).map((r) => r.processId)).toEqual([PROCESS]);
     });
 

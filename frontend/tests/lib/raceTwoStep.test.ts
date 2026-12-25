@@ -13,10 +13,9 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { BUYER } from "../support/parties";
 import { privateKeyToAccount } from "viem/accounts";
 import { signedKeyRead } from "../support/signedSealingKey";
+import { signCommitment } from "../support/signedOrder";
 import {
-    COMMITMENT_TYPES,
     assertAgreementSignable,
-    buildDomain,
     hashCommitmentStruct,
     type Hex,
     type HydratedProcessDesign,
@@ -29,7 +28,7 @@ import {
     withholdsContent,
     type CommitmentPayload,
 } from "@figaro-protocol/sdk/agent";
-import { loadClauseSpec, setClauseSpecFetcher, specSource } from "@/lib/shared/clauseSpecSource";
+import { specSource } from "@/lib/shared/clauseSpecSource";
 import { withCheckoutBlinding } from "@/lib/checkout/checkoutBlinding";
 import { draftRaceCandidates } from "@/lib/checkout/dispatchRace";
 import { deriveSignState } from "@/lib/checkout/signState";
@@ -38,8 +37,9 @@ import { createRelayCoordinationChannel } from "@/lib/data/handoff/relayChannel"
 import { SEALED_SENDER_IDENTITY } from "@/lib/data/handoff/handoffMessagingService";
 import type { SealingKeyReader } from "@/lib/data/handoff/sealedOrders";
 import { commitmentOrderHash } from "@/lib/core/signedCommitment";
-import { canonicalFileBytes, keyOf, pinSpec, primeClauseSpecs } from "./primeClauseSpecs";
-import { coffeeCheckout, rootAndSubDesign } from "../support/racedCheckout";
+import { keyOf, pinSpec, primeClauseSpecs } from "./primeClauseSpecs";
+import { loadPinnedBesideFiles } from "../support/pinnedSpec";
+import { coffeeCheckout, pricing, rootAndSubDesign } from "../support/racedCheckout";
 import { ANVIL_KEYS } from "../anvilAccounts";
 import { BLINDING_FIELD } from "../support/privateGradeClause";
 
@@ -77,18 +77,8 @@ function designWith(clauseKey: Hex): HydratedProcessDesign {
 
 beforeAll(async () => {
     await primeClauseSpecs(["figaro-commerce"]);
-    setClauseSpecFetcher(async (uri) =>
-        uri === "mem://drop-off" ? PRIVATE.bytes : uri === "mem://note" ? PUBLIC.bytes : canonicalFileBytes(uri));
-    await loadClauseSpec(PRIVATE.clauseKey, "mem://drop-off");
-    await loadClauseSpec(PUBLIC.clauseKey, "mem://note");
+    await loadPinnedBesideFiles({ "mem://drop-off": PRIVATE, "mem://note": PUBLIC });
 });
-
-const pricing = (price: bigint) => ({
-    item: { id: "svc", name: "Service", description: "", price: price.toString(), available: true },
-    payment: price,
-    unitPrice: price,
-    billedQuantity: 1,
-}) as never;
 
 /** The three candidates' drafts of the raced node, as the checkout drafts them. */
 async function draftsFor(design: HydratedProcessDesign, fills: Record<string, Record<string, unknown>>) {
@@ -152,9 +142,7 @@ function relayDouble(design: HydratedProcessDesign, behavior: Record<string, Beh
         }
         if (behavior[account.address.toLowerCase()] === "answer-then-silent") return;
         assertAgreementSignable(p.agreement, p.commitment.checkoutHash, specSource(), p.commitment, design);
-        const sellerSig = await account.signTypedData({
-            domain: buildDomain(CHAIN_ID, CORE), types: COMMITMENT_TYPES, primaryType: "Commitment", message: p.commitment,
-        });
+        const sellerSig = await signCommitment(account, p.commitment, CORE);
         deliver(orderId, serializeCommitmentPayload({ ...p, sellerSig }));
     };
     const relay = createRelayCoordinationChannel({

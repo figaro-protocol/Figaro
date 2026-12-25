@@ -17,6 +17,9 @@
  * chain through the standalone client and no view is gated on a connected
  * wallet. The wallet-data view takes ANY address — a spectator reads a
  * stranger's public data exactly as they read a stranger's process.
+ * It also draws that wallet's belonging rosette (`WalletBelonging`), from the
+ * corpus read here, the wallet's member profile where it has one, and one
+ * balance for each token those two name.
  *
  * The URL query is the state (`lib/data/explorer.ts` parses and serializes
  * it), so every view and every wallet subject is a permalink.
@@ -33,12 +36,14 @@ import {
     type LedgerSide,
     type LedgerTotals,
     type ReadScope,
+    type TruthBoundary,
     type ValueFlowEdge,
 } from "@figaro-protocol/sdk/derive";
 import { Breadcrumb } from "@/components/shared/Breadcrumb";
 import { Card } from "@/components/ui/Card";
 import { Tabs } from "@/components/ui/Tabs";
 import { Input } from "@/components/ui/Input";
+import { Select } from "@/components/ui/Select";
 import { AnalystPrompt } from "@/components/data/AnalystPrompt";
 import { RowBoundary } from "@/components/data/RowBoundary";
 import { ProcessAuditOpen } from "@/app/(app)/audit/_components/ProcessAuditOpen";
@@ -52,9 +57,12 @@ import {
     GRAPH_LAYERS,
     dataExplorerBreadcrumb,
     denominationRows,
+    drawMarkets,
     filterRows,
     graphLayer,
     marketRows,
+    MARKET_GROUPINGS,
+    MARKET_SORTS,
     memberCover,
     overlayRows,
     overlaysForMarket,
@@ -62,7 +70,9 @@ import {
     processAuditHref,
     processRowsForMarket,
     PROCESS_ROW_CAP,
+    WALLET_ROW_CAP,
     serializeDataExplorerQuery,
+    sortMarketRows,
     venuePosture,
     venuePostureNote,
     walletOrderRows,
@@ -70,14 +80,20 @@ import {
     type DataExplorerQuery,
     type DesignedEdges,
     type GraphView,
+    type MarketDrawing,
+    type MarketGrouping,
+    type MarketRow,
+    type MarketSort,
     type ProcessRow,
 } from "@/lib/data/explorer";
 import { isValidAddress } from "@/lib/shared/evm";
 import { truncateHex } from "@/lib/shared/formatHex";
-import { formatToken } from "@/lib/shared/utils";
+import { presentValue } from "@/lib/shared/networkRead";
+import { formatToken, plural } from "@/lib/shared/utils";
 import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
 import { ContentImage } from "@/components/shared/ContentImage";
 import { useMemberBranding } from "@/lib/registries/useMemberBranding";
+import { WalletBelonging } from "@/components/members/MemberBelonging";
 
 /** An amount in its own denomination — the token's decimals when the token
  *  answered, else base units against the address. Amounts in different
@@ -88,6 +104,26 @@ function Amount({ value, token, corpus }: { value: bigint; token: string; corpus
         <span className="tabular-nums">
             {meta ? `${formatToken(value, meta.decimals)} ${meta.symbol}` : `${value.toString()} (base units of ${truncateHex(token)})`}
         </span>
+    );
+}
+
+/** A token as a row names it: its symbol when the token answered, else its short address. */
+function tokenLabel(corpus: GraphCorpus, token: string): string {
+    return corpus.tokenMeta.get(token.toLowerCase())?.symbol ?? truncateHex(token);
+}
+
+/** A layer's search box over its rows: the query rides in the address (`state.q`). */
+function SearchBox({ what, testId, state, onQuery }: { what: string; testId: string; state: DataExplorerQuery; onQuery: (p: Partial<DataExplorerQuery>) => void }) {
+    return (
+        <Input
+            type="search"
+            value={state.q}
+            onChange={(e) => onQuery({ q: e.target.value })}
+            placeholder={`Search ${what}…`}
+            aria-label={`Search ${what}`}
+            data-testid={testId}
+            className="max-w-sm"
+        />
     );
 }
 
@@ -115,7 +151,7 @@ export function DataExplorer() {
     const [state, setState] = useUrlQueryState(parseDataExplorerQuery, serializeDataExplorerQuery);
 
     const corpusRead = useGraphCorpus();
-    const corpus = corpusRead.status === "present" ? corpusRead.value : null;
+    const corpus = presentValue(corpusRead);
 
     return (
         <div className="space-y-8">
@@ -171,10 +207,10 @@ function CorpusLine({ corpus }: { corpus: GraphCorpus }) {
     const attestations = corpus.overlays.reduce((n, g) => n + g.entries.length, 0);
     return (
         <p className="text-xs text-ink-muted leading-relaxed" data-testid="corpus-line">
-            {corpus.process.processes.size} process{corpus.process.processes.size === 1 ? "" : "es"} ·{" "}
-            {corpus.resolution.chains.size} order chain{corpus.resolution.chains.size === 1 ? "" : "s"} ·{" "}
-            {attestations} attestation{attestations === 1 ? "" : "s"} across {corpus.overlays.length}{" "}
-            clause famil{corpus.overlays.length === 1 ? "y" : "ies"} ·{" "}
+            {plural(corpus.process.processes.size, "process", "processes")} ·{" "}
+            {plural(corpus.resolution.chains.size, "order chain", "order chains")} ·{" "}
+            {plural(attestations, "attestation", "attestations")} across{" "}
+            {plural(corpus.overlays.length, "clause family", "clause families")} ·{" "}
             {corpus.substance.recovering ? "recovering the substance of" : `substance recovered for ${corpus.substance.recovered} of`}{" "}
             the {corpus.substance.attempted} most recent
             {corpus.substance.total > corpus.substance.attempted ? ` (of ${corpus.substance.total})` : ""}
@@ -207,31 +243,86 @@ function ReadScopeText({ scope }: { scope: ReadScope }) {
 
 // ── Market shape ────────────────────────────────────────────────────────────
 
+/** The groupings and orders the reader picks from, in the words the page uses. */
+const GROUPING_LABEL: Record<MarketGrouping, string> = {
+    design: "process design",
+    token: "token",
+    "design-token": "process design and token",
+};
+const SORT_LABEL: Record<MarketSort, string> = {
+    first: "first commit block, earliest first",
+    name: "name",
+    processes: "number of processes",
+    orders: "number of orders",
+    pairs: "number of buyer→seller pairs",
+};
+
+/** What stands behind a market row's grouping. A market drawn by token alone
+ *  is grouped by a field every commitment signs, so its rows are the process
+ *  graph's own; one drawn with a process design is grouped by a declaration. */
+function marketBacking(corpus: GraphCorpus, drawing: MarketDrawing): { boundary: TruthBoundary; source: string } {
+    if (drawing.grouping === "token") {
+        return { boundary: corpus.process.boundary, source: "derived at read time from the order events, grouped by the token each commitment carries" };
+    }
+    return {
+        boundary: drawing.shape.boundary,
+        source: drawing.grouping === "design"
+            ? "derived at read time from the order events, grouped by the buyer's provenance attestation"
+            : "derived at read time from the order events, grouped by the buyer's provenance attestation and the token each commitment carries",
+    };
+}
+
 function MarketView({ corpus, state, onQuery }: { corpus: GraphCorpus; state: DataExplorerQuery; onQuery: (p: Partial<DataExplorerQuery>) => void }) {
+    const drawing = useMemo(
+        () => drawMarkets(corpus.process, corpus.attributionByProcess, state.by),
+        [corpus, state.by],
+    );
     const rows = useMemo(
-        () => marketRows(corpus.market, (key) => corpus.assemblyNames.get(key.toLowerCase())),
-        [corpus],
+        () => sortMarketRows(
+            marketRows(drawing, {
+                designName: (design) => corpus.assemblyNames.get(design.toLowerCase()),
+                tokenSymbol: (token) => corpus.tokenMeta.get(token.toLowerCase())?.symbol,
+                pinsByDesign: corpus.pinsByDesign,
+            }),
+            state.sort,
+        ),
+        [corpus, drawing, state.sort],
     );
     const shown = filterRows(rows, state.q);
+    const unattributed = drawing.shape.unattributedProcessCount;
+    const byDesign = state.by !== "token";
+    const backing = marketBacking(corpus, drawing);
     return (
         <div className="space-y-5">
-            <Input
-                type="search"
-                value={state.q}
-                onChange={(e) => onQuery({ q: e.target.value })}
-                placeholder="Search markets…"
-                aria-label="Search markets"
-                data-testid="market-search"
-                className="max-w-sm"
-            />
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+                <label className="text-xs text-ink-muted space-y-1">
+                    <span className="block">Draw a market by</span>
+                    <Select
+                        value={state.by}
+                        onChange={(e) => onQuery({ by: e.target.value as MarketGrouping })}
+                        data-testid="market-grouping"
+                    >
+                        {MARKET_GROUPINGS.map((g) => <option key={g} value={g}>{GROUPING_LABEL[g]}</option>)}
+                    </Select>
+                </label>
+                <label className="text-xs text-ink-muted space-y-1">
+                    <span className="block">Order the rows by</span>
+                    <Select
+                        value={state.sort}
+                        onChange={(e) => onQuery({ sort: e.target.value as MarketSort })}
+                        data-testid="market-sort"
+                    >
+                        {MARKET_SORTS.map((o) => <option key={o} value={o}>{SORT_LABEL[o]}</option>)}
+                    </Select>
+                </label>
+                <SearchBox what="markets" testId="market-search" state={state} onQuery={onQuery} />
+            </div>
             <p className="text-sm text-ink-body" data-testid="market-count">
-                {shown.length} market{shown.length === 1 ? "" : "s"} attributed
-                {corpus.market.unattributedProcessCount > 0
-                    ? `; ${corpus.market.unattributedProcessCount} process${corpus.market.unattributedProcessCount === 1 ? "" : "es"} unattributed`
-                    : ""}
+                {plural(shown.length, "market", "markets")}{byDesign ? " attributed" : ", one for each token a process is in"}
+                {unattributed > 0 ? `; ${plural(unattributed, "process", "processes")} unattributed` : ""}
                 .
             </p>
-            {corpus.market.unattributedProcessCount > 0 ? (
+            {unattributed > 0 ? (
                 <p className="text-xs text-ink-muted leading-relaxed max-w-3xl" data-testid="market-unattributed">
                     A process is attributed to a process design when the provenance its agreement
                     carries was attested, by a party to one of its orders or, for an order a batch
@@ -239,10 +330,11 @@ function MarketView({ corpus, state, onQuery }: { corpus: GraphCorpus; state: Da
                     fingerprint names the process design. Where neither is
                     recoverable here, the process is counted and left unattributed: the
                     resolution skeleton is public, the body that says <em>which</em> composition
-                    produced it stays party-private until someone discloses or sells it.
+                    produced it stays party-private until someone discloses or sells it. Drawn by
+                    token alone, every process stands in a market.
                 </p>
             ) : null}
-            {corpus.contestedProcesses.size > 0 ? (
+            {byDesign && corpus.contestedProcesses.size > 0 ? (
                 <p className="text-xs text-ink-muted leading-relaxed max-w-3xl" data-testid="market-contested">
                     {corpus.contestedProcesses.size} of the unattributed process
                     {corpus.contestedProcesses.size === 1 ? " is" : "es are"} contested: attestations
@@ -252,18 +344,24 @@ function MarketView({ corpus, state, onQuery }: { corpus: GraphCorpus; state: Da
             {/* Unattributed is a POSTURE, not a hiding place: those processes
                 resolved on the same public data, so their ids open the same
                 way an attributed one's does. */}
-            {corpus.market.unattributedProcessCount > 0 ? (
+            {unattributed > 0 ? (
                 <ProcessList
-                    rows={processRowsForMarket(corpus.process, corpus.attributionByProcess, null, corpus.designByProcess)}
+                    rows={processRowsForMarket(corpus.process, drawing.keyByProcess, null, corpus.designByProcess)}
                     corpus={corpus}
                     testId="market-processes-unattributed"
                 />
             ) : null}
             {shown.length === 0 ? (
                 <p className="text-sm text-ink-muted" data-testid="market-empty">
-                    No attributed market on the network this site reads. Absence of an
-                    attribution is not absence of trade &mdash; the process graph above counts what
-                    resolved.
+                    {byDesign ? (
+                        <>
+                            No attributed market on the network this site reads. Absence of an
+                            attribution is not absence of trade &mdash; the process graph above counts what
+                            resolved.
+                        </>
+                    ) : (
+                        <>No process on the network this site reads, so no token carries a market here.</>
+                    )}
                 </p>
             ) : (
                 <ul className="space-y-5">
@@ -271,38 +369,38 @@ function MarketView({ corpus, state, onQuery }: { corpus: GraphCorpus; state: Da
                         <li key={r.key} className="space-y-1" data-testid={`market-row-${r.key}`}>
                             <div className="flex flex-col sm:flex-row sm:items-baseline sm:gap-3">
                                 <span className="text-sm font-semibold text-ink-heading">{r.name}</span>
-                                {r.nameResolved ? (
-                                    <code className="font-mono text-xs text-ink-muted">{truncateHex(r.key)}</code>
-                                ) : (
+                                {r.design !== null && !r.nameResolved ? (
                                     <span className="text-xs text-ink-muted">
-                                        composition not registered on this network &mdash; named by its hash alone
+                                        process design not registered on this network &mdash; named by its hash alone
                                     </span>
+                                ) : (
+                                    <code className="font-mono text-xs text-ink-muted">
+                                        {[r.design, r.token].filter((part): part is string => part !== null).map((part) => truncateHex(part)).join(" · ")}
+                                    </code>
                                 )}
                             </div>
+                            <MarketTokenSourceLine row={r} corpus={corpus} />
                             <p className="text-sm text-ink-body">
-                                {r.processCount} process{r.processCount === 1 ? "" : "es"} ·{" "}
-                                {r.orderCount} order{r.orderCount === 1 ? "" : "s"} ·{" "}
-                                {r.distinctPairCount} distinct buyer&rarr;seller pair
-                                {r.distinctPairCount === 1 ? "" : "s"}
+                                {plural(r.processCount, "process", "processes")} ·{" "}
+                                {plural(r.orderCount, "order", "orders")} ·{" "}
+                                {plural(r.distinctPairCount, "distinct buyer→seller pair", "distinct buyer→seller pairs")}
                             </p>
-                            <p className="text-sm text-ink-body">
-                                {r.volumes.map((v, i) => (
-                                    <span key={v.token}>
-                                        {i > 0 ? " · " : ""}
-                                        <Amount value={v.settled} token={v.token} corpus={corpus} /> resolved of{" "}
-                                        <Amount value={v.committed} token={v.token} corpus={corpus} /> committed
-                                    </span>
+                            {/* One line per token: amounts in two tokens are never added. */}
+                            <ul className="text-sm text-ink-body">
+                                {r.volumes.map((v) => (
+                                    <li key={v.token} data-testid={`market-value-${r.key}-${v.token}`}>
+                                        <Amount value={v.committed} token={v.token} corpus={corpus} /> committed in payments ·{" "}
+                                        <Amount value={v.settled} token={v.token} corpus={corpus} /> transferred at resolution ·{" "}
+                                        <Amount value={v.open} token={v.token} corpus={corpus} /> committed and not yet resolved
+                                    </li>
                                 ))}
-                            </p>
-                            {/* The figures fold the order events; the grouping is the
-                                buyer's provenance attestation, so the row carries the
-                                market shape's own boundary. */}
-                            <RowBoundary
-                                boundary={corpus.market.boundary}
-                                source="derived at read time from the order events, grouped by the buyer's provenance attestation"
-                            />
-                            <MarketOverlays corpus={corpus} marketKey={r.key} />
-                            <MarketProcesses corpus={corpus} marketKey={r.key} />
+                            </ul>
+                            {/* The figures fold the order events; the row names what
+                                its grouping rests on. */}
+                            <RowBoundary boundary={backing.boundary} source={backing.source} />
+                            <MarketWallets row={r} />
+                            <MarketOverlays corpus={corpus} drawing={drawing} marketKey={r.key} />
+                            <MarketProcesses corpus={corpus} drawing={drawing} marketKey={r.key} />
                             <p className="text-xs text-ink-muted">
                                 {r.cadence.firstBlock !== null
                                     ? `commits from block ${r.cadence.firstBlock} to ${r.cadence.lastBlock}`
@@ -312,13 +410,22 @@ function MarketView({ corpus, state, onQuery }: { corpus: GraphCorpus; state: Da
                                     : " · one process, so no cadence yet"}
                                 {r.shapes.length > 0 ? " · " : ""}
                                 {r.shapes
-                                    .map((s) => `${s.processCount}× ${s.orderCount} order${s.orderCount === 1 ? "" : "s"}, depth ${s.depth}, width ${s.maxWidth}`)
+                                    .map((s) => `${s.processCount}× ${plural(s.orderCount, "order", "orders")}, depth ${s.depth}, width ${s.maxWidth}`)
                                     .join(", ")}
                             </p>
                         </li>
                     ))}
                 </ul>
             )}
+            <p className="text-xs text-ink-muted leading-relaxed max-w-3xl" data-testid="market-value-note">
+                The value flowing through a market is the payments committed in it; the value it
+                captured is the payments transferred to sellers at resolution. Bonds are not
+                counted: each is locked at commit and refunded at resolution. Every amount is in its
+                own token, a token is an asset, and this page holds no price, so no amount is
+                converted, compared across tokens or added to one in another token. The rows stand
+                in the order their first commit landed unless you choose another; no order here
+                is a ranking.
+            </p>
             <p className="text-xs text-ink-muted leading-relaxed max-w-3xl" data-testid="market-shapes-note">
                 The order events say in which order the commits landed, by the running total
                 each one carried. They never say that one order follows another, since
@@ -332,13 +439,86 @@ function MarketView({ corpus, state, onQuery }: { corpus: GraphCorpus; state: Da
     );
 }
 
+/**
+ * How the token of a market's processes was fixed (`MarketTokenSource`), read
+ * from the registered process designs: a designer's token gate, or no gate,
+ * where each process took a token its seller's profile names. The two are
+ * told apart on the row. This page reads no member profile, so it names no
+ * seller's tokens and counts no seller.
+ */
+function MarketTokenSourceLine({ row, corpus }: { row: MarketRow; corpus: GraphCorpus }) {
+    const source = row.tokenSource;
+    const tokenName = (token: string) => corpus.tokenMeta.get(token.toLowerCase())?.symbol ?? truncateHex(token);
+    const designName = (design: string) => corpus.assemblyNames.get(design.toLowerCase()) ?? truncateHex(design);
+    if (source.kind === "unknown") return null;
+    const run = row.participation.designs;
+    return (
+        <p className="text-xs text-ink-muted leading-relaxed max-w-3xl" data-testid={`market-token-source-${row.key}`} data-token-source={source.kind}>
+            {source.kind === "gated" ? (
+                <>
+                    Token-gated: the designer pinned {source.pins.map(tokenName).join(" and ")} in this process design, so
+                    every payment and bond of a process run from it is in that token. Each party locks its
+                    bond in it, so a wallet that takes part in one signals that it takes part in this market.
+                    {source.tokenMatches ? "" : " The processes of this market are in another token than the one the design pins: the attribution is a party's declaration."}
+                </>
+            ) : source.kind === "at-checkout" ? (
+                <>
+                    No token gate: this process design pins no token. Each process took its token at
+                    checkout, from the tokens its seller&apos;s profile names.
+                </>
+            ) : source.gatedBy.length > 0 ? (
+                <>
+                    {plural(source.gatedBy.length, "registered process design gates", "registered process designs gate")} on this
+                    token: {source.gatedBy.map(designName).join(", ")}. A process of any other design is in
+                    it by the buyer&apos;s pick from the tokens its seller&apos;s profile names. This page reads no
+                    member profile, so it does not show which sellers name this token in theirs.
+                </>
+            ) : (
+                <>
+                    No registered process design gates on this token: a process is in it by the
+                    buyer&apos;s pick from the tokens its seller&apos;s profile names. This page reads no member
+                    profile, so it does not show which sellers name this token in theirs.
+                </>
+            )}
+            {source.kind === "token" && run.length > 0
+                ? ` Processes here are attributed to ${plural(run.length, "process design", "process designs")}: ${run.map(designName).join(", ")}.`
+                : ""}
+        </p>
+    );
+}
+
+/** The wallets that took part in ONE market, as the order events this page
+ *  read name them: a fact of participation, in address order, each opening
+ *  its own public data. No wallet is ranked, none is shown as a member of
+ *  anything, and a wallet not listed is one this page did not read, never
+ *  one that stands outside the market. */
+function MarketWallets({ row }: { row: MarketRow }) {
+    const { buyers, sellers, wallets } = row.participation;
+    const shown = wallets.slice(0, WALLET_ROW_CAP);
+    return (
+        <p className="text-xs text-ink-muted" data-testid={`market-wallets-${row.key}`}>
+            {plural(wallets.length, "wallet", "wallets")} took part in the orders this page read: {buyers.length} as
+            buyer, {sellers.length} as seller.{" "}
+            {shown.map((wallet, i) => (
+                <span key={wallet}>
+                    {i > 0 ? ", " : ""}
+                    <Link href={`/data/explore?view=wallet&wallet=${wallet}`} className="font-mono underline hover:text-ink-heading">
+                        {truncateHex(wallet)}
+                    </Link>
+                </span>
+            ))}
+            {wallets.length > shown.length ? ` (${shown.length} of ${wallets.length}, in address order)` : ""}
+        </p>
+    );
+}
+
 /** The overlays ONE market draws — derived from what its processes actually
  *  attested, so a family this codebase has never seen lists itself here, and a
  *  family whose spec has not resolved lists its key. */
-function MarketOverlays({ corpus, marketKey }: { corpus: GraphCorpus; marketKey: string }) {
+function MarketOverlays({ corpus, drawing, marketKey }: { corpus: GraphCorpus; drawing: MarketDrawing; marketKey: string }) {
     const rows = useMemo(
-        () => overlaysForMarket(corpus.overlays, corpus.attributionByProcess, marketKey),
-        [corpus, marketKey],
+        () => overlaysForMarket(corpus.overlays, drawing.keyByProcess, marketKey),
+        [corpus, drawing, marketKey],
     );
     if (rows.length === 0) {
         return (
@@ -362,13 +542,13 @@ function MarketOverlays({ corpus, marketKey }: { corpus: GraphCorpus; marketKey:
     );
 }
 
-/** The processes ONE market claims, each openable. Derived from the same
- *  attribution map the market counts with, so a row here and the count above
- *  can never disagree. */
-function MarketProcesses({ corpus, marketKey }: { corpus: GraphCorpus; marketKey: string }) {
+/** The processes ONE market holds, each openable. Derived from the same key
+ *  map the market counts with, so a row here and the count above can never
+ *  disagree. */
+function MarketProcesses({ corpus, drawing, marketKey }: { corpus: GraphCorpus; drawing: MarketDrawing; marketKey: string }) {
     const rows = useMemo(
-        () => processRowsForMarket(corpus.process, corpus.attributionByProcess, marketKey, corpus.designByProcess),
-        [corpus, marketKey],
+        () => processRowsForMarket(corpus.process, drawing.keyByProcess, marketKey, corpus.designByProcess),
+        [corpus, drawing, marketKey],
     );
     return <ProcessList rows={rows} corpus={corpus} testId={`market-processes-${marketKey}`} />;
 }
@@ -403,7 +583,7 @@ function ProcessList({ rows, corpus, testId }: { rows: readonly ProcessRow[]; co
                             {r.processId}
                         </Link>
                         {" · "}
-                        {r.orderCount} order{r.orderCount === 1 ? "" : "s"}
+                        {plural(r.orderCount, "order", "orders")}
                         {" · "}
                         <Amount value={r.runningTotal} token={r.currency} corpus={corpus} /> cumulative
                         {" · "}
@@ -417,7 +597,7 @@ function ProcessList({ rows, corpus, testId }: { rows: readonly ProcessRow[]; co
             <p className="mt-1">
                 {rows.length > shown.length
                     ? `${shown.length} of ${rows.length} processes, most recent first.`
-                    : `${rows.length} process${rows.length === 1 ? "" : "es"}, most recent first.`}
+                    : `${plural(rows.length, "process", "processes")}, most recent first.`}
                 {" "}Each opens its own data at <code className="font-mono">/audit/view</code>.
             </p>
         </div>
@@ -451,17 +631,9 @@ function OverlaysView({ corpus, state, onQuery }: { corpus: GraphCorpus; state: 
     const shown = filterRows(rows, state.q);
     return (
         <div className="space-y-5">
-            <Input
-                type="search"
-                value={state.q}
-                onChange={(e) => onQuery({ q: e.target.value })}
-                placeholder="Search overlays…"
-                aria-label="Search overlays"
-                data-testid="overlay-search"
-                className="max-w-sm"
-            />
+            <SearchBox what="overlays" testId="overlay-search" state={state} onQuery={onQuery} />
             <p className="text-sm text-ink-body" data-testid="overlay-count">
-                {shown.length} overlay{shown.length === 1 ? "" : "s"} in this corpus.
+                {plural(shown.length, "overlay", "overlays")} in this corpus.
             </p>
             {shown.length === 0 ? (
                 <p className="text-sm text-ink-muted" data-testid="overlay-empty">
@@ -480,9 +652,9 @@ function OverlaysView({ corpus, state, onQuery }: { corpus: GraphCorpus; state: 
                                 </code>
                             </div>
                             <p className="text-sm text-ink-body">
-                                {r.entryCount} attestation{r.entryCount === 1 ? "" : "s"} ·{" "}
-                                {r.processCount} process{r.processCount === 1 ? "" : "es"} ·{" "}
-                                {r.attesterCount} attester{r.attesterCount === 1 ? "" : "s"} ·{" "}
+                                {plural(r.entryCount, "attestation", "attestations")} ·{" "}
+                                {plural(r.processCount, "process", "processes")} ·{" "}
+                                {plural(r.attesterCount, "attester", "attesters")} ·{" "}
                                 {r.universes.join(" + ")} resolution
                                 {r.universes.length === 1 ? "" : "s"}
                                 {r.firstBlock !== null ? ` · blocks ${r.firstBlock}–${r.lastBlock}` : ""}
@@ -549,14 +721,13 @@ function ValueFlowView({ corpus }: { corpus: GraphCorpus }) {
                 ) : (
                     <ul className="space-y-2">
                         {rows.map((r) => {
-                            const meta = corpus.tokenMeta.get(r.token.toLowerCase());
                             return (
                                 <li key={r.token} className="text-sm text-ink-body" data-testid={`denomination-${r.token.toLowerCase()}`}>
-                                    <span className="text-ink-heading">{meta?.symbol ?? truncateHex(r.token)}</span>{" "}
+                                    <span className="text-ink-heading">{tokenLabel(corpus, r.token)}</span>{" "}
                                     <code className="font-mono text-xs text-ink-muted">{r.token}</code>
                                     <span className="block text-xs text-ink-muted">
-                                        {r.processCount} process{r.processCount === 1 ? "" : "es"} ·{" "}
-                                        {r.settledOrderCount} resolved order{r.settledOrderCount === 1 ? "" : "s"} ·{" "}
+                                        {plural(r.processCount, "process", "processes")} ·{" "}
+                                        {plural(r.settledOrderCount, "resolved order", "resolved orders")} ·{" "}
                                         <Amount value={r.settledVolume} token={r.token} corpus={corpus} /> transferred at
                                         resolution
                                         {r.pinned ? " · pinned by a designer as a process design's denomination" : ""}
@@ -586,16 +757,15 @@ function ValueFlowView({ corpus }: { corpus: GraphCorpus }) {
                 {legEdges.length > 0 ? (
                     <ul className="space-y-2">
                         {legEdges.map((e) => {
-                            const symbolOf = (token: string) => corpus.tokenMeta.get(token.toLowerCase())?.symbol ?? truncateHex(token);
                             return (
                                 <li
                                     key={`${e.venue}-${e.tokenIn}-${e.tokenOut}`}
                                     className="text-sm text-ink-body"
                                     data-testid={`value-flow-leg-${e.tokenIn.toLowerCase()}-${e.tokenOut.toLowerCase()}`}
                                 >
-                                    <span className="text-ink-heading">{symbolOf(e.tokenIn)} → {symbolOf(e.tokenOut)}</span>
+                                    <span className="text-ink-heading">{tokenLabel(corpus, e.tokenIn)} → {tokenLabel(corpus, e.tokenOut)}</span>
                                     <span className="block text-xs text-ink-muted">
-                                        {e.legCount} leg{e.legCount === 1 ? "" : "s"} ·{" "}
+                                        {plural(e.legCount, "leg", "legs")} ·{" "}
                                         <Amount value={e.volumeIn} token={e.tokenIn} corpus={corpus} /> in ·{" "}
                                         <Amount value={e.volumeOut} token={e.tokenOut} corpus={corpus} /> out · venue{" "}
                                         <code className="font-mono">{truncateHex(e.venue)}</code>
@@ -649,6 +819,17 @@ function WalletView({ corpus, state, onQuery }: { corpus: GraphCorpus; state: Da
                 className="max-w-md font-mono text-xs"
             />
             {valid ? <MemberCover wallet={subject as `0x${string}`} /> : null}
+            {/* The wallet's belonging rosette, for any address: a reading made
+                here from signals of use, under none of this layer's rows. */}
+            {valid ? (
+                <WalletBelonging wallet={subject as `0x${string}`} corpus={corpus}>
+                    <p className="text-xs text-ink-muted" data-testid="wallet-belonging-backing">
+                        This reading is not one of this layer&apos;s rows. What a profile names is the wallet&apos;s own
+                        statement; that it took part is read from the order events, and under which process design
+                        from a party&apos;s provenance attestation; a balance is the token contract&apos;s answer now.
+                    </p>
+                </WalletBelonging>
+            ) : null}
             {!subject ? (
                 <p className="text-sm text-ink-muted" data-testid="wallet-prompt">
                     Paste any address. This data is public by construction, so no wallet
@@ -669,13 +850,11 @@ function WalletView({ corpus, state, onQuery }: { corpus: GraphCorpus; state: Da
             ) : summary ? (
                 <>
                     <p className="text-sm text-ink-body" data-testid="wallet-summary">
-                        {summary.processesAsRootBuyer} process
-                        {summary.processesAsRootBuyer === 1 ? "" : "es"} as root buyer
+                        {plural(summary.processesAsRootBuyer, "process", "processes")} as root buyer
                         {summary.processesAsRootBuyer > 0 ? ` (${summary.resolvedProcesses} resolved)` : ""} ·{" "}
-                        {summary.ordersAsBuyer} order{summary.ordersAsBuyer === 1 ? "" : "s"} as buyer ·{" "}
-                        {summary.ordersAsSeller} order{summary.ordersAsSeller === 1 ? "" : "s"} as seller ·{" "}
-                        {summary.denominations.length} denomination
-                        {summary.denominations.length === 1 ? "" : "s"}
+                        {plural(summary.ordersAsBuyer, "order", "orders")} as buyer ·{" "}
+                        {plural(summary.ordersAsSeller, "order", "orders")} as seller ·{" "}
+                        {plural(summary.denominations.length, "denomination", "denominations")}
                     </p>
                     <WalletLedgerPanel corpus={corpus} wallet={subject as `0x${string}`} />
                     <ul className="space-y-2">
@@ -687,7 +866,7 @@ function WalletView({ corpus, state, onQuery }: { corpus: GraphCorpus; state: Da
                                 <span className="block text-xs text-ink-muted">
                                     with <code className="font-mono">{truncateHex(r.counterparty)}</code> · block{" "}
                                     {r.blockNumber} ·{" "}
-                                    <Link href={`/audit/view?process=${r.processId}`} className="underline hover:text-ink-heading">
+                                    <Link href={processAuditHref(r.processId)} className="underline hover:text-ink-heading">
                                         open the process data
                                     </Link>
                                 </span>
@@ -773,7 +952,7 @@ function WalletLedgerPanel({ corpus, wallet }: { corpus: GraphCorpus; wallet: `0
             </p>
             {ledger.payoutMismatches.length > 0 ? (
                 <p className="text-sm text-ink-body" data-testid="wallet-ledger-mismatches">
-                    {ledger.payoutMismatches.length} order{ledger.payoutMismatches.length === 1 ? "" : "s"} paid out other
+                    {plural(ledger.payoutMismatches.length, "order", "orders")} paid out other
                     amounts than the Core&apos;s arithmetic gives: {ledger.payoutMismatches.map((h) => truncateHex(h)).join(", ")}.
                     The figures above are the amounts the events carry.
                 </p>

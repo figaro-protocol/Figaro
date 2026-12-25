@@ -18,6 +18,7 @@ import { createRelayCoordinationChannel } from "@/lib/data/handoff/relayChannel"
 import { SEALED_SENDER_IDENTITY } from "@/lib/data/handoff/handoffMessagingService";
 import { resetSealedOrderRoutes, type SealingKeyReader } from "@/lib/data/handoff/sealedOrders";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
+import { madeUpCommitment } from "../support/madeUpCommitment";
 
 // The order hash the adapter keys a draft by needs a core domain.
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
@@ -28,11 +29,9 @@ const BUYER = ANVIL_ACCOUNTS[1];
 const CHAIN_ID = 11155111;
 
 const DRAFT = {
-    commitment: {
-        processId: `0x${"00".repeat(32)}`, buyer: BUYER, seller: SELLER,
-        token: `0x${"ab".repeat(20)}`, payment: 1n, runningTotal: 1n,
-        checkoutHash: `0x${"22".repeat(32)}`, salt: 1n, commitDeadline: 9_999_999_999n,
-    },
+    commitment: madeUpCommitment({
+        buyer: BUYER, seller: SELLER, token: `0x${"ab".repeat(20)}`, checkoutHash: `0x${"22".repeat(32)}`, commitDeadline: 9_999_999_999n,
+    }),
     agreement: { clauses: [] },
 } as unknown as CommitmentPayload;
 const ANSWER = { ...DRAFT, sellerSig: `0x${"33".repeat(65)}` } as unknown as CommitmentPayload;

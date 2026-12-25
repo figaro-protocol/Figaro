@@ -23,6 +23,24 @@ export interface DocumentBacking {
     source: string;
 }
 
+/** The header rows of a document or of the page over several: label and value,
+ *  two to a line where there is room. */
+export function HeaderRows({ rows, className = "" }: {
+    rows: readonly { label: string; value: string; testId?: string }[];
+    className?: string;
+}) {
+    return (
+        <dl className={`grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs font-mono text-ink-body ${className}`.trimEnd()}>
+            {rows.map((r) => (
+                <div key={r.label}>
+                    <dt className="text-ink-muted">{r.label}</dt>
+                    <dd className="break-all" data-testid={r.testId}>{r.value}</dd>
+                </div>
+            ))}
+        </dl>
+    );
+}
+
 export function DocumentView({ document, backing }: { document: RenderedDocument; backing: DocumentBacking }) {
     return (
         <section className="space-y-4" data-testid={`document-${document.genre}`}>
@@ -30,14 +48,7 @@ export function DocumentView({ document, backing }: { document: RenderedDocument
                 <h3 className="text-sm font-semibold uppercase tracking-wider text-ink-body">
                     {document.title}
                 </h3>
-                <dl className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs font-mono text-ink-body">
-                    {document.header.map((r) => (
-                        <div key={r.label}>
-                            <dt className="text-ink-muted">{r.label}</dt>
-                            <dd className="break-all">{r.value}</dd>
-                        </div>
-                    ))}
-                </dl>
+                <HeaderRows rows={document.header} />
             </header>
 
             {document.leafParts?.map((s) => (

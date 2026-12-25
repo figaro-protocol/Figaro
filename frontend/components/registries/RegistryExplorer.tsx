@@ -19,7 +19,7 @@ import { useEffect, useMemo } from "react";
 import { useUrlQueryState } from "@/lib/shared/useUrlQueryState";
 import { useAllRegisteredClauses } from "@/lib/registries/useClauseRegistry";
 import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
-import { getClauseSpec, isLiveRegistration } from "@/lib/shared/clauseSpecSource";
+import { getClauseSpec } from "@/lib/shared/clauseSpecSource";
 import { useAssemblyChoices, type AssemblyChoice } from "@/lib/registries/assemblyChoices";
 import {
     warmRegisteredAgreement,
@@ -35,15 +35,18 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { Tabs } from "@/components/ui/Tabs";
+import { REGISTRY_FAMILY_NAMES } from "@/components/registries/registryFamilyNames";
 import { StoredDocument } from "@/components/registries/StoredDocument";
+import { sellerPageHref } from "@/lib/registries/memberListing";
+import { designerViewHref } from "@/lib/shared/designerViewHref";
 import { truncateHex } from "@/lib/shared/formatHex";
+import { presentValue } from "@/lib/shared/networkRead";
 import {
     FAMILY_CONCEPT_ROUTE, REGISTRY_FAMILIES, REGISTRY_SORTS, STAKE_VIEWS,
-    anchorForFamily, explorerBreadcrumb, facetValues, parseExplorerQuery, selectRows, serializeExplorerQuery,
+    anchorForFamily, explorerBreadcrumb, facetValues, parseExplorerQuery, selectRows, serializeExplorerQuery, stakeViewTotal,
     type ExplorerQuery, type ExplorerRow, type RegistryFamily,
 } from "@/lib/registries/explorer";
 
-const FAMILY_LABEL: Record<RegistryFamily, string> = { clauses: "Clauses", agreements: "Agreements", assemblies: "Process designs", members: "Members" };
 // ONE role, plainly phrased: the wallet that registered the row — both
 // contracts spell it `registeredBy` (the list of keys (clause kind) and the list of keys (process design kind),
 // the same per-wallet role); the reader sees one expression.
@@ -51,7 +54,7 @@ const SORT_LABEL: Record<(typeof REGISTRY_SORTS)[number], string> = { article: "
 const STAKE_LABEL: Record<(typeof STAKE_VIEWS)[number], string> = { live: "Live stake", withdrawn: "Stake withdrawn", all: "All" };
 
 /** The family row, as the shared WAI-ARIA tab set's items. */
-const FAMILY_TABS = REGISTRY_FAMILIES.map((f) => ({ value: f, label: FAMILY_LABEL[f], testId: `registry-family-${f}` }));
+const FAMILY_TABS = REGISTRY_FAMILIES.map((f) => ({ value: f, label: REGISTRY_FAMILY_NAMES[f].title, testId: `registry-family-${f}` }));
 
 /** Row descriptions — the spec's / assembly's / profile's own short words. */
 type RowText = { description: string };
@@ -82,10 +85,10 @@ export function RegistryExplorer() {
     const { read: assembliesRead } = useAssemblyChoices(undefined, { includeWithdrawn: true });
     const { read: membersRead } = useRegisteredMembers({ includeWithdrawn: true });
     const { read: agreementsRead } = usePublishedAgreements(undefined, { includeWithdrawn: true });
-    const clauseEvents = clausesRead.status === "present" ? clausesRead.value : null;
-    const assemblies = assembliesRead.status === "present" ? assembliesRead.value : null;
-    const members = membersRead.status === "present" ? membersRead.value : null;
-    const agreements = agreementsRead.status === "present" ? agreementsRead.value : null;
+    const clauseEvents = presentValue(clausesRead);
+    const assemblies = presentValue(assembliesRead);
+    const members = presentValue(membersRead);
+    const agreements = presentValue(agreementsRead);
     // Each registered agreement's pinned document, read by its binding and
     // verified against its key; the rows re-derive as documents verify.
     const agreementsVersion = useRegisteredAgreementsVersion();
@@ -162,7 +165,7 @@ export function RegistryExplorer() {
     const familyStatus = (state.family === "clauses" ? clausesRead
         : state.family === "agreements" ? agreementsRead
         : state.family === "assemblies" ? assembliesRead : membersRead).status;
-    const familyTotal = rows.filter((r) => r.family === state.family && isLiveRegistration(r)).length;
+    const familyTotal = stakeViewTotal(rows, state.family, state.stake);
 
     return (
         <div className="space-y-8">
@@ -170,7 +173,7 @@ export function RegistryExplorer() {
 
             <p className="text-sm text-ink-muted leading-relaxed">
                 What is registered on the network this site reads &mdash; every row an on-chain
-                registration, its content fetched from IPFS. What a {FAMILY_LABEL[state.family].toLowerCase().replace(/s$/, "")}{" "}
+                registration, its content fetched from IPFS. What a {REGISTRY_FAMILY_NAMES[state.family].singular}{" "}
                 <em>is</em> lives on{" "}
                 <Link href={FAMILY_CONCEPT_ROUTE[state.family]} className="text-ink-heading hover:underline">
                     {FAMILY_CONCEPT_ROUTE[state.family]}
@@ -190,7 +193,7 @@ export function RegistryExplorer() {
                         type="search"
                         value={state.q}
                         onChange={(e) => setState({ q: e.target.value })}
-                        placeholder={`Search ${FAMILY_LABEL[state.family].toLowerCase()}…`}
+                        placeholder={`Search ${REGISTRY_FAMILY_NAMES[state.family].plural}…`}
                         aria-label="Search"
                         data-testid="registry-search"
                         className="flex-1 w-auto min-w-48"
@@ -251,7 +254,7 @@ export function RegistryExplorer() {
                 ) : familyStatus === "absent" ? null : (
                     <>
                         <p className="text-sm text-ink-body" data-testid="registry-count">
-                            {selected.length} of {familyTotal} {FAMILY_LABEL[state.family].toLowerCase()}
+                            {selected.length} of {familyTotal} {REGISTRY_FAMILY_NAMES[state.family].plural}
                             {state.stake === "live" ? " with a live stake" : state.stake === "withdrawn" ? " whose stake was withdrawn" : ""}
                             {state.q || state.article || state.registeredBy || state.clause ? " match" : ""}.
                         </p>
@@ -302,9 +305,7 @@ function ClauseRows({ rows, state, onFacet }: { rows: Array<ExplorerRow & RowTex
                                         <Button type="button" variant="link" size="inline" className="text-xs text-inherit underline mr-2" onClick={() => onFacet({ family: "assemblies", clause: r.id })}>
                                             process designs composing it
                                         </Button>
-                                        <Button type="button" variant="link" size="inline" className="text-xs text-inherit underline" onClick={() => onFacet({ registeredBy: r.registeredBy })}>
-                                            registered by {truncateHex(r.registeredBy)}
-                                        </Button>
+                                        <RegisteredByFacet registeredBy={r.registeredBy} onFacet={onFacet} worded />
                                         {r.stakeWithdrawn ? <span className="ml-2">(stake withdrawn)</span> : null}
                                         <a href={`#${r.key}`} className="underline ml-2" data-testid={`permalink-${r.key}`} title="This clause's own URL">
                                             permalink
@@ -343,9 +344,7 @@ function AgreementRows({ rows, onFacet }: { rows: Array<ExplorerRow & RowText>; 
                     ) : null}
                     <p className="text-xs text-ink-muted">
                         Designer of record{" "}
-                        <Button type="button" variant="link" size="inline" className="text-xs text-inherit font-mono underline" onClick={() => onFacet({ registeredBy: r.registeredBy })}>
-                            {truncateHex(r.registeredBy)}
-                        </Button>
+                        <RegisteredByFacet registeredBy={r.registeredBy} onFacet={onFacet} />
                         <span className="ml-2" data-testid={`agreement-stake-${r.id.toLowerCase()}`}>
                             {r.stakeWithdrawn ? "(stake withdrawn)" : "(live stake)"}
                         </span>
@@ -369,7 +368,7 @@ function AssemblyRows({ rows, assemblies, onFacet }: { rows: Array<ExplorerRow &
                         {choice ? <ProcessDesignImageView choice={choice} className="w-full max-w-md h-32 rounded object-cover mb-1" /> : null}
                         <div className="flex flex-col sm:flex-row sm:items-baseline sm:gap-3">
                             <Link
-                                href={`/processes/designer/view?slug=${encodeURIComponent(r.id)}`}
+                                href={designerViewHref(r.id)}
                                 className="text-sm font-semibold text-ink-heading hover:underline"
                                 data-testid={`assembly-view-${r.id}`}
                             >
@@ -381,9 +380,7 @@ function AssemblyRows({ rows, assemblies, onFacet }: { rows: Array<ExplorerRow &
                         {choice ? <AssemblyShapeLine choice={choice} /> : null}
                         <p className="text-xs text-ink-muted">
                             Registered by{" "}
-                            <Button type="button" variant="link" size="inline" className="text-xs text-inherit font-mono underline" onClick={() => onFacet({ registeredBy: r.registeredBy })}>
-                                {truncateHex(r.registeredBy)}
-                            </Button>
+                            <RegisteredByFacet registeredBy={r.registeredBy} onFacet={onFacet} />
                         </p>
                         <StoredRow row={r} />
                     </li>
@@ -408,7 +405,7 @@ function MemberRows({ rows, members }: { rows: Array<ExplorerRow & RowText>; mem
                     <li key={r.key} id={r.key} className="flex flex-col gap-1 scroll-mt-24" data-testid={`member-row-${r.id.toLowerCase()}`}>
                         <div className="flex flex-col sm:flex-row sm:items-baseline sm:gap-3">
                             {r.name && offers ? (
-                                <Link href={`/s/view?seller=${r.id}`} className="text-sm font-semibold text-ink-heading hover:underline">{r.name}</Link>
+                                <Link href={sellerPageHref(r.id)} className="text-sm font-semibold text-ink-heading hover:underline">{r.name}</Link>
                             ) : r.name ? (
                                 <span className="text-sm font-semibold text-ink-heading">{r.name}</span>
                             ) : null}
@@ -424,6 +421,17 @@ function MemberRows({ rows, members }: { rows: Array<ExplorerRow & RowText>; mem
                 );
             })}
         </ul>
+    );
+}
+
+/** The wallet that registered a row, as the link that narrows the list to
+ *  its registrations. `worded` writes "registered by" into the link itself;
+ *  otherwise the row's own words stand before the bare address. */
+function RegisteredByFacet({ registeredBy, onFacet, worded = false }: { registeredBy: string; onFacet: (p: Partial<ExplorerQuery>) => void; worded?: boolean }) {
+    return (
+        <Button type="button" variant="link" size="inline" className={`text-xs text-inherit underline${worded ? "" : " font-mono"}`} onClick={() => onFacet({ registeredBy })}>
+            {worded ? "registered by " : ""}{truncateHex(registeredBy)}
+        </Button>
     );
 }
 
@@ -448,7 +456,7 @@ function Empty({ family }: { family: RegistryFamily }) {
     return (
         <p className="text-sm text-ink-muted leading-relaxed" data-testid="registry-empty">
             Nothing matches on the network this site is reading. The list is event-driven &mdash; it
-            fills as {family} register &mdash; and a resolved-empty read is absence, never a placeholder.
+            fills as {REGISTRY_FAMILY_NAMES[family].plural} register &mdash; and a resolved-empty read is absence, never a placeholder.
         </p>
     );
 }

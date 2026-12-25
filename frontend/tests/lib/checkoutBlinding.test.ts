@@ -5,14 +5,16 @@
  * `checkoutHash`, and a new draft draws new values.
  */
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { agreementHashOf, validateCommitmentAgreement, type Hex, type HydratedProcessDesign } from "@figaro-protocol/sdk";
-import { loadClauseSpec, setClauseSpecFetcher, specSource } from "@/lib/shared/clauseSpecSource";
+import { validateCommitmentAgreement, type Hex, type HydratedProcessDesign } from "@figaro-protocol/sdk";
+import { specSource } from "@/lib/shared/clauseSpecSource";
 import { planProcessOrders } from "@/lib/checkout/assemblyCheckout";
 import { freshBlindingStore, seedsForSignedInputs, signedInputsOf, withCheckoutBlinding, type CheckoutFills, type KeptSeeds } from "@/lib/checkout/checkoutBlinding";
 import { mergeAssemblyTermFills } from "@/lib/checkout/checkoutDerivations";
 import type { BoundAssembly } from "@/lib/registries/useMemberBoundAssemblies";
-import { canonicalFileBytes, keyOf, pinSpec, primeClauseSpecs } from "./primeClauseSpecs";
-import { BLINDING_FIELD } from "../support/privateGradeClause";
+import { hydrateAuthored, keyOf, primeClauseSpecs } from "./primeClauseSpecs";
+import { coffeeCheckout } from "../support/racedCheckout";
+import { loadPinnedBesideFiles } from "../support/pinnedSpec";
+import { privateGradeClause } from "../support/privateGradeClause";
 
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x0Dac9D673a37cEAfc220eb0B5646375A6Eb88cb5" }));
@@ -21,33 +23,21 @@ const BUYER = "0x1111111111111111111111111111111111111111" as const;
 const SELLER = "0x2222222222222222222222222222222222222222" as const;
 const TOKEN = "0x3333333333333333333333333333333333333333" as const;
 
-const PRIVATE_SPEC = {
-    clauseId: "test-private-grade",
-    version: 1,
-    title: "Private grade",
-    description: "A private committed value with few possibilities.",
-    fields: [
-        { name: "grade", type: "enum", values: ["a", "b", "c"], required: true, disposition: "private" },
-        BLINDING_FIELD,
-    ],
-};
-const PRIVATE = pinSpec(PRIVATE_SPEC);
+const PRIVATE = privateGradeClause("test-private-grade");
 
 let hydrated: HydratedProcessDesign;
 let commerceKey: Hex;
 
 beforeAll(async () => {
     await primeClauseSpecs(["figaro-commerce"]);
-    setClauseSpecFetcher(async (uri) => (uri === "mem://private-grade" ? PRIVATE.bytes : canonicalFileBytes(uri)));
-    await loadClauseSpec(PRIVATE.clauseKey, "mem://private-grade");
+    await loadPinnedBesideFiles({ "mem://private-grade": PRIVATE });
     commerceKey = keyOf("figaro-commerce");
-    const clauses = { [commerceKey]: {}, [PRIVATE.clauseKey]: {} };
-    const agreementHash = agreementHashOf({ clauses });
-    hydrated = {
-        assembly: { agreements: [{ id: "agreement-0", agreementHash, clauses: {}, follows: [] }] },
-        agreements: { [agreementHash.toLowerCase() as Hex]: { clauses } },
-    };
+    hydrated = hydrateAuthored({ agreements: [{ id: "agreement-0", clauses: { [commerceKey]: {}, [PRIVATE.clauseKey]: {} } }] }, { compose: false });
 });
+
+/** The walk's inputs for one coffee under `design`, the salt and the deadline fixed. */
+const params = (design: HydratedProcessDesign, clauseFills: CheckoutFills) =>
+    ({ ...coffeeCheckout(design, clauseFills), salt: () => 1n, deadline: 4_000_000_000n });
 
 const isBlindingValue = (v: unknown): boolean => typeof v === "string" && /^0x[0-9a-f]{64}$/.test(v);
 
@@ -80,30 +70,16 @@ describe("withCheckoutBlinding", () => {
 });
 
 describe("a rebuild of a checkout draft keeps its checkoutHash", () => {
-    const params = (clauseFills: CheckoutFills) => ({
-        buyer: BUYER,
-        leadSellerAddress: SELLER,
-        currency: TOKEN,
-        payment: 1_000_000n,
-        lineItems: [{ itemId: "i1", name: "Coffee", quantity: 1, unitPrice: "1000000" }],
-        assembly: { slug: "asm-test", name: "Private grade", hydratedAssembly: hydrated, coSellerBindings: [] } as BoundAssembly,
-        sellerCatalogs: [],
-        tokenDecimals: 6,
-        salt: () => 1n,
-        deadline: 4_000_000_000n,
-        clauseFills,
-    });
-
     it("two walks over one draft build one checkoutHash; a new draft builds another", async () => {
         const fills: CheckoutFills = { "agreement-0": { [PRIVATE.clauseKey]: { grade: "b" } } };
         const kept: CheckoutFills = {};
         const draft = withCheckoutBlinding(hydrated, fills, specSource(), kept);
-        const [first] = await planProcessOrders(params(draft), { chainId: 31337 });
-        const [rebuilt] = await planProcessOrders(params(withCheckoutBlinding(hydrated, fills, specSource(), kept)), { chainId: 31337 });
+        const [first] = await planProcessOrders(params(hydrated, draft), { chainId: 31337 });
+        const [rebuilt] = await planProcessOrders(params(hydrated, withCheckoutBlinding(hydrated, fills, specSource(), kept)), { chainId: 31337 });
         expect(rebuilt.checkoutHash).toBe(first.checkoutHash);
         const committed = first.agreement.clauses.find((c) => c.clause.toLowerCase() === PRIVATE.clauseKey.toLowerCase());
         expect(committed?.data?.blinding).toBe(draft["agreement-0"][PRIVATE.clauseKey].blinding);
-        const [another] = await planProcessOrders(params(withCheckoutBlinding(hydrated, fills, specSource(), {})), { chainId: 31337 });
+        const [another] = await planProcessOrders(params(hydrated, withCheckoutBlinding(hydrated, fills, specSource(), {})), { chainId: 31337 });
         expect(another.checkoutHash).not.toBe(first.checkoutHash);
     });
 });
@@ -114,14 +90,10 @@ describe("a design that carries a blinding value never gives the signed one", ()
         const clauses = where === "agreement"
             ? { [commerceKey]: {}, [PRIVATE.clauseKey]: { blinding: DESIGNED } }
             : { [commerceKey]: {} };
-        const agreementHash = agreementHashOf({ clauses });
-        return {
-            assembly: {
-                ...(where === "assembly" ? { processClauses: { [PRIVATE.clauseKey]: { blinding: DESIGNED } } } : {}),
-                agreements: [{ id: "agreement-0", agreementHash, clauses: {}, follows: [] }],
-            },
-            agreements: { [agreementHash.toLowerCase() as Hex]: { clauses } },
-        };
+        return hydrateAuthored({
+            ...(where === "assembly" ? { processClauses: { [PRIVATE.clauseKey]: { blinding: DESIGNED } } } : {}),
+            agreements: [{ id: "agreement-0", clauses }],
+        }, { compose: false });
     };
 
     it.each(["agreement", "assembly"] as const)("the checkout draws its own value over the one the design's %s clause data carries", async (where) => {
@@ -133,12 +105,7 @@ describe("a design that carries a blinding value never gives the signed one", ()
             "agreement-0": { [PRIVATE.clauseKey]: assemblyEntry ? mergeAssemblyTermFills(assemblyEntry, { grade: "b" }) : { grade: "b" } },
         };
         const draft = withCheckoutBlinding(design, fills, specSource(), {});
-        const [order] = await planProcessOrders({
-            buyer: BUYER, leadSellerAddress: SELLER, currency: TOKEN, payment: 1_000_000n,
-            lineItems: [{ itemId: "i1", name: "Coffee", quantity: 1, unitPrice: "1000000" }],
-            assembly: { slug: "asm-test", name: "Private grade", hydratedAssembly: design, coSellerBindings: [] } as BoundAssembly,
-            sellerCatalogs: [], tokenDecimals: 6, salt: () => 1n, deadline: 4_000_000_000n, clauseFills: draft,
-        }, { chainId: 31337 });
+        const [order] = await planProcessOrders(params(design, draft), { chainId: 31337 });
         const signed = order.agreement.clauses.find((c) => c.clause.toLowerCase() === PRIVATE.clauseKey.toLowerCase())?.data?.blinding;
         expect(isBlindingValue(signed)).toBe(true);
         expect(signed).not.toBe(DESIGNED);
@@ -178,12 +145,7 @@ describe("without Web Crypto the checkout refuses in words and never throws", ()
         expect(out["agreement-0"]?.[PRIVATE.clauseKey]?.blinding).toBeUndefined();
         expect(refusals).toEqual([expect.stringMatching(/cannot be placed.*random value/)]);
         vi.unstubAllGlobals();
-        const [order] = await planProcessOrders({
-            buyer: BUYER, leadSellerAddress: SELLER, currency: TOKEN, payment: 1_000_000n,
-            lineItems: [{ itemId: "i1", name: "Coffee", quantity: 1, unitPrice: "1000000" }],
-            assembly: { slug: "asm-test", name: "Private grade", hydratedAssembly: hydrated, coSellerBindings: [] } as BoundAssembly,
-            sellerCatalogs: [], tokenDecimals: 6, salt: () => 1n, deadline: 4_000_000_000n, clauseFills: out,
-        }, { chainId: 31337 });
+        const [order] = await planProcessOrders(params(hydrated, out), { chainId: 31337 });
         const check = validateCommitmentAgreement(order.agreement, order.checkoutHash, specSource(), order.commitment, hydrated);
         expect(check.ok).toBe(false);
         expect(check.issues).toContainEqual(expect.objectContaining({ path: expect.stringMatching(/blinding/) }));

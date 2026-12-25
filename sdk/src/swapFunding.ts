@@ -18,7 +18,7 @@
  * on-chain; the mainnet-fork Foundry suite proves the convention against the
  * canonical Permit2 deployment).
  */
-import { getAddress, keccak256, type PublicClient, type TypedDataDomain } from "viem";
+import { getAddress, keccak256, zeroAddress, type PublicClient, type TypedDataDomain } from "viem";
 import { WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI } from "./abis.js";
 import { hashCommitmentStruct } from "./commitments.js";
 import type { Commitment, Hex } from "./types.js";
@@ -39,7 +39,7 @@ export interface SwapFundingLeg {
 /** The disabled leg — all fields inert; the coordinator never reads them. */
 export const DISABLED_SWAP_FUNDING_LEG: SwapFundingLeg = {
     enabled: false,
-    inputToken: "0x0000000000000000000000000000000000000000",
+    inputToken: zeroAddress,
     maxInput: 0n,
     permitNonce: 0n,
     permitDeadline: 0n,

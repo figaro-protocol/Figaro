@@ -1,14 +1,5 @@
-import { describe, it, expect, vi } from "vitest";
-
-/** The page's scan client: the event cache takes no client from a caller and
- *  reads through the page's own, so a test sets it here before each read. */
-const page = vi.hoisted(() => ({ client: null as unknown }));
-vi.mock("@/lib/shared/publicClient", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/shared/publicClient")>()),
-    get publicClient() {
-        return page.client;
-    },
-}));
+import { describe, it, expect } from "vitest";
+import { page } from "../support/pageClient";
 
 import { cachedGetLogs, historyRead, getLogsAdaptive, scanService, scanServiceHost, scannedThrough } from "@/lib/core/eventCache";
 

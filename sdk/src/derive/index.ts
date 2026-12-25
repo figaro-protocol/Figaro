@@ -138,19 +138,39 @@ export type {
 
 // ── Funding legs (a commit receipt's swap legs) ─────────────────────────────
 
-export { readFundingLegs, readCommitFundingLegs } from "./fundingLegs.js";
-export type { FundingLeg, ReceiptLogInput, ReceiptReader } from "./fundingLegs.js";
+export { readFundingLegs, readCommitFundingLegs, discoverCommitFundingLegs } from "./fundingLegs.js";
+export type { FundedCommit, FundingLeg, FundingLegClient, ReceiptLogInput, ReceiptReader } from "./fundingLegs.js";
 export { attributeProcessDesigns } from "./attribution.js";
 export type { AttributionInput, ProcessDesignAttribution, ProcessDesignAttributions } from "./attribution.js";
 
 // ── Canonical graph queries ─────────────────────────────────────────────────
 
-export { followsOfEdges, marketShape, processEdges, signedFollows, walletRecord } from "./queries.js";
+export {
+    MARKET_GROUPINGS,
+    followsOfEdges,
+    marketShape,
+    participation,
+    participationByMarket,
+    participationOfWallet,
+    processEdges,
+    signedFollows,
+    walletRecord,
+} from "./queries.js";
 export type {
     ChainShape,
     DenominationVolume,
     ProcessEdges,
+    MarketGrouping,
+    MarketKeyParts,
+    MarketParticipation,
     MarketShapeGroup,
     MarketShape,
+    Participation,
+    ParticipationByMarket,
+    ParticipationCounts,
+    ProcessParticipation,
+    WalletDesignParticipation,
+    WalletParticipation,
     WalletRecord,
+    WalletTokenParticipation,
 } from "./queries.js";

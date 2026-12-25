@@ -1,8 +1,5 @@
 import type { Metadata } from "next";
-import { Providers } from "../providers";
-import { ThemeScript } from "@/components/ui/ThemeScript";
-import { ToolsHeader } from "@/components/shared/ToolsHeader";
-import { WalletTierFooter } from "@/components/shared/WalletTierFooter";
+import { WalletTierShell } from "@/components/shared/WalletTierShell";
 import { ogCard } from "@/lib/shared/pageMetadata";
 
 // Statically exported (`output: 'export'`) — same as the (app) and
@@ -20,28 +17,15 @@ export const metadata: Metadata = {
 };
 
 /**
- * Layout for the builder/authoring tier (the assembly designer).
+ * Layout for the builder/authoring tier (the process designer and the clause
+ * registration form).
  *
- * It mounts the full `<Providers>` stack like `(app)` — authoring publishes
- * on-chain, so it needs the wallet — but uses the one-row `<ToolsHeader>`
- * (publication nav + ConnectWallet, NO Orders/Members row) and the
- * shared `<Footer>` (through `<WalletTierFooter>`), so the designer reads as a Build-section page under
- * the same publication row every site page carries (`NAV_LINKS`), not as
- * the runtime dashboard. The designer routes live here, not in `(app)/`.
+ * Authoring publishes on-chain, so it needs the wallet: the tier takes the
+ * same `WalletTierShell` as `(app)` (the provider stack, the wallet-aware
+ * `<Header>` and the footer). Its `main` is a column that fills the height
+ * left, which the designer's canvas takes. The designer routes live here,
+ * not in `(app)/`.
  */
 export default function BuildLayout({ children }: { children: React.ReactNode }) {
-    return (
-        <>
-            {/* The stored theme on <html> before first paint (lib/shared/theme.ts),
-                outside the providers so the prerendered page carries it. */}
-            <ThemeScript />
-            <Providers>
-                <div className="min-h-screen flex flex-col">
-                    <ToolsHeader />
-                    <main id="main-content" className="flex-1 min-h-0 flex flex-col">{children}</main>
-                    <WalletTierFooter />
-                </div>
-            </Providers>
-        </>
-    );
+    return <WalletTierShell mainClassName="min-h-0 flex flex-col">{children}</WalletTierShell>;
 }

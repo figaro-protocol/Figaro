@@ -47,21 +47,11 @@ import {
 import { heldSealingKey, keepSealingKey } from "@/lib/core/witnessContent";
 import { commitmentOrderHash } from "@/lib/core/signedCommitment";
 import { ANVIL_KEYS } from "../anvilAccounts";
+import { markedOrder } from "../support/signedOrder";
 
-const DRAFT = {
-    commitment: {
-        processId: `0x${"00".repeat(32)}`,
-        buyer: BUYER.address,
-        seller: SELLER.address,
-        token: "0x00000000000000000000000000000000000000c1",
-        payment: 25n,
-        runningTotal: 25n,
-        checkoutHash: `0x${"22".repeat(32)}`,
-        salt: 7n,
-        commitDeadline: 1_893_456_000n,
-    },
-    agreement: { clauses: [{ id: "figaro-delivery", fields: { note: "AGREEMENT-TEXT-MARKER" } }] },
-} as unknown as CommitmentPayload;
+const MARKED = markedOrder({ processId: `0x${"00".repeat(32)}`, buyer: BUYER.address, seller: SELLER.address }, { payment: 25n, runningTotal: 25n });
+/** The marked order of 25 base units, before either party signs it. */
+const DRAFT: CommitmentPayload = { commitment: MARKED.commitment, agreement: MARKED.agreement };
 
 const buyerHolder = { address: BUYER.address, chainId: CHAIN_ID };
 const sellerHolder = { address: SELLER.address, chainId: CHAIN_ID };

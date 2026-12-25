@@ -272,6 +272,18 @@ export async function processPath(
     return log ? emitterPath((log as { address?: string }).address) : null;
 }
 
+/** The `OrderCommitted` row among `committed` that names `orderHash`, with
+ *  the path its emitter is on (null when neither order emitter of this
+ *  deployment sent it); null when no row names the order. The one lookup of
+ *  an order's commit by its hash. */
+export function committedOrderLog(
+    committed: readonly IndexedLog[],
+    orderHash: string,
+): { log: IndexedLog; path: ResolutionUniverse | null } | null {
+    const log = committed.find((l) => hexEqual(getStringArg(l, "orderHash"), orderHash));
+    return log ? { log, path: emitterPath((log as { address?: string }).address) } : null;
+}
+
 /** Every order `wallet` is a party to (buyer or seller), once each — an order
  *  where the wallet is both parties appears once — ordered by block. The fold
  *  is the SDK's (`projectProcessGraph` + `walletRecord`), the same one

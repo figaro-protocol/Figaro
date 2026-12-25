@@ -31,8 +31,9 @@ import { MEMBERS_REGISTRY_ABI, ERC20_ABI } from '@figaro-protocol/sdk';
 import {
     AGREEMENTS_DIR, PROCESS_DESIGNS_DIR, LOCAL_ANVIL, anchorBuiltAssembly, loadAuthoredSpecs, pinFile, pinJSON,
     deployedProcessDesignHash, loadAuthoredAgreements,
-    populateClauses, populateReferenceAssemblies, readEnvLocal, registrarAccount, sendCall,
+    populateClauses, populateReferenceAssemblies, registrarAccount, sendCall,
 } from './populate-clauses.mjs';
+import { readEnvLocal } from './env-local.mjs';
 import { resolveAuthoredClauseKeys, composeAuthoredAgreements, composeAuthoredProcessDesign } from '@figaro-protocol/sdk';
 import { ANVIL_MNEMONIC } from '../../test/fixtures/anvilAccounts.ts';
 

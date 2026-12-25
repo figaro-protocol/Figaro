@@ -8,6 +8,7 @@
  * pins and the wallet are stood in for.
  */
 import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
+import "../support/clauseSpecsLoaded";
 import "../support/mounted";
 import { TOKEN } from "../support/parties";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -31,23 +32,27 @@ const w = vi.hoisted(() => {
 const MEMBERS_REGISTRY = "0x00000000000000000000000000000000000e3b01";
 const DESIGN = `0x${"d5".repeat(32)}` as `0x${string}`;
 
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({
-    address: () => w.address,
-    client: () => ({
-        readContract: async ({ functionName }: { functionName: string }) => w.chain[functionName],
-        simulateContract: (call: unknown) => w.simulate(call),
-        waitForTransactionReceipt: async () => ({ status: "success" }),
-        estimateContractGas: (call: unknown) => w.estimate(call),
-        getGasPrice: async () => 2_000_000_000n,
-    }),
-}, {
-    // The page's own read of the stake, answered by the same chain.
-    useReadContract: ({ functionName }: { functionName: string }) => ({
-        data: w.chain[functionName], status: w.chain[functionName] === undefined ? "pending" : "success", refetch: () => {},
-    }),
-    useWriteContract: () => ({ writeContractAsync: (call: unknown) => w.send(call), data: undefined, isPending: false, error: null }),
-    useWaitForTransactionReceipt: () => ({ isLoading: false, isSuccess: false, data: undefined }),
-}));
+vi.mock("wagmi", async () => {
+    const { gasPricedClient } = await import("../support/gasClient");
+    const { wagmiMock, writeHooks } = await import("../support/wagmiMock");
+    return wagmiMock({
+        address: () => w.address,
+        client: () => gasPricedClient({
+            chain: undefined,
+            gas: (call: unknown) => w.estimate(call),
+            gasPrice: 2_000_000_000n,
+            readContract: async ({ functionName }: { functionName: string }) => w.chain[functionName],
+            simulateContract: (call: unknown) => w.simulate(call),
+            waitForTransactionReceipt: async () => ({ status: "success" }),
+        }),
+    }, {
+        // The page's own read of the stake, answered by the same chain.
+        useReadContract: ({ functionName }: { functionName: string }) => ({
+            data: w.chain[functionName], status: w.chain[functionName] === undefined ? "pending" : "success", refetch: () => {},
+        }),
+        ...writeHooks(() => (call: unknown) => w.send(call)),
+    });
+});
 vi.mock("@/lib/registries/onboardingState", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/onboardingState")>()),
     useOnboardingState: () => ({ state: w.state, clear: vi.fn() }),
@@ -60,7 +65,6 @@ vi.mock("@/lib/registries/useMembersRegistry", async (importOriginal) => ({
 vi.mock("@/lib/registries/assemblyChoices", () => ({
     useAssemblyChoices: () => ({ read: { status: "present", value: [] }, refetch: vi.fn() }),
 }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ loaded: true, failed: false, version: 0 }) }));
 vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: undefined }) }));
 vi.mock("@/components/shared/ContentImage", () => ({ ContentImage: () => null }));
 // The member's own pinning node: each pin answers with the address of what it was handed.

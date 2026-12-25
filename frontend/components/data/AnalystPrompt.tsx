@@ -32,6 +32,7 @@ import {
     type AnalystStatus,
 } from "@/lib/data/analystEndpoint";
 import { applyUntilCleanup } from "@/lib/shared/networkRead";
+import { plural } from "@/lib/shared/utils";
 
 export function AnalystPrompt() {
     // The endpoint may come from THIS BROWSER's own overrides (localStorage),
@@ -120,7 +121,7 @@ function Outcome({ outcome }: { outcome: AnalystOutcome }) {
                 )}
                 {trace.length > 0 ? (
                     <p className="text-xs text-ink-muted" data-testid="analyst-trace">
-                        Built from {trace.length} deterministic call{trace.length === 1 ? "" : "s"}:{" "}
+                        Built from {plural(trace.length, "deterministic call", "deterministic calls")}:{" "}
                         {trace.map((t) => t.tool).join(", ")} &mdash; each one a route you can re-run and
                         check against the views above.
                     </p>

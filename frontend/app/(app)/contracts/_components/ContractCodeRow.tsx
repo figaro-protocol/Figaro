@@ -13,7 +13,8 @@ export interface RowContext {
     everyFileOf: string | null;
 }
 
-const code = "font-mono text-xs break-all";
+/** The class of a value shown as code on this page: an address, a hash, a path, a command. */
+export const code = "font-mono text-xs break-all";
 
 function Constant({ line }: { line: ConstantLine }) {
     const label = line.name ?? "an immutable the release file names no name for";

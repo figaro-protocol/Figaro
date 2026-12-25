@@ -9,6 +9,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import "../support/mounted";
 import "../support/clauseSpecsLoaded";
 import { WALLET } from "../support/parties";
+import { sellerBinding, wizardDraft } from "../support/onboardingDraft";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const COURIER = "0x4444444444444444444444444444444444444444" as const;
@@ -21,24 +22,8 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => WALLET }));
-const ONBOARDING = {
-    state: {
-        assemblies: [{
-            bindingId: `binding:${WALLET}:${BOUND}`,
-            subjectAddress: WALLET,
-            processDesignHash: BOUND,
-            coSellerBindings: [{ clauseKey: CLAUSE, addresses: [COURIER] }],
-        }],
-    },
-    loaded: true,
-    subject: WALLET,
-    update: mocks.update,
-};
-vi.mock("@/lib/registries/onboardingState", () => ({
-    useOnboardingState: () => ONBOARDING,
-    onboardingNextHref: () => "/next",
-    onboardingPrevHref: () => "/prev",
-}));
+const ONBOARDING = wizardDraft({ assemblies: [sellerBinding(BOUND, { coSellerBindings: [{ clauseKey: CLAUSE, addresses: [COURIER] }] })] }, WALLET, mocks.update);
+vi.mock("@/lib/registries/onboardingState", async () => (await import("../support/onboardingDraft")).onboardingStateAloneMock(() => ONBOARDING));
 const CHOICES = vi.hoisted(() => ({
     read: {
         status: "present",

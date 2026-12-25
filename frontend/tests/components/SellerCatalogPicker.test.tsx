@@ -10,7 +10,11 @@ import { fireEvent, render, screen } from "@testing-library/react";
 
 const state = vi.hoisted(() => ({ onChain: undefined as string | undefined, declared: undefined as string | undefined }));
 vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: state.onChain }) }));
-vi.mock("@/lib/registries/memberListing", () => ({ bindsAssembly: () => true }));
+// The catalog lookup is the module's own; only the binding test is stood in for.
+vi.mock("@/lib/registries/memberListing", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/registries/memberListing")>()),
+    bindsAssembly: () => true,
+}));
 vi.mock("@/lib/registries/useRegisteredCatalogs", () => ({
     useRegisteredCatalogs: () => ({ read: { status: "present", value: [{
         address: SELLER, defaultTokenAddress: TOKEN, acceptedTokens: [{ address: TOKEN, symbol: state.declared }],

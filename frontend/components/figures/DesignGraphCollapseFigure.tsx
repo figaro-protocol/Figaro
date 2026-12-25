@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { BaseFigureProps } from "@/components/figures/BaseFigureProps";
 import { ArrowMarker } from "@/components/figures/ArrowMarker";
 import { FigureFrame } from "@/components/figures/FigureFrame";
+import { TextLines } from "@/components/figures/TextLines";
 
 interface DesignGraphNode {
     label: string;
@@ -103,7 +104,7 @@ export function DesignGraphCollapseFigure({
             className={className}
             svgProps={svgProps}
             viewBox={`0 0 400 ${viewHeight}`}
-            frameClassName="w-full max-w-2xl mx-auto"
+            wide
             title={figureTitle}
             desc={figureDesc}
             caption={caption}
@@ -116,19 +117,11 @@ export function DesignGraphCollapseFigure({
                 <text x={L_X} y="22" fontSize="11" fontWeight="600" className="fill-ink-heading">
                     {designHeading}
                 </text>
-                {LEFT_SUBHEADING.map((line, i) => (
-                    <text key={line} x={L_X} y={36 + i * SUB_LEADING} fontSize="8.5" className="fill-ink-muted">
-                        {line}
-                    </text>
-                ))}
+                <TextLines lines={LEFT_SUBHEADING} x={L_X} y={36} leading={SUB_LEADING} fontSize="8.5" className="fill-ink-muted" />
                 <text x={R_X} y="22" fontSize="11" fontWeight="600" className="fill-ink-heading">
                     What FigaroCore holds
                 </text>
-                {RIGHT_SUBHEADING.map((line, i) => (
-                    <text key={line} x={R_X} y={36 + i * SUB_LEADING} fontSize="8.5" className="fill-ink-muted">
-                        {line}
-                    </text>
-                ))}
+                <TextLines lines={RIGHT_SUBHEADING} x={R_X} y={36} leading={SUB_LEADING} fontSize="8.5" className="fill-ink-muted" />
 
                 <line x1={L_X} y1={headerY - 12} x2="384" y2={headerY - 12} className="stroke-default" strokeWidth="1" />
 
@@ -226,28 +219,14 @@ export function DesignGraphCollapseFigure({
                         </g>
                     );
                 })}
-                {ACCUMULATOR_NOTE.map((line, i) => (
-                    <text
-                        key={line}
-                        x={R_X + 10}
-                        y={rightTop + commitOrder.length * ROW_H + 4 + i * NOTE_LEADING}
-                        fontSize="8"
-                        className="fill-ink-muted"
-                    >
-                        {line}
-                    </text>
-                ))}
+                <TextLines lines={ACCUMULATOR_NOTE} x={R_X + 10} y={rightTop + commitOrder.length * ROW_H + 4} leading={NOTE_LEADING} fontSize="8" className="fill-ink-muted" />
 
                 {/* ── The seam ────────────────────────────────────────────── */}
                 <line x1={L_X} y1={seamTop} x2="384" y2={seamTop} className="stroke-default" strokeWidth="1" />
                 <text x={L_X} y={seamTop + 18} fontSize="9" fontWeight="600" className="fill-ink-primary">
                     What carries across the collapse
                 </text>
-                {topologyNote.map((line, i) => (
-                    <text key={line} x={L_X} y={seamTop + 32 + i * 11} fontSize="8.5" className="fill-ink-body">
-                        {line}
-                    </text>
-                ))}
+                <TextLines lines={topologyNote} x={L_X} y={seamTop + 32} leading={11} fontSize="8.5" className="fill-ink-body" />
                 <text x={L_X} y={seamY} fontSize="8.5" className="fill-ink-muted">
                     Resolution state carries no parent, no child, and no branch &mdash; {designNodes.length} nodes
                 </text>

@@ -32,6 +32,7 @@
  */
 
 import { calculateBonds, calculateResolution } from "../bonds.js";
+import { zeroAddress } from "viem";
 import { isOrderOpen, type OrderState } from "../types.js";
 
 /**
@@ -126,8 +127,6 @@ export interface FinancialStatements {
     legend: { key: FinancialStatementLabel; description: string }[];
 }
 
-const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
-
 interface TokenSums {
     buyerBonds: bigint;
     sellerBonds: bigint;
@@ -155,7 +154,7 @@ export function projectFinancialStatements(orders: readonly StatementOrder[], sc
         const asBuyer = scope.kind === "process" || (scope.kind === "wallet" && o.buyer.toLowerCase() === subject);
         const asSeller = scope.kind === "process" || o.seller.toLowerCase() === subject;
         if (!asBuyer && !asSeller) continue;
-        const token = (o.token ?? ZERO_ADDRESS).toLowerCase();
+        const token = (o.token ?? zeroAddress).toLowerCase();
         let s = sums.get(token);
         if (!s) {
             s = { buyerBonds: 0n, sellerBonds: 0n, paymentsReceived: 0n, paymentsPaid: 0n };

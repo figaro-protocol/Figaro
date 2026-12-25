@@ -3,13 +3,12 @@
  * it no dispatch race, no approval to give and no swap funding. Import it
  * above the import of `CheckoutView`, in place of `./checkoutPageQuiet`; a
  * test that runs a race, an approval or a swap imports `./checkoutPageQuiet`
- * and stands those in itself.
+ * with the parts it leaves idle (`./checkoutNoRace`, `./checkoutNoApproval`)
+ * and stands the rest in itself.
  */
 import { vi } from "vitest";
 import "./checkoutPageQuiet";
+import "./checkoutNoRace";
+import "./checkoutNoApproval";
 
-vi.mock("@/lib/checkout/dispatchRace", () => ({ useDispatchRace: () => ({ result: null }), postToAgentEndpoint: vi.fn() }));
-vi.mock("@/lib/core/useTokenApproval", () => ({ default: () => ({ needsApproval: () => false, allowanceKnown: true }) }));
-vi.mock("@/hooks/useApproveThenAct", () => ({ useApproveThenAct: () => ({ runWithApproval: vi.fn() }) }));
-vi.mock("@/components/runtime/DispatchRacePanel", () => ({ DispatchRacePanel: () => null }));
 vi.mock("@/app/(app)/s/checkout/_components/SwapFundingPanel", () => ({ SwapFundingPanel: () => null }));

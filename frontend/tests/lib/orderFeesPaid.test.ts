@@ -26,10 +26,14 @@ const h = vi.hoisted(() => ({
     tx: (async () => ({})) as (a: { hash: string }) => Promise<unknown>,
     receipt: (async () => ({ logs: [] })) as (a: { hash: string }) => Promise<unknown>,
 }));
-vi.mock("@/lib/core/contracts", () => ({ getBatchVerifier: () => VERIFIER }));
-vi.mock("@/lib/core/indexer", () => ({
+vi.mock("@/lib/core/contracts", async (importOriginal) =>
+    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), {
+        contracts: { core: CORE, batchVerifier: VERIFIER },
+        batchVerifier: () => VERIFIER,
+    }));
+vi.mock("@/lib/core/indexer", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/core/indexer")>()),
     getAllOrderCommitted: async () => h.logs,
-    getStringArg: (l: { args: Record<string, string> }, k: string) => l.args[k],
 }));
 vi.mock("@/lib/core/eventCache", () => ({ openHistoryView: async () => ({ client: { getTransaction: (a: { hash: string }) => h.tx(a), getTransactionReceipt: (a: { hash: string }) => h.receipt(a) } }) }));
 

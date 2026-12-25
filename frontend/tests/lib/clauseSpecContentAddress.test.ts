@@ -10,7 +10,6 @@
  * (`f01551220` + the digest), the form `checkContentAddress` recomputes for a
  * one-block pin.
  */
-import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
     _resetClauseSpecCache_TESTING_ONLY,
@@ -21,6 +20,7 @@ import {
     setClauseSpecFetcher,
 } from "@/lib/shared/clauseSpecSource";
 import { pinSpec } from "./primeClauseSpecs";
+import { gatewayServes, uriOfText } from "../support/contentAddress";
 
 const SPEC = {
     clauseId: "stranger-anchor", version: 1, title: "Anchored", description: "A clause of the test's own.",
@@ -29,18 +29,8 @@ const SPEC = {
     block: { design: { article: "terms" } },
 };
 
-/** The URI a registrant records for `bytes`: their raw CIDv1 in base16. */
-function uriOf(bytes: string): string {
-    return `ipfs://f01551220${createHash("sha256").update(bytes).digest("hex")}`;
-}
-
-/** Every gateway answers with `bytes`, whatever it was asked for. */
-function gatewayServes(bytes: string): void {
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(bytes, { status: 200 })));
-}
-
 afterEach(() => {
-    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
     _resetClauseSpecCache_TESTING_ONLY();
 });
 
@@ -49,7 +39,7 @@ describe("the clause-spec reader refuses bytes that are not what the registratio
         const { clauseKey, bytes } = pinSpec(SPEC);
         setClauseSpecFetcher(defaultClauseSpecFetcher);
         gatewayServes(bytes);
-        expect((await loadClauseSpec(clauseKey, uriOf(bytes))).title).toBe("Anchored");
+        expect((await loadClauseSpec(clauseKey, uriOfText(bytes))).title).toBe("Anchored");
         expect(getClauseSpecLoadError(clauseKey)).toBeUndefined();
     });
 
@@ -61,7 +51,7 @@ describe("the clause-spec reader refuses bytes that are not what the registratio
         expect(restyled.clauseKey).toBe(clauseKey);
         setClauseSpecFetcher(defaultClauseSpecFetcher);
         gatewayServes(restyled.bytes);
-        await expect(loadClauseSpec(clauseKey, uriOf(bytes))).rejects.toThrow(/do not hash to its CID/);
+        await expect(loadClauseSpec(clauseKey, uriOfText(bytes))).rejects.toThrow(/do not hash to its CID/);
         expect(getClauseSpec(clauseKey)).toBeUndefined();
         expect(getClauseSpecLoadError(clauseKey)).toMatch(/content-address failure/);
     });
@@ -71,7 +61,7 @@ describe("the clause-spec reader refuses bytes that are not what the registratio
         const other = pinSpec({ ...SPEC, title: "Another clause" });
         setClauseSpecFetcher(defaultClauseSpecFetcher);
         gatewayServes(other.bytes);
-        await expect(loadClauseSpec(clauseKey, uriOf(other.bytes))).rejects.toThrow(/integrity failure/);
+        await expect(loadClauseSpec(clauseKey, uriOfText(other.bytes))).rejects.toThrow(/integrity failure/);
         expect(getClauseSpec(clauseKey)).toBeUndefined();
         expect(getClauseSpecLoadError(clauseKey)).toMatch(/integrity failure/);
     });

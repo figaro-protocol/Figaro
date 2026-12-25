@@ -14,9 +14,11 @@
  */
 import React from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import "../support/clauseSpecsLoaded";
 import "../support/mounted";
 import { render, screen } from "@testing-library/react";
 import { keyOf, primeClauseSpecs } from "../lib/primeClauseSpecs";
+import { MEMBER_DRAFT_PROFILE, wizardDraft } from "../support/onboardingDraft";
 
 const m = vi.hoisted(() => ({
     design: `0x${"de".repeat(32)}`,
@@ -25,26 +27,15 @@ const m = vi.hoisted(() => ({
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock());
 vi.mock("@/components/members/IpfsImageUpload", () => ({ IpfsImageUpload: () => null }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ loaded: true, version: 1 }) }));
 vi.mock("@/lib/registries/assemblyChoices", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/assemblyChoices")>()),
     useAssemblyChoices: () => ({
         read: { status: "present", value: [{ processDesignHash: m.design, clauses: [m.clauseKey], state: "loaded", name: "Freight" }] },
     }),
 }));
-const TOKEN = "0x5fbdb2315678afecb367f032d93f642f64180aa3";
-vi.mock("@/lib/registries/onboardingState", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/registries/onboardingState")>()),
-    useOnboardingState: () => ({
-        state: {
-            profile: { name: "Member", defaultTokenAddress: TOKEN, acceptedTokens: [{ address: TOKEN, symbol: "TKN" }] },
-            assemblies: [{ processDesignHash: m.design }],
-        },
-        loaded: true,
-        subject: "anonymous",
-        update: vi.fn(),
-    }),
-}));
+vi.mock("@/lib/registries/onboardingState", async (importOriginal) =>
+    (await import("../support/onboardingDraft")).onboardingStateMock(await importOriginal<typeof import("@/lib/registries/onboardingState")>(), () =>
+        wizardDraft({ profile: MEMBER_DRAFT_PROFILE, assemblies: [{ processDesignHash: m.design }] }, "anonymous")));
 
 import OnboardingCatalogPage from "@/app/(app)/members/catalog/page";
 import { CONNECT_PROMPT } from "../lib/__fixtures__/noWallet";

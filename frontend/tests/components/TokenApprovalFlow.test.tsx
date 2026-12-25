@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { gasPricedClient } from "../support/gasClient";
 
 const mocks = vi.hoisted(() => ({
     address: "0x1234567890123456789012345678901234567890" as `0x${string}` | undefined,
@@ -29,9 +30,9 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ 
     },
 }));
 
-vi.mock("@/lib/core/useTokenApproval", () => ({
-    __esModule: true,
-    default: (args: unknown) => (mocks.approvalArgs.push(args), {
+vi.mock("@/lib/core/useTokenApproval", async () => (await import("../support/tokenApprovalMock")).tokenApprovalMock(
+    (args) => { mocks.approvalArgs.push(args); },
+    () => ({
         allowance: mocks.allowance,
         needsApproval: mocks.needsApproval,
         approve: mocks.approve,
@@ -40,7 +41,7 @@ vi.mock("@/lib/core/useTokenApproval", () => ({
         isApproveConfirming: mocks.isApproveConfirming,
         isApproveError: mocks.isApproveError,
     }),
-}));
+));
 
 vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(() => mocks.decimals));
 
@@ -191,11 +192,11 @@ describe("TokenApprovalFlow", () => {
         mocks.allowance = 0n;
         mocks.needsApproval.mockReturnValue(true);
         const estimated: unknown[] = [];
-        mocks.client = {
-            chain: { id: 31337 },
-            estimateContractGas: async (config: unknown) => (estimated.push(config), 46_000n),
-            getGasPrice: async () => 3_000_000_000n,
-        };
+        mocks.client = gasPricedClient({
+            gas: 46_000n,
+            gasPrice: 3_000_000_000n,
+            estimated: (config: unknown) => { estimated.push(config); },
+        });
 
         renderFlow();
 

@@ -9,7 +9,7 @@
  */
 import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import "../support/mounted";
-import { REGISTERED_MEMBER, withdrawalStatus } from "../support/memberLandingReads";
+import { REGISTERED_MEMBER, leaveRegistry, sellerProfile, withdrawalStatus } from "../support/memberLandingReads";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MEMBERS_REGISTRY_ABI } from "@figaro-protocol/sdk";
 
@@ -32,13 +32,15 @@ const MEMBERS_REGISTRY = "0x00000000000000000000000000000000000e3b01";
 vi.mock("wagmi", async () => {
     const R = await import("react");
     // One client object, as wagmi's is across renders.
-    const client = {
-        simulateContract: (call: unknown) => w.simulate(call),
+    const client = (await import("../support/gasClient")).gasPricedClient({
+        chain: undefined,
         // The gas cost line's two reads: 40,000 gas at 2 gwei.
-        estimateContractGas: async (call: unknown) => { w.estimated.push(call); return 40_000n; },
-        getGasPrice: async () => 2_000_000_000n,
+        gas: 40_000n,
+        gasPrice: 2_000_000_000n,
+        estimated: (call: unknown) => { w.estimated.push(call); },
+        simulateContract: (call: unknown) => w.simulate(call),
         waitForTransactionReceipt: async () => ({ status: "success" }),
-    };
+    });
     return (await import("../support/wagmiMock")).wagmiMock({
         address: () => w.address,
         client: () => client,
@@ -69,7 +71,7 @@ vi.mock("@/lib/registries/useMembersRegistry", async (importOriginal) => ({
     useWithdrawalCooldown: () => ({ data: 60n }),
 }));
 vi.mock("@/lib/registries/profileFetcher", () => ({
-    fetchMemberProfile: async () => ({ name: "Seller", subjectAddress: w.address }),
+    fetchMemberProfile: async () => sellerProfile(w.address),
 }));
 vi.mock("@/lib/registries/profileErasure", () => ({ unpinSupersededProfileArtifacts: async () => undefined }));
 
@@ -96,10 +98,7 @@ function sent() {
 describe("/members/manage — the member's acts reach the members registry", () => {
     it("leaving sends requestWithdrawal() to the members registry, simulated as the wallet first, and the receipt shows", async () => {
         render(<ManageMembershipPage />);
-        await screen.findByRole("heading", { name: "Seller" });
-        fireEvent.click(screen.getByRole("button", { name: "Begin" }));
-        fireEvent.click(screen.getByRole("button", { name: "Confirm and leave" }));
-        await screen.findByText("You have left the registry.");
+        await leaveRegistry();
 
         const call = { address: MEMBERS_REGISTRY, abi: MEMBERS_REGISTRY_ABI, functionName: "requestWithdrawal", args: [] };
         expect(w.simulate).toHaveBeenCalledTimes(1);
@@ -109,7 +108,7 @@ describe("/members/manage — the member's acts reach the members registry", () 
     });
 
     it("reclaiming the owed stake sends withdraw() to the members registry, and the receipt carries its transaction", async () => {
-        w.withdrawal = { ...w.withdrawal, pending: { status: "present", value: OWED }, withdrawable: { status: "present", value: true } };
+        w.withdrawal = withdrawalStatus({ pending: { status: "present", value: OWED }, withdrawable: { status: "present", value: true } });
         render(<ManageMembershipPage />);
         fireEvent.click(await screen.findByRole("button", { name: "Reclaim stake" }));
         const receipt = await screen.findByTestId("stake-reclaim-receipt");
@@ -124,7 +123,7 @@ describe("/members/manage — the member's acts reach the members registry", () 
     it("a reclaim the registry refuses in simulation sends nothing and says why, by the registry's own error", async () => {
         const { revertOf } = await import("../support/contractRevert");
         w.simulate = vi.fn(async () => { throw revertOf(MEMBERS_REGISTRY_ABI, "CooldownActive"); });
-        w.withdrawal = { ...w.withdrawal, pending: { status: "present", value: OWED }, withdrawable: { status: "present", value: true } };
+        w.withdrawal = withdrawalStatus({ pending: { status: "present", value: OWED }, withdrawable: { status: "present", value: true } });
         render(<ManageMembershipPage />);
         fireEvent.click(await screen.findByRole("button", { name: "Reclaim stake" }));
         const alert = await screen.findByRole("alert");
@@ -149,13 +148,13 @@ describe("/members/manage — the member's acts reach the members registry", () 
     });
 
     it("the reclaim prices the exact withdraw() it sends, gas alone, and nothing while the stake is not yet withdrawable", async () => {
-        w.withdrawal = { ...w.withdrawal, pending: { status: "present", value: OWED }, withdrawable: { status: "present", value: false } };
+        w.withdrawal = withdrawalStatus({ pending: { status: "present", value: OWED } });
         const { unmount } = render(<ManageMembershipPage />);
         await screen.findByRole("button", { name: "Reclaim stake" });
         expect(screen.queryByTestId("stake-reclaim-gas-cost")).toBeNull();
         expect(screen.queryByTestId("stake-reclaim-gas-cost-reading")).toBeNull();
         unmount();
-        w.withdrawal = { ...w.withdrawal, withdrawable: { status: "present", value: true } };
+        w.withdrawal = withdrawalStatus({ pending: { status: "present", value: OWED }, withdrawable: { status: "present", value: true } });
         render(<ManageMembershipPage />);
         const line = await screen.findByTestId("stake-reclaim-gas-cost");
         expect(screen.getByTestId("stake-reclaim-gas-cost-figure").textContent).toBe("0.00008");

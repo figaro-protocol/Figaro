@@ -1,6 +1,7 @@
 import type { BaseFigureProps } from "@/components/figures/BaseFigureProps";
 import { ArrowMarker } from "@/components/figures/ArrowMarker";
 import { FigureFrame } from "@/components/figures/FigureFrame";
+import { TextLines } from "@/components/figures/TextLines";
 
 export type MarketFormationSwimlaneFigureProps = BaseFigureProps;
 
@@ -156,7 +157,7 @@ export function MarketFormationSwimlaneFigure({
             className={className}
             svgProps={svgProps}
             viewBox={`0 0 400 ${viewHeight}`}
-            frameClassName="w-full max-w-2xl mx-auto"
+            wide
             title="Commitment formation by dispatch race and by request for quotes, and where the mechanism enters"
             desc={
                 <>
@@ -321,17 +322,7 @@ export function MarketFormationSwimlaneFigure({
                             <text x={x + 27} y={y + 17} fontSize="9.5" fontWeight="600" className="fill-ink-heading">
                                 {r.title}
                             </text>
-                            {r.lines.map((line, j) => (
-                                <text
-                                    key={line}
-                                    x={x + 9}
-                                    y={y + 30 + j * 10.5}
-                                    fontSize="8"
-                                    className="fill-ink-body"
-                                >
-                                    {line}
-                                </text>
-                            ))}
+                            <TextLines lines={r.lines} x={x + 9} y={y + 30} leading={10.5} fontSize="8" className="fill-ink-body" />
                         </g>
                     );
                 })}

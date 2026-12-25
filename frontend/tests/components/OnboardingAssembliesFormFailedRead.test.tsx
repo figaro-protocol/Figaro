@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import "../support/mounted";
 import "../support/clauseSpecsLoaded";
 import { WALLET } from "../support/parties";
+import { sellerBinding, wizardDraft } from "../support/onboardingDraft";
 import { render, waitFor } from "@testing-library/react";
 
 const BOUND = `0x${"ab".repeat(32)}` as const;
@@ -19,22 +20,11 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => WALLET }));
 vi.mock("@/lib/core/eventCache", async () => (await import("../support/historyViewMock")).contractEventsCacheMock((...a: unknown[]) => mocks.cachedGetContractEvents(...a)));
-vi.mock("@/lib/registries/contracts", async (importOriginal) => {
-    const actual = await importOriginal<typeof import("@/lib/registries/contracts")>();
-    return { ...actual, REGISTRY_CONTRACTS: { ...actual.REGISTRY_CONTRACTS, keyRegistry: "0x3333333333333333333333333333333333333333" }, getKeyRegistry: () => "0x3333333333333333333333333333333333333333" };
-});
+vi.mock("@/lib/registries/contracts", async (importOriginal) =>
+    (await import("../support/registryNet")).keyRegistryAt(await importOriginal<typeof import("@/lib/registries/contracts")>(), "0x3333333333333333333333333333333333333333"));
 // The seller's saved draft: one assembly bound.
-const ONBOARDING = {
-    state: { assemblies: [{ bindingId: `binding:${WALLET}:${BOUND}`, subjectAddress: WALLET, processDesignHash: BOUND }] },
-    loaded: true,
-    subject: WALLET,
-    update: mocks.update,
-};
-vi.mock("@/lib/registries/onboardingState", () => ({
-    useOnboardingState: () => ONBOARDING,
-    onboardingNextHref: () => "/next",
-    onboardingPrevHref: () => "/prev",
-}));
+const ONBOARDING = wizardDraft({ assemblies: [sellerBinding(BOUND)] }, WALLET, mocks.update);
+vi.mock("@/lib/registries/onboardingState", async () => (await import("../support/onboardingDraft")).onboardingStateAloneMock(() => ONBOARDING));
 vi.mock("@/components/members/DisclosurePolicyEditor", () => ({ DisclosurePolicyEditor: () => null }));
 vi.mock("@/components/members/ProfileClauseValues", () => ({ ProfileClauseValues: () => null }));
 vi.mock("@/components/members/PinnedTokenNote", () => ({ PinnedTokenNote: () => null }));

@@ -1,0 +1,160 @@
+"use client";
+
+/**
+ * CommitAct — what every act that commits a signed order reads before any
+ * wallet prompt, and the one button that opens such an act.
+ *
+ * The acts: the accept of an order relayed for this wallet's
+ * counter-signature and the send of an order relayed back fully signed
+ * (`/orders`, `YourTurnCard`), the send of a kept copy signed by both
+ * (`/orders`, the signed-by-both row), and the send of a fully signed order
+ * read on `/sign`. `FigaroCore.commit` recovers both signatures and asks
+ * nothing of the sender; each bond is pulled from its own party.
+ *
+ * `useCommitActReads` holds the reads; `CommitActButton` and
+ * `CommitDeadlineHold` render what they decide. Each surface keeps its own
+ * frame, words and test ids.
+ */
+
+import { useMemo } from "react";
+import { useBlock } from "wagmi";
+import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
+import type { ResolutionUniverse } from "@figaro-protocol/sdk";
+import type { ComponentProps } from "react";
+import { Button } from "@/components/ui/Button";
+import { commitBroadcastCall } from "@/lib/checkout/orderCommitmentFlow";
+import { usePayloadPath } from "@/lib/checkout/pathChoice";
+import { useCheckedRelay } from "@/lib/registries/useCheckedRelay";
+import { namedPathContract } from "@/lib/core/signedCommitment";
+import type { KnownRelay } from "@/lib/core/useRelayActions";
+import { ownBond } from "@/lib/core/walletProcessQueries";
+import useTokenApproval from "@/lib/core/useTokenApproval";
+import { useApproveThenAct } from "@/hooks/useApproveThenAct";
+import type { ContractCall } from "@/lib/shared/contractWrite";
+import { FAILED, PENDING, present, type NetworkRead } from "@/lib/shared/networkRead";
+
+/** What an act that commits a signed order reads before any wallet prompt:
+ *
+ *  - the path the order was signed for, read from its signature (the bond is
+ *    approved to that path's contract, unknown until the read lands). A
+ *    payload with no signature names no path; `unsignedIsDirect` reads it as
+ *    the direct path, the one a draft is drafted and validated on;
+ *  - on the batch path, the relay in use (`useCheckedRelay`);
+ *  - the allowance of `bond`, the connected party's own bond, which the act
+ *    approves after the flow's confirm and before the broadcast
+ *    (`beforeBroadcast`). A wallet that is neither party has no bond and
+ *    approves nothing, since the Core pulls none from it;
+ *  - the commitment's deadline against the chain's latest block, never the
+ *    device clock: the Core refuses a commitment whose deadline is before
+ *    the block that carries it, so past it no act is offered, and none is
+ *    offered while the chain's time is unread. `watchDeadline: false` reads
+ *    no block (a page whose order on screen is not one to send yet). */
+export function useCommitActReads(
+    payload: CommitmentPayload | null,
+    account: `0x${string}` | undefined,
+    { unsignedIsDirect = false, watchDeadline = true }: { unsignedIsDirect?: boolean; watchDeadline?: boolean } = {},
+) {
+    const commitment = payload?.commitment;
+    const pathRead = usePayloadPath(payload);
+    const orderPath: ResolutionUniverse | null = payload && unsignedIsDirect && !payload.buyerSig && !payload.sellerSig
+        ? "direct"
+        : pathRead.status === "present" ? pathRead.value : null;
+    const onBatchPath = orderPath === "batch";
+    const buyer = commitment?.buyer;
+    const seller = commitment?.seller;
+    const relayParties = useMemo(() => (buyer && seller ? [buyer, seller] as `0x${string}`[] : []), [buyer, seller]);
+    const relays = useCheckedRelay(relayParties, onBatchPath);
+    const relay = relays.read.status === "present" ? relays.read.value.relay : null;
+    // No act while the path is read, or on the batch path with no relay in use.
+    const pathReady = orderPath === "direct" || (onBatchPath && relay !== null);
+
+    // Only a party bonds: the Core pulls 2 × payment from the buyer and
+    // 2 × running total from the seller, and nothing from a sender.
+    const bond = commitment ? ownBond(account, commitment) : null;
+    const { needsApproval, approve, approveCall, isApprovePending, isApproveConfirming, isApproveSuccess, isApproveError } = useTokenApproval({
+        tokenAddress: commitment?.token as `0x${string}` | undefined,
+        owner: bond === null ? undefined : account,
+        spender: orderPath ? namedPathContract(orderPath) : undefined,
+    });
+    const { ensureApproval } = useApproveThenAct({ needsApproval, approve, isApproveSuccess, isApproveError });
+    const isApproving = isApprovePending || isApproveConfirming;
+    const approvalOwed = bond !== null && orderPath !== null && needsApproval(bond);
+    const beforeBroadcast = (): Promise<void> => (bond === null ? Promise.resolve() : ensureApproval(bond));
+
+    const latest = useBlock({ watch: watchDeadline, query: { enabled: watchDeadline } });
+    const chainTime: NetworkRead<bigint> = !watchDeadline
+        ? PENDING
+        : latest.data ? present(latest.data.timestamp) : latest.isError ? FAILED : PENDING;
+    const expired = !!commitment && chainTime.status === "present" && chainTime.value > commitment.commitDeadline;
+    const offered = chainTime.status === "present" && !expired;
+
+    /** The gas cost's call: the next transaction this wallet sends for the
+     *  act, read for the exact call. The bond approval while the allowance
+     *  falls short (on either path); else, for the send of a fully signed
+     *  direct-path order (`sendsSigned`), the broadcast itself. The batch
+     *  path's commit goes to the relay, and an accept's broadcast waits on a
+     *  signature not yet made, so neither has a figure before the act. */
+    const gasCall = (sendsSigned: boolean): ContractCall | null => {
+        if (!payload || !offered || !pathReady) return null;
+        if (approvalOwed && bond !== null) return approveCall(bond);
+        return sendsSigned && orderPath === "direct" ? commitBroadcastCall(payload, account) : null;
+    };
+
+    return {
+        pathRead, orderPath, onBatchPath, relays, relay, pathReady,
+        bond, isApproving, approvalOwed, beforeBroadcast,
+        chainTime, expired, offered, gasCall,
+    };
+}
+
+export type CommitActReads = ReturnType<typeof useCommitActReads>;
+
+/** The button that opens a commit act: rendered only while the act is
+ *  offered (the chain's time read, the deadline not passed), held while the
+ *  path or the relay is unread, while the bond approval is out, and while
+ *  the act runs. It hands the act the bond-approval step the flow runs after
+ *  its confirm and before the broadcast, and the relay a batch-path order is
+ *  sent to (null on the direct path, or with none checked). */
+export function CommitActButton({ reads, onAct, acting, words, testId, size, className }: {
+    reads: CommitActReads;
+    onAct: (beforeBroadcast: () => Promise<void>, relay: KnownRelay | null) => void;
+    acting: boolean;
+    words: { act: string; acting: string };
+    testId: string;
+    size?: ComponentProps<typeof Button>["size"];
+    className?: string;
+}) {
+    if (!reads.offered) return null;
+    return (
+        <Button
+            type="button"
+            size={size}
+            onClick={() => onAct(reads.beforeBroadcast, reads.relay)}
+            disabled={acting || reads.isApproving || !reads.pathReady}
+            className={className}
+            data-testid={testId}
+        >
+            {reads.isApproving ? "Approving bond…" : acting ? words.acting : words.act}
+        </Button>
+    );
+}
+
+/** Why no commit act is offered: the deadline has passed by the chain's
+ *  time, or the chain's time could not be read. Nothing otherwise. */
+export function CommitDeadlineHold({ reads, testIdPrefix, className = "" }: { reads: CommitActReads; testIdPrefix: string; className?: string }) {
+    if (reads.expired) {
+        return (
+            <p className={`${className} text-xs text-ink-muted`.trim()} data-testid={`${testIdPrefix}-expired`}>
+                Its deadline has passed on the chain, so this order can no longer be sent.
+            </p>
+        );
+    }
+    if (reads.chainTime.status === "failed") {
+        return (
+            <p className={`${className} text-xs text-warning-fg`.trim()} data-testid={`${testIdPrefix}-time-unread`}>
+                The chain&rsquo;s time could not be read, so it is not known whether the deadline has passed; nothing is offered until it is read.
+            </p>
+        );
+    }
+    return null;
+}

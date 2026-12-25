@@ -10,6 +10,7 @@
  * It speaks of this browser only: the export is the copy that leaves it.
  */
 import { useEffect, useState } from "react";
+import { applyUntilCleanup } from "@/lib/shared/networkRead";
 import { askStoragePersistence, readStorageStanding, type StorageStanding } from "@/lib/shared/storage";
 
 interface Props {
@@ -34,15 +35,11 @@ export function StorageStandingLine({ count }: Props) {
     const [standing, setStanding] = useState<StorageStanding | null | undefined>(undefined);
 
     useEffect(() => {
-        let canceled = false;
-        void (async () => {
+        const reading = async () => {
             if (count > 0) await askStoragePersistence();
-            const read = await readStorageStanding();
-            if (!canceled) setStanding(read);
-        })();
-        return () => {
-            canceled = true;
+            return readStorageStanding();
         };
+        return applyUntilCleanup(reading(), setStanding);
     }, [count]);
 
     if (standing === undefined) {

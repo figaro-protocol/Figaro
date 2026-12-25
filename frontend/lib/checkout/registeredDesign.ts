@@ -29,7 +29,8 @@ export interface RegisteredDesign {
     stakeWithdrawn: boolean;
     /** The design with every agreement's registered agreement, each verified
      *  against its key; null when a document could not be read from the
-     *  network or is not the one its key names. */
+     *  network or is not the one its key names, and null for a design the
+     *  SDK refuses, whose reason `getProcessDesignRefusal` then holds. */
     hydrated: HydratedProcessDesign | null;
 }
 

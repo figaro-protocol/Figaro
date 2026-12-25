@@ -15,6 +15,249 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### The site: a refused process design reads as refused, `/sign` holds the deadline, and "Active" is one word
+
+- **A refused process design is worded as refused.** A design the SDK refuses (`ProcessDesignRefusedError`:
+  one clause key in the design's own clauses and in an agreement) showed as a network read that failed, with
+  a retry. `hydrateOrReject` (`frontend/lib/registries/useAgreementRegistry.ts`) keeps the SDK's reason under
+  the design's hash, and `ProcessDesignRefusedNotice` words it on checkout, the designer's view, the design's
+  page and the `/sign` review, and every action that signs or broadcasts stops on it in the same words
+  (`signingInputsOrRefuse`, `frontend/lib/checkout/orderCommitmentFlow.ts`). No commitment is built from
+  such a design.
+- **`/sign` offers no bond approval past the order's deadline.** The counter-sign step offered the approval
+  past the deadline, and while the chain's time was unread; a party then paid gas for an approval it could
+  not use. No token was lost. It is gated through `useCommitActReads`, as the `/orders` act card is, and says
+  why.
+- **"Active" is the one word for an unresolved process.** The orders list said "In progress" where the
+  process's own page and the topology figure said "Active".
+- The explorer's rosette carries its own test id, `wallet-belonging`.
+- The site's coverage floors rise to 88.7 lines, 86.2 statements, 86.2 functions and 80.4 branches.
+
+### The data explorer's wallet layer draws any wallet's belonging rosette
+
+- **Any wallet, not only a member.** The wallet layer of `/data/explore` draws the belonging rosette
+  for the address typed (`WalletBelonging` in `frontend/components/members/MemberBelonging.tsx`, placed
+  by `WalletView` in `frontend/components/data/DataExplorer.tsx`): the same rings, the same lists in
+  words and the same links to the market by token and by process design as on a member's page. A
+  wallet with no member profile shows what it took part in and the balances asked for, and the
+  profile's own line says it has none. The rosette's heading stands one level under the layer's, and a
+  line under it says what backs each source, since it is not one of the layer's rows.
+- **One reading, handed in.** `useMemberBelonging` (`frontend/lib/data/memberBelonging.ts`) takes the
+  page's read of the profile and the corpus as the page read it. The explorer hands in the corpus it
+  has read, so the orders are read once; a member's page reads the corpus as before. The profile is a
+  source with a state like the other two: failed, not read yet or with nothing to read, each said in
+  its own line, and a ring's line then says "profile not read". The balances are asked once the
+  profile and the corpus have each answered or failed, and with no token named no endpoint is opened.
+- Tests: `frontend/tests/lib/memberBelonging.test.ts`, `frontend/tests/components/MemberBelonging.test.tsx`,
+  `frontend/tests/components/DataExplorer.test.tsx`.
+
+### SDK: a clause key stands at one level of a process design
+
+- **A design with one clause key at both levels is refused.** Clauses are assembled into an agreement
+  and agreements into a process design, so a clause stands in the design's `processClauses` or in an
+  agreement, never both. The builders refused it for a clause composed in the build, by the clause's
+  declared scope. Nothing refused it in a design that was read: a hand-written design document, or a
+  design binding an agreement registered elsewhere, could carry the key twice, and the readers then
+  disagreed. The order plan and the agent's root agreement let the agreement's clause replace the
+  design's whole, the site's checkout laid the design's fields over the agreement's, and the pin readers
+  read one set or both, so with the `figaro-utility-token` clause an order could be signed in a token
+  other than the one shown. `hydrateProcessDesign` (`sdk/src/anchored.ts`) now throws for such a design,
+  naming the key and the agreement, keys compared without regard to letter case
+  (`assertClauseKeysAtOneLevel` in `sdk/src/process.ts`). `buildProcessDesign` and
+  `composeAuthoredProcessDesign` call the same function, so a registered agreement bound as is cannot
+  bring the key in either. `hydrateProcessDesign` also throws for an entry that fills a clause its
+  registered agreement does not compose, which each reader refused later (`agreementClauses`).
+
+### SDK, site library, agent runtime and scripts: each repeated piece of logic stands once
+
+- **The analyst runtime reports a design's pinned token.** The runtime folded each registered process
+  design's clauses by hand and merged them shallowly, so a designer's utility-token pin was dropped when
+  an entry filled another field of the clause that carries it, and when an agreement composed the clause
+  the design pins in; the same token in two casings was two pins. It now hydrates the design
+  (`hydrateProcessDesign`) and reads `designClauseSets` and `readUtilityTokenPins`, which move from the
+  site to the SDK (`sdk/src/checkoutPlan.ts`), so the site and the runtime read one fold
+  (`readDesigns` in `ecosystem-agents/runtime/analyst.mjs`). A design with an agreement that is not
+  registered or cannot be read contributes no pin, as on the site; it contributed its design-scoped pin
+  before.
+- **Funding legs name no coordinator.** The site read each commit's swap coordinator from its receipt;
+  the runtime read only the coordinator the deployment record names, showed no leg for a commit funded
+  through any other and counted nothing unread. The discovery moves to the SDK
+  (`discoverCommitFundingLegs` in `sdk/src/derive/fundingLegs.ts`) and both call it. The runtime now
+  reads every commit's receipt, kept across resyncs, and its `/graphs` value-flow entry carries
+  `fundingLegsUnread`: the receipts it could not read and the commits whose receiving contract does not
+  answer `permit2()` and `router()`.
+- **An order's commitment.** `committedRowCommitment`, the resolve and the attestation gas estimate build
+  it with the SDK's `orderToCommitment`, which takes an order or a commitment; `committedRow`
+  (`frontend/lib/core/store.ts`) is the one place the site's looser `Order` is read as one. A resolve
+  over an open order with no token or no `checkoutHash` now throws before anything is sent.
+- **Smaller ones.** `committedOrderLog` (the indexer) is the lookup of an order's commit and its path for
+  the signature verdicts and the fee report. The site's fee recipients take the founder from the SDK's
+  `founderOf`, whose refusal reads "this release states no founder's address…" where the site's read
+  "This site states…". `STATED_CONSTANTS` (`sdk/src/releaseCode.ts`) is the one table of the constants an
+  expected-values file states, for the site's release comparison and `scripts/check-deployment.mjs`.
+  `cidOfUri` is exported by the SDK and replaces the runtime's `cidOf`. `groupByArticle` groups clauses
+  by article for the clause inventory and the design's terms. `gatewayAnswer`
+  (`frontend/lib/shared/ipfsService.ts`) tells an oversized document from a gateway that did not answer
+  for the registry documents and the member documents. `A2aOfferResponse` is `HttpOfferResponse`. The
+  export scripts list pages with `filesUnder`, `frontend/scripts/env-local.mjs` is the one parser of
+  `frontend/.env.local`, `scripts/safe-treasury.mjs` holds the one Safe ABI, the live-batch driver draws
+  its salt, chain time and deadline from the SDK, and the zero address is viem's `zeroAddress`.
+
+### The site's pages and components: each repeated piece stands once
+
+- **Sending an order both parties signed.** `/sign`, the `/orders` act card and the signed-by-both row
+  each read the path, the relay, the bond approval and the deadline for themselves, with three sets of
+  checks. One `useCommitActReads` with `CommitActButton` (`frontend/components/runtime/CommitAct.tsx`)
+  serves the three. Past an order's deadline by the chain's latest block no send is offered; before,
+  the `/orders` act card sent the bond approval first and the commit's dry run then refused, so the
+  party paid gas for an approval it could not use, and `/sign`'s send had no approval step.
+- **Reads keyed to their inputs.** Seven hand-written state machines are `useNetworkRead`. The audit
+  page's clause evidence shows "Loading…" when the orders change, where it kept the earlier answer, and
+  `/evidence-display` shows each link its own state, where the first link's failure stayed.
+- **Reclaiming a registration's stake.** `ReclaimStake` (`frontend/components/registries/`) holds the
+  gate, the labels, the caveat and the failure line for `ReclaimStakeRow` and the design view, whose
+  title now says the design de-surfaces "for new compositions". A member's own stake claim is another
+  call with no gate and stays apart; its failure line no longer prints a thrown value.
+- **The sealing-key hold** is one `SealingKeyHoldNotice`, and each of its three surfaces names the
+  member profile's Agents page as the place a key is published again.
+- **Wrong copies set right.** `ContentImage` loads a changed source after an earlier one failed. The
+  leave receipt states the cooldown while its read is out, where it said "now". Payout routing says
+  the browser's storage refused a write, where it said "Not a valid address". A file picker empties
+  after every pick, so the same file can be chosen again after a failed send. The share panel shows the
+  commit deadline with its date. A figure whose decimals are unread shows nothing, where it showed a
+  bare symbol. The agreement drawer's failure line is `text-error-fg`; `text-danger-fg` named no token.
+  The default pricing token is offered only among the rows the save keeps. Catalog item clause fields
+  are not marked required. Designer pages on a phone show the "Your wallet" group in the drawer.
+- **One of each.** `Header` serves both wallet tiers under one `WalletTierShell` (`ToolsHeader` is
+  removed); `designerViewHref`, `sellerPageHref` and `processAuditHref` build their routes at every
+  site; `plural`, `presentValue`, `tokenFigureWithSymbol`, `useBusyAction`, `RegistryListState`,
+  `findListingByAddress` and `formatBlockTimestamp` replace their inline spellings; `Button` gains the
+  `quiet`, `quietLink` and `outlineSoft` variants and the `mini` size; `ClauseValuesEditor`,
+  `ConfirmInline`, `FilePick`, `ChoiceRow`, `PageUnread`, `StatusPill`, `IconFrame`, `TextLines`,
+  `HeroActionStrip` and `PROSE_LINK` each carry what several files wrote out.
+
+### The site's unit and component tests: each helper, stand-in and fixture stands once
+
+- **Inline designs refuse an agreement of no clause.** `hydrateAuthored(…, { compose: false })` in the
+  site's tests keyed inline clause sets without the refusal the SDK tests' helper carries, so a site test
+  could build a design the list of keys would refuse. Both suites' rule now stands in
+  `test/fixtures/hydrateInline.ts`, and `rootAndSubDesign` goes through it. Two cases of
+  `checkoutAgreementGroupsVersion.test.ts` had built such a design and now compose one clause.
+- **The loaded clause specs in the hook's own shape.** `tests/support/clauseSpecsLoaded.ts` answers every
+  field of `ClauseSpecsState`; eleven files that wrote the answer in four shapes import it.
+- **One module for each thing several files wrote.** Among them: the order-commitment flow's stand-ins
+  and the signing wallet (`orderFlowQuiet`, `signingWagmiMock`), the content address of a text
+  (`contentAddress`), a commitment's signature (`signCommitment`), a spec load (`loadPinnedSpecs`,
+  `loadPinnedBesideFiles`, `authoredSpec`), the gas-priced client, a drawn design's snapshot, a relay's
+  status, the write-site scaffolds, the checkout and order page harnesses, a made-up order and a made-up
+  clause. `narrow()` moves to `test/fixtures/narrow.ts`.
+- **The tab row has a test of its own** (`tests/components/Tabs.test.tsx`), and cases that asserted the
+  same behaviour of the same code through the same path in two files stand once.
+
+### The registries explorer's count line names the set its sentence names
+
+- **The total follows the stake view.** `/registries` printed its count as "N of M", and M counted the
+  rows with a live stake whatever the stake view, so a family with one withdrawn entry among 41 read
+  "41 of 40 clauses" under `stake=all` and "1 of 40 clauses whose stake was withdrawn" under
+  `stake=withdrawn`. M is now the family's rows in the view: the live set, the withdrawn set, or every
+  registration read (`stakeViewTotal` in `frontend/lib/registries/explorer.ts`, on the one rule the
+  selection reads). The line's wording is unchanged.
+
+### Four small defects in the site's code
+
+- **An unused provider.** `MockCommerceProvider` leaves `frontend/lib/checkout/CommerceProvider.tsx`: it
+  was declared, not exported, and used nowhere. A stray semicolon leaves that file and
+  `frontend/lib/checkout/index.ts`.
+- **The process graph's handlers.** `TopologyCanvas` gives its nodes a changed `onAddSubOrder` or
+  `onAddParent` when the handler changes alone. The effect that builds the nodes left both out of its
+  dependency list, so a node kept the old handler until the orders changed. The props' comments describe
+  the + button and the picker the node has, where they described dragging.
+- **A chain of no orders.** `StackedBondChainFigure` draws nothing for an empty `legs` list, where it
+  threw. Every mark of the figure is one order's or a total over the orders.
+- **One top heading on a page whose subject rides in the address.** `/communities/agreements` carries
+  its own title as its `h1`, outside the boundary that reads the address, so the prerendered page has it
+  with or without a design named; it had none either way. `QueryParamPage` takes the page's `title` and
+  shows it as the `h1` above the line that says the address names none; with a subject named, the
+  subject's view carries the heading. `tests/components/MarketingPagesLinks.test.tsx` holds every
+  marketing page to one top heading, with no page left out.
+### Site tests: the read states four pages lacked, and a batched order's panels on the order page
+
+Tests only; no page changed.
+
+- **Read states.** A page of the app is held, for the read its content comes from, to a case for the
+  read that failed, the read that answered with nothing and the read in flight, each showing what is its
+  own and nothing of the other two. The cases added: `/s/view` in flight and with no catalog for the address; `/processes/designer/view`
+  with the scan of the published process designs failed, in flight and answering with no registration of
+  the slug; `/members/manage` with the registration read, or the owed-stake read of an unregistered
+  wallet, in flight; `/members/review` with the registration read failed or in flight, the stake read
+  failed or in flight, and the published process designs failed, in flight or empty. The wizard steps'
+  in-flight case now holds that no row shows.
+- **A batched order's panels.** `/orders/view`, rendered from the batch verifier's logs with an agreement
+  whose clauses declare the address and the content panels, shows each party both panels with the line
+  that says no send is offered, and no send control; on a direct order both panels mount without the
+  line (`OrderTimelineBatchPathActs.test.tsx`). The panels' own case, with the counterparty's key known,
+  is `CeremonyPanelsRoundTrip.test.tsx`'s.
+
+### The site's coverage figure counts all of the site's source
+
+- **The measure.** The site's coverage counts every `.ts` and `.tsx` file under `frontend/app`,
+  `frontend/components`, `frontend/lib` and `frontend/hooks`, whether a test loads it or not
+  (`coverage.include` in `frontend/vitest.config.ts`). It counted only the files a test loaded, and six
+  build scripts with them; the scripts leave the count.
+- **The tests.** Twenty-three test files cover the source no test loaded: the cart store, the checkout
+  hook and its provider, the wallet and device-location hooks, the wagmi configuration, the error
+  boundary, the member and assembly components, the topology canvas, four figures, the layouts and
+  headers of each tier, and every marketing page outside the papers. The papers pages have no unit test
+  and count at zero.
+- **The floors.** The `frontend` floors in `coverage-floors.json` are the figures over all the source:
+  lines 87.9, statements 85.4, functions 85.3, branches 79.2.
+### A member's page draws the wallet's belonging rosette
+
+- **One reading, two questions.** Who took part in which process is read once in the SDK
+  (`participation`, `sdk/src/derive/queries.ts`) and asked by market (`participationByMarket`: the
+  wallets and process designs of each market, drawn by process design, by token or by both) or by
+  wallet (`participationOfWallet`: the process designs and tokens of the processes a wallet took part
+  in, as buyer or as seller, with the processes and orders counted on each side). The data explorer's
+  market layer uses the first (`drawMarkets`), where it held its own copy; a process with no known
+  process design is counted under its token and under no design.
+- **The rosette** (`frontend/components/members/MemberBelonging.tsx`, on `/s/view`). A heavy ring for
+  each token and a light ring for each process design, every ring through the one wallet. A process
+  design a token gates is drawn inside that token's ring; one whose gate was not read is dashed. The
+  list beside the figure says the same in words, each token linked to its market in the explorer by
+  token and each process design to its market by design. Twelve tokens and twelve process designs at
+  most are drawn, and the page says so when it cuts the set.
+- **Three sources, kept apart** (`frontend/lib/data/memberBelonging.ts`): the tokens and process
+  designs the member's profile names; the processes the wallet took part in, from the corpus the
+  explorer reads; and the balance of each token those two name, one `balanceOf` call for each. The
+  page asks no balance of any other token and says that this is not everything the wallet holds. A
+  source that failed or is still being read says so, and its facts are then missing, never "none".
+  Nothing is stored, and no line grants or refuses anything.
+- Tests: `sdk/tests/graphProjections.test.ts`, `frontend/tests/lib/memberBelonging.test.ts`,
+  `frontend/tests/components/MemberBelonging.test.tsx`.
+
+### The data explorer draws a market by process design, by token, or by both
+
+- **The word.** `docs/LEXICON.md` and the manual's nouns page gain **market**: the value that flows
+  through, and is captured by, a process design, a token, or the two together. It is read from the
+  chain by whoever reads it and stored nowhere. A token marks a market in two ways, both signals the
+  Core never reads: a seller's profile names its tokens, and a designer's token gate pins one token in
+  a process design.
+- **The tab.** "Market shape" on `/data/explore` drew a market by process design only. The reader now
+  chooses process design, token, or process design and token (`?by=`), and one function keys all
+  three (`drawMarkets`, `frontend/lib/data/explorer.ts`) over the SDK's unchanged `marketShape`. Each
+  row states, per token, the payments committed, the payments transferred at resolution and the
+  payments committed and not yet resolved; no amount is converted, priced or added across tokens.
+  A row says how its token was fixed, from the registered process designs the page loaded: a
+  designer's token gate, or none, where the buyer picked from the tokens the seller's profile names.
+  Drawn by token, a row names the process designs that gate on the token and the ones its processes
+  are attributed to. Every row lists the wallets that took part in the orders the page read. The page
+  reads no member profile, and says so.
+- **The order.** The rows keep the neutral order, the block of each market's first commit. The
+  reader may order them by name or by a count on the row (`?sort=`); no amount orders them, since two
+  rows may be in two tokens.
+- **The corpus** (`frontend/lib/data/graphCorpus.ts`) no longer stores a market shape; it carries the
+  tokens each loaded process design pins (`pinsByDesign`, `readDesignUtilityTokenPins`).
+- Tests: `frontend/tests/lib/dataExplorer.test.ts`, `frontend/tests/components/DataExplorer.test.tsx`.
 ### Contract tests and formal harnesses: each helper stands once
 
 A third search for repeated code in the contract tests, the mocks, the Echidna harness and the Certora

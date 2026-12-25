@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { geocodeAddress } from "@/lib/registries/geocode";
-import { narrow } from "../support/narrow";
+import { setUserEndpoints } from "../support/browserState";
+import { narrow } from "../../../test/fixtures/narrow";
 
 const fetchMock = vi.fn();
 const originalFetch = globalThis.fetch;
@@ -40,10 +41,7 @@ describe("geocodeAddress", () => {
 
     it("resolves through the user's geocoder override when one is set", async () => {
         installFetch();
-        window.localStorage.setItem(
-            "figaro.user-endpoints",
-            JSON.stringify({ geocodeUrl: "https://geo.example.com/search" }),
-        );
+        setUserEndpoints({ geocodeUrl: "https://geo.example.com/search" });
         try {
             fetchMock.mockResolvedValueOnce(jsonResponse([{ lat: "48.8584", lon: "2.2945" }]));
             const out = await geocodeAddress("Champ de Mars");

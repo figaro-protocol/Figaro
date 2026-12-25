@@ -5,47 +5,39 @@
  * carries a pin, while one composed under the spec that leaves it plain
  * content carries none.
  */
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { corpusInputsLoaded } from "@/lib/data/graphCorpus";
-import { readAssemblyUtilityTokenPins } from "@/lib/registries/sellerAcceptedTokens";
+import { readUtilityTokenPins } from "@figaro-protocol/sdk";
 import {
     _resetClauseSpecCache_TESTING_ONLY,
-    loadClauseSpec,
-    setClauseSpecFetcher,
     specSource,
 } from "@/lib/shared/clauseSpecSource";
-import { pinSpec } from "./primeClauseSpecs";
+import { pinSpec, authoredSpec } from "./primeClauseSpecs";
+import { loadPinnedSpecs } from "../support/pinnedSpec";
 
 const TOKEN = "0x2222222222222222222222222222222222222222" as const;
-const canonical = JSON.parse(readFileSync(path.resolve(process.cwd(), "../clauses/figaro-utility-token.json"), "utf8"));
+const canonical = authoredSpec("figaro-utility-token");
 // v1 declares `currency` as plain content (no design fill), so it is never a
 // pin; v2 declares it as the designer fill, so it is one.
 const V1 = pinSpec({ ...canonical, version: 1, block: { ...canonical.block, design: { ...canonical.block.design, fills: [] } } });
 const V2 = pinSpec({ ...canonical, version: 2 });
 
-type Assemblies = Parameters<typeof readAssemblyUtilityTokenPins>[0];
-const assembly = (clauseKey: string): Assemblies[number] => ({
-    clauseSets: [{ clauses: { [clauseKey]: { currency: TOKEN } } }],
-});
+/** The composed clause sets of a design that composes `clauseKey` with the token. */
+const clauseSets = (clauseKey: string) => [{ [clauseKey]: { currency: TOKEN } }];
 
-describe("readAssemblyUtilityTokenPins — the pin read from the composed key's spec", () => {
+describe("readUtilityTokenPins — the pin read from the composed key's spec", () => {
     beforeAll(async () => {
         _resetClauseSpecCache_TESTING_ONLY();
-        const docs: Record<string, string> = { "v1.json": V1.bytes, "v2.json": V2.bytes };
-        setClauseSpecFetcher(async (uri) => docs[uri]);
-        await loadClauseSpec(V1.clauseKey, "v1.json");
-        await loadClauseSpec(V2.clauseKey, "v2.json");
+        await loadPinnedSpecs(V1, V2);
     });
     afterAll(() => _resetClauseSpecCache_TESTING_ONLY());
 
     it("yields the pin when the assembly composes the key of the spec that fills currency", () => {
-        expect(readAssemblyUtilityTokenPins([assembly(V2.clauseKey)], specSource())).toEqual([TOKEN]);
+        expect(readUtilityTokenPins(clauseSets(V2.clauseKey), specSource())).toEqual([TOKEN]);
     });
 
     it("yields none when the assembly composes the key of the spec that leaves currency plain", () => {
-        expect(readAssemblyUtilityTokenPins([assembly(V1.clauseKey)], specSource())).toEqual([]);
+        expect(readUtilityTokenPins(clauseSets(V1.clauseKey), specSource())).toEqual([]);
     });
 });
 

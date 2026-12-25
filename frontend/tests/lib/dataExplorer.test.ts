@@ -8,8 +8,8 @@
  * corridors exist", and that a wallet with no history is an answer.
  */
 import { describe, it, expect } from "vitest";
+import { projectProcessGraph } from "@figaro-protocol/sdk/derive";
 import type {
-    MarketShape,
     MarketShapeGroup,
     OverlayGraph,
     ProcessGraph,
@@ -22,6 +22,7 @@ import {
     GRAPH_LAYERS,
     dataExplorerBreadcrumb,
     denominationRows,
+    drawMarkets,
     filterRows,
     graphLayer,
     marketRows,
@@ -31,6 +32,9 @@ import {
     processRows,
     processRowsForMarket,
     serializeDataExplorerQuery,
+    sortMarketRows,
+    type MarketDrawing,
+    type MarketRegistryFacts,
     venuePosture,
     venuePostureNote,
     walletOrderRows,
@@ -47,7 +51,7 @@ const OTHER = "0x4444444444444444444444444444444444444444" as const;
 describe("parseDataExplorerQuery / serializeDataExplorerQuery", () => {
     it("defaults to the market layer and tolerates junk", () => {
         const s = parseDataExplorerQuery(new URLSearchParams("view=telemetry&wallet=%20&q=%20"));
-        expect(s).toEqual({ view: "market", wallet: "", q: "" });
+        expect(s).toEqual({ view: "market", by: "design", sort: "first", wallet: "", q: "" });
         expect(serializeDataExplorerQuery(s)).toBe("view=market");
     });
 
@@ -57,7 +61,17 @@ describe("parseDataExplorerQuery / serializeDataExplorerQuery", () => {
         expect(s.wallet).toBe(WALLET);
         expect(serializeDataExplorerQuery(s)).toBe(`view=wallet&wallet=${WALLET}`);
         expect(serializeDataExplorerQuery(parseDataExplorerQuery({}))).toBe("view=market");
-        expect(serializeDataExplorerQuery({ view: "overlays", wallet: "", q: "geo" })).toBe("view=overlays&q=geo");
+        expect(serializeDataExplorerQuery({ view: "overlays", by: "design", sort: "first", wallet: "", q: "geo" })).toBe("view=overlays&q=geo");
+    });
+
+    it("carries how markets are drawn and ordered in the link, and falls back on a grouping it does not know", () => {
+        const s = parseDataExplorerQuery(new URLSearchParams("view=market&by=design-token&sort=orders"));
+        expect(s.by).toBe("design-token");
+        expect(s.sort).toBe("orders");
+        expect(serializeDataExplorerQuery(s)).toBe("view=market&by=design-token&sort=orders");
+        const junk = parseDataExplorerQuery(new URLSearchParams("by=venue&sort=volume"));
+        expect(junk.by).toBe("design");
+        expect(junk.sort).toBe("first");
     });
 });
 
@@ -94,23 +108,31 @@ describe("marketRows", () => {
         unshapedProcessCount: 0,
         ...over,
     });
-    const shape = (groups: MarketShapeGroup[], unattributed = 0): MarketShape => ({
-        boundary: "protocol-derived",
-        groups: new Map(groups.map((g) => [g.key, g])),
-        unattributedProcessCount: unattributed,
+    /** A drawing by process design over hand-made groups. */
+    const shape = (groups: MarketShapeGroup[]): MarketDrawing => ({
+        grouping: "design",
+        keyByProcess: new Map(),
+        parts: new Map(groups.map((g) => [g.key, { design: g.key, token: null }])),
+        participation: new Map(),
+        shape: { boundary: "protocol-derived", groups: new Map(groups.map((g) => [g.key, g])), unattributedProcessCount: 0 },
+    });
+    const facts = (designName: MarketRegistryFacts["designName"] = () => undefined): MarketRegistryFacts => ({
+        designName,
+        tokenSymbol: () => undefined,
+        pinsByDesign: new Map(),
     });
 
-    it("names a row only when the registry resolves its attribution key", () => {
-        const rows = marketRows(shape([group({})]), (k) => (k === KEY_A ? "Equipment hire" : undefined));
+    it("names a row only when the registry resolves its process design", () => {
+        const rows = marketRows(shape([group({})]), facts((k) => (k === KEY_A ? "Equipment hire" : undefined)));
         expect(rows[0].name).toBe("Equipment hire");
         expect(rows[0].nameResolved).toBe(true);
 
-        const unnamed = marketRows(shape([group({})]), () => undefined);
+        const unnamed = marketRows(shape([group({})]), facts());
         expect(unnamed[0].name).toBe(KEY_A);
         expect(unnamed[0].nameResolved).toBe(false);
     });
 
-    it("carries volumes PER denomination and never sums across tokens", () => {
+    it("carries the amounts PER token, with what is not yet resolved, and never sums across tokens", () => {
         const rows = marketRows(
             shape([
                 group({
@@ -120,50 +142,165 @@ describe("marketRows", () => {
                     ]),
                 }),
             ]),
-            () => undefined,
+            facts(),
         );
         expect(rows[0].volumes).toEqual([
-            { token: TOKEN_A, committed: 30n, settled: 10n },
-            { token: TOKEN_B, committed: 5n, settled: 5n },
+            { token: TOKEN_A, committed: 30n, settled: 10n, open: 20n },
+            { token: TOKEN_B, committed: 5n, settled: 5n, open: 0n },
         ]);
     });
 
     it("reports cadence as a median block gap, and absence with one process", () => {
         // gaps 10, 6, 14 → sorted 6, 10, 14 → median 10
-        const many = marketRows(shape([group({ processCommitBlocks: [10, 20, 26, 40], processCount: 4 })]), () => undefined);
+        const many = marketRows(shape([group({ processCommitBlocks: [10, 20, 26, 40], processCount: 4 })]), facts());
         expect(many[0].cadence).toEqual({ firstBlock: 10, lastBlock: 40, medianGapBlocks: 10 });
 
-        const one = marketRows(shape([group({})]), () => undefined);
+        const one = marketRows(shape([group({})]), facts());
         expect(one[0].cadence.medianGapBlocks).toBeNull();
     });
 
-    it("orders by first appearance on the chain, never by a count", () => {
+    it("orders by first appearance on the chain, never by a count, until the reader chooses a fact to order by", () => {
+        const names = facts((k) => (k === KEY_B ? "Aardvark hire" : "Zebra hire"));
         const rows = marketRows(
             shape([
                 group({ key: KEY_B, processCount: 9, orderCount: 40, distinctPairCount: 30, processCommitBlocks: [20, 21, 22] }),
                 group({ key: KEY_A, processCount: 1, processCommitBlocks: [10] }),
             ]),
-            () => undefined,
+            names,
         );
         expect(rows.map((r) => r.key)).toEqual([KEY_A, KEY_B]);
         // The count is still stated on the row it belongs to.
         expect(rows[1].processCount).toBe(9);
 
+        // The reader's own choice reorders them; the default does not.
+        expect(sortMarketRows(rows, "first").map((r) => r.key)).toEqual([KEY_A, KEY_B]);
+        for (const chosen of ["name", "processes", "orders", "pairs"] as const) {
+            expect(sortMarketRows(rows, chosen).map((r) => r.key)).toEqual([KEY_B, KEY_A]);
+        }
+
         // A tie on the block breaks on the key, whatever the counts and names.
-        const tied = marketRows(
-            shape([
-                group({ key: KEY_B, processCount: 9 }),
-                group({ key: KEY_A, processCount: 1 }),
-            ]),
-            (k) => (k === KEY_B ? "Aardvark hire" : "Zebra hire"),
-        );
+        const tied = marketRows(shape([group({ key: KEY_B, processCount: 9 }), group({ key: KEY_A, processCount: 1 })]), names);
         expect(tied.map((r) => r.key)).toEqual([KEY_A, KEY_B]);
+        // A tie on the chosen fact falls back to the neutral order.
+        expect(sortMarketRows(tied, "orders").map((r) => r.key)).toEqual([KEY_A, KEY_B]);
     });
 
     it("free-text filters over the row's own haystack", () => {
-        const rows = marketRows(shape([group({})]), () => "Equipment hire");
+        const rows = marketRows(shape([group({})]), facts(() => "Equipment hire"));
         expect(filterRows(rows, "EQUIPMENT")).toHaveLength(1);
         expect(filterRows(rows, "nothing")).toHaveLength(0);
+    });
+});
+
+describe("drawMarkets — a market by process design, by token, or by both", () => {
+    const P = (n: number) => `0x${n.toString(16).padStart(2, "0").repeat(32)}` as `0x${string}`;
+    const [P1, P2, P3, P4] = [P(0x51), P(0x52), P(0x53), P(0x54)];
+    const THIRD = "0x5555555555555555555555555555555555555555";
+    let orders = 0;
+    const commit = (processId: string, token: string, payment: bigint, runningTotal: bigint, blockNumber: number, seller: string = OTHER) => ({
+        orderHash: P(0x80 + orders++), processId, buyer: WALLET, seller, token, payment, runningTotal,
+        checkoutHash: KEY_A, salt: 1n, commitDeadline: 9_999_999_999n, blockNumber, transactionHash: null,
+    });
+    // Two designs share TOKEN_A; KEY_B runs in two tokens; P4 names no design;
+    // P2 and P4 are committed and not resolved.
+    const committed = [
+        commit(P1, TOKEN_A, 100n, 100n, 10),
+        commit(P1, TOKEN_A, 50n, 150n, 11, THIRD),
+        commit(P2, TOKEN_A, 40n, 40n, 20),
+        commit(P3, TOKEN_B, 7n, 7n, 30),
+        commit(P4, TOKEN_B, 5n, 5n, 5, THIRD),
+    ];
+    const resolvedProcesses: string[] = [P1, P3];
+    const graph = projectProcessGraph({
+        orderCommitted: committed,
+        orderResolved: committed
+            .filter((o) => resolvedProcesses.includes(o.processId))
+            .map((o) => ({ orderHash: o.orderHash, processId: o.processId, sellerPayout: 0n, buyerPayout: 0n, blockNumber: 40 })),
+        processResolved: resolvedProcesses.map((processId) => ({ processId, buyer: WALLET, orderCount: 1n, blockNumber: 40 })),
+    } as unknown as Parameters<typeof projectProcessGraph>[0]);
+    const attribution = new Map<string, string>([[P1, KEY_A], [P2, KEY_B], [P3, KEY_B]]);
+    // KEY_A's designer pinned TOKEN_A; KEY_B is registered and pins nothing.
+    const registry: MarketRegistryFacts = {
+        designName: (k) => (k === KEY_A ? "Equipment hire" : undefined),
+        tokenSymbol: (t) => (t === TOKEN_A ? "AAA" : undefined),
+        pinsByDesign: new Map<string, readonly string[]>([[KEY_A, [TOKEN_A]], [KEY_B, []]]),
+    };
+    const rowsBy = (grouping: MarketDrawing["grouping"]) => marketRows(drawMarkets(graph, attribution, grouping), registry);
+    const figures = (rows: ReturnType<typeof rowsBy>) => rows.map((r) => [r.key, r.processCount, r.orderCount, r.volumes]);
+
+    it("by process design: one design in two tokens keeps two amounts, and the unattributed process stands in no market", () => {
+        const drawing = drawMarkets(graph, attribution, "design");
+        expect(drawing.shape.unattributedProcessCount).toBe(1);
+        expect(figures(marketRows(drawing, registry))).toEqual([
+            [KEY_A, 1, 2, [{ token: TOKEN_A, committed: 150n, settled: 150n, open: 0n }]],
+            [KEY_B, 2, 2, [
+                { token: TOKEN_A, committed: 40n, settled: 0n, open: 40n },
+                { token: TOKEN_B, committed: 7n, settled: 7n, open: 0n },
+            ]],
+        ]);
+        expect(processRowsForMarket(graph, drawing.keyByProcess, null).map((r) => r.processId)).toEqual([P4]);
+    });
+
+    it("by token: two designs sharing a token are one market, and every process stands in one, attributed or not", () => {
+        const drawing = drawMarkets(graph, attribution, "token");
+        expect(drawing.shape.unattributedProcessCount).toBe(0);
+        // TOKEN_B first: its first commit (block 5) landed before TOKEN_A's (block 10).
+        expect(figures(marketRows(drawing, registry))).toEqual([
+            [TOKEN_B, 2, 2, [{ token: TOKEN_B, committed: 12n, settled: 7n, open: 5n }]],
+            [TOKEN_A, 2, 3, [{ token: TOKEN_A, committed: 190n, settled: 150n, open: 40n }]],
+        ]);
+        expect(processRowsForMarket(graph, drawing.keyByProcess, TOKEN_A).map((r) => r.processId).sort()).toEqual([P1, P2]);
+        expect(processRowsForMarket(graph, drawing.keyByProcess, null)).toEqual([]);
+    });
+
+    it("by process design and token: each pair is its own market", () => {
+        const rows = rowsBy("design-token");
+        expect(figures(rows)).toEqual([
+            [`${KEY_A}:${TOKEN_A}`, 1, 2, [{ token: TOKEN_A, committed: 150n, settled: 150n, open: 0n }]],
+            [`${KEY_B}:${TOKEN_A}`, 1, 1, [{ token: TOKEN_A, committed: 40n, settled: 0n, open: 40n }]],
+            [`${KEY_B}:${TOKEN_B}`, 1, 1, [{ token: TOKEN_B, committed: 7n, settled: 7n, open: 0n }]],
+        ]);
+        expect(rows[0].name).toBe("Equipment hire in AAA");
+        expect(rows[2].name).toBe(`${KEY_B} in ${TOKEN_B}`);
+        expect(rows[2].nameResolved).toBe(false);
+    });
+
+    it("states who took part in a market from its orders: each wallet once, and the process designs run in a token", () => {
+        const [tokenB, tokenA] = rowsBy("token");
+        expect(tokenA.participation).toEqual({ buyers: [WALLET], sellers: [OTHER, THIRD], wallets: [WALLET, OTHER, THIRD], designs: [KEY_A, KEY_B] });
+        // The unattributed process's seller took part in TOKEN_B's market; it names no design.
+        expect(tokenB.participation).toEqual({ buyers: [WALLET], sellers: [OTHER, THIRD], wallets: [WALLET, OTHER, THIRD], designs: [KEY_B] });
+        const [, keyB] = rowsBy("design");
+        expect(keyB.participation.sellers).toEqual([OTHER]);
+    });
+
+    it("tells a designer's token gate from a token taken at checkout, from the registered designs alone", () => {
+        const [gated, open] = rowsBy("design");
+        expect(gated.tokenSource).toEqual({ kind: "gated", pins: [TOKEN_A], tokenMatches: true });
+        expect(open.tokenSource).toEqual({ kind: "at-checkout" });
+
+        const [tokenB, tokenA] = rowsBy("token");
+        expect(tokenA.tokenSource).toEqual({ kind: "token", gatedBy: [KEY_A] });
+        expect(tokenB.tokenSource).toEqual({ kind: "token", gatedBy: [] });
+
+        // One token can gate several designs.
+        const both = marketRows(drawMarkets(graph, attribution, "token"), { ...registry, pinsByDesign: new Map([[KEY_B, [TOKEN_A]], [KEY_A, [TOKEN_A]]]) });
+        expect(both[1].tokenSource).toEqual({ kind: "token", gatedBy: [KEY_A, KEY_B] });
+
+        // A design the page did not load says nothing of a gate.
+        const unloaded = marketRows(drawMarkets(graph, attribution, "design"), { ...registry, pinsByDesign: new Map() });
+        expect(unloaded.map((r) => r.tokenSource.kind)).toEqual(["unknown", "unknown"]);
+
+        // A process declared under a design that pins another token is marked, not hidden.
+        const mismatched = marketRows(
+            drawMarkets(graph, attribution, "design-token"),
+            { ...registry, pinsByDesign: new Map([[KEY_B, [TOKEN_A]]]) },
+        );
+        expect(mismatched.map((r) => [r.key, r.tokenSource])).toEqual([
+            [`${KEY_A}:${TOKEN_A}`, { kind: "unknown" }],
+            [`${KEY_B}:${TOKEN_A}`, { kind: "gated", pins: [TOKEN_A], tokenMatches: true }],
+            [`${KEY_B}:${TOKEN_B}`, { kind: "gated", pins: [TOKEN_A], tokenMatches: false }],
+        ]);
     });
 });
 

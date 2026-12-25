@@ -12,13 +12,13 @@ vi.mock("@/lib/registries/useProcessRegistry", () => ({
 }));
 
 import { useAssemblyChoices } from "@/lib/registries/assemblyChoices";
+import { flushMicrotasks } from "../support/readStates";
 
 const EVENT = {
     slug: "asm-fresh", registeredBy: "0xA", processDesignHash: "0x1", contentURI: "ipfs://fresh", blockNumber: 2n,
 };
 const ASSEMBLY = { assembly: { name: "Containerized import chain", agreements: [], processClauses: {} }, agreements: {} };
 
-const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); });
 
 /** One stable read reference: the hook keys its effects on its identity. */
 const PUBLISHED_READ = { status: "present", value: [EVENT] };
@@ -37,18 +37,18 @@ describe("useAssemblyChoices — a assembly the gateway has not served yet is re
     it("is no row while unserved, then appears named from the re-read without a reload", async () => {
         fetchHydratedAssemblyMock.mockResolvedValueOnce(null).mockResolvedValueOnce(ASSEMBLY);
         const { result } = renderHook(() => useAssemblyChoices());
-        await flush();
+        await flushMicrotasks();
         expect(rows(result.current)).toEqual([]);
         expect(fetchHydratedAssemblyMock).toHaveBeenCalledTimes(1);
 
         await act(async () => { vi.advanceTimersByTime(contentRetryDelayMs(0)); });
-        await flush();
+        await flushMicrotasks();
         expect(fetchHydratedAssemblyMock).toHaveBeenCalledTimes(2);
         expect(rows(result.current)?.[0]).toMatchObject({ state: "loaded", name: "Containerized import chain" });
 
         // Loaded: no further re-reads.
         await act(async () => { vi.advanceTimersByTime(10 * 60_000); });
-        await flush();
+        await flushMicrotasks();
         expect(fetchHydratedAssemblyMock).toHaveBeenCalledTimes(2);
     });
 
@@ -56,27 +56,27 @@ describe("useAssemblyChoices — a assembly the gateway has not served yet is re
         fetchHydratedAssemblyMock.mockResolvedValue(null);
         loadErrorMock.mockReturnValue("integrity failure at ipfs://fresh: the document is not the assembly the root anchors");
         const { result } = renderHook(() => useAssemblyChoices());
-        await flush();
+        await flushMicrotasks();
         expect(rows(result.current)).toEqual([]);
         expect(fetchHydratedAssemblyMock).toHaveBeenCalledTimes(1);
         await act(async () => { vi.advanceTimersByTime(10 * 60_000); });
-        await flush();
+        await flushMicrotasks();
         expect(fetchHydratedAssemblyMock).toHaveBeenCalledTimes(1);
     });
 
     it("keeps the schedule while unserved and stops on unmount", async () => {
         fetchHydratedAssemblyMock.mockResolvedValue(null);
         const { unmount } = renderHook(() => useAssemblyChoices());
-        await flush();
+        await flushMicrotasks();
         expect(fetchHydratedAssemblyMock).toHaveBeenCalledTimes(1);
         for (let attempt = 0; attempt < 3; attempt++) {
             await act(async () => { vi.advanceTimersByTime(contentRetryDelayMs(attempt)); });
-            await flush();
+            await flushMicrotasks();
             expect(fetchHydratedAssemblyMock).toHaveBeenCalledTimes(attempt + 2);
         }
         unmount();
         await act(async () => { vi.advanceTimersByTime(10 * 60_000); });
-        await flush();
+        await flushMicrotasks();
         expect(fetchHydratedAssemblyMock).toHaveBeenCalledTimes(4);
     });
 });

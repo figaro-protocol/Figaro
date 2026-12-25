@@ -45,6 +45,7 @@ import {
 } from "./agreement.js";
 import {
     agreementHashOf,
+    assertClauseKeysAtOneLevel,
     assertNotReservedKey,
     resolveAuthoredClauseKeys,
     processDesignHashOf,
@@ -1856,9 +1857,12 @@ export function buildProcessDesign(args: {
     // SCOPE VERIFICATION: a clause binds where its spec
     // declares — an assembly-scoped clause composed on an order (or an
     // agreement-scoped clause composed at assembly level) is a build error,
-    // never a silent no-op. Duplicates across levels are impossible once both
-    // directions are refused. A composed key whose spec is not loaded is a
-    // build error too: the build never composes a clause it cannot read.
+    // never a silent no-op. Both directions refused, no clause composed here
+    // stands at both levels; a registered agreement bound as is was composed
+    // elsewhere, and `assertClauseKeysAtOneLevel` below refuses a key it
+    // shares with the process clauses. A composed key whose spec is not
+    // loaded is a build error too: the build never composes a clause it
+    // cannot read.
     for (const clauseMap of Object.values(clausesByOrderId)) {
         for (const clauseKey of Object.keys(clauseMap) as Hex[]) {
             const spec = composedSpec(specs, clauseKey, "on an order");
@@ -1875,6 +1879,7 @@ export function buildProcessDesign(args: {
     // party addresses.
     const idToLocal = new Map(orders.map((o, i) => [o.orderHash, `agreement-${i}`]));
     const agreements: Record<Hex, RegisteredAgreement> = {};
+    const boundAsIs: Record<Hex, RegisteredAgreement> = {};
     const entries: ProcessDesignAgreement[] = orders.map((order, i) => {
         const id = `agreement-${i}`;
         const parents = (order.follows ?? []).map((p) => idToLocal.get(p) ?? p);
@@ -1885,6 +1890,7 @@ export function buildProcessDesign(args: {
             }
             const agreementHash = agreementHashOf(bound);
             assertNotReservedKey(agreementHash, `${id} agreementHash`);
+            boundAsIs[agreementHash] = bound;
             return { id, agreementHash, clauses: {}, follows: parents };
         }
         // The one composition rule (`composeOrderAgreement`): the designer's
@@ -1896,18 +1902,17 @@ export function buildProcessDesign(args: {
         agreements[agreementHash] = registeredAgreement;
         return { id, agreementHash, clauses: {}, follows: parents };
     });
-    return {
-        assembly: {
-            ...(name ? { name } : {}),
-            ...(summary ? { summary } : {}),
-            ...(description ? { description } : {}),
-            ...(imageURI ? { imageURI } : {}),
-            ...(imageAlt ? { imageAlt } : {}),
-            ...(Object.keys(assemblySelection).length > 0 ? { processClauses: assemblySelection } : {}),
-            agreements: entries,
-        },
-        agreements,
+    const assembly: ProcessDesign = {
+        ...(name ? { name } : {}),
+        ...(summary ? { summary } : {}),
+        ...(description ? { description } : {}),
+        ...(imageURI ? { imageURI } : {}),
+        ...(imageAlt ? { imageAlt } : {}),
+        ...(Object.keys(assemblySelection).length > 0 ? { processClauses: assemblySelection } : {}),
+        agreements: entries,
     };
+    assertClauseKeysAtOneLevel({ assembly, agreements: { ...boundAsIs, ...agreements } });
+    return { assembly, agreements };
 }
 
 /**
@@ -2013,19 +2018,18 @@ export function composeAuthoredProcessDesign(
         agreements[agreementHash] = { clauses: bound.clauses };
         return { id, agreementHash, clauses: {}, follows: parents };
     });
-    return {
-        assembly: {
-            ...(doc.name !== undefined ? { name: doc.name } : {}),
-            ...(doc.summary !== undefined ? { summary: doc.summary } : {}),
-            ...(doc.description !== undefined ? { description: doc.description } : {}),
-            ...(doc.imageURI !== undefined ? { imageURI: doc.imageURI } : {}),
-            ...(doc.imageAlt !== undefined ? { imageAlt: doc.imageAlt } : {}),
-            ...(doc.faq !== undefined ? { faq: doc.faq } : {}),
-            ...(doc.processClauses !== undefined ? { processClauses: composeProcessClauses(doc.processClauses, specs) } : {}),
-            agreements: entries,
-        },
-        agreements,
+    const assembly: ProcessDesign = {
+        ...(doc.name !== undefined ? { name: doc.name } : {}),
+        ...(doc.summary !== undefined ? { summary: doc.summary } : {}),
+        ...(doc.description !== undefined ? { description: doc.description } : {}),
+        ...(doc.imageURI !== undefined ? { imageURI: doc.imageURI } : {}),
+        ...(doc.imageAlt !== undefined ? { imageAlt: doc.imageAlt } : {}),
+        ...(doc.faq !== undefined ? { faq: doc.faq } : {}),
+        ...(doc.processClauses !== undefined ? { processClauses: composeProcessClauses(doc.processClauses, specs) } : {}),
+        agreements: entries,
     };
+    assertClauseKeysAtOneLevel({ assembly, agreements });
+    return { assembly, agreements };
 }
 
 /**

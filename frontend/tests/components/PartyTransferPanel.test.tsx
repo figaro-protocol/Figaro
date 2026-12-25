@@ -28,21 +28,21 @@ const m = vi.hoisted(() => {
         refetch: vi.fn(),
         /** Each call the page's public client was asked to estimate. */
         estimated: [] as Array<{ functionName: string; address: string; args: unknown[]; account: string }>,
-        // The page's public client, one object as wagmi's is: it prices the
-        // transfer before it is sent at 21,000 gas at 1 gwei.
-        client: {
-            chain: { id: 31337 },
-            estimateContractGas: (config: { functionName: string; address: string; args: unknown[]; account: string }) => {
-                m.estimated.push(config);
-                return Promise.resolve(21_000n);
-            },
-            getGasPrice: () => Promise.resolve(1_000_000_000n),
-        },
     };
     return m;
 });
 
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => m.client }));
+// The page's public client, one object as wagmi's is: it prices the
+// transfer before it is sent at 21,000 gas at 1 gwei.
+vi.mock("wagmi", async () => {
+    const { gasPricedClient } = await import("../support/gasClient");
+    const client = gasPricedClient({
+        gas: 21_000n,
+        gasPrice: 1_000_000_000n,
+        estimated: (config: { functionName: string; address: string; args: unknown[]; account: string }) => { m.estimated.push(config); },
+    });
+    return (await import("../support/wagmiMock")).wagmiMock({ client: () => client });
+});
 
 vi.mock("@/lib/core/useTokenDecimals", () => ({ default: () => m.decimals }));
 vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: "TKN" }) }));

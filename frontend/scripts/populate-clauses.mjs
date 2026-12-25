@@ -135,6 +135,7 @@
  *                           when a pin service is used; empty disables.
  */
 import { loadAppPublishing } from './contentPublish.mjs';
+import { readEnvLocal } from './env-local.mjs';
 import { publishBytesWith, publishTargetFromEnv } from './contentPublishTarget.ts';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -156,6 +157,7 @@ import {
 } from '@figaro-protocol/sdk';
 import { parseClauseSpec } from '@figaro-protocol/sdk/clauses';
 import { mined } from '../../scripts/mined.mjs';
+import { SAFE_ABI } from '../../scripts/safe-treasury.mjs';
 import { isProgram } from '../../scripts/run-as-program.mjs';
 import { clauseRegistrant } from '../../scripts/seed/plan.mjs';
 import { failed } from '../../scripts/url-host.mjs';
@@ -229,43 +231,6 @@ export const VAULT_ABI = [
     },
     { type: 'function', name: 'executed', stateMutability: 'view', inputs: [{ type: 'bytes32' }], outputs: [{ type: 'bool' }] },
     { type: 'function', name: 'isOwner', stateMutability: 'view', inputs: [{ type: 'address' }], outputs: [{ type: 'bool' }] },
-];
-
-/** The surface of a Safe (v1.4.1) the vault path drives: its owners and
- *  threshold, its transaction hash at its present nonce, an owner's approval
- *  of that hash on chain (`approveHash`, read back through `approvedHashes`),
- *  and the execution. */
-export const SAFE_ABI = [
-    { type: 'function', name: 'VERSION', stateMutability: 'view', inputs: [], outputs: [{ type: 'string' }] },
-    { type: 'function', name: 'getThreshold', stateMutability: 'view', inputs: [], outputs: [{ type: 'uint256' }] },
-    { type: 'function', name: 'getOwners', stateMutability: 'view', inputs: [], outputs: [{ type: 'address[]' }] },
-    { type: 'function', name: 'isOwner', stateMutability: 'view', inputs: [{ name: 'owner', type: 'address' }], outputs: [{ type: 'bool' }] },
-    { type: 'function', name: 'nonce', stateMutability: 'view', inputs: [], outputs: [{ type: 'uint256' }] },
-    {
-        type: 'function', name: 'getTransactionHash', stateMutability: 'view',
-        inputs: [
-            { name: 'to', type: 'address' }, { name: 'value', type: 'uint256' }, { name: 'data', type: 'bytes' },
-            { name: 'operation', type: 'uint8' }, { name: 'safeTxGas', type: 'uint256' }, { name: 'baseGas', type: 'uint256' },
-            { name: 'gasPrice', type: 'uint256' }, { name: 'gasToken', type: 'address' }, { name: 'refundReceiver', type: 'address' },
-            { name: '_nonce', type: 'uint256' },
-        ],
-        outputs: [{ type: 'bytes32' }],
-    },
-    { type: 'function', name: 'approveHash', stateMutability: 'nonpayable', inputs: [{ name: 'hashToApprove', type: 'bytes32' }], outputs: [] },
-    {
-        type: 'function', name: 'approvedHashes', stateMutability: 'view',
-        inputs: [{ type: 'address' }, { type: 'bytes32' }], outputs: [{ type: 'uint256' }],
-    },
-    {
-        type: 'function', name: 'execTransaction', stateMutability: 'payable',
-        inputs: [
-            { name: 'to', type: 'address' }, { name: 'value', type: 'uint256' }, { name: 'data', type: 'bytes' },
-            { name: 'operation', type: 'uint8' }, { name: 'safeTxGas', type: 'uint256' }, { name: 'baseGas', type: 'uint256' },
-            { name: 'gasPrice', type: 'uint256' }, { name: 'gasToken', type: 'address' }, { name: 'refundReceiver', type: 'address' },
-            { name: 'signatures', type: 'bytes' },
-        ],
-        outputs: [{ type: 'bool' }],
-    },
 ];
 
 /** Which interface the contract at `vault` speaks, read from the contract
@@ -596,21 +561,6 @@ async function pinAndRegister({ publicClient, walletClient, registry, ipfsApiUrl
         nonce: BigInt(key), what: `the registration of ${what}`, log,
     });
     return contentURI;
-}
-
-/** Read frontend/.env.local into a flat key→value map. */
-export function readEnvLocal() {
-    const envPath = path.resolve(__dirname, '../.env.local');
-    const out = {};
-    if (!fs.existsSync(envPath)) return out;
-    for (const line of fs.readFileSync(envPath, 'utf8').split('\n')) {
-        const trimmed = line.trim();
-        if (!trimmed || trimmed.startsWith('#')) continue;
-        const eq = trimmed.indexOf('=');
-        if (eq === -1) continue;
-        out[trimmed.slice(0, eq).trim()] = trimmed.slice(eq + 1).trim();
-    }
-    return out;
 }
 
 /** The pinning service the environment names (`IPFS_PIN_SERVICE_JWT` with

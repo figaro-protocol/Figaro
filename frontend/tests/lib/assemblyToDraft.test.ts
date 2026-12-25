@@ -11,9 +11,10 @@ import { canonicalize } from "@figaro-protocol/sdk";
 import { hydrateAuthored, keyOf, primeClauseSpecs } from "./primeClauseSpecs";
 import {
     assemblyToDraft,
+    hydrateImportedAssembly,
     parseAssemblyJson,
 } from "@/lib/designer/assemblyToDraft";
-import { narrow } from "../support/narrow";
+import { narrow } from "../../../test/fixtures/narrow";
 
 /** A two-order assembly over the loaded commerce key, the second following the first. */
 const authoredOf = () => ({
@@ -101,5 +102,18 @@ describe("assemblyToDraft — the agreements carry", () => {
             .toEqual([keyOf("figaro-commerce")]);
         expect(draft.registeredByOrderId).toBeUndefined();
         expect(draft).not.toHaveProperty("clauseVersionsByOrderId");
+    });
+});
+
+describe("hydrateImportedAssembly", () => {
+    it("says a pasted composition is refused, not unread, when a clause key stands in the design and in an agreement", async () => {
+        const { assembly, agreements } = hydrateAuthored(authoredOf());
+        // A hand-written design: the clause its agreements compose, written for the whole process design too.
+        const overlapping = { ...assembly, processClauses: { [keyOf("figaro-commerce")]: {} } };
+        const parsed = narrow(parseAssemblyJson(canonicalize({ assembly: overlapping, agreements })), "ok", true);
+        const result = await hydrateImportedAssembly(parsed);
+        expect(result).toEqual({
+            error: expect.stringMatching(/^The pasted composition was not loaded: clause 0x[0-9a-f]{64} is composed for the whole process design and also in agreement agreement-0/i),
+        });
     });
 });

@@ -39,26 +39,13 @@ const unsent = vi.hoisted(() => ({
     sealingKey: "",
 }));
 // The seller's member profile, read for its sealing key before a Send.
-vi.mock("@/lib/registries/membersRegistryIndexer", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/registries/membersRegistryIndexer")>()),
-    getMemberMetadataURI: async () => {
-        if (unsent.profile === "failed") throw new Error("the node did not answer");
-        return unsent.profile === "with-key" ? "ipfs://bafyprofile" : null;
-    },
-}));
-vi.mock("@/lib/registries/profileFetcher", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/registries/profileFetcher")>()),
-    fetchMemberProfile: async () => ({
-        name: "Seller",
-        handoffSealingKey: await (await import("../support/signedSealingKey")).signedKeyFor(ANVIL_ACCOUNTS[2], unsent.sealingKey),
-    }),
-}));
+vi.mock("@/lib/registries/membersRegistryIndexer", async (importOriginal) =>
+    (await import("../support/signedSealingKey")).memberProfileUriMock(await importOriginal<typeof import("@/lib/registries/membersRegistryIndexer")>(), () => unsent.profile));
+vi.mock("@/lib/registries/profileFetcher", async (importOriginal) =>
+    (await import("../support/signedSealingKey")).memberProfileMock(await importOriginal<typeof import("@/lib/registries/profileFetcher")>(),
+        () => ({ member: ANVIL_ACCOUNTS[2], name: "Seller", key: unsent.sealingKey })));
 
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => (mocks.connected ? ADDRESS : undefined), client: () => mocks.client }, {
-    // The token's decimals, which a row reads: unanswered here.
-    useReadContract: () => ({ data: undefined, isLoading: false }),
-    useWatchContractEvent: () => undefined,
-    useDisconnect: () => ({ disconnect: () => undefined }),
+vi.mock("wagmi", async () => (await import("../support/ordersListQuiet")).ordersListWagmiMock({ address: () => (mocks.connected ? ADDRESS : undefined), client: () => mocks.client }, {
     useConnectors: () => mocks.wallets,
 }));
 vi.mock("@/lib/core/indexer", async (importOriginal) => ({
@@ -74,9 +61,7 @@ vi.mock("@/lib/checkout/orderPendingSellerSignature", () => ({
     useIsUncommitted: () => ({ isUncommitted: () => true, known: mocks.uncommittedKnown }),
     useCommitmentPayloadInbox: () => ({ entries: [], status: "listening", error: null, unopenedSealed: [] }),
 }));
-vi.mock("@/lib/checkout/orderCommitmentFlow", () => ({
-    useOrderCommitmentFlow: () => ({ acceptOrder: vi.fn(), commitOrder: vi.fn(), error: null, reset: vi.fn(), step: "idle" }),
-}));
+vi.mock("@/lib/checkout/orderCommitmentFlow", async () => (await import("../support/commitmentFlowMock")).idleCommitmentFlowMock());
 vi.mock("@/lib/checkout/signedUnsentOrders", () => ({
     useSignedUnsentOrders: () => unsent.entries,
     forgetSignedUnsent: vi.fn(),
@@ -114,10 +99,16 @@ import { OrdersList } from "@/app/(app)/orders/_components/OrdersList";
 import { generateOrderKeypair } from "@figaro-protocol/sdk/handoff";
 import { CONNECT_PROMPT } from "../lib/__fixtures__/noWallet";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
+import { markedOrder } from "../support/signedOrder";
 
 const NO_EVENTS = { orderCommitted: [], orderResolved: [], processResolved: [] };
 /** What `getCoreEvents` answers: the events, their raw rows, and the same history split by path. */
 const history = (events: unknown) => ({ events, committedLogs: [], byPath: [{ path: "direct", events }] });
+/** The order of 7 base units this wallet signed and has not sent, to Anvil's account 2. */
+const unsentOrder = () => markedOrder(
+    { processId: `0x${"00".repeat(32)}`, buyer: ADDRESS, seller: ANVIL_ACCOUNTS[2] },
+    { payment: 7n, runningTotal: 7n, checkoutHash: `0x${"cd".repeat(32)}`, salt: 1n, commitDeadline: 2_000_000_000n },
+);
 
 describe("OrdersList — a failed order read says so and shows no order", () => {
     it("the order scan fails: the one line, no row, and no 'You haven't placed or received any orders yet'", async () => {
@@ -141,8 +132,10 @@ describe("OrdersList — a failed order read says so and shows no order", () => 
             mocks.coreEvents.mockResolvedValue(history(NO_EVENTS));
             render(<OrdersListPage />);
             // The orders answered empty, so the list is settled; the pending state did not answer,
-            // so the page shows its in-progress section and never the plain empty state.
-            expect(await screen.findByTestId("orders-active-empty")).toBeInTheDocument();
+            // so the page shows its Active section and never the plain empty state.
+            expect((await screen.findByTestId("orders-active-empty")).textContent).toBe("No active orders.");
+            // "Active" is the one word for an unresolved process, here as on the process's own page.
+            expect(screen.getByTestId("orders-active-section").firstElementChild!.textContent).toBe("Active");
             expect(screen.queryByTestId("orders-empty")).toBeNull();
             expect(document.body.textContent).not.toMatch(/haven.t placed or received any orders/);
         } finally {
@@ -185,6 +178,8 @@ describe("/orders?wallet= — no wallet, read present", () => {
                 }));
             const { container } = render(<OrdersListPage />);
             await screen.findByTestId(`order-row-${PROCESS}`);
+            expect(screen.getByTestId(`order-status-${PROCESS}`).textContent).toBe("Active");
+            expect(screen.getByTestId("orders-active-section")).toContainElement(screen.getByTestId(`order-row-${PROCESS}`));
             expect(screen.queryByTestId("wallet-gate")).toBeNull();
             expect(container.textContent).not.toMatch(CONNECT_PROMPT);
         } finally {
@@ -197,18 +192,7 @@ describe("/orders?wallet= — no wallet, read present", () => {
 describe("/orders — Send of a signed order the channel refuses", () => {
     it("keeps the tab's copy and shows the refusal, never as sent", async () => {
         const orderId = `0x${"0e".repeat(32)}`;
-        unsent.entries = [{
-            orderId,
-            payload: {
-                commitment: {
-                    processId: `0x${"00".repeat(32)}`, buyer: ADDRESS, seller: ANVIL_ACCOUNTS[2],
-                    token: "0x00000000000000000000000000000000000000c1", payment: 7n, runningTotal: 7n,
-                    checkoutHash: `0x${"cd".repeat(32)}`, salt: 1n, commitDeadline: 2_000_000_000n,
-                },
-                agreement: { clauses: [] },
-                buyerSig: "0xabcdef",
-            },
-        }];
+        unsent.entries = [{ orderId, payload: { ...unsentOrder(), agreement: { clauses: [] } } }];
         unsent.kept.mockClear();
         unsent.profile = "with-key";
         unsent.sealingKey = generateOrderKeypair().publicKeyHex;
@@ -255,13 +239,7 @@ describe("/orders — no wallet and no ?wallet=", () => {
 
 describe("/orders — Send of a signed order to a seller that publishes no sealing key", () => {
     it("sends nothing, keeps the tab's copy, says the seller must publish its key first, and offers no other way to send", async () => {
-        const SELLER = ANVIL_ACCOUNTS[2];
-        const commitment = {
-            processId: `0x${"00".repeat(32)}`, buyer: ADDRESS, seller: SELLER,
-            token: "0x00000000000000000000000000000000000000c1", payment: 7n, runningTotal: 7n,
-            checkoutHash: `0x${"cd".repeat(32)}`, salt: 1n, commitDeadline: 2_000_000_000n,
-        };
-        unsent.entries = [{ orderId: `0x${"0e".repeat(32)}`, payload: { commitment, agreement: { clauses: [] }, buyerSig: "0xabcdef" } }];
+        unsent.entries = [{ orderId: `0x${"0e".repeat(32)}`, payload: { ...unsentOrder(), agreement: { clauses: [] } } }];
         unsent.kept.mockClear();
         unsent.sealed = [];
         unsent.profile = "absent";
@@ -281,18 +259,7 @@ describe("/orders — Send of a signed order to a seller that publishes no seali
 
 describe("/orders — Send of a signed order to a seller that publishes a sealing key", () => {
     const SELLER = ANVIL_ACCOUNTS[2];
-    const entry = () => ({
-        orderId: `0x${"0e".repeat(32)}`,
-        payload: {
-            commitment: {
-                processId: `0x${"00".repeat(32)}`, buyer: ADDRESS, seller: SELLER,
-                token: "0x00000000000000000000000000000000000000c1", payment: 7n, runningTotal: 7n,
-                checkoutHash: `0x${"cd".repeat(32)}`, salt: 1n, commitDeadline: 2_000_000_000n,
-            },
-            agreement: { clauses: [{ id: "figaro-delivery", fields: { note: "AGREEMENT-TEXT-MARKER" } }] },
-            buyerSig: "0xabcdef",
-        },
-    });
+    const entry = () => ({ orderId: `0x${"0e".repeat(32)}`, payload: unsentOrder() });
 
     it("hands the channel the order sealed to that key, holding none of the agreement's text", async () => {
         unsent.entries = [entry()];

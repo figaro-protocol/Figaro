@@ -5,6 +5,7 @@ import { MarketingHero } from "@/components/marketing/MarketingHero";
 import { MarketingSection } from "@/components/marketing/MarketingSection";
 import { CtaLink } from "@/components/marketing/CtaLink";
 import { RegistryCountLink } from "@/components/registries/RegistryCountLink";
+import { PROSE_LINK } from "@/components/shared/proseLink";
 
 export const metadata: Metadata = withOg({
     title: "Sell: publish a profile — Figaro",
@@ -60,7 +61,7 @@ export default function Join() {
                     You need a wallet. A wallet is an app that holds your tokens and signs for you. You alone hold its key. Wallets such as MetaMask and Ledger work, and there is no Figaro wallet to install. A multisig such as a Safe trades through an operator account: an account with its own key, which signs the orders, carrying EIP-7702 code that lets the multisig act through it.
                 </p>
                 <p className="text-base text-ink-body leading-relaxed mb-6">
-                    Selling then asks for something the registration stake does not: on every order you take, your wallet locks a bond, refunded when the buyer closes (<Link href="/agents/worked-example" className="text-ink-heading font-medium hover:underline">the amounts, worked through</Link>).
+                    Selling then asks for something the registration stake does not: on every order you take, your wallet locks a bond, refunded when the buyer closes (<Link href="/agents/worked-example" className={PROSE_LINK}>the amounts, worked through</Link>).
                 </p>
                 <div className="overflow-x-auto mb-6">
                     <table className="w-full max-w-2xl text-sm text-left">

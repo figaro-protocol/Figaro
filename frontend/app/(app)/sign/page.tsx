@@ -27,7 +27,8 @@
  * winner under the same order id is read (`receivedOrderKey`).
  */
 
-import { Suspense, useState, useEffect, useMemo, useRef, useCallback } from "react";
+import { Suspense, useState, useEffect, useMemo, useRef, useCallback, type ReactNode } from "react";
+import Link from "@/components/shared/Link";
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
 import { useSearchParams } from "next/navigation";
 import { useAccount, useChainId, usePublicClient } from "wagmi";
@@ -36,7 +37,7 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Textarea } from "@/components/ui/Textarea";
 import { chainStanding, chooseReceivedOrder, deriveSignState, receivedOrderKey, type ReceivedCandidate, type ReceivedOpening } from "@/lib/checkout/signState";
-import { commitBroadcastCall, readFollowedOrders, readSellerBinding, readSigningInputs, useOrderCommitmentFlow } from "@/lib/checkout/orderCommitmentFlow";
+import { readFollowedOrders, readSellerBinding, readSigningInputs, useOrderCommitmentFlow } from "@/lib/checkout/orderCommitmentFlow";
 import {
     deserializeCommitmentPayload,
     type CommitmentPayload,
@@ -50,27 +51,32 @@ import { TokenApprovalFlow } from "@/components/runtime/TokenApprovalFlow";
 import { TokenContractPanel } from "@/components/runtime/TokenContractPanel";
 import { GasCostLine } from "@/components/runtime/GasCostLine";
 import { RelayPanel, relayReceiptLine } from "@/components/runtime/RelayPanel";
-import { usePayloadPath } from "@/lib/checkout/pathChoice";
-import { useCheckedRelay } from "@/lib/registries/useCheckedRelay";
+import { CommitActButton, CommitDeadlineHold, useCommitActReads } from "@/components/runtime/CommitAct";
 import { namedPathContract } from "@/lib/core/signedCommitment";
 import { OneWalletBothSidesNote } from "@/components/runtime/OneWalletBothSidesNote";
 import { SwapFundingPanel } from "@/app/(app)/s/checkout/_components/SwapFundingPanel";
+import { FundingAuthorizeFailedLine, bondShortfall, fundingActLabel, fundingRequestOf, fundingSymbolOf, marginHolds, shortOfBond } from "@/app/(app)/s/checkout/_components/swapFundingAct";
 import { useSwapFunding, fundingBlocksTheAct } from "@/lib/composability/useSwapFunding";
-import { useFundingMargin, marginBlocksTheAct } from "@/lib/composability/useFundingMargin";
+import { useFundingMargin } from "@/lib/composability/useFundingMargin";
 import useTokenBalance from "@/lib/core/useTokenBalance";
 import { useMemberProfile } from "@/lib/registries/useMembersRegistry";
 import { useMemberProfileDocument } from "@/lib/registries/useMemberProfileDocument";
-import { presentValue } from "@/lib/shared/networkRead";
+import { present, presentValue } from "@/lib/shared/networkRead";
+import { useNetworkRead } from "@/lib/shared/useNetworkRead";
 import { AgreementReview, pricedLineItems } from "@/components/runtime/AgreementReview";
+import { unitPriceFigure } from "@/components/runtime/unitPriceAmount";
 import { useRegisteredCatalogs } from "@/lib/registries/useRegisteredCatalogs";
+import { findListingByAddress } from "@/lib/registries/memberListing";
+import { getProcessDesignRefusal, processDesignRefusedText } from "@/lib/registries/useAgreementRegistry";
 import useTokenDecimals from "@/lib/core/useTokenDecimals";
 import useProcessResolveCapacity from "@/hooks/useProcessResolveCapacity";
 import { parseSendableToken, typedAmountRefusal } from "@/lib/shared/typedAmount";
-import { tokenFigure } from "@/lib/shared/utils";
+import { tokenFigure, tokenFigureWithSymbol } from "@/lib/shared/utils";
 import { useCommitmentPayloadInbox, useIsUncommitted, type InboxEntry } from "@/lib/checkout/orderPendingSellerSignature";
 import { CONTRACTS } from "@/lib/core/contracts";
 import { isE2EMockSession } from "@/lib/shared/e2e";
 import { truncateHex } from "@/lib/shared/formatHex";
+import { nearResolveCeiling } from "@/lib/shared/resolveCeiling";
 import { StepIndicator } from "@/components/shared/StepIndicator";
 import { TransactionExplorerLink } from "@/components/shared/TransactionExplorerLink";
 import { sellerSignStrip } from "@/lib/checkout/checkoutSteps";
@@ -121,6 +127,25 @@ async function readOrderText(
     } catch (e: unknown) {
         return { ok: false, error: extractErrorMessage(e, "Invalid payload") };
     }
+}
+
+/** The page's frame and its one top heading, around the page and around its loading line. */
+function SignPageFrame({ children }: { children: ReactNode }) {
+    return (
+        <div className="max-w-lg mx-auto px-4 py-12 space-y-6">
+            <h1 className="text-2xl font-bold text-ink-primary">Counter-Sign Commitment</h1>
+            {children}
+        </div>
+    );
+}
+
+/** The text link under a finished act that clears the page for the next order. */
+function ResetLink({ onClick, children }: { onClick: () => void; children: string }) {
+    return (
+        <Button variant="link" size="sm" onClick={onClick} className="px-0 text-xs text-ink-heading hover:text-ink-body underline">
+            {children}
+        </Button>
+    );
 }
 
 function SignPageContent() {
@@ -300,13 +325,7 @@ function SignPageContent() {
             // above). A chosen funding token adds the seller's witness-signed
             // on-ramp leg — swapped into the process denomination in the same
             // atomic swapAndCommit.
-            await acceptOrder(parsed, sellerFundingToken
-                ? {
-                    inputToken: sellerFundingToken,
-                    ...(sellerMargin.bps !== null ? { slippageBps: sellerMargin.bps } : {}),
-                    ...(swapFunding.allowance !== undefined ? { approvedInput: swapFunding.allowance } : {}),
-                }
-                : undefined, { relay: signRelay, ownPresentations });
+            await acceptOrder(parsed, fundingRequestOf(sellerFundingToken, sellerMargin, swapFunding.allowance), { relay: signRelay, ownPresentations });
         } catch {
             // Error state handled by the order commitment flow.
         }
@@ -386,23 +405,22 @@ function SignPageContent() {
     // Where an answer to a draft or a quote request goes, read before the
     // seller signs it. Only a sealed destination lets the answer go.
     const answersBuyer = !!parsed && (isDraft || isQuoteRequest);
-    const [answerDest, setAnswerDest] = useState<AnswerDestination | "pending">("pending");
     const [answerReadRound, setAnswerReadRound] = useState(0);
-    const answerInputsChanged = useDepsChanged([parsed, chainId, answerReadRound]);
-    if (answerInputsChanged) setAnswerDest("pending");
-    useEffect(() => {
-        if (!parsed || !answersBuyer) return;
-        let canceled = false;
-        void answerDestination({
-            orderId: commitmentOrderHash(parsed.commitment, chainId),
-            counterparty: parsed.commitment.buyer,
+    // Read for the order on screen, the chain and the round (a retry asks
+    // again and is pending until it answers); publicClient is read once per
+    // round. A read that rejects is the destination `failed`.
+    const answerRead = useNetworkRead<AnswerDestination>(
+        parsed && answersBuyer ? [parsed, chainId, answerReadRound] : null,
+        async () => present(await answerDestination({
+            orderId: commitmentOrderHash((parsed as CommitmentPayload).commitment, chainId),
+            counterparty: (parsed as CommitmentPayload).commitment.buyer,
             readKey: sealingKeyReaderFor(publicClient, chainId),
             chainId,
-        }).then((d) => { if (!canceled) setAnswerDest(d); }, () => { if (!canceled) setAnswerDest("failed"); });
-        return () => { canceled = true; };
-        // publicClient is read once per round.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [parsed, answersBuyer, chainId, answerReadRound]);
+        })),
+    );
+    const answerDest: AnswerDestination | "pending" = answerRead.status === "present"
+        ? answerRead.value
+        : answerRead.status === "failed" ? "failed" : "pending";
     const answerCanGo = answerDest === "reply-key" || answerDest === "profile-key";
 
     // The signature this page can add. One wallet on both sides of a
@@ -417,21 +435,21 @@ function SignPageContent() {
     // it: this wallet signs for the same path, approves its bond to that
     // path's contract, and on the batch path sends the order to a relay that
     // passed the check against the chain.
-    const pathRead = usePayloadPath(parsed);
     // A draft carries no signature, so nothing names its path: it is drafted
     // and validated on the direct path. Any other payload's path is the read.
-    const orderPath: ResolutionUniverse | null = parsed && !parsed.buyerSig && !parsed.sellerSig
-        ? "direct"
-        : pathRead.status === "present" ? pathRead.value : null;
-    const relayParties = useMemo(
-        () => (commitment ? [commitment.buyer, commitment.seller] as `0x${string}`[] : []),
-        [commitment],
-    );
-    const signRelays = useCheckedRelay(relayParties, orderPath === "batch");
-    const signRelay = signRelays.read.status === "present" ? signRelays.read.value.relay : null;
     // No act is offered while the path is read, or on the batch path while
-    // the relays are checked or none is in use.
-    const pathReady = orderPath === "direct" || (orderPath === "batch" && signRelay !== null);
+    // the relays are checked or none is in use. These are the reads of every
+    // commit act (`useCommitActReads`), `/orders`' included.
+    // An order both parties signed is sent as it stands, and the sender's
+    // own bond is approved inside the send. An order awaiting this wallet's
+    // signature approves its bond in a step of its own, before the
+    // signature. Either way the order's deadline is held against the chain's
+    // latest block while the order is the one on screen: past it the Core
+    // refuses the commit, so neither the approval nor the signature is
+    // offered (an approval sent then is gas paid for nothing).
+    const sendsSigned = !needsMySignature && !parsedOnChain && hasBuyerSig && hasSellerSig;
+    const commitAct = useCommitActReads(parsed, address, { unsignedIsDirect: true, watchDeadline: sendsSigned || needsMySignature });
+    const { pathRead, orderPath, relays: signRelays, relay: signRelay, pathReady } = commitAct;
 
     // Token and bond amount for approval flow
     const approvalCurrency = commitment?.token as `0x${string}` | undefined;
@@ -490,23 +508,18 @@ function SignPageContent() {
         party: isSeller ? address : undefined,
         currency: approvalCurrency,
         fundingToken: sellerFundingToken,
-        fundingSymbol: sellerFundingCandidates.find((t) => hexEqual(t.address, sellerFundingToken))?.symbol ?? "",
+        fundingSymbol: fundingSymbolOf(sellerFundingCandidates, sellerFundingToken),
     }).marginFor(myBondAmount);
-    const marginHeld = !!sellerFundingToken && marginBlocksTheAct(sellerMargin);
+    const marginHeld = marginHolds(sellerFundingToken, sellerMargin);
     // Against the swap's maximum input in the funding token's units, not the bond's.
     const sellerFunding = swapFunding.authorizationFor(sellerMargin.maxInput);
     // A seller short of the denomination has no other way through accept —
     // insufficiency auto-opens the collapsed on-ramp.
-    const sellerShortOfDenomination = isSeller
-        && myDenominationBalance.status === "present"
-        && myBondAmount !== null
-        && myDenominationBalance.value < myBondAmount;
+    const sellerShortOfDenomination = isSeller && shortOfBond(presentValue(myDenominationBalance), myBondAmount);
     // What the seller lacks of its bond, in the process's token: derived from
     // the balance read and the seller's bond; null while the balance read
     // failed or is in flight, or decimals() has not answered.
-    const sellerShortfall = sellerShortOfDenomination && myBondAmount !== null && myDenominationBalance.status === "present" && tokenDecimals !== undefined
-        ? { amount: myBondAmount - myDenominationBalance.value, decimals: tokenDecimals }
-        : null;
+    const sellerShortfall = isSeller ? bondShortfall(presentValue(myDenominationBalance), myBondAmount, tokenDecimals) : null;
     const fundingNeedChanged = useDepsChanged([sellerShortOfDenomination, sellerFundingCandidates.length]);
     if (fundingNeedChanged && sellerShortOfDenomination && sellerFundingCandidates.length > 0) setFundingOpen(true);
 
@@ -518,22 +531,20 @@ function SignPageContent() {
     // specs through the registry, then the design it names. The check waits
     // for both, and runs again once they have landed, so a spec that loads is
     // never reported as unloaded.
-    const [designRead, setDesignRead] = useState<{ agreement: unknown; design: HydratedProcessDesign | null; followed: FollowedOrderRead[] } | null>(null);
-    useEffect(() => {
-        const agreement = parsed?.agreement;
-        if (!parsed || !agreement) return;
-        let live = true;
-        void Promise.all([
-            readSigningInputs(agreement, chainId),
-            readFollowedOrders(parsed, chainId, address ? { address, chainId } : null),
-        ]).then(([design, followed]) => {
-            if (live) setDesignRead({ agreement, design, followed });
-        });
-        return () => { live = false; };
-    }, [parsed, chainId, address]);
+    const designRead = useNetworkRead<{ design: HydratedProcessDesign | null; followed: FollowedOrderRead[] }>(
+        parsed?.agreement ? [parsed, chainId, address] : null,
+        async () => {
+            const order = parsed as CommitmentPayload;
+            const [design, followed] = await Promise.all([
+                readSigningInputs(order.agreement, chainId),
+                readFollowedOrders(order, chainId, address ? { address, chainId } : null),
+            ]);
+            return present({ design, followed });
+        },
+    );
     const agreementCheck = useMemo(() => {
         if (!parsed?.agreement || !commitment) return null;
-        if (designRead?.agreement !== parsed.agreement) return null;
+        if (designRead.status !== "present") return null;
         // A design the agreement names that could not be read is the
         // validator's own refusal (its verdict names the unread assembly), and
         // the review shows it before any signature: the gate refuses what it
@@ -541,14 +552,14 @@ function SignPageContent() {
         // A public form is checked for what a candidate can read of it
         // (`validatePublicFormAgreement`): it is answered, never signed.
         const check = (isPublicForm ? validatePublicFormAgreement : validateCommitmentAgreement)(
-            parsed.agreement, commitment.checkoutHash, specSource(), commitment, designRead.design,
+            parsed.agreement, commitment.checkoutHash, specSource(), commitment, designRead.value.design,
         );
         // The design read resolved empty: the review says which design was
         // not read, apart from the other issues. With no design in hand, the
         // validator's one `(provenance) processDesignHash` issue is that unread
         // assembly (`designIssues`), so it is the heading and not an item; a
         // malformed provenance raises no such issue and is not called unread.
-        const unreadIssue = designRead.design === null
+        const unreadIssue = designRead.value.design === null
             ? check.issues.find((issue) => issue.clause === "(provenance)" && issue.path === "processDesignHash")
             : undefined;
         const unreadDesign = unreadIssue ? parsed.agreement.provenance?.processDesignHash ?? null : null;
@@ -556,14 +567,18 @@ function SignPageContent() {
         // against the design, as its accept does (`followedOrderIssues`); a
         // draft is countersigned before those orders commit, so it is not.
         const followedIssues = isSeller && parsed.buyerSig
-            ? followedOrderIssues(parsed.agreement, commitment, designRead.design, designRead.followed)
+            ? followedOrderIssues(parsed.agreement, commitment, designRead.value.design, designRead.value.followed)
             : [];
         const issues = [...check.issues.filter((issue) => issue !== unreadIssue), ...followedIssues];
         // The validator compares the merkle root only when no other issue
         // stands, so only a `(merkle)` issue says the terms do not match the
         // signed checkoutHash.
         const mismatch = issues.some((issue) => issue.clause === "(merkle)");
-        return { ok: check.ok && followedIssues.length === 0, unreadDesign, issues, mismatch };
+        // The design was read and the SDK refuses it for what it holds
+        // (`getProcessDesignRefusal`): the gate's read answers null for it,
+        // so the verdict above refuses, and the review words it as refused.
+        const refusedDesign = unreadDesign ? getProcessDesignRefusal(unreadDesign) ?? null : null;
+        return { ok: check.ok && followedIssues.length === 0, unreadDesign, refusedDesign, issues, mismatch };
     }, [parsed, commitment, designRead, isSeller, isPublicForm]);
 
     // The seller's own binding of the process design the order names, read
@@ -574,22 +589,17 @@ function SignPageContent() {
     // never asked to approve.
     const bindingPath: ResolutionUniverse | undefined = parsed?.buyerSig ? orderPath ?? undefined : undefined;
     const bindingReadable = !!parsed && !!commitment && isSeller && (!parsed.buyerSig || orderPath !== null);
-    const [bindingRead, setBindingRead] = useState<{ parsed: CommitmentPayload; path: ResolutionUniverse | undefined; result: Awaited<ReturnType<typeof readSellerBinding>> } | null>(null);
-    useEffect(() => {
-        if (!bindingReadable || !parsed || !commitment) return;
-        let live = true;
-        void readSellerBinding(parsed.agreement, commitment.seller as `0x${string}`, chainId, bindingPath).then((result) => {
-            if (live) setBindingRead({ parsed, path: bindingPath, result });
-        });
-        return () => { live = false; };
-    }, [bindingReadable, parsed, commitment, chainId, bindingPath]);
-    const sellerBinding = bindingRead && bindingRead.parsed === parsed && bindingRead.path === bindingPath ? bindingRead.result : null;
+    const bindingRead = useNetworkRead<Awaited<ReturnType<typeof readSellerBinding>>>(
+        bindingReadable && parsed && commitment ? [parsed, commitment, chainId, bindingPath] : null,
+        async () => present(await readSellerBinding((parsed as CommitmentPayload).agreement, (commitment as CommitmentPayload["commitment"]).seller as `0x${string}`, chainId, bindingPath)),
+    );
+    const sellerBinding = bindingRead.status === "present" ? bindingRead.value : null;
     // What the approval waits on: the terms check, and for a seller its binding.
     // A credential presentation the agreement asks for: checked once the terms
     // check has read the specs, for the contract the order is signed for. The
     // connected wallet checks what the other party presents; one wallet on
     // both sides checks nothing against itself.
-    const termsRead = !!parsed?.agreement && designRead?.agreement === parsed.agreement;
+    const termsRead = !!parsed?.agreement && designRead.status === "present";
     const signedContract = orderPath ? namedPathContract(orderPath) : undefined;
     const presentedBy = isSeller && !isBuyer ? "buyer" as const : isBuyer && !isSeller ? "seller" as const : null;
     // This wallet's own side, whose requests it presents with its answer.
@@ -607,7 +617,7 @@ function SignPageContent() {
     // signs the amount or declines; nothing here changes it.
     const { read: catalogsRead } = useRegisteredCatalogs();
     const sellerCatalog = isSeller && commitment && catalogsRead.status === "present"
-        ? catalogsRead.value.find((c) => hexEqual(c.address, commitment.seller)) ?? null
+        ? findListingByAddress(catalogsRead.value, commitment.seller) ?? null
         : null;
     const listedToken = sellerCatalog?.defaultTokenAddress as `0x${string}` | undefined;
     const listedInAnotherToken = !!listedToken && !!approvalCurrency && !hexEqual(listedToken, approvalCurrency);
@@ -619,9 +629,23 @@ function SignPageContent() {
         }))
         : [];
 
+    // The buyer's ceiling on a quote request, as both answers to one state it.
+    const quoteCeiling = commitment && (
+        <span className="font-semibold" data-testid="quote-ceiling">
+            {tokenFigureWithSymbol(commitment.payment, tokenDecimals, currencySymbol)}
+        </span>
+    );
+    // Where an answer goes, shown before either way of answering.
+    const answerNotice = commitment && (
+        <AnswerDestinationNotice
+            destination={answerDest}
+            buyerName={truncateHex(commitment.buyer)}
+            onRetry={() => setAnswerReadRound((n) => n + 1)}
+        />
+    );
+
     return (
-        <div className="max-w-lg mx-auto px-4 py-12 space-y-6">
-            <h1 className="text-2xl font-bold text-ink-primary">Counter-Sign Commitment</h1>
+        <SignPageFrame>
             <p className="text-sm text-ink-body">
                 This page listens for incoming commitment payloads on your wallet&apos;s message channel while your wallet is connected.
                 You can still paste a payload manually or open a share link that preloads it.
@@ -711,11 +735,15 @@ function SignPageContent() {
 
                     {agreementCheck && !agreementCheck.ok && (
                         <div className="rounded border border-error/30 bg-error/10 px-3 py-2 text-xs text-error-fg" data-testid="sign-agreement-invalid">
-                            {agreementCheck.unreadDesign !== null && (
+                            {agreementCheck.unreadDesign !== null && (agreementCheck.refusedDesign ? (
+                                <p className="font-semibold mb-1 break-all" data-testid="sign-agreement-design-refused">
+                                    {processDesignRefusedText(agreementCheck.unreadDesign, agreementCheck.refusedDesign)} Do not proceed.
+                                </p>
+                            ) : (
                                 <p className="font-semibold mb-1 break-all" data-testid="sign-agreement-unread">
                                     The process design this agreement names, {agreementCheck.unreadDesign}, was not read, so its designer values cannot be checked — do not proceed.
                                 </p>
-                            )}
+                            ))}
                             {agreementCheck.issues.length > 0 && (
                                 <>
                                     <p className="font-semibold mb-1" data-testid="sign-agreement-refused">
@@ -783,7 +811,7 @@ function SignPageContent() {
                                         )}
                                         signed{" "}
                                         <span data-testid={`sign-listed-price-signed-${line.itemId ?? i}`}>
-                                            {/^\d+$/.test(line.unitPrice) ? tokenFigure(BigInt(line.unitPrice), tokenDecimals) : line.unitPrice}
+                                            {unitPriceFigure(line.unitPrice, (amount) => tokenFigure(amount, tokenDecimals))}
                                         </span>{" "}
                                         {currencySymbol ?? ""} each
                                     </span>
@@ -792,7 +820,7 @@ function SignPageContent() {
                             <div className="flex justify-between font-medium">
                                 <span>Payment you sign</span>
                                 <span className="tabular-nums" data-testid="sign-listed-prices-payment">
-                                    {tokenFigure(commitment.payment, tokenDecimals)} {currencySymbol ?? ""}
+                                    {tokenFigureWithSymbol(commitment.payment, tokenDecimals, currencySymbol)}
                                 </span>
                             </div>
                         </div>
@@ -807,7 +835,7 @@ function SignPageContent() {
                         <div className="flex justify-between">
                             <span>Payment</span>
                             <span data-testid="sign-payment">
-                                {tokenFigure(commitment.payment, tokenDecimals)} {currencySymbol ?? ""}
+                                {tokenFigureWithSymbol(commitment.payment, tokenDecimals, currencySymbol)}
                             </span>
                         </div>
                         {/* A wallet that is neither party locks no bond: no row, never a zero. */}
@@ -815,7 +843,7 @@ function SignPageContent() {
                             <div className="flex justify-between">
                                 <span>{myBondLabel}</span>
                                 <span data-testid="sign-my-bond">
-                                    {tokenFigure(myBondAmount, tokenDecimals)} {currencySymbol ?? ""}
+                                    {tokenFigureWithSymbol(myBondAmount, tokenDecimals, currencySymbol)}
                                 </span>
                             </div>
                         )}
@@ -834,7 +862,7 @@ function SignPageContent() {
                         {!isRoot && processCapacity && (
                             <div className="flex justify-between" data-testid="sign-process-capacity">
                                 <span>Process orders</span>
-                                <span className={processCapacity.remaining <= Math.max(1, Math.floor(processCapacity.cap / 20))
+                                <span className={nearResolveCeiling(processCapacity)
                                     ? "text-warning-fg font-semibold"
                                     : undefined}>
                                     {processCapacity.activeOrderCount} / {processCapacity.cap} resolvable
@@ -857,10 +885,7 @@ function SignPageContent() {
                     ) : null}
                     {orderPath === "batch" && (
                         <RelayPanel
-                            read={signRelays.read}
-                            setting={signRelays.setting}
-                            onSetting={signRelays.setSetting}
-                            onChoose={signRelays.choose}
+                            relays={signRelays}
                             receipt={relayReceipt}
                             testIdPrefix="sign"
                         />
@@ -889,7 +914,7 @@ function SignPageContent() {
                         <p className="text-xs text-ink-body" data-testid="sign-others-waiting" data-count={othersWaiting}>
                             {othersWaiting === 1 ? "One more received order waits" : `${othersWaiting} more received orders wait`}{" "}
                             beside this one, the newest. Your{" "}
-                            <a href="/orders" className="text-ink-heading underline hover:text-ink-body">Orders</a>{" "}
+                            <Link href="/orders" className="text-ink-heading underline hover:text-ink-body">Orders</Link>{" "}
                             page lists each order that awaits your signature.
                         </p>
                     )}
@@ -914,7 +939,8 @@ function SignPageContent() {
                             {sellerBinding.reason}
                         </p>
                     )}
-                    {needsMySignature && myBondAmount !== null && !approvalDone && approvalOffered && approvalCurrency && orderPath && namedPathContract(orderPath) && (
+                    {needsMySignature && !isPublicForm && <CommitDeadlineHold reads={commitAct} testIdPrefix="sign-counter-sign" />}
+                    {needsMySignature && commitAct.offered && myBondAmount !== null && !approvalDone && approvalOffered && approvalCurrency && orderPath && namedPathContract(orderPath) && (
                         <div className="space-y-2">
                             <h3 className="text-xs font-semibold text-ink-body">Payment Authorization</h3>
                             <p className="text-xs text-ink-muted">
@@ -972,11 +998,7 @@ function SignPageContent() {
                                     shortfall={sellerShortfall}
                                 />
                             )}
-                            {fundingOpen && swapFunding.authorizeFailed && (
-                                <p className="text-error-fg text-xs" data-testid="funding-authorize-error">
-                                    The funding token was not authorized: the wallet refused it or the transaction reverted.
-                                </p>
-                            )}
+                            {fundingOpen && swapFunding.authorizeFailed && <FundingAuthorizeFailedLine />}
                         </div>
                     )}
 
@@ -993,18 +1015,11 @@ function SignPageContent() {
                                 Answer that you are available. Nothing is signed now; if the buyer picks you,
                                 the whole order arrives on this page for your counter-signature.
                             </p>
-                            <AnswerDestinationNotice
-                                destination={answerDest}
-                                buyerName={truncateHex(commitment.buyer)}
-                                onRetry={() => setAnswerReadRound((n) => n + 1)}
-                            />
+                            {answerNotice}
                             {isQuoteRequest && (
                                 <>
                                     <p className="text-xs text-ink-body">
-                                        The buyer asks for your price, at most{" "}
-                                        <span className="font-semibold" data-testid="quote-ceiling">
-                                            {tokenFigure(commitment.payment, tokenDecimals)} {currencySymbol}
-                                        </span>.
+                                        The buyer asks for your price, at most {quoteCeiling}.
                                     </p>
                                     {quoteInput}
                                 </>
@@ -1024,20 +1039,11 @@ function SignPageContent() {
                     {/* Counter-sign button — a draft (no signatures) returns to
                         the buyer; a QUOTE REQUEST names a price first; a
                         buyer-signed order counter-signs & submits. */}
-                    {needsMySignature && approvalDone && pathReady && (isQuoteRequest || isDraft) && commitment && (
-                        <AnswerDestinationNotice
-                            destination={answerDest}
-                            buyerName={truncateHex(commitment.buyer)}
-                            onRetry={() => setAnswerReadRound((n) => n + 1)}
-                        />
-                    )}
-                    {needsMySignature && approvalDone && pathReady && (isQuoteRequest ? (
+                    {needsMySignature && commitAct.offered && approvalDone && pathReady && (isQuoteRequest || isDraft) && answerNotice}
+                    {needsMySignature && commitAct.offered && approvalDone && pathReady && (isQuoteRequest ? (
                         <div className="space-y-2">
                             <p className="text-xs text-ink-body">
-                                The buyer asks for your price — at most{" "}
-                                <span className="font-semibold" data-testid="quote-ceiling">
-                                    {tokenFigure(commitment!.payment, tokenDecimals)} {currencySymbol}
-                                </span>. Your counter-signature binds you at YOUR figure
+                                The buyer asks for your price — at most {quoteCeiling}. Your counter-signature binds you at YOUR figure
                                 if the buyer commits it before the deadline.
                             </p>
                             {quoteInput}
@@ -1068,31 +1074,36 @@ function SignPageContent() {
                         >
                             {step === "signing" ? "Signing…"
                                 : step === "committing" ? "Submitting…"
-                                : sellerFunding === "needed" ? "Authorize the funding token first"
-                                : fundingBlocksTheAct(sellerFunding) ? "Checking the funding authorization…"
-                                : marginHeld ? "Fix the slippage margin first"
-                                : "Counter-Sign & Submit"}
+                                : fundingActLabel(sellerFunding, marginHeld) ?? "Counter-Sign & Submit"}
                         </Button>
                     ))}
 
-                    {/* Already signed — show broadcast button if both sigs present */}
-                    {!needsMySignature && !parsedOnChain && hasBuyerSig && hasSellerSig && (
-                        <Button
-                            onClick={() => commitOrder(parsed, { relay: signRelay })}
-                            disabled={step === "committing" || !pathReady}
-                            data-testid="btn-broadcast"
-                            className="w-full"
-                        >
-                            {step === "committing" ? "Submitting…" : "Submit On-Chain"}
-                        </Button>
+                    {/* Already signed by both: the send, through the one
+                        commit act. Past the deadline by the chain's time, or
+                        with that time unread, the page says so in its place. */}
+                    {sendsSigned && (
+                        <>
+                            <CommitDeadlineHold reads={commitAct} testIdPrefix="sign-send" />
+                            <CommitActButton
+                                reads={commitAct}
+                                // Error state handled by the order commitment flow.
+                                onAct={(beforeBroadcast, relay) => void commitOrder(parsed, { beforeBroadcast, relay }).catch(() => undefined)}
+                                acting={step === "committing"}
+                                words={{ act: "Submit On-Chain", acting: "Submitting…" }}
+                                testId="btn-broadcast"
+                                className="w-full"
+                            />
+                        </>
                     )}
-                    {/* The broadcast's gas cost, on the direct path only: on
-                        the batch path the relay takes the order and this
-                        wallet sends no transaction. The commit pulls both
-                        bonds, so its estimate fails, and nothing shows, until
-                        both approvals are on the chain. */}
-                    {!needsMySignature && !parsedOnChain && hasBuyerSig && hasSellerSig && orderPath === "direct" && (step === "idle" || step === "error") && (
-                        <GasCostLine call={commitBroadcastCall(parsed, address)} testId="sign-broadcast-gas-cost" />
+                    {/* The gas cost of the next transaction the send has this
+                        wallet make: its bond approval while the allowance
+                        falls short, else the broadcast on the direct path.
+                        On the batch path the relay takes the order and this
+                        wallet sends no commit. The commit pulls both bonds,
+                        so its estimate fails, and nothing shows, until both
+                        approvals are on the chain. */}
+                    {sendsSigned && !commitAct.isApproving && (step === "idle" || step === "error") && (
+                        <GasCostLine call={commitAct.gasCall(true)} testId="sign-broadcast-gas-cost" />
                     )}
 
                     {/* The counter-sign's commit exists only once this
@@ -1138,14 +1149,7 @@ function SignPageContent() {
                         commit-ready order appears on your Orders page. Until then
                         nothing binds either side, and the offer simply expires.
                     </p>
-                    <Button
-                        variant="link"
-                        size="sm"
-                        onClick={handleReset}
-                        className="px-0 text-xs text-ink-heading hover:text-ink-body underline"
-                    >
-                        Listen for another commitment
-                    </Button>
+                    <ResetLink onClick={handleReset}>Listen for another commitment</ResetLink>
                 </Card>
             )}
 
@@ -1153,14 +1157,7 @@ function SignPageContent() {
             {step === "done" && relayReceipt && (
                 <Card className="p-6 text-center space-y-3">
                     <p className="text-sm text-ink-body" data-testid="sign-relay-receipt">{relayReceiptLine(relayReceipt)}</p>
-                    <Button
-                        variant="link"
-                        size="sm"
-                        onClick={handleReset}
-                        className="px-0 text-xs text-ink-heading hover:text-ink-body underline"
-                    >
-                        Sign another commitment
-                    </Button>
+                    <ResetLink onClick={handleReset}>Sign another commitment</ResetLink>
                 </Card>
             )}
             {step === "done" && !relayReceipt && (
@@ -1170,14 +1167,7 @@ function SignPageContent() {
                         Both parties&apos; bonds are now locked. The order is Active.
                     </p>
                     {commitHash && <TransactionExplorerLink hash={commitHash} testId="sign-commit-explorer-link" />}
-                    <Button
-                        variant="link"
-                        size="sm"
-                        onClick={handleReset}
-                        className="px-0 text-xs text-ink-heading hover:text-ink-body underline"
-                    >
-                        Sign another commitment
-                    </Button>
+                    <ResetLink onClick={handleReset}>Sign another commitment</ResetLink>
                 </Card>
             )}
 
@@ -1187,7 +1177,7 @@ function SignPageContent() {
                     Connect your wallet to counter-sign a commitment.
                 </p>
             )}
-        </div>
+        </SignPageFrame>
     );
 }
 
@@ -1195,10 +1185,9 @@ export default function SignPage() {
     return (
         <Suspense
             fallback={
-                <div className="max-w-lg mx-auto px-4 py-12 space-y-6">
-                    <h1 className="text-2xl font-bold text-ink-primary">Counter-Sign Commitment</h1>
+                <SignPageFrame>
                     <p className="text-sm text-ink-body">Loading…</p>
-                </div>
+                </SignPageFrame>
             }
         >
             <SignPageContent />

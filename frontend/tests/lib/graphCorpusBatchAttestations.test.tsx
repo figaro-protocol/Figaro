@@ -23,12 +23,13 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/noAnalyst";
 import { COORDINATOR, CORE, VERIFIER } from "../support/parties";
-import { act, render, renderHook, screen, waitFor } from "@testing-library/react";
-import { PROVENANCE_LEAF_KEY, provenanceContentRef } from "@figaro-protocol/sdk";
-import { attestationLog, orderCommittedLog, word, type FixtureLog } from "./__fixtures__/coreLogs";
+import { act, render, screen, waitFor } from "@testing-library/react";
+import { orderCommittedLog, word, type FixtureLog } from "./__fixtures__/coreLogs";
 import { CONNECT_PROMPT } from "./__fixtures__/noWallet";
-import { cachedGetLogsMock, CLIENT } from "../support/graphCorpusNet";
+import { assemblyChoice, loadedDesign } from "../support/assemblyChoice";
+import { ATTESTED_CLAUSE as CLAUSE, batchedAttestation as batched, cachedGetLogsMock, CLIENT, directAttestation as direct, provenanceAttestation } from "../support/graphCorpusNet";
 
 const { NO_ASSEMBLIES, ASSEMBLIES, params } = vi.hoisted(() => ({
     NO_ASSEMBLIES: { read: { status: "present" as const, value: [] as unknown[] }, refetch: () => undefined },
@@ -42,20 +43,12 @@ vi.mock("@/lib/core/contracts", async (importOriginal) =>
 // is the count of events.
 vi.mock("@/lib/core/witnessContent", () => ({ fetchWitnessContent: async () => null }));
 vi.mock("@/lib/registries/assemblyChoices", () => ({ useAssemblyChoices: () => ASSEMBLIES.current ?? NO_ASSEMBLIES }));
-vi.mock("@/lib/data/analystEndpoint", () => ({ getAnalystUrl: () => null, readAnalystStatus: async () => null, askAnalyst: async () => null }));
 vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/data/explore", () => params.current));
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => CLIENT }));
 
-import { useGraphCorpus, type GraphCorpus } from "@/lib/data/graphCorpus";
-import { overlayRows, processRowsForMarket } from "@/lib/data/explorer";
+import { readCorpus } from "../support/readCorpus";
+import { drawMarkets, overlayRows, processRowsForMarket } from "@/lib/data/explorer";
 import { DataExplorer } from "@/components/data/DataExplorer";
-
-const PROCESS = word(0xa7);
-const CLAUSE = word(0xc1a);
-const ATTESTER = "0x00000000000000000000000000000000000000a1" as const;
-
-const direct = attestationLog({ address: COORDINATOR, blockNumber: 6n, orderHash: word(0x0d1), processId: PROCESS, attester: ATTESTER, clauseId: CLAUSE, contentRef: word(0xd1) });
-const batched = attestationLog({ address: VERIFIER, blockNumber: 8n, orderHash: word(0x0b1), processId: PROCESS, attester: ATTESTER, clauseId: CLAUSE, stage: 1, contentRef: word(0xba) });
 
 /** Each address answers its own `Attestation` logs; every other read answers nothing. */
 function emitters(byAddress: Readonly<Record<string, readonly FixtureLog[]>>) {
@@ -64,12 +57,6 @@ function emitters(byAddress: Readonly<Record<string, readonly FixtureLog[]>>) {
     );
 }
 
-async function readCorpus(): Promise<GraphCorpus> {
-    const { result } = renderHook(() => useGraphCorpus());
-    await waitFor(() => expect(result.current.status).toBe("present"));
-    if (result.current.status !== "present") throw new Error("corpus not present");
-    return result.current.value;
-}
 
 /** The attestation layer as the page draws it: the corpus line, the layer's count, the family's row. */
 async function renderAttestationLayer() {
@@ -150,9 +137,9 @@ const SELLER = "0x00000000000000000000000000000000000000a1" as const;
 const MARKET_NAME = "A stranger's batched market";
 
 const batchedCommit = orderCommittedLog({ address: VERIFIER, blockNumber: 4n, orderHash: word(0x0b7), processId: BATCHED_PROCESS, buyer: BUYER, seller: SELLER });
-const batchedProvenance = attestationLog({
+const batchedProvenance = provenanceAttestation({
     address: VERIFIER, blockNumber: 4n, orderHash: word(0x0b7), processId: BATCHED_PROCESS, attester: BUYER,
-    clauseId: PROVENANCE_LEAF_KEY, contentRef: provenanceContentRef(AGREEMENT, MARKET),
+    agreementHash: AGREEMENT, processDesignHash: MARKET,
 });
 
 /** The registry read answers one loaded assembly whose one agreement is AGREEMENT. */
@@ -160,13 +147,7 @@ function oneLoadedAssembly() {
     ASSEMBLIES.current = {
         read: {
             status: "present" as const,
-            value: [{
-                processDesignHash: MARKET, name: MARKET_NAME, state: "loaded",
-                hydratedAssembly: {
-                    assembly: { agreements: [{ id: "agreement-0", agreementHash: AGREEMENT }] },
-                    agreements: { [AGREEMENT]: { clauses: {} } },
-                },
-            }],
+            value: [assemblyChoice({ processDesignHash: MARKET, name: MARKET_NAME, hydratedAssembly: loadedDesign(AGREEMENT, [{ id: "agreement-0" }]) })],
         },
         refetch: () => undefined,
     };
@@ -192,7 +173,7 @@ describe("/data/explore attributes a batched process to its market through the v
     it("the corpus attributes the batched process to the assembly its provenance fingerprint names", async () => {
         const corpus = await readCorpus();
         expect(corpus.attributionByProcess.get(BATCHED_PROCESS.toLowerCase())).toBe(MARKET.toLowerCase());
-        expect(corpus.market.unattributedProcessCount).toBe(0);
+        expect(drawMarkets(corpus.process, corpus.attributionByProcess, "design").shape.unattributedProcessCount).toBe(0);
         expect(processRowsForMarket(corpus.process, corpus.attributionByProcess, MARKET).map((r) => r.processId)).toEqual([BATCHED_PROCESS]);
         expect(processRowsForMarket(corpus.process, corpus.attributionByProcess, null)).toEqual([]);
     });

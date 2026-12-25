@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { commitOrder, projectProcessGraph, projectResolutionGraph } from "../src/derive/graphs.js";
 import { projectValueFlow } from "../src/derive/composition.js";
 import type { VenueEvent, SwapLeg } from "../src/derive/composition.js";
-import { marketShape, walletRecord } from "../src/derive/queries.js";
+import { marketShape, participation, participationByMarket, participationOfWallet, walletRecord } from "../src/derive/queries.js";
 import { Topology } from "../src/state.js";
 import type { CoreEvents } from "../src/state.js";
 import type { ProcessGraph } from "../src/derive/graphs.js";
@@ -410,5 +410,86 @@ describe("marketShape and walletRecord — the edges of each check", () => {
 
     it("lists a buyer's orders across processes in block order", () => {
         expect(walletRecord(projectProcessGraph(three), BUYER).ordersAsBuyer.map((o) => o.blockNumber)).toEqual([1, 3, 5, 7]);
+    });
+});
+
+describe("participation — one reading, asked by market and by wallet", () => {
+    const P = (n: number) => `0x${n.toString(16).padStart(64, "0")}` as Hex;
+    const DESIGN_A = `0x${"A1".repeat(32)}`;
+    const DESIGN_B = `0x${"b2".repeat(32)}`;
+    const [A, B] = [DESIGN_A.toLowerCase(), DESIGN_B];
+    const [T1, T2] = [TOKEN.toLowerCase(), TOKEN2.toLowerCase()];
+    // The reading holds every wallet lowercased, and lists wallets in address order.
+    const [buyer, seller, seller2] = [BUYER, SELLER, SELLER2].map((w) => w.toLowerCase());
+    const inOrder = (...wallets: string[]) => [...wallets].sort();
+    // BUYER buys under design A, sells under design B (both in TOKEN), buys
+    // again under design A in TOKEN2, and sells in a process no design is
+    // known for. SELLER2 stands in the first process only.
+    const events = mkEvents({
+        orderCommitted: [
+            mkCommit({ processId: P(0x21), orderHash: P(0x31), blockNumber: 1 }),
+            mkCommit({ processId: P(0x21), orderHash: P(0x32), seller: SELLER2, payment: 50n, runningTotal: 150n, blockNumber: 2 }),
+            mkCommit({ processId: P(0x22), orderHash: P(0x33), buyer: SELLER, seller: BUYER, blockNumber: 3 }),
+            mkCommit({ processId: P(0x23), orderHash: P(0x34), token: TOKEN2, blockNumber: 4 }),
+            mkCommit({ processId: P(0x24), orderHash: P(0x35), buyer: SELLER, seller: BUYER, token: TOKEN2, blockNumber: 5 }),
+        ],
+    });
+    const designs = new Map<string, string>([[P(0x21), DESIGN_A], [P(0x22), DESIGN_B], [P(0x23), DESIGN_A]]);
+    const reading = participation(projectProcessGraph(events), (pid) => designs.get(pid));
+
+    it("holds each process once, lowercased, with its token, its attribution and its orders' wallets", () => {
+        expect(reading.boundary).toBe("protocol-derived");
+        expect(reading.processes.map((p) => [p.processId, p.design, p.token, p.orders.length])).toEqual([
+            [P(0x21), A, T1, 2], [P(0x22), B, T1, 1], [P(0x23), A, T2, 1], [P(0x24), undefined, T2, 1],
+        ]);
+    });
+
+    it("asked by market: by process design, by token and by both, an unattributed process only under its token", () => {
+        const byDesign = participationByMarket(reading, "design");
+        expect([...byDesign.keyByProcess]).toEqual([[P(0x21), A], [P(0x22), B], [P(0x23), A]]);
+        expect(byDesign.parts.get(A)).toEqual({ design: A, token: null });
+        expect(byDesign.participation.get(A)).toEqual({
+            buyers: [buyer], sellers: inOrder(seller, seller2), wallets: inOrder(buyer, seller, seller2), designs: [A],
+        });
+
+        const byToken = participationByMarket(reading, "token");
+        expect(byToken.keyByProcess.get(P(0x24))).toBe(T2);
+        // Two process designs share one token: one market by token holds both.
+        expect(byToken.participation.get(T1)!.designs).toEqual([A, B]);
+        expect(byToken.participation.get(T1)!.sellers).toEqual(inOrder(buyer, seller, seller2));
+        expect(byToken.participation.get(T2)!.designs).toEqual([A]);
+
+        const byBoth = participationByMarket(reading, "design-token");
+        expect([...byBoth.parts.keys()]).toEqual([`${A}:${T1}`, `${B}:${T1}`, `${A}:${T2}`]);
+        expect(byBoth.keyByProcess.has(P(0x24))).toBe(false);
+    });
+
+    it("asked by wallet: a buyer under one process design and a seller under another, each counted on its side", () => {
+        const wallet = participationOfWallet(reading, BUYER.toUpperCase().replace("0X", "0x"));
+        expect(wallet.wallet).toBe(buyer);
+        expect(wallet.designs).toEqual([
+            { design: A, tokens: [T1, T2], processCount: 2, ordersAsBuyer: 3, ordersAsSeller: 0 },
+            { design: B, tokens: [T1], processCount: 1, ordersAsBuyer: 0, ordersAsSeller: 1 },
+        ]);
+        expect(wallet.tokens).toEqual([
+            { token: T1, designs: [A, B], unattributedProcessCount: 0, processCount: 2, ordersAsBuyer: 2, ordersAsSeller: 1 },
+            { token: T2, designs: [A], unattributedProcessCount: 1, processCount: 2, ordersAsBuyer: 1, ordersAsSeller: 1 },
+        ]);
+        // The unattributed process is counted, under its token and under no process design.
+        expect(wallet.unattributed).toEqual({ processCount: 1, ordersAsBuyer: 0, ordersAsSeller: 1 });
+    });
+
+    it("answers a wallet with no order in the graph with empty lists, and the two questions agree", () => {
+        expect(participationOfWallet(reading, VENUE)).toEqual({
+            boundary: "protocol-derived", wallet: VENUE, designs: [], tokens: [],
+            unattributed: { processCount: 0, ordersAsBuyer: 0, ordersAsSeller: 0 },
+        });
+        // Every wallet a market by process design names took part under that design, and no other.
+        const byDesign = participationByMarket(reading, "design");
+        for (const [design, market] of byDesign.participation) {
+            for (const w of [buyer, seller, seller2]) {
+                expect(participationOfWallet(reading, w).designs.some((d) => d.design === design)).toBe(market.wallets.includes(w));
+            }
+        }
     });
 });

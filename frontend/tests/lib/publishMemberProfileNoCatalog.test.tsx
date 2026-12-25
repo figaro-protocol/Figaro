@@ -9,6 +9,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
+import { TX, membersRegistryClient } from "../support/writeSiteMock";
 
 const w = vi.hoisted(() => {
     process.env.NEXT_PUBLIC_MEMBERS_REGISTRY = "0x00000000000000000000000000000000000e3b01";
@@ -22,10 +23,10 @@ const w = vi.hoisted(() => {
     };
 });
 
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => w.client }, {
-    useWriteContract: () => ({ writeContractAsync: w.write, data: undefined, isPending: false, error: null }),
-    useWaitForTransactionReceipt: () => ({ isLoading: false, isSuccess: false, data: undefined }),
-}));
+vi.mock("wagmi", async () => {
+    const { wagmiMock, writeHooks } = await import("../support/wagmiMock");
+    return wagmiMock({ client: () => w.client }, writeHooks(() => w.write));
+});
 vi.mock("@/lib/registries/catalogPublisher", () => ({
     publishMemberCatalog: async (catalog: unknown) => {
         w.catalogPins.push(catalog);
@@ -48,13 +49,8 @@ beforeEach(() => {
     w.catalogPins = [];
     w.profilePins = [];
     w.registered = false;
-    w.client = {
-        readContract: vi.fn(async ({ functionName }: { functionName: string }) =>
-            functionName === "registered" ? w.registered : 10n ** 16n),
-        simulateContract: vi.fn(async () => ({ request: {} })),
-        waitForTransactionReceipt: vi.fn(async () => ({ status: "success" })),
-    };
-    w.write = vi.fn(async () => `0x${"77".repeat(32)}`);
+    w.client = membersRegistryClient(() => w.registered, 10n ** 16n);
+    w.write = vi.fn(async () => TX);
 });
 
 describe("usePublishMemberProfile — a member with no catalog item", () => {
@@ -105,7 +101,7 @@ describe("usePublishMemberProfile — the registry write", () => {
         await publish();
         expect(sent()).toEqual([{ address: REGISTRY, functionName: "register", args: ["ipfs://bafyprofile"], value: 10n ** 16n }]);
         expect(simulated()).toEqual(sent());
-        expect(w.client.waitForTransactionReceipt).toHaveBeenCalledWith({ hash: `0x${"77".repeat(32)}` });
+        expect(w.client.waitForTransactionReceipt).toHaveBeenCalledWith({ hash: TX });
     });
 
     it("a registered wallet sends updateProfile(profileURI) with no value", async () => {

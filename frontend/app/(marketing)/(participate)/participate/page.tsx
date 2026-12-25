@@ -4,6 +4,7 @@ import Link from "@/components/shared/Link";
 import { MarketingHero } from "@/components/marketing/MarketingHero";
 import { SubjectGrid, type Subject } from "@/components/marketing/SubjectGrid";
 import { CtaLink } from "@/components/marketing/CtaLink";
+import { PROSE_LINK } from "@/components/shared/proseLink";
 
 export const metadata: Metadata = withOg({
     title: "Participate — Figaro",
@@ -40,7 +41,6 @@ const SUBJECTS: Subject[] = [
     },
 ];
 
-const LINK_CLASS = "text-ink-heading font-medium hover:underline";
 
 export default function ParticipateDoor() {
     return (
@@ -57,7 +57,7 @@ export default function ParticipateDoor() {
             <section className="container mx-auto px-6 pb-20 max-w-3xl">
                 <p className="border-t border-default pt-10 mb-8 text-base text-ink-body leading-relaxed">
                     Each side locks a bond before the work and gets it back when the buyer closes.{" "}
-                    <Link href="/agents/worked-example" className={LINK_CLASS}>
+                    <Link href="/agents/worked-example" className={PROSE_LINK}>
                         What each party locks and gets back, amount by amount
                     </Link>
                     .
@@ -65,17 +65,17 @@ export default function ParticipateDoor() {
 
                 <div className="border-t border-default pt-8 space-y-2">
                     <p className="text-sm text-ink-muted leading-relaxed">
-                        <Link href="/faq" className={LINK_CLASS}>
+                        <Link href="/faq" className={PROSE_LINK}>
                             Before your first trade: what it costs, and what happens if something goes wrong
                         </Link>
                     </p>
                     <p className="text-sm text-ink-muted leading-relaxed">
-                        <Link href="/communities" className={LINK_CLASS}>
+                        <Link href="/communities" className={PROSE_LINK}>
                             Communities: what you can trade, and who offers each kind
                         </Link>
                     </p>
                     <p className="text-base text-ink-body leading-relaxed pt-6">
-                        <Link href="/trade" className={LINK_CLASS}>
+                        <Link href="/trade" className={PROSE_LINK}>
                             How a buyer and several sellers find each other and agree a price
                         </Link>
                     </p>

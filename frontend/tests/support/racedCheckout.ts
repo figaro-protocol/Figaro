@@ -1,9 +1,12 @@
 /**
- * What the dispatch race's tests draft from: a design of a root order and one
- * raced sub-order, and the buyer's checkout of one coffee under it.
+ * What the dispatch race's tests draft from, and the checkout walk's tests
+ * walk: a design of a root order and one raced sub-order, the buyer's checkout
+ * of one coffee under a design, and what a candidate charges for the raced
+ * order.
  */
-import { agreementHashOf, type Hex, type HydratedProcessDesign } from "@figaro-protocol/sdk";
+import type { agreementHashOf, Hex, HydratedProcessDesign } from "@figaro-protocol/sdk";
 import type { BoundAssembly } from "@/lib/registries/useMemberBoundAssemblies";
+import { hydrateAuthored } from "../lib/primeClauseSpecs";
 import { BUYER, SELLER, TOKEN } from "./parties";
 
 
@@ -11,24 +14,16 @@ import { BUYER, SELLER, TOKEN } from "./parties";
 type Clauses = Parameters<typeof agreementHashOf>[0]["clauses"];
 
 export function rootAndSubDesign(root: Clauses, sub: Clauses): HydratedProcessDesign {
-    const rootHash = agreementHashOf({ clauses: root });
-    const subHash = agreementHashOf({ clauses: sub });
-    return {
-        assembly: {
-            agreements: [
-                { id: "agreement-0", agreementHash: rootHash, clauses: {}, follows: [] },
-                { id: "agreement-1", agreementHash: subHash, clauses: {}, follows: ["agreement-0"] },
-            ],
-        },
-        agreements: {
-            [rootHash.toLowerCase() as Hex]: { clauses: root },
-            [subHash.toLowerCase() as Hex]: { clauses: sub },
-        },
-    };
+    return hydrateAuthored({
+        agreements: [
+            { id: "agreement-0", clauses: root },
+            { id: "agreement-1", clauses: sub, follows: ["agreement-0"] },
+        ],
+    }, { compose: false });
 }
 
-/** The buyer's checkout of one coffee, 1 unit of a 6-decimal token, under `design`, with the clause values `clauseFills`. */
-export function coffeeCheckout<F>(design: HydratedProcessDesign, clauseFills: F) {
+/** The buyer's checkout of one coffee, 1 unit of a 6-decimal token, under `design`, with the clause values `clauseFills` when a test has any. */
+export function coffeeCheckout<F = undefined>(design: HydratedProcessDesign, clauseFills?: F) {
     return {
         buyer: BUYER as Hex,
         leadSellerAddress: SELLER as Hex,
@@ -41,3 +36,11 @@ export function coffeeCheckout<F>(design: HydratedProcessDesign, clauseFills: F)
         clauseFills,
     };
 }
+
+/** A race candidate's pricing: one unit of its one service at `price`. */
+export const pricing = (price: bigint) => ({
+    item: { id: "svc", name: "Service", description: "", price: price.toString(), available: true },
+    payment: price,
+    unitPrice: price,
+    billedQuantity: 1,
+}) as never;

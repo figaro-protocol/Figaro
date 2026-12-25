@@ -9,7 +9,9 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import { privateKeyToAccount } from "viem/accounts";
-import { COMMITMENT_TYPES, buildDomain, type Commitment } from "@figaro-protocol/sdk";
+import type { Commitment } from "@figaro-protocol/sdk";
+import { signCommitment } from "../support/signedOrder";
+import { statusBody } from "../support/batchPaymentMock";
 
 const ADDR = vi.hoisted(() => ({
     core: "0x1111111111111111111111111111111111111111" as `0x${string}`,
@@ -30,11 +32,7 @@ const EXPECTED = { chainId: 31337, batchVerifier: ADDR.verifier, programVKey: VK
 function answering(status: Record<string, unknown> | null, code = 200): typeof globalThis.fetch {
     return (async () => new Response(JSON.stringify(status), { status: code })) as typeof globalThis.fetch;
 }
-const IDENTITY = {
-    wire_format_version: 1, chain_id: 31337, batch_verifier: ADDR.verifier, program_vkey: VKEY,
-    browser_submit_origins: ["http://page.test"],
-    state_root: `0x${"00".repeat(32)}`, pending_ops: 0, batches_settled: 0,
-};
+const IDENTITY = statusBody({ batch_verifier: ADDR.verifier, program_vkey: VKEY, browser_submit_origins: ["http://page.test"] });
 
 describe("checkRelay — a relay is offered only when it proves for the chain's verifier", () => {
     it("passes a relay whose status names the chain, the verifier and the key the verifier holds", async () => {
@@ -81,9 +79,7 @@ describe("signedPath — the path a signature was made for is the domain it reco
         token: "0x00000000000000000000000000000000000000c1", payment: 10n, runningTotal: 10n,
         checkoutHash: `0x${"cc".repeat(32)}`, salt: 1n, commitDeadline: 2_000_000_000n,
     };
-    const signFor = (contract: `0x${string}`) => signer.signTypedData({
-        domain: buildDomain(31337, contract), types: COMMITMENT_TYPES, primaryType: "Commitment", message: commitment,
-    });
+    const signFor = (contract: `0x${string}`) => signCommitment(signer, commitment, contract);
 
     it("a signature under FigaroCore's domain names the direct path", async () => {
         expect(await signedPath(commitment, await signFor(ADDR.core), signer.address, 31337)).toBe("direct");

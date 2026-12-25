@@ -188,15 +188,15 @@ not happen.
 ```ts
 import {
   projectProcessGraph, projectResolutionGraph, extractOverlays, projectValueFlow,
-  readFundingLegs,
+  discoverCommitFundingLegs,
 } from "@figaro-protocol/sdk/derive";
 
 const process    = projectProcessGraph(core);        // boundary: protocol-enforced
 const resolution = projectResolutionGraph(core);     // boundary: protocol-enforced
 const overlays   = extractOverlays(recovered, specs);// one per clause family PRESENT
-const swapLegs   = (await Promise.all(core.orderCommitted.map(async (order) =>
-  readFundingLegs((await client.getTransactionReceipt({ hash: order.transactionHash })).logs,
-    order, addresses.witnessSwapAndCommitCoordinator)))).flat();
+const { legs: swapLegs } = await discoverCommitFundingLegs({   // no coordinator named: read from each receipt
+  client, orderCommitted: core.orderCommitted, emitters: [addresses.core, addresses.batchVerifier],
+});
 const valueFlow  = projectValueFlow(resolution, swapLegs, pins);
 ```
 

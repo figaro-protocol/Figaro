@@ -13,6 +13,7 @@
  * confirm, so a declined confirm approves nothing.
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/orderFlowQuiet";
 import "../support/registryNetReads";
 import { renderHook } from "@testing-library/react";
 import {
@@ -20,12 +21,8 @@ import {
     PROCESS_DESIGN_KIND,
     agreementHashOf,
     processDesignHashOf,
-    buildOrderAgreement,
-    computeCheckoutHash,
     deriveProcessDesignSlug,
-    type Agreement,
     type ProcessDesign,
-    type Commitment,
     type Hex,
     type MemberProfileMetadata,
     type RegisteredAgreement,
@@ -33,10 +30,11 @@ import {
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { generateOrderKeypair } from "@figaro-protocol/sdk/handoff";
 import { keyOf, primeClauseSpecs } from "./primeClauseSpecs";
-import { specSource } from "@/lib/shared/clauseSpecSource";
 import { _setSignPreviewMode_TESTING_ONLY } from "@/lib/checkout/orderPreview";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
+import { processBindingsOf } from "../support/memberLandingReads";
 import { keyRegistered, pin } from "../support/registryNet";
+import { oneItemOrder } from "../support/signedOrder";
 
 const BUYER = ANVIL_ACCOUNTS[1] as Hex;
 const SELLER = ANVIL_ACCOUNTS[2] as Hex;
@@ -46,10 +44,7 @@ const CURRENCY = `0x${"ab".repeat(20)}` as Hex;
 // confirm), the caller's pre-broadcast step, the broadcast.
 const callOrder: string[] = [];
 
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => SELLER, client: () => ({}) }, {
-    useWalletClient: () => ({ data: null }),
-    useSignTypedData: () => ({ signTypedDataAsync: async () => { callOrder.push("sign"); return `0x${"11".repeat(65)}`; } }),
-}));
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).signingWagmiMock({ address: () => SELLER, client: () => ({}) }, () => { callOrder.push("sign"); }));
 
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x00000000000000000000000000000000000000c0" }));
@@ -84,10 +79,6 @@ vi.mock("@/lib/registries/profileFetcher", async (importOriginal) => {
 
 const commitSignedOrder = vi.fn(async () => { callOrder.push("broadcast"); return `0x${"cc".repeat(32)}` as Hex; });
 vi.mock("@/lib/core/orderCommitted", () => ({ commitSignedOrder: (...args: unknown[]) => commitSignedOrder(...(args as [])) }));
-vi.mock("@/lib/fee/orderFee", async () => (await import("../support/orderFeeMock")).orderFeeMock());
-vi.mock("@/lib/core/useFigaroActions", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/core/useFigaroActions")>()), useFigaroActions: () => ({ commit: vi.fn() }) }));
-vi.mock("@/lib/composability/useSwapAndCommitActions", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/composability/useSwapAndCommitActions")>()), useSwapAndCommitActions: () => ({ swapAndCommit: vi.fn() }) }));
-vi.mock("@/lib/data/runtimeServicesContext", () => ({ useRuntimeServices: () => ({}) }));
 const relayed = vi.fn(async () => undefined);
 vi.mock("@/lib/data/handoff/relayChannel", () => ({ relayCommitmentPayload: (...args: unknown[]) => relayed(...(args as [])) }));
 
@@ -111,30 +102,15 @@ function design() {
 function profileBinding(...processDesignHashes: Hex[]): MemberProfileMetadata {
     return {
         name: "Seller",
-        processBindings: processDesignHashes.map((processDesignHash, i) => ({ bindingId: `b-${i}`, subjectAddress: SELLER, processDesignHash })),
+        processBindings: processBindingsOf(SELLER, processDesignHashes),
     };
 }
 
 function payloadUnder(d: ReturnType<typeof design> | null, opts: { buyerSig?: boolean; payment?: bigint } = {}): CommitmentPayload {
-    const payment = opts.payment ?? 1000n;
-    const { agreement: built } = buildOrderAgreement(BUYER, SELLER, {
-        [keyOf("figaro-commerce")]: {
-            lineItems: [{ itemId: "item-1", name: "Item", quantity: 1, unitPrice: payment.toString() }],
-        },
-        ...(d ? { [keyOf("figaro-consent")]: { documents: d.documents } } : {}),
-    }, specSource());
-    const agreement: Agreement = d ? { ...built, follows: [], provenance: { agreementHash: d.agreementHash, processDesignHash: d.processDesignHash } } : built;
-    const commitment: Commitment = {
-        processId: `0x${"00".repeat(32)}` as Hex,
-        buyer: BUYER,
-        seller: SELLER,
-        token: CURRENCY,
-        payment,
-        runningTotal: payment,
-        checkoutHash: computeCheckoutHash(agreement),
-        salt: 1n,
-        commitDeadline: 9_999_999_999n,
-    };
+    const { agreement, commitment } = oneItemOrder(BUYER, SELLER, { token: CURRENCY, payment: opts.payment ?? 1000n }, d ? {
+        clauses: { [keyOf("figaro-consent")]: { documents: d.documents } },
+        agreement: (built) => ({ ...built, follows: [], provenance: { agreementHash: d.agreementHash, processDesignHash: d.processDesignHash } }),
+    } : {});
     return opts.buyerSig === false
         ? { commitment, agreement }
         : { commitment, agreement, buyerSig: `0x${"22".repeat(65)}` as Hex };

@@ -25,9 +25,10 @@
  */
 
 import { useEffect, useState } from "react";
-import { MemberEditGate, editChrome } from "@/components/members/MemberEditGate";
+import { MemberEditStepView } from "@/components/members/MemberEditGate";
+import { ConfirmInline } from "@/components/shared/ConfirmInline";
 import { Button } from "@/components/ui/Button";
-import { GasCostLine } from "@/components/runtime/GasCostLine";
+import { useBusyAction } from "@/lib/shared/useBusyAction";
 import { useMemberProfileEditor } from "@/lib/registries/useMemberProfileEditor";
 import { fetchMemberCatalog } from "@/lib/registries/catalogFetcher";
 import { toError } from "@/lib/shared/errors";
@@ -107,10 +108,6 @@ export function MemberEditCatalog() {
         };
     }, [existingProfile, address, markReadAbsent, markReadFailed]);
 
-    if (editor.gate) {
-        return <MemberEditGate gate={editor.gate} />;
-    }
-
     async function handleSave(items: CatalogItemMetadata[], unitSystem: UnitSystem): Promise<void> {
         setSaveError(null);
         if (!address) {
@@ -154,31 +151,31 @@ export function MemberEditCatalog() {
     }
 
     return (
-        <div className="space-y-12">
-            <OnboardingCatalogForm
-                onSave={handleSave}
-                {...editChrome(editor)}
-                externalError={saveError ?? editor.externalError}
-            />
-            <DeleteCatalogFooter
-                disabled={editor.saveInFlight}
-                onDelete={async () => {
-                    setSaveError(null);
-                    await editor.updater.save({}, { clear: ["catalogURI"] });
-                }}
-                error={editor.updater.error?.message ?? null}
-            />
-            {/* The update's URI exists only once the save has pinned the
-                profile: its gas cost shows from then, while the wallet asks. */}
-            <GasCostLine call={editor.updater.sendingCall} testId="member-profile-update-gas-cost" />
-        </div>
+        <MemberEditStepView editor={editor} className="space-y-12">
+            {(_editor, chrome) => (
+                <>
+                    <OnboardingCatalogForm
+                        onSave={handleSave}
+                        {...chrome}
+                        externalError={saveError ?? editor.externalError}
+                    />
+                    <DeleteCatalogFooter
+                        disabled={editor.saveInFlight}
+                        onDelete={async () => {
+                            setSaveError(null);
+                            await editor.updater.save({}, { clear: ["catalogURI"] });
+                        }}
+                        error={editor.updater.error?.message ?? null}
+                    />
+                </>
+            )}
+        </MemberEditStepView>
     );
 }
 
 /**
- * Bottom-of-page destructive footer. Mirrors the Withdraw row
- * pattern on /members/manage: muted link expands inline to a
- * confirm/cancel pair on click. Action clears `catalogURI` from
+ * Bottom-of-page destructive footer: a muted link that opens the inline
+ * confirmation (`ConfirmInline`). Action clears `catalogURI` from
  * the profile (one-pin sequence); once that save confirms, the
  * replaced catalog document is unpinned (`profileErasure.ts`).
  */
@@ -192,27 +189,20 @@ function DeleteCatalogFooter({
     error: string | null;
 }) {
     const [confirming, setConfirming] = useState(false);
-    const [running, setRunning] = useState(false);
-
-    async function handleDelete() {
-        setRunning(true);
-        try {
-            await onDelete();
-        } finally {
-            setRunning(false);
-        }
-    }
+    // The delete's in-flight flag. Its failure line is the profile update's
+    // own (`error`, from the editor); a throw the update did not record
+    // shows as the action's.
+    const { busy: running, error: deleteError, run } = useBusyAction();
 
     if (!confirming) {
         return (
             <div className="pt-4 border-t border-default text-xs text-ink-muted">
                 <Button
                     type="button"
-                    variant="link"
+                    variant="quietLink"
                     size="sm"
                     onClick={() => setConfirming(true)}
                     disabled={disabled}
-                    className="px-0 text-inherit underline hover:text-ink-heading"
                 >
                     Delete catalog entirely
                 </Button>
@@ -221,35 +211,17 @@ function DeleteCatalogFooter({
     }
 
     return (
-        <div className="pt-4 border-t border-default space-y-2 text-sm text-ink-body">
-            <p className="text-xs">
-                Removes the catalog from your profile, so buyers no longer find it there, then asks your IPFS node or pinning service to unpin the catalog document. A copy someone else keeps stays readable. To sell again, add your items again. Your stake and its lock period are unaffected.
-            </p>
-            <div className="flex items-center gap-3">
-                <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={handleDelete}
-                    disabled={running || disabled}
-                    className="text-sm border-default rounded py-1.5 text-error-fg"
-                >
-                    {running ? "Deleting…" : "Confirm delete"}
-                </Button>
-                <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setConfirming(false)}
-                    disabled={running}
-                    className="px-0 text-xs text-ink-muted hover:bg-transparent hover:text-ink-heading"
-                >
-                    Cancel
-                </Button>
-            </div>
-            {error && (
-                <p className="text-xs text-error-fg" role="alert">{error}</p>
-            )}
-        </div>
+        <ConfirmInline
+            className="pt-4 border-t border-default space-y-2 text-sm text-ink-body"
+            explanation="Removes the catalog from your profile, so buyers no longer find it there, then asks your IPFS node or pinning service to unpin the catalog document. A copy someone else keeps stays readable. To sell again, add your items again. Your stake and its lock period are unaffected."
+            confirmLabel="Confirm delete"
+            busyLabel="Deleting…"
+            confirmClassName="text-sm border-default rounded py-1.5 text-error-fg"
+            busy={running}
+            disabled={disabled}
+            onConfirm={() => void run("Deleting the catalog failed.", onDelete)}
+            onCancel={() => setConfirming(false)}
+            error={error ?? deleteError}
+        />
     );
 }

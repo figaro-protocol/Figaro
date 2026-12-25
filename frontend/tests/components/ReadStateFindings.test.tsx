@@ -24,19 +24,13 @@ import { flush } from "../support/readStates";
 import { buildOrderAgreement, type Agreement } from "@figaro-protocol/sdk";
 import { ABSENT, FAILED, PENDING, present } from "@/lib/shared/networkRead";
 import { specSource } from "@/lib/shared/clauseSpecSource";
-import { pinSpec } from "../lib/primeClauseSpecs";
+import { termClause } from "../support/termClause";
 
 
 // One committed clause puts an order's evidence block on the page: the agreement
 // is the one the SDK builds over a pinned spec, and the page reads it through its
 // real extraction.
-const spec = pinSpec({
-    clauseId: "figaro-test-read-state",
-    version: 1,
-    title: "A committed clause",
-    description: "A made-up clause with one committed field.",
-    fields: [{ name: "term", type: "string", required: true }],
-});
+const spec = termClause({ clauseId: "figaro-test-read-state", title: "A committed clause", description: "A made-up clause with one committed field." });
 let AGREEMENT: Agreement;
 beforeAll(async () => {
     await loadPinned(spec, "mem://spec");
@@ -56,7 +50,6 @@ const m = vi.hoisted(() => ({
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => WALLET, client: () => m.client }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => undefined, replace: (h: string) => m.replace(h) }) }));
-vi.mock("@/hooks/useProcessOrders", () => ({ useProcessOrders: () => m.orders }));
 vi.mock("@/hooks/useProcessAgreements", () => ({ useProcessAgreementReads: () => m.agreementReads }));
 vi.mock("@/lib/core/attestationIndexer", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/core/attestationIndexer")>()),
@@ -84,7 +77,7 @@ describe("/audit/view — the attestation read and the signature read both fail"
     it("names each failed read once, in the list of what the evidence file lacks, and nowhere else", async () => {
         vi.spyOn(console, "warn").mockImplementation(() => undefined);
         m.orders = present([{ orderHash: ORDER, checkoutHash: `0x${"c0".repeat(32)}`, processId: ORDER }]);
-        render(<ProcessClauseEvidence processId={ORDER} />);
+        render(<ProcessClauseEvidence read={m.orders as never} />);
         await flush();
         const text = screen.getByTestId("audit-clause-evidence").textContent ?? "";
         const listed = screen.getByTestId("audit-missing-parts").textContent ?? "";
@@ -104,7 +97,7 @@ describe("/audit/view — the signature read of an order fails", () => {
         m.agreementReads = new Map([[checkoutHash, present(AGREEMENT)]]);
         m.attestations = async () => [];
         m.verdicts = async () => { throw new Error("fetch failed: RPC unreachable"); };
-        render(<ProcessClauseEvidence processId={ORDER} />);
+        render(<ProcessClauseEvidence read={m.orders as never} />);
         await flush();
         expect(screen.queryByTestId(`audit-signatures-${ORDER}`)).toBeNull();
         const text = screen.getByTestId("audit-clause-evidence").textContent ?? "";
@@ -125,7 +118,7 @@ describe("/audit/view — the commit-calldata read of an order resolves empty", 
         m.agreementReads = new Map([[checkoutHash, present(AGREEMENT)]]);
         m.attestations = async () => [];
         m.verdicts = async () => ({ buyer: "unavailable", seller: "unavailable", transactionHash: null, batch: null });
-        render(<ProcessClauseEvidence processId={ORDER} />);
+        render(<ProcessClauseEvidence read={m.orders as never} />);
         await flush();
         expect(screen.queryByTestId(`audit-signatures-${ORDER}`)).toBeNull();
         const text = screen.getByTestId("audit-clause-evidence").textContent ?? "";
@@ -145,7 +138,7 @@ describe("/audit/view — the agreement read of an order", () => {
         m.agreementReads = new Map([[checkoutHash, read]]);
         m.attestations = async () => [];
         m.verdicts = async () => ({ buyer: "valid", seller: "valid", transactionHash: null, batch: null });
-        render(<ProcessClauseEvidence processId={ORDER} />);
+        render(<ProcessClauseEvidence read={m.orders as never} />);
         await flush();
         const text = screen.getByTestId("audit-clause-evidence").textContent ?? "";
         expect(text.match(/Agreement and clauses of order/g) ?? []).toHaveLength(1);
@@ -160,7 +153,7 @@ describe("/audit/view — the agreement read of an order", () => {
         m.agreementReads = new Map([[checkoutHash, PENDING]]);
         m.attestations = async () => [];
         m.verdicts = async () => ({ buyer: "valid", seller: "valid", transactionHash: null, batch: null });
-        render(<ProcessClauseEvidence processId={ORDER} />);
+        render(<ProcessClauseEvidence read={m.orders as never} />);
         await flush();
         const text = screen.getByTestId("audit-clause-evidence").textContent ?? "";
         expect(text).toMatch(/Loading…/);
@@ -178,7 +171,7 @@ describe("/audit/view — the agreement read of an order", () => {
         m.agreementReads = new Map([[checkoutHash, PENDING], [otherHash, present(AGREEMENT)]]);
         m.attestations = async () => [];
         m.verdicts = async () => ({ buyer: "valid", seller: "valid", transactionHash: null, batch: null });
-        render(<ProcessClauseEvidence processId={ORDER} />);
+        render(<ProcessClauseEvidence read={m.orders as never} />);
         await flush();
         expect(screen.getByTestId(`audit-order-loading-${ORDER}`).textContent).toBe("Loading…");
         expect(screen.queryByTestId(`audit-order-loading-${OTHER}`)).toBeNull();

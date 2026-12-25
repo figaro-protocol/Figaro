@@ -25,7 +25,7 @@
  *                            its place once the commit is read. Before its
  *                            deadline, by the chain's time, the party may
  *                            send it itself (Send to the chain).
- *   4. In progress         — active on-chain processes (buyer OR seller).
+ *   4. Active              — unresolved on-chain processes (buyer OR seller).
  *   5. Completed           — resolved processes (buyer OR seller).
  *
  * "Needs my action" is a DERIVED view, not a notification system. The header
@@ -34,8 +34,8 @@
  */
 
 import Link from "@/components/shared/Link";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { useAccount, useBlock, useChainId, usePublicClient, useWalletClient } from "wagmi";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useAccount, useChainId, usePublicClient, useWalletClient } from "wagmi";
 import { useViewedWallet } from "@/lib/shared/viewedWallet";
 import { tokenFigure } from "@/lib/shared/utils";
 import { hexEqual } from "@/lib/shared/evm";
@@ -45,9 +45,9 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { WalletGate } from "@/components/runtime/WalletGate";
 import { OneWalletBothSidesNote } from "@/components/runtime/OneWalletBothSidesNote";
-import { awaitsOwnSellerSignature } from "@/lib/checkout/signState";
+import { awaitsOwnSellerSignature, chainStanding } from "@/lib/checkout/signState";
 import { counterpartyOf, ownBond, partyRoleOf, useWalletProcessRows, type WalletCommitmentRow } from "@/lib/core/walletProcessQueries";
-import { commitBroadcastCall, useOrderCommitmentFlow } from "@/lib/checkout/orderCommitmentFlow";
+import { useOrderCommitmentFlow } from "@/lib/checkout/orderCommitmentFlow";
 import { shareSignedOrder } from "@/lib/checkout/orderSignedAndShared";
 import {
     forgetSentOrder,
@@ -87,20 +87,49 @@ import type { Listing } from "@/lib/registries/memberListing";
 import { isE2EMockSession } from "@/lib/shared/e2e";
 import { useMounted } from "@/lib/shared/useMounted";
 import useTokenDecimals from "@/lib/core/useTokenDecimals";
-import useTokenApproval from "@/lib/core/useTokenApproval";
-import { usePayloadPath } from "@/lib/checkout/pathChoice";
-import { useCheckedRelay } from "@/lib/registries/useCheckedRelay";
-import { namedPathContract } from "@/lib/core/signedCommitment";
 import type { KnownRelay } from "@/lib/core/useRelayActions";
 import { RelayPanel } from "@/components/runtime/RelayPanel";
+import { SealingKeyHoldNotice } from "@/components/runtime/SealingKeyHoldNotice";
+import type { SealingKeyHold } from "@/lib/shared/sealingKeyHoldLine";
 import { TokenContractPanel } from "@/components/runtime/TokenContractPanel";
 import { GasCostLine } from "@/components/runtime/GasCostLine";
+import { StatusPill, processTone } from "./StatusPill";
+import { CommitActButton, CommitDeadlineHold, useCommitActReads } from "@/components/runtime/CommitAct";
 import type { ContractCall } from "@/lib/shared/contractWrite";
-import { useApproveThenAct } from "@/hooks/useApproveThenAct";
-import { FAILED, PENDING, present, unreadOf, type NetworkRead } from "@/lib/shared/networkRead";
+import { present, unreadOf, type NetworkRead } from "@/lib/shared/networkRead";
 import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
 
 
+
+/** A section of the list: its title, then its rows. */
+function OrdersSection({ title, testId, children }: { title: string; testId: string; children: ReactNode }) {
+    return (
+        <section className="space-y-3" data-testid={testId}>
+            <p className="text-xs font-semibold text-ink-muted">{title}</p>
+            {children}
+        </section>
+    );
+}
+
+/** A row's heading: the counterparty's name, then the row's status pill. */
+function RowHeading({ name, children }: { name: string; children: ReactNode }) {
+    return (
+        <div className="flex items-baseline gap-3">
+            <h2 className="text-sm font-semibold text-ink-primary truncate">{name}</h2>
+            {children}
+        </div>
+    );
+}
+
+/** An order's payment, labelled, in its token's own decimals. */
+function OrderValue({ payment, decimals }: { payment: bigint; decimals: number | undefined }) {
+    return (
+        <>
+            <p className="text-xs text-ink-muted">Order value</p>
+            <p className="text-sm font-semibold text-ink-primary">{tokenFigure(payment, decimals)}</p>
+        </>
+    );
+}
 
 // ── Your-turn card: a relayed order whose next act is mine ──
 // Two acts reach this card, and they differ only in their words:
@@ -135,35 +164,6 @@ const TURN_WORDS = {
     },
 } as const;
 
-/** What an act that commits a signed order reads before any wallet prompt:
- *  the path the order was signed for, read from its signature (the bond is
- *  approved to that path's contract, unknown until the read lands); on the
- *  batch path the relay in use (`useCheckedRelay`); and the allowance of
- *  `bond`, the connected party's own bond, which the act approves after the
- *  flow's confirm and before the broadcast. A null `bond` (a wallet that is
- *  neither party) approves nothing, since the Core pulls no bond from it. */
-function useCommitActReads(payload: CommitmentPayload, address: `0x${string}` | undefined, bond: bigint | null) {
-    const { commitment } = payload;
-    const pathRead = usePayloadPath(payload);
-    const orderPath = pathRead.status === "present" ? pathRead.value : null;
-    const onBatchPath = orderPath === "batch";
-    const relayParties = useMemo(() => [commitment.buyer, commitment.seller] as `0x${string}`[], [commitment.buyer, commitment.seller]);
-    const relays = useCheckedRelay(relayParties, onBatchPath);
-    const relay = relays.read.status === "present" ? relays.read.value.relay : null;
-    // No act while the path is read, or on the batch path with no relay in use.
-    const pathReady = orderPath === "direct" || (onBatchPath && relay !== null);
-    const { needsApproval, approve, approveCall, isApprovePending, isApproveConfirming, isApproveSuccess, isApproveError } = useTokenApproval({
-        tokenAddress: commitment.token as `0x${string}`,
-        owner: bond === null ? undefined : address,
-        spender: orderPath ? namedPathContract(orderPath) : undefined,
-    });
-    const { ensureApproval } = useApproveThenAct({ needsApproval, approve, isApproveSuccess, isApproveError });
-    const isApproving = isApprovePending || isApproveConfirming;
-    const approvalOwed = bond !== null && orderPath !== null && needsApproval(bond);
-    const beforeBroadcast = (): Promise<void> => (bond === null ? Promise.resolve() : ensureApproval(bond));
-    return { pathRead, orderPath, onBatchPath, relays, relay, pathReady, isApproving, approvalOwed, approveCall, beforeBroadcast };
-}
-
 export function YourTurnCard({ act, payload, onAct, onDismiss, isActing, sendingCall = null, listings }: {
     act: keyof typeof TURN_WORDS;
     payload: CommitmentPayload;
@@ -188,27 +188,16 @@ export function YourTurnCard({ act, payload, onAct, onDismiss, isActing, sending
     // A wallet that is neither party (or none connected) has no bond here.
     const role = partyRoleOf(address, commitment);
     const myBond = ownBond(address, commitment);
-    const { orderPath, onBatchPath, relays, relay, pathReady, isApproving, approvalOwed, approveCall, beforeBroadcast } =
-        useCommitActReads(payload, address, myBond);
-    const handleAct = () => onAct(beforeBroadcast, relay);
+    const reads = useCommitActReads(payload, address);
+    const { orderPath, onBatchPath, relays, isApproving } = reads;
     // One wallet on both sides of a buyer-signed order: this frontend cannot
     // add the seller's signature (`awaitsOwnSellerSignature`), so the card
     // says so in place of the act, before any wallet prompt.
     const ownSellerSignature = act === "accept" && awaitsOwnSellerSignature(payload, address);
-    // The gas cost of the next transaction this wallet sends for the act,
-    // read for the exact call the act sends: the bond approval while the
-    // allowance falls short (on either path), else, for a fully signed
-    // direct-path order, the broadcast itself. The batch path's commit goes
-    // to the relay and the accept's broadcast waits on a signature not yet
-    // made, so neither has a figure here; the accept's shows once the
-    // signature exists, while it is sent (`sendingCall`).
-    const gasCall = !pathReady || ownSellerSignature
-        ? null
-        : approvalOwed && myBond !== null
-            ? approveCall(myBond)
-            : act === "submit" && orderPath === "direct"
-                ? commitBroadcastCall(payload, address)
-                : null;
+    // The gas cost of the next transaction this wallet sends for the act
+    // (`reads.gasCall`). The accept's own broadcast shows once the signature
+    // exists, while it is sent (`sendingCall`).
+    const gasCall = ownSellerSignature ? null : reads.gasCall(act === "submit");
 
     return (
         <Card className="rounded-lg p-5 space-y-4" data-testid={words.cardTestId}>
@@ -220,8 +209,7 @@ export function YourTurnCard({ act, payload, onAct, onDismiss, isActing, sending
                     </p>
                 </div>
                 <div className="text-right shrink-0">
-                    <p className="text-xs text-ink-muted">Order value</p>
-                    <p className="text-sm font-semibold text-ink-primary">{tokenFigure(commitment.payment, decimals)}</p>
+                    <OrderValue payment={commitment.payment} decimals={decimals} />
                 </div>
             </div>
             <div className="rounded border border-default bg-subtle p-3 text-xs text-ink-body space-y-1">
@@ -247,18 +235,14 @@ export function YourTurnCard({ act, payload, onAct, onDismiss, isActing, sending
             {ownSellerSignature && <OneWalletBothSidesNote testId="orders-one-wallet-both-sides" />}
             {onBatchPath && (
                 <RelayPanel
-                    read={relays.read}
-                    setting={relays.setting}
-                    onSetting={relays.setSetting}
-                    onChoose={relays.choose}
+                    relays={relays}
                     testIdPrefix="orders"
                 />
             )}
+            {!ownSellerSignature && <CommitDeadlineHold reads={reads} testIdPrefix="orders-act" />}
             <div className="flex gap-2">
                 {!ownSellerSignature && (
-                    <Button type="button" onClick={handleAct} disabled={isActing || isApproving || !pathReady} className="flex-1" data-testid={words.actTestId}>
-                        {isApproving ? "Approving bond…" : isActing ? words.acting : words.act}
-                    </Button>
+                    <CommitActButton reads={reads} onAct={onAct} acting={isActing} words={words} testId={words.actTestId} className="flex-1" />
                 )}
                 <Button
                     type="button"
@@ -279,18 +263,20 @@ export function YourTurnCard({ act, payload, onAct, onDismiss, isActing, sending
     );
 }
 
-/** Why a signed order did not leave: the counterparty publishes no sealing
- *  key (nothing leaves until it publishes one), or its profile could not be
- *  read (nothing leaves until it is). */
-export type UnsentHold = "no-key" | "unbound-key" | "read-failed";
-
 /** The hold a send or a copy ran into, or null for any other failure. */
-export function unsentHoldOf(error: unknown): UnsentHold | null {
+export function unsentHoldOf(error: unknown): SealingKeyHold | null {
     if (error instanceof UnboundSealingKeyError) return "unbound-key";
     if (error instanceof NoSealingKeyError) return "no-key";
     if (error instanceof SealingKeyReadFailedError) return "read-failed";
     return null;
 }
+
+/** The row's test id for each hold. */
+const UNSENT_HOLD_TEST_ID: Record<SealingKeyHold, string> = {
+    "read-failed": "order-unsent-key-read-failed",
+    "no-key": "order-unsent-no-key",
+    "unbound-key": "order-unsent-unbound-key",
+};
 
 // ── Signed, not yet sent: I signed, the relay has not happened — Send / Discard ──
 export function SignedUnsentRow({
@@ -305,8 +291,8 @@ export function SignedUnsentRow({
     error: string | null;
     /** Reads the counterparty's sealing key from its member profile. */
     readKey: SealingKeyReader;
-    hold: UnsentHold | null;
-    onHold: (hold: UnsentHold | null) => void;
+    hold: SealingKeyHold | null;
+    onHold: (hold: SealingKeyHold | null) => void;
 }) {
     const { commitment } = entry.payload;
     const chainId = useChainId();
@@ -340,15 +326,9 @@ export function SignedUnsentRow({
         <Card className="block rounded-lg p-4" data-testid="order-unsent-row">
             <div className="flex items-start justify-between gap-4">
                 <div className="min-w-0 flex-1">
-                    <div className="flex items-baseline gap-3">
-                        <h2 className="text-sm font-semibold text-ink-primary truncate">{counterpartyName}</h2>
-                        <span
-                            className="inline-flex items-center rounded-full border border-default px-2.5 py-0.5 text-xs font-semibold text-ink-muted"
-                            data-testid="order-unsent-status"
-                        >
-                            Signed, not yet sent
-                        </span>
-                    </div>
+                    <RowHeading name={counterpartyName}>
+                        <StatusPill tone="muted" testId="order-unsent-status">Signed, not yet sent</StatusPill>
+                    </RowHeading>
                     {sending ? (
                         <p className="mt-1 text-xs text-ink-muted" role="status" data-testid="order-unsent-sending">
                             Sending the signed order to {counterpartyName}. Waiting for the channel to accept it.
@@ -359,26 +339,18 @@ export function SignedUnsentRow({
                         </p>
                     )}
                     {error && <p className="mt-1 text-xs text-error-fg" data-testid="order-unsent-error">{error}</p>}
-                    {hold === "read-failed" && (
-                        <p className="mt-1 text-xs text-warning-fg" data-testid="order-unsent-key-read-failed">
-                            {counterpartyName}&apos;s member profile could not be read, so it is not known whether it
-                            publishes a sealing key. Nothing was sent or copied; try again.
-                        </p>
-                    )}
-                    {hold === "no-key" && (
-                        <p className="mt-1 text-xs text-warning-fg" data-testid="order-unsent-no-key">
-                            Nothing was sent or copied: {counterpartyName} must publish its sealing key in its member profile first.
-                        </p>
-                    )}
-                    {hold === "unbound-key" && (
-                        <p className="mt-1 text-xs text-warning-fg" data-testid="order-unsent-unbound-key">
-                            Nothing was sent or copied: the sealing key in {counterpartyName}&rsquo;s member profile is not signed by its wallet, so it may not be theirs. They must publish it again from their member profile&rsquo;s Agents page.
-                        </p>
+                    {hold && (
+                        <SealingKeyHoldNotice
+                            hold={hold}
+                            name={counterpartyName}
+                            held="attempt"
+                            testId={UNSENT_HOLD_TEST_ID[hold]}
+                            className="mt-1"
+                        />
                     )}
                 </div>
                 <div className="text-right shrink-0 space-y-2">
-                    <p className="text-xs text-ink-muted">Order value</p>
-                    <p className="text-sm font-semibold text-ink-primary">{tokenFigure(commitment.payment, decimals)}</p>
+                    <OrderValue payment={commitment.payment} decimals={decimals} />
                     <div className="flex gap-2 justify-end">
                         <Button variant="secondary" size="sm" onClick={onDiscard} disabled={sending} data-testid="btn-discard-unsent">
                             Discard
@@ -417,51 +389,20 @@ interface SignedByBothSendState {
 // gas of the next transaction, and the deadline against the chain's latest
 // block, never the device clock.
 function SignedByBothSend({ payload, address, send }: { payload: CommitmentPayload; address: string | undefined; send: SignedByBothSendState }) {
-    const { commitment } = payload;
-    const account = address as `0x${string}` | undefined;
-    // Only a party bonds: the Core pulls 2 × payment from the buyer and
-    // 2 × running total from the seller, and nothing from a sender.
-    const senderBond = ownBond(address, commitment);
-    const { orderPath, onBatchPath, relays, relay, pathReady, isApproving, approvalOwed, approveCall, beforeBroadcast } =
-        useCommitActReads(payload, account, senderBond);
-    // The chain's time: the Core refuses a commitment whose deadline is
-    // before the block that carries it.
-    const latest = useBlock({ watch: true });
-    const chainTime: NetworkRead<bigint> = latest.data
-        ? present(latest.data.timestamp)
-        : latest.isError ? FAILED : PENDING;
-    const expired = chainTime.status === "present" && chainTime.value > commitment.commitDeadline;
-    const offered = chainTime.status === "present" && !expired;
-    const busy = send.sending || isApproving;
-    const gasCall = !offered || !pathReady
-        ? null
-        : approvalOwed && senderBond !== null
-            ? approveCall(senderBond)
-            : orderPath === "direct" ? commitBroadcastCall(payload, account) : null;
+    const reads = useCommitActReads(payload, address as `0x${string}` | undefined);
+    const { onBatchPath, relays, relay } = reads;
+    const busy = send.sending || reads.isApproving;
 
-    if (expired) {
-        return (
-            <p className="mt-3 text-xs text-ink-muted" data-testid="order-signed-both-expired">
-                Its deadline has passed on the chain, so this order can no longer be sent.
-            </p>
-        );
-    }
+    if (reads.expired) return <CommitDeadlineHold reads={reads} testIdPrefix="order-signed-both" className="mt-3" />;
     return (
         <div className="mt-3 space-y-2" data-testid="order-signed-both-send">
             <p className="text-xs text-ink-muted" data-testid="order-signed-both-send-note">
                 Your wallet signs nothing new: it sends the order you both signed {onBatchPath ? "to the relay" : "to the chain"}, and each party&rsquo;s bond is pulled from its own wallet.
             </p>
-            {chainTime.status === "failed" && (
-                <p className="text-xs text-warning-fg" data-testid="order-signed-both-time-unread">
-                    The chain&rsquo;s time could not be read, so it is not known whether the deadline has passed; nothing is offered until it is read.
-                </p>
-            )}
+            <CommitDeadlineHold reads={reads} testIdPrefix="order-signed-both" />
             {onBatchPath && (
                 <RelayPanel
-                    read={relays.read}
-                    setting={relays.setting}
-                    onSetting={relays.setSetting}
-                    onChoose={relays.choose}
+                    relays={relays}
                     testIdPrefix="orders-signed-both"
                 />
             )}
@@ -481,20 +422,19 @@ function SignedByBothSend({ payload, address, send }: { payload: CommitmentPaylo
                 </p>
             )}
             {send.error && <p className="text-xs text-error-fg" data-testid="order-signed-both-error">{send.error}</p>}
-            {offered && (
+            {reads.offered && (
                 <div className="flex justify-end">
-                    <Button
-                        type="button"
+                    <CommitActButton
+                        reads={reads}
+                        onAct={send.onSend}
+                        acting={send.sending}
+                        words={{ act: "Send to the chain", acting: "Sending…" }}
+                        testId="btn-send-signed-both"
                         size="sm"
-                        onClick={() => send.onSend(beforeBroadcast, relay)}
-                        disabled={busy || !pathReady}
-                        data-testid="btn-send-signed-both"
-                    >
-                        {isApproving ? "Approving bond…" : send.sending ? "Sending…" : "Send to the chain"}
-                    </Button>
+                    />
                 </div>
             )}
-            {!busy && <GasCostLine call={gasCall} testId="orders-signed-both-gas-cost" />}
+            {!busy && <GasCostLine call={reads.gasCall(true)} testId="orders-signed-both-gas-cost" />}
         </div>
     );
 }
@@ -511,15 +451,9 @@ export function AwaitingAcceptanceRow({ payload, address, listings, onDismiss, s
         <Card className="block rounded-lg p-4" data-testid={signedByBoth ? "order-signed-both-row" : "order-pending-row"}>
             <div className="flex items-start justify-between gap-4">
                 <div className="min-w-0 flex-1">
-                    <div className="flex items-baseline gap-3">
-                        <h2 className="text-sm font-semibold text-ink-primary truncate">{counterpartyName}</h2>
-                        <span
-                            className="inline-flex items-center rounded-full border border-warning/30 bg-warning/10 px-2.5 py-0.5 text-xs font-semibold text-warning-fg"
-                            data-testid="order-pending-status"
-                        >
-                            {signedByBoth ? "Signed by both" : "Awaiting acceptance"}
-                        </span>
-                    </div>
+                    <RowHeading name={counterpartyName}>
+                        <StatusPill tone="warning" testId="order-pending-status">{signedByBoth ? "Signed by both" : "Awaiting acceptance"}</StatusPill>
+                    </RowHeading>
                     <p className="mt-1 text-xs text-ink-muted" data-testid="order-pending-no-bond">
                         {signedByBoth
                             ? <>Signed by you and {counterpartyName}, and not yet seen on the chain. Nothing has moved: no bond is locked until the order is committed.</>
@@ -530,8 +464,7 @@ export function AwaitingAcceptanceRow({ payload, address, listings, onDismiss, s
                     </p>
                 </div>
                 <div className="text-right shrink-0">
-                    <p className="text-xs text-ink-muted">Order value</p>
-                    <p className="text-sm font-semibold text-ink-primary">{tokenFigure(commitment.payment, decimals)}</p>
+                    <OrderValue payment={commitment.payment} decimals={decimals} />
                 </div>
             </div>
             {signedByBoth && send && <SignedByBothSend payload={payload} address={address} send={send} />}
@@ -555,6 +488,29 @@ export function AwaitingAcceptanceRow({ payload, address, listings, onDismiss, s
     );
 }
 
+/** One act at a time over a list's rows, each row's failure kept beside its
+ *  own row (`useKeyedBusyAction` keeps one failure line for the whole list).
+ *  `run` clears the row's last failure, marks the row busy and awaits `act`;
+ *  a throw is handed to `failure`, whose text becomes the row's failure, or
+ *  null when the throw is told another way. */
+function useRowAct() {
+    const [busyKey, setBusyKey] = useState<string | null>(null);
+    const [errors, setErrors] = useState<Record<string, string>>({});
+    const run = useCallback(async (key: string, act: () => Promise<void>, failure: (cause: unknown) => string | null) => {
+        setBusyKey(key);
+        setErrors((prev) => { const { [key]: _e, ...rest } = prev; return rest; });
+        try {
+            await act();
+        } catch (cause: unknown) {
+            const text = failure(cause);
+            if (text !== null) setErrors((prev) => ({ ...prev, [key]: text }));
+        } finally {
+            setBusyKey(null);
+        }
+    }, []);
+    return { busyKey, errors, run };
+}
+
 // ── On-chain process row (the wallet is buyer or seller on it) ──
 function OrderRow({ row, listings }: { row: WalletCommitmentRow; listings: ReadonlyArray<Listing> }) {
     const { decimals } = useTokenDecimals(row.currency as `0x${string}` | undefined);
@@ -566,28 +522,17 @@ function OrderRow({ row, listings }: { row: WalletCommitmentRow; listings: Reado
         >
             <div className="flex items-start justify-between gap-4">
                 <div className="min-w-0 flex-1">
-                    <div className="flex items-baseline gap-3">
-                        <h2 className="text-sm font-semibold text-ink-primary truncate">
-                            {displayNameForAddress(listings, row.counterparty)}
-                        </h2>
-                        <span
-                            className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
-                                row.isResolved
-                                    ? "border-success/30 bg-success/10 text-success-fg"
-                                    : "border-info/30 bg-info/10 text-info-fg"
-                            }`}
-                            data-testid={`order-status-${row.processId}`}
-                        >
-                            {row.isResolved ? "Completed" : "In progress"}
-                        </span>
-                    </div>
+                    <RowHeading name={displayNameForAddress(listings, row.counterparty)}>
+                        <StatusPill tone={processTone(row.isResolved)} testId={`order-status-${row.processId}`}>
+                            {row.isResolved ? "Completed" : "Active"}
+                        </StatusPill>
+                    </RowHeading>
                     <p className="mt-1 text-xs text-ink-muted font-mono">
                         Process {truncateHex(row.processId, { head: 10, tail: 6 })}
                     </p>
                 </div>
                 <div className="text-right shrink-0">
-                    <p className="text-xs text-ink-muted">Order value</p>
-                    <p className="text-sm font-semibold text-ink-primary">{tokenFigure(row.payment, decimals)}</p>
+                    <OrderValue payment={row.payment} decimals={decimals} />
                 </div>
             </div>
         </Link>
@@ -669,11 +614,10 @@ export function OrdersList() {
     const publicClient = usePublicClient();
     const { handoffMessaging, evidenceTransport } = useRuntimeServices();
     const readSealingKey = useMemo(() => sealingKeyReaderFor(publicClient, chainId), [publicClient, chainId]);
-    const [sendingUnsent, setSendingUnsent] = useState<string | null>(null);
-    const [unsentError, setUnsentError] = useState<Record<string, string>>({});
+    const { busyKey: sendingUnsent, errors: unsentError, run: runUnsent } = useRowAct();
     // Per order: why the last send or copy held it back.
-    const [unsentHold, setUnsentHold] = useState<Record<string, UnsentHold>>({});
-    const holdUnsent = useCallback((orderId: string, hold: UnsentHold | null) => {
+    const [unsentHold, setUnsentHold] = useState<Record<string, SealingKeyHold>>({});
+    const holdUnsent = useCallback((orderId: string, hold: SealingKeyHold | null) => {
         setUnsentHold((prev) => {
             const { [orderId]: _h, ...rest } = prev;
             return hold ? { ...rest, [orderId]: hold } : rest;
@@ -681,10 +625,8 @@ export function OrdersList() {
     }, []);
     const sendUnsent = useCallback(async (entry: SignedOrderCopy) => {
         if (!address || !chainId) return;
-        setSendingUnsent(entry.orderId);
-        setUnsentError((prev) => { const { [entry.orderId]: _e, ...rest } = prev; return rest; });
         holdUnsent(entry.orderId, null);
-        try {
+        await runUnsent(entry.orderId, async () => {
             await shareSignedOrder({
                 payload: entry.payload,
                 recipientAddress: counterpartyOf(partyRoleOf(address, entry.payload.commitment), entry.payload.commitment),
@@ -698,14 +640,13 @@ export function OrdersList() {
             // Sent: the tab keeps its own copy, which the sender cannot read
             // back from the channel, until the counterparty answers.
             keepSentOrder({ address, chainId, payload: entry.payload });
-        } catch (error) {
+        }, (error) => {
+            // A hold is told by its own line, not as a failure.
             const hold = unsentHoldOf(error);
             if (hold) holdUnsent(entry.orderId, hold);
-            else setUnsentError((prev) => ({ ...prev, [entry.orderId]: extractErrorMessage(error, "Failed to send the order.") }));
-        } finally {
-            setSendingUnsent(null);
-        }
-    }, [address, chainId, walletClient, handoffMessaging, evidenceTransport, readSealingKey, holdUnsent]);
+            return hold ? null : extractErrorMessage(error, "Failed to send the order.");
+        });
+    }, [address, chainId, walletClient, handoffMessaging, evidenceTransport, readSealingKey, holdUnsent, runUnsent]);
 
     // The pending lists above already drop every payload whose order is on-chain
     // (`usePendingSellerSignature`); the tab's copies go through the same
@@ -744,7 +685,7 @@ export function OrdersList() {
     useEffect(() => {
         if (!address || !chainId) return;
         for (const copy of sent) {
-            const committed = readsChain && uncommittedKnown && !isUncommitted(copy.payload);
+            const committed = chainStanding(copy.payload, { readsChain, known: uncommittedKnown, isUncommitted }) === "committed";
             const answered = awaitsCounterpartySignature(copy.payload, address) && answeredIds.has(copy.orderId.toLowerCase());
             if (committed || answered) forgetSentOrder({ address, chainId, orderId: copy.orderId });
         }
@@ -763,22 +704,15 @@ export function OrdersList() {
     // missing relay, checks a carried swap leg on the direct path, shows the
     // confirm, then runs the party's bond approval and sends. The copy stays
     // until the chain read returns the commit, which forgets it above.
-    const [sendingBoth, setSendingBoth] = useState<string | null>(null);
-    const [sendBothError, setSendBothError] = useState<Record<string, string>>({});
+    const { busyKey: sendingBoth, errors: sendBothError, run: runSendBoth } = useRowAct();
     const [sentBoth, setSentBoth] = useState<Record<string, "chain" | "relay">>({});
     const sendSignedByBoth = useCallback(async (copy: SignedOrderCopy, beforeBroadcast: () => Promise<void>, relay: KnownRelay | null) => {
-        setSendingBoth(copy.orderId);
-        setSendBothError((prev) => { const { [copy.orderId]: _e, ...rest } = prev; return rest; });
-        try {
+        await runSendBoth(copy.orderId, async () => {
             const result = await commitOrder(copy.payload, { beforeBroadcast, relay });
             setSentBoth((prev) => ({ ...prev, [copy.orderId]: typeof result === "string" ? "chain" : "relay" }));
             reset();
-        } catch (cause: unknown) {
-            setSendBothError((prev) => ({ ...prev, [copy.orderId]: extractErrorMessage(cause, "Sending the order failed.") }));
-        } finally {
-            setSendingBoth(null);
-        }
-    }, [commitOrder, reset]);
+        }, (cause) => extractErrorMessage(cause, "Sending the order failed."));
+    }, [commitOrder, reset, runSendBoth]);
 
     // One row per order: the tab's copy, and a channel entry for an order the
     // tab does not hold (another builder's sender may relay one unsealed, and
@@ -841,8 +775,7 @@ export function OrdersList() {
             ) : (
                 <>
                     {!isMock && incoming.length > 0 && (
-                        <section className="space-y-3" data-testid="orders-your-turn-section">
-                            <p className="text-xs font-semibold text-ink-muted">Your turn</p>
+                        <OrdersSection title="Your turn" testId="orders-your-turn-section">
                             <div className="space-y-3">
                                 {incoming.map((payload, index) => (
                                     <YourTurnCard
@@ -860,12 +793,11 @@ export function OrdersList() {
                             {(acceptError ?? flowError) && (
                                 <p className="text-sm text-error-fg" data-testid="orders-your-turn-error">{acceptError ?? flowError}</p>
                             )}
-                        </section>
+                        </OrdersSection>
                     )}
 
                     {!isMock && readyToSubmit.length > 0 && (
-                        <section className="space-y-3" data-testid="orders-ready-section">
-                            <p className="text-xs font-semibold text-ink-muted">Ready to submit</p>
+                        <OrdersSection title="Ready to submit" testId="orders-ready-section">
                             <div className="space-y-3">
                                 {readyToSubmit.map((payload, index) => (
                                     <YourTurnCard
@@ -882,12 +814,11 @@ export function OrdersList() {
                             {submitError && (
                                 <p className="text-sm text-error-fg" data-testid="orders-ready-error">{submitError}</p>
                             )}
-                        </section>
+                        </OrdersSection>
                     )}
 
                     {visibleUnsent.length > 0 && address && (
-                        <section className="space-y-3" data-testid="orders-unsent-section">
-                            <p className="text-xs font-semibold text-ink-muted">Signed, not yet sent</p>
+                        <OrdersSection title="Signed, not yet sent" testId="orders-unsent-section">
                             <ul className="space-y-3" data-testid="orders-unsent">
                                 {visibleUnsent.map((entry) => (
                                     <li key={`unsent-${entry.orderId}`}>
@@ -906,12 +837,11 @@ export function OrdersList() {
                                     </li>
                                 ))}
                             </ul>
-                        </section>
+                        </OrdersSection>
                     )}
 
                     {awaiting.length > 0 && (
-                        <section className="space-y-3" data-testid="orders-pending-section">
-                            <p className="text-xs font-semibold text-ink-muted">Awaiting acceptance</p>
+                        <OrdersSection title="Awaiting acceptance" testId="orders-pending-section">
                             <ul className="space-y-3" data-testid="orders-pending">
                                 {awaiting.map((row) => (
                                     <li key={`pending-${row.id}`}>
@@ -919,12 +849,11 @@ export function OrdersList() {
                                     </li>
                                 ))}
                             </ul>
-                        </section>
+                        </OrdersSection>
                     )}
 
                     {signedByBoth.length > 0 && address && (
-                        <section className="space-y-3" data-testid="orders-signed-both-section">
-                            <p className="text-xs font-semibold text-ink-muted">Signed by both, not yet on the chain</p>
+                        <OrdersSection title="Signed by both, not yet on the chain" testId="orders-signed-both-section">
                             <ul className="space-y-3" data-testid="orders-signed-both">
                                 {signedByBoth.map((copy) => (
                                     <li key={`signed-both-${copy.orderId}`}>
@@ -944,7 +873,7 @@ export function OrdersList() {
                                     </li>
                                 ))}
                             </ul>
-                        </section>
+                        </OrdersSection>
                     )}
 
                     {nothing ? (
@@ -962,13 +891,12 @@ export function OrdersList() {
                         <NetworkReadFailedNotice what="the orders of this address" testId="orders-read-failed" />
                     ) : ordersRead.status === "absent" ? null : (
                         <>
-                            <section className="space-y-3" data-testid="orders-active-section">
-                                <p className="text-xs font-semibold text-ink-muted">In progress</p>
+                            <OrdersSection title="Active" testId="orders-active-section">
                                 {ordersRead.status === "pending" ? (
                                     <p className="text-sm text-ink-muted" data-testid="orders-loading">Loading…</p>
                                 ) : activeRows.length === 0 ? (
                                     <div className="rounded-lg border border-default bg-paper p-5 text-sm text-ink-muted" data-testid="orders-active-empty">
-                                        No orders in progress.
+                                        No active orders.
                                     </div>
                                 ) : (
                                     <ul className="space-y-3" data-testid="orders-active">
@@ -977,17 +905,16 @@ export function OrdersList() {
                                         ))}
                                     </ul>
                                 )}
-                            </section>
+                            </OrdersSection>
 
                             {completedRows.length > 0 && (
-                                <section className="space-y-3" data-testid="orders-completed-section">
-                                    <p className="text-xs font-semibold text-ink-muted">Completed</p>
+                                <OrdersSection title="Completed" testId="orders-completed-section">
                                     <ul className="space-y-3" data-testid="orders-completed">
                                         {completedRows.map((row) => (
                                             <li key={row.processId}><OrderRow row={row} listings={listings} /></li>
                                         ))}
                                     </ul>
-                                </section>
+                                </OrdersSection>
                             )}
                         </>
                     )}

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Card } from "@/components/ui/Card";
+import { ChoiceRow } from "@/components/ui/ChoiceRow";
 import { useMounted } from "@/lib/shared/useMounted";
 import { STORAGE_REFUSED_SETTING } from "@/lib/shared/storage";
 import { handoffTransportRoles } from "@/lib/data/handoff/channel";
@@ -52,30 +53,13 @@ export function MessageTransportSetting() {
             </p>
             <fieldset className="space-y-1">
                 <legend className="sr-only">Transport asked first</legend>
-                <label className="flex items-center gap-2 text-xs text-ink-body cursor-pointer">
-                    {/* Raw: a radio, which the Input primitive does not model. */}
-                    <input
-                        type="radio"
-                        name="message-transport"
-                        checked={chosen === null}
-                        onChange={() => name(null)}
-                        data-testid="message-transport-none"
-                        className="accent-accent"
-                    />
+                <ChoiceRow type="radio" name="message-transport" checked={chosen === null} onChange={() => name(null)} testId="message-transport-none">
                     <span>None: ask them in their order</span>
-                </label>
+                </ChoiceRow>
                 {roles.map((role) => (
-                    <label key={role} className="flex items-center gap-2 text-xs text-ink-body cursor-pointer">
-                        <input
-                            type="radio"
-                            name="message-transport"
-                            checked={chosen === role}
-                            onChange={() => name(role)}
-                            data-testid={`message-transport-${role}`}
-                            className="accent-accent"
-                        />
+                    <ChoiceRow key={role} type="radio" name="message-transport" checked={chosen === role} onChange={() => name(role)} testId={`message-transport-${role}`}>
                         <span className="font-mono">{role}</span>
-                    </label>
+                    </ChoiceRow>
                 ))}
             </fieldset>
             {refused && (

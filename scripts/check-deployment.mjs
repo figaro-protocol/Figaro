@@ -90,7 +90,7 @@ import { fingerprintCheck, statedAbsent } from "./check-deployment-fingerprint.m
 import { checkHeldValues, contentUrl } from "./check-deployment-held-values.mjs";
 import { checkReleaseRevision } from "./check-release-revision.mjs";
 import { takeFlag } from "./cli-args.mjs";
-import { DEPLOYMENT_LINKS, maskImmutables } from "../sdk/src/releaseCode.ts";
+import { DEPLOYMENT_LINKS, STATED_CONSTANTS, maskImmutables } from "../sdk/src/releaseCode.ts";
 import { CONTRACTS } from "./release-code-lib.mjs";
 import { treasurySafe } from "./safe-treasury.mjs";
 import { same } from "./same-hex.mjs";
@@ -314,18 +314,24 @@ async function main() {
     }
 
     const e = expected;
+    /** Each constant the expected-values file states for `contract`
+     *  (`STATED_CONSTANTS`, the table the site's release comparison reads),
+     *  read from its getter and compared. */
+    const expectStated = async (contract) => {
+        for (const [from, getter, statedAt] of STATED_CONSTANTS) {
+            if (from !== contract) continue;
+            await expectValue(`${from}.${getter}()`, statedAt.reduce((at, k) => at?.[k], e), String(await read(from, getter)));
+        }
+    };
     console.log("\nThe swap coordinator's outside contracts");
     if (statedAbsent(record, expected, "witnessSwapAndCommitCoordinator")) {
         console.log("  · not read — the record holds no witnessSwapAndCommitCoordinator, as the expectations state (fingerprintAbsent)");
     } else if (record.witnessSwapAndCommitCoordinator) {
-        for (const getter of ["router", "permit2"]) {
-            await expectValue(`witnessSwapAndCommitCoordinator.${getter}()`, e.witnessSwapAndCommitCoordinator?.[getter],
-                await read("witnessSwapAndCommitCoordinator", getter));
-        }
+        await expectStated("witnessSwapAndCommitCoordinator");
     }
 
     console.log("\nThe batch verifier");
-    await expectValue("batchVerifier.programVKey()", e.batchVerifier?.programVKey, await read("batchVerifier", "programVKey"));
+    await expectStated("batchVerifier");
     if (e.batchVerifier?.gateway) {
         // The verifier binds the ROUTED verifier, never the gateway (the constructor refuses a
         // gateway). What must hold: the gateway the expectations name routes this verifier's
@@ -342,9 +348,8 @@ async function main() {
     }
 
     console.log("\nThe registries' fixed parameters");
-    await expectValue("membersRegistry.registrationDeposit()", e.registries?.membersRegistrationDeposit, String(await read("membersRegistry", "registrationDeposit")));
-    await expectValue("membersRegistry.withdrawalCooldown()", e.registries?.membersWithdrawalCooldown, String(await read("membersRegistry", "withdrawalCooldown")));
-    await expectValue("keyRegistry.registrationDeposit()", e.registries?.keyRegistrationDeposit, String(await read("keyRegistry", "registrationDeposit")));
+    await expectStated("membersRegistry");
+    await expectStated("keyRegistry");
 
     console.log("\nThe treasury's Safe");
     // The record's daoTreasury is checked against what the expectations file

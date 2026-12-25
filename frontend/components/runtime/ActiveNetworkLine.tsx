@@ -15,6 +15,7 @@ import { useConnection } from "wagmi";
 import type { Chain } from "viem";
 import { activeChain, chainById, pageDeployment } from "@/lib/shared/chains";
 import { useMounted } from "@/lib/shared/useMounted";
+import { SHELL_NOTE_CLASS } from "@/components/runtime/shellStripClasses";
 
 /**
  * The chain the connected wallet is on, from wagmi's connection; with no
@@ -42,7 +43,7 @@ export function ActiveNetworkLine() {
         <p
             role="note"
             data-testid="active-network-line"
-            className="border-b border-default bg-subtle px-4 py-1 text-center text-xs text-ink-muted"
+            className={SHELL_NOTE_CLASS}
         >
             {chain.name}
         </p>

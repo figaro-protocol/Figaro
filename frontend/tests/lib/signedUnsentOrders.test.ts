@@ -11,6 +11,7 @@ import {
     useSignedUnsentOrders,
 } from "@/lib/checkout/signedUnsentOrders";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
+import { madeUpCommitment } from "../support/madeUpCommitment";
 
 /**
  * A buyer's signed order must survive navigation until it is sent — the beta
@@ -27,17 +28,10 @@ const OTHER = "0x3333333333333333333333333333333333333333";
 const CHAIN = 31337;
 
 const payload = (salt: bigint): CommitmentPayload => ({
-    commitment: {
-        processId: `0x${"00".repeat(32)}`,
-        buyer: BUYER,
-        seller: "0x1111111111111111111111111111111111111111",
-        token: `0x${"44".repeat(20)}`,
-        payment: 3n,
-        runningTotal: 3n,
-        checkoutHash: `0x${"ab".repeat(32)}`,
-        salt,
-        commitDeadline: 4_000_000_000n,
-    },
+    commitment: madeUpCommitment({
+        buyer: BUYER, seller: "0x1111111111111111111111111111111111111111", token: `0x${"44".repeat(20)}`,
+        payment: 3n, runningTotal: 3n, salt, commitDeadline: 4_000_000_000n,
+    }),
     // An agreement as the checkout carries it, and a signature of 65 bytes.
     agreement: { version: "a1", buyer: BUYER, seller: "0x1111111111111111111111111111111111111111", clauses: [] },
     buyerSig: `0x${"5a".repeat(65)}`,

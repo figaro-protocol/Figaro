@@ -28,8 +28,6 @@ import { CHAIN_ID, TOKEN } from "../support/parties";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { privateKeyToAccount } from "viem/accounts";
 import {
-    COMMITMENT_TYPES,
-    buildDomain,
     processDesignHashOf,
     type Hex,
     type HydratedProcessDesign,
@@ -38,6 +36,7 @@ import { answerOffer, deserializeCommitmentPayload, serializeCommitmentPayload }
 import { generateOrderKeypair } from "@figaro-protocol/sdk/handoff";
 import type { MemberSealingKey } from "@figaro-protocol/sdk";
 import { signedKeyFor } from "../support/signedSealingKey";
+import { signCommitment } from "../support/signedOrder";
 import { keepSealingKey } from "@/lib/core/witnessContent";
 import { sealingDeployment } from "@/lib/data/handoff/sealedOrders";
 import { DispatchRacePanel } from "@/components/runtime/DispatchRacePanel";
@@ -144,9 +143,7 @@ beforeEach(() => {
             received[draft.commitment.seller.toLowerCase()] = serializeCommitmentPayload(draft);
             if (answer === "never") return new Promise<never>(() => {});
             if (answer === "decline") return null;
-            const sellerSig = await answer.sign.signTypedData({
-                domain: buildDomain(CHAIN_ID, CORE), types: COMMITMENT_TYPES, primaryType: "Commitment", message: draft.commitment,
-            });
+            const sellerSig = await signCommitment(answer.sign, draft.commitment, CORE);
             return { ...draft, sellerSig };
         }, {
             sealing: { address: seller.address, sealingPrivateKeyHex: SEALING.get(seller.address.toLowerCase())!.privateKeyHex, deployment: sealingDeployment(CHAIN_ID) },

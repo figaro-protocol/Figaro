@@ -270,16 +270,16 @@ test.describe('PERMISSIONLESS CLAUSE — the definition of green (devnet)', () =
         //    reads the OrderCommitted/OrderResolved EVENT logs through the indexer
         //    query layer (lib/core/indexer.ts), the SAME events the seller's list
         //    reads — there is NO separate buyer/seller inbox. The committed-but-
-        //    unresolved process shows under "In progress", labeled from its state. ──
+        //    unresolved process shows under "Active", labeled from its state. ──
         await openOrders(page, BUYER);
         await expect(
             page.getByTestId('orders-active-section').getByTestId(`order-row-${processId}`),
-            'the buyer sees the committed process under "In progress"',
+            'the buyer sees the committed process under "Active"',
         ).toBeVisible({ timeout: 30000 });
         await expect(
             page.getByTestId(`order-status-${processId}`),
-            "the buyer's in-progress row is labeled In progress",
-        ).toHaveText(/In progress/, { timeout: 15000 });
+            "the buyer's unresolved row is labeled Active",
+        ).toHaveText(/Active/, { timeout: 15000 });
 
         // ── RESOLVE: the buyer resolves atomically ──
         await resolveProcess(page, BUYER, processId);
@@ -290,7 +290,7 @@ test.describe('PERMISSIONLESS CLAUSE — the definition of green (devnet)', () =
         await balances.expectSettled(payment);
 
         // ── BUYER ORDERS LIST — COMPLETED: after resolution the SAME /orders list
-        //    moves the process out of "In progress" into "Completed" (the row's
+        //    moves the process out of "Active" into "Completed" (the row's
         //    isResolved flips once the OrderResolved event is read) — the buyer's
         //    second view of the same event-driven, actor-neutral list, no role split. ──
         await openOrders(page, BUYER);

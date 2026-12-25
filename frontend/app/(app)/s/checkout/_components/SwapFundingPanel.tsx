@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { FormField } from "@/components/ui/FormField";
 import type { AcceptedTokenMetadata } from "@/lib/registries/acceptedTokenMetadata";
-import { tokenFigure } from "@/lib/shared/utils";
+import { tokenFigure, tokenFigureWithSymbol } from "@/lib/shared/utils";
 import useTokenDecimals from "@/lib/core/useTokenDecimals";
 import useTokenBalance from "@/lib/core/useTokenBalance";
 import { hexEqual } from "@/lib/shared/evm";
@@ -60,7 +60,7 @@ function FundingMarginInput({ margin }: { margin: FundingMarginField }) {
             )}
             {margin.maxInput !== null && margin.decimals !== undefined && (
                 <p className="text-[11px] text-ink-muted tabular-nums" data-testid="funding-margin-max-input">
-                    Max input: {tokenFigure(margin.maxInput, margin.decimals)} {margin.symbol}
+                    Max input: {tokenFigureWithSymbol(margin.maxInput, margin.decimals, margin.symbol)}
                 </p>
             )}
             {/* The coordinator returns the input the swap did not use
@@ -163,7 +163,7 @@ export function SwapFundingPanel({
             </p>
             {shortfall && shortfall.amount > 0n && (
                 <p className="text-xs text-ink-body tabular-nums" data-testid="swap-funding-shortfall">
-                    You are {tokenFigure(shortfall.amount, shortfall.decimals)} {currencySymbol} short of your bond.
+                    You are {tokenFigureWithSymbol(shortfall.amount, shortfall.decimals, currencySymbol)} short of your bond.
                 </p>
             )}
             <p className="text-[11px] text-ink-muted leading-relaxed">
@@ -194,7 +194,7 @@ export function SwapFundingPanel({
                     {authorization === "authorizing"
                         ? "Authorizing…"
                         : margin?.maxInput != null && margin.decimals !== undefined
-                            ? `Authorize ${tokenFigure(margin.maxInput, margin.decimals)} ${margin.symbol}`
+                            ? `Authorize ${tokenFigureWithSymbol(margin.maxInput, margin.decimals, margin.symbol)}`
                             : "Authorize funding token"}
                 </Button>
             )}

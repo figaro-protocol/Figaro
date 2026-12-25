@@ -15,31 +15,23 @@ import { beforeAll, describe, expect, it } from "vitest";
 import {
     buildOrderAgreement,
     validateCommitmentAgreement,
-    type Commitment,
 } from "@figaro-protocol/sdk";
 import {
     attestationContentFields,
     attestationIsWitness,
-    loadClauseSpec,
-    setClauseSpecFetcher,
     specSource,
 } from "@/lib/shared/clauseSpecSource";
 import { pinSpec } from "./primeClauseSpecs";
+import { loadPinned } from "../support/pinnedSpec";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
+import { madeUpCommitment } from "../support/madeUpCommitment";
 
 const BUYER = ANVIL_ACCOUNTS[0];
 const SELLER = ANVIL_ACCOUNTS[16];
-const COMMITMENT: Commitment = {
-    processId: `0x${"00".repeat(32)}`,
-    buyer: BUYER,
-    seller: SELLER,
-    token: "0x0000000000000000000000000000000000000001",
-    payment: 1n,
-    runningTotal: 1n,
-    checkoutHash: `0x${"00".repeat(32)}`,
-    salt: 0n,
-    commitDeadline: 0n,
-};
+const COMMITMENT = madeUpCommitment({
+    buyer: BUYER, seller: SELLER, token: "0x0000000000000000000000000000000000000001",
+    checkoutHash: `0x${"00".repeat(32)}`, salt: 0n, commitDeadline: 0n,
+});
 
 /** A stranger's clause: signed terms in `fields`, a stage-0 reading and a stage-2 report as evidence. */
 const SPEC = {
@@ -55,11 +47,11 @@ const SPEC = {
     block: { design: { article: "terms" } },
 };
 
-const { clauseKey, bytes } = pinSpec(SPEC);
+const pinned = pinSpec(SPEC);
+const { clauseKey } = pinned;
 
 beforeAll(async () => {
-    setClauseSpecFetcher(async () => bytes);
-    await loadClauseSpec(clauseKey, "mem://stranger-cold-chain");
+    await loadPinned(pinned, "mem://stranger-cold-chain");
 });
 
 const gate = (content: Record<string, unknown>) => {

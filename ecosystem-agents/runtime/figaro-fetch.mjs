@@ -26,7 +26,8 @@ import {
 } from "@figaro-protocol/sdk";
 import { frame } from "./dataChannel.mjs";
 import { requireEnv } from "./env.mjs";
-import { cidOf, fetchUriText } from "./ipfsRead.mjs";
+import { cidOfUri } from "@figaro-protocol/sdk";
+import { fetchUriText } from "./ipfsRead.mjs";
 import { fetchWitnessContent } from "./witnessContent.mjs";
 import { fetchAnchoredClauseSpec, fetchAnchoredRegisteredAgreement, fetchAnchoredAssembly } from "./anchoredContent.mjs";
 
@@ -41,7 +42,7 @@ if (!mode) fail("usage: figaro-fetch <clause|agreement|assembly|profile|ipfs|wit
 
 /** A content URI's provenance handle: its CID when it names one, else the URI. */
 function provenanceRef(uri) {
-    const cid = cidOf(uri);
+    const cid = cidOfUri(uri);
     return cid === null ? { refKind: "uri", ref: uri } : { refKind: "cid", ref: cid };
 }
 

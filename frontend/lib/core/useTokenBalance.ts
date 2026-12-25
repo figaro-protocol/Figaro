@@ -9,7 +9,8 @@ import { queryRead, type NetworkRead } from "@/lib/shared/networkRead";
  * shows or gates on a wallet's token balance (checkout, the bond
  * authorization, the funding-token options, the counter-signer's
  * denomination) reads through here, on the CONNECTED
- * chain.
+ * chain. A member page's belonging reading asks a set of tokens for any
+ * wallet outside a hook (`readTokenBalances`, lib/data/memberBelonging.ts).
  *
  * The read is a `NetworkRead<bigint>`: `pending` while in flight or while
  * the token or owner is not known yet, `failed` when the read failed (a

@@ -32,18 +32,18 @@ const e = vi.hoisted(() => ({
 }));
 // One public client across renders, as the app's is: a new client object is a
 // new read of the same call.
-const c = vi.hoisted(() => ({
-    client: {
-        chain: { id: 31337 },
-        estimateContractGas: (config: unknown) => { e.estimated.push(config); return e.estimate(); },
-        getGasPrice: async () => 3_000_000_000n,
-    },
-}));
-
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({
-    address: () => ACCOUNT,
-    client: () => c.client,
-}));
+vi.mock("wagmi", async () => {
+    const { gasPricedClient } = await import("../support/gasClient");
+    const client = gasPricedClient({
+        gas: () => e.estimate(),
+        gasPrice: 3_000_000_000n,
+        estimated: (config: unknown) => { e.estimated.push(config); },
+    });
+    return (await import("../support/wagmiMock")).wagmiMock({
+        address: () => ACCOUNT,
+        client: () => client,
+    });
+});
 // The profile and the read markers keep their identity across renders, as the
 // editor hook's do: the catalog editor's fetch effect depends on them.
 const p = vi.hoisted(() => ({

@@ -50,7 +50,13 @@ describe("AnswerDestinationNotice", () => {
 
     it("a published key the buyer's wallet did not sign: the answer is not sent, and a retry", () => {
         const { onRetry, text } = renderNotice("unbound-key");
-        expect(text()).toContain("Your answer is not sent: the sealing key 0xb1…00b1's profile names is not signed by its wallet");
+        // The remedy names the place: a member publishes its sealing key from
+        // its member profile's Agents page (`MemberEditAgents`), as the share
+        // panel and the Orders row say.
+        expect(text()).toContain(
+            "Your answer is not sent: the sealing key in 0xb1…00b1's member profile is not signed by its wallet, so it may not be theirs. "
+            + "They must publish it again from their member profile's Agents page.",
+        );
         fireEvent.click(screen.getByTestId("answer-destination-retry"));
         expect(onRetry).toHaveBeenCalledTimes(1);
     });

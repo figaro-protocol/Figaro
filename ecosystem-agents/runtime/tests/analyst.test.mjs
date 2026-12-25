@@ -21,7 +21,7 @@ import { encodeAbiParameters, encodeEventTopics, keccak256 } from "viem";
 import { CORE_ABI, computeCheckoutHash, fetchCoreEvents, PROVENANCE_LEAF_KEY, provenanceContentRef, provenanceLeafBytes } from "@figaro-protocol/sdk";
 import {
     projectProcessGraph, projectResolutionGraph, extractOverlays, projectValueFlow,
-    readCommitFundingLegs, witnessContentCid,
+    discoverCommitFundingLegs, readCommitFundingLegs, witnessContentCid,
 } from "@figaro-protocol/sdk/derive";
 import {
     corpusStatus, corroborateEndpoints, tradeStory, graphInventory, jsonSafe, loadHeldAgreements,
@@ -828,6 +828,14 @@ function receiptClient(receipts, calls) {
             if (!hit) throw new Error("receipt not found");
             return hit;
         },
+        // The fixture's coordinator states a Permit2 and a router; no other
+        // address answers as a coordinator.
+        readContract: async ({ address, functionName }) => {
+            if (address.toLowerCase() !== RECEIPTS.coordinator.toLowerCase()) throw new Error("execution reverted");
+            return functionName === "permit2"
+                ? "0x000000000022D473030F116dDEE9F6B43aC78BA3"
+                : "0x00000000000000000000000000000000000000a9";
+        },
     };
 }
 
@@ -840,9 +848,7 @@ test("the commit receipts feed the value-flow graph: a swap leg is an edge betwe
     const calls = [];
     const cache = new Map();
     const client = receiptClient(RECEIPTS.receipts, calls);
-    const { legs, unreadReceipts } = await readCommitFundingLegs({
-        client, orderCommitted, coordinator: RECEIPTS.coordinator, cache,
-    });
+    const { legs, unreadReceipts } = await discoverCommitFundingLegs({ client, orderCommitted, emitters: [], cache });
     assert.equal(unreadReceipts, 0);
     assert.equal(legs.length, 1, "the plain commit carries none; the funded one carries one");
     assert.equal(legs[0].venue.toLowerCase(), RECEIPTS.venue.toLowerCase());
@@ -850,7 +856,7 @@ test("the commit receipts feed the value-flow graph: a swap leg is an edge betwe
     assert.equal(legs[0].payload.amountOut, orderCommitted[1].runningTotal * 2n);
 
     // A resync reads no receipt twice.
-    await readCommitFundingLegs({ client, orderCommitted, coordinator: RECEIPTS.coordinator, cache });
+    await discoverCommitFundingLegs({ client, orderCommitted, emitters: [], cache });
     assert.equal(calls.length, 2);
 
     const corpus = emptyCorpus();
@@ -874,8 +880,8 @@ test("the commit receipts feed the value-flow graph: a swap leg is an edge betwe
 
 test("an unreadable receipt yields no leg and is counted, never fabricated", async () => {
     const orderCommitted = parseOrderCommittedLogs(RECEIPTS.receipts.sellerFunded.logs);
-    const { legs, unreadReceipts } = await readCommitFundingLegs({
-        client: receiptClient({}, []), orderCommitted, coordinator: RECEIPTS.coordinator,
+    const { legs, unreadReceipts } = await discoverCommitFundingLegs({
+        client: receiptClient({}, []), orderCommitted, emitters: [],
     });
     assert.deepEqual(legs, []);
     assert.equal(unreadReceipts, 1);

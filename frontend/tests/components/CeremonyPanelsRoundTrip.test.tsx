@@ -22,7 +22,7 @@
 import React from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import "../support/clauseSpecsLoaded";
-import { BUYER_ACCOUNT, SELLER_ACCOUNT, ceremony, connect, resetCeremony } from "../support/ceremonyPanels";
+import { BUYER_ACCOUNT, SELLER_ACCOUNT, ceremony, connect, request, resetCeremony, sellerAsksBuyerSends } from "../support/ceremonyPanels";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { keccak256, type Hex } from "viem";
 
@@ -72,35 +72,12 @@ beforeEach(() => {
     resetCeremony();
 });
 
-async function request(testId: string, waitingFor: RegExp) {
-    const button = await screen.findByTestId(testId);
-    await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
-    await act(async () => { fireEvent.click(button); });
-    await waitFor(() => expect(screen.getByTestId(testId).textContent).toMatch(waitingFor));
-    cleanup();
-}
-
 describe("the address panel over the real ceremony", () => {
     const panel = (order: Hex) => <AddressDetailPanel processId="0xab" orderHash={order} clauseKey={addressKey} buyer={BUYER} seller={SELLER} />;
 
-    async function sellerAsksBuyerSends(order: Hex) {
-        connect(SELLER_ACCOUNT);
-        render(panel(order));
-        await request("interaction-address-request", /waiting for the buyer/i);
-
-        connect(BUYER_ACCOUNT);
-        render(panel(order));
-        const send = await screen.findByTestId("interaction-address-send", undefined, { timeout: 5000 });
-        fireEvent.change(screen.getByTestId("interaction-address-name"), { target: { value: "Ada Door" } });
-        fireEvent.change(screen.getByTestId("interaction-address-street"), { target: { value: "12 Canal Street" } });
-        await act(async () => { fireEvent.click(send); });
-        await screen.findByTestId("interaction-address-sent", undefined, { timeout: 5000 });
-        cleanup();
-    }
-
     it("useCeremonyPanel signs each message: the seller asks, the buyer sends, and the seller reads the buyer's detail against the buyer's anchor", async () => {
         const order = freshOrder();
-        await sellerAsksBuyerSends(order);
+        await sellerAsksBuyerSends(() => panel(order));
 
         // The buyer filed one anchor: as buyer, on this order, under the panel's clause, at stage 0.
         expect(ceremony.filed).toHaveLength(1);
@@ -121,7 +98,7 @@ describe("the address panel over the real ceremony", () => {
     it("the same reference filed by another wallet is no anchor: the seller reads the detail with no verdict of a match", async () => {
         const order = freshOrder();
         ceremony.attesterOverride = THIRD_ACCOUNT.address;
-        await sellerAsksBuyerSends(order);
+        await sellerAsksBuyerSends(() => panel(order));
 
         connect(SELLER_ACCOUNT);
         render(panel(order));

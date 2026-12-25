@@ -12,8 +12,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { useHandoffCleanup } from "@/lib/data/handoff/useHandoffCleanup";
-import { orderResolvedLog, selectorOf, word, type FixtureLog } from "./__fixtures__/coreLogs";
+import { orderResolvedLog, word, type FixtureLog } from "./__fixtures__/coreLogs";
 import { getOrCreateOrderEcdhKeypair, getOrderEcdhKeypair } from "@/lib/data/handoff/ecdh";
+import { leftEcdhKeypair } from "../support/browserState";
 
 const { CORE, VERIFIER, WALLET, node } = vi.hoisted(() => ({
     CORE: "0x3333333333333333333333333333333333333333",
@@ -27,15 +28,9 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ 
 vi.mock("@/lib/shared/e2e", () => ({ isE2EMockSession: () => false }));
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: VERIFIER }, batchVerifier: () => VERIFIER }));
-vi.mock("@/lib/core/eventCache", async () => ({
-    ...(await import("../support/historyViewMock")).historyViewMock(),
-    cachedGetLogs: async (_chainId: number, opts: { address: string; event: unknown }) =>
-        node.logs.filter((l) => l.address.toLowerCase() === opts.address.toLowerCase() && l.topics[0] === selectorOf(opts.event)),
-    cachedGetReceiptLogs: async () => [],
-    watchScanHead: (onHead: (head: bigint) => void) => {
-        node.onHead = onHead;
-        return () => { node.onHead = undefined; };
-    },
+vi.mock("@/lib/core/eventCache", async () => (await import("../support/historyViewMock")).fixtureLogsCacheMock(() => node.logs, (onHead) => {
+    node.onHead = onHead;
+    return () => { node.onHead = undefined; };
 }));
 
 const resolvedAt = (address: string, n: number, block: bigint) =>
@@ -65,9 +60,7 @@ describe("useHandoffCleanup on both paths", () => {
         node.logs.length = 0;
         getOrCreateOrderEcdhKeypair(WALLET, "order-fresh");
         // A key stamped 25 hours ago, in the store the hook's sweep reads.
-        const store = JSON.parse(sessionStorage.getItem("figaro-ecdh-keys") ?? "{}");
-        store[`${WALLET.toLowerCase()}:order-abandoned`] = { publicKeyHex: "0xpub", privateKeyHex: "0xpriv", createdAt: Date.now() - 25 * 60 * 60 * 1000 };
-        sessionStorage.setItem("figaro-ecdh-keys", JSON.stringify(store));
+        leftEcdhKeypair(WALLET, "order-abandoned", Date.now() - 25 * 60 * 60 * 1000);
         expect(getOrderEcdhKeypair(WALLET, "order-abandoned")).not.toBeNull();
 
         const handoffPersistence = { purgeHandoffArtifacts: vi.fn(), schedulePurge: vi.fn(), sweepDuePurges: vi.fn() };

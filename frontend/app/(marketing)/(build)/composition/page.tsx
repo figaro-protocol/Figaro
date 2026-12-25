@@ -3,6 +3,7 @@ import { withOg } from "@/lib/shared/pageMetadata";
 import Link from "@/components/shared/Link";
 import { MarketingHero } from "@/components/marketing/MarketingHero";
 import { MarketingSection } from "@/components/marketing/MarketingSection";
+import { PROSE_LINK } from "@/components/shared/proseLink";
 
 // One-screen marketing door: the hero states the two ways to compose; the
 // technical detail (the four placements, the wired list, the one-token cost
@@ -28,7 +29,7 @@ export default function Composes() {
 
             <MarketingSection title="An open category, not a catalog.">
                 <p className="text-sm text-ink-body leading-relaxed">
-                    A process composes any on-chain contract that fits, all at once &mdash; a swap to fund a bond in a token you do not hold, storage and messaging while an order is live, a payout splitter after resolution, a dispute-resolution forum on the same record. The four places a contract can stand relative to the two signatures, the wired examples, and the one-token-per-process cost model are in the <a href="/docs/protocol/composition/" className="text-ink-heading font-medium hover:underline">builder documentation</a>.
+                    A process composes any on-chain contract that fits, all at once &mdash; a swap to fund a bond in a token you do not hold, storage and messaging while an order is live, a payout splitter after resolution, a dispute-resolution forum on the same record. The four places a contract can stand relative to the two signatures, the wired examples, and the one-token-per-process cost model are in the <a href="/docs/protocol/composition/" className={PROSE_LINK}>builder documentation</a>.
                 </p>
             </MarketingSection>
         </>

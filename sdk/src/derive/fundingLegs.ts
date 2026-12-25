@@ -25,6 +25,7 @@ import { decodeEventLog } from "viem";
 import type { Hex, Address } from "../types.js";
 import { ERC20_ABI } from "../abis.js";
 import { forEachConcurrently } from "../boundedConcurrency.js";
+import { readSwapCoordinatorContracts } from "../swapFunding.js";
 import type { VenueEvent, SwapLeg } from "./composition.js";
 
 /** A swap leg with the party whose bond it funded. Assignable to `SwapLeg`,
@@ -175,6 +176,29 @@ export interface ReceiptReader {
     getTransactionReceipt(args: { hash: Hex }): Promise<{ logs: readonly ReceiptLogInput[] }>;
 }
 
+/** The fields of an `OrderCommitted` event the funding-leg readers take. */
+export interface FundedCommit {
+    buyer: Address;
+    seller: Address;
+    token: Address;
+    transactionHash: Hex | null;
+}
+
+/** The commits of each transaction (hash lowercased), in the order the
+ *  transactions were first committed. A commit with no transaction hash is
+ *  left out. */
+function ordersByTransaction<C extends FundedCommit>(orderCommitted: readonly C[]): Map<string, C[]> {
+    const ordersByTx = new Map<string, C[]>();
+    for (const order of orderCommitted) {
+        if (!order.transactionHash) continue;
+        const tx = order.transactionHash.toLowerCase();
+        const sameTx = ordersByTx.get(tx);
+        if (sameTx) sameTx.push(order);
+        else ordersByTx.set(tx, [order]);
+    }
+    return ordersByTx;
+}
+
 /**
  * The funding legs of every commit transaction the given `OrderCommitted`
  * events came from: each transaction's receipt read once, each of its orders
@@ -187,7 +211,7 @@ export interface ReceiptReader {
  */
 export async function readCommitFundingLegs(params: {
     client: ReceiptReader;
-    orderCommitted: readonly { buyer: Address; seller: Address; token: Address; transactionHash: Hex | null }[];
+    orderCommitted: readonly FundedCommit[];
     coordinator: Address | undefined;
     cache?: Map<string, VenueEvent<FundingLeg>[]>;
     concurrency?: number;
@@ -196,12 +220,7 @@ export async function readCommitFundingLegs(params: {
     if (!coordinator) return { legs: [], unreadReceipts: 0 };
     const cache = params.cache ?? new Map<string, VenueEvent<FundingLeg>[]>();
     const concurrency = Math.max(1, params.concurrency ?? 8);
-    const ordersByTx = new Map<string, (typeof orderCommitted)[number][]>();
-    for (const order of orderCommitted) {
-        if (!order.transactionHash) continue;
-        const tx = order.transactionHash.toLowerCase();
-        ordersByTx.set(tx, [...(ordersByTx.get(tx) ?? []), order]);
-    }
+    const ordersByTx = ordersByTransaction(orderCommitted);
     const txs = [...ordersByTx.keys()];
     let unreadReceipts = 0;
     await forEachConcurrently(txs, concurrency, async (tx) => {
@@ -228,4 +247,121 @@ export async function readCommitFundingLegs(params: {
     // In the order the transactions were first committed.
     const legs = txs.flatMap((tx) => cache.get(tx) ?? []);
     return { legs, unreadReceipts };
+}
+
+/** The contracts a commit transaction's receipt names as the receiver of a
+ *  party's token other than its order's: each is the contract a funding leg
+ *  would run through. A contract that emits the commits is never one: what
+ *  it pulls is a bond, and on the batch path a party's other process may be
+ *  in another token. Lowercased. */
+function candidateCoordinators(
+    logs: readonly ReceiptLogInput[],
+    orders: readonly FundedCommit[],
+    emitters: ReadonlySet<string>,
+): Set<string> {
+    const candidates = new Set<string>();
+    for (const log of logs) {
+        const transfer = decodeTransfer(log);
+        if (!transfer) continue;
+        const to = key(transfer.to);
+        if (emitters.has(to)) continue;
+        const from = key(transfer.from);
+        const fromAParty = orders.some((o) =>
+            (key(o.buyer) === from || key(o.seller) === from) && key(o.token) !== key(transfer.token));
+        if (fromAParty) candidates.add(to);
+    }
+    return candidates;
+}
+
+/** What `discoverCommitFundingLegs` reads with: the receipts, and the two
+ *  getters a swap coordinator answers. A viem `PublicClient` fits. */
+export type FundingLegClient = ReceiptReader & Parameters<typeof readSwapCoordinatorContracts>[0];
+
+/**
+ * The funding legs beside the commits, derived from each commit transaction
+ * alone, with no list of known coordinators. Anyone may deploy a swap
+ * coordinator, and the party's Permit2 signature binds the one it used, so
+ * the coordinator is read from the receipt: the contract a party's other
+ * token went to. It counts as a coordinator when it answers `permit2()` and
+ * `router()` from its own state (`readSwapCoordinatorContracts`), asked once
+ * a call; the legs through it are then `readCommitFundingLegs`'s.
+ *
+ * What is not read is counted, never shown as no swap: a receipt that cannot
+ * be read (`unreadReceipts`), and a transaction in which a party's other
+ * token went to a contract that does not answer as a coordinator
+ * (`unreadTransactions`). `emitters` are the contracts that emit the commits
+ * (FigaroCore, and the batch verifier where there is one). `cache`
+ * (transaction hash, lowercased → its legs) carries the reads across calls;
+ * neither kind of unread transaction is cached, so the next call reads it
+ * again. Each receipt is read once a call, `concurrency` at a time
+ * (default 8). The legs come in the order the transactions were first
+ * committed.
+ */
+export async function discoverCommitFundingLegs(params: {
+    client: FundingLegClient;
+    orderCommitted: readonly FundedCommit[];
+    emitters: readonly (Address | string | null | undefined)[];
+    cache?: Map<string, VenueEvent<FundingLeg>[]>;
+    concurrency?: number;
+}): Promise<{ legs: VenueEvent<FundingLeg>[]; unreadReceipts: number; unreadTransactions: number }> {
+    const { client, orderCommitted } = params;
+    const cache = params.cache ?? new Map<string, VenueEvent<FundingLeg>[]>();
+    const concurrency = Math.max(1, params.concurrency ?? 8);
+    const emitters = new Set(params.emitters.filter((e): e is string => !!e).map(key));
+    const ordersByTx = ordersByTransaction(orderCommitted);
+    const txs = [...ordersByTx.keys()];
+
+    // 1. Each new commit transaction's candidate coordinators, from its receipt.
+    const receipts = new Map<string, readonly ReceiptLogInput[]>();
+    const txsByCandidate = new Map<string, string[]>();
+    let unreadReceipts = 0;
+    await forEachConcurrently(txs.filter((tx) => !cache.has(tx)), concurrency, async (tx) => {
+        try {
+            receipts.set(tx, (await client.getTransactionReceipt({ hash: tx as Hex })).logs);
+        } catch {
+            unreadReceipts += 1;
+        }
+    });
+    for (const [tx, logs] of receipts) {
+        for (const candidate of candidateCoordinators(logs, ordersByTx.get(tx) ?? [], emitters)) {
+            txsByCandidate.set(candidate, [...(txsByCandidate.get(candidate) ?? []), tx]);
+        }
+    }
+
+    // 2. Each candidate asked once whether it states a Permit2 and a router.
+    const candidates = [...txsByCandidate.keys()];
+    const answers = await Promise.all(candidates.map((candidate) =>
+        readSwapCoordinatorContracts(client, candidate as Hex).then(() => true, () => false)));
+
+    // 3. The legs through each coordinator, from the receipts already read.
+    const read: ReceiptReader = {
+        async getTransactionReceipt({ hash }) {
+            const logs = receipts.get(hash.toLowerCase());
+            if (!logs) throw new Error(`no receipt for ${hash}`);
+            return { logs };
+        },
+    };
+    const legsByTx = new Map<string, VenueEvent<FundingLeg>[]>();
+    const unreadTxs = new Set<string>();
+    for (const [i, candidate] of candidates.entries()) {
+        const itsTxs = txsByCandidate.get(candidate) ?? [];
+        if (!answers[i]) {
+            for (const tx of itsTxs) unreadTxs.add(tx);
+            continue;
+        }
+        const through = new Map<string, VenueEvent<FundingLeg>[]>();
+        await readCommitFundingLegs({
+            client: read,
+            orderCommitted: itsTxs.flatMap((tx) => ordersByTx.get(tx) ?? []),
+            coordinator: candidate as Address,
+            cache: through,
+            concurrency,
+        });
+        for (const [tx, legs] of through) legsByTx.set(tx, [...(legsByTx.get(tx) ?? []), ...legs]);
+    }
+    for (const tx of receipts.keys()) {
+        if (!unreadTxs.has(tx)) cache.set(tx, legsByTx.get(tx) ?? []);
+    }
+    const legs = txs.flatMap((tx) => cache.get(tx) ?? legsByTx.get(tx) ?? []);
+    return { legs, unreadReceipts, unreadTransactions: unreadTxs.size };
 }

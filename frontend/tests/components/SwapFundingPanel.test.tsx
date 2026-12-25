@@ -7,7 +7,7 @@ import { fundingMargin } from "@/lib/composability/useFundingMargin";
 // The public client the gas cost of the Permit2 approval is read through,
 // one object as wagmi's is across renders.
 vi.mock("wagmi", async () => {
-    const client = { chain: { id: 31337 }, estimateContractGas: async () => 46_000n, getGasPrice: async () => 3_000_000_000n };
+    const client = (await import("../support/gasClient")).gasPricedClient({ gas: 46_000n, gasPrice: 3_000_000_000n });
     return (await import("../support/wagmiMock")).wagmiMock({ client: () => client });
 });
 

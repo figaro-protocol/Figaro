@@ -15,24 +15,20 @@ import { act, renderHook } from "@testing-library/react";
 import { privateKeyToAccount } from "viem/accounts";
 import { encodeFunctionData } from "viem";
 import {
-    COMMITMENT_TYPES,
     ZERO_PROCESS_ID,
-    buildDomain,
-    buildOrderAgreement,
-    computeCheckoutHash,
     type Commitment,
     type Hex,
 } from "@figaro-protocol/sdk";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
-import { keyOf, primeClauseSpecs } from "./primeClauseSpecs";
-import { specSource } from "@/lib/shared/clauseSpecSource";
+import { primeClauseSpecs } from "./primeClauseSpecs";
 import type { ContractCall } from "@/lib/shared/contractWrite";
 import { ANVIL_KEYS } from "../anvilAccounts";
+import { oneItemOrder, signCommitment } from "../support/signedOrder";
+import { WALLET_SIGNATURE } from "../support/wagmiMock";
 
 const CHAIN_ID = 31337;
 const CORE = "0x00000000000000000000000000000000000000c0" as Hex;
 const CURRENCY = `0x${"ab".repeat(20)}` as Hex;
-const SELLER_SIG = `0x${"11".repeat(65)}` as Hex;
 const TX = `0x${"cc".repeat(32)}` as Hex;
 
 // Deterministic anvil test keys (devnet-only, publicly known).
@@ -45,10 +41,7 @@ const s = vi.hoisted(() => ({
     release: undefined as undefined | (() => void),
 }));
 
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => s.address }, {
-    useWalletClient: () => ({ data: null }),
-    useSignTypedData: () => ({ signTypedDataAsync: async () => SELLER_SIG }),
-}));
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).signingWagmiMock({ address: () => s.address }));
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x00000000000000000000000000000000000000c0" }));
 vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({
@@ -87,18 +80,10 @@ const calldata = (call: Pick<ContractCall, "abi" | "functionName" | "args">) =>
     encodeFunctionData({ abi: call.abi, functionName: call.functionName, args: call.args });
 
 async function incoming(): Promise<CommitmentPayload> {
-    const { agreement } = buildOrderAgreement(buyerAccount.address, sellerAccount.address, {
-        [keyOf("figaro-commerce")]: { lineItems: [{ itemId: "item-1", name: "Item", quantity: 1, unitPrice: "100" }] },
-    }, specSource());
-    const commitment: Commitment = {
-        processId: ZERO_PROCESS_ID as Hex,
-        buyer: buyerAccount.address, seller: sellerAccount.address, token: CURRENCY,
-        payment: 100n, runningTotal: 100n,
-        checkoutHash: computeCheckoutHash(agreement), salt: 9n, commitDeadline: 9_999_999_999n,
-    };
-    const buyerSig = await buyerAccount.signTypedData({
-        domain: buildDomain(CHAIN_ID, CORE), types: COMMITMENT_TYPES, primaryType: "Commitment", message: commitment,
+    const { agreement, commitment } = oneItemOrder(buyerAccount.address, sellerAccount.address, {
+        processId: ZERO_PROCESS_ID as Hex, token: CURRENCY, payment: 100n, runningTotal: 100n, salt: 9n,
     });
+    const buyerSig = await signCommitment(buyerAccount, commitment, CORE, CHAIN_ID);
     return { commitment, agreement, buyerSig };
 }
 
@@ -123,7 +108,7 @@ describe("acceptOrder — the commit held while it is sent, on the direct path",
         const held = result.current.broadcastCall;
         expect(held).toMatchObject({ address: CORE, functionName: "commit", account: sellerAccount.address });
         const [c, buyerSig, sellerSig] = s.committed[0];
-        expect(sellerSig).toBe(SELLER_SIG);
+        expect(sellerSig).toBe(WALLET_SIGNATURE);
         expect(calldata(held!)).toBe(calldata(coreCommitCall(c, buyerSig, sellerSig)));
         await act(async () => {
             s.release?.();

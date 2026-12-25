@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { commitSignedOrder } from "@/lib/core/orderCommitted";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
-import type { Commitment } from "@figaro-protocol/sdk";
+import { madeUpCommitment } from "../support/madeUpCommitment";
 import { ZERO_PROCESS_ID } from "@/lib/shared/evm";
 
 const PROCESS_ID = `0x${"ab".repeat(32)}` as `0x${string}`;
@@ -10,17 +10,9 @@ const TX_HASH = `0x${"ee".repeat(32)}` as `0x${string}`;
 
 function payloadFor(processId: `0x${string}`): CommitmentPayload {
     return {
-        commitment: {
-            processId,
-            buyer: `0x${"11".repeat(20)}`,
-            seller: `0x${"22".repeat(20)}`,
-            token: `0x${"33".repeat(20)}`,
-            payment: 100n,
-            runningTotal: 100n,
-            checkoutHash: `0x${"44".repeat(32)}`,
-            salt: 1n,
-            commitDeadline: 2n ** 40n,
-        } as Commitment,
+        commitment: madeUpCommitment({
+            processId, payment: 100n, runningTotal: 100n, checkoutHash: `0x${"44".repeat(32)}`, commitDeadline: 2n ** 40n,
+        }),
         agreement: { clauses: [] } as never,
         buyerSig: SIG,
         sellerSig: SIG,

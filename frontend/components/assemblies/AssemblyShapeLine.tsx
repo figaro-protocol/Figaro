@@ -5,6 +5,7 @@ import {
     formatAssemblyClauseList,
 } from "@/lib/registries/assemblyChoices";
 import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
+import { plural } from "@/lib/shared/utils";
 
 /**
  * AssemblyShapeLine — the one-line summary of an assembly's shape, shared by
@@ -39,9 +40,9 @@ export function AssemblyShapeLine({
     if (choice.state === "loaded" && choice.agreementCount !== null && choice.clauses !== null) {
         return (
             <p className={`${className} text-ink-body`} data-testid={testId} title={choice.clauses.join(", ")}>
-                {choice.agreementCount} agreement{choice.agreementCount === 1 ? "" : "s"}
+                {plural(choice.agreementCount, "agreement", "agreements")}
                 {" · "}
-                {choice.clauses.length} clause{choice.clauses.length === 1 ? "" : "s"}
+                {plural(choice.clauses.length, "clause", "clauses")}
                 {choice.clauses.length > 0 && `: ${formatAssemblyClauseList(choice.clauses)}`}
             </p>
         );

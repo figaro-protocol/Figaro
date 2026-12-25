@@ -12,10 +12,10 @@ import useTokenBalance from "@/lib/core/useTokenBalance";
 import useTokenTransfer from "@/lib/core/useTokenTransfer";
 import { GasCostLine } from "@/components/runtime/GasCostLine";
 import { useTokenSymbol } from "@/hooks/useTokenSymbol";
-import { extractErrorMessage } from "@/lib/shared/errors";
+import { useBusyAction } from "@/lib/shared/useBusyAction";
 import { hexEqual } from "@/lib/shared/evm";
 import { parseSendableToken, typedAmountRefusal } from "@/lib/shared/typedAmount";
-import { tokenFigure } from "@/lib/shared/utils";
+import { tokenFigureWithSymbol } from "@/lib/shared/utils";
 
 type Address = `0x${string}`;
 
@@ -87,7 +87,7 @@ export function PartyTransferPanel({ currency, self, orders, onBatchPath }: Prop
     const { transfer, transferCall, isSending } = useTokenTransfer({ tokenAddress: currency, owner: self });
     const [to, setTo] = useState<string>("");
     const [amount, setAmount] = useState("");
-    const [error, setError] = useState<string | null>(null);
+    const { error, run } = useBusyAction();
     const [sent, setSent] = useState<{ hash: Address; to: Address; amount: bigint } | null>(null);
 
     const unit = typeof symbol === "string" && symbol.length > 0 ? symbol : null;
@@ -99,15 +99,12 @@ export function PartyTransferPanel({ currency, self, orders, onBatchPath }: Prop
 
     const send = async () => {
         if (!recipient || parsed === null) return;
-        setError(null);
-        try {
+        await run("The transfer failed.", async () => {
             const hash = await transfer(recipient.address, parsed);
             setSent({ hash, to: recipient.address, amount: parsed });
             setAmount("");
             refetchBalance();
-        } catch (cause) {
-            setError(extractErrorMessage(cause, "The transfer failed."));
-        }
+        });
     };
 
     return (
@@ -131,7 +128,7 @@ export function PartyTransferPanel({ currency, self, orders, onBatchPath }: Prop
             </p>
             {balanceRead.status === "present" && decimals !== undefined && (
                 <p className="text-xs text-ink-body" data-testid="party-transfer-balance">
-                    Your balance: {tokenFigure(balanceRead.value, decimals)}{unit ? ` ${unit}` : ""}
+                    Your balance: {tokenFigureWithSymbol(balanceRead.value, decimals, unit)}
                 </p>
             )}
             {balanceRead.status === "failed" && (
@@ -207,7 +204,7 @@ export function PartyTransferPanel({ currency, self, orders, onBatchPath }: Prop
                     proseClassName="text-xs text-ink-body"
                     rows={[
                         { label: "To", value: sent.to, testId: "party-transfer-sent-to" },
-                        { label: "Amount", value: `${tokenFigure(sent.amount, decimals)}${unit ? ` ${unit}` : ""}`, testId: "party-transfer-sent-amount" },
+                        { label: "Amount", value: tokenFigureWithSymbol(sent.amount, decimals, unit), testId: "party-transfer-sent-amount" },
                         { label: "Transaction", value: sent.hash, transaction: sent.hash, testId: "party-transfer-sent-tx" },
                     ]}
                 />

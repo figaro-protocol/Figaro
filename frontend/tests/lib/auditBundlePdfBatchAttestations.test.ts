@@ -13,18 +13,11 @@
  * entry with `universe: "batch"`, beside the coordinator's with `"direct"`,
  * and the timeline names it as the batch path's.
  */
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Agreement } from "@figaro-protocol/sdk";
 import { attestationLog, word } from "./__fixtures__/coreLogs";
 
-const { cachedGetLogsMock, CORE, COORDINATOR, VERIFIER } = vi.hoisted(() => ({
-    cachedGetLogsMock: vi.fn(),
-    CORE: "0x1111111111111111111111111111111111111111",
-    COORDINATOR: "0x3333333333333333333333333333333333333333",
-    VERIFIER: "0x2222222222222222222222222222222222222222",
-}));
+const { cachedGetLogsMock } = vi.hoisted(() => ({ cachedGetLogsMock: vi.fn() }));
 
 vi.mock("@/lib/core/eventCache", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/core/eventCache")>()),
@@ -33,26 +26,29 @@ vi.mock("@/lib/core/eventCache", async (importOriginal) => ({
     cachedGetLogs: (...a: unknown[]) => cachedGetLogsMock(...a),
     cachedGetContractEvents: (...a: unknown[]) => cachedGetLogsMock(...a),
 }));
-vi.mock("@/lib/core/contracts", async (importOriginal) =>
-    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: VERIFIER }, coordinator: () => COORDINATOR, batchVerifier: () => VERIFIER }));
+vi.mock("@/lib/core/contracts", async (importOriginal) => {
+    const { CORE, VERIFIER, COORDINATOR } = await import("../support/parties");
+    return (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: VERIFIER }, coordinator: () => COORDINATOR, batchVerifier: () => VERIFIER });
+});
 vi.mock("@/lib/registries/membersRegistryIndexer", () => ({ getAllMemberRegistered: async () => [], getActiveMembers: async () => [] }));
 
 import { buildAuditBundleData } from "@/lib/data/audit/auditBundlePdf";
 import { OrderState, type Order } from "@/lib/core/store";
-import { _resetClauseSpecCache_TESTING_ONLY, loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
+import { _resetClauseSpecCache_TESTING_ONLY } from "@/lib/shared/clauseSpecSource";
 import { activeChain } from "@/lib/shared/chains";
-import { pinSpec } from "./primeClauseSpecs";
+import { pinSpec, authoredSpec } from "./primeClauseSpecs";
+import { loadPinnedSpecs } from "../support/pinnedSpec";
+import { emitsFromEach } from "../support/historyViewMock";
+import { BUYER, COORDINATOR, SELLER, VERIFIER } from "../support/parties";
 
 // A process-log clause (article `attestations`), so its attestations are
 // placed in the clause's timeline.
-const base = JSON.parse(readFileSync(path.resolve(process.cwd(), "../clauses/figaro-consent.json"), "utf8"));
+const base = authoredSpec("figaro-consent");
 const LOG = pinSpec({ ...base, version: 77, block: { ...base.block, design: { ...base.block.design, article: "attestations" } } });
 
 const ORDER = word(0x0d);
 const PROCESS = word(0xab);
 const CHECKOUT = word(0xcd);
-const BUYER = "0x00000000000000000000000000000000000000b1" as const;
-const SELLER = "0x00000000000000000000000000000000000000a1" as const;
 const DIRECT_REF = word(0xd1);
 const BATCH_REF = word(0xba);
 
@@ -73,10 +69,8 @@ const CLIENT = {
 describe("buildAuditBundleData reads both paths", () => {
     beforeAll(async () => {
         _resetClauseSpecCache_TESTING_ONLY();
-        setClauseSpecFetcher(async (uri) => (uri === `mem://${LOG.clauseKey}` ? LOG.bytes : ""));
-        await loadClauseSpec(LOG.clauseKey, `mem://${LOG.clauseKey}`);
-        cachedGetLogsMock.mockImplementation(async (_id: number, opts: { address: string; eventName: string }) =>
-            rows[opts.address.toLowerCase()]?.[opts.eventName] ?? []);
+        await loadPinnedSpecs(LOG);
+        emitsFromEach(cachedGetLogsMock, rows);
     });
     afterAll(() => _resetClauseSpecCache_TESTING_ONLY());
 

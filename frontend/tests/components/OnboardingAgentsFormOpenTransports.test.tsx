@@ -8,17 +8,14 @@ import { describe, expect, it, vi } from "vitest";
 import "../support/mounted";
 import "../support/plainLinks";
 import { WALLET } from "../support/parties";
+import { wizardDraft } from "../support/onboardingDraft";
 import { fireEvent, render, screen } from "@testing-library/react";
 
 const update = vi.fn();
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => WALLET }));
 const STATE = { services: { mcp: "https://agent.example.com/mcp", nostr: "wss://relay.example.com" } };
-vi.mock("@/lib/registries/onboardingState", () => ({
-    useOnboardingState: () => ({ state: STATE, loaded: true, subject: WALLET, update }),
-    onboardingNextHref: () => "/next",
-    onboardingPrevHref: () => "/prev",
-}));
+vi.mock("@/lib/registries/onboardingState", async () => (await import("../support/onboardingDraft")).onboardingStateAloneMock(() => wizardDraft(STATE, WALLET, update)));
 
 import { OnboardingAgentsForm } from "@/components/members/OnboardingAgentsForm";
 

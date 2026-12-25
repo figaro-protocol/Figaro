@@ -27,7 +27,7 @@ import { replyKeySignaturesLine, type useDispatchRace } from "@/lib/checkout/dis
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
-import { tokenFigure } from "@/lib/shared/utils";
+import { plural, tokenFigureWithSymbol } from "@/lib/shared/utils";
 import { parseSendableToken, typedAmountRefusal } from "@/lib/shared/typedAmount";
 import { truncateHex } from "@/lib/shared/formatHex";
 import { namedPathContract } from "@/lib/core/signedCommitment";
@@ -61,6 +61,22 @@ export function DispatchRacePanel({ race, onStart, tokenSymbol, decimals, attemp
     const [windowSeconds, setWindowSeconds] = useState("120");
     const [maxCandidates, setMaxCandidates] = useState("");
     const [ceiling, setCeiling] = useState("");
+
+    // Back to the start, to race again; closed while an order from this
+    // race is being placed.
+    const resetButton = (label: string) => (
+        <Button
+            type="button"
+            variant="quietLink"
+            size="sm"
+            onClick={race.reset}
+            disabled={attemptInFlight}
+            className="self-start"
+            data-testid="race-reset"
+        >
+            {label}
+        </Button>
+    );
 
     if (step === "idle") {
         const windowMs = Math.max(1, Number(windowSeconds) || 120) * 1000;
@@ -157,7 +173,7 @@ export function DispatchRacePanel({ race, onStart, tokenSymbol, decimals, attemp
                     <p className="text-xs text-ink-body" data-testid="race-reply-signatures">{signaturesLine}</p>
                 )}
                 <p className="text-xs font-semibold text-ink-muted">
-                    {quoting ? "Requesting quotes from" : "Racing"} {candidates.length} candidate{candidates.length === 1 ? "" : "s"} — {repliedCount} {quoting ? "quoted" : "available"}
+                    {quoting ? "Requesting quotes from" : "Racing"} {plural(candidates.length, "candidate", "candidates")} — {repliedCount} {quoting ? "quoted" : "available"}
                 </p>
                 <ul className="space-y-2">
                     {candidates.map((c) => (
@@ -178,7 +194,7 @@ export function DispatchRacePanel({ race, onStart, tokenSymbol, decimals, attemp
                                     the draft went out at, which is not a quote. */}
                                 {(!quoting || c.replied) && (
                                     <span className="text-xs font-semibold text-ink-primary">
-                                        {tokenFigure(c.payment, decimals)} {tokenSymbol}
+                                        {tokenFigureWithSymbol(c.payment, decimals, tokenSymbol)}
                                     </span>
                                 )}
                                 {c.replied ? (
@@ -233,17 +249,7 @@ export function DispatchRacePanel({ race, onStart, tokenSymbol, decimals, attemp
                     buyer places the order. A race draft is signed for the
                     direct path. The outcome gates nothing. */}
                 {result.reply && <PresentationCheck payload={result.reply} contract={namedPathContract("direct")} holder="seller" testId="race-presentations" />}
-                <Button
-                    type="button"
-                    variant="link"
-                    size="sm"
-                    onClick={race.reset}
-                    disabled={attemptInFlight}
-                    className="px-0 self-start text-xs text-ink-muted hover:text-ink-body underline"
-                    data-testid="race-reset"
-                >
-                    Race again
-                </Button>
+                {resetButton("Race again")}
             </Card>
         );
     }
@@ -251,17 +257,7 @@ export function DispatchRacePanel({ race, onStart, tokenSymbol, decimals, attemp
     return (
         <Card className="rounded-lg p-4 space-y-2" data-testid="race-panel">
             <p className="text-sm text-error-fg" data-testid="race-error">{error ?? "The race failed."}</p>
-            <Button
-                type="button"
-                variant="link"
-                size="sm"
-                onClick={race.reset}
-                disabled={attemptInFlight}
-                className="px-0 self-start text-xs text-ink-muted hover:text-ink-body underline"
-                data-testid="race-reset"
-            >
-                Try again
-            </Button>
+            {resetButton("Try again")}
         </Card>
     );
 }

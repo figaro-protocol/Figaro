@@ -83,3 +83,18 @@ export const DEPLOYMENT_LINKS: readonly (readonly [string, string, string])[] = 
     ["attestationCoordinator", "core", "figaroCore"],
     ["witnessSwapAndCommitCoordinator", "figaroCore", "figaroCore"],
 ];
+
+/** The fixed parameters the expected-values file states
+ *  (`deployments/<chainId>.expected.json`): [record key, public immutable,
+ *  the path of its value in the file]. The deploy check and the site's
+ *  release comparison both read this table, so a constant is added once. */
+export const STATED_CONSTANTS: readonly (readonly [string, string, readonly string[]])[] = [
+    ["keyRegistry", "registrationDeposit", ["registries", "keyRegistrationDeposit"]],
+    ["membersRegistry", "registrationDeposit", ["registries", "membersRegistrationDeposit"]],
+    ["membersRegistry", "withdrawalCooldown", ["registries", "membersWithdrawalCooldown"]],
+    ["batchVerifier", "programVKey", ["batchVerifier", "programVKey"]],
+    // The swap coordinator's router and Permit2 are outside contracts, which
+    // no deployment record names: the expected-values file states them.
+    ["witnessSwapAndCommitCoordinator", "router", ["witnessSwapAndCommitCoordinator", "router"]],
+    ["witnessSwapAndCommitCoordinator", "permit2", ["witnessSwapAndCommitCoordinator", "permit2"]],
+];

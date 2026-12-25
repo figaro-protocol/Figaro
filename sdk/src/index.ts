@@ -37,7 +37,7 @@ export {
 } from "./abis.js";
 
 // A deployed contract's code against a release's build
-export { maskImmutables, splitMetadata, DEPLOYMENT_LINKS } from "./releaseCode.js";
+export { maskImmutables, splitMetadata, DEPLOYMENT_LINKS, STATED_CONSTANTS } from "./releaseCode.js";
 export type { CodeRange, MetadataSplit } from "./releaseCode.js";
 
 // Swap-funded bond legs (WitnessSwapAndCommitCoordinator's off-chain half)
@@ -373,7 +373,7 @@ export type { Agreement, AgreementProvenance, AgreementClause, ClauseFieldDisclo
 // Prototype-pollution defense for parsed envelopes
 export { strippingReviver } from "./safeJson.js";
 // Whether fetched bytes are the content an IPFS URI names
-export { checkContentAddress, parseIpfsUri, type ContentAddressCheck } from "./contentAddress.js";
+export { checkContentAddress, cidOfUri, parseIpfsUri, type ContentAddressCheck } from "./contentAddress.js";
 // The one size-capped read of a response body
 export { readCappedBytes } from "./cappedRead.js";
 // The one bounded-concurrency walk over a list of reads
@@ -479,6 +479,8 @@ export {
     readPricedLines,
     pricedLinesSum,
     readUtilityTokenPin,
+    readUtilityTokenPins,
+    designClauseSets,
     fillDerivedClauses,
     fillCheckoutDerivations,
     registerCheckoutDerivation,
@@ -516,6 +518,7 @@ export {
     processDesignHashOf,
     deriveProcessDesignSlug,
     processDesignFollows,
+    ProcessDesignRefusedError,
     rootAgreementOf,
     processDesignComposedClauseKeys,
     agreementHashOf,

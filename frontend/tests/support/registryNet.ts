@@ -9,12 +9,13 @@
  *         ...(await import("../support/registryNet")).logReads(),
  *     }));
  */
-import { createHash } from "node:crypto";
 import { decodeEventLog, encodeAbiParameters, encodeEventTopics, type AbiEvent, type Hex } from "viem";
 import { KEY_REGISTRY_ABI, MEMBERS_REGISTRY_ABI } from "@figaro-protocol/sdk";
 import { ZERO_ADDRESS } from "@/lib/shared/evm";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
+import { cidOf } from "./contentAddress";
 import { registeredLog } from "./registeredLog";
+import { CHAIN_ID } from "./parties";
 
 type Contracts = typeof import("@/lib/registries/contracts");
 type IpfsService = typeof import("@/lib/shared/ipfsService");
@@ -76,11 +77,17 @@ export function registryContracts(actual: Contracts) {
     };
 }
 
+/** The real module with the list of keys at `keyRegistry`, for a test that
+ *  stands in for nothing else of the registries. */
+export function keyRegistryAt(actual: Contracts, keyRegistry: Hex) {
+    return { ...actual, REGISTRY_CONTRACTS: { ...actual.REGISTRY_CONTRACTS, keyRegistry }, getKeyRegistry: () => keyRegistry };
+}
+
 /** The public client that reads the list of keys' rows. */
 export function bindingsClient() {
     return {
         publicClient: {
-            chain: { id: 31337 },
+            chain: { id: CHAIN_ID },
             readContract: async ({ args }: { args: [string, string] }) =>
                 net.bindings.get(`${args[0].toLowerCase()}:${args[1].toLowerCase()}`) ?? [ZERO_ADDRESS, 0n, false, ""],
         },
@@ -105,9 +112,6 @@ export function pinnedDocuments(actual: IpfsService, missing = 404) {
 }
 
 // ── What a case puts on the network ────────────────────────────────────────
-
-/** The CID of a document's own bytes. */
-export const cidOf = (text: string) => `f01551220${createHash("sha256").update(text).digest("hex")}`;
 
 /** The URI a registrant records for `body`, with nothing served. */
 export const uriOf = (body: unknown) => `ipfs://${cidOf(JSON.stringify(body))}`;
@@ -160,3 +164,21 @@ export const pinMealCatalog = (member: string) => pin({
     subjectAddress: member, version: "1",
     items: [{ id: "meal", name: "Meal", price: "5", category: "Goods", available: true }],
 });
+
+/** The token the members here price in, "DNM". */
+export const CURRENCY: Hex = `0x${"ab".repeat(20)}`;
+
+/** A member's profile document: priced in `CURRENCY` at `decimals`, bound to
+ *  `design` under "b1", with whatever else `more` states. */
+export const boundProfile = (member: Hex, name: string, design: Hex, decimals: number, more: Record<string, unknown> = {}) => ({
+    name,
+    defaultTokenAddress: CURRENCY,
+    acceptedTokens: [{ address: CURRENCY, symbol: "DNM", decimals }],
+    processBindings: [{ bindingId: "b1", subjectAddress: member, processDesignHash: design, coSellerBindings: [] }],
+    ...more,
+});
+
+/** The member "Kitchen", registered at block 50: bound to `design`, naming its meal catalog. */
+export function registerKitchen(member: Hex, design: Hex, decimals: number, more: Record<string, unknown> = {}) {
+    memberRegistered(member, pin(boundProfile(member, "Kitchen", design, decimals, { ...more, catalogURI: pinMealCatalog(member) })), 50n);
+}

@@ -17,36 +17,29 @@
  * Mounted by FieldControl via the fieldFormatInputs registry — this
  * component knows no clause and no field name.
  */
-import { useState } from "react";
 import { DEVICE_LOCATION_UNREAD, readDeviceGeohash } from "@/lib/shared/deviceLocation";
+import { useBusyAction } from "@/lib/shared/useBusyAction";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
 import { safeRegexTest, capGeohashGrain, geohashCapturePrecision } from "@figaro-protocol/sdk/clauses";
 import type { FieldFormatInputProps } from "@/components/runtime/fieldFormatInputs";
 
 export function GeohashFieldInput({ value, onChange, testId, pattern, disposition, presets }: FieldFormatInputProps) {
-    const [locating, setLocating] = useState(false);
-    const [error, setError] = useState<string | null>(null);
+    const { busy: locating, error, setError, run } = useBusyAction();
     // Grain cap by disposition: a PUBLIC geohash is coarsened to neighborhood
     // grain (it lands in a plaintext, pinned agreement); a PRIVATE one keeps
     // fine grain (factory/machine — it lives encrypted / content-withheld).
     // The SDK's content validation refuses a value past the same cap.
     const maxChars = geohashCapturePrecision(disposition);
 
-    async function fillFromDevice() {
-        setLocating(true);
-        setError(null);
-        try {
-            const hash = await readDeviceGeohash(geohashCapturePrecision(disposition));
-            if (!hash) {
-                setError(DEVICE_LOCATION_UNREAD);
-                return;
-            }
-            onChange(hash);
-        } finally {
-            setLocating(false);
+    const fillFromDevice = () => run(DEVICE_LOCATION_UNREAD, async () => {
+        const hash = await readDeviceGeohash(geohashCapturePrecision(disposition));
+        if (!hash) {
+            setError(DEVICE_LOCATION_UNREAD);
+            return;
         }
-    }
+        onChange(hash);
+    });
 
     const trimmed = value.trim();
     // ReDoS-safe against an attacker-written spec `pattern` (finding 5).
@@ -73,28 +66,28 @@ export function GeohashFieldInput({ value, onChange, testId, pattern, dispositio
                 />
                 <Button
                     type="button"
-                    variant="outline"
-                    size="compact"
+                    variant="outlineSoft"
+                    size="mini"
                     onClick={() => void fillFromDevice()}
                     disabled={locating}
                     data-testid={`${testId}-device`}
                     title="Fill from this device's location"
-                    className="shrink-0 text-[11px] px-2 py-1 rounded border-default text-ink-body hover:bg-paper hover:border-default-strong"
+                    className="shrink-0"
                 >
                     {locating ? "Locating…" : "Use device location"}
                 </Button>
                 {(presets ?? []).map((preset, i) => (
                     <Button
                         key={`${preset.value}-${i}`}
-                        variant="outline"
-                        size="compact"
+                        variant="outlineSoft"
+                        size="mini"
                         type="button"
                         // A preset lands under the same grain cap as a typed
                         // value: where it lands decides, not where it came from.
                         onClick={() => onChange(capGeohashGrain(disposition, preset.value))}
                         data-testid={`${testId}-preset-${i}`}
                         title={preset.value}
-                        className="shrink-0 text-[11px] px-2 py-1 rounded border-default text-ink-body hover:bg-paper hover:border-default-strong"
+                        className="shrink-0"
                     >
                         {preset.label}
                     </Button>

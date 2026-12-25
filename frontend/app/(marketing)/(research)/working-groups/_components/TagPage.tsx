@@ -3,7 +3,6 @@ import { withOg } from "@/lib/shared/pageMetadata";
 import Link from "@/components/shared/Link";
 import { MarketingHero } from "@/components/marketing/MarketingHero";
 import { MarketingSection } from "@/components/marketing/MarketingSection";
-import { Breadcrumb } from "@/components/shared/Breadcrumb";
 import { tagEntry, tagIndex, tagSlug } from "@/app/(marketing)/_lib/paperGroups";
 import { PaperRow } from "./PaperRow";
 
@@ -37,22 +36,12 @@ export function TagPage({ kind, slug }: { kind: TagKind; slug: string }) {
     const noun = kind === "for" ? "industry" : "keyword";
     return (
         <>
-            {/* The trail sits BEFORE the hero, in the container wrapper
-                `/agents/worked-example` already uses. It cannot ride
-                the hero's `lead`: that entry renders inside a <p>, the HTML
-                parser closes a <p> at any <nav>, and the relocated node makes
-                the browser's DOM differ from React's tree — a hydration
-                mismatch (React #418/#423) on all 200 tag pages. */}
-            <div className="container mx-auto px-6 pt-8">
-                <Breadcrumb
-                    items={[
-                        { label: "Working groups", href: "/working-groups" },
-                        { label: kind === "for" ? "By industry" : "By keyword", href: "/working-groups#index" },
-                        { label: entry.label },
-                    ]}
-                />
-            </div>
             <MarketingHero
+                breadcrumb={[
+                    { label: "Working groups", href: "/working-groups" },
+                    { label: kind === "for" ? "By industry" : "By keyword", href: "/working-groups#index" },
+                    { label: entry.label },
+                ]}
                 title={entry.label}
                 lead={
                     <>

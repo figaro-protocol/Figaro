@@ -5,11 +5,8 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
+import { clipboard } from "../support/browserState";
 import { useCopied } from "@/lib/shared/clipboard";
-
-function clipboard(writeText: ((text: string) => Promise<void>) | undefined): void {
-    Object.defineProperty(navigator, "clipboard", { value: writeText ? { writeText } : undefined, configurable: true });
-}
 
 describe("useCopied", () => {
     beforeEach(() => { vi.useFakeTimers(); });
@@ -38,7 +35,7 @@ describe("useCopied", () => {
         await act(async () => { ok = await result.current.copy("x"); });
         expect(ok).toBe(false);
         expect(result.current.copied).toBe(false);
-        clipboard(undefined);
+        clipboard(null);
         await act(async () => { ok = await result.current.copy("x"); });
         expect(ok).toBe(false);
         expect(result.current.copied).toBe(false);

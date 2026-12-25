@@ -9,20 +9,15 @@ import {
     _resetSignPreviewStore_TESTING_ONLY,
     _setSignPreviewMode_TESTING_ONLY,
 } from "@/lib/checkout/orderPreview";
-import type { Commitment, Agreement } from "@figaro-protocol/sdk";
+import type { Agreement } from "@figaro-protocol/sdk";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
+import { madeUpCommitment } from "../support/madeUpCommitment";
 
-const COMMITMENT: Commitment = {
-    processId: "0x" + "00".repeat(32) as `0x${string}`,
-    buyer: ANVIL_ACCOUNTS[1] as `0x${string}`,
-    seller: ANVIL_ACCOUNTS[2] as `0x${string}`,
-    token: "0x" + "ab".repeat(20) as `0x${string}`,
-    payment: 1000000000000000000n,
-    runningTotal: 1000000000000000000n,
-    checkoutHash: "0x" + "cd".repeat(32) as `0x${string}`,
-    salt: 1n,
-    commitDeadline: 9999999999n,
-};
+const COMMITMENT = madeUpCommitment({
+    buyer: ANVIL_ACCOUNTS[1], seller: ANVIL_ACCOUNTS[2], token: `0x${"ab".repeat(20)}`,
+    payment: 1000000000000000000n, runningTotal: 1000000000000000000n,
+    checkoutHash: `0x${"cd".repeat(32)}`, commitDeadline: 9999999999n,
+});
 
 const AGREEMENT: Agreement = {
     version: "a1",

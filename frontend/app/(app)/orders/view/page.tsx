@@ -12,7 +12,7 @@ import { OrderTimelineView } from "../_components/OrderTimelineView";
  */
 export default function OrderPage() {
     return (
-        <QueryParamPage param="process" validate={processIdParam} shows="the live status of one process">
+        <QueryParamPage param="process" validate={processIdParam} shows="the live status of one process" title="Order status">
             {(processId) => <OrderTimelineView processId={processId} />}
         </QueryParamPage>
     );

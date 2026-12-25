@@ -14,8 +14,10 @@
  */
 import React from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/clauseSpecsLoaded";
 import "../support/designerCanvasPage";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { addOrderUnderRoot, canvasProps, mountCanvas } from "../support/designerCanvasKept";
+import { act, cleanup, fireEvent, screen } from "@testing-library/react";
 import type { Order } from "@/lib/core/store";
 
 type Canvas = {
@@ -24,11 +26,9 @@ type Canvas = {
     onAddSubOrder: (id: string) => void;
     onSelectNode: (id: string | null) => void;
 };
-const h = vi.hoisted(() => ({ canvas: null as unknown }));
 
 vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/processes/designer/new"));
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => undefined }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ loaded: true, failed: false, version: 1, errors: [] }) }));
 vi.mock("@/lib/registries/useAgreementRegistry", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/useAgreementRegistry")>()),
     usePublishedAgreements: () => ({ read: { status: "present", value: [] }, refetch: async () => undefined }),
@@ -49,19 +49,13 @@ vi.mock("@/lib/registries/useClauseRegistry", async (importOriginal) => {
         },
     };
 });
-vi.mock("@/components/runtime/TopologyCanvas", () => ({
-    TopologyCanvas: (props: Canvas) => {
-        h.canvas = props;
-        return <div data-testid="topology-canvas" data-orders={props.orders.length} />;
-    },
-}));
 vi.mock("@/app/(tools)/processes/designer/_components/CompositionAssist", () => ({ CompositionAssist: () => null }));
 
 import { NewAssemblyClient } from "@/app/(tools)/processes/designer/new/NewAssemblyClient";
 import { loadAutosave } from "@/lib/designer/syntheticDesignStore";
 import { keyOf, primeClauseSpecs } from "../lib/primeClauseSpecs";
 
-const canvas = () => h.canvas as Canvas;
+const canvas = () => canvasProps<Canvas>();
 
 describe("DesignerCanvas — the real drawer and the real terms panel write the design", () => {
     beforeAll(async () => {
@@ -71,15 +65,11 @@ describe("DesignerCanvas — the real drawer and the real terms panel write the 
     beforeEach(() => {
         cleanup();
         localStorage.clear();
-        h.canvas = null;
     });
 
     async function mountWithTwoOrders() {
-        render(<NewAssemblyClient />);
-        await screen.findByTestId("topology-canvas");
-        await act(async () => {});
-        const root = canvas().orders[0].orderHash;
-        await act(async () => { canvas().onAddSubOrder(root); });
+        await mountCanvas(<NewAssemblyClient />);
+        const root = await addOrderUnderRoot();
         const second = canvas().orders[1].orderHash;
         return { root, second };
     }

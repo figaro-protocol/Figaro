@@ -18,12 +18,6 @@ import { render, screen } from "@testing-library/react";
 
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock());
-vi.mock("@/lib/registries/useMembersRegistry", () => ({
-    // With no wallet the registration read has no subject and stays pending.
-    useMemberProfile: () => ({ read: { status: "pending" } }),
-    useRegistrationDeposit: () => ({ status: "present", value: 10n ** 16n }),
-    useWithdrawalCooldown: () => ({ data: 60n }),
-}));
 
 import { OnboardingReview } from "@/components/members/OnboardingReview";
 

@@ -22,21 +22,15 @@
  * refusal.
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, renderHook } from "@testing-library/react";
-import { privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts";
-import {
-    COMMITMENT_TYPES,
-    ZERO_PROCESS_ID,
-    buildDomain,
-    buildOrderAgreement,
-    computeCheckoutHash,
-    type Commitment,
-    type Hex,
-} from "@figaro-protocol/sdk";
+import "../support/orderFlowQuiet";
+import { renderHook } from "@testing-library/react";
+import { privateKeyToAccount } from "viem/accounts";
+import { ZERO_PROCESS_ID, type Hex } from "@figaro-protocol/sdk";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
-import { keyOf, primeClauseSpecs } from "./primeClauseSpecs";
-import { specSource } from "@/lib/shared/clauseSpecSource";
+import { primeClauseSpecs } from "./primeClauseSpecs";
 import { ANVIL_KEYS } from "../anvilAccounts";
+import { acted as run } from "../support/readStates";
+import { oneItemOrder, signCommitment } from "../support/signedOrder";
 
 const CHAIN_ID = 31337;
 const CORE = "0x00000000000000000000000000000000000000c0" as Hex;
@@ -54,15 +48,7 @@ const s = vi.hoisted(() => ({
     walletPrompts: [] as Array<{ primaryType: string; message: { [field: string]: unknown } }>,
 }));
 
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => s.address }, {
-    useWalletClient: () => ({ data: null }),
-    useSignTypedData: () => ({
-        signTypedDataAsync: async (typedData: { primaryType: string; message: { [field: string]: unknown } }) => {
-            s.walletPrompts.push(typedData);
-            return `0x${"11".repeat(65)}`;
-        },
-    }),
-}));
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).signingWagmiMock<{ primaryType: string; message: { [field: string]: unknown } }>({ address: () => s.address }, (typedData) => { s.walletPrompts.push(typedData); }));
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x00000000000000000000000000000000000000c0" }));
 // The seller's binding is pinned by its own test (sellerBoundAssembly); here it
@@ -78,47 +64,13 @@ vi.mock("@/lib/checkout/orderPreview", async (importOriginal) => ({
 }));
 const commitSignedOrder = vi.fn(async (_args: { payload: CommitmentPayload }) => `0x${"cc".repeat(32)}` as Hex);
 vi.mock("@/lib/core/orderCommitted", () => ({ commitSignedOrder: (args: Parameters<typeof commitSignedOrder>[0]) => commitSignedOrder(args) }));
-vi.mock("@/lib/fee/orderFee", async () => (await import("../support/orderFeeMock")).orderFeeMock());
-vi.mock("@/lib/core/useFigaroActions", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/core/useFigaroActions")>()), useFigaroActions: () => ({ commit: vi.fn() }) }));
-vi.mock("@/lib/composability/useSwapAndCommitActions", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/composability/useSwapAndCommitActions")>()), useSwapAndCommitActions: () => ({ swapAndCommit: vi.fn() }) }));
-vi.mock("@/lib/data/runtimeServicesContext", () => ({ useRuntimeServices: () => ({}) }));
 
 const { useOrderCommitmentFlow } = await import("@/lib/checkout/orderCommitmentFlow");
 
 /** An order between the two keys, its agreement merkled into the signed
  *  checkoutHash so the sign gate passes it. */
 function order(shape: { processId: Hex; payment: bigint; runningTotal: bigint }) {
-    const { agreement } = buildOrderAgreement(buyerAccount.address, sellerAccount.address, {
-        [keyOf("figaro-commerce")]: {
-            lineItems: [{ itemId: "item-1", name: "Item", quantity: 1, unitPrice: shape.payment.toString() }],
-        },
-    }, specSource());
-    const commitment: Commitment = {
-        processId: shape.processId,
-        buyer: buyerAccount.address, seller: sellerAccount.address, token: CURRENCY,
-        payment: shape.payment, runningTotal: shape.runningTotal,
-        checkoutHash: computeCheckoutHash(agreement), salt: 9n, commitDeadline: 9_999_999_999n,
-    };
-    return { agreement, commitment };
-}
-
-/** The EIP-712 Commitment signature `account` makes over `commitment`, on the
- *  FigaroCore domain of the page's chain. */
-function signBy(account: PrivateKeyAccount, commitment: Commitment): Promise<Hex> {
-    return account.signTypedData({
-        domain: buildDomain(CHAIN_ID, CORE),
-        types: COMMITMENT_TYPES,
-        primaryType: "Commitment",
-        message: commitment,
-    });
-}
-
-async function run<T>(act_: () => Promise<T>): Promise<{ value?: T; caught?: unknown }> {
-    let out: { value?: T; caught?: unknown } = {};
-    await act(async () => {
-        try { out = { value: await act_() }; } catch (e) { out = { caught: e }; }
-    });
-    return out;
+    return oneItemOrder(buyerAccount.address, sellerAccount.address, { ...shape, token: CURRENCY, salt: 9n });
 }
 
 const PATHS = [
@@ -155,7 +107,7 @@ describe.each(PATHS)("acceptOrder — $name", ({ signer, counterparty, counterSi
     it("with the counterparty's valid signature, asks the wallet to sign and broadcasts both signatures", async () => {
         s.address = signer.address;
         const { commitment } = order(shape);
-        const counterSig = await signBy(counterparty, commitment);
+        const counterSig = await signCommitment(counterparty, commitment, CORE, CHAIN_ID);
         const { result } = renderHook(() => useOrderCommitmentFlow());
         const { caught } = await run(() => result.current.acceptOrder(incoming(counterSig)));
         expect(caught).toBeUndefined();
@@ -167,8 +119,8 @@ describe.each(PATHS)("acceptOrder — $name", ({ signer, counterparty, counterSi
     });
 
     const refused: Array<[string, () => Promise<Hex | undefined>]> = [
-        ["a signature by another key", () => signBy(strangerAccount, order(shape).commitment)],
-        ["the counterparty's signature over another commitment", () => signBy(counterparty, { ...order(shape).commitment, salt: 10n })],
+        ["a signature by another key", () => signCommitment(strangerAccount, order(shape).commitment, CORE, CHAIN_ID)],
+        ["the counterparty's signature over another commitment", () => signCommitment(counterparty, { ...order(shape).commitment, salt: 10n }, CORE, CHAIN_ID)],
         ["an empty signature", async () => "0x" as Hex],
         ["no signature", async () => undefined],
     ];

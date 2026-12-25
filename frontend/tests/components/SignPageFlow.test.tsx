@@ -27,8 +27,9 @@ import { CLAUSE_KIND, buildOrderAgreement, calculateBonds, computeCheckoutHash, 
 import { registeredLog } from "../support/registeredLog";
 import { tokenFigure } from "@/lib/shared/utils";
 import { serializeCommitmentPayload, type CommitmentPayload } from "@figaro-protocol/sdk/agent";
-import { canonicalFileBytes, keyOf, pinSpec, primeClauseSpecs } from "../lib/primeClauseSpecs";
-import { _resetClauseSpecCache_TESTING_ONLY, loadClauseSpec, setClauseSpecFetcher, specSource } from "@/lib/shared/clauseSpecSource";
+import { keyOf, pinSpec, primeClauseSpecs } from "../lib/primeClauseSpecs";
+import { loadPinnedBesideFiles } from "../support/pinnedSpec";
+import { _resetClauseSpecCache_TESTING_ONLY, specSource } from "@/lib/shared/clauseSpecSource";
 
 const BUYER = ANVIL_ACCOUNTS[1] as Hex;
 const SELLER = ANVIL_ACCOUNTS[2] as Hex;
@@ -65,6 +66,13 @@ const m = vi.hoisted(() => ({
     uncommitted: { isUncommitted: (_p: unknown) => true, known: true } as { isUncommitted: (p: CommitmentPayload) => boolean; known: boolean },
     // Holds an opening of a received order until the test releases it, by its text.
     held: new Map<string, Promise<void>>(),
+    // The latest block the chain answers; null while the read fails.
+    block: { timestamp: 1_000_000_000n } as { timestamp: bigint } | null,
+    // The sender's own bond allowance, and each approval it was asked for.
+    allowanceCovers: true,
+    approved: [] as Array<{ amount: bigint; owner?: string; spender?: string }>,
+    // The flow's send of a fully signed order, recorded.
+    commits: [] as Array<{ payload: unknown; opts: { beforeBroadcast?: () => Promise<void>; relay?: unknown } }>,
 }));
 vi.mock("@/lib/data/handoff/sealedOrders", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@/lib/data/handoff/sealedOrders")>();
@@ -77,13 +85,8 @@ vi.mock("@/lib/data/handoff/sealedOrders", async (importOriginal) => {
         },
     };
 });
-vi.mock("@/lib/registries/membersRegistryIndexer", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/registries/membersRegistryIndexer")>()),
-    getMemberMetadataURI: async () => {
-        if (m.buyerProfile === "failed") throw new Error("the node did not answer");
-        return m.buyerProfile === "with-key" ? "ipfs://bafybuyer" : null;
-    },
-}));
+vi.mock("@/lib/registries/membersRegistryIndexer", async (importOriginal) =>
+    (await import("../support/signedSealingKey")).memberProfileUriMock(await importOriginal<typeof import("@/lib/registries/membersRegistryIndexer")>(), () => m.buyerProfile, "ipfs://bafybuyer"));
 vi.mock("@/lib/checkout/pathChoice", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/checkout/pathChoice")>()),
     usePayloadPath: () => m.path,
@@ -91,14 +94,24 @@ vi.mock("@/lib/checkout/pathChoice", async (importOriginal) => ({
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: "0x1111111111111111111111111111111111111111", batchVerifier: "0x2222222222222222222222222222222222222222" }, batchVerifier: () => "0x2222222222222222222222222222222222222222" }));
 // No relay is named: the batch path's acts wait on one.
-vi.mock("@/lib/registries/profileFetcher", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/registries/profileFetcher")>()),
-    profileReaderForChain: () => async () => null,
-    fetchMemberProfile: async () => ({ name: "Buyer", handoffSealingKey: await (await import("../support/signedSealingKey")).signedKeyFor(BUYER, m.buyerKey) }),
-}));
+vi.mock("@/lib/registries/profileFetcher", async (importOriginal) =>
+    (await import("../support/signedSealingKey")).memberProfileMock(await importOriginal<typeof import("@/lib/registries/profileFetcher")>(),
+        () => ({ member: BUYER, name: "Buyer", key: m.buyerKey }), { profileReaderForChain: () => async () => null }));
 vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/sign", () => new URLSearchParams(m.search)));
 // One client for every render, as wagmi's hook keeps it.
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => m.address, client: () => m.client }));
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => m.address, client: () => m.client }, {
+    ...(await import("../support/chainTimeMock")).chainTimeMock(() => m.block),
+}));
+// The allowance read and the approve are the hook's own; here the allowance
+// either covers the sender's bond or does not, and each approval is recorded.
+vi.mock("@/lib/core/useTokenApproval", () => ({
+    default: (args: { owner?: string; spender?: string }) => ({
+        needsApproval: () => !m.allowanceCovers,
+        approve: (amount: bigint) => { m.approved.push({ amount, owner: args.owner, spender: args.spender }); },
+        approveCall: () => null,
+        isApprovePending: false, isApproveConfirming: false, isApproveSuccess: false, isApproveError: false,
+    }),
+}));
 // The review's reads are the sign action's own (`readSigningInputs`): the
 // clause specs through the registry, then the design. No design is read here.
 vi.mock("@/lib/checkout/orderCommitmentFlow", async (importOriginal) => ({
@@ -109,7 +122,8 @@ vi.mock("@/lib/checkout/orderCommitmentFlow", async (importOriginal) => ({
     },
     useOrderCommitmentFlow: () => ({
         ...m.flow,
-        counterSignAndReturn: (...a: unknown[]) => m.counterSign(...a), quoteAndReturn: vi.fn(), commitOrder: vi.fn(),
+        counterSignAndReturn: (...a: unknown[]) => m.counterSign(...a), quoteAndReturn: vi.fn(),
+        commitOrder: async (payload: unknown, opts: { beforeBroadcast?: () => Promise<void>; relay?: unknown }) => { m.commits.push({ payload, opts }); return "0x01"; },
         answerAndReturn: (...a: unknown[]) => m.answer(...a),
     }),
 }));
@@ -117,10 +131,8 @@ vi.mock("@/lib/registries/useProcessRegistry", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/useProcessRegistry")>()),
     fetchHydratedAssemblyByHash: async () => null,
 }));
-vi.mock("@/lib/registries/contracts", async (importOriginal) => {
-    const actual = await importOriginal<typeof import("@/lib/registries/contracts")>();
-    return { ...actual, REGISTRY_CONTRACTS: { ...actual.REGISTRY_CONTRACTS, keyRegistry: "0x00000000000000000000000000000000000000c1" }, getKeyRegistry: () => "0x00000000000000000000000000000000000000c1" };
-});
+vi.mock("@/lib/registries/contracts", async (importOriginal) =>
+    (await import("../support/registryNet")).keyRegistryAt(await importOriginal<typeof import("@/lib/registries/contracts")>(), "0x00000000000000000000000000000000000000c1"));
 vi.mock("@/lib/core/eventCache", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/core/eventCache")>()),
     cachedGetContractEvents: async () => m.registryRows,
@@ -171,6 +183,7 @@ import { commitmentOrderHash } from "@/lib/core/signedCommitment";
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from "../anvilAccounts";
 import { BLINDING_FIELD } from "../support/privateGradeClause";
 import { signedOrder } from "../support/signedOrder";
+import { gasPricedClient } from "../support/gasClient";
 
 /** The `/sign?payload=` search a link carries: the order sealed to the
  *  connected wallet's published key, which this browser keeps. A link
@@ -494,8 +507,7 @@ describe("/sign — the review reads the clause specs the sign action reads", ()
     /** A payload naming an unread design whose clauses the cache does not
      *  hold: built while the specs are loaded, then the cache is emptied. */
     async function unreadPayloadWithColdCache(): Promise<{ payload: CommitmentPayload; commerce: Hex }> {
-        setClauseSpecFetcher(async (uri) => (uri === "mem://extra" ? EXTRA.bytes : canonicalFileBytes(uri)));
-        await loadClauseSpec(EXTRA.clauseKey, "mem://extra");
+        await loadPinnedBesideFiles({ "mem://extra": EXTRA });
         const commerce = keyOf("figaro-commerce");
         const p = payload();
         const clauses = [...p.agreement.clauses, ...buildOrderAgreement(BUYER, SELLER, { [EXTRA.clauseKey]: { note: "x" } }, specSource()).agreement.clauses];
@@ -777,14 +789,12 @@ describe("/sign — the gas cost of submitting a fully signed order", () => {
 
     async function openSigned() {
         estimated = [];
-        m.client = {
+        m.client = gasPricedClient({
             ...plainClient,
-            estimateContractGas: async (config: Estimated) => {
-                estimated.push(config);
-                return 90_000n;
-            },
-            getGasPrice: async () => 2_000_000_000n,
-        } as typeof m.client;
+            gas: 90_000n,
+            gasPrice: 2_000_000_000n,
+            estimated: (config: Estimated) => { estimated.push(config); },
+        }) as typeof m.client;
         m.search = await sealedLink({ ...payload(), sellerSig: SELLER_SIG });
         render(<SignPage />);
         await flush();
@@ -818,6 +828,97 @@ describe("/sign — the gas cost of submitting a fully signed order", () => {
     });
 });
 
+// A fully signed order read on /sign is sent through the one commit act
+// (`useCommitActReads`), as `/orders` sends it: the deadline is held against
+// the chain's latest block, and the sender's own bond is approved after the
+// flow's confirm (`beforeBroadcast`). The Core refuses a commitment past its
+// deadline and one whose bond it cannot pull, so the page offers neither.
+describe("/sign — sending a fully signed order checks what /orders checks", () => {
+    const SELLER_SIG = `0x${"33".repeat(65)}` as Hex;
+    async function openSigned(order: CommitmentPayload = { ...payload(), sellerSig: SELLER_SIG }) {
+        m.search = await sealedLink(order);
+        render(<SignPage />);
+        await flush();
+        await flush();
+    }
+    afterEach(() => { m.block = { timestamp: 1_000_000_000n }; m.allowanceCovers = true; });
+
+    it("is not offered past the deadline by the chain's time, and the page says the order can no longer be sent", async () => {
+        m.block = { timestamp: payload().commitment.commitDeadline + 1n };
+        await openSigned();
+        expect(screen.queryByTestId("btn-broadcast")).toBeNull();
+        expect(screen.getByTestId("sign-send-expired").textContent).toBe("Its deadline has passed on the chain, so this order can no longer be sent.");
+    });
+
+    it("is not offered while the chain's time cannot be read", async () => {
+        m.block = null;
+        await openSigned();
+        expect(screen.queryByTestId("btn-broadcast")).toBeNull();
+        expect(screen.getByTestId("sign-send-time-unread")).toBeTruthy();
+    });
+
+    it("hands the flow the sender's own bond approval, which approves a short allowance to the Core before the broadcast", async () => {
+        m.allowanceCovers = false;
+        m.commits = [];
+        m.approved = [];
+        await openSigned();
+        fireEvent.click(screen.getByTestId("btn-broadcast"));
+        await flush();
+        expect(m.commits).toHaveLength(1);
+        expect(m.commits[0].opts.relay).toBeNull();
+        // Nothing is approved by the click: the flow runs the step after its confirm.
+        expect(m.approved).toEqual([]);
+        void m.commits[0].opts.beforeBroadcast!();
+        expect(m.approved).toEqual([{
+            amount: calculateBonds(1000n, 1000n).sellerBond,
+            owner: SELLER,
+            spender: "0x1111111111111111111111111111111111111111",
+        }]);
+    });
+
+    it("with an allowance that covers the bond, the step approves nothing and resolves", async () => {
+        m.commits = [];
+        m.approved = [];
+        await openSigned();
+        fireEvent.click(screen.getByTestId("btn-broadcast"));
+        await flush();
+        await expect(m.commits[0].opts.beforeBroadcast!()).resolves.toBeUndefined();
+        expect(m.approved).toEqual([]);
+    });
+
+    // An order still awaiting this wallet's signature approves its bond in a
+    // step of its own, before the signature. Past the deadline the Core
+    // refuses the commit, so an approval sent then is gas paid for nothing:
+    // the step and the counter-signature are held to the same block.
+    it.each([
+        ["a buyer-signed order", () => payload()],
+        ["a draft", () => { const { buyerSig: _b, ...draft } = payload(); return draft as CommitmentPayload; }],
+    ])("%s awaiting this wallet's signature, past the deadline: no bond approval and no counter-signature is offered, and the page says why", async (_name, order) => {
+        m.block = { timestamp: payload().commitment.commitDeadline + 1n };
+        m.approved = [];
+        await openSigned(order());
+        expect(screen.queryByRole("button", { name: "approve the bond" })).toBeNull();
+        expect(screen.getByTestId("sign-counter-sign-expired").textContent).toBe("Its deadline has passed on the chain, so this order can no longer be sent.");
+        expect(screen.queryByTestId("btn-counter-sign")).toBeNull();
+        expect(screen.queryByTestId("btn-counter-sign-return")).toBeNull();
+        expect(m.approved).toEqual([]);
+    });
+
+    it("an order awaiting this wallet's signature, with the chain's time unread: no bond approval is offered until it is read", async () => {
+        m.block = null;
+        await openSigned(payload());
+        expect(screen.queryByRole("button", { name: "approve the bond" })).toBeNull();
+        expect(screen.getByTestId("sign-counter-sign-time-unread")).toBeTruthy();
+    });
+
+    it("an order awaiting this wallet's signature, before the deadline: the bond approval is offered and no hold line shows", async () => {
+        await openSigned(payload());
+        expect(screen.getByRole("button", { name: "approve the bond" })).toBeTruthy();
+        expect(screen.queryByTestId("sign-counter-sign-expired")).toBeNull();
+        expect(screen.queryByTestId("sign-counter-sign-time-unread")).toBeNull();
+    });
+});
+
 // Counter-sign & submit: the commit exists only once this wallet has signed,
 // so the flow holds it (`broadcastCall`) while the wallet asks to send it, and
 // the page shows that call's gas cost then, and none before.
@@ -831,11 +932,12 @@ describe("/sign — the gas cost of the counter-sign's commit, while the wallet 
 
     async function sending(estimate: () => Promise<bigint>, broadcastCall: unknown) {
         estimated = [];
-        m.client = {
+        m.client = gasPricedClient({
             ...plainClient,
-            estimateContractGas: async (config: unknown) => { estimated.push(config); return estimate(); },
-            getGasPrice: async () => 2_000_000_000n,
-        } as typeof m.client;
+            gas: estimate,
+            gasPrice: 2_000_000_000n,
+            estimated: (config: unknown) => { estimated.push(config); },
+        }) as typeof m.client;
         m.flow = { ...m.flow, step: "committing", broadcastCall };
         m.search = await sealedLink(payload());
         render(<SignPage />);
@@ -1032,8 +1134,7 @@ describe("/sign — a race draft in its public form", () => {
     const SECRET = "Back door of 41 Quay Street";
 
     beforeAll(async () => {
-        setClauseSpecFetcher(async (uri) => (uri === "mem://sign-drop-off" ? PRIVATE.bytes : canonicalFileBytes(uri)));
-        await loadClauseSpec(PRIVATE.clauseKey, "mem://sign-drop-off");
+        await loadPinnedBesideFiles({ "mem://sign-drop-off": PRIVATE });
     });
     beforeEach(() => {
         m.buyerProfile = "with-key";

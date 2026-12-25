@@ -26,8 +26,9 @@
  *   - disputeID:            (optional) a forum-side dispute reference, shown for context
  */
 
-import { Suspense, useEffect, useState, useMemo } from "react";
-import { useDepsChanged } from "@/lib/shared/useDepsChanged";
+import { Suspense, useMemo } from "react";
+import { readNetwork } from "@/lib/shared/networkRead";
+import { useNetworkRead } from "@/lib/shared/useNetworkRead";
 import { useSearchParams } from "next/navigation";
 import { createPublicClient, isAddress } from "viem";
 import { mockAwareHttp } from "@/lib/shared/mockTransport";
@@ -211,10 +212,6 @@ function EvidenceDisplayContent() {
     const fromBlockParam = fromBlockRaw && /^\d{1,15}$/.test(fromBlockRaw) ? BigInt(fromBlockRaw) : undefined;
     const disputeID = disputeIdRaw && /^\d{1,20}$/.test(disputeIdRaw) ? disputeIdRaw : null;
 
-    const [timeline, setTimeline] = useState<ProcessTimeline | null>(null);
-    const [error, setError] = useState<string | null>(null);
-    const [loading, setLoading] = useState(true);
-    const [readFailed, setReadFailed] = useState(false);
     const clientError = useMemo(() => {
         if (!rpcUrl) return null;
         return isAllowedRpcUrl(rpcUrl)
@@ -229,8 +226,8 @@ function EvidenceDisplayContent() {
         return createPublicClient({ transport: mockAwareHttp(rpcUrl) });
     }, [rpcUrl, clientError]);
 
-    // A link that cannot be read is told during render, on the render its
-    // parameters change (`useDepsChanged`); the effect reads the chain only.
+    // A link that cannot be read is told in the place of the timeline, and
+    // nothing is read for it.
     const linkError = !processId
         ? "Missing processId query parameter."
         : clientError
@@ -242,59 +239,30 @@ function EvidenceDisplayContent() {
               : coordinatorParam && !isAddress(coordinatorParam)
                 ? "Invalid coordinatorAddress — must be a valid EVM address."
                 : null;
-    const linkChanged = useDepsChanged([client, clientError, processId, coreAddressParam, coordinatorParam, fromBlockParam, chainIdParam]);
-    if (linkChanged && linkError) {
-        setError(linkError);
-        setLoading(false);
-    }
 
-    useEffect(() => {
-        if (linkError || !processId || !client) return;
-
-        void (async () => {
-            try {
-                // The RPC is the link's choice, so its logs never enter the
-                // site's shared event cache; the coordinator and the first block
-                // are the link's too, when it names them.
-                const tl = await buildProcessTimeline(processId, coreAddressParam ?? undefined, {
-                    outside: client,
-                    ...(coordinatorParam ? { coordinatorAddress: coordinatorParam } : {}),
-                    ...(fromBlockParam !== undefined ? { fromBlock: fromBlockParam } : {}),
-                });
-                if (chainIdParam && Number(chainIdParam) !== tl.chainId) {
-                    setError(`The link names chain ${chainIdParam}, but its RPC answers for chain ${tl.chainId}.`);
-                    return;
-                }
-                setTimeline(tl);
-            } catch (cause: unknown) {
-                // A failed read shows no timeline: the page says that the
-                // network could not be read.
-                console.warn("[evidence-display] timeline read failed:", cause);
-                setReadFailed(true);
-            } finally {
-                setLoading(false);
-            }
-        })();
-    }, [linkError, client, processId, coreAddressParam, coordinatorParam, fromBlockParam, chainIdParam]);
-
-    // ── Loading state ───────────────────────────────────────────────
-    if (loading) {
-        return (
-            <div className="min-h-screen bg-canvas flex items-center justify-center">
-                <div className="text-sm text-ink-muted animate-pulse">
-                    Loading process timeline…
-                </div>
-            </div>
-        );
-    }
-
-    if (readFailed) {
-        return (
-            <div className="min-h-screen bg-canvas p-8">
-                <NetworkReadFailedNotice what="this process's timeline" testId="evidence-read-failed" />
-            </div>
-        );
-    }
+    // The timeline is the read of this link's own parameters
+    // (`useNetworkRead`, which needs no wallet provider): from the render they
+    // change in until their answer lands the page is loading, and an earlier
+    // link's timeline, failure or refusal is never shown for a later one. The
+    // answer is the timeline, or the refusal of a link that names one chain
+    // while its RPC answers for another.
+    const read = useNetworkRead<{ timeline: ProcessTimeline } | { refusal: string }>(
+        linkError || !processId || !client ? null : [client, processId, coreAddressParam, coordinatorParam, fromBlockParam, chainIdParam],
+        () => readNetwork("evidence-display", async () => {
+            // The RPC is the link's choice, so its logs never enter the
+            // site's shared event cache; the coordinator and the first block
+            // are the link's too, when it names them.
+            const tl = await buildProcessTimeline(processId as `0x${string}`, coreAddressParam ?? undefined, {
+                outside: client as NonNullable<typeof client>,
+                ...(coordinatorParam ? { coordinatorAddress: coordinatorParam } : {}),
+                ...(fromBlockParam !== undefined ? { fromBlock: fromBlockParam } : {}),
+            });
+            return chainIdParam && Number(chainIdParam) !== tl.chainId
+                ? { refusal: `The link names chain ${chainIdParam}, but its RPC answers for chain ${tl.chainId}.` }
+                : { timeline: tl };
+        }),
+    );
+    const error = linkError ?? (read.status === "present" && "refusal" in read.value ? read.value.refusal : null);
 
     // ── Error state (the link's own parameters) ─────────────────────
     if (error) {
@@ -308,7 +276,29 @@ function EvidenceDisplayContent() {
         );
     }
 
-    if (!timeline) return null;
+    // ── Loading state ───────────────────────────────────────────────
+    if (read.status === "pending") {
+        return (
+            <div className="min-h-screen bg-canvas flex items-center justify-center">
+                <div className="text-sm text-ink-muted animate-pulse">
+                    Loading process timeline…
+                </div>
+            </div>
+        );
+    }
+
+    // A failed read shows no timeline: the page says that the network could
+    // not be read.
+    if (read.status === "failed") {
+        return (
+            <div className="min-h-screen bg-canvas p-8">
+                <NetworkReadFailedNotice what="this process's timeline" testId="evidence-read-failed" />
+            </div>
+        );
+    }
+
+    if (read.status !== "present" || !("timeline" in read.value)) return null;
+    const { timeline } = read.value;
 
     // ── Success ─────────────────────────────────────────────────────
     return (

@@ -219,11 +219,13 @@ describe("member wizard steps: the assembly-registry read shows no row it did no
         expect(submitButton(container)).not.toBeDisabled();
     });
 
-    it.each(WIZARD_STEPS)("%s — the read is in flight: no line about the network", async (_route, Step) => {
+    it.each(WIZARD_STEPS)("%s — the read is in flight: no row and no line about the network", async (_route, Step, fromRead) => {
         m.choices = PENDING;
         const { container } = render(<Step />);
         await flush();
         expect(container.textContent ?? "").not.toContain(STEP_NOTICE);
+        expect(container.textContent ?? "").not.toMatch(ERROR_TEXT);
+        expect(container.querySelector(fromRead)).toBeNull();
     });
 });
 
@@ -335,7 +337,7 @@ describe("the member page files hold their view's read states", () => {
         expect(container.textContent).not.toContain(NOTICE);
     });
 
-    it.each(STEP_FILES)("%s — failed: the line, no row, the save disabled; empty: no row, no line; in flight: no line", async (_route, Page, prefix) => {
+    it.each(STEP_FILES)("%s — failed: the line, no row, the save disabled; empty: no row, no line; in flight: no row, no line", async (_route, Page, prefix) => {
         m.choices = FAILED;
         const failed = render(<Page />);
         await flush();
@@ -356,6 +358,7 @@ describe("the member page files hold their view's read states", () => {
         const pending = render(<Page />);
         await flush();
         expect(pending.container.textContent).not.toContain(STEP_NOTICE);
+        expect(pending.container.querySelector(`[data-testid^="${prefix}-"]`)).toBeNull();
     });
 
     it.each(STEP_FILES)("%s — no wallet, the read present: the registry's process design shows, and no prompt to connect stands in for it", async (_route, Page, prefix) => {

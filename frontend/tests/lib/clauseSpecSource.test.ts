@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { PROVENANCE_LEAF_KEY, anchorClauseSpec, canonicalize, type Anchored } from "@figaro-protocol/sdk";
 import {
@@ -22,7 +20,8 @@ import {
     _resetClauseSpecCache_TESTING_ONLY,
 } from "@/lib/shared/clauseSpecSource";
 import { catalogFieldsOfClause } from "@/lib/registries/catalogClauseValues";
-import { keyOf, pinSpec, primeClauseSpecs } from "./primeClauseSpecs";
+import { keyOf, pinSpec, primeClauseSpecs, authoredSpec } from "./primeClauseSpecs";
+import { loadPinnedSpecs, serveSpec } from "../support/pinnedSpec";
 import { BLINDING_FIELD } from "../support/privateGradeClause";
 
 /** Serve `document`'s canonical bytes from every URI and return its key —
@@ -88,7 +87,7 @@ describe("clauseSpecSource — catalog-authored fills (derive, not hardcode)", (
 describe("clauseSpecSource — a private field is never offered to a fill list", () => {
 
     it("drops a private field a stranger's spec names in design.fills, catalogueFills or profileFills: those values are pinned in plain text", async () => {
-        const key = serve({
+        const key = await serveSpec({
             clauseId: "test-private-filled",
             version: 1,
             title: "Private filled",
@@ -100,7 +99,6 @@ describe("clauseSpecSource — a private field is never offered to a fill list",
                 runtime: { interaction: null },
             },
         });
-        await loadClauseSpec(key, "ipfs://fake-private-fills");
         expect(getClauseSpec(key)?.hints?.catalogueFills).toEqual(["grade"]);
         expect(clauseDesignFills(key)).toEqual([]);
         expect(clauseCatalogFills(key)).toEqual([]);
@@ -111,7 +109,7 @@ describe("clauseSpecSource — a private field is never offered to a fill list",
     });
 
     it("keeps a public field the same lists name", async () => {
-        const key = serve({
+        const key = await serveSpec({
             clauseId: "test-public-filled",
             version: 1,
             title: "Public filled",
@@ -123,7 +121,6 @@ describe("clauseSpecSource — a private field is never offered to a fill list",
                 runtime: { interaction: null },
             },
         });
-        await loadClauseSpec(key, "ipfs://fake-public-fills");
         expect(clauseDesignFills(key)).toEqual(["grade"]);
         expect(clauseCatalogFills(key)).toEqual(["grade"]);
         expect(clauseProfileFills(key)).toEqual(["grade"]);
@@ -156,7 +153,7 @@ describe("clauseSpecSource — async loadClauseSpec via fetcher", () => {
     });
 
     it("the SpecSource adapter carries the key and EVERY collection hint — designFills included (a dropped hint silently strips designer values at publish)", async () => {
-        const key = serve({
+        const key = await serveSpec({
             clauseId: "test-designer-fills",
             version: 1,
             title: "Test Designer Fills",
@@ -168,7 +165,6 @@ describe("clauseSpecSource — async loadClauseSpec via fetcher", () => {
                 runtime: { interaction: null },
             },
         });
-        await loadClauseSpec(key, "ipfs://fake-fills");
         const view = specSource().get(key);
         expect(view?.clauseKey).toBe(key);
         expect(view?.hints?.article).toBe("resolution");
@@ -177,7 +173,7 @@ describe("clauseSpecSource — async loadClauseSpec via fetcher", () => {
     });
 
     it("the SpecSource adapter carries a stranger's time-window and endpoints marks under its own field names", async () => {
-        const key = serve({
+        const key = await serveSpec({
             clauseId: "test-rental-route",
             version: 1,
             title: "Test Rental Route",
@@ -192,7 +188,6 @@ describe("clauseSpecSource — async loadClauseSpec via fetcher", () => {
                 runtime: { interaction: null },
             },
         });
-        await loadClauseSpec(key, "ipfs://fake-marks");
         const view = specSource().get(key);
         expect(view?.hints?.timeWindow).toEqual({ start: "pickUpAt", end: "returnBy" });
         expect(view?.hints?.endpoints).toEqual({ from: "pickUpAt", to: "returnBy" });
@@ -221,7 +216,7 @@ describe("clauseSpecSource — async loadClauseSpec via fetcher", () => {
     });
 
     it("verifies a spec fetched under a key whose block differs from the designer's, and reads the block it fetched", async () => {
-        const designed = JSON.parse(readFileSync(path.resolve(process.cwd(), "../clauses/figaro-geolocation.json"), "utf8"));
+        const designed = authoredSpec("figaro-geolocation");
         const { clauseKey } = pinSpec(designed);
         const restyled = structuredClone(designed);
         restyled.block.design.article = "resolution";
@@ -234,7 +229,7 @@ describe("clauseSpecSource — async loadClauseSpec via fetcher", () => {
     });
 
     it("refuses a spec fetched under the key whose fields differ from the designer's", async () => {
-        const designed = JSON.parse(readFileSync(path.resolve(process.cwd(), "../clauses/figaro-geolocation.json"), "utf8"));
+        const designed = authoredSpec("figaro-geolocation");
         const { clauseKey } = pinSpec(designed);
         const changed = structuredClone(designed);
         changed.fields[1].type = "integer";
@@ -285,27 +280,22 @@ describe("clauseLadderField — the runtime ladder is the field block.runtime.la
         stages: {},
         block: { design: { article: "attestations" }, runtime },
     });
-    const load = async (document: unknown) => {
-        const key = serve(document);
-        await loadClauseSpec(key, "mem://stranger");
-        return key;
-    };
 
     it("a stranger's clause with enum fields and no mark gets no ladder", async () => {
-        expect(clauseLadderField(await load(stranger({})))).toBeNull();
+        expect(clauseLadderField(await serveSpec(stranger({})))).toBeNull();
     });
 
     it("a stranger's clause that marks its second enum gets that field as its ladder", async () => {
-        const ladder = clauseLadderField(await load(stranger({ ladder: "milestone" })));
+        const ladder = clauseLadderField(await serveSpec(stranger({ ladder: "milestone" })));
         expect(ladder?.name).toBe("milestone");
         expect(ladder?.values).toEqual(["dug", "poured", "cured"]);
         expect(labelEnumValue(ladder, "dug")).toBe("Dug");
     });
 
     it("a mark the spec's own fields contradict marks nothing", async () => {
-        expect(clauseLadderField(await load(stranger({ ladder: "absent" })))).toBeNull();
+        expect(clauseLadderField(await serveSpec(stranger({ ladder: "absent" })))).toBeNull();
         const textField = { ...stranger({ ladder: "note" }), fields: [{ name: "note", type: "string", required: true }] };
-        expect(clauseLadderField(await load(textField))).toBeNull();
+        expect(clauseLadderField(await serveSpec(textField))).toBeNull();
     });
 });
 
@@ -343,9 +333,7 @@ describe("a clause is its spec — two specs that share a name are two clauses",
         const v2 = { ...base, version: 2, title: "Multi v2" };
         const a = pinSpec(base);
         const b = pinSpec(v2);
-        setClauseSpecFetcher(async (uri) => (uri.includes("v2") ? b.bytes : a.bytes));
-        await loadClauseSpec(a.clauseKey, "ipfs://fake-v1");
-        await loadClauseSpec(b.clauseKey, "ipfs://fake-v2");
+        await loadPinnedSpecs(a, b);
         expect(getClauseSpec(a.clauseKey)?.title).toBe("Multi v1");
         expect(getClauseSpec(b.clauseKey)?.title).toBe("Multi v2");
         expect(listKnownClauses().filter((c) => c.clauseId === "multi-v")).toHaveLength(2);
@@ -377,9 +365,7 @@ describe("a clause is its spec — two specs that share a name are two clauses",
     it("the drawer's grouping lists one row per key, labeled by the spec's own name and version", async () => {
         const a = pinSpec(base);
         const b = pinSpec({ ...base, version: 2, title: "Multi v2" });
-        setClauseSpecFetcher(async (uri) => (uri.includes("v2") ? b.bytes : a.bytes));
-        await loadClauseSpec(a.clauseKey, "ipfs://fake-v1");
-        await loadClauseSpec(b.clauseKey, "ipfs://fake-v2");
+        await loadPinnedSpecs(a, b);
         const rows = groupClausesByArticle().flatMap((g) => g.clauses);
         expect(rows.map((r) => r.clauseKey)).toEqual([a.clauseKey, b.clauseKey]);
         expect(rows.map((r) => `${r.clauseId}@${r.version}`)).toEqual(["multi-v@1", "multi-v@2"]);
