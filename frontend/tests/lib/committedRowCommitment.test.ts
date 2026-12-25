@@ -25,12 +25,12 @@ vi.mock("@/lib/core/contracts", async (importOriginal) =>
 import { computeCommitmentProcessId, computeOrderHash, type Commitment } from "@figaro-protocol/sdk";
 import { committedRowCommitment } from "@/lib/core/signedCommitment";
 import { madeUpCommitment } from "../support/madeUpCommitment";
+import { zeroHash } from "viem";
 
 const CHAIN = 11155111;
-const ZERO = `0x${"00".repeat(32)}` as const;
 
 const signedRoot = madeUpCommitment({
-    processId: ZERO,
+    processId: zeroHash,
     buyer: "0x70997970c51812dc3a010c7d01b50e0d17dc79c8",
     seller: "0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc",
     token: "0x00000000000000000000000000000000000070c1",
@@ -40,14 +40,14 @@ const signedRoot = madeUpCommitment({
 /** The row the chain emits for a signed commitment: the derived process id
  *  and the order hash under `contract`'s domain. */
 function emitted(signed: Commitment, contract: `0x${string}`) {
-    const processId = signed.processId === ZERO ? computeCommitmentProcessId(signed, CHAIN, contract) : signed.processId;
+    const processId = signed.processId === zeroHash ? computeCommitmentProcessId(signed, CHAIN, contract) : signed.processId;
     return { ...signed, processId, orderHash: computeOrderHash(signed, CHAIN, contract) };
 }
 
 describe("committedRowCommitment", () => {
     it("gives back a root's signed commitment, its process id restored to zero", () => {
         const row = emitted(signedRoot, CORE);
-        expect(row.processId).not.toBe(ZERO);
+        expect(row.processId).not.toBe(zeroHash);
         expect(committedRowCommitment(row, CHAIN, "direct")).toEqual(signedRoot);
     });
 

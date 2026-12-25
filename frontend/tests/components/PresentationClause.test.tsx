@@ -44,7 +44,7 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ 
 
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 import { primeClauseSpecs } from "../lib/primeClauseSpecs";
-import { credentialProofClause, presentationOrder, registerStandInVerifier, standInPresentation, standInRequest } from "../support/presentationStandIn";
+import { credentialProofClause, presentationOrder, registerStandInVerifier, standInPresentation, standInRequest, STAND_IN_SELLER, STAND_IN_TOKEN } from "../support/presentationStandIn";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import { getFieldFormatInput } from "@/components/runtime/fieldFormatInputs";
 import { PresentationCheck } from "@/components/runtime/PresentationCheck";
@@ -53,7 +53,7 @@ import { PresentationAttachPanel } from "@/components/runtime/PresentationAttach
 const STAND_IN = "frontend-test-stand-in-presentation";
 registerStandInVerifier(STAND_IN);
 
-const SELLER = "0xAd29D7a8aD3639F97798c768202F27C1dE81DC55" as Hex;
+const SELLER = STAND_IN_SELLER;
 const REQUEST = standInRequest(STAND_IN);
 
 let clauseKey: Hex;
@@ -63,7 +63,7 @@ let payload: CommitmentPayload;
 beforeAll(async () => {
     await primeClauseSpecs(["figaro-credential-proof"]);
     const made = presentationOrder(REQUEST, {
-        buyer: BUYER, seller: SELLER, token: "0x5615dEB798BB3E4dFa0139dFa1b3D433Cc23b72f", payment: 100n, runningTotal: 100n, commitDeadline: 2000n,
+        buyer: BUYER, seller: SELLER, token: STAND_IN_TOKEN, payment: 100n, runningTotal: 100n, commitDeadline: 2000n,
     });
     clauseKey = made.clauseKey;
     requestField = made.fields.request;

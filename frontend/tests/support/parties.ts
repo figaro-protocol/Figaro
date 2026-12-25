@@ -51,3 +51,7 @@ export const TWO_NOTE_AGREEMENT: Agreement = {
         { clause: `0x${"0b".repeat(32)}`, data: { note: "b" } },
     ],
 };
+
+/** An endpoint and a Core outside the site's deployment, as a link may name them. */
+export const OUTSIDE_RPC = "https://rpc.outside.example";
+export const OUTSIDE_CORE = "0x00000000000000000000000000000000000ffe01";

@@ -18,7 +18,8 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { PROCESS } from "../support/parties";
+import { OUTSIDE_CORE, OUTSIDE_RPC, PROCESS } from "../support/parties";
+import { emptyTimeline } from "../support/emptyTimeline";
 import { render, screen, waitFor } from "@testing-library/react";
 import type { ProcessTimeline } from "@/lib/data/audit/processTimeline";
 
@@ -51,24 +52,8 @@ import { pageRpcUrl as namedPageRpcUrl } from "@/lib/shared/publicClient";
 if (!namedPageRpcUrl) throw new Error("the page names no endpoint on the local chain");
 const pageRpcUrl: string = namedPageRpcUrl;
 
-const OUTSIDE_RPC = "https://rpc.outside.example";
-const OUTSIDE_CORE = "0x00000000000000000000000000000000000ffe01";
-
 function timeline(over: Partial<ProcessTimeline> = {}): ProcessTimeline {
-    return {
-        processId: PROCESS,
-        chainId: activeChain.id,
-        coreAddress: CONTRACTS.core,
-        coordinatorAddress: null,
-        batchVerifierAddress: null,
-        scannedFromBlock: 0n,
-        generatedAt: "2000-01-01T00:00:00.000Z",
-        events: [],
-        participants: [],
-        missing: [],
-        summary: { orderCount: 0, resolvedCount: 0, totalPayment: "0", totalSellerPayout: "0", totalBuyerPayout: "0" },
-        ...over,
-    } as unknown as ProcessTimeline;
+    return emptyTimeline({ processId: PROCESS, chainId: activeChain.id, coreAddress: CONTRACTS.core, missing: [], ...over });
 }
 
 function link(params: Record<string, string>) {

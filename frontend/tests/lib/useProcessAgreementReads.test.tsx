@@ -21,9 +21,9 @@ vi.mock("@/lib/core/agreementFetch", () => ({ fetchAgreement: (hash: string) => 
 
 import { useProcessAgreementReads, useProcessAgreements } from "@/hooks/useProcessAgreements";
 import { freshAgreementStores } from "../support/browserState";
+import { zeroHash } from "viem";
 
 const FAILS = `0x${"f0".repeat(32)}` as `0x${string}`;
-const ZERO = `0x${"00".repeat(32)}`;
 /** A committed agreement, and the checkoutHash its order carries: the key the hook reads it under. */
 const AGREEMENT: Agreement = {
     version: "a1",
@@ -111,8 +111,8 @@ describe("useProcessAgreementReads", () => {
     });
 
     it("a zero checkoutHash names no agreement: absent, and nothing is fetched", () => {
-        const { result } = renderHook(() => useProcessAgreementReads([ZERO]));
-        expect(result.current.get(ZERO)?.status).toBe("absent");
+        const { result } = renderHook(() => useProcessAgreementReads([zeroHash]));
+        expect(result.current.get(zeroHash)?.status).toBe("absent");
         expect(m.fetch).not.toHaveBeenCalled();
     });
 
