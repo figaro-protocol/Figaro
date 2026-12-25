@@ -9,7 +9,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { planSubOrderSellers, rootAgreementOf } from "@figaro-protocol/sdk";
 import { deriveAgreementGroups } from "@/lib/checkout/checkoutDerivations";
-import { requiredCoSellerClauses } from "@/lib/registries/assemblyChoices";
+import { requiredCoSellerClauses } from "@/lib/registries/processDesignChoices";
 import {
     _resetClauseSpecCache_TESTING_ONLY,
 } from "@/lib/shared/clauseSpecSource";
@@ -34,8 +34,8 @@ const hydrated = hydrateAuthored({
         { id: "second", clauses: { [CLAUSE_B]: {} } },
     ],
 }, { compose: false });
-const pickedAssembly = {
-    hydratedAssembly: hydrated,
+const pickedProcessDesign = {
+    hydratedProcessDesign: hydrated,
     coSellerBindings: [{ clauseKey: CLAUSE_B, addresses: [CO] }],
 };
 const catalogs = [
@@ -51,13 +51,13 @@ describe("deriveAgreementGroups — two entries that follow nothing", () => {
     afterAll(() => _resetClauseSpecCache_TESTING_ONLY());
 
     it("the SDK takes the first as root and plans the second against its bound co-seller", () => {
-        expect(rootAgreementOf(hydrated.assembly).id).toBe("first");
-        expect(planSubOrderSellers(pickedAssembly).map(({ node, seller }) => [node.nodeId, seller]))
+        expect(rootAgreementOf(hydrated.processDesign).id).toBe("first");
+        expect(planSubOrderSellers(pickedProcessDesign).map(({ node, seller }) => [node.nodeId, seller]))
             .toEqual([["second", CO]]);
     });
 
     it("names the lead seller on the root and the planned co-seller on the second", () => {
-        const groups = deriveAgreementGroups({ pickedAssembly, leadAddress: LEAD, sellerCatalogs: catalogs });
+        const groups = deriveAgreementGroups({ pickedProcessDesign, leadAddress: LEAD, sellerCatalogs: catalogs });
         expect(groups.map((g) => [g.key, g.label])).toEqual([
             ["first", "Lead seller"],
             ["second", "Co-seller"],
@@ -66,7 +66,7 @@ describe("deriveAgreementGroups — two entries that follow nothing", () => {
 
     it("leaves the second to be assigned when the seller binds it no co-seller", () => {
         const groups = deriveAgreementGroups({
-            pickedAssembly: { hydratedAssembly: hydrated, coSellerBindings: [] },
+            pickedProcessDesign: { hydratedProcessDesign: hydrated, coSellerBindings: [] },
             leadAddress: LEAD,
             sellerCatalogs: catalogs,
         });

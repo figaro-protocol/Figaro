@@ -34,7 +34,7 @@ export function workspaceMock(model: () => unknown) {
 
 /** A process of one order from `SELLER` to `BUYER`. */
 export function oneOrderProcess(
-    order: Partial<OrderNodeModel> & Pick<OrderNodeModel, "state" | "currency">,
+    order: Partial<OrderNodeModel> & Pick<OrderNodeModel, "state" | "token">,
     onBatchPath = false,
 ): ProcessModel {
     const full: OrderNodeModel = {
@@ -49,5 +49,5 @@ export function oneOrderProcess(
         capabilities: [],
         ...order,
     };
-    return { processId: PROCESS, rootOrderId: ORDER, currency: order.currency, orders: [full], capabilities: [], onBatchPath };
+    return { processId: PROCESS, rootOrderId: ORDER, token: order.token, orders: [full], capabilities: [], onBatchPath };
 }

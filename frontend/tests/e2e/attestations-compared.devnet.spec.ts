@@ -3,7 +3,7 @@
  * parties' attestations under one stage, end to end.
  *
  * `/orders/view` mounts `StageAttestationComparison` under the timeline. For
- * a clause whose spec declares it assembly-scoped and declares a witness
+ * a clause whose spec declares it process-design-scoped and declares a witness
  * stage, it compares every party's filing under that stage, field by field,
  * from the attestation log and the content each fingerprint resolves to.
  * The component is covered alone by
@@ -12,7 +12,7 @@
  *
  *   commit   → two orders, one per process, buyer anvil[0] and seller
  *              anvil[14], each agreement composing the commerce clause and the
- *              property-transfer clause (assembly-scoped, stage 1 a witness
+ *              property-transfer clause (process-design-scoped, stage 1 a witness
  *              stage), located by name over the clauses the chain registered;
  *              signed by both and committed on FigaroCore
  *   attest   → on each, the buyer and the seller attest stage 1 of the
@@ -39,7 +39,7 @@ import { test, expect } from './devnet-multi-test';
 import { keccak256, stringToHex, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { encodeContentFromSpec } from '@figaro-protocol/sdk/clauses';
-import { clauseIsAssemblyScoped, getClauseSpec } from '@/lib/shared/clauseSpecSource';
+import { clauseIsProcessDesignScoped, getClauseSpec } from '@/lib/shared/clauseSpecSource';
 import { keyOf, pinWitnessBytes, primeRegisteredClauseSpecs, readLocalDeploymentConfig } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { commitRootOrder, rootOrderFrom, resolveRootOrder, attestDirect, attestations, openOrderPage } from './devnet-steps';
@@ -63,7 +63,7 @@ test.describe('ATTESTATIONS COMPARED — the order page compares the parties\' f
         const TRANSFER = keyOf('figaro-property-transfer');
         const transferSpec = getClauseSpec(TRANSFER);
         expect(transferSpec, 'the property-transfer clause is registered and its spec loads').toBeTruthy();
-        expect(clauseIsAssemblyScoped(TRANSFER), 'its spec declares it composed for the whole process design').toBe(true);
+        expect(clauseIsProcessDesignScoped(TRANSFER), 'its spec declares it composed for the whole process design').toBe(true);
         const stageFields = transferSpec!.stages?.[STAGE];
         expect(stageFields, 'its spec declares stage 1 a witness stage').toBeTruthy();
         const revisedTermsLabel = stageFields!.find((f) => f.name === 'revisedTermsHash')?.label;

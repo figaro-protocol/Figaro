@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * The registration lists of one address: the assemblies, agreements and
+ * The registration lists of one address: the process designs, agreements and
  * clauses a wallet registered, on `/processes/designer` and
  * `/clauses/register`.
  *

@@ -1,6 +1,6 @@
 /**
  * CheckoutView, from the click to what is signed and approved, over the real
- * checkout walk (`executeAssemblyCheckout`).
+ * checkout walk (`executeProcessDesignCheckout`).
  *
  * A process of two orders: the root, the cart's meal (a payment of 5), and a
  * sub-order to a courier for a ride (a payment of 2, so a running total of
@@ -54,21 +54,21 @@ vi.mock("@/lib/registries/useRegisteredCatalogs", async () => (await import("../
 const BOUND_LIST = vi.hoisted(() => [{
     slug: "two",
     name: "Two",
-    hydratedAssembly: {
-        assembly: {
+    hydratedProcessDesign: {
+        processDesign: {
             agreements: [
                 { id: "agreement-0", agreementHash: `0x${"a0".repeat(32)}`, clauses: {} },
                 { id: "agreement-1", agreementHash: `0x${"a1".repeat(32)}`, clauses: {} },
             ],
-            processClauses: {},
+            processDesignClauses: {},
         },
         // Each agreement's registered agreement, by its key, as the hydration reads it.
         agreements: { [`0x${"a0".repeat(32)}`]: { clauses: {} }, [`0x${"a1".repeat(32)}`]: { clauses: {} } },
     },
     coSellerBindings: [],
 }]);
-vi.mock("@/lib/registries/useMemberBoundAssemblies", () => ({
-    useMemberBoundAssemblies: () => ({ status: "present", value: BOUND_LIST }),
+vi.mock("@/lib/registries/useMemberBoundProcessDesigns", () => ({
+    useMemberBoundProcessDesigns: () => ({ status: "present", value: BOUND_LIST }),
     withBoundCoSellers: (a: unknown) => a,
 }));
 vi.mock("@figaro-protocol/sdk", async (importOriginal) => {

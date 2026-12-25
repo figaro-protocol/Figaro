@@ -30,16 +30,16 @@ import {
     withdrawGateOpen,
     withdrawBlockedReason,
     withdrawUnverifiedCaveat,
-    type WithdrawClauseOrAssembly,
+    type WithdrawClauseOrProcessDesign,
 } from "@/lib/registries/withdrawGate";
 import { HistoryDisagreementNotice } from "@/components/runtime/HistoryDisagreementNotice";
 import { CONTRACTS, getBatchVerifier } from "@/lib/core/contracts";
 
 /** The key a target is registered under, in its family's kind. */
-function registrationKeyOf(target: WithdrawClauseOrAssembly): `0x${string}` {
+function registrationKeyOf(target: WithdrawClauseOrProcessDesign): `0x${string}` {
     switch (target.kind) {
         case "clause": return target.clauseKey;
-        case "assembly": return target.processDesignHash;
+        case "process-design": return target.processDesignHash;
         case "agreement": return target.agreementHash;
     }
 }
@@ -53,7 +53,7 @@ export function useReclaimStake({
     onReclaimed,
 }: {
     /** The registration, by its family's key; null while a surface has none to show. */
-    target: WithdrawClauseOrAssembly | null;
+    target: WithdrawClauseOrProcessDesign | null;
     /** The family's noun, in the button's title: "clause", "agreement", "process design". */
     noun: string;
     withdraw: (key: `0x${string}`) => Promise<unknown>;

@@ -9,7 +9,7 @@ The Core needs two signatures on a commitment and the balances to bond, and noth
 
 1. **The deployment record** of the chain: a JSON file named by its chain id (`deployments/<chainId>.json` in the repository, or the one a deployer published). `addressesFromDeploymentRecord` requires only `figaroCore` and takes every other key the deployment record names; a key it does not name is simply absent, and a step that needs that contract cannot run there ([Deploy your own set](/building/deploy-your-own/#your-deployment-record)).
 2. **An RPC endpoint** of your choice for that chain.
-3. **Two keys**, the buyer's and the seller's, each with the chain's own currency for gas. They may be two parties, or two keys of yours for a first run.
+3. **Two keys**, the buyer's and the seller's, each with the native token for gas. They may be two parties, or two keys of yours for a first run.
 4. **An ERC-20 token** both hold: any token the parties choose. The buyer bonds twice the payment and the seller twice the running total ([The bond](/protocol/the-bond/)). A fee-on-transfer token is refused at the commit.
 
 ## One order, committed and resolved

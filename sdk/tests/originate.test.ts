@@ -22,13 +22,13 @@ import { processDesignHashOf } from "../src/process.js";
 import type { Address } from "../src/types.js";
 import { keyOf, specSourceFromFixtures } from "./specFixtures.js";
 import { hydrateAuthored, profileBinding } from "./hydrate.js";
-import { BUYER, CHAIN_NOW, COMMERCE_DESIGN as assembly, DEADLINE, POLICY as policy, SELLER, SPECS, buyerW, itemLine, sellerW } from "./offerHandshake.js";
+import { BUYER, CHAIN_NOW, COMMERCE_DESIGN as processDesign, DEADLINE, POLICY as policy, SELLER, SPECS, buyerW, itemLine, sellerW } from "./offerHandshake.js";
 import type { PublicClient } from "viem";
 import { makeSellerOfferHandler } from "../src/agent/originate.js";
 import { deriveProcessDesignSlug } from "../src/process.js";
 import type { CommitmentPayload } from "../src/agent/coordination.js";
 import { forgeBuyerOffer } from "./forgeOffer.js";
-import { CORE, TOKEN, CHAIN_ID } from "./parties.js";
+import { BAD_TOKEN, CORE, TOKEN, CHAIN_ID } from "./parties.js";
 
 
 /** The chain's now the seller legs bound the deadline from: the offers'
@@ -37,25 +37,25 @@ import { CORE, TOKEN, CHAIN_ID } from "./parties.js";
 const overrides = { [keyOf("figaro-commerce")]: itemLine(1000n) };
 
 function offerParams() {
-    return { assembly: assembly, seller: SELLER.address, currency: TOKEN, payment: 1000n, chainId: CHAIN_ID, core: CORE, deadline: DEADLINE, overrides, specs: SPECS };
+    return { processDesign: processDesign, seller: SELLER.address, token: TOKEN, payment: 1000n, chainId: CHAIN_ID, core: CORE, deadline: DEADLINE, overrides, specs: SPECS };
 }
 
-// The seller's own profile, read at acceptance time, binds the assembly the
+// The seller's own profile, read at acceptance time, binds the process design the
 // offers instantiate.
-const BOUND = profileBinding(assembly);
+const BOUND = profileBinding(processDesign);
 
 // A conforming operator policy for the root offer above (payment 1000, TOKEN).
 
 describe("instantiateRootAgreement", () => {
-    it("merges overrides onto the assembly's root clause bag", () => {
-        const a = instantiateRootAgreement(assembly, { buyer: BUYER.address, seller: SELLER.address, overrides });
+    it("merges overrides onto the process design's root clause bag", () => {
+        const a = instantiateRootAgreement(processDesign, { buyer: BUYER.address, seller: SELLER.address, overrides });
         const commerce = a.clauses.find((s) => s.clause === keyOf("figaro-commerce"));
         expect(commerce?.data).toEqual({ lineItems: [{ itemId: "x", name: "Item", quantity: 1, unitPrice: "1000" }] });
         expect(a.buyer).toBe(BUYER.address);
         expect(a.seller).toBe(SELLER.address);
     });
 
-    it("picks the root agreement (no non-empty follows) from a multi-agreement assembly", () => {
+    it("picks the root agreement (no non-empty follows) from a multi-agreement process design", () => {
         const multi = hydrateAuthored({
             agreements: [
                 { id: "agreement-1", clauses: { [keyOf("figaro-modalities")]: {} }, follows: ["0xabc"] },
@@ -90,7 +90,7 @@ describe("origination handshake (real signatures, no chain)", () => {
 
     it("seller counter-signs a clean offer WHEN accept AND policy pass; yields both execution inputs", async () => {
         const offer = await buildBuyerOffer(buyerW, offerParams());
-        const signed = await counterSignOffer(sellerW, offer, { chainId: CHAIN_ID, core: CORE, chainNow: CHAIN_NOW }, SPECS, () => true, policy, assembly, BOUND);
+        const signed = await counterSignOffer(sellerW, offer, { chainId: CHAIN_ID, core: CORE, chainNow: CHAIN_NOW }, SPECS, () => true, policy, processDesign, BOUND);
         expect(signed).not.toBeNull();
         const inputs = offerToExecutionInputs(signed!);
         expect(inputs.buyerSig).toBeDefined();
@@ -100,26 +100,26 @@ describe("origination handshake (real signatures, no chain)", () => {
 
     it("REFUSE-ALL FLOOR: a clean offer with NO accept rule is declined (null), not signed", async () => {
         const offer = await buildBuyerOffer(buyerW, offerParams());
-        const signed = await counterSignOffer(sellerW, offer, { chainId: CHAIN_ID, core: CORE, chainNow: CHAIN_NOW }, SPECS, undefined, policy, assembly, BOUND);
+        const signed = await counterSignOffer(sellerW, offer, { chainId: CHAIN_ID, core: CORE, chainNow: CHAIN_NOW }, SPECS, undefined, policy, processDesign, BOUND);
         expect(signed).toBeNull();
     });
 
     it("ECONOMIC FLOOR safe default: a clean offer with NO policy is declined (null), even when accept says yes", async () => {
         const offer = await buildBuyerOffer(buyerW, offerParams());
-        const signed = await counterSignOffer(sellerW, offer, { chainId: CHAIN_ID, core: CORE, chainNow: CHAIN_NOW }, SPECS, () => true, undefined, assembly, BOUND);
+        const signed = await counterSignOffer(sellerW, offer, { chainId: CHAIN_ID, core: CORE, chainNow: CHAIN_NOW }, SPECS, () => true, undefined, processDesign, BOUND);
         expect(signed).toBeNull();
     });
 
-    it("ECONOMIC FLOOR: an offer whose currency is outside the policy declines (null), not a throw", async () => {
+    it("ECONOMIC FLOOR: an offer whose token is outside the policy declines (null), not a throw", async () => {
         const offer = await buildBuyerOffer(buyerW, offerParams());
-        const otherOnly: OfferPolicy = { ...policy, currencyAllowlist: ["0xdddddddddddddddddddddddddddddddddddddddd" as Address] };
-        const signed = await counterSignOffer(sellerW, offer, { chainId: CHAIN_ID, core: CORE, chainNow: CHAIN_NOW }, SPECS, () => true, otherOnly, assembly, BOUND);
+        const otherOnly: OfferPolicy = { ...policy, tokenAllowlist: ["0xdddddddddddddddddddddddddddddddddddddddd" as Address] };
+        const signed = await counterSignOffer(sellerW, offer, { chainId: CHAIN_ID, core: CORE, chainNow: CHAIN_NOW }, SPECS, () => true, otherOnly, processDesign, BOUND);
         expect(signed).toBeNull();
     });
 
     it("accept decline returns null (not a throw) on a clean offer", async () => {
         const offer = await buildBuyerOffer(buyerW, offerParams());
-        const signed = await counterSignOffer(sellerW, offer, { chainId: CHAIN_ID, core: CORE, chainNow: CHAIN_NOW }, SPECS, () => false, policy, assembly, BOUND);
+        const signed = await counterSignOffer(sellerW, offer, { chainId: CHAIN_ID, core: CORE, chainNow: CHAIN_NOW }, SPECS, () => false, policy, processDesign, BOUND);
         expect(signed).toBeNull();
     });
 });
@@ -139,13 +139,13 @@ describe("validateOffer — the economic floor (operator policy)", () => {
     it("accepts a non-root shape when requireRootShape is omitted (a sub-order seller)", async () => {
         const offer = await buildBuyerOffer(buyerW, offerParams());
         offer.commitment.runningTotal = 1800n; // running total on a sub-order
-        const subPolicy: OfferPolicy = { currencyAllowlist: [TOKEN], maxValue: 10_000n };
+        const subPolicy: OfferPolicy = { tokenAllowlist: [TOKEN], maxValue: 10_000n };
         expect((await validateOffer(offer, SELLER.address, subPolicy, undefined, null, BOUND)).ok).toBe(true);
     });
 
-    it("rejects a currency outside the operator allowlist", async () => {
+    it("rejects a token outside the operator allowlist", async () => {
         const offer = await buildBuyerOffer(buyerW, offerParams());
-        const otherOnly: OfferPolicy = { ...policy, currencyAllowlist: ["0xdddddddddddddddddddddddddddddddddddddddd" as Address] };
+        const otherOnly: OfferPolicy = { ...policy, tokenAllowlist: ["0xdddddddddddddddddddddddddddddddddddddddd" as Address] };
         expect((await validateOffer(offer, SELLER.address, otherOnly, undefined, null, BOUND)).reason).toMatch(/not in the policy allowlist/i);
     });
 
@@ -157,13 +157,13 @@ describe("validateOffer — the economic floor (operator policy)", () => {
 
     it("an opted-in policy with an empty allowlist vouches for nothing (rejects)", async () => {
         const offer = await buildBuyerOffer(buyerW, offerParams());
-        const noList: OfferPolicy = { currencyAllowlist: [], maxValue: 10_000n };
-        expect((await validateOffer(offer, SELLER.address, noList, undefined, null, BOUND)).reason).toMatch(/no currency allowlist/i);
+        const noList: OfferPolicy = { tokenAllowlist: [], maxValue: 10_000n };
+        expect((await validateOffer(offer, SELLER.address, noList, undefined, null, BOUND)).reason).toMatch(/no token allowlist/i);
     });
 
     it("an opted-in policy with no cap leaves magnitude unbounded (rejects)", async () => {
         const offer = await buildBuyerOffer(buyerW, offerParams());
-        const noCap: OfferPolicy = { currencyAllowlist: [TOKEN] };
+        const noCap: OfferPolicy = { tokenAllowlist: [TOKEN] };
         expect((await validateOffer(offer, SELLER.address, noCap, undefined, null, BOUND)).reason).toMatch(/no magnitude cap/i);
     });
 });
@@ -174,7 +174,7 @@ describe("origination handshake — the anti-tamper gate (security)", () => {
         // Tamper: change the agreement so it no longer hashes to the committed checkoutHash.
         offer.agreement.clauses.find((s) => s.clause === keyOf("figaro-commerce"))!.data!.lineItems = [];
         expect((await validateOffer(offer, SELLER.address, undefined, undefined, null, BOUND)).ok).toBe(false);
-        await expect(counterSignOffer(sellerW, offer, { chainId: CHAIN_ID, core: CORE, chainNow: CHAIN_NOW }, SPECS, undefined, undefined, assembly, BOUND)).rejects.toThrow(/agreement does not hash/i);
+        await expect(counterSignOffer(sellerW, offer, { chainId: CHAIN_ID, core: CORE, chainNow: CHAIN_NOW }, SPECS, undefined, undefined, processDesign, BOUND)).rejects.toThrow(/agreement does not hash/i);
     });
 
     it("buildBuyerOffer refuses a params.buyer that is not the signing account", async () => {
@@ -194,10 +194,10 @@ describe("origination handshake — the anti-tamper gate (security)", () => {
         // Forge: same commitment, a signature from the wrong key.
         const bogus = await buildBuyerOffer(sellerW, { ...offerParams(), seller: SELLER.address });
         offer.buyerSig = bogus.buyerSig; // signature over a DIFFERENT commitment
-        await expect(counterSignOffer(sellerW, offer, { chainId: CHAIN_ID, core: CORE, chainNow: CHAIN_NOW }, SPECS, undefined, undefined, assembly, BOUND)).rejects.toThrow(/does not recover/i);
+        await expect(counterSignOffer(sellerW, offer, { chainId: CHAIN_ID, core: CORE, chainNow: CHAIN_NOW }, SPECS, undefined, undefined, processDesign, BOUND)).rejects.toThrow(/does not recover/i);
         // One that is no signature at all is refused in the same words.
         offer.buyerSig = `0x${"00".repeat(65)}`;
-        await expect(counterSignOffer(sellerW, offer, { chainId: CHAIN_ID, core: CORE, chainNow: CHAIN_NOW }, SPECS, undefined, undefined, assembly, BOUND)).rejects.toThrow(/does not recover/i);
+        await expect(counterSignOffer(sellerW, offer, { chainId: CHAIN_ID, core: CORE, chainNow: CHAIN_NOW }, SPECS, undefined, undefined, processDesign, BOUND)).rejects.toThrow(/does not recover/i);
     });
 
     // THE MERKLE-LEAF SEAM (sdk/README.md § "Projection: from Composed
@@ -206,18 +206,17 @@ describe("origination handshake — the anti-tamper gate (security)", () => {
     // refused with the same anti-tamper treatment as every other structural
     // check, but ONLY when the seller's SpecSource is supplied (`specs`).
     it("rejects an offer whose commerce clause restates a token", async () => {
-        const BAD_CURRENCY = "0xdddddddddddddddddddddddddddddddddddddddd" as Address;
         const restated = {
             ...offerParams(),
             overrides: {
                 [keyOf("figaro-commerce")]: {
-                    currency: BAD_CURRENCY,
+                    token: BAD_TOKEN,
                     lineItems: [{ itemId: "x", name: "Item", quantity: 1, unitPrice: "1000" }],
                 },
             },
         };
         const offer = await forgeBuyerOffer(buyerW, restated);
-        // The signed STRUCT still names the allowlisted currency.
+        // The signed STRUCT still names the allowlisted token.
         expect(offer.commitment.token).toBe(TOKEN);
 
         // validateOffer without specs is structural only — the restated
@@ -230,8 +229,8 @@ describe("origination handshake — the anti-tamper gate (security)", () => {
         // With specs, it's caught and refused — before any signature.
         expect((await validateOffer(offer, SELLER.address, undefined, SPECS, null, BOUND)).ok).toBe(false);
         await expect(
-            counterSignOffer(sellerW, offer, { chainId: CHAIN_ID, core: CORE, chainNow: CHAIN_NOW }, SPECS, () => true, policy, assembly, BOUND),
-        ).rejects.toThrow(/unknown field "currency"/);
+            counterSignOffer(sellerW, offer, { chainId: CHAIN_ID, core: CORE, chainNow: CHAIN_NOW }, SPECS, () => true, policy, processDesign, BOUND),
+        ).rejects.toThrow(/unknown field "token"/);
     });
 
     it("buildBuyerOffer refuses to sign without specs", async () => {
@@ -245,12 +244,12 @@ describe("origination handshake — the anti-tamper gate (security)", () => {
             specs: SPECS,
             overrides: {
                 [keyOf("figaro-commerce")]: {
-                    currency: TOKEN,
+                    token: TOKEN,
                     lineItems: [{ itemId: "x", name: "Item", quantity: 1, unitPrice: "1000" }],
                 },
             },
         };
-        await expect(buildBuyerOffer(buyerW, restated)).rejects.toThrow(/unknown field "currency"/);
+        await expect(buildBuyerOffer(buyerW, restated)).rejects.toThrow(/unknown field "token"/);
         // A clean offer still signs with the gate on.
         const offer = await buildBuyerOffer(buyerW, { ...offerParams(), specs: SPECS });
         expect(offer.buyerSig).toBeDefined();
@@ -276,7 +275,7 @@ describe("origination handshake — the anti-tamper gate (security)", () => {
 describe("InProcessChannel", () => {
     it("routes an offer to the registered seller handler; unregistered → null", async () => {
         const channel = new InProcessChannel();
-        channel.register(SELLER.address, (o) => counterSignOffer(sellerW, o, { chainId: CHAIN_ID, core: CORE, chainNow: CHAIN_NOW }, SPECS, () => true, policy, assembly, BOUND));
+        channel.register(SELLER.address, (o) => counterSignOffer(sellerW, o, { chainId: CHAIN_ID, core: CORE, chainNow: CHAIN_NOW }, SPECS, () => true, policy, processDesign, BOUND));
         const offer = await buildBuyerOffer(buyerW, offerParams());
         const signed = await channel.sendOffer(SELLER.address, offer);
         expect(signed?.sellerSig).toBeDefined();
@@ -284,20 +283,20 @@ describe("InProcessChannel", () => {
     });
 });
 
-describe("the assembly-scope fold at root instantiation (audit hole (a), closed)", () => {
+describe("the process-design-scope fold at root instantiation (audit hole (a), closed)", () => {
     const FOLD_SPECS = specSourceFromFixtures([
         "figaro-commerce", "figaro-utility-token",
     ]);
     const PIN = TOKEN;
     const OTHER = "0xdddddddddddddddddddddddddddddddddddddddd" as Address;
     const pinned = hydrateAuthored({
-        processClauses: {
-            [keyOf("figaro-utility-token")]: { currency: PIN },
+        processDesignClauses: {
+            [keyOf("figaro-utility-token")]: { token: PIN },
         },
         agreements: [{ id: "agreement-0", clauses: { [keyOf("figaro-commerce")]: {} }, follows: [] }],
     });
 
-    it("instantiateRootAgreement folds processClauses into the root agreement", () => {
+    it("instantiateRootAgreement folds processDesignClauses into the root agreement", () => {
         const a = instantiateRootAgreement(pinned, { buyer: BUYER.address, seller: SELLER.address, overrides });
         const ids = a.clauses.map((s) => s.clause);
         expect(ids).toEqual(expect.arrayContaining([
@@ -305,14 +304,14 @@ describe("the assembly-scope fold at root instantiation (audit hole (a), closed)
         ]));
         // The root's topology is the format's own leaf, an empty list.
         expect(a.follows).toEqual([]);
-        expect(a.clauses.find((s) => s.clause === keyOf("figaro-utility-token"))?.data?.currency).toBe(PIN);
+        expect(a.clauses.find((s) => s.clause === keyOf("figaro-utility-token"))?.data?.token).toBe(PIN);
     });
 
-    it("the instantiated agreement carries the assembly's own assembly hash as agreement.provenance", () => {
+    it("the instantiated agreement carries the process design's own hash as agreement.provenance", () => {
         const a = instantiateRootAgreement(pinned, { buyer: BUYER.address, seller: SELLER.address, overrides });
         expect(a.provenance).toEqual({
-            agreementHash: pinned.assembly.agreements[0].agreementHash,
-            processDesignHash: processDesignHashOf(pinned.assembly),
+            agreementHash: pinned.processDesign.agreements[0].agreementHash,
+            processDesignHash: processDesignHashOf(pinned.processDesign),
         });
         // The provenance leaf is the format's, not a clause: no clause carries it.
         expect(a.clauses.some((s) => "processDesignHash" in (s.data ?? {}))).toBe(false);
@@ -321,23 +320,23 @@ describe("the assembly-scope fold at root instantiation (audit hole (a), closed)
     it("the folded pin now REACHES the sign gate: a pin contradicting the struct refuses to sign", async () => {
         const mismatched = {
             ...pinned,
-            assembly: {
-                ...pinned.assembly,
-                processClauses: { ...pinned.assembly.processClauses, [keyOf("figaro-utility-token")]: { currency: OTHER } },
+            processDesign: {
+                ...pinned.processDesign,
+                processDesignClauses: { ...pinned.processDesign.processDesignClauses, [keyOf("figaro-utility-token")]: { token: OTHER } },
             },
         };
         await expect(buildBuyerOffer(buyerW, {
-            assembly: mismatched, seller: SELLER.address, currency: TOKEN, payment: 1000n,
+            processDesign: mismatched, seller: SELLER.address, token: TOKEN, payment: 1000n,
             chainId: CHAIN_ID, core: CORE, deadline: DEADLINE, overrides, specs: FOLD_SPECS,
         })).rejects.toThrow(/denominated by design/);
         // And the MATCHING pin signs clean — the fold + fill + gate agree, and
         // the signed root commits the provenance leaf.
         const offer = await buildBuyerOffer(buyerW, {
-            assembly: pinned, seller: SELLER.address, currency: TOKEN, payment: 1000n,
+            processDesign: pinned, seller: SELLER.address, token: TOKEN, payment: 1000n,
             chainId: CHAIN_ID, core: CORE, deadline: DEADLINE, overrides, specs: FOLD_SPECS,
         });
         expect(offer.buyerSig).toBeDefined();
-        expect(offer.agreement.provenance?.processDesignHash).toBe(processDesignHashOf(pinned.assembly));
+        expect(offer.agreement.provenance?.processDesignHash).toBe(processDesignHashOf(pinned.processDesign));
         expect(offer.commitment.checkoutHash).toBe(computeCheckoutHash(offer.agreement));
     });
 });
@@ -349,13 +348,13 @@ describe("the designer's values — never changed by a buyer or a seller", () =>
     const DESIGN_SPECS = specSourceFromFixtures(["figaro-commerce", "figaro-consent", "figaro-applicable-law", "figaro-property-transfer"]);
     const DOCS = [{ documentHash: `0x${"d0".repeat(32)}`, documentVersion: "1.0.0", documentTitle: "Terms of Service" }];
     const FORGED = [{ documentHash: `0x${"ee".repeat(32)}`, documentVersion: "1.0.0", documentTitle: "Terms of Service" }];
-    // The designer's value of an ASSEMBLY-SCOPED clause with a design fill …
+    // The designer's value of a PROCESS-DESIGN-SCOPED clause with a design fill …
     const EVENTS = ["Sale of the consignment agreed mid-voyage, ownership passing at resolution"];
     // … and the buyer's fill, at checkout, of the forum clause the designer
     // composed with no values — once for the whole process.
     const FORUM = { applicableLaw: "England-Wales", forum: "LCIA-arbitration" };
     const designed = hydrateAuthored({
-        processClauses: {
+        processDesignClauses: {
             [keyOf("figaro-property-transfer")]: { anticipatedEvents: EVENTS },
             [keyOf("figaro-applicable-law")]: {},
         },
@@ -369,7 +368,7 @@ describe("the designer's values — never changed by a buyer or a seller", () =>
         }],
     });
     const params = (extra: Record<string, Record<string, unknown>>) => ({
-        assembly: designed, seller: SELLER.address, currency: TOKEN, payment: 1000n,
+        processDesign: designed, seller: SELLER.address, token: TOKEN, payment: 1000n,
         chainId: CHAIN_ID, core: CORE, deadline: DEADLINE, specs: DESIGN_SPECS,
         overrides: { ...overrides, [keyOf("figaro-applicable-law")]: FORUM, ...extra },
     });
@@ -384,7 +383,7 @@ describe("the designer's values — never changed by a buyer or a seller", () =>
             .rejects.toThrow(/figaro-consent documents: .*designer/);
     });
 
-    it("refuses an override that replaces an assembly-scoped designer value", async () => {
+    it("refuses an override that replaces a process-design-scoped designer value", async () => {
         await expect(buildBuyerOffer(buyerW, params({ [keyOf("figaro-property-transfer")]: { anticipatedEvents: ["Another event"] } })))
             .rejects.toThrow(/figaro-property-transfer anticipatedEvents: .*designer/);
     });
@@ -408,8 +407,8 @@ describe("the designer's values — never changed by a buyer or a seller", () =>
             account: BUYER, domain: buildDomain(CHAIN_ID, CORE), types: COMMITMENT_TYPES, primaryType: "Commitment", message: commitment,
         });
         const short: CommitmentPayload = { commitment, agreement, buyerSig };
-        const processDesignHash = processDesignHashOf(designed.assembly);
-        const named = new RegExp(`figaro-consent clause: the order does not carry this clause, which assembly ${deriveProcessDesignSlug(processDesignHash)} \\(${processDesignHash}\\) composes`);
+        const processDesignHash = processDesignHashOf(designed.processDesign);
+        const named = new RegExp(`figaro-consent clause: the order does not carry this clause, which process design ${deriveProcessDesignSlug(processDesignHash)} \\(${processDesignHash}\\) composes`);
         expect((await validateOffer(short, SELLER.address, undefined, DESIGN_SPECS, designed, profileBinding(designed))).reason).toMatch(named);
         await expect(counterSignOffer(sellerW, short, { chainId: CHAIN_ID, core: CORE, chainNow: CHAIN_NOW }, DESIGN_SPECS, () => true, policy, designed, profileBinding(designed)))
             .rejects.toThrow(named);
@@ -427,13 +426,13 @@ describe("the designer's values — never changed by a buyer or a seller", () =>
     });
 });
 
-describe("the seller's bound assemblies — the offer leg refuses an order under an assembly the seller has not bound", () => {
-    // A structurally different assembly (its own clause selection), so its
-    // assembly hash differs from the one the orders instantiate.
+describe("the seller's bound process designs — the offer leg refuses an order under a process design the seller has not bound", () => {
+    // A structurally different process design (its own clause selection), so its
+    // process design hash differs from the one the orders instantiate.
     const elsewhere = hydrateAuthored({
         agreements: [{ id: "agreement-0", clauses: { [keyOf("figaro-modalities")]: {} }, follows: [] }],
     });
-    const offeredHash = processDesignHashOf(assembly.assembly);
+    const offeredHash = processDesignHashOf(processDesign.processDesign);
     const CTX = { chainId: CHAIN_ID, core: CORE, chainNow: CHAIN_NOW };
     // The handler reads only the chain id and the chain's clock from its
     // public client here: the bond approval is switched off, so nothing else
@@ -441,7 +440,7 @@ describe("the seller's bound assemblies — the offer leg refuses an order under
     const pub = { getChainId: async () => CHAIN_ID, getBlock: async () => ({ timestamp: CHAIN_NOW }) } as unknown as PublicClient;
     const addresses = { core: CORE } as Parameters<typeof makeSellerOfferHandler>[2];
 
-    it("validateOffer passes an offer under a bound assembly and refuses one under an assembly the seller has not bound, by slug and full hash", async () => {
+    it("validateOffer passes an offer under a bound process design and refuses one under a process design the seller has not bound, by slug and full hash", async () => {
         const offer = await buildBuyerOffer(buyerW, offerParams());
         expect((await validateOffer(offer, SELLER.address, undefined, undefined, null, BOUND)).ok).toBe(true);
         const refused = await validateOffer(offer, SELLER.address, undefined, undefined, null, profileBinding(elsewhere));
@@ -450,11 +449,11 @@ describe("the seller's bound assemblies — the offer leg refuses an order under
         expect(refused.reason).toContain(offeredHash);
     });
 
-    it("counterSignOffer signs under a bound assembly and THROWS under one it has not bound, before any signature", async () => {
+    it("counterSignOffer signs under a bound process design and THROWS under one it has not bound, before any signature", async () => {
         const offer = await buildBuyerOffer(buyerW, offerParams());
-        expect((await counterSignOffer(sellerW, offer, CTX, SPECS, () => true, policy, assembly, BOUND))?.sellerSig).toBeDefined();
-        await expect(counterSignOffer(sellerW, offer, CTX, SPECS, () => true, policy, assembly, profileBinding(elsewhere)))
-            .rejects.toThrow(new RegExp(`has not bound assembly ${deriveProcessDesignSlug(offeredHash)} \\(${offeredHash}\\)`));
+        expect((await counterSignOffer(sellerW, offer, CTX, SPECS, () => true, policy, processDesign, BOUND))?.sellerSig).toBeDefined();
+        await expect(counterSignOffer(sellerW, offer, CTX, SPECS, () => true, policy, processDesign, profileBinding(elsewhere)))
+            .rejects.toThrow(new RegExp(`has not bound process design ${deriveProcessDesignSlug(offeredHash)} \\(${offeredHash}\\)`));
     });
 
     it("counterSignOffer refuses an offer whose agreement carries no provenance leaf", async () => {
@@ -463,15 +462,15 @@ describe("the seller's bound assemblies — the offer leg refuses an order under
         const unprovenanced: CommitmentPayload = {
             ...offer, agreement: bare, commitment: { ...offer.commitment, checkoutHash: computeCheckoutHash(bare) },
         };
-        await expect(counterSignOffer(sellerW, unprovenanced, CTX, SPECS, () => true, policy, assembly, BOUND))
-            .rejects.toThrow(/names no assembly/);
+        await expect(counterSignOffer(sellerW, unprovenanced, CTX, SPECS, () => true, policy, processDesign, BOUND))
+            .rejects.toThrow(/names no process design/);
     });
 
     it("counterSignOffer refuses when the seller's profile cannot be read, or no reader is given", async () => {
         const offer = await buildBuyerOffer(buyerW, offerParams());
-        await expect(counterSignOffer(sellerW, offer, CTX, SPECS, () => true, policy, assembly, async () => { throw new Error("gateway down"); }))
+        await expect(counterSignOffer(sellerW, offer, CTX, SPECS, () => true, policy, processDesign, async () => { throw new Error("gateway down"); }))
             .rejects.toThrow(/could not be read/);
-        await expect(counterSignOffer(sellerW, offer, CTX, SPECS, () => true, policy, assembly))
+        await expect(counterSignOffer(sellerW, offer, CTX, SPECS, () => true, policy, processDesign))
             .rejects.toThrow(/no member-profile reader/);
     });
 
@@ -479,20 +478,20 @@ describe("the seller's bound assemblies — the offer leg refuses an order under
         const offer = await buildBuyerOffer(buyerW, offerParams());
         const reads: string[] = [];
         const handler = makeSellerOfferHandler(sellerW, pub, addresses, {
-            accept: () => true, policy, approveBond: false, specs: SPECS, readDesign: async () => assembly,
+            accept: () => true, policy, approveBond: false, specs: SPECS, readDesign: async () => processDesign,
             readProfile: async (member) => { reads.push(member); return BOUND(member); },
         });
         expect((await handler(offer))?.sellerSig).toBeDefined();
         expect(reads).toEqual([SELLER.address]);
-        const bare = makeSellerOfferHandler(sellerW, pub, addresses, { accept: () => true, policy, approveBond: false, specs: SPECS, readDesign: async () => assembly });
+        const bare = makeSellerOfferHandler(sellerW, pub, addresses, { accept: () => true, policy, approveBond: false, specs: SPECS, readDesign: async () => processDesign });
         await expect(bare(offer)).rejects.toThrow(/no member-profile reader/);
         // @ts-expect-error -- a JavaScript caller can omit the required specs; the handler refuses at runtime.
         const specless = makeSellerOfferHandler(sellerW, pub, addresses, { accept: () => true, policy, approveBond: false, readProfile: BOUND });
         await expect(specless(offer)).rejects.toThrow(/refusing to sign without the clause specs/);
         const notBinding = makeSellerOfferHandler(sellerW, pub, addresses, {
-            accept: () => true, policy, approveBond: false, specs: SPECS, readDesign: async () => assembly, readProfile: profileBinding(elsewhere),
+            accept: () => true, policy, approveBond: false, specs: SPECS, readDesign: async () => processDesign, readProfile: profileBinding(elsewhere),
         });
-        await expect(notBinding(offer)).rejects.toThrow(/has not bound assembly/);
+        await expect(notBinding(offer)).rejects.toThrow(/has not bound process design/);
     });
 });
 
@@ -516,7 +515,7 @@ describe("checkPayloadTerms — the one term check the offer leg and the race dr
         expect(hashCheck.reason).toMatch(/agreement does not hash to the committed checkoutHash/);
         // No profile reader: whether the seller bound the design cannot be
         // read, so the offer is refused. A profile that binds another design
-        // is refused in the suite on the seller's bound assemblies above.
+        // is refused in the suite on the seller's bound process designs above.
         const unread = await checkPayloadTerms(offer, SELLER.address, "offer", undefined, undefined, null, undefined);
         expect(unread.ok).toBe(false);
         expect(unread.reason).toMatch(/no member-profile reader is given/);
@@ -524,7 +523,7 @@ describe("checkPayloadTerms — the one term check the offer leg and the race dr
 
     it("applies the operator's economic floor when a policy is given", async () => {
         const offer = await buildBuyerOffer(buyerW, offerParams());
-        const tight: OfferPolicy = { requireRootShape: true, currencyAllowlist: [TOKEN], maxValue: 1n };
+        const tight: OfferPolicy = { requireRootShape: true, tokenAllowlist: [TOKEN], maxValue: 1n };
         expect((await checkPayloadTerms(offer, SELLER.address, "offer", tight, undefined, null, BOUND)).ok).toBe(false);
         expect((await checkPayloadTerms(offer, SELLER.address, "offer", policy, undefined, null, BOUND)).ok).toBe(true);
     });
@@ -552,7 +551,7 @@ describe("countersignUnderFloors — the two opt-in floors, then the seller's si
         const go = (pol: OfferPolicy | undefined, accept: ((p: CommitmentPayload) => boolean) | undefined) =>
             countersignUnderFloors(sellerW, offer, ctx, pol, accept, "test");
         expect(await go(undefined, yes)).toBeNull();
-        expect(await go({ requireRootShape: true, currencyAllowlist: [TOKEN], maxValue: 1n }, yes)).toBeNull();
+        expect(await go({ requireRootShape: true, tokenAllowlist: [TOKEN], maxValue: 1n }, yes)).toBeNull();
         expect(await go(policy, undefined)).toBeNull();
         expect(await go(policy, () => false)).toBeNull();
         const signed = await go(policy, yes);
@@ -614,7 +613,7 @@ describe("the seller's deadline cap — the latest deadline it will counter-sign
     it("counterSignOffer declines (null) a deadline past the cap, signs one within it, and declines with no chainNow", async () => {
         const offer = await buildBuyerOffer(buyerW, offerParams());
         const capped: OfferPolicy = { ...policy, maxDeadlineSeconds: 600n };
-        const at = (chainNow?: bigint) => counterSignOffer(sellerW, offer, { chainId: CHAIN_ID, core: CORE, chainNow }, SPECS, () => true, capped, assembly, BOUND);
+        const at = (chainNow?: bigint) => counterSignOffer(sellerW, offer, { chainId: CHAIN_ID, core: CORE, chainNow }, SPECS, () => true, capped, processDesign, BOUND);
         expect(await at(DEADLINE - 601n)).toBeNull();
         expect((await at(DEADLINE - 600n))?.sellerSig).toBeDefined();
         expect(await at(undefined)).toBeNull();
@@ -622,7 +621,7 @@ describe("the seller's deadline cap — the latest deadline it will counter-sign
 
     it("makeSellerOfferHandler bounds the deadline by the chain's own clock, read at each offer", async () => {
         const offer = await buildBuyerOffer(buyerW, offerParams());
-        const opts = { accept: () => true, policy: { ...policy, maxDeadlineSeconds: 600n }, approveBond: false, specs: SPECS, readDesign: async () => assembly, readProfile: BOUND };
+        const opts = { accept: () => true, policy: { ...policy, maxDeadlineSeconds: 600n }, approveBond: false, specs: SPECS, readDesign: async () => processDesign, readProfile: BOUND };
         expect(await makeSellerOfferHandler(sellerW, pubAt(DEADLINE - 601n), addresses, opts)(offer)).toBeNull();
         expect((await makeSellerOfferHandler(sellerW, pubAt(DEADLINE - 600n), addresses, opts)(offer))?.sellerSig).toBeDefined();
     });

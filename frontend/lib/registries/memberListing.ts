@@ -3,24 +3,24 @@ import type { AcceptedTokenMetadata } from "@/lib/registries/acceptedTokenMetada
 import type { MemberProfileMetadata } from "@/lib/registries/memberProfileMetadata";
 import { hexEqual } from "@/lib/shared/evm";
 import { resolveMemberDocumentUri } from "@/lib/shared/ipfsService";
-import { deriveProcessDesignSlug } from "@/lib/shared/assembly";
+import { deriveProcessDesignSlug } from "@/lib/shared/processDesign";
 
 /**
  * Generic member-listing surface for `/discover`.
  *
  * Independent of the local-commerce-shaped `MemberCatalog` type:
  * a `Listing` is the projection of (subject + bindings + optional metadata)
- * into a shape the `MemberCard` can render across any assembly. An
+ * into a shape the `MemberCard` can render across any process design. An
  * member with zero bindings still produces a `Listing`; clicking any
  * listing routes to its `/s/view?seller=<address>` detail page. A member with
  * multiple bindings carries them all
- * so the card can display assembly badges and the click-through can pick
+ * so the card can display process design badges and the click-through can pick
  * the primary.
  */
 interface ListingBinding {
-    /** the list of keys (process design kind) assembly hash of the assembly this binding
+    /** the list of keys (process design kind) process design hash of the process design this binding
      *  targets; a slug shown for it is derived (`deriveProcessDesignSlug`). */
-    assemblyHash: `0x${string}`;
+    processDesignHash: `0x${string}`;
 }
 
 export interface Listing {
@@ -45,7 +45,7 @@ export interface Listing {
     addressText?: string;
     /** Tokens the member accepts for resolution. */
     acceptedTokens: AcceptedTokenMetadata[];
-    /** All assembly bindings this member has. May be empty (browse-only —
+    /** All process design bindings this member has. May be empty (browse-only —
      *  checkout enables only for a bound profile), one, or many. */
     bindings: ListingBinding[];
 }
@@ -59,18 +59,18 @@ export function memberPictureUri(uri: string | undefined): string | undefined {
 /**
  * Project an on-chain-registered member's profile into a `Listing`.
  *
- * `processBindings` from the profile JSON drives the `bindings` field —
- * the wizard writes these from `OnboardingState.assemblies`, so a
- * freshly-registered member appears in the assembly-filter chips. Role
- * attribution within an assembly is event-derived, not declared on the
+ * `processDesignBindings` from the profile JSON drives the `bindings` field —
+ * the wizard writes these from `OnboardingState.processDesignBindings`, so a
+ * freshly-registered member appears in the process-design-filter chips. Role
+ * attribution within a process design is event-derived, not declared on the
  * profile (see `feedback_state_from_events`).
  */
 export function profileToListing(
     profile: MemberProfileMetadata,
     address: string,
 ): Listing {
-    const bindings: ListingBinding[] = (profile.processBindings ?? []).map((b) => ({
-        assemblyHash: b.processDesignHash,
+    const bindings: ListingBinding[] = (profile.processDesignBindings ?? []).map((b) => ({
+        processDesignHash: b.processDesignHash,
     }));
 
     return {
@@ -91,21 +91,21 @@ export function profileToListing(
 
 import { truncateHex } from "@/lib/shared/formatHex";
 
-/** Does this member's discovered profile bind the assembly with this
- *  assembly hash? The buyer-side reading of the rule every seller's accept
- *  gate enforces (`checkSellerBindsProcess`): a seller is offered for an
- *  order only under an assembly it has bound. */
-export function bindsAssembly(
-    member: { processBindings?: readonly { processDesignHash: string }[] },
+/** Does this member's discovered profile bind the process design with this
+ *  process design hash? The buyer-side reading of the rule every seller's accept
+ *  gate enforces (`checkSellerBindsProcessDesign`): a seller is offered for an
+ *  order only under a process design it has bound. */
+export function bindsProcessDesign(
+    member: { processDesignBindings?: readonly { processDesignHash: string }[] },
     processDesignHash: string,
 ): boolean {
-    return (member.processBindings ?? []).some((b) => hexEqual(b.processDesignHash, processDesignHash));
+    return (member.processDesignBindings ?? []).some((b) => hexEqual(b.processDesignHash, processDesignHash));
 }
 
 /** The distinct slugs of the process designs a listing binds, in binding
  *  order. */
 export function listingProcessDesignSlugs(listing: Listing): string[] {
-    return Array.from(new Set(listing.bindings.map((b) => deriveProcessDesignSlug(b.assemblyHash))));
+    return Array.from(new Set(listing.bindings.map((b) => deriveProcessDesignSlug(b.processDesignHash))));
 }
 
 /** Find a member listing by wallet address. Case-insensitive. Accepts any
@@ -163,7 +163,7 @@ export function sellerPageHref(address: string): string {
 
 /**
  * The destination URL for a listing card click: the per-member detail
- * page. The /s page reads the member's catalog and bindings; assembly
+ * page. The /s page reads the member's catalog and bindings; process design
  * disambiguation happens inside that page. A member with no bindings still
  * has a page — it surfaces the catalog without a modality path.
  */

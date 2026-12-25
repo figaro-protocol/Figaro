@@ -104,20 +104,20 @@ function deserializeOrder(s: SerializedOrder): Order {
  *    under its owner's key: the new design, or the named draft it opened.
  *  - **named draft** — a snapshot the user explicitly "Save"d, stored by
  *    slug via `saveNamedDraft`.
- *  - **published `ProcessDesign`** (`lib/registries/useProcessRegistry`)
+ *  - **published `ProcessDesign`** (`lib/registries/useProcessDesignRegistry`)
  *    — the IPFS-pinned, published version: one agreement per order, each
- *    binding a registered agreement by key. `assemblyToDraft`
+ *    binding a registered agreement by key. `processDesignToDraft`
  *    re-hydrates it (with its agreements) back into a `DesignSnapshot` for
  *    the editor.
  *
- * No "snapshot vs draft vs assembly" type duality — same shape, three
+ * No "snapshot vs draft vs process design" type duality — same shape, three
  * persistence states.
  */
 export interface DesignSnapshot {
     /** URL-safe identifier; the user picks this when saving a named draft. */
     slug: string;
     /** Editorial name — the designer's own words (free-form prose, NOT a
-     *  taxonomy). Carried into the assembly but EXCLUDED from the
+     *  taxonomy). Carried into the process design but EXCLUDED from the
      *  content hash, so the slug stays composition-derived. Empty = unnamed
      *  (display falls back to the slug). */
     name: string;
@@ -140,7 +140,7 @@ export interface DesignSnapshot {
     orders: Order[];
     /** Per-order clause selection — keyed by order id, then clause key → the
      *  composed values (design.fills clauses only — consent's affix; other
-     *  clauses carry `{}`). Drives the assembly's
+     *  clauses carry `{}`). Drives the process design's
      *  per-order `clauses`; the build strips general values regardless. */
     clausesByOrderId?: Record<string, Record<string, Record<string, unknown>>>;
     /** Per-order REGISTERED agreement — keyed by order id, the
@@ -149,10 +149,10 @@ export interface DesignSnapshot {
      *  refuses an agreement that does both. */
     registeredByOrderId?: Record<string, `0x${string}`>;
     /** The clauses that bind the whole process design — clauses declaring
-     *  `design.scope: "process"`, composed once for the whole design
+     *  `design.scope: "process-design"`, composed once for the whole design
      *  (clause key → the designer's design.fills values; other clauses `{}`).
-     *  Drives the assembly's `processClauses`. */
-    processClauses?: Record<string, Record<string, unknown>>;
+     *  Drives the process design's `processDesignClauses`. */
+    processDesignClauses?: Record<string, Record<string, unknown>>;
     /** Unix ms. */
     createdAt: number;
     /** Unix ms, this browser's clock at the write. Decides whether a draft
@@ -212,7 +212,7 @@ function sameDesign(a: DesignSnapshot, b: DesignSnapshot): boolean {
             orders: serialized.orders,
             clausesByOrderId: serialized.clausesByOrderId ?? {},
             registeredByOrderId: serialized.registeredByOrderId ?? {},
-            processClauses: serialized.processClauses ?? {},
+            processDesignClauses: serialized.processDesignClauses ?? {},
         };
     };
     // Keys sorted at every depth, so the order fields were written in does not count.
@@ -327,7 +327,7 @@ export function discardPublishedDraft(published: DesignSnapshot): void {
  * current slug, and that's a no-op, not a self-collision).
  *
  * Callers:
- *  - PublishedList / ViewAssembly fork — pass `${slug}-fork` as base.
+ *  - PublishedList / ViewProcessDesign fork — pass `${slug}-fork` as base.
  */
 export function uniqueDraftSlug(base: string, excludeSlug?: string | null): string {
     const taken = new Set(

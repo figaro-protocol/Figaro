@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
     deriveInFlightOrders,
     deriveClauseWithdrawGate,
-    deriveProcessWithdrawGate,
+    deriveProcessDesignWithdrawGate,
     deriveAgreementWithdrawGate,
     type InFlightAgreement,
 } from "../src/derive/withdraw.js";
@@ -18,7 +18,7 @@ import type {
 import { keyOf } from "./specFixtures.js";
 import { BUYER, SELLER } from "./parties.js";
 
-const CURRENCY = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48" as Address;
+const TOKEN = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48" as Address;
 
 const PROC_A = ("0x" + "a".repeat(64)) as Hex;
 const PROC_B = ("0x" + "b".repeat(64)) as Hex;
@@ -31,7 +31,7 @@ function committed(overrides: Partial<OrderCommittedEvent> = {}): OrderCommitted
         processId: PROC_A,
         buyer: BUYER,
         seller: SELLER,
-        token: CURRENCY,
+        token: TOKEN,
         payment: 1000n,
         runningTotal: 1000n,
         checkoutHash: CHECKOUT_HASH,
@@ -139,7 +139,7 @@ describe("deriveClauseWithdrawGate", () => {
     });
 });
 
-// ── Assembly gate ────────────────────────────────────────────────────────────
+// ── Process design gate ────────────────────────────────────────────────────────────
 
 const COMPOSITION = ("0x" + "c0".repeat(32)) as Hex;
 const OTHER_COMPOSITION = ("0x" + "c1".repeat(32)) as Hex;
@@ -147,16 +147,16 @@ const AGREEMENT_HASH = ("0x" + "a0".repeat(32)) as Hex;
 const OTHER_AGREEMENT_HASH = ("0x" + "a1".repeat(32)) as Hex;
 
 /** An agreement whose provenance leaf names the given registered agreement
- *  and assembly. */
+ *  and process design. */
 function instantiated(agreementHash: Hex, processDesignHash: Hex): Agreement {
     return { ...agreementWith(["figaro-commerce"]), follows: [], provenance: { agreementHash, processDesignHash } };
 }
 
 for (const [label, derive, key, other] of [
-    ["deriveProcessWithdrawGate", deriveProcessWithdrawGate, COMPOSITION, OTHER_COMPOSITION],
+    ["deriveProcessDesignWithdrawGate", deriveProcessDesignWithdrawGate, COMPOSITION, OTHER_COMPOSITION],
     ["deriveAgreementWithdrawGate", deriveAgreementWithdrawGate, AGREEMENT_HASH, OTHER_AGREEMENT_HASH],
 ] as const) {
-    const named = (k: Hex) => label === "deriveProcessWithdrawGate"
+    const named = (k: Hex) => label === "deriveProcessDesignWithdrawGate"
         ? instantiated(AGREEMENT_HASH, k)
         : instantiated(k, COMPOSITION);
 
@@ -236,7 +236,7 @@ describe("the withdraw gates — the edges of each check", () => {
     });
 
     for (const [label, derive, key, named] of [
-        ["deriveProcessWithdrawGate", deriveProcessWithdrawGate, COMPOSITION, (k: Hex) => instantiated(AGREEMENT_HASH, k)],
+        ["deriveProcessDesignWithdrawGate", deriveProcessDesignWithdrawGate, COMPOSITION, (k: Hex) => instantiated(AGREEMENT_HASH, k)],
         ["deriveAgreementWithdrawGate", deriveAgreementWithdrawGate, AGREEMENT_HASH, (k: Hex) => instantiated(k, COMPOSITION)],
     ] as const) {
         it(`${label} reads every order of a process, the earlier ones too`, () => {

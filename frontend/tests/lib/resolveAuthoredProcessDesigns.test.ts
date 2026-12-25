@@ -25,7 +25,7 @@ describe("resolveAuthoredProcessDesigns", () => {
 
     it("pins the founder's profile with the keys the Sepolia plan registers, and the SDK's parser accepts it", () => {
         const plan = read("deployments/11155111.expected.json").registrations;
-        const planned = new Map(plannedRegistrations(plan, {}).assemblies.map((a: { name: string; key: string }) => [a.name, a.key]));
+        const planned = new Map(plannedRegistrations(plan, {}).processDesigns.map((a: { name: string; key: string }) => [a.name, a.key]));
         const specs = loadAuthoredSpecs();
         const resolved = resolveAuthoredProcessDesigns(resolveAuthoredClauseKeys(founder, specs), { deploymentToken: plan.processDesignToken }, specs);
         expect(resolved.buyerProcessDesigns).toEqual(

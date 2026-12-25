@@ -2,7 +2,7 @@
 
 /**
  * The registry explorer — `/registries`. ONE reads-only surface over the
- * four protocol registries (clauses, agreements, assemblies, members): what is registered, searchable, faceted,
+ * four protocol registries (clauses, agreements, process designs, members): what is registered, searchable, faceted,
  * sortable. The concept pages (`/clauses`, `/processes`, `/members`) say
  * what each thing IS; this page says what EXISTS on the network the site
  * is reading. Every row comes from an event stream + pinned content through
@@ -20,15 +20,15 @@ import { useUrlQueryState } from "@/lib/shared/useUrlQueryState";
 import { useAllRegisteredClauses } from "@/lib/registries/useClauseRegistry";
 import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
 import { getClauseSpec } from "@/lib/shared/clauseSpecSource";
-import { useAssemblyChoices, type AssemblyChoice } from "@/lib/registries/assemblyChoices";
+import { useProcessDesignChoices, type ProcessDesignChoice } from "@/lib/registries/processDesignChoices";
 import {
     warmRegisteredAgreement,
     getRegisteredAgreement,
     useRegisteredAgreementsVersion,
     usePublishedAgreements } from "@/lib/registries/useAgreementRegistry";
 import { useRegisteredMembers, type RegisteredMemberRow } from "@/lib/registries/useRegisteredMembers";
-import { AssemblyShapeLine } from "@/components/assemblies/AssemblyShapeLine";
-import { ProcessDesignImageView } from "@/components/assemblies/ProcessDesignImageView";
+import { ProcessDesignShapeLine } from "@/components/process-designs/ProcessDesignShapeLine";
+import { ProcessDesignImageView } from "@/components/process-designs/ProcessDesignImageView";
 import { Breadcrumb } from "@/components/shared/Breadcrumb";
 import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
 import { Button } from "@/components/ui/Button";
@@ -56,14 +56,14 @@ const STAKE_LABEL: Record<(typeof STAKE_VIEWS)[number], string> = { live: "Live 
 /** The family row, as the shared WAI-ARIA tab set's items. */
 const FAMILY_TABS = REGISTRY_FAMILIES.map((f) => ({ value: f, label: REGISTRY_FAMILY_NAMES[f].title, testId: `registry-family-${f}` }));
 
-/** Row descriptions — the spec's / assembly's / profile's own short words. */
+/** Row descriptions — the spec's / process design's / profile's own short words. */
 type RowText = { description: string };
 
 /** Fold a patch into the explorer's state. A family change resets the
  *  family-specific facets the patch does not itself set (a hand-typed article
  *  on the members family means nothing) — a cross-family link like
- *  "assemblies composing it" carries its facet INTO the new family; wiping it
- *  would land the reader on every assembly and break the button's promise. */
+ *  "process designs composing it" carries its facet INTO the new family; wiping it
+ *  would land the reader on every process design and break the button's promise. */
 function mergeExplorerPatch(state: ExplorerQuery, patch: Partial<ExplorerQuery>): ExplorerQuery {
     const next = { ...state, ...patch };
     if (patch.family && patch.family !== state.family) {
@@ -82,11 +82,11 @@ export function RegistryExplorer() {
     // and the results say the network could not be read.
     const { read: clausesRead } = useAllRegisteredClauses();
     const { version: specVersion } = useClauseSpecs();
-    const { read: assembliesRead } = useAssemblyChoices(undefined, { includeWithdrawn: true });
+    const { read: processDesignsRead } = useProcessDesignChoices(undefined, { includeWithdrawn: true });
     const { read: membersRead } = useRegisteredMembers({ includeWithdrawn: true });
     const { read: agreementsRead } = usePublishedAgreements(undefined, { includeWithdrawn: true });
     const clauseEvents = presentValue(clausesRead);
-    const assemblies = presentValue(assembliesRead);
+    const processDesigns = presentValue(processDesignsRead);
     const members = presentValue(membersRead);
     const agreements = presentValue(agreementsRead);
     // Each registered agreement's pinned document, read by its binding and
@@ -133,11 +133,11 @@ export function RegistryExplorer() {
                     ...clauses.map((k) => getClauseSpec(k)?.clauseId ?? "")].join(" "),
             });
         }
-        for (const a of assemblies ?? []) {
-            if (a.state !== "loaded" || !a.hydratedAssembly) continue;
-            const description = a.hydratedAssembly.assembly.summary ?? a.hydratedAssembly.assembly.description ?? "";
+        for (const a of processDesigns ?? []) {
+            if (a.state !== "loaded" || !a.hydratedProcessDesign) continue;
+            const description = a.hydratedProcessDesign.processDesign.summary ?? a.hydratedProcessDesign.processDesign.description ?? "";
             out.push({
-                family: "assemblies", key: `assembly-${a.slug}`, id: a.slug, name: a.name, article: "", description,
+                family: "process-designs", key: `process-design-${a.slug}`, id: a.slug, name: a.name, article: "", description,
                 registeredBy: a.registeredBy, blockNumber: a.blockNumber, stakeWithdrawn: a.stakeWithdrawn, clauses: a.clauses ?? [],
                 contentURI: a.contentURI, anchoredHash: a.processDesignHash,
                 text: [a.slug, a.name, description, a.registeredBy, ...(a.clauses ?? []),
@@ -158,13 +158,13 @@ export function RegistryExplorer() {
         // `specVersion` bumps as clause specs resolve from IPFS — names and
         // articles fill in without a refetch.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [clauseEvents, agreements, assemblies, members, specVersion, agreementsVersion]);
+    }, [clauseEvents, agreements, processDesigns, members, specVersion, agreementsVersion]);
 
     const selected = useMemo(() => selectRows(rows, state), [rows, state]);
     const articles = useMemo(() => facetValues(rows, "clauses", "article"), [rows]);
     const familyStatus = (state.family === "clauses" ? clausesRead
         : state.family === "agreements" ? agreementsRead
-        : state.family === "assemblies" ? assembliesRead : membersRead).status;
+        : state.family === "process-designs" ? processDesignsRead : membersRead).status;
     const familyTotal = stakeViewTotal(rows, state.family, state.stake);
 
     return (
@@ -260,7 +260,7 @@ export function RegistryExplorer() {
                         </p>
                         {state.family === "clauses" ? <ClauseRows rows={selected} state={state} onFacet={setState} /> : null}
                         {state.family === "agreements" ? <AgreementRows rows={selected} onFacet={setState} /> : null}
-                        {state.family === "assemblies" && assemblies ? <AssemblyRows rows={selected} assemblies={assemblies} onFacet={setState} /> : null}
+                        {state.family === "process-designs" && processDesigns ? <ProcessDesignRows rows={selected} processDesigns={processDesigns} onFacet={setState} /> : null}
                         {state.family === "members" && members ? <MemberRows rows={selected} members={members} /> : null}
                     </>
                 )}
@@ -302,7 +302,7 @@ function ClauseRows({ rows, state, onFacet }: { rows: Array<ExplorerRow & RowTex
                                     {r.name !== r.id ? <span className="text-ink-heading">{r.name}. </span> : null}
                                     {r.description ? <>{r.description} </> : null}
                                     <span className="block mt-1 text-xs text-ink-muted">
-                                        <Button type="button" variant="link" size="inline" className="text-xs text-inherit underline mr-2" onClick={() => onFacet({ family: "assemblies", clause: r.id })}>
+                                        <Button type="button" variant="link" size="inline" className="text-xs text-inherit underline mr-2" onClick={() => onFacet({ family: "process-designs", clause: r.id })}>
                                             process designs composing it
                                         </Button>
                                         <RegisteredByFacet registeredBy={r.registeredBy} onFacet={onFacet} worded />
@@ -356,9 +356,9 @@ function AgreementRows({ rows, onFacet }: { rows: Array<ExplorerRow & RowText>; 
     );
 }
 
-function AssemblyRows({ rows, assemblies, onFacet }: { rows: Array<ExplorerRow & RowText>; assemblies: readonly AssemblyChoice[]; onFacet: (p: Partial<ExplorerQuery>) => void }) {
-    if (rows.length === 0) return <Empty family="assemblies" />;
-    const byKey = new Map(assemblies.map((a) => [a.processDesignHash.toLowerCase(), a]));
+function ProcessDesignRows({ rows, processDesigns, onFacet }: { rows: Array<ExplorerRow & RowText>; processDesigns: readonly ProcessDesignChoice[]; onFacet: (p: Partial<ExplorerQuery>) => void }) {
+    if (rows.length === 0) return <Empty family="process-designs" />;
+    const byKey = new Map(processDesigns.map((a) => [a.processDesignHash.toLowerCase(), a]));
     return (
         <ul className="space-y-5">
             {rows.map((r) => {
@@ -370,14 +370,14 @@ function AssemblyRows({ rows, assemblies, onFacet }: { rows: Array<ExplorerRow &
                             <Link
                                 href={designerViewHref(r.id)}
                                 className="text-sm font-semibold text-ink-heading hover:underline"
-                                data-testid={`assembly-view-${r.id}`}
+                                data-testid={`process-design-view-${r.id}`}
                             >
                                 {r.name}
                             </Link>
                             <code className="font-mono text-xs text-ink-muted">{r.id}</code>
                         </div>
                         {r.description ? <p className="text-sm text-ink-body">{r.description}</p> : null}
-                        {choice ? <AssemblyShapeLine choice={choice} /> : null}
+                        {choice ? <ProcessDesignShapeLine choice={choice} /> : null}
                         <p className="text-xs text-ink-muted">
                             Registered by{" "}
                             <RegisteredByFacet registeredBy={r.registeredBy} onFacet={onFacet} />
@@ -391,7 +391,7 @@ function AssemblyRows({ rows, assemblies, onFacet }: { rows: Array<ExplorerRow &
 }
 
 /** Every registered member — the registry, not the buyer's discover list.
- *  A member offering assemblies links to its catalog (`/s/view`); one
+ *  A member offering process designs links to its catalog (`/s/view`); one
  *  without renders its own declaration inline (no hollow catalog page). */
 function MemberRows({ rows, members }: { rows: Array<ExplorerRow & RowText>; members: readonly RegisteredMemberRow[] }) {
     if (rows.length === 0) return <Empty family="members" />;
@@ -400,7 +400,7 @@ function MemberRows({ rows, members }: { rows: Array<ExplorerRow & RowText>; mem
         <ul className="space-y-5">
             {rows.map((r) => {
                 const m = byAddress.get(r.id.toLowerCase());
-                const offers = (m?.profile?.processBindings?.length ?? 0) > 0;
+                const offers = (m?.profile?.processDesignBindings?.length ?? 0) > 0;
                 return (
                     <li key={r.key} id={r.key} className="flex flex-col gap-1 scroll-mt-24" data-testid={`member-row-${r.id.toLowerCase()}`}>
                         <div className="flex flex-col sm:flex-row sm:items-baseline sm:gap-3">

@@ -6,7 +6,7 @@
  *
  * What the strip does not show: the flow has one state for the whole
  * checkout, so the sub-orders a checkout signs in walk order
- * (`assemblyCheckout.ts`) and a swap-funded bond's leg have no act of their
+ * (`processDesignCheckout.ts`) and a swap-funded bond's leg have no act of their
  * own here. `error` is no act: on an error the strip marks none, and the
  * error line beside it says what failed.
  */

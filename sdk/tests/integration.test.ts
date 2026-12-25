@@ -246,7 +246,7 @@ describe("SDK Integration (Anvil)", () => {
         // ── 1. The buyer drafts one quote request per candidate at their
         //       ceiling; the priced fields name the buyer's OWN clause. ──
         const chainNow = (await publicClient.getBlock({ blockTag: "latest" })).timestamp;
-        const assembly = hydrateAuthored({
+        const processDesign = hydrateAuthored({
             agreements: [{ id: "agreement-0", clauses: { [keyOf("figaro-commerce")]: {} }, follows: [] }],
         });
         const GATE_SPECS = specSourceFromFixtures(["figaro-commerce"]);
@@ -254,7 +254,7 @@ describe("SDK Integration (Anvil)", () => {
             { clause: keyOf("figaro-commerce"), path: "lineItems.0.unitPrice" },
         ];
         const requestFor = (candidate: Address) => buildQuoteRequest({
-            assembly: assembly, buyer: buyerAccount.address, seller: candidate, currency: tokenAddress,
+            processDesign: processDesign, buyer: buyerAccount.address, seller: candidate, token: tokenAddress,
             ceiling: CEILING, chainId: CHAIN_ID, core: coreAddress, pricedFields,
             deadline: chainNow + 3600n, specs: GATE_SPECS,
             overrides: {
@@ -265,10 +265,10 @@ describe("SDK Integration (Anvil)", () => {
         });
 
         // ── 2. Both candidates price and countersign over the channel. ──
-        const quotePolicy: OfferPolicy = { requireRootShape: true, currencyAllowlist: [tokenAddress], maxValue: CEILING };
+        const quotePolicy: OfferPolicy = { requireRootShape: true, tokenAllowlist: [tokenAddress], maxValue: CEILING };
         const channel = new InProcessChannel();
-        channel.register(sellerAccount.address, makeSellerQuoteHandler(sellerWallet, ctx, { quote: () => WINNING_QUOTE, policy: quotePolicy, specs: GATE_SPECS, readDesign: async () => assembly, readProfile: profileBinding(assembly), chainClient: publicClient }));
-        channel.register(loserAccount.address, makeSellerQuoteHandler(loserWallet, ctx, { quote: () => LOSING_QUOTE, policy: quotePolicy, specs: GATE_SPECS, readDesign: async () => assembly, readProfile: profileBinding(assembly), chainClient: publicClient }));
+        channel.register(sellerAccount.address, makeSellerQuoteHandler(sellerWallet, ctx, { quote: () => WINNING_QUOTE, policy: quotePolicy, specs: GATE_SPECS, readDesign: async () => processDesign, readProfile: profileBinding(processDesign), chainClient: publicClient }));
+        channel.register(loserAccount.address, makeSellerQuoteHandler(loserWallet, ctx, { quote: () => LOSING_QUOTE, policy: quotePolicy, specs: GATE_SPECS, readDesign: async () => processDesign, readProfile: profileBinding(processDesign), chainClient: publicClient }));
         const drafts = [requestFor(sellerAccount.address), requestFor(loserAccount.address)];
         const { replies, winner } = await requestQuotes(channel, drafts, { ...ctx, specs: GATE_SPECS });
         expect(replies).toHaveLength(2);

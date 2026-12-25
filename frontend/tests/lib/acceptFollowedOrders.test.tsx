@@ -41,7 +41,7 @@ import { oneItemOrder } from "../support/signedOrder";
 const BUYER = ANVIL_ACCOUNTS[1] as Hex;
 const SELLER = ANVIL_ACCOUNTS[2] as Hex;
 const LEAD = ANVIL_ACCOUNTS[3] as Hex;
-const CURRENCY = `0x${"ab".repeat(20)}` as Hex;
+const TOKEN = `0x${"ab".repeat(20)}` as Hex;
 const PROCESS = `0x${"9a".repeat(32)}` as Hex;
 /** An order hash no row's fields hash to. */
 const UNHASHED_ORDER = `0x${"01".repeat(32)}` as Hex;
@@ -60,7 +60,7 @@ vi.mock("@/lib/registries/profileFetcher", async (importOriginal) => {
         ...actual,
         profileReaderForChain: () => async (): Promise<MemberProfileMetadata> => ({
             name: "Seller",
-            processBindings: [{ bindingId: "b-0", subjectAddress: SELLER, processDesignHash }],
+            processDesignBindings: [{ bindingId: "b-0", subjectAddress: SELLER, processDesignHash }],
         }),
     };
 });
@@ -112,15 +112,15 @@ function anchorDesign(): void {
     CHILD_REGISTERED = { clauses: clausesOf("Child terms") };
     ROOT_HASH = agreementHashOf(ROOT_REGISTERED);
     CHILD_HASH = agreementHashOf(CHILD_REGISTERED);
-    const assembly: ProcessDesign = {
+    const processDesign: ProcessDesign = {
         agreements: [
             { id: "agreement-0", agreementHash: ROOT_HASH, clauses: {} },
             { id: "agreement-1", agreementHash: CHILD_HASH, clauses: {}, follows: ["agreement-0"] },
         ],
     };
-    processDesignHash = processDesignHashOf(assembly);
+    processDesignHash = processDesignHashOf(processDesign);
     // Each key is bound under its own kind: a read under the other kind finds nothing.
-    keyRegistered(PROCESS_DESIGN_KIND, processDesignHash, pin(assembly), 1n);
+    keyRegistered(PROCESS_DESIGN_KIND, processDesignHash, pin(processDesign), 1n);
     keyRegistered(AGREEMENT_KIND, ROOT_HASH, pin(ROOT_REGISTERED), 1n);
     keyRegistered(AGREEMENT_KIND, CHILD_HASH, pin(CHILD_REGISTERED), 1n);
 }
@@ -138,7 +138,7 @@ function orderAgreement(seller: Hex, agreementHash: Hex, title: string, follows:
 /** The child order the buyer relays: following `follows`, carrying the
  *  agreements in `followed`. */
 function childPayload(follows: Hex[], followed: Agreement[]): CommitmentPayload {
-    const order = oneItemOrder(BUYER, SELLER, { processId: PROCESS, token: CURRENCY, runningTotal: 2000n, salt: 2n }, termsOf(CHILD_HASH, "Child terms", follows));
+    const order = oneItemOrder(BUYER, SELLER, { processId: PROCESS, token: TOKEN, runningTotal: 2000n, salt: 2n }, termsOf(CHILD_HASH, "Child terms", follows));
     return { ...order, buyerSig: `0x${"22".repeat(65)}` as Hex, followed };
 }
 

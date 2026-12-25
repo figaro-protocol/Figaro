@@ -44,12 +44,12 @@ export interface InitiateProcessAction extends BaseAction {
     type: "initiate-process";
     /** The buyer that would originate — the agent's own address. */
     buyer: Address;
-    /** The discovered assembly being instantiated. Identity IS the hash. */
+    /** The discovered process design being instantiated. Identity IS the hash. */
     processDesignHash: Hex;
-    /** Pointer to the assembly document; the agent hydrates it (off-SDK) to
+    /** Pointer to the process design document; the agent hydrates it (off-SDK) to
      *  build the agreement(s) the parties sign. */
     contentURI: string;
-    /** Author-of-record of the assembly (its registry `registeredBy`). */
+    /** Author-of-record of the process design (its registry `registeredBy`). */
     registeredBy: Address;
 }
 
@@ -170,7 +170,7 @@ export function proposeActions(process: Process, myAddress: Address): ProposedAc
         });
 
         // NO runtime compose verb: composition is the DESIGNER's act — the
-        // buyer selects an assembly and originates from its assembly
+        // buyer selects a process design and originates from it
         // (`originateChain`), never extends a live process ad hoc. Never add
         // a "commit-sub-order" arm here — a runtime compose verb is an
         // authority violation.
@@ -210,27 +210,27 @@ export function proposeActions(process: Process, myAddress: Address): ProposedAc
 }
 
 /**
- * Propose origination actions from the discovered assembly catalog — the
+ * Propose origination actions from the discovered process design catalog — the
  * cold-start "act" verb. `proposeActions` reasons about processes the agent is
  * already IN; this reasons about processes it could START, one per live-staked
- * assembly. Pure over discovery output (`FigaroContext.getAssemblies()`).
+ * process design. Pure over discovery output (`FigaroContext.getProcessDesigns()`).
  *
  * These are OPPORTUNITIES, not executable-from-nothing: originating a process
  * is a two-party commit, so executing one still needs the counterparty's
  * signature (gathered off-SDK via a coordination channel) supplied at execution.
  *
- * @param assemblies The live assemblies to consider (typically all discovered).
+ * @param processDesigns The live process designs to consider (typically all discovered).
  * @param myAddress  The prospective buyer — the agent's own address.
  */
 export function proposeInitiations(
-    assemblies: RegisteredProcessDesign[],
+    processDesigns: RegisteredProcessDesign[],
     myAddress: Address,
 ): InitiateProcessAction[] {
-    return assemblies.map((a) => ({
+    return processDesigns.map((a) => ({
         type: "initiate-process",
         description:
-            `Initiate a new process from assembly ${a.processDesignHash}. ` +
-            `You would be the root buyer; sellers co-sign from the assembly's roles.`,
+            `Initiate a new process from process design ${a.processDesignHash}. ` +
+            `You would be the root buyer; sellers co-sign from the process design's roles.`,
         // No process exists yet — FigaroCore derives the id at root commit.
         processId: ZERO_PROCESS_ID,
         buyer: myAddress,

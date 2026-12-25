@@ -18,8 +18,8 @@
 import { useMemo } from "react";
 import { designClauseSets, readUtilityTokenPins } from "@figaro-protocol/sdk";
 import type { AcceptedTokenMetadata } from "@/lib/registries/acceptedTokenMetadata";
-import { useMemberBoundAssemblies } from "@/lib/registries/useMemberBoundAssemblies";
-import { useAssemblyChoices } from "@/lib/registries/assemblyChoices";
+import { useMemberBoundProcessDesigns } from "@/lib/registries/useMemberBoundProcessDesigns";
+import { useProcessDesignChoices } from "@/lib/registries/processDesignChoices";
 import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import { hexEqual } from "@/lib/shared/evm";
@@ -56,7 +56,7 @@ export function sellerAcceptedTokens(
 
 /**
  * The seller's full accepted set: its declared tokens, plus the pin of each
- * process design it has bound (`useMemberBoundAssemblies`, the one read of a
+ * process design it has bound (`useMemberBoundProcessDesigns`, the one read of a
  * member's bound designs, hydrated). While the bound designs or the clause
  * specs are still being read, and when either read failed, the set is the
  * declared tokens alone: a design that could not be read adds nothing, and
@@ -66,11 +66,11 @@ export function useSellerAcceptedTokens(
     sellerAddress: `0x${string}` | undefined,
     declared: readonly AcceptedTokenMetadata[] | undefined,
 ): SellerAcceptedToken[] {
-    const bound = useMemberBoundAssemblies(sellerAddress);
+    const bound = useMemberBoundProcessDesigns(sellerAddress);
     const { loaded } = useClauseSpecs();
     return useMemo(() => {
         const pins = bound.status === "present" && loaded
-            ? readUtilityTokenPins(bound.value.flatMap((b) => designClauseSets(b.hydratedAssembly)), specSource())
+            ? readUtilityTokenPins(bound.value.flatMap((b) => designClauseSets(b.hydratedProcessDesign)), specSource())
             : [];
         return sellerAcceptedTokens(declared, pins);
     }, [bound, loaded, declared]);
@@ -79,7 +79,7 @@ export function useSellerAcceptedTokens(
 /**
  * The accepted set of a draft profile, before it is published: its declared
  * tokens, plus the pin of each process design the draft binds, read from the
- * registry's published process designs (`useAssemblyChoices`). It is the set
+ * registry's published process designs (`useProcessDesignChoices`). It is the set
  * the member page shows once the draft is published, since that page reads
  * the same bound designs (`useSellerAcceptedTokens`). A bound design that has
  * not loaded, or whose read failed, adds nothing, and nothing stands in.
@@ -88,14 +88,14 @@ export function useDraftAcceptedTokens(
     declared: readonly AcceptedTokenMetadata[] | undefined,
     boundProcessDesignHashes: readonly string[],
 ): SellerAcceptedToken[] {
-    const { read } = useAssemblyChoices();
+    const { read } = useProcessDesignChoices();
     const { loaded } = useClauseSpecs();
     return useMemo(() => {
         const designs = read.status === "present" && loaded
             ? read.value.flatMap((choice) =>
-                choice.hydratedAssembly !== null
+                choice.hydratedProcessDesign !== null
                 && boundProcessDesignHashes.some((h) => hexEqual(h, choice.processDesignHash))
-                    ? designClauseSets(choice.hydratedAssembly)
+                    ? designClauseSets(choice.hydratedProcessDesign)
                     : [])
             : [];
         return sellerAcceptedTokens(declared, readUtilityTokenPins(designs, specSource()));

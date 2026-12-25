@@ -8,7 +8,7 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { hashCommitmentStruct, type Hex, type HydratedProcessDesign } from "@figaro-protocol/sdk";
 import { specSource } from "@/lib/shared/clauseSpecSource";
-import { planProcessOrders } from "@/lib/checkout/assemblyCheckout";
+import { planProcessOrders } from "@/lib/checkout/processDesignCheckout";
 import { freshBlindingStore, withCheckoutBlinding, type CheckoutFills } from "@/lib/checkout/checkoutBlinding";
 import { draftRaceCandidates } from "@/lib/checkout/dispatchRace";
 import { hydrateAuthored, keyOf, primeClauseSpecs } from "./primeClauseSpecs";
@@ -87,8 +87,8 @@ describe("a retry after a failed raced attempt rebuilds the struct the winner co
     const BOTH_HOLD = (): HydratedProcessDesign => {
         return rootAndSubDesign({ [keyOf("figaro-commerce")]: {}, [PRIVATE.clauseKey]: {} }, { [PRIVATE.clauseKey]: {} });
     };
-    const ASSEMBLY_SCOPE = (): HydratedProcessDesign => hydrateAuthored({
-        processClauses: { [PRIVATE.clauseKey]: {} },
+    const PROCESS_DESIGN_SCOPE = (): HydratedProcessDesign => hydrateAuthored({
+        processDesignClauses: { [PRIVATE.clauseKey]: {} },
         agreements: [
             { id: "agreement-0", clauses: { [keyOf("figaro-commerce")]: {} } },
             { id: "agreement-1", clauses: { [keyOf("figaro-commerce")]: {} }, follows: ["agreement-0"] },
@@ -140,8 +140,8 @@ describe("a retry after a failed raced attempt rebuilds the struct the winner co
         expect(hashCommitmentStruct(retried.commitment)).toBe(winner.structHash);
     });
 
-    it("an assembly-scope private clause sits in every order", async () => {
-        const design = ASSEMBLY_SCOPE();
+    it("a process-design-scope private clause sits in every order", async () => {
+        const design = PROCESS_DESIGN_SCOPE();
         const { retried, winner } = await raceFailRetry(design, {
             "agreement-0": { [PRIVATE.clauseKey]: { grade: "c" } },
             "agreement-1": { [PRIVATE.clauseKey]: { grade: "c" } },

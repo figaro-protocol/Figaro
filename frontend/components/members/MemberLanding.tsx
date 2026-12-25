@@ -219,7 +219,7 @@ function RegisteredCard({
 
 /**
  * Single-column muted list of management entry-points. Profile,
- * Catalog, Assemblies, Agents are placeholders until the edit/
+ * Catalog, Process designs, Agents are placeholders until the edit/
  * delete UI ships; Withdraw is live but de-emphasized — last row,
  * same visual weight, action revealed on click.
  *

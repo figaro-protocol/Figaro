@@ -128,7 +128,7 @@
         },
         "block": {
             "type": "object",
-            "description": "The UI half of the spec — instructions to frontends about how the clause presents and composes, organized into PHASE SECTIONS, each named for the phase whose actor it instructs: `design` (the designer composing agreements and assemblies), `checkout` (the seller binding and the buyer filling and signing), `runtime` (the parties while the process runs, after commit). Nothing on-chain reads any of it; any frontend could present the same clause differently. A later phase may read an earlier section; no phase reads a section named for a later one. An attribute read in two phases is declared in the section of its FIRST reader. The one verb `fills` recurs across sections and always means the same thing: the content fields (by name) whose values that phase's actor authors; the buyer owns every content field named in no fills list and no `checkout.catalogueMeasures` entry.",
+            "description": "The UI half of the spec — instructions to frontends about how the clause presents and composes, organized into PHASE SECTIONS, each named for the phase whose actor it instructs: `design` (the designer composing agreements and process designs), `checkout` (the seller binding and the buyer filling and signing), `runtime` (the parties while the process runs, after commit). Nothing on-chain reads any of it; any frontend could present the same clause differently. A later phase may read an earlier section; no phase reads a section named for a later one. An attribute read in two phases is declared in the section of its FIRST reader. The one verb `fills` recurs across sections and always means the same thing: the content fields (by name) whose values that phase's actor authors; the buyer owns every content field named in no fills list and no `checkout.catalogueMeasures` entry.",
             "required": ["design"],
             "additionalProperties": true,
             "properties": {
@@ -139,7 +139,7 @@
         },
         "blockDesign": {
             "type": "object",
-            "description": "Instructs the designer, who composes clauses into agreements and assemblies. Checkout and runtime may read it.",
+            "description": "Instructs the designer, who composes clauses into agreements and process designs. Checkout and runtime may read it.",
             "required": ["article"],
             "additionalProperties": true,
             "properties": {
@@ -149,8 +149,8 @@
                     "description": "Drawer grouping heading (free-form, never a closed list) — the contract-document section this clause reads under. The set of articles is whatever the registered clauses declare."
                 },
                 "scope": {
-                    "enum": ["agreement", "process"],
-                    "description": "What the clause binds. \"agreement\" (the default) = a term of ONE relationship, composed per order in the drawer. \"process\" = a term of the whole process design (a denomination pin, a dispute forum): composed ONCE for the whole process design, carried once in its processClauses (identity-bearing — part of the processDesignHash), and folded into EVERY agreement at checkout so every party signs it. Composing a process-scoped clause on an order — or an agreement-scoped one for the whole process design — is a build/publish ERROR, never a silent no-op."
+                    "enum": ["agreement", "process-design"],
+                    "description": "What the clause binds. \"agreement\" (the default) = a term of ONE relationship, composed per order in the drawer. \"process-design\" = a term of the whole process design (a denomination pin, a dispute forum): composed ONCE for the whole process design, carried once in its processDesignClauses (identity-bearing — part of the processDesignHash), and folded into EVERY agreement at checkout so every party signs it. Composing a process-design-scoped clause on an order — or an agreement-scoped one for the whole process design — is a build/publish ERROR, never a silent no-op."
                 },
                 "nestsUnder": {
                     "type": ["string", "null"],
@@ -159,7 +159,7 @@
                 "fills": {
                     "type": "array",
                     "items": { "type": "string", "minLength": 1 },
-                    "description": "The content fields (by name) the DESIGNER authors into the assembly — the tailoring that adapts a generic clause to a specific application (a pinned consent document, a pinned denomination). The drawer exposes field editors exactly for these; their values survive into the published assembly (identity-bearing — part of the processDesignHash). Express as [] when the designer only selects the clause."
+                    "description": "The content fields (by name) the DESIGNER authors into the process design — the tailoring that adapts a generic clause to a specific application (a pinned consent document, a pinned denomination). The drawer exposes field editors exactly for these; their values survive into the published process design (identity-bearing — part of the processDesignHash). Express as [] when the designer only selects the clause."
                 },
                 "composes": {
                     "type": ["object", "null"],
@@ -174,7 +174,7 @@
         },
         "blockCheckout": {
             "type": "object",
-            "description": "Instructs the checkout's actors: the seller, who binds an assembly through its catalog and profile, and the buyer, who fills and signs. It says where declared values come from before the buyer signs. Any content field named in none of its lists — and not in design.fills — is the buyer's, filled at checkout (the default case; derived as the complement, never stored). Runtime may read it; design does not.",
+            "description": "Instructs the checkout's actors: the seller, who binds a process design through its catalog and profile, and the buyer, who fills and signs. It says where declared values come from before the buyer signs. Any content field named in none of its lists — and not in design.fills — is the buyer's, filled at checkout (the default case; derived as the complement, never stored). Runtime may read it; design does not.",
             "additionalProperties": true,
             "properties": {
                 "catalogueFills": {

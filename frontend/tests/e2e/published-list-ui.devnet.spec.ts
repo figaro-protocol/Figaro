@@ -4,9 +4,9 @@
  * Phase 5 item A8: the `PublishedList` surface on /processes/designer.
  * No devnet spec touched its two row actions before.
  *
- * The spec publishes a real assembly through the canvas (the only way
- * to get a genuinely valid assembly — publish derives it from a
- * live design snapshot, so hand-rolling the assembly JSON
+ * The spec publishes a real process design through the canvas (the only way
+ * to get a genuinely valid process design — publish derives it from a
+ * live design snapshot, so hand-rolling the process design JSON
  * would test fork/inspect against a shape the designer never emits),
  * then exercises both `PublishedList` controls:
  *
@@ -18,8 +18,8 @@
  * Requires Anvil + ./deploy-local.sh + Kubo.
  */
 import { test, expect } from './devnet-multi-test';
-import { publishProbeAssembly } from './probeAssembly';
-import { discoverAnchoredAssemblies, DESIGNER_HUB_PATH } from './devnet-helpers';
+import { publishProbeProcessDesign } from './probeProcessDesign';
+import { discoverAnchoredProcessDesigns, DESIGNER_HUB_PATH } from './devnet-helpers';
 
 
 test.describe('PublishedList fork + inspect (devnet)', () => {
@@ -28,30 +28,30 @@ test.describe('PublishedList fork + inspect (devnet)', () => {
     // trips. Comfortably past the 60s default.
     test.setTimeout(180_000);
 
-    test('publish an assembly, then Inspect and Fork it from PublishedList', async ({ page }) => {
-        // Publish a per-run-unique assembly via the REAL canvas — the nonce in the
+    test('publish a process design, then Inspect and Fork it from PublishedList', async ({ page }) => {
+        // Publish a per-run-unique process design via the REAL canvas — the nonce in the
         // probe clause id gives a fresh content-derived slug each run, so no
         // snapshot/revert (devnet is a mainnet rehearsal). PublishedList then reads
         // the Registered event for the connected wallet.
-        const { slug } = await publishProbeAssembly(page);
+        const { slug } = await publishProbeProcessDesign(page);
 
         // ── The publish actually anchored, read back out-of-band ─────
-        const anchored = (await discoverAnchoredAssemblies()).some((t) => t.slug === slug);
-        expect(anchored, 'the published probe assembly is anchored on the list of keys under the process design kind').toBe(true);
+        const anchored = (await discoverAnchoredProcessDesigns()).some((t) => t.slug === slug);
+        expect(anchored, 'the published probe process design is anchored on the list of keys under the process design kind').toBe(true);
 
         // ── The row appears on the designer index ────────────────────
         await page.goto(DESIGNER_HUB_PATH, { waitUntil: 'domcontentloaded' });
         await page.getByTestId(`published-row-${slug}`).waitFor({ timeout: 30000 });
 
-        // Fork is disabled until the assembly fetch resolves
+        // Fork is disabled until the process design fetch resolves
         // (`choice.state === "loaded"`). Waiting for it enabled proves
-        // the IPFS-pinned assembly was fetched and parsed.
+        // the IPFS-pinned process design was fetched and parsed.
         await expect(page.getByTestId(`published-fork-${slug}`)).toBeEnabled({ timeout: 30000 });
 
         // ── Inspect → /processes/designer/view?slug=<slug> ─────────────────
         await page.getByTestId(`published-inspect-${slug}`).click();
         await page.waitForURL(new RegExp(`/processes/designer/view/?\\?slug=${slug}`), { timeout: 15000 });
-        await expect(page.getByTestId('assembly-view-page')).toBeVisible({ timeout: 30000 });
+        await expect(page.getByTestId('process-design-view-page')).toBeVisible({ timeout: 30000 });
 
         // ── Back to the index, Fork → /processes/designer/edit?slug=<forkSlug> ──
         await page.goto(DESIGNER_HUB_PATH, { waitUntil: 'domcontentloaded' });

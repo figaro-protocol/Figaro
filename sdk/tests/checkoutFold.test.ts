@@ -3,7 +3,7 @@
  * measures a spec declares, catalog-sourced class leaves, the priced lines
  * and the derived fields a spec marks. Clauses are found by what their specs
  * declare, through the SpecSource, never by clause id or field name. Migrated
- * from the frontend's assemblyCheckoutFold suite when the fills promoted to
+ * from the frontend's processDesignCheckoutFold suite when the fills promoted to
  * the SDK.
  */
 import { describe, expect, it } from "vitest";
@@ -25,7 +25,7 @@ import {
     readUtilityTokenPins,
     registerCheckoutDerivation,
     resolveSubOrderPricing,
-    type ProcessCheckoutLineItem,
+    type ProcessDesignCheckoutLineItem,
 } from "../src/checkoutPlan.js";
 import { fillWalkProvenance } from "../src/reconstructOrders.js";
 import type { Agreement } from "../src/agreement.js";
@@ -35,7 +35,7 @@ import { keyOf, rawSpecOf, specSourceFromFixtures, specSourceOf, specSourceWithR
 
 type ClauseFields = Record<string, Record<string, unknown>>;
 
-const line = (over: Partial<ProcessCheckoutLineItem>): ProcessCheckoutLineItem => ({
+const line = (over: Partial<ProcessDesignCheckoutLineItem>): ProcessDesignCheckoutLineItem => ({
     itemId: "i", name: "Item", quantity: 1, unitPrice: "1", ...over,
 });
 
@@ -258,16 +258,16 @@ describe("readUtilityTokenPin — routed on the spec's denomination shape, never
         });
         const specs = specSourceOf([stranger]);
         expect(readUtilityTokenPin({ [stranger.clauseKey]: { settlementAsset: TOKEN } }, specs)).toBe(TOKEN);
-        // A designer-filled `currency` of another article, or at agreement scope, is no pin.
+        // A designer-filled `token` of another article, or at agreement scope, is no pin.
         const otherArticle = viewOf({ ...raw, title: "other article", block: { ...block, design: { ...block.design, article: "coordination" } } });
         const agreementScope = viewOf({ ...raw, title: "agreement scope", block: { ...block, design: { ...block.design, scope: "agreement" } } });
         const both = specSourceOf([otherArticle, agreementScope]);
-        expect(readUtilityTokenPin({ [otherArticle.clauseKey]: { currency: TOKEN } }, both)).toBeUndefined();
-        expect(readUtilityTokenPin({ [agreementScope.clauseKey]: { currency: TOKEN } }, both)).toBeUndefined();
+        expect(readUtilityTokenPin({ [otherArticle.clauseKey]: { token: TOKEN } }, both)).toBeUndefined();
+        expect(readUtilityTokenPin({ [agreementScope.clauseKey]: { token: TOKEN } }, both)).toBeUndefined();
     });
 
     it("finds the pin by its design.fills declaration", () => {
-        expect(readUtilityTokenPin({ [keyOf("figaro-utility-token")]: { currency: TOKEN } }, PIN_ONLY)).toBe(TOKEN);
+        expect(readUtilityTokenPin({ [keyOf("figaro-utility-token")]: { token: TOKEN } }, PIN_ONLY)).toBe(TOKEN);
     });
 
     it("finds the pin whichever clause is composed first", () => {
@@ -275,15 +275,15 @@ describe("readUtilityTokenPin — routed on the spec's denomination shape, never
         // fails the other.
         expect(readUtilityTokenPin({
             [keyOf("figaro-commerce")]: { lineItems: [] },
-            [keyOf("figaro-utility-token")]: { currency: TOKEN },
+            [keyOf("figaro-utility-token")]: { token: TOKEN },
         }, COMMERCE_AND_PIN)).toBe(TOKEN);
         expect(readUtilityTokenPin({
-            [keyOf("figaro-utility-token")]: { currency: TOKEN },
+            [keyOf("figaro-utility-token")]: { token: TOKEN },
             [keyOf("figaro-commerce")]: { lineItems: [] },
         }, COMMERCE_AND_PIN)).toBe(TOKEN);
     });
 
-    it("is undefined for an unpinned assembly composing only commerce", () => {
+    it("is undefined for an unpinned process design composing only commerce", () => {
         expect(readUtilityTokenPin({
             [keyOf("figaro-commerce")]: { lineItems: [] },
         }, COMMERCE_AND_PIN)).toBeUndefined();
@@ -291,8 +291,8 @@ describe("readUtilityTokenPin — routed on the spec's denomination shape, never
 
     it("is undefined while the spec cache is cold, and for a malformed pin value", () => {
         const cold = { get: () => undefined, list: () => [] };
-        expect(readUtilityTokenPin({ [keyOf("figaro-utility-token")]: { currency: TOKEN } }, cold)).toBeUndefined();
-        expect(readUtilityTokenPin({ [keyOf("figaro-utility-token")]: { currency: "the MARIA token" } }, PIN_ONLY))
+        expect(readUtilityTokenPin({ [keyOf("figaro-utility-token")]: { token: TOKEN } }, cold)).toBeUndefined();
+        expect(readUtilityTokenPin({ [keyOf("figaro-utility-token")]: { token: "the MARIA token" } }, PIN_ONLY))
             .toBeUndefined();
     });
 });
@@ -302,12 +302,12 @@ describe("readUtilityTokenPins over designClauseSets: every pin of the hydrated 
     const AGREEMENT = `0x${"a1".repeat(32)}` as const;
     /** A hydrated design of one entry over one registered agreement. */
     const design = (over: {
-        processClauses?: ClauseFields;
+        processDesignClauses?: ClauseFields;
         composed: ClauseFields;
         fills?: ClauseFields;
     }): HydratedProcessDesign => ({
-        assembly: {
-            ...(over.processClauses ? { processClauses: over.processClauses } : {}),
+        processDesign: {
+            ...(over.processDesignClauses ? { processDesignClauses: over.processDesignClauses } : {}),
             agreements: [{ id: "agreement-0", agreementHash: AGREEMENT, clauses: over.fills ?? {} }],
         },
         agreements: { [AGREEMENT]: { clauses: over.composed } },
@@ -315,18 +315,18 @@ describe("readUtilityTokenPins over designClauseSets: every pin of the hydrated 
     const pinsOf = (...designs: HydratedProcessDesign[]) => readUtilityTokenPins(designs.flatMap(designClauseSets), PIN_ONLY);
 
     it("keeps a pin the registered agreement carries when the entry fills another field of that clause", () => {
-        expect(pinsOf(design({ composed: { [PIN]: { currency: TOKEN } }, fills: { [PIN]: { note: "x" } } }))).toEqual([TOKEN]);
+        expect(pinsOf(design({ composed: { [PIN]: { token: TOKEN } }, fills: { [PIN]: { note: "x" } } }))).toEqual([TOKEN]);
     });
 
     it("reads the design-scoped pin beside an agreement that composes other clauses", () => {
-        expect(pinsOf(design({ processClauses: { [PIN]: { currency: TOKEN } }, composed: { [keyOf("figaro-commerce")]: {} } }))).toEqual([TOKEN]);
+        expect(pinsOf(design({ processDesignClauses: { [PIN]: { token: TOKEN } }, composed: { [keyOf("figaro-commerce")]: {} } }))).toEqual([TOKEN]);
     });
 
     it("names one token once, whatever its casing in each design", () => {
         const upper = `0x${TOKEN.slice(2).toUpperCase()}` as const;
         expect(pinsOf(
-            design({ processClauses: { [PIN]: { currency: TOKEN } }, composed: {} }),
-            design({ processClauses: { [PIN]: { currency: upper } }, composed: {} }),
+            design({ processDesignClauses: { [PIN]: { token: TOKEN } }, composed: {} }),
+            design({ processDesignClauses: { [PIN]: { token: upper } }, composed: {} }),
         )).toEqual([TOKEN]);
     });
 
@@ -348,7 +348,7 @@ describe("fillClassClauses — catalog-sourced values folded onto their leaves",
         expect(fillClassClauses(clauses, [line({ clauseValues: { [keyOf("figaro-commerce")]: { x: 1 } } })], COMMERCE)).toEqual(clauses);
     });
 
-    it("assembly's committed value WINS over the catalog's (terms outrank master data)", () => {
+    it("process design's committed value WINS over the catalog's (terms outrank master data)", () => {
         const out = fillClassClauses({ [keyOf("figaro-freight-class")]: { nmfcClass: "70" } }, [
             line({ clauseValues: { [keyOf("figaro-freight-class")]: { nmfcClass: "100", nmfcItem: "156600" } } }),
         ], FREIGHT);
@@ -364,7 +364,7 @@ describe("fillClassClauses — catalog-sourced values folded onto their leaves",
         expect(out[keyOf("figaro-freight-class")]).not.toHaveProperty("rate");
     });
 
-    it("an empty-string assembly entry is not a pin — the catalog value fills it", () => {
+    it("an empty-string process design entry is not a pin — the catalog value fills it", () => {
         const out = fillClassClauses({ [keyOf("figaro-freight-class")]: { nmfcClass: "" } }, [
             line({ clauseValues: { [keyOf("figaro-freight-class")]: { nmfcClass: "100" } } }),
         ], FREIGHT);
@@ -635,20 +635,20 @@ describe("every spec-routed fill reads the spec each composed key names", () => 
     });
 
     it("readUtilityTokenPin", () => {
-        const { specs, fake } = lookalike([GEO], GEO, [], { design: { article: "denomination", scope: "process", fills: ["currency"] } });
+        const { specs, fake } = lookalike([GEO], GEO, [], { design: { article: "denomination", scope: "process-design", fills: ["token"] } });
         // The lookalike declares no address-hex field yet: no pin.
-        expect(readUtilityTokenPin({ [fake]: { currency: TOKEN } }, specs)).toBeUndefined();
+        expect(readUtilityTokenPin({ [fake]: { token: TOKEN } }, specs)).toBeUndefined();
         const raw = rawSpecOf(GEO);
         const rawBlock = raw.block as Record<string, Record<string, unknown>>;
         const pin = viewOf({
             ...raw,
             title: `${GEO} (a stranger's denomination)`,
-            fields: [...(raw.fields as Record<string, unknown>[]), { name: "currency", type: "string", format: "address-hex", required: true }],
-            block: { ...rawBlock, design: { ...rawBlock.design, article: "denomination", scope: "process", fills: ["currency"] } },
+            fields: [...(raw.fields as Record<string, unknown>[]), { name: "token", type: "string", format: "address-hex", required: true }],
+            block: { ...rawBlock, design: { ...rawBlock.design, article: "denomination", scope: "process-design", fills: ["token"] } },
         });
         const withPin = specSourceWithRegistrations(specSourceFromFixtures([GEO]), [pin]);
-        expect(readUtilityTokenPin({ [REAL]: { currency: TOKEN } }, withPin)).toBeUndefined();
-        expect(readUtilityTokenPin({ [pin.clauseKey]: { currency: TOKEN } }, withPin)).toBe(TOKEN);
+        expect(readUtilityTokenPin({ [REAL]: { token: TOKEN } }, withPin)).toBeUndefined();
+        expect(readUtilityTokenPin({ [pin.clauseKey]: { token: TOKEN } }, withPin)).toBe(TOKEN);
     });
 
     it("the walk's guarded fillWalkProvenance writes agreement.provenance, never a clause", () => {

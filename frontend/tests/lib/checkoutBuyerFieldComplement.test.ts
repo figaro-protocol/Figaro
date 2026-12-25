@@ -35,7 +35,7 @@ const CATALOG_ONLY = pinSpec(authoredSpec("figaro-hazmat"));
 /** A clause with a PROFILE-sourced field (`divisor`) and a MECHANICAL one
  *  (`billedMassGrams`, the walk's), plus one buyer field. */
 const PROFILE_MECHANICAL_PLUS = pinSpec(withField(authoredSpec("figaro-dimweight"), { name: "packagingNote", type: "string", required: false, description: "The buyer's packaging note." }));
-/** An ASSEMBLY-SCOPED clause whose one real field the designer fills, plus one
+/** A PROCESS-DESIGN-SCOPED clause whose one real field the designer fills, plus one
  *  buyer field. */
 const DESIGN_PLUS = pinSpec(withField(authoredSpec("figaro-utility-token"), { name: "memo", type: "string", required: true, description: "The buyer's memo." }));
 
@@ -75,7 +75,7 @@ describe("deriveAgreementGroups — a row's fields, its fillable flag and the ga
     afterAll(() => _resetClauseSpecCache_TESTING_ONLY());
 
     const authored = {
-        processClauses: { [DESIGN_PLUS.clauseKey]: { currency: TOKEN } },
+        processDesignClauses: { [DESIGN_PLUS.clauseKey]: { token: TOKEN } },
         agreements: [{
             id: "agreement-0",
             clauses: {
@@ -104,23 +104,23 @@ describe("deriveAgreementGroups — a row's fields, its fillable flag and the ga
         expect(names(row.fields)).toEqual(["packagingNote"]);
     });
 
-    it("an assembly term the designer valued in part offers the buyer its own field", () => {
-        const row = rowOf(groupsFor(authored), "assembly", DESIGN_PLUS.clauseKey)!;
+    it("a process design clause the designer valued in part offers the buyer its own field", () => {
+        const row = rowOf(groupsFor(authored), "processDesign", DESIGN_PLUS.clauseKey)!;
         expect(row.fillable).toBe(true);
         expect(names(row.fields)).toEqual(["memo"]);
-        expect(row.data).toEqual({ currency: TOKEN });
+        expect(row.data).toEqual({ token: TOKEN });
     });
 
     it("the gate demands the buyer's required fields and never a sourced one, however required", () => {
         const demanded = unfilledRequiredFills(groupsFor(authored), {}).map((m) => `${m.groupKey}:${m.fieldName}`).sort();
         // hazmat's unNumber, properShippingName and hazardClass are required
         // and catalog-sourced; dimweight's billedMassGrams and divisor are
-        // required and the walk's and the profile's; the pin's currency is
+        // required and the walk's and the profile's; the pin's token is
         // the designer's. None is the buyer's to fill.
-        expect(demanded).toEqual(["agreement-0:handlingNote", "assembly:memo"]);
+        expect(demanded).toEqual(["agreement-0:handlingNote", "processDesign:memo"]);
         const filled = unfilledRequiredFills(groupsFor(authored), {
             "agreement-0": { [CATALOG_PLUS.clauseKey]: { handlingNote: "fragile" } },
-            assembly: { [DESIGN_PLUS.clauseKey]: { memo: "studio booking" } },
+            processDesign: { [DESIGN_PLUS.clauseKey]: { memo: "studio booking" } },
         });
         expect(filled).toEqual([]);
     });

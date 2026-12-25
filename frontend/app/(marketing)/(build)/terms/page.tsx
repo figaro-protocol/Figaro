@@ -16,7 +16,7 @@ export const metadata: Metadata = withOg({
 // made on. Its shape is the Core landing's (`/core`): one ranked first action in
 // the hero, then one declarative sentence per subject as its heading, one
 // paragraph as its card, one button to the page that owns the how — clauses,
-// assemblies, the code, agents, the order fee — then one line on what is
+// process designs, the code, agents, the order fee — then one line on what is
 // proved and checked. The first action is the run tutorial in the builder
 // documentation, and the second, one muted line below it, the design tutorial;
 // the builder documentation is the docs-site, a separate build under `/docs` on

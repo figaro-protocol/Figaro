@@ -145,7 +145,7 @@ export const EV_ATTESTATION = parseAbiItem(
 // bilaterally signed and the coordinator is never a counterparty.
 
 /** The coordinator's per-leg `SwapFunding` struct as an ABI tuple string.
- *  `enabled = false` skips the leg (the party self-funds the bond currency). */
+ *  `enabled = false` skips the leg (the party self-funds the bond token). */
 export const SWAP_FUNDING_TUPLE =
     "(bool enabled, address inputToken, uint256 maxInput, uint256 permitNonce, uint256 permitDeadline, bytes permitSignature, bytes swapData)";
 

@@ -52,7 +52,7 @@ async function draftFor(design: typeof withPrivate, candidate: Address, payment:
     const overrides: Record<string, Record<string, unknown>> = { [COMMERCE]: itemLine(payment) };
     if (design === withPrivate) overrides[PRIVATE_KEY] = { place: SECRET };
     return buyerDraft({
-        assembly: design, seller: candidate, currency: TOKEN, payment, chainId: CHAIN_ID, core: CORE,
+        processDesign: design, seller: candidate, token: TOKEN, payment, chainId: CHAIN_ID, core: CORE,
         deadline: DEADLINE, overrides, specs: SPECS,
     });
 }
@@ -187,7 +187,7 @@ describe("a race over a draft that holds a private clause: two steps", () => {
         register(B.address, quoteHandler(B, 500n));
         register(C.address, quoteHandler(C, 900n));
         const requestFor = (seller: Address) => buildQuoteRequest({
-            assembly: withPrivate, buyer: BUYER.address, seller, currency: TOKEN, ceiling: 1000n, chainId: CHAIN_ID, core: CORE,
+            processDesign: withPrivate, buyer: BUYER.address, seller, token: TOKEN, ceiling: 1000n, chainId: CHAIN_ID, core: CORE,
             pricedFields: [{ clause: COMMERCE, path: "lineItems.0.unitPrice" }], deadline: DEADLINE, specs: SPECS,
             overrides: {
                 [COMMERCE]: { lineItems: [{ itemId: "job", name: "Bespoke job", quantity: 1, unitPrice: "0" }] },
@@ -236,7 +236,7 @@ describe("the quote leg's confirmation holds the winner to its answer", () => {
         // B answers 500 on the public form, then quotes 950 on the request whole.
         register(B.address, quoteHandler(B, (d) => (isWhole(d) ? 950n : 500n)));
         const requestFor = (seller: Address) => buildQuoteRequest({
-            assembly: withPrivate, buyer: BUYER.address, seller, currency: TOKEN, ceiling: 1000n, chainId: CHAIN_ID, core: CORE,
+            processDesign: withPrivate, buyer: BUYER.address, seller, token: TOKEN, ceiling: 1000n, chainId: CHAIN_ID, core: CORE,
             pricedFields: [{ clause: COMMERCE, path: "lineItems.0.unitPrice" }], deadline: DEADLINE, specs: SPECS,
             overrides: {
                 [COMMERCE]: { lineItems: [{ itemId: "job", name: "Bespoke job", quantity: 1, unitPrice: "0" }] },

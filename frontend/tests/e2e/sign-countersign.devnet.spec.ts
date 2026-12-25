@@ -2,7 +2,7 @@
  * sign-countersign.devnet.spec.ts
  *
  * The /sign counter-party leg, end to end. A buyer orders from a seller bound
- * to a published assembly and relays the commitment over the coordination
+ * to a published process design and relays the commitment over the coordination
  * channel; the SELLER opens `/sign` (not /orders), where the page's own
  * channel listener receives the payload and renders the SHARED review —
  * the full agreement terms (`AgreementReview`: parties, line items, clauses,
@@ -12,11 +12,11 @@
  * on-chain with both bonds pulled.
  *
  * Two wallets (the multi-wallet fixture): buyer (anvil[0]) places + relays;
- * seller (anvil[13], "Wizard Test Bakery", bound to the seed assembly). The
+ * seller (anvil[13], "Wizard Test Bakery", bound to the seed process design). The
  * mock coordination channel (localStorage-backed, same origin) replays the
  * relayed commitment into the seller's /sign listener.
  *
- * Depends on populate-test-data (clauses + seed assembly + sellers) and the
+ * Depends on populate-test-data (clauses + seed process design + sellers) and the
  * `devnet-authoring` gate (members-onboarding). Iterate with `--no-deps`
  * once the gate has seeded the chain.
  */
@@ -29,7 +29,7 @@ import { openCheckout, sendSealed, tradeBalances, nextCommitted, tokenAllowance,
 import { WIZARD_MEMBER } from './test-helpers';
 
 
-// anvil[13] — the wizard-registered seller, bound to the seed assembly.
+// anvil[13] — the wizard-registered seller, bound to the seed process design.
 const SELLER = WIZARD_MEMBER;
 // anvil[0] — the fixture's default buyer.
 const BUYER = ANVIL_ACCOUNTS[0] as Hex;

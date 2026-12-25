@@ -17,7 +17,7 @@
  * Then a batched process's attribution to its market: the verifier emits the
  * process's `OrderCommitted` and its buyer's attestation of the provenance
  * leaf, and the corpus and the page's market layer both put the process under
- * the assembly that attestation's fingerprint names.
+ * the process design that attestation's fingerprint names.
  *
  * Follows `graphCorpusBatchPath.test.tsx`, which holds the order events.
  */
@@ -28,12 +28,12 @@ import { COORDINATOR, CORE, VERIFIER } from "../support/parties";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { orderCommittedLog, word, type FixtureLog } from "./__fixtures__/coreLogs";
 import { CONNECT_PROMPT } from "./__fixtures__/noWallet";
-import { assemblyChoice, loadedDesign } from "../support/assemblyChoice";
+import { processDesignChoice, loadedDesign } from "../support/processDesignChoice";
 import { ATTESTED_CLAUSE as CLAUSE, batchedAttestation as batched, cachedGetLogsMock, CLIENT, directAttestation as direct, provenanceAttestation } from "../support/graphCorpusNet";
 
-const { NO_ASSEMBLIES, ASSEMBLIES, params } = vi.hoisted(() => ({
-    NO_ASSEMBLIES: { read: { status: "present" as const, value: [] as unknown[] }, refetch: () => undefined },
-    ASSEMBLIES: { current: null as unknown },
+const { NO_PROCESS_DESIGNS, PROCESS_DESIGNS, params } = vi.hoisted(() => ({
+    NO_PROCESS_DESIGNS: { read: { status: "present" as const, value: [] as unknown[] }, refetch: () => undefined },
+    PROCESS_DESIGNS: { current: null as unknown },
     params: { current: new URLSearchParams("view=overlays") },
 }));
 
@@ -42,7 +42,7 @@ vi.mock("@/lib/core/contracts", async (importOriginal) =>
 // The gateway serves no content: every row stays a fingerprint, and the count
 // is the count of events.
 vi.mock("@/lib/core/witnessContent", () => ({ fetchWitnessContent: async () => null }));
-vi.mock("@/lib/registries/assemblyChoices", () => ({ useAssemblyChoices: () => ASSEMBLIES.current ?? NO_ASSEMBLIES }));
+vi.mock("@/lib/registries/processDesignChoices", () => ({ useProcessDesignChoices: () => PROCESS_DESIGNS.current ?? NO_PROCESS_DESIGNS }));
 vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/data/explore", () => params.current));
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => CLIENT }));
 
@@ -101,7 +101,7 @@ const CASES = [
 describe("/data/explore counts attestations from FigaroBatchVerifier and AttestationCoordinator", () => {
     beforeEach(() => {
         cachedGetLogsMock.mockReset();
-        ASSEMBLIES.current = null;
+        PROCESS_DESIGNS.current = null;
     });
 
     it.each(CASES)("$name — the corpus counts each event once, tagged with its path", async ({ logs, count, universes }) => {
@@ -127,7 +127,7 @@ describe("/data/explore counts attestations from FigaroBatchVerifier and Attesta
 /* A batched process attributed to its market. The buyer's attestation of the
  * agreement format's provenance leaf is emitted by FigaroBatchVerifier, beside
  * the batched `OrderCommitted`; its fingerprint is the provenance content
- * reference of an agreement of the one assembly the registry read loaded. The
+ * reference of an agreement of the one process design the registry read loaded. The
  * gateway serves no content, so the attribution is by that fingerprint alone. */
 const MARKET = word(0x3a3);
 const AGREEMENT = word(0x3b3);
@@ -142,12 +142,12 @@ const batchedProvenance = provenanceAttestation({
     agreementHash: AGREEMENT, processDesignHash: MARKET,
 });
 
-/** The registry read answers one loaded assembly whose one agreement is AGREEMENT. */
-function oneLoadedAssembly() {
-    ASSEMBLIES.current = {
+/** The registry read answers one loaded process design whose one agreement is AGREEMENT. */
+function oneLoadedProcessDesign() {
+    PROCESS_DESIGNS.current = {
         read: {
             status: "present" as const,
-            value: [assemblyChoice({ processDesignHash: MARKET, name: MARKET_NAME, hydratedAssembly: loadedDesign(AGREEMENT, [{ id: "agreement-0" }]) })],
+            value: [processDesignChoice({ processDesignHash: MARKET, name: MARKET_NAME, hydratedProcessDesign: loadedDesign(AGREEMENT, [{ id: "agreement-0" }]) })],
         },
         refetch: () => undefined,
     };
@@ -166,11 +166,11 @@ function verifierEmitsTheBatchedTrade() {
 describe("/data/explore attributes a batched process to its market through the verifier's provenance attestation", () => {
     beforeEach(() => {
         cachedGetLogsMock.mockReset();
-        oneLoadedAssembly();
+        oneLoadedProcessDesign();
         verifierEmitsTheBatchedTrade();
     });
 
-    it("the corpus attributes the batched process to the assembly its provenance fingerprint names", async () => {
+    it("the corpus attributes the batched process to the process design its provenance fingerprint names", async () => {
         const corpus = await readCorpus();
         expect(corpus.attributionByProcess.get(BATCHED_PROCESS.toLowerCase())).toBe(MARKET.toLowerCase());
         expect(drawMarkets(corpus.process, corpus.attributionByProcess, "design").shape.unattributedProcessCount).toBe(0);

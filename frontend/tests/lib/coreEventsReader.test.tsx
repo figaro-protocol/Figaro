@@ -11,9 +11,9 @@ import { renderHook, waitFor } from "@testing-library/react";
 import type { CoreEvents, OrderCommittedEvent } from "@figaro-protocol/sdk";
 import { word } from "./__fixtures__/coreLogs";
 
-const { BUYER, SELLER, PROCESS, CLIENT, NO_ASSEMBLIES, getCoreEventsMock } = vi.hoisted(() => ({
+const { BUYER, SELLER, PROCESS, CLIENT, NO_PROCESS_DESIGNS, getCoreEventsMock } = vi.hoisted(() => ({
     CLIENT: { chain: { id: 31337 } },
-    NO_ASSEMBLIES: { read: { status: "present" as const, value: [] }, refetch: () => undefined },
+    NO_PROCESS_DESIGNS: { read: { status: "present" as const, value: [] }, refetch: () => undefined },
     BUYER: "0x00000000000000000000000000000000000000b1" as const,
     SELLER: "0x00000000000000000000000000000000000000a1" as const,
     PROCESS: `0x${"51".repeat(32)}` as const,
@@ -45,7 +45,7 @@ vi.mock("@/lib/shared/publicClient", () => ({ publicClient: CLIENT }));
 // The live watcher reads the same cache on each new head
 // (`tests/lib/orderEventWatch.test.tsx`); here it has not answered yet.
 vi.mock("@/lib/core/useWatchOrderEvents", () => ({ useWatchOrderEvents: () => ({ status: "pending" }) }));
-vi.mock("@/lib/registries/assemblyChoices", () => ({ useAssemblyChoices: () => NO_ASSEMBLIES }));
+vi.mock("@/lib/registries/processDesignChoices", () => ({ useProcessDesignChoices: () => NO_PROCESS_DESIGNS }));
 vi.mock("@/lib/core/attestationIndexer", () => ({ getAllAttestationRecords: async () => [] }));
 vi.mock("@/lib/composability/contracts", () => ({
     getWitnessSwapAndCommitCoordinator: () => null,

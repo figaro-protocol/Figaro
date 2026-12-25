@@ -151,19 +151,19 @@ export default defineConfig({
 
     // The e2e suite is split along the persisted pipeline's stage boundary
     // so a COLD devnet runs in stage order (alphabetical file order would
-    // run consumers before the producer — checkout-assembly-choice sorts
+    // run consumers before the producer — checkout-process-design-choice sorts
     // before members-onboarding):
     //
     //   `devnet-authoring` — the members-onboarding wizard (idempotent). Its
     //     REAL product: the wizard seller (anvil[13]) registered and bound to
-    //     the seed assembly, which checkout-assembly-choice, sign-countersign,
+    //     the seed process design, which checkout-process-design-choice, sign-countersign,
     //     swap-funded-checkout, and verification-coverage all trade with.
-    //     Everything ELSE (clauses, anchored assemblies, sellers anvil[5-12])
+    //     Everything ELSE (clauses, anchored process designs, sellers anvil[5-12])
     //     is PRE-POPULATED by frontend/scripts/populate-test-data.mjs, which
     //     `test:e2e:devnet` runs before Playwright — seeding is never a test.
     //   `devnet-standalone` — self-contained acceptance specs (e.g.
     //     permissionless-clause) that register their own clause, author their
-    //     own assembly, and onboard their own seller. They share NO seeded
+    //     own process design, and onboard their own seller. They share NO seeded
     //     state, so they depend on NOTHING — never the authoring gate.
     //   `devnet` — the runtime specs; depends on devnet-authoring so the
     //     wizard seller exists first. Dev-loop note: a file-filtered run
@@ -189,11 +189,11 @@ export default defineConfig({
         },
         {
             // Self-contained acceptance specs that author + run + audit their OWN
-            // full cycle (register their own clause, author their own assembly,
+            // full cycle (register their own clause, author their own process design,
             // onboard their own seller). They share NO seeded state and depend on
             // NOTHING — so they must NOT pull the devnet-authoring gate.
             name: 'devnet-standalone',
-            testMatch: /(permissionless-clause|clause-coverage|assembly-withdraw|clause-authoring)\.devnet\.spec\.ts$/,
+            testMatch: /(permissionless-clause|clause-coverage|process-design-withdraw|clause-authoring)\.devnet\.spec\.ts$/,
             fullyParallel: false,
             workers: 1,
             use: { ...devices['Desktop Chrome'] },
@@ -201,7 +201,7 @@ export default defineConfig({
         {
             name: 'devnet',
             testMatch: /\.devnet\.spec\.ts$/,
-            testIgnore: /(members-onboarding|permissionless-clause|clause-coverage|assembly-withdraw|clause-authoring|batch-events|batch-process|relay-transport)\.devnet\.spec\.ts$/,
+            testIgnore: /(members-onboarding|permissionless-clause|clause-coverage|process-design-withdraw|clause-authoring|batch-events|batch-process|relay-transport)\.devnet\.spec\.ts$/,
             dependencies: ['devnet-authoring'],
             fullyParallel: false,
             workers: 1,

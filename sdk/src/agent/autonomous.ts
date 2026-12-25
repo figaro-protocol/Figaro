@@ -279,7 +279,7 @@ export interface ExecuteActionConfig {
  *     designer's share goes to the designer of the action's process design.
  *     (There is NO runtime compose verb — extending a live process ad hoc was
  *     the deleted commit-sub-order arm; multi-order processes originate from
- *     an assembly.) A process always starts on the direct path here.
+ *     a process design.) A process always starts on the direct path here.
  *   - attest-as-seller / attest-as-buyer — pass `inputs.attestation` (the
  *     merkle-bound payload built from the hydrated agreement).
  *

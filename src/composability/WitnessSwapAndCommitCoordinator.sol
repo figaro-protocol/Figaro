@@ -65,9 +65,9 @@ interface IPermit2WitnessTransfer {
 /// @title WitnessSwapAndCommitCoordinator — swap-route-bound pay-in-any-token executor
 /// @custom:security-contact figarosecurity@gmail.com
 /// @notice Off-protocol executor that lets a buyer and/or seller post their
-///         FigaroCore bond in a token other than the process bond currency, by
+///         FigaroCore bond in a token other than the process bond token, by
 ///         pulling the party's input token via Permit2, swapping it to the bond
-///         currency through an immutable router, forwarding the proceeds to the
+///         token through an immutable router, forwarding the proceeds to the
 ///         party's EOA, then calling `FigaroCore.commit`. Because FigaroCore
 ///         pulls each bond from the named party (`c.buyer`/`c.seller`) and never
 ///         checks `msg.sender`, the coordinator funds the party in-place rather
@@ -96,7 +96,7 @@ interface IPermit2WitnessTransfer {
 ///      reverts before a single token moves. So a leg signed for an order that
 ///      never committed cannot fund another commitment naming the same party,
 ///      whoever calls, and a leg signed as buyer cannot fund the seller's bond
-///      of an order where one wallet holds both places. The bond currency and
+///      of an order where one wallet holds both places. The bond token and
 ///      bond amount are NOT re-bound in the witness: they derive from `c`,
 ///      whose struct hash the witness carries.
 ///
@@ -109,7 +109,7 @@ interface IPermit2WitnessTransfer {
 ///      router at deployment.
 ///
 ///      Per-party prerequisites (identical burden to the plain FigaroCore flow plus a
-///      witness signature): an `approve(FigaroCore, …)` for the bond currency
+///      witness signature): an `approve(FigaroCore, …)` for the bond token
 ///      covering the bonds FigaroCore pulls; an `approve(Permit2, …)` for the
 ///      input token, one approval covering together the `maxInput`s of every
 ///      swap made under it, since each swap pulls its own whole `maxInput`; and
@@ -163,7 +163,7 @@ contract WitnessSwapAndCommitCoordinator is ReentrancyGuard {
 
     /// @notice Per-party instruction to fund a bond from a swapped input token.
     ///         `enabled == false` skips this leg — the party self-funds the bond
-    ///         currency directly, exactly as in the base FigaroCore flow.
+    ///         token directly, exactly as in the base FigaroCore flow.
     /// @dev `swapData` is forwarded verbatim to `router`; in production it is
     ///      SwapRouter02 `exactOutputSingle(...)` calldata, in tests the mock
     ///      venue's swap selector. Either way the venue must PULL the input by
@@ -267,7 +267,7 @@ contract WitnessSwapAndCommitCoordinator is ReentrancyGuard {
 
     function _fund(
         address party,
-        address bondCurrency,
+        address bondToken,
         uint256 bondAmount,
         bytes32 commitmentHash,
         uint8 role,
@@ -296,7 +296,7 @@ contract WitnessSwapAndCommitCoordinator is ReentrancyGuard {
 
         // 2. Forward the (now signature-covered) swap calldata to the immutable router.
         IERC20(f.inputToken).forceApprove(router, f.maxInput);
-        uint256 bondBefore = IERC20(bondCurrency).balanceOf(address(this));
+        uint256 bondBefore = IERC20(bondToken).balanceOf(address(this));
         (bool ok,) = router.call(f.swapData);
         if (!ok) revert SwapCallFailed();
         IERC20(f.inputToken).forceApprove(router, 0);
@@ -304,9 +304,9 @@ contract WitnessSwapAndCommitCoordinator is ReentrancyGuard {
         // 3. Require the swap produced at least the bond; forward the full output
         //    to the party so FigaroCore pulls the bond and any slippage residual
         //    stays with the party.
-        uint256 received = IERC20(bondCurrency).balanceOf(address(this)) - bondBefore;
+        uint256 received = IERC20(bondToken).balanceOf(address(this)) - bondBefore;
         if (received < bondAmount) revert OutputBelowBond(received, bondAmount);
-        IERC20(bondCurrency).safeTransfer(party, received);
+        IERC20(bondToken).safeTransfer(party, received);
 
         // 4. Refund any input the swap did not consume.
         uint256 inputResidual = IERC20(f.inputToken).balanceOf(address(this));

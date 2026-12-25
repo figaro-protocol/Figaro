@@ -23,7 +23,7 @@ no validator contract, no Solidity.** Well-formedness is validated off-chain at
 design time; consumers load the clause from the list of keys under the clause kind → IPFS at runtime.
 Designers compose clauses into **registered agreements** — one order's clauses with the
 designer's fills, registered on the list of keys under the agreement kind under their `agreementHash` — and compose
-process designs from those (`figaro-assembly-designer`); a clause is reused through every
+process designs from those (`figaro-process-designer`); a clause is reused through every
 agreement that composes it. The order fee pays the designer of a process design only: a clause's
 designer is paid only as the designer of record of a process design that composes it.
 
@@ -120,7 +120,7 @@ nothing else (`ProjectionHints`, `sdk/src/projection.ts`):
 
 | Hint | Writes into | Effect |
 |---|---|---|
-| `block.design.scope: "process"` | `processDesignHash` + `checkoutHash` | composed ONCE for the whole design, folded into EVERY agreement at checkout; composing it on one order is a build error |
+| `block.design.scope: "process-design"` | `processDesignHash` + `checkoutHash` | composed ONCE for the whole design, folded into EVERY agreement at checkout; composing it on one order is a build error |
 | `block.design.fills` | `agreementHash` | names the fields whose DESIGN-TIME values survive into an agreement; name nothing and the agreement carries `{}` |
 | `block.checkout.catalogueFills` / `profileFills` | `checkoutHash` | names which fields the seller's catalog / profile folds write onto the leaf at checkout |
 | `block.checkout.catalogueMeasures` | `checkoutHash` | maps a field to the catalog-item field it is read from and how the order's lines combine it (`"sum"`, or `"single-unit"` for a one-unit order); a measure the items do not supply stays missing, so give such a field no `default` |

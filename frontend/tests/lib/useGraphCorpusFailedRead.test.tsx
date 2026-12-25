@@ -6,7 +6,7 @@
  *   ever: a surface renders nothing for it instead of a loading state for a
  *   read that is not in flight.
  * - Each sub-read of a pass resolving empty — the process registry (no
- *   assembly), an attestation's content (not recovered), a commit receipt (no
+ *   process design), an attestation's content (not recovered), a commit receipt (no
  *   funding leg), a token's symbol (an empty string) — leaves the corpus
  *   present, and every layer of `/data/explore` shows no loading line, no
  *   error text and no stand-in value in the place of what came back empty.
@@ -21,7 +21,7 @@ import { flush } from "../support/readStates";
 
 const m = vi.hoisted(() => ({
     SPECS: { version: 0, loaded: false, failed: true },
-    NO_ASSEMBLIES: { read: { status: "present" as const, value: [] }, refetch: () => undefined },
+    NO_PROCESS_DESIGNS: { read: { status: "present" as const, value: [] }, refetch: () => undefined },
     CORE: "0x1111111111111111111111111111111111111111",
     logs: {} as Record<string, unknown[]>,
     attestations: [] as unknown[],
@@ -39,7 +39,7 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({}
     useWatchContractEvent: () => undefined,
 }));
 vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => m.SPECS }));
-vi.mock("@/lib/registries/assemblyChoices", () => ({ useAssemblyChoices: () => m.NO_ASSEMBLIES }));
+vi.mock("@/lib/registries/processDesignChoices", () => ({ useProcessDesignChoices: () => m.NO_PROCESS_DESIGNS }));
 vi.mock("@/lib/core/eventCache", async () => {
     const { coreLogsCacheMock, historyViewMock } = await import("../support/historyViewMock");
     return {

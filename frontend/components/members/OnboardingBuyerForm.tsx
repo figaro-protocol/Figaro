@@ -5,17 +5,17 @@ import Link from "@/components/shared/Link";
 import { Card } from "@/components/ui/Card";
 import { onboardingPrevHref } from "@/lib/registries/onboardingState";
 import type {
-    BuyerProcessSubscription,
+    BuyerProcessDesignSubscription,
 } from "@/lib/registries/memberProfileMetadata";
-import { AssemblyChoiceRow } from "@/components/members/AssemblyChoiceRow";
+import { ProcessDesignChoiceRow } from "@/components/members/ProcessDesignChoiceRow";
 import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
-import { OnboardingLoadingCard, OnboardingStepFooter, PUBLISHED_DESIGNS_READ, finishStep, type OnboardingStepChromeProps, toggledSet, useListedAssemblyChoices, useOnboardingStepState } from "@/components/members/OnboardingStepChrome";
+import { OnboardingLoadingCard, OnboardingStepFooter, PUBLISHED_DESIGNS_READ, finishStep, type OnboardingStepChromeProps, toggledSet, useListedProcessDesignChoices, useOnboardingStepState } from "@/components/members/OnboardingStepChrome";
 import { PROSE_LINK } from "@/components/shared/proseLink";
 
 /**
  * The Buy through step of the member wizard — the twin of Sell through. The member SUBSCRIBES the
- * assemblies they buy through — their own list, independent of the
- * seller bindings, because a wallet does not buy through the assemblies
+ * process designs they buy through — their own list, independent of the
+ * seller bindings, because a wallet does not buy through the process designs
  * it sells through — and toggles which of the data those trades
  * co-produce is offered for sale. Subscribing is the buyer's
  * verb; BINDING stays the seller's.
@@ -25,7 +25,7 @@ import { PROSE_LINK } from "@/components/shared/proseLink";
  * member's own catalog.
  */
 
-function buildSubscriptions(subscribedHashes: Set<string>): BuyerProcessSubscription[] {
+function buildSubscriptions(subscribedHashes: Set<string>): BuyerProcessDesignSubscription[] {
     return [...subscribedHashes].map((h) => ({ processDesignHash: h as `0x${string}` }));
 }
 
@@ -34,7 +34,7 @@ export interface OnboardingBuyerFormProps extends OnboardingStepChromeProps {
      * Edit-mode override. When provided, the submit handler calls
      * `onSave(subscriptions)` instead of routing to the next wizard step.
      */
-    onSave?: (subscriptions: BuyerProcessSubscription[]) => Promise<void>;
+    onSave?: (subscriptions: BuyerProcessDesignSubscription[]) => Promise<void>;
 }
 
 export function OnboardingBuyerForm({
@@ -43,7 +43,7 @@ export function OnboardingBuyerForm({
 }: OnboardingBuyerFormProps = {}) {
     const { mounted, state, loaded, update, hydrated, markHydrated, advance } = useOnboardingStepState("buyer");
 
-    const { choices, readFailed } = useListedAssemblyChoices();
+    const { choices, readFailed } = useListedProcessDesignChoices();
 
     const [subscribed, setSubscribed] = useState<Set<string>>(new Set());
 
@@ -93,17 +93,17 @@ export function OnboardingBuyerForm({
                 </p>
             </Card>
 
-            {readFailed && <NetworkReadFailedNotice what={PUBLISHED_DESIGNS_READ} testId="buyer-assemblies-read-failed" />}
+            {readFailed && <NetworkReadFailedNotice what={PUBLISHED_DESIGNS_READ} testId="buyer-process-designs-read-failed" />}
             <div className="space-y-3">
                 {choices.map((choice) => {
                     const isSubscribed = subscribed.has(choice.processDesignHash);
                     return (
-                        <AssemblyChoiceRow
+                        <ProcessDesignChoiceRow
                             key={choice.slug}
                             choice={choice}
                             checked={isSubscribed}
                             onToggle={() => toggle(choice.processDesignHash)}
-                            testIdPrefix="buyer-assembly"
+                            testIdPrefix="buyer-process-design"
                         />
                     );
                 })}

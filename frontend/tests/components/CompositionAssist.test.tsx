@@ -15,26 +15,26 @@ import type { DesignSnapshot } from "@/lib/designer/syntheticDesignStore";
 import { clipboard } from "../support/browserState";
 
 const SNAPSHOT = { name: "Escrowed delivery" } as unknown as DesignSnapshot;
-const BUILT = { assembly: { name: "Escrowed delivery", agreements: [{ agreement: "0x02" }] }, agreements: { "0x02": { clauses: ["b", "a"] } } };
-const PARSED = { ok: true, assembly: { agreements: [] }, agreements: {} };
-const HYDRATED = { assembly: { name: "From the agent" } };
+const BUILT = { processDesign: { name: "Escrowed delivery", agreements: [{ agreement: "0x02" }] }, agreements: { "0x02": { clauses: ["b", "a"] } } };
+const PARSED = { ok: true, processDesign: { agreements: [] }, agreements: {} };
+const HYDRATED = { processDesign: { name: "From the agent" } };
 const COMPOSE_KEYS = new Set(["0x02"]);
 
 const m = vi.hoisted(() => ({
-    toAssembly: vi.fn(),
+    toProcessDesign: vi.fn(),
     parse: vi.fn(),
     hydrate: vi.fn(),
     writeText: vi.fn(),
 }));
 
-vi.mock("@/lib/designer/draftToAssembly", () => ({ snapshotToAssembly: m.toAssembly }));
-vi.mock("@/lib/designer/assemblyToDraft", () => ({ parseAssemblyJson: m.parse, hydrateImportedAssembly: m.hydrate }));
+vi.mock("@/lib/designer/draftToProcessDesign", () => ({ snapshotToProcessDesign: m.toProcessDesign }));
+vi.mock("@/lib/designer/processDesignToDraft", () => ({ parseProcessDesignJson: m.parse, hydrateImportedProcessDesign: m.hydrate }));
 
 const getSnapshot = vi.fn<() => DesignSnapshot | null>();
 const onImport = vi.fn<(hydrated: unknown, composeKeys: ReadonlySet<string>) => boolean>();
 
 function open() {
-    render(<CompositionAssist getSnapshot={getSnapshot} onImportAssembly={onImport as never} />);
+    render(<CompositionAssist getSnapshot={getSnapshot} onImportProcessDesign={onImport as never} />);
     fireEvent.click(screen.getByTestId("designer-assist-open"));
 }
 const paste = (text: string) => fireEvent.change(screen.getByTestId("designer-assist-import-input"), { target: { value: text } });
@@ -44,7 +44,7 @@ const pasted = () => (screen.getByTestId("designer-assist-import-input") as HTML
 beforeEach(() => {
     vi.clearAllMocks();
     getSnapshot.mockReturnValue(SNAPSHOT);
-    m.toAssembly.mockReturnValue(BUILT);
+    m.toProcessDesign.mockReturnValue(BUILT);
     m.parse.mockReturnValue(PARSED);
     m.hydrate.mockResolvedValue({ hydrated: HYDRATED, composeKeys: COMPOSE_KEYS });
     m.writeText.mockResolvedValue(undefined);
@@ -54,26 +54,26 @@ beforeEach(() => {
 
 describe("CompositionAssist: the draft handed out", () => {
     it("is closed until asked for, and serializes nothing before then", () => {
-        render(<CompositionAssist getSnapshot={getSnapshot} onImportAssembly={onImport as never} />);
+        render(<CompositionAssist getSnapshot={getSnapshot} onImportProcessDesign={onImport as never} />);
         expect(screen.queryByRole("dialog")).toBeNull();
         expect(getSnapshot).not.toHaveBeenCalled();
     });
 
     it("shows the canvas as the built process design and its new agreements, keys in canonical order", () => {
         open();
-        expect(m.toAssembly).toHaveBeenCalledWith(SNAPSHOT);
-        const shown = (screen.getByTestId("designer-assist-assembly") as HTMLTextAreaElement).value;
+        expect(m.toProcessDesign).toHaveBeenCalledWith(SNAPSHOT);
+        const shown = (screen.getByTestId("designer-assist-process-design") as HTMLTextAreaElement).value;
         expect(JSON.parse(shown)).toEqual(BUILT);
         expect(shown).toBe(JSON.stringify({
             agreements: { "0x02": { clauses: ["b", "a"] } },
-            assembly: { agreements: [{ agreement: "0x02" }], name: "Escrowed delivery" },
+            processDesign: { agreements: [{ agreement: "0x02" }], name: "Escrowed delivery" },
         }, null, 2));
-        expect(screen.getByTestId("designer-assist-assembly")).toHaveAttribute("readonly");
+        expect(screen.getByTestId("designer-assist-process-design")).toHaveAttribute("readonly");
     });
 
     it("Copy writes exactly the shown text to the clipboard and says Copied", async () => {
         open();
-        const shown = (screen.getByTestId("designer-assist-assembly") as HTMLTextAreaElement).value;
+        const shown = (screen.getByTestId("designer-assist-process-design") as HTMLTextAreaElement).value;
         fireEvent.click(screen.getByTestId("designer-assist-copy"));
         await waitFor(() => expect(screen.getByTestId("designer-assist-copy")).toHaveTextContent("Copied"));
         expect(m.writeText).toHaveBeenCalledWith(shown);
@@ -82,16 +82,16 @@ describe("CompositionAssist: the draft handed out", () => {
     it("with no order on the canvas says to add one, and offers no text and no Copy", () => {
         getSnapshot.mockReturnValue(null);
         open();
-        expect(screen.getByTestId("designer-assist-assembly-empty")).toHaveTextContent("Add at least one order to the canvas first.");
-        expect(screen.queryByTestId("designer-assist-assembly")).toBeNull();
+        expect(screen.getByTestId("designer-assist-process-design-empty")).toHaveTextContent("Add at least one order to the canvas first.");
+        expect(screen.queryByTestId("designer-assist-process-design")).toBeNull();
         expect(screen.queryByTestId("designer-assist-copy")).toBeNull();
-        expect(m.toAssembly).not.toHaveBeenCalled();
+        expect(m.toProcessDesign).not.toHaveBeenCalled();
     });
 
     it("says why when the canvas cannot be built into a process design", () => {
-        m.toAssembly.mockImplementation(() => { throw new Error("Order 2 composes no clause."); });
+        m.toProcessDesign.mockImplementation(() => { throw new Error("Order 2 composes no clause."); });
         open();
-        expect(screen.getByTestId("designer-assist-assembly-empty")).toHaveTextContent("Order 2 composes no clause.");
+        expect(screen.getByTestId("designer-assist-process-design-empty")).toHaveTextContent("Order 2 composes no clause.");
         expect(screen.queryByTestId("designer-assist-copy")).toBeNull();
     });
 
@@ -105,9 +105,9 @@ describe("CompositionAssist: the draft handed out", () => {
     it("serializes the canvas again each time it is opened", () => {
         open();
         fireEvent.click(screen.getByRole("button", { name: "Close" }));
-        m.toAssembly.mockReturnValue({ assembly: { name: "Edited" }, agreements: {} });
+        m.toProcessDesign.mockReturnValue({ processDesign: { name: "Edited" }, agreements: {} });
         fireEvent.click(screen.getByTestId("designer-assist-open"));
-        expect(JSON.parse((screen.getByTestId("designer-assist-assembly") as HTMLTextAreaElement).value)).toEqual({ assembly: { name: "Edited" }, agreements: {} });
+        expect(JSON.parse((screen.getByTestId("designer-assist-process-design") as HTMLTextAreaElement).value)).toEqual({ processDesign: { name: "Edited" }, agreements: {} });
     });
 });
 
@@ -123,10 +123,10 @@ describe("CompositionAssist: the composition pasted back", () => {
 
     it("hands the canvas the hydrated design and the keys to compose, then closes", async () => {
         open();
-        paste('{"assembly":{}}');
+        paste('{"processDesign":{}}');
         importIt();
         await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-        expect(m.parse).toHaveBeenCalledWith('{"assembly":{}}');
+        expect(m.parse).toHaveBeenCalledWith('{"processDesign":{}}');
         expect(m.hydrate).toHaveBeenCalledWith(PARSED);
         expect(onImport).toHaveBeenCalledTimes(1);
         expect(onImport).toHaveBeenCalledWith(HYDRATED, COMPOSE_KEYS);
@@ -134,7 +134,7 @@ describe("CompositionAssist: the composition pasted back", () => {
 
     it("opens empty again after an import", async () => {
         open();
-        paste('{"assembly":{}}');
+        paste('{"processDesign":{}}');
         importIt();
         await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
         fireEvent.click(screen.getByTestId("designer-assist-open"));
@@ -156,7 +156,7 @@ describe("CompositionAssist: the composition pasted back", () => {
     it("an agreement that cannot be read says why and leaves the canvas alone", async () => {
         m.hydrate.mockResolvedValue({ error: "Agreement 0x02 is in neither the paste nor the registry." });
         open();
-        paste('{"assembly":{}}');
+        paste('{"processDesign":{}}');
         importIt();
         expect(await screen.findByTestId("designer-assist-import-error")).toHaveTextContent("Agreement 0x02 is in neither the paste nor the registry.");
         expect(onImport).not.toHaveBeenCalled();
@@ -166,21 +166,21 @@ describe("CompositionAssist: the composition pasted back", () => {
     it("stays open with the paste intact when the designer declines the replacement", async () => {
         onImport.mockReturnValue(false);
         open();
-        paste('{"assembly":{}}');
+        paste('{"processDesign":{}}');
         importIt();
         await waitFor(() => expect(onImport).toHaveBeenCalledTimes(1));
         expect(screen.getByRole("dialog")).toBeInTheDocument();
-        expect(pasted()).toBe('{"assembly":{}}');
+        expect(pasted()).toBe('{"processDesign":{}}');
         expect(screen.queryByTestId("designer-assist-import-error")).toBeNull();
     });
 
     it("says the canvas's own reason when it cannot take the design, and stays open", async () => {
         onImport.mockImplementation(() => { throw new Error("Clause \"cold-chain\" is not registered here."); });
         open();
-        paste('{"assembly":{}}');
+        paste('{"processDesign":{}}');
         importIt();
         expect(await screen.findByTestId("designer-assist-import-error")).toHaveTextContent("Clause \"cold-chain\" is not registered here.");
-        expect(pasted()).toBe('{"assembly":{}}');
+        expect(pasted()).toBe('{"processDesign":{}}');
     });
 
     it("editing the paste clears the earlier refusal", async () => {

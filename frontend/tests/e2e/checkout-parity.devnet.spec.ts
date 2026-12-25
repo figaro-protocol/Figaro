@@ -1,6 +1,6 @@
 /**
  * checkout-parity.devnet.spec.ts — what the buyer reads at checkout, for every
- * seller, the bound assembly and every composed clause of a process, against
+ * seller, the bound process design and every composed clause of a process, against
  * the figures the test computes from the payments alone, and then against the
  * chain.
  *
@@ -14,11 +14,11 @@
  *   bind      the freelancer-value-chain reference (anchored by the seeding,
  *             found by shape) is bound by a lead whose binding designates two
  *             contributors; each of the three lists one item at its own price.
- *   checkout  the screen names the bound assembly, prices each seller's row
+ *   checkout  the screen names the bound process design, prices each seller's row
  *             from its own catalog, totals the rows, locks twice the total,
- *             and lists every order of the assembly under its seller with
- *             every clause the order composes (and every assembly-scoped
- *             clause) — each read against the assembly hydrated from the
+ *             and lists every order of the process design under its seller with
+ *             every clause the order composes (and every process-design-scoped
+ *             clause) — each read against the process design hydrated from the
  *             chain and IPFS, never a list in this file.
  *   sign      each order's preview names its seller, its payment, the running
  *             total, the buyer bond and the seller bond; the expected figures
@@ -42,7 +42,7 @@ import { test, expect } from './devnet-multi-test';
 import { formatUnits, parseUnits, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
-    LOCAL_ANVIL, RPC_URL, confirmAgreementPreviews, discoverAnchoredAssemblies, fillFreelancerChainCheckout, findFreelancerChainAssembly, isBindingOf, keyOf,
+    LOCAL_ANVIL, RPC_URL, confirmAgreementPreviews, discoverAnchoredProcessDesigns, fillFreelancerChainCheckout, findFreelancerChainProcessDesign, isBindingOf, keyOf,
     memberProfileBindings, primeRegisteredClauseSpecs, readLocalDeploymentConfig, waitForConnected, publishSealingKeys,
 } from './devnet-helpers';
 import { attachLocalSigner } from './local-signer';
@@ -63,7 +63,7 @@ function rawOf(text: string | null): bigint {
     return BigInt(m![1]);
 }
 
-test.describe('CHECKOUT PARITY — every seller, the bound assembly, every composed clause, and the bond rule on screen (devnet)', () => {
+test.describe('CHECKOUT PARITY — every seller, the bound process design, every composed clause, and the bond rule on screen (devnet)', () => {
     test.setTimeout(480_000);
 
     test('the checkout and each preview state the figures the payments fix, and the chain moves exactly those', async ({ page }) => {
@@ -82,19 +82,19 @@ test.describe('CHECKOUT PARITY — every seller, the bound assembly, every compo
             chain: LOCAL_ANVIL, rpcUrl: RPC_URL, defaultAccount: buyer.address,
         });
 
-        // ── THE ASSEMBLY, from the chain: the reference found by shape, then
+        // ── THE PROCESS DESIGN, from the chain: the reference found by shape, then
         //    hydrated (every agreement read by key and verified). ──
         await primeRegisteredClauseSpecs();
         const contentClause = keyOf('figaro-content-handoff');
-        const slug = await findFreelancerChainAssembly();
-        const assembly = (await discoverAnchoredAssemblies()).find((a) => a.slug === slug)!;
-        expect(assembly, 'the reference hydrates from chain → IPFS').toBeTruthy();
-        const processDesignHash = assembly.processDesignHash;
-        const root = assembly.agreements.find((a) => a.follows.length === 0)!;
-        expect(root, 'the assembly has one root order').toBeTruthy();
+        const slug = await findFreelancerChainProcessDesign();
+        const processDesign = (await discoverAnchoredProcessDesigns()).find((a) => a.slug === slug)!;
+        expect(processDesign, 'the reference hydrates from chain → IPFS').toBeTruthy();
+        const processDesignHash = processDesign.processDesignHash;
+        const root = processDesign.agreements.find((a) => a.follows.length === 0)!;
+        expect(root, 'the process design has one root order').toBeTruthy();
 
         // ── BIND: each seller lists one item at its own price and binds the
-        //    assembly; the lead designates the two contributors by the content
+        //    process design; the lead designates the two contributors by the content
         //    clause the sub-orders compose (the per-clause cursor). ──
         for (const s of SELLERS) {
             await seedOneItemSeller(s.key, {
@@ -108,7 +108,7 @@ test.describe('CHECKOUT PARITY — every seller, the bound assembly, every compo
                 bindingId: `parity-${s.role}`,
                 processDesignHash,
                 extra: s !== lead ? undefined : {
-                    processBindings: [{
+                    processDesignBindings: [{
                         bindingId: `parity-${s.role}`,
                         subjectAddress: s.address,
                         processDesignHash,
@@ -118,7 +118,7 @@ test.describe('CHECKOUT PARITY — every seller, the bound assembly, every compo
             });
             expect(
                 (await memberProfileBindings(s.address)).some((b) => isBindingOf(b, processDesignHash)),
-                `${s.role}'s pinned profile binds the assembly`,
+                `${s.role}'s pinned profile binds the process design`,
             ).toBe(true);
         }
 
@@ -142,8 +142,8 @@ test.describe('CHECKOUT PARITY — every seller, the bound assembly, every compo
         await openCheckout(page, buyer.address, lead.address);
         await waitForConnected(page);
 
-        // The bound assembly: the lead binds one, so the method line names it.
-        await expect(page.getByTestId('method-static'), 'the method line names the bound assembly')
+        // The bound process design: the lead binds one, so the method line names it.
+        await expect(page.getByTestId('method-static'), 'the method line names the bound process design')
             .toHaveAttribute('data-method', slug, { timeout: 30000 });
 
         // Every seller: one row each, named by its profile, priced from its own catalog.
@@ -163,11 +163,11 @@ test.describe('CHECKOUT PARITY — every seller, the bound assembly, every compo
         );
 
         // Every order and every composed clause, under the seller it is
-        // assigned to, read against the hydrated assembly.
+        // assigned to, read against the hydrated process design.
         const terms = page.getByTestId('checkout-agreement-terms');
         await expect(terms).toBeVisible({ timeout: 30000 });
         const sellerLabels: string[] = [];
-        for (const order of assembly.agreements) {
+        for (const order of processDesign.agreements) {
             const group = terms.getByTestId(`agreement-order-${order.id}`);
             await expect(group, `order ${order.id} is listed for review`).toBeVisible({ timeout: 30000 });
             const clauseKeys = Object.keys(order.clauses);
@@ -180,15 +180,15 @@ test.describe('CHECKOUT PARITY — every seller, the bound assembly, every compo
             const label = ((await group.locator('p').first().textContent()) ?? '').trim();
             sellerLabels.push(label);
         }
-        expect(assembly.agreements, 'the root order is one of the orders listed').toContain(root);
-        expect(sellerLabels[assembly.agreements.indexOf(root)], 'the root order is the lead\'s').toBe(lead.name);
+        expect(processDesign.agreements, 'the root order is one of the orders listed').toContain(root);
+        expect(sellerLabels[processDesign.agreements.indexOf(root)], 'the root order is the lead\'s').toBe(lead.name);
         expect([...sellerLabels].sort(), 'each order is assigned one of the three sellers, each seller once')
             .toEqual(SELLERS.map((s) => s.name).sort());
-        const assemblyClauseKeys = Object.keys(assembly.hydrated.assembly.processClauses ?? {});
-        for (const clauseKey of assemblyClauseKeys) {
+        const processDesignClauseKeys = Object.keys(processDesign.hydrated.processDesign.processDesignClauses ?? {});
+        for (const clauseKey of processDesignClauseKeys) {
             await expect(
-                terms.getByTestId('agreement-order-assembly').getByTestId(`agreement-clause-${clauseKey}`),
-                `the assembly-scoped clause ${clauseKey} is listed for review`,
+                terms.getByTestId('agreement-order-processDesign').getByTestId(`agreement-clause-${clauseKey}`),
+                `the process-design-scoped clause ${clauseKey} is listed for review`,
             ).toHaveCount(1);
         }
 

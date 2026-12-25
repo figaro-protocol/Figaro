@@ -10,7 +10,7 @@
  *   - the GENERIC timeline — every attestation on the process, labeled
  *     straight from its clause's off-chain spec (`describeAttestation`), the
  *     clauseId taken from the event DATA.
- *   - the ATTESTATIONS COMPARED reader — for any assembly-scoped clause's
+ *   - the ATTESTATIONS COMPARED reader — for any process-design-scoped clause's
  *     declared stage, whether the parties' filings agree (derived, never stored).
  *   - the PRIVATE FILINGS panel — per order this wallet is a party to, the
  *     request for the counterparty's private filings and the sealed send of
@@ -203,10 +203,10 @@ export function OrderTimelineView({ processId }: Props) {
                 Rendered only when the derived breakdown and the order's token are
                 present — absence is absence, never a locally re-implemented 2x
                 fallback and never an address standing in for the token. */}
-            {isResolved && (isBuyer || isSeller) && myOrder?.currency && myOrder.resolutionBreakdown?.settledAvailable && (
+            {isResolved && (isBuyer || isSeller) && myOrder?.token && myOrder.resolutionBreakdown?.settledAvailable && (
                 <ResolutionProceedsPanel
                     sourceOrderId={myOrder.orderId}
-                    currency={myOrder.currency}
+                    token={myOrder.token}
                     isSeller={isSeller}
                     payment={myOrder.payment}
                     bondReturned={myOrder.resolutionBreakdown.settledAvailable.amount}
@@ -218,8 +218,8 @@ export function OrderTimelineView({ processId }: Props) {
                 in its own browser. Sibling of the proceeds panel (no clause to
                 key on); with none named, the panel offers the setting. An order
                 with no token shows no panel. */}
-            {isResolved && isSeller && myOrder?.currency && (
-                <PayoutRoutingPanel currency={myOrder.currency} />
+            {isResolved && isSeller && myOrder?.token && (
+                <PayoutRoutingPanel token={myOrder.token} />
             )}
 
             {/* Declared interaction surfaces — for every clause, on every order
@@ -319,9 +319,9 @@ export function OrderTimelineView({ processId }: Props) {
                 and changes no amount. A process whose orders carry no token
                 shows no panel; a resolved process shows none. Names no clause:
                 a report of the transfer goes through the stage cards above. */}
-            {role !== "spectator" && !isResolved && address && processModel.currency && (
+            {role !== "spectator" && !isResolved && address && processModel.token && (
                 <PartyTransferPanel
-                    currency={processModel.currency}
+                    token={processModel.token}
                     self={address}
                     orders={processModel.orders}
                     onBatchPath={processModel.onBatchPath}
@@ -375,7 +375,7 @@ export function OrderTimelineView({ processId }: Props) {
                 </ol>
             </section>
 
-            {/* Attestations compared — for every assembly-scoped clause whose
+            {/* Attestations compared — for every process-design-scoped clause whose
                 declared stage more than one party attested, whether their
                 filings agree, field by field. Derived from the same log and
                 the content its fingerprints resolve to; read-only, ungated. */}

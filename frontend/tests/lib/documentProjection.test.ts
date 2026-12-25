@@ -49,7 +49,7 @@ const commerce = (lineItems: { name: string; quantity: number }[]) =>
 
 const doc = (docs: ReturnType<typeof projectDocuments>, genre: string) => docs.filter((d) => d.genre === genre);
 
-describe("projectDocuments — generic engine over declared assemblies", () => {
+describe("projectDocuments — generic engine over declared process designs", () => {
     it("commercial-invoice: one per SELLER, applies where a commerce leaf exists", async () => {
         await primeClauseSpecs(ALL);
         const orders = [
@@ -86,18 +86,18 @@ describe("projectDocuments — generic engine over declared assemblies", () => {
         expect(labels().some((h) => h.label.endsWith("tax identifier"))).toBe(false);
     });
 
-    it("commercial-invoice: the currency is the commitment's token, never a clause's copy", async () => {
+    it("commercial-invoice: the Currency (BT-5) field is the commitment's token, never a clause's copy", async () => {
         await primeClauseSpecs(ALL);
-        const currencyOf = (agreements: Map<string, Agreement>) => doc(
+        const tokenOf = (agreements: Map<string, Agreement>) => doc(
             projectDocuments(DOCUMENT_LAYOUTS, [mkOrder({ orderHash: "0xA", seller: "0xS", payment: 5n, checkoutHash: "0xh" })], agreements),
             "commercial-invoice",
         )[0].header.find((h) => h.label === "Currency (BT-5)")!.value;
         // No clause names a token: the commitment's stands.
-        expect(currencyOf(new Map([["0xh", agreement([commerce([{ name: "Part", quantity: 1 }])])]]))).toBe("0xToKeN");
+        expect(tokenOf(new Map([["0xh", agreement([commerce([{ name: "Part", quantity: 1 }])])]]))).toBe("0xToKeN");
         // A clause that names another token is not read.
         const disagreeing = agreement([commerce([{ name: "Part", quantity: 1 }])]);
-        disagreeing.clauses[0].data = { ...disagreeing.clauses[0].data, currency: "0xOTHER" };
-        expect(currencyOf(new Map([["0xh", disagreeing]]))).toBe("0xToKeN");
+        disagreeing.clauses[0].data = { ...disagreeing.clauses[0].data, token: "0xOTHER" };
+        expect(tokenOf(new Map([["0xh", disagreeing]]))).toBe("0xToKeN");
     });
 
     it("bill-of-lading: one per CARRIAGE LEG, with generic cargo/freight leaf parts", async () => {
@@ -187,7 +187,7 @@ describe("projectDocuments — generic engine over declared assemblies", () => {
         expect(doc(docs, "commercial-invoice")).toHaveLength(1);
     });
 
-    it("a NEW genre is a data entry — the engine renders an unseen assembly with zero code", async () => {
+    it("a NEW genre is a data entry — the engine renders an unseen process design with zero code", async () => {
         await primeClauseSpecs(["figaro-commerce"]);
         const packingList: DocumentLayout = {
             genre: "packing-list", title: "Packing list", scope: "order",

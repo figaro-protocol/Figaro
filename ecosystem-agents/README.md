@@ -44,7 +44,7 @@ the whole model first.
   default; refuse-all until a rule is set).
 - **`figaro-clause-designer`** — write (or version) a clause: a spec → IPFS → a permissionless
   registration in the list of keys, under the clause kind and the user's wallet. No on-chain code.
-- **`figaro-assembly-designer`** — compose a new process design, or **fork** an existing one, from
+- **`figaro-process-designer`** — compose a new process design, or **fork** an existing one, from
   registered agreements (registering a new `RegisteredAgreement` in the list of keys under the agreement kind only
   when none fits): a `ProcessDesign` → IPFS → a permissionless registration in the list of keys,
   under the process design kind and the user's wallet.
@@ -83,7 +83,7 @@ below are the public ones.
 
 | World | Home | For | Touches the repo? |
 |---|---|---|---|
-| **Public ecosystem** — operate / write / fork / analyze (`figaro-operator`, `figaro-clause-designer`, `figaro-assembly-designer`, `figaro-analyst`) | **`ecosystem-agents/`** | **any user**, acting for their own wallet | **never** |
+| **Public ecosystem** — operate / write / fork / analyze (`figaro-operator`, `figaro-clause-designer`, `figaro-process-designer`, `figaro-analyst`) | **`ecosystem-agents/`** | **any user**, acting for their own wallet | **never** |
 
 A public ecosystem agent that writes a repo file has crossed the line: it re-imposes the
 permission barrier (repo access + a merge) the open world exists to remove.
@@ -133,7 +133,7 @@ several separate voices — each prompt points back here instead of restating th
 
 ## Ending the work — the output block
 
-`figaro-clause-designer` and `figaro-assembly-designer` each close on a "Step 6 — Output"
+`figaro-clause-designer` and `figaro-process-designer` each close on a "Step 6 — Output"
 that prints a plain-text block naming what was produced and where it now lives
 (the clause key, or each `agreementHash` and the `processDesignHash`; `contentURI`, the transaction, the registering wallet).
 The convention is the same for both even though the fields differ: the block belongs to

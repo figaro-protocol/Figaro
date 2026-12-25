@@ -44,9 +44,9 @@ const NO_WALLET: Record<string, Coverage> = {
     "/endpoints": { kind: "case", file: "tests/components/EndpointsRoute.test.tsx", title: "a visitor with no wallet and no registration reaches the form from a page outside the member pages, enters an endpoint, reloads, and the page reads through it" },
     "/evidence-display": { kind: "case", file: "tests/components/AppPagesReadStates.test.tsx", title: "no wallet, the read present: its content shows" },
     "/members/agents": { kind: "input", why: "a form of the visitor's own endpoints, filled into the anonymous draft; it reads nothing from the network" },
-    "/members/processes": { kind: "case", file: "tests/components/MemberPagesReadStates.test.tsx", title: "no wallet, read present: %s lists the registry's assemblies" },
-    "/members/buyer": { kind: "case", file: "tests/components/MemberPagesReadStates.test.tsx", title: "no wallet, read present: %s lists the registry's assemblies" },
-    "/members/catalog": { kind: "case", file: "tests/components/OnboardingCatalogNoWallet.test.tsx", title: "no wallet, read present: the item fields the bound assembly's clause asks for show, and no prompt to connect stands in for them" },
+    "/members/processes": { kind: "case", file: "tests/components/MemberPagesReadStates.test.tsx", title: "no wallet, read present: %s lists the registry's process designs" },
+    "/members/buyer": { kind: "case", file: "tests/components/MemberPagesReadStates.test.tsx", title: "no wallet, read present: %s lists the registry's process designs" },
+    "/members/catalog": { kind: "case", file: "tests/components/OnboardingCatalogNoWallet.test.tsx", title: "no wallet, read present: the item fields the bound process design's clause asks for show, and no prompt to connect stands in for them" },
     "/members/edit/agents": { kind: "subject", why: "edits the connected wallet's own registration; its profile reads walletless at /s/view?seller=" },
     "/members/edit/processes": { kind: "subject", why: "edits the connected wallet's own registration; its profile reads walletless at /s/view?seller=" },
     "/members/edit/buyer": { kind: "subject", why: "edits the connected wallet's own registration; its profile reads walletless at /s/view?seller=" },
@@ -64,7 +64,7 @@ const NO_WALLET: Record<string, Coverage> = {
     "/processes/designer": { kind: "case", file: "tests/components/RegistryListStateNoWallet.test.tsx", title: "%s, a named address: its rows show, read-only, and no hint to connect stands in for them" },
     "/processes/designer/edit": { kind: "case", file: "tests/components/DesignerCanvasReload.test.tsx", title: "/processes/designer/edit — no wallet, read present: the saved draft opens with its name and orders, and no prompt to connect stands in for them" },
     "/processes/designer/new": { kind: "case", file: "tests/components/DesignerCanvasReload.test.tsx", title: "/processes/designer/new — no wallet, read present: the canvas, its editorial inputs and Save show, and no prompt to connect stands in for them" },
-    "/processes/designer/view": { kind: "case", file: "tests/components/ViewAssemblyClientFailedRead.test.tsx", title: "no wallet, read present: the published assembly's name shows" },
+    "/processes/designer/view": { kind: "case", file: "tests/components/ViewProcessDesignClientFailedRead.test.tsx", title: "no wallet, read present: the published process design's name shows" },
     "/clauses/register": { kind: "case", file: "tests/components/RegistryListStateNoWallet.test.tsx", title: "%s, a named address: its rows show, read-only, and no hint to connect stands in for them" },
 };
 

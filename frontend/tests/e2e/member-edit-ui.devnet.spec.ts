@@ -13,7 +13,7 @@
  *   /members/edit/identity   — change name, submit via OnboardingProfileForm
  *   /members/edit/catalog  — Delete-catalog affordance (clear catalogURI)
  *   /members/edit/agents     — set MCP endpoint, submit
- *   /members/edit/processes — toggle a registered assembly on, submit
+ *   /members/edit/processes — toggle a registered process design on, submit
  *
  * Each test seeds anvil[38], a wallet no other spec uses, as a registered
  * member with a fresh
@@ -34,7 +34,7 @@ import {
     keyRegistryAddress, membersRegistryAddress,
 } from './devnet-helpers';
 import { KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, MEMBERS_REGISTRY_ABI, type MemberProfileMetadata } from '@figaro-protocol/sdk';
-import { deriveProcessDesignSlug } from '@/lib/shared/assembly';
+import { deriveProcessDesignSlug } from '@/lib/shared/processDesign';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { ZERO_ADDRESS } from '@/lib/shared/evm';
 import { ensureDesignBound } from './devnet-steps';
@@ -77,7 +77,7 @@ async function waitForOneUpdateEvent(
     // repeat-iteration's update event. Including it let a foreign distinct
     // event satisfy the exactly-one check instantly (a false pass) — or,
     // when this test's own tx mined before the first poll, push the count
-    // to two and deadlock the poll into its timeout (the assemblies-toggle
+    // to two and deadlock the poll into its timeout (the process-designs-toggle
     // flake, root-caused from the persisted chain's block
     // timestamps). This test's events all mine strictly after blockBefore.
     const fromBlock = blockBefore + 1n;
@@ -270,7 +270,7 @@ test.describe('Seller edit UI surfaces (devnet)', () => {
         expect(loopErrors, `Expected no Maximum-update-depth warnings; saw: ${loopErrors.join(' | ')}`).toEqual([]);
     });
 
-    test('/members/edit/processes — toggle published assembly on, submit, MemberProfileUpdated emits', async ({ page }) => {
+    test('/members/edit/processes — toggle published process design on, submit, MemberProfileUpdated emits', async ({ page }) => {
         const seller = SELLER;
         const tokenAddress = requireEnv('NEXT_PUBLIC_TOKEN_ADDRESS');
 
@@ -286,29 +286,29 @@ test.describe('Seller edit UI surfaces (devnet)', () => {
         expect(withdrawn, 'its stake is live, so the edit form offers it').toBe(false);
         const slug = deriveProcessDesignSlug(processDesignHash);
 
-        // 2. Register the seller (separate from the assembly author —
+        // 2. Register the seller (separate from the process design author —
         //    same key here, fine). Seller starts with no bindings.
         const seeded = await seedRegisteredMember({
             walletKey: SELLER_KEY,
             profile: {
-                name: 'Assemblies Seller',
+                name: 'Process designs Seller',
                 acceptedTokens: [{ address: tokenAddress, symbol: 'MOCK', chainId: LOCAL_ANVIL.id }],
                 defaultTokenAddress: tokenAddress,
             },
         });
 
         // The seeded profile binds nothing, so the step binds the design on
-        // the editor: the row `seller-assembly-row-<slug>` checked, then Save.
+        // the editor: the row `seller-process-design-row-<slug>` checked, then Save.
         await ensureDesignBound(page, SELLER, slug);
         const { metadataURI } = await waitForOneUpdateEvent(seller, blockBefore, seeded.profileURI);
 
-        // Out-of-band: the pinned profile binds the assembly the spec toggled on.
+        // Out-of-band: the pinned profile binds the process design the spec toggled on.
         const profile = await anchoredProfile(seller, metadataURI);
         expect(
-            (profile.processBindings ?? []).some((b) => isBindingOf(b, processDesignHash)),
+            (profile.processDesignBindings ?? []).some((b) => isBindingOf(b, processDesignHash)),
             `the pinned profile binds ${processDesignHash}`,
         ).toBe(true);
-        expect(profile.name).toBe('Assemblies Seller');
+        expect(profile.name).toBe('Process designs Seller');
 
         // On a confirmed update the success effect redirects to /members/manage.
         await expect(page).toHaveURL(/\/members\/manage\/?(\?|$)/, { timeout: 30_000 });

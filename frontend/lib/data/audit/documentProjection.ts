@@ -9,7 +9,7 @@
  * and how. A new genre is a new `DocumentLayout` (data), zero engine or renderer
  * code. Every reference resolves through a mark a clause's spec declares in its
  * `block` (a document section, a route, priced lines), never by clause id and
- * never by a field's name, so a layout projects identically over an assembly
+ * never by a field's name, so a layout projects identically over a process design
  * this codebase has never seen.
  *
  * The layouts are a hardcoded array in `documentLayouts.ts`. Per maintainer
@@ -40,7 +40,7 @@ export type ValueRef =
     | { partyTaxNumber: PartyRole }                       // the tax number the party's profile stated when the order was committed; the row is left out when it stated none
     | { followedSellers: true }                           // the sellers of the orders this order follows (topology)
     | { payment: true }                                   // smallest-unit amount (exact + verifiable)
-    | { currency: true }                                  // the commitment's token, from its OrderCommitted event
+    | { token: true }                                  // the commitment's token, from its OrderCommitted event
     | { resolvedDate: true }                              // ISO date of resolution, or "—"
     | { routeEnd: "from" | "to" }                         // the route's origin or destination a spec marks (`block.checkout.endpoints`)
     | { lineItemNames: true }                             // the priced lines a spec marks → names joined
@@ -148,7 +148,7 @@ function resolve(ref: ValueRef, order: Order, unit: Unit): string {
         return [...new Set(sellers)].join(", ");
     }
     if ("payment" in ref) return order.payment.toString();
-    if ("currency" in ref) return order.token ?? "";
+    if ("token" in ref) return order.token ?? "";
     if ("resolvedDate" in ref) {
         return order.state === OrderState.Resolved && order.resolvedAt !== undefined
             ? new Date(order.resolvedAt * 1000).toISOString().slice(0, 10)

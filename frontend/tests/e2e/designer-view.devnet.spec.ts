@@ -1,50 +1,49 @@
 /**
  * designer-view.devnet.spec.ts
  *
- * Phase 5 A9: the read-only assembly inspector at
- * /processes/designer/view (`ViewAssemblyClient`). No devnet spec
+ * Phase 5 A9: the read-only process design inspector at
+ * /processes/designer/view (`ViewProcessDesignClient`). No devnet spec
  * covered the on-chain read-only resolution path before.
  *
- * `ViewAssemblyClient` resolves a slug from a localStorage draft first,
- * else from the chain (`Registered` event → IPFS assembly), else
+ * `ViewProcessDesignClient` resolves a slug from a localStorage draft first,
+ * else from the chain (`Registered` event → IPFS process design), else
  * an error. This spec covers the on-chain branch and the not-found branch:
  *
- *   1. Publish an assembly via the canvas, then open /view/<slug> — it
+ *   1. Publish a process design via the canvas, then open /view/<slug> — it
  *      resolves from chain, the source badge reads "on-chain", the node states
- *      the clause the composition carries (read out of the PINNED assembly,
+ *      the clause the composition carries (read out of the PINNED process design,
  *      the same reading the review screen makes of the bytes it is about to
- *      anchor), and a published assembly offers Fork (not Edit).
- *      Fork it unchanged and open its Review: the fork's assembly hash is
+ *      anchor), and a published process design offers Fork (not Edit).
+ *      Fork it unchanged and open its Review: the fork's process design hash is
  *      the anchored one (the list of keys' `bindings` read out-of-band), so the
  *      Review screen says it is already anchored and publish stays closed.
  *   2. A slug that is neither a draft nor on-chain → the not-found error.
  *
  * Additive UI-tier coverage. Requires Anvil + ./deploy-local.sh + Kubo.
  */
-import type { Hex } from 'viem';
 import { test, expect, ANVIL_ACCOUNTS } from './devnet-multi-test';
-import { composedClauseChip, publishProbeAssembly } from './probeAssembly';
-import { discoverAnchoredAssemblies, readKeyBinding, reviewDraft } from './devnet-helpers';
+import { composedClauseChip, publishProbeProcessDesign } from './probeProcessDesign';
+import { discoverAnchoredProcessDesigns, readKeyBinding, reviewDraft, reviewedProcessDesignHash } from './devnet-helpers';
 import { PROCESS_DESIGN_KIND } from '@/lib/registries/contracts';
-import { deriveProcessDesignSlug } from '@/lib/shared/assembly';
+import { deriveProcessDesignSlug } from '@/lib/shared/processDesign';
 
 
-test.describe('Assembly read-only inspector — /view?slug= (devnet)', () => {
+test.describe('Process design read-only inspector — /view?slug= (devnet)', () => {
 
     // The publish leg is canvas → review → IPFS pin → on-chain tx.
     test.setTimeout(180_000);
 
-    test('publishes an assembly, then inspects it read-only at /view?slug=', async ({ page }) => {
-        // Publish a per-run-unique assembly via the REAL canvas (the nonce lives
+    test('publishes a process design, then inspects it read-only at /view?slug=', async ({ page }) => {
+        // Publish a per-run-unique process design via the REAL canvas (the nonce lives
         // in the probe clause's name, so its key and the content-derived slug is fresh each run —
         // no snapshot/revert needed; devnet is a mainnet rehearsal).
-        const { slug, name, clauseKey } = await publishProbeAssembly(page);
+        const { slug, name, clauseKey } = await publishProbeProcessDesign(page);
 
         // ── The publish actually anchored, read back out-of-band ─────
-        const anchored = (await discoverAnchoredAssemblies()).some((t) => t.slug === slug);
-        expect(anchored, 'the published probe assembly is anchored on the list of keys under the process design kind').toBe(true);
+        const anchored = (await discoverAnchoredProcessDesigns()).some((t) => t.slug === slug);
+        expect(anchored, 'the published probe process design is anchored on the list of keys under the process design kind').toBe(true);
 
-        // ── Inspect the published assembly read-only ─────────────────
+        // ── Inspect the published process design read-only ─────────────────
         // The publish flow deleted the local draft, so /view/<slug> resolves from
         // chain. `just-published=1` rides out the Registered indexer race.
         await page.goto(
@@ -52,13 +51,13 @@ test.describe('Assembly read-only inspector — /view?slug= (devnet)', () => {
             { waitUntil: 'domcontentloaded' },
         );
 
-        await expect(page.getByTestId('assembly-view-page')).toBeVisible({ timeout: 30000 });
-        // Resolved from chain (Registered → IPFS assembly), not a draft.
+        await expect(page.getByTestId('process-design-view-page')).toBeVisible({ timeout: 30000 });
+        // Resolved from chain (Registered → IPFS process design), not a draft.
         await expect(page.getByTestId('view-source-badge')).toContainText('on-chain', { timeout: 15000 });
-        // The on-chain assembly's editorial name rendered in the toolbar.
+        // The on-chain process design's editorial name rendered in the toolbar.
         await expect(page.getByTestId('view-toolbar')).toContainText(name);
         // The composition survives the round trip: the node states the clause
-        // the designer composed, read out of the pinned assembly — an assembly
+        // the designer composed, read out of the pinned process design — a process design
         // whose terms the inspector cannot state is one nobody can check.
         await expect(
             composedClauseChip(page, clauseKey),
@@ -68,7 +67,7 @@ test.describe('Assembly read-only inspector — /view?slug= (devnet)', () => {
             page.locator('[data-testid^="node-clauses-empty-"]'),
             'a published order carrying terms never reads as termless',
         ).toHaveCount(0);
-        // Published assemblies offer Fork; drafts offer Edit.
+        // Published process designs offer Fork; drafts offer Edit.
         await expect(page.getByTestId('view-fork-button')).toBeVisible();
         await expect(page.getByTestId('view-edit-button')).toHaveCount(0);
 
@@ -80,7 +79,7 @@ test.describe('Assembly read-only inspector — /view?slug= (devnet)', () => {
 
         // ── An unchanged fork reviewed for publish (beta r9: the founder reached
         //    "Confirm publish — irreversible" with the original's hash). Identity
-        //    is the composition, so the fork IS the anchored assembly: the Review
+        //    is the composition, so the fork IS the anchored process design: the Review
         //    screen reads the binding at the edge and says so before the wallet. ──
         // The fork carries the composition, not the prose: the designer names and
         // describes it (the founder's edit) — editorial text is outside the hash.
@@ -91,8 +90,7 @@ test.describe('Assembly read-only inspector — /view?slug= (devnet)', () => {
         });
         await page.waitForURL(/\/processes\/designer\/view\/?\?slug=.*intent=publish/, { timeout: 15000 });
         await expect(page.getByTestId('review-banner')).toBeVisible({ timeout: 30000 });
-        const reviewedHash = await page.getByTestId('designer-assembly-hash').getAttribute('title') as Hex;
-        expect(reviewedHash, 'the review screen states the composition it would anchor').toMatch(/^0x[0-9a-f]{64}$/i);
+        const reviewedHash = await reviewedProcessDesignHash(page);
         // The chain fact, read out-of-band — never from the screen that claims it:
         // the binding under the reviewed hash exists, and it is the one just published.
         const { registeredBy, registeredAt } = await readKeyBinding(PROCESS_DESIGN_KIND, reviewedHash);
@@ -115,7 +113,7 @@ test.describe('Assembly read-only inspector — /view?slug= (devnet)', () => {
             { waitUntil: 'domcontentloaded' },
         );
 
-        await expect(page.getByTestId('assembly-view-error')).toBeVisible({ timeout: 30000 });
+        await expect(page.getByTestId('process-design-view-error')).toBeVisible({ timeout: 30000 });
         await expect(page.getByRole('heading', { name: 'Process design not found' })).toBeVisible();
     });
 });

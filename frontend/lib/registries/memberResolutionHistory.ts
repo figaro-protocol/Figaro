@@ -19,9 +19,9 @@ import { getAllMemberRegistered } from "@/lib/registries/membersRegistryIndexer"
 import { hexEqual } from "@/lib/shared/evm";
 
 
-/** Value a seller transacted as a seller, summed per currency. */
+/** Value a seller transacted as a seller, summed per token. */
 interface ResolutionHistoryValue {
-    currency: string;
+    token: string;
     total: bigint;
 }
 
@@ -98,11 +98,11 @@ export async function getSellerResolutionHistory(
         if (resolvedProcessIds.has(pid)) completedProcesses++;
     }
 
-    const valueByCurrency = new Map<string, bigint>();
+    const valueByToken = new Map<string, bigint>();
     for (const log of sellerOrders) {
-        const currency = getStringArg(log, "token")?.toLowerCase();
-        if (!currency) continue;
-        valueByCurrency.set(currency, (valueByCurrency.get(currency) ?? 0n) + getBigIntArg(log, "payment"));
+        const token = getStringArg(log, "token")?.toLowerCase();
+        if (!token) continue;
+        valueByToken.set(token, (valueByToken.get(token) ?? 0n) + getBigIntArg(log, "payment"));
     }
 
     const buyersServed = new Set(
@@ -146,7 +146,7 @@ export async function getSellerResolutionHistory(
         activeProcesses: sellerProcessIds.size - completedProcesses,
         ordersSold: sellerOrders.length,
         ordersBought: buyerOrders.length,
-        valueTransacted: [...valueByCurrency.entries()].map(([currency, total]) => ({ currency, total })),
+        valueTransacted: [...valueByToken.entries()].map(([token, total]) => ({ token, total })),
         buyersServed: buyersServed.size,
         sellersUsed: sellersUsed.size,
         attestationsEmitted,

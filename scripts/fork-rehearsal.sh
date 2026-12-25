@@ -31,7 +31,7 @@
 #      failure stops the rehearsal);
 #   4. the seeding, in the plan's order (scripts/seed/seed.sh): the plan, the
 #      vault's stakes, the vault's clauses, the founder's clauses, agreements and
-#      assemblies, then each member profile the plan names;
+#      process designs, then each member profile the plan names;
 #   5. scripts/check-deployment.mjs again: it must exit 0.
 #
 # Signers. With the real devices (FOUNDER_LEDGER_HD_PATH, DAO_OPERATOR_KEY,

@@ -51,28 +51,28 @@ export const mealAndRideCatalogsMock = () => catalogsMock(kitchen({ items: [MEAL
 const RIDES = [RIDE];
 
 /**
- * `useMemberBoundAssemblies`: one design, read anew on every render.
+ * `useMemberBoundProcessDesigns`: one design, read anew on every render.
  * `agreements` are its orders; `more` adds what a test binds to it (co-seller
  * bindings, paths).
  */
 export function designMock(slug: string, name: string, agreements: () => { id: string }[], more: () => Record<string, unknown> = () => ({})) {
     return {
-        useMemberBoundAssemblies: () => ({
+        useMemberBoundProcessDesigns: () => ({
             status: "present",
-            value: [{ slug, name, hydratedAssembly: { assembly: { agreements: agreements(), processClauses: {} } }, coSellerBindings: [], ...more() }],
+            value: [{ slug, name, hydratedProcessDesign: { processDesign: { agreements: agreements(), processDesignClauses: {} } }, coSellerBindings: [], ...more() }],
         }),
         withBoundCoSellers: (a: unknown) => a,
     };
 }
 
-/** `useMemberBoundAssemblies`: one design, the same read across renders. */
+/** `useMemberBoundProcessDesigns`: one design, the same read across renders. */
 export function heldDesignMock(slug: string, name: string, agreements: { id: string }[]) {
     const design = designMock(slug, name, () => agreements);
-    const read = design.useMemberBoundAssemblies();
-    return { ...design, useMemberBoundAssemblies: () => read };
+    const read = design.useMemberBoundProcessDesigns();
+    return { ...design, useMemberBoundProcessDesigns: () => read };
 }
 
-/** `useMemberBoundAssemblies`: one design of two orders, the same read across renders. */
+/** `useMemberBoundProcessDesigns`: one design of two orders, the same read across renders. */
 export const twoOrderDesignMock = () => heldDesignMock("two", "Two", [{ id: "agreement-0" }, { id: "agreement-1" }]);
 
 /** One line of the cart, the meal at 5 as the cart snapshotted it; `over` replaces any field. */

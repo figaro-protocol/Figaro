@@ -49,14 +49,14 @@
         },
         {
             "label": "one-clause-a-topology-and-a-design",
-            "checkoutHash": "0xb0d0fb29a0067a7a1bca0b4449b49889130a466eb2034ea40d6b91090dd49860",
+            "checkoutHash": "0x7c9dd6e0d6975b385022c55f01938700b8f84b5d06361ed024c42f16c7f7ebdf",
             "clauseCount": 1,
             "provenance": {
                 "leafKey": "0x26dc18a2251a8f4629ada6df88b7c98553e011c08682d28ce5bb51a441227dc6",
                 "agreementHash": "0xdec26459c3b6f93877ee9dbbacf8852d28a87d8bbf99fa4f32b33953d43d935c",
-                "processDesignHash": "0x95f3d667d08285cf142545428535a7f3c45ed89c1d1eee6beb85b1ba85183ad2",
-                "clauseData": "{\"agreementHash\":\"0xdec26459c3b6f93877ee9dbbacf8852d28a87d8bbf99fa4f32b33953d43d935c\",\"processDesignHash\":\"0x95f3d667d08285cf142545428535a7f3c45ed89c1d1eee6beb85b1ba85183ad2\"}",
-                "leaf": "0xcf8e3f250d1c1edc32cf0e4cb317d7c81d2a2d9bcc1ad5436c7f217511c72c2e",
+                "processDesignHash": "0xa14147b1c15902a365a61a8ee064533f58cafa1e6a4e943de84bbd73b5514e0f",
+                "clauseData": "{\"agreementHash\":\"0xdec26459c3b6f93877ee9dbbacf8852d28a87d8bbf99fa4f32b33953d43d935c\",\"processDesignHash\":\"0xa14147b1c15902a365a61a8ee064533f58cafa1e6a4e943de84bbd73b5514e0f\"}",
+                "leaf": "0xced0d729809fad27a882c5f11c8de5cdcd9190d1283c00bd8c039a31e5ad0f27",
                 "proof": [
                     "0xa17e1e2abf5a5709c413cce584db7e38200a19361ad5e98542a85c44a06b8709",
                     "0xdec26459c3b6f93877ee9dbbacf8852d28a87d8bbf99fa4f32b33953d43d935c"
@@ -73,7 +73,7 @@
                     "clauseData": "{\"lineItems\":[{\"itemId\":\"i-7\",\"name\":\"Item\",\"quantity\":1,\"unitPrice\":\"7\"}]}",
                     "leaf": "0xdec26459c3b6f93877ee9dbbacf8852d28a87d8bbf99fa4f32b33953d43d935c",
                     "proof": [
-                        "0x474003f8ec131df6628adac29643de4456e3ef61416bdec6a15814a16e7db238"
+                        "0x3237d2411ae3f27db85e402c0cafa35db3196addc359c9027ce97bc8fe4e4b47"
                     ]
                 }
             ]

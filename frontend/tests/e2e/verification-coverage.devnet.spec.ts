@@ -17,7 +17,7 @@
  *              the buyer and seller EIP-712 signatures from the commit
  *              transaction's calldata (the signatures' only on-chain home)
  *
- * The producing flow is the minimal seed-assembly trade (buyer anvil[0] ↔
+ * The producing flow is the minimal seed-process-design trade (buyer anvil[0] ↔
  * the wizard seller, registered by the devnet-authoring gate); the rungs
  * consume ONLY what that flow put on-chain. Value-legs rule: the bond lock
  * is asserted at commit (rung precedent — no resolve; full-cycle resolution
@@ -43,7 +43,7 @@ test.beforeAll(async () => {
 
 const BUYER = privateKeyToAccount(ANVIL_KEYS[0] as Hex).address; // anvil[0] — the fixture default buyer
 // The wizard seller the devnet-authoring gate registers (anvil[13]), bound
-// to the seed assembly — the same producing pair the payment-token specs use.
+// to the seed process design — the same producing pair the payment-token specs use.
 const SELLER = WIZARD_MEMBER;
 
 test.describe('VERIFICATION COVERAGE — a committed order on /sign, evidence reader, verifier modes B/C (devnet)', () => {
@@ -55,7 +55,7 @@ test.describe('VERIFICATION COVERAGE — a committed order on /sign, evidence re
         const core = config.figaroCore as Hex;
 
         // ── The producing trade: buyer orders from the wizard seller's seed
-        //    assembly, places, relays; the seller accepts. ──
+        //    process design, places, relays; the seller accepts. ──
         const queryCommitted = () => committedOrders(BUYER);
         const committedBefore = (await queryCommitted()).length;
 
@@ -74,15 +74,15 @@ test.describe('VERIFICATION COVERAGE — a committed order on /sign, evidence re
         const checkoutHash = event.args.checkoutHash! as Hex;
 
         // Value leg — the bond lock, read from the token contract: a balance in
-        // the currency the order committed in, at a given block. The checkout
-        // picks the currency from the seller's accepted tokens, so the spec reads
+        // the token the order committed in, at a given block. The checkout
+        // picks the token from the seller's accepted tokens, so the spec reads
         // whichever one the event names, just before and at the commit.
         const { buyerBond, sellerBond } = calculateBonds(event.args.runningTotal!, event.args.payment!);
-        const currency = event.args.token! as Hex;
+        const token = event.args.token! as Hex;
         const at = event.blockNumber!;
         const [buyerBefore, sellerBefore, coreBefore, buyerAfter, sellerAfter, coreAfter] = await Promise.all([
-            tokenBalance(currency, BUYER, at - 1n), tokenBalance(currency, SELLER, at - 1n), tokenBalance(currency, core, at - 1n),
-            tokenBalance(currency, BUYER, at), tokenBalance(currency, SELLER, at), tokenBalance(currency, core, at),
+            tokenBalance(token, BUYER, at - 1n), tokenBalance(token, SELLER, at - 1n), tokenBalance(token, core, at - 1n),
+            tokenBalance(token, BUYER, at), tokenBalance(token, SELLER, at), tokenBalance(token, core, at),
         ]);
         expect(buyerBefore - buyerAfter, 'buyer bonded 2× payment').toBe(buyerBond);
         expect(sellerBefore - sellerAfter, 'seller bonded 2× cumulative value').toBe(sellerBond);

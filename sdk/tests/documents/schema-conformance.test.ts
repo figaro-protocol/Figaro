@@ -7,7 +7,7 @@
 // never have produced.
 //
 // Positive corpus: every reference agreement (`agreements/*.json`) and every
-// reference assembly (`process-designs/*.json`) passes the schema in its WRITTEN
+// reference process design (`process-designs/*.json`) passes the schema in its WRITTEN
 // form, composes, and passes it again in its REGISTERED / PINNED form.
 // Negative corpus: a malformed document fails BOTH the schema and the composer.
 import { describe, expect, it } from "vitest";
@@ -22,14 +22,14 @@ import processDesignSchema from "../../src/process-design.schema.json" with { ty
 
 const ajv = new Ajv2020({ allErrors: true, strict: false });
 const validAgreement = ajv.compile(agreementSchema);
-const validAssembly = ajv.compile(processDesignSchema);
+const validProcessDesign = ajv.compile(processDesignSchema);
 
 const ROOT = join(__dirname, "../../..");
 const clauseNames = readdirSync(join(ROOT, "clauses")).filter((f) => f.endsWith(".json")).map((f) => f.replace(/\.json$/, ""));
 const specs = specSourceFromFixtures(clauseNames);
 
 const agreementFiles = readdirSync(join(ROOT, "agreements")).filter((f) => f.endsWith(".json")).sort();
-const assemblyFiles = readdirSync(join(ROOT, "process-designs")).filter((f) => f.endsWith(".json")).sort();
+const processDesignFiles = readdirSync(join(ROOT, "process-designs")).filter((f) => f.endsWith(".json")).sort();
 const readJson = (p: string) => JSON.parse(readFileSync(p, "utf8")) as object;
 
 const agreementsByName: Record<string, RegisteredAgreement> = {};
@@ -66,17 +66,17 @@ describe("agreement.schema.json <-> composeAuthoredAgreement conformance", () =>
 });
 
 describe("process-design.schema.json <-> composeAuthoredProcessDesign conformance", () => {
-    it("the reference assemblies are present (floor guard, not a census)", () => {
-        expect(assemblyFiles.length).toBeGreaterThanOrEqual(4);
+    it("the reference process designs are present (floor guard, not a census)", () => {
+        expect(processDesignFiles.length).toBeGreaterThanOrEqual(4);
     });
 
-    it.each(assemblyFiles)("%s passes the schema written, builds, and passes it pinned", (file) => {
+    it.each(processDesignFiles)("%s passes the schema written, builds, and passes it pinned", (file) => {
         const written = readJson(join(ROOT, "process-designs", file));
-        expect(validAssembly(written), `schema rejected the written ${file}: ${errorsOf(validAssembly)}`).toBe(true);
+        expect(validProcessDesign(written), `schema rejected the written ${file}: ${errorsOf(validProcessDesign)}`).toBe(true);
         const built = composeAuthoredProcessDesign(written, agreementsByName, specs);
-        expect(validAssembly(built.assembly), `schema rejected the pinned ${file}: ${errorsOf(validAssembly)}`).toBe(true);
-        expect(processDesignHashOf(built.assembly)).toMatch(/^0x[0-9a-f]{64}$/);
-        for (const entry of built.assembly.agreements) {
+        expect(validProcessDesign(built.processDesign), `schema rejected the pinned ${file}: ${errorsOf(validProcessDesign)}`).toBe(true);
+        expect(processDesignHashOf(built.processDesign)).toMatch(/^0x[0-9a-f]{64}$/);
+        for (const entry of built.processDesign.agreements) {
             expect(entry.agreementHash).toMatch(/^0x[0-9a-f]{64}$/);
             expect(agreementsByName[Object.keys(agreementsByName).find((n) => agreementHashOf(agreementsByName[n]) === entry.agreementHash) ?? ""]).toBeDefined();
         }
@@ -89,7 +89,7 @@ describe("process-design.schema.json <-> composeAuthoredProcessDesign conformanc
         ["an entry writing clauses inline", { agreements: [{ id: "agreement-0", agreement: "counter-sale", clauses: {} }] }],
     ];
     it.each(negatives)("rejects (%s) in BOTH schema and builder", (_name, doc) => {
-        expect(validAssembly(doc)).toBe(false);
+        expect(validProcessDesign(doc)).toBe(false);
         expect(() => composeAuthoredProcessDesign(doc, agreementsByName, specs)).toThrow();
     });
 
@@ -97,7 +97,7 @@ describe("process-design.schema.json <-> composeAuthoredProcessDesign conformanc
     // so a malformed `faq` entry is a SCHEMA-level rejection only.
     it("rejects a faq entry without its answer at the schema (the builder does not own faq)", () => {
         const doc = { agreements: [{ id: "agreement-0", agreement: "counter-sale" }], faq: [{ question: "Q?" }] };
-        expect(validAssembly(doc)).toBe(false);
+        expect(validProcessDesign(doc)).toBe(false);
         expect(() => composeAuthoredProcessDesign(doc, agreementsByName, specs)).not.toThrow();
     });
 });

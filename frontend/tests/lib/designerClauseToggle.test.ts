@@ -1,20 +1,20 @@
 /**
  * designerClauseToggle.test.ts — one rule for picking a clause row (one key),
- * at both scopes the designer canvas composes (the assembly-terms panel and
+ * at both scopes the designer canvas composes (the process-design-clauses panel and
  * the per-order drawer).
  *
  * A design fill is the designer's own content (`block.design.fills`),
  * declared per spec, so another version of a clause — another spec, another
  * key — may declare other fills. Moving to it is a fresh pick that starts
  * from the scope's seed: a value composed under one spec never rides on
- * another's composition. The regression it guards: the assembly toggle kept
+ * another's composition. The regression it guards: the process design toggle kept
  * every old fill while the per-order toggle reset them all.
  * Runs with a v2 of the dispute-forum clause in the module cache.
  */
 import { beforeAll, describe, expect, it } from "vitest";
 import { keyOf, pinSpec, primeClauseSpecs, authoredSpec } from "./primeClauseSpecs";
 import { loadPinnedBesideFiles } from "../support/pinnedSpec";
-import { assemblyClauseDefaults, toggleClauseByKey } from "@/lib/designer/draftToAssembly";
+import { processDesignClauseDefaults, toggleClauseByKey } from "@/lib/designer/draftToProcessDesign";
 
 const CLAUSE = "figaro-arbitration-kleros";
 
@@ -34,10 +34,10 @@ beforeAll(async () => {
     V2 = v2.clauseKey;
 });
 
-/** The canvas's two scopes: what a fresh pick starts from differs (an
- *  assembly term seeds its declared defaults); the toggle is one function. */
+/** The canvas's two scopes: what a fresh pick starts from differs (a
+ *  process design clause seeds its declared defaults); the toggle is one function. */
 const SCOPES = {
-    assembly: (key: string) => assemblyClauseDefaults(key),
+    processDesign: (key: string) => processDesignClauseDefaults(key),
     order: (_key: string) => ({}),
 } as const;
 
@@ -63,19 +63,19 @@ describe("toggleClauseByKey — one rule at both scopes", () => {
     }
 
     it("a fresh pick leaves each scope at its own seed, by the one rule", () => {
-        expect(toggleClauseByKey({}, V2, true, SCOPES.assembly(V2))[V2]).toEqual(assemblyClauseDefaults(V2));
+        expect(toggleClauseByKey({}, V2, true, SCOPES.processDesign(V2))[V2]).toEqual(processDesignClauseDefaults(V2));
         expect(toggleClauseByKey({}, V2, true, SCOPES.order(V2))[V2]).toEqual({});
-        expect(toggleClauseByKey({}, V1, true, SCOPES.assembly(V1))[V1]).toEqual(assemblyClauseDefaults(V1));
+        expect(toggleClauseByKey({}, V1, true, SCOPES.processDesign(V1))[V1]).toEqual(processDesignClauseDefaults(V1));
     });
 
     it("the two specs of one name are two keys with their own defaults", () => {
         expect(V1).not.toBe(V2);
-        expect(assemblyClauseDefaults(V2)).not.toHaveProperty("klerosMinJurors");
+        expect(processDesignClauseDefaults(V2)).not.toHaveProperty("klerosMinJurors");
     });
 
     it("a key whose spec is not loaded seeds no fill", () => {
         const unknown = `0x${"cd".repeat(32)}`;
-        expect(assemblyClauseDefaults(unknown)).toEqual({});
-        expect(toggleClauseByKey({ [V1]: v1Fills }, unknown, true, assemblyClauseDefaults(unknown))[unknown]).toEqual({});
+        expect(processDesignClauseDefaults(unknown)).toEqual({});
+        expect(toggleClauseByKey({ [V1]: v1Fills }, unknown, true, processDesignClauseDefaults(unknown))[unknown]).toEqual({});
     });
 });

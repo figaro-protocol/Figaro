@@ -12,14 +12,14 @@
  *
  *   reload  the Review screen, loaded again from the draft the Review button
  *           saved, states the same orders, the same clauses on each, the same
- *           assembly-scoped term and the same composition hash.
+ *           process-design-scoped term and the same composition hash.
  *   back    the browser's back button returns to the canvas
  *           (/processes/designer/new), which resumes the new design's
  *           autosave: the same orders, the same clauses, the same term, the
  *           same editorial identity and the same composition hash.
  *
  * The composition: a root order and a child order, a clause composed on each
- * in the drawer, one assembly-scoped term and the editorial identity. Every
+ * in the drawer, one process-design-scoped term and the editorial identity. Every
  * clause key is located by name over the specs the chain registered.
  *
  * Requires Anvil + ./scripts/devup.sh (deploy + populate) + Kubo + :3100.
@@ -28,7 +28,7 @@ import { test, expect } from './devnet-multi-test';
 import type { Hex } from 'viem';
 import type { Page } from '@playwright/test';
 import { keyOf, primeRegisteredClauseSpecs, canvasOrders, openOrderRegistry, registryClause, waitForDesignerCanvas, openNewDesign } from './devnet-helpers';
-import { composedClauseChip } from './probeAssembly';
+import { composedClauseChip } from './probeProcessDesign';
 
 let GEO_CLAUSE_KEY: Hex;
 let SCHEDULE_CLAUSE_KEY: Hex;
@@ -57,15 +57,15 @@ test.describe('Designer Review keeps the design — client-side, reload, back (d
     test('the Review screen states the canvas composition before any navigation, after a reload, and the back button returns the same design to the canvas', async ({ page }) => {
         await openNewDesign(page);
 
-        // ── COMPOSE: a root and a child, a clause on each, one assembly term,
+        // ── COMPOSE: a root and a child, a clause on each, one process design clause,
         //    the editorial identity. ──
         const canvas = canvasOrders(page);
         const rootId = await canvas.soleRootId();
         const childId = await canvas.addUnder(rootId);
         await composeOn(page, rootId, GEO_CLAUSE_KEY);
         await composeOn(page, childId, SCHEDULE_CLAUSE_KEY);
-        const forumToggle = page.getByTestId(`assembly-terms-clause-${FORUM_CLAUSE_KEY}`);
-        await expect(forumToggle, 'the assembly-terms panel surfaces the forum clause').toHaveCount(1, { timeout: 20000 });
+        const forumToggle = page.getByTestId(`process-design-clauses-clause-${FORUM_CLAUSE_KEY}`);
+        await expect(forumToggle, 'the process-design-clauses panel surfaces the forum clause').toHaveCount(1, { timeout: 20000 });
         await forumToggle.check();
 
         const name = `Review keeps the design ${Date.now()}`;
@@ -79,7 +79,7 @@ test.describe('Designer Review keeps the design — client-side, reload, back (d
         // its own order, and one composition hash.
         await expect(composedClauseChip(page, GEO_CLAUSE_KEY, rootId), 'the canvas states the root\'s clause').toHaveCount(1, { timeout: 10000 });
         await expect(composedClauseChip(page, SCHEDULE_CLAUSE_KEY, childId), 'the canvas states the child\'s clause').toHaveCount(1, { timeout: 10000 });
-        const hash = page.getByTestId('designer-assembly-hash');
+        const hash = page.getByTestId('designer-process-design-hash');
         await expect(hash).toHaveAttribute('title', /^0x[0-9a-f]{64}$/, { timeout: 30000 });
         const canvasHash = (await hash.getAttribute('title'))!;
 
@@ -93,20 +93,20 @@ test.describe('Designer Review keeps the design — client-side, reload, back (d
             await expect(composedClauseChip(page, GEO_CLAUSE_KEY, rootId), `${when}: the root's clause, on the root`).toHaveCount(1, { timeout: 30000 });
             await expect(composedClauseChip(page, SCHEDULE_CLAUSE_KEY, childId), `${when}: the child's clause, on the child`).toHaveCount(1, { timeout: 30000 });
             await expect(
-                page.getByTestId('view-assembly-terms').getByTestId(`assembly-terms-clause-${FORUM_CLAUSE_KEY}`),
-                `${when}: the assembly-scoped term`,
+                page.getByTestId('view-process-design-clauses').getByTestId(`process-design-clauses-clause-${FORUM_CLAUSE_KEY}`),
+                `${when}: the process-design-scoped term`,
             ).toBeChecked({ timeout: 30000 });
             await expect(page.getByTestId('view-summary'), `${when}: the summary`).toHaveText(summary);
-            await expect(page.getByTestId('designer-assembly-hash'), `${when}: the composition hash the canvas showed`)
+            await expect(page.getByTestId('designer-process-design-hash'), `${when}: the composition hash the canvas showed`)
                 .toHaveAttribute('title', canvasHash, { timeout: 30000 });
         };
 
         // ── REVIEW: the client-side transition, asserted before any goto. ──
         await expect(page.getByTestId('designer-review')).toBeEnabled({ timeout: 5000 });
         await page.getByTestId('designer-review').click();
-        await page.waitForURL(/\/processes\/designer\/view\/?\?slug=asm-/, { timeout: 15000 });
+        await page.waitForURL(/\/processes\/designer\/view\/?\?slug=process-design-/, { timeout: 15000 });
         const handle = new URL(page.url()).searchParams.get('slug');
-        expect(handle, 'the review names the draft it reads').toMatch(/^asm-/);
+        expect(handle, 'the review names the draft it reads').toMatch(/^process-design-/);
         await expectReviewStatesTheDesign('on the client-side transition');
 
         // ── RELOAD: the Review screen loads again from the saved draft. ──
@@ -122,12 +122,12 @@ test.describe('Designer Review keeps the design — client-side, reload, back (d
         expect((await canvas.ids()).sort(), 'after the back button: the same orders').toEqual([rootId, childId].sort());
         await expect(composedClauseChip(page, GEO_CLAUSE_KEY, rootId), 'after the back button: the root\'s clause').toHaveCount(1, { timeout: 30000 });
         await expect(composedClauseChip(page, SCHEDULE_CLAUSE_KEY, childId), 'after the back button: the child\'s clause').toHaveCount(1, { timeout: 30000 });
-        await expect(page.getByTestId(`assembly-terms-clause-${FORUM_CLAUSE_KEY}`), 'after the back button: the assembly term')
+        await expect(page.getByTestId(`process-design-clauses-clause-${FORUM_CLAUSE_KEY}`), 'after the back button: the process design clause')
             .toBeChecked({ timeout: 30000 });
         await expect(page.getByTestId('designer-name-input'), 'after the back button: the name').toHaveValue(name);
         await expect(page.getByTestId('designer-summary-input'), 'after the back button: the summary').toHaveValue(summary);
         await expect(page.getByTestId('designer-description-input'), 'after the back button: the description').toHaveValue(description);
-        await expect(page.getByTestId('designer-assembly-hash'), 'after the back button: the same composition hash')
+        await expect(page.getByTestId('designer-process-design-hash'), 'after the back button: the same composition hash')
             .toHaveAttribute('title', canvasHash, { timeout: 30000 });
     });
 });

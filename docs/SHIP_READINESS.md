@@ -101,7 +101,7 @@ the code they cover, and `main` accepts none that fails them.
      `frontend/tests/e2e/local-commerce.devnet.spec.ts`.
    - [agent] A designer's choice of token overrides the buyer's:
      `frontend/tests/components/PinnedTokenNote.test.tsx`,
-     `frontend/tests/e2e/assembly-chain.devnet.spec.ts`.
+     `frontend/tests/e2e/process-design-chain.devnet.spec.ts`.
    - [agent] The orders an order follows are a leaf of the agreement format, and no
      clause carries them: `sdk/tests/topologyLeaf.test.ts`,
      `sdk/tests/projection.test.ts`.
@@ -313,8 +313,6 @@ Before anything is registered on a public chain:
   that were there before the check, which
   `node scripts/check-no-new-copies.mjs --count` counts, and logic written twice
   in different words, which no tool sees and a reader has to find.
-- **One name.** *Assembly* is the old word for a process design. It still stands in
-  about 400 files of the site, the SDK and the documents.
 - **Test gaps:** the address and content
   panels offering no send on a batched order; the swap coordinator against the real
   Permit2 and router for the seller's side; a row for a failed, an empty and a
@@ -492,7 +490,7 @@ the code, the guest key and the gateway. The list below is the procedure around 
   Verify after any mainnet verification run: a MembersRegistry read shows no
   test-flavored member surfaced.
 - Every value a registered clause's `block.checkout.heldValues` hint names for the target chain is held there. `scripts/check-deployment.mjs` holds it, with `IPFS_GATEWAY_URL` set: it reads every clause the list of keys holds under the clause kind, fetches each spec, and reads each hint through the SDK's reader (`readHeldValuesOutcome`, `sdk/src/heldValues.ts`). A spec it cannot fetch, a malformed hint or a failed read fails as not read. A value the chain lacks fails unless the expectations file states it under `heldValuesAbsent`. For `figaro-arbitration-kleros` that means each court it names exists by its policy name in the Kleros arbitrator's court list; the clause pins no court number, since Kleros numbers its courts per deployment (`docs/CLAUSES.md` § "Why the format has these limits"). `test/fixtures/kleros-courts.json` is re-read on that chain and `sdk/tests/clauses/klerosCourts.test.ts` passes before the deployment is treated as live. On Ethereum Sepolia only the General Court of the four exists, so the Sepolia expectations must state the other three under `heldValuesAbsent`.
-- Agreement / assembly / profile content is pinned by each party (Task 6), never on a single node only, and is fetchable by CID across the 6-year (5 + 1) retrieval-availability floor.
+- Agreement / process design / profile content is pinned by each party (Task 6), never on a single node only, and is fetchable by CID across the 6-year (5 + 1) retrieval-availability floor.
 - Test-helper flags unset in the deploy build: `NEXT_PUBLIC_ENABLE_TEST_HELPERS`, `NEXT_PUBLIC_USE_TEST_SIGNER`, `NEXT_PUBLIC_TEST_PRIVATE_KEY`, `NEXT_PUBLIC_DEV_ADDRESS` must all be unset (else `?e2e=mock` / the injected test signer inline into the bundle). This is enforced at build time: `frontend/next.config.mjs` ABORTS a `NODE_ENV=production` build with any of these set unless `FIGARO_ALLOW_TEST_HELPERS=1` (the escape only the Playwright e2e build sets). The site's build script unsets that escape before the build.
 - `public/_headers` CSP/HSTS set is applied at the CDN: the live host sends both and redirects plain HTTP to HTTPS, read with `curl -sI`. The header CSP carries `'unsafe-inline'` for scripts (a static export cannot do per-request nonces), and every exported page narrows it with its own Content-Security-Policy `<meta>` listing the sha256 of each inline script it ships (`frontend/scripts/csp-inline-hashes.mjs`), so an injected inline script does not run. XSS safety also rests on React auto-escaping, held by an ESLint error on `dangerouslySetInnerHTML` outside `components/papers/Math.tsx` (`frontend/eslint.config.mjs`, run by `frontend-ci` on every push).
 - `next` npm advisories are static-export-INAPPLICABLE (this deploy ships no Next server: `output:'export'`, no middleware/rewrites/RSC-server/Server-Actions). They are build-host hygiene, NOT runtime blockers — do not conflate with runtime-reachable advisories in browser-shipped dependencies (wagmi/viem tree). The frontend runs Next 16, which clears every `next` advisory the audit reported on 14.2; `frontend/.audit-ignore.json` sets none aside.

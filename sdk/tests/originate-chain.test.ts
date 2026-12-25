@@ -21,7 +21,7 @@ const S2 = privateKeyToAccount(ANVIL_KEYS[3]);
 
 
 // A 3-order value-added chain: root (agreement-0) + two subs under it (like the seed chain).
-const assembly = hydrateAuthored({
+const processDesign = hydrateAuthored({
     agreements: [
         { id: "agreement-0", clauses: { [keyOf("figaro-commerce")]: {} }, follows: [] },
         { id: "agreement-1", clauses: { [keyOf("figaro-courier-process")]: {} }, follows: ["agreement-0"] },
@@ -36,13 +36,13 @@ const nodes: ChainNodeSpec[] = [
 const SPECS = specSourceFromFixtures([
     "figaro-commerce", "figaro-courier-process", "figaro-merchant-process",
 ]);
-const params = { assembly: assembly, currency: TOKEN, chainId: CHAIN_ID, core: CORE, nodes, salt: () => 42n, deadline: DEADLINE, specs: SPECS };
+const params = { processDesign: processDesign, token: TOKEN, chainId: CHAIN_ID, core: CORE, nodes, salt: () => 42n, deadline: DEADLINE, specs: SPECS };
 
 // A chain-tolerant operator policy: no requireRootShape (sub-orders carry the
-// running cumulative value), the chain's currency, cap above the 1800 total.
-const policy: OfferPolicy = { currencyAllowlist: [TOKEN], maxValue: 10_000n };
-// Every seller's own profile binds the chain's assembly.
-const BOUND = profileBinding(assembly);
+// running cumulative value), the chain's token, cap above the 1800 total.
+const policy: OfferPolicy = { tokenAllowlist: [TOKEN], maxValue: 10_000n };
+// Every seller's own profile binds the chain's process design.
+const BOUND = profileBinding(processDesign);
 
 /** The edges the offer's agreement signs: its topology leaf's `follows`. */
 function topologyParents(offer: { agreement: { follows?: readonly string[] } }): unknown {
@@ -66,7 +66,7 @@ describe("buildChainOffers — the value-added chain walk", () => {
         expect(offers[2].offer.commitment.processId).toBe(derived);
     });
 
-    it("wires each sub-order's topology to its parent's REAL order hash (not the assembly id)", async () => {
+    it("wires each sub-order's topology to its parent's REAL order hash (not the process design id)", async () => {
         const offers = await buildChainOffers(buyerW, params);
         const rootHash = computeOrderHash(offers[0].offer.commitment, CHAIN_ID, CORE);
         expect(topologyParents(offers[0].offer)).toEqual([]);
@@ -80,7 +80,7 @@ describe("buildChainOffers — the value-added chain walk", () => {
         expect(offers.every((o) => !!o.offer.buyerSig)).toBe(true);
     });
 
-    it("throws when a assembly node has no seller/payment spec", async () => {
+    it("throws when a process design node has no seller/payment spec", async () => {
         await expect(buildChainOffers(buyerW, { ...params, nodes: nodes.slice(0, 2) })).rejects.toThrow(/no seller\/payment spec/i);
     });
 
@@ -92,7 +92,7 @@ describe("buildChainOffers — the value-added chain walk", () => {
     it("the sign gate runs on every order, and no clause carries the token (merkle-leaf seam)", async () => {
         const offers = await buildChainOffers(buyerW, params);
         const commerce = offers[0].offer.agreement.clauses.find((s) => s.clause === keyOf("figaro-commerce"));
-        expect(commerce?.data).not.toHaveProperty("currency");
+        expect(commerce?.data).not.toHaveProperty("token");
         expect(commerce?.data).not.toHaveProperty("payment");
         expect(offers.every((o) => !!o.offer.buyerSig)).toBe(true);
         // A root override restating a token refuses to sign — the gate
@@ -102,7 +102,7 @@ describe("buildChainOffers — the value-added chain walk", () => {
                 ...nodes[0],
                 overrides: {
                     [keyOf("figaro-commerce")]: {
-                        currency: "0xdddddddddddddddddddddddddddddddddddddddd",
+                        token: "0xdddddddddddddddddddddddddddddddddddddddd",
                         lineItems: [{ itemId: "m", name: "Meal", quantity: 1, unitPrice: "1000" }],
                     },
                 },
@@ -110,16 +110,16 @@ describe("buildChainOffers — the value-added chain walk", () => {
             nodes[1], nodes[2],
         ];
         await expect(buildChainOffers(buyerW, { ...params, nodes: badNodes, specs: SPECS }))
-            .rejects.toThrow(/unknown field "currency"/);
+            .rejects.toThrow(/unknown field "token"/);
     });
 });
 
 describe("originateChain — abort on any decline (nothing commits)", () => {
     it("returns null and touches no chain when a mid-chain seller declines", async () => {
         const channel = new InProcessChannel();
-        channel.register(S0.address, (o) => counterSignOffer(w(S0), o, { chainId: CHAIN_ID, core: CORE, chainNow: CHAIN_NOW }, SPECS, () => true, policy, assembly, BOUND));
+        channel.register(S0.address, (o) => counterSignOffer(w(S0), o, { chainId: CHAIN_ID, core: CORE, chainNow: CHAIN_NOW }, SPECS, () => true, policy, processDesign, BOUND));
         channel.register(S1.address, async () => null); // courier declines
-        channel.register(S2.address, (o) => counterSignOffer(w(S2), o, { chainId: CHAIN_ID, core: CORE, chainNow: CHAIN_NOW }, SPECS, () => true, policy, assembly, BOUND));
+        channel.register(S2.address, (o) => counterSignOffer(w(S2), o, { chainId: CHAIN_ID, core: CORE, chainNow: CHAIN_NOW }, SPECS, () => true, policy, processDesign, BOUND));
         // A PublicClient that throws if used — proves abort happens before any chain call.
         const explodingPub = { getChainId: () => { throw new Error("chain must not be touched on abort"); } } as unknown as PublicClient;
         const result = await originateChain(buyerW, explodingPub, { core: CORE }, { ...params, channel });
@@ -137,8 +137,8 @@ describe("the buyer commits only the offer it sent", () => {
         readContract: () => { throw new Error("chain must not be touched on a bad reply"); },
     } as unknown as PublicClient;
     const rootParams = {
-        assembly: { ...assembly, assembly: { agreements: [assembly.assembly.agreements[0]] } },
-        currency: TOKEN, payment: 1000n, chainId: CHAIN_ID, core: CORE,
+        processDesign: { ...processDesign, processDesign: { agreements: [processDesign.processDesign.agreements[0]] } },
+        token: TOKEN, payment: 1000n, chainId: CHAIN_ID, core: CORE,
         buyer: BUYER.address, seller: S0.address,
         overrides: nodes[0].overrides, salt: 7n, deadline: DEADLINE, specs: SPECS,
     };
@@ -150,7 +150,7 @@ describe("the buyer commits only the offer it sent", () => {
             ...rootParams, payment: 5000n, salt: 1n,
             overrides: { [keyOf("figaro-commerce")]: { lineItems: [{ itemId: "m", name: "Meal", quantity: 1, unitPrice: "5000" }] } },
         });
-        const replay = await counterSignOffer(w(S0), earlier, { chainId: CHAIN_ID, core: CORE, chainNow: CHAIN_NOW }, SPECS, () => true, policy, rootParams.assembly, profileBinding(rootParams.assembly));
+        const replay = await counterSignOffer(w(S0), earlier, { chainId: CHAIN_ID, core: CORE, chainNow: CHAIN_NOW }, SPECS, () => true, policy, rootParams.processDesign, profileBinding(rootParams.processDesign));
         const channel = new InProcessChannel();
         channel.register(S0.address, async () => replay);
         await expect(originateProcess(buyerW, explodingPub, { core: CORE } as never, { ...rootParams, channel }))
@@ -176,11 +176,11 @@ describe("the buyer commits only the offer it sent", () => {
         let rootReply: Awaited<ReturnType<typeof counterSignOffer>> = null;
         const channel = new InProcessChannel();
         channel.register(S0.address, async (o) => {
-            rootReply = await counterSignOffer(w(S0), o, { chainId: CHAIN_ID, core: CORE, chainNow: CHAIN_NOW }, SPECS, () => true, policy, assembly, BOUND);
+            rootReply = await counterSignOffer(w(S0), o, { chainId: CHAIN_ID, core: CORE, chainNow: CHAIN_NOW }, SPECS, () => true, policy, processDesign, BOUND);
             return rootReply;
         });
         channel.register(S1.address, async () => rootReply);
-        channel.register(S2.address, (o) => counterSignOffer(w(S2), o, { chainId: CHAIN_ID, core: CORE, chainNow: CHAIN_NOW }, SPECS, () => true, policy, assembly, BOUND));
+        channel.register(S2.address, (o) => counterSignOffer(w(S2), o, { chainId: CHAIN_ID, core: CORE, chainNow: CHAIN_NOW }, SPECS, () => true, policy, processDesign, BOUND));
         await expect(originateChain(buyerW, explodingPub, { core: CORE } as never, { ...params, channel }))
             .rejects.toThrow(/reply for agreement-1 is not the offer sent/);
     });

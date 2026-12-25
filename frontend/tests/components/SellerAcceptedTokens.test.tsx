@@ -23,8 +23,8 @@ const state = vi.hoisted(() => ({
     symbols: {} as Record<string, string | undefined>,
 }));
 
-vi.mock("@/lib/registries/useMemberBoundAssemblies", () => ({
-    useMemberBoundAssemblies: () => state.bound,
+vi.mock("@/lib/registries/useMemberBoundProcessDesigns", () => ({
+    useMemberBoundProcessDesigns: () => state.bound,
 }));
 vi.mock("@/hooks/useTokenSymbol", () => ({
     useTokenSymbol: (address: string) => ({ data: state.symbols[address.toLowerCase()] }),
@@ -35,13 +35,13 @@ import { AcceptedTokenList } from "@/components/members/AcceptedTokenList";
 import { loadPinned } from "../support/pinnedSpec";
 
 const canonical = authoredSpec("figaro-utility-token");
-// The canonical spec declares `currency` as the designer's fill: a pin.
+// The canonical spec declares `token` as the designer's fill: a pin.
 const PIN = pinSpec(canonical);
 
-/** A bound process design whose design-scoped clauses are `processClauses`. */
-function boundDesign(processClauses: Record<string, Record<string, unknown>> | undefined) {
-    const hydratedAssembly = { assembly: { name: "d", agreements: [], processClauses }, agreements: {} } as unknown as HydratedProcessDesign;
-    return { slug: "d", name: "d", hydratedAssembly, coSellerBindings: [] };
+/** A bound process design whose design-scoped clauses are `processDesignClauses`. */
+function boundDesign(processDesignClauses: Record<string, Record<string, unknown>> | undefined) {
+    const hydratedProcessDesign = { processDesign: { name: "d", agreements: [], processDesignClauses }, agreements: {} } as unknown as HydratedProcessDesign;
+    return { slug: "d", name: "d", hydratedProcessDesign, coSellerBindings: [] };
 }
 
 function Shown() {
@@ -60,7 +60,7 @@ describe("useSellerAcceptedTokens — the declared tokens and each bound design'
     });
 
     it("shows A and B when the profile declares A and a bound design pins B", () => {
-        state.bound = { status: "present", value: [boundDesign({ [PIN.clauseKey]: { currency: TOKEN_B } })] };
+        state.bound = { status: "present", value: [boundDesign({ [PIN.clauseKey]: { token: TOKEN_B } })] };
         state.symbols = { [TOKEN_B]: "BBB" };
         render(<Shown />);
         expect(screen.getByTestId("accepts").textContent).toBe("AAA, BBB");
@@ -70,9 +70,9 @@ describe("useSellerAcceptedTokens — the declared tokens and each bound design'
         state.bound = {
             status: "present",
             value: [
-                boundDesign({ [PIN.clauseKey]: { currency: TOKEN_A.toUpperCase().replace("0X", "0x") } }),
-                boundDesign({ [PIN.clauseKey]: { currency: TOKEN_B } }),
-                boundDesign({ [PIN.clauseKey]: { currency: TOKEN_B } }),
+                boundDesign({ [PIN.clauseKey]: { token: TOKEN_A.toUpperCase().replace("0X", "0x") } }),
+                boundDesign({ [PIN.clauseKey]: { token: TOKEN_B } }),
+                boundDesign({ [PIN.clauseKey]: { token: TOKEN_B } }),
             ],
         };
         state.symbols = { [TOKEN_B]: "BBB" };
@@ -94,7 +94,7 @@ describe("useSellerAcceptedTokens — the declared tokens and each bound design'
     });
 
     it("names a pinned token whose symbol was not read by its address, never a coined symbol", () => {
-        state.bound = { status: "present", value: [boundDesign({ [PIN.clauseKey]: { currency: TOKEN_B } })] };
+        state.bound = { status: "present", value: [boundDesign({ [PIN.clauseKey]: { token: TOKEN_B } })] };
         render(<Shown />);
         const pinned = screen.getByTestId("accepted-token-pinned");
         expect(pinned.getAttribute("title")).toBe(TOKEN_B);

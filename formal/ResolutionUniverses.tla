@@ -65,7 +65,7 @@
  *                             the contract's: a push fails only when the
  *                             verifier's holding plus the batch's net is
  *                             short
- *   multi-currency          — single currency (FigaroCore forbids mixing)
+ *   multi-token          — single token (FigaroCore forbids mixing)
  *   deadlines, gas, reentrancy — orthogonal
  *)
 

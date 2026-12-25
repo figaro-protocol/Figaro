@@ -5,9 +5,9 @@
  *   relay    → the relay this tree built, started with nothing and rebuilt
  *              from the chain (`startRelay`), proving under the mock prover
  *              the devnet verifier accepts
- *   design   → a designer publishes a single-order assembly carrying a
- *              per-run probe clause, through the canvas (`publishProbeAssembly`)
- *   bind     → the seller's profile binds that assembly with both paths
+ *   design   → a designer publishes a single-order process design carrying a
+ *              per-run probe clause, through the canvas (`publishProbeProcessDesign`)
+ *   bind     → the seller's profile binds that process design with both paths
  *              declared (`paths: ["direct", "batch"]`) and lists the relay
  *              among its services (`services.relay`), registered on chain
  *   checkout → the buyer, in the UI, is offered both paths, picks the batch
@@ -38,11 +38,11 @@ import { test, expect, gotoAsWallet } from './devnet-multi-test';
 import { type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
-    LOCAL_ANVIL, RPC_URL, confirmAgreementPreviews, discoverAnchoredAssemblies, isBindingOf, localPublicClient, memberProfileBindings, readLocalDeploymentConfig,
+    LOCAL_ANVIL, RPC_URL, confirmAgreementPreviews, discoverAnchoredProcessDesigns, isBindingOf, localPublicClient, memberProfileBindings, readLocalDeploymentConfig,
     publishSealingKeys,
 } from './devnet-helpers';
 import { attachLocalSigner } from './local-signer';
-import { publishProbeAssembly } from './probeAssembly';
+import { publishProbeProcessDesign } from './probeProcessDesign';
 import { expectBatchCompleted, requireRelayBinary, withRelay } from './relayProcess';
 import { BATCH_VERIFIER_ABI, CORE_ABI, ERC20_ABI, calculateBonds } from '@figaro-protocol/sdk';
 import { SequencerClient } from '@figaro-protocol/sdk/agent';
@@ -102,11 +102,11 @@ test.describe('RELAY TRANSPORT — a trade on the batch path, every act in the U
             expect(relayStatus.program_vkey.toLowerCase(), 'the relay proves with the key the verifier holds: build the relay, then deploy the devnet').toBe(pinnedKey.toLowerCase());
             expect(relayStatus.batch_verifier.toLowerCase()).toBe(verifier.toLowerCase());
             expect(relayStatus.browser_submit_origins).toEqual([appOrigin]);
-            // ── DESIGN: a single-order assembly with a per-run probe clause. ──
+            // ── DESIGN: a single-order process design with a per-run probe clause. ──
             await gotoAsWallet(page, designer.address, '/?e2e=devnet');
-            const { slug, clauseKey: probeClauseKey } = await publishProbeAssembly(page);
-            const anchored = (await discoverAnchoredAssemblies()).find((a) => a.slug === slug);
-            expect(anchored, 'the published assembly hydrates from chain → IPFS').toBeTruthy();
+            const { slug, clauseKey: probeClauseKey } = await publishProbeProcessDesign(page);
+            const anchored = (await discoverAnchoredProcessDesigns()).find((a) => a.slug === slug);
+            expect(anchored, 'the published process design hydrates from chain → IPFS').toBeTruthy();
             const processDesignHash = anchored!.processDesignHash;
 
             // ── BIND: both paths declared, the relay among the profile's services. ──
@@ -119,13 +119,13 @@ test.describe('RELAY TRANSPORT — a trade on the batch path, every act in the U
                 bindingId,
                 processDesignHash,
                 extra: {
-                    processBindings: [{ bindingId, subjectAddress: seller.address, processDesignHash, coSellerBindings: [], paths: ['direct', 'batch'] }],
+                    processDesignBindings: [{ bindingId, subjectAddress: seller.address, processDesignHash, coSellerBindings: [], paths: ['direct', 'batch'] }],
                     services: { relay: relay.url },
                 },
             });
             expect(
                 (await memberProfileBindings(seller.address)).some((b) => isBindingOf(b, processDesignHash)),
-                "the seller's pinned profile binds this run's assembly",
+                "the seller's pinned profile binds this run's process design",
             ).toBe(true);
 
             const buyerBefore = await balanceOf(buyer.address);

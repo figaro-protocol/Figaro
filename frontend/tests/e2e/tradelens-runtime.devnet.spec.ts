@@ -2,7 +2,7 @@
  * tradelens-runtime.devnet.spec.ts
  *
  * TRADELENS RUNTIME — the consuming leg of the scenario pair. Reads the
- * assembly scenario-tradelens anchored (registry → IPFS, the mainnet way;
+ * process design scenario-tradelens anchored (registry → IPFS, the mainnet way;
  * never re-pins), then runs the six-order chain end to end, every
  * participant through its OWN interface, with every value movement asserted
  * from chain:
@@ -35,7 +35,7 @@ import {
     ladderLabelsOf, primeRegisteredClauseSpecs, readLocalDeploymentConfig, standAtDeliveryDevice,
 } from './devnet-helpers';
 import {
-    C, CARRIER, COMMIT_ORDER, CUSTOMS, DEVICE, FORWARDER, INLAND, INSPECTOR, PRICES, SHIPPER, TRADELENS_BUYER as BUYER, findTradelensAssembly, signTradelensChain,
+    C, CARRIER, COMMIT_ORDER, CUSTOMS, DEVICE, FORWARDER, INLAND, INSPECTOR, PRICES, SHIPPER, TRADELENS_BUYER as BUYER, findTradelensProcessDesign, signTradelensChain,
 } from './tradelensScenario';
 import { acceptOrderAs, committedOrders, tokenBalance, walkLadderStages, resolveProcess, witnessInput, mintTestTokens, attestations, openOrderPage, witnessCapability, witnessExecute, openAuditEvidence, expectEvidenceLeaves } from './devnet-steps';
 
@@ -52,9 +52,9 @@ test.describe('TRADELENS RUNTIME — six sellers bond, the container story attes
     test('accept → witness → resolve, every value leg from chain', async ({ page }) => {
         await standAtDeliveryDevice(page, DEVICE);
 
-        // ── CONSUME the scenario leg's assembly — never re-create it. ──
-        const slug = await findTradelensAssembly();
-        expect(slug, 'the Tradelens assembly is anchored — run scenario-tradelens first').toBeTruthy();
+        // ── CONSUME the scenario leg's process design — never re-create it. ──
+        const slug = await findTradelensProcessDesign();
+        expect(slug, 'the Tradelens process design is anchored — run scenario-tradelens first').toBeTruthy();
 
         const config = readLocalDeploymentConfig();
         const token = config.tokenAddress as Hex;

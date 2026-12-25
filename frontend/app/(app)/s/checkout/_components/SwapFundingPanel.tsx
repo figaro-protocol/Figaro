@@ -121,7 +121,7 @@ function FundingTokenOption({
 export function SwapFundingPanel({
     candidates,
     party,
-    currencySymbol,
+    tokenSymbol,
     fundingToken,
     onSelect,
     authorization,
@@ -133,7 +133,7 @@ export function SwapFundingPanel({
     candidates: AcceptedTokenMetadata[];
     /** The wallet funding its bond — buyer at checkout, seller at accept. */
     party: `0x${string}`;
-    currencySymbol: string;
+    tokenSymbol: string;
     fundingToken: `0x${string}` | null;
     onSelect: (token: `0x${string}` | null) => void;
     /** Where the chosen token stands with Permit2 (`fundingAuthorization`). */
@@ -159,17 +159,17 @@ export function SwapFundingPanel({
             data-authorization={authorization}
         >
             <p className="text-xs font-semibold text-ink-muted">
-                Not enough {currencySymbol || "the denomination"} — fund your bond from another accepted token
+                Not enough {tokenSymbol || "the denomination"} — fund your bond from another accepted token
             </p>
             {shortfall && shortfall.amount > 0n && (
                 <p className="text-xs text-ink-body tabular-nums" data-testid="swap-funding-shortfall">
-                    You are {tokenFigureWithSymbol(shortfall.amount, shortfall.decimals, currencySymbol)} short of your bond.
+                    You are {tokenFigureWithSymbol(shortfall.amount, shortfall.decimals, tokenSymbol)} short of your bond.
                 </p>
             )}
             <p className="text-[11px] text-ink-muted leading-relaxed">
-                The chosen token is swapped into {currencySymbol || "the denomination"} when the
+                The chosen token is swapped into {tokenSymbol || "the denomination"} when the
                 order commits; the swap route is bound into your signature, so no relayer can change
-                it. The order itself stays priced and bonded in {currencySymbol || "the denomination"}.
+                it. The order itself stays priced and bonded in {tokenSymbol || "the denomination"}.
             </p>
             <div className="space-y-1.5">
                 {candidates.map((t) => (

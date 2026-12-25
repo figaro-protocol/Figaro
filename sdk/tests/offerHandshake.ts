@@ -72,7 +72,7 @@ export const DEADLINE = 1_900_000_000n;
 export const CHAIN_NOW = DEADLINE - 3600n;
 
 /** A seller's policy for a root offer in the test token: a cap above the payment. */
-export const POLICY: OfferPolicy = { requireRootShape: true, currencyAllowlist: [TOKEN], maxValue: 10_000n };
+export const POLICY: OfferPolicy = { requireRootShape: true, tokenAllowlist: [TOKEN], maxValue: 10_000n };
 
 /** A process design of one agreement that composes the commerce clause and
  *  fixes none of its values: the offer's overrides give the line. */
@@ -90,7 +90,7 @@ export async function buyerDraft(params: Parameters<typeof buildBuyerOffer>[1]):
     return draft;
 }
 
-export const assembly = hydrateAuthored({
+export const processDesign = hydrateAuthored({
     agreements: [{
         id: "root",
         clauses: { [keyOf("figaro-commerce")]: { lineItems: [] } },
@@ -101,19 +101,19 @@ export const SPECS = specSourceFromFixtures(["figaro-commerce"]);
 
 export async function buildOffer(): Promise<CommitmentPayload> {
     return buildBuyerOffer(buyerW, {
-        assembly, buyer: BUYER.address, seller: SELLER.address,
-        currency: TOKEN, payment: PAYMENT, chainId: CHAIN_ID, core: CORE, salt: 1n, deadline: 0n,
+        processDesign, buyer: BUYER.address, seller: SELLER.address,
+        token: TOKEN, payment: PAYMENT, chainId: CHAIN_ID, core: CORE, salt: 1n, deadline: 0n,
         specs: SPECS,
     });
 }
 
 /** A pure seller handler: verifies the buyer's signature and counter-signs (no chain).
  *  It supplies both floors: an accept rule and an economic policy (a root offer, the
- *  test currency, a cap above the payment). */
+ *  test token, a cap above the payment). */
 export const sellerHandler: OfferHandler = (offer) => counterSignOffer(
     sellerW, offer, { chainId: CHAIN_ID, core: CORE, chainNow: 0n }, SPECS, () => true,
     POLICY,
-    assembly, profileBinding(assembly),
+    processDesign, profileBinding(processDesign),
 );
 
 /** Asserts that both signatures of `signed` recover over its commitment: the

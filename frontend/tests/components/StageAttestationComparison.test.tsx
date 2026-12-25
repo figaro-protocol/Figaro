@@ -1,8 +1,8 @@
 /**
- * Attestations compared — whether the parties' filings under one stage of an
- * assembly-scoped clause agree, derived at read time.
+ * Attestations compared — whether the parties' filings under one stage of a
+ * process-design-scoped clause agree, derived at read time.
  *
- * The clause here is made up: an assembly-scoped spec with a declared witness
+ * The clause here is made up: a process-design-scoped spec with a declared witness
  * stage, loaded into the spec cache as `useClauseSpecs` loads a registered
  * one. The reader names no clause, so a spec it has never seen flows through
  * it: two parties filing the same values agree (array order carries no
@@ -64,19 +64,19 @@ const stageFields = [
     { name: "locator", type: "string", format: "uri", required: false, minLength: 0, maxLength: 512, label: "Locator" },
 ];
 
-const specOf = (clauseId: string, scope: "process" | "agreement") => ({
+const specOf = (clauseId: string, scope: "process-design" | "agreement") => ({
     clauseId,
     version: 1,
-    title: scope === "process" ? "Shared variation" : "Per-order variation",
+    title: scope === "process-design" ? "Shared variation" : "Per-order variation",
     description: "A made-up clause for this test.",
     fields: [{ name: "designNote", type: "string", required: true, minLength: 1, maxLength: 140, label: "Design note" }],
     stages: { "1": stageFields },
     block: clauseBlock("test-article", scope, ["designNote"]),
 });
 
-const sharedPin = pinSpec(specOf("figaro-test-shared-variation", "process"));
+const sharedPin = pinSpec(specOf("figaro-test-shared-variation", "process-design"));
 const privatePin = pinSpec({
-    ...specOf("figaro-test-private-reading", "process"),
+    ...specOf("figaro-test-private-reading", "process-design"),
     title: "Private reading",
     stages: {
         "1": [
@@ -125,7 +125,7 @@ async function verdict(clauseKey: Hex): Promise<HTMLElement> {
     return el;
 }
 
-describe("StageAttestationComparison — the parties' filings under one assembly-scoped stage", () => {
+describe("StageAttestationComparison — the parties' filings under one process-design-scoped stage", () => {
     it("two parties filing the same values agree, whatever the order of their array items and the case of their hex", async () => {
         const reordered = {
             ...variation,

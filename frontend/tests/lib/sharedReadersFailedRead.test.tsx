@@ -35,8 +35,8 @@ vi.mock("@/lib/registries/contracts", async (importOriginal) => {
         getMembersRegistry: () => "0x1111111111111111111111111111111111111111",
     };
 });
-vi.mock("@/lib/registries/useProcessRegistry", () => ({
-    usePublishedAssemblies: () => ({ read: mocks.published, refetch: () => undefined }),
+vi.mock("@/lib/registries/useProcessDesignRegistry", () => ({
+    usePublishedProcessDesigns: () => ({ read: mocks.published, refetch: () => undefined }),
 }));
 
 import { CLAUSE_KIND, KEY_REGISTRY_ABI } from "@figaro-protocol/sdk";
@@ -100,7 +100,7 @@ describe("a failed network read is `failed` in every shared reader", () => {
         expectFailed(result.current.read);
     });
 
-    it("R2 registered catalogs: a failed assembly scan is failed, never 'every member rejected'", async () => {
+    it("R2 registered catalogs: a failed process design scan is failed, never 'every member rejected'", async () => {
         mocks.published = { status: "failed" };
         mocks.cachedGetContractEvents.mockResolvedValue([]);
         const { result } = renderHook(() => useRegisteredCatalogs());

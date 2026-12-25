@@ -34,7 +34,7 @@ import { oneItemOrder, signCommitment } from "../support/signedOrder";
 
 const CHAIN_ID = 31337;
 const CORE = "0x00000000000000000000000000000000000000c0" as Hex;
-const CURRENCY = `0x${"ab".repeat(20)}` as Hex;
+const TOKEN = `0x${"ab".repeat(20)}` as Hex;
 
 // Deterministic anvil test keys (devnet-only, publicly known).
 const buyerAccount = privateKeyToAccount(ANVIL_KEYS[1]);
@@ -51,11 +51,11 @@ const s = vi.hoisted(() => ({
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).signingWagmiMock<{ primaryType: string; message: { [field: string]: unknown } }>({ address: () => s.address }, (typedData) => { s.walletPrompts.push(typedData); }));
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x00000000000000000000000000000000000000c0" }));
-// The seller's binding is pinned by its own test (sellerBoundAssembly); here it
+// The seller's binding is pinned by its own test (sellerBoundProcessDesign); here it
 // passes. `verifyCommitmentSignature` is the SDK's own, unmocked.
 vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@figaro-protocol/sdk")>()),
-    checkSellerBindsProcess: async () => ({ ok: true }),
+    checkSellerBindsProcessDesign: async () => ({ ok: true }),
 }));
 const confirm = vi.fn(async (..._args: unknown[]) => true);
 vi.mock("@/lib/checkout/orderPreview", async (importOriginal) => ({
@@ -70,7 +70,7 @@ const { useOrderCommitmentFlow } = await import("@/lib/checkout/orderCommitmentF
 /** An order between the two keys, its agreement merkled into the signed
  *  checkoutHash so the sign gate passes it. */
 function order(shape: { processId: Hex; payment: bigint; runningTotal: bigint }) {
-    return oneItemOrder(buyerAccount.address, sellerAccount.address, { ...shape, token: CURRENCY, salt: 9n });
+    return oneItemOrder(buyerAccount.address, sellerAccount.address, { ...shape, token: TOKEN, salt: 9n });
 }
 
 const PATHS = [

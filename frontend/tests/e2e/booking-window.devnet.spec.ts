@@ -10,7 +10,7 @@
  * `figaro-schedule` clause, filled at checkout via the iso-datetime picker.
  *
  * Self-contained (permissionless-clause discipline, mirroring rate-pricing):
- * the spec authors its own 2-order assembly (a fixed lead + a booked hourly
+ * the spec authors its own 2-order process design (a fixed lead + a booked hourly
  * sub-order carrying figaro-schedule), onboards its own lead + hourly provider
  * THROUGH the wizard (the rate lives in the member's CATALOG — pricing-policy
  * / rate-unit / rate-source), binds + designates through seller-edit, and
@@ -18,7 +18,7 @@
  *
  * Scope: through the buyer's SIGN + relay (the payment the buyer signs is the
  * deliverable) — the accept/resolve/audit legs run the same machinery
- * assembly-chain and local-commerce already certify.
+ * process-design-chain and local-commerce already certify.
  */
 import { test } from './devnet-multi-test';
 import { mnemonicToAccount } from 'viem/accounts';
@@ -46,7 +46,7 @@ test.beforeAll(async () => {
     SCHEDULE_CLAUSE = keyOf('figaro-schedule');
 });
 
-// The booked window — the buyer's checkout fills (assemblies arrive value-free).
+// The booked window — the buyer's checkout fills (process designs arrive value-free).
 // datetime-local wall-clock (UTC); DatetimeFieldInput stores ISO 8601 UTC.
 // 09:00 → 12:30 = 3.5 h → billed 4 started hours.
 const WINDOW_START = '2026-07-22T09:00';
@@ -109,7 +109,7 @@ test.describe('BOOKING-WINDOW PRICING — a contributor prices per started hour 
             // The kit total = lead 1 + rate × ceil(hours), to the wei.
             total: EXPECTED_TOTAL,
             messages: {
-                designFound: 'the published booking assembly is discoverable by shape',
+                designFound: 'the published booking process design is discoverable by shape',
                 leadBound: "the lead's pinned profile carries the binding + provider designation",
                 providerBound: "the provider's pinned profile carries the binding",
                 rateOnPage: "the provider's item displays as a rate per hour",

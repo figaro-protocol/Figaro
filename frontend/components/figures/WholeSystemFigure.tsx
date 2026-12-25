@@ -33,7 +33,7 @@ const PARTS: readonly WholeSystemPart[] = [
         ],
         y: 562,
     },
-    { n: 2, name: "The stake", gloss: ["the base chain’s own currency, locked", "to register; placed and reclaimable"], y: 492 },
+    { n: 2, name: "The stake", gloss: ["the base chain’s native token, locked", "to register; placed and reclaimable"], y: 492 },
     {
         n: 3,
         name: "The designs",

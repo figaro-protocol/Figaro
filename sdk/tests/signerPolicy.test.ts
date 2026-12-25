@@ -44,7 +44,7 @@ describe("signer policy — what it returns", () => {
         });
     });
 
-    it("takes ceilings of zero, in the token and in the chain's currency", () => {
+    it("takes ceilings of zero, in the token and in the native token", () => {
         const p = base();
         p.ceilings = { perAction: "0", perPeriod: "0", periodSecs: 1, perActionNative: "0", perPeriodNative: "0" };
         const r = validatePolicy(p);

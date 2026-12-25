@@ -108,10 +108,10 @@ export async function hydrate(registered) {
         return binding ? readIpfs(binding.contentURI) : null;
     });
 }
-export async function findAssembly(name) {
-    for (const registered of ctx.getAssemblies()) {
+export async function findProcessDesign(name) {
+    for (const registered of ctx.getProcessDesigns()) {
         const hydrated = await hydrate(registered);
-        if (hydrated?.assembly.name === name) return { registered, hydrated };
+        if (hydrated?.processDesign.name === name) return { registered, hydrated };
     }
     throw new Error(`no verified process design named "${name}" on this network`);
 }
@@ -145,9 +145,9 @@ The process design is found on the chain, not in the repository: the list of key
 ```bash
 node --input-type=module -e '
 const { ctx, hydrate } = await import("./figaro.mjs");
-for (const r of ctx.getAssemblies()) {
+for (const r of ctx.getProcessDesigns()) {
   const h = await hydrate(r);
-  if (h) console.log(r.processDesignHash, h.assembly.agreements.length, h.assembly.name);
+  if (h) console.log(r.processDesignHash, h.processDesign.agreements.length, h.processDesign.name);
 }'
 ```
 
@@ -162,7 +162,7 @@ One line reads `<processDesignHash> 6 Containerized import chain`. Its six agree
 | `agreement-4` follows 3 | customs agent | `figaro-consent` (the filing terms, affixed by content hash), `figaro-merchant-process` |
 | `agreement-5` follows 4 | destination drayage | `figaro-courier-process`, `figaro-freight-class`, `figaro-geolocation`, `figaro-handoff`, `figaro-proximity-policy` |
 
-The table is this deployment's design, read back from the chain; print it yourself with `agreementClauses(hydrated, entry)` over `hydrated.assembly.agreements`. Who fills each field is declared by the spec: a field in `block.design.fills` is the designer's (the property-transfer clause's anticipated events, the customs filing terms), a field in `block.checkout.catalogueFills` comes from the seller's catalog item (the cold-chain window, the freight class), a field in `block.checkout.catalogueMeasures` is read from the catalog item's own measures (the cargo's mass and volume, summed over the order), and every other field is the importer's at checkout.
+The table is this deployment's design, read back from the chain; print it yourself with `agreementClauses(hydrated, entry)` over `hydrated.processDesign.agreements`. Who fills each field is declared by the spec: a field in `block.design.fills` is the designer's (the property-transfer clause's anticipated events, the customs filing terms), a field in `block.checkout.catalogueFills` comes from the seller's catalog item (the cold-chain window, the freight class), a field in `block.checkout.catalogueMeasures` is read from the catalog item's own measures (the cargo's mass and volume, summed over the order), and every other field is the importer's at checkout.
 
 ## 4. Fund the wallets
 
@@ -190,7 +190,7 @@ In the SDK, a seller's offer handler accepts an order only under a process desig
 import { specIsProcessLog } from "@figaro-protocol/sdk";
 import { account } from "./figaro.mjs";
 
-export const ASSEMBLY_NAME = "Containerized import chain";
+export const PROCESS_DESIGN_NAME = "Containerized import chain";
 // The shipper designates its sub-order sellers by the clause of each sub-order
 // whose spec this predicate accepts: the process log (`block.design.article`
 // is `attestations`), one in each sub-order of this design.
@@ -216,13 +216,13 @@ import {
     agreementClauses, canonicalize, planSubOrderSellers, parseMemberCatalogDocument, parseMemberProfileDocument,
     MEMBERS_REGISTRY_ABI,
 } from "@figaro-protocol/sdk";
-import { addresses, pub, walletOf, pin, specs, TOKEN, findAssembly, readProfile } from "./figaro.mjs";
-import { ASSEMBLY_NAME, DESIGNATE_BY, SELLERS } from "./sellers.mjs";
+import { addresses, pub, walletOf, pin, specs, TOKEN, findProcessDesign, readProfile } from "./figaro.mjs";
+import { PROCESS_DESIGN_NAME, DESIGNATE_BY, SELLERS } from "./sellers.mjs";
 
-const { registered, hydrated } = await findAssembly(ASSEMBLY_NAME);
+const { registered, hydrated } = await findProcessDesign(PROCESS_DESIGN_NAME);
 const processDesignHash = registered.processDesignHash;
 console.log("processDesignHash", processDesignHash);
-const clausesOf = (id) => agreementClauses(hydrated, hydrated.assembly.agreements.find((a) => a.id === id));
+const clausesOf = (id) => agreementClauses(hydrated, hydrated.processDesign.agreements.find((a) => a.id === id));
 
 // The root seller designates who serves each sub-order, in commit order, by the
 // one clause of the sub-order whose spec DESIGNATE_BY accepts. None, or more
@@ -261,7 +261,7 @@ for (const [i, s] of SELLERS.entries()) {
         name: s.name, subjectAddress: s.key.address, catalogURI: await pin(canonicalize(catalog), "catalog.json"),
         acceptedTokens: [{ address: TOKEN, symbol: "MOCK", chainId }], defaultTokenAddress: TOKEN,
         ...(Object.keys(profileClauseValues).length ? { profileClauseValues } : {}),
-        processBindings: [{ bindingId: `${s.agreement}:${s.key.address.toLowerCase()}`, subjectAddress: s.key.address,
+        processDesignBindings: [{ bindingId: `${s.agreement}:${s.key.address.toLowerCase()}`, subjectAddress: s.key.address,
                              processDesignHash, ...(i === 0 ? { coSellerBindings } : {}) }],
     });
     const metadataURI = await pin(canonicalize(profile), "profile.json");
@@ -276,8 +276,8 @@ for (const [i, s] of SELLERS.entries()) {
 }
 
 // Read it back as a buyer will: the root seller's own profile names every sub-order's seller.
-const binding = (await readProfile(SELLERS[0].key.address)).processBindings.find((b) => b.processDesignHash === processDesignHash);
-const plan = planSubOrderSellers({ hydratedAssembly: hydrated, coSellerBindings: binding.coSellerBindings });
+const binding = (await readProfile(SELLERS[0].key.address)).processDesignBindings.find((b) => b.processDesignHash === processDesignHash);
+const plan = planSubOrderSellers({ hydratedProcessDesign: hydrated, coSellerBindings: binding.coSellerBindings });
 for (const { node, seller } of plan) console.log(`  ${node.nodeId} → ${seller}`);
 ```
 
@@ -331,20 +331,20 @@ import {
 } from "@figaro-protocol/sdk";
 import { InProcessChannel, makeSellerOfferHandler, originateChain, serializeCommitmentPayload } from "@figaro-protocol/sdk/agent";
 import {
-    addresses, ctx, pub, walletOf, readIpfs, specs, hydrate, findAssembly, readProfile,
+    addresses, ctx, pub, walletOf, readIpfs, specs, hydrate, findProcessDesign, readProfile,
     snapshot, printDeltas, TOKEN, BUYER,
 } from "./figaro.mjs";
-import { ASSEMBLY_NAME, SELLERS } from "./sellers.mjs";
+import { PROCESS_DESIGN_NAME, SELLERS } from "./sellers.mjs";
 import { PARTICULARS } from "./particulars.mjs";
 
-const { registered, hydrated } = await findAssembly(ASSEMBLY_NAME);
+const { registered, hydrated } = await findProcessDesign(PROCESS_DESIGN_NAME);
 
 // ── The sellers' side. Each seller's agent: both refusal floors filled in,
 //    the spec gate armed, its own profile and the named design read when an
 //    offer arrives. Each keeps the order it counter-signs. ──────────────────
 const readDesign = async (provenance) => {
     await ctx.sync();
-    const r = ctx.getAssemblies().find((a) => a.processDesignHash.toLowerCase() === provenance.processDesignHash.toLowerCase());
+    const r = ctx.getProcessDesigns().find((a) => a.processDesignHash.toLowerCase() === provenance.processDesignHash.toLowerCase());
     return r ? hydrate(r) : null;
 };
 mkdirSync("orders", { recursive: true });
@@ -352,7 +352,7 @@ const channel = new InProcessChannel();
 for (const [i, s] of SELLERS.entries()) {
     const handler = makeSellerOfferHandler(walletOf(s.key), pub, addresses, {
         accept: (offer) => offer.commitment.token.toLowerCase() === TOKEN.toLowerCase(),
-        policy: { requireRootShape: i === 0, currencyAllowlist: [TOKEN], maxValue: parseEther("1000") },
+        policy: { requireRootShape: i === 0, tokenAllowlist: [TOKEN], maxValue: parseEther("1000") },
         specs, readDesign, readProfile,
     });
     channel.register(s.key.address, async (offer) => {
@@ -365,9 +365,9 @@ for (const [i, s] of SELLERS.entries()) {
 // ── The buyer's side. It knows the root seller; that seller's own profile
 //    names who serves every sub-order. ─────────────────────────────────────
 const ROOT_SELLER = SELLERS[0].key.address;
-const binding = (await readProfile(ROOT_SELLER)).processBindings.find((b) => b.processDesignHash === registered.processDesignHash);
-const sellerOf = { [hydrated.assembly.agreements[0].id]: ROOT_SELLER };
-for (const { node, seller } of planSubOrderSellers({ hydratedAssembly: hydrated, coSellerBindings: binding.coSellerBindings }))
+const binding = (await readProfile(ROOT_SELLER)).processDesignBindings.find((b) => b.processDesignHash === registered.processDesignHash);
+const sellerOf = { [hydrated.processDesign.agreements[0].id]: ROOT_SELLER };
+for (const { node, seller } of planSubOrderSellers({ hydratedProcessDesign: hydrated, coSellerBindings: binding.coSellerBindings }))
     sellerOf[node.nodeId] = seller;
 
 // The importer's fields, in every order at once: each value goes to the one
@@ -412,7 +412,7 @@ const before = await snapshot([BUYER.address, ...SELLERS.map((s) => s.key.addres
 // committed root first: no commit lands unless every seller signed.
 const signed = [];
 const result = await originateChain(walletOf(BUYER), pub, addresses, {
-    assembly: hydrated, currency: TOKEN, chainId: await pub.getChainId(), core: addresses.core, nodes, specs,
+    processDesign: hydrated, token: TOKEN, chainId: await pub.getChainId(), core: addresses.core, nodes, specs,
     deadline: computeDeadline(await readChainTimestamp(pub)),
     channel: { sendOffer: async (seller, offer) => { const r = await channel.sendOffer(seller, offer); if (r) signed.push(r); return r; } },
 });

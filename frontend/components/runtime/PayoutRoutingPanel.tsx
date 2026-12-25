@@ -24,9 +24,9 @@ interface LegDraft {
 }
 
 interface Props {
-    /** The resolved order's ERC-20 currency — what the receipts arrived in and
+    /** The resolved order's ERC-20 token — what the receipts arrived in and
      *  what routes onward. */
-    currency: `0x${string}`;
+    token: `0x${string}`;
 }
 
 /**
@@ -47,20 +47,20 @@ interface Props {
  * Amounts are typed in token units; the wallet and the token contract stay
  * the enforcement — an over-balance batch reverts atomically.
  */
-export function PayoutRoutingPanel({ currency }: Props) {
+export function PayoutRoutingPanel({ token }: Props) {
     const { contract, account, setContract, splitInterface, routeTokenPayout, payoutCalls, isRouting, isAvailable } = usePayoutRoutingActions();
     // The routing contract's allowance from this wallet, read only to know
     // which transaction the split sends first: the approval of the total
     // while the allowance falls short of it, else the split itself.
-    const { allowanceKnown, needsApproval } = useTokenApproval({ tokenAddress: currency, owner: account, spender: contract ?? undefined });
+    const { allowanceKnown, needsApproval } = useTokenApproval({ tokenAddress: token, owner: account, spender: contract ?? undefined });
     const mounted = useMounted();
     // No amount is parsed until the token's own decimals are read: the
     // hook's 18 fallback would turn "1.5" of a 6-decimal token into 10^12×
     // the intended amount, and the exact-total approve mines before the
     // simulate refuses the batch.
-    const { decimals } = useTokenDecimals(currency);
+    const { decimals } = useTokenDecimals(token);
     const decimalsReady = decimals !== undefined;
-    const { data: symbol } = useTokenSymbol(currency);
+    const { data: symbol } = useTokenSymbol(token);
     const [legs, setLegs] = useState<LegDraft[]>([{ recipient: "", amount: "" }]);
     const { error, run } = useBusyAction();
     const [routedTx, setRoutedTx] = useState<Hex | null>(null);
@@ -97,7 +97,7 @@ export function PayoutRoutingPanel({ currency }: Props) {
     const route = async () => {
         if (!decimalsReady) return;
         await run("Payout routing failed.", async () => {
-            setRoutedTx(await routeTokenPayout(currency, parsedLegs()));
+            setRoutedTx(await routeTokenPayout(token, parsedLegs()));
         });
     };
 
@@ -112,7 +112,7 @@ export function PayoutRoutingPanel({ currency }: Props) {
     let gasCall: ContractCall | null = null;
     if (!incomplete && !isRouting && !showSetting && allowanceKnown) {
         const routed = parsedLegs();
-        const calls = payoutCalls(currency, routed);
+        const calls = payoutCalls(token, routed);
         if (calls) gasCall = needsApproval(payoutTotal(routed)) ? calls.approve : calls.split;
     }
 

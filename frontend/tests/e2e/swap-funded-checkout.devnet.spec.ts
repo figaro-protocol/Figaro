@@ -54,7 +54,7 @@ import { WIZARD_MEMBER } from './test-helpers';
 // default for the plain specs).
 const BUYER = ANVIL_ACCOUNTS[3] as Hex;
 const BUYER_KEY = ANVIL_KEYS[3];
-// anvil[13] — the wizard-registered seller, bound to the seed assembly.
+// anvil[13] — the wizard-registered seller, bound to the seed process design.
 const SELLER = WIZARD_MEMBER;
 // anvil[4] — the drain sink (per-spec baselines make the extra balance inert).
 const SINK = ANVIL_ACCOUNTS[4] as Hex;

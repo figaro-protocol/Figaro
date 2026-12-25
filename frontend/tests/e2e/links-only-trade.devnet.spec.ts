@@ -21,7 +21,7 @@
  * every other devnet session uses is read empty of any order.
  *
  * Two wallets (the multi-wallet fixture): buyer anvil[0]; seller anvil[13],
- * the wizard seller bound to the seed assembly by the `devnet-authoring` gate.
+ * the wizard seller bound to the seed process design by the `devnet-authoring` gate.
  */
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
 import { type Hex } from 'viem';
@@ -31,7 +31,7 @@ import { ANVIL_ACCOUNTS } from '../anvilAccounts';
 import { committedOrders, confirmPreview, placeOrder, tokenBalance, nextCommitted, resolvedProcesses, openCheckout, resolveProcess, authorizeIfAsked } from './devnet-steps';
 import { WIZARD_MEMBER } from './test-helpers';
 
-// anvil[13] — the wizard-registered seller, bound to the seed assembly.
+// anvil[13] — the wizard-registered seller, bound to the seed process design.
 const SELLER = WIZARD_MEMBER;
 // anvil[0] — the fixture's default buyer.
 const BUYER = ANVIL_ACCOUNTS[0] as Hex;

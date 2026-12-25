@@ -16,12 +16,12 @@ vi.mock("@/lib/registries/useRegisteredCatalogs", async () => {
     const { catalogsMock, kitchen, courier, courierCheckout } = await import("./checkoutPageMock");
     return catalogsMock(kitchen(), courier(() => courierCheckout.courierItems));
 });
-vi.mock("@/lib/registries/useMemberBoundAssemblies", async () => (await import("./checkoutPageMock")).twoOrderDesignMock());
+vi.mock("@/lib/registries/useMemberBoundProcessDesigns", async () => (await import("./checkoutPageMock")).twoOrderDesignMock());
 vi.mock("@/lib/checkout", async () => (await import("./checkoutPageMock")).checkoutMock());
-vi.mock("@/lib/checkout/assemblyCheckout", async (importOriginal) => {
+vi.mock("@/lib/checkout/processDesignCheckout", async (importOriginal) => {
     const { courierCheckout } = await import("./checkoutPageMock");
     return {
-        ...(await importOriginal<typeof import("@/lib/checkout/assemblyCheckout")>()),
+        ...(await importOriginal<typeof import("@/lib/checkout/processDesignCheckout")>()),
         checkoutMeasureRefusals: () => courierCheckout.measureRefusals,
     };
 });

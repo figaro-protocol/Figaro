@@ -1,5 +1,5 @@
 {
-    "processClauses": {
+    "processDesignClauses": {
         "figaro-property-transfer": {
             "anticipatedEvents": [
                 "Cargo resold in transit",

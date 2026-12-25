@@ -1,6 +1,6 @@
 /**
  * The explorer's corpus reads the process designs through the real
- * `useAssemblyChoices`: the registry's published designs, each hydrated from
+ * `useProcessDesignChoices`: the registry's published designs, each hydrated from
  * its pinned document. The corpus waits for every design still loading, so
  * the first corpus a page draws already carries the design a process is
  * linked to; a design whose document no gateway served is left out, and the
@@ -16,7 +16,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { COORDINATOR, CORE, VERIFIER } from "../support/parties";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { orderCommittedLog, word } from "./__fixtures__/coreLogs";
-import { loadedDesign } from "../support/assemblyChoice";
+import { loadedDesign } from "../support/processDesignChoice";
 import { cachedGetLogsMock, CLIENT, provenanceAttestation } from "../support/graphCorpusNet";
 
 const { fetchHydratedMock, PUBLISHED } = vi.hoisted(() => {
@@ -40,11 +40,11 @@ const { fetchHydratedMock, PUBLISHED } = vi.hoisted(() => {
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: VERIFIER }, coordinator: () => COORDINATOR, batchVerifier: () => VERIFIER }));
 vi.mock("@/lib/core/witnessContent", () => ({ fetchWitnessContent: async () => null }));
-vi.mock("@/lib/registries/useProcessRegistry", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/registries/useProcessRegistry")>()),
-    usePublishedAssemblies: () => PUBLISHED,
-    fetchHydratedAssembly: (...args: unknown[]) => fetchHydratedMock(...args),
-    getAssemblyLoadError: () => undefined,
+vi.mock("@/lib/registries/useProcessDesignRegistry", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/registries/useProcessDesignRegistry")>()),
+    usePublishedProcessDesigns: () => PUBLISHED,
+    fetchHydratedProcessDesign: (...args: unknown[]) => fetchHydratedMock(...args),
+    getProcessDesignLoadError: () => undefined,
 }));
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => CLIENT }));
 
@@ -60,7 +60,7 @@ const [R, A] = [word(0x01), word(0x02)];
 /** The served design's hydrated document: "a" follows "r". */
 const HYDRATED = loadedDesign(AGREEMENT, [{ id: "r", follows: [] }, { id: "a", follows: ["r"] }], "Relay");
 
-describe("/data/explore — the corpus reads the published designs through useAssemblyChoices", () => {
+describe("/data/explore — the corpus reads the published designs through useProcessDesignChoices", () => {
     let release: () => void;
 
     beforeEach(() => {

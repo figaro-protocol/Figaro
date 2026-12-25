@@ -4,21 +4,21 @@
  * CompositionAssist — the canvas's handoff surface to the designer's OWN
  * agent (punch-list block 9: composition-assist).
  *
- * The world is the PUBLIC ecosystem seam: `figaro-assembly-designer` is a
+ * The world is the PUBLIC ecosystem seam: `figaro-process-designer` is a
  * prompt-defined agent any designer runs in their own agent runtime, acting
- * for their own wallet (`ecosystem-agents/figaro-assembly-designer.md`;
+ * for their own wallet (`ecosystem-agents/figaro-process-designer.md`;
  * `ecosystem-agents/README.md` § "The seam" owns it). This frontend is a static
  * export with zero server routes, and assistance is the designer's DELEGATE
  * — so nothing is invoked from here. The surface is a round-trip:
  *
- *   OUT — the current canvas serialized as `{ assembly, agreements }`: the
+ *   OUT — the current canvas serialized as `{ processDesign, agreements }`: the
  *         canonical `ProcessDesign` (one agreement per order, each
  *         binding an agreement by key) and the agreements newly composed for
  *         it, built by the same `buildProcessDesign` walk publish uses,
  *         for the designer to hand their agent as its starting point.
  *   IN  — the agent's composition pasted back, parsed + soundness-probed
- *         (`parseAssemblyJson`), each agreement's agreement read
- *         from the paste or the list of keys (agreement kind) (`hydrateImportedAssembly`),
+ *         (`parseProcessDesignJson`), each agreement's agreement read
+ *         from the paste or the list of keys (agreement kind) (`hydrateImportedProcessDesign`),
  *         then applied to the canvas as an ordinary draft. Composition stays the designer's act: the import
  *         lands as unsaved canvas state to review, edit, and publish through
  *         the normal review page — nothing auto-publishes.
@@ -27,11 +27,11 @@
 import Link from "@/components/shared/Link";
 import { useCallback, useMemo, useState } from "react";
 import { canonicalize, type HydratedProcessDesign } from "@figaro-protocol/sdk";
-import { snapshotToAssembly } from "@/lib/designer/draftToAssembly";
+import { snapshotToProcessDesign } from "@/lib/designer/draftToProcessDesign";
 import { extractErrorMessage } from "@/lib/shared/errors";
 import { useCopied } from "@/lib/shared/clipboard";
 import type { DesignSnapshot } from "@/lib/designer/syntheticDesignStore";
-import { hydrateImportedAssembly, parseAssemblyJson } from "@/lib/designer/assemblyToDraft";
+import { hydrateImportedProcessDesign, parseProcessDesignJson } from "@/lib/designer/processDesignToDraft";
 import { ModalChrome } from "@/components/ui/ModalChrome";
 import { Button } from "@/components/ui/Button";
 import { Textarea } from "@/components/ui/Textarea";
@@ -40,31 +40,31 @@ interface CompositionAssistProps {
     /** The canvas's current composition, or null when there is nothing to
      *  serialize (no orders). */
     getSnapshot: () => DesignSnapshot | null;
-    /** Apply an imported assembly to the canvas (the canvas owns the
+    /** Apply an imported process design to the canvas (the canvas owns the
      *  replace-confirmation and the state swap). Returns false when the
      *  designer declines the replacement — the panel then stays open with
      *  the pasted text intact. */
-    onImportAssembly: (hydrated: HydratedProcessDesign, composeKeys: ReadonlySet<string>) => boolean;
+    onImportProcessDesign: (hydrated: HydratedProcessDesign, composeKeys: ReadonlySet<string>) => boolean;
 }
 
-/** The current draft as pretty-printed canonical assembly JSON, or an
+/** The current draft as pretty-printed canonical process design JSON, or an
  *  explanatory fallback. Pretty-printing is display-only — the composition
  *  hash walks the parsed structure, never the string. */
 function serializeDraft(snapshot: DesignSnapshot | null): { json: string | null; error: string | null } {
     if (!snapshot) return { json: null, error: "Add at least one order to the canvas first." };
     try {
-        // The ONE draft→assembly walk publish uses — so the handoff assembly
-        // is byte-identical to what publish would anchor, the assembly-level
-        // terms (`processClauses`) included.
-        const built = snapshotToAssembly(snapshot);
-        const json = canonicalize({ assembly: built.assembly, agreements: built.agreements });
+        // The ONE draft→process design walk publish uses — so the handoff process design
+        // is byte-identical to what publish would anchor, the process-design-level
+        // terms (`processDesignClauses`) included.
+        const built = snapshotToProcessDesign(snapshot);
+        const json = canonicalize({ processDesign: built.processDesign, agreements: built.agreements });
         return { json: JSON.stringify(JSON.parse(json), null, 2), error: null };
     } catch (cause) {
         return { json: null, error: extractErrorMessage(cause, "Could not serialize the draft.") };
     }
 }
 
-export function CompositionAssist({ getSnapshot, onImportAssembly }: CompositionAssistProps) {
+export function CompositionAssist({ getSnapshot, onImportProcessDesign }: CompositionAssistProps) {
     const [open, setOpen] = useState(false);
     const { copied, copy } = useCopied();
     const [importText, setImportText] = useState("");
@@ -84,18 +84,18 @@ export function CompositionAssist({ getSnapshot, onImportAssembly }: Composition
     }, [draft.json, copy]);
 
     const handleImport = useCallback(async () => {
-        const parsed = parseAssemblyJson(importText);
+        const parsed = parseProcessDesignJson(importText);
         if (!parsed.ok) {
             setImportError(parsed.error);
             return;
         }
-        const read = await hydrateImportedAssembly(parsed);
+        const read = await hydrateImportedProcessDesign(parsed);
         if ("error" in read) {
             setImportError(read.error);
             return;
         }
         try {
-            if (!onImportAssembly(read.hydrated, read.composeKeys)) return;
+            if (!onImportProcessDesign(read.hydrated, read.composeKeys)) return;
             setImportError(null);
             setImportText("");
             setOpen(false);
@@ -108,7 +108,7 @@ export function CompositionAssist({ getSnapshot, onImportAssembly }: Composition
                 "Could not hydrate the process design — does it compose a clause not registered on this network?",
             ));
         }
-    }, [importText, onImportAssembly]);
+    }, [importText, onImportProcessDesign]);
 
     return (
         <>
@@ -123,7 +123,7 @@ export function CompositionAssist({ getSnapshot, onImportAssembly }: Composition
                 onClick={() => setOpen(true)}
                 data-testid="designer-assist-open"
                 className="shrink-0"
-                title="Hand this draft to your own agent (figaro-assembly-designer) and import its composition back. Assistance runs in your runtime, with your wallet — composing stays your act."
+                title="Hand this draft to your own agent (figaro-process-designer) and import its composition back. Assistance runs in your runtime, with your wallet — composing stays your act."
             >
                 Agent assist
             </Button>
@@ -152,7 +152,7 @@ export function CompositionAssist({ getSnapshot, onImportAssembly }: Composition
                         </Button>
                     </div>
                     <p className="text-sm text-ink-body leading-relaxed">
-                        <code className="text-xs">figaro-assembly-designer</code> is a public ecosystem
+                        <code className="text-xs">figaro-process-designer</code> is a public ecosystem
                         agent — a prompt you run in your own agent runtime, acting for your own wallet
                         (<Link href="/agents" className="underline">how agents participate</Link>).
                         Hand it the process design below as its starting point; it composes or forks and
@@ -185,11 +185,11 @@ export function CompositionAssist({ getSnapshot, onImportAssembly }: Composition
                                 value={draft.json}
                                 rows={8}
                                 aria-label="Current draft as process design JSON"
-                                data-testid="designer-assist-assembly"
+                                data-testid="designer-assist-process-design"
                                 className="text-[11px] font-mono px-2 py-1.5 rounded bg-subtle text-ink-body resize-y"
                             />
                         ) : (
-                            <p className="text-xs text-ink-muted" data-testid="designer-assist-assembly-empty">
+                            <p className="text-xs text-ink-muted" data-testid="designer-assist-process-design-empty">
                                 {draft.error}
                             </p>
                         )}
@@ -203,7 +203,7 @@ export function CompositionAssist({ getSnapshot, onImportAssembly }: Composition
                             value={importText}
                             onChange={(e) => { setImportText(e.target.value); setImportError(null); }}
                             rows={8}
-                            placeholder='Paste the composition your agent returned — {"assembly": {...}, "agreements": {...}}'
+                            placeholder='Paste the composition your agent returned — {"processDesign": {...}, "agreements": {...}}'
                             aria-label="Process design JSON to import"
                             data-testid="designer-assist-import-input"
                             className="text-[11px] font-mono px-2 py-1.5 rounded bg-paper text-ink-body resize-y"

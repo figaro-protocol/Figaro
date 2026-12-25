@@ -84,7 +84,7 @@ export function useAllRegisteredClauses() {
 /** Map a decoded `register` error name (+ args) to a human-readable
  *  message, or null when unrecognized. Split from the viem extraction so it's
  *  testable without constructing a viem error. Mirrors the SHAPE of
- *  `assemblyRegisterRevertMessage` for assemblies. */
+ *  `processDesignRegisterRevertMessage` for process designs. */
 export function clauseRegisterRevertMessage(
     errorName: string | undefined,
     args: readonly unknown[] | undefined,

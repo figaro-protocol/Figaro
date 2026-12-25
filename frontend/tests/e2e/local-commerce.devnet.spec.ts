@@ -8,7 +8,7 @@
  * courier order (the transfer) — one process, one resolve. Every leg runs
  * THROUGH THE UI; every chain effect is verified out-of-band:
  *
- *   author   → the deploy anchors this process design (`assemblies/local-commerce.json`),
+ *   author   → the deploy anchors this process design (`process-designs/local-commerce.json`),
  *              so a seeded devnet adopts it; only where none is anchored is it
  *              WRITTEN on the designer canvas (a
  *              root order composing merchant-process + modalities=delivery;
@@ -18,15 +18,15 @@
  *              and geolocation with its public geohash cells — drawn, never
  *              spawned) and published to the list of keys under the process design kind. Idempotent:
  *              the composition is content-addressed, so a re-run discovers
- *              the anchored assembly by SHAPE and consumes it.
+ *              the anchored process design by SHAPE and consumes it.
  *   bind     → the seeding binds both sellers; on a devnet where it did not,
  *              the merchant (Meridian Books, a pre-populated seller) pins the
- *              assembly to its profile through the seller-edit surface and
+ *              process design to its profile through the seller-edit surface and
  *              DESIGNATES its courier (Cardinal Couriers); the courier pins
- *              the assembly it participates in (a seller is offered an
+ *              the process design it participates in (a seller is offered an
  *              order only under a process design its profile binds).
  *   checkout → the buyer orders the paperback from the merchant's page; the
- *              method line shows the delivery assembly; the P&L breakdown
+ *              method line shows the delivery process design; the P&L breakdown
  *              prices the courier LIVE from the courier's own catalog;
  *              the buyer signs BOTH orders through the one confirm gate.
  *   accept   → merchant accepts first (root creates the process), courier
@@ -87,7 +87,7 @@ import { test, expect, gotoAsWallet } from './devnet-multi-test';
 import { maxUint256, parseEther, type Hex } from 'viem';
 import { mnemonicToAccount } from 'viem/accounts';
 import {
-    assertPinnedInIpfs, confirmAgreementPreviews, deliveryClauseKeys, keyOf, primeRegisteredClauseSpecs, DELIVERY_DEVICE, ensureDeliveryAssembly, fillDeliveryCheckout, ladderLabelsOf,
+    assertPinnedInIpfs, confirmAgreementPreviews, deliveryClauseKeys, keyOf, primeRegisteredClauseSpecs, DELIVERY_DEVICE, ensureDeliveryProcessDesign, fillDeliveryCheckout, ladderLabelsOf,
     readLocalDeploymentConfig, memberProfileBindings, anchoredProcessDesignHash, isBindingOf, deployPayoutRoutingStandIn, namePayoutRoutingContract, publishSealingKeys,
     pinnedAgreementText, standAtDeliveryDevice,
 } from './devnet-helpers';
@@ -180,19 +180,19 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
         await standAtDeliveryDevice(page);
 
         // ── AUTHOR (idempotent): the shared author-if-absent helper writes the
-        //    scenario on the designer canvas when no anchored assembly matches
+        //    scenario on the designer canvas when no anchored process design matches
         //    the shape; a re-run adopts the anchored one (content-addressed,
         //    first-write-wins — the mainnet ensure-exists semantics). ──
-        const deliverySlug = await ensureDeliveryAssembly(page);
+        const deliverySlug = await ensureDeliveryProcessDesign(page);
         const deliveryHash = await anchoredProcessDesignHash(deliverySlug);
 
         // The registry explorer carries it — author → pin → anchor → visible.
-        await page.goto('/registries?family=assemblies&e2e=devnet', { waitUntil: 'domcontentloaded' });
-        await expect(page.locator(`#assembly-${deliverySlug}`)).toBeVisible({ timeout: 30000 });
+        await page.goto('/registries?family=process-designs&e2e=devnet', { waitUntil: 'domcontentloaded' });
+        await expect(page.locator(`#process-design-${deliverySlug}`)).toBeVisible({ timeout: 30000 });
 
-        // ── BIND (idempotent): the merchant pins the assembly + designates its
+        // ── BIND (idempotent): the merchant pins the process design + designates its
         //    courier through the seller-edit surface; the courier pins the
-        //    assembly it participates in. Both verified out-of-band from the
+        //    process design it participates in. Both verified out-of-band from the
         //    registry events + IPFS. ──
         const merchantConformant = async (): Promise<boolean> => {
             const bindings = await memberProfileBindings(MERCHANT);
@@ -201,10 +201,10 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
         };
         if (!(await merchantConformant())) {
             await gotoAsWallet(page, MERCHANT, '/members/edit/processes?e2e=devnet');
-            const row = page.getByTestId(`seller-assembly-row-${deliverySlug}`);
+            const row = page.getByTestId(`seller-process-design-row-${deliverySlug}`);
             await row.waitFor({ state: 'visible', timeout: 30000 });
             await row.locator('input[type="checkbox"]').first().check();
-            const coSellers = page.getByTestId(`seller-assembly-co-sellers-${deliverySlug}`);
+            const coSellers = page.getByTestId(`seller-process-design-co-sellers-${deliverySlug}`);
             await coSellers.waitFor({ state: 'visible', timeout: 30000 });
             await coSellers.getByTestId(`co-seller-${COURIER_CLAUSE}-input-0`).fill(COURIER);
             await page.getByRole('button', { name: 'Save changes' }).click();
@@ -214,7 +214,7 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
         }).toBe(true);
         if (!(await memberProfileBindings(COURIER)).some((b) => isBindingOf(b, deliveryHash))) {
             await gotoAsWallet(page, COURIER, '/members/edit/processes?e2e=devnet');
-            const row = page.getByTestId(`seller-assembly-row-${deliverySlug}`);
+            const row = page.getByTestId(`seller-process-design-row-${deliverySlug}`);
             await row.waitFor({ state: 'visible', timeout: 30000 });
             await row.locator('input[type="checkbox"]').first().check();
             await page.getByRole('button', { name: 'Save changes' }).click();
@@ -235,13 +235,13 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
         // this run sends an order to publishes one first, in this context.
         await publishSealingKeys(page, [MERCHANT, COURIER]);
         // ── CHECKOUT: the buyer orders the paperback with delivery. One bound
-        //    assembly → the static method line names it; the breakdown prices
+        //    process design → the static method line names it; the breakdown prices
         //    the courier live from the courier's own catalog. ──
         await openCheckout(page, BUYER, MERCHANT);
 
         await expect(
             page.getByTestId('method-static'),
-            "one binding → the method line names the merchant's delivery assembly",
+            "one binding → the method line names the merchant's delivery process design",
         ).toHaveAttribute('data-method', deliverySlug!, { timeout: 30000 });
         await expect(page.getByTestId('cart-contributor-breakdown'), 'checkout shows the two-contributor P&L')
             .toBeVisible({ timeout: 30000 });
@@ -276,7 +276,7 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
         ).toHaveCount(0);
 
         // The geolocation clause requires origin + destination under EVERY
-        // modality the assembly offers — the spec makes them unconditional, so
+        // modality the process design offers — the spec makes them unconditional, so
         // the form must say so under each choice, not only under delivery.
         const modalityOptions = page.locator(
             `input[type="radio"][data-testid*="-${MODALITIES_CLAUSE}-modality-"]`,
@@ -312,7 +312,7 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
         await expect(bondLine).toContainText('2');
 
         // The buyer authors the transaction particulars (modality request,
-        // hand-off mode, proximity band, geolocation endpoints) — assemblies
+        // hand-off mode, proximity band, geolocation endpoints) — process designs
         // arrive value-free by construction.
         await fillDeliveryCheckout(page);
         // Every required term authored ⇒ the gate clears and the button says so.

@@ -1,10 +1,10 @@
 /**
  * data-market.devnet.spec.ts — the DATA-MARKET value-legs e2e: the two
- * anchored data reference assemblies run as bonded processes, DUAL POSTURE.
+ * anchored data reference process designs run as bonded processes, DUAL POSTURE.
  *
  * The scenario (two processes, the postures mirrored):
  *   1. Member A (seller) FLIES for member B (buyer) under the ADOPTED
- *      aerial-survey assembly — the flight window, route localities,
+ *      aerial-survey process design — the flight window, route localities,
  *      operator credential, and the data-terms disclosure regime
  *      (design fill `each-own`, the buyer's `buyerDisclosure` filled at
  *      checkout) are committed merkle leaves; sign → both bonds → commit
@@ -13,7 +13,7 @@
  *      identifier there): no agreement names the institution, and the
  *      buyer fills none of the three.
  *   2. Member B (seller) LICENSES their stream to member A (buyer) under
- *      the ADOPTED data-stream-subscription assembly — the data-license
+ *      the ADOPTED data-stream-subscription process design — the data-license
  *      terms filled at checkout, `sourceProcesses` anchored to process 1's
  *      resolved processId (the clause's provenance field); the access
  *      credential delivers via figaro-content-handoff (encrypted-transfer:
@@ -35,11 +35,11 @@
  *   - Both members hold LIVE MembersRegistry stakes (registered if absent,
  *     idempotent).
  *   - The open-record sibling (disclosure `open`) is anchored under a
- *     DISTINCT processDesignHash — regime variants are sibling assemblies.
+ *     DISTINCT processDesignHash — regime variants are sibling process designs.
  *
  * Everything consumed is DISCOVERED from chain + IPFS (Registered
- * events → pinned assembly docs, selected by SHAPE; integrity re-hashed via
- * processDesignHashOf) and realized through the SDK's ONE assembly walk
+ * events → pinned process design docs, selected by SHAPE; integrity re-hashed via
+ * processDesignHashOf) and realized through the SDK's ONE process design walk
  * (reconstructOrdersFromProcessDesign) — never a hand-coded composition.
  *
  * Wallets: DEDICATED anvil indices 36 (member A) and 37 (member B), inside
@@ -60,7 +60,7 @@ import {
 } from '@figaro-protocol/sdk';
 import { prepareAttestationContent } from '@figaro-protocol/sdk/agent';
 import { getClauseSpec, specSource } from '@/lib/shared/clauseSpecSource';
-import { chainProfileReader, discoverAnchoredAssemblies, localPublicClient, pinJSONToIPFS, readLocalDeploymentConfig, keyOf, primeRegisteredClauseSpecs, type DiscoveredAssembly } from './devnet-helpers';
+import { chainProfileReader, discoverAnchoredProcessDesigns, localPublicClient, pinJSONToIPFS, readLocalDeploymentConfig, keyOf, primeRegisteredClauseSpecs, type DiscoveredProcessDesign } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
 import { sendAs, attestDirect, commitDesignOrder, attestations, fundDevnetWallets } from './devnet-steps';
@@ -72,8 +72,8 @@ import { sendAs, attestDirect, commitDesignOrder, attestations, fundDevnetWallet
 const MEMBER_A_KEY = ANVIL_KEYS[36] as Hex;
 const MEMBER_B_KEY = ANVIL_KEYS[37] as Hex;
 
-// The clauses this scenario proves (shape selectors over discovered assemblies,
-// mirrored from the reference assemblies — never a composition authored here).
+// The clauses this scenario proves (shape selectors over discovered process designs,
+// mirrored from the reference process designs — never a composition authored here).
 let DATA_TERMS: Hex;
 let DATA_LICENSE: Hex;
 let CONTENT_HANDOFF: Hex;
@@ -98,12 +98,12 @@ const CREDENTIAL_BYTES = Buffer.from(JSON.stringify({
 }));
 const CREDENTIAL_HASH = keccak256(new Uint8Array(CREDENTIAL_BYTES));
 
-/** One anchored assembly, hydrated: the assembly (processClauses included,
+/** One anchored process design, hydrated: the process design (processDesignClauses included,
  *  which `reconstructOrdersFromProcessDesign` needs) and every agreement's
  *  registered agreement, each verified. */
-type AnchoredAssembly = DiscoveredAssembly;
+type AnchoredProcessDesign = DiscoveredProcessDesign;
 
-test.describe('DATA MARKET — dual-posture value legs over the anchored data assemblies (devnet)', () => {
+test.describe('DATA MARKET — dual-posture value legs over the anchored data process designs (devnet)', () => {
     test.setTimeout(300_000);
 
     test('A flies for B, B streams to A: adopt → commit → resolve twice, every leaf provable against the chain', async () => {
@@ -171,12 +171,12 @@ test.describe('DATA MARKET — dual-posture value legs over the anchored data as
             ).toBe(true);
         }
 
-        // ── ADOPT from chain + IPFS: every anchored assembly resolved in
+        // ── ADOPT from chain + IPFS: every anchored process design resolved in
         //    full — each agreement's agreement read by key from
         //    the list of keys (agreement kind) and verified — then selected by SHAPE — never
         //    a hardcoded slug, never a composition authored in the spec. ──
-        const anchored: AnchoredAssembly[] = await discoverAnchoredAssemblies();
-        const singleOrderWith = (a: AnchoredAssembly, clauseKey: Hex) =>
+        const anchored: AnchoredProcessDesign[] = await discoverAnchoredProcessDesigns();
+        const singleOrderWith = (a: AnchoredProcessDesign, clauseKey: Hex) =>
             a.agreements.length === 1 && clauseKey in a.agreements[0].clauses;
         const aerialSurvey = anchored.find((a) =>
             singleOrderWith(a, CREDENTIAL)
@@ -193,16 +193,16 @@ test.describe('DATA MARKET — dual-posture value legs over the anchored data as
         // mismatch FAILS instead of being skipped as unresolvable): the
         // adopted documents re-hash to their anchored identities.
         for (const adopted of [aerialSurvey!, aerialOpen!, dataStream!]) {
-            expect(processDesignHashOf(adopted.hydrated.assembly), 'the pinned assembly re-hashes to its anchored identity')
+            expect(processDesignHashOf(adopted.hydrated.processDesign), 'the pinned process design re-hashes to its anchored identity')
                 .toBe(adopted.processDesignHash);
         }
         expect(
             aerialOpen!.processDesignHash,
-            'one changed design fill = a DIFFERENT assembly: regime variants are siblings, not versions',
+            'one changed design fill = a DIFFERENT process design: regime variants are siblings, not versions',
         ).not.toBe(aerialSurvey!.processDesignHash);
 
         // ── One bonded single-order process, chain-driven end to end
-        //    (`commitDesignOrder`): reconstruct through the SDK's ONE assembly
+        //    (`commitDesignOrder`): reconstruct through the SDK's ONE process design
         //    walk, both parties sign, bond, commit — value legs asserted from
         //    the token contract at every step. Resolve is separate (process 2
         //    attests its hand-off while the order is live). ──
@@ -243,9 +243,9 @@ test.describe('DATA MARKET — dual-posture value legs over the anchored data as
         };
 
         // ── PROCESS 1 — the flight: A (seller) flies for B (buyer) under the
-        //    adopted aerial-survey assembly. The window, route and
+        //    adopted aerial-survey process design. The window, route and
         //    disclosure terms are the buyer's checkout fills; the regime
-        //    itself (`each-own`) rides in from the assembly's design fill;
+        //    itself (`each-own`) rides in from the process design's design fill;
         //    the credential is folded from A's anchored profile, as the
         //    checkout folds it (`fillProfileClauses`), and the buyer fills
         //    none of its fields. ──
@@ -269,11 +269,11 @@ test.describe('DATA MARKET — dual-posture value legs over the anchored data as
         const committedCredential = await assertSelfAuthenticatingLeaf(flight, CREDENTIAL, 'flight');
         expect(committedCredential.data, "the committed credential is the seller's profile declaration")
             .toEqual(declaredCredential);
-        // The assembly's design fill survived reconstruction into the signed
+        // The process design's design fill survived reconstruction into the signed
         // clause (the regime is the DESIGNER's term, not this spec's input).
         const dataTermsClause = await assertSelfAuthenticatingLeaf(flight, DATA_TERMS, 'flight');
         const committedTerms = (dataTermsClause.data ?? {}) as { disclosure?: string; buyerDisclosure?: string };
-        expect(committedTerms.disclosure, 'the each-own regime rode in from the assembly design fill')
+        expect(committedTerms.disclosure, 'the each-own regime rode in from the design fill of the process design')
             .toBe('each-own');
         expect(committedTerms.buyerDisclosure, "the buyer's per-order consent is committed, never inferred")
             .toBe('permit');
@@ -281,7 +281,7 @@ test.describe('DATA MARKET — dual-posture value legs over the anchored data as
         const flightProcessId = flight.event.args.processId as Hex;
 
         // ── PROCESS 2 — the stream: B (seller) licenses to A (buyer) under
-        //    the adopted data-stream-subscription assembly; sourceProcesses
+        //    the adopted data-stream-subscription process design; sourceProcesses
         //    anchors the license to process 1's RESOLVED processId — exactly
         //    what the clause's provenance field exists for. ──
         const stream = await commitDesignOrder(dataStream!, memberA, memberB, parseEther('2'), {

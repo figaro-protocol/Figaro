@@ -513,7 +513,7 @@ function useRowAct() {
 
 // ── On-chain process row (the wallet is buyer or seller on it) ──
 function OrderRow({ row, listings }: { row: WalletCommitmentRow; listings: ReadonlyArray<Listing> }) {
-    const { decimals } = useTokenDecimals(row.currency as `0x${string}` | undefined);
+    const { decimals } = useTokenDecimals(row.token as `0x${string}` | undefined);
     return (
         <Link
             href={`/orders/view?process=${row.processId}`}

@@ -9,10 +9,10 @@
  *
  * The two composition surfaces of the designer partition the live registry by
  * the scope each clause declares (`block.design.scope`, parsed by
- * `lib/shared/clauseBlockBinding.ts`, read by `clauseIsAssemblyScoped`): the
- * drawer offers every agreement-scoped clause and no assembly-scoped one, and
- * the assembly terms panel offers every assembly-scoped clause and no
- * agreement-scoped one. A stranger's clause that declares `"process"` is
+ * `lib/shared/clauseBlockBinding.ts`, read by `clauseIsProcessDesignScoped`): the
+ * drawer offers every agreement-scoped clause and no process-design-scoped one, and
+ * the process design clauses panel offers every process-design-scoped clause and no
+ * agreement-scoped one. A stranger's clause that declares `"process-design"` is
  * read by its declaration alone, never by its name.
  */
 import React from "react";
@@ -26,13 +26,13 @@ vi.mock("@/lib/registries/useAgreementRegistry", async (importOriginal) =>
 vi.mock("@/lib/registries/useClauseRegistry", async () => (await import("../support/designerRegistriesMock")).knownClausesMock());
 
 import { AgreementDrawer } from "@/app/(tools)/processes/designer/_components/AgreementDrawer";
-import { AssemblyTermsPanel } from "@/app/(tools)/processes/designer/_components/AssemblyTermsPanel";
+import { ProcessDesignClausesPanel } from "@/app/(tools)/processes/designer/_components/ProcessDesignClausesPanel";
 import { createSyntheticRootOrder, startSyntheticSession } from "@/lib/designer/syntheticProcess";
 import { keyOf, pinSpec, primeClauseSpecs, authoredSpec } from "../lib/primeClauseSpecs";
 import { loadPinnedBesideFiles } from "../support/pinnedSpec";
 
 let strangers: Hex;
-/** A stranger's clause with commerce's fields that declares `design.scope: "process"`. */
+/** A stranger's clause with commerce's fields that declares `design.scope: "process-design"`. */
 let strangersShared: Hex;
 
 beforeAll(async () => {
@@ -54,7 +54,7 @@ beforeAll(async () => {
         ...raw,
         clauseId: "stranger-shared-terms",
         title: "A stranger's shared terms",
-        block: { ...raw.block, design: { ...raw.block.design, scope: "process" } },
+        block: { ...raw.block, design: { ...raw.block.design, scope: "process-design" } },
     };
     const sharedPin = pinSpec(shared);
     strangersShared = sharedPin.clauseKey;
@@ -92,17 +92,17 @@ describe("AgreementDrawer — every live agreement-scoped clause is the designer
 
 describe("the designer's two surfaces partition the registry by block.design.scope", () => {
     const agreementScoped = () => [keyOf("figaro-commerce"), keyOf("figaro-schedule"), strangers];
-    const assemblyScoped = () => [keyOf("figaro-applicable-law"), strangersShared];
+    const processDesignScoped = () => [keyOf("figaro-applicable-law"), strangersShared];
 
-    it("the drawer offers every agreement-scoped clause and no assembly-scoped one", () => {
+    it("the drawer offers every agreement-scoped clause and no process-design-scoped one", () => {
         renderDrawer();
         for (const key of agreementScoped()) expect(screen.getByTestId(`drawer-registry-clause-${key}`)).toBeTruthy();
-        for (const key of assemblyScoped()) expect(screen.queryByTestId(`drawer-registry-clause-${key}`)).toBeNull();
+        for (const key of processDesignScoped()) expect(screen.queryByTestId(`drawer-registry-clause-${key}`)).toBeNull();
     });
 
-    it("the assembly terms panel offers every assembly-scoped clause and no agreement-scoped one", () => {
-        render(<AssemblyTermsPanel values={{}} onToggleClause={() => {}} onSetClauseField={() => {}} />);
-        for (const key of assemblyScoped()) expect(screen.getByTestId(`assembly-terms-clause-${key}`)).toBeTruthy();
-        for (const key of agreementScoped()) expect(screen.queryByTestId(`assembly-terms-clause-${key}`)).toBeNull();
+    it("the process design clauses panel offers every process-design-scoped clause and no agreement-scoped one", () => {
+        render(<ProcessDesignClausesPanel values={{}} onToggleClause={() => {}} onSetClauseField={() => {}} />);
+        for (const key of processDesignScoped()) expect(screen.getByTestId(`process-design-clauses-clause-${key}`)).toBeTruthy();
+        for (const key of agreementScoped()) expect(screen.queryByTestId(`process-design-clauses-clause-${key}`)).toBeNull();
     });
 });

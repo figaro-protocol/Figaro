@@ -150,8 +150,8 @@ describe("a URL's query naming a deployment", () => {
     });
 
     it("renames the deployment in place and is the same when applied twice", () => {
-        const once = searchNaming(`?chainID=31337&coreAddress=${CORE_A}&slug=asm-1`, published[0]);
-        expect(once).toBe(`?chainID=11155111&coreAddress=${CORE_B}&slug=asm-1`);
+        const once = searchNaming(`?chainID=31337&coreAddress=${CORE_A}&slug=process-design-1`, published[0]);
+        expect(once).toBe(`?chainID=11155111&coreAddress=${CORE_B}&slug=process-design-1`);
         expect(searchNaming(once, published[0])).toBe(once);
     });
 
@@ -163,7 +163,7 @@ describe("a URL's query naming a deployment", () => {
     });
 
     it("resolves back to the deployment it names", () => {
-        expect(resolve(searchNaming("?slug=asm-1", published[0]))).toEqual({ kind: "published", record: published[0] });
+        expect(resolve(searchNaming("?slug=process-design-1", published[0]))).toEqual({ kind: "published", record: published[0] });
         expect(resolve(searchNaming("", build))).toEqual({ kind: "build", named: true });
     });
 });

@@ -52,7 +52,7 @@ const spec = pinSpec({
     description: "A made-up clause for this test.",
     fields: [{ name: "designNote", type: "string", required: true, minLength: 1, maxLength: 140, label: "Design note" }],
     stages: { "1": [{ name: "note", type: "string", required: true, minLength: 1, maxLength: 140, label: "Note" }] },
-    block: clauseBlock("test-article", "process", ["designNote"]),
+    block: clauseBlock("test-article", "process-design", ["designNote"]),
 });
 
 beforeAll(async () => {

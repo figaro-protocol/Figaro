@@ -9,27 +9,27 @@
  *
  * A party hands the connected wallet a payload built and signed out of band —
  * a counterparty the wallet does not have to trust. Three payloads:
- *   - its agreement's provenance leaf names an assembly no registry anchors:
+ *   - its agreement's provenance leaf names a process design no registry anchors:
  *     the design cannot be fetched, and the gate refuses;
- *   - its agreement names an anchored assembly and carries one designer value
- *     (a `block.design.fills` field the assembly sets) the buyer changed: the
+ *   - its agreement names an anchored process design and carries one designer value
+ *     (a `block.design.fills` field the process design sets) the buyer changed: the
  *     gate refuses, naming the clause and the field;
- *   - its agreement names an anchored assembly and drops one clause of the
+ *   - its agreement names an anchored process design and drops one clause of the
  *     registered agreement it names: the gate refuses, naming the clause and
- *     the assembly by slug and full hash.
- * The seller's own profile binds both assemblies the payloads name, so each
- * review reaches the design gate (a seller refuses an order under an
- * assembly it has not bound before any design is read —
+ *     the process design by slug and full hash.
+ * The seller's own profile binds both process designs the payloads name, so each
+ * review reaches the design gate (a seller refuses an order under a
+ * process design it has not bound before any design is read —
  * `seller-binding.devnet.spec.ts`).
  * Each refusal is read on the screen (the review's verdict, then the error
  * the action raises), and out of band from the chain: no new OrderCommitted
  * for the buyer, and no token moved.
  *
  * Everything is discovered from chain → IPFS: the clause specs from
- * the list of keys (clause kind), the assemblies from the list of keys under the process design kind and each
+ * the list of keys (clause kind), the process designs from the list of keys under the process design kind and each
  * registered agreement from the list of keys under the agreement kind, the candidate selected by
- * shape (a design fill the assembly sets, a forged value that still conforms
- * to its clause's spec) — no clause, assembly or field is named here.
+ * shape (a design fill the process design sets, a forged value that still conforms
+ * to its clause's spec) — no clause, process design or field is named here.
  */
 import { test, expect } from './devnet-multi-test';
 import { keccak256, toHex, type Hex } from 'viem';
@@ -41,7 +41,7 @@ import { validateContent } from '@figaro-protocol/sdk/clauses';
 import { type CommitmentPayload } from '@figaro-protocol/sdk/agent';
 import { specSource } from '@/lib/shared/clauseSpecSource';
 import {
-    discoverAnchoredAssemblies, primeRegisteredClauseSpecs, readLocalDeploymentConfig, seedRegisteredMember, designerPinnedToken, type DiscoveredAssembly,
+    discoverAnchoredProcessDesigns, primeRegisteredClauseSpecs, readLocalDeploymentConfig, seedRegisteredMember, designerPinnedToken, type DiscoveredProcessDesign,
 } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { committedOrders, outOfBandRootOrder, signedOrderPayload, pasteOnSign, tradeBalances } from './devnet-steps';
@@ -70,10 +70,10 @@ function forgedValue(clauseKey: Hex, data: Record<string, unknown>, field: strin
     return candidates.find((c) => spec && validateContent({ ...data, [field]: c }, spec).ok);
 }
 
-/** The root order of `found`, built through the SDK's assembly walk as a
+/** The root order of `found`, built through the SDK's process design walk as a
  *  buyer would, its commerce terms filled and `forged` merged over the
  *  clauses it names. */
-const rootOrder = (found: DiscoveredAssembly, forged: Record<string, Record<string, unknown>>) =>
+const rootOrder = (found: DiscoveredProcessDesign, forged: Record<string, Record<string, unknown>>) =>
     outOfBandRootOrder(found.hydrated, BUYER.address, SELLER.address, { itemId: 'sign-gate-design', name: 'Signed out of band' }, forged);
 
 const signedPayload = (agreement: Agreement, commitment: Commitment, both: boolean) =>
@@ -88,16 +88,16 @@ test.describe('the sign gate reads the design an agreement names (devnet)', () =
         const committedForBuyer = async () => (await committedOrders(BUYER.address)).length;
 
         await primeRegisteredClauseSpecs();
-        const assemblies = await discoverAnchoredAssemblies();
-        expect(assemblies.length, 'the devnet anchors assemblies').toBeGreaterThan(0);
+        const processDesigns = await discoverAnchoredProcessDesigns();
+        expect(processDesigns.length, 'the devnet anchors process designs').toBeGreaterThan(0);
 
-        // The forged case, selected by shape: an assembly whose root order's
-        // clauses carry a designer value the assembly sets, and a forged
+        // The forged case, selected by shape: a process design whose root order's
+        // clauses carry a designer value the process design sets, and a forged
         // value its spec still accepts. Prefer the one whose only refusal is
         // the designer value.
-        type Forged = { found: DiscoveredAssembly; clauseKey: Hex; field: string; order: Awaited<ReturnType<typeof rootOrder>>; hydrated: HydratedProcessDesign; onlyDesigner: boolean };
+        type Forged = { found: DiscoveredProcessDesign; clauseKey: Hex; field: string; order: Awaited<ReturnType<typeof rootOrder>>; hydrated: HydratedProcessDesign; onlyDesigner: boolean };
         let forgedCase: Forged | undefined;
-        for (const found of assemblies) {
+        for (const found of processDesigns) {
             // The seller bonds in the devnet's token: a design whose designer
             // pins another token is not this case.
             const pinned = designerPinnedToken(found);
@@ -126,15 +126,15 @@ test.describe('the sign gate reads the design an agreement names (devnet)', () =
                 }
             }
         }
-        expect(forgedCase, 'an anchored assembly sets a designer value a forged, spec-valid value can replace').toBeDefined();
+        expect(forgedCase, 'an anchored process design sets a designer value a forged, spec-valid value can replace').toBeDefined();
         const forgedClauseId = specSource().get(forgedCase!.clauseKey)?.clauseId ?? forgedCase!.clauseKey;
         test.info().annotations.push({
             type: 'forged designer value',
-            description: `assembly ${forgedCase!.found.slug} clause ${forgedClauseId} field ${forgedCase!.field} (only refusal: ${forgedCase!.onlyDesigner})`,
+            description: `process design ${forgedCase!.found.slug} clause ${forgedClauseId} field ${forgedCase!.field} (only refusal: ${forgedCase!.onlyDesigner})`,
         });
 
         // The unfetchable case: the same root order, its provenance leaf
-        // pointed at a assembly hash no registry anchors.
+        // pointed at a process design hash no registry anchors.
         const unread = forgedCase!.order.agreement;
         const unanchored = keccak256(toHex(`sign-gate-design:${Date.now()}`));
         const cleanOrder = await rootOrder(forgedCase!.found, {});
@@ -142,7 +142,7 @@ test.describe('the sign gate reads the design an agreement names (devnet)', () =
         const unreadCommitment: Commitment = { ...cleanOrder.commitment, checkoutHash: computeCheckoutHash(unreadAgreement) };
         expect(unread.provenance?.processDesignHash).toBe(forgedCase!.found.processDesignHash);
 
-        // The seller binds both assemblies the payloads name — its own act,
+        // The seller binds both process designs the payloads name — its own act,
         // through its own registry entry — so the review reaches the
         // design gate this spec is about.
         await seedRegisteredMember({
@@ -150,7 +150,7 @@ test.describe('the sign gate reads the design an agreement names (devnet)', () =
             profile: {
                 name: 'Sign gate seller',
                 description: 'Seeded by sign-gate-design.devnet.spec.ts',
-                processBindings: [forgedCase!.found.processDesignHash, unanchored].map((processDesignHash, i) => ({
+                processDesignBindings: [forgedCase!.found.processDesignHash, unanchored].map((processDesignHash, i) => ({
                     bindingId: `sign-gate-design-${i}`, subjectAddress: SELLER.address, processDesignHash, coSellerBindings: [],
                 })),
             },
@@ -231,10 +231,10 @@ test.describe('the sign gate reads the design an agreement names (devnet)', () =
         const droppedClauseId = specSource().get(dropped!.clauseKey)?.clauseId ?? dropped!.clauseKey;
         test.info().annotations.push({
             type: 'dropped clause',
-            description: `assembly ${forgedCase!.found.slug} clause ${droppedClauseId} (only refusal: ${dropped!.onlyMissing})`,
+            description: `process design ${forgedCase!.found.slug} clause ${droppedClauseId} (only refusal: ${dropped!.onlyMissing})`,
         });
         const hash = forgedCase!.found.processDesignHash;
-        const notCarried = new RegExp(`(?:${droppedClauseId}|${dropped!.clauseKey}) clause: the order does not carry this clause, which assembly ${forgedCase!.found.slug} \\(${hash}\\) composes`, 'i');
+        const notCarried = new RegExp(`(?:${droppedClauseId}|${dropped!.clauseKey}) clause: the order does not carry this clause, which process design ${forgedCase!.found.slug} \\(${hash}\\) composes`, 'i');
         await refuseOnSign(SELLER.address, await signedPayload(dropped!.agreement, dropped!.commitment, false), 'btn-counter-sign', notCarried);
         await refuseOnSign(BUYER.address, await signedPayload(dropped!.agreement, dropped!.commitment, true), 'btn-broadcast', notCarried);
 

@@ -63,7 +63,7 @@ contract Deploy is DeployBase {
         // mock swap venue; mainnet uses the canonical Permit2 and the real
         // Uniswap SwapRouter02. The router is pre-funded with bond-token
         // liquidity so buyer legs can swap the permit token into the bond
-        // currency at the mock's settable rate (1:1 default).
+        // token at the mock's settable rate (1:1 default).
         _permit2 = new MockWitnessPermit2();
         console.log("MockWitnessPermit2 deployed at:", address(_permit2));
 

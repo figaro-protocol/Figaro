@@ -1,6 +1,6 @@
 /**
  * CheckoutView — the path the order runs on, the buyer's pick among the
- * paths the seller's binding accepts (`ProcessBindingRecord.paths`).
+ * paths the seller's binding accepts (`ProcessDesignBindingRecord.paths`).
  *
  * The seller's binding, the relay its profile names and the relay's answers
  * are stood in for; the path derivation (`offeredPaths`), the relay discovery
@@ -65,14 +65,14 @@ vi.mock("@/lib/registries/useRegisteredCatalogs", async () => {
                     status: "present",
                     value: [...alone.read.value, {
                         address: m.coSeller, name: "Courier", items: [], acceptedTokens: [],
-                        processBindings: [{ bindingId: "b", subjectAddress: m.coSeller, processDesignHash: `0x${"00".repeat(32)}`, paths: m.coPaths }],
+                        processDesignBindings: [{ bindingId: "b", subjectAddress: m.coSeller, processDesignHash: `0x${"00".repeat(32)}`, paths: m.coPaths }],
                     }],
                 },
             }
             : alone),
     };
 });
-vi.mock("@/lib/registries/useMemberBoundAssemblies", async () => (await import("../support/checkoutPageMock")).designMock("plain", "Plain", () => [{ id: "agreement-0" }], () => ({
+vi.mock("@/lib/registries/useMemberBoundProcessDesigns", async () => (await import("../support/checkoutPageMock")).designMock("plain", "Plain", () => [{ id: "agreement-0" }], () => ({
     coSellerBindings: m.coSeller ? [{ clauseKey: `0x${"0c".repeat(32)}`, addresses: [m.coSeller] }] : [],
     ...(m.paths ? { paths: m.paths } : {}),
 })));

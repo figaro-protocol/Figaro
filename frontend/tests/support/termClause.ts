@@ -10,7 +10,7 @@ import { pinSpec } from "../lib/primeClauseSpecs";
 
 /** The `block` of a clause under `article`: nested under nothing, composing
  *  nothing, with no interaction. `fills` names the fields a designer fills. */
-export const clauseBlock = (article: string, scope: "process" | "agreement" = "agreement", fills: string[] = []) => ({
+export const clauseBlock = (article: string, scope: "process-design" | "agreement" = "agreement", fills: string[] = []) => ({
     design: { article, scope, nestsUnder: null, fills, composes: null },
     checkout: { catalogueFills: [], profileFills: [] },
     runtime: { interaction: null },

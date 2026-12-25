@@ -20,7 +20,7 @@ import {
 import { parseClauseSpec } from "@figaro-protocol/sdk/clauses";
 import { generateOrderKeypair } from "@figaro-protocol/sdk/handoff";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.ts";
-import { bindAssemblyAsSeller, designReader, memberProfileReader } from "./devnet-seller.mjs";
+import { bindProcessDesignAsSeller, designReader, memberProfileReader } from "./devnet-seller.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const env = Object.fromEntries(
@@ -108,28 +108,28 @@ export async function discover() {
  * Ends the program when there is none.
  */
 export async function pickDesign({ ctx, specs, hydrate }, orders) {
-    let chosen = null, assembly = null, fewest = Infinity;
-    const clauseKeysOf = (h) => h.assembly.agreements.flatMap((a) => Object.keys(agreementClauses(h, a)));
-    for (const registered of ctx.getAssemblies()) {
+    let chosen = null, processDesign = null, fewest = Infinity;
+    const clauseKeysOf = (h) => h.processDesign.agreements.flatMap((a) => Object.keys(agreementClauses(h, a)));
+    for (const registered of ctx.getProcessDesigns()) {
         const h = await hydrate(registered);
-        if (!h || h.assembly.agreements.length !== orders) continue;
+        if (!h || h.processDesign.agreements.length !== orders) continue;
         const n = clauseKeysOf(h).length;
-        if (n < fewest) { chosen = registered; assembly = h; fewest = n; }
+        if (n < fewest) { chosen = registered; processDesign = h; fewest = n; }
     }
     check(`discovered a process design of ${orders} order(s)`, !!chosen);
     if (!chosen) finish("");
-    const commerceClauseId = clauseKeysOf(assembly).find((key) => (specs.get(key)?.fields ?? []).some((f) => f.name === "lineItems")) ?? null;
+    const commerceClauseId = clauseKeysOf(processDesign).find((key) => (specs.get(key)?.fields ?? []).some((f) => f.name === "lineItems")) ?? null;
     check("located the commerce clause by its declared field", !!commerceClauseId);
-    return { assembly, processDesignHash: chosen.processDesignHash, commerceClauseId };
+    return { processDesign, processDesignHash: chosen.processDesignHash, commerceClauseId };
 }
 
 /** The seller binds the design in its own member profile: a seller accepts
  *  only orders under a process design it has bound. */
 export async function bindDesign({ readProfile }, wallet, processDesignHash, { name = "Origination proof seller", sealingPublicKeyHex } = {}) {
-    await bindAssemblyAsSeller({
+    await bindProcessDesignAsSeller({
         pub, wallet, membersRegistry: addresses.membersRegistry, processDesignHash, ipfsApiUrl: IPFS_API, readProfile, name, sealingPublicKeyHex,
     });
-    check(`${name}: its own profile binds the process design`, (await readProfile(wallet.account.address))?.processBindings
+    check(`${name}: its own profile binds the process design`, (await readProfile(wallet.account.address))?.processDesignBindings
         ?.some((b) => sameHex(b.processDesignHash, processDesignHash)) === true);
 }
 
@@ -138,14 +138,14 @@ export async function bindDesign({ readProfile }, wallet, processDesignHash, { n
  *  later order does not. */
 export const sellerHandler = ({ specs, readDesign, readProfile }, wallet, { root = true } = {}) =>
     makeSellerOfferHandler(wallet, pub, addresses, {
-        accept: () => true, policy: { ...(root ? { requireRootShape: true } : {}), currencyAllowlist: [TOKEN], maxValue: 10_000n },
+        accept: () => true, policy: { ...(root ? { requireRootShape: true } : {}), tokenAllowlist: [TOKEN], maxValue: 10_000n },
         specs, readDesign, readProfile,
     });
 
 /** The buyer's root order of one line item, signed against `specs`. */
-export const originateOne = ({ specs }, { assembly, commerceClauseId }, channel, seller, itemName) =>
+export const originateOne = ({ specs }, { processDesign, commerceClauseId }, channel, seller, itemName) =>
     originateProcess(buyerW, pub, addresses, {
-        channel, assembly, seller, currency: TOKEN, payment: PAYMENT, chainId, core: addresses.core, deadline, specs,
+        channel, processDesign, seller, token: TOKEN, payment: PAYMENT, chainId, core: addresses.core, deadline, specs,
         overrides: { [commerceClauseId]: { lineItems: [{ itemId: "sku-1", name: itemName, quantity: 1, unitPrice: PAYMENT.toString() }] } },
     });
 

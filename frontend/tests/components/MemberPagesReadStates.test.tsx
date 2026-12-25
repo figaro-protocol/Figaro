@@ -57,17 +57,17 @@ vi.mock("@/lib/registries/onboardingState", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/onboardingState")>()),
     useOnboardingState: () => m.onboarding,
 }));
-vi.mock("@/lib/registries/assemblyChoices", () => ({ useAssemblyChoices: () => ({ read: m.choices }) }));
+vi.mock("@/lib/registries/processDesignChoices", () => ({ useProcessDesignChoices: () => ({ read: m.choices }) }));
 vi.mock("@/lib/registries/useRegisteredCatalogs", () => ({ useRegisteredCatalogs: () => ({ read: m.catalogs ?? m.choices }) }));
 
 import { MemberEditProfile } from "@/components/members/MemberEditProfile";
 import { MemberEditAgents } from "@/components/members/MemberEditAgents";
 import { MemberEditBuyer } from "@/components/members/MemberEditBuyer";
-import { MemberEditAssemblies } from "@/components/members/MemberEditAssemblies";
+import { MemberEditProcessDesigns } from "@/components/members/MemberEditProcessDesigns";
 import { MemberEditCatalog } from "@/components/members/MemberEditCatalog";
 import { OnboardingBuyerForm } from "@/components/members/OnboardingBuyerForm";
 import { OnboardingCatalogForm } from "@/components/members/OnboardingCatalogForm";
-import { OnboardingAssembliesForm } from "@/components/members/OnboardingAssembliesForm";
+import { OnboardingProcessDesignsForm } from "@/components/members/OnboardingProcessDesignsForm";
 import EditIdentityPage from "@/app/(app)/members/edit/identity/page";
 import EditAgentsPage from "@/app/(app)/members/edit/agents/page";
 import EditBuyerPage from "@/app/(app)/members/edit/buyer/page";
@@ -79,7 +79,7 @@ import AgentsStepPage from "@/app/(app)/members/agents/page";
 import EndpointsStepPage from "@/app/(app)/members/endpoints/page";
 import IdentityStepPage from "@/app/(app)/members/identity/page";
 import { CONNECT_PROMPT } from "../lib/__fixtures__/noWallet";
-import { assemblyChoice } from "../support/assemblyChoice";
+import { processDesignChoice } from "../support/processDesignChoice";
 
 /** Words a page may not show in a read's place when the read failed or came back empty. */
 
@@ -92,7 +92,7 @@ const EDIT_PAGES = [
     ["/members/edit/identity", MemberEditProfile],
     ["/members/edit/agents", MemberEditAgents],
     ["/members/edit/buyer", MemberEditBuyer],
-    ["/members/edit/processes", MemberEditAssemblies],
+    ["/members/edit/processes", MemberEditProcessDesigns],
     ["/members/edit/catalog", MemberEditCatalog],
 ] as const;
 
@@ -177,12 +177,12 @@ describe("/members/edit/catalog: the registry and the profile answered, the cata
     });
 });
 
-/** Each step, and the selector of what it shows from the read: an assembly
- *  row, or (the catalog step) the item fields the bound assemblies' clauses ask for. */
+/** Each step, and the selector of what it shows from the read: a process design
+ *  row, or (the catalog step) the item fields the bound process designs' clauses ask for. */
 const WIZARD_STEPS = [
-    ["/members/buyer", OnboardingBuyerForm, '[data-testid^="buyer-assembly-"]'],
+    ["/members/buyer", OnboardingBuyerForm, '[data-testid^="buyer-process-design-"]'],
     ["/members/catalog", OnboardingCatalogForm, '[data-testid$="-clauses"]'],
-    ["/members/processes", OnboardingAssembliesForm, '[data-testid^="seller-assembly-"]'],
+    ["/members/processes", OnboardingProcessDesignsForm, '[data-testid^="seller-process-design-"]'],
 ] as const;
 
 /** The line each wizard step shows in place of its rows when the read failed. */
@@ -197,7 +197,7 @@ function submitButton(container: HTMLElement): HTMLButtonElement {
     return button;
 }
 
-describe("member wizard steps: the assembly-registry read shows no row it did not read", () => {
+describe("member wizard steps: the process-design-registry read shows no row it did not read", () => {
     beforeEach(() => { m.onboarding = { ...m.onboarding, state: WITH_TOKEN }; });
     afterEach(() => { m.onboarding = { ...m.onboarding, state: {} }; });
 
@@ -232,11 +232,11 @@ describe("member wizard steps: the assembly-registry read shows no row it did no
 /** The edit twins render the same steps behind the profile gate. */
 const EDIT_TWINS = [
     ["/members/edit/buyer", MemberEditBuyer],
-    ["/members/edit/processes", MemberEditAssemblies],
+    ["/members/edit/processes", MemberEditProcessDesigns],
     ["/members/edit/catalog", MemberEditCatalog],
 ] as const;
 
-describe("member edit twins: the profile read, the assembly-registry read failed", () => {
+describe("member edit twins: the profile read, the process-design-registry read failed", () => {
     beforeEach(() => {
         m.onboarding = { ...m.onboarding, state: WITH_TOKEN };
         m.registration = REGISTERED;
@@ -254,15 +254,15 @@ describe("member edit twins: the profile read, the assembly-registry read failed
     });
 });
 
-/** One published assembly, as the registry read answers before its document loads. */
-const CHOICE = assemblyChoice({ slug: "asm-point-of-sale", registeredBy: WALLET, contentURI: "ipfs://a", networkTargets: [], state: "loading", agreementCount: null, clauses: null });
+/** One published process design, as the registry read answers before its document loads. */
+const CHOICE = processDesignChoice({ slug: "process-design-point-of-sale", registeredBy: WALLET, contentURI: "ipfs://a", networkTargets: [], state: "loading", agreementCount: null, clauses: null });
 
 /** The wizard is filled with no wallet, under an anonymous draft the first wallet to connect adopts. */
-describe("member wizard steps: no wallet, the assembly-registry read present", () => {
+describe("member wizard steps: no wallet, the process-design-registry read present", () => {
     it.each([
-        ["/members/processes", OnboardingAssembliesForm, "seller-assembly"],
-        ["/members/buyer", OnboardingBuyerForm, "buyer-assembly"],
-    ] as const)("no wallet, read present: %s lists the registry's assemblies, and no prompt to connect stands in for them", async (_route, Step, prefix) => {
+        ["/members/processes", OnboardingProcessDesignsForm, "seller-process-design"],
+        ["/members/buyer", OnboardingBuyerForm, "buyer-process-design"],
+    ] as const)("no wallet, read present: %s lists the registry's process designs, and no prompt to connect stands in for them", async (_route, Step, prefix) => {
         m.connected = false;
         m.choices = present([CHOICE]);
         // The catalogs are another read, of another shape: none registered here.
@@ -293,8 +293,8 @@ describe("the member page files hold their view's read states", () => {
         ["/members/edit/catalog", EditCatalogPage],
     ] as const;
     const STEP_FILES = [
-        ["/members/buyer", BuyerStepPage, "buyer-assembly"],
-        ["/members/processes", ProcessesStepPage, "seller-assembly"],
+        ["/members/buyer", BuyerStepPage, "buyer-process-design"],
+        ["/members/processes", ProcessesStepPage, "seller-process-design"],
     ] as const;
     /** The steps that read nothing of the network before the visitor types. */
     const INPUT_FILES = [

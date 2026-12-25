@@ -37,7 +37,7 @@ const GEOLOCATION = pinSpec(authoredSpec("figaro-geolocation"));
 const COLD_CHAIN = pinSpec(authoredSpec("figaro-cold-chain"));
 /** A clause that signs the empty anchor: its content is attested. */
 const COURIER = pinSpec(authoredSpec("figaro-courier-process"));
-/** An assembly-scoped clause the designer values. */
+/** A process-design-scoped clause the designer values. */
 const UTILITY_TOKEN = pinSpec(authoredSpec("figaro-utility-token"));
 /** A private set: one private buyer field and its blinding field. */
 const PRIVATE_NOTE = pinSpec({
@@ -73,7 +73,7 @@ const UNSERVED = "0x000000000000000000000000000000000000000000000000000000000000
 
 function design(): HydratedProcessDesign {
     return hydrateAuthored({
-        processClauses: { [UTILITY_TOKEN.clauseKey]: { currency: TOKEN } },
+        processDesignClauses: { [UTILITY_TOKEN.clauseKey]: { token: TOKEN } },
         agreements: [
             {
                 id: "agreement-0",
@@ -138,7 +138,7 @@ describe("projectDesignTerms — a registered process design read as terms", () 
         const terms = projectDesignTerms(design());
         expect(field(clause(terms, 1, GEOLOCATION.clauseKey), "geocoder")).toMatchObject({ filledBy: "designer", designerValue: [GEOCODER], private: false });
         const processTerm = terms.processTerms.flatMap((g) => g.clauses).find((c) => c.clauseKey === UTILITY_TOKEN.clauseKey);
-        expect(field(processTerm, "currency")).toMatchObject({ filledBy: "designer", designerValue: [TOKEN] });
+        expect(field(processTerm, "token")).toMatchObject({ filledBy: "designer", designerValue: [TOKEN] });
     });
 
     it("marks a private field, and lists no blinding field", () => {
@@ -185,8 +185,8 @@ describe("projectDesignTerms — a registered process design read as terms", () 
 
     it("leaves out an agreement whose registered agreement does not carry what the design names", () => {
         const hydrated = design();
-        const second = hydrated.assembly.agreements[1];
-        hydrated.assembly.agreements[1] = { ...second, clauses: { [GEOLOCATION.clauseKey]: { geocoder: GEOCODER } } };
+        const second = hydrated.processDesign.agreements[1];
+        hydrated.processDesign.agreements[1] = { ...second, clauses: { [GEOLOCATION.clauseKey]: { geocoder: GEOCODER } } };
         const terms = projectDesignTerms(hydrated);
         expect(terms.agreements.map((a) => a.position)).toEqual([1]);
         expect(terms.incomplete).toBe(true);
@@ -194,7 +194,7 @@ describe("projectDesignTerms — a registered process design read as terms", () 
 
     it("is complete when every clause and agreement was read", () => {
         const hydrated = design();
-        const first = hydrated.assembly.agreements[0];
+        const first = hydrated.processDesign.agreements[0];
         const doc = hydrated.agreements[first.agreementHash.toLowerCase() as `0x${string}`];
         const { [UNSERVED]: _unserved, ...served } = doc.clauses;
         hydrated.agreements[first.agreementHash.toLowerCase() as `0x${string}`] = { clauses: served };

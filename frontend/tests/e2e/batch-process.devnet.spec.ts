@@ -6,7 +6,7 @@
  *              mock prover the devnet verifier accepts
  *   design   → a designer publishes a two-order process design, a per-run
  *              probe clause on each order, through the canvas
- *              (`publishProbeAssembly(page, { orders: 2 })`)
+ *              (`publishProbeProcessDesign(page, { orders: 2 })`)
  *   bind     → the lead seller binds it with both paths and designates the
  *              co-seller for the sub-order; the co-seller binds it too; both
  *              profiles name the relay (written beside the page, as
@@ -28,11 +28,11 @@ import { test, expect, gotoAsWallet } from './devnet-multi-test';
 import { type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
-    LOCAL_ANVIL, RPC_URL, confirmAgreementPreviews, discoverAnchoredAssemblies, localPublicClient, readLocalDeploymentConfig, seedRegisteredMember,
+    LOCAL_ANVIL, RPC_URL, confirmAgreementPreviews, discoverAnchoredProcessDesigns, localPublicClient, readLocalDeploymentConfig, seedRegisteredMember,
     publishSealingKeys,
 } from './devnet-helpers';
 import { attachLocalSigner } from './local-signer';
-import { publishProbeAssembly } from './probeAssembly';
+import { publishProbeProcessDesign } from './probeProcessDesign';
 import { expectBatchCompleted, requireRelayBinary, withRelay } from './relayProcess';
 import { BATCH_VERIFIER_ABI, ERC20_ABI, calculateBonds } from '@figaro-protocol/sdk';
 import { confirmPreview, openCheckout, sendSealed, tokenBalance, attestations, specKey, openOrders, openOrderPage, witnessCapability, witnessExecute, seedOneItemSeller, fundDevnetWallets, mintTestTokens } from './devnet-steps';
@@ -83,8 +83,8 @@ test.describe('BATCH PROCESS — two orders on the batch path through the UI (de
         await withRelay({ port: RELAY_PORT, signerKey: RELAY_SIGNER_KEY, scratchPrefix: 'figaro-batch-process-', browserOrigins: [appOrigin] }, async (relay) => {
             // ── DESIGN: a two-order process design, through the canvas. ──
             await gotoAsWallet(page, designer.address, '/?e2e=devnet');
-            const { slug, clauseKey: probeClauseKey } = await publishProbeAssembly(page, { orders: 2 });
-            const anchored = (await discoverAnchoredAssemblies()).find((a) => a.slug === slug);
+            const { slug, clauseKey: probeClauseKey } = await publishProbeProcessDesign(page, { orders: 2 });
+            const anchored = (await discoverAnchoredProcessDesigns()).find((a) => a.slug === slug);
             expect(anchored, 'the published process design hydrates from chain → IPFS').toBeTruthy();
             expect(anchored!.agreements, 'the design has two orders').toHaveLength(2);
             const design = anchored!.processDesignHash as Hex;
@@ -110,7 +110,7 @@ test.describe('BATCH PROCESS — two orders on the batch path through the UI (de
                     symbol: 'MOCK',
                     bindingId: `batch-process-${slug}`,
                     processDesignHash: design,
-                    extra: { processBindings: [bindingOf(who, [...coSellers])], services: { relay: relay.url } },
+                    extra: { processDesignBindings: [bindingOf(who, [...coSellers])], services: { relay: relay.url } },
                 });
             }
             await seedRegisteredMember({ walletKey: DESIGNER_KEY, profile: { name: 'Batch process designer' } });

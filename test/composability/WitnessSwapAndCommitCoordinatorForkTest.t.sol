@@ -102,7 +102,7 @@ contract WitnessSwapAndCommitCoordinatorForkTest is WitnessForkBase {
         buyerInput = new MockERC20("BuyerIn", "DAI");
         bond.mint(address(router), 1_000_000 ether);
 
-        // Standing approvals: bond currency to FigaroCore; input token to REAL Permit2.
+        // Standing approvals: bond token to FigaroCore; input token to REAL Permit2.
         vm.prank(buyer);
         bond.approve(address(core), type(uint256).max);
         vm.prank(seller);
@@ -147,7 +147,7 @@ contract WitnessSwapAndCommitCoordinatorForkTest is WitnessForkBase {
 
         assertEq(bond.balanceOf(address(core)), 4 * P, "escrow holds both bonds");
         assertEq(buyerInput.balanceOf(buyer), 0, "real Permit2 pulled the buyer's input");
-        assertEq(bond.balanceOf(address(coord)), 0, "coordinator retains no bond currency");
+        assertEq(bond.balanceOf(address(coord)), 0, "coordinator retains no bond token");
         assertEq(buyerInput.balanceOf(address(coord)), 0, "coordinator retains no input token");
     }
 
@@ -212,7 +212,7 @@ contract WitnessSwapAndCommitCoordinatorSepoliaVenueForkTest is WitnessForkBase 
     address internal constant SWAP_ROUTER_02 = 0x3bFA4769FB09eefC5a80d6E87c3B9C650f7Ae48E;
     /// @dev Sepolia WETH9 (the router's own WETH9()) — the buyer's input token.
     IERC20 internal constant WETH = IERC20(0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14);
-    /// @dev Sepolia USDC — the process bond currency (real pool: WETH/USDC 500).
+    /// @dev Sepolia USDC — the process bond token (real pool: WETH/USDC 500).
     IERC20 internal constant USDC = IERC20(0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238);
     uint24 internal constant POOL_FEE = 500;
 
@@ -239,7 +239,7 @@ contract WitnessSwapAndCommitCoordinatorSepoliaVenueForkTest is WitnessForkBase 
         deal(address(WETH), buyer, 1 ether);
         deal(address(WETH), seller, 1 ether);
 
-        // Buyer: bond currency to FigaroCore, input token to REAL Permit2.
+        // Buyer: bond token to FigaroCore, input token to REAL Permit2.
         vm.startPrank(buyer);
         USDC.approve(address(core), type(uint256).max);
         WETH.approve(PERMIT2, type(uint256).max);
@@ -308,7 +308,7 @@ contract WitnessSwapAndCommitCoordinatorSepoliaVenueForkTest is WitnessForkBase 
 
         assertEq(USDC.balanceOf(address(core)), 4 * P, "escrow holds both bonds");
         assertEq(USDC.balanceOf(buyer), 0, "swap delivered exactly the bond; FigaroCore pulled it all");
-        assertEq(USDC.balanceOf(address(coord)), 0, "coordinator retains no bond currency");
+        assertEq(USDC.balanceOf(address(coord)), 0, "coordinator retains no bond token");
         assertEq(WETH.balanceOf(address(coord)), 0, "coordinator retains no input token");
         assertGt(WETH.balanceOf(buyer), 1 ether - MAX_INPUT, "the unswapped input residual was refunded to the buyer");
     }

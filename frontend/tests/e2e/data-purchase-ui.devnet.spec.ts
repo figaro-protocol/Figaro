@@ -6,10 +6,10 @@
  * co-produce, from BOTH postures, and it authors that offer the way any member
  * does — through the wizard, never a seeded document:
  *
- *   Sell through → binds the survey assembly (it sells surveys) and the
+ *   Sell through → binds the survey process design (it sells surveys) and the
  *                  data-stream-subscription reference (how its data is
  *                  delivered).
- *   Buy through  → subscribes the survey assembly (it also buys surveys).
+ *   Buy through  → subscribes the survey process design (it also buys surveys).
  *   Catalog    → lists one DATA-PRODUCT item per side it traded on: what each
  *                  sells and on which terms are the data-license clause's own
  *                  fields on the item. The license terms are CATALOG-AUTHORED
@@ -22,19 +22,19 @@
  *
  * A data buyer then walks the ordinary UI end to end, once per posture:
  * /s/view (the data product, orderable) → cart →
- * checkout (the buyer picks the data-stream assembly; NO data-license fields
+ * checkout (the buyer picks the data-stream process design; NO data-license fields
  * rendered; the folded scope is visible in the pre-sign preview) → sign +
  * relay → the data-selling member accepts on /orders → commit (bond deltas
  * asserted from chain) → the buyer resolves → net positions asserted from
- * chain. Depends on populate-test-data (clauses + reference assemblies
+ * chain. Depends on populate-test-data (clauses + reference process designs
  * anchored).
  */
-import { deriveProcessDesignSlug } from '@/lib/shared/assembly';
+import { deriveProcessDesignSlug } from '@/lib/shared/processDesign';
 import type { Page } from '@playwright/test';
 import { test, expect, gotoAsWallet, ANVIL_ACCOUNTS } from './devnet-multi-test';
 import { parseEther, type Hex } from 'viem';
 import {
-    discoverAnchoredAssemblies, latestMemberProfileURI, referenceAssemblySlug, resolveIpfsURI, keyOf, primeRegisteredClauseSpecs, publishSealingKeys, checkoutField,
+    discoverAnchoredProcessDesigns, latestMemberProfileURI, referenceProcessDesignSlug, resolveIpfsURI, keyOf, primeRegisteredClauseSpecs, publishSealingKeys, checkoutField,
 } from './devnet-helpers';
 import { mintTestTokens, placeOrder, resolveProcess, sendSealed, tradeBalances, nextCommitted, openSellerPage, cartToCheckout, committedOrders, confirmPreview, acceptNextOrder } from './devnet-steps';
 
@@ -78,7 +78,7 @@ const PRODUCTS = [
 ] as const;
 
 interface PublishedDataMember {
-    /** The slugs derived from the bound assemblies' assembly hashes. */
+    /** The slugs derived from the bound process designs' process design hashes. */
     bindings: string[];
     subscriptions: string[];
     items: Array<{ id: string; name: string; price: string; clauseValues?: Record<string, Record<string, unknown>> }>;
@@ -94,9 +94,9 @@ async function readPublishedDataMember(): Promise<PublishedDataMember | null> {
     const profile = await fetchPinned(latest);
     const catalog = profile.catalogURI ? await fetchPinned(profile.catalogURI) : { items: [] };
     return {
-        // A binding names its assembly by the full assembly hash; the
+        // A binding names its process design by the full process design hash; the
         // slug it is compared under is derived from it.
-        bindings: ((profile.processBindings ?? []) as Array<{ processDesignHash: `0x${string}` }>).map((b) => deriveProcessDesignSlug(b.processDesignHash)),
+        bindings: ((profile.processDesignBindings ?? []) as Array<{ processDesignHash: `0x${string}` }>).map((b) => deriveProcessDesignSlug(b.processDesignHash)),
         subscriptions: ((profile.buyerProcessDesigns ?? []) as Array<{ processDesignHash: string }>).map((s) => s.processDesignHash),
         items: (catalog.items ?? []) as PublishedDataMember['items'],
     };
@@ -109,7 +109,7 @@ function itemWithScope(p: PublishedDataMember, scope: string) {
 }
 
 /** Whether a published profile is the one this spec's wizard walk writes:
- *  both assemblies bound, the survey subscribed, and one data product per
+ *  both process designs bound, the survey subscribed, and one data product per
  *  posture carrying its license terms. */
 function isTheDataMember(p: PublishedDataMember | null, surveyHash: string, surveySlug: string, streamSlug: string): boolean {
     if (!p) return false;
@@ -139,12 +139,12 @@ async function authorDataMemberThroughWizard(page: Page, surveyHash: string, sur
 
     // Sell through: bind EXACTLY the survey (the member sells surveys) and the
     // data-stream reference (how its data is delivered).
-    const sellRows = page.locator('[data-testid^="seller-assembly-row-"]');
+    const sellRows = page.locator('[data-testid^="seller-process-design-row-"]');
     await sellRows.first().waitFor({ state: 'visible', timeout: 30000 });
-    const checkedSell = page.locator('[data-testid^="seller-assembly-row-"] input[type="checkbox"]:checked');
+    const checkedSell = page.locator('[data-testid^="seller-process-design-row-"] input[type="checkbox"]:checked');
     while ((await checkedSell.count()) > 0) await checkedSell.first().uncheck();
     for (const slug of [surveySlug, streamSlug]) {
-        const row = page.getByTestId(`seller-assembly-row-${slug}`);
+        const row = page.getByTestId(`seller-process-design-row-${slug}`);
         await row.waitFor({ state: 'visible', timeout: 30000 });
         await row.locator('input[type="checkbox"]').first().check();
     }
@@ -152,11 +152,11 @@ async function authorDataMemberThroughWizard(page: Page, surveyHash: string, sur
     await expect(page).toHaveURL(/\/members\/buyer/);
 
     // Buy through: subscribe EXACTLY the survey (the member also buys them).
-    const buyRows = page.locator('[data-testid^="buyer-assembly-row-"]');
+    const buyRows = page.locator('[data-testid^="buyer-process-design-row-"]');
     await buyRows.first().waitFor({ state: 'visible', timeout: 30000 });
-    const checkedBuy = page.locator('[data-testid^="buyer-assembly-row-"] input[type="checkbox"]:checked');
+    const checkedBuy = page.locator('[data-testid^="buyer-process-design-row-"] input[type="checkbox"]:checked');
     while ((await checkedBuy.count()) > 0) await checkedBuy.first().uncheck();
-    await page.getByTestId(`buyer-assembly-row-${surveySlug}`).locator('input[type="checkbox"]').first().check();
+    await page.getByTestId(`buyer-process-design-row-${surveySlug}`).locator('input[type="checkbox"]').first().check();
     await page.getByRole('button', { name: /^Next/ }).click();
     await expect(page).toHaveURL(/\/members\/catalog/);
 
@@ -193,17 +193,17 @@ async function authorDataMemberThroughWizard(page: Page, surveyHash: string, sur
 /** The data-selling member, published as this spec needs it. A member
  *  registers once and persists: the wizard is walked only when the wallet's
  *  published profile is not already this one. Returns what the buyer's flow
- *  reads — the delivery assembly to pick and each product's item id — taken
+ *  reads — the delivery process design to pick and each product's item id — taken
  *  from the published catalog, never from the wizard's screen. */
 async function ensureDataMember(page: Page): Promise<{ streamSlug: string; itemIds: Record<'buyer' | 'seller', string> }> {
-    const anchored = await discoverAnchoredAssemblies();
-    const surveySlug = referenceAssemblySlug('aerial-survey.json');
-    const streamSlug = referenceAssemblySlug('data-stream-subscription.json');
+    const anchored = await discoverAnchoredProcessDesigns();
+    const surveySlug = referenceProcessDesignSlug('aerial-survey.json');
+    const streamSlug = referenceProcessDesignSlug('data-stream-subscription.json');
     const survey = anchored.find((a) => a.slug === surveySlug);
     expect(survey, 'the aerial-survey reference is anchored — run populate-test-data').toBeTruthy();
     expect(anchored.some((a) => a.slug === streamSlug),
         'the data-stream-subscription reference is anchored — run populate-test-data').toBe(true);
-    // The data sold: a clause of the survey assembly — its flight-record leaf.
+    // The data sold: a clause of the survey process design — its flight-record leaf.
     expect(
         survey!.agreements.some((o) => Object.keys(o.clauses ?? {}).includes(RECORD_CLAUSE)),
         'the survey composes the flight-record clause',
@@ -217,7 +217,7 @@ async function ensureDataMember(page: Page): Promise<{ streamSlug: string; itemI
     // ── What the wizard published, read OUT-OF-BAND from chain → IPFS ──
     await expect.poll(
         async () => isTheDataMember(await readPublishedDataMember(), surveyHash, surveySlug, streamSlug),
-        { timeout: 30000, message: 'the published profile binds both assemblies, subscribes the survey, and lists one data product per posture with its license terms' },
+        { timeout: 30000, message: 'the published profile binds both process designs, subscribes the survey, and lists one data product per posture with its license terms' },
     ).toBe(true);
     const published = (await readPublishedDataMember())!;
     return {
@@ -255,8 +255,8 @@ test.describe('Buyer-side data sale through the UI (devnet)', () => {
 
             // ── CART → CHECKOUT ──
             await cartToCheckout(page, itemId);
-            // The member binds two assemblies, so the buyer picks: the data is
-            // delivered under the data-stream assembly.
+            // The member binds two process designs, so the buyer picks: the data is
+            // delivered under the data-stream process design.
             await page.getByTestId('select-method').selectOption(streamSlug);
 
             // The license terms are CATALOG-AUTHORED: checkout renders NO

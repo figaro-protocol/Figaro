@@ -173,7 +173,7 @@ describe("re-assert committed clauses — the provenance leaf", () => {
         expect(cardsWith(BUYER, [], OrderState.Resolved)).toHaveLength(0);
     });
 
-    it("an agreement naming no assembly offers no provenance choice", () => {
+    it("an agreement naming no process design offers no provenance choice", () => {
         expect(provenanceChoices(reassertCards(BUYER))).toHaveLength(0);
     });
 });

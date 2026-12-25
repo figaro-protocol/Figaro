@@ -291,7 +291,7 @@ describe("RegistryLifecycleFigure", () => {
         expect(text).toContain("after withdrawalCooldown, not before");
     });
 
-    it("renders the clause/assembly machine as one-shot, with the binding permanent", () => {
+    it("renders the clause/process-design machine as one-shot, with the binding permanent", () => {
         const { container } = render(<RegistryLifecycleFigure />);
         const text = container.textContent ?? "";
         expect(text).toContain("stake withdrawn");

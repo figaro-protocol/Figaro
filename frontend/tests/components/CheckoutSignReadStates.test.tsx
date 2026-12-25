@@ -12,7 +12,7 @@
  * - in flight: the loading line where the page has one, and nothing else
  *   for the read's place.
  *
- * /s/checkout reads the registered catalogs, the seller's bound assemblies,
+ * /s/checkout reads the registered catalogs, the seller's bound process designs,
  * and the denomination's decimals and symbol (`CheckoutView`). Its failed
  * catalog read is held by `CheckoutViewFailedRead.test.tsx`.
  *
@@ -31,7 +31,7 @@ import { FAILED, PENDING, present } from "@/lib/shared/networkRead";
 
 const BUYER = ANVIL_ACCOUNTS[1] as Hex;
 const SELLER = ANVIL_ACCOUNTS[2] as Hex;
-const CURRENCY = `0x${"ab".repeat(20)}` as Hex;
+const TOKEN = `0x${"ab".repeat(20)}` as Hex;
 const OTHER_TOKEN = `0x${"1a".repeat(20)}` as Hex;
 
 const m = vi.hoisted(() => ({
@@ -74,8 +74,8 @@ vi.mock("@/lib/composability/useFundingMargin", async (importOriginal) => ({
 vi.mock("@/hooks/useProcessResolveCapacity", () => ({ default: () => m.capacity }));
 
 // /s/checkout
-vi.mock("@/lib/registries/useMemberBoundAssemblies", () => ({
-    useMemberBoundAssemblies: () => m.bound,
+vi.mock("@/lib/registries/useMemberBoundProcessDesigns", () => ({
+    useMemberBoundProcessDesigns: () => m.bound,
     withBoundCoSellers: (a: unknown) => a,
 }));
 vi.mock("@/lib/checkout", async () => (await import("../support/checkoutPageMock")).checkoutMock(() => m.buyer, () => ({ decimals: m.decimals })));
@@ -105,9 +105,9 @@ import { MEAL, cartLine, kitchen } from "../support/checkoutPageMock";
 // ── /s/checkout ─────────────────────────────────────────────────────────────
 
 /** The seller's registered catalog: one item, listed in the denomination. */
-const CATALOG = kitchen({ address: SELLER.toLowerCase(), defaultTokenAddress: CURRENCY, acceptedTokens: [{ address: CURRENCY }], items: [MEAL] });
+const CATALOG = kitchen({ address: SELLER.toLowerCase(), defaultTokenAddress: TOKEN, acceptedTokens: [{ address: TOKEN }], items: [MEAL] });
 const CART_LINE = cartLine({ sellerId: SELLER.toLowerCase() });
-/** Whatever row a bound assembly would put on the page: the method, its terms. */
+/** Whatever row a bound process design would put on the page: the method, its terms. */
 const FROM_BOUND = ["method-static", "select-method", "checkout-agreement-terms"];
 /** Figures priced from the denomination's decimals. */
 const FIGURES = ["checkout-locked-total", "checkout-bond-arithmetic", "cart-kit-total"];
@@ -133,7 +133,7 @@ describe("/s/checkout — each network read resolved empty", () => {
         expect(screen.queryByTestId("checkout-view")).toBeNull();
     });
 
-    it("the seller's bound assemblies resolve empty: no method, no terms, no error text", async () => {
+    it("the seller's bound process designs resolve empty: no method, no terms, no error text", async () => {
         const { container } = render(<CheckoutView sellerAddress={SELLER} />);
         await flush();
         expect(screen.getByTestId("checkout-view")).toBeTruthy();
@@ -141,7 +141,7 @@ describe("/s/checkout — each network read resolved empty", () => {
         expect(container.textContent ?? "").not.toMatch(ERROR_TEXT);
     });
 
-    it("the seller's bound assemblies resolve empty, a wallet connected: no option, so no order button and no instruction to select one", async () => {
+    it("the seller's bound process designs resolve empty, a wallet connected: no option, so no order button and no instruction to select one", async () => {
         m.buyer = BUYER;
         try {
             const { container } = render(<CheckoutView sellerAddress={SELLER} />);
@@ -200,7 +200,7 @@ describe("/s/checkout — a failed or in-flight read", () => {
         expect(screen.queryByTestId("checkout-view")).toBeNull();
     });
 
-    it("the seller's bound assemblies are in flight: no method, no terms, no error text", async () => {
+    it("the seller's bound process designs are in flight: no method, no terms, no error text", async () => {
         m.bound = PENDING;
         const { container } = render(<CheckoutView sellerAddress={SELLER} />);
         await flush();
@@ -219,7 +219,7 @@ function linkedPayload(processId?: Hex): Promise<string> {
     return sealedLinkSearch(order, SELLER);
 }
 
-const PROFILE = { name: "Kitchen", acceptedTokens: [{ address: CURRENCY, symbol: "TKN" }, { address: OTHER_TOKEN, symbol: "AAA" }] };
+const PROFILE = { name: "Kitchen", acceptedTokens: [{ address: TOKEN, symbol: "TKN" }, { address: OTHER_TOKEN, symbol: "AAA" }] };
 /** The seller's catalog, listed in a token other than the order's denomination. */
 const LISTED_ELSEWHERE = { ...CATALOG, defaultTokenAddress: OTHER_TOKEN, acceptedTokens: [{ address: OTHER_TOKEN }] };
 

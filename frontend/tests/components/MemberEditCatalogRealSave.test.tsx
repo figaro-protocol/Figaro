@@ -90,7 +90,7 @@ vi.mock("@/components/members/OnboardingCatalogForm", async () =>
 
 import { MemberEditCatalog } from "@/components/members/MemberEditCatalog";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
-import { CURRENCY, MEMBERS_REGISTRY, boundProfile, clearNet, memberRegistered, net, pin } from "../support/registryNet";
+import { TOKEN, MEMBERS_REGISTRY, boundProfile, clearNet, memberRegistered, net, pin } from "../support/registryNet";
 
 /** Pins `body` as a registrant did before the page opened. */
 function pinned(body: unknown): { cid: string; uri: string } {
@@ -136,8 +136,8 @@ describe("MemberEditCatalog — the save, through the real publish and the real 
         expect(profile.catalogURI).toBe(`ipfs://${catalogCid}`);
         expect(profile.name).toBe(`Bakery ${seq}`);
         expect(profile.description).toBe("Bread every morning");
-        expect(profile.defaultTokenAddress).toBe(CURRENCY);
-        expect(profile.processBindings).toEqual([{ bindingId: "b1", subjectAddress: SELLER, processDesignHash: DESIGN, coSellerBindings: [] }]);
+        expect(profile.defaultTokenAddress).toBe(TOKEN);
+        expect(profile.processDesignBindings).toEqual([{ bindingId: "b1", subjectAddress: SELLER, processDesignHash: DESIGN, coSellerBindings: [] }]);
 
         // One write, simulated first: the registry's updateProfile with the new profile's URI, from the member.
         const call = { address: MEMBERS_REGISTRY, functionName: "updateProfile", args: [`ipfs://${profileCid}`], account: SELLER };

@@ -202,7 +202,7 @@ for (const token of tokens) {
         notes.push(`${line} (exact)`);
     }
 }
-notes.push(`${committed.length} order(s) committed, ${resolved} resolved, ${open} open, ${tokens.size} currenc${tokens.size === 1 ? "y" : "ies"}`);
+notes.push(`${committed.length} order(s) committed, ${resolved} resolved, ${open} open, ${tokens.size} token${tokens.size === 1 ? "" : "s"}`);
 
 // ── Report ────────────────────────────────────────────────────────────
 

@@ -1,7 +1,7 @@
 /**
  * @figaro-protocol/sdk — swap-funded bond legs (WitnessSwapAndCommitCoordinator)
  *
- * A party who does not hold the process bond currency funds their bond from a
+ * A party who does not hold the process bond token funds their bond from a
  * token they do hold: the coordinator pulls the input token via a Permit2
  * WITNESS signature, swaps it through an immutable venue, forwards the
  * proceeds to the party's EOA, then calls `FigaroCore.commit` — FigaroCore
@@ -25,7 +25,7 @@ import type { Commitment, Hex } from "./types.js";
 
 /** One funding leg of `swapAndCommit` — mirrors the coordinator's
  *  `SwapFunding` struct. `enabled = false` skips the leg (the party
- *  self-funds the bond currency, exactly as in the plain FigaroCore flow). */
+ *  self-funds the bond token, exactly as in the plain FigaroCore flow). */
 export interface SwapFundingLeg {
     enabled: boolean;
     inputToken: Hex;

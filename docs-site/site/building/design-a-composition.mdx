@@ -26,7 +26,7 @@ One order per resource market, each a buyer↔seller relationship between the pa
 | 8 | security screening | 6 | `figaro-schedule` |
 | 9 | air navigation | 19 | `figaro-schedule` |
 
-The whole process design also composes `figaro-applicable-law` and `figaro-arbitration-kleros` once, as process design terms: the passenger chooses the law, the forum and the Kleros court at checkout, once for every order, and each provider accepts them by counter-signing its own. Orders 6 to 9 are public services, carried here as the paper carries them, a declared thought experiment: delete those four rows and every figure below shrinks while the schedule, its order dependence and the clause list read the same over the commercial providers. The decomposition is yours to change; a coarser design folds several markets into one order, a finer one splits a market into several, and the bonds follow the schedule either way.
+The whole process design also composes `figaro-applicable-law` and `figaro-arbitration-kleros` once, as process design clauses: the passenger chooses the law, the forum and the Kleros court at checkout, once for every order, and each provider accepts them by counter-signing its own. Orders 6 to 9 are public services, carried here as the paper carries them, a declared thought experiment: delete those four rows and every figure below shrinks while the schedule, its order dependence and the clause list read the same over the commercial providers. The decomposition is yours to change; a coarser design folds several markets into one order, a finer one splits a market into several, and the bonds follow the schedule either way.
 
 ## 2. The bond arithmetic
 
@@ -162,7 +162,7 @@ The clause is one of the network's: any designer composes it.
 
 ## 5. Compose the agreements and anchor the process design
 
-`buildProcessDesign` is the composition the frontend's designer canvas runs. It takes the orders with their topology, the clauses selected for each order with the designer's fills, and the process design terms. Each agreement carries exactly the clauses selected for its order: nothing is written in, so an order whose parties commit a list of line items composes `figaro-commerce` like any other clause, and this journey composes none. It keeps only design fills (the value-free rule), and returns the process design beside each new agreement, keyed by its `agreementHash`. The script registers each agreement under `AGREEMENT_KIND` that is not yet bound, then the process design under `PROCESS_DESIGN_KIND` in the same list of keys under its `processDesignHash` (`serializeProcessDesign`), each under its registry's stake, and reads the result back the way any seller or buyer will. The design names no register: a credentialed provider declares, on its profile, the register of the institution that issued its own credential, so one agreement accommodates every issuer. The register URIs in **sellers.mjs** below are placeholders on `example.org`.
+`buildProcessDesign` is the composition the frontend's designer canvas runs. It takes the orders with their topology, the clauses selected for each order with the designer's fills, and the process design clauses. Each agreement carries exactly the clauses selected for its order: nothing is written in, so an order whose parties commit a list of line items composes `figaro-commerce` like any other clause, and this journey composes none. It keeps only design fills (the value-free rule), and returns the process design beside each new agreement, keyed by its `agreementHash`. The script registers each agreement under `AGREEMENT_KIND` that is not yet bound, then the process design under `PROCESS_DESIGN_KIND` in the same list of keys under its `processDesignHash` (`serializeProcessDesign`), each under its registry's stake, and reads the result back the way any seller or buyer will. The design names no register: a credentialed provider declares, on its profile, the register of the institution that issued its own credential, so one agreement accommodates every issuer. The register URIs in **sellers.mjs** below are placeholders on `example.org`.
 
 ```js title="compose.mjs"
 // compose.mjs — ten agreements, one process design, registered and read back.
@@ -205,12 +205,12 @@ const ORDERS = [
 // Topology, the parties' own account: the aircraft order opens the process and
 // every other order follows it. The Core sees only the commit sequence.
 const orders = ORDERS.map(([id], i) => ({ orderHash: id, ...(i === 0 ? {} : { follows: ["aircraft"] }) }));
-const { assembly, agreements } = buildProcessDesign({
+const { processDesign, agreements } = buildProcessDesign({
     name: "Domestic short-haul journey",
     summary: "Ten resource markets, each provider bonded directly to the passenger in one process.",
     description: "Aircraft-time, fuel, crew-hours, maintenance, catering, ground handling, two airport authorities, security screening and air navigation: each an order whose buyer is the passenger, who alone resolves the journey.",
     orders, clausesByOrderId: Object.fromEntries(ORDERS), specs,
-    processClauses: { [keyOf("figaro-applicable-law")]: {}, [keyOf("figaro-arbitration-kleros")]: {} },
+    processDesignClauses: { [keyOf("figaro-applicable-law")]: {}, [keyOf("figaro-arbitration-kleros")]: {} },
 });
 
 // Each newly composed agreement is registered once (first write wins; a key
@@ -227,23 +227,23 @@ for (const [agreementHash, composed] of Object.entries(agreements)) {
     const uri = await pin(canonicalize(composed), "agreement.json");
     console.log("agreement", agreementHash, await send(addresses.keyRegistry, KEY_REGISTRY_ABI, "register", [AGREEMENT_KIND, agreementHash, uri], agreementStake));
 }
-const { json, processDesignHash } = serializeProcessDesign(assembly);
-const assemblyStake = await pub.readContract({ address: addresses.keyRegistry, abi: KEY_REGISTRY_ABI, functionName: "registrationDeposit" });
-const uri = await pin(json, "assembly.json");
-console.log("assembly", processDesignHash, await send(addresses.keyRegistry, KEY_REGISTRY_ABI, "register", [PROCESS_DESIGN_KIND, processDesignHash, uri], assemblyStake));
+const { json, processDesignHash } = serializeProcessDesign(processDesign);
+const processDesignStake = await pub.readContract({ address: addresses.keyRegistry, abi: KEY_REGISTRY_ABI, functionName: "registrationDeposit" });
+const uri = await pin(json, "process-design.json");
+console.log("process design", processDesignHash, await send(addresses.keyRegistry, KEY_REGISTRY_ABI, "register", [PROCESS_DESIGN_KIND, processDesignHash, uri], processDesignStake));
 
 // Read it back as any seller or buyer will: chain → IPFS, verified against its hash.
 await ctx.sync();
-const found = ctx.getAssemblies().find((a) => a.processDesignHash === processDesignHash);
+const found = ctx.getProcessDesigns().find((a) => a.processDesignHash === processDesignHash);
 const hydrated = found && await hydrate(found);
-console.log("hydrates:", Boolean(hydrated), `${hydrated?.assembly.agreements.length} agreements`);
+console.log("hydrates:", Boolean(hydrated), `${hydrated?.processDesign.agreements.length} agreements`);
 ```
 
 ```bash
 node compose.mjs
 ```
 
-Seven `agreement … success` lines, one `assembly … success` line and `hydrates: true 10 agreements`. Ten orders bind seven registrations because the four orders whose only term is the schedule compose identical agreements, and an agreement's key is its content: two orders composing the same clauses bind one registration. The `processDesignHash` is content-derived too, so the same design composed by anyone collapses onto the same binding.
+Seven `agreement … success` lines, one `process design … success` line and `hydrates: true 10 agreements`. Ten orders bind seven registrations because the four orders whose only term is the schedule compose identical agreements, and an agreement's key is its content: two orders composing the same clauses bind one registration. The `processDesignHash` is content-derived too, so the same design composed by anyone collapses onto the same binding.
 
 ## 6. Bind sellers and run it
 
@@ -253,7 +253,7 @@ The run is the previous tutorial's, with the composition swapped. In its project
 // sellers.mjs (the journey) — ten providers, one per agreement, in commit order.
 import { account } from "./figaro.mjs";
 
-export const ASSEMBLY_NAME = "Domestic short-haul journey";
+export const PROCESS_DESIGN_NAME = "Domestic short-haul journey";
 // Every sub-order carries one clause whose spec marks a time window (the schedule):
 // the aircraft wallet designates the nine other providers by it, in commit order.
 export const DESIGNATE_BY = (spec) => spec.hints?.timeWindow !== undefined;

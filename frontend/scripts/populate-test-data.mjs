@@ -2,7 +2,7 @@
 /**
  * populate-test-data.mjs — the ONE pre-population path FOR TESTING. Populates the
  * registries the e2e suite consumes from: clauses (the list of keys (clause kind) + IPFS, reusing
- * populate-clauses), the seed assemblies (the list of keys (process design kind) + IPFS — the blank
+ * populate-clauses), the seed process designs (the list of keys (process design kind) + IPFS — the blank
  * commerce-only composition sellers bind, plus the multi-order delivery chain
  * the multi-order e2e runs), AND members (MembersRegistry + IPFS).
  * Run after deploy, before the test suite. The runtime specs then discover everything from chain → IPFS.
@@ -25,13 +25,13 @@ import { createPublicClient, createWalletClient, http } from 'viem';
 import { mnemonicToAccount } from 'viem/accounts';
 import { failed } from '../../scripts/url-host.mjs';
 // Protocol canonicals come from the SDK (@figaro-protocol/sdk, file:../sdk): the
-// registry + ERC-20 ABIs, the canonical-JSON convention, and the assembly
+// registry + ERC-20 ABIs, the canonical-JSON convention, and the process design
 // identity (processDesignHash). Nothing is re-implemented here.
 import { MEMBERS_REGISTRY_ABI, ERC20_ABI } from '@figaro-protocol/sdk';
 import {
-    AGREEMENTS_DIR, PROCESS_DESIGNS_DIR, LOCAL_ANVIL, anchorBuiltAssembly, loadAuthoredSpecs, pinFile, pinJSON,
+    AGREEMENTS_DIR, PROCESS_DESIGNS_DIR, LOCAL_ANVIL, anchorBuiltProcessDesign, loadAuthoredSpecs, pinFile, pinJSON,
     deployedProcessDesignHash, loadAuthoredAgreements,
-    populateClauses, populateReferenceAssemblies, registrarAccount, sendCall,
+    populateClauses, populateReferenceProcessDesigns, registrarAccount, sendCall,
 } from './populate-clauses.mjs';
 import { readEnvLocal } from './env-local.mjs';
 import { resolveAuthoredClauseKeys, composeAuthoredAgreements, composeAuthoredProcessDesign } from '@figaro-protocol/sdk';
@@ -48,7 +48,7 @@ const RPC_URL = process.env.RPC_URL ?? 'http://127.0.0.1:8545';
 // The test members, each with something to sell. addressIndex ∈ [5,19]; the buyers, anvil[0..4], are not registered.
 // Addresses derive from the anvil mnemonic below — nothing hardcoded.
 //
-// Each seller BINDS the reference assembly its specialty names (`binds` is the
+// Each seller BINDS the reference process design its specialty names (`binds` is the
 // file in process-designs/), so the world a visitor meets on /discover keeps the
 // promise the directory makes: a member surfaces only with an anchored
 // binding, and the deploy anchors the references first. DEVNET ONLY — on a
@@ -69,24 +69,24 @@ const SELLERS = [
 ];
 
 /** The devnet's deployment record (`scripts/deploy-local.sh` writes it): the
- *  entries a reference names for its pin (`deployTimeCurrency`) are read
+ *  entries a reference names for its pin (`deployTimeToken`) are read
  *  here. */
 const DEVNET_RECORD = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../.deployments/local.json');
 const readDevnetRecord = () => (fs.existsSync(DEVNET_RECORD) ? JSON.parse(fs.readFileSync(DEVNET_RECORD, 'utf8')) : {});
 
 const slugifyId = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
 
-// ── Seed assembly (the list of keys (process design kind)) ─────────────────────────────────────────
-// The suite's runtime specs need >=1 anchored assembly BEFORE any test runs
+// ── Seed process design (the list of keys (process design kind)) ─────────────────────────────────────────
+// The suite's runtime specs need >=1 anchored process design BEFORE any test runs
 // (the even-surfacing rule: a member surfaces only with an anchored binding,
 // so an empty the list of keys (process design kind) means zero surfaced members). Seeding is
 // PRE-POPULATION, exactly like clauses and sellers above — never a test
 // (the scenario-era build-order coupling is the cautionary tale). Each seed is
 // authored like a reference: its agreements composed by clause name
 // (`composeAuthoredAgreements`),
-// then the assembly built over them by name
+// then the process design built over them by name
 // (`composeAuthoredProcessDesign`): its agreements register on the list of keys under the agreement kind, then
-// its assembly anchors — identity (agreement hashes, processDesignHash + slug)
+// its process design anchors — identity (agreement hashes, processDesignHash + slug)
 // and canonical JSON come from the SDK.
 
 /** The seeds' authored agreements, composed once, by name. Design time is
@@ -106,18 +106,18 @@ const SEED_AGREEMENTS = Object.fromEntries(Object.entries(composeAuthoredAgreeme
     supplier: { clauses: { ...COMMERCE, 'figaro-merchant-process': {} } },
 }, AUTHORED)).map(([name, { document }]) => [name, document]));
 
-// The anchoring lives in populate-clauses.mjs — the ONE reference-assembly
+// The anchoring lives in populate-clauses.mjs — the ONE reference-process-design
 // population path, shared by devnet (EOA + mock token, here) and
 // testnet/mainnet (treasury + ruled token) — and the deployment's token fills
-// the denomination pin through the SDK's `fillDeployTimeCurrency`. This file
+// the denomination pin through the SDK's `fillDeployTimeToken`. This file
 // keeps only the devnet TEST SCAFFOLDING.
 
 /** The blank single-agreement composition: the commerce clause only — the
- *  minimal bindable assembly the single-order specs run against. */
+ *  minimal bindable process design the single-order specs run against. */
 function seedBlank() {
     return composeAuthoredProcessDesign({
         name: 'Devnet seed',
-        summary: 'Pre-populated bindable assembly for the e2e suite.',
+        summary: 'Pre-populated bindable process design for the e2e suite.',
         description: 'A blank single-agreement composition (the commerce clause only), anchored by populate-test-data so sellers can bind before any spec runs.',
         agreements: [{ id: 'agreement-0', agreement: 'blank' }],
     }, SEED_AGREEMENTS, AUTHORED);
@@ -126,7 +126,7 @@ function seedBlank() {
 /** The multi-order value-added CHAIN — the externalized P&L the multi-order
  *  e2e runs end-to-end: a root merchant agreement (merchant process, delivery
  *  modality) plus courier and supplier sub-agreements. Which agreements
- *  compose which agreement is scenario DATA (a designed assembly this seed
+ *  compose which agreement is scenario DATA (a designed process design this seed
  *  reproduces byte-for-byte), exactly like the member roster above.
  *  Co-sellers are NOT seeded — the lead binds + designates them through
  *  the real UI flow. */
@@ -162,21 +162,21 @@ async function main() {
     console.log('Clauses:');
     await populateClauses({ publicClient, walletClient: registrarClient, registry: keyRegistry, ipfsApiUrl });
 
-    // ── 1b. Seed assemblies (idempotent) ────────────────────────────────────
-    //  The REFERENCE assemblies (`process-designs/*.json` — the user-onboarding
+    // ── 1b. Seed process designs (idempotent) ────────────────────────────────────
+    //  The REFERENCE process designs (`process-designs/*.json` — the user-onboarding
     //  set, the sibling of `clauses/`) are the deploy's genesis
     //  (`scripts/deploy-local.sh` registers them through populate-clauses,
     //  with this same token), so the call below finds each one's agreements
-    //  and assembly already bound and skips them: processDesignHash and every
+    //  and process design already bound and skips them: processDesignHash and every
     //  agreement hash are content-derived, the registries' `bindings` read is
     //  the already-registered test, and first write wins whoever the
     //  registrar. It still anchors them on a registry that lacks them. Their
     //  affixed documents (`process-designs/documents/*`) pin beforehand so every
-    //  in-assembly ipfs:// reference resolves. The two inline assemblies are
+    //  in-process-design ipfs:// reference resolves. The two inline process designs are
     //  devnet TEST SCAFFOLDING, not references; specs recognize them by shape
-    //  (`discoverSeedAssemblies` in tests/e2e/devnet-helpers.ts), never by
+    //  (`discoverSeedProcessDesigns` in tests/e2e/devnet-helpers.ts), never by
     //  registration order — the references are anchored before them.
-    console.log('\nAssemblies:');
+    console.log('\nProcess designs:');
     const anchorArgs = { publicClient, walletClient: registrarClient, registry: keyRegistry, agreementRegistry: keyRegistry, ipfsApiUrl };
     const documentsDir = path.join(PROCESS_DESIGNS_DIR, 'documents');
     if (fs.existsSync(documentsDir)) {
@@ -185,9 +185,9 @@ async function main() {
             console.log(`  · document ${file} — pinned ipfs://${cid}`);
         }
     }
-    await anchorBuiltAssembly({ ...anchorArgs, built: seedBlank() });
-    await anchorBuiltAssembly({ ...anchorArgs, built: seedChain() });
-    await populateReferenceAssemblies({ ...anchorArgs, tokenAddress: mockErc20, record: readDevnetRecord() });
+    await anchorBuiltProcessDesign({ ...anchorArgs, built: seedBlank() });
+    await anchorBuiltProcessDesign({ ...anchorArgs, built: seedChain() });
+    await populateReferenceProcessDesigns({ ...anchorArgs, tokenAddress: mockErc20, record: readDevnetRecord() });
 
     // ── 2. Members (catalog → profile → register, all pinned + anchored) ──
     const [tokenSymbol, tokenName] = await Promise.all([
@@ -243,7 +243,7 @@ async function main() {
             location: { geohash: s.geohash },
             acceptedTokens: [{ address: mockErc20, symbol: tokenSymbol, name: tokenName }, ...permitTokenEntry],
             defaultTokenAddress: mockErc20,
-            processBindings: [{
+            processDesignBindings: [{
                 bindingId: `seed-${s.addressIndex}`,
                 subjectAddress: account.address,
                 processDesignHash: deployedProcessDesignHash(path.basename(s.binds, '.json'), { record: readDevnetRecord(), deploymentToken: mockErc20 }, AUTHORED, AUTHORED_AGREEMENTS),
@@ -267,7 +267,7 @@ async function main() {
             ? `  ↻ ${s.name} — already registered; profile updated ${metadataURI}`
             : `  ✓ ${s.name} (anvil[${s.addressIndex}]) — registered; profile ${metadataURI}`);
     }
-    console.log('\nDone — test clauses + seed assembly + sellers pre-populated.');
+    console.log('\nDone — test clauses + seed process design + sellers pre-populated.');
 }
 
 main().catch(failed('populate-test-data'));

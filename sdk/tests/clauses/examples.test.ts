@@ -56,7 +56,7 @@ describe("example clause specs — parse + validate sample content", () => {
     it("figaro-commerce declares only the line items: the payment and the token are the commitment's", () => {
         expect((commerceSpecRaw as { fields: { name: string }[] }).fields.map((f) => f.name)).toEqual(["lineItems"]);
         const spec = parsedSpec(commerceSpecRaw);
-        for (const restated of [{ payment: "1000000000000000000" }, { currency: "0x" + "ab".repeat(20) }]) {
+        for (const restated of [{ payment: "1000000000000000000" }, { token: "0x" + "ab".repeat(20) }]) {
             const [name] = Object.keys(restated);
             expect(refusals(validateContent({ ...restated, lineItems: [] }, spec))).toEqual([{ path: `$.${name}`, message: `unknown field "${name}" not declared in clause` }]);
         }
@@ -84,16 +84,16 @@ describe("example clause specs — parse + validate sample content", () => {
     it("figaro-utility-token spec parses cleanly and declares its token pin as a designer fill", () => {
         const parsed = parseClauseSpec(utilityTokenSpecRaw);
         expect(parsed.ok).toBe(true);
-        // The designer authors the token pin into the assembly (block.design.fills)
-        // — the tailoring that adapts the generic assembly, and the
+        // The designer authors the token pin into the process design (block.design.fills)
+        // — the tailoring that adapts the generic clause, and the
         // declaration every pin lookup routes on.
-        expect((utilityTokenSpecRaw as { block: { design: { fills: string[] } } }).block.design.fills).toEqual(["currency"]);
+        expect((utilityTokenSpecRaw as { block: { design: { fills: string[] } } }).block.design.fills).toEqual(["token"]);
     });
 
     it("figaro-utility-token accepts a token address and rejects prose", () => {
         const spec = parsedSpec(utilityTokenSpecRaw);
-        expect(validateContent({ currency: "0x" + "ab".repeat(20) }, spec).ok).toBe(true);
-        expect(refusals(validateContent({ currency: "the MARIA token" }, spec))).toEqual([{ path: "$.currency", message: "string does not match format address-hex" }]);
+        expect(validateContent({ token: "0x" + "ab".repeat(20) }, spec).ok).toBe(true);
+        expect(refusals(validateContent({ token: "the MARIA token" }, spec))).toEqual([{ path: "$.token", message: "string does not match format address-hex" }]);
     });
 
 

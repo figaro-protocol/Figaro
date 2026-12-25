@@ -13,7 +13,7 @@
 // The first two runs (jobs 9512759/8ad005da… and 9512759/21cf4904…) reported
 // the rule violated. The counterexample's trace shows why the scene, not the
 // contract, was at fault: the party's input token (0x2914) and the commitment's
-// currency (0x7a7e) were arbitrary addresses, so each ERC-20 call on them was
+// token (0x7a7e) were arbitrary addresses, so each ERC-20 call on them was
 // dispatched to whichever of the two instances the prover chose, call by call,
 // and the swap calldata was empty, so the low-level call on the venue resolved
 // to no function and was havoced, which lets the prover write any balance into
@@ -68,7 +68,7 @@ rule coordinatorTokenConservation(
     // are wallets, not this contract.
     require e.msg.sender != currentContract;
     require c.buyer != currentContract && c.seller != currentContract;
-    // The two tokens of the scene: a party swaps token A into the bond currency,
+    // The two tokens of the scene: a party swaps token A into the bond token,
     // token B. An ERC-20 call on any other address would be dispatched to
     // either instance call by call, which no real token does.
     require c.token == tokenB;

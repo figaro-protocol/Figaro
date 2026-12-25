@@ -287,14 +287,14 @@ echo "   Deployment: $CORE_DEPLOYMENT"
 # Without it the
 # frontend's useClauseSpecs() never loads and the designer/checkout surfaces crash
 # with "clause specs not loaded: no structural clauses in the cache".
-# The same invocation registers the reference assemblies, as the Sepolia
-# genesis does: each assembly's distinct registered agreements on
-# the list of keys' agreement entries, then the assembly on the list of keys under the process design kind, with the devnet's
+# The same invocation registers the reference process designs, as the Sepolia
+# genesis does: each process design's distinct registered agreements on
+# the list of keys' agreement entries, then the process design on the list of keys under the process design kind, with the devnet's
 # MockERC20 filled into the denomination pin a written reference leaves
 # unfilled (the token populate-test-data.mjs and the e2e specs fill too).
 
 echo ""
-echo "📎 Populating clauses, agreements and reference assemblies (pin → IPFS, anchor → the list of keys, each under its kind)..."
+echo "📎 Populating clauses, agreements and reference process designs (pin → IPFS, anchor → the list of keys, each under its kind)..."
 (cd "$REPO_ROOT/frontend" && \
     NEXT_PUBLIC_KEY_REGISTRY="$KEY_ADDR" \
     PROCESS_DESIGN_TOKEN_ADDRESS="$TOKEN_ADDR" \

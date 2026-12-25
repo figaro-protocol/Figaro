@@ -96,7 +96,7 @@ describe("PayoutRoutingPanel — an open set of split interfaces", () => {
 
     it("builds the call of the reader that answers the named contract", async () => {
         writePayoutRoutingContract(STRUCT_SPLITTER);
-        render(<PayoutRoutingPanel currency={TOKEN} />);
+        render(<PayoutRoutingPanel token={TOKEN} />);
         fireEvent.change(await screen.findByTestId("payout-routing-recipient-0"), { target: { value: RECIPIENT } });
         fireEvent.change(screen.getByTestId("payout-routing-amount-0"), { target: { value: "1.5" } });
         await screen.findByTestId("payout-routing-gas-cost-figure");
@@ -110,7 +110,7 @@ describe("PayoutRoutingPanel — an open set of split interfaces", () => {
 
     it("offers no split for a contract no reader answers", async () => {
         writePayoutRoutingContract(SILENT);
-        render(<PayoutRoutingPanel currency={TOKEN} />);
+        render(<PayoutRoutingPanel token={TOKEN} />);
         expect(await screen.findByTestId("payout-routing-no-interface")).toBeInTheDocument();
         expect(screen.queryByTestId("payout-routing-recipient-0")).toBeNull();
         expect(screen.queryByTestId("payout-routing-execute")).toBeNull();

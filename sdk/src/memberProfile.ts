@@ -3,7 +3,7 @@
  *
  * The profile is the stable identity envelope a member pins to IPFS and
  * points `MembersRegistry.metadataURI` at: name, branding, location,
- * accepted-token list, default pricing token, assembly bindings, agent
+ * accepted-token list, default pricing token, process design bindings, agent
  * endpoints, the public key an order is sealed to, and the URI of the
  * volatile catalog document. Item lists
  * live in the catalog (`memberCatalog.ts` — the member's price list:
@@ -126,18 +126,18 @@ interface MemberLocation {
 
 /**
  * Designates the wallets the member entrusts as co-sellers on
- * this assembly's other orders, keyed by that order's process clause.
+ * this process design's other orders, keyed by a clause of that order's agreement.
  *
  * Example: a member bound to `local-commerce-merchant-delivery` has
  * a `coSellerBindings[{ clauseKey: <the courier-process clause's key>,
  * addresses: [0xA, 0xB] }]` entry. At checkout, the cart fills the
  * courier sub-order's seller field from this list. Without this field
  * the cart has nowhere to read the co-seller's wallet from — the
- * assembly defines the topology, but the member's profile binds it
+ * process design defines the topology, but the member's profile binds it
  * to concrete wallets.
  */
 export interface CoSellerBinding {
-    /** Key of the process clause anchored on the sub-order this binding
+    /** Key of a clause the agreement of the sub-order this binding
      *  targets (e.g. a courier-process clause) — the structural marker for
      *  what kind of off-chain seller the sub-order needs. */
     clauseKey: `0x${string}`;
@@ -156,20 +156,20 @@ export interface CoSellerBinding {
 }
 
 /**
- * One assembly the member has bound as a seller. The assembly is named by
+ * One process design the member has bound as a seller. The process design is named by
  * its full `processDesignHash` — the process design key in the list of keys, the same identity
- * a buyer's `BuyerProcessSubscription` and an agreement's provenance leaf
+ * a buyer's `BuyerProcessDesignSubscription` and an agreement's provenance leaf
  * carry. A slug shown anywhere is derived from it (`deriveProcessDesignSlug`),
  * never stored.
  */
-export interface ProcessBindingRecord {
+export interface ProcessDesignBindingRecord {
     bindingId: string;
     subjectAddress: `0x${string}`;
-    /** the list of keys (process design kind) processDesignHash of the bound assembly. */
+    /** the list of keys (process design kind) processDesignHash of the bound process design. */
     processDesignHash: `0x${string}`;
     coSellerBindings?: CoSellerBinding[];
     /**
-     * The paths the seller accepts an order of this assembly on: `direct`
+     * The paths the seller accepts an order of this process design on: `direct`
      * (`FigaroCore`) and `batch` (`FigaroBatchVerifier`, through a relay).
      * Absent, the seller accepts the direct path alone. The buyer picks among
      * them at checkout; the path decides the EIP-712 domain both parties sign
@@ -181,13 +181,13 @@ export interface ProcessBindingRecord {
 /**
  * One buyer-side process design SUBSCRIPTION — the process design this
  * member buys through and sells the data of. Subscribing is the buyer's verb;
- * BINDING (`ProcessBindingRecord`) stays the seller's, and the two lists
- * are independent: a wallet does not buy through the assemblies it sells
+ * BINDING (`ProcessDesignBindingRecord`) stays the seller's, and the two lists
+ * are independent: a wallet does not buy through the process designs it sells
  * through. Deliberately minimal — no co-seller bindings, no role
  * machinery; those belong to seller binding.
  */
-export interface BuyerProcessSubscription {
-    /** the list of keys (process design kind) processDesignHash of the subscribed assembly. */
+export interface BuyerProcessDesignSubscription {
+    /** the list of keys (process design kind) processDesignHash of the subscribed process design. */
     processDesignHash: `0x${string}`;
 }
 
@@ -263,19 +263,19 @@ export interface MemberProfileMetadata {
      */
     profileClauseValues?: Record<string, Record<string, unknown>>;
     /**
-     * Assembly bindings — one entry per assembly the wallet
+     * Process design bindings — one entry per process design the wallet
      * participates in. Co-seller wallet designations live inside
      * each binding's `coSellerBindings`. The role the seller
-     * plays in an assembly is event-derived, not declared here. See
-     * `ProcessBindingRecord` above for the shape.
+     * plays in a process design is event-derived, not declared here. See
+     * `ProcessDesignBindingRecord` above for the shape.
      */
-    processBindings?: ProcessBindingRecord[];
+    processDesignBindings?: ProcessDesignBindingRecord[];
     /**
      * The buyer's process design subscriptions — which registered process
      * designs this member buys through and sells the data of. Independent
-     * of `processBindings` (the seller's list).
+     * of `processDesignBindings` (the seller's list).
      */
-    buyerProcessDesigns?: BuyerProcessSubscription[];
+    buyerProcessDesigns?: BuyerProcessDesignSubscription[];
     /** ERC-8004 agent service endpoints, keyed by transport (an open set). */
     services?: MemberAgentServices;
     /** The public key an order is sealed to (`MemberSealingKey`); read it
@@ -301,7 +301,7 @@ export function parseClauseValueMap(
     return out;
 }
 
-// ── Assembly-binding parser helpers ──────────────────────────────────────────
+// ── Process-design-binding parser helpers ──────────────────────────────────────────
 
 /** A binding's co-seller designations: per co-seller clause, the wallets the
  *  seller designates for it and, per wallet, the item it names from that
@@ -351,7 +351,7 @@ function parseCoSellerItemIds(
     return out;
 }
 
-function parseProcessBindingDocument(value: unknown, sourceLabel = "institution binding"): ProcessBindingRecord {
+function parseProcessDesignBindingDocument(value: unknown, sourceLabel = "institution binding"): ProcessDesignBindingRecord {
     const record = asRecord(value, sourceLabel);
     const paths = parseBindingPaths(record.paths, `${sourceLabel}.paths`);
     return {
@@ -485,18 +485,18 @@ function parseAssetsField(value: unknown, path: string): MemberAssetReferences |
 }
 
 /** The process designs the member binds as a seller, each a binding record
- *  (`parseProcessBindingDocument`). Absent is no binding; the registry, not
+ *  (`parseProcessDesignBindingDocument`). Absent is no binding; the registry, not
  *  this list, decides which bindings are anchored. */
-function parseProcessBindings(value: unknown, path: string): ProcessBindingRecord[] | undefined {
+function parseProcessDesignBindings(value: unknown, path: string): ProcessDesignBindingRecord[] | undefined {
     if (value === undefined) return undefined;
-    return asArrayOf(value, path, parseProcessBindingDocument);
+    return asArrayOf(value, path, parseProcessDesignBindingDocument);
 }
 
 /** The process designs the member buys through, each named by its hash: the
  *  buyer's own list, apart from the seller bindings, because a wallet does not
  *  buy through the process designs it sells through. Absent is no
  *  subscription. */
-function parseBuyerProcessDesigns(value: unknown, path: string): BuyerProcessSubscription[] | undefined {
+function parseBuyerProcessDesigns(value: unknown, path: string): BuyerProcessDesignSubscription[] | undefined {
     if (value === undefined) return undefined;
     return asArrayOf(value, path, (entry, entryPath) => {
         const record = asRecord(entry, entryPath);
@@ -544,7 +544,7 @@ export function parseMemberProfileDocument(
         acceptedTokens,
         defaultTokenAddress,
         profileClauseValues: parseClauseValueMap(record.profileClauseValues, `${sourceLabel}.profileClauseValues`),
-        processBindings: parseProcessBindings(record.processBindings, `${sourceLabel}.processBindings`),
+        processDesignBindings: parseProcessDesignBindings(record.processDesignBindings, `${sourceLabel}.processDesignBindings`),
         buyerProcessDesigns: parseBuyerProcessDesigns(record.buyerProcessDesigns, `${sourceLabel}.buyerProcessDesigns`),
         services: parseAgentServicesField(record.services, `${sourceLabel}.services`),
         handoffSealingKey: parseSealingKeyField(record.handoffSealingKey, `${sourceLabel}.handoffSealingKey`),
@@ -617,13 +617,13 @@ export function projectAgentServices(value: unknown): AgentServiceInfo {
 /**
  * The paths the profile's seller accepts an order of `processDesignHash` on:
  * the binding's declared `paths`, the direct path alone where it declares
- * none, and no path where the profile does not bind the assembly.
+ * none, and no path where the profile does not bind the process design.
  */
 export function acceptedPaths(
-    profile: Pick<MemberProfileMetadata, "processBindings">,
+    profile: Pick<MemberProfileMetadata, "processDesignBindings">,
     processDesignHash: `0x${string}`,
 ): ResolutionUniverse[] {
-    const binding = (profile.processBindings ?? [])
+    const binding = (profile.processDesignBindings ?? [])
         .find((b) => hexEqual(b.processDesignHash, processDesignHash));
     if (!binding) return [];
     return binding.paths ?? ["direct"];
@@ -658,7 +658,7 @@ export function profileSealingKey(
     return verifyPublishedSealingKey(profile.handoffSealingKey, expect);
 }
 
-// ── The seller's bound assemblies, checked at acceptance ─────────────────────
+// ── The seller's bound process designs, checked at acceptance ─────────────────────
 
 /** Reads a member's OWN profile document at the edge: MembersRegistry →
  *  the member's current metadataURI → the pinned document, parsed. Null only
@@ -669,37 +669,37 @@ export function profileSealingKey(
  *  caller reads "no profile" as "no sealing key". */
 export type MemberProfileReader = (member: Address) => Promise<MemberProfileMetadata | null>;
 
-/** The bound-assembly check's verdict; `reason` names a refusal. */
-export interface ProcessBindingCheck {
+/** The bound-process-design check's verdict; `reason` names a refusal. */
+export interface ProcessDesignBindingCheck {
     ok: boolean;
     reason?: string;
 }
 
 /**
- * Does the seller's own profile bind the assembly the order instantiates?
- * Every process instantiates an assembly: the order's agreement names it in
+ * Does the seller's own profile bind the process design the order instantiates?
+ * Every process instantiates a process design: the order's agreement names it in
  * its provenance leaf (`processDesignHash`), and a seller accepts only orders
- * under assemblies it has bound. Run on EVERY seller acceptance path — the
+ * under process designs it has bound. Run on EVERY seller acceptance path — the
  * offer, the race draft, the quote request — before any signature.
  *
  * The bound set is read through `readProfile` at acceptance time, from the
  * seller's own profile; it is never a value the caller passes in. Refuses an
  * agreement with no provenance leaf, a missing reader, a profile that cannot
- * be read, and an assembly the profile does not bind. Given `path`, also
+ * be read, and a process design the profile does not bind. Given `path`, also
  * refuses an order on a path the binding does not accept (`acceptedPaths`).
- * A refusal names the assembly by its derived slug and its full hash.
+ * A refusal names the process design by its derived slug and its full hash.
  */
-export async function checkSellerBindsProcess(
+export async function checkSellerBindsProcessDesign(
     agreement: Agreement,
     seller: Address,
     readProfile?: MemberProfileReader,
     path?: ResolutionUniverse,
-): Promise<ProcessBindingCheck> {
+): Promise<ProcessDesignBindingCheck> {
     const processDesignHash = agreement.provenance?.processDesignHash;
     if (!processDesignHash) {
-        return { ok: false, reason: "the order names no assembly: its agreement carries no provenance leaf, and every process instantiates an assembly" };
+        return { ok: false, reason: "the order names no process design: its agreement carries no provenance leaf, and every process instantiates a process design" };
     }
-    const named = `assembly ${deriveProcessDesignSlug(processDesignHash)} (${processDesignHash})`;
+    const named = `process design ${deriveProcessDesignSlug(processDesignHash)} (${processDesignHash})`;
     if (!readProfile) {
         return { ok: false, reason: `no member-profile reader is given, so whether the seller has bound ${named} cannot be read` };
     }
@@ -712,7 +712,7 @@ export async function checkSellerBindsProcess(
     if (!profile) {
         return { ok: false, reason: `the seller ${seller} publishes no member profile, so it has bound no process design, ${named} included` };
     }
-    const bound = (profile.processBindings ?? [])
+    const bound = (profile.processDesignBindings ?? [])
         .some((b) => hexEqual(b.processDesignHash, processDesignHash));
     if (!bound) {
         return { ok: false, reason: `the seller ${seller} has not bound ${named} in its member profile` };

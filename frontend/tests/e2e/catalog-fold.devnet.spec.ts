@@ -13,7 +13,7 @@
  *
  *   catalog → the seller authors an item carrying mass/volume/dimensions
  *               through the REAL catalog form (the P1 floor inputs)
- *   compose   → an assembly carrying figaro-cargo is authored on the REAL canvas
+ *   compose   → a process design carrying figaro-cargo is authored on the REAL canvas
  *   fold      → at checkout the fold sums mass/volume across the cart and writes
  *               the single-parcel packaged dimensions onto the cargo leaf
  *   commit    → a real bilateral order commits that agreement on-chain
@@ -22,7 +22,7 @@
  *               and the merkle verifier ties the whole tree to the on-chain root
  *
  * Self-contained + idempotent like the other devnet specs: onboards its OWN
- * seller (anvil[15], also assembly-chain's lead), composes its process
+ * seller (anvil[15], also process-design-chain's lead), composes its process
  * design, and leaves its state on-chain (no snapshot/revert — devnet is a
  * mainnet rehearsal). The composition is fixed, so a later run adopts the
  * process design the first run anchored (below).
@@ -35,9 +35,9 @@
  *
  * Requires Anvil + ./scripts/deploy-local.sh + Kubo + the dev server (:3100).
  * figaro-cargo is a KNOWN, pre-populated clause, so this spec's composition is
- * FIXED — and assembly identity IS the composition (editorial names are
+ * FIXED — and process design identity IS the composition (editorial names are
  * excluded from the processDesignHash). On the persistent devnet the first run
- * against a deployment ANCHORS the assembly; every later run ADOPTS it: the
+ * against a deployment ANCHORS the process design; every later run ADOPTS it: the
  * publish leg reads the binding from the chain: unbound, it publishes and
  * reads the receipt; bound (first-write-wins), the Review screen closes publish
  * and names the anchored content-derived slug, which the spec adopts
@@ -59,7 +59,7 @@ test.beforeAll(async () => {
 
 
 const BUYER = privateKeyToAccount(ANVIL_KEYS[0] as Hex).address; // anvil[0] — buyer + author
-const seller = mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 15 }); // anvil[15] — also assembly-chain's lead
+const seller = mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 15 }); // anvil[15] — also process-design-chain's lead
 const SELLER = seller.address;
 
 // The authored physical facts — mass + volume (both required by figaro-cargo) and
@@ -77,7 +77,7 @@ test.describe('CATALOG→LEAF fold — physical catalog data derives onto the ca
     test('authored mass/volume/dimensions fold onto the committed cargo leaf and surface in the generic audit', async ({ page }) => {
 
 
-        // ── COMPOSE: author a single-node assembly carrying figaro-cargo on the REAL
+        // ── COMPOSE: author a single-node process design carrying figaro-cargo on the REAL
         //    canvas. The clause appears because the drawer read it from the live
         //    registry → IPFS (event-driven), exactly like any other clause. ──
         // The designer composes the commerce clause, as any clause. Stable
@@ -90,7 +90,7 @@ test.describe('CATALOG→LEAF fold — physical catalog data derives onto the ca
         const slug = await publishSingleOrderDesign(page, {
             name: 'Cargo fold',
             summary: 'Catalog→leaf fold: authored physical data lands on the cargo leaf.',
-            description: 'Single-node assembly carrying figaro-cargo — the fold derives mass/volume/dimensions from the catalog.',
+            description: 'Single-node process design carrying figaro-cargo — the fold derives mass/volume/dimensions from the catalog.',
         }, async () => {
             // figaro-cargo — a protocol clause; composed exactly like any other.
             await registryClause(page, keyOf('figaro-cargo')).check();
@@ -98,7 +98,7 @@ test.describe('CATALOG→LEAF fold — physical catalog data derives onto the ca
 
         // ── CATALOG: onboard anvil[15] and author an item carrying mass, volume,
         //    and packaged dimensions through the REAL catalog form (the P1 floor
-        //    inputs), binding the cargo assembly. Storage is metric. ──
+        //    inputs), binding the cargo process design. Storage is metric. ──
         await onboardSeller(page, {
             wallet: SELLER,
             name: 'Cargo Seller',

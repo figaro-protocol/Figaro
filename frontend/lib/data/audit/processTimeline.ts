@@ -215,17 +215,17 @@ export async function buildProcessTimeline(
     // Each landing transaction is read once, whatever number of this process's orders it committed.
     const landings = verifierAddr ? batchLandings(verifierAddr) : undefined;
 
-    // One currency per process (the Core's rule), so one decimals() read covers every amount,
+    // One token per process (the Core's rule), so one decimals() read covers every amount,
     // from whichever commit exists, direct or batched.
-    const processCurrency = (committedLogs[0]?.args as { token?: `0x${string}` } | undefined)?.token;
+    const processToken = (committedLogs[0]?.args as { token?: `0x${string}` } | undefined)?.token;
     let processDecimals: number | undefined;
     const missing: Unread[] = [];
-    if (processCurrency) {
+    if (processToken) {
         // An unreadable token is a missing part, and the timeline then shows
         // no amount.
         processDecimals = await readProcessDecimals(
             client,
-            processCurrency,
+            processToken,
             missing,
             "Amounts in the timeline and its summary, in the token's units",
             "so no amount is shown",
@@ -269,7 +269,7 @@ export async function buildProcessTimeline(
             details: {
                 buyer: a.buyer ?? "",
                 seller: a.seller ?? "",
-                currency: a.token ?? "",
+                token: a.token ?? "",
                 payment: weiToDecimal(a.payment),
                 orderHash: a.orderHash ?? "",
                 ...feeDetails,

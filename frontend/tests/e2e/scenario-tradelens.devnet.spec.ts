@@ -1,17 +1,17 @@
 /**
  * scenario-tradelens.devnet.spec.ts
  *
- * TRADELENS GENESIS ASSEMBLY — the design-canvas scenario leg (families
+ * TRADELENS GENESIS PROCESS DESIGN — the design-canvas scenario leg (families
  * 6 freight + 7 cold-chain/regulated + 10 cross-border + recourse; the
- * decided composition lives in the project_tradelens_assembly memory;
+ * decided composition is `process-designs/tradelens.json`;
  * /papers/after-tradelens is NARRATIVE, never spec; shared vocabulary in
- * tradelensScenario.ts — the runtime leg consumes the same assembly).
+ * tradelensScenario.ts — the runtime leg consumes the same process design).
  *
  * Six orders, importer-of-record as root buyer on every one (FigaroCore star):
  *   agreement-0 root  shipper-of-record   cargo, incoterms, chain-of-custody,
  *                                     acceptance-criteria, applicable-law,
  *                                     arbitration-kleros, property-transfer (the three
- *                                     assembly terms), geolocation
+ *                                     process design clauses), geolocation
  *   agreement-1 p:0   inspection service  merchant-process, acceptance-criteria
  *   agreement-2 p:0   freight forwarder   merchant-process, geolocation
  *   agreement-3 p:2   ocean carrier       courier-process, cold-chain, chain-of-custody,
@@ -26,18 +26,18 @@
  * mainnet; idempotent by SHAPE discovery, never a slug), onboards + binds the
  * six sellers, and checks out as the buyer through SIGN + relay with the
  * derived chain total asserted. The runtime leg
- * (tradelens-runtime.devnet.spec.ts) consumes the anchored assembly and
+ * (tradelens-runtime.devnet.spec.ts) consumes the anchored process design and
  * carries the value legs.
  */
 import { test, expect } from './devnet-multi-test';
 import { planSubOrderSellers } from '@figaro-protocol/sdk';
 import { parseUnits, type Hex } from 'viem';
 import {
-    discoverAnchoredAssemblies, expectRelayedOrder, readLocalDeploymentConfig, memberProfileBindings, publishOrAdoptReviewed, primeRegisteredClauseSpecs, isBindingOf, composeCommerceOn,
+    discoverAnchoredProcessDesigns, expectRelayedOrder, readLocalDeploymentConfig, memberProfileBindings, publishOrAdoptReviewed, primeRegisteredClauseSpecs, isBindingOf, composeCommerceOn,
     openFreshDesigner, reviewDraft, openOrderRegistry, standAtDeliveryDevice,
 } from './devnet-helpers';
 import {
-    C, COMMIT_ORDER, PRICES, CARRIER, CUSTOMS, DEVICE, FORWARDER, INLAND, INSPECTOR, SHIPPER, TRADELENS_BUYER as BUYER, findTradelensAssembly, seedTradelensSellers, signTradelensChain,
+    C, COMMIT_ORDER, PRICES, CARRIER, CUSTOMS, DEVICE, FORWARDER, INLAND, INSPECTOR, SHIPPER, TRADELENS_BUYER as BUYER, findTradelensProcessDesign, seedTradelensSellers, signTradelensChain,
 } from './tradelensScenario';
 import { mintTestTokens } from './devnet-steps';
 
@@ -69,10 +69,10 @@ test.describe('TRADELENS SCENARIO — six bonded value-adders, authored on the c
         await standAtDeliveryDevice(page, DEVICE);
 
         // ── AUTHOR (idempotent): discover by shape; absent → the real canvas. ──
-        let slug = await findTradelensAssembly();
+        let slug = await findTradelensProcessDesign();
         // The canvas steps run only when the chain does not hold the design yet;
         // the check after them runs on every run.
-        const authorTradelensAssembly = async (): Promise<string> => {
+        const authorTradelensProcessDesign = async (): Promise<string> => {
             await openFreshDesigner(page);
 
             const orderNodes = page.locator('[data-testid^="order-node-"]:not([data-testid$="-delete"])');
@@ -96,12 +96,12 @@ test.describe('TRADELENS SCENARIO — six bonded value-adders, authored on the c
                 nodeIds.push(after.find((id) => !before.has(id))!);
             }
 
-            // PROCESS TERMS (design.scope: "process"): the dispute clauses
-            // compose ONCE in the AssemblyTermsPanel with no values — the BUYER
+            // PROCESS DESIGN CLAUSES (design.scope: "process-design"): the dispute clauses
+            // compose ONCE in the ProcessDesignClausesPanel with no values — the BUYER
             // chooses the law, the forum and the subcourt at checkout, once for
             // every agreement of the process (fillTradelensCheckout).
-            await page.getByTestId(`assembly-terms-clause-${C.law}`).check();
-            await page.getByTestId(`assembly-terms-clause-${C.kleros}`).check();
+            await page.getByTestId(`process-design-clauses-clause-${C.law}`).check();
+            await page.getByTestId(`process-design-clauses-clause-${C.kleros}`).check();
 
             // Each order composes the commerce clause, as any clause; then
             // each node's clauses through the drawer's registry tab.
@@ -135,9 +135,9 @@ test.describe('TRADELENS SCENARIO — six bonded value-adders, authored on the c
             });
             return await publishOrAdoptReviewed(page, handle);
         };
-        const published = slug ?? await authorTradelensAssembly();
-        slug = await findTradelensAssembly();
-        expect(slug, 'the published Tradelens assembly is discoverable by shape').toBe(published);
+        const published = slug ?? await authorTradelensProcessDesign();
+        slug = await findTradelensProcessDesign();
+        expect(slug, 'the published Tradelens process design is discoverable by shape').toBe(published);
 
         // ── ONBOARD + BIND the six sellers (idempotent re-assert). ──
         const token = readLocalDeploymentConfig().tokenAddress!;
@@ -148,10 +148,10 @@ test.describe('TRADELENS SCENARIO — six bonded value-adders, authored on the c
         //    sub-order's seller must resolve, in commit order, from the
         //    shipper's designations — a cursor mismatch stalls checkout with
         //    no visible error, so fail HERE with names instead. ──
-        const anchored = (await discoverAnchoredAssemblies()).find((t) => t.slug === slug)!;
+        const anchored = (await discoverAnchoredProcessDesigns()).find((t) => t.slug === slug)!;
         const shipperBindings = await memberProfileBindings(SHIPPER.address as Hex);
         const plan = planSubOrderSellers({
-            hydratedAssembly: anchored.hydrated,
+            hydratedProcessDesign: anchored.hydrated,
             coSellerBindings: (shipperBindings.find((b) => isBindingOf(b, anchored.processDesignHash))?.coSellerBindings ?? [])
                 .map((cb) => ({ clauseKey: cb.clauseKey as Hex, addresses: cb.addresses as `0x${string}`[] })),
         });
@@ -181,7 +181,7 @@ test.describe('TRADELENS SCENARIO — six bonded value-adders, authored on the c
                 //    against a half-warm cache, so "Place order" then came back as a
                 //    validator path ("$.acceptanceBasis: required field is missing") for
                 //    fields the form never offered. The expected COUNT is derived from
-                //    the anchored assembly, never written down here. A text field's
+                //    the anchored process design, never written down here. A text field's
                 //    control is its input; an enum's (geocodeStandard) is its radio
                 //    group, one per order, whatever the count of its values. ──
                 for (const [clauseKey, field] of [

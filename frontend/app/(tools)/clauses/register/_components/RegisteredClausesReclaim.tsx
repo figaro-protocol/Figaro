@@ -14,7 +14,7 @@
  * `ReclaimStakeRow` (the registered agreements' row too), which owns its own
  * `useWithdrawGate({ kind: "clause", clauseKey })`, so the reclaim disables while
  * VERIFIED in-flight trades compose the clause and surfaces the party-private
- * caveat otherwise — the same pattern as ViewAssemblyClient's reclaim.
+ * caveat otherwise — the same pattern as ViewProcessDesignClient's reclaim.
  *
  * States are `RegistryListState`'s: loading, failed (nothing), empty, list.
  */

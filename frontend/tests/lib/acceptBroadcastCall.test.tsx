@@ -28,7 +28,7 @@ import { WALLET_SIGNATURE } from "../support/wagmiMock";
 
 const CHAIN_ID = 31337;
 const CORE = "0x00000000000000000000000000000000000000c0" as Hex;
-const CURRENCY = `0x${"ab".repeat(20)}` as Hex;
+const TOKEN = `0x${"ab".repeat(20)}` as Hex;
 const TX = `0x${"cc".repeat(32)}` as Hex;
 
 // Deterministic anvil test keys (devnet-only, publicly known).
@@ -46,7 +46,7 @@ vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x00000000000000000000000000000000000000c0" }));
 vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@figaro-protocol/sdk")>()),
-    checkSellerBindsProcess: async () => ({ ok: true }),
+    checkSellerBindsProcessDesign: async () => ({ ok: true }),
 }));
 vi.mock("@/lib/checkout/orderPreview", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/checkout/orderPreview")>()),
@@ -81,7 +81,7 @@ const calldata = (call: Pick<ContractCall, "abi" | "functionName" | "args">) =>
 
 async function incoming(): Promise<CommitmentPayload> {
     const { agreement, commitment } = oneItemOrder(buyerAccount.address, sellerAccount.address, {
-        processId: ZERO_PROCESS_ID as Hex, token: CURRENCY, payment: 100n, runningTotal: 100n, salt: 9n,
+        processId: ZERO_PROCESS_ID as Hex, token: TOKEN, payment: 100n, runningTotal: 100n, salt: 9n,
     });
     const buyerSig = await signCommitment(buyerAccount, commitment, CORE, CHAIN_ID);
     return { commitment, agreement, buyerSig };

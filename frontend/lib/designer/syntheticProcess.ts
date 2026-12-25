@@ -63,10 +63,10 @@ function defaultNodeClauseFields(): ClauseFields {
 /**
  * The single synthetic display-Order choreography: build the agreement from the
  * order's clauses, hash it, and assemble the display `Order`. Every synthetic-Order producer — the canvas node-spawn paths here
- * and the assembly fork/`/view` reconstruction in `assemblyToDraft` —
+ * and the process design fork/`/view` reconstruction in `processDesignToDraft` —
  * routes through this one builder.
  *
- * Designer drafts are VALUE-FREE: the published assembly carries no amounts
+ * Designer drafts are VALUE-FREE: the published process design carries no amounts
  * (commerce values are checkout-time fills) and designer-mode nodes render no
  * amounts, so no cumulative value or bond is derived here — those exist only
  * on runtime orders, where the chain is the source. The value fields the
@@ -81,13 +81,13 @@ export function buildSyntheticOrder(params: {
     processId: `0x${string}`;
     buyer: `0x${string}`;
     seller: `0x${string}`;
-    currency: `0x${string}`;
+    token: `0x${string}`;
     payment: bigint;
     salt: bigint;
     clauseFields: ClauseFields;
     follows?: string[];
 }): CreatedOrder {
-    // The clause map IS the seller's pinned assembly, valued for this order —
+    // The clause map IS the seller's pinned process design, valued for this order —
     // buildOrderAgreement projects it, names no clause.
     const { checkoutHash } = buildOrderAgreement(
         params.buyer,
@@ -101,7 +101,7 @@ export function buildSyntheticOrder(params: {
         processId: params.processId,
         buyer: params.buyer,
         seller: params.seller,
-        token: params.currency,
+        token: params.token,
         checkoutHash,
         // First-class topology edges (the entry's `follows`) — read directly by
         // the topology deriver, never recovered from the agreement.
@@ -126,9 +126,9 @@ export function buildSyntheticOrder(params: {
 export function createSyntheticRootOrder(
     session: SyntheticProcessSession,
     /** Per-root clause-field overrides. Merged onto defaultNodeClauseFields().
-     *  Used by `assemblyToDraft` to seed a pinned assembly's own clause
+     *  Used by `processDesignToDraft` to seed a pinned process design's own clause
      *  fields into the new draft's root — whatever fields it composed, read
-     *  from the assembly; no clause is named here. */
+     *  from the process design; no clause is named here. */
     clauseFieldOverrides?: ClauseFields,
 ): CreatedOrder {
     const orderIndex = session.nextOrderIndex++;
@@ -140,7 +140,7 @@ export function createSyntheticRootOrder(
         processId: session.processId,
         buyer: session.buyerAddress,
         seller: syntheticAddress(sellerIndex),
-        currency: ZERO_ADDRESS,
+        token: ZERO_ADDRESS,
         payment,
         salt: BigInt(orderIndex + 1),
         clauseFields: { ...defaultNodeClauseFields(), ...clauseFieldOverrides },
@@ -156,7 +156,7 @@ export function createSyntheticSubOrder(
 ): CreatedOrder {
     const orderIndex = session.nextOrderIndex++;
     const sellerIndex = session.nextSellerIndex++;
-    const currency = (parent.token ?? ZERO_ADDRESS) as `0x${string}`;
+    const token = (parent.token ?? ZERO_ADDRESS) as `0x${string}`;
     const payment = parent.payment / 2n > 0n ? parent.payment / 2n : 1n;
 
     return buildSyntheticOrder({
@@ -164,7 +164,7 @@ export function createSyntheticSubOrder(
         processId: session.processId,
         buyer: session.buyerAddress,
         seller: syntheticAddress(sellerIndex),
-        currency,
+        token,
         payment,
         salt: BigInt(orderIndex + 1),
         clauseFields: { ...defaultNodeClauseFields(), ...clauseFieldOverrides },

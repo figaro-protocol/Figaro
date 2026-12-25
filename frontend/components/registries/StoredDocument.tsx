@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * The pinned document, as stored — the disclosure under a clause or assembly
+ * The pinned document, as stored — the disclosure under a clause or process design
  * row on `/registries`.
  *
  * The explorer describes a registration in the spec's own words. A reader who

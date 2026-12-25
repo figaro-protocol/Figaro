@@ -25,7 +25,7 @@ import { publicClient } from "@/lib/shared/publicClient";
 import type { OrderFeeConfirmation } from "@/lib/fee/orderFee";
 
 // ── The buyer's preview (what the confirm gate + sign flow consume) ─────────
-// Built by the checkout walk (`assemblyCheckout` drives the SDK's
+// Built by the checkout walk (`processDesignCheckout` drives the SDK's
 // reconstructOrdersFromProcessDesign and shapes each realized order into this).
 
 export interface OrderPreview {
@@ -77,7 +77,7 @@ export type ConfirmationIntent = "sign" | "commit";
  *  a leg already signed that the send carries. */
 export interface SwapConfirmationDetails {
     inputToken: string;
-    currency: string;
+    token: string;
     /** The maximum input the swap may consume — the figure being authorized. */
     maxInput: bigint;
     /** The slippage margin `maxInput` carries over the venue's quote, in basis

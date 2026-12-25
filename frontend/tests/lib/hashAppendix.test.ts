@@ -2,7 +2,7 @@
  * hashAppendix.test.ts — the appendix lists every leaf under the agreement
  * root, so a reader rebuilds the root from the listed leaves alone: the
  * clauses and, when the agreement names its provenance (its
- * registered agreement and its assembly's assembly root), the agreement
+ * registered agreement and its process design's hash), the agreement
  * format's provenance leaf, and, when it carries the orders it follows, the
  * format's topology leaf.
  *
@@ -85,7 +85,7 @@ describe("buildHashAppendix — every leaf under the root", () => {
         expect(leaves.find((a) => a.label.includes("0a0a"))!.sourceLocation).not.toContain("dataHashFormat");
     });
 
-    it("lists no provenance leaf for an agreement that names no assembly", () => {
+    it("lists no provenance leaf for an agreement that names no process design", () => {
         expect(leavesOf(base).some((a) => a.kind === "agreement-provenance-leaf")).toBe(false);
     });
 });

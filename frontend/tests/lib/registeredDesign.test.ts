@@ -6,7 +6,7 @@
  * resolves a slug to a key only when one registered key carries it.
  *
  * Stood in for: the list's address, the chain client's `readContract`, and the
- * document read (`fetchHydratedAssembly`). No chain, no browser.
+ * document read (`fetchHydratedProcessDesign`). No chain, no browser.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { HydratedProcessDesign } from "@figaro-protocol/sdk";
@@ -19,9 +19,9 @@ vi.mock("@/lib/registries/contracts", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/contracts")>()),
     getKeyRegistry: () => m.registry,
 }));
-vi.mock("@/lib/registries/useProcessRegistry", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/registries/useProcessRegistry")>()),
-    fetchHydratedAssembly: (uri: string, key: `0x${string}`) => m.fetch(uri, key),
+vi.mock("@/lib/registries/useProcessDesignRegistry", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/registries/useProcessDesignRegistry")>()),
+    fetchHydratedProcessDesign: (uri: string, key: `0x${string}`) => m.fetch(uri, key),
 }));
 
 import { PROCESS_DESIGN_KIND } from "@/lib/registries/contracts";
@@ -29,7 +29,7 @@ import { matchDesignSlug, readRegisteredDesign } from "@/lib/checkout/registered
 
 const KEY = `0x${"ab".repeat(32)}` as const;
 const WALLET = `0x${"22".repeat(20)}` as const;
-const HYDRATED = { assembly: { agreements: [] }, agreements: {} } as unknown as HydratedProcessDesign;
+const HYDRATED = { processDesign: { agreements: [] }, agreements: {} } as unknown as HydratedProcessDesign;
 
 const client = (answer: () => unknown) => ({ readContract: vi.fn(async () => answer()) }) as never;
 
@@ -78,7 +78,7 @@ describe("readRegisteredDesign", () => {
 });
 
 describe("matchDesignSlug", () => {
-    const slug = `asm-${"ab".repeat(8)}`;
+    const slug = `process-design-${"ab".repeat(8)}`;
     const twin = `0x${"ab".repeat(8)}${"cd".repeat(24)}` as const;
 
     it("one key for a slug one registration carries, the same key twice counted once", () => {
@@ -87,7 +87,7 @@ describe("matchDesignSlug", () => {
     });
 
     it("none for a slug no registration carries", () => {
-        expect(matchDesignSlug([{ slug: "asm-0000000000000000", processDesignHash: twin }], slug)).toEqual({ kind: "none" });
+        expect(matchDesignSlug([{ slug: "process-design-0000000000000000", processDesignHash: twin }], slug)).toEqual({ kind: "none" });
     });
 
     it("many for a slug two keys share", () => {

@@ -21,14 +21,14 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => WALLET }));
 vi.mock("@/components/members/IpfsImageUpload", () => ({ IpfsImageUpload: () => null }));
-vi.mock("@/lib/registries/assemblyChoices", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/registries/assemblyChoices")>()),
-    useAssemblyChoices: () => ({ read: { status: "present", value: CHOICES } }),
+vi.mock("@/lib/registries/processDesignChoices", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/registries/processDesignChoices")>()),
+    useProcessDesignChoices: () => ({ read: { status: "present", value: CHOICES } }),
 }));
 /** The published designs the step reads, and the member's bindings to them: none unless a test adds one. */
 const CHOICES: { processDesignHash: string; clauses: string[] }[] = [];
 const BINDINGS: { processDesignHash: string }[] = [];
-const STATE = { profile: MEMBER_DRAFT_PROFILE, assemblies: BINDINGS };
+const STATE = { profile: MEMBER_DRAFT_PROFILE, processDesignBindings: BINDINGS };
 vi.mock("@/lib/registries/onboardingState", async (importOriginal) =>
     (await import("../support/onboardingDraft")).onboardingStateMock(await importOriginal<typeof import("@/lib/registries/onboardingState")>(), () => wizardDraft(STATE)));
 

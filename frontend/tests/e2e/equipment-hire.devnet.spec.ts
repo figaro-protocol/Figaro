@@ -4,14 +4,14 @@
  *
  * The scenario: a renter hires a piece of equipment from an owner directly —
  * the same one-order shape as the POS reference (commerce + topology +
- * modalities + geolocation), PLUS `figaro-utility-token` composed at ASSEMBLY
+ * modalities + geolocation), PLUS `figaro-utility-token` composed at PROCESS DESIGN
  * scope: the designer's own ERC-20 pin. When a composition carries that pin,
  * checkout takes the commitment's token from it and no token picker renders —
  * even for a seller who accepts more than one token. The pin leaf, committed
  * under the checkoutHash, and the commitment's token carry the SAME address.
  *
  *   discover → the reference is identified by IDENTITY (processDesignHash →
- *              slug), computed from the written assembly with the live
+ *              slug), computed from the written process design with the live
  *              deployment's token filled into the denomination pin the file
  *              leaves unfilled — the exact fill populate-test-data performs
  *              before anchoring (`process-designs/*.json` is written once but a
@@ -21,12 +21,12 @@
  *   commit   → the buyer checks out; no picker; the seller lists in its
  *              default (MPMT), so the checkout translates the listed price
  *              into the pin (MOCK) at the venue's quote and the buyer signs
- *              that amount; the commitment currency is the pin and the
+ *              that amount; the commitment token is the pin and the
  *              payment is the signed amount, read back from the
  *              OrderCommitted event; the catalog's MPMT price on IPFS is
  *              untouched
  *   evidence → the committed agreement (network SSoT, IPFS-pinned) carries
- *              the figaro-utility-token leaf, whose currency is the token
+ *              the figaro-utility-token leaf, whose token is the token
  *              the OrderCommitted event names
  *   resolve  → buyer dominance resolves the process; every value leg — bond
  *              lock at commit, net payment at resolve — moves in the pinned
@@ -40,7 +40,7 @@ import { parseEther, parseUnits, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { anchorAgreement, calculateBonds } from '@figaro-protocol/sdk';
 import {
-    discoverAnchoredAssemblies, referenceAssemblySlugWithLiveCurrency, readLocalDeploymentConfig, memberProfileBindings, keyOf, primeRegisteredClauseSpecs, anchoredProcessDesignHash,
+    discoverAnchoredProcessDesigns, referenceProcessDesignSlugWithLiveToken, readLocalDeploymentConfig, memberProfileBindings, keyOf, primeRegisteredClauseSpecs, anchoredProcessDesignHash,
     isBindingOf, publishSealingKeys, pinnedAgreementText, LOCAL_ANVIL, venueRate, pinnedCatalogOf, DELIVERY_DEVICE,
 } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
@@ -61,19 +61,19 @@ const BUYER = ANVIL_ACCOUNTS[0] as Hex;
 const SELLER_KEY = ANVIL_KEYS[34] as Hex;
 const SELLER = privateKeyToAccount(SELLER_KEY).address as Hex;
 
-async function findEquipmentHireAssembly(tokenAddress: Hex): Promise<string> {
+async function findEquipmentHireProcessDesign(tokenAddress: Hex): Promise<string> {
     // Identity, never a clause-shape heuristic (several single-order
     // compositions share the pos/freelancer/equipment-hire shape) — the
-    // slug is hashed from the SUBSTITUTED assembly, mirroring exactly what
+    // slug is hashed from the SUBSTITUTED process design, mirroring exactly what
     // populate-test-data anchored under.
-    const slug = referenceAssemblySlugWithLiveCurrency('equipment-hire.json', tokenAddress);
-    const anchored = (await discoverAnchoredAssemblies()).some((t) => t.slug === slug);
+    const slug = referenceProcessDesignSlugWithLiveToken('equipment-hire.json', tokenAddress);
+    const anchored = (await discoverAnchoredProcessDesigns()).some((t) => t.slug === slug);
     expect(anchored, 'the equipment-hire reference (process-designs/equipment-hire.json) is anchored — run populate-test-data').toBe(true);
     return slug;
 }
 
 async function ensureEquipmentHireSeller(mockToken: Hex, permitToken: Hex): Promise<Hex> {
-    const slug = await findEquipmentHireAssembly(mockToken);
+    const slug = await findEquipmentHireProcessDesign(mockToken);
     const processDesignHash = await anchoredProcessDesignHash(slug);
     const bound = (await memberProfileBindings(SELLER)).some((b) => isBindingOf(b, processDesignHash));
     if (!bound) {
@@ -92,7 +92,7 @@ async function ensureEquipmentHireSeller(mockToken: Hex, permitToken: Hex): Prom
             processDesignHash,
             extra: {
                 // BOTH devnet tokens accepted — the picker would normally
-                // render (more than one accepted token); the assembly's pin
+                // render (more than one accepted token); the process design's pin
                 // must suppress it regardless. The default is deliberately
                 // the OTHER token, so the pin is shown to override the
                 // seller's own default too, not just coincide with it.
@@ -144,7 +144,7 @@ test.describe('THE UTILITY-TOKEN REFERENCE — equipment hire, denominated by de
         await openCheckout(page, BUYER, SELLER_ADDR, { itemId: ITEM_ID });
 
         // ── (a) NO TOKEN PICKER: the seller accepts two tokens (the picker's
-        //    own render condition is satisfied), but the assembly's pin
+        //    own render condition is satisfied), but the process design's pin
         //    hides it — the "denominated by design" notice shows instead. ──
         await expect(
             page.getByTestId('payment-token-picker'),
@@ -184,10 +184,10 @@ test.describe('THE UTILITY-TOKEN REFERENCE — equipment hire, denominated by de
         const event = await nextCommitted(queryCommitted, committedBefore.length, 'a new OrderCommitted lands on-chain');
         expect(event.args.seller?.toLowerCase(), 'committed against the equipment-hire seller').toBe(SELLER_ADDR.toLowerCase());
 
-        // ── (b) THE COMMITMENT'S CURRENCY, read back from chain, is the pin. ──
+        // ── (b) THE COMMITMENT'S TOKEN, read back from chain, is the pin. ──
         expect(
             (event.args.token as string).toLowerCase(),
-            'the OrderCommitted currency is the assembly\'s pinned token',
+            'the OrderCommitted token is the process design\'s pinned token',
         ).toBe(mockToken.toLowerCase());
 
         // ── (b2) THE PAYMENT is the amount the buyer signed: the venue's
@@ -218,7 +218,7 @@ test.describe('THE UTILITY-TOKEN REFERENCE — equipment hire, denominated by de
 
         // ── (c) THE PROVENANCE PAIR: the committed agreement (network SSoT,
         //    IPFS-pinned) carries the commerce leaf AND the figaro-utility-token
-        //    leaf, both with the SAME currency as the pin. ──
+        //    leaf, both with the SAME token as the pin. ──
         const checkoutHash = event.args.checkoutHash as `0x${string}`;
         const agreementJson = await pinnedAgreementText(page, checkoutHash, [BUYER, SELLER_ADDR]);
         const agreement = JSON.parse(agreementJson) as {
@@ -230,9 +230,9 @@ test.describe('THE UTILITY-TOKEN REFERENCE — equipment hire, denominated by de
         const pinLeaf = agreement.clauses.find((s) => s.clause.toLowerCase() === keyOf('figaro-utility-token'));
         expect(commerceLeaf, 'the commerce leaf is committed under checkoutHash').toBeTruthy();
         expect(pinLeaf, 'the figaro-utility-token leaf is committed under checkoutHash').toBeTruthy();
-        expect(commerceLeaf!.data.currency, 'the commerce leaf restates no token').toBeUndefined();
+        expect(commerceLeaf!.data.token, 'the commerce leaf restates no token').toBeUndefined();
         expect(commerceLeaf!.data.payment, 'the commerce leaf restates no payment').toBeUndefined();
-        expect(String(pinLeaf!.data.currency).toLowerCase(), 'the pin leaf carries the designer\'s token, which the commitment names')
+        expect(String(pinLeaf!.data.token).toLowerCase(), 'the pin leaf carries the designer\'s token, which the commitment names')
             .toBe(mockToken.toLowerCase());
 
         // ── Buyer resolves (BUYER DOMINANCE, atomic). ──

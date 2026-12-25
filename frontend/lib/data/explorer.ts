@@ -408,7 +408,7 @@ export interface ProcessRow {
     /** The bytes32 processId — the id `/audit/view?process=` takes. */
     processId: string;
     rootBuyer: string;
-    currency: string;
+    token: string;
     /** The accumulator at the process's last link. */
     runningTotal: bigint;
     orderCount: number;
@@ -439,7 +439,7 @@ function toProcessRow(process: Process, designByProcess?: DesignByProcess): Proc
     return {
         processId: process.processId,
         rootBuyer: process.rootBuyer,
-        currency: process.token,
+        token: process.token,
         runningTotal: process.runningTotal,
         orderCount: orders.length,
         resolved: process.resolved,
@@ -540,7 +540,7 @@ export function overlayRows(graphs: readonly OverlayGraph[]): OverlayRow[] {
             boundary: g.boundary,
             clauseKey: g.clauseKey,
             clauseId,
-            title: g.spec?.title ?? (g.provenanceLeaf ? "Assembly provenance" : truncateHex(g.clauseKey, { head: 10, tail: 0 })),
+            title: g.spec?.title ?? (g.provenanceLeaf ? "Process design provenance" : truncateHex(g.clauseKey, { head: 10, tail: 0 })),
             specResolved: g.spec !== null || g.provenanceLeaf,
             provenanceLeaf: g.provenanceLeaf,
             entryCount: g.entries.length,
@@ -551,7 +551,7 @@ export function overlayRows(graphs: readonly OverlayGraph[]): OverlayRow[] {
             firstBlock: blocks.length > 0 ? Math.min(...blocks) : null,
             lastBlock: blocks.length > 0 ? Math.max(...blocks) : null,
             posture: decodedCount > 0 ? "decoded" : "fingerprint-only",
-            text: [g.clauseKey, clauseId ?? "", g.spec?.title ?? (g.provenanceLeaf ? "Assembly provenance" : ""), g.spec?.description ?? ""].join(" "),
+            text: [g.clauseKey, clauseId ?? "", g.spec?.title ?? (g.provenanceLeaf ? "Process design provenance" : ""), g.spec?.description ?? ""].join(" "),
         };
     });
     return rows.sort((a, b) => byFirstBlock(a.firstBlock, b.firstBlock) || a.clauseKey.localeCompare(b.clauseKey));
@@ -591,8 +591,8 @@ export interface DenominationRow {
     processCount: number;
     settledOrderCount: number;
     settledVolume: bigint;
-    /** The token a designer PINNED as an assembly's denomination — a
-     *  registered fact read off the assemblies, never a bundled token list. */
+    /** The token a designer PINNED as a process design's denomination — a
+     *  registered fact read off the process designs, never a bundled token list. */
     pinned: boolean;
     text: string;
 }
@@ -698,7 +698,7 @@ export interface WalletOrderRow {
     processId: string;
     side: PartyRole;
     counterparty: string;
-    currency: string;
+    token: string;
     payment: bigint;
     runningTotal: bigint;
     resolved: boolean;
@@ -718,7 +718,7 @@ export function walletOrderRows(record: WalletRecord): WalletOrderRow[] {
                 processId: o.processId,
                 side,
                 counterparty: side === "buyer" ? o.seller : o.buyer,
-                currency: o.token,
+                token: o.token,
                 payment: o.payment,
                 runningTotal: o.runningTotal,
                 resolved: o.state === OrderState.Resolved,

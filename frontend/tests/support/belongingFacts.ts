@@ -23,7 +23,7 @@ export const UNLOADED = `0x${"c3".repeat(32)}` as const;
 export const BELONGING_PROFILE: BelongingProfile = {
     acceptedTokens: [{ address: TOKEN.toUpperCase().replace("0X", "0x"), symbol: "TKN" }],
     defaultTokenAddress: TOKEN,
-    processBindings: [{ processDesignHash: UNGATED }, { processDesignHash: UNLOADED }],
+    processDesignBindings: [{ processDesignHash: UNGATED }, { processDesignHash: UNLOADED }],
 };
 
 export function belongingFacts(over: Partial<BelongingMarketFacts> = {}): BelongingMarketFacts {
@@ -67,7 +67,7 @@ export function belongingCorpus(over: Partial<GraphCorpus> = {}): GraphCorpus {
         process,
         attributionByProcess: new Map([[PROCESS, GATED]]),
         pinsByDesign: new Map([[GATED, [TOKEN]]]),
-        assemblyNames: new Map([[GATED, "Equipment hire"]]),
+        processDesignNames: new Map([[GATED, "Equipment hire"]]),
         tokenMeta: new Map([[TOKEN, { symbol: "TKN", decimals: 6 }]]),
         ...over,
     });

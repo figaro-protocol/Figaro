@@ -42,7 +42,7 @@ const AGENT_RUNTIME = path.join(REPO, "ecosystem-agents", "runtime");
 const EVERYDAY_WORDS: Readonly<Record<string, string>> = {
     name: "the name of a member, a token, a file, an ABI entry and a priced line's item",
     event: "the event of a log filter and of an ABI entry",
-    currency: "the commitment's token, a column of the audit's contract page",
+    token: "the commitment's token, a column of the audit's contract page",
     amount: "a token amount in a typed-data struct and a swap",
     from: "the sender of a transaction and a route mark's role",
     to: "the recipient of a transaction and a route mark's role",

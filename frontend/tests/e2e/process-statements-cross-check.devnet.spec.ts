@@ -9,7 +9,8 @@
  *              statement, in the order the SDK's `projectAllFinancialStatements`
  *              (`@figaro-protocol/sdk/derive`) returns them, run in this test
  *              over the process's orders, folded by the SDK's `Topology` from
- *              the emitters' events read out of band. For each statement the
+ *              the emitters' events read out of band, each order with the
+ *              order fee its commit transaction paid. For each statement the
  *              header, the balance sheet and the income statement of every
  *              token, the legend's labels, and every leg of the cash-flow log
  *              equal that projection,
@@ -25,9 +26,43 @@
  * several).
  */
 import { test, expect, type Locator } from '@playwright/test';
-import { Topology } from '@figaro-protocol/sdk';
+import { parseEventLogs, type Hex } from 'viem';
+import { batchOrderFeesPaidIn, hexEqual, orderFeePaidIn, Topology, type OrderFeePaid } from '@figaro-protocol/sdk';
 import { projectAllFinancialStatements, type FinancialStatements } from '@figaro-protocol/sdk/derive';
-import { localPublicClient, orderEmitters, readOrderEvents } from './devnet-helpers';
+import { CORE_ABI } from '@/lib/core/contracts';
+import { localPublicClient, orderEmitters, readLocalDeploymentConfig, readOrderEvents } from './devnet-helpers';
+
+/**
+ * The order fee each order's commit paid, by order hash, read from the
+ * transaction that committed it: the bundle's calldata on the direct path,
+ * the landing transaction's on the batch path. An order whose commit carried
+ * no fee has no entry.
+ */
+async function orderFeesOnChain(processId: Hex, toBlock: bigint): Promise<Map<string, OrderFeePaid>> {
+    const client = localPublicClient();
+    const verifier = readLocalDeploymentConfig().batchVerifier;
+    const committed = (await client.getContractEvents({ address: orderEmitters(), abi: CORE_ABI, eventName: 'OrderCommitted', fromBlock: 0n, toBlock }))
+        .filter((log) => hexEqual(log.args.processId ?? '0x', processId));
+    const fees = new Map<string, OrderFeePaid>();
+    for (const log of committed) {
+        const orderHash = log.args.orderHash as Hex;
+        const tx = await client.getTransaction({ hash: log.transactionHash });
+        let paid: OrderFeePaid | { unread: string } | null;
+        if (verifier && hexEqual(log.address, verifier)) {
+            const receipt = await client.getTransactionReceipt({ hash: log.transactionHash });
+            const commits = parseEventLogs({ abi: CORE_ABI, eventName: 'OrderCommitted', logs: receipt.logs })
+                .filter((l) => hexEqual(l.address, verifier))
+                .map((l) => l.args);
+            const landed = batchOrderFeesPaidIn(tx, verifier, commits as never);
+            paid = landed && 'fees' in landed ? landed.fees[commits.findIndex((c) => hexEqual(c.orderHash, orderHash))] : landed;
+        } else {
+            paid = orderFeePaidIn(tx);
+        }
+        expect(paid && 'unread' in paid ? paid.unread : null, `the fee of order ${orderHash} is read from its commit transaction`).toBeNull();
+        if (paid && !('unread' in paid)) fees.set(orderHash.toLowerCase(), paid);
+    }
+    return fees;
+}
 
 /** The words the page heads each scope with (`STATEMENT_TITLE`, `statementSubject`). */
 function expectedHeader(s: FinancialStatements): { scope: string; label: string; value: string } {
@@ -60,7 +95,11 @@ test.describe('THE FINANCIAL STATEMENTS OF A RESOLVED PROCESS — /audit/view ag
         }
         const process = topology.getProcess(processId);
         expect(process, `the emitters' events hold the orders of process ${processId}`).toBeTruthy();
-        const orders = [...process!.orders.values()];
+        const fees = await orderFeesOnChain(processId, toBlock);
+        const orders = [...process!.orders.values()].map((o) => {
+            const paid = fees.get(o.orderHash.toLowerCase());
+            return paid ? { ...o, orderFee: { payer: paid.payer, amount: paid.fee } } : o;
+        });
         expect(orders.length, 'the resolved process has at least one order').toBeGreaterThan(0);
         const expected = projectAllFinancialStatements(orders, processId);
 
@@ -83,22 +122,25 @@ test.describe('THE FINANCIAL STATEMENTS OF A RESOLVED PROCESS — /audit/view ag
             await expect(rows.nth(1).locator('dd')).toHaveText(header.value);
 
             // Per token: a balance sheet, and an income statement where the
-            // scope has one. No other part.
+            // scope has one. Then the order fees, in the native token, where
+            // the scope paid one. No other part.
             const labels: string[] = [];
+            const parts: Array<[string, { key: string; value: bigint }[]]> = [];
             for (const t of s.byToken) {
-                const parts: Array<[string, { key: string; value: bigint }[]]> = [[`Balance sheet · ${t.token}`, t.balanceSheet]];
+                parts.push([`Balance sheet · ${t.token}`, t.balanceSheet]);
                 if (t.incomeStatement.length > 0) parts.push([`Income statement · ${t.token}`, t.incomeStatement]);
-                for (const [label, entries] of parts) {
-                    labels.push(label);
-                    const part = partHeaded(statement, label);
-                    await expect(part, `the ${s.scope.kind} statement shows "${label}"`).toHaveCount(1);
-                    const shown = part.getByTestId('document-entry');
-                    await expect(shown).toHaveCount(entries.length);
-                    for (const [j, e] of entries.entries()) {
-                        const spans = shown.nth(j).locator(':scope > div > span');
-                        await expect(spans.nth(0)).toHaveText(e.key);
-                        await expect(spans.nth(1), `${label}, ${e.key}`).toHaveText(e.value.toString());
-                    }
+            }
+            if (s.native.length > 0) parts.push(['Income statement · ETH', s.native]);
+            for (const [label, entries] of parts) {
+                labels.push(label);
+                const part = partHeaded(statement, label);
+                await expect(part, `the ${s.scope.kind} statement shows "${label}"`).toHaveCount(1);
+                const shown = part.getByTestId('document-entry');
+                await expect(shown).toHaveCount(entries.length);
+                for (const [j, e] of entries.entries()) {
+                    const spans = shown.nth(j).locator(':scope > div > span');
+                    await expect(spans.nth(0)).toHaveText(e.key);
+                    await expect(spans.nth(1), `${label}, ${e.key}`).toHaveText(e.value.toString());
                 }
             }
             // The legend follows the parts, and names exactly the labels emitted.

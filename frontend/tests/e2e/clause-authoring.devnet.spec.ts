@@ -10,7 +10,7 @@
  * process),
  * resolves, reclaims, and the registry refunds exactly the deposit.
  *
- * ONE spec, author-driven — the clause mirror of assembly-withdraw. Sibling
+ * ONE spec, author-driven — the clause mirror of process-design-withdraw. Sibling
  * of permissionless-clause (which certifies the open-world pipeline for a
  * clause registered OUT-OF-BAND); this spec's subject is the AUTHORING
  * SURFACE itself: the register form, the inventory reaction, and the
@@ -38,7 +38,7 @@
  *     profile state, and those specs take within-run event baselines, so
  *     this spec's extra events for anvil[4] never skew them. Its clause
  *     registrations are per-run-unique and end withdrawn.
- *   SELLER = anvil[19] — shared with assembly-withdraw (this spec's
+ *   SELLER = anvil[19] — shared with process-design-withdraw (this spec's
  *     sibling, same standalone serial project) AND content-delivery; every
  *     sharer onboards through the wizard with the unbind-all-then-bind-own
  *     step, so each run is self-contained regardless of what the others
@@ -59,7 +59,7 @@ import { test, expect, gotoAsWallet } from './devnet-multi-test';
 import { type Hex } from 'viem';
 import { mnemonicToAccount } from 'viem/accounts';
 import { waitForConnected, publishSealingKeys, onboardSeller, registryClause, publishSingleOrderDesign } from './devnet-helpers';
-import { makeProbeSpec } from './probeAssembly';
+import { makeProbeSpec } from './probeProcessDesign';
 import { computeClauseKey, CLAUSE_KIND } from '@figaro-protocol/sdk';
 import { ANVIL_MNEMONIC } from '../anvilAccounts';
 import { acceptNextOrder, committedOrders, confirmPreview, openCheckout, placeOrder, resolveProcess, sendSealed, tradeBalances, nextCommitted, stakeBaseline, expectReclaimHeldInFlight, expectForeignInFlightCaveat } from './devnet-steps';
@@ -68,8 +68,8 @@ import { acceptNextOrder, committedOrders, confirmPreview, openCheckout, placeOr
 
 // anvil[4] — AUTHOR == BUYER (see header for the reuse rationale).
 const AUTHOR = mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 4 }).address as Hex;
-// anvil[19] — the seller bound to the per-run assembly (shared only with
-// assembly-withdraw; both unbind-all first).
+// anvil[19] — the seller bound to the per-run process design (shared only with
+// process-design-withdraw; both unbind-all first).
 const SELLER = mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 19 }).address as Hex;
 
 test.describe('CLAUSE AUTHORING — register on /clauses/register, inventory reaction, the page holds the reclaim back while a trade is in flight (devnet)', () => {
@@ -155,13 +155,13 @@ test.describe('CLAUSE AUTHORING — register on /clauses/register, inventory rea
             "the clause is grouped under its spec's block.design.article",
         ).toHaveText('attestations');
 
-        // ── COMPOSE: author an assembly carrying the new clause on the real
+        // ── COMPOSE: author a process design carrying the new clause on the real
         //    canvas (the drawer surfaces it from the live registry), publish. ──
         // The designer composes the commerce clause, as any clause.
         const slug = await publishSingleOrderDesign(page, {
-            name: `Authored-clause assembly ${runNonce}`,
+            name: `Authored-clause process design ${runNonce}`,
             summary: 'Clause-authoring coverage: an order composing the UI-registered clause.',
-            description: `Single-node assembly carrying ${CLAUSE_ID}.`,
+            description: `Single-node process design carrying ${CLAUSE_ID}.`,
         }, async () => {
             const drawerClause = registryClause(page, idHash);
             await expect(
@@ -172,7 +172,7 @@ test.describe('CLAUSE AUTHORING — register on /clauses/register, inventory rea
         });
 
         // ── BIND: onboard the dedicated member, unbind-all then bind THIS
-        //    run's assembly (self-contained on the persisted devnet). ──
+        //    run's process design (self-contained on the persisted devnet). ──
         await onboardSeller(page, {
             wallet: SELLER,
             name: 'Clause Authoring Seller',

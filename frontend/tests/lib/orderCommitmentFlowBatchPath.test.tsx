@@ -47,7 +47,7 @@ import { oneItemOrder, signCommitment } from "../support/signedOrder";
 const CHAIN_ID = 31337;
 const CORE = "0x00000000000000000000000000000000000000c0" as Hex;
 const VERIFIER = "0x00000000000000000000000000000000000000b7" as Hex;
-const CURRENCY = `0x${"ab".repeat(20)}` as Hex;
+const TOKEN = `0x${"ab".repeat(20)}` as Hex;
 
 const buyerAccount = privateKeyToAccount(ANVIL_KEYS[1]);
 // The connected wallet of the wagmi stand-in.
@@ -80,7 +80,7 @@ vi.mock("@/lib/core/indexer", async (importOriginal) => ({
 }));
 vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@figaro-protocol/sdk")>()),
-    checkSellerBindsProcess: async (_a: unknown, _s: unknown, _r: unknown, path?: string) => {
+    checkSellerBindsProcessDesign: async (_a: unknown, _s: unknown, _r: unknown, path?: string) => {
         s.bindingPaths.push(path);
         return { ok: true };
     },
@@ -103,7 +103,7 @@ const { useOrderCommitmentFlow } = await import("@/lib/checkout/orderCommitmentF
 
 function order(processId: Hex): { agreement: CommitmentPayload["agreement"]; commitment: Commitment } {
     return oneItemOrder(buyerAccount.address, sellerAccount.address, {
-        processId, token: CURRENCY, payment: 100n, runningTotal: processId === ZERO_PROCESS_ID ? 100n : 300n, salt: 9n,
+        processId, token: TOKEN, payment: 100n, runningTotal: processId === ZERO_PROCESS_ID ? 100n : 300n, salt: 9n,
     });
 }
 

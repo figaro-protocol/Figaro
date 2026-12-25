@@ -7,5 +7,5 @@
 import { vi } from "vitest";
 
 vi.mock("@/app/(tools)/processes/designer/_components/AgreementDrawer", () => ({ AgreementDrawer: () => null }));
-vi.mock("@/app/(tools)/processes/designer/_components/AssemblyTermsPanel", () => ({ AssemblyTermsPanel: () => null }));
+vi.mock("@/app/(tools)/processes/designer/_components/ProcessDesignClausesPanel", () => ({ ProcessDesignClausesPanel: () => null }));
 vi.mock("@/app/(tools)/processes/designer/_components/CompositionAssist", () => ({ CompositionAssist: () => null }));

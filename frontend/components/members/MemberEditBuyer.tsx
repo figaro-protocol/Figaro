@@ -15,11 +15,11 @@
 import { MemberEditStep } from "@/components/members/MemberEditGate";
 import type { UseMemberProfileEditorResult } from "@/lib/registries/useMemberProfileEditor";
 import type {
-    BuyerProcessSubscription,
+    BuyerProcessDesignSubscription,
 } from "@/lib/registries/memberProfileMetadata";
 import { OnboardingBuyerForm } from "@/components/members/OnboardingBuyerForm";
 
-async function saveSubscriptions(editor: UseMemberProfileEditorResult, subscriptions: BuyerProcessSubscription[]): Promise<void> {
+async function saveSubscriptions(editor: UseMemberProfileEditorResult, subscriptions: BuyerProcessDesignSubscription[]): Promise<void> {
     // Absence is the field's no-declaration state: an emptied list CLEARS the field
     // instead of pinning `[]`, so a member who never declared round-trips unchanged.
     if (subscriptions.length > 0) await editor.updater.save({ buyerProcessDesigns: subscriptions });

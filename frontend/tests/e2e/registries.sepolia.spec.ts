@@ -1,7 +1,7 @@
 /**
  * THE PUBLIC REGISTRIES, READ ONLY — the walletless half of the public
  * rehearsal. No key, no stake, no ETH: it discovers every registered clause,
- * registered agreement, anchored assembly, and registered member from the chain (chunked scans from
+ * registered agreement, anchored process design, and registered member from the chain (chunked scans from
  * the deployment block — a public gateway caps one eth_getLogs) and holds the
  * registry explorer to it: exactly those rows, and every row's pinned content
  * RESOLVED through the site's gateway chain (a name, an article, a profile —
@@ -16,13 +16,13 @@
  * against the devnet without it (the same spec, the local node), so the
  * check itself is rehearsed before it is trusted on the public network. The
  * devnet CI lane runs it on the bare genesis `scripts/deploy-local.sh` leaves
- * (clauses, the reference assemblies' agreements, the reference assemblies;
+ * (clauses, the reference process designs' agreements, the reference process designs;
  * no member), before any test population. Free to run any time — a nudge
  * lands, this says whether the site shows it.
  */
 import { test, expect } from '@playwright/test';
 import { KEY_REGISTRY_ABI, CLAUSE_KIND, AGREEMENT_KIND, PROCESS_DESIGN_KIND, MEMBERS_REGISTRY_ABI, agreementHashOf } from '@figaro-protocol/sdk';
-import { deriveProcessDesignSlug } from '@/lib/shared/assembly';
+import { deriveProcessDesignSlug } from '@/lib/shared/processDesign';
 import { E2E_CHAIN, readRegisteredAgreementDocument, scanContractEvents, localPublicClient, keyRegistryAddress, membersRegistryAddress, isRegisteredMember } from './devnet-helpers';
 
 test.describe('PUBLIC REGISTRIES — the explorer shows exactly what the chain holds, content resolved', () => {
@@ -31,7 +31,7 @@ test.describe('PUBLIC REGISTRIES — the explorer shows exactly what the chain h
     // fresh pin has to come through the fallback; the local node: instant.
     const RESOLVE_TIMEOUT = E2E_CHAIN === 'sepolia' ? 300_000 : 60_000;
 
-    test('clauses, agreements, assemblies, members: row set == chain, every row resolved', async ({ page }) => {
+    test('clauses, agreements, process designs, members: row set == chain, every row resolved', async ({ page }) => {
         const publicClient = localPublicClient();
         /** The keys the key registry logged under `kind` for one of its events, scanned from the deployment block. */
         const keysLogged = async (eventName: 'Registered' | 'DepositWithdrawn', kind: `0x${string}`) =>
@@ -57,7 +57,7 @@ test.describe('PUBLIC REGISTRIES — the explorer shows exactly what the chain h
         // row in the explorer, never cleared), and nothing about its content is
         // asserted here — on the public network a withdrawn registration's
         // document may be keyed under another format than the one in force, so
-        // it need not key to its registration and an assembly over it need not
+        // it need not key to its registration and a process design over it need not
         // hydrate.
         // A clause whose stake is withdrawn leaves the explorer's default view,
         // which is the live-stake set, and stays in the `stake=all` view: its
@@ -70,7 +70,7 @@ test.describe('PUBLIC REGISTRIES — the explorer shows exactly what the chain h
         const members = new Set(memberEvents.map((e) => String((e.args as { member?: string }).member ?? '').toLowerCase()).filter(Boolean));
         expect(clauseKeys.size, 'the registry holds clauses').toBeGreaterThan(0);
         expect(agreementHashes.size, 'the registry holds agreements').toBeGreaterThan(0);
-        expect(slugs.size, 'the registry holds assemblies').toBeGreaterThan(0);
+        expect(slugs.size, 'the registry holds process designs').toBeGreaterThan(0);
         // The members with a live stake: `MembersRegistry.registered` reads the
         // live stake, which a withdrawal request ends at once. The public
         // network's genesis registers the founder's and the DAO's profiles; a
@@ -116,14 +116,14 @@ test.describe('PUBLIC REGISTRIES — the explorer shows exactly what the chain h
             await expect(row, `${key} names its designer of record`).toContainText(new RegExp(registeredBy.slice(0, 6), 'i'));
         }
 
-        // ── Assemblies: every anchored composition, each named from its resolved assembly ──
+        // ── Process designs: every anchored composition, each named from its resolved process design ──
         // Every anchored composition, the withdrawn ones included: the row set is the chain's.
-        await page.goto('/registries?family=assemblies&stake=all');
-        await expectRowSet('id', 'assembly-', slugs);
+        await page.goto('/registries?family=process-designs&stake=all');
+        await expectRowSet('id', 'process-design-', slugs);
         for (const slug of slugs) {
-            if (withdrawnSlugs.has(slug)) continue; // withdrawn: the row stands, its assembly is not held to resolve
-            const name = (await page.getByTestId(`assembly-view-${slug}`).textContent())?.trim();
-            expect(name, `${slug} is named from its assembly, not by its slug`).not.toBe(slug);
+            if (withdrawnSlugs.has(slug)) continue; // withdrawn: the row stands, its process design is not held to resolve
+            const name = (await page.getByTestId(`process-design-view-${slug}`).textContent())?.trim();
+            expect(name, `${slug} is named from its process design, not by its slug`).not.toBe(slug);
         }
 
         // ── Members: every registered wallet, each profile resolved. The count

@@ -308,7 +308,7 @@ describe("fetchLogsChunked on a pruned-history answer (publicnode's keyless Sepo
 
         const registries = prunedThenServing([], 1);
         await expect(fetchDiscoveryEvents(registries, { core: CORE, keyRegistry: CORE } as FigaroAddresses, 0n, 25n))
-            .resolves.toMatchObject({ clauseRegistered: [], agreementRegistered: [], assemblyRegistered: [] });
+            .resolves.toMatchObject({ clauseRegistered: [], agreementRegistered: [], processDesignRegistered: [] });
         expect(registries.getLogs).toHaveBeenCalledTimes(2);
     });
 });
@@ -499,7 +499,7 @@ describe("FigaroContext — sync folds the chain incrementally", () => {
 
         const first = await ctx.sync();
         expect(first).toEqual({
-            newCommits: 2, newResolutions: 0, newClauses: 0, newMembers: 0, newAssemblies: 0, newAgreements: 0, syncedToBlock: 50n,
+            newCommits: 2, newResolutions: 0, newClauses: 0, newMembers: 0, newProcessDesigns: 0, newAgreements: 0, syncedToBlock: 50n,
         });
         expect(client.getLogs).toHaveBeenCalledWith({ address: CORE, fromBlock: 0n, toBlock: 50n });
         expect(ctx.syncedBlock).toBe(50n);
@@ -539,7 +539,7 @@ describe("FigaroContext — the edges of each check", () => {
     const KEYS = "0x00000000000000000000000000000000000000e1" as Address;
     const MEMBERS = "0x00000000000000000000000000000000000000e2" as Address;
     const result = (newCommits: number, newResolutions: number) =>
-        ({ newCommits, newResolutions, newClauses: 0, newMembers: 0, newAssemblies: 0, newAgreements: 0, syncedToBlock: 50n });
+        ({ newCommits, newResolutions, newClauses: 0, newMembers: 0, newProcessDesigns: 0, newAgreements: 0, syncedToBlock: 50n });
 
     it("reads block 0 when the head is block 0", async () => {
         const client = logClient({ logs: [committed(CORE, 1, 0n, 0)] });
@@ -559,7 +559,7 @@ describe("FigaroContext — the edges of each check", () => {
         expect(applied).toHaveBeenCalledTimes(1);
         expect(applied.mock.calls[0][0]).toEqual({
             clauseRegistered: [], clauseWithdrawn: [], memberRegistered: [], memberWithdrawn: [],
-            assemblyRegistered: [], assemblyWithdrawn: [], agreementRegistered: [], agreementWithdrawn: [],
+            processDesignRegistered: [], processDesignWithdrawn: [], agreementRegistered: [], agreementWithdrawn: [],
         });
     });
 
@@ -570,12 +570,12 @@ describe("FigaroContext — the edges of each check", () => {
         const held = { clauses: [{}], members: [{}], designs: [{}], agreements: [{}], binding: {} } as never as Record<string, never>;
         vi.spyOn(ctx.discovery, "getClauses").mockReturnValue(held.clauses);
         vi.spyOn(ctx.discovery, "getMembers").mockReturnValue(held.members);
-        vi.spyOn(ctx.discovery, "getAssemblies").mockReturnValue(held.designs);
+        vi.spyOn(ctx.discovery, "getProcessDesigns").mockReturnValue(held.designs);
         vi.spyOn(ctx.discovery, "getAgreements").mockReturnValue(held.agreements);
         const binding = vi.spyOn(ctx.discovery, "getAgreementBinding").mockReturnValue(held.binding);
         expect(ctx.getClauses()).toBe(held.clauses);
         expect(ctx.getMembers()).toBe(held.members);
-        expect(ctx.getAssemblies()).toBe(held.designs);
+        expect(ctx.getProcessDesigns()).toBe(held.designs);
         expect(ctx.getAgreements()).toBe(held.agreements);
         expect(ctx.getAgreementBinding(word(7))).toBe(held.binding);
         expect(binding).toHaveBeenCalledWith(word(7));

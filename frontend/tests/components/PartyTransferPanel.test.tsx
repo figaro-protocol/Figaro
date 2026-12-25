@@ -95,7 +95,7 @@ describe("transferRecipients", () => {
 });
 
 function renderPanel(self: `0x${string}`, { onBatchPath = false } = {}) {
-    render(<PartyTransferPanel currency={TOKEN} self={self} orders={ORDERS} onBatchPath={onBatchPath} />);
+    render(<PartyTransferPanel token={TOKEN} self={self} orders={ORDERS} onBatchPath={onBatchPath} />);
 }
 
 /** Chooses the party and types the amount. */
@@ -194,7 +194,7 @@ describe("PartyTransferPanel", () => {
     });
 
     it("a process with no other party offers no recipient", () => {
-        render(<PartyTransferPanel currency={TOKEN} self={BUYER} orders={[{ buyer: BUYER, seller: BUYER }]} onBatchPath={false} />);
+        render(<PartyTransferPanel token={TOKEN} self={BUYER} orders={[{ buyer: BUYER, seller: BUYER }]} onBatchPath={false} />);
         expect(screen.getByTestId("party-transfer-no-recipient")).toBeTruthy();
         expect(screen.queryByTestId("party-transfer-send")).toBeNull();
     });

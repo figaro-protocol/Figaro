@@ -23,7 +23,7 @@ import { specSource } from "@/lib/shared/clauseSpecSource";
 
 const BUYER = ANVIL_ACCOUNTS[1] as Hex;
 const SELLER = ANVIL_ACCOUNTS[2] as Hex;
-const CURRENCY = `0x${"ab".repeat(20)}` as Hex;
+const TOKEN = `0x${"ab".repeat(20)}` as Hex;
 
 const s = vi.hoisted(() => ({ typedData: [] as Array<{ primaryType: string; message: Record<string, unknown> }> }));
 
@@ -32,7 +32,7 @@ vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x00000000000000000000000000000000000000c0" }));
 vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@figaro-protocol/sdk")>()),
-    checkSellerBindsProcess: async () => ({ ok: true }),
+    checkSellerBindsProcessDesign: async () => ({ ok: true }),
 }));
 // The draft gate is held by its own tests; here a draft passes it.
 vi.mock("@figaro-protocol/sdk/agent", async (importOriginal) => ({
@@ -52,7 +52,7 @@ function preview() {
     }, specSource());
     const commitment: Commitment = {
         processId: `0x${"0f".repeat(32)}` as Hex,
-        buyer: BUYER, seller: SELLER, token: CURRENCY,
+        buyer: BUYER, seller: SELLER, token: TOKEN,
         payment: 100n, runningTotal: 300n, checkoutHash: computeCheckoutHash(agreement), salt: 9n, commitDeadline: 9_999_999_999n,
     };
     return { agreement, checkoutHash: commitment.checkoutHash, commitment };

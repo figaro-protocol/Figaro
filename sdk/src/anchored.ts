@@ -3,8 +3,8 @@
  *
  * Five kinds of document live off chain and are anchored on it by a digest:
  * a clause spec (its clause key, the digest of the spec without `block`), a
- * registered agreement (the list of keys' `agreementHash`), an assembly
- * assembly (the list of keys' `processDesignHash`), an agreement (the commitment's
+ * registered agreement (the list of keys' `agreementHash`), a
+ * process design (the list of keys' `processDesignHash`), an agreement (the commitment's
  * `checkoutHash`) and attestation content (the `contentRef` an
  * `Attestation` event carries). A gateway can serve any bytes, so a reader
  * recomputes the digest before reading the document.
@@ -44,7 +44,7 @@ declare const ANCHORED: unique symbol;
  *  by the `anchor*` functions here, or derived from one by `deriveAnchored`.
  *
  *  It vouches for what the digest covers, and no more. `Anchored<RegisteredAgreement>`
- *  and `Anchored<Assembly>` cover their composition, never the
+ *  and `Anchored<ProcessDesign>` cover their composition, never the
  *  editorial prose beside it. `Anchored<Agreement>`
  *  covers the `clauses` and the `provenance`: `computeCheckoutHash` is the
  *  merkle root over the clause leaves and the reserved provenance leaf, so
@@ -75,11 +75,11 @@ export function anchorClauseSpec(fetched: Uint8Array | string, clauseKey: Hex | 
 /** A registered agreement's pinned document, verified against its
  *  the agreement key in the list of keys: `agreementHashOf` of the parsed document (the root
  *  over its composed clauses — the editorial fields are outside the key) equals
- *  the key, exactly as `anchorProcessDesign` recomputes the assembly root.
+ *  the key, exactly as `anchorProcessDesign` recomputes the process design hash.
  *  Takes the fetched bytes or text (parsed with prototype-pollution keys
  *  stripped) or an already-parsed value. A failed parse, a document with no
  *  `clauses` object, a reserved key or a mismatch returns null — ABSENCE:
- *  the agreement, and so the assembly, is not offered, and nothing falls
+ *  the agreement, and so the process design, is not offered, and nothing falls
  *  back to another copy. */
 export function anchorRegisteredAgreement(
     raw: Uint8Array | string | unknown,
@@ -113,26 +113,26 @@ export function anchorRegisteredAgreement(
 }
 
 /**
- * Hydrate an anchored assembly: read each DISTINCT agreement's registered
+ * Hydrate an anchored process design: read each DISTINCT agreement's registered
  * agreement through the caller's `readAgreement` (the SDK does no I/O — the
  * caller resolves the key to the registry binding's `contentURI`, whatever
  * its stake, and fetches it; null when it cannot) and verify every document
  * against its key (`anchorRegisteredAgreement`). Any agreement whose agreement
- * is unread or does not verify makes the whole assembly ABSENT (null): an
- * assembly is offered only when every agreement can be read.
+ * is unread or does not verify makes the whole process design ABSENT (null): a
+ * process design is offered only when every agreement can be read.
  *
  * Throws when the design is read whole and is refused: a clause key of its
- * `processClauses` also stands in an agreement it binds
+ * `processDesignClauses` also stands in an agreement it binds
  * (`assertClauseKeysAtOneLevel`), or an entry fills a clause its registered
  * agreement does not compose (`agreementClauses`). Every reader of a design
  * takes what this returns, so none reads such a design.
  */
 export async function hydrateProcessDesign(
-    assembly: Anchored<ProcessDesign> | ProcessDesign,
+    processDesign: Anchored<ProcessDesign> | ProcessDesign,
     readAgreement: (agreementHash: Hex) => Promise<Uint8Array | string | unknown | null>,
 ): Promise<HydratedProcessDesign | null> {
     const agreements: Record<Hex, RegisteredAgreement> = {};
-    for (const entry of assembly.agreements) {
+    for (const entry of processDesign.agreements) {
         const key = entry.agreementHash.toLowerCase() as Hex;
         if (agreements[key]) continue;
         let raw: unknown;
@@ -146,15 +146,15 @@ export async function hydrateProcessDesign(
         if (composed === null) return null;
         agreements[key] = composed;
     }
-    const hydrated: HydratedProcessDesign = { assembly, agreements };
+    const hydrated: HydratedProcessDesign = { processDesign, agreements };
     assertClauseKeysAtOneLevel(hydrated);
     return hydrated;
 }
 
-/** An assembly, verified against the list of keys under the process design kind's
+/** A process design, verified against the list of keys under the process design kind's
  *  `processDesignHash`: the merkle root over its agreement leaves and its
- *  process clauses leaf is the hash. A document with no `agreements` array
- *  carries no composition and is not a assembly; an agreement whose key is
+ *  process design clauses leaf is the hash. A document with no `agreements` array
+ *  carries no composition and is not a process design; an agreement whose key is
  *  malformed or reserved does not hash. */
 export function anchorProcessDesign(raw: unknown, processDesignHash: Hex | string): Anchored<ProcessDesign> | null {
     if (raw === null || typeof raw !== "object" || !Array.isArray((raw as { agreements?: unknown }).agreements)) return null;

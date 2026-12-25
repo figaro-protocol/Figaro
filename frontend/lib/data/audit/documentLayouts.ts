@@ -7,7 +7,7 @@
  *
  * Every reference resolves through a mark a clause's spec declares in its `block`,
  * never by clause id and never by a field's name, so a layout projects identically
- * over an assembly this codebase has never seen. A section names the words a spec
+ * over a process design this codebase has never seen. A section names the words a spec
  * uses in `block.runtime.documentPart` (cargo, freight-class, delivery-terms,
  * carriage); a route is the one `block.checkout.endpoints` marks. That is what
  * makes this open-world: the layouts are hardcoded here, but they carry no
@@ -31,7 +31,7 @@ import type { DocumentLayout } from "@/lib/data/audit/documentProjection";
  *  was committed. The norm separates a VAT identifier (BT-31 seller, BT-48 buyer) from a
  *  tax registration identifier (BT-32); a profile states one number and not which of
  *  these it is, so the rows carry no BT identifier.
- *  Applies wherever a clause whose spec marks priced lines was committed; its currency
+ *  Applies wherever a clause whose spec marks priced lines was committed; its token
  *  is the commitment's token, never a clause's. */
 const COMMERCIAL_INVOICE: DocumentLayout = {
     genre: "commercial-invoice",
@@ -46,7 +46,7 @@ const COMMERCIAL_INVOICE: DocumentLayout = {
         { label: "Seller tax identifier", ref: { partyTaxNumber: "seller" } },
         { label: "Buyer (BG-7)", ref: { party: "buyer" } },
         { label: "Buyer tax identifier", ref: { partyTaxNumber: "buyer" } },
-        { label: "Currency (BT-5)", ref: { currency: true } },
+        { label: "Currency (BT-5)", ref: { token: true } },
     ],
     lines: {
         fields: [

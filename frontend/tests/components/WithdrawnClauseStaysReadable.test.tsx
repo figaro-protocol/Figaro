@@ -11,7 +11,7 @@
  * still names it through its spec.
  *
  * Proves: the designer's drawer does not offer a withdrawn agreement-scoped
- * clause, the assembly terms panel does not offer a withdrawn assembly-scoped
+ * clause, the process design clauses panel does not offer a withdrawn process-design-scoped
  * one, each still offers a live one, and the review of an order that
  * committed the withdrawn clause shows its committed values and names it by
  * its spec's title.
@@ -32,7 +32,7 @@ vi.mock("@/lib/registries/useClauseRegistry", async () =>
 vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(18));
 
 import { AgreementDrawer } from "@/app/(tools)/processes/designer/_components/AgreementDrawer";
-import { AssemblyTermsPanel } from "@/app/(tools)/processes/designer/_components/AssemblyTermsPanel";
+import { ProcessDesignClausesPanel } from "@/app/(tools)/processes/designer/_components/ProcessDesignClausesPanel";
 import { AgreementReview } from "@/components/runtime/AgreementReview";
 import { createSyntheticRootOrder, startSyntheticSession } from "@/lib/designer/syntheticProcess";
 import { describeClause } from "@/lib/shared/clauseSpecSource";
@@ -40,7 +40,7 @@ import { keyOf, primeClauseSpecs } from "../lib/primeClauseSpecs";
 
 beforeAll(async () => {
     await primeClauseSpecs(["figaro-commerce", "figaro-schedule", "figaro-applicable-law", "figaro-arbitration-kleros"]);
-    // The schedule (agreement-scoped) and the applicable law (assembly-scoped)
+    // The schedule (agreement-scoped) and the applicable law (process-design-scoped)
     // are withdrawn; the commerce and the arbitration clauses stay live.
     withdrawn.add(keyOf("figaro-schedule").toLowerCase());
     withdrawn.add(keyOf("figaro-applicable-law").toLowerCase());
@@ -55,10 +55,10 @@ describe("a withdrawn clause leaves the offer for a new composition", () => {
         expect(screen.queryByTestId(`drawer-registry-clause-${keyOf("figaro-schedule")}`)).toBeNull();
     });
 
-    it("the assembly terms panel offers the live clause and not the withdrawn one", () => {
-        render(<AssemblyTermsPanel values={{}} onToggleClause={() => {}} onSetClauseField={() => {}} />);
-        expect(screen.getByTestId(`assembly-terms-clause-${keyOf("figaro-arbitration-kleros")}`)).toBeTruthy();
-        expect(screen.queryByTestId(`assembly-terms-clause-${keyOf("figaro-applicable-law")}`)).toBeNull();
+    it("the process design clauses panel offers the live clause and not the withdrawn one", () => {
+        render(<ProcessDesignClausesPanel values={{}} onToggleClause={() => {}} onSetClauseField={() => {}} />);
+        expect(screen.getByTestId(`process-design-clauses-clause-${keyOf("figaro-arbitration-kleros")}`)).toBeTruthy();
+        expect(screen.queryByTestId(`process-design-clauses-clause-${keyOf("figaro-applicable-law")}`)).toBeNull();
     });
 });
 

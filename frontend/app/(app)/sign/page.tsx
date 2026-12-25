@@ -452,8 +452,8 @@ function SignPageContent() {
     const { pathRead, orderPath, relays: signRelays, relay: signRelay, pathReady } = commitAct;
 
     // Token and bond amount for approval flow
-    const approvalCurrency = commitment?.token as `0x${string}` | undefined;
-    const { decimals: tokenDecimals } = useTokenDecimals(approvalCurrency);
+    const approvalToken = commitment?.token as `0x${string}` | undefined;
+    const { decimals: tokenDecimals } = useTokenDecimals(approvalToken);
     const quoted = parseSendableToken(quotePrice, tokenDecimals);
     const quoteRefused = typedAmountRefusal(quotePrice, tokenDecimals);
     const quoteInput = (
@@ -470,7 +470,7 @@ function SignPageContent() {
             {quoteRefused && <p className="text-error-fg text-xs" role="alert" data-testid="quote-price-invalid">{quoteRefused}</p>}
         </>
     );
-    const { data: currencySymbol } = useTokenSymbol(approvalCurrency ?? "");
+    const { data: tokenSymbol } = useTokenSymbol(approvalToken ?? "");
 
     // SELLER-side swap funding — the on-ramp into the process denomination
     // (the buyer picked it; the seller can't have known in advance). The
@@ -487,7 +487,7 @@ function SignPageContent() {
     const ownProfile = presentValue(useMemberProfileDocument(ownMetadataURI));
     const swapFunding = useSwapFunding({
         party: isSeller ? address : undefined,
-        currency: approvalCurrency,
+        token: approvalToken,
         acceptedTokens: ownProfile?.acceptedTokens,
     });
     const { candidates: sellerFundingCandidates, fundingToken: sellerFundingToken, setFundingToken: setSellerFundingToken } = swapFunding;
@@ -497,7 +497,7 @@ function SignPageContent() {
     // A seller SHORT of the denomination has no other way through accept, so
     // insufficiency auto-opens it.
     const [fundingOpen, setFundingOpen] = useState(false);
-    const { read: myDenominationBalance } = useTokenBalance(approvalCurrency, isSeller ? address : undefined);
+    const { read: myDenominationBalance } = useTokenBalance(approvalToken, isSeller ? address : undefined);
     // Where the chosen funding token stands with Permit2 — the one derived
     // state the funding panel shows and the counter-sign button obeys. A
     // counter-sign with a funding leg broadcasts swapAndCommit, which pulls
@@ -506,7 +506,7 @@ function SignPageContent() {
     // its accept signature binds.
     const sellerMargin = useFundingMargin({
         party: isSeller ? address : undefined,
-        currency: approvalCurrency,
+        token: approvalToken,
         fundingToken: sellerFundingToken,
         fundingSymbol: fundingSymbolOf(sellerFundingCandidates, sellerFundingToken),
     }).marginFor(myBondAmount);
@@ -546,7 +546,7 @@ function SignPageContent() {
         if (!parsed?.agreement || !commitment) return null;
         if (designRead.status !== "present") return null;
         // A design the agreement names that could not be read is the
-        // validator's own refusal (its verdict names the unread assembly), and
+        // validator's own refusal (its verdict names the unread process design), and
         // the review shows it before any signature: the gate refuses what it
         // cannot read, and the party reads why rather than no verdict at all.
         // A public form is checked for what a candidate can read of it
@@ -557,7 +557,7 @@ function SignPageContent() {
         // The design read resolved empty: the review says which design was
         // not read, apart from the other issues. With no design in hand, the
         // validator's one `(provenance) processDesignHash` issue is that unread
-        // assembly (`designIssues`), so it is the heading and not an item; a
+        // process design (`designIssues`), so it is the heading and not an item; a
         // malformed provenance raises no such issue and is not called unread.
         const unreadIssue = designRead.value.design === null
             ? check.issues.find((issue) => issue.clause === "(provenance)" && issue.path === "processDesignHash")
@@ -620,7 +620,7 @@ function SignPageContent() {
         ? findListingByAddress(catalogsRead.value, commitment.seller) ?? null
         : null;
     const listedToken = sellerCatalog?.defaultTokenAddress as `0x${string}` | undefined;
-    const listedInAnotherToken = !!listedToken && !!approvalCurrency && !hexEqual(listedToken, approvalCurrency);
+    const listedInAnotherToken = !!listedToken && !!approvalToken && !hexEqual(listedToken, approvalToken);
     const { data: listedSymbol } = useTokenSymbol(listedInAnotherToken ? listedToken : "");
     const listedBeside = listedInAnotherToken && sellerCatalog
         ? pricedLineItems(parsed?.agreement ?? null).lines.map((line) => ({
@@ -632,7 +632,7 @@ function SignPageContent() {
     // The buyer's ceiling on a quote request, as both answers to one state it.
     const quoteCeiling = commitment && (
         <span className="font-semibold" data-testid="quote-ceiling">
-            {tokenFigureWithSymbol(commitment.payment, tokenDecimals, currencySymbol)}
+            {tokenFigureWithSymbol(commitment.payment, tokenDecimals, tokenSymbol)}
         </span>
     );
     // Where an answer goes, shown before either way of answering.
@@ -792,10 +792,10 @@ function SignPageContent() {
 
                     {listedInAnotherToken && (
                         <div className="text-xs space-y-1.5 text-ink-body border-t border-default pt-3" data-testid="sign-listed-prices">
-                            {listedSymbol && currencySymbol && (
+                            {listedSymbol && tokenSymbol && (
                                 <p className="text-ink-muted">
                                     Your catalog lists in {listedSymbol}; the buyer pays in{" "}
-                                    {currencySymbol} and asks you to sign these amounts. Sign them or decline.
+                                    {tokenSymbol} and asks you to sign these amounts. Sign them or decline.
                                 </p>
                             )}
                             {listedBeside.map((line, i) => (
@@ -813,14 +813,14 @@ function SignPageContent() {
                                         <span data-testid={`sign-listed-price-signed-${line.itemId ?? i}`}>
                                             {unitPriceFigure(line.unitPrice, (amount) => tokenFigure(amount, tokenDecimals))}
                                         </span>{" "}
-                                        {currencySymbol ?? ""} each
+                                        {tokenSymbol ?? ""} each
                                     </span>
                                 </div>
                             ))}
                             <div className="flex justify-between font-medium">
                                 <span>Payment you sign</span>
                                 <span className="tabular-nums" data-testid="sign-listed-prices-payment">
-                                    {tokenFigureWithSymbol(commitment.payment, tokenDecimals, currencySymbol)}
+                                    {tokenFigureWithSymbol(commitment.payment, tokenDecimals, tokenSymbol)}
                                 </span>
                             </div>
                         </div>
@@ -835,7 +835,7 @@ function SignPageContent() {
                         <div className="flex justify-between">
                             <span>Payment</span>
                             <span data-testid="sign-payment">
-                                {tokenFigureWithSymbol(commitment.payment, tokenDecimals, currencySymbol)}
+                                {tokenFigureWithSymbol(commitment.payment, tokenDecimals, tokenSymbol)}
                             </span>
                         </div>
                         {/* A wallet that is neither party locks no bond: no row, never a zero. */}
@@ -843,7 +843,7 @@ function SignPageContent() {
                             <div className="flex justify-between">
                                 <span>{myBondLabel}</span>
                                 <span data-testid="sign-my-bond">
-                                    {tokenFigureWithSymbol(myBondAmount, tokenDecimals, currencySymbol)}
+                                    {tokenFigureWithSymbol(myBondAmount, tokenDecimals, tokenSymbol)}
                                 </span>
                             </div>
                         )}
@@ -896,7 +896,7 @@ function SignPageContent() {
                         counter-sign, or the buyer's signature): read-only,
                         probed with this party's own bond. It blocks nothing. */}
                     <TokenContractPanel
-                        token={approvalCurrency}
+                        token={approvalToken}
                         holder={isBuyer || isSeller ? address : undefined}
                         amount={myBondAmount ?? undefined}
                         path={orderPath}
@@ -940,7 +940,7 @@ function SignPageContent() {
                         </p>
                     )}
                     {needsMySignature && !isPublicForm && <CommitDeadlineHold reads={commitAct} testIdPrefix="sign-counter-sign" />}
-                    {needsMySignature && commitAct.offered && myBondAmount !== null && !approvalDone && approvalOffered && approvalCurrency && orderPath && namedPathContract(orderPath) && (
+                    {needsMySignature && commitAct.offered && myBondAmount !== null && !approvalDone && approvalOffered && approvalToken && orderPath && namedPathContract(orderPath) && (
                         <div className="space-y-2">
                             <h3 className="text-xs font-semibold text-ink-body">Payment Authorization</h3>
                             <p className="text-xs text-ink-muted">
@@ -952,7 +952,7 @@ function SignPageContent() {
                                 balance is no gate for the authorization (the buyer's
                                 checkout reads the same rule). */}
                             <TokenApprovalFlow
-                                tokenAddress={approvalCurrency}
+                                tokenAddress={approvalToken}
                                 requiredAmount={myBondAmount}
                                 onApprovalComplete={() => setApprovalDone(true)}
                                 fundedAtCommit={sellerFundingToken !== null}
@@ -988,7 +988,7 @@ function SignPageContent() {
                                 <SwapFundingPanel
                                     candidates={sellerFundingCandidates}
                                     party={address as `0x${string}`}
-                                    currencySymbol={currencySymbol ?? ""}
+                                    tokenSymbol={tokenSymbol ?? ""}
                                     fundingToken={sellerFundingToken}
                                     onSelect={setSellerFundingToken}
                                     authorization={sellerFunding}

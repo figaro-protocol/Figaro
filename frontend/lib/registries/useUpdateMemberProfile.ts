@@ -2,14 +2,14 @@
  * lib/registries/useUpdateMemberProfile.ts
  *
  * Shared edit-side write path for the four member-managed
- * surfaces (profile / catalog-link / assemblies / agents).
+ * surfaces (profile / catalog-link / process designs / agents).
  * Each of these resolves on-chain through one mechanism —
  * `MembersRegistry.updateProfile(metadataURI)` — so they share
  * the same workflow:
  *
  *   1. Take a partial draft of the fields the user just edited.
  *   2. Merge with the wallet's current on-chain profile so
- *      unchanged fields (catalogURI, processBindings,
+ *      unchanged fields (catalogURI, processDesignBindings,
  *      services, branding, etc.) survive the round-trip.
  *   3. Validate the merged document via `parseMemberProfileDocument`
  *      so a malformed update fails before it leaves the browser, and

@@ -29,7 +29,7 @@ import { OnboardingReview } from "@/components/members/OnboardingReview";
 const STAKE_WORDS = /Stake: 0\.01 tokens of the chain’s native token/;
 
 beforeEach(() => {
-    review.state = { ...FILLED_DRAFT, assemblies: [{ processDesignHash: `0x${"ab".repeat(32)}` }] };
+    review.state = { ...FILLED_DRAFT, processDesignBindings: [{ processDesignHash: `0x${"ab".repeat(32)}` }] };
     // A connected wallet is not registered.
     review.registration = { status: "present", value: { registered: false } };
     m.account = { address: undefined, isConnected: false };

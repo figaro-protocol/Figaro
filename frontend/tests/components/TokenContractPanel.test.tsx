@@ -1,5 +1,5 @@
 /**
- * TokenContractPanel — what the bond's token's own contract can do, shown
+ * TokenContractPanel — what the bond token's own contract can do, shown
  * before a party signs. It renders the SDK's `readTokenReport` through
  * `useTokenContractRead`; here that hook is stood in for, so each state of
  * the read is set by the test:
@@ -47,7 +47,7 @@ vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: "TKN" 
 import { TokenContractPanel } from "@/components/runtime/TokenContractPanel";
 
 /** Words the panel never shows, in any state: no verdict on a token, no
- *  "report" (an attestation in Figaro), no currency, no bare record. */
+ *  "report" (an attestation in Figaro), no "currency", no bare record. */
 const NEVER = /\bsafe\b|verified|trusted|audited|\bscore|currency|\breport|\brecord\b/i;
 
 function report(findings: TokenFinding[]): NetworkRead<TokenReport> {

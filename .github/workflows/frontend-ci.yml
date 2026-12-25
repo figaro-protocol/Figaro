@@ -8,7 +8,7 @@ on:
       - "frontend/**"
       # The unit tests read these beside the frontend: the clause specs, the
       # contracts' ABIs, the SDK's source, the deployment records, the
-      # reference agreements and assemblies, the builder docs, and the devnet
+      # reference agreements and process designs, the builder docs, and the devnet
       # swap venue's source (tests/support/mockSwapVenueAbi.ts).
       - "clauses/**"
       - "test/fixtures/**"

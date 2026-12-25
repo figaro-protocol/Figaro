@@ -3,7 +3,7 @@
  * terms panel is what the canvas keeps.
  *
  * The join under test: the real `AgreementDrawer`'s and the real
- * `AssemblyTermsPanel`'s checkboxes → their handlers' arguments → the real
+ * `ProcessDesignClausesPanel`'s checkboxes → their handlers' arguments → the real
  * `DesignerCanvas` state → the autosave in localStorage. Neither surface is
  * doubled. The topology canvas is a prop capture, used only to select an
  * order as a click on a node does; the clause rows are the primed specs.
@@ -51,7 +51,7 @@ vi.mock("@/lib/registries/useClauseRegistry", async (importOriginal) => {
 });
 vi.mock("@/app/(tools)/processes/designer/_components/CompositionAssist", () => ({ CompositionAssist: () => null }));
 
-import { NewAssemblyClient } from "@/app/(tools)/processes/designer/new/NewAssemblyClient";
+import { NewProcessDesignClient } from "@/app/(tools)/processes/designer/new/NewProcessDesignClient";
 import { loadAutosave } from "@/lib/designer/syntheticDesignStore";
 import { keyOf, primeClauseSpecs } from "../lib/primeClauseSpecs";
 
@@ -68,7 +68,7 @@ describe("DesignerCanvas — the real drawer and the real terms panel write the 
     });
 
     async function mountWithTwoOrders() {
-        await mountCanvas(<NewAssemblyClient />);
+        await mountCanvas(<NewProcessDesignClient />);
         const root = await addOrderUnderRoot();
         const second = canvas().orders[1].orderHash;
         return { root, second };
@@ -86,7 +86,7 @@ describe("DesignerCanvas — the real drawer and the real terms panel write the 
         expect((screen.getByTestId(`drawer-registry-clause-${schedule}`) as HTMLInputElement).checked).toBe(true);
         const saved = loadAutosave(null);
         expect(Object.keys(saved?.clausesByOrderId?.[second] ?? {})).toEqual([schedule]);
-        expect(saved?.processClauses ?? {}).toEqual({});
+        expect(saved?.processDesignClauses ?? {}).toEqual({});
 
         // Unticking takes it out again, by the same key.
         await act(async () => { fireEvent.click(screen.getByTestId(`drawer-registry-clause-${schedule}`)); });
@@ -97,11 +97,11 @@ describe("DesignerCanvas — the real drawer and the real terms panel write the 
     it("a term ticked in the terms panel lands on the whole design, and on no order", async () => {
         const { root, second } = await mountWithTwoOrders();
         const law = keyOf("figaro-applicable-law");
-        await act(async () => { fireEvent.click(await screen.findByTestId(`assembly-terms-clause-${law}`)); });
+        await act(async () => { fireEvent.click(await screen.findByTestId(`process-design-clauses-clause-${law}`)); });
 
-        expect((screen.getByTestId(`assembly-terms-clause-${law}`) as HTMLInputElement).checked).toBe(true);
+        expect((screen.getByTestId(`process-design-clauses-clause-${law}`) as HTMLInputElement).checked).toBe(true);
         const saved = loadAutosave(null);
-        expect(Object.keys(saved?.processClauses ?? {})).toEqual([law]);
+        expect(Object.keys(saved?.processDesignClauses ?? {})).toEqual([law]);
         for (const id of [root, second]) expect(Object.keys(saved?.clausesByOrderId?.[id] ?? {})).not.toContain(law);
     });
 });

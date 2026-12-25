@@ -20,10 +20,10 @@ vi.mock("@/lib/core/eventCache", async () => ({
     ...(await import("../support/registryNet")).logReads(),
 }));
 
-const assembliesMock = vi.fn();
-vi.mock("@/lib/registries/useProcessRegistry", () => ({
-    usePublishedAssemblies: () => assembliesMock(),
-    useAllPublishedAssemblies: () => assembliesMock(),
+const processDesignsMock = vi.fn();
+vi.mock("@/lib/registries/useProcessDesignRegistry", () => ({
+    usePublishedProcessDesigns: () => processDesignsMock(),
+    useAllPublishedProcessDesigns: () => processDesignsMock(),
 }));
 
 vi.mock("@/app/(app)/discover/_components/useDeviceLocation", () => ({
@@ -51,17 +51,17 @@ function binding(bindingId: string, subjectAddress: string, processDesignHash: s
 describe("the member listings read from the registry's logs and each member's own profile", () => {
     beforeEach(() => {
         clearNet();
-        assembliesMock.mockReturnValue({ read: { status: "present", value: [{ processDesignHash: HELD }] } });
+        processDesignsMock.mockReturnValue({ read: { status: "present", value: [{ processDesignHash: HELD }] } });
     });
 
     it("keeps only the bindings the list of keys holds, and lists a member left with none", async () => {
         const both = pin({
             name: "Binds Two",
-            processBindings: [binding("held", BOTH, HELD), binding("claimed", BOTH, NOT_HELD)],
+            processDesignBindings: [binding("held", BOTH, HELD), binding("claimed", BOTH, NOT_HELD)],
         });
         const neither = pin({
             name: "Binds None Held",
-            processBindings: [binding("claimed", NEITHER, ALSO_NOT_HELD)],
+            processDesignBindings: [binding("claimed", NEITHER, ALSO_NOT_HELD)],
         });
         memberRegistered(BOTH, both, 100n);
         memberRegistered(NEITHER, neither, 110n);
@@ -73,13 +73,13 @@ describe("the member listings read from the registry's logs and each member's ow
         const listings = read.status === "present" ? read.value : [];
         expect(listings.map((l) => l.name)).toEqual(["Binds Two", "Binds None Held"]);
         expect(listings[0].address.toLowerCase()).toBe(BOTH.toLowerCase());
-        expect(listings[0].bindings.map((b) => b.assemblyHash)).toEqual([HELD]);
+        expect(listings[0].bindings.map((b) => b.processDesignHash)).toEqual([HELD]);
         expect(listings[1].bindings).toEqual([]);
     });
 
     it("/discover shows a card for a member with only a buyer side, and none for a member that requested its stake back", async () => {
         const buyerOnly = pin({ name: "Buys Only", buyerProcessDesigns: [{ processDesignHash: HELD }] });
-        const leaving = pin({ name: "Has Left", processBindings: [binding("held", LEAVING, HELD)] });
+        const leaving = pin({ name: "Has Left", processDesignBindings: [binding("held", LEAVING, HELD)] });
         memberRegistered(BUYER_ONLY, buyerOnly, 100n);
         memberRegistered(LEAVING, leaving, 110n);
         memberLeaving(LEAVING, 200n);

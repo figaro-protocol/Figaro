@@ -141,7 +141,7 @@ vault_owners() {
 
 populate() { # <script> — the registries from the record, run from frontend/
   export RPC_URL
-  export DEPLOYMENT_RECORD="$RECORD"   # a reference that pins an address of the deployment (deployTimeCurrency) reads it here
+  export DEPLOYMENT_RECORD="$RECORD"   # a reference that pins an address of the deployment (deployTimeToken) reads it here
   export NEXT_PUBLIC_KEY_REGISTRY="$(rec keyRegistry)"
   export NEXT_PUBLIC_MEMBERS_REGISTRY="$(rec membersRegistry)"
   (cd "$REPO_ROOT/frontend" && node "scripts/$1")
@@ -197,7 +197,7 @@ case "$STEP" in
     unset REGISTRAR_VAULT SEED_CLAUSES
     export PROCESS_DESIGN_TOKEN_ADDRESS="$(plan --get process-design-token)"
     if [ "$#" -gt 0 ]; then export SEED_PROCESS_DESIGNS="$(IFS=,; echo "$*")"; else unset SEED_PROCESS_DESIGNS; fi
-    echo "   process designs: ${SEED_PROCESS_DESIGNS:-every one still missing}; token $PROCESS_DESIGN_TOKEN_ADDRESS, or the record's entry a file names (deployTimeCurrency)"
+    echo "   process designs: ${SEED_PROCESS_DESIGNS:-every one still missing}; token $PROCESS_DESIGN_TOKEN_ADDRESS, or the record's entry a file names (deployTimeToken)"
     populate populate-clauses.mjs ;;
 
   member)

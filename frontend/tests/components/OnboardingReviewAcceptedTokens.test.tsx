@@ -29,8 +29,8 @@ const m = vi.hoisted(() => ({
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock());
 // The registry's published process designs: the read is the transport.
-vi.mock("@/lib/registries/assemblyChoices", () => ({
-    useAssemblyChoices: () => ({ read: m.choices, refetch: vi.fn() }),
+vi.mock("@/lib/registries/processDesignChoices", () => ({
+    useProcessDesignChoices: () => ({ read: m.choices, refetch: vi.fn() }),
 }));
 vi.mock("@/hooks/useTokenSymbol", () => ({
     useTokenSymbol: (address: string) => ({ data: address.toLowerCase() === TOKEN_B ? "BBB" : undefined }),
@@ -40,16 +40,16 @@ import { OnboardingReview } from "@/components/members/OnboardingReview";
 import { loadPinned } from "../support/pinnedSpec";
 
 const canonical = authoredSpec("figaro-utility-token");
-// The canonical spec declares `currency` as the designer's fill: a pin.
+// The canonical spec declares `token` as the designer's fill: a pin.
 const PIN = pinSpec(canonical);
 
-/** A loaded published process design whose design-scoped clauses pin `currency`. */
-function choice(processDesignHash: string, currency: string) {
-    const hydratedAssembly = {
-        assembly: { name: "d", agreements: [], processClauses: { [PIN.clauseKey]: { currency } } },
+/** A loaded published process design whose design-scoped clauses pin `token`. */
+function choice(processDesignHash: string, token: string) {
+    const hydratedProcessDesign = {
+        processDesign: { name: "d", agreements: [], processDesignClauses: { [PIN.clauseKey]: { token } } },
         agreements: {},
     } as unknown as HydratedProcessDesign;
-    return { processDesignHash, hydratedAssembly, state: "loaded" };
+    return { processDesignHash, hydratedProcessDesign, state: "loaded" };
 }
 
 describe("/members/review — the accepted tokens", () => {
@@ -63,7 +63,7 @@ describe("/members/review — the accepted tokens", () => {
         review.deposit = { status: "pending" };
         review.state = {
             profile: { name: "Seller", defaultTokenAddress: TOKEN_A, acceptedTokens: [{ address: TOKEN_A, symbol: "AAA" }] },
-            assemblies: [{ processDesignHash: BOUND, bindingId: "b" }],
+            processDesignBindings: [{ processDesignHash: BOUND, bindingId: "b" }],
         };
     });
 

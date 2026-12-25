@@ -2,7 +2,7 @@
  * A swap-funded checkout of several orders, end to end through the client:
  * the funding panel's cap (`useFundingMargin`), the quote of every leg before
  * the first signature (`quoteBuyerFunding`) and the checkout walk
- * (`executeAssemblyCheckout`).
+ * (`executeProcessDesignCheckout`).
  *
  * Each order's swap pulls its own whole cap through Permit2 from the one
  * allowance (`WitnessSwapAndCommitCoordinator._fund`), one commit after
@@ -47,11 +47,11 @@ vi.mock("@/lib/composability/swapVenue", async (importOriginal) => ({
 vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(6));
 vi.mock("@/lib/core/useTokenBalance", () => ({ default: () => ({ read: { status: "present", value: 10n ** 30n } }) }));
 
-import { executeAssemblyCheckout, planProcessOrders, type AssemblyCheckoutParams } from "@/lib/checkout/assemblyCheckout";
+import { executeProcessDesignCheckout, planProcessOrders, type ProcessDesignCheckoutParams } from "@/lib/checkout/processDesignCheckout";
 import { useOrderCommitmentFlow, type BuyerFundingRequest } from "@/lib/checkout/orderCommitmentFlow";
 import { useFundingMargin } from "@/lib/composability/useFundingMargin";
 import type { OrderPreview } from "@/lib/checkout/orderPreview";
-import type { BoundAssembly } from "@/lib/registries/useMemberBoundAssemblies";
+import type { BoundProcessDesign } from "@/lib/registries/useMemberBoundProcessDesigns";
 import { hydrateAuthored, keyOf, pinSpec, primeClauseSpecs } from "./primeClauseSpecs";
 import { loadPinnedBesideFiles } from "../support/pinnedSpec";
 
@@ -70,7 +70,7 @@ const SERVICE = pinSpec({
 });
 
 let hydrated: HydratedProcessDesign;
-let params: AssemblyCheckoutParams & { salt: (nodeId: string) => bigint; deadline: bigint };
+let params: ProcessDesignCheckoutParams & { salt: (nodeId: string) => bigint; deadline: bigint };
 
 beforeAll(async () => {
     await primeClauseSpecs(["figaro-commerce"]);
@@ -86,10 +86,10 @@ beforeAll(async () => {
     params = {
         buyer: BUYER,
         leadSellerAddress: LEAD,
-        currency: TOKEN,
+        token: TOKEN,
         payment: 1_000_001n,
         lineItems: [{ itemId: "i1", name: "Coffee", quantity: 1, unitPrice: "1000001" }],
-        assembly: { slug: "asm-legs", name: "Legs", hydratedAssembly: hydrated, coSellerBindings: [] } as BoundAssembly,
+        processDesign: { slug: "process-design-legs", name: "Legs", hydratedProcessDesign: hydrated, coSellerBindings: [] } as BoundProcessDesign,
         sellerCatalogs: [],
         tokenDecimals: 6,
         salt: () => 7n,
@@ -106,7 +106,7 @@ beforeAll(async () => {
 async function panelCap(): Promise<{ cap: bigint; bps: number; bonds: bigint[] }> {
     const orders = await planProcessOrders(params, { chainId: 31337 });
     const bonds = orders.map((o) => 2n * o.commitment.payment);
-    const { result } = renderHook(() => useFundingMargin({ party: BUYER, currency: TOKEN, fundingToken: INPUT_TOKEN, fundingSymbol: "FND" }).marginFor(bonds));
+    const { result } = renderHook(() => useFundingMargin({ party: BUYER, token: TOKEN, fundingToken: INPUT_TOKEN, fundingSymbol: "FND" }).marginFor(bonds));
     await waitFor(() => expect(result.current.maxInput).not.toBeNull());
     return { cap: result.current.maxInput!, bps: result.current.bps!, bonds };
 }
@@ -115,7 +115,7 @@ async function checkout(approvedInput: bigint, bps: number) {
     const { result: flow } = renderHook(() => useOrderCommitmentFlow());
     const signed: { preview: OrderPreview; funding: BuyerFundingRequest | undefined }[] = [];
     let funding: BuyerFundingRequest | undefined;
-    const run = executeAssemblyCheckout(params, {
+    const run = executeProcessDesignCheckout(params, {
         chainId: 31337,
         readResolveCap: async () => 10,
         prepareSignatures: async (previews) => {

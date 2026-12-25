@@ -16,8 +16,8 @@ let searchParams = "family=clauses";
 
 const clauseEventsMock = vi.fn();
 vi.mock("@/lib/registries/useClauseRegistry", () => ({ useAllRegisteredClauses: () => clauseEventsMock() }));
-const assembliesMock = vi.fn();
-vi.mock("@/lib/registries/assemblyChoices", () => ({ useAssemblyChoices: () => assembliesMock() }));
+const processDesignsMock = vi.fn();
+vi.mock("@/lib/registries/processDesignChoices", () => ({ useProcessDesignChoices: () => processDesignsMock() }));
 
 import { RegistryExplorer } from "@/components/registries/RegistryExplorer";
 import { loadPinned, pinMinimalSpec } from "../support/pinnedSpec";
@@ -34,7 +34,7 @@ const ev = (clauseKey: string) => ({
 const present = (value: unknown) => ({ read: { status: "present", value } });
 
 describe("RegistryExplorer — a row only once its content resolves; a failed read renders nothing", () => {
-    beforeEach(() => { _resetClauseSpecCache_TESTING_ONLY(); assembliesMock.mockReturnValue(present([])); });
+    beforeEach(() => { _resetClauseSpecCache_TESTING_ONLY(); processDesignsMock.mockReturnValue(present([])); });
     afterEach(() => { _resetClauseSpecCache_TESTING_ONLY(); });
 
     it("a clause whose spec has not resolved, or failed verification, is no row — no hash as its name, no placeholder article", async () => {
@@ -141,7 +141,7 @@ describe("RegistryExplorer — a row only once its content resolves; a failed re
         expect(screen.queryByTestId("registry-read-failed")).toBeNull();
     });
 
-    it("\"assemblies composing it\" carries the clause facet INTO the assemblies family — the family change resets only what the click did not set", async () => {
+    it("\"process designs composing it\" carries the clause facet INTO the process designs family — the family change resets only what the click did not set", async () => {
         searchParams = "family=clauses&article=logistics";
         await loadPinned(cargo, `ipfs://${cargo.clauseKey}`);
         clauseEventsMock.mockReturnValue(present([ev(cargo.clauseKey)]));
@@ -152,24 +152,24 @@ describe("RegistryExplorer — a row only once its content resolves; a failed re
 
         expect(replaceMock).toHaveBeenCalledTimes(1);
         const url = String(replaceMock.mock.calls[0][0]);
-        expect(url).toContain("family=assemblies");
+        expect(url).toContain("family=process-designs");
         expect(url).toContain(`clause=${cargo.clauseKey}`);
         // The clauses-only article facet is dropped by the family change.
         expect(url).not.toContain("article=");
     });
 
-    it("an assembly still loading is no row; a loaded one shows its name and summary", () => {
-        searchParams = "family=assemblies";
+    it("a process design still loading is no row; a loaded one shows its name and summary", () => {
+        searchParams = "family=process-designs";
         clauseEventsMock.mockReturnValue(present([]));
-        assembliesMock.mockReturnValue(present([
-            { slug: "asm-fresh", registeredBy: "0xAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", processDesignHash: "0x1", contentURI: "ipfs://a", blockNumber: 2n, networkTargets: [], state: "loading", name: "asm-fresh", agreementCount: null, clauses: null, hydratedAssembly: null },
-            { slug: "asm-named", registeredBy: "0xAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", processDesignHash: "0x2", contentURI: "ipfs://b", blockNumber: 3n, networkTargets: [], state: "loaded", name: "Containerized import chain", agreementCount: 3, clauses: [], hydratedAssembly: { assembly: { name: "Containerized import chain", summary: "Six bonded parties move a container.", agreements: [] }, agreements: {} } },
+        processDesignsMock.mockReturnValue(present([
+            { slug: "process-design-fresh", registeredBy: "0xAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", processDesignHash: "0x1", contentURI: "ipfs://a", blockNumber: 2n, networkTargets: [], state: "loading", name: "process-design-fresh", agreementCount: null, clauses: null, hydratedProcessDesign: null },
+            { slug: "process-design-named", registeredBy: "0xAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", processDesignHash: "0x2", contentURI: "ipfs://b", blockNumber: 3n, networkTargets: [], state: "loaded", name: "Containerized import chain", agreementCount: 3, clauses: [], hydratedProcessDesign: { processDesign: { name: "Containerized import chain", summary: "Six bonded parties move a container.", agreements: [] }, agreements: {} } },
         ]));
 
         render(<RegistryExplorer />);
 
-        expect(screen.queryByTestId("assembly-view-asm-fresh")).toBeNull();
-        expect(screen.getByTestId("assembly-view-asm-named").textContent).toBe("Containerized import chain");
+        expect(screen.queryByTestId("process-design-view-process-design-fresh")).toBeNull();
+        expect(screen.getByTestId("process-design-view-process-design-named").textContent).toBe("Containerized import chain");
         expect(screen.getByText("Six bonded parties move a container.")).toBeTruthy();
     });
 });
@@ -178,7 +178,7 @@ describe("RegistryExplorer — the family tabs are a WAI-ARIA tab set with 44px 
     beforeEach(() => {
         searchParams = "family=clauses";
         clauseEventsMock.mockReturnValue(present([]));
-        assembliesMock.mockReturnValue(present([]));
+        processDesignsMock.mockReturnValue(present([]));
     });
 
     it("each tab controls the one tabpanel, which is labeled by the selected tab and holds the results", () => {
@@ -230,7 +230,7 @@ describe("RegistryExplorer — the family tabs are a WAI-ARIA tab set with 44px 
 });
 
 describe("RegistryExplorer — the search field and the facet selects are the §7 form controls", () => {
-    beforeEach(() => { _resetClauseSpecCache_TESTING_ONLY(); assembliesMock.mockReturnValue(present([])); });
+    beforeEach(() => { _resetClauseSpecCache_TESTING_ONLY(); processDesignsMock.mockReturnValue(present([])); });
     afterEach(() => { _resetClauseSpecCache_TESTING_ONLY(); });
 
     it("each carries the class tokens of a 44px target on the tile radius and the focus token's ring (a style guard of the class list)", async () => {

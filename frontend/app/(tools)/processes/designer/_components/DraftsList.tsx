@@ -10,7 +10,7 @@ import {
     type DraftIndexEntry,
 } from "@/lib/designer/syntheticDesignStore";
 import { formatRelative } from "@/lib/shared/formatTimestamp";
-import { designerEditHref } from "@/lib/designer/forkAssembly";
+import { designerEditHref } from "@/lib/designer/forkProcessDesign";
 import { designerViewHref } from "@/lib/shared/designerViewHref";
 import { LIST_ROW, TOOL_LINK } from "./toolClasses";
 import { plural } from "@/lib/shared/utils";

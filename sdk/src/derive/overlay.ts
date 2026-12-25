@@ -85,7 +85,7 @@ export interface OverlayGraph {
     /** True when the key is the agreement format's reserved provenance leaf
      *  (`PROVENANCE_LEAF_KEY`) — compared to the format constant, never to a
      *  clause name. Its entries decode to `{ agreementHash, processDesignHash }`,
-     *  the registered agreement and assembly the attested order
+     *  the registered agreement and process design the attested order
      *  instantiated, with no spec. */
     provenanceLeaf: boolean;
     /** Entries in block order. */

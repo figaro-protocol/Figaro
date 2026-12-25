@@ -5,7 +5,7 @@
  * computed, so a green suite proved nothing about the world populate leaves.
  * This spec seeds NOTHING and connects NO wallet: it opens /discover the way a
  * first visitor does and asserts the populate sellers are there — each
- * surfacing because its profile binds a reference assembly populate anchored.
+ * surfacing because its profile binds a reference process design populate anchored.
  *
  * Chain facts are read out of band, never from the screen that shows them:
  * each populate seller's latest profile, fetched from the registry → IPFS,
@@ -15,7 +15,7 @@
  */
 import { test, expect } from '@playwright/test';
 import { mnemonicToAccount } from 'viem/accounts';
-import { discoverAnchoredAssemblies, memberProfileBindings } from './devnet-helpers';
+import { discoverAnchoredProcessDesigns, memberProfileBindings } from './devnet-helpers';
 import { collectConsoleErrors } from './test-helpers';
 import { ANVIL_MNEMONIC } from '../anvilAccounts';
 
@@ -26,16 +26,16 @@ const POPULATE_SELLERS = [
 ] as const;
 
 test.describe('/discover as a visitor (devnet)', () => {
-    test('every populate seller is bound to an anchored reference assembly', async () => {
-        const anchored = new Set((await discoverAnchoredAssemblies()).map((a) => a.processDesignHash.toLowerCase()));
-        expect(anchored.size, 'populate anchored at least one assembly').toBeGreaterThan(0);
+    test('every populate seller is bound to an anchored reference process design', async () => {
+        const anchored = new Set((await discoverAnchoredProcessDesigns()).map((a) => a.processDesignHash.toLowerCase()));
+        expect(anchored.size, 'populate anchored at least one process design').toBeGreaterThan(0);
         for (const [index, name] of POPULATE_SELLERS) {
             const address = mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: index }).address;
             const bindings = await memberProfileBindings(address);
-            expect(bindings.length, `${name} (anvil[${index}]) binds an assembly`).toBeGreaterThan(0);
+            expect(bindings.length, `${name} (anvil[${index}]) binds a process design`).toBeGreaterThan(0);
             expect(
                 bindings.some((b) => anchored.has(b.processDesignHash?.toLowerCase())),
-                `${name}'s binding names an anchored assembly`,
+                `${name}'s binding names an anchored process design`,
             ).toBe(true);
         }
     });

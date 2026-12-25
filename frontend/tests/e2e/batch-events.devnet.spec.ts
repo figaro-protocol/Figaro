@@ -56,7 +56,7 @@
  *
  * A second test commits, the same way, an order that names a registered
  * process design: a designer publishes one through the canvas
- * (`publishProbeAssembly`), the order's agreement names it, and the landing
+ * (`publishProbeProcessDesign`), the order's agreement names it, and the landing
  * transaction pays the designer, the DAO and the founder, each balance read
  * from the chain.
  *
@@ -72,9 +72,9 @@
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
 import { keccak256, maxUint256, parseEther, stringToHex, type Hex, type PublicClient } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { LOCAL_ANVIL, RPC_URL, deployPayoutRoutingStandIn, discoverAnchoredAssemblies, expectOrderFeeSharesReceived, keyOf, localPublicClient, namePayoutRoutingContract, pinJSONToIPFS, primeRegisteredClauseSpecs, readLocalDeploymentConfig, waitForConnected, seedAgreementLocator } from './devnet-helpers';
+import { LOCAL_ANVIL, RPC_URL, deployPayoutRoutingStandIn, discoverAnchoredProcessDesigns, expectOrderFeeSharesReceived, keyOf, localPublicClient, namePayoutRoutingContract, pinJSONToIPFS, primeRegisteredClauseSpecs, readLocalDeploymentConfig, waitForConnected, seedAgreementLocator } from './devnet-helpers';
 import { attachLocalSigner } from './local-signer';
-import { publishProbeAssembly } from './probeAssembly';
+import { publishProbeProcessDesign } from './probeProcessDesign';
 import { expectBatchCompleted, requireRelayBinary, submitRelayCommit, withRelay } from './relayProcess';
 import {
     BATCH_VERIFIER_ABI, CORE_ABI, ERC20_ABI, batchOrderFeesPaidIn, buildDomain, buildOrderAgreement, buildSignedClauseInclusionProof, calculateBonds, computeCheckoutHash,
@@ -391,8 +391,8 @@ test.describe('BATCH EVENTS — a batch-resolved order renders from chain events
         // ── A registered process design with a designer: published through the canvas, as
         //    relay-transport.devnet.spec.ts publishes its own. ──
         await gotoAsWallet(page, DESIGNER.address, '/?e2e=devnet');
-        const { slug, clauseKey } = await publishProbeAssembly(page);
-        const design = (await discoverAnchoredAssemblies()).find((a) => a.slug === slug);
+        const { slug, clauseKey } = await publishProbeProcessDesign(page);
+        const design = (await discoverAnchoredProcessDesigns()).find((a) => a.slug === slug);
         expect(design, 'the published design is read back from the chain').toBeTruthy();
         const designer = await readProcessDesigner(publicClient as unknown as ProcessDesignerReader, config.keyRegistry as Hex, design!.processDesignHash);
         expect([designer?.registeredBy.toLowerCase(), designer?.depositWithdrawn], 'the list of keys names this spec\'s designer for the design, and its deposit stands')

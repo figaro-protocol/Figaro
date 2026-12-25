@@ -29,7 +29,7 @@
  *              merchant-process → [Cardinal, Sterling] (the per-clause cursor
  *              hands B the first, C the second, by commit order),
  *              courier-process → [Harbor]. Each co-seller pins the
- *              assembly to its own profile (an order is offered to a seller
+ *              process design to its own profile (an order is offered to a seller
  *              only under a process design it binds).
  *   checkout → the buyer orders the kit from the lead: ONE place signs all
  *              FOUR orders through the same confirm gate; every sub priced
@@ -65,7 +65,7 @@ import { test, expect } from './devnet-multi-test';
 import { type Hex } from 'viem';
 import { mnemonicToAccount } from 'viem/accounts';
 import {
-    confirmAgreementPreviews, deliveryClauseKeys, keyOf, primeRegisteredClauseSpecs, discoverAnchoredAssemblies, readLocalDeploymentConfig, memberProfileBindings,
+    confirmAgreementPreviews, deliveryClauseKeys, keyOf, primeRegisteredClauseSpecs, discoverAnchoredProcessDesigns, readLocalDeploymentConfig, memberProfileBindings,
     publishOrAdoptReviewed, anchoredProcessDesignHash, isBindingOf, composeCommerceOn, openFreshDesigner, publishSealingKeys, reviewDraft, onboardSeller, canvasOrders,
     openOrderRegistry, pinnedAgreementText, localPublicClient, pinnedCatalogOf,
 } from './devnet-helpers';
@@ -78,7 +78,7 @@ const BUYER = ANVIL_ACCOUNTS[4] as Hex;
 const LEAD = {
     address: mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 17 }).address as Hex,
     name: 'Kit Works',
-    specialty: 'kit assembly lead',
+    specialty: 'kit process design lead',
     geohash: '9q8yyk8z5',
     product: { name: 'Component kit', price: '1' },
 };
@@ -96,14 +96,14 @@ test.beforeAll(async () => {
     EMISSIONS_CLAUSE = keyOf('figaro-emissions');
 });
 
-/** The diamond's SHAPE on-chain: four orders, one committing TWO assembly
+/** The diamond's SHAPE on-chain: four orders, one committing TWO process design
  *  parents, a courier-process final leg, an emissions leg. (The
  *  courier-process requirement also skips a mis-composed first anchoring
- *  attempt that persists on the devnet — an anchored assembly is immutable;
- *  a corrected composition is a NEW assembly, never an edit.) */
-async function findDiamondAssembly(): Promise<string | undefined> {
-    const assemblies = await discoverAnchoredAssemblies();
-    return assemblies.find(
+ *  attempt that persists on the devnet — an anchored process design is immutable;
+ *  a corrected composition is a NEW process design, never an edit.) */
+async function findDiamondProcessDesign(): Promise<string | undefined> {
+    const processDesigns = await discoverAnchoredProcessDesigns();
+    return processDesigns.find(
         (t) => t.agreements.length === 4
             && t.agreements.some((o) => Array.isArray(o.follows) && o.follows.length === 2)
             && t.agreements.some((o) => Object.keys(o.clauses ?? {}).includes(DELIVERY_CLAUSES.courier))
@@ -123,10 +123,10 @@ test.describe('KIT DIAMOND — a DAG join: one buyer, four orders, two parents o
         const balanceOf = (who: Hex) => tokenBalance(token, who);
 
         // ── AUTHOR (idempotent): draw the diamond on the real canvas. ──
-        let kitSlug = await findDiamondAssembly();
+        let kitSlug = await findDiamondProcessDesign();
         // The canvas steps run only when the chain does not hold the design yet;
         // the check after them runs on every run.
-        const authorDiamondAssembly = async (): Promise<string> => {
+        const authorDiamondProcessDesign = async (): Promise<string> => {
             await openFreshDesigner(page);
 
             const canvas = canvasOrders(page);
@@ -176,14 +176,14 @@ test.describe('KIT DIAMOND — a DAG join: one buyer, four orders, two parents o
 
             // Editorial identity + publish.
             const handle = await reviewDraft(page, {
-                name: 'Kit assembly (diamond)',
+                name: 'Kit process design (diamond)',
                 summary: 'A kit from two component suppliers; the final leg depends on both branches.',
                 description: 'Multi-parent topology: the leaf order carries two parents — the DAG join FigaroCore never sees, committed in the topology leaf.',
             });
             return await publishOrAdoptReviewed(page, handle);
         };
-        const receiptSlug = kitSlug ?? await authorDiamondAssembly();
-        kitSlug = await findDiamondAssembly();
+        const receiptSlug = kitSlug ?? await authorDiamondProcessDesign();
+        kitSlug = await findDiamondProcessDesign();
         expect(kitSlug, 'the published diamond is discoverable by shape').toBe(receiptSlug);
 
         const kitHash = await anchoredProcessDesignHash(kitSlug!);
@@ -211,7 +211,7 @@ test.describe('KIT DIAMOND — a DAG join: one buyer, four orders, two parents o
                 // node needs): TWO merchant-process nodes (B, C — the per-clause
                 // cursor hands them out by commit order) and ONE courier-process
                 // node (D).
-                const coSellers = page.getByTestId(`seller-assembly-co-sellers-${kitSlug}`);
+                const coSellers = page.getByTestId(`seller-process-design-co-sellers-${kitSlug}`);
                 await coSellers.waitFor({ state: 'visible', timeout: 30000 });
                 await coSellers.getByTestId(`co-seller-${DELIVERY_CLAUSES.merchant}-input-0`).fill(SUPPLIER_B);
                 // A second address row appears via the editor's "+ Add another";
@@ -228,7 +228,7 @@ test.describe('KIT DIAMOND — a DAG join: one buyer, four orders, two parents o
             'the pinned lead profile carries the binding + all three designations',
         ).toBe(true);
 
-        // Each co-seller pins the assembly it participates in (even-surfacing).
+        // Each co-seller pins the process design it participates in (even-surfacing).
         await ensureDesignBound(page, SUPPLIER_B, kitSlug!);
         await ensureDesignBound(page, SUPPLIER_C, kitSlug!);
         await ensureDesignBound(page, SUPPLIER_D, kitSlug!);
@@ -257,7 +257,7 @@ test.describe('KIT DIAMOND — a DAG join: one buyer, four orders, two parents o
         ).toBeVisible({ timeout: 30000 });
         // The buyer authors every node's transaction particulars: TWO nodes
         // compose hand-off + proximity (B and D), one composes emissions (C) —
-        // fill EVERY matching control, per node (assemblies arrive value-free).
+        // fill EVERY matching control, per node (process designs arrive value-free).
         // One control per composing node: two for hand-off and proximity (B, D),
         // one for emissions (C).
         const checkAllFields = async (suffix: string, nodes: number) => {

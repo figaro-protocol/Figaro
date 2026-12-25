@@ -2,7 +2,7 @@
 
 /**
  * useWithdrawStake — the `withdrawDeposit` write hook of each K4
- * staked-intent registry: `useWithdrawClause`, `useWithdrawAssembly` and
+ * staked-intent registry: `useWithdrawClause`, `useWithdrawProcessDesign` and
  * `useWithdrawAgreement`. One factory, `createUseWithdrawStake`, builds all
  * three: resolve the registry address, then the shared simulate → send →
  * verify (`simulateWriteVerify`); each registry supplies its own address
@@ -10,7 +10,7 @@
  * errors keep surfacing as its own copy.
  *
  * These hooks need a wallet provider, so they live apart from the registries'
- * read modules (`useClauseRegistry.ts`, `useProcessRegistry.ts`,
+ * read modules (`useClauseRegistry.ts`, `useProcessDesignRegistry.ts`,
  * `useAgreementRegistry.ts`), which import nothing from `wagmi` and which a
  * page with no wallet provider reads through.
  */
@@ -71,7 +71,7 @@ function createUseWithdrawStake(config: WithdrawStakeConfig) {
 
 /**
  * Reclaim a clause's registration stake (the list of keys' `withdrawDeposit`).
- * Mirrors `useWithdrawAssembly` exactly: the binding is permanent — withdraw
+ * Mirrors `useWithdrawProcessDesign` exactly: the binding is permanent — withdraw
  * only moves the stake and de-surfaces the clause for NEW compositions;
  * committed orders keep resolving under the clause. Gating on in-flight trades is
  * the caller's job via `useWithdrawGate` (advisory, off-chain); this hook is the
@@ -88,15 +88,15 @@ export const useWithdrawClause = createUseWithdrawStake({
 });
 
 /**
- * Reclaim an assembly's registration stake (the list of keys' `withdrawDeposit`).
+ * Reclaim a process design's registration stake (the list of keys' `withdrawDeposit`).
  * The binding is permanent — withdraw only moves the stake and de-surfaces
- * the assembly for NEW orders; committed processes keep resolving. Gating on
+ * the process design for NEW orders; committed processes keep resolving. Gating on
  * in-flight trades is the caller's job via `useWithdrawGate` (advisory,
  * off-chain); this hook is the plain registeredBy-only write. Simulates first to
  * surface a typed revert before opening the wallet, sends, then waits for a
  * `success` receipt. Throws on any failure.
  */
-export const useWithdrawAssembly = createUseWithdrawStake({
+export const useWithdrawProcessDesign = createUseWithdrawStake({
     getRegistry: getKeyRegistry,
     kind: PROCESS_DESIGN_KIND,
     abi: KEY_REGISTRY_ABI,
@@ -106,7 +106,7 @@ export const useWithdrawAssembly = createUseWithdrawStake({
 
 /** Reclaim an agreement's registration stake (the list of keys' `withdrawDeposit`).
  *  The binding is permanent; withdraw de-surfaces the agreement for new
- *  compositions while every assembly already composed from it keeps reading it.
+ *  compositions while every process design already composed from it keeps reading it.
  *  Consumed by `RegisteredAgreementsReclaim` on the designer landing (gated per
  *  row by `useWithdrawGate({ kind: "agreement", agreementHash })`). */
 export const useWithdrawAgreement = createUseWithdrawStake({

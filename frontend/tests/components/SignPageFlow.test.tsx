@@ -33,7 +33,7 @@ import { _resetClauseSpecCache_TESTING_ONLY, specSource } from "@/lib/shared/cla
 
 const BUYER = ANVIL_ACCOUNTS[1] as Hex;
 const SELLER = ANVIL_ACCOUNTS[2] as Hex;
-const CURRENCY = `0x${"ab".repeat(20)}` as Hex;
+const TOKEN = `0x${"ab".repeat(20)}` as Hex;
 const FUNDING_TOKEN = `0x${"1a".repeat(20)}` as Hex;
 
 type Step = "idle" | "signing" | "sharing" | "awaiting-seller" | "awaiting-buyer" | "committing" | "done" | "error";
@@ -127,9 +127,9 @@ vi.mock("@/lib/checkout/orderCommitmentFlow", async (importOriginal) => ({
         answerAndReturn: (...a: unknown[]) => m.answer(...a),
     }),
 }));
-vi.mock("@/lib/registries/useProcessRegistry", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/registries/useProcessRegistry")>()),
-    fetchHydratedAssemblyByHash: async () => null,
+vi.mock("@/lib/registries/useProcessDesignRegistry", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/registries/useProcessDesignRegistry")>()),
+    fetchHydratedProcessDesignByHash: async () => null,
 }));
 vi.mock("@/lib/registries/contracts", async (importOriginal) =>
     (await import("../support/registryNet")).keyRegistryAt(await importOriginal<typeof import("@/lib/registries/contracts")>(), "0x00000000000000000000000000000000000000c1"));
@@ -631,7 +631,7 @@ describe("/sign — the seller's counter-signature and the flow's step", () => {
 
     it("shows the seller the token, the payment and its own bond (twice the running total) before the wallet opens", async () => {
         await reviewing();
-        expect(screen.getByTestId("sign-token").textContent).toBe(CURRENCY);
+        expect(screen.getByTestId("sign-token").textContent).toBe(TOKEN);
         // payment 1000 and running total 1000 in a 6-decimal token named TKN
         expect(screen.getByTestId("sign-payment").textContent).toBe("0.001 TKN");
         expect(screen.getByTestId("sign-my-bond").textContent).toBe("0.002 TKN");
@@ -654,7 +654,7 @@ describe("/sign — the seller's counter-signature and the flow's step", () => {
         fireEvent.change(screen.getByTestId("input-commitment-payload"), { target: { value: serializeCommitmentPayload(payload()) } });
         await act(async () => { fireEvent.click(screen.getByTestId("btn-parse-payload")); });
         await flush();
-        expect(screen.getByTestId("sign-token").textContent).toBe(CURRENCY);
+        expect(screen.getByTestId("sign-token").textContent).toBe(TOKEN);
         expect(screen.getByTestId("sign-payment").textContent).toBe("0.001 TKN");
         expect(screen.getByTestId("sign-agreement-verified")).toBeTruthy();
         // The one line that names the wallet is the signature's: the terms above it stand without one.
@@ -1149,7 +1149,7 @@ describe("/sign — a race draft in its public form", () => {
             [PRIVATE.clauseKey]: { place: SECRET, blinding: `0x${"5c".repeat(32)}` },
         }, specSource());
         const commitment: Commitment = {
-            processId: `0x${"00".repeat(32)}` as Hex, buyer: BUYER, seller: SELLER, token: CURRENCY,
+            processId: `0x${"00".repeat(32)}` as Hex, buyer: BUYER, seller: SELLER, token: TOKEN,
             payment: 1000n, runningTotal: 1000n, checkoutHash: computeCheckoutHash(agreement), salt: 1n, commitDeadline: 9_999_999_999n,
         };
         const quoteRequest = opts.quote ? { quoteRequest: { pricedFields: [] } } : {};

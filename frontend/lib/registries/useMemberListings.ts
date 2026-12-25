@@ -15,19 +15,19 @@
 import { useMemo } from "react";
 import { profileToListing, type Listing } from "@/lib/registries/memberListing";
 import { projectCheckedMembers, useRegisteredMembers, type ProfiledMemberRow } from "@/lib/registries/useRegisteredMembers";
-import { usePublishedAssemblies } from "@/lib/registries/useProcessRegistry";
+import { usePublishedProcessDesigns } from "@/lib/registries/useProcessDesignRegistry";
 import type { NetworkRead } from "@/lib/shared/networkRead";
 
 function listingOf(row: ProfiledMemberRow, publishedHashes: ReadonlySet<string>): Listing {
     const listing = profileToListing(row.profile, row.address.toLowerCase());
     // The registry is the authority, the profile an assertion: only the
     // bindings the list of keys holds render.
-    return { ...listing, bindings: listing.bindings.filter((b) => publishedHashes.has(b.assemblyHash.toLowerCase())) };
+    return { ...listing, bindings: listing.bindings.filter((b) => publishedHashes.has(b.processDesignHash.toLowerCase())) };
 }
 
 export function useMemberListings(): { read: NetworkRead<Listing[]> } {
     const { read: members } = useRegisteredMembers();
-    const { read: published } = usePublishedAssemblies(undefined);
+    const { read: published } = usePublishedProcessDesigns(undefined);
     const read = useMemo(() => projectCheckedMembers(members, published, listingOf), [members, published]);
     return { read };
 }

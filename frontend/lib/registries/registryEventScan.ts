@@ -7,8 +7,8 @@
  * The list of keys' three families and the members registry
  * (`useRegisteredMembers`) each read through it.
  * `useRegisteredClausesByWallet` (`useRegisterClause.ts`) /
- * `useAllRegisteredClauses` (`useClauseRegistry.ts`) and `usePublishedAssemblies`
- * (`useProcessRegistry.ts`) each restated the same shape: read both streams
+ * `useAllRegisteredClauses` (`useClauseRegistry.ts`) and `usePublishedProcessDesigns`
+ * (`useProcessDesignRegistry.ts`) each restated the same shape: read both streams
  * through the event cache, narrow to a registering wallet client-side over
  * the ONE cached scan, decode with the SDK's per-family parser, sort, and
  * report. This factory is that one shared shape — the precedent set by
@@ -157,7 +157,7 @@ export function createRegistryEventScan<Row>(config: RegistryEventScanConfig<Row
  * surfacing path, so it drops withdrawn stakes; the registering wallet's own read keeps them,
  * flagged, and `includeWithdrawn` keeps them for a reader whose job is showing the withdrawn
  * set (the registry explorer). Memoized: downstream hooks key on this array's identity (e.g.
- * the assembly-choices fold), so the filtered view stays referentially stable across renders.
+ * the process-design-choices fold), so the filtered view stays referentially stable across renders.
  */
 export function useDesurfaced<Row extends { stakeWithdrawn: boolean }>(
     scan: { read: NetworkRead<Row[]>; refetch: () => void },

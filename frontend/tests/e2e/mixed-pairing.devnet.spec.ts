@@ -98,10 +98,10 @@ test.describe('MIXED PAIRING — a human buyer races an agent service and a huma
         //    two floors); the commit-ready payload (both sigs) is stashed for
         //    the broadcast step. Shape-dispatch exactly as the operator doc
         //    describes. ──
-        const policy: OfferPolicy = { currencyAllowlist: [token], maxValue: parseUnits('1000', 18) };
+        const policy: OfferPolicy = { tokenAllowlist: [token], maxValue: parseUnits('1000', 18) };
         const respondToRaceDraft = makeHttpOfferResponder(
             // The agent reads its OWN profile when a draft arrives (a draft under
-            // an assembly it has not bound is refused) and runs the sign gate
+            // a process design it has not bound is refused) and runs the sign gate
             // over the clause specs and the design the draft names.
             makeSellerRaceHandler(agentWallet, { chainId: LOCAL_ANVIL.id, core }, {
                 chainClient: publicClient, accept: () => true, policy, specs: specSource(), readDesign: chainDesignReader(), readProfile: chainProfileReader(),
@@ -153,7 +153,7 @@ test.describe('MIXED PAIRING — a human buyer races an agent service and a huma
         await new Promise<void>((resolve) => agentServer.listen(AGENT_PORT, resolve));
 
         try {
-            // ── GATES (idempotent): assembly, Aurora's undesignated binding,
+            // ── GATES (idempotent): process design, Aurora's undesignated binding,
             //    the two couriers (human posted 2 / agent posted 1.5 +
             //    services.rest), funding. ──
             const { deliverySlug, deliveryHash } = await ensureDeliveryBound(page, MERCHANT);

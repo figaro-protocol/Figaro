@@ -8,7 +8,7 @@
  *
  *   1. Each agreement clause's `body` (in the contract document) hashes
  *      to its `leafHash` via `computeClauseLeaf(clause)`; the agreement's
- *      `provenance`, when it names its assembly, hashes to the format's
+ *      `provenance`, when it names its process design, hashes to the format's
  *      reserved leaf via `computeProvenanceLeaf(provenance)`; its `follows`,
  *      when it carries them, hash to the format's topology leaf via
  *      `computeTopologyLeaf(follows)`.
@@ -160,14 +160,14 @@ export function buildHashAppendix(
     }
 
     // 3b. The agreement FORMAT's provenance leaf — the registered agreement
-    //     the order instantiated and the assembly root of its assembly,
+    //     the order instantiated and the process design hash of its process design,
     //     under the reserved key. A leaf of the same tree: without it the
     //     listed leaves do not rebuild the root.
     if (agreement.provenance !== undefined) {
         const { agreementHash, processDesignHash } = agreement.provenance;
         anchors.push({
             kind: "agreement-provenance-leaf",
-            label: "Provenance leaf — the registered agreement and the assembly this order instantiated",
+            label: "Provenance leaf — the registered agreement and the process design this order instantiated",
             hash: computeProvenanceLeaf(agreementHash, processDesignHash),
             sourceLocation: `Merkle leaf under checkoutHash root. Reader recomputes via computeProvenanceLeaf("${agreementHash}", "${processDesignHash}") and verifies inclusion in the checkoutHash tree.`,
         });

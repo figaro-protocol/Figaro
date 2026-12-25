@@ -6,16 +6,16 @@ import {
     onboardingStepHref,
 } from "@/lib/registries/onboardingState";
 
-// The wizard's order: the two assembly steps are one loop walked twice — what
+// The wizard's order: the two process design steps are one loop walked twice — what
 // the member sells through, then what it buys through — and both precede
 // Catalog, because the bindings decide the catalog's clause fields and the
 // catalog prices the data offers both steps declare. Both sit before the
 // agents step, so that step delegates control of the member's WHOLE profile.
 describe("ONBOARDING_STEPS — member wizard order", () => {
-    it("runs identity → sell through → buy through → catalog → agents → endpoints → review (no welcome — /join owns the pitch; both assembly steps precede the catalog they feed)", () => {
+    it("runs identity → sell through → buy through → catalog → agents → endpoints → review (no welcome — /join owns the pitch; both process design steps precede the catalog they feed)", () => {
         expect(ONBOARDING_STEPS.map((s) => s.id)).toEqual([
             "profile",
-            "assemblies",
+            "process-designs",
             "buyer",
             "catalog",
             "agents",
@@ -29,14 +29,14 @@ describe("ONBOARDING_STEPS — member wizard order", () => {
         expect(ONBOARDING_STEPS.map((s) => s.number)).toEqual([1, 2, 3, 4, 5, 6, 7]);
     });
 
-    it("keeps the Buy through step optional — a member who buys through no assembly skips it", () => {
+    it("keeps the Buy through step optional — a member who buys through no process design skips it", () => {
         const buyer = ONBOARDING_STEPS.find((s) => s.id === "buyer");
         expect(buyer?.optional).toBe(true);
         expect(buyer?.path).toBe("buyer");
     });
 
-    it("names the two assembly steps as a pair", () => {
-        expect(ONBOARDING_STEPS.find((s) => s.id === "assemblies")?.label).toBe("Sell through");
+    it("names the two process design steps as a pair", () => {
+        expect(ONBOARDING_STEPS.find((s) => s.id === "process-designs")?.label).toBe("Sell through");
         expect(ONBOARDING_STEPS.find((s) => s.id === "buyer")?.label).toBe("Buy through");
     });
 });
@@ -47,7 +47,7 @@ describe("ONBOARDING_STEPS — member wizard order", () => {
 describe("wizard navigation derives from the step order", () => {
     it("routes each step to its own URL under /members", () => {
         expect(onboardingStepHref("profile")).toBe("/members/identity");
-        expect(onboardingStepHref("assemblies")).toBe("/members/processes");
+        expect(onboardingStepHref("process-designs")).toBe("/members/processes");
         expect(onboardingStepHref("review")).toBe("/members/review");
     });
 
@@ -67,7 +67,7 @@ describe("wizard navigation derives from the step order", () => {
     });
 
     it("walks back in ONBOARDING_STEPS order and stops at the first step", () => {
-        expect(onboardingPrevHref("assemblies")).toBe("/members/identity");
+        expect(onboardingPrevHref("process-designs")).toBe("/members/identity");
         expect(onboardingPrevHref("buyer")).toBe("/members/processes");
         expect(onboardingPrevHref("catalog")).toBe("/members/buyer");
         expect(onboardingPrevHref("profile")).toBe("/members/identity");

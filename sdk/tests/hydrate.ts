@@ -1,9 +1,9 @@
 /**
- * Test helper: a hydrated assembly from the AUTHORED shape the tests write
+ * Test helper: a hydrated process design from the AUTHORED shape the tests write
  * (`agreements[].clauses` keyed by clause key, `agreements[].follows` the
  * `agreement-<j>` labels of the entries it follows). Each authored agreement
  * becomes a registered agreement over its clauses, and its entry carries the
- * `follows` labels, as the seeding derives a reference assembly
+ * `follows` labels, as the seeding derives a reference process design
  * (`composeAuthoredAgreement`, `composeAuthoredProcessDesign`), so a test's clause set
  * is the one it wrote.
  */
@@ -11,16 +11,16 @@ import type { Hex } from "viem";
 import { agreementHashOf, processDesignHashOf, type RegisteredAgreement, type HydratedProcessDesign, type ProcessDesignAgreement } from "../src/process.js";
 import type { MemberProfileReader } from "../src/memberProfile.js";
 
-export interface AuthoredAssembly {
+export interface AuthoredProcessDesign {
     name?: string;
     summary?: string;
     description?: string;
     faq?: { question: string; answer: string }[];
-    processClauses?: Record<Hex, Record<string, unknown>>;
+    processDesignClauses?: Record<Hex, Record<string, unknown>>;
     agreements: { id: string; clauses: Record<Hex, Record<string, unknown>>; follows?: string[] }[];
 }
 
-export function hydrateAuthored(authored: AuthoredAssembly): HydratedProcessDesign {
+export function hydrateAuthored(authored: AuthoredProcessDesign): HydratedProcessDesign {
     const agreements: Record<Hex, RegisteredAgreement> = {};
     const entries: ProcessDesignAgreement[] = authored.agreements.map((entry) => {
         const clauses = { ...entry.clauses };
@@ -35,20 +35,20 @@ export function hydrateAuthored(authored: AuthoredAssembly): HydratedProcessDesi
         return { id: entry.id, agreementHash, clauses: {}, follows: [...(entry.follows ?? [])] };
     });
     const { agreements: _authored, ...rest } = authored;
-    return { assembly: { ...rest, agreements: entries }, agreements };
+    return { processDesign: { ...rest, agreements: entries }, agreements };
 }
 
 /** Test helper: a member-profile reader under which every member's profile
- *  binds exactly the given assemblies — what a seller's own profile,
+ *  binds exactly the given process designs — what a seller's own profile,
  *  MembersRegistry → metadataURI → IPFS, returns once the seller has bound
  *  them. */
 export function profileBinding(...hydrated: HydratedProcessDesign[]): MemberProfileReader {
     return async (member) => ({
         name: "Test member",
-        processBindings: hydrated.map((h, i) => ({
+        processDesignBindings: hydrated.map((h, i) => ({
             bindingId: `test-${i}`,
             subjectAddress: member,
-            processDesignHash: processDesignHashOf(h.assembly),
+            processDesignHash: processDesignHashOf(h.processDesign),
         })),
     });
 }

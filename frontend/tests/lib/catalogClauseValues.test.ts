@@ -64,22 +64,22 @@ describe("validateCatalogClauseValues — off-chain gate, reused validator", () 
     });
 });
 
-/** An `AssemblyChoice`-shaped row, reduced to the two fields the derivation
- *  reads. The real rows come from `useAssemblyChoices` (chain → IPFS). */
+/** A `ProcessDesignChoice`-shaped row, reduced to the two fields the derivation
+ *  reads. The real rows come from `useProcessDesignChoices` (chain → IPFS). */
 const choice = (processDesignHash: string, clauses: readonly string[] | null) => ({ processDesignHash, clauses });
-/** A stand-in assembly hash per named assembly — a binding names its
- *  assembly by the full hash. */
+/** A stand-in process design hash per named process design — a binding names its
+ *  process design by the full hash. */
 const H = (label: string) => keccak256(toHex(label));
 
 describe("catalogClausesForBindings — the bindings decide which item fields exist", () => {
-    it("asks for nothing before an assembly is bound", async () => {
+    it("asks for nothing before a process design is bound", async () => {
         await primeClauseSpecs();
         expect(catalogClausesForBindings([], [
             choice(H("haul"), [KEY("figaro-commerce"), KEY("figaro-hazmat"), KEY("figaro-freight-class")]),
         ])).toEqual([]);
     });
 
-    it("asks only for the catalog-authored clauses the bound assembly composes", async () => {
+    it("asks only for the catalog-authored clauses the bound process design composes", async () => {
         await primeClauseSpecs();
         const derived = catalogClausesForBindings(
             [{ processDesignHash: H("haul") }],
@@ -89,12 +89,12 @@ describe("catalogClausesForBindings — the bindings decide which item fields ex
             ],
         );
         // figaro-commerce declares no catalogueFills, so it contributes no
-        // clause; the UNBOUND reefer assembly's cold-chain
+        // clause; the UNBOUND reefer process design's cold-chain
         // and hazmat stay out of a haul seller's catalog entirely.
         expect(derived.map((c) => c.clauseId)).toEqual(["figaro-freight-class"]);
     });
 
-    it("a seller of one mug, bound to a counter-sale assembly, is asked for no logistics fields", async () => {
+    it("a seller of one mug, bound to a counter-sale process design, is asked for no logistics fields", async () => {
         await primeClauseSpecs();
         expect(catalogClausesForBindings(
             [{ processDesignHash: H("pos") }],
@@ -102,7 +102,7 @@ describe("catalogClausesForBindings — the bindings decide which item fields ex
         )).toEqual([]);
     });
 
-    it("unions the clauses of every bound assembly", async () => {
+    it("unions the clauses of every bound process design", async () => {
         await primeClauseSpecs();
         const derived = catalogClausesForBindings(
             [{ processDesignHash: H("haul") }, { processDesignHash: H("reefer") }],
@@ -116,7 +116,7 @@ describe("catalogClausesForBindings — the bindings decide which item fields ex
             .toEqual(["figaro-cold-chain", "figaro-freight-class"]);
     });
 
-    it("a bound assembly whose assembly has not resolved contributes nothing, not everything", async () => {
+    it("a bound process design whose document has not resolved contributes nothing, not everything", async () => {
         await primeClauseSpecs();
         expect(catalogClausesForBindings(
             [{ processDesignHash: H("haul") }],
@@ -124,7 +124,7 @@ describe("catalogClausesForBindings — the bindings decide which item fields ex
         )).toEqual([]);
     });
 
-    it("a binding with no matching published assembly asks for nothing", async () => {
+    it("a binding with no matching published process design asks for nothing", async () => {
         await primeClauseSpecs();
         expect(catalogClausesForBindings(
             [{ processDesignHash: H("withdrawn") }],
@@ -142,7 +142,7 @@ describe("catalogClausesForBindings — the bindings decide which item fields ex
     it("carries a newly registered product-property clause with no code change", async () => {
         await primeClauseSpecs();
         // Nothing here names a clause: whatever the registry says declares
-        // catalogueFills, and the bound assembly composes, is asked for.
+        // catalogueFills, and the bound process design composes, is asked for.
         const everyCatalogClause = catalogClausesForBindings(
             [{ processDesignHash: H("everything") }],
             [choice(H("everything"), [

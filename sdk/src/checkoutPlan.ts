@@ -45,7 +45,7 @@ import type { CatalogItemMetadata } from "./memberCatalog.js";
 /** An order's clause fields — the same map the agreement commits. */
 type ClauseFields = Record<string, Record<string, unknown>>;
 
-export interface ProcessCheckoutLineItem {
+export interface ProcessDesignCheckoutLineItem {
     itemId: string;
     name: string;
     quantity: number;
@@ -122,7 +122,7 @@ export function derivePricedFields(
 export function fillPricedLines(
     clauses: ClauseFields,
     specs: SpecSource,
-    lineItems?: ProcessCheckoutLineItem[],
+    lineItems?: ProcessDesignCheckoutLineItem[],
 ): ClauseFields {
     const target = composedPricedLines(clauses, specs);
     if (!target || !lineItems) return clauses;
@@ -196,14 +196,14 @@ export function pricedLinesSum(lines: readonly PricedLine[]): bigint | undefined
 }
 
 /**
- * The designer's utility-token pin, read from an assembly's composed clauses:
+ * The designer's utility-token pin, read from a process design's composed clauses:
  * the value of the first composed clause whose spec declares a denomination
- * pin (`specDenominationPinField`: assembly-scoped, of the denomination
+ * pin (`specDenominationPinField`: process-design-scoped, of the denomination
  * article, with exactly one designer-filled `address-hex` field), when it is
  * a well-formed address. The spec's shape is the whole routing rule: ANY
  * clause declaring it pins, under any field name, including one this code
- * has never seen. The pin survives the value-free assembly build and is part
- * of the processDesignHash: the assembly's one-token tailoring.
+ * has never seen. The pin survives the value-free process design build and is part
+ * of the processDesignHash: the process design's one-token tailoring.
  *
  * Undefined = unpinned (the buyer's payment-token pick, else the seller's
  * default, denominates) or spec cache cold.
@@ -226,8 +226,8 @@ export function readUtilityTokenPin(
  *  such a design (`assertClauseKeysAtOneLevel`). */
 export function designClauseSets(hydrated: HydratedProcessDesign): ClauseFields[] {
     return [
-        ...(hydrated.assembly.processClauses ? [hydrated.assembly.processClauses] : []),
-        ...hydrated.assembly.agreements.map((entry) => agreementClauses(hydrated, entry)),
+        ...(hydrated.processDesign.processDesignClauses ? [hydrated.processDesign.processDesignClauses] : []),
+        ...hydrated.processDesign.agreements.map((entry) => agreementClauses(hydrated, entry)),
     ];
 }
 
@@ -252,9 +252,9 @@ export function readUtilityTokenPins(clauseSets: Iterable<ClauseFields>, specs: 
  * (`block.checkout.derives`, `fillCheckoutDerivations`). A fillable surface
  * subtracts these: rendering a buyer input the walk will overwrite is a
  * false affordance, not a fill. Empty for an unloaded spec. The instantiated
- * assembly's hash and the orders an order follows are no field here: they
+ * process design's hash and the orders an order follows are no field here: they
  * are the agreement format's provenance and topology leaves
- * (`Agreement.provenance`, `Agreement.follows`), which the assembly walk
+ * (`Agreement.provenance`, `Agreement.follows`), which the process design walk
  * writes, never a clause.
  */
 export function mechanicallyFilledFieldNames(spec: ProjectionSpecView | undefined): Set<string> {
@@ -441,7 +441,7 @@ export function fillBuyerFields(
 
 /** One catalog measure as a number: the line's catalog-item field, when it
  *  is a finite, non-negative number. Anything else is a missing measure. */
-function lineMeasure(line: ProcessCheckoutLineItem, from: string): number | undefined {
+function lineMeasure(line: ProcessDesignCheckoutLineItem, from: string): number | undefined {
     const value = (line.catalogItem as Record<string, unknown> | undefined)?.[from];
     return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
 }
@@ -451,7 +451,7 @@ function lineMeasure(line: ProcessCheckoutLineItem, from: string): number | unde
  *  lacks the item value (a partial sum would understate the order).
  *  `"single-unit"`: the item's value when the order is one unit (one line,
  *  quantity 1), missing otherwise. No line, no value: nothing is invented. */
-function combineMeasure(lines: readonly ProcessCheckoutLineItem[], measure: CatalogueMeasure): number | undefined {
+function combineMeasure(lines: readonly ProcessDesignCheckoutLineItem[], measure: CatalogueMeasure): number | undefined {
     if (lines.length === 0) return undefined;
     if (measure.combine === "single-unit") {
         return lines.length === 1 && lines[0].quantity === 1 ? lineMeasure(lines[0], measure.from) : undefined;
@@ -479,7 +479,7 @@ function combineMeasure(lines: readonly ProcessCheckoutLineItem[], measure: Cata
  */
 export function fillCatalogueMeasures(
     clauses: ClauseFields,
-    lines: readonly ProcessCheckoutLineItem[],
+    lines: readonly ProcessDesignCheckoutLineItem[],
     specs: SpecSource,
 ): ClauseFields {
     return writeClauseNumbers(clauses, specs, (spec) => {
@@ -559,7 +559,7 @@ export function missingCatalogueMeasures(
  */
 export function fillClassClauses(
     clauses: ClauseFields,
-    lines: ProcessCheckoutLineItem[],
+    lines: ProcessDesignCheckoutLineItem[],
     specs: SpecSource,
 ): ClauseFields {
     let out = clauses;
@@ -575,21 +575,21 @@ export function fillClassClauses(
             Object.entries(line.clauseValues![clauseKey]).filter(([k, v]) => declared.includes(k) && v !== undefined && v !== ""),
         );
         if (Object.keys(authored).length === 0) continue;
-        out = { ...out, [clauseKey]: mergeUnderAssembly(out[clauseKey], authored) };
+        out = { ...out, [clauseKey]: mergeUnderProcessDesign(out[clauseKey], authored) };
     }
     return out;
 }
 
-/** Merge authored master data UNDER the assembly's committed values: a field
- *  the assembly already carries (a designer's `design.fills` pin) is a term and
- *  WINS; authored values fill the gaps. Empty-string/undefined assembly
+/** Merge authored master data UNDER the process design's committed values: a field
+ *  the process design already carries (a designer's `design.fills` pin) is a term and
+ *  WINS; authored values fill the gaps. Empty-string/undefined process design
  *  entries do not count as pins — they cannot shadow authored data. */
-function mergeUnderAssembly(
-    assembly: Record<string, unknown> | undefined,
+function mergeUnderProcessDesign(
+    processDesign: Record<string, unknown> | undefined,
     authored: Record<string, unknown>,
 ): Record<string, unknown> {
     const pins = Object.fromEntries(
-        Object.entries(assembly ?? {}).filter(([, v]) => v !== undefined && v !== ""),
+        Object.entries(processDesign ?? {}).filter(([, v]) => v !== undefined && v !== ""),
     );
     return { ...authored, ...pins };
 }
@@ -599,7 +599,7 @@ function mergeUnderAssembly(
  * clause the order composes with profile-authored fields (dimweight's divisor,
  * a declared credential id, …, discovered by `block.checkout.profileFills`,
  * never by name), write the seller's stored values — restricted to the spec's
- * DECLARED profile-authored subset (`specProfileFills`), with the assembly's
+ * DECLARED profile-authored subset (`specProfileFills`), with the process design's
  * committed terms winning over authored data. Absent when the seller stores no
  * values for that clause. The seller-level sibling of `fillClassClauses`
  * (catalog = what is sold, profile = who sells). The declared subset is the
@@ -623,7 +623,7 @@ export function fillProfileClauses(
             Object.entries(stored).filter(([k, v]) => declared.includes(k) && v !== undefined && v !== ""),
         );
         if (Object.keys(authored).length === 0) continue;
-        out = { ...out, [clauseKey]: mergeUnderAssembly(out[clauseKey], authored) };
+        out = { ...out, [clauseKey]: mergeUnderProcessDesign(out[clauseKey], authored) };
     }
     return out;
 }
@@ -695,7 +695,7 @@ function finiteOf(value: unknown): number | undefined {
  */
 export function fillCheckoutDerivations(
     clauses: ClauseFields,
-    lines: readonly ProcessCheckoutLineItem[],
+    lines: readonly ProcessDesignCheckoutLineItem[],
     specs: SpecSource,
 ): ClauseFields {
     return writeClauseNumbers(clauses, specs, (spec, values) => {
@@ -722,7 +722,7 @@ export function fillCheckoutDerivations(
  */
 export function fillDerivedClauses(
     clauses: ClauseFields,
-    lines: ProcessCheckoutLineItem[],
+    lines: ProcessDesignCheckoutLineItem[],
     specs: SpecSource,
     profileValues?: Readonly<Record<string, Record<string, unknown>>>,
 ): ClauseFields {
@@ -768,20 +768,20 @@ export function profileValuesFor(
 
 // ── Sub-order seller plan (the per-clause binding cursor) ──────────────────
 
-/** The binding slice of a bound assembly — the hydrated assembly (assembly
+/** The binding slice of a bound process design — the hydrated process design (process design
  *  plus each agreement's registered agreement) and the adopting seller's
  *  co-seller bindings (any richer projection passes structurally). */
-export interface BoundProcessPlanInput {
-    hydratedAssembly: HydratedProcessDesign;
+export interface BoundProcessDesignPlanInput {
+    hydratedProcessDesign: HydratedProcessDesign;
     coSellerBindings: readonly CoSellerBinding[];
 }
 
 /**
- * Topologically order an assembly's non-root orders and resolve each one's
+ * Topologically order a process design's non-root orders and resolve each one's
  * seller from the seller's co-seller bindings. A clause shared by sibling
  * orders draws distinct wallets by commit order (the per-clause cursor), so the
  * ordering is significant and must match the checkout's commit order. `seller`
- * is `null` when the assembly binds no co-seller for that order's clause.
+ * is `null` when the process design binds no co-seller for that order's clause.
  * `itemId` is the item the binding names for that seller in the seller's own
  * catalog (`CoSellerBinding.itemIds`), or `null` when it names none.
  *
@@ -789,20 +789,20 @@ export interface BoundProcessPlanInput {
  * unresolvable) — the same guard the checkout relies on.
  */
 export function planSubOrderSellers(
-    bound: BoundProcessPlanInput,
+    bound: BoundProcessDesignPlanInput,
 ): Array<{ node: PlannedProcessOrder; seller: `0x${string}` | null; itemId: string | null }> {
-    const { assembly } = bound.hydratedAssembly;
-    const rootId = rootAgreementOf(assembly).id;
+    const { processDesign } = bound.hydratedProcessDesign;
+    const rootId = rootAgreementOf(processDesign).id;
     // Commit order (throws on a cyclic topology — the guard the checkout
     // relies on), then the sub-orders are everything but the root.
-    const ordered = planProcessOrders(bound.hydratedAssembly).filter((node) => node.nodeId !== rootId);
-    const byId = new Map(assembly.agreements.map((entry) => [entry.id, entry]));
+    const ordered = planProcessOrders(bound.hydratedProcessDesign).filter((node) => node.nodeId !== rootId);
+    const byId = new Map(processDesign.agreements.map((entry) => [entry.id, entry]));
     const cursor = new Map<string, number>();
     return ordered.map((node) => {
         // The agreement's own clauses — its registered agreement's — never
-        // the assembly-scoped terms every order carries.
+        // the process-design-scoped terms every order carries.
         const entry = byId.get(node.nodeId) as ProcessDesignAgreement;
-        const nodeClauses = Object.keys(agreementClauses(bound.hydratedAssembly, entry)).map((k) => k.toLowerCase());
+        const nodeClauses = Object.keys(agreementClauses(bound.hydratedProcessDesign, entry)).map((k) => k.toLowerCase());
         const binding = bound.coSellerBindings.find((cb) => nodeClauses.includes(cb.clauseKey.toLowerCase()));
         if (!binding || binding.addresses.length === 0) return { node, seller: null, itemId: null };
         const bindingKey = binding.clauseKey.toLowerCase();
@@ -825,7 +825,7 @@ export interface SubOrderPricing {
      *  contributor, else the contributor's first available item; null when
      *  there is none to price from. */
     item: CatalogItemMetadata | null;
-    /** The payment the buyer signs, in the currency's smallest unit. 0n when
+    /** The payment the buyer signs, in the token's smallest unit. 0n when
      *  unpriceable (no item, a listed price that is not an exact amount, or
      *  a rate quantity that doesn't resolve). */
     payment: bigint;
@@ -863,7 +863,7 @@ export function listedPriceInSmallestUnit(price: string, decimals: number): bigi
 
 /**
  * Price a sub-order from its contributor's OWN catalog — the lead included.
- * The assembly carries no payment (it's a runtime value), so the figure is
+ * The process design carries no payment (it's a runtime value), so the figure is
  * resolved LIVE from the pricing seller's catalog — the same path the
  * delivery leg uses, minus the picker. The item is the one the binding
  * names for this contributor (`itemId`, from `planSubOrderSellers`), looked
@@ -962,7 +962,7 @@ export function resolveSubOrderPricing(args: {
  *  when the first such tenant lands. The in-file derivations (checkout-quantity,
  *  order-geodistance, booking-window) already consume it. */
 export interface RateQuantityContext {
-    /** The order's clause fields (assembly values + checkout fills), keyed by
+    /** The order's clause fields (process design values + checkout fills), keyed by
      *  clause id — the same map the agreement commits. */
     clauses: ClauseFields;
     /** The buyer's entered units for this order, when the surface collected

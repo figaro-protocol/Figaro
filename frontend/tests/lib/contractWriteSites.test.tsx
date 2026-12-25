@@ -120,7 +120,7 @@ import { usePayoutRoutingActions } from "@/lib/composability/usePayoutRoutingAct
 import { useFigaroActions } from "@/lib/core/useFigaroActions";
 import { useAttestationCoordinatorActions } from "@/lib/core/useAttestationCoordinatorActions";
 import { useRequestWithdrawal, useWithdrawDeposit } from "@/lib/registries/useMembersRegistry";
-import { useWithdrawAgreement, useWithdrawAssembly, useWithdrawClause } from "@/lib/registries/useWithdrawStake";
+import { useWithdrawAgreement, useWithdrawProcessDesign, useWithdrawClause } from "@/lib/registries/useWithdrawStake";
 import { createCapabilityExecutors, type CapabilityExecutorDeps } from "@/lib/semantic/createCapabilityExecutors";
 
 // The configured addresses each write is sent to (set in the hoisted block
@@ -134,7 +134,7 @@ const SWAP_COORDINATOR = "0x00000000000000000000000000000000000c0a01";
 const ATTESTATION_COORDINATOR = "0x00000000000000000000000000000000000a7701";
 const PROBE_SPEC = { clauseId: "figaro-probe", version: 1, title: "Probe", description: "A clause with no field, registered to see the write.", fields: [] };
 // The signed agreement the `fetchAgreement` mock serves: no clause, its
-// provenance leaf naming KEY as both the agreement and the assembly.
+// provenance leaf naming KEY as both the agreement and the process design.
 const SERVED_AGREEMENT = { clauses: [], provenance: { agreementHash: KEY, processDesignHash: KEY } } as unknown as Agreement;
 const PROVENANCE_RECEIPT = provenanceLeafAttestation(SERVED_AGREEMENT);
 
@@ -262,8 +262,8 @@ const SITES: Array<{
         message: "This clause's registration stake has already been reclaimed.",
     },
     {
-        site: "useWithdrawAssembly",
-        prepare: async () => { const h = rendered(() => useWithdrawAssembly()); return () => h.current.withdraw(KEY); },
+        site: "useWithdrawProcessDesign",
+        prepare: async () => { const h = rendered(() => useWithdrawProcessDesign()); return () => h.current.withdraw(KEY); },
         writes: () => [{ address: KEY_REGISTRY, functionName: "withdrawDeposit", args: [PROCESS_DESIGN_KIND, KEY] }],
         errorName: "AlreadyWithdrawn",
         message: "This process design's registration stake has already been reclaimed.",
@@ -411,13 +411,13 @@ const CENSUS: Census = {
     "lib/composability/usePayoutRoutingActions.ts": { tokens: { useWriteContract: 1, simulateWriteVerify: 2 }, sites: ["usePayoutRoutingActions"], pinnedBy: THIS_FILE },
     "lib/composability/useSwapAndCommitActions.ts": { tokens: { useWriteContract: 1 }, sites: ["useSwapAndCommitActions"], pinnedBy: "tests/lib/orderFeeSend.test.tsx" },
     "lib/composability/useSwapFunding.ts": { tokens: {}, sites: ["useSwapFunding"], pinnedBy: "tests/lib/useSwapFunding.test.tsx" },
-    "lib/designer/publishAssembly.ts": { tokens: { useWriteContract: 1, simulateWrite: 2, simulateWriteVerify: 3 }, sites: ["useRegisterDesignedAgreement", "usePublishAssembly"], pinnedBy: "tests/lib/publishAssemblyWrites.test.tsx" },
+    "lib/designer/publishProcessDesign.ts": { tokens: { useWriteContract: 1, simulateWrite: 2, simulateWriteVerify: 3 }, sites: ["useRegisterDesignedAgreement", "usePublishProcessDesign"], pinnedBy: "tests/lib/publishProcessDesignWrites.test.tsx" },
     "lib/core/useFigaroActions.ts": { tokens: { useWriteContract: 1, simulateWriteVerify: 1 }, sites: ["useFigaroActions.commit", "useFigaroActions.resolveProcess"], pinnedBy: THIS_FILE, pinnedElsewhere: { "useFigaroActions.commit": "tests/lib/orderFeeSend.test.tsx" } },
     "lib/fee/orderFee.ts": { tokens: { simulateWrite: 1, simulateWriteVerify: 1 }, notASite: "the order fee's send, through which useFigaroActions.commit and useSwapAndCommitActions send (pinned in tests/lib/orderFeeSend.test.tsx)" },
     "lib/registries/useMembersRegistry.ts": { tokens: { useWriteContract: 1, simulateWriteVerify: 1 }, sites: ["useRegisterMember", "useUpdateProfile", "useRequestWithdrawal", "useWithdrawDeposit"], pinnedBy: THIS_FILE },
     "lib/registries/usePublishMemberProfile.ts": { tokens: { simulateWriteVerify: 1 }, sites: ["register", "updateProfile"], pinnedBy: "tests/lib/publishMemberProfileNoCatalog.test.tsx" },
         "lib/registries/useRegisterClause.ts": { tokens: { useWriteContract: 1, simulateWriteVerify: 1 }, sites: ["useRegisterClause"], pinnedBy: THIS_FILE },
-    "lib/registries/useWithdrawStake.ts": { tokens: { useWriteContract: 1, simulateWriteVerify: 1 }, sites: ["useWithdrawClause", "useWithdrawAssembly", "useWithdrawAgreement"], pinnedBy: THIS_FILE },
+    "lib/registries/useWithdrawStake.ts": { tokens: { useWriteContract: 1, simulateWriteVerify: 1 }, sites: ["useWithdrawClause", "useWithdrawProcessDesign", "useWithdrawAgreement"], pinnedBy: THIS_FILE },
     "lib/shared/contractWrite.ts": { tokens: { simulateWrite: 2, simulateWriteVerify: 1 }, notASite: "the shared helper itself: its two definitions and simulateWriteVerify's own simulate" },
     "lib/shared/devShims.ts": { tokens: { sendTransaction: 1 }, notASite: "the dev signer's EIP-1193 transport, which forwards a write the wallet was asked for" },
     "lib/shared/useTrackedWrite.ts": { tokens: { useWriteContract: 1 }, notASite: "the shared write-state hook: it opens wagmi's write for the publish hooks that send through it, each listed above" },

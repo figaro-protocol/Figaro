@@ -32,7 +32,7 @@ function ProcessDispute({ processId, orders }: { processId: string; orders: Orde
     const checkoutHashes = useMemo(() => orderCheckoutHashes(orders), [orders]);
     const agreements = useProcessAgreements(checkoutHashes);
 
-    // Layer-3 recourse is whatever the assembly's dispute-resolution clauses
+    // Layer-3 recourse is whatever the process design's dispute-resolution clauses
     // named — read off the committed orders by spec, not a global default.
     const recourses = useMemo(() => deriveProcessRecourse(orders, agreements), [orders, agreements]);
 

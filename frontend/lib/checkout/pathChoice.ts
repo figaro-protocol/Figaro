@@ -2,8 +2,8 @@
  * pathChoice.ts — the paths a buyer may pick at checkout, and the path an
  * order a counter-signer receives was signed for.
  *
- * The seller declares the paths it accepts in its binding of the assembly
- * (`ProcessBindingRecord.paths`, `acceptedPaths`); the direct path alone where
+ * The seller declares the paths it accepts in its binding of the process design
+ * (`ProcessDesignBindingRecord.paths`, `acceptedPaths`); the direct path alone where
  * it declares none. Every named seller of the process, co-sellers included,
  * must accept the path too, since every order of a process is on its one
  * path (the two paths share no state). The batch path is offered only on a

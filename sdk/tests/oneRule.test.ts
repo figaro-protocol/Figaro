@@ -37,10 +37,10 @@ describe("one rule, one answer", () => {
         const at = { blockNumber: 1, logIndex: 0, transactionHash: null };
         const none = { clauseRegistered: [], clauseWithdrawn: [], memberRegistered: [], memberWithdrawn: [], agreementRegistered: [], agreementWithdrawn: [] };
         const graph = new DiscoveryGraph();
-        graph.applyEvents({ ...none, assemblyWithdrawn: [], assemblyRegistered: [{ processDesignHash: upper, registeredBy: SELLER, contentURI: "ipfs://x", ...at }] });
-        expect(graph.getAssembly(lower)?.contentURI).toBe("ipfs://x");
-        graph.applyEvents({ ...none, assemblyRegistered: [], assemblyWithdrawn: [{ processDesignHash: lower, registeredBy: SELLER, ...at }] });
-        expect(graph.getAssemblies()).toEqual([]);
+        graph.applyEvents({ ...none, processDesignWithdrawn: [], processDesignRegistered: [{ processDesignHash: upper, registeredBy: SELLER, contentURI: "ipfs://x", ...at }] });
+        expect(graph.getProcessDesign(lower)?.contentURI).toBe("ipfs://x");
+        graph.applyEvents({ ...none, processDesignRegistered: [], processDesignWithdrawn: [{ processDesignHash: lower, registeredBy: SELLER, ...at }] });
+        expect(graph.getProcessDesigns()).toEqual([]);
     });
 
     const committed = (n: number, logIndex: number): OrderCommittedEvent => ({

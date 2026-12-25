@@ -6,7 +6,7 @@
 #   1. IPFS (Kubo, Docker)   — agreement / branding pinning
 #   2. Anvil (:8545)         — the chain
 #   3. Figaro protocol stack — scripts/deploy-local.sh   (skipped if already deployed)
-#   4. Clauses, agreements, reference assemblies — only when step 3 was skipped
+#   4. Clauses, agreements, reference process designs — only when step 3 was skipped
 #
 # Does NOT start a dev server: Playwright's `devnet` project starts its own on
 # :3100, and a `npm run dev` on :3000 is yours to manage.
@@ -74,16 +74,16 @@ else
     DEPLOY_SKIPPED=0
 fi
 
-# ── 4. Clauses, agreements, reference assemblies — pin + anchor ─────────────
+# ── 4. Clauses, agreements, reference process designs — pin + anchor ─────────────
 # deploy-local.sh populates them itself (the single population path, same script
 # prod/testnet/mainnet use). This step is therefore only needed when the deploy
 # above was SKIPPED (already-deployed path) — it self-heals registries whose
-# clauses, agreements or reference assemblies went missing, with the same env the
+# clauses, agreements or reference process designs went missing, with the same env the
 # deploy passes: the registries and the MockERC20 (filled into the denomination
-# pin a written reference assembly leaves unfilled), read from frontend/.env.local.
+# pin a written reference process design leaves unfilled), read from frontend/.env.local.
 # Idempotent: a key a registry already binds is skipped.
 if [[ "${DEPLOY_SKIPPED:-0}" == "1" ]]; then
-    note "Clauses, agreements, reference assemblies (pin → IPFS, anchor → the registries)"
+    note "Clauses, agreements, reference process designs (pin → IPFS, anchor → the registries)"
     env_local() { sed -n "s/^$1=//p" "$REPO_ROOT/frontend/.env.local" | tail -n 1; }
     (cd frontend && \
         NEXT_PUBLIC_KEY_REGISTRY="$(env_local NEXT_PUBLIC_KEY_REGISTRY)" \

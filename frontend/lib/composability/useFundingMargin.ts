@@ -104,14 +104,14 @@ function legBonds(asked: AskedBonds): bigint[] | null {
  *  (`quoteFundingLeg`), and the cap is the sum of each leg's cap. */
 export function useFundingMargin({
     party,
-    currency,
+    token,
     fundingToken,
     fundingSymbol,
 }: {
     /** The wallet funding its bond. */
     party: `0x${string}` | undefined;
     /** The process denomination the swap must yield. */
-    currency: `0x${string}` | undefined;
+    token: `0x${string}` | undefined;
     /** The chosen funding token; null while none is chosen. */
     fundingToken: `0x${string}` | null;
     fundingSymbol: string;
@@ -125,16 +125,16 @@ export function useFundingMargin({
     // outputs the venue quotes for.
     const keyOf = (asked: AskedBonds) => {
         const legs = legBonds(asked);
-        return fundingToken && currency && legs ? `${fundingToken}:${currency}:${legs.join(",")}` : null;
+        return fundingToken && token && legs ? `${fundingToken}:${token}:${legs.join(",")}` : null;
     };
     const [askedLegs, setAskedLegs] = useState<{ key: string | null; legs: bigint[] | null }>({ key: null, legs: null });
     const { key, legs } = askedLegs;
     const [quote, setQuote] = useState<{ key: string; venue: SwapVenueKind; slippageBps: number; quotedInputs: bigint[] } | null>(null);
 
     useEffect(() => {
-        if (!key || !legs || !publicClient || !router || !fundingToken || !currency) return;
+        if (!key || !legs || !publicClient || !router || !fundingToken || !token) return;
         let canceled = false;
-        Promise.all(legs.map((bondAmount) => quoteFundingInput(publicClient, router, { inputToken: fundingToken, currency, bondAmount })))
+        Promise.all(legs.map((bondAmount) => quoteFundingInput(publicClient, router, { inputToken: fundingToken, token, bondAmount })))
             .then((qs) => {
                 if (canceled) return;
                 // A leg the venue gives no price for leaves the field with no cap.
@@ -149,7 +149,7 @@ export function useFundingMargin({
         return () => { canceled = true; };
         // `legs` changes only with `key`, which names them.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [key, publicClient, router, fundingToken, currency]);
+    }, [key, publicClient, router, fundingToken, token]);
 
     const { decimals } = useTokenDecimals(fundingToken ?? undefined);
     const { read: balance } = useTokenBalance(fundingToken ?? undefined, party);

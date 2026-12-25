@@ -47,11 +47,11 @@ test.describe('SWAP-FUNDED ORDER — the on-ramp through the real venue, traded 
     test('buyer holds none of the denomination → funds the bond from another accepted token → the coordinator swaps and commits', async ({}, testInfo) => {
         const config = readLocalDeploymentConfig();
         const core = config.figaroCore as Hex;
-        const currency = config.tokenAddress as Hex;                       // the process denomination (Sepolia: USDC)
+        const token = config.tokenAddress as Hex;                       // the process denomination (Sepolia: USDC)
         const coordinator = config.witnessSwapAndCommitCoordinator as Hex;
         const membersRegistry = config.membersRegistry as Hex;
-        if (!core || !currency || !coordinator || !membersRegistry) {
-            throw new Error(`deployment record incomplete for ${E2E_CHAIN}: core=${core} token=${currency} coordinator=${coordinator}`);
+        if (!core || !token || !coordinator || !membersRegistry) {
+            throw new Error(`deployment record incomplete for ${E2E_CHAIN}: core=${core} token=${token} coordinator=${coordinator}`);
         }
         const { seller, buyer } = smokeParties();
         const publicClient = localPublicClient();
@@ -65,8 +65,8 @@ test.describe('SWAP-FUNDED ORDER — the on-ramp through the real venue, traded 
             ? await publicClient.readContract({ address: router, abi: WETH9_ABI, functionName: 'WETH9' })
             : (config.permitTokenAddress as Hex);
         const [decimals, symbol, fundingSymbol] = await Promise.all([
-            publicClient.readContract({ address: currency, abi: ERC20_ABI, functionName: 'decimals' }) as Promise<number>,
-            publicClient.readContract({ address: currency, abi: ERC20_ABI, functionName: 'symbol' }) as Promise<string>,
+            publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'decimals' }) as Promise<number>,
+            publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'symbol' }) as Promise<string>,
             publicClient.readContract({ address: fundingToken, abi: ERC20_ABI, functionName: 'symbol' }) as Promise<string>,
         ]);
         const price = parseUnits(ITEM_PRICE, decimals);
@@ -96,9 +96,9 @@ test.describe('SWAP-FUNDED ORDER — the on-ramp through the real venue, traded 
         // The buyer must hold NONE of the denomination worth a bond, or the
         // on-ramp is never offered: move it to the seller (real tokens, real
         // moves — on Sepolia the seller simply ends up with more USDC).
-        const buyerCurrency = await tokenBalance(currency, buyer.address);
-        if (buyerCurrency >= buyerBond) {
-            await sendAs(buyer, { address: currency, abi: TEST_TOKEN_ABI, functionName: 'transfer', args: [seller.address, buyerCurrency] });
+        const buyerToken = await tokenBalance(token, buyer.address);
+        if (buyerToken >= buyerBond) {
+            await sendAs(buyer, { address: token, abi: TEST_TOKEN_ABI, functionName: 'transfer', args: [seller.address, buyerToken] });
         }
         // The buyer must hold the funding token: Sepolia wraps 0.0005 ETH (a
         // few USDC worth on the testnet pools); devnet mints the mock.
@@ -114,7 +114,7 @@ test.describe('SWAP-FUNDED ORDER — the on-ramp through the real venue, traded 
         await expectSmokeWalletsFunded('fund the wallets first', [
             { party: 'seller', who: seller.address, needs: parseUnits('0.005', 18), purpose: 'for gas' },
             { party: 'buyer', who: buyer.address, needs: parseUnits('0.003', 18), purpose: 'for gas' },
-            { party: 'seller', who: seller.address, needs: sellerBond, token: { address: currency, decimals, symbol } },
+            { party: 'seller', who: seller.address, needs: sellerBond, token: { address: token, decimals, symbol } },
             { party: 'buyer', who: buyer.address, needs: fundingFloor, token: { address: fundingToken, decimals: 18, symbol: fundingSymbol } },
         ]);
         testInfo.annotations.push({ type: 'wallets', description: `seller=${seller.address} buyer=${buyer.address} denomination=${symbol} funding=${fundingSymbol} chain=${E2E_CHAIN}` });
@@ -150,7 +150,7 @@ test.describe('SWAP-FUNDED ORDER — the on-ramp through the real venue, traded 
 
             // ═══ 1. BUYER — checkout with the on-ramp ═════════════════════════
             const buyerFundingBefore = await tokenBalance(fundingToken, buyer.address);
-            const coreCurrencyBefore = await tokenBalance(currency, core);
+            const coreTokenBefore = await tokenBalance(token, core);
             const queryCommitted = () => scanContractEvents(publicClient, { address: core, abi: CORE_ABI, eventName: 'OrderCommitted', args: { buyer: buyer.address } });
             const committedBefore = (await queryCommitted()).length;
 
@@ -164,7 +164,7 @@ test.describe('SWAP-FUNDED ORDER — the on-ramp through the real venue, traded 
             await addBtn.click();
             await page.getByTestId('btn-review-order').click();
             await page.getByTestId('checkout-view').waitFor({ timeout: 60_000 });
-            // The pos assembly's buyer-authored fields, as the smoke fills them
+            // The pos process design's buyer-authored fields, as the smoke fills them
             // (the fields are the clauses' declared inputs, rendered from the spec).
             await fillPosCheckout(page, 'consume-onsite');
             // The on-ramp: the seller accepts the funding token, the buyer lacks
@@ -210,20 +210,20 @@ test.describe('SWAP-FUNDED ORDER — the on-ramp through the real venue, traded 
             // bundle, on every chain; the call inside it that commits is the coordinator's.
             expect(await committedThrough(publicClient, event.transactionHash), 'the commit went through the coordinator (swapAndCommit), not straight to FigaroCore').toBe(coordinator.toLowerCase());
             expect(event.args.payment).toBe(price);
-            const [buyerFundingAfter, coreCurrencyAfter, coordCurrency, coordFunding] = await Promise.all([
-                tokenBalance(fundingToken, buyer.address), tokenBalance(currency, core), tokenBalance(currency, coordinator), tokenBalance(fundingToken, coordinator),
+            const [buyerFundingAfter, coreTokenAfter, coordToken, coordFunding] = await Promise.all([
+                tokenBalance(fundingToken, buyer.address), tokenBalance(token, core), tokenBalance(token, coordinator), tokenBalance(fundingToken, coordinator),
             ]);
             const spent = buyerFundingBefore - buyerFundingAfter;
             // The swap's input, read from the receipt's transfers by the SDK's
             // funding-leg reader: what the coordinator pulled less what it returned.
-            const legs = readFundingLegs(receipt.logs, { buyer: buyer.address, seller: seller.address, token: currency }, coordinator);
+            const legs = readFundingLegs(receipt.logs, { buyer: buyer.address, seller: seller.address, token }, coordinator);
             expect(legs, 'one funding leg in the commit transaction').toHaveLength(1);
             expect(legs[0].payload.party.toLowerCase(), 'the leg funded the buyer').toBe(buyer.address.toLowerCase());
             expect(legs[0].payload.tokenIn.toLowerCase(), `the leg's input is ${fundingSymbol}`).toBe(fundingToken.toLowerCase());
             expect(spent, `the buyer paid exactly the swap's input in ${fundingSymbol}`).toBe(legs[0].payload.amountIn);
             expect(spent > 0n, `the buyer paid for the bond in ${fundingSymbol}`).toBe(true);
-            expect(coreCurrencyAfter - coreCurrencyBefore, 'FigaroCore holds both bonds in the denomination').toBe(buyerBond + sellerBond);
-            expect(coordCurrency, 'the coordinator retains no denomination').toBe(0n);
+            expect(coreTokenAfter - coreTokenBefore, 'FigaroCore holds both bonds in the denomination').toBe(buyerBond + sellerBond);
+            expect(coordToken, 'the coordinator retains no denomination').toBe(0n);
             expect(coordFunding, 'the coordinator retains no funding token').toBe(0n);
             testInfo.annotations.push({ type: 'chain', description: `commit ${event.transactionHash} via coordinator; buyer spent ${formatUnits(spent, 18)} ${fundingSymbol} for a ${formatUnits(buyerBond, decimals)} ${symbol} bond` });
         } finally {

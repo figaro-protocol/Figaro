@@ -10,6 +10,6 @@ export const metadata: Metadata = withOg({
         "Read-only inspection of a process design — a local draft or one published on-chain.",
 });
 
-export default function ViewAssemblyLayout({ children }: { children: React.ReactNode }) {
+export default function ViewProcessDesignLayout({ children }: { children: React.ReactNode }) {
     return children;
 }

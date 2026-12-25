@@ -17,8 +17,8 @@ import { serializeCommitmentPayload, type CommitmentPayload } from '@figaro-prot
 import { specSource } from '@/lib/shared/clauseSpecSource';
 import { CORE_ABI } from '@/lib/core/contracts';
 import {
-    anchoredProcessDesignHash, deliveryClauseKeys, discoverAnchoredAssemblies, discoverSeedAssemblies, ensureDeliveryAssembly, holdWalletSend, isBindingOf, LOCAL_ANVIL, localPublicClient,
-    memberProfileBindings, pinJSONToIPFS, readLocalDeploymentConfig, RPC_URL, seedRegisteredMember, waitForConnected, authorizeFundingToken, type DiscoveredAssembly,
+    anchoredProcessDesignHash, deliveryClauseKeys, discoverAnchoredProcessDesigns, discoverSeedProcessDesigns, ensureDeliveryProcessDesign, holdWalletSend, isBindingOf, LOCAL_ANVIL, localPublicClient,
+    memberProfileBindings, pinJSONToIPFS, readLocalDeploymentConfig, RPC_URL, seedRegisteredMember, waitForConnected, authorizeFundingToken, type DiscoveredProcessDesign,
     type SeedMemberProfile, confirmAgreementPreviews, drawTwoOrderDesign, onboardSeller, publishOrAdoptReviewed, publishSealingKeys, registryClause, reviewDraft, TEST_TOKEN_ABI,
     keyRegistryAddress, registeredKeys,
 } from './devnet-helpers';
@@ -176,7 +176,7 @@ export async function attestDirect(
  * resolve it and reads the net legs of the whole trade. `label`, when given, opens every message.
  */
 export async function commitDesignOrder(
-    adopted: DiscoveredAssembly, buyer: PrivateKeyAccount, seller: PrivateKeyAccount, payment: bigint,
+    adopted: DiscoveredProcessDesign, buyer: PrivateKeyAccount, seller: PrivateKeyAccount, payment: bigint,
     overrides: Record<string, Record<string, unknown>>, label?: string, reference = 'the reference',
 ) {
     const said = label === undefined ? '' : `${label}: `;
@@ -185,7 +185,7 @@ export async function commitDesignOrder(
     const token = config.tokenAddress as Hex;
     const chainNow = (await localPublicClient().getBlock({ blockTag: 'latest' })).timestamp;
     const orders = await reconstructOrdersFromProcessDesign(adopted.hydrated, {
-        buyer: buyer.address, currency: token, chainId: LOCAL_ANVIL.id, core,
+        buyer: buyer.address, token, chainId: LOCAL_ANVIL.id, core,
         nodes: () => ({ seller: seller.address, payment, overrides }),
         salt: () => generateSalt(),
         deadline: chainNow + 3600n,
@@ -193,7 +193,7 @@ export async function commitDesignOrder(
     expect(orders, `${said}${reference} is a single-order composition`).toHaveLength(1);
     const order = orders[0];
     // The walk sets the agreement's provenance leaf itself: its registered agreement and the adopted design.
-    expect(order.agreement.provenance, `${said}the agreement names its registered agreement and the adopted assembly`)
+    expect(order.agreement.provenance, `${said}the agreement names its registered agreement and the adopted process design`)
         .toEqual({ agreementHash: adopted.agreements[0].agreementHash, processDesignHash: adopted.processDesignHash });
 
     const buyerSig = await buyer.signTypedData(order.typedData);
@@ -244,12 +244,12 @@ export async function outOfBandRootOrder(
     const config = readLocalDeploymentConfig();
     const specs = specSource();
     const [root] = planProcessOrders(design);
-    const currency = (readUtilityTokenPin(root.clauses, specs) ?? config.tokenAddress) as Hex;
+    const token = (readUtilityTokenPin(root.clauses, specs) ?? config.tokenAddress) as Hex;
     const payment = 1_000_000n;
     const filled = fillPricedLines(root.clauses, specs, [{ ...line, quantity: 1, unitPrice: payment.toString() }]);
     const chainNow = (await localPublicClient().getBlock({ blockTag: 'latest' })).timestamp;
     const [order] = await reconstructOrdersFromProcessDesign(design, {
-        buyer, currency, chainId: LOCAL_ANVIL.id, core: config.figaroCore as Hex, specs, deadline: chainNow + 3600n,
+        buyer, token, chainId: LOCAL_ANVIL.id, core: config.figaroCore as Hex, specs, deadline: chainNow + 3600n,
         nodes: (planned) => ({ seller, payment, overrides: planned.index === 0 ? { ...filled, ...overrides } : undefined }),
     });
     return order;
@@ -694,7 +694,7 @@ export async function ensureDesignBound(page: Page, member: Hex, slug: string): 
     const bound = async () => (await memberProfileBindings(member)).some((b) => isBindingOf(b, hash));
     if (!(await bound())) {
         await gotoAsWallet(page, member, '/members/edit/processes?e2e=devnet');
-        const row = page.getByTestId(`seller-assembly-row-${slug}`);
+        const row = page.getByTestId(`seller-process-design-row-${slug}`);
         await row.waitFor({ state: 'visible', timeout: 30000 });
         await row.locator('input[type="checkbox"]').first().check();
         await page.getByRole('button', { name: 'Save changes' }).click();
@@ -705,7 +705,7 @@ export async function ensureDesignBound(page: Page, member: Hex, slug: string): 
 
 /** The delivery design exists, authored when the chain holds none, and `merchant`'s published profile binds it. */
 export async function ensureDeliveryBound(page: Page, merchant: Hex): Promise<{ deliverySlug: string; deliveryHash: Hex }> {
-    const deliverySlug = await ensureDeliveryAssembly(page);
+    const deliverySlug = await ensureDeliveryProcessDesign(page);
     return { deliverySlug, deliveryHash: await ensureDesignBound(page, merchant, deliverySlug) };
 }
 
@@ -832,7 +832,7 @@ export async function seedOneItemSeller(walletKey: Hex, listing: {
             catalogURI,
             acceptedTokens: [{ address: token, symbol: listing.symbol, chainId: LOCAL_ANVIL.id }],
             defaultTokenAddress: token,
-            processBindings: [{ bindingId: listing.bindingId, subjectAddress: address, processDesignHash: listing.processDesignHash, coSellerBindings: listing.coSellerBindings ?? [] }],
+            processDesignBindings: [{ bindingId: listing.bindingId, subjectAddress: address, processDesignHash: listing.processDesignHash, coSellerBindings: listing.coSellerBindings ?? [] }],
             ...listing.extra,
         },
     });
@@ -874,7 +874,7 @@ export async function seedSingleOrderTrade(page: Page, keys: { buyer: Hex; selle
         accounts: [buyer, seller],
         chain: LOCAL_ANVIL, rpcUrl: RPC_URL, defaultAccount: buyer.address,
     });
-    const { blank } = await discoverSeedAssemblies();
+    const { blank } = await discoverSeedProcessDesigns();
     expect(blank, 'a single-order process design is registered (run populate-test-data)').toBeTruthy();
     const processDesignHash = blank!.processDesignHash;
     await seedOneItemSeller(keys.seller, {
@@ -929,7 +929,7 @@ export async function signRatePricedOrder(page: Page, trade: {
     // clauses are selected here, and their values are the buyer's, at checkout.
     // Two agreements: the rate-priced one composes commerce, the ladder and
     // the quantity clause and nothing more; the lead's composes commerce alone.
-    const findDesign = async (): Promise<string | undefined> => (await discoverAnchoredAssemblies()).find((design) => {
+    const findDesign = async (): Promise<string | undefined> => (await discoverAnchoredProcessDesigns()).find((design) => {
         if (design.agreements.length !== 2) return false;
         const keysets = design.agreements.map((entry) => Object.keys(entry.clauses ?? {}));
         const priced = keysets.find((keys) => keys.includes(processClause) && keys.includes(quantityClause));

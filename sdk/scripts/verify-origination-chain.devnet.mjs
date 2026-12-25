@@ -23,8 +23,8 @@ const PAYMENTS = [1000n, 500n, 300n]; // root + two subs → cumulative 1800
 // ── Discover the three-order seed chain ───────────────────────────────────────
 const network = await discover();
 const { ctx, specs } = network;
-const { assembly, processDesignHash, commerceClauseId } = await pickDesign(network, 3);
-const agreementClausesById = new Map(assembly.assembly.agreements.map((s) => [s.id, agreementClauses(assembly, s)]));
+const { processDesign, processDesignHash, commerceClauseId } = await pickDesign(network, 3);
+const agreementClausesById = new Map(processDesign.processDesign.agreements.map((s) => [s.id, agreementClauses(processDesign, s)]));
 
 // Node→seller: root to the first; BOTH subs to the second. One seller bonding
 // for two nodes in one chain exercises the ADDITIVE bond approval — the second
@@ -42,10 +42,10 @@ for (const [i, wallet] of sellers.entries()) {
 
 // ── Buyer LOOP: originate the whole chain ─────────────────────────────────────
 // Each entry's own `follows`: the entries it follows, empty on the root.
-const parentsOf = (id) => processDesignFollows(assembly.assembly.agreements.find((a) => a.id === id) ?? {});
+const parentsOf = (id) => processDesignFollows(processDesign.processDesign.agreements.find((a) => a.id === id) ?? {});
 const orderedIds = [
-    ...assembly.assembly.agreements.filter((a) => parentsOf(a.id).length === 0),
-    ...assembly.assembly.agreements.filter((a) => parentsOf(a.id).length > 0),
+    ...processDesign.processDesign.agreements.filter((a) => parentsOf(a.id).length === 0),
+    ...processDesign.processDesign.agreements.filter((a) => parentsOf(a.id).length > 0),
 ].map((a) => a.id);
 // The headless buyer authors its transaction particulars exactly as checkout
 // does: the modality is the buyer's request. The provenance leaf is the
@@ -74,7 +74,7 @@ const nodes = orderedIds.map((id, i) => ({
 }));
 
 const result = await originateChain(buyerW, pub, addresses, {
-    assembly, currency: TOKEN, chainId, core: addresses.core, channel, nodes, deadline, specs,
+    processDesign, token: TOKEN, chainId, core: addresses.core, channel, nodes, deadline, specs,
 });
 check("originateChain committed all three orders (3 tx hashes)", result?.hashes?.length === 3);
 

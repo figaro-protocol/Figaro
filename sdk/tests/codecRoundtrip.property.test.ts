@@ -6,7 +6,7 @@
  *   - `serializeCommitmentPayload` / `deserializeCommitmentPayload` (the agent
  *     offer envelope; bigints → hex strings → bigints)
  *   - `serializeProcessDesign` (canonical JSON) / `JSON.parse` — the pinned
- *     assembly document's reader path, whose integrity check is recomputing
+ *     process design document's reader path, whose integrity check is recomputing
  *     `processDesignHashOf` from the parsed document.
  *
  * Complements (never replaces) the pinned golden vectors in
@@ -26,7 +26,7 @@ import {
     agreementArb,
     commitmentArb,
     hexOf,
-    assemblyArb,
+    processDesignArb,
     uint256Arb,
 } from "./propertyArbs.js";
 import { keyOf } from "./specFixtures.js";
@@ -93,13 +93,13 @@ describe("CommitmentPayload codec — property round-trip", () => {
     });
 });
 
-describe("Assembly document — property round-trip", () => {
+describe("Process design document — property round-trip", () => {
     it("JSON.parse(serialize(t).json) deep-equals t, and the reader's recomputed processDesignHash matches", () => {
         fc.assert(
-            fc.property(assemblyArb, (assembly) => {
-                const { json, processDesignHash } = serializeProcessDesign(assembly);
+            fc.property(processDesignArb, (processDesign) => {
+                const { json, processDesignHash } = serializeProcessDesign(processDesign);
                 const parsed = JSON.parse(json) as ProcessDesign;
-                expect(parsed).toEqual(assembly);
+                expect(parsed).toEqual(processDesign);
                 // Reader-side integrity check: recompute from the fetched doc.
                 expect(processDesignHashOf(parsed)).toBe(processDesignHash);
             }),
@@ -108,15 +108,15 @@ describe("Assembly document — property round-trip", () => {
 
     it("identity is composition-derived: editorial prose never forks the hash; the composition always does", () => {
         fc.assert(
-            fc.property(assemblyArb, fc.string({ maxLength: 16 }), (assembly, prose) => {
-                const { processDesignHash } = serializeProcessDesign(assembly);
+            fc.property(processDesignArb, fc.string({ maxLength: 16 }), (processDesign, prose) => {
+                const { processDesignHash } = serializeProcessDesign(processDesign);
                 // Renaming never forks the slug…
-                const renamed = { ...assembly, name: prose, description: prose };
+                const renamed = { ...processDesign, name: prose, description: prose };
                 expect(serializeProcessDesign(renamed).processDesignHash).toBe(processDesignHash);
                 // …but touching the composition always does.
                 const grown: ProcessDesign = {
-                    ...assembly,
-                    agreements: assembly.agreements.map((a, i) =>
+                    ...processDesign,
+                    agreements: processDesign.agreements.map((a, i) =>
                         i === 0
                             ? { ...a, clauses: { ...a.clauses, [keyOf("figaro-consent")]: { doc: prose } } }
                             : a,
@@ -125,10 +125,10 @@ describe("Assembly document — property round-trip", () => {
                 expect(serializeProcessDesign(grown).processDesignHash).not.toBe(processDesignHash);
                 // …and so does an edge: the last entry follows agreement-0, or
                 // stops following it.
-                const last = assembly.agreements.length - 1;
+                const last = processDesign.agreements.length - 1;
                 const reEdged: ProcessDesign = {
-                    ...assembly,
-                    agreements: assembly.agreements.map((a, i) => {
+                    ...processDesign,
+                    agreements: processDesign.agreements.map((a, i) => {
                         if (i !== last) return a;
                         const follows = a.follows ?? [];
                         return { ...a, follows: follows.includes("agreement-0") ? follows.filter((f) => f !== "agreement-0") : [...follows, "agreement-0"] };

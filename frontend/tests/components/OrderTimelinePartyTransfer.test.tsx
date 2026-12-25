@@ -20,7 +20,7 @@ const STRANGER = "0x00000000000000000000000000000000000000e7" as const;
 const m = vi.hoisted(() => ({
     model: null as unknown,
     address: undefined as string | undefined,
-    handed: [] as Array<{ currency: string; self: string; orders: unknown[]; onBatchPath: boolean }>,
+    handed: [] as Array<{ token: string; self: string; orders: unknown[]; onBatchPath: boolean }>,
 }));
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => m.address }));
@@ -29,7 +29,7 @@ vi.mock("@/components/runtime/RelayPanel", () => ({ RelayPanel: () => null }));
 vi.mock("@/components/runtime/ResolutionProceedsPanel", () => ({ ResolutionProceedsPanel: () => null }));
 vi.mock("@/components/runtime/PayoutRoutingPanel", () => ({ PayoutRoutingPanel: () => null }));
 vi.mock("@/components/runtime/PartyTransferPanel", () => ({
-    PartyTransferPanel: (props: { currency: string; self: string; orders: unknown[]; onBatchPath: boolean }) => {
+    PartyTransferPanel: (props: { token: string; self: string; orders: unknown[]; onBatchPath: boolean }) => {
         m.handed.push(props);
         return <div data-testid="party-transfer" />;
     },
@@ -45,23 +45,23 @@ describe("/orders/view — the party transfer panel", () => {
     });
 
     it.each([["the buyer", BUYER], ["the seller", SELLER]])("%s of an open process sees it, in the process's token", (_who, wallet) => {
-        m.model = oneOrderProcess({ state: "Active", currency: TOKEN });
+        m.model = oneOrderProcess({ state: "Active", token: TOKEN });
         m.address = wallet;
         render(<OrderTimelineView processId={PROCESS} />);
         expect(screen.getByTestId("party-transfer")).toBeTruthy();
-        expect(m.handed.at(-1)).toMatchObject({ currency: TOKEN, self: wallet, onBatchPath: false });
+        expect(m.handed.at(-1)).toMatchObject({ token: TOKEN, self: wallet, onBatchPath: false });
         expect(m.handed.at(-1)!.orders).toHaveLength(1);
     });
 
     it("a party of an open batched process is handed the batch path", () => {
-        m.model = oneOrderProcess({ state: "Active", currency: TOKEN }, true);
+        m.model = oneOrderProcess({ state: "Active", token: TOKEN }, true);
         m.address = SELLER;
         render(<OrderTimelineView processId={PROCESS} />);
         expect(m.handed.at(-1)).toMatchObject({ onBatchPath: true });
     });
 
     it("a wallet that is neither party sees none", () => {
-        m.model = oneOrderProcess({ state: "Active", currency: TOKEN });
+        m.model = oneOrderProcess({ state: "Active", token: TOKEN });
         m.address = STRANGER;
         render(<OrderTimelineView processId={PROCESS} />);
         expect(screen.getByTestId("order-status-pill").textContent).toBe("Active");
@@ -69,7 +69,7 @@ describe("/orders/view — the party transfer panel", () => {
     });
 
     it("a visitor with no wallet reads the order and sees none", () => {
-        m.model = oneOrderProcess({ state: "Active", currency: TOKEN });
+        m.model = oneOrderProcess({ state: "Active", token: TOKEN });
         m.address = undefined;
         render(<OrderTimelineView processId={PROCESS} />);
         expect(screen.getByTestId("order-status-pill").textContent).toBe("Active");
@@ -78,7 +78,7 @@ describe("/orders/view — the party transfer panel", () => {
     });
 
     it("a party of a resolved process sees none", () => {
-        m.model = oneOrderProcess({ state: "Resolved", currency: TOKEN });
+        m.model = oneOrderProcess({ state: "Resolved", token: TOKEN });
         m.address = BUYER;
         render(<OrderTimelineView processId={PROCESS} />);
         expect(screen.getByTestId("order-status-pill").textContent).toBe("Completed");
@@ -86,7 +86,7 @@ describe("/orders/view — the party transfer panel", () => {
     });
 
     it("a party of a process whose orders carry no token sees none", () => {
-        m.model = oneOrderProcess({ state: "Active", currency: undefined });
+        m.model = oneOrderProcess({ state: "Active", token: undefined });
         m.address = BUYER;
         render(<OrderTimelineView processId={PROCESS} />);
         expect(screen.queryByTestId("party-transfer")).toBeNull();

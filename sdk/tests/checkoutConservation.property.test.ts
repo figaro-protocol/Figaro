@@ -2,8 +2,8 @@
  * Property-based checkout conservation (fast-check) — the payment figures the
  * commitments sign always add up:
  *
- *   - `reconstructOrdersFromProcessDesign` (the ONE assembly → orders walk): for
- *     any acyclic assembly and any per-node payments, each order's
+ *   - `reconstructOrdersFromProcessDesign` (the ONE process design → orders walk): for
+ *     any acyclic process design and any per-node payments, each order's
  *     `runningTotal` is the exact prefix sum in commit order, the final
  *     order's equals the sum of ALL node payments (what FigaroCore's
  *     `runningTotal` check enforces), and every sub-order's
@@ -53,7 +53,7 @@ const chainArb = fc.integer({ min: 1, max: 6 }).chain((n) =>
     }),
 );
 
-function assemblyFrom(parents: readonly number[][]): HydratedProcessDesign {
+function processDesignFrom(parents: readonly number[][]): HydratedProcessDesign {
     return hydrateAuthored({
         agreements: parents.map((ps, i) => ({
             id: `n${i}`,
@@ -67,9 +67,9 @@ function assemblyFrom(parents: readonly number[][]): HydratedProcessDesign {
  *  with the payment given to each node by its id. */
 async function ordersOf(payments: readonly bigint[], parents: readonly number[][]) {
     const paymentOf = new Map(payments.map((p, i) => [`n${i}`, p]));
-    const orders = await reconstructOrdersFromProcessDesign(assemblyFrom(parents), {
+    const orders = await reconstructOrdersFromProcessDesign(processDesignFrom(parents), {
         buyer: BUYER,
-        currency: TOKEN,
+        token: TOKEN,
         chainId: CHAIN_ID,
         core: CORE,
         specs: SPECS,
@@ -119,7 +119,7 @@ describe("reconstructOrdersFromProcessDesign — payment conservation", () => {
                     // no clause of any order restates either.
                     expect(order.commitment.token).toBe(TOKEN);
                     for (const clause of order.agreement.clauses) {
-                        expect(clause.data).not.toHaveProperty("currency");
+                        expect(clause.data).not.toHaveProperty("token");
                         expect(clause.data).not.toHaveProperty("payment");
                     }
                 }
@@ -141,7 +141,7 @@ describe("reconstructOrdersFromProcessDesign — payment conservation", () => {
                         parents[i].map((p) => hashOf.get(`n${p}`)),
                     );
                     // Same guarantee on this property too.
-                    for (const clause of order.agreement.clauses) expect(clause.data).not.toHaveProperty("currency");
+                    for (const clause of order.agreement.clauses) expect(clause.data).not.toHaveProperty("token");
                 }
             }),
         );

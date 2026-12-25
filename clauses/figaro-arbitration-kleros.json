@@ -38,7 +38,7 @@
     "block": {
         "design": {
             "article": "dispute-resolution",
-            "scope": "process",
+            "scope": "process-design",
             "nestsUnder": null,
             "fills": [],
             "composes": {

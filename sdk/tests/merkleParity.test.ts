@@ -20,9 +20,9 @@
  * the format's topology leaf (an empty list: the root of its process) and
  * the reserved provenance leaf (the agreement format's own leaf, keyed by
  * `PROVENANCE_LEAF_KEY` and reproduced from the two keys it names — the
- * registered agreement and the assembly, taken from the third assembly of
+ * registered agreement and the process design, taken from the third process design of
  * `process-design-vectors.json` — what both consumers rebuild for an agreement or
- * assembly claim). The topology leaf enters the root and its vector
+ * process design claim). The topology leaf enters the root and its vector
  * (`topology`: the edges, the committed bytes and the leaf) is frozen for a
  * reader rebuilding the root; neither on-chain consumer rebuilds it, since
  * its shape is no clause leaf's and nothing attests or counts it.
@@ -54,7 +54,7 @@ import {
 } from "../src/agreement.js";
 import { agreementArb } from "./propertyArbs.js";
 import { agreementHashOf, processDesignHashOf } from "../src/process.js";
-import { ASSEMBLY_THREE, REGISTERED_DESIGN } from "./assemblyVectors.js";
+import { PROCESS_DESIGN_THREE, REGISTERED_DESIGN } from "./processDesignVectors.js";
 import { VECTOR_BUYER, VECTOR_SELLER } from "./parties.js";
 import { keyOf } from "./specFixtures.js";
 import { writeHarvestedFixture } from "./harvest.js";
@@ -89,7 +89,7 @@ const WITH_DESIGN: Agreement = {
         { clause: keyOf("figaro-commerce"), data: { lineItems: [{ itemId: "i-7", name: "Item", quantity: 1, unitPrice: "7" }] } },
     ],
     follows: [],
-    provenance: { agreementHash: agreementHashOf(REGISTERED_DESIGN), processDesignHash: processDesignHashOf(ASSEMBLY_THREE) },
+    provenance: { agreementHash: agreementHashOf(REGISTERED_DESIGN), processDesignHash: processDesignHashOf(PROCESS_DESIGN_THREE) },
 };
 
 function vectorFor(label: string, agreement: Agreement) {

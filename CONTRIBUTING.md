@@ -87,12 +87,12 @@ Four prompt definitions that act for a **user's** wallet on the permissionless n
 
 - **`figaro-operator`** — operate a wallet: sign every transaction on the owner's behalf (accept, resolve, originate, attest) via `@figaro-protocol/sdk/agent`, under the owner's policy (HITL default; refuse-all floor).
 - **`figaro-clause-designer`** — design or version a clause → the list of keys' clause entries.
-- **`figaro-assembly-designer`** — compose or fork an assembly → the list of keys' process design entries.
+- **`figaro-process-designer`** — compose or fork a process design → the list of keys' process design entries.
 - **`figaro-analyst`** — read and analyze a market's public graphs via `@figaro-protocol/sdk/derive`; it holds no key and signs nothing.
 
 See `ecosystem-agents/README.md`.
 
-Contributing a clause or an assembly to the *network* is a permissionless, on-chain act, not a change to this repository: `figaro-clause-designer` and `figaro-assembly-designer` help a user design or fork one and register it under their own wallet.
+Contributing a clause or a process design to the *network* is a permissionless, on-chain act, not a change to this repository: `figaro-clause-designer` and `figaro-process-designer` help a user design or fork one and register it under their own wallet.
 
 A new ecosystem agent goes in `ecosystem-agents/<name>.md`: a prompt with frontmatter (`name`, `description`, `tools`, `model`). Agent prompts cite canonical sources (the papers, `docs/`) and do not paraphrase them; drift between an agent's rules and the publications is a bug.
 

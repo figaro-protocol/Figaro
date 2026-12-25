@@ -13,7 +13,7 @@ export const metadata: Metadata = withOg({
         "A process design composes registered agreements, each a reusable composition of clauses, into a process anyone can run. It is listed in the list of keys under the process design kind, keyed by its hash; the registry explorer reads the list's Registered events directly.",
 });
 
-export default function Assemblies() {
+export default function ProcessDesigns() {
     return (
         <>
             <MarketingHero
@@ -47,7 +47,7 @@ export default function Assemblies() {
                     A process design is composed from registered agreements: each order in it holds one, a reusable composition of clauses registered once in the list of keys, under the agreement kind, and bound as is by any process design that needs it. A designer spawns sub-orders from any node and fills each with a registered agreement &mdash; or composes the clauses that define that edge into a new agreement, registered when the process design is published. The checkout writes which registered agreement and which process design an order instantiates into its agreement &mdash; one reserved leaf of the agreement&apos;s merkle tree that the chain can prove by inclusion.
                 </p>
                 <DesignGraphCollapseFigure
-                    idPrefix="assemblies-design-collapse"
+                    idPrefix="process-designs-design-collapse"
                     className="my-8"
                     designHeading="One registered process design"
                     designNodes={[
@@ -109,7 +109,7 @@ export default function Assemblies() {
                     row one on-chain binding keyed by its process design hash, its document fetched
                     from IPFS, its designer of record the wallet that anchored it.
                 </p>
-                <RegistryCountLink family="assemblies" />
+                <RegistryCountLink family="process-designs" />
             </MarketingSection>
 
             <MarketingSection title="The order fee." sectionId="order-fee">

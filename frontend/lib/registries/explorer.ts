@@ -1,14 +1,14 @@
 /**
  * The registry explorer's pure logic — `/registries` reads all three
- * protocol registries (clauses, assemblies, members) and lets a reader
+ * protocol registries (clauses, process designs, members) and lets a reader
  * search, facet, and sort what is registered. Everything here is DERIVED
  * from event streams and pinned content: the family, an article
  * (`block.design.article`), a registeredBy wallet, the live-stake
- * state, the clauses an assembly composes. Nothing is a stored taxonomy or
+ * state, the clauses a process design composes. Nothing is a stored taxonomy or
  * a bundled roster.
  *
  * The URL query IS the state (permalinkable: `?family=clauses&article=…`,
- * `?registeredBy=0x…`, `?family=assemblies&clause=<clause key>`), parsed
+ * `?registeredBy=0x…`, `?family=process-designs&clause=<clause key>`), parsed
  * and serialized here so the page, the marketing count-links, and agents all
  * speak one shape.
  */
@@ -20,7 +20,7 @@ import { pick, queryParam } from "@/lib/shared/urlQuery";
 import { isLiveRegistration } from "@/lib/shared/clauseSpecSource";
 import { hexEqual } from "@/lib/shared/evm";
 
-export const REGISTRY_FAMILIES = ["clauses", "agreements", "assemblies", "members"] as const;
+export const REGISTRY_FAMILIES = ["clauses", "agreements", "process-designs", "members"] as const;
 export type RegistryFamily = (typeof REGISTRY_FAMILIES)[number];
 
 export const REGISTRY_SORTS = ["article", "name", "block", "registeredBy"] as const;
@@ -36,17 +36,17 @@ export interface ExplorerQuery {
     sort: RegistrySort;
     /** Clauses only — `block.design.article`. */
     article: string;
-    /** The registeredBy (clauses and assemblies) / member wallet. */
+    /** The registeredBy (clauses and process designs) / member wallet. */
     registeredBy: string;
     /** K4 de-surfacing: the DEFAULT view is the live stake set; withdrawn
      *  is an opt-in archival view, never a silent resurrection. */
     stake: StakeView;
-    /** Assemblies only — narrow to compositions carrying this clause key. */
+    /** Process designs only — narrow to compositions carrying this clause key. */
     clause: string;
 }
 
 /** The default sort per family — the reading order each surface had before
- *  it moved here: clauses by article, assemblies most-recent first, members
+ *  it moved here: clauses by article, process designs most-recent first, members
  *  most-recent first. */
 function defaultSortFor(family: RegistryFamily): RegistrySort {
     return family === "clauses" ? "article" : "block";
@@ -90,14 +90,14 @@ export interface ExplorerRow {
     /** Stable id for the DOM anchor and the React key. */
     key: string;
     name: string;
-    /** Clauses: the clause key; agreements: the agreement hash; assemblies:
+    /** Clauses: the clause key; agreements: the agreement hash; process designs:
      *  the slug; members: the address. */
     id: string;
     article: string;
     registeredBy: string;
     blockNumber: bigint;
     stakeWithdrawn: boolean;
-    /** Agreements and assemblies: composed clause keys. Clauses/members: empty. */
+    /** Agreements and process designs: composed clause keys. Clauses/members: empty. */
     clauses: readonly string[];
     /** The IPFS locator the registration event carries — where the pinned
      *  document actually IS. Empty for members, whose profile document is the
@@ -105,8 +105,8 @@ export interface ExplorerRow {
     contentURI: string;
     /** The digest the CHAIN anchors for this row: the clause key (the hash of
      *  the spec without its `block`) for a clause, the list of keys' agreement
-     *  hash for an agreement, the list of keys' `processDesignHash` for an
-     *  assembly.
+     *  hash for an agreement, the list of keys' `processDesignHash` for a
+     *  process design.
      *  Empty where the family anchors none. */
     anchoredHash: string;
     text: string;
@@ -174,15 +174,15 @@ function compareRows(a: ExplorerRow, b: ExplorerRow, sort: RegistrySort): number
  *   (`agreementHashOf`); the designer's editorial fields ride in the same
  *   document outside the key.
  *
- *   `assembly-hash` — assemblies. the list of keys' `processDesignHash` is
- *   the merkle root over the assembly's agreements (each agreement's agreement
- *   hash and its own fills) and, where composed, its assembly-scoped clauses
+ *   `process-design-hash` — process designs. the list of keys' `processDesignHash` is
+ *   the merkle root over the process design's agreements (each agreement's agreement
+ *   hash and its own fills) and, where composed, its process-design-scoped clauses
  *   (`processDesignHashOf`). The designer's editorial
  *   fields (name, summary, description) ride in the same document and are
- *   deliberately NOT covered: a differently-worded assembly is the same
- *   assembly, a differently-termed one is not.
+ *   deliberately NOT covered: a differently-worded process design is the same
+ *   process design, a differently-termed one is not.
  */
-export type StoredDocumentAnchor = "content-hash" | "agreement-hash" | "assembly-hash";
+export type StoredDocumentAnchor = "content-hash" | "agreement-hash" | "process-design-hash";
 
 /** Which digest a family anchors. Members anchor none — a profile is the
  *  member's own declaration, re-pinnable at will, not a registration. */
@@ -191,7 +191,7 @@ export function anchorForFamily(family: RegistryFamily): StoredDocumentAnchor | 
         ? "content-hash"
         : family === "agreements"
             ? "agreement-hash"
-            : family === "assemblies" ? "assembly-hash" : null;
+            : family === "process-designs" ? "process-design-hash" : null;
 }
 
 /** The one-line statement of what the chain's digest covers, per anchor. Shown
@@ -201,8 +201,8 @@ export const STORED_DOCUMENT_NOTE: Record<StoredDocumentAnchor, string> = {
         "The hash on chain is the clause key: the keccak256 of this spec's canonical form without its block — object keys sorted at every depth, no whitespace, the top-level block left out. Anyone can parse the document the gateway serves, drop the block, canonicalize it and reproduce the key. The block is presentation: it rides in the same document and is deliberately outside the key.",
     "agreement-hash":
         "The hash on chain is the agreement hash: the merkle root over this document's clauses, one leaf per clause with the designer's fills. The designer's editorial wording rides in the same document and is deliberately outside the key.",
-    "assembly-hash":
-        "The hash on chain is the assembly root: the merkle root over this document's agreements — each one the key of the registered agreement it binds and its own fills — and the assembly-scoped clauses where it composes any. The designer's editorial wording rides in the same document and is deliberately outside the anchor.",
+    "process-design-hash":
+        "The hash on chain is the process design hash: the merkle root over this document's agreements — each one the key of the registered agreement it binds and its own fills — and the process-design-scoped clauses where it composes any. The designer's editorial wording rides in the same document and is deliberately outside the anchor.",
 };
 
 /** A pinned document read back and checked against the chain's own digest. */
@@ -214,7 +214,7 @@ export interface StoredDocumentVerdict {
     /** Recomputed from the served bytes; null when they will not parse as
      *  JSON, which is a permanent failure and not a hash disagreement. Each is
      *  recomputed from the parsed document: a clause's is the hash of the spec
-     *  without its `block`, an agreement's and an assembly's their roots. */
+     *  without its `block`, an agreement's and a process design's their roots. */
     recomputed: string | null;
     /** True only when the recomputation reproduced the anchor. A false here is
      *  a real finding — the pin does not answer for what the chain claims. */
@@ -272,7 +272,7 @@ function textDifferences(text: string): StoredDocumentDifference[] {
  * Verify served bytes against the chain's digest. PURE — the fetch is the
  * caller's; this is the arithmetic, and it is the same arithmetic the loaders
  * already run before they will use a document (`loadClauseSpec`,
- * `fetchAssembly`). Stated separately so the reader can be SHOWN it
+ * `fetchProcessDesign`). Stated separately so the reader can be SHOWN it
  * rather than told the loader did it. `fetched` is the served bytes, or
  * their exact text.
  */
@@ -325,7 +325,7 @@ export function facetValues(rows: readonly ExplorerRow[], family: RegistryFamily
 /** The breadcrumb trail a deep-linked arrival sees — derived from the
  *  active state, never a stored taxonomy. The last item is hrefless. */
 export function explorerBreadcrumb(state: ExplorerQuery): BreadcrumbItem[] {
-    const familyLabel = { clauses: "Clauses", agreements: "Agreements", assemblies: "Process designs", members: "Members" }[state.family];
+    const familyLabel = { clauses: "Clauses", agreements: "Agreements", "process-designs": "Process designs", members: "Members" }[state.family];
     const trail: BreadcrumbItem[] = [
         { label: "Terms", href: "/terms" },
         { label: "Registries", href: "/registries" },
@@ -345,6 +345,6 @@ export function explorerBreadcrumb(state: ExplorerQuery): BreadcrumbItem[] {
 export const FAMILY_CONCEPT_ROUTE: Record<RegistryFamily, string> = {
     clauses: "/clauses",
     agreements: "/processes",
-    assemblies: "/processes",
+    "process-designs": "/processes",
     members: "/members",
 };

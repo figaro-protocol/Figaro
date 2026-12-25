@@ -94,7 +94,7 @@ vi.mock("@/lib/core/contracts", async (importOriginal) =>
 vi.mock("@/lib/shared/publicClient", () => ({ publicClient: CLIENT }));
 
 // The order's agreement, as its party holds it: one committed clause no spec
-// source has loaded, and the provenance leaf naming its assembly.
+// source has loaded, and the provenance leaf naming its process design.
 vi.mock("@/hooks/useProcessAgreements", () => ({ useProcessAgreements: () => agreements }));
 vi.mock("@/lib/core/agreementFetch", () => ({
     fetchAgreement: async (hash: string) => (agreements.has(hash) ? { status: "present", value: agreements.get(hash) } : { status: "absent" }),

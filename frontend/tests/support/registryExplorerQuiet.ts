@@ -6,4 +6,4 @@
 import { vi } from "vitest";
 
 vi.mock("@/lib/registries/useRegisteredMembers", () => ({ useRegisteredMembers: () => ({ read: { status: "present", value: [] } }) }));
-vi.mock("@/components/assemblies/AssemblyShapeLine", () => ({ AssemblyShapeLine: () => null }));
+vi.mock("@/components/process-designs/ProcessDesignShapeLine", () => ({ ProcessDesignShapeLine: () => null }));

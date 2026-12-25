@@ -252,14 +252,20 @@ export function repeatedValues(files) {
 }
 
 /** The declarations of `head` that repeat a named value in a file where
- *  `base` did not declare it: each with one other file that declares it. */
+ *  `base` did not declare it: each with one other file that declares it. A
+ *  value that as many files of `base` declared is not added: a file moved
+ *  or renamed brings its declarations with it. */
 export function addedValues(base, head) {
     const before = new Map();
-    for (const [file, text] of base) for (const v of namedValues(text)) before.set(`${file}\0${v.key}`, true);
+    for (const [file, text] of base) {
+        for (const v of namedValues(text)) before.set(v.key, (before.get(v.key) ?? new Set()).add(file));
+    }
     const out = [];
     for (const [key, at] of repeatedValues(head)) {
+        const held = before.get(key) ?? new Set();
+        if (at.length <= held.size) continue;
         for (const place of at) {
-            if (before.has(`${place.file}\0${key}`)) continue;
+            if (held.has(place.file)) continue;
             const other = at.find((p) => p !== place);
             out.push({ file: place.file, number: place.number, key, other: other.file, otherNumber: other.number });
         }

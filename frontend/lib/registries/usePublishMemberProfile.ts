@@ -2,7 +2,7 @@
 
 /**
  * usePublishMemberProfile — atomic publish flow for the member
- * wizard's final step. Mirrors `usePublishAssembly` in shape:
+ * wizard's final step. Mirrors `usePublishProcessDesign` in shape:
  *
  *   1. Pin the catalog document to IPFS when the member lists items
  *      (content-addressed: the same items always pin to the same URI, so a

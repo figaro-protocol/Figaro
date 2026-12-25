@@ -38,7 +38,7 @@ import {
 } from "@/lib/registries/useAgreementRegistry";
 import { useAllRegisteredClauses, type RegisteredClauseEvent } from "@/lib/registries/useClauseRegistry";
 import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
-import { groupClausesByArticle, getClauseSpec, clauseNestsUnder, clauseIsAssemblyScoped, clauseDesignFills, isLiveRegistration, specSource } from "@/lib/shared/clauseSpecSource";
+import { groupClausesByArticle, getClauseSpec, clauseNestsUnder, clauseIsProcessDesignScoped, clauseDesignFills, isLiveRegistration, specSource } from "@/lib/shared/clauseSpecSource";
 import { truncateHex } from "@/lib/shared/formatHex";
 import { clauseTitleOrKey } from "@/lib/shared/clauseTitleOrKey";
 import { useBusyAction } from "@/lib/shared/useBusyAction";
@@ -77,8 +77,8 @@ interface Props {
     /** Bind a registered agreement to this agreement, or unbind (`null`). */
     onBindAgreement?: (agreementHash: `0x${string}` | null) => void;
     /** Register this order's agreement on its own — pin, stake and
-     *  register it on the list of keys under the agreement kind now, without publishing an
-     *  assembly — and bind the agreement to the registered key. Resolves to
+     *  register it on the list of keys under the agreement kind now, without publishing a
+     *  process design — and bind the agreement to the registered key. Resolves to
      *  the key; rejects with the reason the registration did not happen. */
     onRegisterAgreement?: () => Promise<`0x${string}`>;
 }
@@ -141,8 +141,8 @@ export function AgreementDrawer({
 
     const orderIndex = orders ? orders.findIndex((o) => o.orderHash === order.orderHash) : -1;
     const orderNumber = orderIndex >= 0 ? orderIndex + 1 : 1;
-    // Topology is first-class on the order (the assembly entry's `follows`),
-    // read directly — never recovered from the agreement. Forking a live assembly
+    // Topology is first-class on the order (the process design entry's `follows`),
+    // read directly — never recovered from the agreement. Forking a live process design
     // reconstructs these onto the order via fetchAgreement in the fork flow.
     const follows = order.follows ?? [];
 
@@ -578,11 +578,11 @@ function ClauseRegistryPanel({
             .map((g) => ({
                 article: g.article,
                 entries: g.clauses
-                    // Clauses that bind the whole process design (design.scope: "process")
+                    // Clauses that bind the whole process design (design.scope: "process-design")
                     // compose once for the whole process design, never per order —
                     // the drawer offering them here is how duplicates would
                     // happen.
-                    .filter((c) => !clauseIsAssemblyScoped(c.clauseKey))
+                    .filter((c) => !clauseIsProcessDesignScoped(c.clauseKey))
                     .map((c) => eventByKey.get(c.clauseKey.toLowerCase()))
                     .filter((e): e is RegisteredClauseEvent => e !== undefined),
             }))

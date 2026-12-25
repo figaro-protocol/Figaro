@@ -2,7 +2,7 @@
  * rfq-checkout.devnet.spec.ts — THE RFQ LEG AT CHECKOUT: the candidates author
  * the price, end to end, UI on every wallet.
  *
- * The SAME delivery assembly and cast as dispatch-race — the merchant binds
+ * The SAME delivery process design and cast as dispatch-race — the merchant binds
  * with no courier designation — resolved by REQUEST FOR QUOTES instead of the
  * posted-price race: the buyer names a CEILING, every priceable candidate
  * receives an unsigned draft priced AT that ceiling with the priced fields
@@ -54,7 +54,7 @@ test.describe('RFQ AT CHECKOUT — the candidates author the price (devnet)', ()
 
         await standAtDeliveryDevice(page);
 
-        // ── GATES shared with dispatch-race (all idempotent): the assembly,
+        // ── GATES shared with dispatch-race (all idempotent): the process design,
         //    Aurora's undesignated binding, the two couriers, funding. ──
         const { deliverySlug, deliveryHash } = await ensureDeliveryBound(page, MERCHANT);
         await seedCourier(ANVIL_KEYS[27], 'Race Courier (cheap)', '2', deliveryHash);

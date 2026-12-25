@@ -37,7 +37,7 @@ import { ANVIL_ACCOUNTS } from "../anvilAccounts";
  *  the seeding's resolution (`resolveAuthoredClauseKeys`); the inputs below
  *  stay legible while every hashed byte carries keys. */
 const byKey = (authored: Record<string, Record<string, unknown>>): Record<`0x${string}`, Record<string, unknown>> =>
-    resolveAuthored({ agreements: [], processClauses: authored }).processClauses as Record<`0x${string}`, Record<string, unknown>>;
+    resolveAuthored({ agreements: [], processDesignClauses: authored }).processDesignClauses as Record<`0x${string}`, Record<string, unknown>>;
 
 const HARVEST = process.env.HARVEST_GOLDEN_VECTORS === "1";
 // Vitest cwd = frontend/; the fixture is shared with sdk/tests.
@@ -60,7 +60,7 @@ function commerceData() {
     };
 }
 
-/** The projection cases the fixture freezes: a buyer-filled assembly-scoped
+/** The projection cases the fixture freezes: a buyer-filled process-design-scoped
  *  clause carried in an order's agreement (applicable-law, the forum the buyer
  *  chose at checkout), and the process-log empty-anchor skip (merchant-process). */
 function projectionCases() {
@@ -79,10 +79,10 @@ function projectionCases() {
 /** Two-node parent-edged design (root + child), each order composing the
  *  commerce clause, exercising the local relabeling, the sparse-version
  *  normalization, and the placement of a clause that binds the whole process
- *  design (applicable-law declares design.scope "process" and no design fill —
+ *  design (applicable-law declares design.scope "process-design" and no design fill —
  *  the designer composes it once for the whole process design with no values,
  *  and the buyer fills it at checkout). */
-function assemblyCase() {
+function processDesignCase() {
     const orders = [
         { orderHash: "synthetic-root", follows: [] },
         { orderHash: "synthetic-child", follows: ["synthetic-root"] },
@@ -91,11 +91,11 @@ function assemblyCase() {
         name: "Golden Vector Chain",
         orders,
         clausesByOrderId: { "synthetic-root": byKey({ "figaro-commerce": {} }), "synthetic-child": byKey({ "figaro-commerce": {} }) },
-        processClauses: byKey({ "figaro-applicable-law": {} }),
+        processDesignClauses: byKey({ "figaro-applicable-law": {} }),
         specs: specSource(),
     });
     return {
-        ...serializeProcessDesign(built.assembly),
+        ...serializeProcessDesign(built.processDesign),
         // The agreements newly composed for the agreements, each as the
         // canonical document publish pins.
         agreements: Object.fromEntries(
@@ -125,7 +125,7 @@ interface GoldenVectors {
         defaults: { canonicalAgreement: string; checkoutHash: string };
         processLog: { canonicalAgreement: string; checkoutHash: string };
     };
-    assembly: { canonicalJson: string; processDesignHash: string; agreements: Record<string, string> };
+    processDesign: { canonicalJson: string; processDesignHash: string; agreements: Record<string, string> };
 }
 
 beforeAll(async () => {
@@ -137,7 +137,7 @@ beforeAll(async () => {
 
     if (HARVEST) {
         const { defaults, processLog } = projectionCases();
-        const assembly = assemblyCase();
+        const processDesign = processDesignCase();
         const vectors: GoldenVectors = {
             commitmentPayload: {
                 serialized: serializeCommitmentPayload(
@@ -154,10 +154,10 @@ beforeAll(async () => {
                     checkoutHash: processLog.checkoutHash,
                 },
             },
-            assembly: {
-                canonicalJson: assembly.json,
-                processDesignHash: assembly.processDesignHash,
-                agreements: assembly.agreements,
+            processDesign: {
+                canonicalJson: processDesign.json,
+                processDesignHash: processDesign.processDesignHash,
+                agreements: processDesign.agreements,
             },
         };
         mkdirSync(path.dirname(FIXTURE_PATH), { recursive: true });
@@ -207,11 +207,11 @@ describe("SDK-promotion golden vectors — the live bytes, frozen", () => {
         expect(checkoutHash).toBe(v.checkoutHash);
     });
 
-    it("assembly: the composed clauses + relabeling reproduce the frozen assembly, its agreements + processDesignHash", () => {
-        const v = loadVectors().assembly;
-        const assembly = assemblyCase();
-        expect(assembly.json).toBe(v.canonicalJson);
-        expect(assembly.processDesignHash).toBe(v.processDesignHash);
-        expect(assembly.agreements).toEqual(v.agreements);
+    it("process design: the composed clauses + relabeling reproduce the frozen process design, its agreements + processDesignHash", () => {
+        const v = loadVectors().processDesign;
+        const processDesign = processDesignCase();
+        expect(processDesign.json).toBe(v.canonicalJson);
+        expect(processDesign.processDesignHash).toBe(v.processDesignHash);
+        expect(processDesign.agreements).toEqual(v.agreements);
     });
 });

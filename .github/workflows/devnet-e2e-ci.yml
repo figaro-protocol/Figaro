@@ -280,13 +280,13 @@ jobs:
                   chmod +x prover/target/release/sequencer
                   prover/target/release/sequencer --vkey
 
-            - name: Deploy protocol stack (+ clauses, agreements, reference assemblies)
+            - name: Deploy protocol stack (+ clauses, agreements, reference process designs)
               run: bash scripts/deploy-local.sh
 
             # ── The four registry families, on the bare genesis ──────────
             # The walletless registries spec (the `sepolia` project; without
             # E2E_CHAIN it reads the devnet) before any test population: the
-            # explorer shows exactly the clauses, agreements, assemblies and
+            # explorer shows exactly the clauses, agreements, process designs and
             # members the chain holds, every row's pinned content resolved —
             # the same assertions the Sepolia smoke runs on the public chain.
             - name: Run the four-family registries smoke on the genesis
@@ -339,8 +339,8 @@ jobs:
             # ── The devnet-standalone project (the full scope) ───────────
             # test:e2e:devnet selects the `devnet` project only. The four
             # self-contained acceptance specs (permissionless-clause,
-            # clause-coverage, assembly-withdraw, clause-authoring) live in
-            # `devnet-standalone`: each registers its own clause or assembly
+            # clause-coverage, process-design-withdraw, clause-authoring) live in
+            # `devnet-standalone`: each registers its own clause or process design
             # under a per-run nonce and onboards its own seller, so it pulls
             # no authoring gate. They still need the registered protocol clauses
             # (clause-coverage composes them) and serial use of the anvil

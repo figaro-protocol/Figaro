@@ -6,11 +6,11 @@
  * one `ReclaimStakeRow` per registration), and the registry refunds exactly
  * the deposit.
  *
- * ONE spec, registeredBy-driven, in the shape of assembly-withdraw: publish
+ * ONE spec, registeredBy-driven, in the shape of process-design-withdraw: publish
  * (staked intent) → reclaim + exact refund. The list of keys' `withdrawDeposit`
  * is once-only per PERMANENT binding, so nothing survives for a runtime spec.
  *
- * Fresh binding per run — the probeAssembly nonce. An agreement's identity is
+ * Fresh binding per run — the probeProcessDesign nonce. An agreement's identity is
  * its composition (the list of keys' notice: the merkle root over one leaf
  * per composed clause; editorial prose is excluded), so a nonce in the NAME
  * alone would hash to the same agreementHash and the second run would revert
@@ -18,7 +18,7 @@
  * clause (`registerProbeClause(makeProbeSpec(...))`, the sanctioned helper):
  * composing it makes the agreement's bytes — and its key — new every run. The
  * nonce is in the agreement's name too (the canvas names the pinned document
- * `${assembly name} · order 1` — DesignerCanvas `registerOrderAgreement`), so
+ * `${processDesign name} · order 1` — DesignerCanvas `registerOrderAgreement`), so
  * the reclaim row is labeled by this run's document.
  *
  * THE GATE, OPEN (the first test): with no trade composed from the fresh
@@ -29,11 +29,11 @@
  * THE GATE, BLOCKED (the second test): the blocked state needs a VERIFIED
  * in-flight trade whose committed agreement's decoded provenance names the
  * agreementHash (`withdrawGate.ts` `resolveInFlightAgreements` →
- * `deriveAgreementWithdrawGate`). Publishing an assembly through the designer
+ * `deriveAgreementWithdrawGate`). Publishing a process design through the designer
  * registers each new agreement under the publishing wallet
- * (`publishAssembly.ts`), so `publishProbeAssembly` gives the designer a
- * registered agreement AND an assembly composing it. A seller binds that
- * assembly, and the designer itself buys under it: one wallet may hold every
+ * (`publishProcessDesign.ts`), so `publishProbeProcessDesign` gives the designer a
+ * registered agreement AND a process design composing it. A seller binds that
+ * process design, and the designer itself buys under it: one wallet may hold every
  * role, and the gate verifies only an order its own wallet took part in. The
  * pointer to a committed agreement is the witnessing wallet's own, kept under
  * its chain and address (`agreementFetch.ts`), so another wallet in the same
@@ -59,11 +59,11 @@ import { test, expect, gotoAsWallet } from './devnet-multi-test';
 import { type Hex } from 'viem';
 import { mnemonicToAccount, privateKeyToAccount } from 'viem/accounts';
 import {
-    confirmAgreementPreviews, discoverAnchoredAssemblies, isBindingOf, memberProfileBindings, readAgreementBinding, waitForConnected, RPC_URL, LOCAL_ANVIL,
+    confirmAgreementPreviews, discoverAnchoredProcessDesigns, isBindingOf, memberProfileBindings, readAgreementBinding, waitForConnected, RPC_URL, LOCAL_ANVIL,
     publishSealingKeys, canvasOrders, openOrderRegistry, localPublicClient, keyRegistryAddress, registeredKeys, registryClause, openOrderAgreements, DESIGNER_HUB_PATH, openNewDesign,
 } from './devnet-helpers';
 import { attachLocalSigner } from './local-signer';
-import { makeProbeSpec, publishProbeAssembly, registerProbeClause } from './probeAssembly';
+import { makeProbeSpec, publishProbeProcessDesign, registerProbeClause } from './probeProcessDesign';
 import { AGREEMENT_KIND } from '@figaro-protocol/sdk';
 import { ANVIL_MNEMONIC } from '../anvilAccounts';
 import { acceptNextOrder, committedOrders, openCheckout, placeOrder, registerAgreementFromDrawer, sendSealed, resolveProcess, specKey, stakeBaseline, expectForeignInFlightCaveat, nextCommitted, seedOneItemSeller, fundDevnetWallets } from './devnet-steps';
@@ -115,7 +115,7 @@ test.describe('The list of keys (agreement kind) withdraw — the designer recla
         const clauseKey = await registerProbeClause(
             makeProbeSpec(`figaro-probe-agreement-${nonce}`, `Probe agreement term ${nonce}`),
         );
-        const assemblyName = `Agreement withdraw ${nonce}`;
+        const processDesignName = `Agreement withdraw ${nonce}`;
 
         // ── COMPOSE (design time, the designer's verb): a blank canvas, the
         //    root order's drawer, the probe clause composed on its registry tab. ──
@@ -124,7 +124,7 @@ test.describe('The list of keys (agreement kind) withdraw — the designer recla
 
         // The name the canvas gives the pinned agreement document
         // (`${name} · order ${index + 1}` — DesignerCanvas registerOrderAgreement).
-        await page.getByTestId('designer-name-input').fill(assemblyName);
+        await page.getByTestId('designer-name-input').fill(processDesignName);
 
         await canvasOrders(page).openRoot();
         await openOrderRegistry(page);
@@ -156,7 +156,7 @@ test.describe('The list of keys (agreement kind) withdraw — the designer recla
         const row = await openReclaimRow(page, DESIGNER, agreementHash);
         // The row is labeled by its pinned document's name, read and verified
         // against its key (fetchRegisteredAgreement).
-        await expect(row, "the row names this run's agreement document").toContainText(`${assemblyName} · order 1`, { timeout: 30000 });
+        await expect(row, "the row names this run's agreement document").toContainText(`${processDesignName} · order 1`, { timeout: 30000 });
 
         // ── GATE, OPEN: no trade composes this fresh agreement, so the reclaim
         //    is enabled once the gate is read (pending also disables). ──
@@ -228,37 +228,37 @@ test.describe('The list of keys (agreement kind) withdraw — the designer recla
             accounts: [designer, seller], chain: LOCAL_ANVIL, rpcUrl: RPC_URL, defaultAccount: designer.address,
         });
 
-        // ── PUBLISH: the designer publishes an assembly carrying a per-run
+        // ── PUBLISH: the designer publishes a process design carrying a per-run
         //    probe clause through the canvas; the publish registers the
-        //    assembly's one new agreement under the designer first. ──
+        //    process design's one new agreement under the designer first. ──
         const publishFrom = await localPublicClient().getBlockNumber();
         await gotoAsWallet(page, designer.address, '/?e2e=devnet');
-        const { slug, clauseKey: probeClauseKey } = await publishProbeAssembly(page);
+        const { slug, clauseKey: probeClauseKey } = await publishProbeProcessDesign(page);
 
         const registered = await registeredKeys(AGREEMENT_KIND, { registeredBy: designer.address, fromBlock: publishFrom + 1n });
         expect(registered, 'the publish registered exactly one agreement under the designer').toHaveLength(1);
         const agreementHash = registered[0].args.key as Hex;
-        const anchored = (await discoverAnchoredAssemblies()).find((a) => a.slug === slug);
-        expect(anchored, 'the published assembly hydrates from chain → IPFS').toBeTruthy();
+        const anchored = (await discoverAnchoredProcessDesigns()).find((a) => a.slug === slug);
+        expect(anchored, 'the published process design hydrates from chain → IPFS').toBeTruthy();
         expect(
             anchored!.agreements.map((a) => a.agreementHash.toLowerCase()),
-            "the assembly's one order binds the agreement the publish registered",
+            "the process design's one order binds the agreement the publish registered",
         ).toEqual([agreementHash.toLowerCase()]);
         const processDesignHash = anchored!.processDesignHash;
 
-        // ── BIND: the seller's profile binds exactly this run's assembly and
+        // ── BIND: the seller's profile binds exactly this run's process design and
         //    lists one item, priced in the devnet token. ──
         await seedOneItemSeller(GATE_SELLER_KEY, {
             name: 'Agreement gate seller',
             description: 'Seeded by agreement-withdraw.devnet.spec.ts',
-            item: { id: 'agreement-gate-item', name: 'Gate item', description: 'An item sold under the probe assembly', price: '1', category: 'digital' },
+            item: { id: 'agreement-gate-item', name: 'Gate item', description: 'An item sold under the probe process design', price: '1', category: 'digital' },
             symbol: 'MOCK',
             bindingId: `agreement-gate-${slug}`,
             processDesignHash,
         });
         expect(
             (await memberProfileBindings(seller.address)).some((b) => isBindingOf(b, processDesignHash)),
-            "the seller's pinned profile binds this run's assembly",
+            "the seller's pinned profile binds this run's process design",
         ).toBe(true);
 
         // ── COMMIT: the designer, as buyer, checks out (its own wallet keeps
@@ -270,7 +270,7 @@ test.describe('The list of keys (agreement kind) withdraw — the designer recla
         // this run sends an order to publishes one first, in this context.
         await publishSealingKeys(page, [seller.address]);
         await openCheckout(page, buyer.address, seller.address);
-        await expect(page.getByTestId('method-static'), 'the one binding names the probe assembly')
+        await expect(page.getByTestId('method-static'), 'the one binding names the probe process design')
             .toHaveAttribute('data-method', slug, { timeout: 30000 });
         // The probe clause's one field names no filler, so the buyer fills it.
         await page.locator(`[data-testid^="checkout-field-"][data-testid$="-${probeClauseKey}-probeStage-probe-opened"]`).check();

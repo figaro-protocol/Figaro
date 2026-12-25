@@ -12,17 +12,17 @@
  *      top-level `block` (`computeClauseKey`) — so any reader fetches the
  *      document from chain state alone and checks its spec against the key.
  *
- * The reference assemblies (`process-designs/*.json`) and the SEED_CLAUSES list are
+ * The reference process designs (`process-designs/*.json`) and the SEED_CLAUSES list are
  * AUTHORED by clause name (`name` or `name@version`); every name is resolved
  * to the key of the loaded spec it names (`resolveAuthoredClauseKeys`) here,
  * at seed time, before anything is pinned — everything pinned carries keys.
  * Each authored agreement (`agreements/*.json`) is composed over the specs
  * (`composeAuthoredAgreements`, keyed); each
- * reference assembly is built over the agreements its agreements name
+ * reference process design is built over the agreements its agreements name
  * (`composeAuthoredProcessDesign`: the entry binds the named agreement's hash and carries
  * its own topology parents); every DISTINCT agreement is pinned and
  * registered once on the list of keys under the agreement kind (a key the registry already binds is
- * skipped), then the assembly is registered on the list of keys under the process design kind.
+ * skipped), then the process design is registered on the list of keys under the process design kind.
  *
  * No deploy script anchors a placeholder hash, and no clause spec ships bundled
  * in the frontend: `clauses/*.json` pinned to IPFS and anchored here is the only
@@ -41,7 +41,7 @@
  *                                  every registration is signed ON THE DEVICE via
  *                                  Foundry's `cast send --ledger`, its stake paid
  *                                  from that account (the founder's own artifacts:
- *                                  the reference clauses + assemblies the chain's
+ *                                  the reference clauses + process designs the chain's
  *                                  registration plan gives no other wallet —
  *                                  SHIP_READINESS Task 13)
  *   REGISTRAR_IMPERSONATE        — fork rehearsal only: the registrar is this
@@ -90,15 +90,15 @@
  * The vault confers no special role: any wallet — the founder's address, a
  * stranger's — is registrar of its own artifacts through the same registries.
  *
- * REFERENCE ASSEMBLIES ride the same invocation when the token is set: each
- * reference assembly's agreements register in the list of keys under the
- * agreement kind first, then the assembly under the process design kind.
+ * REFERENCE PROCESS DESIGNS ride the same invocation when the token is set: each
+ * reference process design's agreements register in the list of keys under the
+ * agreement kind first, then the process design under the process design kind.
  *   PROCESS_DESIGN_TOKEN_ADDRESS  — the deployment's token, filled into the
  *                                   denomination pin a written reference
  *                                   leaves unfilled (Sepolia: USDC)
  *   DEPLOYMENT_RECORD             — the deployment record's path: a written
  *                                   reference that names an address of the deployment for
- *                                   its pin (`deployTimeCurrency`) is
+ *                                   its pin (`deployTimeToken`) is
  *                                   filled with that entry's address instead
  *
  * INCREMENTAL RELEASE controls (the nudge-per-session Sepolia rollout):
@@ -106,7 +106,7 @@
  *                           `process-designs/<name>.json` basenames): anchor ONLY
  *                           these, and register ONLY the clauses they compose
  *                           (`processDesignComposedClauseKeys`) — a nudge is a
- *                           usable assembly plus its prerequisites, not an
+ *                           usable process design plus its prerequisites, not an
  *                           alphabetical prefix of the clause set. Unset =
  *                           everything.
  *   SEED_CLAUSES          — comma-separated clause names (`name` or
@@ -117,8 +117,8 @@
  *                           names exactly the clauses the registration plan
  *                           gives the DAO's vault here.
  *   SEED_LIMIT            — cap NEW registrations this run (one shared budget:
- *                           clauses first, assemblies get the remainder; an
- *                           assembly's own agreements register with it and
+ *                           clauses first, process designs get the remainder; a
+ *                           process design's own agreements register with it and
  *                           are not counted apart)
  *   IPFS_PIN_SERVICE_JWT  — pin via a pinning service as well as, or in place
  *                           of, local Kubo (public seeding: the DAO's own
@@ -153,7 +153,7 @@ import {
     KEY_REGISTRY_ABI, CLAUSE_KIND, AGREEMENT_KIND, PROCESS_DESIGN_KIND, computeClauseKey, canonicalize,
     processDesignHashOf, deriveProcessDesignSlug, parseProjectionHints,
     processDesignComposedClauseKeys, resolveAuthoredClauseKeys, composeAuthoredAgreements, composeAuthoredProcessDesign,
-    agreementHashOf, fillDeployTimeCurrency, deployTimeCurrencyOf,
+    agreementHashOf, fillDeployTimeToken, deployTimeTokenOf,
 } from '@figaro-protocol/sdk';
 import { parseClauseSpec } from '@figaro-protocol/sdk/clauses';
 import { mined } from '../../scripts/mined.mjs';
@@ -168,12 +168,12 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // pinned to IPFS and anchored on-chain. Nothing bundles a copy.
 export const CLAUSES_DIR = path.resolve(__dirname, '../../clauses');
 /** The authored agreements (`agreements/*.json`, clause names with the
- *  designer's fills) the reference assemblies' agreements name. */
+ *  designer's fills) the reference process designs' agreements name. */
 export const AGREEMENTS_DIR = path.resolve(__dirname, '../../agreements');
 
-/** The reference assemblies — the user-onboarding set, `clauses/`' sibling:
- *  authored assemblies whose agreements' agreements register on
- *  the list of keys (agreement kind) and whose assemblies anchor on the list of keys under the process design kind at
+/** The reference process designs — the user-onboarding set, `clauses/`' sibling:
+ *  authored process designs whose agreements' agreements register on
+ *  the list of keys (agreement kind) and whose process designs anchor on the list of keys under the process design kind at
  *  populate time (affixed documents in `process-designs/documents/`). */
 export const PROCESS_DESIGNS_DIR = path.resolve(__dirname, '../../process-designs');
 const RPC_URL = process.env.RPC_URL ?? 'http://127.0.0.1:8545';
@@ -662,10 +662,10 @@ export function loadAuthoredSpecs() {
  *  `name@version`), resolved over the loaded specs — seed time only. */
 export function resolveAuthoredClauseNames(names, authored = loadAuthoredSpecs()) {
     const doc = resolveAuthoredClauseKeys(
-        { agreements: [], processClauses: Object.fromEntries(names.map((n) => [n, {}])) },
+        { agreements: [], processDesignClauses: Object.fromEntries(names.map((n) => [n, {}])) },
         authored,
     );
-    return Object.keys(doc.processClauses);
+    return Object.keys(doc.processDesignClauses);
 }
 
 /** Every authored agreement (`agreements/*.json`) composed over the loaded
@@ -679,39 +679,39 @@ export function loadAuthoredAgreements(authored = loadAuthoredSpecs()) {
     return Object.fromEntries(Object.entries(composeAuthoredAgreements(authoredByName, authored)).map(([name, { document }]) => [name, document]));
 }
 
-/** An authored reference assembly (`process-designs/<file>`) built over the
- *  authored agreements its agreements name: `{ assembly, agreements }` —
- *  the assembly seeding anchors and the agreements its agreements bind,
+/** An authored reference process design (`process-designs/<file>`) built over the
+ *  authored agreements its agreements name: `{ processDesign, agreements }` —
+ *  the process design seeding anchors and the agreements its agreements bind,
  *  keyed (`composeAuthoredProcessDesign`). Seed time only. */
-export function readBuiltAssembly(file, authored = loadAuthoredSpecs(), agreementsByName = loadAuthoredAgreements(authored)) {
+export function readBuiltProcessDesign(file, authored = loadAuthoredSpecs(), agreementsByName = loadAuthoredAgreements(authored)) {
     return composeAuthoredProcessDesign(JSON.parse(fs.readFileSync(file, 'utf8')), agreementsByName, authored);
 }
 
-/** An authored reference assembly built as a deployment anchors it: its
+/** An authored reference process design built as a deployment anchors it: its
  *  denomination pin, when the written file leaves it unfilled, filled with
- *  the token the file names in the deployment record (`deployTimeCurrency`)
+ *  the token the file names in the deployment record (`deployTimeToken`)
  *  or else with `deploymentToken`
- *  (`deployTimeCurrencyOf`, then `fillDeployTimeCurrency`, both the SDK's).
- *  `{ assembly, agreements, token }`; throws when the token is not decided.
+ *  (`deployTimeTokenOf`, then `fillDeployTimeToken`, both the SDK's).
+ *  `{ processDesign, agreements, token }`; throws when the token is not decided.
  *  The ONE build every anchoring and every check of an anchored key reads.
  *  Seed time only. */
-export function readDeployedAssembly(file, { record = {}, deploymentToken } = {}, authored = loadAuthoredSpecs(), agreementsByName = loadAuthoredAgreements(authored)) {
+export function readDeployedProcessDesign(file, { record = {}, deploymentToken } = {}, authored = loadAuthoredSpecs(), agreementsByName = loadAuthoredAgreements(authored)) {
     const written = JSON.parse(fs.readFileSync(file, 'utf8'));
     const built = composeAuthoredProcessDesign(written, agreementsByName, authored);
-    const token = deployTimeCurrencyOf(written, record, deploymentToken);
-    return { assembly: fillDeployTimeCurrency(built.assembly, token, authored), agreements: built.agreements, token };
+    const token = deployTimeTokenOf(written, record, deploymentToken);
+    return { processDesign: fillDeployTimeToken(built.processDesign, token, authored), agreements: built.agreements, token };
 }
 
 /** The key a reference process design (`process-designs/<name>.json`) is
  *  registered under by a deployment: the hash of the design as
- *  `readDeployedAssembly` builds it, its denomination pin filled. The key is
+ *  `readDeployedProcessDesign` builds it, its denomination pin filled. The key is
  *  derived from the design's files, and a design that pins its token gets a
  *  key that follows the deployment's token, so the key is computed for one
  *  deployment and never stored in a file. Seed time only. */
 export function deployedProcessDesignHash(name, deployment = {}, authored = loadAuthoredSpecs(), agreementsByName = loadAuthoredAgreements(authored)) {
     const file = path.join(PROCESS_DESIGNS_DIR, `${name}.json`);
     if (!fs.existsSync(file)) throw new Error(`process-designs/${name}.json does not exist`);
-    return processDesignHashOf(readDeployedAssembly(file, deployment, authored, agreementsByName).assembly);
+    return processDesignHashOf(readDeployedProcessDesign(file, deployment, authored, agreementsByName).processDesign);
 }
 
 /** A member profile as it is pinned: each entry of `buyerProcessDesigns`
@@ -733,8 +733,8 @@ export function resolveAuthoredProcessDesigns(profile, deployment = {}, authored
 }
 
 /** The deployment record `DEPLOYMENT_RECORD` names (its path), parsed; `{}`
- *  when unset. A reference assembly that pins an address of the deployment
- *  (`deployTimeCurrency`) reads its token here. */
+ *  when unset. A reference process design that pins an address of the deployment
+ *  (`deployTimeToken`) reads its token here. */
 export function readDeploymentRecordEnv() {
     const file = process.env.DEPLOYMENT_RECORD;
     return file ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
@@ -816,7 +816,7 @@ export async function populateClauses({ publicClient, walletClient, registry, ip
     return registered;
 }
 
-// ── Reference assemblies (`process-designs/*.json`, `clauses/`' sibling) ─────────
+// ── Reference process designs (`process-designs/*.json`, `clauses/`' sibling) ─────────
 
 /** Register one agreement on the list of keys under the agreement kind (idempotent — the
  *  key is content-derived, first-write-wins: a key the registry already
@@ -839,36 +839,36 @@ export async function registerAgreement({ publicClient, walletClient, registry, 
     return { registered: true };
 }
 
-/** Register a built assembly's agreements (each DISTINCT key once, in order
+/** Register a built process design's agreements (each DISTINCT key once, in order
  *  entry order; the document pinned is the written agreement's own — its name
  *  and summary beside its clauses — and a document written without a name
- *  is named after the assembly and the first agreement binding it), then
- *  anchor its assembly. */
-export async function anchorBuiltAssembly({ built, agreementRegistry, ...args }) {
-    const { assembly, agreements } = built;
-    for (const [i, entry] of assembly.agreements.entries()) {
+ *  is named after the process design and the first agreement binding it), then
+ *  anchor its process design. */
+export async function anchorBuiltProcessDesign({ built, agreementRegistry, ...args }) {
+    const { processDesign, agreements } = built;
+    for (const [i, entry] of processDesign.agreements.entries()) {
         const doc = agreements[entry.agreementHash];
-        if (!doc || assembly.agreements.findIndex((s) => s.agreementHash === entry.agreementHash) !== i) continue;
+        if (!doc || processDesign.agreements.findIndex((s) => s.agreementHash === entry.agreementHash) !== i) continue;
         await registerAgreement({
             ...args,
             registry: agreementRegistry,
             agreementHash: entry.agreementHash,
             document: doc.name
                 ? doc
-                : { ...(assembly.name ? { name: `${assembly.name} · ${entry.id}` } : {}), clauses: doc.clauses },
+                : { ...(processDesign.name ? { name: `${processDesign.name} · ${entry.id}` } : {}), clauses: doc.clauses },
         });
     }
-    return anchorProcessDesign({ ...args, assembly });
+    return anchorProcessDesign({ ...args, processDesign });
 }
 
-/** Anchor one Assembly (idempotent — processDesignHash is content-derived,
+/** Anchor one process design (idempotent — processDesignHash is content-derived,
  *  first-write-wins). In vault mode the multisig is msg.sender, so the DAO
- *  becomes the assembly's designer of record. */
-export async function anchorProcessDesign({ publicClient, walletClient, registry, ipfsApiUrl, assembly, vault, ownerClients, log = console.log }) {
-    // Assembly hash over the COMPOSITION ONLY (editorial excluded); the slug
+ *  becomes the process design's designer of record. */
+export async function anchorProcessDesign({ publicClient, walletClient, registry, ipfsApiUrl, processDesign, vault, ownerClients, log = console.log }) {
+    // Process design hash over the COMPOSITION ONLY (editorial excluded); the slug
     // is presentation, derived off-chain. Both from the SDK single home — the
     // registry keys bindings by processDesignHash.
-    const processDesignHash = processDesignHashOf(assembly);
+    const processDesignHash = processDesignHashOf(processDesign);
     const slug = deriveProcessDesignSlug(processDesignHash);
 
     // Idempotency via STATE, not an event scan: `bindings[hash].registeredAt`
@@ -884,20 +884,20 @@ export async function anchorProcessDesign({ publicClient, walletClient, registry
     }
 
     const contentURI = await pinAndRegister({
-        publicClient, walletClient, registry, ipfsApiUrl, kind: PROCESS_DESIGN_KIND, key: processDesignHash, document: assembly,
+        publicClient, walletClient, registry, ipfsApiUrl, kind: PROCESS_DESIGN_KIND, key: processDesignHash, document: processDesign,
         what: `process design ${slug}`, vault, ownerClients, log,
     });
-    log(`  ✓ ${slug} — anchored; assembly ${contentURI}`);
+    log(`  ✓ ${slug} — anchored; process design ${contentURI}`);
     return { slug, anchored: true };
 }
 
-/** Pin the affixed documents, then anchor every reference assembly
+/** Pin the affixed documents, then anchor every reference process design
  *  (`process-designs/*.json`) with the live denomination filled into the pin the
  *  written file leaves unfilled: `tokenAddress`, or the `record`'s entry the
- *  file names (`readDeployedAssembly`). The ONE reference-assembly population
+ *  file names (`readDeployedProcessDesign`). The ONE reference-process-design population
  *  path — devnet (EOA, mock token) and testnet/mainnet (vault, ruled token)
  *  differ only in the arguments. */
-export async function populateReferenceAssemblies({ publicClient, walletClient, registry, agreementRegistry, ipfsApiUrl, tokenAddress, record = {}, vault, ownerClients, limit, only, log = console.log }) {
+export async function populateReferenceProcessDesigns({ publicClient, walletClient, registry, agreementRegistry, ipfsApiUrl, tokenAddress, record = {}, vault, ownerClients, limit, only, log = console.log }) {
     const documentsDir = path.join(PROCESS_DESIGNS_DIR, 'documents');
     if (fs.existsSync(documentsDir)) {
         for (const file of fs.readdirSync(documentsDir).sort()) {
@@ -913,12 +913,12 @@ export async function populateReferenceAssemblies({ publicClient, walletClient, 
         .filter((f) => !only || only.has(path.basename(f, '.json')));
     for (const file of files) {
         if (limit != null && anchored >= limit) {
-            log(`  · SEED_LIMIT ${limit} reached — remaining reference assemblies deferred to a later run`);
+            log(`  · SEED_LIMIT ${limit} reached — remaining reference process designs deferred to a later run`);
             break;
         }
-        const { assembly, agreements } = readDeployedAssembly(path.join(PROCESS_DESIGNS_DIR, file), { record, deploymentToken: tokenAddress }, authored, agreementsByName);
-        const result = await anchorBuiltAssembly({
-            built: { assembly, agreements }, agreementRegistry,
+        const { processDesign, agreements } = readDeployedProcessDesign(path.join(PROCESS_DESIGNS_DIR, file), { record, deploymentToken: tokenAddress }, authored, agreementsByName);
+        const result = await anchorBuiltProcessDesign({
+            built: { processDesign, agreements }, agreementRegistry,
             publicClient, walletClient, registry, ipfsApiUrl, vault, ownerClients, log,
         });
         if (result.anchored) anchored += 1;
@@ -963,23 +963,23 @@ async function main() {
         }
     }
 
-    // SEED_PROCESS_DESIGNS: a nudge = named reference assemblies + exactly the
-    // clauses they compose. Resolved from the assemblies themselves, so the
+    // SEED_PROCESS_DESIGNS: a nudge = named reference process designs + exactly the
+    // clauses they compose. Resolved from the process designs themselves, so the
     // prerequisite set can never drift from the composition.
-    let onlyAssemblies;
+    let onlyProcessDesigns;
     let onlyClauses;
     if (process.env.SEED_PROCESS_DESIGNS) {
-        onlyAssemblies = new Set(process.env.SEED_PROCESS_DESIGNS.split(',').map((s) => s.trim()).filter(Boolean));
+        onlyProcessDesigns = new Set(process.env.SEED_PROCESS_DESIGNS.split(',').map((s) => s.trim()).filter(Boolean));
         onlyClauses = new Set();
         const authoredSpecs = loadAuthoredSpecs();
         const agreementsByName = loadAuthoredAgreements(authoredSpecs);
-        for (const name of onlyAssemblies) {
+        for (const name of onlyProcessDesigns) {
             const file = path.join(PROCESS_DESIGNS_DIR, `${name}.json`);
             if (!fs.existsSync(file)) throw new Error(`SEED_PROCESS_DESIGNS names "${name}" but ${file} does not exist`);
-            const built = readBuiltAssembly(file, authoredSpecs, agreementsByName);
-            for (const key of processDesignComposedClauseKeys(built.assembly, built.agreements)) onlyClauses.add(key);
+            const built = readBuiltProcessDesign(file, authoredSpecs, agreementsByName);
+            for (const key of processDesignComposedClauseKeys(built.processDesign, built.agreements)) onlyClauses.add(key);
         }
-        console.log(`SEED_PROCESS_DESIGNS ${[...onlyAssemblies].join(', ')} → clause set ${[...onlyClauses].sort().join(', ')}`);
+        console.log(`SEED_PROCESS_DESIGNS ${[...onlyProcessDesigns].join(', ')} → clause set ${[...onlyClauses].sort().join(', ')}`);
     }
     if (process.env.SEED_CLAUSES) {
         onlyClauses ??= new Set();
@@ -993,7 +993,7 @@ async function main() {
     // (`deployments/<chainId>.expected.json`, or the file EXPECTED names as
     // scripts/seed/seed.sh takes it, § registrations.byClause, the
     // plan `scripts/check-deployment.mjs` holds the chain to; SHIP_READINESS
-    // Task 13): first write wins forever. An assembly's prerequisite set
+    // Task 13): first write wins forever. A process design's prerequisite set
     // carries every clause its agreements name, so such a clause is taken back
     // out here unless SEED_CLAUSES names it by hand (a deliberate act, logged
     // as such). A chain with no plan stops the run here, before any
@@ -1017,7 +1017,7 @@ async function main() {
     }
 
     // SEED_LIMIT: one shared budget per run — clauses consume first (they must
-    // exist before assemblies that compose them can resolve), assemblies get
+    // exist before process designs that compose them can resolve), process designs get
     // the remainder.
     const seedLimit = process.env.SEED_LIMIT ? Number(process.env.SEED_LIMIT) : undefined;
     if (seedLimit !== undefined && (!Number.isInteger(seedLimit) || seedLimit < 0)) {
@@ -1030,23 +1030,23 @@ async function main() {
     const n = await populateClauses({ publicClient, walletClient, registry, ipfsApiUrl, vault, ownerClients, limit: seedLimit, only: onlyClauses });
     console.log(`\nDone — ${n} clause(s) newly registered + pinned.`);
 
-    // Reference assemblies ride the same invocation when the registry and the
+    // Reference process designs ride the same invocation when the registry and the
     // denomination fill are both provided (testnet/mainnet: Sepolia USDC;
-    // devnet's populate-test-data passes its mock instead). An assembly's
-    // agreements register under the agreement kind before the assembly anchors
+    // devnet's populate-test-data passes its mock instead). A process design's
+    // agreements register under the agreement kind before the process design anchors
     // under the process design kind, in the same list of keys.
     const processDesignToken = process.env.PROCESS_DESIGN_TOKEN_ADDRESS;
     if (processDesignToken) {
         const remaining = seedLimit === undefined ? undefined : Math.max(0, seedLimit - n);
         if (remaining === 0) {
-            console.log(`\nSEED_LIMIT ${seedLimit} exhausted by clauses — reference assemblies deferred to a later run.`);
+            console.log(`\nSEED_LIMIT ${seedLimit} exhausted by clauses — reference process designs deferred to a later run.`);
         } else {
-            console.log(`\nPopulating reference assemblies → the list of keys ${registry} (token ${processDesignToken})`);
-            const a = await populateReferenceAssemblies({
+            console.log(`\nPopulating reference process designs → the list of keys ${registry} (token ${processDesignToken})`);
+            const a = await populateReferenceProcessDesigns({
                 publicClient, walletClient, registry, agreementRegistry: registry, ipfsApiUrl,
-                tokenAddress: processDesignToken, record: readDeploymentRecordEnv(), vault, ownerClients, limit: remaining, only: onlyAssemblies,
+                tokenAddress: processDesignToken, record: readDeploymentRecordEnv(), vault, ownerClients, limit: remaining, only: onlyProcessDesigns,
             });
-            console.log(`Done — ${a} reference assembly(ies) newly anchored.`);
+            console.log(`Done — ${a} reference process design(s) newly anchored.`);
         }
     }
 }

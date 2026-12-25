@@ -280,7 +280,7 @@ function MarketView({ corpus, state, onQuery }: { corpus: GraphCorpus; state: Da
     const rows = useMemo(
         () => sortMarketRows(
             marketRows(drawing, {
-                designName: (design) => corpus.assemblyNames.get(design.toLowerCase()),
+                designName: (design) => corpus.processDesignNames.get(design.toLowerCase()),
                 tokenSymbol: (token) => corpus.tokenMeta.get(token.toLowerCase())?.symbol,
                 pinsByDesign: corpus.pinsByDesign,
             }),
@@ -449,7 +449,7 @@ function MarketView({ corpus, state, onQuery }: { corpus: GraphCorpus; state: Da
 function MarketTokenSourceLine({ row, corpus }: { row: MarketRow; corpus: GraphCorpus }) {
     const source = row.tokenSource;
     const tokenName = (token: string) => corpus.tokenMeta.get(token.toLowerCase())?.symbol ?? truncateHex(token);
-    const designName = (design: string) => corpus.assemblyNames.get(design.toLowerCase()) ?? truncateHex(design);
+    const designName = (design: string) => corpus.processDesignNames.get(design.toLowerCase()) ?? truncateHex(design);
     if (source.kind === "unknown") return null;
     const run = row.participation.designs;
     return (
@@ -585,7 +585,7 @@ function ProcessList({ rows, corpus, testId }: { rows: readonly ProcessRow[]; co
                         {" · "}
                         {plural(r.orderCount, "order", "orders")}
                         {" · "}
-                        <Amount value={r.runningTotal} token={r.currency} corpus={corpus} /> cumulative
+                        <Amount value={r.runningTotal} token={r.token} corpus={corpus} /> cumulative
                         {" · "}
                         {r.resolved ? "resolved" : "active"}
                         {r.firstBlock !== null ? ` · from block ${r.firstBlock}` : ""}
@@ -608,7 +608,7 @@ function ProcessList({ rows, corpus, testId }: { rows: readonly ProcessRow[]; co
  *  the design's entries by the design's own labels. They are the design's,
  *  never what the parties signed, and no entry is named as an order. */
 function DesignedEdgesLine({ edges, processId, corpus }: { edges: DesignedEdges; processId: string; corpus: GraphCorpus }) {
-    const name = corpus.assemblyNames.get(edges.processDesignHash.toLowerCase());
+    const name = corpus.processDesignNames.get(edges.processDesignHash.toLowerCase());
     const following = edges.entries.filter((e) => e.follows.length > 0);
     return (
         <span className="block" data-testid={`process-designed-edges-${processId.toLowerCase()}`}>
@@ -741,7 +741,7 @@ function ValueFlowView({ corpus }: { corpus: GraphCorpus }) {
                     </ul>
                 )}
                 <p className="text-xs text-ink-muted leading-relaxed max-w-3xl">
-                    A process is monotoken by construction &mdash; <code className="font-mono">currency</code> is
+                    A process is monotoken by construction &mdash; <code className="font-mono">token</code> is
                     a signed field of every commitment &mdash; so these totals are per denomination
                     and never sum across them.
                 </p>
@@ -861,7 +861,7 @@ function WalletView({ corpus, state, onQuery }: { corpus: GraphCorpus; state: Da
                         {rows.map((r) => (
                             <li key={`${r.orderHash}-${r.side}`} className="text-sm text-ink-body" data-testid={`wallet-row-${r.orderHash.toLowerCase()}-${r.side}`}>
                                 <span className="text-ink-heading">{r.side}</span> ·{" "}
-                                <Amount value={r.payment} token={r.currency} corpus={corpus} /> ·{" "}
+                                <Amount value={r.payment} token={r.token} corpus={corpus} /> ·{" "}
                                 {r.resolved ? "resolved" : "active"}
                                 <span className="block text-xs text-ink-muted">
                                     with <code className="font-mono">{truncateHex(r.counterparty)}</code> · block{" "}

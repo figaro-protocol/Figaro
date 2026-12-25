@@ -1,6 +1,6 @@
 /**
  * checkoutRequiredFills — the checkout's required-term gate, against the REAL
- * clause specs and the REAL reference assemblies.
+ * clause specs and the REAL reference process designs.
  *
  * Three buyers walked the built site into the same wall: the checkout offered
  * no control for a term the sign gate then refused, and the button said "Place
@@ -16,24 +16,24 @@
  *     never demanded.
  *
  * No clause is named as a rule — the clause ids below are the fixtures the
- * reference assemblies compose, read from `clauses/` and `process-designs/`.
+ * reference process designs compose, read from `clauses/` and `process-designs/`.
  */
 import { beforeAll, describe, expect, it } from "vitest";
-import { keyOf, primeClauseSpecs, referenceAssembly } from "./primeClauseSpecs";
+import { keyOf, primeClauseSpecs, referenceProcessDesign } from "./primeClauseSpecs";
 import {
     buyerAuthoredFields,
     isFilledValue,
-    mergeAssemblyTermFills,
+    mergeProcessDesignClauseFills,
     unfilledRequiredFills,
 } from "@/lib/checkout/checkoutDerivations";
 import { isSiblingFormatSource } from "@/components/runtime/fieldFormatInputs";
 import { getClauseSpec } from "@/lib/shared/clauseSpecSource";
 import { groupsOf } from "../support/agreementGroups";
 
-/** A reference assembly as the seeding registers it: authored names resolved
- *  to keys, agreements derived, every agreement's agreement beside the assembly. */
+/** A reference process design as the seeding registers it: authored names resolved
+ *  to keys, agreements derived, every agreement's agreement beside the process design. */
 const hydrated = (file: string) =>
-    referenceAssembly(file);
+    referenceProcessDesign(file);
 
 const groupsFor = (file: string) => groupsOf(hydrated(file));
 
@@ -121,11 +121,11 @@ describe("unfilledRequiredFills — the six-party import chain, nothing filled",
         // Optional: absence is a valid committed state.
         expect(all).not.toContain("figaro-acceptance-criteria.criteriaUri");
         expect(all).not.toContain("figaro-chain-of-custody.unitIdentifier");
-        // Designer-filled (`block.design.fills`), valued on the assembly.
+        // Designer-filled (`block.design.fills`), valued on the process design.
         expect(all).not.toContain("figaro-consent.documents");
         expect(all).not.toContain("figaro-property-transfer.anticipatedEvents");
         expect(all).not.toContain("figaro-geolocation.geocoder");
-        // The forum clauses are the buyer's at assembly scope, once for the
+        // The forum clauses are the buyer's at process design scope, once for the
         // process: their required fields ARE demanded (the list above); the
         // optional language and the defaulted juror count are not.
         expect(all).not.toContain("figaro-applicable-law.language");
@@ -164,7 +164,7 @@ describe("unfilledRequiredFills — the six-party import chain, nothing filled",
         expect(unfilledRequiredFills(groupsFor("tradelens.json"), fills)).toEqual([]);
     });
 
-    it("a fill for an order or clause the assembly does not compose changes nothing", () => {
+    it("a fill for an order or clause the process design does not compose changes nothing", () => {
         const stray = {
             "agreement-99": { [keyOf("figaro-acceptance-criteria")]: { acceptanceBasis: "x" } },
             "agreement-0": { [`0x${"ee".repeat(32)}`]: { whatever: "x" } },
@@ -191,10 +191,10 @@ describe("unfilledRequiredFills — the six-party import chain, nothing filled",
     });
 });
 
-describe("unfilledRequiredFills — a value already composed on the assembly counts as filled", () => {
+describe("unfilledRequiredFills — a value already composed on the process design counts as filled", () => {
     beforeAll(async () => { await primeClauseSpecs(); });
 
-    it("every reference assembly demands only terms the checkout offers a control for", () => {
+    it("every reference process design demands only terms the checkout offers a control for", () => {
         for (const file of ["tradelens.json", "local-commerce.json", "freelancer-value-chain.json"]) {
             for (const m of unfilledRequiredFills(groupsFor(file), {})) {
                 const field = buyerAuthoredFields(m.clauseKey).find((f) => f.name === m.fieldName)!;
@@ -208,10 +208,10 @@ describe("unfilledRequiredFills — a value already composed on the assembly cou
         }
     });
 
-    it("a term the designer valued on the assembly is not asked of the buyer again", () => {
+    it("a term the designer valued on the process design is not asked of the buyer again", () => {
         const composed = hydrated("tradelens.json");
         // The designer's value sits in agreement-0's registered agreement.
-        const order0 = composed.agreements[composed.assembly.agreements[0].agreementHash.toLowerCase() as `0x${string}`];
+        const order0 = composed.agreements[composed.processDesign.agreements[0].agreementHash.toLowerCase() as `0x${string}`];
         order0.clauses[keyOf("figaro-acceptance-criteria")] = { acceptanceBasis: "AQL 2.5 per ISO 2859-1" };
         const groups = groupsOf(composed);
         const acceptance = unfilledRequiredFills(groups, {}).filter((m) => m.fieldName === "acceptanceBasis");
@@ -219,14 +219,14 @@ describe("unfilledRequiredFills — a value already composed on the assembly cou
     });
 });
 
-describe("mergeAssemblyTermFills — the designer's values are the floor of an assembly-scoped clause", () => {
+describe("mergeProcessDesignClauseFills — the designer's values are the floor of a process-design-scoped clause", () => {
     it("writes the buyer's entries only into the buyer's fields; a designer's value is never overwritten", () => {
-        const designer = { currency: "0x0000000000000000000000000000000000000001" };
-        const buyer = { currency: "0x0000000000000000000000000000000000000002", forum: "LCIA-arbitration" };
-        expect(mergeAssemblyTermFills(designer, buyer)).toEqual({ currency: designer.currency, forum: "LCIA-arbitration" });
+        const designer = { token: "0x0000000000000000000000000000000000000001" };
+        const buyer = { token: "0x0000000000000000000000000000000000000002", forum: "LCIA-arbitration" };
+        expect(mergeProcessDesignClauseFills(designer, buyer)).toEqual({ token: designer.token, forum: "LCIA-arbitration" });
         // A clause with no design fills (the buyer-filled forum clauses) carries the buyer's entries whole.
-        expect(mergeAssemblyTermFills({}, { applicableLaw: "England-Wales", forum: "LCIA-arbitration" }))
+        expect(mergeProcessDesignClauseFills({}, { applicableLaw: "England-Wales", forum: "LCIA-arbitration" }))
             .toEqual({ applicableLaw: "England-Wales", forum: "LCIA-arbitration" });
-        expect(mergeAssemblyTermFills(undefined, undefined)).toEqual({});
+        expect(mergeProcessDesignClauseFills(undefined, undefined)).toEqual({});
     });
 });

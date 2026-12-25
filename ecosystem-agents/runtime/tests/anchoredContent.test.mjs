@@ -12,7 +12,7 @@ import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import { keccak256, toBytes } from "viem";
 import { agreementHashOf, canonicalize, computeClauseKey, processDesignHashOf } from "@figaro-protocol/sdk";
-import { fetchAnchoredClauseSpec, fetchAnchoredRegisteredAgreement, fetchAnchoredAssembly } from "../anchoredContent.mjs";
+import { fetchAnchoredClauseSpec, fetchAnchoredRegisteredAgreement, fetchAnchoredProcessDesign } from "../anchoredContent.mjs";
 import { fetchIpfsBytes } from "../ipfsRead.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -23,7 +23,7 @@ const SPEC_TEXT = canonicalize(SPEC);
 const SPEC_KEY = computeClauseKey(SPEC);
 const COMMERCE = SPEC_KEY;
 const COMPOSED = { name: "One order", clauses: { [COMMERCE]: {} } };
-const ASSEMBLY = {
+const PROCESS_DESIGN = {
     agreements: [{ id: "agreement-0", agreementHash: agreementHashOf(COMPOSED), clauses: {}, follows: [] }],
 };
 
@@ -82,19 +82,19 @@ test("a clause spec a gateway substituted reads as absence", async () => {
     } finally { await gw.close(); }
 });
 
-test("a assembly that hashes to its assembly hash is read; a substituted one is absence", async () => {
-    const forged = { agreements: [{ ...ASSEMBLY.agreements[0], follows: ["agreement-9"] }] };
-    const gw = await gateway({ t: JSON.stringify(ASSEMBLY), forged: JSON.stringify(forged), notAssembly: "{\"x\":1}" });
+test("a process design that hashes to its process design hash is read; a substituted one is absence", async () => {
+    const forged = { agreements: [{ ...PROCESS_DESIGN.agreements[0], follows: ["agreement-9"] }] };
+    const gw = await gateway({ t: JSON.stringify(PROCESS_DESIGN), forged: JSON.stringify(forged), notProcessDesign: "{\"x\":1}" });
     try {
-        const assembly = { contentURI: `ipfs://${toCid("t")}`, processDesignHash: processDesignHashOf(ASSEMBLY) };
-        const hit = await fetchAnchoredAssembly(assembly, { gateways: [gw.url] });
+        const processDesign = { contentURI: `ipfs://${toCid("t")}`, processDesignHash: processDesignHashOf(PROCESS_DESIGN) };
+        const hit = await fetchAnchoredProcessDesign(processDesign, { gateways: [gw.url] });
         assert.equal(hit.absent, undefined, hit.absent);
-        assert.deepEqual(hit.assembly.agreements[0].id, "agreement-0");
+        assert.deepEqual(hit.processDesign.agreements[0].id, "agreement-0");
 
-        const swapped = await fetchAnchoredAssembly({ ...assembly, contentURI: `ipfs://${toCid("forged")}` }, { gateways: [gw.url] });
+        const swapped = await fetchAnchoredProcessDesign({ ...processDesign, contentURI: `ipfs://${toCid("forged")}` }, { gateways: [gw.url] });
         assert.match(swapped.absent, /the registry anchors/);
-        const notAssembly = await fetchAnchoredAssembly({ ...assembly, contentURI: `ipfs://${toCid("notAssembly")}` }, { gateways: [gw.url] });
-        assert.equal(notAssembly.absent, "not an assembly");
+        const notProcessDesign = await fetchAnchoredProcessDesign({ ...processDesign, contentURI: `ipfs://${toCid("notProcessDesign")}` }, { gateways: [gw.url] });
+        assert.equal(notProcessDesign.absent, "not a process design");
     } finally { await gw.close(); }
 });
 
@@ -123,18 +123,18 @@ test("a registered agreement whose { clauses } key to its agreement hash is read
 
 test("the parse strips prototype keys from an anchored document", async () => {
     // The anchor proves the registrant published these bytes, not that they
-    // are harmless: a hostile assembly anchored under its own hash still
+    // are harmless: a hostile process design anchored under its own hash still
     // reaches no prototype.
     const hostileText = '{"agreements":[],"__proto__":{"polluted":true}}';
     const hostile = JSON.parse(hostileText);
     const gw = await gateway({ h: hostileText });
     try {
-        const hit = await fetchAnchoredAssembly(
+        const hit = await fetchAnchoredProcessDesign(
             { contentURI: `ipfs://${toCid("h")}`, processDesignHash: processDesignHashOf(hostile) },
             { gateways: [gw.url] },
         );
         assert.equal(({}).polluted, undefined);
-        if (!hit.absent) assert.equal(Object.prototype.hasOwnProperty.call(hit.assembly, "__proto__"), false);
+        if (!hit.absent) assert.equal(Object.prototype.hasOwnProperty.call(hit.processDesign, "__proto__"), false);
     } finally { await gw.close(); }
 });
 

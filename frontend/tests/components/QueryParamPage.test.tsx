@@ -32,19 +32,19 @@ vi.mock("@/components/runtime/RecoursePanel", () => ({ RecoursePanel: () => null
 vi.mock("@/components/runtime/AgreementPinErasure", () => ({ AgreementPinErasure: () => null }));
 vi.mock("@/hooks/useProcessOrders", () => ({ useProcessOrders: () => ({ status: "present", value: [] }) }));
 vi.mock("@/hooks/useProcessAgreements", () => ({ useProcessAgreements: () => new Map() }));
-vi.mock("@/app/(tools)/processes/designer/view/ViewAssemblyClient", () => ({
-    ViewAssemblyClient: ({ slug }: { slug: string }) => <div data-testid="record">{slug}</div>,
+vi.mock("@/app/(tools)/processes/designer/view/ViewProcessDesignClient", () => ({
+    ViewProcessDesignClient: ({ slug }: { slug: string }) => <div data-testid="record">{slug}</div>,
 }));
-vi.mock("@/app/(tools)/processes/designer/edit/EditAssemblyClient", () => ({
-    EditAssemblyClient: ({ slug }: { slug: string }) => <div data-testid="record">{slug}</div>,
+vi.mock("@/app/(tools)/processes/designer/edit/EditProcessDesignClient", () => ({
+    EditProcessDesignClient: ({ slug }: { slug: string }) => <div data-testid="record">{slug}</div>,
 }));
 
 import OrderPage from "@/app/(app)/orders/view/page";
 import SellerPage from "@/app/(app)/s/view/page";
 import CheckoutPage from "@/app/(app)/s/checkout/page";
 import AuditPage from "@/app/(app)/audit/view/page";
-import ViewAssemblyPage from "@/app/(tools)/processes/designer/view/page";
-import EditAssemblyPage from "@/app/(tools)/processes/designer/edit/page";
+import ViewProcessDesignPage from "@/app/(tools)/processes/designer/view/page";
+import EditProcessDesignPage from "@/app/(tools)/processes/designer/edit/page";
 import { processAuditHref } from "@/lib/data/explorer";
 
 const PAGES = [
@@ -52,8 +52,8 @@ const PAGES = [
     { name: "audit/view", title: "Process audit", Page: AuditPage, param: "process", valid: PROCESS, malformed: ["0x1234", "not-a-process", SELLER] },
     { name: "s/view", title: "Member catalog", Page: SellerPage, param: "seller", valid: SELLER, malformed: ["0x1234", "alice", PROCESS] },
     { name: "s/checkout", title: "Checkout", Page: CheckoutPage, param: "seller", valid: SELLER, malformed: ["0x1234", "alice", PROCESS] },
-    { name: "designer/view", title: "Process design", Page: ViewAssemblyPage, param: "slug", valid: "courier-leg", malformed: [] },
-    { name: "designer/edit", title: "Edit process design", Page: EditAssemblyPage, param: "slug", valid: "courier-leg", malformed: [] },
+    { name: "designer/view", title: "Process design", Page: ViewProcessDesignPage, param: "slug", valid: "courier-leg", malformed: [] },
+    { name: "designer/edit", title: "Edit process design", Page: EditProcessDesignPage, param: "slug", valid: "courier-leg", malformed: [] },
 ] as const;
 
 describe("query-parameter pages through QueryParamPage", () => {

@@ -4,13 +4,13 @@ import "../support/plainLinks";
 import { render, screen } from "@testing-library/react";
 
 const clausesMock = vi.fn();
-const assembliesMock = vi.fn();
+const processDesignsMock = vi.fn();
 const membersMock = vi.fn();
 vi.mock("@/lib/registries/useClauseRegistry", () => ({ useAllRegisteredClauses: () => clausesMock() }));
 const agreementsMock = vi.fn();
 vi.mock("@/lib/registries/useAgreementRegistry", () => ({ usePublishedAgreements: () => agreementsMock() }));
-vi.mock("@/lib/registries/useProcessRegistry", () => ({
-    getAssemblyLoadError: () => undefined, usePublishedAssemblies: () => assembliesMock() }));
+vi.mock("@/lib/registries/useProcessDesignRegistry", () => ({
+    getProcessDesignLoadError: () => undefined, usePublishedProcessDesigns: () => processDesignsMock() }));
 vi.mock("@/lib/registries/useRegisteredMembers", () => ({ useRegisteredMembers: () => membersMock() }));
 
 import { RegistryCountLink } from "@/components/registries/RegistryCountLink";
@@ -25,7 +25,7 @@ const SDK_README = "https://github.com/figaro-protocol/Figaro/blob/main/sdk/READ
 describe("RegistryCountLink — one component owns the registry scaffolding all three families shared", () => {
     beforeEach(() => {
         clausesMock.mockReturnValue({ read: { status: "present", value: [clause(), clause(), clause(true)] } });
-        assembliesMock.mockReturnValue({ read: { status: "present", value: [{ processDesignHash: "0x1" }] } });
+        processDesignsMock.mockReturnValue({ read: { status: "present", value: [{ processDesignHash: "0x1" }] } });
         membersMock.mockReturnValue({ read: { status: "present", value: [member(), member(true)] } });
         agreementsMock.mockReturnValue({ read: { status: "present", value: [{ agreementHash: "0x1" }, { agreementHash: "0x2" }, { agreementHash: "0x3" }] } });
     });
@@ -43,7 +43,7 @@ describe("RegistryCountLink — one component owns the registry scaffolding all 
     });
 
     it("the agent read path points at the SDK README on every family that carries it — never at /spec (the drift this fold closed)", () => {
-        for (const family of ["clauses", "agreements", "assemblies"] as const) {
+        for (const family of ["clauses", "agreements", "process-designs"] as const) {
             const { unmount } = render(<RegistryCountLink family={family} />);
             const hrefs = Array.from(document.querySelectorAll("a")).map((a) => a.getAttribute("href"));
             expect(hrefs).toContain(SDK_README);
@@ -53,9 +53,9 @@ describe("RegistryCountLink — one component owns the registry scaffolding all 
         }
     });
 
-    it("assemblies: the same assembly, its own registry and its own repository directory", () => {
-        render(<RegistryCountLink family="assemblies" />);
-        expect(screen.getByTestId("registry-count-assemblies").textContent).toContain("1 process design is registered");
+    it("process designs: the same process design, its own registry and its own repository directory", () => {
+        render(<RegistryCountLink family="process-designs" />);
+        expect(screen.getByTestId("registry-count-process-designs").textContent).toContain("1 process design is registered");
         const body = document.body.textContent ?? "";
         expect(body).toContain("There is no static roster of process designs");
         expect(body).toContain("Registered");
@@ -101,7 +101,7 @@ describe("RegistryCountLink — one component owns the registry scaffolding all 
     });
 
     it.each([
-        ["assemblies", assembliesMock],
+        ["process-designs", processDesignsMock],
         ["members", membersMock],
         ["agreements", agreementsMock],
     ] as const)("a FAILED %s read renders no count", (family, mock) => {

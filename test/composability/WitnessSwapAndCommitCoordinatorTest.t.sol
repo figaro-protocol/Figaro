@@ -29,7 +29,7 @@ contract WitnessSwapAndCommitCoordinatorTest is WitnessSwapLegs {
     MockWitnessPermit2 internal permit2;
     MockSwapVenue internal router;
 
-    MockERC20 internal bond; // process bond currency (e.g. USDC)
+    MockERC20 internal bond; // process bond token (e.g. USDC)
     MockERC20 internal buyerInput; // token the buyer holds (e.g. DAI)
     MockERC20 internal sellerInput; // token the seller holds (e.g. WETH)
 
@@ -56,10 +56,10 @@ contract WitnessSwapAndCommitCoordinatorTest is WitnessSwapLegs {
         buyerInput = new MockERC20("BuyerIn", "DAI");
         sellerInput = new MockERC20("SellerIn", "WETH");
 
-        // Router liquidity in the bond currency.
+        // Router liquidity in the bond token.
         bond.mint(address(router), MINT);
 
-        // Standing FigaroCore approval for the bond currency (same as the base flow).
+        // Standing FigaroCore approval for the bond token (same as the base flow).
         vm.prank(buyer);
         bond.approve(address(core), type(uint256).max);
         vm.prank(seller);
@@ -84,7 +84,7 @@ contract WitnessSwapAndCommitCoordinatorTest is WitnessSwapLegs {
     }
 
     /// @dev A witness-signed swap-funding leg: swaps `amountIn` of `input` to the
-    ///      bond currency, routed to the coordinator, with a Permit2 witness
+    ///      bond token, routed to the coordinator, with a Permit2 witness
     ///      signature by `partyKey` over that exact route, for `role`'s bond of
     ///      commitment `c`.
     function _leg(CommitmentTypes.Commitment memory c, uint8 role, MockERC20 input, uint256 amountIn, uint256 partyKey)
@@ -222,7 +222,7 @@ contract WitnessSwapAndCommitCoordinatorTest is WitnessSwapLegs {
         input.approve(address(permit2), type(uint256).max);
     }
 
-    /// @dev Give a self-funding party `bondAmount` of bond currency directly.
+    /// @dev Give a self-funding party `bondAmount` of bond token directly.
     function _selfFundBond(address party, uint256 bondAmount) internal {
         bond.mint(party, bondAmount);
     }
@@ -295,7 +295,7 @@ contract WitnessSwapAndCommitCoordinatorTest is WitnessSwapLegs {
 
         assertEq(bond.balanceOf(address(core)), 4 * P, "escrow holds both bonds");
         assertEq(bond.balanceOf(buyer), P, "swap surplus over the bond refunded to buyer");
-        assertEq(bond.balanceOf(address(coord)), 0, "coordinator holds no bond currency");
+        assertEq(bond.balanceOf(address(coord)), 0, "coordinator holds no bond token");
     }
 
     /// @dev A commit whose buyer approves and signs for at most 3P of input, on a route that swaps only 2P.
@@ -560,7 +560,7 @@ contract WitnessSwapAndCommitCoordinatorTest is WitnessSwapLegs {
             _leg(c, BUYER, buyerInput, 2 * P, BUYER_KEY),
             _leg(c, SELLER, sellerInput, 2 * P, SELLER_KEY)
         );
-        assertEq(bond.balanceOf(address(coord)), 0, "no bond currency");
+        assertEq(bond.balanceOf(address(coord)), 0, "no bond token");
         assertEq(buyerInput.balanceOf(address(coord)), 0, "no buyer input");
         assertEq(sellerInput.balanceOf(address(coord)), 0, "no seller input");
     }

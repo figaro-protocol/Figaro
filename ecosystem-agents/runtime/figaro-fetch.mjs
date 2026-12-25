@@ -8,7 +8,7 @@
  *
  *   figaro-fetch clause <clauseKey>              spec via the list of keys (clause kind) → IPFS
  *   figaro-fetch agreement <agreementHash>        registered agreement via the list of keys (agreement kind) → IPFS
- *   figaro-fetch assembly <processDesignHash>      assembly via the list of keys (process design kind) → IPFS
+ *   figaro-fetch process-design <processDesignHash>      process design via the list of keys (process design kind) → IPFS
  *   figaro-fetch profile <address>               profile via MembersRegistry → IPFS
  *   figaro-fetch ipfs <cid>                      raw content by CID
  *   figaro-fetch witness <contentRef>            an attestation's substance —
@@ -29,7 +29,7 @@ import { requireEnv } from "./env.mjs";
 import { cidOfUri } from "@figaro-protocol/sdk";
 import { fetchUriText } from "./ipfsRead.mjs";
 import { fetchWitnessContent } from "./witnessContent.mjs";
-import { fetchAnchoredClauseSpec, fetchAnchoredRegisteredAgreement, fetchAnchoredAssembly } from "./anchoredContent.mjs";
+import { fetchAnchoredClauseSpec, fetchAnchoredRegisteredAgreement, fetchAnchoredProcessDesign } from "./anchoredContent.mjs";
 
 function fail(message) {
     console.error(`figaro-fetch: ${message}`);
@@ -38,7 +38,7 @@ function fail(message) {
 
 
 const [, , mode, ...args] = process.argv;
-if (!mode) fail("usage: figaro-fetch <clause|agreement|assembly|profile|ipfs|witness> <ref>");
+if (!mode) fail("usage: figaro-fetch <clause|agreement|process-design|profile|ipfs|witness> <ref>");
 
 /** A content URI's provenance handle: its CID when it names one, else the URI. */
 function provenanceRef(uri) {
@@ -111,8 +111,8 @@ async function main() {
         const agreementHash = args[0] ?? fail("usage: figaro-fetch agreement <agreementHash>");
         if (!isBytes32Hex(agreementHash)) fail(`a registered agreement is read by its 32-byte key: ${agreementHash}`);
         const graph = await discovery();
-        // The binding whatever its stake: a binding is never cleared, so an
-        // assembly composed from a withdrawn agreement still reads it.
+        // The binding whatever its stake: a binding is never cleared, so a
+        // process design composed from a withdrawn agreement still reads it.
         const agreement = graph.getAgreementBinding(agreementHash);
         if (!agreement) fail(`agreement ${agreementHash} is not registered`);
         // Verified against its key before it is printed.
@@ -124,16 +124,16 @@ async function main() {
         return;
     }
 
-    if (mode === "assembly") {
-        const processDesignHash = args[0] ?? fail("usage: figaro-fetch assembly <processDesignHash>");
+    if (mode === "process-design") {
+        const processDesignHash = args[0] ?? fail("usage: figaro-fetch process-design <processDesignHash>");
         const graph = await discovery();
-        const assembly = graph.getAssembly(processDesignHash);
-        if (!assembly) fail(`assembly ${processDesignHash} is not live on the registry`);
-        // Verified against its assembly hash before it is printed.
-        const hit = await fetchAnchoredAssembly(assembly);
-        if (hit.absent) fail(`assembly ${processDesignHash}: no anchored assembly at ${assembly.contentURI} — ${hit.absent} (absence, not the registry's content)`);
+        const processDesign = graph.getProcessDesign(processDesignHash);
+        if (!processDesign) fail(`process design ${processDesignHash} is not live on the registry`);
+        // Verified against its process design hash before it is printed.
+        const hit = await fetchAnchoredProcessDesign(processDesign);
+        if (hit.absent) fail(`process design ${processDesignHash}: no anchored process design at ${processDesign.contentURI} — ${hit.absent} (absence, not the registry's content)`);
         console.log(frame({
-            source: "assembly-registry", ...provenanceRef(assembly.contentURI), content: hit.text,
+            source: "process-design-registry", ...provenanceRef(processDesign.contentURI), content: hit.text,
         }));
         return;
     }

@@ -64,7 +64,7 @@ describe("anchorClauseSpecAtUri: the CID holds the block", () => {
     it("anchors the pinned bytes at their CID", () => {
         const anchored = anchorClauseSpecAtUri(new TextEncoder().encode(registeredText), registeredUri, clauseKey);
         expect(anchored).not.toBeNull();
-        expect(parseProjectionHints(anchored).designFills).toEqual(["currency"]);
+        expect(parseProjectionHints(anchored).designFills).toEqual(["token"]);
         expect(anchorClauseSpecAtUri(registeredText, registeredUri, clauseKey)).not.toBeNull();
     });
 
@@ -87,7 +87,7 @@ describe("clauseSpecViewAtUri: the view a SpecSource serves", () => {
     it("carries the pinned block's hints", () => {
         const view = clauseSpecViewAtUri(registeredText, registeredUri, clauseKey);
         expect(view?.clauseKey).toBe(clauseKey);
-        expect(view?.hints?.designFills).toEqual(["currency"]);
+        expect(view?.hints?.designFills).toEqual(["token"]);
         expect(view?.hints?.article).toBe("denomination");
     });
 
@@ -102,9 +102,9 @@ describe("clauseSpecViewAtUri: the view a SpecSource serves", () => {
             return clauseSpecViewAtUri(text, `ipfs://${rawCidOf(new TextEncoder().encode(text))}`, clauseKey);
         };
         const design = registered.block.design;
-        expect(at({ ...protocolHalf, block: { design: { ...design, fills: ["currency", ""] } } })).toBeNull();
+        expect(at({ ...protocolHalf, block: { design: { ...design, fills: ["token", ""] } } })).toBeNull();
         expect(at({ ...protocolHalf, block: { design, checkout: { catalogueMeasures: { m: { combine: "sum" } } } } })).toBeNull();
-        expect(at({ ...protocolHalf, block: { design } })?.hints?.designFills).toEqual(["currency"]);
+        expect(at({ ...protocolHalf, block: { design } })?.hints?.designFills).toEqual(["token"]);
         expect(at(protocolHalf)?.hints).toEqual({});
     });
 

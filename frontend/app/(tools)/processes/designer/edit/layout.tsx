@@ -11,6 +11,6 @@ export const metadata: Metadata = withOg({
         "Topology canvas for editing a saved process design draft. Drafts persist in local storage.",
 });
 
-export default function EditAssemblyLayout({ children }: { children: React.ReactNode }) {
+export default function EditProcessDesignLayout({ children }: { children: React.ReactNode }) {
     return children;
 }

@@ -8,23 +8,23 @@
  * adds its own wallet, its own `bindings` read and its own canvas.
  */
 import { vi } from "vitest";
-import { deriveProcessDesignSlug } from "@/lib/shared/assembly";
+import { deriveProcessDesignSlug } from "@/lib/shared/processDesign";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 
 vi.mock("next/navigation", async () => (await import("./navigationMock")).navigationMock("/processes/designer/view"));
 vi.mock("@/lib/registries/contracts", async (importOriginal) =>
     (await import("./registryNet")).keyRegistryAt(await importOriginal<typeof import("@/lib/registries/contracts")>(), "0x3333333333333333333333333333333333333333"));
-vi.mock("@/lib/designer/assemblyToDraft", () => ({ assemblyToOrders: () => [] }));
-vi.mock("@/lib/designer/publishAssembly", () => ({ usePublishAssembly: () => ({ publish: vi.fn() }) }));
-vi.mock("@/app/(tools)/processes/designer/_components/AssemblyIdentity", () => ({ AssemblyIdentity: () => null }));
+vi.mock("@/lib/designer/processDesignToDraft", () => ({ processDesignToOrders: () => [] }));
+vi.mock("@/lib/designer/publishProcessDesign", () => ({ usePublishProcessDesign: () => ({ publish: vi.fn() }) }));
+vi.mock("@/app/(tools)/processes/designer/_components/ProcessDesignIdentity", () => ({ ProcessDesignIdentity: () => null }));
 vi.mock("@/app/(tools)/processes/designer/_components/AgreementDrawer", () => ({ AgreementDrawer: () => null }));
-vi.mock("@/app/(tools)/processes/designer/_components/AssemblyTermsPanel", () => ({ AssemblyTermsPanel: () => null }));
+vi.mock("@/app/(tools)/processes/designer/_components/ProcessDesignClausesPanel", () => ({ ProcessDesignClausesPanel: () => null }));
 
 /** The published process design the page opens, and the slug its hash derives. */
 export const HASH = `0x${"ab".repeat(32)}` as const;
 export const SLUG = deriveProcessDesignSlug(HASH);
 
-/** What `usePublishedAssemblies` answers: the one registration, live, by `author`, of `HASH` unless another hash is given. */
+/** What `usePublishedProcessDesigns` answers: the one registration, live, by `author`, of `HASH` unless another hash is given. */
 export const publishedBy = (author: string, processDesignHash: `0x${string}` = HASH) => ({
     read: { status: "present", value: [{ slug: deriveProcessDesignSlug(processDesignHash), processDesignHash, contentURI: "ipfs://a", registeredBy: author, stakeWithdrawn: false }] },
     refetch: () => undefined,
@@ -35,7 +35,7 @@ export const AUTHOR = ANVIL_ACCOUNTS[1];
 
 /** What the page reads beside the list of keys; a test replaces a field and puts it back. */
 export const view = {
-    /** What `usePublishedAssemblies` answers. */
+    /** What `usePublishedProcessDesigns` answers. */
     published: publishedBy(AUTHOR) as unknown,
     /** Fields the pinned document holds beside its name and its agreements. */
     doc: {} as Record<string, unknown>,
@@ -48,12 +48,12 @@ export const view = {
     withdraw: vi.fn(),
 };
 
-vi.mock("@/lib/registries/useProcessRegistry", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/registries/useProcessRegistry")>()),
-    usePublishedAssemblies: () => view.published,
-    fetchHydratedAssembly: async () => view.hydrate ? view.hydrate() : ({ assembly: { name: "Point of sale", agreements: [], ...view.doc }, agreements: {} }),
+vi.mock("@/lib/registries/useProcessDesignRegistry", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/registries/useProcessDesignRegistry")>()),
+    usePublishedProcessDesigns: () => view.published,
+    fetchHydratedProcessDesign: async () => view.hydrate ? view.hydrate() : ({ processDesign: { name: "Point of sale", agreements: [], ...view.doc }, agreements: {} }),
 }));
-vi.mock("@/lib/registries/useWithdrawStake", () => ({ useWithdrawAssembly: () => ({ withdraw: view.withdraw }) }));
+vi.mock("@/lib/registries/useWithdrawStake", () => ({ useWithdrawProcessDesign: () => ({ withdraw: view.withdraw }) }));
 vi.mock("@/lib/registries/withdrawGate", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/withdrawGate")>()),
     useWithdrawGate: () => ({ gate: view.gate }),

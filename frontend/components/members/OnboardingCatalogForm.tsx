@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { Textarea } from "@/components/ui/Textarea";
 import { IpfsImageUpload } from "@/components/members/IpfsImageUpload";
-import { OnboardingLoadingCard, OnboardingStepFooter, PUBLISHED_DESIGNS_READ, finishStep, type OnboardingStepChromeProps, useListedAssemblyChoices, useOnboardingStepState } from "@/components/members/OnboardingStepChrome";
+import { OnboardingLoadingCard, OnboardingStepFooter, PUBLISHED_DESIGNS_READ, finishStep, type OnboardingStepChromeProps, useListedProcessDesignChoices, useOnboardingStepState } from "@/components/members/OnboardingStepChrome";
 import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
 import {
     onboardingPrevHref,
@@ -208,20 +208,20 @@ export function OnboardingCatalogForm({
     const [importedCount, setImportedCount] = useState<number | null>(null);
 
     // The item properties this member is actually asked for: the
-    // catalog-filled fields of the clauses their BOUND assemblies compose
+    // catalog-filled fields of the clauses their BOUND process designs compose
     // (freight class, hazmat, cold-chain, a data license — whatever those
-    // assemblies carry). Derived live from the registry through the bindings,
+    // process designs carry). Derived live from the registry through the bindings,
     // never a bundled list and never the whole registry: a member selling one mug
-    // binds an assembly that composes none of them and is asked for none. A
+    // binds a process design that composes none of them and is asked for none. A
     // newly registered product-property clause surfaces with zero change here.
     const { version: clauseSpecsVersion } = useClauseSpecs();
     // A failed read would show items without the fields the bound process
     // designs ask for: the step says so and saves nothing.
-    const { choices: assemblyChoices, readFailed: choicesReadFailed } = useListedAssemblyChoices();
+    const { choices: processDesignChoices, readFailed: choicesReadFailed } = useListedProcessDesignChoices();
     const catalogClauses = useMemo(
-        () => catalogClausesForBindings(state.assemblies ?? [], assemblyChoices),
+        () => catalogClausesForBindings(state.processDesignBindings ?? [], processDesignChoices),
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        [clauseSpecsVersion, state.assemblies, assemblyChoices],
+        [clauseSpecsVersion, state.processDesignBindings, processDesignChoices],
     );
 
     // Hydrate once the wallet-keyed state has actually been read from
@@ -397,7 +397,7 @@ export function OnboardingCatalogForm({
                 </div>
             </Card>
 
-            {choicesReadFailed && <NetworkReadFailedNotice what={PUBLISHED_DESIGNS_READ} testId="catalog-assemblies-read-failed" />}
+            {choicesReadFailed && <NetworkReadFailedNotice what={PUBLISHED_DESIGNS_READ} testId="catalog-process-designs-read-failed" />}
             <div className="space-y-6">
                 {items.map((item, index) => (
                     <ItemRow

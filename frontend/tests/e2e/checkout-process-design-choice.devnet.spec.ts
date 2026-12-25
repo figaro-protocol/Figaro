@@ -1,0 +1,159 @@
+/**
+ * checkout-process-design-choice.devnet.spec.ts
+ *
+ * MULTI-PROCESS-DESIGN BUYER CHOICE — a seller bound to MORE THAN ONE published
+ * process design forces the buyer's checkout to disambiguate: the buyer's options
+ * ARE the seller's bound process designs (one option per binding, labeled by the
+ * process design's own name, keyed by slug — the mechanism is derived from binding
+ * state, no taxonomy). The spec asserts the whole designed behavior:
+ *
+ *   - two bindings → the method dropdown renders (never the static line),
+ *   - place-order REFUSES until the buyer picks,
+ *   - the pick drives checkout → sign → relay → seller counter-sign → commit,
+ *   - value legs: exact bond deltas from the chain (standing rule).
+ *
+ * Dedicated wallet anvil[14]: the wizard member (anvil[13]) must stay
+ * SINGLE-binding by scenario premise — a second binding on it would gate
+ * every other spec's checkout behind this dropdown. The two bound process designs
+ * are ADOPTED from the live registry by SHAPE (the seeded single-order blank
+ * + the seeded multi-order chain), never by slug or roster; the buyer picks
+ * the single-order one, so the chain binding exists purely to force the
+ * choice.
+ *
+ * Depends on populate-test-data (clauses + the two seed process designs + the
+ * MOCK token). Requires Anvil + ./scripts/deploy-local.sh + Kubo + the server.
+ */
+import { test, expect, gotoAsWallet } from './devnet-multi-test';
+import { type Hex } from 'viem';
+import { discoverSeedProcessDesigns, waitForConnected, publishSealingKeys, onboardSeller, localPublicClient, memberProfileBindings } from './devnet-helpers';
+import type { Page } from '@playwright/test';
+import { ANVIL_ACCOUNTS } from '../anvilAccounts';
+import { acceptNextOrder, confirmPreview, openCheckout, sendSealed, tradeBalances, nextCommitted, committedOrders, placeOrder } from './devnet-steps';
+
+
+// anvil[14] — this spec's own member, the seller of its orders; no other spec registers or orders from it.
+const SELLER = {
+    address: ANVIL_ACCOUNTS[14] as Hex,
+    name: 'Choice Test Trattoria',
+    specialty: 'test trattoria, two bound process designs',
+    geohash: '9q8yyk8z1',
+    product: { name: 'Cacio e pepe', price: '1' },
+};
+// anvil[0] — the fixture's default buyer.
+const BUYER = ANVIL_ACCOUNTS[0] as Hex;
+
+
+/** Walk the registration wizard as the member's wallet, binding EXACTLY the
+ *  given process designs (clears any prior bindings first — update-mode repair). */
+async function onboardViaWizard(page: Page, slugs: string[]) {
+    await gotoAsWallet(page, SELLER.address, '/members/manage');
+    await page.waitForFunction(
+        () => {
+            const bodyText = document.body.textContent || '';
+            if (bodyText.includes('Loading…')) return false;
+            return bodyText.includes('Your identity')
+                || bodyText.includes('View public profile');
+        },
+        null,
+        { timeout: 60_000 },
+    );
+    // The multi-order chain binds WITHOUT co-seller designation — undesignated
+    // sub-orders become buyer-assigned picks at checkout, and this spec's
+    // buyer picks the single-order process design anyway.
+    await onboardSeller(page, {
+        wallet: SELLER.address,
+        name: SELLER.name,
+        specialty: SELLER.specialty,
+        geohash: SELLER.geohash,
+        slugs,
+        only: true,
+        product: SELLER.product,
+    });
+    await page.getByRole('button', { name: /Continue to dashboard/ }).click();
+    await page.waitForURL(/\/members\/manage\/?(\?|$)/, { timeout: 15_000 });
+}
+
+// Wizard + IPFS pins + two sign gates + commit + event polls.
+test.setTimeout(240_000);
+
+test.describe('checkout process design choice — two bindings force the buyer to pick (devnet)', () => {
+    test('the buyer picks among the seller\'s bound process designs and the order commits', async ({ page }) => {
+        const publicClient = localPublicClient();
+
+        // The two bindings, adopted from the live registry by SHAPE: the
+        // seeded single-order blank + the seeded multi-order chain.
+        const seeds = await discoverSeedProcessDesigns();
+        const singleOrderSlug = seeds.blank?.slug;
+        const multiOrderSlug = seeds.chain?.slug;
+        expect(singleOrderSlug, 'a single-order process design is anchored (run populate-test-data)').toBeTruthy();
+        expect(multiOrderSlug, 'a multi-order process design is anchored (run populate-test-data)').toBeTruthy();
+        const targetSlugs = [singleOrderSlug!, multiOrderSlug!];
+        const targetHashes = [seeds.blank!.processDesignHash, seeds.chain!.processDesignHash].map((h) => h.toLowerCase());
+
+        // Mainnet semantics: register ONCE and persist. Walk the wizard only
+        // when this wallet isn't registered yet or its bindings don't match
+        // the scenario premise (exactly these two).
+        const bound = (await memberProfileBindings(SELLER.address)).map((b) => b.processDesignHash.toLowerCase());
+        if (!(bound.length === 2 && targetHashes.every((h) => bound.includes(h)))) {
+            await onboardViaWizard(page, targetSlugs);
+        }
+
+        // Chain baselines for the value legs + the commit event.
+        const queryCommitted = () => committedOrders(BUYER);
+        const committedBefore = await queryCommitted();
+        const balances = await tradeBalances(BUYER, SELLER.address);
+
+        // Every order goes sealed to its recipient's published key: each wallet
+        // this run sends an order to publishes one first, in this context.
+        await publishSealingKeys(page, [SELLER.address]);
+
+        // ── Buyer (anvil[0], the fixture's default) — cart → checkout ──
+        // gotoAsWallet's init script PERSISTS across navigations, so after the
+        // seller's own pages every plain goto still mounts as the SELLER — the
+        // buyer flow registers a later switch back to anvil[0] (attempt-1 of
+        // this spec once placed the order as the seller wallet and the accept
+        // then re-signed as "buyer", leaving sellerSig absent).
+        await openCheckout(page, BUYER, SELLER.address);
+        await waitForConnected(page);
+
+        // ── THE SCENARIO: two bindings → the dropdown, never the static line ──
+        const methodSelect = page.getByTestId('select-method');
+        await methodSelect.waitFor({ state: 'visible', timeout: 30_000 });
+        await expect(page.getByTestId('method-static'), 'two bindings must not render the single-option static line')
+            .toHaveCount(0);
+        await expect(page.getByTestId(`option-method-${singleOrderSlug}`)).toBeAttached();
+        await expect(page.getByTestId(`option-method-${multiOrderSlug}`)).toBeAttached();
+
+        // Place-order refuses until the buyer picks — the label tells the truth.
+        const place = page.getByTestId('btn-place-order');
+        await expect(place, 'no pick yet → checkout refuses to place')
+            .toHaveText(/Select an option to order/, { timeout: 20_000 });
+
+        // The buyer picks the single-order process design; checkout becomes ready.
+        await methodSelect.selectOption(singleOrderSlug!);
+        await placeOrder(page, 'pick made → "Place order"');
+
+        // ── Sign through the shared gate, relay to the seller ──
+        await confirmPreview(page);
+        await sendSealed(page);
+
+        // ── Seller (anvil[14]) → /orders "Your turn" → accept → commit ──
+        await acceptNextOrder(page, SELLER.address);
+
+        // ── On-chain truth: exactly one NEW OrderCommitted for the buyer ──
+        const event = await nextCommitted(queryCommitted, committedBefore.length, 'a new OrderCommitted lands on-chain for the buyer');
+        expect(event.args.seller?.toLowerCase(), 'committed against the two-binding seller')
+            .toBe(SELLER.address.toLowerCase());
+        const receipt = await publicClient.getTransactionReceipt({ hash: event.transactionHash });
+        expect(receipt.status, 'the commit transaction succeeded').toBe('success');
+        test.info().annotations.push({
+            type: 'OrderCommitted',
+            description: `order=${event.args.orderHash} payment=${event.args.payment} runningTotal=${event.args.runningTotal} tx=${receipt.transactionHash} block=${receipt.blockNumber} gasUsed=${receipt.gasUsed}`,
+        });
+
+        // ── Value legs (the real test): buyer↓ buyerBond, seller↓ sellerBond,
+        //    FigaroCore escrow↑ both. Exact deltas — gas is ETH, so the
+        //    payment-token deltas are the bonds only. ──
+        await balances.expectBonded(event.args);
+    });
+});

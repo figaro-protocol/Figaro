@@ -1,8 +1,8 @@
 /**
  * tradelensScenario.ts — the Tradelens genesis scenario's shared vocabulary,
  * used by BOTH legs of the e2e pair (scenario-tradelens author/publish/sign;
- * tradelens-runtime accept/witness/resolve). The decided composition lives in
- * the project_tradelens_assembly memory; /papers/after-tradelens is
+ * tradelens-runtime accept/witness/resolve). The decided composition is
+ * `process-designs/tradelens.json`; /papers/after-tradelens is
  * narrative, never spec.
  *
  * Wallets: buyer = anvil[14]; the six sellers (anvil[41..46], this
@@ -15,7 +15,7 @@ import type { Page, Locator } from '@playwright/test';
 import { mnemonicToAccount } from 'viem/accounts';
 import { type Hex } from 'viem';
 import {
-    discoverAnchoredAssemblies, designerPinnedToken, memberProfileBindings, keyOf, anchoredProcessDesignHash, isBindingOf, publishSealingKeys, pinnedCatalogOf, confirmAgreementPreviews,
+    discoverAnchoredProcessDesigns, designerPinnedToken, memberProfileBindings, keyOf, anchoredProcessDesignHash, isBindingOf, publishSealingKeys, pinnedCatalogOf, confirmAgreementPreviews,
     checkoutField,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS, ANVIL_KEYS, ANVIL_MNEMONIC } from '../anvilAccounts';
@@ -80,14 +80,14 @@ export const COMMIT_ORDER: Array<{ who: { address: Hex }; label: keyof typeof PR
 ];
 export const DEVICE = { lat: 51.9244, lon: 4.4777, destination: 'u15pk4' } as const;
 
-/** THE SHAPE — how every consumer recognizes the assembly on-chain without a
+/** THE SHAPE — how every consumer recognizes the process design on-chain without a
  *  slug: exactly six orders, one composing BOTH cold-chain AND
- *  chain-of-custody (the reefer carrier — no other anchored assembly does),
+ *  chain-of-custody (the reefer carrier — no other anchored process design does),
  *  and no token pinned by its designer (`designerPinnedToken`: a twin
  *  gated by another token would share the rest of the shape). */
-export async function findTradelensAssembly(): Promise<string | undefined> {
-    const assemblies = await discoverAnchoredAssemblies();
-    return assemblies.find((t) =>
+export async function findTradelensProcessDesign(): Promise<string | undefined> {
+    const processDesigns = await discoverAnchoredProcessDesigns();
+    return processDesigns.find((t) =>
         t.agreements.length === 6
         && designerPinnedToken(t) === undefined
         && t.agreements.some((o) => {
@@ -112,7 +112,7 @@ async function forEachCheckoutField(
 }
 
 /** The buyer's transaction particulars — every general-clause fill the
- *  six-order chain needs (assemblies arrive value-free; catalog-sourced
+ *  six-order chain needs (process designs arrive value-free; catalog-sourced
  *  cargo/cold-chain/freight-class values fold from the items, never here). */
 async function fillTradelensCheckout(page: Page): Promise<void> {
     await checkoutField(page, C.incoterms, 'incotermsRule-CIF').check();

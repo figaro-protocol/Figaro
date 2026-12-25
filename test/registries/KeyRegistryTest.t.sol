@@ -167,7 +167,7 @@ contract KeyRegistryTest is Test {
 
     function test_register_theFormatsLeafKeysAreNotReserved() public {
         bytes32 provenance = keccak256("figaro-agreement-provenance");
-        bytes32 terms = keccak256("figaro-process-clauses");
+        bytes32 terms = keccak256("figaro-process-design-clauses");
         vm.startPrank(alice);
         registry.register{value: DEPOSIT}(KIND, provenance, CONTENT_URI);
         registry.register{value: DEPOSIT}(KIND, terms, CONTENT_URI);

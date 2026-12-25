@@ -6,7 +6,7 @@ import {
     computeProcessLeaf,
     PROCESS_LEAF_DOMAIN,
     PROCESS_LEAF_DOMAIN_LABEL,
-    PROCESS_CLAUSES_LEAF_KEY,
+    PROCESS_DESIGN_CLAUSES_LEAF_KEY,
     agreementHashOf,
     assertNotReservedKey,
     buildAgreementInclusionProof,
@@ -28,25 +28,25 @@ import { keccakHex, ozVerify, rootOf, utf8Hex } from "./independentMerkle.js";
 import { keyOf, rawSpecOf, specSourceFromFixtures, specSourceOf, viewOf } from "./specFixtures.js";
 
 describe("processDesignComposedClauseKeys", () => {
-    it("unions the assembly-scoped clauses with every agreement's clauses, sorted and de-duplicated", () => {
-        const { assembly, agreements } = hydrateAuthored({
-            processClauses: { [keyOf("figaro-applicable-law")]: {} },
+    it("unions the process-design-scoped clauses with every agreement's clauses, sorted and de-duplicated", () => {
+        const { processDesign, agreements } = hydrateAuthored({
+            processDesignClauses: { [keyOf("figaro-applicable-law")]: {} },
             agreements: [
                 { id: "agreement-0", clauses: { [keyOf("figaro-commerce")]: {} } },
                 { id: "agreement-1", clauses: { [keyOf("figaro-commerce")]: {}, [keyOf("figaro-handoff")]: {} } },
             ],
         });
-        expect(processDesignComposedClauseKeys(assembly, agreements)).toEqual(
+        expect(processDesignComposedClauseKeys(processDesign, agreements)).toEqual(
             ["figaro-applicable-law", "figaro-commerce", "figaro-handoff"].map(keyOf).sort(),
         );
     });
 
-    it("tolerates a assembly without assembly-scoped clauseEntries, and refuses an agreement it cannot read", () => {
-        const { assembly, agreements } = hydrateAuthored({
+    it("tolerates a process design without process-design-scoped clauseEntries, and refuses an agreement it cannot read", () => {
+        const { processDesign, agreements } = hydrateAuthored({
             agreements: [{ id: "agreement-0", clauses: { [keyOf("figaro-commerce")]: {} } }],
         });
-        expect(processDesignComposedClauseKeys(assembly, agreements)).toEqual([keyOf("figaro-commerce")]);
-        expect(() => processDesignComposedClauseKeys(assembly, {})).toThrow(/not hydrated/);
+        expect(processDesignComposedClauseKeys(processDesign, agreements)).toEqual([keyOf("figaro-commerce")]);
+        expect(() => processDesignComposedClauseKeys(processDesign, {})).toThrow(/not hydrated/);
     });
 });
 
@@ -81,7 +81,7 @@ describe("the registered agreement hash", () => {
     it("refuses a duplicate clause key and a reserved format key", () => {
         const k = keyOf("figaro-commerce");
         expect(() => agreementHashOf({ clauses: { [k]: {}, [k.toUpperCase().replace("0X", "0x") as Hex]: {} } })).toThrow(/Duplicate/);
-        expect(() => agreementHashOf({ clauses: { [PROCESS_CLAUSES_LEAF_KEY]: {} } })).toThrow(/reserved/);
+        expect(() => agreementHashOf({ clauses: { [PROCESS_DESIGN_CLAUSES_LEAF_KEY]: {} } })).toThrow(/reserved/);
     });
 
     it("moves with any clause or value", () => {
@@ -101,12 +101,12 @@ describe("the composition tree", () => {
         // literals and a few lines of @noble/hashes (tests/independentMerkle.ts):
         // a leaf is keccak256(keccak256(keccak256("figaro-process-design-leaf") ‖
         // key ‖ dataHash)); an agreement's data is the UTF-8 of the canonical
-        // JSON {"agreement":i,"clauses":{…},"follows":[…]}; the process clauses leaf's
-        // key is keccak256("figaro-process-clauses") and its data the
-        // canonical JSON of the assembly-scoped clauses.
+        // JSON {"agreement":i,"clauses":{…},"follows":[…]}; the process design clauses leaf's
+        // key is keccak256("figaro-process-design-clauses") and its data the
+        // canonical JSON of the process-design-scoped clauses.
         const LAW = keyOf("figaro-applicable-law");
         const design: ProcessDesign = {
-            processClauses: { [LAW]: { law: "x" } },
+            processDesignClauses: { [LAW]: { law: "x" } },
             agreements: [
                 { id: "agreement-0", agreementHash: A, clauses: { [COMMERCE]: { x: 1 } } },
                 { id: "agreement-1", agreementHash: B, clauses: {}, follows: ["agreement-0"] },
@@ -117,7 +117,7 @@ describe("the composition tree", () => {
         const leaves = [
             leaf(A, `{"agreement":0,"clauses":{"${COMMERCE}":{"x":1}},"follows":[]}`),
             leaf(B, `{"agreement":1,"clauses":{},"follows":["agreement-0"]}`),
-            leaf(keccakHex(utf8Hex("figaro-process-clauses")), `{"${LAW}":{"law":"x"}}`),
+            leaf(keccakHex(utf8Hex("figaro-process-design-clauses")), `{"${LAW}":{"law":"x"}}`),
         ];
         expect(processDesignHashOf(design)).toBe(rootOf(leaves));
         // Every membership proof the SDK builds opens under OpenZeppelin's rule.
@@ -134,7 +134,7 @@ describe("the composition tree", () => {
             .toBe(`{"agreement":1,"clauses":{"${COMMERCE}":{"x":1}},"follows":["agreement-0"]}`);
         // An absent follows commits as the root's empty list.
         expect(agreementLeafBytes({ clauses: {} }, 0)).toBe(agreementLeafBytes({ clauses: {}, follows: [] }, 0));
-        // The edges are part of the assembly's identity.
+        // The edges are part of the process design's identity.
         const root: ProcessDesign = { agreements: [{ id: "agreement-0", agreementHash: A, clauses: {}, follows: [] }, { id: "agreement-1", agreementHash: B, clauses: {}, follows: ["agreement-0"] }] };
         const flat: ProcessDesign = { agreements: [{ id: "agreement-0", agreementHash: A, clauses: {}, follows: [] }, { id: "agreement-1", agreementHash: B, clauses: {}, follows: [] }] };
         expect(processDesignHashOf(root)).not.toBe(processDesignHashOf(flat));
@@ -145,21 +145,21 @@ describe("the composition tree", () => {
         expect(() => agreementLeafBytes({ clauses: {}, follows: ["agreement-0", "agreement-0"] }, 1)).toThrow(/names entry agreement-0 twice/);
     });
 
-    it("a one-entry assembly's root is its agreement's leaf; terms add a leaf", () => {
+    it("a one-entry process design's root is its agreement's leaf; terms add a leaf", () => {
         const one: ProcessDesign = { agreements: [{ id: "agreement-0", agreementHash: A, clauses: {} }] };
         const { leaf, proof, agreementContentHash } = buildAgreementInclusionProof(one, 0);
         expect(proof).toEqual([]);
         expect(processDesignHashOf(one)).toBe(leaf);
         expect(agreementContentHash).toBe(keccak256(agreementLeafBytes({ clauses: {} }, 0)));
         expect(leaf).toBe(computeProcessLeaf(A, agreementContentHash));
-        const termed = { ...one, processClauses: { [keyOf("figaro-applicable-law")]: { law: "x" } } };
+        const termed = { ...one, processDesignClauses: { [keyOf("figaro-applicable-law")]: { law: "x" } } };
         expect(processDesignLeaves(termed)).toHaveLength(2);
         expect(processDesignLeaves(termed)).toContain(
-            computeProcessLeaf(PROCESS_CLAUSES_LEAF_KEY, hashClauseData({ clause: PROCESS_CLAUSES_LEAF_KEY, data: termed.processClauses })),
+            computeProcessLeaf(PROCESS_DESIGN_CLAUSES_LEAF_KEY, hashClauseData({ clause: PROCESS_DESIGN_CLAUSES_LEAF_KEY, data: termed.processDesignClauses })),
         );
         expect(processDesignHashOf(termed)).not.toBe(processDesignHashOf(one));
         // Empty terms are no leaf.
-        expect(processDesignHashOf({ ...one, processClauses: {} })).toBe(processDesignHashOf(one));
+        expect(processDesignHashOf({ ...one, processDesignClauses: {} })).toBe(processDesignHashOf(one));
     });
 
     it("the same agreement in two agreements is two leaves; editorial prose never moves the root", () => {
@@ -175,19 +175,19 @@ describe("the composition tree", () => {
             const { leaf, proof } = buildAgreementInclusionProof(two, i);
             expect(ozVerify(processDesignHashOf(two), leaf, proof)).toBe(true);
         }
-        expect(() => buildAgreementInclusionProof(two, 2)).toThrow(/not in the assembly/);
+        expect(() => buildAgreementInclusionProof(two, 2)).toThrow(/not in the process design/);
     });
 
-    it("an assembly leaf carries the assembly tree's domain, so an assembly root never shares the agreement format's shape", () => {
+    it("a process design leaf carries the process design tree's domain, so a process design hash never shares the agreement format's shape", () => {
         expect(PROCESS_LEAF_DOMAIN).toBe(keccak256(toHex(PROCESS_LEAF_DOMAIN_LABEL)));
         const dataHash = keccak256(agreementLeafBytes({ clauses: {} }, 0));
-        const assemblyLeaf = computeProcessLeaf(A, dataHash);
+        const processDesignLeaf = computeProcessLeaf(A, dataHash);
         const agreementFormatLeaf = computeClauseLeaf({ clause: A, dataHash });
-        expect(assemblyLeaf).not.toBe(agreementFormatLeaf);
-        expect(assemblyLeaf).toBe(keccak256(keccak256(concat([PROCESS_LEAF_DOMAIN, A, dataHash]))));
-        // a one-agreement assembly's root is its assembly leaf, never the clause-shaped leaf of the same key and bytes
+        expect(processDesignLeaf).not.toBe(agreementFormatLeaf);
+        expect(processDesignLeaf).toBe(keccak256(keccak256(concat([PROCESS_LEAF_DOMAIN, A, dataHash]))));
+        // a one-agreement process design's root is its process design leaf, never the clause-shaped leaf of the same key and bytes
         const one = { agreements: [{ id: "agreement-0", agreementHash: A, clauses: {} }] };
-        expect(processDesignHashOf(one)).toBe(assemblyLeaf);
+        expect(processDesignHashOf(one)).toBe(processDesignLeaf);
         expect(processDesignHashOf(one)).not.toBe(agreementHashOf({ clauses: { [A]: {} } }));
     });
 
@@ -199,12 +199,12 @@ describe("the composition tree", () => {
     });
 
     it("refuses the two reserved format keys as an agreement's agreement hash", () => {
-        for (const reserved of [PROVENANCE_LEAF_KEY, PROCESS_CLAUSES_LEAF_KEY]) {
+        for (const reserved of [PROVENANCE_LEAF_KEY, PROCESS_DESIGN_CLAUSES_LEAF_KEY]) {
             const t: ProcessDesign = { agreements: [{ id: "agreement-0", agreementHash: reserved, clauses: {} }] };
             expect(() => processDesignHashOf(t)).toThrow(/reserved format key/);
             expect(() => assertNotReservedKey(reserved)).toThrow(/reserved format key/);
         }
-        expect(PROCESS_CLAUSES_LEAF_KEY).toBe(keccak256(toHex("figaro-process-clauses")));
+        expect(PROCESS_DESIGN_CLAUSES_LEAF_KEY).toBe(keccak256(toHex("figaro-process-design-clauses")));
     });
 });
 
@@ -218,7 +218,7 @@ describe("an agreement's clauses at checkout", () => {
     });
 
     it("one registered agreement serves both agreements; each agreement's fill merges over it", () => {
-        const [s0, s1] = hydrated.assembly.agreements;
+        const [s0, s1] = hydrated.processDesign.agreements;
         expect(s0.agreementHash).toBe(s1.agreementHash);
         expect(agreementClauses(hydrated, s1)).toEqual({ [COMMERCE]: {} });
         expect(agreementClauses(hydrated, { ...s1, clauses: { [COMMERCE]: { x: 1 } } })).toEqual({ [COMMERCE]: { x: 1 } });
@@ -227,7 +227,7 @@ describe("an agreement's clauses at checkout", () => {
     });
 
     it("refuses an agreement fill naming a clause its agreement does not compose", () => {
-        const entry = { ...hydrated.assembly.agreements[0], clauses: { [keyOf("figaro-handoff")]: { x: 1 } } };
+        const entry = { ...hydrated.processDesign.agreements[0], clauses: { [keyOf("figaro-handoff")]: { x: 1 } } };
         expect(() => agreementClauses(hydrated, entry)).toThrow(/does not compose/);
     });
 });
@@ -267,36 +267,36 @@ describe("composeAuthoredAgreement + composeAuthoredProcessDesign (seed-time der
         expect(composed.handoff.document.clauses).toEqual({ ...base.clauses, [keyOf("figaro-handoff")]: {} });
     });
 
-    it("assembles an authored assembly over named agreements: the entry binds the agreement's hash and carries its own parents", () => {
+    it("assembles an authored process design over named agreements: the entry binds the agreement's hash and carries its own parents", () => {
         const handoff = composeAuthoredAgreement({ clauses: { ...COMMERCE, "figaro-handoff": {} } }, specs).document;
         const bare = base;
-        const { assembly, agreements } = composeAuthoredProcessDesign({
+        const { processDesign, agreements } = composeAuthoredProcessDesign({
             name: "editorial",
-            processClauses: { "figaro-applicable-law": {} },
+            processDesignClauses: { "figaro-applicable-law": {} },
             agreements: [
                 { id: "agreement-0", agreement: "bare" },
                 { id: "agreement-1", agreement: "bare", follows: ["agreement-0"] },
                 { id: "agreement-2", agreement: "handoff", follows: ["agreement-0"] },
             ],
         }, { bare, handoff }, specs);
-        expect(assembly.name).toBe("editorial");
-        expect(assembly.imageURI).toBeUndefined();
-        expect(assembly.processClauses).toEqual({ [keyOf("figaro-applicable-law")]: {} });
+        expect(processDesign.name).toBe("editorial");
+        expect(processDesign.imageURI).toBeUndefined();
+        expect(processDesign.processDesignClauses).toEqual({ [keyOf("figaro-applicable-law")]: {} });
         // Two agreements bind one agreement; the set holds each distinct one once.
         expect(Object.keys(agreements)).toHaveLength(2);
-        expect(assembly.agreements[0].agreementHash).toBe(assembly.agreements[1].agreementHash);
-        expect(assembly.agreements[0].agreementHash).toBe(agreementHashOf(bare));
-        expect(assembly.agreements[2].agreementHash).toBe(agreementHashOf(handoff));
-        expect(assembly.agreements[0]).toMatchObject({ clauses: {}, follows: [] });
-        expect(assembly.agreements[1]).toMatchObject({ clauses: {}, follows: ["agreement-0"] });
-        for (const entry of assembly.agreements) expect(agreementHashOf(agreements[entry.agreementHash])).toBe(entry.agreementHash);
+        expect(processDesign.agreements[0].agreementHash).toBe(processDesign.agreements[1].agreementHash);
+        expect(processDesign.agreements[0].agreementHash).toBe(agreementHashOf(bare));
+        expect(processDesign.agreements[2].agreementHash).toBe(agreementHashOf(handoff));
+        expect(processDesign.agreements[0]).toMatchObject({ clauses: {}, follows: [] });
+        expect(processDesign.agreements[1]).toMatchObject({ clauses: {}, follows: ["agreement-0"] });
+        for (const entry of processDesign.agreements) expect(agreementHashOf(agreements[entry.agreementHash])).toBe(entry.agreementHash);
     });
 
     it("carries the designer's image and its words into the built document, outside the hash", () => {
         const written = { agreements: [{ id: "agreement-0", agreement: "bare" }] };
-        const plain = composeAuthoredProcessDesign(written, { bare: base }, specs).assembly;
+        const plain = composeAuthoredProcessDesign(written, { bare: base }, specs).processDesign;
         const pictured = composeAuthoredProcessDesign(
-            { ...written, imageURI: "ipfs://bafyimage", imageAlt: "A harbor at dawn" }, { bare: base }, specs).assembly;
+            { ...written, imageURI: "ipfs://bafyimage", imageAlt: "A harbor at dawn" }, { bare: base }, specs).processDesign;
         expect(pictured.imageURI).toBe("ipfs://bafyimage");
         expect(pictured.imageAlt).toBe("A harbor at dawn");
         expect(processDesignHashOf(pictured)).toBe(processDesignHashOf(plain));
@@ -304,9 +304,9 @@ describe("composeAuthoredAgreement + composeAuthoredProcessDesign (seed-time der
 
     it("holds a written design's process-wide clauses to the drawn design's rule", () => {
         const agreements = [{ id: "agreement-0", agreement: "bare" }];
-        const compose = (processClauses: Record<string, unknown>) =>
-            composeAuthoredProcessDesign({ processClauses, agreements }, { bare: base }, specs).assembly.processClauses;
-        expect(() => compose({ "figaro-commerce": {} })).toThrow(/does not declare design\.scope "process"/);
+        const compose = (processDesignClauses: Record<string, unknown>) =>
+            composeAuthoredProcessDesign({ processDesignClauses, agreements }, { bare: base }, specs).processDesign.processDesignClauses;
+        expect(() => compose({ "figaro-commerce": {} })).toThrow(/does not declare design\.scope "process-design"/);
         // A value the spec does not give the designer to fill is the order's, and is not kept.
         expect(compose({ "figaro-applicable-law": { applicableLaw: "ch" } })).toEqual({ [keyOf("figaro-applicable-law")]: {} });
     });
@@ -320,7 +320,7 @@ describe("composeAuthoredAgreement + composeAuthoredProcessDesign (seed-time der
             return {
                 stray,
                 run: () => composeAuthoredProcessDesign({
-                    processClauses: { "figaro-applicable-law": {} },
+                    processDesignClauses: { "figaro-applicable-law": {} },
                     agreements: [{ id: "agreement-0", agreement: "bare" }, { id: "agreement-1", agreement: "stray", follows: ["agreement-0"] }],
                 }, { bare: base, stray }, specs),
             };
@@ -339,7 +339,7 @@ describe("composeAuthoredAgreement + composeAuthoredProcessDesign (seed-time der
         expect(() => composeAuthoredProcessDesign({ agreements: [] }, { bare }, specs)).toThrow(/no agreements/);
     });
 
-    it("derives every reference assembly in process-designs/ over agreements/ against clauses/, each agreement file bound", () => {
+    it("derives every reference process design in process-designs/ over agreements/ against clauses/, each agreement file bound", () => {
         const clausesDir = path.resolve(__dirname, "../../clauses");
         const all = specSourceOf(readdirSync(clausesDir).filter((f) => f.endsWith(".json"))
             .map((f) => viewOf(JSON.parse(readFileSync(path.join(clausesDir, f), "utf8")))));
@@ -359,29 +359,29 @@ describe("composeAuthoredAgreement + composeAuthoredProcessDesign (seed-time der
         for (const file of readdirSync(dir).filter((f) => f.endsWith(".json"))) {
             const authored = JSON.parse(readFileSync(path.join(dir, file), "utf8")) as { agreements: { agreement: string }[] };
             for (const entry of authored.agreements) used.add(entry.agreement);
-            const { assembly, agreements } = composeAuthoredProcessDesign(authored, byName, all);
-            for (const key of processDesignComposedClauseKeys(assembly, agreements)) expect(all.get(key), `${file} ${key}`).toBeDefined();
-            expect(processDesignHashOf(assembly)).toMatch(/^0x[0-9a-f]{64}$/);
-            for (const entry of assembly.agreements) expect(agreements[entry.agreementHash], `${file} ${entry.id}`).toBeDefined();
+            const { processDesign, agreements } = composeAuthoredProcessDesign(authored, byName, all);
+            for (const key of processDesignComposedClauseKeys(processDesign, agreements)) expect(all.get(key), `${file} ${key}`).toBeDefined();
+            expect(processDesignHashOf(processDesign)).toMatch(/^0x[0-9a-f]{64}$/);
+            for (const entry of processDesign.agreements) expect(agreements[entry.agreementHash], `${file} ${entry.id}`).toBeDefined();
         }
-        for (const name of Object.keys(byName)) expect(used.has(name), `agreements/${name}.json is bound by a reference assembly`).toBe(true);
+        for (const name of Object.keys(byName)) expect(used.has(name), `agreements/${name}.json is bound by a reference process design`).toBe(true);
     });
 });
 
 describe("resolveAuthoredClauseKeys (seed-time authoring resolver)", () => {
     const specs = specSourceFromFixtures(["figaro-commerce", "figaro-applicable-law", "figaro-data-license"]);
 
-    it("rewrites a name-keyed assembly's agreements and assembly-scoped clauses to keys", () => {
+    it("rewrites a name-keyed process design's agreements and process-design-scoped clauses to keys", () => {
         const authored = {
             name: "editorial",
-            processClauses: { "figaro-applicable-law": { law: "x" } },
+            processDesignClauses: { "figaro-applicable-law": { law: "x" } },
             agreements: [{ id: "agreement-0", clauses: { "figaro-commerce": {}, "figaro-data-license": {} } }],
         };
         const resolved = resolveAuthoredClauseKeys(authored, specs) as unknown as {
-            name: string; processClauses: unknown; agreements: { clauses: Record<string, unknown> }[];
+            name: string; processDesignClauses: unknown; agreements: { clauses: Record<string, unknown> }[];
         };
         expect(resolved.name).toBe("editorial");
-        expect(resolved.processClauses).toEqual({ [keyOf("figaro-applicable-law")]: { law: "x" } });
+        expect(resolved.processDesignClauses).toEqual({ [keyOf("figaro-applicable-law")]: { law: "x" } });
         expect(resolved.agreements[0].clauses).toEqual({
             [keyOf("figaro-commerce")]: {},
             [keyOf("figaro-data-license")]: {},
@@ -393,11 +393,11 @@ describe("resolveAuthoredClauseKeys (seed-time authoring resolver)", () => {
     it("rewrites a member document's named clause references to clauseKey", () => {
         const profile = {
             name: "m",
-            processBindings: [{ bindingId: "b", coSellerBindings: [{ clauseId: "figaro-commerce", addresses: [] }] }],
+            processDesignBindings: [{ bindingId: "b", coSellerBindings: [{ clauseId: "figaro-commerce", addresses: [] }] }],
             profileClauseValues: { "figaro-commerce": { a: 1 } },
         };
         const resolved = resolveAuthoredClauseKeys(profile, specs) as unknown as Record<string, any>;
-        expect(resolved.processBindings[0].coSellerBindings[0]).toEqual({ clauseKey: keyOf("figaro-commerce"), addresses: [] });
+        expect(resolved.processDesignBindings[0].coSellerBindings[0]).toEqual({ clauseKey: keyOf("figaro-commerce"), addresses: [] });
         expect(resolved.profileClauseValues).toEqual({ [keyOf("figaro-commerce")]: { a: 1 } });
 
         const catalog = { items: [{ id: "i", clauseValues: { "figaro-commerce": {} } }] };
@@ -423,12 +423,7 @@ describe("resolveAuthoredClauseKeys (seed-time authoring resolver)", () => {
             .toThrow(/version map/);
     });
 
-    it("refuses a process design that writes its whole-design clauses under assemblyClauses", () => {
-        const written = { assemblyClauses: { "figaro-applicable-law": { law: "x" } }, agreements: [{ id: "agreement-0", clauses: { "figaro-commerce": {} } }] };
-        expect(() => resolveAuthoredClauseKeys(written, specs)).toThrow(/carries assemblyClauses — write the clauses composed for the whole process design under processClauses/);
-    });
-
-    it("resolves every authored agreement in agreements/ and every reference assembly's assembly-scoped clauses against clauses/", () => {
+    it("resolves every authored agreement in agreements/ and every reference process design's process-design-scoped clauses against clauses/", () => {
         const clausesDir = path.resolve(__dirname, "../../clauses");
         const all = specSourceOf(readdirSync(clausesDir).filter((f) => f.endsWith(".json"))
             .map((f) => viewOf(JSON.parse(readFileSync(path.join(clausesDir, f), "utf8")))));
@@ -442,9 +437,9 @@ describe("resolveAuthoredClauseKeys (seed-time authoring resolver)", () => {
         const dir = path.resolve(__dirname, "../../process-designs");
         for (const file of readdirSync(dir).filter((f) => f.endsWith(".json"))) {
             const resolved = resolveAuthoredClauseKeys(JSON.parse(readFileSync(path.join(dir, file), "utf8")), all) as {
-                processClauses?: Record<string, unknown>;
+                processDesignClauses?: Record<string, unknown>;
             };
-            for (const key of Object.keys(resolved.processClauses ?? {})) expect(all.get(key as Hex), `${file} ${key}`).toBeDefined();
+            for (const key of Object.keys(resolved.processDesignClauses ?? {})) expect(all.get(key as Hex), `${file} ${key}`).toBeDefined();
         }
     });
 });

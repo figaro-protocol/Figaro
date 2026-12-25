@@ -19,8 +19,8 @@ const balance = vi.hoisted(() => ({ read: { status: "pending" } as NetworkRead<b
 vi.mock("@/lib/core/useTokenBalance", () => ({
     default: (...args: unknown[]) => { balance.args = args; return { read: balance.read, refetch: () => {} }; },
 }));
-// The chain's answers per token: the funding token has 6 decimals, the process
-// token (`currency`) 18. Read with 18, 1_025_000_000 would show as 0.000000001025.
+// The chain's answers per token: the funding token has 6 decimals, the process's
+// token (`SWAP.token`) 18. Read with 18, 1_025_000_000 would show as 0.000000001025.
 const token = vi.hoisted(() => ({
     decimals: {} as Record<string, number | undefined>,
     symbols: {} as Record<string, string | undefined>,
@@ -37,15 +37,15 @@ vi.mock("@/hooks/useTokenSymbol", () => ({
 
 const PARTY = `0x${"0a".repeat(20)}` as const;
 const INPUT = `0x${"11".repeat(20)}` as const;
-const CURRENCY = `0x${"22".repeat(20)}` as const;
-const SWAP = { inputToken: INPUT, currency: CURRENCY, maxInput: 1_025_000_000n, slippageBps: 250, party: PARTY };
+const TOKEN = `0x${"22".repeat(20)}` as const;
+const SWAP = { inputToken: INPUT, token: TOKEN, maxInput: 1_025_000_000n, slippageBps: 250, party: PARTY };
 
 describe("AgreementPreviewModal — the swap-funded leg, shown read-only", () => {
     beforeEach(() => {
         balance.read = { status: "present", value: 5_000_000_000n };
         balance.args = [];
-        token.decimals = { [INPUT]: 6, [CURRENCY]: 18 };
-        token.symbols = { [INPUT]: "USDC", [CURRENCY]: "DAI" };
+        token.decimals = { [INPUT]: 6, [TOKEN]: 18 };
+        token.symbols = { [INPUT]: "USDC", [TOKEN]: "DAI" };
         token.decimalsArgs = [];
         token.symbolArgs = [];
     });
@@ -86,7 +86,7 @@ describe("AgreementPreviewModal — the swap-funded leg, shown read-only", () =>
     });
 
     it("shows no max input or balance figure while the funding token's decimals are unread, never a raw integer", () => {
-        token.decimals = { [CURRENCY]: 18 };
+        token.decimals = { [TOKEN]: 18 };
         render(previewModal("sign", { swap: SWAP }));
         expect(screen.queryByTestId("preview-swap-max-input")).toBeNull();
         expect(screen.queryByTestId("preview-swap-balance")).toBeNull();
@@ -124,12 +124,12 @@ describe("AgreementPreviewModal — the swap-funded leg, shown read-only", () =>
 describe("AgreementPreviewModal — Confirm waits for the max input", () => {
     beforeEach(() => {
         balance.read = { status: "present", value: 5_000_000_000n };
-        token.decimals = { [INPUT]: 6, [CURRENCY]: 18 };
+        token.decimals = { [INPUT]: 6, [TOKEN]: 18 };
         token.symbols = { [INPUT]: "USDC" };
     });
 
     it("keeps Confirm disabled while the swap's max input is not shown", () => {
-        token.decimals = { [CURRENCY]: 18 };
+        token.decimals = { [TOKEN]: 18 };
         const onConfirm = vi.fn();
         render(previewModal("sign", { swap: SWAP, onConfirm }));
         expect(screen.queryByTestId("preview-swap-max-input")).toBeNull();
@@ -161,11 +161,11 @@ describe("AgreementPreviewModal — Confirm waits for the max input", () => {
  */
 describe("AgreementPreviewModal — the legs the send carries", () => {
     const BUYER = `0x${"0b".repeat(20)}` as const;
-    const CARRIED = { inputToken: INPUT, currency: CURRENCY, maxInput: 2_050_000_000n, party: BUYER };
+    const CARRIED = { inputToken: INPUT, token: TOKEN, maxInput: 2_050_000_000n, party: BUYER };
 
     beforeEach(() => {
         balance.read = { status: "present", value: 5_000_000_000n };
-        token.decimals = { [INPUT]: 6, [CURRENCY]: 18 };
+        token.decimals = { [INPUT]: 6, [TOKEN]: 18 };
         token.symbols = { [INPUT]: "USDC" };
     });
 

@@ -2,11 +2,11 @@
  * devnet-seller.mjs — what the origination proofs' seller agents read and do
  * as sellers, shared by the four `verify-origination*.devnet.mjs` scripts.
  *
- * A seller accepts an order only under an assembly its own member profile
+ * A seller accepts an order only under a process design its own member profile
  * binds, and its gate reads both the profile and the design the order names at
  * acceptance time. This module supplies the two readers a seller handler takes
  * (`readProfile`, `readDesign`) over a live `FigaroContext`, and the seller's
- * own act of binding an assembly: pin a profile that binds it and point
+ * own act of binding a process design: pin a profile that binds it and point
  * `MembersRegistry` at it (register, or update a profile already registered).
  */
 import { MEMBERS_REGISTRY_ABI, parseMemberProfileDocument, profileSealingKey } from "@figaro-protocol/sdk";
@@ -28,13 +28,13 @@ export function memberProfileReader(ctx, readDocument) {
 }
 
 /** The design an order's provenance leaf names, read at acceptance time: the
- *  assembly registered under its assembly hash, hydrated and verified by
- *  `hydrate` (the assembly against its hash, each registered agreement
+ *  process design registered under its process design hash, hydrated and verified by
+ *  `hydrate` (the process design against its hash, each registered agreement
  *  against its key). Null when it is not registered or does not verify. */
 export function designReader(ctx, hydrate) {
     return async (provenance) => {
         await ctx.sync();
-        const registered = ctx.getAssemblies()
+        const registered = ctx.getProcessDesigns()
             .find((a) => a.processDesignHash.toLowerCase() === provenance.processDesignHash.toLowerCase());
         return registered ? hydrate(registered) : null;
     };
@@ -53,16 +53,16 @@ async function pinJson(ipfsApiUrl, doc) {
  * The seller binds `processDesignHash` in its own member profile — skipped when
  * its profile already binds it. The profile it already has is kept and the
  * binding added; a wallet with none publishes a profile that names it and
- * binds the assembly. With `sealingPublicKeyHex`, the profile also publishes
+ * binds the process design. With `sealingPublicKeyHex`, the profile also publishes
  * that sealing key, signed by the seller's wallet (`signedSealingKey`): a buyer
  * takes a key only when its signature recovers to the seller, whichever
  * source served the profile. Offers to the seller travel sealed to it. Returns once
  * `MembersRegistry` points at the new pin.
  */
-export async function bindAssemblyAsSeller({ pub, wallet, membersRegistry, processDesignHash, ipfsApiUrl, readProfile, name, sealingPublicKeyHex }) {
+export async function bindProcessDesignAsSeller({ pub, wallet, membersRegistry, processDesignHash, ipfsApiUrl, readProfile, name, sealingPublicKeyHex }) {
     const seller = wallet.account.address;
     const current = await readProfile(seller);
-    const bound = (current?.processBindings ?? []).some((b) => b.processDesignHash.toLowerCase() === processDesignHash.toLowerCase());
+    const bound = (current?.processDesignBindings ?? []).some((b) => b.processDesignHash.toLowerCase() === processDesignHash.toLowerCase());
     const chainId = await pub.getChainId();
     // Keyed only when the profile publishes this key under the seller's own
     // signature: a buyer refuses a key the wallet did not sign.
@@ -79,8 +79,8 @@ export async function bindAssemblyAsSeller({ pub, wallet, membersRegistry, proce
         ...(current ?? { name }),
         subjectAddress: seller,
         ...(handoffSealingKey ? { handoffSealingKey } : {}),
-        processBindings: [
-            ...(current?.processBindings ?? []),
+        processDesignBindings: [
+            ...(current?.processDesignBindings ?? []),
             ...(bound ? [] : [{ bindingId: `binding:${seller.toLowerCase()}:${processDesignHash}`, subjectAddress: seller, processDesignHash }]),
         ],
     };
@@ -94,6 +94,6 @@ export async function bindAssemblyAsSeller({ pub, wallet, membersRegistry, proce
         });
     const hash = await wallet.writeContract({ ...request, chain: wallet.chain ?? null });
     const receipt = await pub.waitForTransactionReceipt({ hash });
-    if (receipt.status !== "success") throw new Error(`binding the assembly reverted for ${seller}`);
+    if (receipt.status !== "success") throw new Error(`binding the process design reverted for ${seller}`);
     return true;
 }

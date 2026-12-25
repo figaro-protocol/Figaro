@@ -21,7 +21,7 @@
  */
 
 import type { ReactNode } from "react";
-import type { WithdrawClauseOrAssembly } from "@/lib/registries/withdrawGate";
+import type { WithdrawClauseOrProcessDesign } from "@/lib/registries/withdrawGate";
 import { truncateHex } from "@/lib/shared/formatHex";
 import { ReclaimStakeButton, ReclaimStakeNotices, useReclaimStake } from "@/components/registries/ReclaimStake";
 
@@ -40,7 +40,7 @@ export function ReclaimStakeRow({
     family: "clause" | "agreement";
     registrationKey: `0x${string}`;
     /** The gate's target — the same registration, by its family's key. */
-    target: WithdrawClauseOrAssembly;
+    target: WithdrawClauseOrProcessDesign;
     title: ReactNode;
     /** The row's descriptive line, before its stake state. */
     meta: ReactNode;

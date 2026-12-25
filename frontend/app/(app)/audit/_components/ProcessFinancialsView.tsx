@@ -103,7 +103,7 @@ function ProcessFinancials({ processId, orders }: { processId: string; orders: O
                     read from the transaction that committed the order and counted to the account that paid it. Not an
                     audited statement under any accounting standard — interpretation
                     under GAAP/IFRS requires accountant judgment. Amounts displayed in
-                    the currency&apos;s smallest unit; reconcile against chain from the
+                    the token&apos;s smallest unit; reconcile against chain from the
                     raw value if per-token decimals matter.
                 </p>
             </header>

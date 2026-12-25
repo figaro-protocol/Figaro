@@ -67,13 +67,13 @@ export function fundingBlocksTheAct(authorization: FundingAuthorization): boolea
 
 export function useSwapFunding({
     party,
-    currency,
+    token,
     acceptedTokens,
 }: {
     /** The wallet funding its bond; undefined while unknown (no candidates). */
     party: `0x${string}` | undefined;
     /** The process denomination the swap must yield. */
-    currency: `0x${string}` | undefined;
+    token: `0x${string}` | undefined;
     /** The accepted tokens the candidates are drawn from. */
     acceptedTokens: readonly AcceptedTokenMetadata[] | undefined;
 }) {
@@ -82,10 +82,10 @@ export function useSwapFunding({
     const contracts = presentValue(contractsRead);
     const configured = !!contracts;
     const candidates = useMemo(
-        () => (configured && currency && party
-            ? (acceptedTokens ?? []).filter((t) => !hexEqual(t.address, currency))
+        () => (configured && token && party
+            ? (acceptedTokens ?? []).filter((t) => !hexEqual(t.address, token))
             : []),
-        [configured, currency, party, acceptedTokens],
+        [configured, token, party, acceptedTokens],
     );
     const [fundingToken, setFundingToken] = useState<`0x${string}` | null>(null);
     const permit2 = useTokenApproval({

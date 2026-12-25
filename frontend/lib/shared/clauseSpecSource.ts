@@ -13,7 +13,7 @@
  * with one name are two clauses. There is NO bundled spec set and NO fallback
  * — a spec the chain doesn't point at is simply unknown. The `useClauseSpecs`
  * hook warms the cache at the app boundary (it reads the registry events and
- * loads each `contentURI`), the same way assemblies load.
+ * loads each `contentURI`), the same way process designs load.
  *
  * Spec-derived reads (title, article, attestation tier, enum vocabulary, drawer
  * nesting) live here so there is one source and no parallel taxonomy module.
@@ -21,7 +21,7 @@
 
 import { contentFieldsFor, declaredStageFields, fieldCarriesPrivate, parseClauseSpec, stageOfKey, type ClauseSpec, type FieldSpec, type EnumFieldSpec, type SpecParseError } from "@figaro-protocol/sdk/clauses";
 import { parseBlockBinding, type ClauseBlockBinding, type JurisdictionMark, type ParsedBlock, type RegisterLinkMark } from "@/lib/shared/clauseBlockBinding";
-import { PROVENANCE_LEAF_KEY, anchorClauseSpec, deriveAnchored, specCatalogFills, specDesignFills, specEndpoints, specIsProcessLog, specIsProcessScoped, specMarkedFields, specProfileFills, type Anchored, type EndpointsMark, type Hex, type ProjectionHints, type ProjectionSpecView, type SpecSource } from "@figaro-protocol/sdk";
+import { PROVENANCE_LEAF_KEY, anchorClauseSpec, deriveAnchored, specCatalogFills, specDesignFills, specEndpoints, specIsProcessLog, specIsProcessDesignScoped, specMarkedFields, specProfileFills, type Anchored, type EndpointsMark, type Hex, type ProjectionHints, type ProjectionSpecView, type SpecSource } from "@figaro-protocol/sdk";
 import { DEFAULT_IPFS_SERVICE, fetchCappedBinary } from "@/lib/shared/ipfsService";
 import { checkContentAddress } from "@figaro-protocol/sdk";
 import { truncateHex } from "@/lib/shared/formatHex";
@@ -187,7 +187,7 @@ export function _resetClauseSpecCache_TESTING_ONLY(): void {
 
 /** THE live-stake rule (K4): a registration surfaces for NEW compositions
  *  while its registrant has not reclaimed the stake. The drawer's offer, the
- *  assembly-terms panel and the registry counts all read this one
+ *  process-design-clauses panel and the registry counts all read this one
  *  predicate. */
 export function isLiveRegistration(row: { stakeWithdrawn: boolean }): boolean {
     return !row.stakeWithdrawn;
@@ -245,22 +245,22 @@ export function clauseNestsUnder(clauseKey: string): string | null {
     return NESTS_UNDER.get(norm(clauseKey)) ?? null;
 }
 
-/** True if a clause binds the whole process design (`block.design.scope: "process"`) —
+/** True if a clause binds the whole process design (`block.design.scope: "process-design"`) —
  *  a term of the composition itself (a denomination pin, a dispute forum):
  *  composed once for the whole process design in the designer, folded into EVERY
  *  agreement at checkout so every party signs it. ANY registered clause
  *  declaring the scope participates — including one this codebase has never
  *  seen. False = agreement-scoped (the default): a per-order term. */
-export function clauseIsAssemblyScoped(clauseKey: string): boolean {
+export function clauseIsProcessDesignScoped(clauseKey: string): boolean {
     const spec = getClauseSpec(clauseKey);
-    return spec !== undefined && specIsProcessScoped(spec);
+    return spec !== undefined && specIsProcessDesignScoped(spec);
 }
 
-/** The content fields (by name) the DESIGNER fills into the assembly
- *  assembly, read from the clause's own `block.design.fills` — the tailoring
+/** The content fields (by name) the DESIGNER fills into the
+ *  process design, read from the clause's own `block.design.fills` — the tailoring
  *  that adapts a generic clause to a specific application (a pinned consent
  *  document, a pinned denomination). The drawer exposes field editors
- *  exactly for these; their values survive into the published assembly.
+ *  exactly for these; their values survive into the published process design.
  *  Empty for clauses the designer only selects (whose fields are transaction
  *  particulars, filled by the buyer at checkout) — and while the spec is
  *  uncached. ANY registered clause declaring fills participates — including
@@ -534,10 +534,10 @@ export function describeAttestation(
     stage: number,
 ): { clauseTitle: string; eventLabel: string; eventCode: string } {
     // The agreement FORMAT's reserved leaf — the link from the order to the
-    // assembly it instantiated — is told by comparing to the format constant,
+    // process design it instantiated — is told by comparing to the format constant,
     // never by a clause name; it has no spec.
     if (norm(clauseKey) === norm(PROVENANCE_LEAF_KEY)) {
-        return { clauseTitle: "Assembly provenance", eventLabel: "provenance attested", eventCode: "provenance-leaf" };
+        return { clauseTitle: "Process design provenance", eventLabel: "provenance attested", eventCode: "provenance-leaf" };
     }
     const spec = getClauseSpec(clauseKey);
     if (!spec) return { clauseTitle: truncateHex(clauseKey, { head: 10, tail: 0 }), eventLabel: `stage ${stage}`, eventCode: `stage-${stage}` };

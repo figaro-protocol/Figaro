@@ -39,11 +39,11 @@ import {
 import { CORE_ABI } from '@/lib/core/contracts';
 import { test, expect } from './devnet-multi-test';
 import {
-    LOCAL_ANVIL, RPC_URL, discoverAnchoredAssemblies, keyOf, localPublicClient, pinJSONToIPFS, primeRegisteredClauseSpecs, publishOrAdoptReviewed,
-    readAgreementBinding, readLocalDeploymentConfig, referenceAssemblyBuilt, readRegisteredAgreementDocument, waitForConnected, reviewDraft, isRegisteredMember, composeCommerceOn,
+    LOCAL_ANVIL, RPC_URL, discoverAnchoredProcessDesigns, keyOf, localPublicClient, pinJSONToIPFS, primeRegisteredClauseSpecs, publishOrAdoptReviewed,
+    readAgreementBinding, readLocalDeploymentConfig, referenceProcessDesignBuilt, readRegisteredAgreementDocument, waitForConnected, reviewDraft, isRegisteredMember, composeCommerceOn,
     registryClause, composeClauseOn, openOrderAgreements, canvasOrders, openNewDesign,
 } from './devnet-helpers';
-import { makeProbeSpec, registerProbeClause } from './probeAssembly';
+import { makeProbeSpec, registerProbeClause } from './probeProcessDesign';
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from '../anvilAccounts';
 import { registerAgreementFromDrawer, fundDevnetWallets } from './devnet-steps';
 
@@ -69,7 +69,7 @@ test.describe('AGREEMENTS — bind a registered agreement, compose a new one, pu
 
         // ── The registered agreement the root agreement binds: the point-of-sale
         //    reference's, derived as the seeding derives it and read BY KEY. ──
-        const registeredKey = referenceAssemblyBuilt('pos.json').assembly.agreements[0].agreementHash;
+        const registeredKey = referenceProcessDesignBuilt('pos.json').processDesign.agreements[0].agreementHash;
         const registeredBinding = await readAgreementBinding(registeredKey);
         expect(registeredBinding, 'the reference agreement is registered — run populate-test-data first').not.toBeNull();
         expect(registeredBinding!.stakeWithdrawn, 'its stake is live, so the drawer offers it').toBe(false);
@@ -113,12 +113,12 @@ test.describe('AGREEMENTS — bind a registered agreement, compose a new one, pu
         });
 
         // ── REACTION: the receipt names the agreement this publish registered. ──
-        await expect(page.getByTestId('assembly-publish-receipt')).toContainText('Agreement 1 key');
+        await expect(page.getByTestId('process-design-publish-receipt')).toContainText('Agreement 1 key');
 
-        // ── CHAIN FACTS: the anchored assembly and both bindings, by key. ──
-        const anchored = (await discoverAnchoredAssemblies()).find((a) => a.slug === slug);
-        expect(anchored, 'the published assembly hydrates from chain → IPFS').toBeTruthy();
-        expect(processDesignHashOf(anchored!.hydrated.assembly)).toBe(anchored!.processDesignHash);
+        // ── CHAIN FACTS: the anchored process design and both bindings, by key. ──
+        const anchored = (await discoverAnchoredProcessDesigns()).find((a) => a.slug === slug);
+        expect(anchored, 'the published process design hydrates from chain → IPFS').toBeTruthy();
+        expect(processDesignHashOf(anchored!.hydrated.processDesign)).toBe(anchored!.processDesignHash);
         const rootAgreement = anchored!.agreements.find((s) => s.agreementHash.toLowerCase() === registeredKey.toLowerCase());
         const subAgreement = anchored!.agreements.find((s) => s.agreementHash.toLowerCase() !== registeredKey.toLowerCase());
         expect(rootAgreement, 'an agreement binds the registered agreement').toBeTruthy();
@@ -127,10 +127,10 @@ test.describe('AGREEMENTS — bind a registered agreement, compose a new one, pu
             .toContain(probeKey.toLowerCase());
         const newBinding = await readAgreementBinding(subAgreement!.agreementHash);
         expect(newBinding, 'the publish registered the new agreement on the list of keys under the agreement kind').not.toBeNull();
-        await expect(page.getByTestId('assembly-publish-receipt')).toContainText(subAgreement!.agreementHash);
+        await expect(page.getByTestId('process-design-publish-receipt')).toContainText(subAgreement!.agreementHash);
 
-        // ── CHECK OUT a process from the hydrated assembly (the SDK's one
-        //    assembly walk), commit, resolve. ──
+        // ── CHECK OUT a process from the hydrated process design (the SDK's one
+        //    process design walk), commit, resolve. ──
         const buyer = privateKeyToAccount(BUYER_KEY);
         const seller = privateKeyToAccount(SELLER_KEY);
         const subSeller = privateKeyToAccount(generatePrivateKey());
@@ -151,7 +151,7 @@ test.describe('AGREEMENTS — bind a registered agreement, compose a new one, pu
         const chainNow = (await publicClient.getBlock({ blockTag: 'latest' })).timestamp;
         const orders = await reconstructOrdersFromProcessDesign(anchored!.hydrated, {
             buyer: buyer.address,
-            currency: token,
+            token,
             chainId: LOCAL_ANVIL.id,
             core,
             nodes: (planned) => ({
@@ -170,7 +170,7 @@ test.describe('AGREEMENTS — bind a registered agreement, compose a new one, pu
         const walletOf = (address: string) => (address.toLowerCase() === seller.address.toLowerCase() ? sellerWallet : subSellerWallet);
         for (const order of orders) {
             const entry = anchored!.agreements.find((s) => s.id === order.nodeId)!;
-            expect(order.agreement.provenance, 'each order names its registered agreement and the assembly')
+            expect(order.agreement.provenance, 'each order names its registered agreement and the process design')
                 .toEqual({ agreementHash: entry.agreementHash, processDesignHash: anchored!.processDesignHash });
             const { buyerBond, sellerBond } = calculateBonds(order.runningTotal, order.payment);
             await receipt(await buyerWallet.writeContract({ address: token, abi: ERC20_ABI, functionName: 'approve', args: [core, buyerBond] }));
@@ -197,7 +197,7 @@ test.describe('AGREEMENTS — bind a registered agreement, compose a new one, pu
         const probeKey = await registerProbeClause(makeProbeSpec(`figaro-probe-alone-${nonce}`, `Alone probe ${nonce}`));
 
         // ── ACTION: compose the probe clause on the root order, then register
-        //    the agreement on its own — no assembly is published. ──
+        //    the agreement on its own — no process design is published. ──
         await openNewDesign(page);
         await waitForConnected(page);
         const canvas = canvasOrders(page);
@@ -211,7 +211,7 @@ test.describe('AGREEMENTS — bind a registered agreement, compose a new one, pu
         await openOrderAgreements(page);
         // ── REACTION: the agreement binds the registered key. ──
         const agreementHash = await registerAgreementFromDrawer(page);
-        await expect(page.getByTestId(`drawer-agreement-${agreementHash}`), 'the live registry list now offers it to any assembly')
+        await expect(page.getByTestId(`drawer-agreement-${agreementHash}`), 'the live registry list now offers it to any process design')
             .toBeVisible({ timeout: 30000 });
 
         // ── CHAIN FACTS: the registry binds the key to the publishing wallet,

@@ -127,21 +127,21 @@ describe("proposeInitiations", () => {
     const COMP = "0x00000000000000000000000000000000000000000000000000000000000000ab" as Hex;
     const REGISTERED_BY = "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee" as Address;
 
-    it("proposes one initiate-process per discovered assembly, buyer = me", () => {
-        const assemblies: RegisteredProcessDesign[] = [
-            { processDesignHash: COMP, registeredBy: REGISTERED_BY, contentURI: "ipfs://asm" },
+    it("proposes one initiate-process per discovered process design, buyer = me", () => {
+        const processDesigns: RegisteredProcessDesign[] = [
+            { processDesignHash: COMP, registeredBy: REGISTERED_BY, contentURI: "ipfs://design" },
         ];
-        const inits = proposeInitiations(assemblies, BUYER);
+        const inits = proposeInitiations(processDesigns, BUYER);
         expect(inits).toHaveLength(1);
         expect(inits[0].type).toBe("initiate-process");
         expect(inits[0].buyer).toBe(BUYER);
         expect(inits[0].processDesignHash).toBe(COMP);
-        expect(inits[0].contentURI).toBe("ipfs://asm");
+        expect(inits[0].contentURI).toBe("ipfs://design");
         // No process exists yet — FigaroCore derives the id at root commit.
         expect(inits[0].processId).toBe(`0x${"0".repeat(64)}`);
     });
 
-    it("proposes nothing when no assemblies are discovered", () => {
+    it("proposes nothing when no process designs are discovered", () => {
         expect(proposeInitiations([], BUYER)).toEqual([]);
     });
 });
@@ -198,6 +198,6 @@ describe("the proposer — the edges of each check", () => {
     it("says in words what an initiation is", () => {
         const hash = `0x${"ab".repeat(32)}` as Hex;
         const [action] = proposeInitiations([{ processDesignHash: hash, contentURI: "ipfs://x", registeredBy: SELLER } as RegisteredProcessDesign], BUYER);
-        expect(action!.description).toBe(`Initiate a new process from assembly ${hash}. You would be the root buyer; sellers co-sign from the assembly's roles.`);
+        expect(action!.description).toBe(`Initiate a new process from process design ${hash}. You would be the root buyer; sellers co-sign from the process design's roles.`);
     });
 });

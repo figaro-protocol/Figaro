@@ -149,7 +149,7 @@ export type {
     BitchatTransport,
 } from "./bitchatChannel.js";
 
-// Assembly instantiation + origination handshake + the two loops
+// Process design instantiation + origination handshake + the two loops
 export {
     instantiateRootAgreement,
     buildBuyerOffer,

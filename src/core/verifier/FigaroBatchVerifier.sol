@@ -18,7 +18,7 @@ import "src/core/kernel/OrderEvents.sol";
 ///         re-emits protocol-compatible attestation events, and advances the
 ///         state root. Registry writes are NOT batched: each is a
 ///         registration the registering wallet sends itself, with a stake in
-///         the chain's own currency, on the direct path.
+///         the native token, on the direct path.
 /// @dev DISCLAIMER: This contract is provided as-is, without warranty of any kind, express or implied. No liability is accepted for loss, damages, or bugs. Use at your own risk.
 ///
 ///         The Core's philosophy: no owner, no fee, no upgrade path. If the program

@@ -31,18 +31,18 @@ function registry(design, registeredAgreements) {
     const byHash = new Map(registeredAgreements.map((doc) => [agreementHashOf(doc).toLowerCase(), doc]));
     return {
         discovery: {
-            getAssemblies: () => [{ processDesignHash: DESIGN_HASH, contentURI: "ipfs://design" }],
+            getProcessDesigns: () => [{ processDesignHash: DESIGN_HASH, contentURI: "ipfs://design" }],
             getAgreementBinding: (hash) => (byHash.has(hash.toLowerCase()) ? { agreementHash: hash, contentURI: hash } : undefined),
         },
         readers: {
-            fetchDesign: async () => ({ assembly: design }),
+            fetchDesign: async () => ({ processDesign: design }),
             fetchAgreement: async (binding) => ({ composed: byHash.get(binding.agreementHash.toLowerCase()) }),
         },
     };
 }
 
 test("a pin the registered agreement carries survives an entry that fills another field of the same clause", async () => {
-    const registered = { clauses: { [PIN]: { currency: TOKEN } } };
+    const registered = { clauses: { [PIN]: { token: TOKEN } } };
     const design = { agreements: [{ id: "agreement-0", agreementHash: agreementHashOf(registered), clauses: { [PIN]: { note: "x" } } }] };
     const { discovery, readers } = registry(design, [registered]);
     const { pins } = await readDesigns(discovery, specs, readers);
@@ -52,7 +52,7 @@ test("a pin the registered agreement carries survives an entry that fills anothe
 test("a design whose pin clause also stands in an agreement is refused: no pin, and still listed for attribution", async () => {
     const registered = { clauses: { [PIN]: {} } };
     const design = {
-        processClauses: { [PIN]: { currency: TOKEN } },
+        processDesignClauses: { [PIN]: { token: TOKEN } },
         agreements: [{ id: "agreement-0", agreementHash: agreementHashOf(registered), clauses: {} }],
     };
     const { discovery, readers } = registry(design, [registered]);
@@ -62,8 +62,8 @@ test("a design whose pin clause also stands in an agreement is refused: no pin, 
 });
 
 test("one token pinned in two casings is one pin", async () => {
-    const lower = { clauses: { [PIN]: { currency: "0xabcdefabcdefabcdefabcdefabcdefabcdefabcd" } } };
-    const upper = { clauses: { [PIN]: { currency: "0xABCDEFABCDEFABCDEFABCDEFABCDEFABCDEFABCD" }, } };
+    const lower = { clauses: { [PIN]: { token: "0xabcdefabcdefabcdefabcdefabcdefabcdefabcd" } } };
+    const upper = { clauses: { [PIN]: { token: "0xABCDEFABCDEFABCDEFABCDEFABCDEFABCDEFABCD" }, } };
     const design = { agreements: [lower, upper].map((doc, i) => ({ id: `agreement-${i}`, agreementHash: agreementHashOf(doc), clauses: {} })) };
     const { discovery, readers } = registry(design, [lower, upper]);
     const { pins } = await readDesigns(discovery, specs, readers);
@@ -72,7 +72,7 @@ test("one token pinned in two casings is one pin", async () => {
 
 test("a design whose agreement is not registered contributes no pin and is still listed for attribution", async () => {
     const design = {
-        processClauses: { [PIN]: { currency: TOKEN } },
+        processDesignClauses: { [PIN]: { token: TOKEN } },
         agreements: [{ id: "agreement-0", agreementHash: `0x${"a9".repeat(32)}`, clauses: {} }],
     };
     const { discovery, readers } = registry(design, []);

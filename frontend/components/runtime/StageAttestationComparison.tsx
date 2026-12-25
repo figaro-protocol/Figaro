@@ -6,7 +6,7 @@
  * what.
  *
  * NAMES NO CLAUSE. A (clause, stage) takes part when the clause's own spec
- * declares that it binds the whole process design (`block.design.scope: "process"`, so every
+ * declares that it binds the whole process design (`block.design.scope: "process-design"`, so every
  * party of the process signed it) and declares the stage a witness stage
  * (`spec.stages[N]`, so the filing carries content). Every filing is compared —
  * the latest per attester per order — and each row names its party and order. The comparison is
@@ -33,7 +33,7 @@ import {
     groupAttestationsByStage,
     type StageComparison,
 } from "@/lib/core/stageAttestationComparison";
-import { attestationIsWitness, clauseIsAssemblyScoped, describeWitness, getClauseSpec } from "@/lib/shared/clauseSpecSource";
+import { attestationIsWitness, clauseIsProcessDesignScoped, describeWitness, getClauseSpec } from "@/lib/shared/clauseSpecSource";
 import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
 import { truncateHex } from "@/lib/shared/formatHex";
 import { clauseTitleOrKey } from "@/lib/shared/clauseTitleOrKey";
@@ -50,10 +50,10 @@ const contentKey = (att: RuntimeAttestation) => `${att.clauseId.toLowerCase()}:$
 const shortenHex = (value: string) =>
     value.replace(/0x[0-9a-fA-F]{16,}/gu, (hex) => truncateHex(hex, { head: 8, tail: 6 }));
 
-/** True for a witness at a declared stage of an assembly-scoped clause —
+/** True for a witness at a declared stage of a process-design-scoped clause —
  *  read from the clause's own spec (`attestationIsWitness`). */
 function takesPart(clauseKey: string, stage: number): boolean {
-    return clauseIsAssemblyScoped(clauseKey) && attestationIsWitness(clauseKey, stage);
+    return clauseIsProcessDesignScoped(clauseKey) && attestationIsWitness(clauseKey, stage);
 }
 
 function verdictText(comparison: StageComparison, labelOf: (name: string) => string): string {

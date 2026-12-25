@@ -4,7 +4,7 @@
  * The catalog is the volatile sales-context payload a member pins to
  * IPFS and points to from `MemberProfileMetadata.catalogURI`: the list
  * of items for sale plus a version and the subject wallet. Identity,
- * branding, location, accepted tokens, agent endpoints, and assembly
+ * branding, location, accepted tokens, agent endpoints, and process design
  * bindings all live on the member profile (`memberProfile.ts`) so an item
  * edit re-pins one small JSON instead of the whole identity envelope.
  *
@@ -39,15 +39,15 @@ export interface CatalogItemMetadata {
     id: string;
     name: string;
     description?: string;
-    /** HUMAN DECIMAL, in whole currency units — `"180"` means 180 tokens, NOT
+    /** HUMAN DECIMAL, in whole token units — `"180"` means 180 tokens, NOT
      *  180 wei. Written in the amount grammar (`isDecimalAmountString`: digits,
      *  an optional fraction, no sign, no grouping separator); the parser
      *  refuses any other string. Checkout converts it exactly to the token's
      *  smallest unit, and refuses a fraction finer than the token's decimals.
      *
      *  Do not confuse it with its two siblings, which use the OPPOSITE
-     *  convention: `ProcessCheckoutLineItem.unitPrice` and the commerce
-     *  clause's `payment` are both in the currency's SMALLEST unit. Writing a
+     *  convention: `ProcessDesignCheckoutLineItem.unitPrice` and the commerce
+     *  clause's `payment` are both in the token's SMALLEST unit. Writing a
      *  smallest-unit value here silently overprices the item by 10^decimals on
      *  a real bonded order. */
     price: string;
@@ -125,7 +125,7 @@ export interface CatalogItemMetadata {
  * The catalog document — a wallet's list of items for sale.
  *
  * Identity, location, branding, accepted tokens, agent endpoints,
- * assembly bindings, and operational config all live on the seller
+ * process design bindings, and operational config all live on the seller
  * profile (`MemberProfileMetadata`); the catalog carries only the
  * volatile sales-context payload, so an item edit re-pins one small
  * JSON instead of the whole identity envelope.

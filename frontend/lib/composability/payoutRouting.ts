@@ -120,7 +120,7 @@ export async function findPayoutSplitReader(
 }
 
 /** One earmarked routing leg — a recipient and its share, in the resolved
- *  order's own currency units (wei-scale bigint). */
+ *  order's own token units (wei-scale bigint). */
 export interface PayoutLeg {
     recipient: `0x${string}`;
     amount: bigint;
