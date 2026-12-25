@@ -89,6 +89,11 @@ export function isSignature65Hex(value: unknown): value is Hex {
     return typeof value === "string" && /^0x[0-9a-fA-F]{130}$/.test(value);
 }
 
+/** True for a quantity written as text: digits, in decimal or 0x hex. */
+export function isQuantityString(value: unknown): value is string {
+    return typeof value === "string" && /^(0x[0-9a-fA-F]+|[0-9]+)$/.test(value);
+}
+
 /** The order the chain emitted two events in: block, then the log's index in
  *  it. An event whose source carried no index keeps its place in the input. */
 export function compareChainOrder(a: ChainPosition, b: ChainPosition): number {

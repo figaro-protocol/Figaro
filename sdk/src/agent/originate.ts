@@ -20,7 +20,7 @@
 
 import { hexEqual, errorMessage } from "../types.js";
 import type { WalletClient, PublicClient } from "viem";
-import { buildCommitment, buildDomain, hashCommitmentStruct, verifyCommitmentSignature, readChainTimestamp, isNewProcessId, ZERO_PROCESS_ID, COMMITMENT_TYPES } from "../commitments.js";
+import { buildCommitment, buildDomain, hashCommitmentStruct, verifyCommitmentSignature, readChainTimestamp, isNewProcessId, ZERO_PROCESS_ID, commitmentTypedData, type CommitmentParams } from "../commitments.js";
 import { computeCheckoutHash, type Agreement, type AgreementProvenance } from "../agreement.js";
 import { assertAgreementSignable, assertPublicFormAnswerable, withClauseBlinding, withPrivateFieldTree, type SpecSource } from "../projection.js";
 import { ERC20_ABI } from "../abis.js";
@@ -125,6 +125,25 @@ export function withAgreementBlinding(agreement: Agreement, specs: SpecSource): 
     };
 }
 
+/** The root agreement of a design with its blinding values drawn: what a
+ *  buyer's offer and quote request are built over. */
+export function blindedRootAgreement(
+    processDesign: HydratedProcessDesign,
+    params: InstantiateParams,
+    specs: SpecSource,
+): Agreement {
+    return withAgreementBlinding(instantiateRootAgreement(processDesign, params), specs);
+}
+
+/** The commitment of a root order: no process id yet, and a cumulative value
+ *  that is its own payment. */
+export function buildRootCommitment(
+    params: Omit<CommitmentParams, "processId" | "runningTotal">,
+    domain: ReturnType<typeof buildDomain>,
+) {
+    return buildCommitment({ ...params, processId: ZERO_PROCESS_ID, runningTotal: params.payment }, domain);
+}
+
 // ── Buyer side: build + sign the offer ────────────────────────────────────────
 
 export interface BuildOfferParams extends Omit<InstantiateParams, "buyer">, OfferBuyer {
@@ -159,14 +178,13 @@ export async function buildBuyerOffer(wallet: WalletClient, params: BuildOfferPa
     if (!account) throw new Error("buildBuyerOffer: wallet has no account");
     const buyer = signingBuyer(account.address, params.buyer);
     const specs = requireSpecs(params.specs, "buildBuyerOffer");
-    const agreement = withAgreementBlinding(instantiateRootAgreement(params.processDesign, {
+    const agreement = blindedRootAgreement(params.processDesign, {
         buyer, seller: params.seller, overrides: params.overrides,
-    }), specs);
+    }, specs);
     const checkoutHash = computeCheckoutHash(agreement);
     const domain = buildDomain(params.chainId, params.core);
-    const { commitment, typedData } = buildCommitment({
-        processId: ZERO_PROCESS_ID, buyer, seller: params.seller, token: params.token,
-        payment: params.payment, runningTotal: params.payment,
+    const { commitment, typedData } = buildRootCommitment({
+        buyer, seller: params.seller, token: params.token, payment: params.payment,
         checkoutHash, salt: params.salt, commitDeadline: params.deadline,
     }, domain);
     assertAgreementSignable(agreement, checkoutHash, specs, commitment, params.processDesign, "This offer");
@@ -335,9 +353,7 @@ export async function signCommitmentAs(
 ): Promise<Hex> {
     const account = wallet.account;
     if (!account) throw new Error(`${who}: wallet has no account`);
-    return wallet.signTypedData({
-        account, domain: buildDomain(ctx.chainId, ctx.core), types: COMMITMENT_TYPES, primaryType: "Commitment", message: commitment,
-    });
+    return wallet.signTypedData({ account, ...commitmentTypedData(buildDomain(ctx.chainId, ctx.core), commitment) });
 }
 
 /** The spec floor every signing path shares: no signature leaves the SDK without the clause,

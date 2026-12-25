@@ -20,7 +20,7 @@ import { validateContent, encodeContentFromSpec, contentFieldsFor, fieldSetRuleE
 import { isZeroBlindingValue, withFreshBlinding } from "../projection.js";
 import { commitWithOrderFee } from "../orderFee.js";
 import {
-    restoreSignedProcessId, buildDomain, RESOLVE_PROCESS_TYPES,
+    restoreSignedProcessId, buildDomain, resolveTypedData,
 } from "../commitments.js";
 import { hexEqual, isBytes32Hex, type Hex, type Address, type FigaroAddresses, type Commitment } from "../types.js";
 import type { ProposedAction, InitiateProcessAction, ResolveProcessAction, AttestAction } from "./proposer.js";
@@ -416,13 +416,7 @@ async function executeOnBatchPath(
         // The cumulative value the buyer accepts: every order of the process
         // is active until the resolve, so it is the largest running total.
         const runningTotal = commitments.reduce((max, c) => (c.runningTotal > max ? c.runningTotal : max), 0n);
-        const buyerSig = await walletClient.signTypedData({
-            account,
-            domain,
-            types: RESOLVE_PROCESS_TYPES,
-            primaryType: "ResolveProcess",
-            message: { processId: action.processId, runningTotal },
-        });
+        const buyerSig = await walletClient.signTypedData({ account, ...resolveTypedData(domain, action.processId, runningTotal) });
         const { id } = await relay.submitResolve(action.processId, runningTotal, commitments, buyerSig);
         return { sent: "relay", operationId: id };
     }
