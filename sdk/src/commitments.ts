@@ -113,7 +113,7 @@ export function hashCommitmentStruct(c: Commitment): Hex {
  *  signer, and the same signature can be written with a last byte of 0 or 1.
  *  FigaroCore (OpenZeppelin's `ECDSA`) and the proof refuse both, and viem's
  *  recovery accepts both, so the checks below refuse them here. Throws on
- *  bytes that are no signature; both callers answer `false` for that. */
+ *  bytes that are no signature; `verifiesInCoreForm` answers `false` for that. */
 function hasCoreSignatureForm(signature: Hex): boolean {
     const v = signature.length === 132 ? signature.slice(130) : "";
     return (v === "1b" || v === "1c") && hexToBigInt(parseSignature(signature).s) <= secp256k1.CURVE.n / 2n;
