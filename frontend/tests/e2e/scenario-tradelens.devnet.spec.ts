@@ -3,7 +3,7 @@
  *
  * TRADELENS GENESIS PROCESS DESIGN — the design-canvas scenario leg (families
  * 6 freight + 7 cold-chain/regulated + 10 cross-border + recourse; the
- * decided composition lives in the project_tradelens_processDesign memory;
+ * decided composition lives in the project_tradelens_assembly memory;
  * /papers/after-tradelens is NARRATIVE, never spec; shared vocabulary in
  * tradelensScenario.ts — the runtime leg consumes the same process design).
  *
@@ -96,7 +96,7 @@ test.describe('TRADELENS SCENARIO — six bonded value-adders, authored on the c
                 nodeIds.push(after.find((id) => !before.has(id))!);
             }
 
-            // PROCESS TERMS (design.scope: "process"): the dispute clauses
+            // PROCESS DESIGN CLAUSES (design.scope: "process"): the dispute clauses
             // compose ONCE in the ProcessDesignClausesPanel with no values — the BUYER
             // chooses the law, the forum and the subcourt at checkout, once for
             // every agreement of the process (fillTradelensCheckout).

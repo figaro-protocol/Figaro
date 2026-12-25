@@ -29,12 +29,12 @@ import { OnboardingLoadingCard, OnboardingStepFooter, PUBLISHED_DESIGNS_READ, fi
 
 /**
  * The process designs step of the onboarding wizard. The member picks which published
- * process designs they participate in. Each selected process design becomes an
+ * process designs they participate in. Each selected process design becomes a
  * `ProcessDesignBindingRecord` on `state.processBindings`.
  *
  * Per-binding co-seller editing: process designs whose hydrated process design contains
- * a non-root order with a per-role process design clause (e.g. a courier
- * sub-order carrying a co-seller's process design clause) require the member
+ * a non-root order with a per-role process clause (e.g. a courier
+ * sub-order carrying a co-seller's process clause) require the member
  * to designate at least one wallet for that role. The picker surfaces an
  * inline editor when those rows are checked. Without these addresses
  * the cart has nowhere to read the co-seller's seller field from at

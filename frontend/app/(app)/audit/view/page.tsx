@@ -18,7 +18,7 @@ export const metadata: Metadata = withOg({
  *   - Hash verification (three modes — agreement / clause / search;
  *     search runs against the wallet's visible orders, including this
  *     process)
- *   - Dispute escalation: a process-design-scoped `<RecoursePanel>` mounted
+ *   - Dispute escalation: a process-scoped `<RecoursePanel>` mounted
  *     here — the end-of-process step where the audit bundle becomes the
  *     evidence exported to an off-chain forum
  *

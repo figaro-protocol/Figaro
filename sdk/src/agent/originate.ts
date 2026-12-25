@@ -1,7 +1,7 @@
 /**
  * @figaro-protocol/sdk/agent — Process design instantiation + origination handshake
  *
- * Turns a DISCOVERED process design (its process design, hydrated off-SDK from the
+ * Turns a DISCOVERED process design (its document, hydrated off-SDK from the
  * registry's contentURI) into a signable root order, and drives the two-party
  * offer/accept that originates the process. The buyer builds and signs its half;
  * the seller VALIDATES the terms and counter-signs; the buyer submits via
@@ -77,7 +77,7 @@ export function instantiateRootAgreement(hydrated: HydratedProcessDesign, params
     const root = rootAgreementOf(processDesign);
 
     // THE PROCESS-DESIGN-SCOPE FOLD, exactly as the walk performs
-    // it: the process design's process-design-scoped clauses — terms of the composition
+    // it: the process design clauses — terms of the composition
     // itself (a denomination pin, a dispute forum) — fold into the root
     // clause bag, so the agreement carries them and every party signs them.
     // Skipping the fold was the audit-confirmed parity hole: the pin escaped
@@ -129,7 +129,7 @@ export function withAgreementBlinding(agreement: Agreement, specs: SpecSource): 
 
 export interface BuildOfferParams extends Omit<InstantiateParams, "buyer">, OfferBuyer {
     /** The discovered process design, each agreement's registered agreement
-     *  hydrated beside its process design. */
+     *  hydrated beside it. */
     processDesign: HydratedProcessDesign;
     token: Address;
     /** The root order's payment (== the process's opening cumulative value). */
@@ -481,7 +481,7 @@ export async function counterSignOffer(
     design: HydratedProcessDesign | null = null,
     readProfile?: MemberProfileReader,
 ): Promise<CommitmentPayload | null> {
-    // The gate: no specs, a malformed or tampered offer, or one under an
+    // The gate: no specs, a malformed or tampered offer, or one under a
     // process design the seller has not bound, THROWS.
     await gateSellerLeg(wallet, "counterSignOffer", "the offer", offer, validateOffer, specs, design, readProfile);
 
@@ -787,7 +787,7 @@ export interface ChainNodeSpec {
 
 export interface BuildChainParams {
     /** The discovered process design, each agreement's registered agreement
-     *  hydrated beside its process design. */
+     *  hydrated beside it. */
     processDesign: HydratedProcessDesign;
     token: Address;
     chainId: number;

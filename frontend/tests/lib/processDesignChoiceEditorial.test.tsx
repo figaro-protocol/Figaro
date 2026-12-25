@@ -51,7 +51,7 @@ function hydrated(processDesign: Record<string, unknown> & { agreements: { id: s
     return { processDesign: { ...processDesign, agreements: entries }, agreements };
 }
 
-/** Render the projection over one published process design with the given process design. */
+/** Render the projection over one published process design with the given document. */
 async function choiceFor(processDesign: (Record<string, unknown> & { agreements: { id: string; clauses: Record<string, Record<string, unknown>> }[] }) | null) {
     fetchHydratedProcessDesignMock.mockResolvedValue(processDesign ? hydrated(processDesign) : null);
     const { result } = renderHook(() => useProcessDesignChoices());

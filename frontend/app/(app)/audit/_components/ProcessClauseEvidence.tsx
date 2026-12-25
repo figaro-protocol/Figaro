@@ -154,7 +154,7 @@ function keptClauseData(order: Order, agreement: Agreement, holder: WitnessHolde
 const NO_ATTESTATIONS: AttestationRecord[] = [];
 
 /** `read` is the process's orders as the page read them. */
-export function ProcessDesignClauseEvidence({ read }: { read: NetworkRead<Order[]> }) {
+export function ProcessClauseEvidence({ read }: { read: NetworkRead<Order[]> }) {
     // Both resolution paths: the order readers fold the verifier's events
     // beside the Core's, so batched orders reach the verdict below. A failed
     // order read renders nothing.
@@ -192,7 +192,7 @@ function ClauseEvidence({ orders }: { orders: Order[] }) {
     // attestations land it is pending, so another set's are never shown.
     const attestationsRead = useNetworkRead<Map<string, AttestationRecord[]>>(
         chainId ? [ordersKey, chainId] : null,
-        () => readNetwork("ProcessDesignClauseEvidence.attestations", async () => {
+        () => readNetwork("ProcessClauseEvidence.attestations", async () => {
             const next = new Map<string, AttestationRecord[]>();
             await Promise.all(orders.map(async (order) => {
                 next.set(order.orderHash, await getAttestationsByOrder(chainId, order.orderHash));
@@ -222,7 +222,7 @@ function ClauseEvidence({ orders }: { orders: Order[] }) {
             const next = new Map<string, NetworkRead<OrderSignatureVerdicts>>();
             await Promise.all(orders.map(async (order) => {
                 next.set(order.orderHash, await readNetwork(
-                    "ProcessDesignClauseEvidence.signatures",
+                    "ProcessClauseEvidence.signatures",
                     () => verifyOrderCommitSignatures(chainId, order.orderHash),
                 ));
             }));

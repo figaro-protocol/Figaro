@@ -116,7 +116,7 @@ describe("catalogClausesForBindings — the bindings decide which item fields ex
             .toEqual(["figaro-cold-chain", "figaro-freight-class"]);
     });
 
-    it("a bound process design whose process design has not resolved contributes nothing, not everything", async () => {
+    it("a bound process design whose document has not resolved contributes nothing, not everything", async () => {
         await primeClauseSpecs();
         expect(catalogClausesForBindings(
             [{ processDesignHash: H("haul") }],

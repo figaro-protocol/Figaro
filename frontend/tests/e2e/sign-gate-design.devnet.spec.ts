@@ -18,7 +18,7 @@
  *     registered agreement it names: the gate refuses, naming the clause and
  *     the process design by slug and full hash.
  * The seller's own profile binds both process designs the payloads name, so each
- * review reaches the design gate (a seller refuses an order under an
+ * review reaches the design gate (a seller refuses an order under a
  * process design it has not bound before any design is read —
  * `seller-binding.devnet.spec.ts`).
  * Each refusal is read on the screen (the review's verdict, then the error

@@ -264,7 +264,7 @@ function sortedReplacer(_key: string, value: unknown): unknown {
  * Deterministic JSON serialization: sorted object keys at every depth,
  * preserved array order, no whitespace. THE one canonical-JSON convention —
  * agreement clauses, agreement documents (`agreementHashOf`) and the
- * process design's entry and terms leaves hash this form, and it is the byte form the reference tooling PINS a clause
+ * process design's entry and clauses leaves hash this form, and it is the byte form the reference tooling PINS a clause
  * spec in. The clause key (`computeClauseKey`) is the hash of this form of
  * the spec without its top-level `block`; a clause reader parses what it
  * fetched and recomputes it (`anchorClauseSpec`), so the byte form a spec is
@@ -688,7 +688,7 @@ function layerAbove(layer: readonly Hex[]): Hex[] {
 }
 
 /** The sorted-pair merkle root over leaves already in `sortLeaves` order —
- *  the one tree builder: an agreement's root (`computeCheckoutHash`) and an
+ *  the one tree builder: an agreement's root (`computeCheckoutHash`) and a
  *  process design's (`processDesignHashOf`) are both this function. A one-leaf
  *  tree's root is its leaf; an empty tree's is bytes32(0). */
 export function buildMerkleRoot(leaves: readonly Hex[]): Hex {

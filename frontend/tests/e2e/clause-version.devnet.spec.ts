@@ -6,8 +6,8 @@
  * top-level attribute the key covers, so a different key. Drives the real designer UI: both
  * registrations surface as two drawer rows under two keys, each labeled by
  * its spec's own title and version (the labels a reader cannot tell apart —
- * the key is the identity); composing the lookalike's row publishes an
- * process design whose pinned process design is keyed by the LOOKALIKE's key and never
+ * the key is the identity); composing the lookalike's row publishes a
+ * process design whose pinned document is keyed by the LOOKALIKE's key and never
  * names the original's.
  *
  * Verification is out-of-band (registry reads, chain event → IPFS fetch),

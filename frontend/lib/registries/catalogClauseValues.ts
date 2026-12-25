@@ -47,7 +47,7 @@ export function validateCatalogClauseValues(item: CatalogItemMetadata): string[]
  *
  * Empty until a process design is bound, and empty for a member whose bound
  * process designs compose no product-property clause (the member of one mug sees no
- * hazmat class). A bound process design whose process design has not resolved yet
+ * hazmat class). A bound process design whose document has not resolved yet
  * contributes nothing rather than everything — absence, read at the edge.
  *
  * `choices` is the live registry projection (`useProcessDesignChoices`); nothing

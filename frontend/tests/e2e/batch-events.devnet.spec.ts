@@ -207,17 +207,17 @@ test.describe('BATCH EVENTS — a batch-resolved order renders from chain events
             await expectOrderFeeSharesReceived(publicClient as PublicClient, landingHash, shares);
 
             // ── The seller's attestation, through the relay. ──
-            const processDesignClause = keyOf('figaro-merchant-process');
-            const processDesignClauseEntry = agreement.clauses.find((c) => c.clause.toLowerCase() === processDesignClause.toLowerCase())!;
-            const { proof } = buildSignedClauseInclusionProof(agreement, processDesignClause);
+            const processClause = keyOf('figaro-merchant-process');
+            const processClauseEntry = agreement.clauses.find((c) => c.clause.toLowerCase() === processClause.toLowerCase())!;
+            const { proof } = buildSignedClauseInclusionProof(agreement, processClause);
             const contentRef = keccak256(stringToHex('batch-events: preparation started'));
             const attestSig = await SELLER.signTypedData({
                 domain, types: ATTEST_SELLER_TYPES, primaryType: 'AttestSeller',
-                message: { orderHash, clauseId: processDesignClause, stage: 0, contentRef },
+                message: { orderHash, clauseId: processClause, stage: 0, contentRef },
             });
             const attested = await client.submitAttestAsSeller({
-                target: commitment, clauseId: processDesignClause, stage: 0, contentRef, sellerSig: attestSig,
-                clauseDataHash: hashClauseData(processDesignClauseEntry), inclusionProof: proof,
+                target: commitment, clauseId: processClause, stage: 0, contentRef, sellerSig: attestSig,
+                clauseDataHash: hashClauseData(processClauseEntry), inclusionProof: proof,
             });
             expect(typeof attested.id, 'the relay admits the attestation').toBe('number');
             // CHAIN FACT, out of band: the verifier emitted the Attestation; the coordinator emitted none.
@@ -228,7 +228,7 @@ test.describe('BATCH EVENTS — a batch-resolved order renders from chain events
             const [filed] = await attestations({ orderHash }, verifier);
             expect([filed.args.attester?.toLowerCase(), filed.args.clauseId?.toLowerCase(), filed.args.stage, filed.args.contentRef],
                 'the seller\'s attestation, under the clause, stage and fingerprint it signed')
-                .toEqual([SELLER.address.toLowerCase(), processDesignClause.toLowerCase(), 0, contentRef]);
+                .toEqual([SELLER.address.toLowerCase(), processClause.toLowerCase(), 0, contentRef]);
 
             // ── The agreement's content is the parties' own: pin it for the buyer's browser. ──
             // The chain holds the agreement's fingerprint only; its content is pinned by the buyer's
@@ -323,7 +323,7 @@ test.describe('BATCH EVENTS — a batch-resolved order renders from chain events
                 .toContainText('Proved in a batch');
             await expect(page.getByTestId(`audit-sig-batch-${orderHash}`), 'bound to the batch the chain names')
                 .toContainText('Batch #', { timeout: 30000 });
-            await expect(page.getByTestId(`audit-attestation-path-${processDesignClause.toLowerCase()}-0`), 'the clause evidence lists the batched attestation, tagged batch')
+            await expect(page.getByTestId(`audit-attestation-path-${processClause.toLowerCase()}-0`), 'the clause evidence lists the batched attestation, tagged batch')
                 .toHaveAttribute('data-universe', 'batch', { timeout: 60000 });
 
             // ── The evidence timeline: the commit, the attestation and the resolution, each from the verifier. ──

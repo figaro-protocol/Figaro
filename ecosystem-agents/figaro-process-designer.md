@@ -244,7 +244,7 @@ the list of keys' `bindings(AGREEMENT_KIND, agreementHash)` and skip it if alrea
 document and call the list of keys' `register(AGREEMENT_KIND, agreementHash, contentURI)` with
 `msg.value == registrationDeposit()` (one stake per distinct agreement). The list of keys takes any
 non-zero key; the SDK refuses a process design that names a reserved format key, when it builds or
-reads the tree (`assertNotReservedKey`, `sdk/src/process.ts:331`, called at `:58` and `:342`). Then pin the canonical process design to IPFS → `contentURI`; compute `processDesignHash = processDesignHashOf(processDesign)` and the
+reads the tree (`assertNotReservedKey`, `sdk/src/process.ts:341`, called at `:58` and `:352`). Then pin the canonical process design to IPFS → `contentURI`; compute `processDesignHash = processDesignHashOf(processDesign)` and the
 slug with `deriveProcessDesignSlug(processDesignHash)` (both from `@figaro-protocol/sdk` — never hand-roll
 the hash). Register the process design: `register(PROCESS_DESIGN_KIND, processDesignHash, contentURI)` — payable, and
 `msg.value` must EQUAL `registrationDeposit()` exactly (read the view, never hardcode; the contract

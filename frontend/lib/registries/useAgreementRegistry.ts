@@ -7,7 +7,7 @@
  * This is the thin on-chain layer: the registry-address resolution, the
  * event-derived read hook, the register revert translator, and the
  * one reader of a registered agreement — `fetchRegisteredAgreement`, which reads
- * the binding BY KEY (whatever its stake: bindings are never cleared, so an
+ * the binding BY KEY (whatever its stake: bindings are never cleared, so a
  * process design composed from an agreement keeps working after its stake is
  * reclaimed), fetches the pinned document from IPFS, and verifies it against
  * the key (`anchorRegisteredAgreement`). `hydrateAnchoredProcessDesign` runs the SDK's

@@ -105,7 +105,7 @@ export interface ExplorerRow {
     contentURI: string;
     /** The digest the CHAIN anchors for this row: the clause key (the hash of
      *  the spec without its `block`) for a clause, the list of keys' agreement
-     *  hash for an agreement, the list of keys' `processDesignHash` for an
+     *  hash for an agreement, the list of keys' `processDesignHash` for a
      *  process design.
      *  Empty where the family anchors none. */
     anchoredHash: string;

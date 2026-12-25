@@ -170,7 +170,7 @@ export function proposeActions(process: Process, myAddress: Address): ProposedAc
         });
 
         // NO runtime compose verb: composition is the DESIGNER's act — the
-        // buyer selects a process design and originates from its process design
+        // buyer selects a process design and originates from it
         // (`originateChain`), never extends a live process ad hoc. Never add
         // a "commit-sub-order" arm here — a runtime compose verb is an
         // authority violation.
@@ -219,7 +219,7 @@ export function proposeActions(process: Process, myAddress: Address): ProposedAc
  * is a two-party commit, so executing one still needs the counterparty's
  * signature (gathered off-SDK via a coordination channel) supplied at execution.
  *
- * @param process designs The live process designs to consider (typically all discovered).
+ * @param processDesigns The live process designs to consider (typically all discovered).
  * @param myAddress  The prospective buyer — the agent's own address.
  */
 export function proposeInitiations(

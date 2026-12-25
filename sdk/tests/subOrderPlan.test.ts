@@ -1,7 +1,7 @@
 /**
  * planSubOrderSellers (the per-clause binding cursor) + resolveSubOrderPricing
- * (live contributor pricing, fixed + rate). Migrated from the frontend's
- * processDesignSubOrderPlan suite when checkout planning promoted to the SDK.
+ * (live contributor pricing, fixed + rate). Migrated from the frontend when
+ * checkout planning was promoted to the SDK.
  */
 import { describe, expect, it } from "vitest";
 import {

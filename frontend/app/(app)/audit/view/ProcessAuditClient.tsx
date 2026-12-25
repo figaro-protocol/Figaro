@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import { QueryParamPage, processIdParam } from "@/components/shared/QueryParamPage";
 import { ProcessFinancialsView } from "../_components/ProcessFinancialsView";
-import { ProcessDesignClauseEvidence } from "../_components/ProcessDesignClauseEvidence";
+import { ProcessClauseEvidence } from "../_components/ProcessClauseEvidence";
 import { orderCheckoutHashes } from "../_components/orderCheckoutHashes";
 import { HashVerifier } from "../_components/HashVerifier";
 import { RecoursePanel } from "@/components/runtime/RecoursePanel";
@@ -19,7 +19,7 @@ import type { NetworkRead } from "@/lib/shared/networkRead";
  * (on-chain-evidence paper, 1-indexed: Layer 2 bonding + Layer 3 coordination, then the
  * evidentiary data exported to an off-chain forum at Layers 4–5), escalation happens
  * while the process stands open, before the buyer resolves, so the panel lives here, beside the
- * audit-bundle PDF the forum would receive. Process-design-scoped: one panel per
+ * audit-bundle PDF the forum would receive. Process-scoped: one panel per
  * process — not one per order.
  */
 function ProcessDisputeSection({ processId, read }: { processId: string; read: NetworkRead<Order[]> }) {
@@ -79,7 +79,7 @@ function ProcessAudit({ processId }: { processId: `0x${string}` }) {
             <ProcessFinancialsView processId={processId} read={ordersRead} />
 
             <div className="border-t border-default pt-12">
-                <ProcessDesignClauseEvidence read={ordersRead} />
+                <ProcessClauseEvidence read={ordersRead} />
             </div>
 
             <div className="border-t border-default pt-12">

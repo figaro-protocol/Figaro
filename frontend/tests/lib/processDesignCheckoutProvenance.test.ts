@@ -2,7 +2,7 @@
  * processDesignCheckoutProvenance.test.ts — the link from a realized order to the
  * process design it instantiates is the agreement FORMAT's provenance leaf, set by
  * the checkout walk from the agreement's registered agreement hash and the
- * process design's own process design hash; no clause carries it.
+ * process design's own hash; no clause carries it.
  */
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { agreementLeaves, computeProvenanceLeaf, processDesignHashOf } from "@figaro-protocol/sdk";

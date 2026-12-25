@@ -40,7 +40,7 @@ vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: "0x3333333333333333333333333333333333333333", batchVerifier: VERIFIER }, coordinator: () => COORD, batchVerifier: () => VERIFIER }));
 // The signatures answer (auditPageQuiet), so the only read that may fail here is the attestations'.
 
-import { ProcessDesignClauseEvidence } from "@/app/(app)/audit/_components/ProcessDesignClauseEvidence";
+import { ProcessClauseEvidence } from "@/app/(app)/audit/_components/ProcessClauseEvidence";
 import { pinSpec } from "../lib/primeClauseSpecs";
 import { loadPinned } from "../support/pinnedSpec";
 import { clauseBlock } from "../support/termClause";
@@ -67,13 +67,13 @@ const emitted = (address: string, blockNumber: bigint, orderHash: string, conten
 
 beforeEach(() => { read.orders = { status: "present", value: [orderOf(ORDER)] }; });
 
-describe("ProcessDesignClauseEvidence on both paths", () => {
+describe("ProcessClauseEvidence on both paths", () => {
     it("renders the batched attestation beside the direct one, each naming its path", async () => {
         // The verifier also emitted an attestation of another order: it is no evidence of this one.
         logs.read = async (address) => address === COORD
             ? [emitted(COORD, 5n, ORDER, DIRECT_REF)]
             : [emitted(VERIFIER, 6n, `0x${"0b".repeat(32)}`, `0x${"ee".repeat(32)}` as Hex), emitted(VERIFIER, 7n, ORDER, BATCH_REF)];
-        render(<ProcessDesignClauseEvidence read={read.orders as never} />);
+        render(<ProcessClauseEvidence read={read.orders as never} />);
         const refs = await screen.findAllByTestId(`audit-content-ref-${spec.clauseKey}-1`);
         expect(refs).toHaveLength(2);
         expect(refs[0].textContent).toContain(DIRECT_REF);
@@ -85,7 +85,7 @@ describe("ProcessDesignClauseEvidence on both paths", () => {
 
     it("when the orders change, shows the loading line until their own attestations are read, never the earlier orders' answer", async () => {
         logs.read = async () => [];
-        const view = render(<ProcessDesignClauseEvidence read={read.orders as never} />);
+        const view = render(<ProcessClauseEvidence read={read.orders as never} />);
         await screen.findByText("No clause evidence recorded for this process yet.");
 
         // Another order is read into the process; its attestations are in flight.
@@ -97,7 +97,7 @@ describe("ProcessDesignClauseEvidence on both paths", () => {
             return address === COORD ? [emitted(COORD, 9n, LATER, DIRECT_REF)] : [];
         };
         read.orders = { status: "present", value: [orderOf(ORDER), orderOf(LATER)] };
-        view.rerender(<ProcessDesignClauseEvidence read={read.orders as never} />);
+        view.rerender(<ProcessClauseEvidence read={read.orders as never} />);
         expect(screen.getByText("Loading…")).toBeTruthy();
         expect(screen.queryByText("No clause evidence recorded for this process yet.")).toBeNull();
         release();
@@ -106,12 +106,12 @@ describe("ProcessDesignClauseEvidence on both paths", () => {
 
     it("names the attestations as missing when their read fails, and nothing when it succeeds", async () => {
         logs.read = async () => [];
-        const ok = render(<ProcessDesignClauseEvidence read={read.orders as never} />);
+        const ok = render(<ProcessClauseEvidence read={read.orders as never} />);
         await screen.findByText("No clause evidence recorded for this process yet.");
         expect(screen.queryByTestId("audit-missing-parts")).toBeNull();
         ok.unmount();
         logs.read = async () => { throw new Error("rpc down"); };
-        render(<ProcessDesignClauseEvidence read={read.orders as never} />);
+        render(<ProcessClauseEvidence read={read.orders as never} />);
         const block = await screen.findByTestId("audit-missing-parts");
         expect(block.textContent).toContain("Attestations of this process");
     });

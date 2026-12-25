@@ -3,7 +3,7 @@
  * token pin means before it binds: every payment and bond under the process design
  * moves in that token. The pin is read by its declared field from the
  * process-design-scoped terms once the specs are read; while they are being read
- * the note says so, never a silence a seller would read as "no pin"; an
+ * the note says so, never a silence a seller would read as "no pin"; a
  * process design with no pin gets no note.
  */
 import React from "react";

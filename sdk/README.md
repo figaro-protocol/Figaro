@@ -535,7 +535,7 @@ definition) constant is a **root** export.
 | `composeAuthoredProcessDesign` | root | SEED-TIME only: a written process design (`process-designs/*.json`, agreements naming their agreements) over the composed written agreements → the process design and each distinct agreement once. |
 | `fillDeployTimeToken` | root | SEED-TIME only: the deployment's token filled into the denomination pin a written reference process design leaves unfilled (a clause that binds the whole process design (`scope: "process"`) of the denomination article, its designer-filled `address-hex` field), before anchoring. |
 | `processDesignComposedClauseKeys` | root | Every clause key a hydrated process design composes, sorted — each must be live on the list of keys under the clause kind for the design to check out. |
-| `processDesignHashOf` | root | The `processDesignHash` the list of keys' process design entries binds — the merkle root over the agreements and the process design terms. |
+| `processDesignHashOf` | root | The `processDesignHash` the list of keys' process design entries binds — the merkle root over the agreements and the process design clauses. |
 | `topologicalOrder` | root | Order ids so every node follows its parents; `throw` or degrade on a cycle. |
 | `topologyContentRef` | root | The topology leaf's data hash: `keccak256(topologyLeafBytes(follows))`. |
 | `topologyLeafBytes` | root | The topology leaf's committed bytes, canonical `{"follows":["0x<64 lowercase hex>",…]}`; refuses an edge that is not a 32-byte hash and an edge named twice. |

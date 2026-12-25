@@ -166,7 +166,7 @@ export type {
     DiscoveryEvents,
     ClauseRegistryEvents,
     MembersRegistryEvents,
-    ProcessRegistryEvents,
+    ProcessDesignRegistryEvents,
     AgreementRegistryEvents,
 } from "./discovery.js";
 
@@ -572,7 +572,7 @@ export type {
     BuyerProcessDesignSubscription,
     AgentServiceInfo,
     MemberProfileReader,
-    ProcessBindingCheck,
+    ProcessDesignBindingCheck,
 } from "./memberProfile.js";
 
 // Member catalog document — the volatile item list pinned to

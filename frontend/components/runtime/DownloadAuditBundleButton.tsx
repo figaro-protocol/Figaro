@@ -3,7 +3,7 @@
 /**
  * DownloadAuditBundleButton — client-side trigger for Phase D PDF generation.
  *
- * On click: build a process-design-scoped audit-bundle PDF (via `buildAuditBundlePdfBlob`)
+ * On click: build a process-scoped audit-bundle PDF (via `buildAuditBundlePdfBlob`)
  * and trigger a browser download. No server round-trip; the file is built in
  * the browser. It is the party's own file: each agreement carries the private
  * clauses the connected wallet keeps (`readHeldAgreement`) and its held

@@ -16,7 +16,7 @@
  * an entry whose stake has been withdrawn is de-surfaced. The families
  * withdraw differently, and the reducer honors each:
  *   - clauses/agreements/process-designs — binding permanent, withdraw terminal ⇒
- *     set-difference (a withdrawn agreement stays readable by key, so an
+ *     set-difference (a withdrawn agreement stays readable by key, so a
  *     process design composed from it keeps hydrating: `getAgreementBinding`).
  *   - members — requesting withdrawal clears the guard and allows re-registration
  *     ⇒ the live state is order-dependent; the most-recent lifecycle event per
@@ -166,13 +166,13 @@ export function parseMembersRegistryLogs(logs: Log[]): MembersRegistryEvents {
     };
 }
 
-export interface ProcessRegistryEvents {
+export interface ProcessDesignRegistryEvents {
     registered: ProcessDesignRegisteredEvent[];
     withdrawn: ProcessDesignWithdrawnEvent[];
 }
 
 /** The list of keys' entries of `PROCESS_DESIGN_KIND`: the process designs, by `processDesignHash`. */
-export function parseProcessDesignRegistryLogs(logs: Log[]): ProcessRegistryEvents {
+export function parseProcessDesignRegistryLogs(logs: Log[]): ProcessDesignRegistryEvents {
     const { registered, withdrawn } = parseKeyRegistryLogs(logs, PROCESS_DESIGN_KIND);
     return {
         registered: registered.map(({ key, ...rest }) => ({ processDesignHash: key, ...rest })),

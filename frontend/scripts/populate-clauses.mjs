@@ -117,7 +117,7 @@
  *                           names exactly the clauses the registration plan
  *                           gives the DAO's vault here.
  *   SEED_LIMIT            — cap NEW registrations this run (one shared budget:
- *                           clauses first, process designs get the remainder; an
+ *                           clauses first, process designs get the remainder; a
  *                           process design's own agreements register with it and
  *                           are not counted apart)
  *   IPFS_PIN_SERVICE_JWT  — pin via a pinning service as well as, or in place
@@ -861,7 +861,7 @@ export async function anchorBuiltProcessDesign({ built, agreementRegistry, ...ar
     return anchorProcessDesign({ ...args, processDesign });
 }
 
-/** Anchor one Process design (idempotent — processDesignHash is content-derived,
+/** Anchor one process design (idempotent — processDesignHash is content-derived,
  *  first-write-wins). In vault mode the multisig is msg.sender, so the DAO
  *  becomes the process design's designer of record. */
 export async function anchorProcessDesign({ publicClient, walletClient, registry, ipfsApiUrl, processDesign, vault, ownerClients, log = console.log }) {
@@ -1046,7 +1046,7 @@ async function main() {
                 publicClient, walletClient, registry, agreementRegistry: registry, ipfsApiUrl,
                 tokenAddress: processDesignToken, record: readDeploymentRecordEnv(), vault, ownerClients, limit: remaining, only: onlyProcessDesigns,
             });
-            console.log(`Done — ${a} reference process design(ies) newly anchored.`);
+            console.log(`Done — ${a} reference process design(s) newly anchored.`);
         }
     }
 }

@@ -6,7 +6,7 @@
  * document and sends the list of keys' `register(AGREEMENT_KIND, key, uri)` with the
  * list's stake, the key being the pinned document's own agreement hash.
  *
- * `usePublishProcessDesign` refuses, before anything is pinned or simulated, an
+ * `usePublishProcessDesign` refuses, before anything is pinned or simulated, a
  * process design with more orders than the SDK plans to fit in one atomic
  * resolveProcess (the message names that figure as the SDK's own estimate,
  * not a limit the chain enforces; the figure is the SDK's own, computed from

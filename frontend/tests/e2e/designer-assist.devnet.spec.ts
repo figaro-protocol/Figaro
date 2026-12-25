@@ -87,7 +87,7 @@ test.describe('COMPOSITION-ASSIST — export the draft, import a process design,
         await expect(page.getByTestId('designer-name-input')).toHaveValue('Assist round trip');
 
         // The clause selection survived: the non-root node's registry tab
-        // shows the process design clause checked.
+        // shows the process clause checked.
         const importedIds = await canvas.ids();
         await canvas.openRoot();
         let found = false;

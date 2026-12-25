@@ -26,7 +26,7 @@ vi.mock("@/app/(app)/s/checkout/_components/CheckoutView", () => ({
 vi.mock("@/app/(app)/audit/_components/ProcessFinancialsView", () => ({
     ProcessFinancialsView: ({ processId }: { processId: string }) => <div data-testid="record">{processId}</div>,
 }));
-vi.mock("@/app/(app)/audit/_components/ProcessDesignClauseEvidence", () => ({ ProcessDesignClauseEvidence: () => null }));
+vi.mock("@/app/(app)/audit/_components/ProcessClauseEvidence", () => ({ ProcessClauseEvidence: () => null }));
 vi.mock("@/app/(app)/audit/_components/HashVerifier", () => ({ HashVerifier: () => null }));
 vi.mock("@/components/runtime/RecoursePanel", () => ({ RecoursePanel: () => null }));
 vi.mock("@/components/runtime/AgreementPinErasure", () => ({ AgreementPinErasure: () => null }));

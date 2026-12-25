@@ -131,7 +131,7 @@ What the key hashes is the kind's own format, and a reader checks it, never the 
 
 ```bash
 # KIND = cast keccak figaro:clause (or figaro:agreement, figaro:process-design, or a kind of your own)
-# KEY = computeClauseKey(spec) / agreementHashOf(doc) / processDesignHashOf(process design); CID = the pin of the document
+# KEY = computeClauseKey(spec) / agreementHashOf(doc) / processDesignHashOf(processDesign); CID = the pin of the document
 cast call $KEY_REGISTRY "bindings(bytes32,bytes32)(address,uint64,bool,string)" $KIND $KEY --rpc-url $RPC
 # read the required stake, then register (deposit is deploy-time; never assume a number)
 cast call $KEY_REGISTRY "registrationDeposit()(uint256)" --rpc-url $RPC

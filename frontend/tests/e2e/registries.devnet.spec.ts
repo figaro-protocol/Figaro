@@ -119,7 +119,7 @@ test.describe('Registry explorer (devnet) — the disclosures and facets over th
             .toHaveAttribute('href', new RegExp(`/processes/designer/view/?\\?slug=${slug}(&|$)`));
     });
 
-    test('"process designs composing it" keeps its promise — only the process designs whose process design composes the clause remain', async ({ page }) => {
+    test('"process designs composing it" keeps its promise — only the process designs that compose the clause remain', async ({ page }) => {
         // Truth from chain → IPFS: every anchored process design, and which compose the chosen clause.
         // Each process design hydrated: its agreements' agreements read by key
         // from the list of keys under the agreement kind → IPFS and verified.

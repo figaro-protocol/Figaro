@@ -63,7 +63,7 @@ export function plannedRegistrations(plan, record = {}) {
  */
 export async function checkRegistrars({ planned, readBinding, walletAddress, ok, bad }) {
     for (const why of planned.errors) bad("registrations", why);
-    for (const [family, rows] of [["agreement", planned.agreements], ["process-design", planned.processDesigns]]) {
+    for (const [family, rows] of [["agreement", planned.agreements], ["process design", planned.processDesigns]]) {
         for (const { name, key, wallet } of rows) {
             const label = `${family} ${name} registered by ${wallet}`;
             const [registeredBy, , withdrawn] = await readBinding(family, key);

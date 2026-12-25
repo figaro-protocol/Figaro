@@ -1747,7 +1747,7 @@ function composedSpec(specs: SpecSource, clauseKey: Hex, level: string): Project
     return spec;
 }
 
-/** The clauses that bind a whole process design, as its process design carries them:
+/** The clauses that bind a whole process design, as its document carries them:
  *  each one's spec declares `design.scope: "process"`, and only its
  *  `design.fills` values are kept, the value-free rule agreements follow. The
  *  one rule for a drawn design and a written one. */

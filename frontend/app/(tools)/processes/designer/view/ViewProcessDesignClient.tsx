@@ -577,7 +577,7 @@ export function ViewProcessDesignClient({ slug }: { slug: string }) {
                 // Gated on the spec cache: the publish build reads every
                 // composed and picked clause from loaded specs — confirming
                 // before the chain→IPFS warm completes would throw "spec is not loaded".
-                // And gated on the composition BUILDING: a process design whose
+                // And gated on the composition BUILDING: a draft whose
                 // process design this screen could not derive is one whose terms it
                 // could not show, so it must not be anchorable from here.
                 // And closed once the registry answers that this composition is

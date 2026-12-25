@@ -921,7 +921,7 @@ export async function signRatePricedOrder(page: Page, trade: {
     messages: { designFound: string; leadBound: string; providerBound: string; rateOnPage: string; billed: string; total: string };
 }): Promise<void> {
     const { buyer, lead, provider, messages } = trade;
-    const [processDesignClause, quantityClause] = trade.clauses;
+    const [processClause, quantityClause] = trade.clauses;
     const unit = provider.product.rate.unit;
 
     // The canvas steps run only when the chain does not hold the design yet;
@@ -932,14 +932,14 @@ export async function signRatePricedOrder(page: Page, trade: {
     const findDesign = async (): Promise<string | undefined> => (await discoverAnchoredProcessDesigns()).find((design) => {
         if (design.agreements.length !== 2) return false;
         const keysets = design.agreements.map((entry) => Object.keys(entry.clauses ?? {}));
-        const priced = keysets.find((keys) => keys.includes(processDesignClause) && keys.includes(quantityClause));
-        const leading = keysets.find((keys) => !keys.includes(processDesignClause));
+        const priced = keysets.find((keys) => keys.includes(processClause) && keys.includes(quantityClause));
+        const leading = keysets.find((keys) => !keys.includes(processClause));
         return !!priced && priced.length === 3 && !!leading && leading.length === 1;
     })?.slug;
     let slug = await findDesign();
     const author = async (): Promise<string> => {
         await drawTwoOrderDesign(page);
-        await registryClause(page, processDesignClause).check();
+        await registryClause(page, processClause).check();
         await registryClause(page, quantityClause).check();
         return publishOrAdoptReviewed(page, await reviewDraft(page, trade.designText));
     };
@@ -949,10 +949,10 @@ export async function signRatePricedOrder(page: Page, trade: {
     const processDesignHash = await anchoredProcessDesignHash(slug!);
 
     const leadConformant = async () => designates(
-        (await memberProfileBindings(lead.wallet)).find((b) => isBindingOf(b, processDesignHash)), processDesignClause, provider.wallet,
+        (await memberProfileBindings(lead.wallet)).find((b) => isBindingOf(b, processDesignHash)), processClause, provider.wallet,
     );
     if (!(await leadConformant())) {
-        await onboardSeller(page, { ...lead, slugs: [slug!], designate: { clauseKey: processDesignClause, coSeller: provider.wallet } });
+        await onboardSeller(page, { ...lead, slugs: [slug!], designate: { clauseKey: processClause, coSeller: provider.wallet } });
     }
     await expect.poll(leadConformant, { timeout: 60000, message: messages.leadBound }).toBe(true);
     const providerBound = async () => (await memberProfileBindings(provider.wallet)).some((b) => isBindingOf(b, processDesignHash));

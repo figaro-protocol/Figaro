@@ -335,12 +335,12 @@ describe("projection — golden-vector byte-exactness", () => {
         const raw = rawSpecOf("figaro-applicable-law") as Record<string, any>;
         // A spec that declares such a scope is refused where its block is read,
         // so the view that carries one is built by hand.
-        expect(() => viewOf({ ...raw, block: { ...raw.block, design: { ...raw.block.design, scope: "process-design" } } }))
+        expect(() => viewOf({ ...raw, block: { ...raw.block, design: { ...raw.block.design, scope: "order" } } }))
             .toThrow("$.block.design.scope");
         const law = viewOf(raw);
-        const stale: ProjectionSpecView = { ...law, hints: { ...law.hints, scope: "process-design" } };
+        const stale: ProjectionSpecView = { ...law, hints: { ...law.hints, scope: "order" } };
         const specs = specSourceOf([viewOf(rawSpecOf("figaro-commerce")), stale]);
-        const refused = /declares design\.scope "process-design" — a scope is "agreement" or "process"/;
+        const refused = /declares design\.scope "order" — a scope is "agreement" or "process"/;
         expect(() => buildProcessDesign({
             orders: [{ orderHash: "synthetic-root", follows: [] }],
             clausesByOrderId: { "synthetic-root": { ...COMMERCE, [stale.clauseKey]: {} } },
@@ -618,7 +618,7 @@ describe("readBlockHints — the hints, or the errors and no hints", () => {
         ["a block that is no object", "terms", "$.block"],
         ["a block with no design", { checkout: FULL.checkout }, "$.block.design"],
         ["an empty article", { ...FULL, design: { article: "" } }, "$.block.design.article"],
-        ["a scope outside its two values", { ...FULL, design: { article: "terms", scope: "process-design" } }, "$.block.design.scope"],
+        ["a scope outside its two values", { ...FULL, design: { article: "terms", scope: "order" } }, "$.block.design.scope"],
         ["design fills holding an empty name", { ...FULL, design: { article: "terms", fills: ["a", ""] } }, "$.block.design.fills"],
         ["design fills that are no list", { ...FULL, design: { article: "terms", fills: "a" } }, "$.block.design.fills"],
         ["a checkout that is no object", { ...FULL, checkout: [] }, "$.block.checkout"],

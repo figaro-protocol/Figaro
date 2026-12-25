@@ -34,7 +34,7 @@ beforeAll(async () => {
     V2 = v2.clauseKey;
 });
 
-/** The canvas's two scopes: what a fresh pick starts from differs (an
+/** The canvas's two scopes: what a fresh pick starts from differs (a
  *  process design clause seeds its declared defaults); the toggle is one function. */
 const SCOPES = {
     processDesign: (key: string) => processDesignClauseDefaults(key),

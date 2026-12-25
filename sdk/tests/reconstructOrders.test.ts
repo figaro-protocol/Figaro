@@ -109,7 +109,7 @@ describe("reconstructOrdersFromProcessDesign — realization", () => {
         }
     });
 
-    it("every realized order carries the process design's own process design hash as agreement.provenance, under its signed root", async () => {
+    it("every realized order carries the process design's own hash as agreement.provenance, under its signed root", async () => {
         for (const specs of [SPECS, undefined]) {
             const orders = await reconstructOrdersFromProcessDesign(processDesign, {
                 buyer: BUYER,

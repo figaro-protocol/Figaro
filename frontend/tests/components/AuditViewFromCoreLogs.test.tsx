@@ -3,7 +3,7 @@
  *
  * The join under test: the Core's `OrderCommitted`, `OrderResolved` and
  * `ProcessResolved` logs → the real `useProcessOrders` (the SDK's event fold)
- * → the real `ProcessFinancialsView` and the real `ProcessDesignClauseEvidence`;
+ * → the real `ProcessFinancialsView` and the real `ProcessClauseEvidence`;
  * and each order's `checkoutHash` → the real `useProcessAgreementReads` →
  * the committed fields the clause evidence shows. Neither hook is doubled.
  * The stand-ins are the node's log read and the agreement's transport.
@@ -31,7 +31,7 @@ vi.mock("@/lib/core/agreementFetch", () => ({
 }));
 vi.mock("@/components/runtime/DownloadAuditBundleButton", () => ({ DownloadAuditBundleButton: () => null }));
 
-import { ProcessDesignClauseEvidence } from "@/app/(app)/audit/_components/ProcessDesignClauseEvidence";
+import { ProcessClauseEvidence } from "@/app/(app)/audit/_components/ProcessClauseEvidence";
 import { ProcessFinancialsView } from "@/app/(app)/audit/_components/ProcessFinancialsView";
 import { useProcessOrders } from "@/hooks/useProcessOrders";
 import { specSource } from "@/lib/shared/clauseSpecSource";
@@ -49,7 +49,7 @@ function Financials() {
     return <ProcessFinancialsView processId={PROCESS} read={useProcessOrders(PROCESS)} />;
 }
 function Evidence() {
-    return <ProcessDesignClauseEvidence read={useProcessOrders(PROCESS)} />;
+    return <ProcessClauseEvidence read={useProcessOrders(PROCESS)} />;
 }
 
 let agreement1: { agreement: Agreement; checkoutHash: Hex };

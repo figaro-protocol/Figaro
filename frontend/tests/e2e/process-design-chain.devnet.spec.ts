@@ -84,7 +84,7 @@ const LEAD = {
 const COURIER = mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 8 }).address as Hex; // Cardinal Couriers
 const SUPPLIER = mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 11 }).address as Hex; // Fernhill Nursery
 
-// The chain process design's sub-order process design clauses — the designation keys the
+// The chain process design's sub-order process clauses — the designation keys the
 // lead fills in the co-seller editor (scenario input, mirrored from the
 // seeded process design's shape).
 let COURIER_CLAUSE: Hex;
@@ -151,7 +151,7 @@ test.describe('VALUE-ADDED CHAIN — one buyer binds three sellers; one resolve 
             product: LEAD.product,
             // Designate the chain co-sellers — the wallets the lead trusts to
             // fill the courier + supplier sub-orders. The editor surfaces per
-            // required process design clause once the chain row is checked (its process design
+            // required process clause once the chain row is checked (its process design
             // resolved from IPFS).
             onProcesses: async () => {
                 const coSellers = page.getByTestId(`seller-process-design-co-sellers-${chainSlug}`);
@@ -359,7 +359,7 @@ test.describe('VALUE-ADDED CHAIN — one buyer binds three sellers; one resolve 
         //    timeline — every seller advances its own process ladder through the
         //    ONE generic capability rail (no clause named on the page). This is
         //    the evidentiary record; the audit's clause-evidence renders a
-        //    process design clause's leaf from these attestation events. ──
+        //    process clause's leaf from these attestation events. ──
         const attestAs = async (
             seller: Hex, stageLabel: string, expectedOnTimeline: number, label: string,
         ) => {
@@ -375,7 +375,7 @@ test.describe('VALUE-ADDED CHAIN — one buyer binds three sellers; one resolve 
         };
         await attestAs(LEAD.address, 'Preparation started', 1, 'lead');
         await attestAs(COURIER, 'En route to pickup', 1, 'courier');
-        // The supplier's order carries the same process design clause as the root, so
+        // The supplier's order carries the same process clause as the root, so
         // its first stage label already sits on the timeline once — the
         // supplier's attestation makes it two.
         await attestAs(SUPPLIER, 'Preparation started', 2, 'supplier');

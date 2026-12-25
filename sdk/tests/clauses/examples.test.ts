@@ -85,7 +85,7 @@ describe("example clause specs — parse + validate sample content", () => {
         const parsed = parseClauseSpec(utilityTokenSpecRaw);
         expect(parsed.ok).toBe(true);
         // The designer authors the token pin into the process design (block.design.fills)
-        // — the tailoring that adapts the generic process design, and the
+        // — the tailoring that adapts the generic clause, and the
         // declaration every pin lookup routes on.
         expect((utilityTokenSpecRaw as { block: { design: { fills: string[] } } }).block.design.fills).toEqual(["currency"]);
     });

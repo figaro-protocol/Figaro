@@ -187,7 +187,7 @@ test.describe('CHECKOUT PARITY — every seller, the bound process design, every
         const processDesignClauseKeys = Object.keys(processDesign.hydrated.processDesign.processClauses ?? {});
         for (const clauseKey of processDesignClauseKeys) {
             await expect(
-                terms.getByTestId('agreement-order-process-design').getByTestId(`agreement-clause-${clauseKey}`),
+                terms.getByTestId('agreement-order-processDesign').getByTestId(`agreement-clause-${clauseKey}`),
                 `the process-design-scoped clause ${clauseKey} is listed for review`,
             ).toHaveCount(1);
         }

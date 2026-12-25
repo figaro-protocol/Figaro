@@ -31,7 +31,7 @@ vi.mock("@/lib/core/witnessContent", () => ({
 vi.mock("@/lib/core/useWitnessHolder", () => ({ useWitnessHolder: () => ({ address: "0x0000000000000000000000000000000000000002", chainId: 31337 }) }));
 vi.mock("@/components/runtime/CredentialVerifyButton", () => ({ CredentialVerifyButton: () => null }));
 
-import { ProcessDesignClauseEvidence } from "@/app/(app)/audit/_components/ProcessDesignClauseEvidence";
+import { ProcessClauseEvidence } from "@/app/(app)/audit/_components/ProcessClauseEvidence";
 import { buildOrderAgreement, publicForm } from "@figaro-protocol/sdk";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import { present } from "@/lib/shared/networkRead";
@@ -76,10 +76,10 @@ const row = (ref: string) => ({
     clauseId: spec.clauseKey, stage: 1, contentRef: ref, transactionHash: null, blockNumber: 5, universe: "direct",
 });
 
-describe("ProcessDesignClauseEvidence names missing only what this device does not hold", () => {
+describe("ProcessClauseEvidence names missing only what this device does not hold", () => {
     it("a held private attestation is not named missing; one not held is", async () => {
         rows.splice(0, rows.length, row(HELD_REF), row(NOT_HELD_REF));
-        render(<ProcessDesignClauseEvidence read={ORDERS as never} />);
+        render(<ProcessClauseEvidence read={ORDERS as never} />);
         await screen.findAllByTestId(`audit-content-ref-${spec.clauseKey}-1`);
         const block = await screen.findByTestId("audit-missing-parts");
         expect(block.textContent).toContain(NOT_HELD_REF);
@@ -87,7 +87,7 @@ describe("ProcessDesignClauseEvidence names missing only what this device does n
     });
 });
 
-describe("ProcessDesignClauseEvidence tells a withheld clause from a clause signed with no field", () => {
+describe("ProcessClauseEvidence tells a withheld clause from a clause signed with no field", () => {
     const BUYER = "0x00000000000000000000000000000000000000b1";
     const SELLER = "0x00000000000000000000000000000000000000a1";
 
@@ -97,7 +97,7 @@ describe("ProcessDesignClauseEvidence tells a withheld clause from a clause sign
         agreementReads.clear();
         agreementReads.set(ORDERS.value[0].checkoutHash, present(agreement));
         rows.splice(0, rows.length);
-        render(<ProcessDesignClauseEvidence read={ORDERS as never} />);
+        render(<ProcessClauseEvidence read={ORDERS as never} />);
         return screen.findByTestId(`audit-order-${ORDER}`);
     }
 

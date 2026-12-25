@@ -497,13 +497,13 @@ function ProcessLogsPage({ doc }: { doc: AuditBundle["processLogs"] }) {
                 <MetaRow k="orderHash" v={doc.orderHash} mono />
                 <MetaRow
                     k="events recorded"
-                    v={<>{total} across {doc.logs.length} process design clause{doc.logs.length === 1 ? "" : "s"}</>}
+                    v={<>{total} across {doc.logs.length} process clause{doc.logs.length === 1 ? "" : "s"}</>}
                 />
             </View>
             <Text style={styles.note}>
                 Sovereign event logs from off-chain sellers. The buyer&apos;s
                 actions are FigaroCore events (commit / resolveProcess);
-                off-chain sellers record theirs via whatever process design clause
+                off-chain sellers record theirs via whatever process clause
                 their order carries, so what each party signed, and when,
                 is fixed in the process&apos;s data. One section per clause, titled from its
                 registered spec. Each contentRef =
@@ -760,7 +760,7 @@ export interface AuditBundlePdfData {
     /** Per-order extractor outputs. One entry per order in the process. */
     perOrderBundles: AuditBundle[];
     /** Every recognizable document — invoice, BoL, financial statements — projected
-     *  from declared process designs / statement projectors over the committed record by
+     *  from declared layouts / statement projectors over the committed record by
      *  the generic engine. One generic page each; no genre code. */
     documents: readonly RenderedDocument[];
     /**
@@ -780,9 +780,9 @@ export interface AuditBundlePdfData {
 
 /**
  * ONE generic renderer for EVERY recognizable document. It knows no genre — it
- * draws whatever the generic engine produced from a declared process design (header
+ * draws whatever the generic engine produced from a declared layout (header
  * rows, an optional line table with a total, generic whole-leaf parts, a
- * note). A new document genre (invoice, BoL, packing list, …) is a new process design
+ * note). A new document genre (invoice, BoL, packing list, …) is a new layout
  * in `documentLayouts.ts`; this renderer never changes.
  */
 function DocumentPage({ document }: { document: RenderedDocument }) {
@@ -870,7 +870,7 @@ export function AuditBundlePdf({ data }: { data: AuditBundlePdfData }) {
             ))}
             {/* Every recognizable document — invoice per seller, BoL per carriage
                 leg, financial statements per seller + consolidated — one generic
-                page each, from declared process designs / statement projectors. No genre code. */}
+                page each, from declared layouts / statement projectors. No genre code. */}
             {data.documents.map((document, i) => (
                 <DocumentPage key={`document-${document.genre}-${i}`} document={document} />
             ))}
