@@ -32,7 +32,7 @@ import { generateOrderKeypair } from "@figaro-protocol/sdk/handoff";
 import { keyOf, primeClauseSpecs } from "./primeClauseSpecs";
 import { _setSignPreviewMode_TESTING_ONLY } from "@/lib/checkout/orderPreview";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
-import { processBindingsOf } from "../support/memberLandingReads";
+import { processDesignBindingsOf } from "../support/memberLandingReads";
 import { keyRegistered, pin } from "../support/registryNet";
 import { oneItemOrder } from "../support/signedOrder";
 
@@ -102,7 +102,7 @@ function design() {
 function profileBinding(...processDesignHashes: Hex[]): MemberProfileMetadata {
     return {
         name: "Seller",
-        processBindings: processBindingsOf(SELLER, processDesignHashes),
+        processDesignBindings: processDesignBindingsOf(SELLER, processDesignHashes),
     };
 }
 

@@ -5,7 +5,7 @@ import { MemberEditProcessDesigns } from "@/components/members/MemberEditProcess
 
 export const metadata: Metadata = withOg({
     title: "Edit what you sell through — Figaro",
-    description: "Pick which process designs the wallet participates in. Re-pins the profile JSON with the updated processBindings array, then dispatches MembersRegistry.updateProfile.",
+    description: "Pick which process designs the wallet participates in. Re-pins the profile JSON with the updated processDesignBindings array, then dispatches MembersRegistry.updateProfile.",
 });
 
 export default function EditProcessDesignsPage() {

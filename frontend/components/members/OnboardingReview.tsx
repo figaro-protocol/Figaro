@@ -64,7 +64,7 @@ function buildDraft(state: ReturnType<typeof useOnboardingState>["state"], walle
     // both, and names at least one published process design on one of them
     // — the register is refused, not just the step navigation (deep links
     // and stale drafts land here too).
-    if ((state.processBindings ?? []).length === 0 && (state.buyerProcessDesigns ?? []).length === 0) {
+    if ((state.processDesignBindings ?? []).length === 0 && (state.buyerProcessDesigns ?? []).length === 0) {
         return { error: `${onboardingStepLabel("process-designs")} and ${onboardingStepLabel("buyer")} are both empty: pick at least one published process design on either step.` };
     }
 
@@ -82,7 +82,7 @@ function buildDraft(state: ReturnType<typeof useOnboardingState>["state"], walle
         profileClauseValues: state.profile.profileClauseValues,
         // A draft made before the wallet connected carries a placeholder
         // subject; the wallet that signs is the subject of every binding.
-        processBindings: state.processBindings?.map((b) => ({
+        processDesignBindings: state.processDesignBindings?.map((b) => ({
             ...b,
             subjectAddress: wallet,
             bindingId: bindingIdOf(wallet, b.processDesignHash),
@@ -109,7 +109,7 @@ function draftShowsNothing(state: DraftState): boolean {
         || p.location?.addressText || p.branding?.logoURI || p.branding?.coverImageURI || (p.acceptedTokens ?? []).length > 0);
     return profileEmpty
         && (state.catalog?.items ?? []).length === 0
-        && (state.processBindings ?? []).length === 0
+        && (state.processDesignBindings ?? []).length === 0
         && (state.buyerProcessDesigns ?? []).length === 0
         && !(state.services && Object.values(state.services).some(Boolean));
 }
@@ -121,7 +121,7 @@ export function OnboardingReview() {
     const { state, clear } = useOnboardingState(address);
     // The accepted set as the member page will show it once published: the
     // declared tokens and the token each bound process design pins.
-    const boundHashes = useMemo(() => (state.processBindings ?? []).map((b) => b.processDesignHash), [state.processBindings]);
+    const boundHashes = useMemo(() => (state.processDesignBindings ?? []).map((b) => b.processDesignHash), [state.processDesignBindings]);
     const acceptedTokens = useDraftAcceptedTokens(state.profile?.acceptedTokens, boundHashes);
 
     // The register-or-update choice rests on the chain's answer: until the
@@ -254,7 +254,7 @@ export function OnboardingReview() {
     // the subject address is the signer's and is added only at publish.
     const profile = state.profile;
     const items = state.catalog?.items ?? [];
-    const bindings = state.processBindings ?? [];
+    const bindings = state.processDesignBindings ?? [];
     const subscriptions = state.buyerProcessDesigns ?? [];
     const hasServices = state.services && Object.values(state.services).some(Boolean);
     const showDraft = !!signer || !draftShowsNothing(state);

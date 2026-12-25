@@ -269,11 +269,11 @@ export interface MemberProfileMetadata {
      * plays in a process design is event-derived, not declared here. See
      * `ProcessDesignBindingRecord` above for the shape.
      */
-    processBindings?: ProcessDesignBindingRecord[];
+    processDesignBindings?: ProcessDesignBindingRecord[];
     /**
      * The buyer's process design subscriptions — which registered process
      * designs this member buys through and sells the data of. Independent
-     * of `processBindings` (the seller's list).
+     * of `processDesignBindings` (the seller's list).
      */
     buyerProcessDesigns?: BuyerProcessDesignSubscription[];
     /** ERC-8004 agent service endpoints, keyed by transport (an open set). */
@@ -487,7 +487,7 @@ function parseAssetsField(value: unknown, path: string): MemberAssetReferences |
 /** The process designs the member binds as a seller, each a binding record
  *  (`parseProcessDesignBindingDocument`). Absent is no binding; the registry, not
  *  this list, decides which bindings are anchored. */
-function parseProcessBindings(value: unknown, path: string): ProcessDesignBindingRecord[] | undefined {
+function parseProcessDesignBindings(value: unknown, path: string): ProcessDesignBindingRecord[] | undefined {
     if (value === undefined) return undefined;
     return asArrayOf(value, path, parseProcessDesignBindingDocument);
 }
@@ -544,7 +544,7 @@ export function parseMemberProfileDocument(
         acceptedTokens,
         defaultTokenAddress,
         profileClauseValues: parseClauseValueMap(record.profileClauseValues, `${sourceLabel}.profileClauseValues`),
-        processBindings: parseProcessBindings(record.processBindings, `${sourceLabel}.processBindings`),
+        processDesignBindings: parseProcessDesignBindings(record.processDesignBindings, `${sourceLabel}.processDesignBindings`),
         buyerProcessDesigns: parseBuyerProcessDesigns(record.buyerProcessDesigns, `${sourceLabel}.buyerProcessDesigns`),
         services: parseAgentServicesField(record.services, `${sourceLabel}.services`),
         handoffSealingKey: parseSealingKeyField(record.handoffSealingKey, `${sourceLabel}.handoffSealingKey`),
@@ -620,10 +620,10 @@ export function projectAgentServices(value: unknown): AgentServiceInfo {
  * none, and no path where the profile does not bind the process design.
  */
 export function acceptedPaths(
-    profile: Pick<MemberProfileMetadata, "processBindings">,
+    profile: Pick<MemberProfileMetadata, "processDesignBindings">,
     processDesignHash: `0x${string}`,
 ): ResolutionUniverse[] {
-    const binding = (profile.processBindings ?? [])
+    const binding = (profile.processDesignBindings ?? [])
         .find((b) => hexEqual(b.processDesignHash, processDesignHash));
     if (!binding) return [];
     return binding.paths ?? ["direct"];
@@ -712,7 +712,7 @@ export async function checkSellerBindsProcessDesign(
     if (!profile) {
         return { ok: false, reason: `the seller ${seller} publishes no member profile, so it has bound no process design, ${named} included` };
     }
-    const bound = (profile.processBindings ?? [])
+    const bound = (profile.processDesignBindings ?? [])
         .some((b) => hexEqual(b.processDesignHash, processDesignHash));
     if (!bound) {
         return { ok: false, reason: `the seller ${seller} has not bound ${named} in its member profile` };

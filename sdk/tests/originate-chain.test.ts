@@ -92,7 +92,7 @@ describe("buildChainOffers — the value-added chain walk", () => {
     it("the sign gate runs on every order, and no clause carries the token (merkle-leaf seam)", async () => {
         const offers = await buildChainOffers(buyerW, params);
         const commerce = offers[0].offer.agreement.clauses.find((s) => s.clause === keyOf("figaro-commerce"));
-        expect(commerce?.data).not.toHaveProperty("currency");
+        expect(commerce?.data).not.toHaveProperty("token");
         expect(commerce?.data).not.toHaveProperty("payment");
         expect(offers.every((o) => !!o.offer.buyerSig)).toBe(true);
         // A root override restating a token refuses to sign — the gate
@@ -102,7 +102,7 @@ describe("buildChainOffers — the value-added chain walk", () => {
                 ...nodes[0],
                 overrides: {
                     [keyOf("figaro-commerce")]: {
-                        currency: "0xdddddddddddddddddddddddddddddddddddddddd",
+                        token: "0xdddddddddddddddddddddddddddddddddddddddd",
                         lineItems: [{ itemId: "m", name: "Meal", quantity: 1, unitPrice: "1000" }],
                     },
                 },
@@ -110,7 +110,7 @@ describe("buildChainOffers — the value-added chain walk", () => {
             nodes[1], nodes[2],
         ];
         await expect(buildChainOffers(buyerW, { ...params, nodes: badNodes, specs: SPECS }))
-            .rejects.toThrow(/unknown field "currency"/);
+            .rejects.toThrow(/unknown field "token"/);
     });
 });
 

@@ -17,7 +17,7 @@ export function loadedDesign(agreementHash: `0x${string}`, entries: readonly { i
 
 export function processDesignChoice(over: Partial<ProcessDesignChoice> = {}): ProcessDesignChoice {
     return {
-        slug: "asm-9ffb1eb79755a9ab",
+        slug: "process-design-9ffb1eb79755a9ab",
         registeredBy: "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
         processDesignHash: `0x${"ab".repeat(32)}` as `0x${string}`,
         contentURI: "ipfs://QmProcessDesign",

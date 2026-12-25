@@ -533,8 +533,8 @@ export {
     computeProcessLeaf,
     buildAgreementInclusionProof,
     assertNotReservedKey,
-    PROCESS_CLAUSES_LEAF_KEY,
-    PROCESS_CLAUSES_LEAF_LABEL,
+    PROCESS_DESIGN_CLAUSES_LEAF_KEY,
+    PROCESS_DESIGN_CLAUSES_LEAF_LABEL,
     resolveAuthoredClauseKeys,
 } from "./process.js";
 export type {

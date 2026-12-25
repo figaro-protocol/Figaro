@@ -26,7 +26,7 @@
  *   Fee-on-transfer tokens  — _pullExact revert abstracted (balances are exact)
  *   Reentrancy              — protected by ReentrancyGuard (orthogonal)
  *   Block.timestamp/deadline — timing concern, not economic
- *   Multi-currency          — single currency model (mechanism is per-currency)
+ *   Multi-token          — single token model (mechanism is per-token)
  *   Gas limits              — operational, not mechanism concern
  *)
 EXTENDS Integers, FiniteSets, Sequences, TLC

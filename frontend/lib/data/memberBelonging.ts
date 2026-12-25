@@ -50,7 +50,7 @@ export interface BelongingProfile {
     defaultTokenAddress?: string;
     /** The process designs the profile binds: those the member has declared
      *  it trades under. */
-    processBindings?: readonly { processDesignHash: string }[];
+    processDesignBindings?: readonly { processDesignHash: string }[];
 }
 
 /** What the explorer's corpus says of one wallet. */
@@ -161,7 +161,7 @@ function profileTokens(profile: BelongingProfile): Map<string, string | null> {
 
 function designsOf(profile: BelongingProfile, facts: BelongingMarketFacts | null): string[] {
     return [...new Set([
-        ...(profile.processBindings ?? []).map((b) => lc(b.processDesignHash)),
+        ...(profile.processDesignBindings ?? []).map((b) => lc(b.processDesignHash)),
         ...(facts?.participation.designs ?? []).map((d) => d.design),
     ])].sort();
 }
@@ -198,7 +198,7 @@ export function memberBelonging(
     const facts = presentValue(market);
     const balances = presentValue(holdings);
     const named = profileTokens(profile);
-    const declared = new Set((profile.processBindings ?? []).map((b) => lc(b.processDesignHash)));
+    const declared = new Set((profile.processDesignBindings ?? []).map((b) => lc(b.processDesignHash)));
 
     const designs = designsOf(profile, facts).map((design): BelongingDesign => {
         const took = facts?.participation.designs.find((d) => d.design === design);

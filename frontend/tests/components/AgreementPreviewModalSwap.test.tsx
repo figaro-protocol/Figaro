@@ -20,7 +20,7 @@ vi.mock("@/lib/core/useTokenBalance", () => ({
     default: (...args: unknown[]) => { balance.args = args; return { read: balance.read, refetch: () => {} }; },
 }));
 // The chain's answers per token: the funding token has 6 decimals, the process
-// token (`currency`) 18. Read with 18, 1_025_000_000 would show as 0.000000001025.
+// token (`token`) 18. Read with 18, 1_025_000_000 would show as 0.000000001025.
 const token = vi.hoisted(() => ({
     decimals: {} as Record<string, number | undefined>,
     symbols: {} as Record<string, string | undefined>,
@@ -38,7 +38,7 @@ vi.mock("@/hooks/useTokenSymbol", () => ({
 const PARTY = `0x${"0a".repeat(20)}` as const;
 const INPUT = `0x${"11".repeat(20)}` as const;
 const TOKEN = `0x${"22".repeat(20)}` as const;
-const SWAP = { inputToken: INPUT, currency: TOKEN, maxInput: 1_025_000_000n, slippageBps: 250, party: PARTY };
+const SWAP = { inputToken: INPUT, token: TOKEN, maxInput: 1_025_000_000n, slippageBps: 250, party: PARTY };
 
 describe("AgreementPreviewModal — the swap-funded leg, shown read-only", () => {
     beforeEach(() => {
@@ -161,7 +161,7 @@ describe("AgreementPreviewModal — Confirm waits for the max input", () => {
  */
 describe("AgreementPreviewModal — the legs the send carries", () => {
     const BUYER = `0x${"0b".repeat(20)}` as const;
-    const CARRIED = { inputToken: INPUT, currency: TOKEN, maxInput: 2_050_000_000n, party: BUYER };
+    const CARRIED = { inputToken: INPUT, token: TOKEN, maxInput: 2_050_000_000n, party: BUYER };
 
     beforeEach(() => {
         balance.read = { status: "present", value: 5_000_000_000n };

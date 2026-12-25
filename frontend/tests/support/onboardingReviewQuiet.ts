@@ -24,7 +24,7 @@ export const review = {
 /** A draft with every step filled and no process design bound. */
 export const FILLED_DRAFT = {
     profile: { name: "Seller", defaultTokenAddress: "0x0000000000000000000000000000000000000001" },
-    processBindings: [] as unknown[],
+    processDesignBindings: [] as unknown[],
     catalog: { items: [{ id: "i", name: "Item", description: "", price: "1", available: true }] },
 };
 

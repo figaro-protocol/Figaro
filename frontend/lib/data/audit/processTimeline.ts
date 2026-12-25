@@ -269,7 +269,7 @@ export async function buildProcessTimeline(
             details: {
                 buyer: a.buyer ?? "",
                 seller: a.seller ?? "",
-                currency: a.token ?? "",
+                token: a.token ?? "",
                 payment: weiToDecimal(a.payment),
                 orderHash: a.orderHash ?? "",
                 ...feeDetails,

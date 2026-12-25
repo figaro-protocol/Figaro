@@ -59,7 +59,7 @@ export function processDesignToOrders(hydrated: HydratedProcessDesign): Order[] 
             processId: SYNTHETIC_PROCESS_ID,
             buyer: syntheticAddress(0),
             seller: syntheticAddress(planned.index + 1),
-            currency: ZERO_ADDRESS,
+            token: ZERO_ADDRESS,
             payment: DISPLAY_PAYMENT,
             salt: BigInt(planned.index + 1),
             clauseFields: planned.clauses as ClauseFields,
@@ -92,8 +92,8 @@ export function processDesignToDraft(
         ...(Object.keys(registeredByOrderId).length > 0 ? { registeredByOrderId } : {}),
         // Process-design-scoped clauses travel as their own level — never smeared
         // onto an order (scope placement is verified at build/publish).
-        ...(processDesign.processClauses && Object.keys(processDesign.processClauses).length > 0
-            ? { processClauses: processDesign.processClauses }
+        ...(processDesign.processDesignClauses && Object.keys(processDesign.processDesignClauses).length > 0
+            ? { processDesignClauses: processDesign.processDesignClauses }
             : {}),
         createdAt: Date.now(),
         updatedAt: Date.now(),
@@ -124,7 +124,7 @@ export function parseProcessDesignJson(text: string): ParsedProcessDesignResult 
     }
     const bundle = parsed as { processDesign?: unknown; agreements?: unknown };
     const isBundle = typeof bundle.processDesign === "object" && bundle.processDesign !== null && !Array.isArray(bundle.agreements);
-    const candidate = (isBundle ? bundle.processDesign : parsed) as { agreements?: unknown; processClauses?: unknown };
+    const candidate = (isBundle ? bundle.processDesign : parsed) as { agreements?: unknown; processDesignClauses?: unknown };
     const agreementDocs = isBundle && typeof bundle.agreements === "object" && bundle.agreements !== null
         ? bundle.agreements as Record<string, unknown>
         : {};
@@ -145,10 +145,10 @@ export function parseProcessDesignJson(text: string): ParsedProcessDesignResult 
             return { ok: false, error: `Each clause is named by its clause key (the 32-byte hash of its pinned spec); "${unkeyed}" is not one.` };
         }
     }
-    const processClauses = candidate.processClauses;
-    if (processClauses !== undefined && (typeof processClauses !== "object" || processClauses === null
-        || Object.keys(processClauses).some((k) => !isBytes32Hex(k)))) {
-        return { ok: false, error: "`processClauses` maps clause keys (the 32-byte hash of each pinned spec) to the designer's values." };
+    const processDesignClauses = candidate.processDesignClauses;
+    if (processDesignClauses !== undefined && (typeof processDesignClauses !== "object" || processDesignClauses === null
+        || Object.keys(processDesignClauses).some((k) => !isBytes32Hex(k)))) {
+        return { ok: false, error: "`processDesignClauses` maps clause keys (the 32-byte hash of each pinned spec) to the designer's values." };
     }
     const processDesign = candidate as ProcessDesign;
     try {

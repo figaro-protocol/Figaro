@@ -494,7 +494,7 @@ function deriveOrderNodeModelFromOrder(
         processId: order.processId,
         buyer: order.buyer as `0x${string}`,
         seller: order.seller as `0x${string}`,
-        currency: order.token as `0x${string}` | undefined,
+        token: order.token as `0x${string}` | undefined,
         payment: order.payment,
         state: OrderState[order.state],
         follows,
@@ -530,7 +530,7 @@ export function deriveProcessModelFromRuntime(
     return {
         processId: summary.processId,
         rootOrderId,
-        currency: processOrders[0]?.token as `0x${string}` | undefined,
+        token: processOrders[0]?.token as `0x${string}` | undefined,
         rootModality,
         orders: semanticOrders,
         capabilities: deriveProcessCapabilities(summary.processId, processOrders, address),

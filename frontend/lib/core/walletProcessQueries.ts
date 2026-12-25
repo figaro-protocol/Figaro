@@ -84,7 +84,7 @@ export interface WalletCommitmentRow {
     rootOrderHash: string;
     counterparty: string;
     payment: bigint;
-    currency: string;
+    token: string;
     blockNumber: number;
     isResolved: boolean;
 }
@@ -127,7 +127,7 @@ export function useWalletProcessRows(role: PartyRole, subject?: `0x${string}`): 
                 rootOrderHash: order.orderHash,
                 counterparty: counterpartyOf(order),
                 payment: order.payment,
-                currency: order.token,
+                token: order.token,
                 blockNumber: order.blockNumber,
                 isResolved: order.state === OrderState.Resolved,
             });

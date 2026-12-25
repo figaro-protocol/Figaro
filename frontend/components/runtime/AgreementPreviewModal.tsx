@@ -131,7 +131,7 @@ function SwapLegFigures({ swap, own, onShown }: { swap: SwapConfirmationDetails;
                 <dt className="text-ink-muted">From token</dt>
                 <dd className="font-mono text-xs text-ink-primary break-all">{swap.inputToken}</dd>
                 <dt className="text-ink-muted">Into</dt>
-                <dd className="font-mono text-xs text-ink-primary break-all">{swap.currency}</dd>
+                <dd className="font-mono text-xs text-ink-primary break-all">{swap.token}</dd>
             </dl>
             {balance.status === "present" && balance.value < swap.maxInput && (
                 <p role="alert" className="mt-2 text-sm text-error-fg" data-testid="preview-swap-balance-short">
@@ -282,7 +282,7 @@ export function AgreementPreviewModal({ commitment, agreement, intent, swap, car
                         <ReviewSection title="Swap-funded bond" className={MODAL_SECTION} testId="preview-swap">
                             <p className="text-sm text-ink-body mb-2">
                                 Your bond is funded by swapping another token into the process
-                                currency. You are also authorizing a Permit2 transfer of up to
+                                token. You are also authorizing a Permit2 transfer of up to
                                 the amount below — your wallet will show it as a second signature.
                             </p>
                             <SwapLegFigures swap={swap} own onShown={markOwnShown} />
@@ -293,7 +293,7 @@ export function AgreementPreviewModal({ commitment, agreement, intent, swap, car
                             <p className="text-sm text-ink-body mb-2">
                                 This send also carries a swap the party below signed earlier. The
                                 coordinator pulls up to the max input from that party through Permit2
-                                and swaps it into the process currency.
+                                and swaps it into the process token.
                             </p>
                             <SwapLegFigures swap={carried} own={false} onShown={(value) => markShown(`carried-${i}`, value)} />
                         </ReviewSection>

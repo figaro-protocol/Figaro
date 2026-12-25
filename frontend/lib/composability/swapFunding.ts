@@ -169,10 +169,10 @@ export async function translateListedPrice(
 export async function quoteFundingInput(
     publicClient: PublicClient,
     router: Hex,
-    args: { inputToken: Hex; currency: Hex; bondAmount: bigint },
+    args: { inputToken: Hex; token: Hex; bondAmount: bigint },
 ): Promise<{ venue: SwapVenue["kind"]; slippageBps: number; quotedInput: bigint } | null> {
     const venue = await detectSwapVenue(publicClient, router);
-    const quote = venue && await venue.quote(args.inputToken, args.currency, args.bondAmount);
+    const quote = venue && await venue.quote(args.inputToken, args.token, args.bondAmount);
     if (!venue || !quote) return null;
     return { venue: venue.kind, slippageBps: venue.slippageBps, quotedInput: quote.amountIn };
 }
@@ -200,7 +200,7 @@ export async function quotePaymentInToken(
 ): Promise<PaymentQuote | null> {
     if (hexEqual(args.token, args.quoteToken) || args.amount <= 0n) return null;
     try {
-        const quote = await quoteFundingInput(publicClient, router, { inputToken: args.quoteToken, currency: args.token, bondAmount: args.amount });
+        const quote = await quoteFundingInput(publicClient, router, { inputToken: args.quoteToken, token: args.token, bondAmount: args.amount });
         if (!quote || quote.quotedInput <= 0n) return null;
         return { amount: quote.quotedInput, source: { venue: quote.venue, router } };
     } catch {
@@ -215,7 +215,7 @@ export interface QuoteFundingLegArgs {
     /** The token the party swaps from. */
     inputToken: Hex;
     /** The process denomination the swap must yield. */
-    currency: Hex;
+    token: Hex;
     /** The signing party's bond for this order (FigaroCore pull: 2·payment
      *  for the buyer, 2·runningTotal for the seller). */
     bondAmount: bigint;
@@ -233,7 +233,7 @@ export interface QuoteFundingLegArgs {
  *  so it is the figure a Figaro-side review must show. */
 export interface FundingQuote {
     inputToken: Hex;
-    currency: Hex;
+    token: Hex;
     router: Hex;
     /** The margin `maxInput` carries over the venue's quote, in basis points —
      *  shown beside it before the party signs. Not itself a witness field:
@@ -266,14 +266,14 @@ export async function quoteFundingLeg(
     // proceeds to the coordinator (it forwards them to the funded party
     // before FigaroCore pull, and refunds any input the swap did not spend).
     const venue = await detectSwapVenue(args.publicClient, contracts.router);
-    const quote = venue && await venue.quote(args.inputToken, args.currency, args.bondAmount);
+    const quote = venue && await venue.quote(args.inputToken, args.token, args.bondAmount);
     if (!venue || !quote) throw new Error("The swap venue gives no price for this token now, so the bond cannot be funded through a swap.");
     const slippageBps = args.slippageBps ?? venue.slippageBps;
     const maxInput = capWithSlippage(quote.amountIn, slippageBps);
     const swapData = quote.route(maxInput, contracts.coordinator);
     return {
         inputToken: args.inputToken,
-        currency: args.currency,
+        token: args.token,
         router: contracts.router,
         slippageBps,
         maxInput,

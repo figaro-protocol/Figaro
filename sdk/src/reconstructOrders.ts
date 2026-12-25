@@ -84,13 +84,13 @@ export function planProcessOrders(hydrated: HydratedProcessDesign): PlannedProce
     // denomination pin, a dispute forum) — fold into EVERY node's clause bag,
     // so every agreement carries them and every party signs them. Mechanical:
     // neither the designer nor any party repeats anything.
-    const processClauses = processDesign.processClauses ?? {};
+    const processDesignClauses = processDesign.processDesignClauses ?? {};
     return orderedIds.map((id, index) => {
         const entry = byId.get(id) as ProcessDesignAgreement;
         return {
             nodeId: id,
             agreementHash: entry.agreementHash,
-            clauses: { ...processClauses, ...agreementClauses(hydrated, entry) },
+            clauses: { ...processDesignClauses, ...agreementClauses(hydrated, entry) },
             parentLocalIds: [...processDesignFollows(entry)],
             index,
         };

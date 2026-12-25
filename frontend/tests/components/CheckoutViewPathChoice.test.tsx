@@ -65,7 +65,7 @@ vi.mock("@/lib/registries/useRegisteredCatalogs", async () => {
                     status: "present",
                     value: [...alone.read.value, {
                         address: m.coSeller, name: "Courier", items: [], acceptedTokens: [],
-                        processBindings: [{ bindingId: "b", subjectAddress: m.coSeller, processDesignHash: `0x${"00".repeat(32)}`, paths: m.coPaths }],
+                        processDesignBindings: [{ bindingId: "b", subjectAddress: m.coSeller, processDesignHash: `0x${"00".repeat(32)}`, paths: m.coPaths }],
                     }],
                 },
             }

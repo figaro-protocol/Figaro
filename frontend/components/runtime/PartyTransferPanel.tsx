@@ -52,7 +52,7 @@ const roleWords = (roles: Recipient["roles"]) =>
 
 interface Props {
     /** The process's token, as its orders committed it. */
-    currency: Address;
+    token: Address;
     /** The connected wallet, a party of the process. */
     self: Address;
     /** The process's orders, as its public events name them. */
@@ -79,12 +79,12 @@ interface Props {
  * resolution); mounted by `OrderTimelineView` only for a party of an open
  * process.
  */
-export function PartyTransferPanel({ currency, self, orders, onBatchPath }: Props) {
+export function PartyTransferPanel({ token, self, orders, onBatchPath }: Props) {
     const recipients = useMemo(() => transferRecipients(orders, self), [orders, self]);
-    const { decimals, loading: decimalsLoading } = useTokenDecimals(currency);
-    const { data: symbol } = useTokenSymbol(currency);
-    const { read: balanceRead, refetch: refetchBalance } = useTokenBalance(currency, self);
-    const { transfer, transferCall, isSending } = useTokenTransfer({ tokenAddress: currency, owner: self });
+    const { decimals, loading: decimalsLoading } = useTokenDecimals(token);
+    const { data: symbol } = useTokenSymbol(token);
+    const { read: balanceRead, refetch: refetchBalance } = useTokenBalance(token, self);
+    const { transfer, transferCall, isSending } = useTokenTransfer({ tokenAddress: token, owner: self });
     const [to, setTo] = useState<string>("");
     const [amount, setAmount] = useState("");
     const { error, run } = useBusyAction();
@@ -124,7 +124,7 @@ export function PartyTransferPanel({ currency, self, orders, onBatchPath }: Prop
                 </p>
             )}
             <p className="text-xs text-ink-muted font-mono break-all" data-testid="party-transfer-token">
-                Token {currency}
+                Token {token}
             </p>
             {balanceRead.status === "present" && decimals !== undefined && (
                 <p className="text-xs text-ink-body" data-testid="party-transfer-balance">

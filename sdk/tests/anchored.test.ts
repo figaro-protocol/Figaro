@@ -26,7 +26,7 @@ import {
     type Agreement,
 } from "../src/agreement.js";
 import { computeClauseKey } from "../src/discovery.js";
-import { PROCESS_CLAUSES_LEAF_KEY, ProcessDesignRefusedError, agreementHashOf, processDesignHashOf, type ProcessDesign } from "../src/process.js";
+import { PROCESS_DESIGN_CLAUSES_LEAF_KEY, ProcessDesignRefusedError, agreementHashOf, processDesignHashOf, type ProcessDesign } from "../src/process.js";
 import { keyOf, rawSpecOf } from "./specFixtures.js";
 import { ANVIL_ACCOUNTS } from "../../test/fixtures/anvilAccounts.js";
 
@@ -121,7 +121,7 @@ describe("anchorProcessDesign", () => {
         expect(anchorProcessDesign(changed, processDesignHashOf(processDesign))).toBeNull();
     });
     it("refuses an agreement whose key is malformed or reserved", () => {
-        for (const agreementHash of ["0x1234", PROVENANCE_LEAF_KEY, PROCESS_CLAUSES_LEAF_KEY]) {
+        for (const agreementHash of ["0x1234", PROVENANCE_LEAF_KEY, PROCESS_DESIGN_CLAUSES_LEAF_KEY]) {
             expect(anchorProcessDesign({ agreements: [{ id: "agreement-0", agreementHash, clauses: {} }] }, OTHER)).toBeNull();
         }
     });
@@ -154,7 +154,7 @@ describe("anchorRegisteredAgreement", () => {
         }
         expect(anchorRegisteredAgreement(composed, "0x1234")).toBeNull();
         expect(anchorRegisteredAgreement(composed, PROVENANCE_LEAF_KEY)).toBeNull();
-        expect(anchorRegisteredAgreement(composed, PROCESS_CLAUSES_LEAF_KEY)).toBeNull();
+        expect(anchorRegisteredAgreement(composed, PROCESS_DESIGN_CLAUSES_LEAF_KEY)).toBeNull();
     });
     it("strips prototype-pollution keys from what it parses", () => {
         const hostile = `{"__proto__":{"polluted":true},"clauses":${JSON.stringify(composed.clauses)}}`;
@@ -201,7 +201,7 @@ describe("hydrateProcessDesign: a clause key stands at one level", () => {
         fills: Record<string, Record<string, unknown>> = {},
     ): { design: ProcessDesign; read: () => Promise<unknown> } => ({
         design: {
-            processClauses: { [designKey]: { currency: T1 } },
+            processDesignClauses: { [designKey]: { token: T1 } },
             agreements: [{ id: "agreement-0", agreementHash: agreementHashOf(registered), clauses: fills, follows: [] }],
         },
         read: async () => registered,
@@ -210,7 +210,7 @@ describe("hydrateProcessDesign: a clause key stands at one level", () => {
         new RegExp(`clause ${PIN}.*agreement-0.*${agreementHashOf(registered)}`, "i");
 
     it("refuses a design that pins one token and binds an agreement pinning another", async () => {
-        const registered = { clauses: { [keyOf("figaro-commerce")]: {}, [PIN]: { currency: T2 } } };
+        const registered = { clauses: { [keyOf("figaro-commerce")]: {}, [PIN]: { token: T2 } } };
         const { design, read } = over(registered);
         await expect(hydrateProcessDesign(design, read)).rejects.toThrow(refusal(registered));
         // A refusal, told apart from a design that could not be read.
@@ -228,15 +228,15 @@ describe("hydrateProcessDesign: a clause key stands at one level", () => {
         const registered = { clauses: { [PIN]: {} } };
         const bare = over(registered);
         await expect(hydrateProcessDesign(bare.design, bare.read)).rejects.toThrow(refusal(registered));
-        const filled = over(registered, PIN, { [PIN]: { currency: T2 } });
+        const filled = over(registered, PIN, { [PIN]: { token: T2 } });
         await expect(hydrateProcessDesign(filled.design, filled.read)).rejects.toThrow(refusal(registered));
     });
 
     it("refuses it when the two keys differ only in letter case", async () => {
-        const registered = { clauses: { [PIN]: { currency: T2 } } };
+        const registered = { clauses: { [PIN]: { token: T2 } } };
         const { design, read } = over(registered, upper(PIN));
         await expect(hydrateProcessDesign(design, read)).rejects.toThrow(refusal(registered));
-        const shouted = { clauses: { [upper(PIN)]: { currency: T2 } } };
+        const shouted = { clauses: { [upper(PIN)]: { token: T2 } } };
         const lower = over(shouted);
         await expect(hydrateProcessDesign(lower.design, lower.read)).rejects.toThrow(refusal(shouted));
     });

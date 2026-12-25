@@ -37,7 +37,7 @@ function draft(slug: string, name: string): DesignSnapshot {
         slug,
         name,
         clausesByOrderId: { [drawn.orders[1].orderHash]: { [`0x${"a1".repeat(32)}`]: { note: "unsaved" } } },
-        processClauses: { [`0x${"c3".repeat(32)}`]: { forum: "kleros" } },
+        processDesignClauses: { [`0x${"c3".repeat(32)}`]: { forum: "kleros" } },
     });
 }
 
@@ -45,8 +45,8 @@ beforeEach(() => {
     window.localStorage.clear();
     // Unsaved work on the new design and on a saved draft, and the saved draft.
     saveAutosave(null, draft("", "Unsaved work"));
-    saveAutosave("asm-draft-0000beef", draft("asm-draft-0000beef", "Unsaved edit"));
-    saveNamedDraft(draft("asm-draft-0000beef", "Saved draft"));
+    saveAutosave("process-design-draft-0000beef", draft("process-design-draft-0000beef", "Unsaved edit"));
+    saveNamedDraft(draft("process-design-draft-0000beef", "Saved draft"));
 });
 
 describe("ViewProcessDesignClient — reading a process design leaves the drafts as they were", () => {
@@ -54,10 +54,10 @@ describe("ViewProcessDesignClient — reading a process design leaves the drafts
         mocks.readContract.mockResolvedValue([AUTHOR, 1n, false, "ipfs://a"]);
         const before = designerStorage();
         expect(Object.keys(before).sort()).toEqual([
-            "figaro:designer:autosave:drafts:asm-draft-0000beef",
+            "figaro:designer:autosave:drafts:process-design-draft-0000beef",
             "figaro:designer:autosave:new",
             "figaro:designer:drafts",
-            "figaro:designer:drafts:asm-draft-0000beef",
+            "figaro:designer:drafts:process-design-draft-0000beef",
         ]);
         render(<ViewProcessDesignClient slug={SLUG} />);
         // The page has resolved the published process design and read its binding.
@@ -67,7 +67,7 @@ describe("ViewProcessDesignClient — reading a process design leaves the drafts
 
     it("a saved draft opened for review writes no draft and no autosave", async () => {
         const before = designerStorage();
-        render(<ViewProcessDesignClient slug="asm-draft-0000beef" />);
+        render(<ViewProcessDesignClient slug="process-design-draft-0000beef" />);
         await waitFor(() => expect(screen.getByTestId("view-canvas").getAttribute("data-orders")).toBe("2"));
         expect(designerStorage()).toEqual(before);
     });

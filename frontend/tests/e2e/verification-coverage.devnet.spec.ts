@@ -78,11 +78,11 @@ test.describe('VERIFICATION COVERAGE — a committed order on /sign, evidence re
         // picks the token from the seller's accepted tokens, so the spec reads
         // whichever one the event names, just before and at the commit.
         const { buyerBond, sellerBond } = calculateBonds(event.args.runningTotal!, event.args.payment!);
-        const currency = event.args.token! as Hex;
+        const token = event.args.token! as Hex;
         const at = event.blockNumber!;
         const [buyerBefore, sellerBefore, coreBefore, buyerAfter, sellerAfter, coreAfter] = await Promise.all([
-            tokenBalance(currency, BUYER, at - 1n), tokenBalance(currency, SELLER, at - 1n), tokenBalance(currency, core, at - 1n),
-            tokenBalance(currency, BUYER, at), tokenBalance(currency, SELLER, at), tokenBalance(currency, core, at),
+            tokenBalance(token, BUYER, at - 1n), tokenBalance(token, SELLER, at - 1n), tokenBalance(token, core, at - 1n),
+            tokenBalance(token, BUYER, at), tokenBalance(token, SELLER, at), tokenBalance(token, core, at),
         ]);
         expect(buyerBefore - buyerAfter, 'buyer bonded 2× payment').toBe(buyerBond);
         expect(sellerBefore - sellerAfter, 'seller bonded 2× cumulative value').toBe(sellerBond);

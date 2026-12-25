@@ -63,7 +63,7 @@ describe("parseProcessDesignJson", () => {
         const r = parseProcessDesignJson(JSON.stringify({ agreements: [entry] }));
         expect(r.ok).toBe(false);
         expect(narrow(r, "ok", false).error).toMatch(/clause key/);
-        const terms = parseProcessDesignJson(JSON.stringify({ ...processDesign, processClauses: { "some-term": {} } }));
+        const terms = parseProcessDesignJson(JSON.stringify({ ...processDesign, processDesignClauses: { "some-term": {} } }));
         expect(terms.ok).toBe(false);
     });
 
@@ -109,7 +109,7 @@ describe("hydrateImportedProcessDesign", () => {
     it("says a pasted composition is refused, not unread, when a clause key stands in the design and in an agreement", async () => {
         const { processDesign, agreements } = hydrateAuthored(authoredOf());
         // A hand-written design: the clause its agreements compose, written for the whole process design too.
-        const overlapping = { ...processDesign, processClauses: { [keyOf("figaro-commerce")]: {} } };
+        const overlapping = { ...processDesign, processDesignClauses: { [keyOf("figaro-commerce")]: {} } };
         const parsed = narrow(parseProcessDesignJson(canonicalize({ processDesign: overlapping, agreements })), "ok", true);
         const result = await hydrateImportedProcessDesign(parsed);
         expect(result).toEqual({

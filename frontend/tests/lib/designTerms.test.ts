@@ -73,7 +73,7 @@ const UNSERVED = "0x000000000000000000000000000000000000000000000000000000000000
 
 function design(): HydratedProcessDesign {
     return hydrateAuthored({
-        processClauses: { [UTILITY_TOKEN.clauseKey]: { currency: TOKEN } },
+        processDesignClauses: { [UTILITY_TOKEN.clauseKey]: { token: TOKEN } },
         agreements: [
             {
                 id: "agreement-0",
@@ -138,7 +138,7 @@ describe("projectDesignTerms — a registered process design read as terms", () 
         const terms = projectDesignTerms(design());
         expect(field(clause(terms, 1, GEOLOCATION.clauseKey), "geocoder")).toMatchObject({ filledBy: "designer", designerValue: [GEOCODER], private: false });
         const processTerm = terms.processTerms.flatMap((g) => g.clauses).find((c) => c.clauseKey === UTILITY_TOKEN.clauseKey);
-        expect(field(processTerm, "currency")).toMatchObject({ filledBy: "designer", designerValue: [TOKEN] });
+        expect(field(processTerm, "token")).toMatchObject({ filledBy: "designer", designerValue: [TOKEN] });
     });
 
     it("marks a private field, and lists no blinding field", () => {

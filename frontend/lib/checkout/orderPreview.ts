@@ -77,7 +77,7 @@ export type ConfirmationIntent = "sign" | "commit";
  *  a leg already signed that the send carries. */
 export interface SwapConfirmationDetails {
     inputToken: string;
-    currency: string;
+    token: string;
     /** The maximum input the swap may consume — the figure being authorized. */
     maxInput: bigint;
     /** The slippage margin `maxInput` carries over the venue's quote, in basis

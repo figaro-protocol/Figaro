@@ -4,7 +4,7 @@ Each file here is a real-world composition a newcomer can recognize, fork, and
 bind to on day one, written in the readable shape: one agreement per order
 (`agreements[]`), each naming the written agreement it binds (`agreement`, a
 file in `agreements/`, the sibling directory) and carrying its own topology
-(`follows`, `agreement-<j>` labels); `processClauses` by clause name
+(`follows`, `agreement-<j>` labels); `processDesignClauses` by clause name
 (`name@version`) for the terms composed once for the whole design. The
 agreements are written first and reused: `agreements/counter-sale.json` is
 bound by `pos.json` and `equipment-hire.json`, `freelance-deliverable.json` by
@@ -48,7 +48,7 @@ agreement — the bytes must pin byte-identical on any network for the
 pins them first).
 
 A reference that composes `figaro-utility-token` (`equipment-hire.json`) is the one exception to "re-anchoring is a no-op over the checked-in bytes": the
-clause's `currency` is a live ERC-20 address, new on every fresh deploy, so the
+clause's `token` is a live ERC-20 address, new on every fresh deploy, so the
 written file leaves the pin unfilled (`"figaro-utility-token": {}` — a required
 field missing, which the format refuses to sign) and the populate path fills
 the deployment's token into it before anchoring (the SDK's

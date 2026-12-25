@@ -162,14 +162,14 @@ describe("RegistryExplorer — a row only once its content resolves; a failed re
         searchParams = "family=process-designs";
         clauseEventsMock.mockReturnValue(present([]));
         processDesignsMock.mockReturnValue(present([
-            { slug: "asm-fresh", registeredBy: "0xAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", processDesignHash: "0x1", contentURI: "ipfs://a", blockNumber: 2n, networkTargets: [], state: "loading", name: "asm-fresh", agreementCount: null, clauses: null, hydratedProcessDesign: null },
-            { slug: "asm-named", registeredBy: "0xAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", processDesignHash: "0x2", contentURI: "ipfs://b", blockNumber: 3n, networkTargets: [], state: "loaded", name: "Containerized import chain", agreementCount: 3, clauses: [], hydratedProcessDesign: { processDesign: { name: "Containerized import chain", summary: "Six bonded parties move a container.", agreements: [] }, agreements: {} } },
+            { slug: "process-design-fresh", registeredBy: "0xAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", processDesignHash: "0x1", contentURI: "ipfs://a", blockNumber: 2n, networkTargets: [], state: "loading", name: "process-design-fresh", agreementCount: null, clauses: null, hydratedProcessDesign: null },
+            { slug: "process-design-named", registeredBy: "0xAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", processDesignHash: "0x2", contentURI: "ipfs://b", blockNumber: 3n, networkTargets: [], state: "loaded", name: "Containerized import chain", agreementCount: 3, clauses: [], hydratedProcessDesign: { processDesign: { name: "Containerized import chain", summary: "Six bonded parties move a container.", agreements: [] }, agreements: {} } },
         ]));
 
         render(<RegistryExplorer />);
 
-        expect(screen.queryByTestId("process-design-view-asm-fresh")).toBeNull();
-        expect(screen.getByTestId("process-design-view-asm-named").textContent).toBe("Containerized import chain");
+        expect(screen.queryByTestId("process-design-view-process-design-fresh")).toBeNull();
+        expect(screen.getByTestId("process-design-view-process-design-named").textContent).toBe("Containerized import chain");
         expect(screen.getByText("Six bonded parties move a container.")).toBeTruthy();
     });
 });

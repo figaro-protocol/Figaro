@@ -205,11 +205,11 @@ describe("StoredDocument — the pinned document, verbatim", () => {
         };
         const hash = processDesignHashOf(processDesign as Parameters<typeof processDesignHashOf>[0]);
         fetchCappedContentMock.mockResolvedValue(served(JSON.stringify(processDesign, null, 2)));
-        mount({ id: "process-design-asm-1", anchoredHash: hash, anchor: "process-design-hash" });
-        screen.getByTestId("stored-toggle-process-design-asm-1").click();
+        mount({ id: "process-design-1", anchoredHash: hash, anchor: "process-design-hash" });
+        screen.getByTestId("stored-toggle-process-design-1").click();
 
-        expect((await screen.findByTestId("stored-verdict-process-design-asm-1")).textContent).toMatch(/reproduces the anchor/i);
-        const panel = screen.getByTestId("stored-panel-process-design-asm-1");
+        expect((await screen.findByTestId("stored-verdict-process-design-1")).textContent).toMatch(/reproduces the anchor/i);
+        const panel = screen.getByTestId("stored-panel-process-design-1");
         expect(panel.textContent).toMatch(/process design hash/i);
         expect(panel.textContent).toMatch(/editorial wording rides in the same document/i);
     });

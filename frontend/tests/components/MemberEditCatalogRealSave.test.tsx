@@ -137,7 +137,7 @@ describe("MemberEditCatalog — the save, through the real publish and the real 
         expect(profile.name).toBe(`Bakery ${seq}`);
         expect(profile.description).toBe("Bread every morning");
         expect(profile.defaultTokenAddress).toBe(TOKEN);
-        expect(profile.processBindings).toEqual([{ bindingId: "b1", subjectAddress: SELLER, processDesignHash: DESIGN, coSellerBindings: [] }]);
+        expect(profile.processDesignBindings).toEqual([{ bindingId: "b1", subjectAddress: SELLER, processDesignHash: DESIGN, coSellerBindings: [] }]);
 
         // One write, simulated first: the registry's updateProfile with the new profile's URI, from the member.
         const call = { address: MEMBERS_REGISTRY, functionName: "updateProfile", args: [`ipfs://${profileCid}`], account: SELLER };

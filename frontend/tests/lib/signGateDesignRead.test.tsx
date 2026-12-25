@@ -117,7 +117,7 @@ vi.mock("@/lib/registries/profileFetcher", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/profileFetcher")>()),
     profileReaderForChain: () => async () => ({
         name: "Seller",
-        processBindings: (await import("../support/memberLandingReads")).processBindingsOf(SELLER, designed),
+        processDesignBindings: (await import("../support/memberLandingReads")).processDesignBindingsOf(SELLER, designed),
     }),
 }));
 
@@ -131,14 +131,14 @@ const { useOrderCommitmentFlow } = await import("@/lib/checkout/orderCommitmentF
 let caseId = 0;
 function design(
     extraClauses: Record<string, Record<string, unknown>> = {},
-    processClauses?: (documents: unknown[]) => Record<string, Record<string, unknown>>,
+    processDesignClauses?: (documents: unknown[]) => Record<string, Record<string, unknown>>,
 ) {
     caseId += 1;
     const documents = [{ documentHash: `0x${"d0".repeat(32)}`, documentVersion: "1.0.0", documentTitle: `Terms ${caseId}` }];
     const registered: RegisteredAgreement = { clauses: { [keyOf("figaro-commerce")]: {}, [keyOf("figaro-consent")]: { documents }, ...extraClauses } };
     const agreementHash = agreementHashOf(registered);
     const processDesign: ProcessDesign = {
-        ...(processClauses ? { processClauses: processClauses(documents) } : {}),
+        ...(processDesignClauses ? { processDesignClauses: processDesignClauses(documents) } : {}),
         agreements: [{ id: "agreement-0", agreementHash, clauses: {} }],
     };
     const processDesignHash = processDesignHashOf(processDesign);
@@ -220,7 +220,7 @@ describe("both sign flows read and verify the design the agreement names", () =>
     it("refuses an agreement whose process design does not verify against its process design hash", async () => {
         const d = design();
         d.anchor();
-        pinned.set(`ipfs://process-design-${d.id}`, JSON.stringify({ ...d.processDesign, processClauses: { [keyOf("figaro-consent")]: {} } }));
+        pinned.set(`ipfs://process-design-${d.id}`, JSON.stringify({ ...d.processDesign, processDesignClauses: { [keyOf("figaro-consent")]: {} } }));
         const { result } = renderHook(() => useOrderCommitmentFlow());
         await expect(result.current.acceptOrder(payloadFor(d))).rejects.toThrow(/was not read/);
         await expect(result.current.commitOrder(signed(payloadFor(d)))).rejects.toThrow(/was not read/);
@@ -351,10 +351,10 @@ describe("the sign gate judges the order the checkout walk planned", () => {
             {
                 buyer: BUYER,
                 leadSellerAddress: SELLER,
-                currency: TOKEN,
+                token: TOKEN,
                 payment: 1_000_000n,
                 lineItems: [{ itemId: "i1", name: "Coffee", quantity: 1, unitPrice: "1000000" }],
-                processDesign: { slug: "asm-pos", name: "Point of sale", hydratedProcessDesign, coSellerBindings: [] },
+                processDesign: { slug: "process-design-pos", name: "Point of sale", hydratedProcessDesign, coSellerBindings: [] },
                 sellerCatalogs: [],
                 tokenDecimals: 6,
                 salt: () => 1n,

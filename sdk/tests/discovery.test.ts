@@ -19,7 +19,7 @@ import { CORE } from "./parties.js";
 
 const MEMBER_A = "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" as Address;
 const MEMBER_B = "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" as Address;
-const ASM_REGISTERED_BY = "0xcccccccccccccccccccccccccccccccccccccccc" as Address;
+const PROCESS_DESIGN_REGISTERED_BY = "0xcccccccccccccccccccccccccccccccccccccccc" as Address;
 const CLAUSE_REGISTERED_BY = "0xdddddddddddddddddddddddddddddddddddddddd" as Address;
 const TX = "0x00000000000000000000000000000000000000000000000000000000000000f1" as Hex;
 const COMP_1 = "0x0000000000000000000000000000000000000000000000000000000000000011" as Hex;
@@ -93,10 +93,10 @@ describe("DiscoveryGraph — process designs", () => {
     it("surfaces registered process designs and de-surfaces on withdraw", () => {
         const g = reconstructDiscovery(mkEvents({
             processDesignRegistered: [
-                { processDesignHash: COMP_1, registeredBy: ASM_REGISTERED_BY, contentURI: "ipfs://a1", blockNumber: 1, logIndex: 0, transactionHash: TX },
-                { processDesignHash: COMP_2, registeredBy: ASM_REGISTERED_BY, contentURI: "ipfs://a2", blockNumber: 1, logIndex: 1, transactionHash: TX },
+                { processDesignHash: COMP_1, registeredBy: PROCESS_DESIGN_REGISTERED_BY, contentURI: "ipfs://a1", blockNumber: 1, logIndex: 0, transactionHash: TX },
+                { processDesignHash: COMP_2, registeredBy: PROCESS_DESIGN_REGISTERED_BY, contentURI: "ipfs://a2", blockNumber: 1, logIndex: 1, transactionHash: TX },
             ],
-            processDesignWithdrawn: [{ processDesignHash: COMP_1, registeredBy: ASM_REGISTERED_BY, blockNumber: 9, logIndex: 0 }],
+            processDesignWithdrawn: [{ processDesignHash: COMP_1, registeredBy: PROCESS_DESIGN_REGISTERED_BY, blockNumber: 9, logIndex: 0 }],
         }));
         const live = g.getProcessDesigns();
         expect(live).toHaveLength(1);
@@ -113,13 +113,13 @@ describe("DiscoveryGraph — registered agreements", () => {
     it("surfaces live agreements, de-surfaces on withdraw, and keeps the binding readable whatever the stake", () => {
         const g = reconstructDiscovery(mkEvents({
             agreementRegistered: [
-                { agreementHash: AGR_1, registeredBy: ASM_REGISTERED_BY, contentURI: "ipfs://g1", blockNumber: 3, logIndex: 0, transactionHash: null },
-                { agreementHash: AGR_2, registeredBy: ASM_REGISTERED_BY, contentURI: "ipfs://g2", blockNumber: 4, logIndex: 1, transactionHash: null },
+                { agreementHash: AGR_1, registeredBy: PROCESS_DESIGN_REGISTERED_BY, contentURI: "ipfs://g1", blockNumber: 3, logIndex: 0, transactionHash: null },
+                { agreementHash: AGR_2, registeredBy: PROCESS_DESIGN_REGISTERED_BY, contentURI: "ipfs://g2", blockNumber: 4, logIndex: 1, transactionHash: null },
             ],
-            agreementWithdrawn: [{ agreementHash: AGR_1, registeredBy: ASM_REGISTERED_BY, blockNumber: 9, logIndex: 0 }],
+            agreementWithdrawn: [{ agreementHash: AGR_1, registeredBy: PROCESS_DESIGN_REGISTERED_BY, blockNumber: 9, logIndex: 0 }],
         }));
         expect(g.getAgreements()).toEqual([{
-            agreementHash: AGR_2, contentURI: "ipfs://g2", registeredBy: ASM_REGISTERED_BY, registeredAt: 4, stakeWithdrawn: false,
+            agreementHash: AGR_2, contentURI: "ipfs://g2", registeredBy: PROCESS_DESIGN_REGISTERED_BY, registeredAt: 4, stakeWithdrawn: false,
         }]);
         expect(g.getAgreement(AGR_1)).toBeUndefined();
         expect(g.getAgreement(AGR_2.toUpperCase().replace("0X", "0x") as Hex)?.contentURI).toBe("ipfs://g2");
@@ -131,7 +131,7 @@ describe("DiscoveryGraph — registered agreements", () => {
     it("first-seen wins for a key", () => {
         const g = reconstructDiscovery(mkEvents({
             agreementRegistered: [
-                { agreementHash: AGR_1, registeredBy: ASM_REGISTERED_BY, contentURI: "ipfs://first", blockNumber: 1, logIndex: 0, transactionHash: null },
+                { agreementHash: AGR_1, registeredBy: PROCESS_DESIGN_REGISTERED_BY, contentURI: "ipfs://first", blockNumber: 1, logIndex: 0, transactionHash: null },
                 { agreementHash: AGR_1, registeredBy: MEMBER_A, contentURI: "ipfs://second", blockNumber: 2, logIndex: 0, transactionHash: null },
             ],
         }));
@@ -247,9 +247,9 @@ describe("registry log parsers (decode round-trip — no chain)", () => {
     });
 
     it("parses the list of keys' Registered + DepositWithdrawn keyed by processDesignHash", () => {
-        const reg = mkLog("Registered(bytes32,bytes32,address,string)", [PROCESS_DESIGN_KIND, COMP_1, addrTopic(ASM_REGISTERED_BY)],
+        const reg = mkLog("Registered(bytes32,bytes32,address,string)", [PROCESS_DESIGN_KIND, COMP_1, addrTopic(PROCESS_DESIGN_REGISTERED_BY)],
             [{ type: "string" }], ["ipfs://a"], 1n, 0);
-        const wd = mkLog("DepositWithdrawn(bytes32,bytes32,address,uint256)", [PROCESS_DESIGN_KIND, COMP_1, addrTopic(ASM_REGISTERED_BY)],
+        const wd = mkLog("DepositWithdrawn(bytes32,bytes32,address,uint256)", [PROCESS_DESIGN_KIND, COMP_1, addrTopic(PROCESS_DESIGN_REGISTERED_BY)],
             [{ type: "uint256" }], [10n], 2n, 0);
         const parsed = parseProcessDesignRegistryLogs([reg, wd]);
         expect(parsed.registered[0].processDesignHash).toBe(COMP_1);
@@ -259,13 +259,13 @@ describe("registry log parsers (decode round-trip — no chain)", () => {
 
     it("parses the list of keys' Registered + DepositWithdrawn keyed by agreementHash", () => {
         const AGR = ("0x" + "e1".repeat(32)) as Hex;
-        const reg = mkLog("Registered(bytes32,bytes32,address,string)", [AGREEMENT_KIND, AGR, addrTopic(ASM_REGISTERED_BY)],
+        const reg = mkLog("Registered(bytes32,bytes32,address,string)", [AGREEMENT_KIND, AGR, addrTopic(PROCESS_DESIGN_REGISTERED_BY)],
             [{ type: "string" }], ["ipfs://g"], 5n, 2);
-        const wd = mkLog("DepositWithdrawn(bytes32,bytes32,address,uint256)", [AGREEMENT_KIND, AGR, addrTopic(ASM_REGISTERED_BY)],
+        const wd = mkLog("DepositWithdrawn(bytes32,bytes32,address,uint256)", [AGREEMENT_KIND, AGR, addrTopic(PROCESS_DESIGN_REGISTERED_BY)],
             [{ type: "uint256" }], [10n], 6n, 0);
         const parsed = parseAgreementRegistryLogs([reg, wd]);
         expect(parsed.registered[0]).toMatchObject({ agreementHash: AGR, contentURI: "ipfs://g", blockNumber: 5, logIndex: 2 });
-        expect(parsed.registered[0].registeredBy.toLowerCase()).toBe(ASM_REGISTERED_BY);
+        expect(parsed.registered[0].registeredBy.toLowerCase()).toBe(PROCESS_DESIGN_REGISTERED_BY);
         expect(parsed.withdrawn[0].agreementHash).toBe(AGR);
         // A member's registration is not a key registration: the members
         // registry is a contract of its own.
@@ -276,13 +276,13 @@ describe("registry log parsers (decode round-trip — no chain)", () => {
         // and no process design's, and a kind no tool names is none of the three.
         expect(parseClauseRegistryLogs([reg]).registered).toHaveLength(0);
         expect(parseProcessDesignRegistryLogs([reg]).registered).toHaveLength(0);
-        const strangers = mkLog("Registered(bytes32,bytes32,address,string)", [keccak256(toBytes("a stranger's kind")), AGR, addrTopic(ASM_REGISTERED_BY)],
+        const strangers = mkLog("Registered(bytes32,bytes32,address,string)", [keccak256(toBytes("a stranger's kind")), AGR, addrTopic(PROCESS_DESIGN_REGISTERED_BY)],
             [{ type: "string" }], ["ipfs://s"], 7n, 0);
         expect(parseAgreementRegistryLogs([strangers]).registered).toHaveLength(0);
     });
 
     it("end-to-end: decoded logs fold to the correct live view", () => {
-        const regLog = mkLog("Registered(bytes32,bytes32,address,string)", [PROCESS_DESIGN_KIND, COMP_2, addrTopic(ASM_REGISTERED_BY)],
+        const regLog = mkLog("Registered(bytes32,bytes32,address,string)", [PROCESS_DESIGN_KIND, COMP_2, addrTopic(PROCESS_DESIGN_REGISTERED_BY)],
             [{ type: "string" }], ["ipfs://live"], 1n, 0);
         const { registered, withdrawn } = parseProcessDesignRegistryLogs([regLog]);
         const g = reconstructDiscovery({
@@ -329,19 +329,19 @@ describe("computeClauseKey and DiscoveryGraph — the edges of each check", () =
                 { clauseKey: KEY_1, contentURI: "ipfs://second", registeredBy: MEMBER_A, blockNumber: 2, logIndex: 0, transactionHash: null },
             ],
             processDesignRegistered: [
-                { processDesignHash: COMP_1, registeredBy: ASM_REGISTERED_BY, contentURI: "ipfs://first", blockNumber: 1, logIndex: 0, transactionHash: null },
+                { processDesignHash: COMP_1, registeredBy: PROCESS_DESIGN_REGISTERED_BY, contentURI: "ipfs://first", blockNumber: 1, logIndex: 0, transactionHash: null },
                 { processDesignHash: COMP_1, registeredBy: MEMBER_A, contentURI: "ipfs://second", blockNumber: 2, logIndex: 0, transactionHash: null },
             ] as DiscoveryEvents["processDesignRegistered"],
         }));
         expect(g.getClauses()).toEqual([{ clauseKey: KEY_1, contentURI: "ipfs://first", registeredBy: CLAUSE_REGISTERED_BY, stakeWithdrawn: false }]);
-        expect(g.getProcessDesigns()).toEqual([{ processDesignHash: COMP_1, registeredBy: ASM_REGISTERED_BY, contentURI: "ipfs://first" }]);
+        expect(g.getProcessDesigns()).toEqual([{ processDesignHash: COMP_1, registeredBy: PROCESS_DESIGN_REGISTERED_BY, contentURI: "ipfs://first" }]);
     });
 
     it("a withdrawal of a key never registered changes nothing and throws nothing", () => {
         const g = new DiscoveryGraph();
         g.applyEvents(mkEvents({
             clauseWithdrawn: [{ clauseKey: KEY_2, registeredBy: CLAUSE_REGISTERED_BY, blockNumber: 3, logIndex: 0 }],
-            processDesignWithdrawn: [{ processDesignHash: COMP_2, registeredBy: ASM_REGISTERED_BY, blockNumber: 3, logIndex: 0 }],
+            processDesignWithdrawn: [{ processDesignHash: COMP_2, registeredBy: PROCESS_DESIGN_REGISTERED_BY, blockNumber: 3, logIndex: 0 }],
             agreementWithdrawn: [{ agreementHash: KEY_2, registeredBy: CLAUSE_REGISTERED_BY, blockNumber: 3, logIndex: 0 }],
         } as Partial<DiscoveryEvents>));
         expect(g.getClauses()).toEqual([]);

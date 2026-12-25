@@ -49,7 +49,7 @@ type MockApi = {
         payment?: string;
         origin?: string;
         destination?: string;
-        currency?: string;
+        token?: string;
     }) => Promise<{ processId: string; orderId: number; ipfsHash: string | null }>;
     subOrder: (opts: {
         processId: string;
@@ -172,7 +172,7 @@ export default function ClientInit() {
             if (_win && typeof _win.__FIGARO_MOCK_API__ === 'object') return;
 
             if (_win) _win.__FIGARO_MOCK_API__ = {
-                createOrder: async (opts: { counterparty?: string; payment?: string; origin?: string; destination?: string; currency?: string }) => {
+                createOrder: async (opts: { counterparty?: string; payment?: string; origin?: string; destination?: string; token?: string }) => {
                     const paymentWei = mockPaymentWei(opts?.payment);
                     const processId = textToBytes32(`proc-${Date.now()}`);
                     const orderId = Date.now();

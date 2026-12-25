@@ -197,7 +197,7 @@ export interface OrderNodeModel {
     processId: string;
     buyer: `0x${string}`;
     seller: `0x${string}`;
-    currency?: `0x${string}`;
+    token?: `0x${string}`;
     payment: bigint;
     state: string;
     /** The bytes32 order hashes this order follows, from its agreement's
@@ -219,7 +219,7 @@ export interface ProcessModel {
     processId: string;
     /** The chain's root (`isProcessRoot`); null when the read holds no root. */
     rootOrderId: string | null;
-    currency?: `0x${string}`;
+    token?: `0x${string}`;
     /** The root order's committed modality: the value of the field a
      *  committed clause's spec marks (`block.runtime.modality`), surfaced by
      *  the builder so the order page can show it without reading a clause

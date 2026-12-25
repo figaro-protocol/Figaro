@@ -49,7 +49,7 @@ const BAKERY = "0x00000000000000000000000000000000000000B2" as const;
 const member = (address: string, name: string, hashes: string[], over: Record<string, unknown> = {}) => ({
     address,
     stakeWithdrawn: false,
-    profile: { name, processBindings: hashes.map((processDesignHash) => ({ processDesignHash })) },
+    profile: { name, processDesignBindings: hashes.map((processDesignHash) => ({ processDesignHash })) },
     ...over,
 });
 
@@ -239,7 +239,7 @@ describe("the showcase at ?slug=", () => {
     });
 
     it("says nothing could be read at a slug no design is registered under, with the way back", () => {
-        m.params = new URLSearchParams({ slug: "asm-0000000000000000" });
+        m.params = new URLSearchParams({ slug: "process-design-0000000000000000" });
         render(<ProcessDesignsShowcase />);
         expect(screen.getByRole("heading", { name: "Not read." })).toBeInTheDocument();
         expect(screen.getByText(/No process at this address could be read from the network/)).toBeInTheDocument();

@@ -150,7 +150,7 @@ test.describe('the sign gate reads the design an agreement names (devnet)', () =
             profile: {
                 name: 'Sign gate seller',
                 description: 'Seeded by sign-gate-design.devnet.spec.ts',
-                processBindings: [forgedCase!.found.processDesignHash, unanchored].map((processDesignHash, i) => ({
+                processDesignBindings: [forgedCase!.found.processDesignHash, unanchored].map((processDesignHash, i) => ({
                     bindingId: `sign-gate-design-${i}`, subjectAddress: SELLER.address, processDesignHash, coSellerBindings: [],
                 })),
             },

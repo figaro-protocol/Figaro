@@ -107,10 +107,10 @@ vi.mock("@/lib/checkout/orderPreview", async (importOriginal) => ({
     requestSignConfirmation: (...args: unknown[]) => confirm(...args),
     requestCommitConfirmation: (...args: unknown[]) => commitConfirm(...args),
 }));
-const quoteFundingLeg = vi.fn(async (args: { inputToken: Hex; currency: Hex; bondAmount: bigint; deadline: bigint; chainId: number; slippageBps?: number }): Promise<FundingQuote> => {
+const quoteFundingLeg = vi.fn(async (args: { inputToken: Hex; token: Hex; bondAmount: bigint; deadline: bigint; chainId: number; slippageBps?: number }): Promise<FundingQuote> => {
     s.acts.push("quote");
     return {
-        inputToken: args.inputToken, currency: args.currency, router: `0x${"d0".repeat(20)}`,
+        inputToken: args.inputToken, token: args.token, router: `0x${"d0".repeat(20)}`,
         slippageBps: args.slippageBps ?? 0,
         maxInput: args.bondAmount + 7n, nonce: 42n, deadline: args.deadline, chainId: args.chainId,
         permit2: `0x${"a2".repeat(20)}`, coordinator: `0x${"c0".repeat(20)}`, swapData: "0xdead",
@@ -225,11 +225,11 @@ describe("signCommitment — the buyer's signature", () => {
         expect(quoteFundingLeg).toHaveBeenCalledTimes(1);
         // The margin the buyer set in the chooser is the one the quote's cap is built from.
         expect(quoteFundingLeg.mock.calls[0][0]).toEqual({
-            publicClient: s.client, chainId: 31337, inputToken: INPUT_TOKEN, currency: TOKEN,
+            publicClient: s.client, chainId: 31337, inputToken: INPUT_TOKEN, token: TOKEN,
             bondAmount: 200n, deadline: 9_999_999_999n, slippageBps: 300,
         });
         // The confirm's swap summary is the quote's figures and the signing party, nothing else.
-        expect(confirm).toHaveBeenCalledWith(p.commitment, p.agreement, { inputToken: INPUT_TOKEN, currency: TOKEN, maxInput: 207n, slippageBps: 300, party: BUYER }, [], null);
+        expect(confirm).toHaveBeenCalledWith(p.commitment, p.agreement, { inputToken: INPUT_TOKEN, token: TOKEN, maxInput: 207n, slippageBps: 300, party: BUYER }, [], null);
         expect(s.acts).toEqual(["quote", "confirm", "sign:Commitment", `sign:${s.typedData[1].primaryType}`]);
         // The witness the wallet signs carries the maxInput the confirm showed.
         expect((s.typedData[1].message as { permitted: { token: Hex; amount: bigint } }).permitted).toEqual({ token: INPUT_TOKEN, amount: 207n });
@@ -551,8 +551,8 @@ describe("acceptOrder — the seller's funded counter-signature", () => {
         const { result } = renderHook(() => useOrderCommitmentFlow());
         const { value } = await run(() => result.current.acceptOrder(incoming, { inputToken: INPUT_TOKEN, slippageBps: 50 }));
         expect(value).toBe(`0x${"cc".repeat(32)}`);
-        expect(quoteFundingLeg.mock.calls[0][0]).toMatchObject({ inputToken: INPUT_TOKEN, currency: TOKEN, bondAmount: 600n, slippageBps: 50 });
-        expect(confirm).toHaveBeenCalledWith(p.commitment, p.agreement, { inputToken: INPUT_TOKEN, currency: TOKEN, maxInput: 607n, slippageBps: 50, party: SELLER }, [], FEE_CONFIRMATION);
+        expect(quoteFundingLeg.mock.calls[0][0]).toMatchObject({ inputToken: INPUT_TOKEN, token: TOKEN, bondAmount: 600n, slippageBps: 50 });
+        expect(confirm).toHaveBeenCalledWith(p.commitment, p.agreement, { inputToken: INPUT_TOKEN, token: TOKEN, maxInput: 607n, slippageBps: 50, party: SELLER }, [], FEE_CONFIRMATION);
         // The seller's witness binds this commitment, in the seller's place.
         expect((s.typedData[1].message as { witness: { commitmentHash: Hex; role: number } }).witness).toMatchObject({
             commitmentHash: hashCommitmentStruct(p.commitment), role: 1,
@@ -585,7 +585,7 @@ describe("acceptOrder — the seller's funded counter-signature", () => {
         const { result } = renderHook(() => useOrderCommitmentFlow());
         await run(() => result.current.acceptOrder(incoming));
         expect(confirm).toHaveBeenCalledWith(p.commitment, p.agreement, null, [
-            { inputToken: INPUT_TOKEN, currency: TOKEN, maxInput: 211n, party: BUYER },
+            { inputToken: INPUT_TOKEN, token: TOKEN, maxInput: 211n, party: BUYER },
         ], FEE_CONFIRMATION);
         const { commit: broadcast } = commitSignedOrder.mock.calls[0][0];
         await broadcast(p.commitment, BUYER_SIG, SIG);
@@ -600,8 +600,8 @@ describe("acceptOrder — the seller's funded counter-signature", () => {
         await run(() => result.current.acceptOrder(incoming, { inputToken: INPUT_TOKEN, slippageBps: 50 }));
         expect(confirm).toHaveBeenCalledWith(
             p.commitment, p.agreement,
-            { inputToken: INPUT_TOKEN, currency: TOKEN, maxInput: 607n, slippageBps: 50, party: SELLER },
-            [{ inputToken: INPUT_TOKEN, currency: TOKEN, maxInput: 211n, party: BUYER }],
+            { inputToken: INPUT_TOKEN, token: TOKEN, maxInput: 607n, slippageBps: 50, party: SELLER },
+            [{ inputToken: INPUT_TOKEN, token: TOKEN, maxInput: 211n, party: BUYER }],
             FEE_CONFIRMATION,
         );
         const { commit: broadcast } = commitSignedOrder.mock.calls[0][0];
@@ -647,7 +647,7 @@ describe("commitOrder — the broadcast of a fully-signed order", () => {
         const { caught } = await run(() => result.current.commitOrder(payload));
         expect(caught).toBeUndefined();
         expect(commitConfirm).toHaveBeenCalledWith(p.commitment, p.agreement, [
-            { inputToken: INPUT_TOKEN, currency: TOKEN, maxInput: 211n, party: BUYER },
+            { inputToken: INPUT_TOKEN, token: TOKEN, maxInput: 211n, party: BUYER },
         ], FEE_CONFIRMATION);
         const { commit: broadcast } = commitSignedOrder.mock.calls[0][0];
         await broadcast(p.commitment, BUYER_SIG, SIG);

@@ -408,7 +408,7 @@ export interface ProcessRow {
     /** The bytes32 processId — the id `/audit/view?process=` takes. */
     processId: string;
     rootBuyer: string;
-    currency: string;
+    token: string;
     /** The accumulator at the process's last link. */
     runningTotal: bigint;
     orderCount: number;
@@ -439,7 +439,7 @@ function toProcessRow(process: Process, designByProcess?: DesignByProcess): Proc
     return {
         processId: process.processId,
         rootBuyer: process.rootBuyer,
-        currency: process.token,
+        token: process.token,
         runningTotal: process.runningTotal,
         orderCount: orders.length,
         resolved: process.resolved,
@@ -698,7 +698,7 @@ export interface WalletOrderRow {
     processId: string;
     side: PartyRole;
     counterparty: string;
-    currency: string;
+    token: string;
     payment: bigint;
     runningTotal: bigint;
     resolved: boolean;
@@ -718,7 +718,7 @@ export function walletOrderRows(record: WalletRecord): WalletOrderRow[] {
                 processId: o.processId,
                 side,
                 counterparty: side === "buyer" ? o.seller : o.buyer,
-                currency: o.token,
+                token: o.token,
                 payment: o.payment,
                 runningTotal: o.runningTotal,
                 resolved: o.state === OrderState.Resolved,

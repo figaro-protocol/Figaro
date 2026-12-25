@@ -24,8 +24,8 @@ export const withdrawalStatus = (over: Record<string, unknown> = {}): Record<str
 /** The member's pinned profile document, as `fetchMemberProfile` answers it: the page's heading is its name, "Seller". */
 export const sellerProfile = (subjectAddress: string) => ({ name: "Seller", subjectAddress });
 
-/** A profile's `processBindings`: `subjectAddress` bound to each process design of `hashes`, in order. */
-export const processBindingsOf = <A extends string, H extends string>(subjectAddress: A, hashes: readonly H[]) =>
+/** A profile's `processDesignBindings`: `subjectAddress` bound to each process design of `hashes`, in order. */
+export const processDesignBindingsOf = <A extends string, H extends string>(subjectAddress: A, hashes: readonly H[]) =>
     hashes.map((processDesignHash, i) => ({ bindingId: `b-${i}`, subjectAddress, processDesignHash }));
 
 /** On the rendered page of the member `sellerProfile` names: begin leaving, confirm, and wait for the page to say the member has left. */

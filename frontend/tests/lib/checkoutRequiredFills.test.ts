@@ -221,9 +221,9 @@ describe("unfilledRequiredFills — a value already composed on the process desi
 
 describe("mergeProcessDesignClauseFills — the designer's values are the floor of a process-design-scoped clause", () => {
     it("writes the buyer's entries only into the buyer's fields; a designer's value is never overwritten", () => {
-        const designer = { currency: "0x0000000000000000000000000000000000000001" };
-        const buyer = { currency: "0x0000000000000000000000000000000000000002", forum: "LCIA-arbitration" };
-        expect(mergeProcessDesignClauseFills(designer, buyer)).toEqual({ currency: designer.currency, forum: "LCIA-arbitration" });
+        const designer = { token: "0x0000000000000000000000000000000000000001" };
+        const buyer = { token: "0x0000000000000000000000000000000000000002", forum: "LCIA-arbitration" };
+        expect(mergeProcessDesignClauseFills(designer, buyer)).toEqual({ token: designer.token, forum: "LCIA-arbitration" });
         // A clause with no design fills (the buyer-filled forum clauses) carries the buyer's entries whole.
         expect(mergeProcessDesignClauseFills({}, { applicableLaw: "England-Wales", forum: "LCIA-arbitration" }))
             .toEqual({ applicableLaw: "England-Wales", forum: "LCIA-arbitration" });

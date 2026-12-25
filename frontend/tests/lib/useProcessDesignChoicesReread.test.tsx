@@ -15,9 +15,9 @@ import { useProcessDesignChoices } from "@/lib/registries/processDesignChoices";
 import { flushMicrotasks } from "../support/readStates";
 
 const EVENT = {
-    slug: "asm-fresh", registeredBy: "0xA", processDesignHash: "0x1", contentURI: "ipfs://fresh", blockNumber: 2n,
+    slug: "process-design-fresh", registeredBy: "0xA", processDesignHash: "0x1", contentURI: "ipfs://fresh", blockNumber: 2n,
 };
-const PROCESS_DESIGN = { processDesign: { name: "Containerized import chain", agreements: [], processClauses: {} }, agreements: {} };
+const PROCESS_DESIGN = { processDesign: { name: "Containerized import chain", agreements: [], processDesignClauses: {} }, agreements: {} };
 
 
 /** One stable read reference: the hook keys its effects on its identity. */

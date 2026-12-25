@@ -37,7 +37,7 @@ import { ANVIL_ACCOUNTS } from "../anvilAccounts";
  *  the seeding's resolution (`resolveAuthoredClauseKeys`); the inputs below
  *  stay legible while every hashed byte carries keys. */
 const byKey = (authored: Record<string, Record<string, unknown>>): Record<`0x${string}`, Record<string, unknown>> =>
-    resolveAuthored({ agreements: [], processClauses: authored }).processClauses as Record<`0x${string}`, Record<string, unknown>>;
+    resolveAuthored({ agreements: [], processDesignClauses: authored }).processDesignClauses as Record<`0x${string}`, Record<string, unknown>>;
 
 const HARVEST = process.env.HARVEST_GOLDEN_VECTORS === "1";
 // Vitest cwd = frontend/; the fixture is shared with sdk/tests.
@@ -91,7 +91,7 @@ function processDesignCase() {
         name: "Golden Vector Chain",
         orders,
         clausesByOrderId: { "synthetic-root": byKey({ "figaro-commerce": {} }), "synthetic-child": byKey({ "figaro-commerce": {} }) },
-        processClauses: byKey({ "figaro-applicable-law": {} }),
+        processDesignClauses: byKey({ "figaro-applicable-law": {} }),
         specs: specSource(),
     });
     return {

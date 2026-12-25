@@ -91,7 +91,7 @@ describe("a design that carries a blinding value never gives the signed one", ()
             ? { [commerceKey]: {}, [PRIVATE.clauseKey]: { blinding: DESIGNED } }
             : { [commerceKey]: {} };
         return hydrateAuthored({
-            ...(where === "process-design" ? { processClauses: { [PRIVATE.clauseKey]: { blinding: DESIGNED } } } : {}),
+            ...(where === "process-design" ? { processDesignClauses: { [PRIVATE.clauseKey]: { blinding: DESIGNED } } } : {}),
             agreements: [{ id: "agreement-0", clauses }],
         }, { compose: false });
     };
@@ -100,7 +100,7 @@ describe("a design that carries a blinding value never gives the signed one", ()
         const design = designWith(where);
         // The checkout page's own merge: a process design clause's designer values
         // are the floor of the buyer's fills (`mergeProcessDesignClauseFills`).
-        const processDesignEntry = design.processDesign.processClauses?.[PRIVATE.clauseKey];
+        const processDesignEntry = design.processDesign.processDesignClauses?.[PRIVATE.clauseKey];
         const fills: CheckoutFills = {
             "agreement-0": { [PRIVATE.clauseKey]: processDesignEntry ? mergeProcessDesignClauseFills(processDesignEntry, { grade: "b" }) : { grade: "b" } },
         };
@@ -158,7 +158,7 @@ describe("the kept seeds stand only for the signed inputs they were drawn for", 
     const base = () => ({
         buyer: BUYER,
         leadSellerAddress: SELLER,
-        currency: TOKEN,
+        token: TOKEN,
         payment: 1000n,
         lineItems: [{ itemId: "meal", name: "Meal", quantity: 1, unitPrice: "1000" }],
         processDesign: { slug: "one", name: "One", hydratedProcessDesign: hydrated, coSellerBindings: [] } as unknown as BoundProcessDesign,
@@ -225,7 +225,7 @@ describe("the kept seeds stand only for the signed inputs they were drawn for", 
     it("the fingerprint reads every signed input, the private values among them, and no seed", () => {
         const a = base();
         expect(signedInputsOf({ ...a })).toBe(signedInputsOf(base()));
-        expect(signedInputsOf({ ...a, currency: "0x4444444444444444444444444444444444444444" })).not.toBe(signedInputsOf(a));
+        expect(signedInputsOf({ ...a, token: "0x4444444444444444444444444444444444444444" })).not.toBe(signedInputsOf(a));
         expect(signedInputsOf({ ...a, clauseFills: { "agreement-0": { [PRIVATE.clauseKey]: { grade: "c" } } } })).not.toBe(signedInputsOf(a));
     });
 });

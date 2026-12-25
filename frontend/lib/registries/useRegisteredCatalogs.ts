@@ -46,16 +46,16 @@ function profileToCatalog(
         defaultTokenAddress: profile.defaultTokenAddress,
         profileClauseValues: profile.profileClauseValues,
         agentServices: profile.services,
-        processBindings: profile.processBindings,
+        processDesignBindings: profile.processDesignBindings,
         unitSystem: catalog?.unitSystem,
     };
 }
 
 function catalogOf(row: ProfiledMemberRow, publishedHashes: ReadonlySet<string>): MemberCatalog | null {
     if (row.catalog.status !== "present") return null;
-    const processBindings = row.profile.processBindings
+    const processDesignBindings = row.profile.processDesignBindings
         ?.filter((b) => publishedHashes.has(b.processDesignHash.toLowerCase()));
-    return profileToCatalog({ ...row.profile, processBindings }, row.address.toLowerCase(), row.catalog.value);
+    return profileToCatalog({ ...row.profile, processDesignBindings }, row.address.toLowerCase(), row.catalog.value);
 }
 
 export function useRegisteredCatalogs(options: { ownAct?: boolean } = {}): { read: NetworkRead<MemberCatalog[]> } {

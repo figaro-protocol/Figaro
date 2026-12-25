@@ -26,7 +26,7 @@ import { describe, expect, it } from "vitest";
 import { clauseLeaf, keccakHex, ozVerify, rootOf, utf8Hex } from "./independentMerkle.js";
 import {
     computeProcessLeaf,
-    PROCESS_CLAUSES_LEAF_KEY,
+    PROCESS_DESIGN_CLAUSES_LEAF_KEY,
     agreementHashOf,
     buildRegisteredClauseInclusionProof,
     buildAgreementInclusionProof,
@@ -61,8 +61,8 @@ const SHAPE =
     "slots[i]: { id, agreementHash, agreementBytes, agreementContentHash, leaf, membershipProof, provenance } — " +
     "agreementBytes is the canonical JSON {\"agreement\":i,\"clauses\":{…},\"follows\":[…]} (follows: the labels of the entries this one follows, [] on the root), agreementContentHash = keccak256(agreementBytes), " +
     "leaf = keccak256(keccak256(processLeafDomain ‖ agreementHash ‖ agreementContentHash)) with processLeafDomain = keccak256(\"figaro-process-design-leaf\"), the process design tree's own leaf shape (the process design clauses leaf takes it too), membershipProof is the sorted-pair proof of leaf " +
-    "under processDesignHash. terms: { leafKey (keccak256(\"figaro-process-clauses\")), termsBytes (canonical JSON of " +
-    "processClauses), clauseDataHash, leaf } or null when no clause that binds the whole process design is composed. " +
+    "under processDesignHash. terms: { leafKey (keccak256(\"figaro-process-design-clauses\")), termsBytes (canonical JSON of " +
+    "processDesignClauses), clauseDataHash, leaf } or null when no clause that binds the whole process design is composed. " +
     "provenance: { leafKey (keccak256(\"figaro-agreement-provenance\")), agreementHash, processDesignHash, clauseData " +
     "(canonical JSON {\"agreementHash\":\"0x…\",\"processDesignHash\":\"0x…\"}, lowercase hex), clauseDataHash = " +
     "keccak256(clauseData), leaf = keccak256(keccak256(leafKey ‖ clauseDataHash)) }. processDesignHash is the " +
@@ -81,14 +81,14 @@ function agreementVector(label: string, composed: RegisteredAgreement) {
 
 function processDesignVector(label: string, processDesign: ProcessDesign) {
     const processDesignHash = processDesignHashOf(processDesign);
-    const terms = processDesign.processClauses && Object.keys(processDesign.processClauses).length > 0
+    const terms = processDesign.processDesignClauses && Object.keys(processDesign.processDesignClauses).length > 0
         ? (() => {
-            const termsBytes = canonicalize(processDesign.processClauses);
+            const termsBytes = canonicalize(processDesign.processDesignClauses);
             return {
-                leafKey: PROCESS_CLAUSES_LEAF_KEY,
+                leafKey: PROCESS_DESIGN_CLAUSES_LEAF_KEY,
                 termsBytes,
                 clauseDataHash: keccak256(toHex(termsBytes)),
-                leaf: computeProcessLeaf(PROCESS_CLAUSES_LEAF_KEY, hashClauseData({ clause: PROCESS_CLAUSES_LEAF_KEY, data: processDesign.processClauses })),
+                leaf: computeProcessLeaf(PROCESS_DESIGN_CLAUSES_LEAF_KEY, hashClauseData({ clause: PROCESS_DESIGN_CLAUSES_LEAF_KEY, data: processDesign.processDesignClauses })),
             };
         })()
         : null;
@@ -184,7 +184,7 @@ describe("Process design parity vectors — the composition tree's lock", () => 
         const withTerms = frozen.processDesigns.filter((asm: { terms?: unknown }) => asm.terms);
         expect(withTerms.length).toBeGreaterThan(0);
         for (const asm of withTerms) {
-            expect(asm.terms.leafKey).toBe(keccakHex(utf8Hex("figaro-process-clauses")));
+            expect(asm.terms.leafKey).toBe(keccakHex(utf8Hex("figaro-process-design-clauses")));
             expect(keccakHex(utf8Hex(asm.terms.termsBytes))).toBe(asm.terms.clauseDataHash);
             expect(designLeaf(asm.terms.leafKey, asm.terms.clauseDataHash)).toBe(asm.terms.leaf);
         }

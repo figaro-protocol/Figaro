@@ -21,7 +21,7 @@ const LEAD = "0x2222222222222222222222222222222222222222" as const;
 const TOKEN = "0x3333333333333333333333333333333333333333" as const;
 
 const shipment = (): BoundProcessDesign => ({
-    slug: "asm-test",
+    slug: "process-design-test",
     name: "Shipment",
     hydratedProcessDesign: hydrateAuthored({ agreements: [{ clauses: { "figaro-cargo": {} } }] }),
     coSellerBindings: [],
@@ -29,7 +29,7 @@ const shipment = (): BoundProcessDesign => ({
 
 const inputs = (catalogItem: Record<string, unknown> | undefined) => ({
     leadSellerAddress: LEAD,
-    currency: TOKEN,
+    token: TOKEN,
     payment: 10n,
     lineItems: [{ itemId: "crate", name: "Crate", quantity: 2, unitPrice: "5", ...(catalogItem ? { catalogItem } : {}) }],
     processDesign: shipment(),
@@ -41,7 +41,7 @@ const plan = (catalogItem: Record<string, unknown> | undefined) => planProcessOr
     {
         buyer: BUYER,
         leadSellerAddress: LEAD,
-        currency: TOKEN,
+        token: TOKEN,
         payment: 10n,
         lineItems: [{ itemId: "crate", name: "Crate", quantity: 2, unitPrice: "5", ...(catalogItem ? { catalogItem } : {}) }],
         processDesign: shipment(),

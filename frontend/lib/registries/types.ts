@@ -45,7 +45,7 @@ export interface MemberCatalog {
     /** The process designs the member has bound as a seller, each by its full
      *  process design hash — the set a buyer's checkout reads to offer only
      *  sellers that bound the order's process design (`bindsProcessDesign`). */
-    processBindings?: ProcessDesignBindingRecord[];
+    processDesignBindings?: ProcessDesignBindingRecord[];
     /** Member's preferred display unit system for mass / volume. Storage
      *  is always metric; this field only governs UI formatting. */
     unitSystem?: UnitSystem;

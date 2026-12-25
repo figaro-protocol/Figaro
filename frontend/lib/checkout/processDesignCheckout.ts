@@ -164,7 +164,7 @@ export function checkoutMeasureRefusals(params: Omit<ProcessDesignCheckoutParams
 export interface ProcessDesignCheckoutParams {
     buyer: `0x${string}`;
     leadSellerAddress: `0x${string}`;
-    currency: `0x${string}`;
+    token: `0x${string}`;
     /** The lead order's payment — the cart total. */
     payment: bigint;
     lineItems: ProcessDesignCheckoutLineItem[];
@@ -229,7 +229,7 @@ export async function executeProcessDesignCheckout(
     params: ProcessDesignCheckoutParams,
     deps: ProcessDesignCheckoutDeps,
 ): Promise<void> {
-    const { buyer, currency, processDesign: bound } = params;
+    const { buyer, token, processDesign: bound } = params;
     const { signRoot, signAndShare } = deps;
     const specs = specSource();
     const hydrated = bound.hydratedProcessDesign;
@@ -240,10 +240,10 @@ export async function executeProcessDesignCheckout(
     // processDesignHash), the commitment token MUST be that token — refuse
     // before any signature rather than let the signed struct contradict the
     // signed term.
-    const pin = readUtilityTokenPin(processDesign.processClauses ?? {}, specs);
-    if (pin && !hexEqual(pin, currency)) {
+    const pin = readUtilityTokenPin(processDesign.processDesignClauses ?? {}, specs);
+    if (pin && !hexEqual(pin, token)) {
         throw new Error(
-            `this process design is denominated by design (${pin}); the commitment token ${currency} contradicts the pinned term`,
+            `this process design is denominated by design (${pin}); the commitment token ${token} contradicts the pinned term`,
         );
     }
 
@@ -313,7 +313,7 @@ export async function executeProcessDesignCheckout(
 
     await reconstructOrdersFromProcessDesign(hydrated, {
         buyer,
-        token: currency,
+        token: token,
         chainId: deps.chainId,
         core,
         specs,
@@ -528,7 +528,7 @@ export async function planProcessOrders(
     const specs = specSource();
     return reconstructOrdersFromProcessDesign(hydrated, {
         buyer: params.buyer,
-        token: params.currency,
+        token: params.token,
         chainId: opts.chainId,
         core: CONTRACTS.core as `0x${string}`,
         specs,

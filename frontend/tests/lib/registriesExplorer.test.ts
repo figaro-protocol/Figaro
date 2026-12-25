@@ -17,11 +17,11 @@ const ROWS: ExplorerRow[] = [
     row({ key: "c1", id: "figaro-cargo", name: "Cargo", article: "logistics", registeredBy: "0xDAO", blockNumber: 10n, text: "figaro-cargo Cargo logistics 0xDAO" }),
     row({ key: "c2", id: "figaro-schedule", name: "Schedule", article: "coordination", registeredBy: "0xFounder", blockNumber: 30n, text: "figaro-schedule Schedule coordination 0xFounder" }),
     row({ key: "c3", id: "figaro-old", name: "Old", article: "coordination", registeredBy: "0xFounder", blockNumber: 5n, stakeWithdrawn: true, text: "figaro-old Old coordination" }),
-    row({ family: "process-designs", key: "a1", id: "asm-1", name: "Equipment hire", registeredBy: "0xFounder", blockNumber: 40n, clauses: ["figaro-commerce", "figaro-utility-token"], text: "asm-1 Equipment hire figaro-commerce figaro-utility-token" }),
-    row({ family: "process-designs", key: "a2", id: "asm-2", name: "Point of sale", registeredBy: "0xDAO", blockNumber: 20n, clauses: ["figaro-commerce", "figaro-geolocation"], text: "asm-2 Point of sale figaro-commerce figaro-geolocation" }),
+    row({ family: "process-designs", key: "a1", id: "process-design-1", name: "Equipment hire", registeredBy: "0xFounder", blockNumber: 40n, clauses: ["figaro-commerce", "figaro-utility-token"], text: "process-design-1 Equipment hire figaro-commerce figaro-utility-token" }),
+    row({ family: "process-designs", key: "a2", id: "process-design-2", name: "Point of sale", registeredBy: "0xDAO", blockNumber: 20n, clauses: ["figaro-commerce", "figaro-geolocation"], text: "process-design-2 Point of sale figaro-commerce figaro-geolocation" }),
     // Name order (Appliance loan, Equipment hire, Point of sale) differs from
     // block order (40, 20, 10), so a sort that ignores `name` cannot pass.
-    row({ family: "process-designs", key: "a3", id: "asm-3", name: "Appliance loan", registeredBy: "0xDAO", blockNumber: 10n, clauses: ["figaro-utility-token"], text: "asm-3 Appliance loan figaro-utility-token" }),
+    row({ family: "process-designs", key: "a3", id: "process-design-3", name: "Appliance loan", registeredBy: "0xDAO", blockNumber: 10n, clauses: ["figaro-utility-token"], text: "process-design-3 Appliance loan figaro-utility-token" }),
     row({ family: "agreements", key: "g1", id: "0xagreement1", name: "Hire terms", registeredBy: "0xFounder", blockNumber: 15n, clauses: ["figaro-commerce"], text: "0xagreement1 Hire terms figaro-commerce" }),
     row({ family: "agreements", key: "g2", id: "0xagreement2", name: "Old hire terms", registeredBy: "0xFounder", blockNumber: 3n, stakeWithdrawn: true, clauses: ["figaro-commerce"], text: "0xagreement2 Old hire terms figaro-commerce" }),
     row({ family: "members", key: "m1", id: "0xfounder", name: "Figaro founder", registeredBy: "0xFounder", blockNumber: 50n, text: "0xfounder Figaro founder" }),
@@ -64,16 +64,16 @@ describe("selectRows", () => {
     });
     it("facets: article, registeredBy (case-insensitive), composing clause, and free text", () => {
         expect(selectRows(ROWS, parseExplorerQuery({ family: "clauses", article: "logistics" })).map((r) => r.id)).toEqual(["figaro-cargo"]);
-        expect(selectRows(ROWS, parseExplorerQuery({ family: "process-designs", registeredBy: "0xfounder" })).map((r) => r.id)).toEqual(["asm-1"]);
+        expect(selectRows(ROWS, parseExplorerQuery({ family: "process-designs", registeredBy: "0xfounder" })).map((r) => r.id)).toEqual(["process-design-1"]);
         expect(selectRows(ROWS, parseExplorerQuery({ family: "agreements", clause: "figaro-commerce" })).map((r) => r.id)).toEqual(["0xagreement1"]);
-        expect(selectRows(ROWS, parseExplorerQuery({ family: "process-designs", clause: "figaro-geolocation" })).map((r) => r.id)).toEqual(["asm-2"]);
+        expect(selectRows(ROWS, parseExplorerQuery({ family: "process-designs", clause: "figaro-geolocation" })).map((r) => r.id)).toEqual(["process-design-2"]);
         // A clause key in a link, in any letter case.
-        expect(selectRows(ROWS, parseExplorerQuery({ family: "process-designs", clause: "FIGARO-GEOLOCATION" })).map((r) => r.id)).toEqual(["asm-2"]);
-        expect(selectRows(ROWS, parseExplorerQuery({ family: "process-designs", q: "SALE" })).map((r) => r.id)).toEqual(["asm-2"]);
+        expect(selectRows(ROWS, parseExplorerQuery({ family: "process-designs", clause: "FIGARO-GEOLOCATION" })).map((r) => r.id)).toEqual(["process-design-2"]);
+        expect(selectRows(ROWS, parseExplorerQuery({ family: "process-designs", q: "SALE" })).map((r) => r.id)).toEqual(["process-design-2"]);
     });
     it("sorts: block most-recent first, name, registeredBy", () => {
-        expect(selectRows(ROWS, parseExplorerQuery({ family: "process-designs" })).map((r) => r.id)).toEqual(["asm-1", "asm-2", "asm-3"]);
-        expect(selectRows(ROWS, parseExplorerQuery({ family: "process-designs", sort: "name" })).map((r) => r.id)).toEqual(["asm-3", "asm-1", "asm-2"]);
+        expect(selectRows(ROWS, parseExplorerQuery({ family: "process-designs" })).map((r) => r.id)).toEqual(["process-design-1", "process-design-2", "process-design-3"]);
+        expect(selectRows(ROWS, parseExplorerQuery({ family: "process-designs", sort: "name" })).map((r) => r.id)).toEqual(["process-design-3", "process-design-1", "process-design-2"]);
         expect(selectRows(ROWS, parseExplorerQuery({ family: "clauses", sort: "registeredBy", stake: "all" })).map((r) => r.registeredBy)).toEqual(["0xDAO", "0xFounder", "0xFounder"]);
     });
     it("an agreements row is listed live, and its withdrawn twin only when asked", () => {

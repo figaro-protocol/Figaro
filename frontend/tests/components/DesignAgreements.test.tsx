@@ -24,7 +24,7 @@ import { hydrateAuthored, keyOf, primeClauseSpecs } from "../lib/primeClauseSpec
 const GEOCODER = "https://geocoder.invalid/search";
 const KEY = `0x${"ab".repeat(32)}` as const;
 const TWIN = `0x${"ab".repeat(8)}${"cd".repeat(24)}` as const;
-const SLUG = `asm-${"ab".repeat(8)}`;
+const SLUG = `process-design-${"ab".repeat(8)}`;
 
 const m = vi.hoisted(() => ({
     query: "",
@@ -64,7 +64,7 @@ describe("DesignAgreements", () => {
             ],
         }, { compose: false });
         withForum = hydrateAuthored({
-            processClauses: { [keyOf("figaro-applicable-law")]: {} },
+            processDesignClauses: { [keyOf("figaro-applicable-law")]: {} },
             agreements: [{ id: "agreement-0", clauses: { [keyOf("figaro-geolocation")]: { geocoder: GEOCODER } } }],
         }, { compose: false });
     });

@@ -73,7 +73,7 @@ describe("the checkout walk over a declared composition", () => {
             {
                 ...coffeeCheckout(hydrated),
                 processDesign: {
-                    slug: "asm-zq",
+                    slug: "process-design-zq",
                     name: "Stranger",
                     hydratedProcessDesign: hydrated,
                     coSellerBindings: [{ clauseKey: BINDING.clauseKey, addresses: [BOUND_SELLER] }],

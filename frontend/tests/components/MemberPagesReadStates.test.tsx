@@ -255,7 +255,7 @@ describe("member edit twins: the profile read, the process-design-registry read 
 });
 
 /** One published process design, as the registry read answers before its document loads. */
-const CHOICE = processDesignChoice({ slug: "asm-point-of-sale", registeredBy: WALLET, contentURI: "ipfs://a", networkTargets: [], state: "loading", agreementCount: null, clauses: null });
+const CHOICE = processDesignChoice({ slug: "process-design-point-of-sale", registeredBy: WALLET, contentURI: "ipfs://a", networkTargets: [], state: "loading", agreementCount: null, clauses: null });
 
 /** The wizard is filled with no wallet, under an anonymous draft the first wallet to connect adopts. */
 describe("member wizard steps: no wallet, the process-design-registry read present", () => {

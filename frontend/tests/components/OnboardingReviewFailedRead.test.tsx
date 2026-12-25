@@ -18,7 +18,7 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ 
 // own object, since one case empties it in place.
 const STATE = {
     ...FILLED_DRAFT,
-    processBindings: [{ bindingId: "b", subjectAddress: WALLET, processDesignHash: `0x${"ab".repeat(32)}` }],
+    processDesignBindings: [{ bindingId: "b", subjectAddress: WALLET, processDesignHash: `0x${"ab".repeat(32)}` }],
     catalog: { items: [...FILLED_DRAFT.catalog.items] as unknown[] },
 };
 review.state = STATE;
@@ -107,11 +107,11 @@ describe("OnboardingReview — Publish hands over the reviewed draft", () => {
         fireEvent.click(screen.getByTestId("review-confirm-publish"));
         await screen.findByText("ipfs://profile-pinned");
         expect(review.publish).toHaveBeenCalledTimes(1);
-        const [handed] = review.publish.mock.calls[0] as [{ profileMetadata: { name: string; processBindings?: Array<{ processDesignHash: string; subjectAddress: string }> }; items: unknown[]; wallet: string }];
+        const [handed] = review.publish.mock.calls[0] as [{ profileMetadata: { name: string; processDesignBindings?: Array<{ processDesignHash: string; subjectAddress: string }> }; items: unknown[]; wallet: string }];
         expect(handed.wallet).toBe(WALLET);
         expect(handed.items).toEqual(STATE.catalog.items);
         expect(handed.profileMetadata.name).toBe("Seller");
-        expect(handed.profileMetadata.processBindings?.map((b) => [b.processDesignHash, b.subjectAddress.toLowerCase()]))
+        expect(handed.profileMetadata.processDesignBindings?.map((b) => [b.processDesignHash, b.subjectAddress.toLowerCase()]))
             .toEqual([[`0x${"ab".repeat(32)}`, WALLET]]);
         expect(container.textContent).toContain("ipfs://catalog-pinned");
     });

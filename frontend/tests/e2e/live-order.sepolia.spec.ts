@@ -116,9 +116,9 @@ test.describe('LIVE ORDER — a public deployment traded through the real UI', (
             if (alreadyRegistered) {
                 const uri = (await latestMemberProfileURI(seller.address)) ?? '';
                 const doc = uri.startsWith('ipfs://')
-                    ? await fetch(resolveIpfsURI(uri)).then((r) => (r.ok ? r.json() : null)).catch(() => null) as { name?: string; processBindings?: Array<{ processDesignHash?: string }> } | null
+                    ? await fetch(resolveIpfsURI(uri)).then((r) => (r.ok ? r.json() : null)).catch(() => null) as { name?: string; processDesignBindings?: Array<{ processDesignHash?: string }> } | null
                     : null;
-                alreadyBound = !!doc && doc.name === sellerName && (doc.processBindings ?? []).some((b) => isBindingOf(b, posHash));
+                alreadyBound = !!doc && doc.name === sellerName && (doc.processDesignBindings ?? []).some((b) => isBindingOf(b, posHash));
             }
             // The onboarding wizard runs only when the seller is not yet bound;
             // the chain facts after it are asserted on every run.

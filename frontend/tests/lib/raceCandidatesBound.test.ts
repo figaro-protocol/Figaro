@@ -34,7 +34,7 @@ function catalog(address: Hex, price: string, boundTo: Hex[]): MemberCatalog {
         description: "",
         specialty: "",
         items: [{ id: "service", name: "Service", description: "Service", price, available: true }],
-        processBindings: boundTo.map((h, i) => ({ bindingId: `b-${i}`, subjectAddress: address, processDesignHash: h })),
+        processDesignBindings: boundTo.map((h, i) => ({ bindingId: `b-${i}`, subjectAddress: address, processDesignHash: h })),
     } as MemberCatalog;
 }
 
@@ -62,7 +62,7 @@ describe("bindsProcessDesign — the member's discovered profile decides", () =>
         const h = `0x${"ab".repeat(32)}` as Hex;
         expect(bindsProcessDesign(catalog(BOUND_A, "1", [h]), h.toUpperCase().replace("0X", "0x") as Hex)).toBe(true);
         expect(bindsProcessDesign(catalog(BOUND_A, "1", [OTHER_PROCESS_DESIGN]), h)).toBe(false);
-        expect(bindsProcessDesign({ processBindings: undefined }, h)).toBe(false);
+        expect(bindsProcessDesign({ processDesignBindings: undefined }, h)).toBe(false);
     });
 });
 

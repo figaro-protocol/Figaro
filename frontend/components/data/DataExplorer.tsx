@@ -585,7 +585,7 @@ function ProcessList({ rows, corpus, testId }: { rows: readonly ProcessRow[]; co
                         {" · "}
                         {plural(r.orderCount, "order", "orders")}
                         {" · "}
-                        <Amount value={r.runningTotal} token={r.currency} corpus={corpus} /> cumulative
+                        <Amount value={r.runningTotal} token={r.token} corpus={corpus} /> cumulative
                         {" · "}
                         {r.resolved ? "resolved" : "active"}
                         {r.firstBlock !== null ? ` · from block ${r.firstBlock}` : ""}
@@ -861,7 +861,7 @@ function WalletView({ corpus, state, onQuery }: { corpus: GraphCorpus; state: Da
                         {rows.map((r) => (
                             <li key={`${r.orderHash}-${r.side}`} className="text-sm text-ink-body" data-testid={`wallet-row-${r.orderHash.toLowerCase()}-${r.side}`}>
                                 <span className="text-ink-heading">{r.side}</span> ·{" "}
-                                <Amount value={r.payment} token={r.currency} corpus={corpus} /> ·{" "}
+                                <Amount value={r.payment} token={r.token} corpus={corpus} /> ·{" "}
                                 {r.resolved ? "resolved" : "active"}
                                 <span className="block text-xs text-ink-muted">
                                     with <code className="font-mono">{truncateHex(r.counterparty)}</code> · block{" "}

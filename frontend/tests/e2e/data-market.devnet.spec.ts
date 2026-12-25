@@ -98,7 +98,7 @@ const CREDENTIAL_BYTES = Buffer.from(JSON.stringify({
 }));
 const CREDENTIAL_HASH = keccak256(new Uint8Array(CREDENTIAL_BYTES));
 
-/** One anchored process design, hydrated: the process design (processClauses included,
+/** One anchored process design, hydrated: the process design (processDesignClauses included,
  *  which `reconstructOrdersFromProcessDesign` needs) and every agreement's
  *  registered agreement, each verified. */
 type AnchoredProcessDesign = DiscoveredProcessDesign;

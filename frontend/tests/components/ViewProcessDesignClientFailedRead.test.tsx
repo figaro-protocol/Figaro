@@ -111,7 +111,7 @@ describe("ViewProcessDesignClient — a process design the SDK refuses", () => {
     const TWICE = `0x${"0a".repeat(32)}` as const;
     const registered = { clauses: { [TWICE]: {} } };
     const design: ProcessDesign = {
-        processClauses: { [TWICE]: {} },
+        processDesignClauses: { [TWICE]: {} },
         agreements: [{ id: "agreement-0", agreementHash: agreementHashOf(registered), clauses: {}, follows: [] }],
     };
     const REFUSED = processDesignHashOf(design);

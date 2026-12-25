@@ -48,7 +48,7 @@ beforeEach(() => {
 });
 
 const render = (args: Partial<Parameters<typeof useSwapFunding>[0]> = {}) =>
-    renderHook(() => useSwapFunding({ party: PARTY, currency: TOKEN, acceptedTokens: ACCEPTED, ...args }));
+    renderHook(() => useSwapFunding({ party: PARTY, token: TOKEN, acceptedTokens: ACCEPTED, ...args }));
 
 describe("useSwapFunding — the candidates", () => {
     it("are the party's accepted tokens minus the denomination", () => {
@@ -59,7 +59,7 @@ describe("useSwapFunding — the candidates", () => {
 
     it("are none where the swap composition is unconfigured, or the party or the denomination is unknown", () => {
         expect(render({ party: undefined }).result.current.candidates).toEqual([]);
-        expect(render({ currency: undefined }).result.current.candidates).toEqual([]);
+        expect(render({ token: undefined }).result.current.candidates).toEqual([]);
         swap.contracts = null;
         const { result } = render();
         expect(result.current.candidates).toEqual([]);

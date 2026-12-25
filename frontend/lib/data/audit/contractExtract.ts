@@ -48,7 +48,7 @@ interface ContractClause {
 export interface ContractDocument extends ExtractedDocument {
     parties: { buyer: string; seller: string };
     /** Token address for the order's payment denomination. */
-    currency: string;
+    token: string;
     /** Payment value (P) in token smallest units. */
     payment: bigint;
     /** Cumulative value (G) at this order's commit. */
@@ -125,7 +125,7 @@ export function extractContract(
         buyer: order.buyer,
         seller: order.seller,
         parties: { buyer: order.buyer, seller: order.seller },
-        currency: order.token ?? ZERO_ADDRESS,
+        token: order.token ?? ZERO_ADDRESS,
         payment: order.payment,
         runningTotal: order.runningTotal,
         salt: order.salt,

@@ -82,8 +82,8 @@ export function instantiateRootAgreement(hydrated: HydratedProcessDesign, params
     // clause bag, so the agreement carries them and every party signs them.
     // Skipping the fold was the audit-confirmed parity hole: the pin escaped
     // the sign gate.
-    const processClauses = processDesign.processClauses ?? {};
-    const folded = { ...processClauses, ...agreementClauses(hydrated, root) };
+    const processDesignClauses = processDesign.processDesignClauses ?? {};
+    const folded = { ...processDesignClauses, ...agreementClauses(hydrated, root) };
     const merged = mergeOverrides(folded, params.overrides);
     // The one clause-bag → Agreement builder (root and multi-order alike)
     // lives with the process design walk: ../reconstructOrders.js. The agreement

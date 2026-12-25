@@ -110,7 +110,7 @@ test.describe('BATCH PROCESS — two orders on the batch path through the UI (de
                     symbol: 'MOCK',
                     bindingId: `batch-process-${slug}`,
                     processDesignHash: design,
-                    extra: { processBindings: [bindingOf(who, [...coSellers])], services: { relay: relay.url } },
+                    extra: { processDesignBindings: [bindingOf(who, [...coSellers])], services: { relay: relay.url } },
                 });
             }
             await seedRegisteredMember({ walletKey: DESIGNER_KEY, profile: { name: 'Batch process designer' } });

@@ -18,7 +18,7 @@ REUSE, anywhere, anytime — a **process design** of agreements (a `ProcessDesig
 on the list of keys under the agreement kind — plus the agreement's own fills, the topology) **plus the clauses that bind the whole
 process design (`scope: "process"`), composed once for the whole design**. Its identity IS its composition:
 `processDesignHash = processDesignHashOf(processDesign)` — a merkle root over one leaf per order
-agreement (keyed by its `agreementHash`) and one leaf for `processClauses` when any are composed;
+agreement (keyed by its `agreementHash`) and one leaf for `processDesignClauses` when any are composed;
 editorial prose — `name`, `summary`, `description` — excluded, so renaming never forks
 identity. Concretely: pick a registered agreement for each agreement, or compose and register
 a new one where none fits → compose the **process design** → pin it to IPFS (`contentURI`) → register
@@ -161,15 +161,15 @@ derive identity.
   checkout each order's agreement carries the edges as the
   format's topology leaf (`Agreement.follows`, the parents' order hashes). There are **no** `nodes`/`edges` arrays —
   that is a canvas-internal editing form, never the published document.
-- **`processClauses` is where a clause that binds the whole process design (`scope: "process"`) lives** — the same
+- **`processDesignClauses` is where a clause that binds the whole process design (`scope: "process"`) lives** — the same
   `clauseKey → designer values` map, composed ONCE for the whole design, at the top level of
   the process design. At checkout every one of these is carried into EVERY order's agreement, so every party
   signs the process-design-wide term inside their own agreement. A clause belongs here iff its
   spec declares `block.design.scope: "process"` (read it with `parseProjectionHints`);
   putting it on an order instead is a build error, not a variant. This is the only place a
   **utility-token pin** can be composed — `figaro-utility-token` declares the scope that binds the whole process design (`scope: "process"`) and
-  a `currency` designer fill, so a process design denominated in a designer's own token is
-  expressible ONLY through `processClauses`. Once pinned, the pin is part of the process design's
+  a `token` designer fill, so a process design denominated in a designer's own token is
+  expressible ONLY through `processDesignClauses`. Once pinned, the pin is part of the process design's
   identity: the same composition in another token is a different process design.
 - **The key IS the clause you compose.** A clause is its spec: its key is `keccak256` of the
   canonical spec without its `block`, and the spec's `clauseId` and `version` are labels. Two registrations
@@ -200,8 +200,8 @@ catalog values, not process design fields.
 ```json
 {
   "name": "<slug>", "summary": "<short>", "description": "<one sentence>",
-  "processClauses": {
-    "0x<utility-token clause key>": { "currency": "0x<erc20>" }
+  "processDesignClauses": {
+    "0x<utility-token clause key>": { "token": "0x<erc20>" }
   },
   "agreements": [
     {
@@ -223,13 +223,13 @@ catalog values, not process design fields.
 Each `agreementHash` names an agreement registered on the list of keys under the agreement kind, pinned as
 `{ "name": "<optional>", "clauses": { "0x<commerce clause key>": {}, "0x<handoff clause key>": {} } }`.
 
-`processClauses` is omitted entirely when no clause that binds the whole process design is composed. A registered
+`processDesignClauses` is omitted entirely when no clause that binds the whole process design is composed. A registered
 agreement you bind carries exactly its own clauses; anyone can register one, so read its
 clauses by key, and review every key in each agreement before you register it.
 
 No clause is composed for the link back to your design: the instantiation writes the
 provenance leaf, never the process design. Its key and bytes are in the manual section above. The two reserved
-keys of the format — `PROVENANCE_LEAF_KEY` and `PROCESS_CLAUSES_LEAF_KEY` — are never an
+keys of the format — `PROVENANCE_LEAF_KEY` and `PROCESS_DESIGN_CLAUSES_LEAF_KEY` — are never an
 `agreementHash`.
 
 Track any NEW clauses separately (Step 2 / Step 6 output) — the process design composes only

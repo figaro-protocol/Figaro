@@ -24,7 +24,7 @@ const WITH_HISTORY: ResolutionHistory = {
     ordersSold: 14,
     ordersBought: 6,
     valueTransacted: [
-        { currency: "0xc6b407503de64956ad3cf5ab112ca4f56aa13517", total: 5_000_000_000_000_000_000n },
+        { token: "0xc6b407503de64956ad3cf5ab112ca4f56aa13517", total: 5_000_000_000_000_000_000n },
     ],
     buyersServed: 9,
     sellersUsed: 4,
@@ -56,7 +56,7 @@ describe("MemberResolutionHistory", () => {
         for (const value of ["7", "2", "14", "6", "9", "4", "25"]) {
             expect(screen.getByText(value)).toBeInTheDocument();
         }
-        // Value transacted, formatted per currency.
+        // Value transacted, formatted per token.
         expect(screen.getByTestId("track-record-value")).toHaveTextContent("5");
     });
 

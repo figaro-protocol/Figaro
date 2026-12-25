@@ -20,12 +20,12 @@ vi.mock("@/lib/registries/useRegisteredMembers", async (importOriginal) => ({
 vi.mock("@/lib/registries/useProcessDesignRegistry", () => ({ usePublishedProcessDesigns: () => ({ read: m.published, refetch: () => undefined }) }));
 
 import { useMemberListings } from "@/lib/registries/useMemberListings";
-import { processBindingsOf } from "../support/memberLandingReads";
+import { processDesignBindingsOf } from "../support/memberLandingReads";
 
-const ASM = `0x${"aa".repeat(32)}`;
+const PROCESS_DESIGN = `0x${"aa".repeat(32)}`;
 const UNPUBLISHED = `0x${"bb".repeat(32)}`;
-const HOLDS_ASM: NetworkRead<{ processDesignHash: string }[]> = { status: "present", value: [{ processDesignHash: ASM }] };
-const profileOf = (name: string, ...hashes: string[]) => ({ name, processBindings: processBindingsOf("0xabc", hashes) });
+const HOLDS_PROCESS_DESIGN: NetworkRead<{ processDesignHash: string }[]> = { status: "present", value: [{ processDesignHash: PROCESS_DESIGN }] };
+const profileOf = (name: string, ...hashes: string[]) => ({ name, processDesignBindings: processDesignBindingsOf("0xabc", hashes) });
 
 function row(address: string, profile: Record<string, unknown> | null, more: Partial<RegisteredMemberRow> = {}): RegisteredMemberRow {
     return {
@@ -40,7 +40,7 @@ function row(address: string, profile: Record<string, unknown> | null, more: Par
     };
 }
 
-function listings(members: NetworkRead<RegisteredMemberRow[]>, published: NetworkRead<{ processDesignHash: string }[]> = HOLDS_ASM) {
+function listings(members: NetworkRead<RegisteredMemberRow[]>, published: NetworkRead<{ processDesignHash: string }[]> = HOLDS_PROCESS_DESIGN) {
     m.members = members;
     m.published = published;
     return renderHook(() => useMemberListings()).result.current.read;
@@ -50,9 +50,9 @@ describe("useMemberListings — a projection of the one member read", () => {
     afterEach(() => { vi.clearAllMocks(); });
 
     it("a member with an anchored binding lists, under its lowercased address", () => {
-        const r = listings({ status: "present", value: [row("0xABC", profileOf("Mara", ASM))] });
+        const r = listings({ status: "present", value: [row("0xABC", profileOf("Mara", PROCESS_DESIGN))] });
         expect(r.status === "present" && r.value).toEqual([
-            expect.objectContaining({ address: "0xabc", name: "Mara", bindings: [{ processDesignHash: ASM }] }),
+            expect.objectContaining({ address: "0xabc", name: "Mara", bindings: [{ processDesignHash: PROCESS_DESIGN }] }),
         ]);
     });
 
@@ -64,13 +64,13 @@ describe("useMemberListings — a projection of the one member read", () => {
     });
 
     it("a member whose profile has only a buyer side lists", () => {
-        const r = listings({ status: "present", value: [row("0xabc", { name: "Buyer Only", buyerProcessDesigns: [{ processDesignHash: ASM }] })] });
+        const r = listings({ status: "present", value: [row("0xabc", { name: "Buyer Only", buyerProcessDesigns: [{ processDesignHash: PROCESS_DESIGN }] })] });
         expect(r.status === "present" && r.value.map((l) => l.name)).toEqual(["Buyer Only"]);
     });
 
     it("a member with one anchored and one claimed-only binding lists with the anchored one alone", () => {
-        const r = listings({ status: "present", value: [row("0xabc", profileOf("Mixed", UNPUBLISHED, ASM))] });
-        expect(r.status === "present" && r.value.map((l) => l.bindings)).toEqual([[{ processDesignHash: ASM }]]);
+        const r = listings({ status: "present", value: [row("0xabc", profileOf("Mixed", UNPUBLISHED, PROCESS_DESIGN))] });
+        expect(r.status === "present" && r.value.map((l) => l.bindings)).toEqual([[{ processDesignHash: PROCESS_DESIGN }]]);
     });
 
     it("the members registry read failed: failed", () => {
@@ -82,21 +82,21 @@ describe("useMemberListings — a projection of the one member read", () => {
     });
 
     it("the list of keys (process design kind) read failed: failed — the cross-check never rejects every member against an empty set", () => {
-        expect(listings({ status: "present", value: [row("0xabc", profileOf("Mara", ASM))] }, { status: "failed" })).toEqual({ status: "failed" });
+        expect(listings({ status: "present", value: [row("0xabc", profileOf("Mara", PROCESS_DESIGN))] }, { status: "failed" })).toEqual({ status: "failed" });
     });
 
     it("a member's first profile read in flight holds the list: pending, never a list without it", () => {
-        const r = listings({ status: "present", value: [row("0xabc", null, { profilePending: true }), row("0xdef", profileOf("Dee", ASM))] });
+        const r = listings({ status: "present", value: [row("0xabc", null, { profilePending: true }), row("0xdef", profileOf("Dee", PROCESS_DESIGN))] });
         expect(r).toEqual({ status: "pending" });
     });
 
     it("a member whose profile could not be read is left out, and the others list", () => {
-        const r = listings({ status: "present", value: [row("0xabc", null), row("0xdef", profileOf("Dee", ASM))] });
+        const r = listings({ status: "present", value: [row("0xabc", null), row("0xdef", profileOf("Dee", PROCESS_DESIGN))] });
         expect(r.status === "present" && r.value.map((l) => l.address)).toEqual(["0xdef"]);
     });
 
     it("a member whose stake was withdrawn is not listed", () => {
-        const r = listings({ status: "present", value: [row("0xabc", profileOf("Gone", ASM), { stakeWithdrawn: true }), row("0xdef", profileOf("Dee", ASM))] });
+        const r = listings({ status: "present", value: [row("0xabc", profileOf("Gone", PROCESS_DESIGN), { stakeWithdrawn: true }), row("0xdef", profileOf("Dee", PROCESS_DESIGN))] });
         expect(r.status === "present" && r.value.map((l) => l.name)).toEqual(["Dee"]);
     });
 });

@@ -48,10 +48,10 @@ describe("syntheticDesignStore round-trip", () => {
         const drawn = drawCanvas();
         const [root, sub] = drawn.orders;
 
-        const snapshot = snapshotOf(drawn, { slug: "asm-draft-roundtrip", name: "round-trip", clausesByOrderId: {} });
+        const snapshot = snapshotOf(drawn, { slug: "process-design-draft-roundtrip", name: "round-trip", clausesByOrderId: {} });
 
         saveNamedDraft(snapshot);
-        const loaded = loadNamedDraft("asm-draft-roundtrip");
+        const loaded = loadNamedDraft("process-design-draft-roundtrip");
 
         // A silent serialization failure comes back as null — the exact
         // "Process design not found" review-page symptom.
@@ -93,7 +93,7 @@ describe("design fills are the composition's identity — the disclosure regime"
     function draft(values: Record<string, unknown>, prose = "Regime draft"): DesignSnapshot {
         const drawn = drawCanvas(1);
         return snapshotOf(drawn, {
-            slug: "asm-draft-regime",
+            slug: "process-design-draft-regime",
             name: prose,
             summary: prose,
             description: prose,
@@ -195,7 +195,7 @@ describe("design fills are the composition's identity — the disclosure regime"
         const drawn = drawCanvas(1);
         const [root] = drawn.orders;
         const base = snapshotOf(drawn, {
-            slug: "asm-draft-fillless",
+            slug: "process-design-draft-fillless",
             name: "n", summary: "s", description: "d",
             clausesByOrderId: { [root.orderHash]: { [dimweight]: {} } },
         });
@@ -221,7 +221,7 @@ describe("buildSyntheticOrder — the agreement carries the clause by its key", 
             processId: `0x${"00".repeat(32)}`,
             buyer: syntheticAddress(0),
             seller: syntheticAddress(1),
-            currency: `0x${"00".repeat(20)}`,
+            token: `0x${"00".repeat(20)}`,
             payment: 1n,
             salt: 1n,
             clauseFields: { [geo]: {} },
@@ -245,7 +245,7 @@ describe("syntheticDesignStore — publishing a draft removes its autosaves", ()
     const designerKeys = (): string[] => Object.keys(designerStorage()).sort();
 
     it("the published draft, its own autosave, and the new design's autosave of the same composition go", () => {
-        const published = design("asm-draft-0000beef", "Published", 2);
+        const published = design("process-design-draft-0000beef", "Published", 2);
         saveNamedDraft(published);
         saveAutosave(published.slug, { ...published, updatedAt: 3 });
         // The new design's autosave of the same composition: it carries no slug.
@@ -256,7 +256,7 @@ describe("syntheticDesignStore — publishing a draft removes its autosaves", ()
     });
 
     it("the new design's autosave of another composition stays", () => {
-        const published = design("asm-draft-0000beef", "Published", 2);
+        const published = design("process-design-draft-0000beef", "Published", 2);
         const other = design("", "Other work", 5);
         saveNamedDraft(published);
         saveAutosave(null, other);
@@ -271,14 +271,14 @@ describe("syntheticDesignStore — a stored draft the store cannot read", () => 
     beforeEach(() => window.localStorage.clear());
 
     /** A draft whose order lacks the fields the store requires (no `token`,
-     *  no `commitDeadline`; `currency` and `deadline` in their place): the
+     *  no `commitDeadline`; `token` and `deadline` in their place): the
      *  store cannot rebuild an order from it. */
     const earlierDraft = (slug: string) => ({
         slug, name: "Earlier", processId: `0x${"11".repeat(32)}`, nextOrderIndex: 1, nextSellerIndex: 1,
         orders: [{
             orderHash: `0x${"22".repeat(32)}`, processId: `0x${"11".repeat(32)}`,
             buyer: `0x${"00".repeat(20)}`, seller: `0x${"00".repeat(20)}`,
-            currency: `0x${"33".repeat(20)}`, deadline: "0", payment: "0", state: 0, salt: "0",
+            token: `0x${"33".repeat(20)}`, deadline: "0", payment: "0", state: 0, salt: "0",
         }],
         createdAt: 1, updatedAt: 1,
     });

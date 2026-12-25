@@ -81,7 +81,7 @@ export function buildSyntheticOrder(params: {
     processId: `0x${string}`;
     buyer: `0x${string}`;
     seller: `0x${string}`;
-    currency: `0x${string}`;
+    token: `0x${string}`;
     payment: bigint;
     salt: bigint;
     clauseFields: ClauseFields;
@@ -101,7 +101,7 @@ export function buildSyntheticOrder(params: {
         processId: params.processId,
         buyer: params.buyer,
         seller: params.seller,
-        token: params.currency,
+        token: params.token,
         checkoutHash,
         // First-class topology edges (the entry's `follows`) — read directly by
         // the topology deriver, never recovered from the agreement.
@@ -140,7 +140,7 @@ export function createSyntheticRootOrder(
         processId: session.processId,
         buyer: session.buyerAddress,
         seller: syntheticAddress(sellerIndex),
-        currency: ZERO_ADDRESS,
+        token: ZERO_ADDRESS,
         payment,
         salt: BigInt(orderIndex + 1),
         clauseFields: { ...defaultNodeClauseFields(), ...clauseFieldOverrides },
@@ -156,7 +156,7 @@ export function createSyntheticSubOrder(
 ): CreatedOrder {
     const orderIndex = session.nextOrderIndex++;
     const sellerIndex = session.nextSellerIndex++;
-    const currency = (parent.token ?? ZERO_ADDRESS) as `0x${string}`;
+    const token = (parent.token ?? ZERO_ADDRESS) as `0x${string}`;
     const payment = parent.payment / 2n > 0n ? parent.payment / 2n : 1n;
 
     return buildSyntheticOrder({
@@ -164,7 +164,7 @@ export function createSyntheticSubOrder(
         processId: session.processId,
         buyer: session.buyerAddress,
         seller: syntheticAddress(sellerIndex),
-        currency,
+        token,
         payment,
         salt: BigInt(orderIndex + 1),
         clauseFields: { ...defaultNodeClauseFields(), ...clauseFieldOverrides },

@@ -86,7 +86,7 @@ describe("DesignerCanvas — the real drawer and the real terms panel write the 
         expect((screen.getByTestId(`drawer-registry-clause-${schedule}`) as HTMLInputElement).checked).toBe(true);
         const saved = loadAutosave(null);
         expect(Object.keys(saved?.clausesByOrderId?.[second] ?? {})).toEqual([schedule]);
-        expect(saved?.processClauses ?? {}).toEqual({});
+        expect(saved?.processDesignClauses ?? {}).toEqual({});
 
         // Unticking takes it out again, by the same key.
         await act(async () => { fireEvent.click(screen.getByTestId(`drawer-registry-clause-${schedule}`)); });
@@ -101,7 +101,7 @@ describe("DesignerCanvas — the real drawer and the real terms panel write the 
 
         expect((screen.getByTestId(`process-design-clauses-clause-${law}`) as HTMLInputElement).checked).toBe(true);
         const saved = loadAutosave(null);
-        expect(Object.keys(saved?.processClauses ?? {})).toEqual([law]);
+        expect(Object.keys(saved?.processDesignClauses ?? {})).toEqual([law]);
         for (const id of [root, second]) expect(Object.keys(saved?.clausesByOrderId?.[id] ?? {})).not.toContain(law);
     });
 });

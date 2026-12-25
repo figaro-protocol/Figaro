@@ -55,7 +55,7 @@ function serializeDraft(snapshot: DesignSnapshot | null): { json: string | null;
     try {
         // The ONE draft→process design walk publish uses — so the handoff process design
         // is byte-identical to what publish would anchor, the process-design-level
-        // terms (`processClauses`) included.
+        // terms (`processDesignClauses`) included.
         const built = snapshotToProcessDesign(snapshot);
         const json = canonicalize({ processDesign: built.processDesign, agreements: built.agreements });
         return { json: JSON.stringify(JSON.parse(json), null, 2), error: null };

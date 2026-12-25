@@ -88,7 +88,7 @@ describe("a retry after a failed raced attempt rebuilds the struct the winner co
         return rootAndSubDesign({ [keyOf("figaro-commerce")]: {}, [PRIVATE.clauseKey]: {} }, { [PRIVATE.clauseKey]: {} });
     };
     const PROCESS_DESIGN_SCOPE = (): HydratedProcessDesign => hydrateAuthored({
-        processClauses: { [PRIVATE.clauseKey]: {} },
+        processDesignClauses: { [PRIVATE.clauseKey]: {} },
         agreements: [
             { id: "agreement-0", clauses: { [keyOf("figaro-commerce")]: {} } },
             { id: "agreement-1", clauses: { [keyOf("figaro-commerce")]: {} }, follows: ["agreement-0"] },

@@ -151,8 +151,8 @@ export interface DesignSnapshot {
     /** The clauses that bind the whole process design — clauses declaring
      *  `design.scope: "process"`, composed once for the whole design
      *  (clause key → the designer's design.fills values; other clauses `{}`).
-     *  Drives the process design's `processClauses`. */
-    processClauses?: Record<string, Record<string, unknown>>;
+     *  Drives the process design's `processDesignClauses`. */
+    processDesignClauses?: Record<string, Record<string, unknown>>;
     /** Unix ms. */
     createdAt: number;
     /** Unix ms, this browser's clock at the write. Decides whether a draft
@@ -212,7 +212,7 @@ function sameDesign(a: DesignSnapshot, b: DesignSnapshot): boolean {
             orders: serialized.orders,
             clausesByOrderId: serialized.clausesByOrderId ?? {},
             registeredByOrderId: serialized.registeredByOrderId ?? {},
-            processClauses: serialized.processClauses ?? {},
+            processDesignClauses: serialized.processDesignClauses ?? {},
         };
     };
     // Keys sorted at every depth, so the order fields were written in does not count.

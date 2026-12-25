@@ -87,10 +87,10 @@ interface OnboardingState {
     profile?: OnboardingProfileDraft;
     catalog?: OnboardingCatalogDraft;
     /** Per-process-design bindings declared on the process designs step. */
-    processBindings?: ProcessDesignBindingRecord[];
+    processDesignBindings?: ProcessDesignBindingRecord[];
     /** The buyer's process design subscriptions, declared on the buyer step —
      *  which process designs this wallet buys through and monetizes data
-     *  from. Independent of `processBindings` (the bindings the member sells through). */
+     *  from. Independent of `processDesignBindings` (the bindings the member sells through). */
     buyerProcessDesigns?: BuyerProcessDesignSubscription[];
     /** Agent endpoints declared on screen 6 (advanced; optional). */
     services?: MemberAgentServices;

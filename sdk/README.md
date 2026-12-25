@@ -424,7 +424,7 @@ definition) constant is a **root** export.
 | `haversineDistance` | `/derive` | Great-circle distance between two lat/lng points, in kilometers. |
 | `HttpChannel` | `/agent` | Coordination channel over plain HTTP, the offer sealed as `prepareOffer` gives it; `204` is the seller declining, not an error; `412` is a seller with no key to seal its answer to. It posts through `postToEndpoint`, which refuses a redirect; given `lookupHost` (a `HostLookup`), it also refuses an endpoint whose host name resolves to a loopback, private, link-local or metadata address. Without a lookup, and against a name that resolves one way to the check and another to the fetch, your sandbox or egress proxy is the one guard. |
 | `InProcessChannel` | `/agent` | In-process channel — both parties run real sign/validate logic; only the wire is elided. |
-| `hydrateProcessDesign` | root | A process design with each agreement's registration read through your fetcher and checked against its key; null (absence) if any agreement fails. Throws when a clause key of the design's `processClauses` also stands in an agreement it binds, naming the key and the agreement: a clause key stands at one level only. |
+| `hydrateProcessDesign` | root | A process design with each agreement's registration read through your fetcher and checked against its key; null (absence) if any agreement fails. Throws when a clause key of the design's `processDesignClauses` also stands in an agreement it binds, naming the key and the agreement: a clause key stands at one level only. |
 | `instantiateRootAgreement` | `/agent` | Instantiate a hydrated process design's ROOT agreement (`rootAgreementOf`: the first entry that follows nothing) into the signable agreement; same inputs rebuild it identically. A design in which every entry names a parent is refused. |
 | `isAddressHex` | root | Is this value a 20-byte hex string? The one home for the address-shape regex. |
 | `isBytes32Hex` | root | Is this value a 32-byte hex string? The one home for the bytes32-shape regex. |
@@ -1860,8 +1860,8 @@ which returns the parsed spec, or null when its key is another.
 **Seed-time authoring: `resolveAuthoredClauseKeys(doc, specs)`.** A person
 writes a process design or a member document by clause NAME; a published
 document carries keys. `resolveAuthoredClauseKeys` rewrites your OWN
-file — the `clauses` keys in a written agreement, `processClauses` keys in a process design;
-`processBindings[].coSellerBindings[].clauseId` (becomes `clauseKey`) and
+file — the `clauses` keys in a written agreement, `processDesignClauses` keys in a process design;
+`processDesignBindings[].coSellerBindings[].clauseId` (becomes `clauseKey`) and
 `profileClauseValues` keys in a profile; `items[].clauseValues` keys in a catalog — to
 the keys of the specs you loaded (`specs.list()`), matching each spec's
 `clauseId`, and its `version` too when you write `name@version`. It refuses a
@@ -2336,7 +2336,7 @@ nothing else (`validateSignedContent`), whatever its article. A value the design
 is the designer's and arrives unchanged; a design field the designer left
 unset is a party's to fill. The gate takes the commitment being signed: the
 token and the payment are its fields alone, no clause restates them (a clause
-carrying `payment` or `currency` beside its declared fields is refused by its
+carrying `payment` or `token` beside its declared fields is refused by its
 own spec), and where the process design composes a denomination pin the gate
 asserts that the pin equals the commitment's token. The negative half matters just as much: `buildOrderAgreement`
 itself validates NOTHING — it is pure projection (apply spec defaults, sort,
@@ -2370,7 +2370,7 @@ membership) and a process design (`processDesignHashOf`, with
 `buildAgreementInclusionProof` for an agreement's membership). Each hash, its
 leaves and its domain are the manual's
 [Clauses and agreements](https://figaroprotocol.com/docs/protocol/clauses/#how-a-process-design-composes-from-registered-agreements).
-`PROVENANCE_LEAF_KEY` and `PROCESS_CLAUSES_LEAF_KEY` are format keys, never an
+`PROVENANCE_LEAF_KEY` and `PROCESS_DESIGN_CLAUSES_LEAF_KEY` are format keys, never an
 agreement hash (`assertNotReservedKey`).
 
 ```ts
@@ -2383,7 +2383,7 @@ import {
 // (`registeredByOrderId`, the hydrated document) or compose clauses (`clausesByOrderId`),
 // which become a NEW agreement carrying exactly those clauses.
 const { processDesign, agreements } = buildProcessDesign({
-  name, orders, clausesByOrderId, registeredByOrderId, processClauses, specs,
+  name, orders, clausesByOrderId, registeredByOrderId, processDesignClauses, specs,
 });
 // `agreements` holds only the newly composed ones: pin each as canonical JSON
 // and register it (one stake each; a key already registered is skipped).
@@ -2652,7 +2652,7 @@ await reconstructOrdersFromProcessDesign(processDesign, {
     // `planned.clauses` is ALREADY the process-design-scope FOLD over the order
     // agreement's clauses: planProcessOrders (the walk
     // `reconstructOrdersFromProcessDesign` runs internally) merges
-    // `processDesign.processClauses` into `agreementClauses(processDesign, entry)` before you
+    // `processDesign.processDesignClauses` into `agreementClauses(processDesign, entry)` before you
     // ever see it — start the fills from `planned.clauses`, never from a map
     // you build yourself.
     const filled = fillProfileClauses(
@@ -2672,14 +2672,14 @@ await reconstructOrdersFromProcessDesign(processDesign, {
 **The sequencing nuance the fold does NOT save you from.** Each fill above
 finds its target clause by what its spec declares, searching only the keys of the map
 you pass it (`composedClauseWhere`, `checkoutPlan.ts`) — it never reads
-`processDesign.processClauses` itself. So the fold's guarantee is scoped to
+`processDesign.processDesignClauses` itself. So the fold's guarantee is scoped to
 `planned.clauses`, not to whatever local map your own code builds. The moment
 you have a reason to rebuild that map from the hydrated process design yourself, you
 must re-apply the same fold by hand before running any fill:
 
 ```ts
 const entry = processDesign.processDesign.agreements.find((a) => a.id === planned.nodeId)!;
-const clauses = { ...processDesign.processDesign.processClauses, ...agreementClauses(processDesign, entry) }; // ← the pre-merge
+const clauses = { ...processDesign.processDesign.processDesignClauses, ...agreementClauses(processDesign, entry) }; // ← the pre-merge
 const filled = fillProfileClauses(clauses, profileValuesFor(seller, memberCatalogs), specs);
 ```
 
@@ -2714,7 +2714,7 @@ registration at all.
     side by side it is the only join key, and `MemberCatalogMetadata`
     requires its own. Treat it as non-clearable once set; a patch that drops
     it orphans the document.
-  - `processBindings`: one
+  - `processDesignBindings`: one
     [`ProcessDesignBindingRecord`](https://figaroprotocol.com/sdk-api/interfaces/index.ProcessDesignBindingRecord.html) per process design
     the wallet sells through, with its
     [`CoSellerBinding`](https://figaroprotocol.com/sdk-api/interfaces/index.CoSellerBinding.html) entries. In this SDK's gate a

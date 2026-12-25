@@ -51,15 +51,15 @@ test.describe('PAYOUT ROUTING — a resolved seller routes receipts through the 
     test('two earmarked legs, one atomic disperse — each leg lands exactly, the seller pays exactly the total', async ({}, testInfo) => {
         const config = readLocalDeploymentConfig();
         const core = config.figaroCore as Hex;
-        const currency = config.tokenAddress as Hex;
-        if (!core || !currency) throw new Error(`deployment record incomplete for ${E2E_CHAIN}: core=${core} token=${currency}`);
+        const token = config.tokenAddress as Hex;
+        if (!core || !token) throw new Error(`deployment record incomplete for ${E2E_CHAIN}: core=${core} token=${token}`);
         const payoutRouter = (process.env.E2E_PAYOUT_ROUTING_CONTRACT as Hex | undefined)
             || (E2E_CHAIN === 'sepolia' ? SELLERS_CHOICE_ON_SEPOLIA : await deployPayoutRoutingStandIn());
         const { keys, seller, buyer } = smokeParties();
         const publicClient = localPublicClient();
-        const balanceOf = (who: Hex) => tokenBalance(currency, who);
-        const decimals = await publicClient.readContract({ address: currency, abi: ERC20_ABI, functionName: 'decimals' }) as number;
-        const symbol = await publicClient.readContract({ address: currency, abi: ERC20_ABI, functionName: 'symbol' }) as string;
+        const balanceOf = (who: Hex) => tokenBalance(token, who);
+        const decimals = await publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'decimals' }) as number;
+        const symbol = await publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'symbol' }) as string;
 
         // The composed contract, by behavior not by existence: its bytecode
         // carries the selector the panel calls (the canonical Disperse's).
@@ -115,7 +115,7 @@ test.describe('PAYOUT ROUTING — a resolved seller routes receipts through the 
             // One atomic disperse: both legs' transfers sit in one transaction,
             // sent by the seller to the payout-routing contract.
             const [toTax, toSavings] = await Promise.all(recipients.map((to) =>
-                scanContractEvents(publicClient, { address: currency, abi: ERC20_ABI, eventName: 'Transfer', args: { to } })));
+                scanContractEvents(publicClient, { address: token, abi: ERC20_ABI, eventName: 'Transfer', args: { to } })));
             const taxLeg = toTax[toTax.length - 1];
             const savingsLeg = toSavings[toSavings.length - 1];
             expect(savingsLeg.transactionHash, 'both legs land in one transaction').toBe(taxLeg.transactionHash);

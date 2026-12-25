@@ -59,7 +59,7 @@ export function designMock(slug: string, name: string, agreements: () => { id: s
     return {
         useMemberBoundProcessDesigns: () => ({
             status: "present",
-            value: [{ slug, name, hydratedProcessDesign: { processDesign: { agreements: agreements(), processClauses: {} } }, coSellerBindings: [], ...more() }],
+            value: [{ slug, name, hydratedProcessDesign: { processDesign: { agreements: agreements(), processDesignClauses: {} } }, coSellerBindings: [], ...more() }],
         }),
         withBoundCoSellers: (a: unknown) => a,
     };

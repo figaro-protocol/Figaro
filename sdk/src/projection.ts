@@ -931,19 +931,19 @@ function designClauseBags(
     design: HydratedProcessDesign,
     agreementHash: Hex,
 ): DesignOrderBag[] {
-    const processClauses = design.processDesign.processClauses ?? {};
+    const processDesignClauses = design.processDesign.processDesignClauses ?? {};
     return design.processDesign.agreements
         .filter((entry) => hexEqual(entry.agreementHash, agreementHash))
         .map((entry) => {
             const composed = agreementClauses(design, entry);
             const clauses: Record<string, Record<string, unknown>> = {};
-            for (const [key, values] of Object.entries({ ...processClauses, ...composed })) {
+            for (const [key, values] of Object.entries({ ...processDesignClauses, ...composed })) {
                 clauses[key.toLowerCase()] = values;
             }
             // Every clause the order carries: its registered agreement's, and
             // the process-design-scoped clauses the walk folds into every order.
             const required = new Set(Object.keys(composed).map((key) => key.toLowerCase()));
-            for (const key of Object.keys(processClauses)) required.add(key.toLowerCase());
+            for (const key of Object.keys(processDesignClauses)) required.add(key.toLowerCase());
             return { clauses, required: [...required], edges: processDesignFollows(entry).length };
         });
 }
@@ -1109,7 +1109,7 @@ function designBlindingValues(design: HydratedProcessDesign, specs: SpecSource):
             }
         }
     };
-    scan(design.processDesign.processClauses);
+    scan(design.processDesign.processDesignClauses);
     for (const entry of design.processDesign.agreements) scan(entry.clauses);
     for (const registered of Object.values(design.agreements ?? {})) scan(registered?.clauses);
     return found;
@@ -1752,11 +1752,11 @@ function composedSpec(specs: SpecSource, clauseKey: Hex, level: string): Project
  *  `design.fills` values are kept, the value-free rule agreements follow. The
  *  one rule for a drawn design and a written one. */
 function composeProcessDesignClauses(
-    processClauses: Readonly<Record<Hex, Record<string, unknown>>>,
+    processDesignClauses: Readonly<Record<Hex, Record<string, unknown>>>,
     specs: SpecSource,
 ): Record<Hex, Record<string, unknown>> {
     const out: Record<Hex, Record<string, unknown>> = {};
-    for (const [clauseKey, values] of Object.entries(processClauses) as [Hex, Record<string, unknown>][]) {
+    for (const [clauseKey, values] of Object.entries(processDesignClauses) as [Hex, Record<string, unknown>][]) {
         const spec = composedSpec(specs, clauseKey, "for the whole process design");
         if (!specIsProcessDesignScoped(spec)) {
             throw new Error(
@@ -1850,10 +1850,10 @@ export function buildProcessDesign(args: {
     /** The clauses that bind the whole process design — clauses declaring
      *  `block.design.scope: "process"`, composed ONCE for the whole design
      *  (clauseKey → the designer's values). Optional; absent = none. */
-    processClauses?: Readonly<Record<Hex, Record<string, unknown>>>;
+    processDesignClauses?: Readonly<Record<Hex, Record<string, unknown>>>;
     specs: SpecSource;
 }): BuiltProcessDesign {
-    const { name, summary, description, imageURI, imageAlt, orders, clausesByOrderId, registeredByOrderId, processClauses, specs } = args;
+    const { name, summary, description, imageURI, imageAlt, orders, clausesByOrderId, registeredByOrderId, processDesignClauses, specs } = args;
     // SCOPE VERIFICATION: a clause binds where its spec
     // declares — a process-design-scoped clause composed on an order (or an
     // agreement-scoped clause composed at process design level) is a build error,
@@ -1873,7 +1873,7 @@ export function buildProcessDesign(args: {
             }
         }
     }
-    const processDesignSelection = composeProcessDesignClauses(processClauses ?? {}, specs);
+    const processDesignSelection = composeProcessDesignClauses(processDesignClauses ?? {}, specs);
     // Re-label each design-time (synthetic) order id to a clean local label
     // naming the future agreement. The process design carries no chain ids and no
     // party addresses.
@@ -1908,7 +1908,7 @@ export function buildProcessDesign(args: {
         ...(description ? { description } : {}),
         ...(imageURI ? { imageURI } : {}),
         ...(imageAlt ? { imageAlt } : {}),
-        ...(Object.keys(processDesignSelection).length > 0 ? { processClauses: processDesignSelection } : {}),
+        ...(Object.keys(processDesignSelection).length > 0 ? { processDesignClauses: processDesignSelection } : {}),
         agreements: entries,
     };
     assertClauseKeysAtOneLevel({ processDesign, agreements: { ...boundAsIs, ...agreements } });
@@ -1977,7 +1977,7 @@ export function composeAuthoredAgreements(
  * Build an AUTHORED process design (`process-designs/*.json`) over authored agreements:
  * each agreement names the agreement it binds (`agreements[].agreement`,
  * the authored agreement's name) and carries its own topology as
- * `follows` (`agreement-<j>` labels); `processClauses` are written by
+ * `follows` (`agreement-<j>` labels); `processDesignClauses` are written by
  * clause name. The entry binds the named agreement's hash — the same key
  * whether a designer registers that agreement on its own or this seeding
  * registers it — and carries the written `follows` (`[]` when absent). Returns the process design and each DISTINCT agreement once, keyed.
@@ -1995,7 +1995,7 @@ export function composeAuthoredProcessDesign(
         imageURI?: string;
         imageAlt?: string;
         faq?: ProcessDesign["faq"];
-        processClauses?: Record<Hex, Record<string, unknown>>;
+        processDesignClauses?: Record<Hex, Record<string, unknown>>;
         agreements?: { id?: string; agreement?: string; follows?: string[]; clauses?: unknown }[];
     };
     if (!Array.isArray(doc.agreements) || doc.agreements.length === 0) {
@@ -2025,7 +2025,7 @@ export function composeAuthoredProcessDesign(
         ...(doc.imageURI !== undefined ? { imageURI: doc.imageURI } : {}),
         ...(doc.imageAlt !== undefined ? { imageAlt: doc.imageAlt } : {}),
         ...(doc.faq !== undefined ? { faq: doc.faq } : {}),
-        ...(doc.processClauses !== undefined ? { processClauses: composeProcessDesignClauses(doc.processClauses, specs) } : {}),
+        ...(doc.processDesignClauses !== undefined ? { processDesignClauses: composeProcessDesignClauses(doc.processDesignClauses, specs) } : {}),
         agreements: entries,
     };
     assertClauseKeysAtOneLevel({ processDesign, agreements });
@@ -2047,7 +2047,7 @@ export function composeAuthoredProcessDesign(
  * unfilled, set to `tokenAddress`. A field already filled is never overwritten;
  * a process design with no such field is returned as it was. Seed time only.
  */
-export function fillDeployTimeToken<T extends { processClauses?: Record<string, Record<string, unknown>> }>(
+export function fillDeployTimeToken<T extends { processDesignClauses?: Record<string, Record<string, unknown>> }>(
     processDesign: T,
     tokenAddress: Address,
     specs: SpecSource,
@@ -2055,7 +2055,7 @@ export function fillDeployTimeToken<T extends { processClauses?: Record<string, 
     if (!isAddressHex(tokenAddress) || /^0x0{40}$/.test(tokenAddress)) {
         throw new Error(`the deployment's token is not an address: ${String(tokenAddress)}`);
     }
-    const entries = processDesign.processClauses ?? {};
+    const entries = processDesign.processDesignClauses ?? {};
     let filledAny = false;
     const filled = Object.fromEntries(Object.entries(entries).map(([clauseKey, values]) => {
         const spec = specs.get(clauseKey as Hex);
@@ -2066,7 +2066,7 @@ export function fillDeployTimeToken<T extends { processClauses?: Record<string, 
         filledAny = true;
         return [clauseKey, { ...(values ?? {}), [field]: tokenAddress }];
     }));
-    return filledAny ? { ...processDesign, processClauses: filled } : processDesign;
+    return filledAny ? { ...processDesign, processDesignClauses: filled } : processDesign;
 }
 
 /**

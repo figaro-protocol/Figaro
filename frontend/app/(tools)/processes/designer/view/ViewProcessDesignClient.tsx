@@ -324,14 +324,14 @@ export function ViewProcessDesignClient({ slug }: { slug: string }) {
     /** The process-design-scoped terms the composition carries — composed once for the
      *  whole design, folded into every agreement at checkout. */
     const composedProcessDesignClauses = useMemo(() => {
-        if (resolved.kind === "published") return resolved.hydratedProcessDesign.processDesign.processClauses ?? {};
-        return review?.ok ? review.processClauses : {};
+        if (resolved.kind === "published") return resolved.hydratedProcessDesign.processDesign.processDesignClauses ?? {};
+        return review?.ok ? review.processDesignClauses : {};
     }, [resolved, review]);
     // A required process design clause the process design carries empty — the review says
     // which, and Confirm stays closed until the editor fills it.
     const missingTerms = useMemo(
         () => (resolved.kind === "draft" && review?.ok
-            ? unfilledProcessDesignClauses(review.processClauses)
+            ? unfilledProcessDesignClauses(review.processDesignClauses)
             : []),
         [resolved.kind, review],
     );

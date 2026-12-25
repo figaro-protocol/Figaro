@@ -109,14 +109,14 @@ Register it once and every designer can reuse it:
 
 ## How a process design composes from registered agreements
 
-A process design is a merkle tree of agreements, one leaf per agreement, each a registered agreement, plus the clauses composed once for the whole process design. It registers once, so anyone who fits the shape trades through it without drawing it again. The process design is `{ name?, summary?, description?, imageURI?, imageAlt?, faq?, processClauses?, agreements: ProcessDesignAgreement[] }`, each `ProcessDesignAgreement` `{ id: "agreement-<i>", agreementHash, clauses, follows }`, where `clauses` holds the fills that belong to the position (`{}` when none) and `follows` the labels `["agreement-<j>", …]` of the agreements it follows (`[]` or absent on the root). The topology is never a clause: at design time it is the entry's `follows`, at runtime the signed agreement's topology leaf.
+A process design is a merkle tree of agreements, one leaf per agreement, each a registered agreement, plus the clauses composed once for the whole process design. It registers once, so anyone who fits the shape trades through it without drawing it again. The process design is `{ name?, summary?, description?, imageURI?, imageAlt?, faq?, processDesignClauses?, agreements: ProcessDesignAgreement[] }`, each `ProcessDesignAgreement` `{ id: "agreement-<i>", agreementHash, clauses, follows }`, where `clauses` holds the fills that belong to the position (`{}` when none) and `follows` the labels `["agreement-<j>", …]` of the agreements it follows (`[]` or absent on the root). The topology is never a clause: at design time it is the entry's `follows`, at runtime the signed agreement's topology leaf.
 
 **The designer's own words and image.** `name`, `summary`, `description`, `faq`, `imageURI` and `imageAlt` are optional, and none is part of `processDesignHashOf`. `imageURI` is a content-addressed locator (`ipfs://<cid>`), and `imageAlt` is the designer's words for a reader who cannot see the image. A design already registered keeps its key when its document is pinned again with an image. Nothing on the chain reads the image, and a reader may show it or ignore it; a document that names no image has none (`sdk/src/process-design.schema.json`).
 
 **The root.** `processDesignHash = processDesignHashOf(processDesign)` is a merkle root with the process design tree's own leaf convention, `keccak256(keccak256(processLeafDomain ‖ key ‖ keccak256(bytes)))` with `processLeafDomain = keccak256("figaro-process-design-leaf")`, sorted-pair hashing:
 
 - one leaf per agreement `i` (0-based, process design order): key the agreement's `agreementHash`; bytes the canonical JSON `{"agreement":i,"clauses":{…},"follows":[…]}` (`agreementLeafBytes(slot, i)`; object keys sorted, arrays in process design order, `follows` `[]` when absent);
-- one **process design clauses leaf**, present only when `processClauses` is non-empty: key `PROCESS_CLAUSES_LEAF_KEY` = `keccak256("figaro-process-clauses")`; bytes the canonical JSON of `processClauses`.
+- one **process design clauses leaf**, present only when `processDesignClauses` is non-empty: key `PROCESS_DESIGN_CLAUSES_LEAF_KEY` = `keccak256("figaro-process-design-clauses")`; bytes the canonical JSON of `processDesignClauses`.
 
 A one-leaf tree's root is its leaf. Agreements are ordered, so one registered agreement may hold two. **Membership is proved, never looked up:** `buildAgreementInclusionProof(processDesign, i)` returns the sorted-pair proof of agreement `i`'s leaf under `processDesignHash`, and `agreementContentHash = keccak256(agreementLeafBytes(slot, i))`. The list of keys stores the root and a URI and checks nothing about the agreements inside it; an entry under `AGREEMENT_KIND` names no process design that uses it.
 
@@ -133,7 +133,7 @@ import { processDesignHashOf, buildAgreementInclusionProof, deriveProcessDesignS
 
 const h = processDesignHashOf(processDesign);            // the registry key: the merkle root over the agreements
 buildAgreementInclusionProof(processDesign, 0);                   // the first agreement's membership proof under h
-deriveProcessDesignSlug(h);                                  // "asm-<first 8 bytes>" — off-chain, never stored
+deriveProcessDesignSlug(h);                                  // "process-design-<first 8 bytes>" — off-chain, never stored
 processDesignHashOf({ ...processDesign, name: "Anything" }) === h;  // true: prose is excluded
 ```
 

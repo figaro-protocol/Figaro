@@ -22,12 +22,12 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => WALLET }));
-const ONBOARDING = wizardDraft({ processBindings: [sellerBinding(BOUND, { coSellerBindings: [{ clauseKey: CLAUSE, addresses: [COURIER] }] })] }, WALLET, mocks.update);
+const ONBOARDING = wizardDraft({ processDesignBindings: [sellerBinding(BOUND, { coSellerBindings: [{ clauseKey: CLAUSE, addresses: [COURIER] }] })] }, WALLET, mocks.update);
 vi.mock("@/lib/registries/onboardingState", async () => (await import("../support/onboardingDraft")).onboardingStateAloneMock(() => ONBOARDING));
 const CHOICES = vi.hoisted(() => ({
     read: {
         status: "present",
-        value: [{ processDesignHash: `0x${"ab".repeat(32)}`, slug: "asm-ab", state: "loaded", hydratedProcessDesign: {}, clauses: [] }],
+        value: [{ processDesignHash: `0x${"ab".repeat(32)}`, slug: "process-design-ab", state: "loaded", hydratedProcessDesign: {}, clauses: [] }],
     },
 }));
 vi.mock("@/lib/registries/processDesignChoices", () => ({
@@ -54,9 +54,9 @@ const COURIER_CATALOG = {
 };
 
 const lastBinding = () => {
-    const patches = mocks.update.mock.calls.map(([p]) => p as { processBindings?: Array<{ coSellerBindings?: unknown[] }> });
-    const last = patches.filter((p) => p.processBindings).at(-1);
-    return last?.processBindings?.[0]?.coSellerBindings?.[0] as { addresses: string[]; itemIds?: Record<string, string> } | undefined;
+    const patches = mocks.update.mock.calls.map(([p]) => p as { processDesignBindings?: Array<{ coSellerBindings?: unknown[] }> });
+    const last = patches.filter((p) => p.processDesignBindings).at(-1);
+    return last?.processDesignBindings?.[0]?.coSellerBindings?.[0] as { addresses: string[]; itemIds?: Record<string, string> } | undefined;
 };
 
 describe("OnboardingProcessDesignsForm — naming a co-seller's item", () => {

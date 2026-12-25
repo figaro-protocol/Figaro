@@ -1,6 +1,6 @@
 /**
  * /orders/view shows the proceeds panel and the payout panel in the order's
- * own token. An order whose model carries no token (`currency` absent) shows
+ * own token. An order whose model carries no token (`token` absent) shows
  * neither panel: no address stands in for the token it lacks. With the token
  * present, both panels mount, so the absence alone hides them.
  *
@@ -16,21 +16,21 @@ import { render, screen } from "@testing-library/react";
 const m = vi.hoisted(() => ({
     model: null as unknown,
     address: undefined as string | undefined,
-    tokens: [] as Array<{ panel: string; currency: string }>,
+    tokens: [] as Array<{ panel: string; token: string }>,
 }));
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => m.address }));
 vi.mock("@/hooks/useSemanticProcessWorkspace", async () => (await import("../support/orderPage")).workspaceMock(() => m.model));
 vi.mock("@/components/runtime/RelayPanel", () => ({ RelayPanel: () => null }));
 vi.mock("@/components/runtime/ResolutionProceedsPanel", () => ({
-    ResolutionProceedsPanel: ({ currency }: { currency: string }) => {
-        m.tokens.push({ panel: "proceeds", currency });
+    ResolutionProceedsPanel: ({ token }: { token: string }) => {
+        m.tokens.push({ panel: "proceeds", token });
         return <div data-testid="resolution-proceeds" />;
     },
 }));
 vi.mock("@/components/runtime/PayoutRoutingPanel", () => ({
-    PayoutRoutingPanel: ({ currency }: { currency: string }) => {
-        m.tokens.push({ panel: "payout", currency });
+    PayoutRoutingPanel: ({ token }: { token: string }) => {
+        m.tokens.push({ panel: "payout", token });
         return <div data-testid="payout-routing" />;
     },
 }));
@@ -39,10 +39,10 @@ import "../support/orderPageQuiet";
 import { OrderTimelineView } from "@/app/(app)/orders/_components/OrderTimelineView";
 import { oneOrderProcess } from "../support/orderPage";
 
-function resolvedModel(currency: `0x${string}` | undefined) {
+function resolvedModel(token: `0x${string}` | undefined) {
     return oneOrderProcess({
         state: "Resolved",
-        currency,
+        token,
         resolutionBreakdown: {
             scopeType: "order",
             scopeId: ORDER,
@@ -82,6 +82,6 @@ describe("/orders/view — the order's token, or no panel", () => {
         render(<OrderTimelineView processId={PROCESS} />);
         expect(screen.getByTestId("resolution-proceeds")).toBeTruthy();
         expect(screen.getByTestId("payout-routing")).toBeTruthy();
-        expect(new Set(m.tokens.map((t) => t.currency))).toEqual(new Set([TOKEN]));
+        expect(new Set(m.tokens.map((t) => t.token))).toEqual(new Set([TOKEN]));
     });
 });

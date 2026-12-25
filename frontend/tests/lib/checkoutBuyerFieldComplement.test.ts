@@ -75,7 +75,7 @@ describe("deriveAgreementGroups — a row's fields, its fillable flag and the ga
     afterAll(() => _resetClauseSpecCache_TESTING_ONLY());
 
     const authored = {
-        processClauses: { [DESIGN_PLUS.clauseKey]: { currency: TOKEN } },
+        processDesignClauses: { [DESIGN_PLUS.clauseKey]: { token: TOKEN } },
         agreements: [{
             id: "agreement-0",
             clauses: {
@@ -108,7 +108,7 @@ describe("deriveAgreementGroups — a row's fields, its fillable flag and the ga
         const row = rowOf(groupsFor(authored), "processDesign", DESIGN_PLUS.clauseKey)!;
         expect(row.fillable).toBe(true);
         expect(names(row.fields)).toEqual(["memo"]);
-        expect(row.data).toEqual({ currency: TOKEN });
+        expect(row.data).toEqual({ token: TOKEN });
     });
 
     it("the gate demands the buyer's required fields and never a sourced one, however required", () => {

@@ -327,7 +327,7 @@ function ContractPage({ contract, decimals }: { contract: AuditBundle["contract"
                 <MetaRow k="orderHash" v={contract.orderHash} mono />
                 <MetaRow k="buyer" v={contract.parties.buyer} mono />
                 <MetaRow k="seller" v={contract.parties.seller} mono />
-                <MetaRow k="currency" v={contract.currency} mono />
+                <MetaRow k="token" v={contract.token} mono />
                 <MetaRow k="payment (P)" v={tokenFigure(contract.payment, decimals)} />
                 <MetaRow k="runningTotal (G)" v={tokenFigure(contract.runningTotal, decimals)} />
                 {contract.committedAtBlock !== undefined && (

@@ -52,11 +52,11 @@ test.describe('a seller refuses an order under a process design it has not bound
         const anvil = new Set(ANVIL_ACCOUNTS.map((a) => a.toLowerCase()));
         const members = (await discoverMembers()).filter((m) =>
             anvil.has(m.address.toLowerCase()) && m.address.toLowerCase() !== BUYER.address.toLowerCase()
-            && m.processBindings.some((b) => anchored.some((a) => isBindingOf(b, a.processDesignHash))));
+            && m.processDesignBindings.some((b) => anchored.some((a) => isBindingOf(b, a.processDesignHash))));
         let pair: { seller: Hex; notBound: (typeof anchored)[number] } | undefined;
         for (const m of members) {
             const notBound = anchored.find((a) => a.agreements.length === 1
-                && !m.processBindings.some((b) => isBindingOf(b, a.processDesignHash)));
+                && !m.processDesignBindings.some((b) => isBindingOf(b, a.processDesignHash)));
             if (notBound) { pair = { seller: m.address, notBound }; break; }
         }
         expect(pair, 'a registered seller and an anchored single-order process design its profile does not bind').toBeDefined();

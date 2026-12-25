@@ -110,5 +110,5 @@ export const processDesignArb: fc.Arbitrary<ProcessDesign> = fc.record({
         const follows = i === 0 ? [] : [...new Set(edges[i].map((n) => `agreement-${n % i}`))];
         return { id: `agreement-${i}`, agreementHash, clauses: fills[i] as ProcessDesignAgreement["clauses"], follows };
     });
-    return { ...(terms ? { processClauses: terms as ProcessDesign["processClauses"] } : {}), agreements };
+    return { ...(terms ? { processDesignClauses: terms as ProcessDesign["processDesignClauses"] } : {}), agreements };
 });

@@ -93,7 +93,7 @@ beforeEach(() => {
     w.state = {
         profile: { name: "Seller", defaultTokenAddress: TOKEN, acceptedTokens: [{ address: TOKEN, symbol: "TKN" }] },
         // A binding drafted before the wallet connected carries a placeholder subject.
-        processBindings: [{ processDesignHash: DESIGN, bindingId: "draft", subjectAddress: ZERO_ADDRESS }],
+        processDesignBindings: [{ processDesignHash: DESIGN, bindingId: "draft", subjectAddress: ZERO_ADDRESS }],
         catalog: { items: [ITEM] },
     };
 });
@@ -115,7 +115,7 @@ describe("/members/review — Publish & register sends what the member reviewed"
             defaultTokenAddress: TOKEN,
             catalogURI: "ipfs://bafycatalog1",
         });
-        expect(profile.processBindings).toEqual([{
+        expect(profile.processDesignBindings).toEqual([{
             processDesignHash: DESIGN,
             subjectAddress: w.address,
             bindingId: `binding:${w.address}:${DESIGN}`,
@@ -128,19 +128,19 @@ describe("/members/review — Publish & register sends what the member reviewed"
     });
 
     it("a profile with only a buyer side registers, with no seller side pinned", async () => {
-        w.state = { ...w.state, processBindings: [], buyerProcessDesigns: [{ processDesignHash: DESIGN }] };
+        w.state = { ...w.state, processDesignBindings: [], buyerProcessDesigns: [{ processDesignHash: DESIGN }] };
         render(<OnboardingReviewPage />);
         expect(screen.queryByRole("alert")).toBeNull();
         fireEvent.click(await screen.findByRole("button", { name: "Publish & register" }));
         await screen.findByText("Registered.");
         const profile = w.published[0] as Record<string, unknown>;
         expect(profile.buyerProcessDesigns).toEqual([{ processDesignHash: DESIGN }]);
-        expect(profile.processBindings).toEqual([]);
+        expect(profile.processDesignBindings).toEqual([]);
         expect(w.send).toHaveBeenCalledWith(expect.objectContaining({ functionName: "register", args: ["ipfs://bafyprofile"] }));
     });
 
     it("a profile with neither side is refused, and nothing is pinned or sent", () => {
-        w.state = { ...w.state, processBindings: [], buyerProcessDesigns: [] };
+        w.state = { ...w.state, processDesignBindings: [], buyerProcessDesigns: [] };
         render(<OnboardingReviewPage />);
         expect(screen.getByRole("alert").textContent).toMatch(/both empty: pick at least one published process design/);
         expect(screen.queryByRole("button", { name: "Publish & register" })).toBeNull();

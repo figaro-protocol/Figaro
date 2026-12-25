@@ -55,7 +55,7 @@ These concerns are orthogonal to the economic mechanism and are omitted:
 - **Fee-on-transfer tokens** — `_pullExact` revert is abstracted (balances are exact)
 - **Reentrancy** — protected by `ReentrancyGuard` in the contract
 - **Block timestamps / deadlines** — timing concern, not economic
-- **Multi-currency** — single currency model (mechanism is identical per currency)
+- **Multi-token** — single token model (mechanism is identical per token)
 - **Gas limits** — operational concern
 
 ## Model Checking Results

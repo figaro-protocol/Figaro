@@ -17,7 +17,7 @@ export const COMMITMENT = madeUpCommitment({
 export const FUNDING_LEG = {
     chainId: 31337,
     inputToken: `0x${"11".repeat(20)}`,
-    currency: COMMITMENT.token,
+    token: COMMITMENT.token,
     bondAmount: 5000n,
     deadline: 9_999_999_999n,
 } as const;

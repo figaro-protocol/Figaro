@@ -108,7 +108,7 @@ test.describe('CHECKOUT PARITY — every seller, the bound process design, every
                 bindingId: `parity-${s.role}`,
                 processDesignHash,
                 extra: s !== lead ? undefined : {
-                    processBindings: [{
+                    processDesignBindings: [{
                         bindingId: `parity-${s.role}`,
                         subjectAddress: s.address,
                         processDesignHash,
@@ -184,7 +184,7 @@ test.describe('CHECKOUT PARITY — every seller, the bound process design, every
         expect(sellerLabels[processDesign.agreements.indexOf(root)], 'the root order is the lead\'s').toBe(lead.name);
         expect([...sellerLabels].sort(), 'each order is assigned one of the three sellers, each seller once')
             .toEqual(SELLERS.map((s) => s.name).sort());
-        const processDesignClauseKeys = Object.keys(processDesign.hydrated.processDesign.processClauses ?? {});
+        const processDesignClauseKeys = Object.keys(processDesign.hydrated.processDesign.processDesignClauses ?? {});
         for (const clauseKey of processDesignClauseKeys) {
             await expect(
                 terms.getByTestId('agreement-order-processDesign').getByTestId(`agreement-clause-${clauseKey}`),

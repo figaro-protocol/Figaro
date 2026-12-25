@@ -9,7 +9,7 @@
  * output to that party's own EOA, then calls `FigaroCore.commit`, which pulls the
  * bonds from the named parties. The swap is the ON-RAMP into the process
  * denomination, never the denomination itself — FigaroCore still sees exactly one
- * currency (`c.token`).
+ * token (`c.token`).
  *
  * WHAT IS MODELED — the funds state machine, at EVM-step granularity so that the
  * intermediate "swap executed, commit not yet" states are REACHABLE and therefore
@@ -22,7 +22,7 @@
  *   SellerPull           `maxInput` of the input token to the coordinator, then
  *                        forceApprove(router, maxInput)  (`_fund`, steps 1-2)
  *   BuyerSwapSettle   →  _fund steps 2-4 fused: router.call(swapData) consumes
- *   SellerSwapSettle     `consumed` input and returns `received` bond currency;
+ *   SellerSwapSettle     `consumed` input and returns `received` bond token;
  *                        forceApprove(router, 0)         (`_fund`, step 2)
  *                        the OutputBelowBond floor       (`_fund`, step 3)
  *                        the FULL output forwarded to the party  (`_fund`, step 3)
@@ -51,8 +51,8 @@
  *                                        (FigaroCore.tla covers the FigaroCore side).
  *   Reentrancy                         — `nonReentrant` on both the coordinator and
  *                                        FigaroCore; the model has one call in flight.
- *   Multi-currency processes           — forbidden by doctrine; one bond currency.
- *   Input token equal to the bond currency — the contract does not refuse
+ *   Multi-token processes           — forbidden by doctrine; one bond token.
+ *   Input token equal to the bond token — the contract does not refuse
  *                                        an `inputToken` equal to
  *                                        `c.token`; the model's two tokens
  *                                        are distinct, so that case is outside
@@ -73,10 +73,10 @@ CONSTANTS
     MaxPayment,         \* c.payment ranges over 1..MaxPayment
     MaxCumExcess,       \* c.runningTotal ranges over payment..payment+MaxCumExcess
     MaxInput,           \* the Permit2 `maxInput` ceiling ranges over 1..MaxInput
-    MaxSwapOutput,      \* the router may return 0..MaxSwapOutput of the bond currency
-    PartyBond,          \* each party's starting bond-currency balance
+    MaxSwapOutput,      \* the router may return 0..MaxSwapOutput of the bond token
+    PartyBond,          \* each party's starting bond token balance
     PartyInput,         \* each party's starting input-token balance
-    RouterLiquidity,    \* the router's starting bond-currency balance
+    RouterLiquidity,    \* the router's starting bond token balance
     MaxTx               \* how many swapAndCommit calls to model
 
 ASSUME MaxPayment > 0 /\ MaxCumExcess >= 0 /\ MaxInput > 0
@@ -85,7 +85,7 @@ ASSUME RouterLiquidity >= 0 /\ MaxTx > 0
 
 
 \* ── Derived domains ──────────────────────────────────────────
-\* Two tokens: the process bond currency and one input token. One input token
+\* Two tokens: the process bond token and one input token. One input token
 \* suffices — the coordinator's per-leg logic is token-agnostic and each leg is
 \* independent, so a second input token adds states without adding behavior.
 Tokens   == { "bond", "inp" }
@@ -203,7 +203,7 @@ LegPull(party, maxIn, nxt) ==
 \* ── Action: LegSwapSettle ────────────────────────────────────
 \* _fund steps 2-4 (`_fund`, from `router.call(f.swapData)` to the input refund):
 \*   router.call(swapData)  — consumes `consumed` of the input, returns `received`
-\*                            of the bond currency (rate is the venue's business)
+\*                            of the bond token (rate is the venue's business)
 \*   forceApprove(router, 0)
 \*   received < bondAmount  → OutputBelowBond, the whole call reverts
 \*   safeTransfer(party, received)        — the FULL output, not just the bond,

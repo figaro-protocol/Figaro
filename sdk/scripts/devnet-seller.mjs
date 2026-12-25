@@ -62,7 +62,7 @@ async function pinJson(ipfsApiUrl, doc) {
 export async function bindProcessDesignAsSeller({ pub, wallet, membersRegistry, processDesignHash, ipfsApiUrl, readProfile, name, sealingPublicKeyHex }) {
     const seller = wallet.account.address;
     const current = await readProfile(seller);
-    const bound = (current?.processBindings ?? []).some((b) => b.processDesignHash.toLowerCase() === processDesignHash.toLowerCase());
+    const bound = (current?.processDesignBindings ?? []).some((b) => b.processDesignHash.toLowerCase() === processDesignHash.toLowerCase());
     const chainId = await pub.getChainId();
     // Keyed only when the profile publishes this key under the seller's own
     // signature: a buyer refuses a key the wallet did not sign.
@@ -79,8 +79,8 @@ export async function bindProcessDesignAsSeller({ pub, wallet, membersRegistry, 
         ...(current ?? { name }),
         subjectAddress: seller,
         ...(handoffSealingKey ? { handoffSealingKey } : {}),
-        processBindings: [
-            ...(current?.processBindings ?? []),
+        processDesignBindings: [
+            ...(current?.processDesignBindings ?? []),
             ...(bound ? [] : [{ bindingId: `binding:${seller.toLowerCase()}:${processDesignHash}`, subjectAddress: seller, processDesignHash }]),
         ],
     };

@@ -229,7 +229,7 @@ without the clause, term and designer checks.
     design to hold the designer's values against, and it refuses an agreement that names one.
   - The binding check (`checkSellerBindsProcessDesign`, inside `validateOffer`): it refuses a payload
     with no provenance leaf, a handler with no `readProfile`, a profile that cannot be read,
-    and a process design your profile does not bind — bind the process design in your profile's `processBindings` (by its
+    and a process design your profile does not bind — bind the process design in your profile's `processDesignBindings` (by its
   full `processDesignHash`) before you serve it.
 
 ```ts
@@ -458,7 +458,7 @@ are what the hash comparison cannot see:
 - **A clause that violates its own clause spec** — including a MISSING REQUIRED term. An
   agreement can carry a clause the designer composed and the buyer never filled; the gate
   refuses to sign it rather than committing an empty term.
-- **A clause that restates the token or the payment.** `currency` and `payment` are the
+- **A clause that restates the token or the payment.** `token` and `payment` are the
   commitment's fields and nothing else's: `figaro-commerce` declares only its priced lines, so
   a clause carrying either beside its declared fields breaks its own spec and is refused.
 - **A broken pin.** Where the process design composes a denomination pin (a

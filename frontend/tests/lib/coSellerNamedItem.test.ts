@@ -31,7 +31,7 @@ const bound = (itemIds?: Record<string, string>): BoundProcessDesign => {
     const hydratedProcessDesign = referenceProcessDesign("local-commerce.json");
     const [clauseKey] = requiredCoSellerClauses(hydratedProcessDesign);
     return {
-        slug: "asm-test",
+        slug: "process-design-test",
         name: "Local commerce",
         hydratedProcessDesign,
         coSellerBindings: [{ clauseKey: clauseKey as `0x${string}`, addresses: [COURIER], ...(itemIds ? { itemIds } : {}) }],
@@ -60,7 +60,7 @@ const plan = (processDesign: BoundProcessDesign, items: typeof ITEMS) => planPro
     {
         buyer: BUYER,
         leadSellerAddress: LEAD,
-        currency: TOKEN,
+        token: TOKEN,
         payment: 10n,
         lineItems: [{ itemId: "meal", name: "Meal", quantity: 1, unitPrice: "10" }],
         processDesign,

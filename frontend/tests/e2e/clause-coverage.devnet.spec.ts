@@ -258,17 +258,17 @@ const RUNGS: ClauseRung[] = [
         clauseId: 'figaro-utility-token',
         design: async (page) => {
             const token = readLocalDeploymentConfig().tokenAddress as string;
-            await page.getByTestId(`process-design-clauses-field-${keyOf('figaro-utility-token')}-currency`).fill(token);
+            await page.getByTestId(`process-design-clauses-field-${keyOf('figaro-utility-token')}-token`).fill(token);
         },
         auditTexts: ['Utility token'],
         leaf: (data, clauseEntries) => {
             const token = readLocalDeploymentConfig().tokenAddress as string;
-            expect(String(data.currency).toLowerCase(), 'the committed pin is the designer\'s token').toBe(token.toLowerCase());
+            expect(String(data.token).toLowerCase(), 'the committed pin is the designer\'s token').toBe(token.toLowerCase());
             // The commerce leaf holds the line items only: the token is the
             // commitment's own field, and the pin is its one committed source.
             const commerce = clauseEntries.find((s) => s.clause.toLowerCase() === keyOf('figaro-commerce'));
             expect(commerce, 'the commerce leaf is committed alongside the pin').toBeTruthy();
-            expect(commerce!.data.currency, 'the commerce leaf restates no token').toBeUndefined();
+            expect(commerce!.data.token, 'the commerce leaf restates no token').toBeUndefined();
             expect(commerce!.data.payment, 'the commerce leaf restates no payment').toBeUndefined();
         },
     },

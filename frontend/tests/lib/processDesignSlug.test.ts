@@ -19,8 +19,8 @@ describe("content-derived process design slug", () => {
         // Two compositions built apart, their keys in another order, name one
         // slug: the one fixed below for this content.
         const apart = { agreements: [{ clauses: {}, agreementHash: agreementHashOf({ clauses: { [CLAUSE]: { x: 1 } } }), id: "agreement-0" }] } as ProcessDesign;
-        expect(slugOf(composition(1))).toBe("asm-6d98f63d1b65ba1a");
-        expect(slugOf(apart)).toBe("asm-6d98f63d1b65ba1a");
+        expect(slugOf(composition(1))).toBe("process-design-6d98f63d1b65ba1a");
+        expect(slugOf(apart)).toBe("process-design-6d98f63d1b65ba1a");
     });
 
     it("distinct compositions → distinct slugs (no conflation)", () => {
@@ -34,8 +34,8 @@ describe("content-derived process design slug", () => {
         expect(serializeProcessDesign(ordered).processDesignHash).toBe(serializeProcessDesign(reordered).processDesignHash);
     });
 
-    it("format: asm- prefix + 16 hex", () => {
-        expect(deriveProcessDesignSlug(`0x${"a".repeat(64)}` as `0x${string}`)).toMatch(/^asm-[0-9a-f]{16}$/);
+    it("format: process-design- prefix + 16 hex", () => {
+        expect(deriveProcessDesignSlug(`0x${"a".repeat(64)}` as `0x${string}`)).toMatch(/^process-design-[0-9a-f]{16}$/);
     });
 
     // R2: editorial name/summary/description are pinned in the document but MUST

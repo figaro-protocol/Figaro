@@ -305,7 +305,7 @@ test.describe('Seller edit UI surfaces (devnet)', () => {
         // Out-of-band: the pinned profile binds the process design the spec toggled on.
         const profile = await anchoredProfile(seller, metadataURI);
         expect(
-            (profile.processBindings ?? []).some((b) => isBindingOf(b, processDesignHash)),
+            (profile.processDesignBindings ?? []).some((b) => isBindingOf(b, processDesignHash)),
             `the pinned profile binds ${processDesignHash}`,
         ).toBe(true);
         expect(profile.name).toBe('Process designs Seller');

@@ -243,7 +243,7 @@ async function main() {
             location: { geohash: s.geohash },
             acceptedTokens: [{ address: mockErc20, symbol: tokenSymbol, name: tokenName }, ...permitTokenEntry],
             defaultTokenAddress: mockErc20,
-            processBindings: [{
+            processDesignBindings: [{
                 bindingId: `seed-${s.addressIndex}`,
                 subjectAddress: account.address,
                 processDesignHash: deployedProcessDesignHash(path.basename(s.binds, '.json'), { record: readDevnetRecord(), deploymentToken: mockErc20 }, AUTHORED, AUTHORED_AGREEMENTS),

@@ -119,7 +119,7 @@ describe("reconstructOrdersFromProcessDesign — payment conservation", () => {
                     // no clause of any order restates either.
                     expect(order.commitment.token).toBe(TOKEN);
                     for (const clause of order.agreement.clauses) {
-                        expect(clause.data).not.toHaveProperty("currency");
+                        expect(clause.data).not.toHaveProperty("token");
                         expect(clause.data).not.toHaveProperty("payment");
                     }
                 }
@@ -141,7 +141,7 @@ describe("reconstructOrdersFromProcessDesign — payment conservation", () => {
                         parents[i].map((p) => hashOf.get(`n${p}`)),
                     );
                     // Same guarantee on this property too.
-                    for (const clause of order.agreement.clauses) expect(clause.data).not.toHaveProperty("currency");
+                    for (const clause of order.agreement.clauses) expect(clause.data).not.toHaveProperty("token");
                 }
             }),
         );

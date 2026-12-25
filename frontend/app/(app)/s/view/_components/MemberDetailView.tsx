@@ -66,9 +66,9 @@ export function MemberDetailView({ sellerAddress }: Props) {
     const { address: buyer } = useCommerce();
     // The seller's declared denomination, or undefined — never a coined
     // default (resolved-empty = absence).
-    const currency = memberCatalog?.defaultTokenAddress as `0x${string}` | undefined;
-    const { decimals: tokenDecimals } = useTokenDecimals(currency);
-    const tokenSymbol = useSymbolOrDeclared(currency, memberCatalog?.acceptedTokens);
+    const token = memberCatalog?.defaultTokenAddress as `0x${string}` | undefined;
+    const { decimals: tokenDecimals } = useTokenDecimals(token);
+    const tokenSymbol = useSymbolOrDeclared(token, memberCatalog?.acceptedTokens);
 
     // The full accepted set: the profile's declared tokens and each bound
     // process design's pin, derived here and stored nowhere.

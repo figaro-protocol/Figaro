@@ -119,7 +119,7 @@ test.describe('RELAY TRANSPORT — a trade on the batch path, every act in the U
                 bindingId,
                 processDesignHash,
                 extra: {
-                    processBindings: [{ bindingId, subjectAddress: seller.address, processDesignHash, coSellerBindings: [], paths: ['direct', 'batch'] }],
+                    processDesignBindings: [{ bindingId, subjectAddress: seller.address, processDesignHash, coSellerBindings: [], paths: ['direct', 'batch'] }],
                     services: { relay: relay.url },
                 },
             });

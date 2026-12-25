@@ -27,10 +27,10 @@ export function coffeeCheckout<F = undefined>(design: HydratedProcessDesign, cla
     return {
         buyer: BUYER as Hex,
         leadSellerAddress: SELLER as Hex,
-        currency: TOKEN as Hex,
+        token: TOKEN as Hex,
         payment: 1_000_000n,
         lineItems: [{ itemId: "i1", name: "Coffee", quantity: 1, unitPrice: "1000000" }],
-        processDesign: { slug: "asm-race", name: "Race", hydratedProcessDesign: design, coSellerBindings: [] } as BoundProcessDesign,
+        processDesign: { slug: "process-design-race", name: "Race", hydratedProcessDesign: design, coSellerBindings: [] } as BoundProcessDesign,
         sellerCatalogs: [],
         tokenDecimals: 6,
         clauseFills,

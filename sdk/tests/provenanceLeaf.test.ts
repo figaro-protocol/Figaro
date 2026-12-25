@@ -33,7 +33,7 @@ const bare: Agreement = {
     buyer: "0x0000000000000000000000000000000000000001",
     seller: "0x0000000000000000000000000000000000000002",
     clauses: [
-        { clause: labelHash("figaro-commerce"), data: { payment: "10", currency: "0x00" } },
+        { clause: labelHash("figaro-commerce"), data: { payment: "10", token: "0x00" } },
         { clause: labelHash("figaro-modalities"), data: { modality: "pickup" } },
     ],
 };

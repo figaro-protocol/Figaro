@@ -46,7 +46,7 @@ pragma solidity 0.8.39;
 ///         key is then withdrawn for good and can be registered by no one.
 ///
 ///         THE STAKE. `register` takes exactly `registrationDeposit` in the
-///         chain's own currency, one figure for every kind. It is a listing
+///         the native token, one figure for every kind. It is a listing
 ///         price, never a charge: no party can seize it, and only the
 ///         registrant reclaims it, once, by `withdrawDeposit`. A reader
 ///         surfaces only entries whose stake is live. Withdrawing leaves the

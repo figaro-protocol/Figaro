@@ -194,7 +194,7 @@ export function CheckoutView({ sellerAddress }: Props) {
     // what they hold (`getProcessDesignRefusal`): each is left out of the
     // choice set, as final, and the page says which and why. Read once the
     // bound designs have answered, which is when a refusal is known.
-    const refusedDesigns = boundRead.status !== "present" ? [] : (memberCatalog?.processBindings ?? []).flatMap((binding) => {
+    const refusedDesigns = boundRead.status !== "present" ? [] : (memberCatalog?.processDesignBindings ?? []).flatMap((binding) => {
         const reason = getProcessDesignRefusal(binding.processDesignHash);
         return reason ? [{ processDesignHash: binding.processDesignHash, reason }] : [];
     });
@@ -286,7 +286,7 @@ export function CheckoutView({ sellerAddress }: Props) {
     // "process") — a term of the composition, folded into
     // every agreement at checkout; the old root-order convention is dead.
     const utilityTokenPin = pickedProcessDesign
-        ? readUtilityTokenPin(pickedProcessDesign.hydratedProcessDesign.processDesign.processClauses ?? {}, specSource())
+        ? readUtilityTokenPin(pickedProcessDesign.hydratedProcessDesign.processDesign.processDesignClauses ?? {}, specSource())
         : undefined;
     const sellerDefault = memberCatalog?.defaultTokenAddress as `0x${string}` | undefined;
     // What this surface already knows, offered to the format inputs as
@@ -305,7 +305,7 @@ export function CheckoutView({ sellerAddress }: Props) {
         return presets;
     }, [sellerGeohash, sellerAddressText]);
     const [paymentPick, setPaymentPick] = useState<`0x${string}` | null>(null);
-    const currency = utilityTokenPin ?? paymentPick ?? sellerDefault;
+    const token = utilityTokenPin ?? paymentPick ?? sellerDefault;
     // A listed price whose seller lists in a token other than the
     // denomination is translated by the buyer: a venue quote is offered as
     // the translation, the buyer may change it, and the amount in the field
@@ -322,7 +322,7 @@ export function CheckoutView({ sellerAddress }: Props) {
     // the path is absent.
     const swapFunding = useSwapFunding({
         party: buyer ?? undefined,
-        currency: currency ?? undefined,
+        token: token ?? undefined,
         acceptedTokens: memberCatalog?.acceptedTokens,
     });
     const swapFundingContracts = swapFunding.contracts;
@@ -331,7 +331,7 @@ export function CheckoutView({ sellerAddress }: Props) {
     // signature binds; the bond it quotes for is known below (`marginFor`).
     const fundingMargins = useFundingMargin({
         party: buyer ?? undefined,
-        currency: currency ?? undefined,
+        token: token ?? undefined,
         fundingToken,
         fundingSymbol: fundingSymbolOf(fundingCandidates, fundingToken),
     });
@@ -340,14 +340,14 @@ export function CheckoutView({ sellerAddress }: Props) {
     const [translationEdits, setTranslationEdits] = useState<Record<string, string>>({});
     // A new denomination clears them, during render on the render it changes
     // (`useDepsChanged`).
-    const tokenChanged = useDepsChanged([currency]);
+    const tokenChanged = useDepsChanged([token]);
     if (tokenChanged) setTranslationEdits({});
     // The lead's quote basis's symbol — the token its catalog (and so the
     // cart) is priced in: read from the token, else as the seller declared it.
     const basisSymbol = useSymbolOrDeclared(sellerDefault, memberCatalog?.acceptedTokens);
     // The basis token's decimals: the cart echo shows each line as listed.
     const { decimals: basisDecimals } = useTokenDecimals(sellerDefault);
-    const tokenSymbol = useSymbolOrDeclared(currency, memberCatalog?.acceptedTokens);
+    const tokenSymbol = useSymbolOrDeclared(token, memberCatalog?.acceptedTokens);
     const {
         decimals: tokenDecimals,
         balance: tokenBalance,
@@ -359,7 +359,7 @@ export function CheckoutView({ sellerAddress }: Props) {
         signAndShare,
         quoteBuyerFunding,
         order: { step: commitStep, error: commitError, payload },
-    } = useCheckout(currency, orderPath ? namedPathContract(orderPath) : undefined);
+    } = useCheckout(token, orderPath ? namedPathContract(orderPath) : undefined);
     // Nothing is priced, parsed or shown as a magnitude until the chain has answered decimals().
     const decimalsReady = tokenDecimals !== undefined;
     // The buyer's GENERAL-clause field fills, nodeId → clause key → values.
@@ -442,7 +442,7 @@ export function CheckoutView({ sellerAddress }: Props) {
     // the floor and the buyer's entries filling only the buyer's fields
     // (`mergeProcessDesignClauseFills`), so the walk and the price preview see one
     // merged map.
-    const processDesignClauseFills = pickedProcessDesign?.hydratedProcessDesign.processDesign.processClauses ?? {};
+    const processDesignClauseFills = pickedProcessDesign?.hydratedProcessDesign.processDesign.processDesignClauses ?? {};
     const processDesignFills = clauseFills.processDesign ?? {};
     const mergedProcessDesignEntries = Object.fromEntries(
         (Object.keys(processDesignClauseFills) as `0x${string}`[]).map((clauseKey) => [
@@ -473,7 +473,7 @@ export function CheckoutView({ sellerAddress }: Props) {
         try {
             const hydrated = pickedProcessDesign.hydratedProcessDesign;
             return [
-                ...Object.keys(hydrated.processDesign.processClauses ?? {}),
+                ...Object.keys(hydrated.processDesign.processDesignClauses ?? {}),
                 ...hydrated.processDesign.agreements.flatMap((order) => Object.keys(agreementClauses(hydrated, order))),
             ];
         } catch {
@@ -549,11 +549,11 @@ export function CheckoutView({ sellerAddress }: Props) {
         : [];
     // The prices listed in a token other than the denomination — the ones
     // the buyer translates.
-    const translated = currency
-        ? listedPrices.filter((l) => !!l.listedToken && !hexEqual(l.listedToken, currency))
+    const translated = token
+        ? listedPrices.filter((l) => !!l.listedToken && !hexEqual(l.listedToken, token))
         : [];
-    const translationKey = translated.length > 0 && swapFundingContracts && currency
-        ? `${currency}|${translated.map((l) => `${l.key}:${l.listedToken}:${l.listedPrice}`).join(",")}`
+    const translationKey = translated.length > 0 && swapFundingContracts && token
+        ? `${token}|${translated.map((l) => `${l.key}:${l.listedToken}:${l.listedPrice}`).join(",")}`
         : null;
     // The venue's quotes, read for the key (`useNetworkRead`): from the render
     // the key changes in until its quotes land there is none, and an answer
@@ -561,13 +561,13 @@ export function CheckoutView({ sellerAddress }: Props) {
     // quotes read. Keyed on the client's chain: the wallet library keeps one
     // client per chain, so a new chain is a new client.
     const translationRead = useNetworkRead<Record<string, { result: ListedPriceTranslation | null; failed: boolean }>>(
-        translationKey && publicClient && swapFundingContracts && currency ? [translationKey, publicClient.chain?.id] : null,
+        translationKey && publicClient && swapFundingContracts && token ? [translationKey, publicClient.chain?.id] : null,
         async () => {
-            if (!publicClient || !swapFundingContracts || !currency) return PENDING;
+            if (!publicClient || !swapFundingContracts || !token) return PENDING;
             return present(Object.fromEntries(await Promise.all(translated.map(async (l) => {
                 try {
                     const result = await translateListedPrice(publicClient, swapFundingContracts.router, {
-                        denomination: currency,
+                        denomination: token,
                         listedToken: l.listedToken!,
                         listedPrice: l.listedPrice,
                     });
@@ -679,7 +679,7 @@ export function CheckoutView({ sellerAddress }: Props) {
     // Ready to place when a profile-bound process design is resolved (chosen, when the
     // seller offers more than one) and any buyer-chosen co-seller is selected.
     const orderReady = !!pickedProcessDesign
-        && !!currency
+        && !!token
         && decimalsReady
         && !translationHeld
         && (!buyerChoosesCoSeller || !!sellerSelection || !!raceOutcome);
@@ -794,7 +794,7 @@ export function CheckoutView({ sellerAddress }: Props) {
         fills: typeof clauseFills,
         outcome: typeof raceOutcome,
     ): Omit<ProcessDesignCheckoutParams, "buyer"> | null => {
-        if (!pickedProcessDesign || !currency || tokenDecimals === undefined || cartTotal === null) return null;
+        if (!pickedProcessDesign || !token || tokenDecimals === undefined || cartTotal === null) return null;
         // A pick whose amount does not stand (unpriceable, or its translation
         // not yet known) leaves nothing to walk.
         if (buyerChoosesCoSeller && sellerSelection && !pickedSelection) return null;
@@ -816,7 +816,7 @@ export function CheckoutView({ sellerAddress }: Props) {
         };
         return {
             leadSellerAddress: memberCatalog.address as `0x${string}`,
-            currency,
+            token,
             payment: cartTotal,
             lineItems: cartItems.map((item) => ({
                 itemId: item.catalogItemId,
@@ -950,7 +950,7 @@ export function CheckoutView({ sellerAddress }: Props) {
             setAgentDelivery(null);
             // No declared denomination ⇒ no order (resolved-empty = absence).
             // orderReady already gates the button; this guards the path + narrows the type.
-            if (!currency) { setCheckoutError("This seller hasn't set a denomination."); return; }
+            if (!token) { setCheckoutError("This seller hasn't set a denomination."); return; }
             // The whole commit algorithm — root prepare/validate, the bilateral
             // single-order relay, or the multi-order walk (sub-orders signed +
             // relayed to their bound sellers, root through the buyer-share-panel
@@ -1120,7 +1120,7 @@ export function CheckoutView({ sellerAddress }: Props) {
                             another token is translated below. A designer's
                             denomination pin replaces the pick entirely; a
                             single-entry array offers no choice. */}
-                        {!utilityTokenPin && currency && (memberCatalog?.acceptedTokens?.length ?? 0) > 1 && (
+                        {!utilityTokenPin && token && (memberCatalog?.acceptedTokens?.length ?? 0) > 1 && (
                             <div className="border-t border-default pt-3 space-y-1" data-testid="payment-token-picker">
                                 <p className="text-xs font-semibold text-ink-muted">Pay in</p>
                                 <div className="flex flex-wrap gap-3 text-sm">
@@ -1131,7 +1131,7 @@ export function CheckoutView({ sellerAddress }: Props) {
                                                 type="radio"
                                                 name="payment-token"
                                                 data-testid={`payment-token-${t.symbol}`}
-                                                checked={hexEqual(currency, t.address)}
+                                                checked={hexEqual(token, t.address)}
                                                 onChange={() => setPaymentPick(
                                                     sellerDefault && hexEqual(t.address, sellerDefault)
                                                         ? null
@@ -1294,7 +1294,7 @@ export function CheckoutView({ sellerAddress }: Props) {
                                         </div>
                                     )}
                                     {/* A quote of the payment alone, never of a bond. */}
-                                    <PaymentQuoteLine token={currency} amount={kitBreakdown.total} router={swapFundingContracts?.router} />
+                                    <PaymentQuoteLine token={token} amount={kitBreakdown.total} router={swapFundingContracts?.router} />
                                 </div>
                             ) : planTotal !== null && (
                                 <>
@@ -1305,7 +1305,7 @@ export function CheckoutView({ sellerAddress }: Props) {
                                         </span>
                                     </div>
                                     {/* A quote of the payment alone, never of a bond. */}
-                                    <PaymentQuoteLine token={currency} amount={planTotal} router={swapFundingContracts?.router} />
+                                    <PaymentQuoteLine token={token} amount={planTotal} router={swapFundingContracts?.router} />
                                 </>
                             )}
                             {/* The doubling on ONE line. Split across a payment
@@ -1600,7 +1600,7 @@ export function CheckoutView({ sellerAddress }: Props) {
                             the token picked above, probed with the bond the
                             lead order pulls at commit. It blocks nothing. */}
                         <TokenContractPanel
-                            token={currency}
+                            token={token}
                             holder={buyer as `0x${string}` | undefined}
                             amount={buyerBonds?.[0]}
                             path={orderPath}
@@ -1654,7 +1654,7 @@ export function CheckoutView({ sellerAddress }: Props) {
                                     : placingOrder
                                         ? "Placing order…"
                                         : fundingActLabel(buyerFunding, marginHeld)
-                                        ?? (!currency
+                                        ?? (!token
                                             ? "Seller hasn't set a denomination"
                                             : checkoutRefusals.length > 0
                                                 ? "This order cannot be placed"

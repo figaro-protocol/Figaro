@@ -129,7 +129,7 @@ export async function bindDesign({ readProfile }, wallet, processDesignHash, { n
     await bindProcessDesignAsSeller({
         pub, wallet, membersRegistry: addresses.membersRegistry, processDesignHash, ipfsApiUrl: IPFS_API, readProfile, name, sealingPublicKeyHex,
     });
-    check(`${name}: its own profile binds the process design`, (await readProfile(wallet.account.address))?.processBindings
+    check(`${name}: its own profile binds the process design`, (await readProfile(wallet.account.address))?.processDesignBindings
         ?.some((b) => sameHex(b.processDesignHash, processDesignHash)) === true);
 }
 

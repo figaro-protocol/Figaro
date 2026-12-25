@@ -261,7 +261,7 @@ for (const [i, s] of SELLERS.entries()) {
         name: s.name, subjectAddress: s.key.address, catalogURI: await pin(canonicalize(catalog), "catalog.json"),
         acceptedTokens: [{ address: TOKEN, symbol: "MOCK", chainId }], defaultTokenAddress: TOKEN,
         ...(Object.keys(profileClauseValues).length ? { profileClauseValues } : {}),
-        processBindings: [{ bindingId: `${s.agreement}:${s.key.address.toLowerCase()}`, subjectAddress: s.key.address,
+        processDesignBindings: [{ bindingId: `${s.agreement}:${s.key.address.toLowerCase()}`, subjectAddress: s.key.address,
                              processDesignHash, ...(i === 0 ? { coSellerBindings } : {}) }],
     });
     const metadataURI = await pin(canonicalize(profile), "profile.json");
@@ -276,7 +276,7 @@ for (const [i, s] of SELLERS.entries()) {
 }
 
 // Read it back as a buyer will: the root seller's own profile names every sub-order's seller.
-const binding = (await readProfile(SELLERS[0].key.address)).processBindings.find((b) => b.processDesignHash === processDesignHash);
+const binding = (await readProfile(SELLERS[0].key.address)).processDesignBindings.find((b) => b.processDesignHash === processDesignHash);
 const plan = planSubOrderSellers({ hydratedProcessDesign: hydrated, coSellerBindings: binding.coSellerBindings });
 for (const { node, seller } of plan) console.log(`  ${node.nodeId} → ${seller}`);
 ```
@@ -365,7 +365,7 @@ for (const [i, s] of SELLERS.entries()) {
 // ── The buyer's side. It knows the root seller; that seller's own profile
 //    names who serves every sub-order. ─────────────────────────────────────
 const ROOT_SELLER = SELLERS[0].key.address;
-const binding = (await readProfile(ROOT_SELLER)).processBindings.find((b) => b.processDesignHash === registered.processDesignHash);
+const binding = (await readProfile(ROOT_SELLER)).processDesignBindings.find((b) => b.processDesignHash === registered.processDesignHash);
 const sellerOf = { [hydrated.processDesign.agreements[0].id]: ROOT_SELLER };
 for (const { node, seller } of planSubOrderSellers({ hydratedProcessDesign: hydrated, coSellerBindings: binding.coSellerBindings }))
     sellerOf[node.nodeId] = seller;

@@ -97,7 +97,7 @@ test.describe('BUYER-ASSIGNED — the buyer picks the courier at checkout (devne
         const courier = sellers.find(
             (s) => anvilAddrs.has(s.address.toLowerCase())
                 && s.address.toLowerCase() !== MERCHANT.toLowerCase()
-                && s.processBindings.some((b) => isBindingOf(b, deliveryHash)),
+                && s.processDesignBindings.some((b) => isBindingOf(b, deliveryHash)),
         );
         expect(courier, 'a non-merchant, anvil-held seller bound to the delivery process design exists on-chain to pick').toBeTruthy();
         const COURIER = courier!.address;

@@ -46,7 +46,7 @@ const COMMERCIAL_INVOICE: DocumentLayout = {
         { label: "Seller tax identifier", ref: { partyTaxNumber: "seller" } },
         { label: "Buyer (BG-7)", ref: { party: "buyer" } },
         { label: "Buyer tax identifier", ref: { partyTaxNumber: "buyer" } },
-        { label: "Currency (BT-5)", ref: { currency: true } },
+        { label: "Currency (BT-5)", ref: { token: true } },
     ],
     lines: {
         fields: [

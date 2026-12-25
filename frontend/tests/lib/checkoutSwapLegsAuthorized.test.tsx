@@ -86,10 +86,10 @@ beforeAll(async () => {
     params = {
         buyer: BUYER,
         leadSellerAddress: LEAD,
-        currency: TOKEN,
+        token: TOKEN,
         payment: 1_000_001n,
         lineItems: [{ itemId: "i1", name: "Coffee", quantity: 1, unitPrice: "1000001" }],
-        processDesign: { slug: "asm-legs", name: "Legs", hydratedProcessDesign: hydrated, coSellerBindings: [] } as BoundProcessDesign,
+        processDesign: { slug: "process-design-legs", name: "Legs", hydratedProcessDesign: hydrated, coSellerBindings: [] } as BoundProcessDesign,
         sellerCatalogs: [],
         tokenDecimals: 6,
         salt: () => 7n,
@@ -106,7 +106,7 @@ beforeAll(async () => {
 async function panelCap(): Promise<{ cap: bigint; bps: number; bonds: bigint[] }> {
     const orders = await planProcessOrders(params, { chainId: 31337 });
     const bonds = orders.map((o) => 2n * o.commitment.payment);
-    const { result } = renderHook(() => useFundingMargin({ party: BUYER, currency: TOKEN, fundingToken: INPUT_TOKEN, fundingSymbol: "FND" }).marginFor(bonds));
+    const { result } = renderHook(() => useFundingMargin({ party: BUYER, token: TOKEN, fundingToken: INPUT_TOKEN, fundingSymbol: "FND" }).marginFor(bonds));
     await waitFor(() => expect(result.current.maxInput).not.toBeNull());
     return { cap: result.current.maxInput!, bps: result.current.bps!, bonds };
 }

@@ -174,9 +174,9 @@ describe("the sign gate reads the token and the payment from the commitment, nev
     });
 
     it("refuses a commerce clause that restates the token — the spec declares no such field", () => {
-        const { agreement, checkoutHash } = build({ [keyOf("figaro-commerce")]: { ...commerceData(), currency: TOKEN } });
+        const { agreement, checkoutHash } = build({ [keyOf("figaro-commerce")]: { ...commerceData(), token: TOKEN } });
         expect(() => assertAgreementSignable(agreement, checkoutHash, SPECS, COMMITMENT, null))
-            .toThrow(/figaro-commerce \$\.currency: unknown field "currency"/);
+            .toThrow(/figaro-commerce \$\.token: unknown field "token"/);
     });
 
     it("signs the same line items under any token and any payment the commitment names", () => {
@@ -205,14 +205,14 @@ describe("the sign gate reads the token and the payment from the commitment, nev
     it("passes a pinned process design whose pin equals the commitment's token", () => {
         const { agreement, checkoutHash } = build({
             [keyOf("figaro-commerce")]: commerceData(),
-            [keyOf("figaro-utility-token")]: { currency: TOKEN },
+            [keyOf("figaro-utility-token")]: { token: TOKEN },
         });
         expect(() => assertAgreementSignable(agreement, checkoutHash, SPECS, COMMITMENT, null)).not.toThrow();
     });
 
     it("compares the pin case-insensitively — an address is not a string", () => {
         const { agreement, checkoutHash } = build({
-            [keyOf("figaro-utility-token")]: { currency: "0x000000000000000000000000000000000000000A" },
+            [keyOf("figaro-utility-token")]: { token: "0x000000000000000000000000000000000000000A" },
         });
         expect(() => assertAgreementSignable(
             agreement, checkoutHash, SPECS, { ...COMMITMENT, token: "0x000000000000000000000000000000000000000a" }, null,
@@ -222,10 +222,10 @@ describe("the sign gate reads the token and the payment from the commitment, nev
     it("throws when the pin contradicts the commitment's token", () => {
         const { agreement, checkoutHash } = build({
             [keyOf("figaro-commerce")]: commerceData(),
-            [keyOf("figaro-utility-token")]: { currency: OTHER_TOKEN },
+            [keyOf("figaro-utility-token")]: { token: OTHER_TOKEN },
         });
         expect(() => assertAgreementSignable(agreement, checkoutHash, SPECS, COMMITMENT, null))
-            .toThrow(/figaro-utility-token currency: this process design is denominated by design .* the commitment token .* contradicts the pinned term/);
+            .toThrow(/figaro-utility-token token: this process design is denominated by design .* the commitment token .* contradicts the pinned term/);
     });
 });
 
@@ -240,7 +240,7 @@ describe("projection — golden-vector byte-exactness", () => {
             { orderHash: "synthetic-child", follows: ["synthetic-root"] },
         ],
         clausesByOrderId: { "synthetic-root": COMMERCE, "synthetic-child": COMMERCE },
-        processClauses: { [keyOf("figaro-applicable-law")]: {} },
+        processDesignClauses: { [keyOf("figaro-applicable-law")]: {} },
         specs: SPECS,
     });
     // The one harvest path, as the sibling vector suites have: a clause spec
@@ -326,7 +326,7 @@ describe("projection — golden-vector byte-exactness", () => {
         expect(() => buildProcessDesign({
             orders: [{ orderHash: "synthetic-root", follows: [] }],
             clausesByOrderId: { "synthetic-root": COMMERCE },
-            processClauses: { [keyOf("figaro-geolocation")]: {} },
+            processDesignClauses: { [keyOf("figaro-geolocation")]: {} },
             specs: SPECS,
         })).toThrow(/does not declare design\.scope "process"/);
     });
@@ -349,7 +349,7 @@ describe("projection — golden-vector byte-exactness", () => {
         expect(() => buildProcessDesign({
             orders: [{ orderHash: "synthetic-root", follows: [] }],
             clausesByOrderId: { "synthetic-root": COMMERCE },
-            processClauses: { [stale.clauseKey]: {} },
+            processDesignClauses: { [stale.clauseKey]: {} },
             specs,
         })).toThrow(refused);
         expect(() => composeOrderAgreement({ clauses: { [stale.clauseKey]: {} }, specs })).toThrow(refused);
@@ -480,8 +480,8 @@ describe("warnProcessLogFillsTrap — a clause that signs the empty anchor and d
     });
 
     it("warns nothing for a clause that signs content and declares design.fills — the normal pattern", () => {
-        // figaro-utility-token: article "denomination", design.fills: ["currency"].
-        const spec = specView("figaro-utility-token", false, { article: "denomination", designFills: ["currency"] });
+        // figaro-utility-token: article "denomination", design.fills: ["token"].
+        const spec = specView("figaro-utility-token", false, { article: "denomination", designFills: ["token"] });
         expect(warnProcessLogFillsTrap(spec)).toEqual([]);
     });
 
@@ -736,7 +736,7 @@ describe("buildProcessDesign — an agreement carries exactly the clauses its de
         expect(() => buildProcessDesign({
             orders: [ORDERS[0]],
             clausesByOrderId: { "synthetic-root": COMMERCE },
-            processClauses: { [unloaded]: {} },
+            processDesignClauses: { [unloaded]: {} },
             specs: base,
         })).toThrow(new RegExp(`clause ${unloaded} is composed for the whole process design but its spec is not loaded`));
     });
@@ -781,7 +781,7 @@ describe("buildProcessDesign — an agreement carries exactly the clauses its de
             orders: ORDERS,
             clausesByOrderId: { "synthetic-root": COMMERCE },
             registeredByOrderId: { "synthetic-child": registered },
-            processClauses: { [LAW]: {} },
+            processDesignClauses: { [LAW]: {} },
             specs: base,
         });
         const registered = { clauses: { ...COMMERCE, [LAW]: {} } };
@@ -910,7 +910,7 @@ describe("the sign gate's design check — the designer's values against the des
     const agreementHash = agreementHashOf(registered);
     const design: HydratedProcessDesign = {
         processDesign: {
-            processClauses: { [keyOf("figaro-property-transfer")]: { anticipatedEvents: EVENTS } },
+            processDesignClauses: { [keyOf("figaro-property-transfer")]: { anticipatedEvents: EVENTS } },
             agreements: [{ id: "agreement-0", agreementHash, clauses: {} }],
         },
         agreements: { [agreementHash.toLowerCase() as `0x${string}`]: registered },

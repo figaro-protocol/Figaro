@@ -39,7 +39,7 @@ export const PROCESS_DESIGN_TWO: ProcessDesign = {
     ],
 };
 export const PROCESS_DESIGN_THREE: ProcessDesign = {
-    processClauses: {
+    processDesignClauses: {
         [keyOf("figaro-applicable-law")]: { applicableLaw: "ch", forum: "Zurich", language: "en" },
     },
     agreements: [

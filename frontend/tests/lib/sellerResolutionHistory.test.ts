@@ -111,7 +111,7 @@ describe("getSellerResolutionHistory folds the batch path", () => {
         expect(history.ordersSold).toBe(2);
         expect(history.completedProcesses).toBe(1);
         expect(history.activeProcesses).toBe(1);
-        expect(history.valueTransacted).toEqual([{ currency: TOKEN, total: 10n }]);
+        expect(history.valueTransacted).toEqual([{ token: TOKEN, total: 10n }]);
     });
 
     it("counts the member's batch attestation beside its direct one", async () => {

@@ -25,7 +25,7 @@ describe("profileDraftOf", () => {
             ...draft,
             subjectAddress: "0x00000000000000000000000000000000000000a1",
             catalogURI: "ipfs://catalog",
-            processBindings: [],
+            processDesignBindings: [],
         } as unknown as MemberProfileMetadata;
         expect(profileDraftOf(profile)).toEqual(draft);
     });

@@ -3,7 +3,7 @@
  * into the buyer-facing choice set at checkout.
  *
  * Member-domain composition: reads the member's profile (MembersRegistry →
- * IPFS), intersects the profile's `processBindings[].processDesignHash` with the
+ * IPFS), intersects the profile's `processDesignBindings[].processDesignHash` with the
  * published process design events, and reads each matched process design hydrated — the
  * process design and every agreement's registered agreement, each verified. The
  * on-chain reads come from `@/lib/registries/useProcessDesignRegistry` (a legal
@@ -49,7 +49,7 @@ export interface BoundProcessDesign {
  * Resolves a member's on-chain bound process designs into the buyer-facing
  * choice set — the buyer picks one process design at checkout. Reads the member's
  * profile (MembersRegistry → IPFS), intersects the profile's
- * `processBindings[].processDesignHash` with the published process design events, and
+ * `processDesignBindings[].processDesignHash` with the published process design events, and
  * reads each matched process design hydrated.
  *
  * A `NetworkRead`: `present([])` when the chain and the profile say the
@@ -94,9 +94,9 @@ export function useMemberBoundProcessDesigns(
             // a profile no gateway answered with rejects, and is failed.
             const profile = await fetchMemberProfile(metadataURI);
             if (!profile) return null;
-            if (!profile.processBindings || profile.processBindings.length === 0) return [];
+            if (!profile.processDesignBindings || profile.processDesignBindings.length === 0) return [];
 
-            const boundHashes = new Set(profile.processBindings.map((b) => b.processDesignHash.toLowerCase()));
+            const boundHashes = new Set(profile.processDesignBindings.map((b) => b.processDesignHash.toLowerCase()));
             const matchedEvents = publishedEvents.filter((e) => boundHashes.has(e.processDesignHash.toLowerCase()));
             if (matchedEvents.length === 0) return [];
 
@@ -114,7 +114,7 @@ export function useMemberBoundProcessDesigns(
             hydratedProcessDesigns.forEach((m, i) => {
                 if (!m) return;
                 const { slug, processDesignHash } = matchedEvents[i];
-                const binding = (profile.processBindings ?? []).find(
+                const binding = (profile.processDesignBindings ?? []).find(
                     (b) => hexEqual(b.processDesignHash, processDesignHash),
                 );
                 processDesigns.push({
@@ -143,7 +143,7 @@ export function useMemberBoundProcessDesigns(
  */
 export function withBoundCoSellers(
     bound: BoundProcessDesign,
-    members: readonly { address: string; processBindings?: readonly { processDesignHash: string }[] }[],
+    members: readonly { address: string; processDesignBindings?: readonly { processDesignHash: string }[] }[],
 ): BoundProcessDesign {
     const processDesignHash = processDesignHashOf(bound.hydratedProcessDesign.processDesign);
     const coSellerBindings = bound.coSellerBindings

@@ -73,7 +73,7 @@ export function snapshotToProcessDesign(snapshot: DesignSnapshot): BuiltProcessD
         orders: snapshot.orders,
         clausesByOrderId: snapshot.clausesByOrderId ?? {},
         registeredByOrderId: readAgreements(snapshot.registeredByOrderId, "bound to an agreement"),
-        processClauses: snapshot.processClauses,
+        processDesignClauses: snapshot.processDesignClauses,
         specs: specSource(),
     });
 }
@@ -178,7 +178,7 @@ export type SnapshotReview =
          *  review's listing. */
         composedClausesByOrderId: Record<string, ComposedClause[]>;
         /** The process-design-scoped composition exactly as the process design carries it. */
-        processClauses: Record<string, Record<string, unknown>>;
+        processDesignClauses: Record<string, Record<string, unknown>>;
     }
     | { ok: false; error: string };
 
@@ -217,7 +217,7 @@ export function projectSnapshotForReview(snapshot: DesignSnapshot): SnapshotRevi
             slug: deriveProcessDesignSlug(processDesignHash),
             composedByOrderId,
             composedClausesByOrderId,
-            processClauses: processDesign.processClauses ?? {},
+            processDesignClauses: processDesign.processDesignClauses ?? {},
         };
     } catch (cause) {
         return {
@@ -285,7 +285,7 @@ export function processDesignClauseDefaults(clauseKey: string): Record<string, u
 
 /**
  * One toggle of a registered clause row — one key — on the canvas's
- * composition of one scope: the process design clauses (`processClauses`) or one
+ * composition of one scope: the process design clauses (`processDesignClauses`) or one
  * order's terms (`clausesByOrderId[id]`). Both scopes call this; the rule is
  * one.
  *
@@ -312,10 +312,10 @@ export function toggleClauseByKey(
 }
 
 export function unfilledProcessDesignClauses(
-    processClauses: Readonly<Record<string, Record<string, unknown>>>,
+    processDesignClauses: Readonly<Record<string, Record<string, unknown>>>,
 ): MissingProcessDesignClause[] {
     const missing: MissingProcessDesignClause[] = [];
-    for (const { clauseKey, value: values, spec } of entriesWithLoadedSpec(processClauses)) {
+    for (const { clauseKey, value: values, spec } of entriesWithLoadedSpec(processDesignClauses)) {
         const fills = clauseDesignFills(clauseKey);
         for (const field of spec.fields) {
             if (!field.required || !fills.includes(field.name)) continue;

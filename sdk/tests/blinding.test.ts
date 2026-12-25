@@ -244,7 +244,7 @@ describe("a blinding value that comes from the design is never kept and never si
     });
     /** The same, with the value in the process design's own clause data. */
     const processDesignClauseDesign = hydrateAuthored({
-        processClauses: { [PRIVATE_KEY]: { blinding: DESIGNED } },
+        processDesignClauses: { [PRIVATE_KEY]: { blinding: DESIGNED } },
         agreements: [{ id: "agreement-0", clauses: { [COMMERCE]: {} }, follows: [] }],
     });
     const signedWith = (hydrated: typeof design, blinding: Hex) => {
@@ -352,10 +352,10 @@ describe("the reference designer's build never writes a blinding value", () => {
         const { processDesign } = buildProcessDesign({
             orders: [{ orderHash: "o-0" }],
             clausesByOrderId: { "o-0": { [COMMERCE]: {} } },
-            processClauses: { [SCOPED.clauseKey]: composedValues },
+            processDesignClauses: { [SCOPED.clauseKey]: composedValues },
             specs,
         });
-        expect(processDesign.processClauses?.[SCOPED.clauseKey]).toEqual({});
+        expect(processDesign.processDesignClauses?.[SCOPED.clauseKey]).toEqual({});
     });
 });
 

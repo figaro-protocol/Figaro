@@ -14,7 +14,7 @@ const fetchCappedBinaryMock = vi.hoisted(() => vi.fn());
 const reads = vi.hoisted(() => ({
     published: {
         // The slug is derived from the process design hash (`deriveProcessDesignSlug`).
-        read: { status: "present", value: [{ slug: "asm-0101010101010101", contentURI: "ipfs://QmProcessDesign", processDesignHash: "0x0101010101010101010101010101010101010101010101010101010101010101" }] },
+        read: { status: "present", value: [{ slug: "process-design-0101010101010101", contentURI: "ipfs://QmProcessDesign", processDesignHash: "0x0101010101010101010101010101010101010101010101010101010101010101" }] },
     },
     profile: { read: { status: "present", value: { registered: true, metadataURI: "", registeredBlock: 1n } } },
 }));
@@ -42,7 +42,7 @@ import { expectGatewayRead, expectNoRequest, servedBytes, uriOfText } from "../s
 
 const PROFILE = {
     name: "Seller",
-    processBindings: [{ bindingId: "b1", subjectAddress: SELLER, processDesignHash: `0x${"01".repeat(32)}`, coSellerBindings: [] }],
+    processDesignBindings: [{ bindingId: "b1", subjectAddress: SELLER, processDesignHash: `0x${"01".repeat(32)}`, coSellerBindings: [] }],
 };
 
 const PROFILE_TEXT = JSON.stringify(PROFILE);
@@ -67,6 +67,6 @@ describe("useMemberBoundProcessDesigns", () => {
         await waitFor(() => expect(result.current.status).toBe("present"));
         expectGatewayRead(fetchCappedBinaryMock, memberProfile.uri);
         const r = result.current;
-        expect(r.status === "present" && r.value.map((a) => a.slug)).toEqual(["asm-0101010101010101"]);
+        expect(r.status === "present" && r.value.map((a) => a.slug)).toEqual(["process-design-0101010101010101"]);
     });
 });

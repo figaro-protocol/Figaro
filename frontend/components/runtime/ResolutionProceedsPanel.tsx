@@ -12,7 +12,7 @@ interface Props {
     /** The resolved order hash that generated the proceeds. */
     sourceOrderId: string;
     /** The ERC-20 token address for this order. */
-    currency: `0x${string}`;
+    token: `0x${string}`;
     /** Whether the connected wallet is the seller of this order. */
     isSeller: boolean;
     /** Payment that resolved (moved buyer→seller) at resolution. */
@@ -41,14 +41,14 @@ interface Props {
  */
 export function ResolutionProceedsPanel({
     sourceOrderId,
-    currency,
+    token,
     isSeller,
     payment,
     bondReturned,
 }: Props) {
     const { address } = useAccount();
-    const { decimals } = useTokenDecimals(currency);
-    const { data: symbol } = useTokenSymbol(currency);
+    const { decimals } = useTokenDecimals(token);
+    const { data: symbol } = useTokenSymbol(token);
 
     if (!address) return null;
 

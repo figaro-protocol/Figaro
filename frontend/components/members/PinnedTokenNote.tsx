@@ -21,7 +21,7 @@ import { useTokenSymbol } from "@/hooks/useTokenSymbol";
  */
 export function PinnedTokenNote({ processDesign, slug }: { processDesign: ProcessDesign; slug: string }) {
     const { loaded, failed } = useClauseSpecs();
-    const pin = loaded ? readUtilityTokenPin(processDesign.processClauses ?? {}, specSource()) : undefined;
+    const pin = loaded ? readUtilityTokenPin(processDesign.processDesignClauses ?? {}, specSource()) : undefined;
     const { data: symbol } = useTokenSymbol(pin ?? "");
     // A failed registry read is not a read in flight: nothing renders for it.
     if (failed) return null;

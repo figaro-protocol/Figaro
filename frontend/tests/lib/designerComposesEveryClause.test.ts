@@ -23,7 +23,7 @@ import type { DesignSnapshot } from "@/lib/designer/syntheticDesignStore";
 function snapshotComposing(clauses: Record<string, Record<string, unknown>>): DesignSnapshot {
     const drawn = drawCanvas(1);
     return snapshotOf(drawn, {
-        slug: "asm-every-clause",
+        slug: "process-design-every-clause",
         name: "One order",
         clausesByOrderId: { [drawn.orders[0].orderHash]: clauses },
     });

@@ -456,8 +456,8 @@ describe("the merkle-leaf seam on the race + quote legs (sdk/README.md § 'Proje
         },
     });
     /** Commerce restating a token — a field its spec does not declare. */
-    const restatedCommerce = (currency: Address, payment: string) => ({
-        [keyOf("figaro-commerce")]: { ...fullCommerce(payment)[keyOf("figaro-commerce")], currency },
+    const restatedCommerce = (token: Address, payment: string) => ({
+        [keyOf("figaro-commerce")]: { ...fullCommerce(payment)[keyOf("figaro-commerce")], token },
     });
     /** A draft whose commerce clause restates another token than the
      *  struct's — the tamper shape only a SpecSource can see (the struct
@@ -475,7 +475,7 @@ describe("the merkle-leaf seam on the race + quote legs (sdk/README.md § 'Proje
     it("without specs the contradiction is invisible; with specs validateDraft refuses it", async () => {
         const draft = await mismatchedDraft(COURIER_A.address);
         expect((await validateDraft(draft, COURIER_A.address, undefined, undefined, null, BOUND)).ok).toBe(true);
-        expect((await validateDraft(draft, COURIER_A.address, undefined, SPECS, null, BOUND)).reason).toMatch(/unknown field "currency"/);
+        expect((await validateDraft(draft, COURIER_A.address, undefined, SPECS, null, BOUND)).reason).toMatch(/unknown field "token"/);
     });
 
     it("counterSignDraft and quoteDraft refuse to sign without specs", async () => {
@@ -489,7 +489,7 @@ describe("the merkle-leaf seam on the race + quote legs (sdk/README.md § 'Proje
     it("counterSignDraft THROWS on the contradiction when specs are supplied — the candidate never countersigns it", async () => {
         const draft = await mismatchedDraft(COURIER_A.address);
         await expect(counterSignDraft(courierAW, draft, CTX, SPECS, () => true, policy, null, BOUND))
-            .rejects.toThrow(/unknown field "currency"/);
+            .rejects.toThrow(/unknown field "token"/);
     });
 
     it("a clean draft still countersigns with the gate on (specs via the mountable handler too)", async () => {
@@ -521,7 +521,7 @@ describe("the merkle-leaf seam on the race + quote legs (sdk/README.md § 'Proje
             overrides: restatedCommerce(BAD_TOKEN, "0"),
         });
         await expect(quoteDraft(courierAW, tampered, CTX, SPECS, () => 700n, quotePolicy, processDesign, BOUND))
-            .rejects.toThrow(/unknown field "currency"/);
+            .rejects.toThrow(/unknown field "token"/);
     });
 
     /** `payload` with the commerce clause the registered agreement composes

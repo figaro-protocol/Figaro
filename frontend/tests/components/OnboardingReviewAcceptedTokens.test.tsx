@@ -40,13 +40,13 @@ import { OnboardingReview } from "@/components/members/OnboardingReview";
 import { loadPinned } from "../support/pinnedSpec";
 
 const canonical = authoredSpec("figaro-utility-token");
-// The canonical spec declares `currency` as the designer's fill: a pin.
+// The canonical spec declares `token` as the designer's fill: a pin.
 const PIN = pinSpec(canonical);
 
-/** A loaded published process design whose design-scoped clauses pin `currency`. */
-function choice(processDesignHash: string, currency: string) {
+/** A loaded published process design whose design-scoped clauses pin `token`. */
+function choice(processDesignHash: string, token: string) {
     const hydratedProcessDesign = {
-        processDesign: { name: "d", agreements: [], processClauses: { [PIN.clauseKey]: { currency } } },
+        processDesign: { name: "d", agreements: [], processDesignClauses: { [PIN.clauseKey]: { token } } },
         agreements: {},
     } as unknown as HydratedProcessDesign;
     return { processDesignHash, hydratedProcessDesign, state: "loaded" };
@@ -63,7 +63,7 @@ describe("/members/review — the accepted tokens", () => {
         review.deposit = { status: "pending" };
         review.state = {
             profile: { name: "Seller", defaultTokenAddress: TOKEN_A, acceptedTokens: [{ address: TOKEN_A, symbol: "AAA" }] },
-            processBindings: [{ processDesignHash: BOUND, bindingId: "b" }],
+            processDesignBindings: [{ processDesignHash: BOUND, bindingId: "b" }],
         };
     });
 

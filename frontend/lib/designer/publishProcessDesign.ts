@@ -221,7 +221,7 @@ export function usePublishProcessDesign() {
         // refuse, before any pin, a value of a private field or of a clause
         // whose spec cannot be read, however it reached the build.
         const specs = specSource();
-        assertPublicClauseValues(processDesign.processClauses ?? {}, specs, "the process design");
+        assertPublicClauseValues(processDesign.processDesignClauses ?? {}, specs, "the process design");
         for (const entry of processDesign.agreements) assertPublicClauseValues(entry.clauses, specs, "the process design");
         for (const doc of Object.values(built.agreements)) assertPublicClauseValues(doc.clauses, specs, "the agreement");
         const ipfs = await DEFAULT_IPFS_SERVICE.publishJSON(JSON.parse(json));

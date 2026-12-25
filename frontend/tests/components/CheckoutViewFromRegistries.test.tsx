@@ -73,7 +73,7 @@ describe("CheckoutView — the seller's catalog and bound process design, read f
         const method = await waitFor(() => screen.getByTestId("method-static"), { timeout: 5000 });
         expect(screen.getByTestId("checkout-view").textContent).toMatch(/Order from Kitchen/);
         // The page labels the method by the slug of the process design's own key.
-        expect(method.getAttribute("data-method")).toBe(`asm-${designHash.slice(2, 18)}`);
+        expect(method.getAttribute("data-method")).toBe(`process-design-${designHash.slice(2, 18)}`);
         expect(screen.getByTestId("checkout-agreement-terms")).toBeTruthy();
     });
 
@@ -104,7 +104,7 @@ describe("CheckoutView — the seller's catalog and bound process design, read f
         const first = processDesign.agreements[0];
         const twice = Object.keys(agreements[first.agreementHash.toLowerCase() as Hex].clauses)[0];
         clearNet();
-        const refused = registerReferenceDesign("pos.json", (design) => ({ ...design, processClauses: { ...design.processClauses, [twice]: {} } }));
+        const refused = registerReferenceDesign("pos.json", (design) => ({ ...design, processDesignClauses: { ...design.processDesignClauses, [twice]: {} } }));
         expect(refused).not.toBe(designHash);
         registerKitchen(SELLER, refused, 18);
         const { container } = render(<CheckoutView sellerAddress={SELLER} />);

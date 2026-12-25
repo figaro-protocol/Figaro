@@ -103,7 +103,7 @@ describe("reconstructOrdersFromProcessDesign — realization", () => {
         for (const order of orders) {
             expect(order.commitment.token).toBe(TOKEN);
             for (const clause of order.agreement.clauses) {
-                expect(clause.data).not.toHaveProperty("currency");
+                expect(clause.data).not.toHaveProperty("token");
                 expect(clause.data).not.toHaveProperty("payment");
             }
         }

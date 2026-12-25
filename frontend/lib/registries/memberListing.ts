@@ -59,8 +59,8 @@ export function memberPictureUri(uri: string | undefined): string | undefined {
 /**
  * Project an on-chain-registered member's profile into a `Listing`.
  *
- * `processBindings` from the profile JSON drives the `bindings` field —
- * the wizard writes these from `OnboardingState.processBindings`, so a
+ * `processDesignBindings` from the profile JSON drives the `bindings` field —
+ * the wizard writes these from `OnboardingState.processDesignBindings`, so a
  * freshly-registered member appears in the process-design-filter chips. Role
  * attribution within a process design is event-derived, not declared on the
  * profile (see `feedback_state_from_events`).
@@ -69,7 +69,7 @@ export function profileToListing(
     profile: MemberProfileMetadata,
     address: string,
 ): Listing {
-    const bindings: ListingBinding[] = (profile.processBindings ?? []).map((b) => ({
+    const bindings: ListingBinding[] = (profile.processDesignBindings ?? []).map((b) => ({
         processDesignHash: b.processDesignHash,
     }));
 
@@ -96,10 +96,10 @@ import { truncateHex } from "@/lib/shared/formatHex";
  *  gate enforces (`checkSellerBindsProcessDesign`): a seller is offered for an
  *  order only under a process design it has bound. */
 export function bindsProcessDesign(
-    member: { processBindings?: readonly { processDesignHash: string }[] },
+    member: { processDesignBindings?: readonly { processDesignHash: string }[] },
     processDesignHash: string,
 ): boolean {
-    return (member.processBindings ?? []).some((b) => hexEqual(b.processDesignHash, processDesignHash));
+    return (member.processDesignBindings ?? []).some((b) => hexEqual(b.processDesignHash, processDesignHash));
 }
 
 /** The distinct slugs of the process designs a listing binds, in binding

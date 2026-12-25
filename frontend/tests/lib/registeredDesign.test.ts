@@ -78,7 +78,7 @@ describe("readRegisteredDesign", () => {
 });
 
 describe("matchDesignSlug", () => {
-    const slug = `asm-${"ab".repeat(8)}`;
+    const slug = `process-design-${"ab".repeat(8)}`;
     const twin = `0x${"ab".repeat(8)}${"cd".repeat(24)}` as const;
 
     it("one key for a slug one registration carries, the same key twice counted once", () => {
@@ -87,7 +87,7 @@ describe("matchDesignSlug", () => {
     });
 
     it("none for a slug no registration carries", () => {
-        expect(matchDesignSlug([{ slug: "asm-0000000000000000", processDesignHash: twin }], slug)).toEqual({ kind: "none" });
+        expect(matchDesignSlug([{ slug: "process-design-0000000000000000", processDesignHash: twin }], slug)).toEqual({ kind: "none" });
     });
 
     it("many for a slug two keys share", () => {

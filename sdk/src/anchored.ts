@@ -122,7 +122,7 @@ export function anchorRegisteredAgreement(
  * process design is offered only when every agreement can be read.
  *
  * Throws when the design is read whole and is refused: a clause key of its
- * `processClauses` also stands in an agreement it binds
+ * `processDesignClauses` also stands in an agreement it binds
  * (`assertClauseKeysAtOneLevel`), or an entry fills a clause its registered
  * agreement does not compose (`agreementClauses`). Every reader of a design
  * takes what this returns, so none reads such a design.

@@ -104,7 +104,7 @@ interface InitialState {
     slug: string | null;
     clausesByOrderId: Record<string, Record<string, Record<string, unknown>>>;
     registeredByOrderId: Record<string, `0x${string}`>;
-    processClauses: Record<string, Record<string, unknown>>;
+    processDesignClauses: Record<string, Record<string, unknown>>;
 }
 
 function buildBlankInitial(): InitialState {
@@ -123,7 +123,7 @@ function buildBlankInitial(): InitialState {
         slug: null,
         clausesByOrderId: {},
         registeredByOrderId: {},
-        processClauses: {},
+        processDesignClauses: {},
     };
 }
 
@@ -165,7 +165,7 @@ function snapshotToInitial(snap: DesignSnapshot): InitialState {
         slug: snap.slug || null,
         clausesByOrderId: snap.clausesByOrderId ?? {},
         registeredByOrderId: snap.registeredByOrderId ?? {},
-        processClauses: snap.processClauses ?? {},
+        processDesignClauses: snap.processDesignClauses ?? {},
     };
 }
 
@@ -180,12 +180,12 @@ function snapshotToInitial(snap: DesignSnapshot): InitialState {
  * the registry append, which must never unmount a live canvas.
  */
 type DraftFields = Required<Pick<DesignSnapshot,
-    "name" | "summary" | "description" | "imageURI" | "imageAlt" | "orders" | "clausesByOrderId" | "registeredByOrderId" | "processClauses">>;
+    "name" | "summary" | "description" | "imageURI" | "imageAlt" | "orders" | "clausesByOrderId" | "registeredByOrderId" | "processDesignClauses">>;
 
 /** The draft as it is stored, by the autosave and by the save. An empty
  *  optional field is left out. */
 function draftSnapshot(slug: string, fields: DraftFields, session: SyntheticProcessSession): DesignSnapshot {
-    const { name, summary, description, imageURI, imageAlt, orders, clausesByOrderId, registeredByOrderId, processClauses } = fields;
+    const { name, summary, description, imageURI, imageAlt, orders, clausesByOrderId, registeredByOrderId, processDesignClauses } = fields;
     return {
         slug,
         name,
@@ -199,7 +199,7 @@ function draftSnapshot(slug: string, fields: DraftFields, session: SyntheticProc
         orders,
         clausesByOrderId,
         ...(Object.keys(registeredByOrderId).length > 0 ? { registeredByOrderId } : {}),
-        ...(Object.keys(processClauses).length > 0 ? { processClauses } : {}),
+        ...(Object.keys(processDesignClauses).length > 0 ? { processDesignClauses } : {}),
         createdAt: Date.now(),
         updatedAt: Date.now(),
     };
@@ -254,9 +254,9 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
         for (const key of Object.values(registeredByOrderId)) warmRegisteredAgreement(key);
     }, [registeredByOrderId]);
     // The process-design-scoped terms, clause key → the designer's values.
-    const [processClauses, setProcessDesignClauses] = useState<
+    const [processDesignClauses, setProcessDesignClauses] = useState<
         Record<string, Record<string, unknown>>
-    >(() => initial.processClauses);
+    >(() => initial.processDesignClauses);
     // Editorial metadata — the designer's own words (free-form, NOT a taxonomy).
     // Carried into the process design but EXCLUDED from the content hash, so
     // renaming never forks the slug. Blank = unnamed; display falls back to slug.
@@ -333,7 +333,7 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
         setSlug(init.slug);
         setClausesByOrderId(init.clausesByOrderId);
         setRegisteredByOrderId(init.registeredByOrderId);
-        setProcessDesignClauses(init.processClauses);
+        setProcessDesignClauses(init.processDesignClauses);
     }, [session]);
     useEffect(() => {
         if (seed.kind === "blank") {
@@ -364,8 +364,8 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
 
     // What the designer has set, read by the autosave and by the save alike.
     const draftFields = useMemo<DraftFields>(
-        () => ({ name, summary, description, imageURI, imageAlt, orders, clausesByOrderId, registeredByOrderId, processClauses }),
-        [name, summary, description, imageURI, imageAlt, orders, clausesByOrderId, registeredByOrderId, processClauses],
+        () => ({ name, summary, description, imageURI, imageAlt, orders, clausesByOrderId, registeredByOrderId, processDesignClauses }),
+        [name, summary, description, imageURI, imageAlt, orders, clausesByOrderId, registeredByOrderId, processDesignClauses],
     );
 
     // Autosave after hydration.
@@ -580,7 +580,7 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
         // PUBLISHED slug is derived from the composition's content at publish
         // time (deriveProcessDesignSlug) — independent of the editorial `name`, which
         // is the designer's own words and may be blank.
-        const handle = slug ?? `asm-draft-${crypto.randomUUID().slice(0, 8)}`;
+        const handle = slug ?? `process-design-draft-${crypto.randomUUID().slice(0, 8)}`;
         return {
             ok: true,
             snapshot: draftSnapshot(handle, draftFields, session),
@@ -899,11 +899,11 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
                         design.scope: "process"; the drawer excludes them, so
                         the two surfaces partition the registry by scope. */}
                     <ProcessDesignClausesPanel
-                        values={processClauses}
+                        values={processDesignClauses}
                         onToggleClause={(clauseKey, next) => {
                             // The same toggle as an order's terms; a fresh
                             // process design clause starts from the spec's declared defaults.
-                            setProcessDesignClauses(toggleClauseByKey(processClauses, clauseKey, next, processDesignClauseDefaults(clauseKey)));
+                            setProcessDesignClauses(toggleClauseByKey(processDesignClauses, clauseKey, next, processDesignClauseDefaults(clauseKey)));
                         }}
                         onSetClauseField={(clauseKey, field, value) => {
                             setProcessDesignClauses((prev) => ({

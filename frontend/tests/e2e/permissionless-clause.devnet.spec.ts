@@ -61,7 +61,7 @@ test.beforeAll(async () => {
 //
 //    The id + title carry a per-run nonce (minted INSIDE the test, below) so each
 //    run certifies a genuinely never-seen clause AND the run's composition
-//    identity (processDesignHash → asm-<hash> slug) is unique. The test leaves its
+//    identity (processDesignHash → process-design-<hash> slug) is unique. The test leaves its
 //    state on-chain (no revert — devnet is a mainnet rehearsal), so a FIXED
 //    id/content would collide with a prior run's first-write-wins registration
 //    on every re-run and every Playwright retry (KeyRegistry.register reverts:

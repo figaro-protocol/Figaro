@@ -38,7 +38,7 @@ const UNBOUND = ANVIL_ACCOUNTS[3];
 function profile(name: string, subjectAddress: string, processDesignHash: string, extra: Record<string, unknown> = {}) {
     return {
         name,
-        processBindings: [{ bindingId: "binding-1", subjectAddress, processDesignHash, coSellerBindings: [] }],
+        processDesignBindings: [{ bindingId: "binding-1", subjectAddress, processDesignHash, coSellerBindings: [] }],
         ...extra,
     };
 }
@@ -97,8 +97,8 @@ describe("the member catalogs read from the members registry's own logs", () => 
         const listed = await catalogs();
 
         expect(listed.map((c) => c.name)).toEqual(["Standing", "Unbound"]);
-        expect(listed[0].processBindings?.map((b) => b.processDesignHash)).toEqual([ANCHORED_HASH]);
-        expect(listed[1].processBindings).toEqual([]);
+        expect(listed[0].processDesignBindings?.map((b) => b.processDesignHash)).toEqual([ANCHORED_HASH]);
+        expect(listed[1].processDesignBindings).toEqual([]);
     });
 
     it("lists a member whose catalog does not parse, with no items", async () => {
@@ -130,7 +130,7 @@ describe("the member catalogs read from the members registry's own logs", () => 
     });
 
     it("leaves out a member whose profile does not parse, or that no gateway answered with", async () => {
-        memberRegistered(STANDING, pin({ processBindings: [] }), 100n);
+        memberRegistered(STANDING, pin({ processDesignBindings: [] }), 100n);
         memberRegistered(LEAVING, `ipfs://f01551220${"ef".repeat(32)}`, 110n);
         memberRegistered(UNBOUND, pin(profile("Other", UNBOUND, ANCHORED_HASH)), 120n);
 

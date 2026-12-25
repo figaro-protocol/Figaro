@@ -23,7 +23,7 @@ export const UNLOADED = `0x${"c3".repeat(32)}` as const;
 export const BELONGING_PROFILE: BelongingProfile = {
     acceptedTokens: [{ address: TOKEN.toUpperCase().replace("0X", "0x"), symbol: "TKN" }],
     defaultTokenAddress: TOKEN,
-    processBindings: [{ processDesignHash: UNGATED }, { processDesignHash: UNLOADED }],
+    processDesignBindings: [{ processDesignHash: UNGATED }, { processDesignHash: UNLOADED }],
 };
 
 export function belongingFacts(over: Partial<BelongingMarketFacts> = {}): BelongingMarketFacts {

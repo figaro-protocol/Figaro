@@ -174,7 +174,7 @@ export const boundProfile = (member: Hex, name: string, design: Hex, decimals: n
     name,
     defaultTokenAddress: TOKEN,
     acceptedTokens: [{ address: TOKEN, symbol: "DNM", decimals }],
-    processBindings: [{ bindingId: "b1", subjectAddress: member, processDesignHash: design, coSellerBindings: [] }],
+    processDesignBindings: [{ bindingId: "b1", subjectAddress: member, processDesignHash: design, coSellerBindings: [] }],
     ...more,
 });
 

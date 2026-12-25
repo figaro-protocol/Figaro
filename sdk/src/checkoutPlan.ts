@@ -226,7 +226,7 @@ export function readUtilityTokenPin(
  *  such a design (`assertClauseKeysAtOneLevel`). */
 export function designClauseSets(hydrated: HydratedProcessDesign): ClauseFields[] {
     return [
-        ...(hydrated.processDesign.processClauses ? [hydrated.processDesign.processClauses] : []),
+        ...(hydrated.processDesign.processDesignClauses ? [hydrated.processDesign.processDesignClauses] : []),
         ...hydrated.processDesign.agreements.map((entry) => agreementClauses(hydrated, entry)),
     ];
 }

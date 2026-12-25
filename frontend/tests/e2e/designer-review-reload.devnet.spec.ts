@@ -104,9 +104,9 @@ test.describe('Designer Review keeps the design — client-side, reload, back (d
         // ── REVIEW: the client-side transition, asserted before any goto. ──
         await expect(page.getByTestId('designer-review')).toBeEnabled({ timeout: 5000 });
         await page.getByTestId('designer-review').click();
-        await page.waitForURL(/\/processes\/designer\/view\/?\?slug=asm-/, { timeout: 15000 });
+        await page.waitForURL(/\/processes\/designer\/view\/?\?slug=process-design-/, { timeout: 15000 });
         const handle = new URL(page.url()).searchParams.get('slug');
-        expect(handle, 'the review names the draft it reads').toMatch(/^asm-/);
+        expect(handle, 'the review names the draft it reads').toMatch(/^process-design-/);
         await expectReviewStatesTheDesign('on the client-side transition');
 
         // ── RELOAD: the Review screen loads again from the saved draft. ──

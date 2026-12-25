@@ -662,10 +662,10 @@ export function loadAuthoredSpecs() {
  *  `name@version`), resolved over the loaded specs — seed time only. */
 export function resolveAuthoredClauseNames(names, authored = loadAuthoredSpecs()) {
     const doc = resolveAuthoredClauseKeys(
-        { agreements: [], processClauses: Object.fromEntries(names.map((n) => [n, {}])) },
+        { agreements: [], processDesignClauses: Object.fromEntries(names.map((n) => [n, {}])) },
         authored,
     );
-    return Object.keys(doc.processClauses);
+    return Object.keys(doc.processDesignClauses);
 }
 
 /** Every authored agreement (`agreements/*.json`) composed over the loaded

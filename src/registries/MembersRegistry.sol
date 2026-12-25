@@ -3,7 +3,7 @@ pragma solidity 0.8.39;
 
 /// @title MembersRegistry — Participant self-declaration with reclaimable deposit
 /// @custom:security-contact figarosecurity@gmail.com
-/// @notice Members register with a metadata URI and a deposit in the chain's own currency — staked
+/// @notice Members register with a metadata URI and a deposit in the native token — staked
 ///         intent to generate transactions. Surfacing derives from the live
 ///         stake: requesting withdrawal clears the registered guard, de-surfaces
 ///         the member (discovery readers fold `MemberWithdrawalRequested`), and
@@ -47,7 +47,7 @@ pragma solidity 0.8.39;
 ///         indexers key off the most recent `MemberRegistered` or
 ///         `MemberProfileUpdated` event for an address.
 contract MembersRegistry {
-    /// @notice Deposit amount, in the chain's own currency (wei). Immutable at deploy.
+    /// @notice Deposit amount, in the native token (wei). Immutable at deploy.
     /// @dev Sybil-resistance stake, not a fee. The protocol does not
     ///      redistribute it; no party has authority to seize it. See
     ///      `requestWithdrawal()` / `withdraw()` for the reclaim path.
@@ -117,7 +117,7 @@ contract MembersRegistry {
 
     // ── Constructor ─────────────────────────────────────────────────────
 
-    /// @param _registrationDeposit The exact stake `register` takes, in the chain's own currency (wei).
+    /// @param _registrationDeposit The exact stake `register` takes, in the native token (wei).
     /// @param _withdrawalCooldown  Seconds a requested withdrawal stays locked.
     constructor(uint256 _registrationDeposit, uint256 _withdrawalCooldown) {
         registrationDeposit = _registrationDeposit;
@@ -153,7 +153,7 @@ contract MembersRegistry {
     // ── Registration ────────────────────────────────────────────────────
 
     /// @notice Register as a member. Requires msg.value == registrationDeposit.
-    ///         Exact match prevents excess currency from being trapped in the contract
+    ///         Exact match prevents excess token from being trapped in the contract
     ///         (no sweep function, no owner). Deposit is reclaimable via
     ///         requestWithdrawal() then withdraw().
     /// @param metadataURI  IPFS or HTTPS URI pointing to the member's metadata JSON.

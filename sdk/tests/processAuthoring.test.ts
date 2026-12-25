@@ -31,7 +31,7 @@ const resolved = (doc: unknown): unknown => resolveAuthoredClauseKeys(doc as obj
 
 describe("process design — slug and leaf", () => {
     it("derives the slug from the first eight bytes of the hash", () => {
-        expect(deriveProcessDesignSlug(`0x${"0123456789abcdef".repeat(4)}`)).toBe("asm-0123456789abcdef");
+        expect(deriveProcessDesignSlug(`0x${"0123456789abcdef".repeat(4)}`)).toBe("process-design-0123456789abcdef");
     });
 
     it("refuses a leaf whose key or whose data hash is not 32 bytes, each alone", () => {
@@ -96,14 +96,14 @@ describe("authoring resolver — documents", () => {
 
     it("copies a list entry that is no record unchanged", () => {
         expect(resolved({ agreements: ["x", null] })).toStrictEqual({ agreements: ["x", null] });
-        expect(resolved({ processBindings: ["x", null] })).toStrictEqual({ processBindings: ["x", null] });
+        expect(resolved({ processDesignBindings: ["x", null] })).toStrictEqual({ processDesignBindings: ["x", null] });
         expect(resolved({ items: ["x", null] })).toStrictEqual({ items: ["x", null] });
     });
 
     it("copies a co-seller binding with no clause name unchanged, and renames one that has it", () => {
-        const doc = { processBindings: [{ coSellerBindings: ["x", null, { other: 1 }, { clauseId: 5 }, { clauseId: "alpha@2", n: 1 }] }] };
+        const doc = { processDesignBindings: [{ coSellerBindings: ["x", null, { other: 1 }, { clauseId: 5 }, { clauseId: "alpha@2", n: 1 }] }] };
         expect(resolved(doc)).toStrictEqual({
-            processBindings: [{ coSellerBindings: ["x", null, { other: 1 }, { clauseId: 5 }, { n: 1, clauseKey: K2 }] }],
+            processDesignBindings: [{ coSellerBindings: ["x", null, { other: 1 }, { clauseId: 5 }, { n: 1, clauseKey: K2 }] }],
         });
     });
 });

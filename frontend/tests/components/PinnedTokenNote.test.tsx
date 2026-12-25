@@ -32,7 +32,7 @@ describe("PinnedTokenNote — binding a pinned process design accepts its token"
     // Built per test: the specs are primed in beforeAll, after collection.
     const pinned = (): ProcessDesign => ({
         agreements: [],
-        processClauses: { [keyOf("figaro-utility-token")]: { currency: TOKEN } },
+        processDesignClauses: { [keyOf("figaro-utility-token")]: { token: TOKEN } },
     });
 
     it("names the pinned token, by symbol and address, for every payment and bond under the process design", () => {
@@ -45,7 +45,7 @@ describe("PinnedTokenNote — binding a pinned process design accepts its token"
 
     it("renders nothing for a process design whose designer pinned no token", () => {
         specsState.loaded = true;
-        const processDesign: ProcessDesign = { agreements: [], processClauses: {} };
+        const processDesign: ProcessDesign = { agreements: [], processDesignClauses: {} };
         const { container } = render(<PinnedTokenNote processDesign={processDesign} slug="open" />);
         expect(container.textContent).toBe("");
         expect(screen.queryByTestId("seller-process-design-pinned-token-open")).toBeNull();

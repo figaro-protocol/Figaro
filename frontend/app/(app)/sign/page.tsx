@@ -487,7 +487,7 @@ function SignPageContent() {
     const ownProfile = presentValue(useMemberProfileDocument(ownMetadataURI));
     const swapFunding = useSwapFunding({
         party: isSeller ? address : undefined,
-        currency: approvalToken,
+        token: approvalToken,
         acceptedTokens: ownProfile?.acceptedTokens,
     });
     const { candidates: sellerFundingCandidates, fundingToken: sellerFundingToken, setFundingToken: setSellerFundingToken } = swapFunding;
@@ -506,7 +506,7 @@ function SignPageContent() {
     // its accept signature binds.
     const sellerMargin = useFundingMargin({
         party: isSeller ? address : undefined,
-        currency: approvalToken,
+        token: approvalToken,
         fundingToken: sellerFundingToken,
         fundingSymbol: fundingSymbolOf(sellerFundingCandidates, sellerFundingToken),
     }).marginFor(myBondAmount);

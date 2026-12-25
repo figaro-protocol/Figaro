@@ -13,7 +13,7 @@
     }
   },
   "processDesign": {
-    "canonicalJson": "{\"agreements\":[{\"agreementHash\":\"0x149b1a938765ca167c83805d0c2d6d6e606845fdfe9f844020bdbba5d02cb44c\",\"clauses\":{},\"follows\":[],\"id\":\"agreement-0\"},{\"agreementHash\":\"0x149b1a938765ca167c83805d0c2d6d6e606845fdfe9f844020bdbba5d02cb44c\",\"clauses\":{},\"follows\":[\"agreement-0\"],\"id\":\"agreement-1\"}],\"name\":\"Golden Vector Chain\",\"processClauses\":{\"0xaa47b258b14c77b27353f94c8b21089168870ae2cc1c4b50d69ffa273ad117ea\":{}}}",
+    "canonicalJson": "{\"agreements\":[{\"agreementHash\":\"0x149b1a938765ca167c83805d0c2d6d6e606845fdfe9f844020bdbba5d02cb44c\",\"clauses\":{},\"follows\":[],\"id\":\"agreement-0\"},{\"agreementHash\":\"0x149b1a938765ca167c83805d0c2d6d6e606845fdfe9f844020bdbba5d02cb44c\",\"clauses\":{},\"follows\":[\"agreement-0\"],\"id\":\"agreement-1\"}],\"name\":\"Golden Vector Chain\",\"processDesignClauses\":{\"0xaa47b258b14c77b27353f94c8b21089168870ae2cc1c4b50d69ffa273ad117ea\":{}}}",
     "processDesignHash": "0xbcc55855d8bf4fcbdf464e94eed9bcb75d6829c2d4fdff85d9f8cb3e314f3eb5",
     "agreements": {
       "0x149b1a938765ca167c83805d0c2d6d6e606845fdfe9f844020bdbba5d02cb44c": "{\"clauses\":{\"0x128c1085a5bb6ac319b038833c1b41ae9ca8652e78a50cd2f4052abe586cba02\":{}}}"

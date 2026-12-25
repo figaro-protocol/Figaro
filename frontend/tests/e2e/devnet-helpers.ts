@@ -442,7 +442,7 @@ export interface SeedMemberProfile {
     /** The process designs this seller adopts. The process-design-driven checkout only
      *  enables place-order for a seller whose profile binds a PUBLISHED
      *  process design — a profile without bindings is browse-only. */
-    processBindings?: Array<{
+    processDesignBindings?: Array<{
         bindingId: string;
         subjectAddress: `0x${string}`;
         /** The bound process design's full the list of keys (process design kind) process design hash. */
@@ -634,10 +634,10 @@ export async function assertPinnedInIpfs(cid: string): Promise<void> {
 // ── Mainnet-faithful seller discovery ───────────────────────────────────────
 // Runtime specs must consume sellers the way a mainnet client does: read
 // MembersRegistry events, fetch each seller's profile from IPFS, and match on the
-// on-chain `processBindings`. NO roster, NO hardcoded addresses/names/keys — a
+// on-chain `processDesignBindings`. NO roster, NO hardcoded addresses/names/keys — a
 // spec that takes seller identity from a TS file is not testing mainnet usage.
 // (This mirrors what `useRegisteredMembers` does; it additionally keeps
-// the `processBindings` that the buyer-facing `MemberCatalog` projection drops.)
+// the `processDesignBindings` that the buyer-facing `MemberCatalog` projection drops.)
 
 // The registry's events are read through the SDK's `MEMBERS_REGISTRY_ABI`.
 // De-surfacing is `MemberWithdrawalRequested`, the REQUEST, not the later ETH
@@ -649,7 +649,7 @@ export interface DiscoveredMember {
     name: string;
     /** The seller's home geohash (profile.location.geohash), discovered from IPFS. */
     geohash?: string;
-    processBindings: Array<{
+    processDesignBindings: Array<{
         processDesignHash: `0x${string}`;
         coSellerBindings?: Array<{ clauseKey: string; addresses: string[] }>;
     }>;
@@ -731,7 +731,7 @@ export async function discoverMembers(): Promise<DiscoveredMember[]> {
         let profile: {
             name?: string;
             location?: { geohash?: string };
-            processBindings?: DiscoveredMember['processBindings'];
+            processDesignBindings?: DiscoveredMember['processDesignBindings'];
         };
         try {
             profile = await (await fetch(resolveIpfsURI(uri))).json();
@@ -742,7 +742,7 @@ export async function discoverMembers(): Promise<DiscoveredMember[]> {
             address,
             name: profile.name ?? '',
             geohash: profile.location?.geohash,
-            processBindings: profile.processBindings ?? [],
+            processDesignBindings: profile.processDesignBindings ?? [],
         });
     }
     return out;
@@ -909,11 +909,11 @@ export function chainDesignReader(): (provenance: { processDesignHash: string })
  *  (chain events → IPFS). Empty when unregistered or unresolvable. */
 export async function memberProfileBindings(
     seller: `0x${string}`,
-): Promise<DiscoveredMember['processBindings']> {
+): Promise<DiscoveredMember['processDesignBindings']> {
     // A profile that cannot be fetched binds nothing a reader can see: the
     // specs poll this until the profile they wait for is served.
-    const profile = await latestMemberProfile<{ processBindings?: DiscoveredMember['processBindings'] }>(seller).catch(() => undefined);
-    return profile?.processBindings ?? [];
+    const profile = await latestMemberProfile<{ processDesignBindings?: DiscoveredMember['processDesignBindings'] }>(seller).catch(() => undefined);
+    return profile?.processDesignBindings ?? [];
 }
 
 /**
@@ -1134,7 +1134,7 @@ export async function discoverAnchoredProcessDesigns(): Promise<DiscoveredProces
  *  design open to any token. A shape finder for a scenario that trades in the
  *  devnet's own token keeps to the open designs. Callers prime the clause specs first (`primeRegisteredClauseSpecs`). */
 export function designerPinnedToken(a: DiscoveredProcessDesign): Hex | undefined {
-    return readUtilityTokenPin(a.hydrated.processDesign.processClauses ?? {}, specSource()) as Hex | undefined;
+    return readUtilityTokenPin(a.hydrated.processDesign.processDesignClauses ?? {}, specSource()) as Hex | undefined;
 }
 
 /** The pinned BYTES behind a registration's content URI: Kubo's `cat` for an
@@ -1589,7 +1589,7 @@ export async function publishOrAdoptReviewed(
         await expect(anchored, 'the Review screen says the composition is anchored (adopt path)').toBeVisible({ timeout: 30000 });
         await expect(confirmBtn, 'publish is closed for an anchored composition').toBeDisabled();
         const slug = (await anchored.locator('a').textContent())?.trim() ?? '';
-        expect(slug, 'the notice names the anchored content slug').toMatch(/^asm-/);
+        expect(slug, 'the notice names the anchored content slug').toMatch(/^process-design-/);
         return slug;
     }
     // Enabled = wallet ready AND the clause-spec cache warmed (the button
@@ -1598,7 +1598,7 @@ export async function publishOrAdoptReviewed(
     await confirmBtn.click();
     await expect(page.getByTestId('process-design-publish-receipt')).toBeVisible({ timeout: 60000 });
     const slug = (await page.getByTestId('receipt-slug').textContent())?.trim() ?? '';
-    expect(slug, 'publish receipt shows the content slug').toMatch(/^asm-/);
+    expect(slug, 'publish receipt shows the content slug').toMatch(/^process-design-/);
     return slug;
 }
 
@@ -1848,8 +1848,8 @@ export async function reviewDraft(page: Page, text: { name: string; summary: str
     await page.getByTestId('designer-description-input').fill(text.description);
     await expect(page.getByTestId('designer-review')).toBeEnabled({ timeout: 5000 });
     await page.getByTestId('designer-review').click();
-    await page.waitForURL(/\/processes\/designer\/view\/?\?slug=asm-/, { timeout: 15000 });
-    const handle = page.url().match(/[?&]slug=(asm-[a-z0-9-]+)/)?.[1];
+    await page.waitForURL(/\/processes\/designer\/view\/?\?slug=process-design-/, { timeout: 15000 });
+    const handle = page.url().match(/[?&]slug=(process-design-[a-z0-9-]+)/)?.[1];
     expect(handle, 'review navigated to a draft handle').toBeTruthy();
     return handle!;
 }

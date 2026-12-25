@@ -325,7 +325,7 @@ test.describe("member registration wizard (devnet)", () => {
         let conformant = false;
         if (uriBefore) {
             const doc = await (await fetch(resolveIpfsURI(uriBefore))).json();
-            const bindings = (doc.processBindings ?? []) as Array<{ processDesignHash?: string }>;
+            const bindings = (doc.processDesignBindings ?? []) as Array<{ processDesignHash?: string }>;
             // Premise: exactly the single-order binding AND both devnet tokens
             // accepted (the permit token is the swap-funded leg's input set —
             // an older single-token profile gets repaired in update mode).
@@ -399,7 +399,7 @@ test.describe("member registration wizard (devnet)", () => {
         ]);
         const anchoredHashes = new Set(published.map((e) => (e.args.key as string).toLowerCase()));
         const unbound = allSellers.filter(
-            (s) => !s.processBindings.some((b) => anchoredHashes.has(b.processDesignHash?.toLowerCase())),
+            (s) => !s.processDesignBindings.some((b) => anchoredHashes.has(b.processDesignHash?.toLowerCase())),
         );
         for (const member of unbound.slice(0, 5)) {
             await expect(

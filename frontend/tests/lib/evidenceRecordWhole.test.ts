@@ -161,7 +161,7 @@ describe("the evidence file holds the process's events, once each", () => {
             expect(rows).toHaveLength(1);
             expect(rows[0].universe).toBe(log.address === VERIFIER ? "batch" : "direct");
             expect(rows[0].txHash).toBe(log.transactionHash);
-            expect(rows[0].details.currency).toBe(TOKEN);
+            expect(rows[0].details.token).toBe(TOKEN);
             expect(rows[0].details.payment).toBe(String(Number(PAYMENT[orderHash]) / 1e6));
         }
         for (const log of RESOLVES) {
@@ -282,8 +282,8 @@ describe("the evidence file names what it does not contain", () => {
 
 describe("the process's token is the commitment's", () => {
     it("shows the token the chain's event names when a clause names another", async () => {
-        const agreements = agreementsFor([{ clause: commerceClause, data: { currency: OTHER_TOKEN, lineItems: [] } } as never]);
+        const agreements = agreementsFor([{ clause: commerceClause, data: { token: OTHER_TOKEN, lineItems: [] } } as never]);
         const data = await build(agreements);
-        for (const b of data.perOrderBundles) expect(b.contract.currency).toBe(TOKEN);
+        for (const b of data.perOrderBundles) expect(b.contract.token).toBe(TOKEN);
     });
 });

@@ -244,12 +244,12 @@ export async function outOfBandRootOrder(
     const config = readLocalDeploymentConfig();
     const specs = specSource();
     const [root] = planProcessOrders(design);
-    const currency = (readUtilityTokenPin(root.clauses, specs) ?? config.tokenAddress) as Hex;
+    const token = (readUtilityTokenPin(root.clauses, specs) ?? config.tokenAddress) as Hex;
     const payment = 1_000_000n;
     const filled = fillPricedLines(root.clauses, specs, [{ ...line, quantity: 1, unitPrice: payment.toString() }]);
     const chainNow = (await localPublicClient().getBlock({ blockTag: 'latest' })).timestamp;
     const [order] = await reconstructOrdersFromProcessDesign(design, {
-        buyer, token: currency, chainId: LOCAL_ANVIL.id, core: config.figaroCore as Hex, specs, deadline: chainNow + 3600n,
+        buyer, token: token, chainId: LOCAL_ANVIL.id, core: config.figaroCore as Hex, specs, deadline: chainNow + 3600n,
         nodes: (planned) => ({ seller, payment, overrides: planned.index === 0 ? { ...filled, ...overrides } : undefined }),
     });
     return order;
@@ -832,7 +832,7 @@ export async function seedOneItemSeller(walletKey: Hex, listing: {
             catalogURI,
             acceptedTokens: [{ address: token, symbol: listing.symbol, chainId: LOCAL_ANVIL.id }],
             defaultTokenAddress: token,
-            processBindings: [{ bindingId: listing.bindingId, subjectAddress: address, processDesignHash: listing.processDesignHash, coSellerBindings: listing.coSellerBindings ?? [] }],
+            processDesignBindings: [{ bindingId: listing.bindingId, subjectAddress: address, processDesignHash: listing.processDesignHash, coSellerBindings: listing.coSellerBindings ?? [] }],
             ...listing.extra,
         },
     });

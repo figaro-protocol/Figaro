@@ -99,7 +99,7 @@ describe("carriedLegRefusal — a relayed leg against this browser's coordinator
 
     async function legSignedFor(coordinator: `0x${string}`) {
         return signFundingLeg({
-            inputToken: ("0x" + "11".repeat(20)) as `0x${string}`, currency: commitment.token, router: ("0x" + "d0".repeat(20)) as `0x${string}`,
+            inputToken: ("0x" + "11".repeat(20)) as `0x${string}`, token: commitment.token, router: ("0x" + "d0".repeat(20)) as `0x${string}`,
             slippageBps: 0, maxInput: 5_100n, nonce: 77n, deadline: 9_999_999_999n, chainId: 31337,
             permit2: ("0x" + "a2".repeat(20)) as `0x${string}`, coordinator, swapData: "0xbeef",
         }, { commitment, role: "buyer" }, (typedData) => BUYER.signTypedData(typedData));

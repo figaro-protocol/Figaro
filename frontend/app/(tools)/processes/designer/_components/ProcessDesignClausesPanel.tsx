@@ -89,7 +89,7 @@ export function ProcessDesignClausesPanel({
     // Live registry ∩ loaded specs, filtered to process design scope — derived,
     // never a roster; a never-seen process-design-scoped clause appears here with
     // zero code change. Withdrawn stakes de-surface exactly as in the drawer.
-    const processClauses = useMemo(() => {
+    const processDesignClauses = useMemo(() => {
         const live = new Set(
             (registered ?? []).filter(isLiveRegistration).map((e) => e.clauseKey.toLowerCase()),
         );
@@ -100,7 +100,7 @@ export function ProcessDesignClausesPanel({
     }, [registered, specsVersion]);
 
     const entries = composition ? <CompositionAgreements composition={composition} /> : null;
-    if (processClauses.length === 0) return entries;
+    if (processDesignClauses.length === 0) return entries;
 
     return (
         <>
@@ -112,7 +112,7 @@ export function ProcessDesignClausesPanel({
                 process design&rsquo;s identity, and folded into <strong>every</strong> agreement at
                 checkout so every party signs them.
             </p>
-            {processClauses.map(({ clauseKey }) => {
+            {processDesignClauses.map(({ clauseKey }) => {
                 const spec = getClauseSpec(clauseKey);
                 if (!spec) return null;
                 // A term is one key: checked when the composition holds it.

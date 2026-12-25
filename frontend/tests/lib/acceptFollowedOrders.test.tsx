@@ -60,7 +60,7 @@ vi.mock("@/lib/registries/profileFetcher", async (importOriginal) => {
         ...actual,
         profileReaderForChain: () => async (): Promise<MemberProfileMetadata> => ({
             name: "Seller",
-            processBindings: [{ bindingId: "b-0", subjectAddress: SELLER, processDesignHash }],
+            processDesignBindings: [{ bindingId: "b-0", subjectAddress: SELLER, processDesignHash }],
         }),
     };
 });

@@ -2,11 +2,11 @@
 
 /**
  * MemberEditProcessDesigns — re-uses the wizard's process designs form to
- * edit the registered member's `processBindings`. Routes from
+ * edit the registered member's `processDesignBindings`. Routes from
  * the `/members` manage-list "Process designs" row.
  *
  * One-pin save sequence: re-pin the profile JSON with the updated
- * processBindings array, dispatch MembersRegistry.updateProfile.
+ * processDesignBindings array, dispatch MembersRegistry.updateProfile.
  *
  * Removing a process design (un-checking it in the multi-select) is
  * handled by the form's existing toggle. Un-checking every one empties the
@@ -24,7 +24,7 @@ export function MemberEditProcessDesigns() {
         // The buyer side is seeded too: the form reads it to tell whether an
         // empty seller side would leave the profile with no side.
         <MemberEditStep seed={(existingProfile, update) => update({
-            processBindings: existingProfile.processBindings ?? [],
+            processDesignBindings: existingProfile.processDesignBindings ?? [],
             buyerProcessDesigns: existingProfile.buyerProcessDesigns ?? [],
         })}>
             {(editor, chrome) => (
@@ -32,7 +32,7 @@ export function MemberEditProcessDesigns() {
                     {...chrome}
                     // Saving an empty array clears the seller side; the hook's merge keeps
                     // the field present-but-empty.
-                    onSave={(bindings: ProcessDesignBindingRecord[]) => editor.updater.save({ processBindings: bindings })}
+                    onSave={(bindings: ProcessDesignBindingRecord[]) => editor.updater.save({ processDesignBindings: bindings })}
                 />
             )}
         </MemberEditStep>

@@ -192,11 +192,11 @@ export function commitBroadcastCall(payload: CommitmentPayload, account: Hex | u
  *  signing party whose balance the modal reads (null passes through — no
  *  swap leg, no swap clause in the modal). */
 function swapDetails(
-    quote: { inputToken: string; currency: string; maxInput: bigint; slippageBps: number } | null,
+    quote: { inputToken: string; token: string; maxInput: bigint; slippageBps: number } | null,
     party: string,
 ): SwapConfirmationDetails | null {
     if (!quote) return null;
-    return { inputToken: quote.inputToken, currency: quote.currency, maxInput: quote.maxInput, slippageBps: quote.slippageBps, party };
+    return { inputToken: quote.inputToken, token: quote.token, maxInput: quote.maxInput, slippageBps: quote.slippageBps, party };
 }
 
 /** The legs already signed that a payload carries to the broadcast — today
@@ -207,7 +207,7 @@ function swapDetails(
 function carriedSwapDetails(payload: CommitmentPayload): SwapConfirmationDetails[] {
     const leg = payload.buyerFunding;
     if (!leg?.enabled) return [];
-    return [{ inputToken: leg.inputToken, currency: payload.commitment.token, maxInput: leg.maxInput, party: payload.commitment.buyer }];
+    return [{ inputToken: leg.inputToken, token: payload.commitment.token, maxInput: leg.maxInput, party: payload.commitment.buyer }];
 }
 
 /** Quote one party's swap-funded bond leg for `commitment`: the venue quote
@@ -228,7 +228,7 @@ function quoteBondFundingLeg(
         publicClient,
         chainId,
         inputToken: funding.inputToken,
-        currency: commitment.token as Hex,
+        token: commitment.token as Hex,
         bondAmount: bondOfRole(party, commitment),
         deadline: commitment.commitDeadline,
         slippageBps: funding.slippageBps,

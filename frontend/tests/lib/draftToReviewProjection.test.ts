@@ -47,10 +47,10 @@ const keys = (names: readonly string[]) => names.map((n) => keyOf(n));
  *  (`drawCanvas()`) and a clause composition, under this file's words. */
 function reviewDraft(
     drawn: DrawnCanvas,
-    composition: Partial<Pick<DesignSnapshot, "clausesByOrderId" | "processClauses" | "registeredByOrderId">> = {},
+    composition: Partial<Pick<DesignSnapshot, "clausesByOrderId" | "processDesignClauses" | "registeredByOrderId">> = {},
 ): DesignSnapshot {
     return snapshotOf(drawn, {
-        slug: "asm-draft-review",
+        slug: "process-design-draft-review",
         name: "Equipment hire",
         summary: "Hirer and owner, condition attested on return.",
         description: "A two-order composition drawn on the canvas.",
@@ -72,12 +72,12 @@ describe("projectSnapshotForReview — the review reads the bytes publish sends"
                 [drawn.orders[0].orderHash]: { [keyOf("figaro-schedule")]: {}, [keyOf("figaro-acceptance-criteria")]: {} },
                 [drawn.orders[1].orderHash]: { [keyOf("figaro-acceptance-criteria")]: {} },
             },
-            processClauses: {
+            processDesignClauses: {
                 // The forum clauses carry no design fill: the designer composes
                 // them with no values and the buyer fills them at checkout.
                 [keyOf("figaro-arbitration-kleros")]: {},
                 [keyOf("figaro-applicable-law")]: {},
-                [keyOf("figaro-utility-token")]: { currency: "MOCK" },
+                [keyOf("figaro-utility-token")]: { token: "MOCK" },
             },
         });
     });
@@ -136,19 +136,19 @@ describe("projectSnapshotForReview — the review reads the bytes publish sends"
         const review = projectSnapshotForReview(composed);
         if (!review.ok) throw new Error(review.error);
         for (const clauseKey of keys(PROCESS_DESIGN_CLAUSES)) {
-            expect(review.processClauses).toHaveProperty(clauseKey);
+            expect(review.processDesignClauses).toHaveProperty(clauseKey);
         }
-        expect(review.processClauses[keyOf("figaro-utility-token")]).toEqual({ currency: "MOCK" });
-        expect(review.processClauses[keyOf("figaro-applicable-law")]).toEqual({});
+        expect(review.processDesignClauses[keyOf("figaro-utility-token")]).toEqual({ token: "MOCK" });
+        expect(review.processDesignClauses[keyOf("figaro-applicable-law")]).toEqual({});
     });
 
     it("moves the hash when a composed value moves — the gate is value-sensitive", () => {
         const first = projectSnapshotForReview(composed);
         const other = projectSnapshotForReview({
             ...composed,
-            processClauses: {
-                ...composed.processClauses,
-                [keyOf("figaro-utility-token")]: { currency: "0x0000000000000000000000000000000000000001" },
+            processDesignClauses: {
+                ...composed.processDesignClauses,
+                [keyOf("figaro-utility-token")]: { token: "0x0000000000000000000000000000000000000001" },
             },
         });
         if (!first.ok || !other.ok) throw new Error("both compositions build");
@@ -185,7 +185,7 @@ describe("projectSnapshotForReview — malformed and empty compositions", () => 
 
     it("refuses, without throwing, when an agreement-scoped clause sits at process design level", () => {
         const review = projectSnapshotForReview(reviewDraft(drawn, {
-            processClauses: { [keyOf("figaro-schedule")]: {} },
+            processDesignClauses: { [keyOf("figaro-schedule")]: {} },
         }));
         expect(review.ok).toBe(false);
         if (review.ok) return;
@@ -284,12 +284,12 @@ describe("unfilledProcessDesignClauses", () => {
         expect(missing).toEqual([
             { clauseKey: keyOf("figaro-utility-token"), clauseTitle: expect.any(String), fieldLabel: expect.any(String) },
         ]);
-        expect(missing[0]!.fieldLabel.toLowerCase()).toContain("currency");
+        expect(missing[0]!.fieldLabel.toLowerCase()).toContain("token");
     });
 
     it("is empty once the fill is present", () => {
         expect(unfilledProcessDesignClauses({
-            [keyOf("figaro-utility-token")]: { currency: "0x000000000000000000000000000000000000dEaD" },
+            [keyOf("figaro-utility-token")]: { token: "0x000000000000000000000000000000000000dEaD" },
         })).toEqual([]);
     });
 
@@ -331,7 +331,7 @@ describe("processDesignClauseDefaults", () => {
     });
 
     it("leaves a fill with no default empty, and an unknown clause seeds nothing", () => {
-        expect(processDesignClauseDefaults(keyOf("figaro-utility-token"))).not.toHaveProperty("currency");
+        expect(processDesignClauseDefaults(keyOf("figaro-utility-token"))).not.toHaveProperty("token");
         expect(processDesignClauseDefaults(`0x${"ee".repeat(32)}`)).toEqual({});
     });
 });

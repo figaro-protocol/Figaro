@@ -230,9 +230,9 @@ test.describe('THE UTILITY-TOKEN REFERENCE — equipment hire, denominated by de
         const pinLeaf = agreement.clauses.find((s) => s.clause.toLowerCase() === keyOf('figaro-utility-token'));
         expect(commerceLeaf, 'the commerce leaf is committed under checkoutHash').toBeTruthy();
         expect(pinLeaf, 'the figaro-utility-token leaf is committed under checkoutHash').toBeTruthy();
-        expect(commerceLeaf!.data.currency, 'the commerce leaf restates no token').toBeUndefined();
+        expect(commerceLeaf!.data.token, 'the commerce leaf restates no token').toBeUndefined();
         expect(commerceLeaf!.data.payment, 'the commerce leaf restates no payment').toBeUndefined();
-        expect(String(pinLeaf!.data.currency).toLowerCase(), 'the pin leaf carries the designer\'s token, which the commitment names')
+        expect(String(pinLeaf!.data.token).toLowerCase(), 'the pin leaf carries the designer\'s token, which the commitment names')
             .toBe(mockToken.toLowerCase());
 
         // ── Buyer resolves (BUYER DOMINANCE, atomic). ──

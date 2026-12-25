@@ -126,7 +126,7 @@ test.describe('Registry explorer (devnet) — the disclosures and facets over th
         const discovered = await discoverAnchoredProcessDesigns();
         expect(discovered.length).toBeGreaterThan(1);
         const processDesigns = discovered.map((d) => {
-            const clauses = new Set<string>(Object.keys(d.hydrated.processDesign.processClauses ?? {}));
+            const clauses = new Set<string>(Object.keys(d.hydrated.processDesign.processDesignClauses ?? {}));
             for (const a of d.agreements) for (const id of Object.keys(a.clauses)) clauses.add(id);
             return { slug: d.slug, clauses };
         });

@@ -57,11 +57,11 @@ describe("the member listings read from the registry's logs and each member's ow
     it("keeps only the bindings the list of keys holds, and lists a member left with none", async () => {
         const both = pin({
             name: "Binds Two",
-            processBindings: [binding("held", BOTH, HELD), binding("claimed", BOTH, NOT_HELD)],
+            processDesignBindings: [binding("held", BOTH, HELD), binding("claimed", BOTH, NOT_HELD)],
         });
         const neither = pin({
             name: "Binds None Held",
-            processBindings: [binding("claimed", NEITHER, ALSO_NOT_HELD)],
+            processDesignBindings: [binding("claimed", NEITHER, ALSO_NOT_HELD)],
         });
         memberRegistered(BOTH, both, 100n);
         memberRegistered(NEITHER, neither, 110n);
@@ -79,7 +79,7 @@ describe("the member listings read from the registry's logs and each member's ow
 
     it("/discover shows a card for a member with only a buyer side, and none for a member that requested its stake back", async () => {
         const buyerOnly = pin({ name: "Buys Only", buyerProcessDesigns: [{ processDesignHash: HELD }] });
-        const leaving = pin({ name: "Has Left", processBindings: [binding("held", LEAVING, HELD)] });
+        const leaving = pin({ name: "Has Left", processDesignBindings: [binding("held", LEAVING, HELD)] });
         memberRegistered(BUYER_ONLY, buyerOnly, 100n);
         memberRegistered(LEAVING, leaving, 110n);
         memberLeaving(LEAVING, 200n);

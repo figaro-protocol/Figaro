@@ -16,7 +16,7 @@ export interface AuthoredProcessDesign {
     summary?: string;
     description?: string;
     faq?: { question: string; answer: string }[];
-    processClauses?: Record<Hex, Record<string, unknown>>;
+    processDesignClauses?: Record<Hex, Record<string, unknown>>;
     agreements: { id: string; clauses: Record<Hex, Record<string, unknown>>; follows?: string[] }[];
 }
 
@@ -45,7 +45,7 @@ export function hydrateAuthored(authored: AuthoredProcessDesign): HydratedProces
 export function profileBinding(...hydrated: HydratedProcessDesign[]): MemberProfileReader {
     return async (member) => ({
         name: "Test member",
-        processBindings: hydrated.map((h, i) => ({
+        processDesignBindings: hydrated.map((h, i) => ({
             bindingId: `test-${i}`,
             subjectAddress: member,
             processDesignHash: processDesignHashOf(h.processDesign),

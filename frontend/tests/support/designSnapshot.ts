@@ -5,7 +5,7 @@
  *
  *     const drawn = drawCanvas();            // the root and one sub-order
  *     const snapshot = snapshotOf(drawn, {
- *         slug: "asm-draft-review",
+ *         slug: "process-design-draft-review",
  *         clausesByOrderId: { [drawn.orders[0].orderHash]: { [clause]: {} } },
  *     });
  *
@@ -46,7 +46,7 @@ export function drawCanvas(orders: 1 | 2 = 2): DrawnCanvas {
  *  members a test states. */
 export function snapshotOf(drawn: DrawnCanvas, over: Partial<DesignSnapshot> = {}): DesignSnapshot {
     return {
-        slug: "asm-draft-drawn",
+        slug: "process-design-draft-drawn",
         name: "Drawn design",
         processId: drawn.processId,
         nextOrderIndex: drawn.session.nextOrderIndex,

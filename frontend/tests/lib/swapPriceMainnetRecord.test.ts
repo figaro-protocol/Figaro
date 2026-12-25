@@ -83,7 +83,7 @@ describe("a mainnet-shaped deployment record, with no quoter, gets a swap price"
     beforeEach(() => _resetSwapVenueCache_TESTING_ONLY());
 
     it("for the bond's margin before signing, equal to QuoterV2's at the same block", async () => {
-        const quote = await quoteFundingInput(publicClient, MAINNET_ROUTER, { inputToken: captured.tokenIn, currency: captured.tokenOut, bondAmount: captured.amountOut });
+        const quote = await quoteFundingInput(publicClient, MAINNET_ROUTER, { inputToken: captured.tokenIn, token: captured.tokenOut, bondAmount: captured.amountOut });
         expect(quote).toEqual({ venue: "uniswap-v3", slippageBps: 100, quotedInput: QUOTER_ANSWER });
     });
 
@@ -101,7 +101,7 @@ describe("a mainnet-shaped deployment record, with no quoter, gets a swap price"
             publicClient,
             chainId: 1,
             inputToken: captured.tokenIn,
-            currency: captured.tokenOut,
+            token: captured.tokenOut,
             bondAmount: captured.amountOut,
             deadline: 9_999_999_999n,
             slippageBps: 0,

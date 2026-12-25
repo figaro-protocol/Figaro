@@ -23,8 +23,8 @@ interface Props {
 }
 
 /** One token's total in that token's own units, its decimals() read from the chain. */
-function TokenTotal({ total, currency }: { total: bigint; currency: string }) {
-    const { decimals } = useTokenDecimals(currency as `0x${string}`);
+function TokenTotal({ total, token }: { total: bigint; token: string }) {
+    const { decimals } = useTokenDecimals(token as `0x${string}`);
     return <span className="tabular-nums">{tokenFigure(total, decimals)}</span>;
 }
 
@@ -80,10 +80,10 @@ export function MemberResolutionHistory({ record, isLoading }: Props) {
                         <div className="text-xs text-ink-body" data-testid="track-record-value">
                             <span className="font-semibold">Value transacted as seller: </span>
                             {record.valueTransacted.map((v, i) => (
-                                <span key={v.currency}>
+                                <span key={v.token}>
                                     {i > 0 ? ", " : ""}
-                                    <TokenTotal total={v.total} currency={v.currency} />{" "}
-                                    <span className="font-mono text-ink-muted">{truncateHex(v.currency)}</span>
+                                    <TokenTotal total={v.total} token={v.token} />{" "}
+                                    <span className="font-mono text-ink-muted">{truncateHex(v.token)}</span>
                                 </span>
                             ))}
                         </div>

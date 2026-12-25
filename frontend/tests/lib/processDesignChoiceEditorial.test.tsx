@@ -112,7 +112,7 @@ describe("useProcessDesignChoices — the designer's words reach the reader", ()
     it("shows the slug when the process design has no name", async () => {
         const choice = await choiceFor({ summary: "Six bonded parties move a container.", agreements: [] });
         expect(choice.name).toBe(EVENT.slug);
-        expect(choice.name).toMatch(/^asm-[0-9a-f]{16}$/);
+        expect(choice.name).toMatch(/^process-design-[0-9a-f]{16}$/);
         expect(choice.summary).toBe("Six bonded parties move a container.");
     });
 

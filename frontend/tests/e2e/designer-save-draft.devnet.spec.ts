@@ -5,7 +5,7 @@
  * The designer canvas → Save → localStorage write half of the save/publish
  * loop (publish itself is `designer-publish` + the scenario specs). Two
  * orthogonal identifiers: Save assigns a stable local draft HANDLE
- * (`asm-draft-<random>`) and keys the draft by it (the published slug is
+ * (`process-design-draft-<random>`) and keys the draft by it (the published slug is
  * content-derived later, at publish); the EDITORIAL name (R2) is the designer's
  * own words, persisted alongside but never part of the handle or the slug. This
  * asserts both round-trip into localStorage and surface in the drafts list.
@@ -57,7 +57,7 @@ test.describe('Designer save-draft (devnet)', () => {
         await saveDraft(page);
 
         // localStorage: exactly the one draft we saved, keyed by an
-        // auto-assigned `asm-draft-<random>` handle (no derived-from-name slug).
+        // auto-assigned `process-design-draft-<random>` handle (no derived-from-name slug).
         const { slug, snapshotJson } = await page.evaluate((indexKey) => {
             const rawIndex = window.localStorage.getItem(indexKey);
             const index = rawIndex ? JSON.parse(rawIndex) as Array<{ slug: string; name: string }> : [];
@@ -66,7 +66,7 @@ test.describe('Designer save-draft (devnet)', () => {
             return { slug: only, snapshotJson: snapshotRaw };
         }, DRAFT_INDEX_KEY);
 
-        expect(slug, 'exactly one draft saved, under an auto-assigned handle').toMatch(/^asm-draft-[0-9a-f]{8}$/);
+        expect(slug, 'exactly one draft saved, under an auto-assigned handle').toMatch(/^process-design-draft-[0-9a-f]{8}$/);
         expect(snapshotJson).toBeTruthy();
         const snapshot = JSON.parse(snapshotJson!) as { slug: string; name: string; orders: unknown[] };
         // The handle keys the draft; the editorial name persists independently.

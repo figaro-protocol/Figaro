@@ -204,7 +204,7 @@ describe("member profile metadata parser", () => {
         it("absent stays absent — subscriptions are independent of bindings", () => {
             const result = parseMemberProfileDocument({
                 name: "Bob",
-                processBindings: [{
+                processDesignBindings: [{
                     bindingId: "b-1",
                     subjectAddress: "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
                     processDesignHash: HASH,
@@ -212,7 +212,7 @@ describe("member profile metadata parser", () => {
             });
 
             expect(result.buyerProcessDesigns).toBeUndefined();
-            expect(result.processBindings).toHaveLength(1);
+            expect(result.processDesignBindings).toHaveLength(1);
         });
 
         it("throws on a malformed processDesignHash", () => {
@@ -364,21 +364,21 @@ describe("member profile metadata parser", () => {
         it("parses a binding's processDesignHash and round-trips it", () => {
             const first = parseMemberProfileDocument({
                 name: "Bob",
-                processBindings: [{ bindingId: "b-1", subjectAddress: SUBJECT, processDesignHash: HASH }],
+                processDesignBindings: [{ bindingId: "b-1", subjectAddress: SUBJECT, processDesignHash: HASH }],
             });
-            expect(first.processBindings?.[0]?.processDesignHash).toBe(HASH);
+            expect(first.processDesignBindings?.[0]?.processDesignHash).toBe(HASH);
             expect(parseMemberProfileDocument(first)).toEqual(first);
         });
 
         it("refuses a binding that names its process design by anything but a 32-byte processDesignHash", () => {
             expect(() => parseMemberProfileDocument({
                 name: "Bob",
-                processBindings: [{ bindingId: "b-1", subjectAddress: SUBJECT }],
-            })).toThrow(/processBindings\[0\]\.processDesignHash must be a 32-byte hex hash/);
+                processDesignBindings: [{ bindingId: "b-1", subjectAddress: SUBJECT }],
+            })).toThrow(/processDesignBindings\[0\]\.processDesignHash must be a 32-byte hex hash/);
             expect(() => parseMemberProfileDocument({
                 name: "Bob",
-                processBindings: [{ bindingId: "b-1", subjectAddress: SUBJECT, processDesignHash: deriveProcessDesignSlug(HASH as `0x${string}`) }],
-            })).toThrow(/processBindings\[0\]\.processDesignHash must be a 32-byte hex hash/);
+                processDesignBindings: [{ bindingId: "b-1", subjectAddress: SUBJECT, processDesignHash: deriveProcessDesignSlug(HASH as `0x${string}`) }],
+            })).toThrow(/processDesignBindings\[0\]\.processDesignHash must be a 32-byte hex hash/);
         });
     });
 
@@ -388,12 +388,12 @@ describe("member profile metadata parser", () => {
         const SUBJECT = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48";
         const withPaths = (paths: unknown) => ({
             name: "Bob",
-            processBindings: [{ bindingId: "b-1", subjectAddress: SUBJECT, processDesignHash: HASH, paths }],
+            processDesignBindings: [{ bindingId: "b-1", subjectAddress: SUBJECT, processDesignHash: HASH, paths }],
         });
 
         it("parses both paths and round-trips them", () => {
             const first = parseMemberProfileDocument(withPaths(["direct", "batch"]));
-            expect(first.processBindings?.[0]?.paths).toEqual(["direct", "batch"]);
+            expect(first.processDesignBindings?.[0]?.paths).toEqual(["direct", "batch"]);
             expect(parseMemberProfileDocument(first)).toEqual(first);
             expect(acceptedPaths(first, HASH)).toEqual(["direct", "batch"]);
         });
@@ -401,9 +401,9 @@ describe("member profile metadata parser", () => {
         it("a binding that declares none accepts the direct path alone", () => {
             const first = parseMemberProfileDocument({
                 name: "Bob",
-                processBindings: [{ bindingId: "b-1", subjectAddress: SUBJECT, processDesignHash: HASH }],
+                processDesignBindings: [{ bindingId: "b-1", subjectAddress: SUBJECT, processDesignHash: HASH }],
             });
-            expect(first.processBindings?.[0]?.paths).toBeUndefined();
+            expect(first.processDesignBindings?.[0]?.paths).toBeUndefined();
             expect(acceptedPaths(first, HASH)).toEqual(["direct"]);
             expect(acceptedPaths(parseMemberProfileDocument(withPaths([])), HASH)).toEqual(["direct"]);
         });
@@ -413,9 +413,9 @@ describe("member profile metadata parser", () => {
         });
 
         it("keeps a path this reader does not know out of the set, and refuses a malformed list", () => {
-            expect(parseMemberProfileDocument(withPaths(["batch", "another", "batch"])).processBindings?.[0]?.paths).toEqual(["batch"]);
-            expect(() => parseMemberProfileDocument(withPaths("batch"))).toThrow(/processBindings\[0\]\.paths must be an array/);
-            expect(() => parseMemberProfileDocument(withPaths([7]))).toThrow(/processBindings\[0\]\.paths\[0\] must be a string/);
+            expect(parseMemberProfileDocument(withPaths(["batch", "another", "batch"])).processDesignBindings?.[0]?.paths).toEqual(["batch"]);
+            expect(() => parseMemberProfileDocument(withPaths("batch"))).toThrow(/processDesignBindings\[0\]\.paths must be an array/);
+            expect(() => parseMemberProfileDocument(withPaths([7]))).toThrow(/processDesignBindings\[0\]\.paths\[0\] must be a string/);
         });
 
         it("a profile names a relay among its services", () => {
@@ -433,21 +433,21 @@ describe("member profile metadata parser", () => {
         const ROSSO = ANVIL_ACCOUNTS[6];
         const profileWith = (coSeller: Record<string, unknown>) => ({
             name: "Bob",
-            processBindings: [{ bindingId: "b-1", subjectAddress: SUBJECT, processDesignHash: HASH, coSellerBindings: [coSeller] }],
+            processDesignBindings: [{ bindingId: "b-1", subjectAddress: SUBJECT, processDesignHash: HASH, coSellerBindings: [coSeller] }],
         });
 
         it("parses the item map keyed by the lowercased address and round-trips it", () => {
             const first = parseMemberProfileDocument(profileWith({
                 clauseKey: CLAUSE, addresses: [SWIFT, ROSSO], itemIds: { [SWIFT.toLowerCase()]: "kit-fastening" },
             }));
-            const binding = first.processBindings?.[0]?.coSellerBindings?.[0];
+            const binding = first.processDesignBindings?.[0]?.coSellerBindings?.[0];
             expect(binding?.itemIds).toEqual({ [SWIFT.toLowerCase()]: "kit-fastening" });
             expect(parseMemberProfileDocument(first)).toEqual(first);
         });
 
         it("without the map, the binding parses and round-trips with no item map", () => {
             const first = parseMemberProfileDocument(profileWith({ clauseKey: CLAUSE, addresses: [SWIFT] }));
-            const binding = first.processBindings?.[0]?.coSellerBindings?.[0];
+            const binding = first.processDesignBindings?.[0]?.coSellerBindings?.[0];
             expect(binding?.itemIds).toBeUndefined();
             expect(parseMemberProfileDocument(first)).toEqual(first);
         });
@@ -482,7 +482,7 @@ describe("checkSellerBindsProcessDesign — the seller's own bound process desig
     });
     const profileBinding = (processDesignHash: `0x${string}`): MemberProfileMetadata => ({
         name: "Seller",
-        processBindings: [{ bindingId: "b", subjectAddress: SELLER, processDesignHash }],
+        processDesignBindings: [{ bindingId: "b", subjectAddress: SELLER, processDesignHash }],
     });
 
     it("accepts an order under a process design the seller's profile binds", async () => {
@@ -502,7 +502,7 @@ describe("checkSellerBindsProcessDesign — the seller's own bound process desig
         expect(directOnly.reason).toMatch(/does not accept the batch path/);
         const both: MemberProfileMetadata = {
             name: "Seller",
-            processBindings: [{ bindingId: "b", subjectAddress: SELLER, processDesignHash: BOUND, paths: ["direct", "batch"] }],
+            processDesignBindings: [{ bindingId: "b", subjectAddress: SELLER, processDesignHash: BOUND, paths: ["direct", "batch"] }],
         };
         expect(await checkSellerBindsProcessDesign(agreementUnder(BOUND), SELLER, async () => both, "batch")).toEqual({ ok: true });
         expect(await checkSellerBindsProcessDesign(agreementUnder(BOUND), SELLER, async () => both, "direct")).toEqual({ ok: true });
@@ -564,7 +564,7 @@ describe("member profile — the edges of each check", () => {
     const CLAUSE = `0x${"cd".repeat(32)}`;
     const SWIFT = ANVIL_ACCOUNTS[7];
     const binding = (extra: Record<string, unknown> = {}) => ({ bindingId: "b-1", subjectAddress: SUBJECT, processDesignHash: HASH, ...extra });
-    const coSeller = (extra: Record<string, unknown>) => ({ name: "Bob", processBindings: [binding({ coSellerBindings: [{ clauseKey: CLAUSE, addresses: [SWIFT], ...extra }] })] });
+    const coSeller = (extra: Record<string, unknown>) => ({ name: "Bob", processDesignBindings: [binding({ coSellerBindings: [{ clauseKey: CLAUSE, addresses: [SWIFT], ...extra }] })] });
 
     it("keeps each field's own value, never its label", () => {
         const parsed = parseMemberProfileDocument({
@@ -577,7 +577,7 @@ describe("member profile — the edges of each check", () => {
             assets: { imageBaseURI: "ipfs://QmImages/" },
             acceptedTokens: [SWIFT],
             defaultTokenAddress: SWIFT,
-            processBindings: [binding()],
+            processDesignBindings: [binding()],
         });
         expect(parsed.subjectAddress).toBe(SUBJECT);
         expect(parsed.specialty).toBe("Italian");
@@ -587,15 +587,15 @@ describe("member profile — the edges of each check", () => {
         expect(parsed.assets).toEqual({ imageBaseURI: "ipfs://QmImages/" });
         // A bare address reads as that address with no symbol.
         expect(parsed.acceptedTokens).toEqual([{ address: SWIFT, symbol: "" }]);
-        expect(parsed.processBindings?.[0]?.bindingId).toBe("b-1");
+        expect(parsed.processDesignBindings?.[0]?.bindingId).toBe("b-1");
     });
 
     it("refuses null where a field is an object, a list or an address: null is no absence", () => {
-        for (const field of ["subjectAddress", "location", "branding", "assets", "acceptedTokens", "profileClauseValues", "processBindings", "buyerProcessDesigns", "services", "handoffSealingKey"]) {
+        for (const field of ["subjectAddress", "location", "branding", "assets", "acceptedTokens", "profileClauseValues", "processDesignBindings", "buyerProcessDesigns", "services", "handoffSealingKey"]) {
             expect(() => parseMemberProfileDocument({ name: "Bob", [field]: null }), field).toThrow();
         }
-        expect(() => parseMemberProfileDocument({ name: "Bob", processBindings: [binding({ paths: null })] })).toThrow(/paths must be an array/);
-        expect(() => parseMemberProfileDocument({ name: "Bob", processBindings: [binding({ coSellerBindings: null })] })).toThrow();
+        expect(() => parseMemberProfileDocument({ name: "Bob", processDesignBindings: [binding({ paths: null })] })).toThrow(/paths must be an array/);
+        expect(() => parseMemberProfileDocument({ name: "Bob", processDesignBindings: [binding({ coSellerBindings: null })] })).toThrow();
         expect(() => parseMemberProfileDocument(coSeller({ itemIds: null }))).toThrow();
     });
 
@@ -605,7 +605,7 @@ describe("member profile — the edges of each check", () => {
     });
 
     it("leaves out a path it does not know wherever its name sorts, and refuses an entry that is no string", () => {
-        const paths = (list: unknown) => parseMemberProfileDocument({ name: "Bob", processBindings: [binding({ paths: list })] }).processBindings?.[0]?.paths;
+        const paths = (list: unknown) => parseMemberProfileDocument({ name: "Bob", processDesignBindings: [binding({ paths: list })] }).processDesignBindings?.[0]?.paths;
         expect(paths(["zzz", "batch"])).toEqual(["batch"]);
         expect(paths(["zzz"])).toBeUndefined();
         expect(() => paths([undefined])).toThrow(/paths\[0\] must be a string/);
@@ -640,8 +640,8 @@ describe("member profile — the edges of each check", () => {
     });
 
     it("reads the paths of the binding that names the design, not of one whose hash sorts after it", () => {
-        const profile: Pick<MemberProfileMetadata, "processBindings"> = {
-            processBindings: [
+        const profile: Pick<MemberProfileMetadata, "processDesignBindings"> = {
+            processDesignBindings: [
                 { bindingId: "b-0", subjectAddress: SUBJECT, processDesignHash: HIGHER, paths: ["batch"] },
                 { bindingId: "b-1", subjectAddress: SUBJECT, processDesignHash: HASH },
             ],
@@ -662,7 +662,7 @@ describe("member profile — the edges of each check", () => {
             provenance: { agreementHash: `0x${"33".repeat(32)}`, processDesignHash: HASH },
         };
         const check = await checkSellerBindsProcessDesign(agreement, seller, async () => ({
-            name: "Seller", processBindings: [{ bindingId: "b", subjectAddress: seller, processDesignHash: HIGHER }],
+            name: "Seller", processDesignBindings: [{ bindingId: "b", subjectAddress: seller, processDesignHash: HIGHER }],
         }));
         expect(check.ok).toBe(false);
         expect(check.reason).toMatch(/has not bound/);

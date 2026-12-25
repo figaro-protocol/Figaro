@@ -210,13 +210,13 @@ describe("origination handshake — the anti-tamper gate (security)", () => {
             ...offerParams(),
             overrides: {
                 [keyOf("figaro-commerce")]: {
-                    currency: BAD_TOKEN,
+                    token: BAD_TOKEN,
                     lineItems: [{ itemId: "x", name: "Item", quantity: 1, unitPrice: "1000" }],
                 },
             },
         };
         const offer = await forgeBuyerOffer(buyerW, restated);
-        // The signed STRUCT still names the allowlisted currency.
+        // The signed STRUCT still names the allowlisted token.
         expect(offer.commitment.token).toBe(TOKEN);
 
         // validateOffer without specs is structural only — the restated
@@ -230,7 +230,7 @@ describe("origination handshake — the anti-tamper gate (security)", () => {
         expect((await validateOffer(offer, SELLER.address, undefined, SPECS, null, BOUND)).ok).toBe(false);
         await expect(
             counterSignOffer(sellerW, offer, { chainId: CHAIN_ID, core: CORE, chainNow: CHAIN_NOW }, SPECS, () => true, policy, processDesign, BOUND),
-        ).rejects.toThrow(/unknown field "currency"/);
+        ).rejects.toThrow(/unknown field "token"/);
     });
 
     it("buildBuyerOffer refuses to sign without specs", async () => {
@@ -244,12 +244,12 @@ describe("origination handshake — the anti-tamper gate (security)", () => {
             specs: SPECS,
             overrides: {
                 [keyOf("figaro-commerce")]: {
-                    currency: TOKEN,
+                    token: TOKEN,
                     lineItems: [{ itemId: "x", name: "Item", quantity: 1, unitPrice: "1000" }],
                 },
             },
         };
-        await expect(buildBuyerOffer(buyerW, restated)).rejects.toThrow(/unknown field "currency"/);
+        await expect(buildBuyerOffer(buyerW, restated)).rejects.toThrow(/unknown field "token"/);
         // A clean offer still signs with the gate on.
         const offer = await buildBuyerOffer(buyerW, { ...offerParams(), specs: SPECS });
         expect(offer.buyerSig).toBeDefined();
@@ -290,13 +290,13 @@ describe("the process-design-scope fold at root instantiation (audit hole (a), c
     const PIN = TOKEN;
     const OTHER = "0xdddddddddddddddddddddddddddddddddddddddd" as Address;
     const pinned = hydrateAuthored({
-        processClauses: {
-            [keyOf("figaro-utility-token")]: { currency: PIN },
+        processDesignClauses: {
+            [keyOf("figaro-utility-token")]: { token: PIN },
         },
         agreements: [{ id: "agreement-0", clauses: { [keyOf("figaro-commerce")]: {} }, follows: [] }],
     });
 
-    it("instantiateRootAgreement folds processClauses into the root agreement", () => {
+    it("instantiateRootAgreement folds processDesignClauses into the root agreement", () => {
         const a = instantiateRootAgreement(pinned, { buyer: BUYER.address, seller: SELLER.address, overrides });
         const ids = a.clauses.map((s) => s.clause);
         expect(ids).toEqual(expect.arrayContaining([
@@ -304,7 +304,7 @@ describe("the process-design-scope fold at root instantiation (audit hole (a), c
         ]));
         // The root's topology is the format's own leaf, an empty list.
         expect(a.follows).toEqual([]);
-        expect(a.clauses.find((s) => s.clause === keyOf("figaro-utility-token"))?.data?.currency).toBe(PIN);
+        expect(a.clauses.find((s) => s.clause === keyOf("figaro-utility-token"))?.data?.token).toBe(PIN);
     });
 
     it("the instantiated agreement carries the process design's own hash as agreement.provenance", () => {
@@ -322,7 +322,7 @@ describe("the process-design-scope fold at root instantiation (audit hole (a), c
             ...pinned,
             processDesign: {
                 ...pinned.processDesign,
-                processClauses: { ...pinned.processDesign.processClauses, [keyOf("figaro-utility-token")]: { currency: OTHER } },
+                processDesignClauses: { ...pinned.processDesign.processDesignClauses, [keyOf("figaro-utility-token")]: { token: OTHER } },
             },
         };
         await expect(buildBuyerOffer(buyerW, {
@@ -354,7 +354,7 @@ describe("the designer's values — never changed by a buyer or a seller", () =>
     // composed with no values — once for the whole process.
     const FORUM = { applicableLaw: "England-Wales", forum: "LCIA-arbitration" };
     const designed = hydrateAuthored({
-        processClauses: {
+        processDesignClauses: {
             [keyOf("figaro-property-transfer")]: { anticipatedEvents: EVENTS },
             [keyOf("figaro-applicable-law")]: {},
         },

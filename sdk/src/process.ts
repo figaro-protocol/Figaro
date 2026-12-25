@@ -152,8 +152,8 @@ export interface ProcessDesign {
      *  value-free rule as agreements). At checkout every one of these folds
      *  into EVERY agreement, so every party signs the process-design-wide term in
      *  their own agreement. Sparse: absent when none composed; when present,
-     *  one leaf of the composition tree (`PROCESS_CLAUSES_LEAF_KEY`). */
-    processClauses?: Record<Hex, Record<string, unknown>>;
+     *  one leaf of the composition tree (`PROCESS_DESIGN_CLAUSES_LEAF_KEY`). */
+    processDesignClauses?: Record<Hex, Record<string, unknown>>;
     /** The composition: one agreement per future FigaroCore order, in
      *  process design order — each a registered agreement and its own fills. */
     agreements: ProcessDesignAgreement[];
@@ -211,7 +211,7 @@ export function agreementClauses(hydrated: HydratedProcessDesign, entry: Process
 
 /** Clauses are assembled into an agreement, and agreements into a process
  *  design: a clause key stands at one level only. Throws when a key of the
- *  design's `processClauses` also stands among the clauses of an agreement
+ *  design's `processDesignClauses` also stands among the clauses of an agreement
  *  the design binds (`agreementClauses`: the registered agreement's and the
  *  entry's own fills), keys compared without regard to letter case; the
  *  error names the key and the agreement. No reader then chooses between two
@@ -220,7 +220,7 @@ export function agreementClauses(hydrated: HydratedProcessDesign, entry: Process
  *  agreement as is (`buildProcessDesign`, `composeAuthoredProcessDesign`)
  *  calls it. */
 export function assertClauseKeysAtOneLevel(hydrated: HydratedProcessDesign): void {
-    const designLevel = new Map(Object.keys(hydrated.processDesign.processClauses ?? {}).map((key) => [key.toLowerCase(), key]));
+    const designLevel = new Map(Object.keys(hydrated.processDesign.processDesignClauses ?? {}).map((key) => [key.toLowerCase(), key]));
     for (const entry of hydrated.processDesign.agreements) {
         for (const clauseKey of Object.keys(agreementClauses(hydrated, entry))) {
             const key = designLevel.get(clauseKey.toLowerCase());
@@ -275,7 +275,7 @@ export function processDesignComposedClauseKeys(
     agreements: Readonly<Record<Hex, RegisteredAgreement>>,
 ): Hex[] {
     const hydrated: HydratedProcessDesign = { processDesign, agreements: agreements as Record<Hex, RegisteredAgreement> };
-    const keys = new Set<Hex>(Object.keys(processDesign.processClauses ?? {}) as Hex[]);
+    const keys = new Set<Hex>(Object.keys(processDesign.processDesignClauses ?? {}) as Hex[]);
     for (const entry of processDesign.agreements) {
         for (const clauseKey of Object.keys(agreementClauses(hydrated, entry)) as Hex[]) keys.add(clauseKey);
     }
@@ -286,11 +286,11 @@ export function processDesignComposedClauseKeys(
 
 /** The label the process design clauses leaf's key is the hash of — a bare string no
  *  spec or agreement document serializes to. */
-export const PROCESS_CLAUSES_LEAF_LABEL = "figaro-process-clauses";
+export const PROCESS_DESIGN_CLAUSES_LEAF_LABEL = "figaro-process-design-clauses";
 
 /** The reserved key of the composition tree's process design clauses leaf, whose
- *  bytes are the canonical JSON of `processClauses`. */
-export const PROCESS_CLAUSES_LEAF_KEY: Hex = keccak256(toHex(PROCESS_CLAUSES_LEAF_LABEL));
+ *  bytes are the canonical JSON of `processDesignClauses`. */
+export const PROCESS_DESIGN_CLAUSES_LEAF_KEY: Hex = keccak256(toHex(PROCESS_DESIGN_CLAUSES_LEAF_LABEL));
 
 /** The label the process design tree's leaf domain is the hash of — a bare string
  *  no spec or agreement document serializes to. */
@@ -340,7 +340,7 @@ export function agreementLeafBytes(entry: Pick<ProcessDesignAgreement, "clauses"
  *  and the process design clauses leaf's. Throws for either. */
 export function assertNotReservedKey(agreementHash: Hex, where = "agreementHash"): void {
     const k = agreementHash.toLowerCase();
-    if (k === PROVENANCE_LEAF_KEY.toLowerCase() || k === PROCESS_CLAUSES_LEAF_KEY.toLowerCase()) {
+    if (k === PROVENANCE_LEAF_KEY.toLowerCase() || k === PROCESS_DESIGN_CLAUSES_LEAF_KEY.toLowerCase()) {
         throw new Error(`${where} ${agreementHash} is a reserved format key, never a registered agreement`);
     }
 }
@@ -358,9 +358,9 @@ function agreementLeaf(entry: ProcessDesignAgreement, i: number): Hex {
  *  composed. */
 export function processDesignLeaves(processDesign: ProcessDesign): Hex[] {
     const leaves = processDesign.agreements.map((entry, i) => agreementLeaf(entry, i));
-    const terms = processDesign.processClauses;
+    const terms = processDesign.processDesignClauses;
     if (terms && Object.keys(terms).length > 0) {
-        leaves.push(computeProcessLeaf(PROCESS_CLAUSES_LEAF_KEY, hashClauseData({ clause: PROCESS_CLAUSES_LEAF_KEY, data: terms })));
+        leaves.push(computeProcessLeaf(PROCESS_DESIGN_CLAUSES_LEAF_KEY, hashClauseData({ clause: PROCESS_DESIGN_CLAUSES_LEAF_KEY, data: terms })));
     }
     return sortLeaves(leaves);
 }
@@ -400,7 +400,7 @@ export function buildAgreementInclusionProof(
  *  registry keys bindings by `processDesignHash`, and every reader derives the
  *  slug from the event's hash. */
 export function deriveProcessDesignSlug(processDesignHash: Hex): string {
-    return `asm-${processDesignHash.slice(2, 18)}`;
+    return `process-design-${processDesignHash.slice(2, 18)}`;
 }
 
 // ── Authoring: clause names → clause keys ───────────────────────────────────
@@ -425,8 +425,8 @@ export interface AuthoredSpecSet {
  * chain read by name: on chain a clause is only its key.
  *
  * Rewritten in an authored agreement: the top-level `clauses` keys. In a
- * process design: every `agreements[].clauses` and `processClauses` key. In a
- * member profile: `processBindings[].coSellerBindings[].clauseId` (becomes
+ * process design: every `agreements[].clauses` and `processDesignClauses` key. In a
+ * member profile: `processDesignBindings[].coSellerBindings[].clauseId` (becomes
  * `clauseKey`), and the `profileClauseValues` keys. In a catalog: every
  * `items[].clauseValues` key.
  * Everything else is copied unchanged. The input is not mutated.
@@ -487,16 +487,16 @@ export function resolveAuthoredClauseKeys<T extends object>(doc: T, specs: Autho
             return { ...agreement, clauses: rekey(agreement.clauses, `agreements[${i}].clauses`) };
         });
     }
-    if ("processClauses" in src) out.processClauses = rekey(src.processClauses, "processClauses");
+    if ("processDesignClauses" in src) out.processDesignClauses = rekey(src.processDesignClauses, "processDesignClauses");
     if ("profileClauseValues" in src) out.profileClauseValues = rekey(src.profileClauseValues, "profileClauseValues");
-    if ("processBindings" in src) {
-        out.processBindings = mapArray(src.processBindings, (binding, i) => {
+    if ("processDesignBindings" in src) {
+        out.processDesignBindings = mapArray(src.processDesignBindings, (binding, i) => {
             if (!isPlainRecord(binding)) return binding;
             return {
                 ...binding,
                 ...("coSellerBindings" in binding && {
                     coSellerBindings: mapArray(binding.coSellerBindings, (e, j) =>
-                        renameClauseId(e, `processBindings[${i}].coSellerBindings[${j}]`)),
+                        renameClauseId(e, `processDesignBindings[${i}].coSellerBindings[${j}]`)),
                 }),
             };
         });

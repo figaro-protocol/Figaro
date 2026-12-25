@@ -400,7 +400,7 @@ function MemberRows({ rows, members }: { rows: Array<ExplorerRow & RowText>; mem
         <ul className="space-y-5">
             {rows.map((r) => {
                 const m = byAddress.get(r.id.toLowerCase());
-                const offers = (m?.profile?.processBindings?.length ?? 0) > 0;
+                const offers = (m?.profile?.processDesignBindings?.length ?? 0) > 0;
                 return (
                     <li key={r.key} id={r.key} className="flex flex-col gap-1 scroll-mt-24" data-testid={`member-row-${r.id.toLowerCase()}`}>
                         <div className="flex flex-col sm:flex-row sm:items-baseline sm:gap-3">

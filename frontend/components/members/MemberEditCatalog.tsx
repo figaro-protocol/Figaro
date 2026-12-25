@@ -63,7 +63,7 @@ export function MemberEditCatalog() {
                 // the process designs surface), and the form needs them: the item
                 // properties it asks for are the catalog-filled fields of
                 // the clauses those bound process designs compose.
-                processBindings: existingProfile.processBindings ?? [],
+                processDesignBindings: existingProfile.processDesignBindings ?? [],
                 // Feed the data-for-sale select's options — the member's
                 // declared data offers; read-only here (the policy is
                 // edited on the process designs / buyer surfaces).

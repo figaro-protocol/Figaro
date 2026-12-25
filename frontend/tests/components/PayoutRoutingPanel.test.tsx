@@ -76,7 +76,7 @@ describe("PayoutRoutingPanel", () => {
 
     it("prices the approval of the total first, while the allowance falls short of it", async () => {
         Object.assign(decimalsState, { decimals: 6, ready: true });
-        render(<PayoutRoutingPanel currency={TOKEN} />);
+        render(<PayoutRoutingPanel token={TOKEN} />);
         expect(screen.queryByTestId("payout-routing-gas-cost")).toBeNull();
         fillOneLeg("1.5");
         // 60,000 gas at 1 gwei: 0.00006 tokens of the native token.
@@ -88,7 +88,7 @@ describe("PayoutRoutingPanel", () => {
     it("prices the split itself once the allowance covers the total", async () => {
         Object.assign(decimalsState, { decimals: 6, ready: true });
         allowance.value = 1_500_000n;
-        render(<PayoutRoutingPanel currency={TOKEN} />);
+        render(<PayoutRoutingPanel token={TOKEN} />);
         fillOneLeg("1.5");
         await screen.findByTestId("payout-routing-gas-cost-figure");
         expect(estimated.at(-1)).toMatchObject({ functionName: "disperseToken", args: [TOKEN, [RECIPIENT], [1_500_000n]] });
@@ -97,7 +97,7 @@ describe("PayoutRoutingPanel", () => {
     it("prices nothing while the allowance is unread", async () => {
         Object.assign(decimalsState, { decimals: 6, ready: true });
         allowance.known = false;
-        render(<PayoutRoutingPanel currency={TOKEN} />);
+        render(<PayoutRoutingPanel token={TOKEN} />);
         fillOneLeg("1.5");
         await new Promise((r) => setTimeout(r, 0));
         expect(screen.queryByTestId("payout-routing-gas-cost")).toBeNull();
@@ -107,7 +107,7 @@ describe("PayoutRoutingPanel", () => {
 
     it("waits while the token's decimals are unread — a complete leg cannot route", () => {
         Object.assign(decimalsState, { decimals: undefined, ready: false });
-        render(<PayoutRoutingPanel currency={TOKEN} />);
+        render(<PayoutRoutingPanel token={TOKEN} />);
         fillOneLeg("1.5");
         const execute = screen.getByTestId("payout-routing-execute");
         expect(execute).toBeDisabled();
@@ -117,7 +117,7 @@ describe("PayoutRoutingPanel", () => {
 
     it("parses at the token's own decimals once read", async () => {
         Object.assign(decimalsState, { decimals: 6, ready: true });
-        render(<PayoutRoutingPanel currency={TOKEN} />);
+        render(<PayoutRoutingPanel token={TOKEN} />);
         fillOneLeg("1.5");
         const execute = screen.getByTestId("payout-routing-execute");
         expect(execute).toBeEnabled();
@@ -128,21 +128,21 @@ describe("PayoutRoutingPanel", () => {
 
     it("an unparseable amount stays incomplete, never a crash", () => {
         Object.assign(decimalsState, { decimals: 6, ready: true });
-        render(<PayoutRoutingPanel currency={TOKEN} />);
+        render(<PayoutRoutingPanel token={TOKEN} />);
         fillOneLeg("1.2.3");
         expect(screen.getByTestId("payout-routing-execute")).toBeDisabled();
     });
 
     it("shows the named contract's address in full before anything routes", () => {
         Object.assign(decimalsState, { decimals: 6, ready: true });
-        render(<PayoutRoutingPanel currency={TOKEN} />);
+        render(<PayoutRoutingPanel token={TOKEN} />);
         expect(screen.getByTestId("payout-routing-contract-address").textContent).toBe(ROUTER);
     });
 
     it("with no contract named, says what it is for and offers the setting, with no default address and no split", () => {
         Object.assign(decimalsState, { decimals: 6, ready: true });
         named.contract = null;
-        render(<PayoutRoutingPanel currency={TOKEN} />);
+        render(<PayoutRoutingPanel token={TOKEN} />);
         const panel = screen.getByTestId("payout-routing");
         expect(panel.textContent).toMatch(/Split what you were paid/);
         expect(screen.getByTestId("payout-routing-contract-setting")).toBeInTheDocument();
@@ -154,21 +154,21 @@ describe("PayoutRoutingPanel", () => {
     it("a named address is saved to the setting, then shown in full", () => {
         Object.assign(decimalsState, { decimals: 6, ready: true });
         named.contract = null;
-        const { rerender } = render(<PayoutRoutingPanel currency={TOKEN} />);
+        const { rerender } = render(<PayoutRoutingPanel token={TOKEN} />);
         fireEvent.change(screen.getByTestId("payout-routing-contract-input"), { target: { value: "not an address" } });
         fireEvent.click(screen.getByTestId("payout-routing-contract-save"));
         expect(screen.getByTestId("payout-routing-contract-error").textContent).toMatch(/Not a valid address/);
         fireEvent.change(screen.getByTestId("payout-routing-contract-input"), { target: { value: ROUTER } });
         fireEvent.click(screen.getByTestId("payout-routing-contract-save"));
         expect(setContract).toHaveBeenLastCalledWith(ROUTER);
-        rerender(<PayoutRoutingPanel currency={TOKEN} />);
+        rerender(<PayoutRoutingPanel token={TOKEN} />);
         expect(screen.getByTestId("payout-routing-contract-address").textContent).toBe(ROUTER);
     });
 
     it("a write this browser's storage refuses says so, and never calls a well-formed address invalid", () => {
         Object.assign(decimalsState, { decimals: 6, ready: true });
         named.contract = null;
-        render(<PayoutRoutingPanel currency={TOKEN} />);
+        render(<PayoutRoutingPanel token={TOKEN} />);
         setContract.mockReturnValueOnce(false);
         fireEvent.change(screen.getByTestId("payout-routing-contract-input"), { target: { value: ROUTER } });
         fireEvent.click(screen.getByTestId("payout-routing-contract-save"));

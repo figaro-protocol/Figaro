@@ -46,7 +46,7 @@ const OTHER = "0x0000000000000000000000000000000000000002" as const;
 /** The process-design-scoped denomination clauses a process design composes, with the
  *  designer-filled address fields each declares — read from the specs. */
 function denominationPins(processDesign: BuiltProcessDesign["processDesign"]): { clauseKey: Hex; fields: string[] }[] {
-    return (Object.keys(processDesign.processClauses ?? {}) as Hex[]).flatMap((clauseKey) => {
+    return (Object.keys(processDesign.processDesignClauses ?? {}) as Hex[]).flatMap((clauseKey) => {
         const spec = SPECS.get(clauseKey);
         if (!spec || !specIsProcessDesignScoped(spec) || spec.hints?.article !== "denomination") return [];
         const fills = spec.hints?.designFills ?? [];
@@ -55,10 +55,10 @@ function denominationPins(processDesign: BuiltProcessDesign["processDesign"]): {
 }
 
 describe("the written reference leaves its denomination pin unfilled", () => {
-    const written = readJson(path.join(ROOT, "process-designs", "equipment-hire.json")) as { processClauses: Record<string, Record<string, unknown>> };
+    const written = readJson(path.join(ROOT, "process-designs", "equipment-hire.json")) as { processDesignClauses: Record<string, Record<string, unknown>> };
 
     it("composes figaro-utility-token with no value — no sentinel address of any kind", () => {
-        expect(written.processClauses["figaro-utility-token"]).toEqual({});
+        expect(written.processDesignClauses["figaro-utility-token"]).toEqual({});
     });
 
     it("the format reads the unfilled pin as a required field missing, not as a pin", () => {
@@ -66,7 +66,7 @@ describe("the written reference leaves its denomination pin unfilled", () => {
         const unfilled = validateContent({}, spec);
         expect(unfilled.ok).toBe(false);
         expect(narrow(unfilled, "ok", false).errors.map((e) => e.message).join(" ")).toMatch(/required/);
-        expect(validateContent({ currency: TOKEN }, spec).ok).toBe(true);
+        expect(validateContent({ token: TOKEN }, spec).ok).toBe(true);
     });
 });
 
@@ -75,16 +75,16 @@ describe("fillDeployTimeToken — the deployment's token, read by the spec's sha
         const { processDesign } = built("equipment-hire.json");
         const pins = denominationPins(processDesign);
         expect(pins).toHaveLength(1);
-        expect(pins[0].fields).toEqual(["currency"]);
+        expect(pins[0].fields).toEqual(["token"]);
         const filled = fillDeployTimeToken(processDesign, TOKEN, SPECS);
-        expect(filled.processClauses?.[pins[0].clauseKey]).toEqual({ currency: TOKEN });
+        expect(filled.processDesignClauses?.[pins[0].clauseKey]).toEqual({ token: TOKEN });
         // Everything but the pin is byte-identical: the agreements, the prose, the other terms.
-        const { processClauses: a, ...restBefore } = processDesign;
-        const { processClauses: b, ...restAfter } = filled;
+        const { processDesignClauses: a, ...restBefore } = processDesign;
+        const { processDesignClauses: b, ...restAfter } = filled;
         expect(restAfter).toEqual(restBefore);
         expect(Object.keys(b ?? {})).toEqual(Object.keys(a ?? {}));
         // Validated as the sign gate validates it: the filled pin is well-formed.
-        expect(validateContent(filled.processClauses![pins[0].clauseKey], SPECS.get(keyOf("figaro-utility-token"))!).ok).toBe(true);
+        expect(validateContent(filled.processDesignClauses![pins[0].clauseKey], SPECS.get(keyOf("figaro-utility-token"))!).ok).toBe(true);
     });
 
     it("the anchored identity is the FILLED process design's: the written file's hash never matches it, and the token picks the hash", () => {
@@ -122,15 +122,15 @@ describe("fillDeployTimeToken — the deployment's token, read by the spec's sha
 
     it("reads the pin by shape: a clause of another article with an address field is left alone", () => {
         // A registration that declares a designer-filled address-hex
-        // `currency` at process design scope, under another article than the
+        // `token` at process design scope, under another article than the
         // denomination: composed at process design scope, it is still no pin.
         const raw = rawSpecOf("figaro-utility-token") as { block: { design: Record<string, unknown> } };
         const other = viewOf({ ...raw, title: "another article", block: { ...raw.block, design: { ...raw.block.design, article: "coordination" } } });
         const specs = specSourceWithRegistrations(SPECS, [other]);
         const { processDesign } = built("equipment-hire.json");
-        const base: Record<Hex, Record<string, unknown>> = processDesign.processClauses ?? {};
-        const odd = { ...processDesign, processClauses: { ...base, [other.clauseKey]: {} } as Record<Hex, Record<string, unknown>> };
+        const base: Record<Hex, Record<string, unknown>> = processDesign.processDesignClauses ?? {};
+        const odd = { ...processDesign, processDesignClauses: { ...base, [other.clauseKey]: {} } as Record<Hex, Record<string, unknown>> };
         const filled = fillDeployTimeToken(odd, TOKEN, specs);
-        expect(filled.processClauses?.[other.clauseKey]).toEqual({});
+        expect(filled.processDesignClauses?.[other.clauseKey]).toEqual({});
     });
 });
