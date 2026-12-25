@@ -6,6 +6,7 @@ import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Select";
+import { bindingIdOf } from "@/lib/shared/bindingId";
 import { ZERO_ADDRESS, hexEqual } from "@/lib/shared/evm";
 import type { ResolutionUniverse } from "@figaro-protocol/sdk";
 import { getClauseSpec } from "@/lib/shared/clauseSpecSource";
@@ -59,7 +60,7 @@ function buildBinding(
     paths: ResolutionUniverse[] | undefined,
 ): ProcessBindingRecord {
     return {
-        bindingId: `binding:${wallet.toLowerCase()}:${choice.processDesignHash.toLowerCase()}`,
+        bindingId: bindingIdOf(wallet, choice.processDesignHash),
         subjectAddress: wallet,
         processDesignHash: choice.processDesignHash,
         coSellerBindings: coSellerBindings.length > 0 ? coSellerBindings : undefined,
@@ -78,12 +79,18 @@ function buildBinding(
 // re-stamps every binding with the wallet that signs the registration.
 const DRAFT_SUBJECT = ZERO_ADDRESS;
 
+/** The paths a binding can accept, in the order a declaration lists them. */
+const RESOLUTION_PATHS: readonly ResolutionUniverse[] = ["direct", "batch"];
+
+/** A binding's declaration as it reads: with none, the direct path alone (the SDK's `acceptedPaths`). */
+const declaredPaths = (declared: readonly ResolutionUniverse[] | undefined): readonly ResolutionUniverse[] => declared ?? ["direct"];
+
 /** A declaration with `path` added or taken out, in the order direct, batch.
  *  An absent declaration reads as the direct path alone. */
 export function toggledPath(declared: readonly ResolutionUniverse[] | undefined, path: ResolutionUniverse): ResolutionUniverse[] {
-    const current = declared ?? ["direct"];
+    const current = declaredPaths(declared);
     const toggled = current.includes(path) ? current.filter((p) => p !== path) : [...current, path];
-    return (["direct", "batch"] as const).filter((p) => toggled.includes(p));
+    return RESOLUTION_PATHS.filter((p) => toggled.includes(p));
 }
 
 export function buildBindings(
@@ -113,11 +120,7 @@ export interface OnboardingAssembliesFormProps extends OnboardingStepChromeProps
 
 export function OnboardingAssembliesForm({
     onSave,
-    submitLabel,
-    backHref,
-    backLabel,
-    submitInFlight = false,
-    externalError = null,
+    ...chrome
 }: OnboardingAssembliesFormProps = {}) {
     const { mounted, address, state, loaded, update, hydrated, markHydrated, advance } = useOnboardingStepState("assemblies");
 
@@ -258,10 +261,9 @@ export function OnboardingAssembliesForm({
                             {/* The paths the member accepts this assembly's
                                 orders on. The buyer picks among them. With
                                 none declared, the direct path alone. */}
-                            {isSelected && (["direct", "batch"] as const).map((path) => {
+                            {isSelected && RESOLUTION_PATHS.map((path) => {
                                 const key = assemblyKey(choice);
-                                const declared = pathsByAssembly.get(key);
-                                const accepts = (declared ?? ["direct"]).includes(path);
+                                const accepts = declaredPaths(pathsByAssembly.get(key)).includes(path);
                                 return (
                                     <label key={path} className="mt-3 mr-4 inline-flex items-center gap-2 text-xs text-ink-body">
                                         <input
@@ -330,11 +332,8 @@ export function OnboardingAssembliesForm({
             />
 
             <OnboardingStepFooter
-                error={submitError ?? externalError}
-                backHref={backHref}
-                backLabel={backLabel}
-                submitLabel={submitLabel}
-                submitInFlight={submitInFlight}
+                chrome={chrome}
+                error={submitError ?? chrome.externalError}
                 readFailed={readFailed}
                 defaultBackHref={onboardingPrevHref("assemblies")}
             />
@@ -495,10 +494,9 @@ function CoSellerClauseEditor({
                 })}
                 <Button
                     type="button"
-                    variant="ghost"
+                    variant="quiet"
                     size="sm"
                     onClick={addRow}
-                    className="px-0 text-xs text-ink-muted hover:bg-transparent hover:text-ink-heading"
                     data-testid={`co-seller-${clauseKey}-add`}
                 >
                     + Add another

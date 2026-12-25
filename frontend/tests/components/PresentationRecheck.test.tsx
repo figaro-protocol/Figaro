@@ -62,10 +62,9 @@ import {
     encodeContentFromSpec,
     encodePresentation,
     encodePresentationRequest,
-    presentationFieldsOf,
     type PresentationRequestV1,
 } from "@figaro-protocol/sdk/clauses";
-import { keyOf, primeClauseSpecs } from "../lib/primeClauseSpecs";
+import { primeClauseSpecs } from "../lib/primeClauseSpecs";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import type { Order } from "@/lib/core/store";
 import type { AttestationRecord } from "@/lib/core/attestationIndexer";
@@ -76,7 +75,7 @@ import {
     signedOrderOnPath,
     withPresentations,
 } from "@/lib/checkout/presentationCheck";
-import { registerStandInVerifier, standInPresentation } from "../support/presentationStandIn";
+import { presentationOrder, registerStandInVerifier, standInPresentation } from "../support/presentationStandIn";
 import { PresentationRecheck } from "@/app/(app)/audit/_components/PresentationRecheck";
 
 const STAND_IN = "frontend-test-stand-in-recheck";
@@ -130,16 +129,9 @@ function attestKept(row: Order, presentation: object): AttestationRecord {
 
 beforeAll(async () => {
     await primeClauseSpecs(["figaro-credential-proof"]);
-    clauseKey = keyOf("figaro-credential-proof") as Hex;
-    fields = presentationFieldsOf(specSource().get(clauseKey)!)!;
-    agreement = {
-        version: "a1", buyer: BUYER, seller: SELLER,
-        clauses: [{ clause: clauseKey, data: { [fields.request]: encodePresentationRequest(REQUEST) } }],
-    };
-    signed = {
-        processId: ZERO, buyer: BUYER, seller: SELLER, token: "0x5615dEB798BB3E4dFa0139dFa1b3D433Cc23b72f",
-        payment: 100n, runningTotal: 100n, checkoutHash: computeCheckoutHash(agreement), salt: 7n, commitDeadline: 2_000_000_000n,
-    } as Commitment;
+    ({ clauseKey, fields, agreement, commitment: signed } = presentationOrder(REQUEST, {
+        buyer: BUYER, seller: SELLER, token: "0x5615dEB798BB3E4dFa0139dFa1b3D433Cc23b72f", payment: 100n, runningTotal: 100n, commitDeadline: 2_000_000_000n,
+    }));
     order = rowOf(signed, "direct");
 });
 

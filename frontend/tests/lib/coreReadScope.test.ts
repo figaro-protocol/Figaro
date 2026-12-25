@@ -9,9 +9,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { CORE, VERIFIER, m } = vi.hoisted(() => ({
-    CORE: "0x1111111111111111111111111111111111111111",
-    VERIFIER: "0x2222222222222222222222222222222222222222",
+const { m } = vi.hoisted(() => ({
     m: {
         host: "page.example" as string | null,
         through: new Map<string, bigint>(),
@@ -26,10 +24,13 @@ vi.mock("@/lib/core/eventCache", async () => ({
     cachedGetLogs: vi.fn(),
     cachedGetReceiptLogs: vi.fn(),
 }));
-vi.mock("@/lib/core/contracts", async (importOriginal) =>
-    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: VERIFIER } }));
+vi.mock("@/lib/core/contracts", async (importOriginal) => {
+    const { CORE, VERIFIER } = await import("../support/parties");
+    return (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: VERIFIER } });
+});
 
 import { coreReadScope } from "@/lib/core/indexer";
+import { CORE, VERIFIER } from "../support/parties";
 
 const VIEW = { client: {} } as unknown as Parameters<typeof coreReadScope>[1];
 const EVENTS = ["OrderCommitted", "OrderResolved", "ProcessResolved"];

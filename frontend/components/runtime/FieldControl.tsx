@@ -55,6 +55,7 @@ import type { FieldSpec } from "@figaro-protocol/sdk/clauses";
 import { MAX_PATTERN_WORK, patternWorkExceeded, portablePatternSize, safeRegexTest } from "@figaro-protocol/sdk/clauses";
 import { labelEnumValue } from "@/lib/shared/clauseSpecSource";
 import { Input } from "@/components/ui/Input";
+import { ChoiceRow } from "@/components/ui/ChoiceRow";
 import { Button } from "@/components/ui/Button";
 import { getFieldFormatInput, type FormatPreset } from "@/components/runtime/fieldFormatInputs";
 import { dispositionWithholds } from "@/components/runtime/fieldPublication";
@@ -230,16 +231,14 @@ export function FieldControl({
                 {label && <div className="mb-1">{label}</div>}
                 <div className="space-y-1">
                     {field.values.map((opt) => (
-                        <label key={opt} className="flex items-center gap-2 text-xs text-ink-body cursor-pointer">
-                            {/* Raw: a radio, which the Input primitive does not model. */}
-                            <input
-                                type="radio"
-                                name={testId}
-                                checked={selected === opt}
-                                onChange={() => onChange(opt)}
-                                data-testid={`${testId}-${opt}`}
-                                className="accent-accent"
-                            />
+                        <ChoiceRow
+                            key={opt}
+                            type="radio"
+                            name={testId}
+                            checked={selected === opt}
+                            onChange={() => onChange(opt)}
+                            testId={`${testId}-${opt}`}
+                        >
                             {/* The spec's own `valueLabels` is the display text;
                                 the raw token stays the value, the testid, and the
                                 tooltip. Same `labelEnumValue` the READ surfaces
@@ -247,7 +246,7 @@ export function FieldControl({
                                 choice reads identically where it is MADE and where
                                 it is REPORTED. Unlabeled ⇒ the raw token. */}
                             <span title={opt}>{labelEnumValue(field, opt)}</span>
-                        </label>
+                        </ChoiceRow>
                     ))}
                 </div>
             </div>
@@ -294,11 +293,10 @@ export function FieldControl({
                             <div className="flex justify-end">
                                 <Button
                                     type="button"
-                                    variant="outline"
-                                    size="compact"
+                                    variant="outlineSoft"
+                                    size="mini"
                                     onClick={() => onChange(arr.filter((_item, j) => j !== i))}
                                     data-testid={`${testId}-item-${i}-remove`}
-                                    className="text-[11px] px-2 py-1 rounded border-default text-ink-body hover:bg-paper hover:border-default-strong"
                                 >
                                     Remove
                                 </Button>
@@ -307,11 +305,11 @@ export function FieldControl({
                     ))}
                     <Button
                         type="button"
-                        variant="outline"
-                        size="compact"
+                        variant="outlineSoft"
+                        size="mini"
                         onClick={() => onChange([...arr, {}])}
                         data-testid={`${testId}-add`}
-                        className="self-start text-[11px] px-2 py-1 rounded border-default text-ink-body hover:bg-paper hover:border-default-strong"
+                        className="self-start"
                     >
                         Add {field.name} entry
                     </Button>
@@ -333,19 +331,17 @@ export function FieldControl({
                 {label && <div className="mb-1">{label}</div>}
                 <div className="space-y-1">
                     {options.map((opt) => (
-                        <label key={opt} className="flex items-center gap-2 text-xs text-ink-body cursor-pointer">
-                            {/* Raw: a checkbox, which the Input primitive does not model. */}
-                            <input
-                                type="checkbox"
-                                checked={arr.includes(opt)}
-                                onChange={() =>
-                                    onChange(arr.includes(opt) ? arr.filter((x) => x !== opt) : [...arr, opt])
-                                }
-                                data-testid={`${testId}-${opt}`}
-                                className="accent-accent"
-                            />
+                        <ChoiceRow
+                            key={opt}
+                            type="checkbox"
+                            checked={arr.includes(opt)}
+                            onChange={() =>
+                                onChange(arr.includes(opt) ? arr.filter((x) => x !== opt) : [...arr, opt])
+                            }
+                            testId={`${testId}-${opt}`}
+                        >
                             <span title={opt}>{labelEnumValue(items, opt)}</span>
-                        </label>
+                        </ChoiceRow>
                     ))}
                 </div>
             </div>
@@ -354,17 +350,14 @@ export function FieldControl({
 
     if (field.type === "boolean") {
         return (
-            <label className="flex items-center gap-2 text-xs text-ink-body cursor-pointer">
-                {/* Raw: a checkbox, which the Input primitive does not model. */}
-                <input
-                    type="checkbox"
-                    checked={value === true}
-                    onChange={(e) => onChange(e.target.checked ? true : undefined)}
-                    data-testid={testId}
-                    className="accent-accent"
-                />
+            <ChoiceRow
+                type="checkbox"
+                checked={value === true}
+                onChange={(e) => onChange(e.target.checked ? true : undefined)}
+                testId={testId}
+            >
                 <span>{field.name}</span>
-            </label>
+            </ChoiceRow>
         );
     }
 

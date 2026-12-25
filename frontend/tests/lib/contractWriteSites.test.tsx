@@ -14,13 +14,15 @@
  * time; a stake that cannot be read sends nothing (no default deposit).
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, renderHook } from "@testing-library/react";
+import { renderHook } from "@testing-library/react";
 import { ContractFunctionRevertedError, encodeErrorResult, keccak256, type Abi } from "viem";
 import { revertOf } from "../support/contractRevert";
-import { madeUpCommitment } from "../support/madeUpCommitment";
+import { caught as invokeCaught } from "../support/readStates";
 import { testCaseTitles } from "../support/testTitles";
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { TX, WRITE_SITE_COMMITMENT, writeClient } from "../support/writeSiteMock";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { treeSourceFiles } from "./__fixtures__/sourceTree";
 import {
     KEY_REGISTRY_ABI,
     CLAUSE_KIND,
@@ -53,18 +55,18 @@ const w = vi.hoisted(() => {
 
 const KEY = w.key;
 const ORDER_HASH = w.orderHash;
-const TX = `0x${"77".repeat(32)}` as `0x${string}`;
 /** The list of keys' registration stake. The members registry asks another, so
  *  a site that reads the stake from the wrong registry sends the wrong value. */
 const STAKE = 10n ** 16n;
 const MEMBER_STAKE = 5n * 10n ** 16n;
-const COMMITMENT = madeUpCommitment({ payment: 100n, runningTotal: 100n, checkoutHash: `0x${"cc".repeat(32)}`, commitDeadline: 9_999_999_999n });
 
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => w.address, client: () => w.client }, {
-    useWriteContract: () => ({ writeContractAsync: w.write, data: undefined, isPending: false, error: null }),
-    useWaitForTransactionReceipt: () => ({ isLoading: false, isSuccess: false, data: undefined }),
-    useReadContract: () => ({ data: undefined, isLoading: false, refetch: () => {} }),
-}));
+vi.mock("wagmi", async () => {
+    const { wagmiMock, writeHooks } = await import("../support/wagmiMock");
+    return wagmiMock({ address: () => w.address, client: () => w.client }, {
+        ...writeHooks(() => w.write),
+        useReadContract: () => ({ data: undefined, isLoading: false, refetch: () => {} }),
+    });
+});
 vi.mock("@/lib/shared/publicClient", () => ({ publicClient: {} }));
 vi.mock("@/lib/composability/contracts", () => ({
     getWitnessSwapAndCommitCoordinator: () => "0x00000000000000000000000000000000000c0a01",
@@ -86,7 +88,7 @@ vi.mock("@/lib/core/eventCache", async () => ({
     },
 }));
 vi.mock("@/lib/core/indexer", () => ({
-    getAllOrderCommitted: async () => [{ args: { orderHash: w.orderHash, ...COMMITMENT } }],
+    getAllOrderCommitted: async () => [{ args: { orderHash: w.orderHash, ...WRITE_SITE_COMMITMENT } }],
     getStringArg: (log: { args: Record<string, unknown> }, key: string) => String(log.args[key]),
 }));
 vi.mock("@/lib/core/signedCommitment", () => ({
@@ -166,7 +168,7 @@ beforeEach(() => {
         registrationDeposit: STAKE,
         allowance: 0n,
     };
-    w.client = {
+    w.client = writeClient({
         chain: { id: 31337 },
         readContract: vi.fn(async ({ address, functionName }: { address: string; functionName: string }) => {
             if (!(functionName in w.reads)) throw new Error(`unstubbed read ${functionName}`);
@@ -187,9 +189,7 @@ beforeEach(() => {
         // PUSH4 of disperseToken(address,address[],uint256[]): the code answers the
         // split interface the payout-routing reader registered by default reads.
         getCode: vi.fn(async () => "0x63c73a2d60"),
-        simulateContract: vi.fn(async () => ({ request: {} })),
-        waitForTransactionReceipt: vi.fn(async () => ({ status: "success" })),
-    };
+    });
     w.write = vi.fn(async () => TX);
 });
 
@@ -289,21 +289,21 @@ const SITES: Array<{
         site: "usePayoutRoutingActions",
         prepare: async () => {
             const h = rendered(() => usePayoutRoutingActions());
-            return () => h.current.routeTokenPayout(COMMITMENT.token, [{ recipient: COMMITMENT.seller, amount: 5n }]);
+            return () => h.current.routeTokenPayout(WRITE_SITE_COMMITMENT.token, [{ recipient: WRITE_SITE_COMMITMENT.seller, amount: 5n }]);
         },
         // The allowance reads 0n, so the payout-routing contract is approved for the
         // batch total first, then the batch is dispersed.
         writes: () => [
-            { address: COMMITMENT.token.toLowerCase(), functionName: "approve", args: [PAYOUT_ROUTER, 5n] },
-            { address: PAYOUT_ROUTER, functionName: "disperseToken", args: [COMMITMENT.token, [COMMITMENT.seller], [5n]] },
+            { address: WRITE_SITE_COMMITMENT.token.toLowerCase(), functionName: "approve", args: [PAYOUT_ROUTER, 5n] },
+            { address: PAYOUT_ROUTER, functionName: "disperseToken", args: [WRITE_SITE_COMMITMENT.token, [WRITE_SITE_COMMITMENT.seller], [5n]] },
         ],
         errorName: "BatchTooLarge",
         message: "BatchTooLarge",
     },
     {
         site: "useFigaroActions.resolveProcess",
-        prepare: async () => { const h = rendered(() => useFigaroActions()); return () => h.current.resolveProcess(KEY, [COMMITMENT]); },
-        writes: () => [{ address: CORE, functionName: "resolveProcess", args: [KEY, [COMMITMENT]] }],
+        prepare: async () => { const h = rendered(() => useFigaroActions()); return () => h.current.resolveProcess(KEY, [WRITE_SITE_COMMITMENT]); },
+        writes: () => [{ address: CORE, functionName: "resolveProcess", args: [KEY, [WRITE_SITE_COMMITMENT]] }],
         errorName: "NotProcessBuyer",
         message: "Only the buyer who opened the process can add an order to it (a later order must name that buyer) or resolve it.",
     },
@@ -318,7 +318,7 @@ const SITES: Array<{
         writes: () => [{
             address: ATTESTATION_COORDINATOR,
             functionName: "attestAsBuyer",
-            args: [COMMITMENT, PROVENANCE_LEAF_KEY, 0, PROVENANCE_RECEIPT.clauseDataHash, PROVENANCE_RECEIPT.proof, PROVENANCE_RECEIPT.clauseDataHash],
+            args: [WRITE_SITE_COMMITMENT, PROVENANCE_LEAF_KEY, 0, PROVENANCE_RECEIPT.clauseDataHash, PROVENANCE_RECEIPT.proof, PROVENANCE_RECEIPT.clauseDataHash],
         }],
         errorName: "NotAuthorized",
         message: "Only the seller of the order can attest as its seller, and only its buyer as its buyer.",
@@ -339,20 +339,12 @@ const SITES: Array<{
         writes: () => [{
             address: ATTESTATION_COORDINATOR,
             functionName: "attestAsBuyer",
-            args: [COMMITMENT, PROVENANCE_LEAF_KEY, 0, PROVENANCE_RECEIPT.clauseDataHash, PROVENANCE_RECEIPT.proof, keccak256(provenanceLeafBytes(KEY, KEY))],
+            args: [WRITE_SITE_COMMITMENT, PROVENANCE_LEAF_KEY, 0, PROVENANCE_RECEIPT.clauseDataHash, PROVENANCE_RECEIPT.proof, keccak256(provenanceLeafBytes(KEY, KEY))],
         }],
         errorName: "NotAuthorized",
         message: "Only the seller of the order can attest as its seller, and only its buyer as its buyer.",
     },
 ];
-
-async function invokeCaught(call: () => Promise<unknown>): Promise<unknown> {
-    let caught: unknown;
-    await act(async () => {
-        try { await call(); } catch (e) { caught = e; }
-    });
-    return caught;
-}
 
 describe("every write site — one simulate → send → verify", () => {
     for (const { site, prepare, writes, errorName, errorArgs, message } of SITES) {
@@ -435,22 +427,14 @@ const CENSUS: Census = {
  *  above, so the scan has no token in them; each is still a site. */
 const INDIRECT = ["lib/composability/useSwapFunding.ts"];
 
-function sourceFiles(dir: string): string[] {
-    return readdirSync(dir).flatMap((name) => {
-        const full = path.join(dir, name);
-        if (statSync(full).isDirectory()) return sourceFiles(full);
-        return /\.(ts|tsx)$/.test(name) && !/\.d\.ts$/.test(name) ? [full] : [];
-    });
-}
-
 function scanWriteTokens(): Record<string, Partial<Record<(typeof WRITE_TOKENS)[number], number>>> {
     const found: Record<string, Partial<Record<(typeof WRITE_TOKENS)[number], number>>> = {};
-    for (const file of ["app", "components", "hooks", "lib"].flatMap(sourceFiles)) {
+    for (const file of treeSourceFiles(process.cwd(), ["app", "components", "hooks", "lib"])) {
         const text = readFileSync(file, "utf8");
         for (const token of WRITE_TOKENS) {
             const count = (text.match(new RegExp(`\\b${token}\\s*\\(`, "g")) ?? []).length;
             if (count === 0) continue;
-            (found[file.split(path.sep).join("/")] ??= {})[token] = count;
+            (found[path.relative(process.cwd(), file).split(path.sep).join("/")] ??= {})[token] = count;
         }
     }
     return found;

@@ -5,9 +5,8 @@
  * nothing; a registry read that failed adds nothing, and nothing stands in.
  */
 import React from "react";
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/clauseSpecsLoaded";
 import "../support/mounted";
 import { review } from "../support/onboardingReviewQuiet";
 import { render, screen } from "@testing-library/react";
@@ -16,7 +15,7 @@ import type { HydratedProcessDesign } from "@figaro-protocol/sdk";
 import {
     _resetClauseSpecCache_TESTING_ONLY,
 } from "@/lib/shared/clauseSpecSource";
-import { pinSpec } from "../lib/primeClauseSpecs";
+import { pinSpec, authoredSpec } from "../lib/primeClauseSpecs";
 
 const TOKEN_A = "0x1111111111111111111111111111111111111111";
 const TOKEN_B = "0x2222222222222222222222222222222222222222";
@@ -29,17 +28,9 @@ const m = vi.hoisted(() => ({
 }));
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock());
-vi.mock("@/lib/registries/useMembersRegistry", () => ({
-    useMemberProfile: () => ({ read: { status: "pending" } }),
-    useRegistrationDeposit: () => ({ status: "pending" }),
-    useWithdrawalCooldown: () => ({ data: 60n }),
-}));
 // The registry's published process designs: the read is the transport.
 vi.mock("@/lib/registries/assemblyChoices", () => ({
     useAssemblyChoices: () => ({ read: m.choices, refetch: vi.fn() }),
-}));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({
-    useClauseSpecs: () => ({ loaded: true, failed: false, version: 0 }),
 }));
 vi.mock("@/hooks/useTokenSymbol", () => ({
     useTokenSymbol: (address: string) => ({ data: address.toLowerCase() === TOKEN_B ? "BBB" : undefined }),
@@ -48,7 +39,7 @@ vi.mock("@/hooks/useTokenSymbol", () => ({
 import { OnboardingReview } from "@/components/members/OnboardingReview";
 import { loadPinned } from "../support/pinnedSpec";
 
-const canonical = JSON.parse(readFileSync(path.resolve(process.cwd(), "../clauses/figaro-utility-token.json"), "utf8"));
+const canonical = authoredSpec("figaro-utility-token");
 // The canonical spec declares `currency` as the designer's fill: a pin.
 const PIN = pinSpec(canonical);
 
@@ -68,6 +59,8 @@ describe("/members/review — the accepted tokens", () => {
     });
     afterAll(() => _resetClauseSpecCache_TESTING_ONLY());
     beforeEach(() => {
+        // The stake is not yet read.
+        review.deposit = { status: "pending" };
         review.state = {
             profile: { name: "Seller", defaultTokenAddress: TOKEN_A, acceptedTokens: [{ address: TOKEN_A, symbol: "AAA" }] },
             assemblies: [{ processDesignHash: BOUND, bindingId: "b" }],

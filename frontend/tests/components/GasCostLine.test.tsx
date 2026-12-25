@@ -10,6 +10,7 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TOKEN } from "../support/parties";
+import { gasPricedClient } from "../support/gasClient";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { flushReads } from "../support/readStates";
 import type { Abi } from "viem";
@@ -35,14 +36,11 @@ const GAS = 46_000n;
 const PRICE = 3_000_000_000n;
 
 function client(over: { estimate?: () => Promise<bigint>; price?: () => Promise<bigint> } = {}) {
-    return {
-        chain: { id: 31337 },
-        estimateContractGas: (config: unknown) => {
-            C.estimated.push(config);
-            return over.estimate ? over.estimate() : Promise.resolve(GAS);
-        },
-        getGasPrice: over.price ?? (() => Promise.resolve(PRICE)),
-    };
+    return gasPricedClient({
+        gas: over.estimate ?? GAS,
+        gasPrice: over.price ?? PRICE,
+        estimated: (config: unknown) => { C.estimated.push(config); },
+    });
 }
 
 /** Let every pending promise resolve or reject, then re-render. */

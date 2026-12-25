@@ -12,9 +12,8 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook, waitFor } from "@testing-library/react";
-import { createPublicClient, type Chain, type Transport } from "viem";
 import { orderCommittedLog, word, type FixtureLog } from "./__fixtures__/coreLogs";
-import { matchingLogs, rpcHex, type LogFilter } from "../support/scanEndpoint";
+import { connectedWalletClient, nodeAnswer, walletTransport } from "../support/scanEndpoint";
 
 const { CORE, VERIFIER, BUYER, SELLER, SCAN_URL, chain, scan, wallet } = vi.hoisted(() => ({
     CORE: "0x1111111111111111111111111111111111111111",
@@ -32,13 +31,8 @@ const { CORE, VERIFIER, BUYER, SELLER, SCAN_URL, chain, scan, wallet } = vi.hois
 
 
 /** One node's answers: the chain id, the head at block 100, and the logs of
- *  `chain.logs` that match the address and first topic asked. */
-async function answer(method: string, params: unknown): Promise<unknown> {
-    if (method === "eth_chainId") return rpcHex(31337);
-    if (method === "eth_blockNumber") return rpcHex(100);
-    if (method === "eth_getLogs") return matchingLogs(chain.logs, (params as [LogFilter])[0]);
-    throw new Error(`unexpected method ${method}`);
-}
+ *  `chain.logs` that match the address, first topic and range asked. */
+const answer = nodeAnswer({ head: () => 100, logs: () => chain.logs });
 
 // The page's endpoint, each method it is asked recorded.
 vi.mock("@/lib/shared/publicClient", async (importOriginal) => ({
@@ -60,18 +54,6 @@ vi.mock("@/lib/core/contracts", async (importOriginal) =>
 import { connectorFirstTransport } from "@/lib/shared/connectors";
 import { useWalletProcessRows } from "@/lib/core/walletProcessQueries";
 
-function fakeWalletTransport(): Transport {
-    const request = async ({ method, params }: { method: string; params?: unknown }) => {
-        wallet.methods.push(method);
-        return answer(method, params);
-    };
-    return (() => ({
-        config: { key: "fake", name: "Fake", request, retryCount: 0, retryDelay: 0, timeout: 0, type: "fake" },
-        request,
-        value: undefined,
-    })) as unknown as Transport;
-}
-
 const PROCESS = word(0x51);
 
 describe("the order readers scan through the page's endpoint, never the wallet's provider", () => {
@@ -82,11 +64,10 @@ describe("the order readers scan through the page's endpoint, never the wallet's
         wallet.methods.length = 0;
         // The wallet's provider answers every read it is asked; the page's
         // endpoint behind it is never reached through this client.
-        vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("the wallet client's http leg is not reached"); }));
-        walletFirstClient.client = createPublicClient({
-            chain: { id: 31337, name: "Devnet", nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 }, rpcUrls: { default: { http: [SCAN_URL] } } } as Chain,
-            transport: connectorFirstTransport(SCAN_URL, undefined, fakeWalletTransport()),
-        });
+        walletFirstClient.client = connectedWalletClient(SCAN_URL, connectorFirstTransport(SCAN_URL, undefined, walletTransport(async ({ method, params }) => {
+            wallet.methods.push(method);
+            return answer(method, params);
+        })));
     });
 
     it("useWalletProcessRows reads its rows with no eth_getLogs to the wallet leg", async () => {

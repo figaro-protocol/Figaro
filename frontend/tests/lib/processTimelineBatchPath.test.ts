@@ -10,9 +10,8 @@
  * alone reach `buildProcessTimeline`.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { decodeEventLog, type Hex } from "viem";
 import { EV_ORDER_COMMITTED } from "@figaro-protocol/sdk";
-import { attestationLog, orderCommittedLog, orderResolvedLog, word, type FixtureLog } from "./__fixtures__/coreLogs";
+import { attestationLog, orderCommittedLog, orderResolvedLog, withArgs, word, type FixtureLog } from "./__fixtures__/coreLogs";
 import { activeChain } from "@/lib/shared/chains";
 
 const { cachedMock, CORE, VERIFIER, COORD } = vi.hoisted(() => ({
@@ -48,11 +47,7 @@ const TOKEN = "0x00000000000000000000000000000000000000c1";
 
 // Each log carries the args the cache attaches: decoded back from the encoded
 // topics and data, so the args cannot differ from the bytes.
-const encodedCommit = orderCommittedLog({ address: VERIFIER, blockNumber: 4n, orderHash: ORDER, processId: PROCESS, buyer: BUYER, seller: SELLER, payment: 5_000_000n });
-const commit: FixtureLog = {
-    ...encodedCommit,
-    args: decodeEventLog({ abi: [EV_ORDER_COMMITTED], topics: encodedCommit.topics as [Hex, ...Hex[]], data: encodedCommit.data as Hex }).args as unknown as Record<string, unknown>,
-};
+const commit: FixtureLog = withArgs(orderCommittedLog({ address: VERIFIER, blockNumber: 4n, orderHash: ORDER, processId: PROCESS, buyer: BUYER, seller: SELLER, payment: 5_000_000n }), EV_ORDER_COMMITTED);
 const resolved = orderResolvedLog({ address: VERIFIER, blockNumber: 9n, orderHash: ORDER, processId: PROCESS, sellerPayout: 5_000_000n, buyerPayout: 0n });
 const attested = attestationLog({ address: VERIFIER, blockNumber: 6n, orderHash: ORDER, processId: PROCESS, attester: SELLER, clauseId: CLAUSE, stage: 1, contentRef: word(0xba) });
 

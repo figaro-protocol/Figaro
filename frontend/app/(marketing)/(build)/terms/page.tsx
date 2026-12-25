@@ -4,6 +4,7 @@ import Link from "@/components/shared/Link";
 import { MarketingHero } from "@/components/marketing/MarketingHero";
 import { SubjectGrid, type Subject } from "@/components/marketing/SubjectGrid";
 import { CtaLink } from "@/components/marketing/CtaLink";
+import { PROSE_LINK } from "@/components/shared/proseLink";
 
 export const metadata: Metadata = withOg({
     title: "Build — Figaro",
@@ -86,7 +87,7 @@ export default function BuildDoor() {
                         </CtaLink>
                     </div>
                     <p className="text-sm text-ink-muted leading-relaxed">
-                        <a href="/docs/building/design-a-composition/" className="text-ink-heading font-medium hover:underline">
+                        <a href="/docs/building/design-a-composition/" className={PROSE_LINK}>
                             Then: Design a composition
                         </a>
                     </p>
@@ -99,7 +100,7 @@ export default function BuildDoor() {
                 <div className="mt-12 border-t border-default pt-8">
                     <p className="text-sm text-ink-muted leading-relaxed max-w-2xl">
                         The two Nash equilibria, between the buyer and each seller and among the sellers, are proved, and the main comparisons behind them are checked again in a proof assistant, separately from the code; further benches check the contracts. What each covers:{" "}
-                        <Link href="/security" className="text-ink-heading font-medium hover:underline">
+                        <Link href="/security" className={PROSE_LINK}>
                             Security
                         </Link>
                         .

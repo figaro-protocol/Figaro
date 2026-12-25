@@ -14,10 +14,8 @@ vi.mock("@/lib/core/eventCache", async (importOriginal) => {
 // shown never to scan it — the Core holds no pointer to its coordinator, so on
 // another deployment only the link can name one.
 const SITE_COORD = "0x1111111111111111111111111111111111111111" as const;
-vi.mock("@/lib/core/contracts", async (importOriginal) => {
-    const real = await importOriginal<typeof import("@/lib/core/contracts")>();
-    return { ...real, getAttestationCoordinator: () => SITE_COORD };
-});
+vi.mock("@/lib/core/contracts", async (importOriginal) =>
+    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { coordinator: () => SITE_COORD }));
 
 import { buildProcessTimeline } from "@/lib/data/audit/processTimeline";
 

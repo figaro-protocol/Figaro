@@ -3,6 +3,14 @@
  * what no list test reads stood in: idle withdrawals, an open withdraw gate, no
  * clause specs and no shape line. `ROWS` holds one registration of each kind,
  * by the address it is read for.
+ *
+ * The page views `lists.named`, else the connected wallet, and the agreement
+ * and process design lists read `lists.read`, which a test file sets:
+ *
+ *     lists.read = (row, subject) => ({ read: { status: "present", value: subject ? [row(subject)] : [] }, refetch: () => {} });
+ *
+ * A test file stands the clause list's module in itself, through the same read:
+ * `useRegisteredClausesByWallet: (subject) => lists.read(ROWS.clause, subject)`.
  */
 import { vi } from "vitest";
 
@@ -24,3 +32,21 @@ export const ROWS = {
         registeredBy: by, blockNumber: 7n, state: "loaded", hydratedAssembly: null,
     }),
 };
+
+/** One list's registry read for `subject`, `row` being that list's row of `ROWS`. */
+type ListRead = (row: (by: string) => object, subject: string | undefined) => unknown;
+const inFlight: ListRead = () => ({ read: { status: "pending" }, refetch: () => {} });
+
+export const lists = {
+    /** The address `?wallet=` names; the connected wallet is read when none is named. */
+    named: undefined as `0x${string}` | undefined,
+    /** Each list's read: in flight until a test file sets it. */
+    read: inFlight,
+};
+
+vi.mock("@/lib/shared/viewedWallet", () => ({
+    useViewedWallet: (connected: `0x${string}` | undefined) => lists.named ?? connected,
+}));
+vi.mock("@/lib/registries/assemblyChoices", () => ({ useAssemblyChoices: (subject: string | undefined) => lists.read(ROWS.assembly, subject) }));
+vi.mock("@/lib/registries/useAgreementRegistry", async () =>
+    (await import("./designerRegistriesMock")).listedAgreementsMock((subject: string | undefined) => lists.read(ROWS.agreement, subject)));

@@ -6,47 +6,32 @@
  * are ordinary clauses: each is listed, since the buyer signs it, and each is
  * fillable exactly when its own spec leaves the buyer a field.
  */
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { buyerAuthoredFields, deriveAgreementGroups, unfilledRequiredFills } from "@/lib/checkout/checkoutDerivations";
+import { buyerAuthoredFields, unfilledRequiredFills } from "@/lib/checkout/checkoutDerivations";
 import {
     _resetClauseSpecCache_TESTING_ONLY,
     getClauseSpec,
-    loadClauseSpec,
-    setClauseSpecFetcher,
 } from "@/lib/shared/clauseSpecSource";
-import { hydrateAuthored, pinSpec } from "./primeClauseSpecs";
+import { hydrateAuthored, pinSpec, authoredSpec } from "./primeClauseSpecs";
+import { loadPinnedSpecs } from "../support/pinnedSpec";
+import { groupsOf, rowOf } from "../support/agreementGroups";
 
-const LEAD = "0x1111111111111111111111111111111111111111" as const;
-const v1 = JSON.parse(readFileSync(path.resolve(process.cwd(), "../clauses/figaro-consent.json"), "utf8"));
+const v1 = authoredSpec("figaro-consent");
 const v99 = { ...v1, version: 99, block: { ...v1.block, design: { ...v1.block.design, article: "mandatory", fills: [] } } };
 const SPEC_V1 = pinSpec(v1);
 const V99 = pinSpec(v99);
 const DOCUMENTS = { documents: [] };
 const UNLOADED = `0x${"ee".repeat(32)}`;
 
-const groupsFor = (authored: Record<string, unknown>) =>
-    deriveAgreementGroups({
-        pickedAssembly: { hydratedAssembly: hydrateAuthored(authored, { compose: false }), coSellerBindings: [] },
-        leadAddress: LEAD,
-        sellerCatalogs: [] as never,
-    });
+const groupsFor = (authored: Record<string, unknown>) => groupsOf(hydrateAuthored(authored, { compose: false }));
 const reviewed = (groups: ReturnType<typeof groupsFor>, key: string) =>
     groups.find((g) => g.key === key)?.clauses.map((c) => c.clauseKey) ?? [];
-const rowOf = (groups: ReturnType<typeof groupsFor>, key: string, clauseKey: string) =>
-    groups.find((g) => g.key === key)?.clauses.find((c) => c.clauseKey === clauseKey);
-
-/** Serve the pinned bytes of each spec at its own URI. */
-async function load(...pins: { clauseKey: `0x${string}`; bytes: string }[]): Promise<void> {
-    _resetClauseSpecCache_TESTING_ONLY();
-    const byUri = new Map(pins.map((p) => [`mem://${p.clauseKey}`, p.bytes]));
-    setClauseSpecFetcher(async (uri) => byUri.get(uri) ?? "");
-    for (const p of pins) await loadClauseSpec(p.clauseKey, `mem://${p.clauseKey}`);
-}
 
 describe("deriveAgreementGroups — spec reads by key", () => {
-    beforeAll(async () => { await load(SPEC_V1, V99); });
+    beforeAll(async () => {
+        _resetClauseSpecCache_TESTING_ONLY();
+        await loadPinnedSpecs(SPEC_V1, V99);
+    });
     afterAll(() => _resetClauseSpecCache_TESTING_ONLY());
 
     it("two specs of one name are loaded as two keys", () => {
@@ -68,7 +53,7 @@ describe("deriveAgreementGroups — spec reads by key", () => {
     });
 
     it("keeps an assembly-scoped consent clause in the assembly terms", () => {
-        const groups = groupsFor({ processClauses: { [SPEC_V1.clauseKey]: DOCUMENTS }, agreements: [{ id: "agreement-0", clauses: {} }] });
+        const groups = groupsFor({ processClauses: { [SPEC_V1.clauseKey]: DOCUMENTS }, agreements: [{ id: "agreement-0", clauses: { [V99.clauseKey]: DOCUMENTS } }] });
         expect(reviewed(groups, "assembly")).toEqual([SPEC_V1.clauseKey]);
         expect(rowOf(groups, "assembly", SPEC_V1.clauseKey)?.fillable).toBe(false);
     });
@@ -76,7 +61,7 @@ describe("deriveAgreementGroups — spec reads by key", () => {
     it("reads an assembly-scoped clause under the `mandatory` article as an ordinary assembly term", () => {
         const groups = groupsFor({
             processClauses: { [V99.clauseKey]: DOCUMENTS },
-            agreements: [{ id: "agreement-0", clauses: {} }],
+            agreements: [{ id: "agreement-0", clauses: { [SPEC_V1.clauseKey]: DOCUMENTS } }],
         });
         expect(reviewed(groups, "assembly")).toEqual([V99.clauseKey]);
         expect(rowOf(groups, "assembly", V99.clauseKey)).toMatchObject({ fillable: true });
@@ -104,7 +89,10 @@ describe("buyerAuthoredFields — the offered fields are the composed key's", ()
         block: { ...v1.block, design: { ...v1.block.design, fills: [] } },
     };
     const SPEC_V50 = pinSpec(v50);
-    beforeAll(async () => { await load(SPEC_V1, SPEC_V50); });
+    beforeAll(async () => {
+        _resetClauseSpecCache_TESTING_ONLY();
+        await loadPinnedSpecs(SPEC_V1, SPEC_V50);
+    });
     afterAll(() => _resetClauseSpecCache_TESTING_ONLY());
 
     it("both specs are loaded; the reads by key stay apart", () => {

@@ -23,13 +23,6 @@ import { treeSourceFiles } from "../lib/__fixtures__/sourceTree";
 const m = vi.hoisted(() => ({ account: { address: undefined as string | undefined, isConnected: false } }));
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => undefined }, { useAccount: () => m.account }));
-vi.mock("@/lib/registries/useMembersRegistry", () => ({
-    useMemberProfile: (address: string | undefined) => (address
-        ? { read: { status: "present", value: { registered: false } } }
-        : { read: { status: "pending" } }),
-    useRegistrationDeposit: () => ({ status: "present", value: 10n ** 16n }),
-    useWithdrawalCooldown: () => ({ data: 60n }),
-}));
 
 import { OnboardingReview } from "@/components/members/OnboardingReview";
 
@@ -37,6 +30,8 @@ const STAKE_WORDS = /Stake: 0\.01 tokens of the chain’s native token/;
 
 beforeEach(() => {
     review.state = { ...FILLED_DRAFT, assemblies: [{ processDesignHash: `0x${"ab".repeat(32)}` }] };
+    // A connected wallet is not registered.
+    review.registration = { status: "present", value: { registered: false } };
     m.account = { address: undefined, isConnected: false };
 });
 

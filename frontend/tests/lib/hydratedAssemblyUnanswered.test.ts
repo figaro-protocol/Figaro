@@ -26,10 +26,8 @@ vi.mock("@/lib/shared/ipfsService", async (importOriginal) => {
         },
     };
 });
-vi.mock("@/lib/registries/contracts", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/registries/contracts")>()),
-    getKeyRegistry: () => "0x3333333333333333333333333333333333333333",
-}));
+vi.mock("@/lib/registries/contracts", async (importOriginal) =>
+    (await import("../support/registryNet")).keyRegistryAt(await importOriginal<typeof import("@/lib/registries/contracts")>(), "0x3333333333333333333333333333333333333333"));
 // The list of keys binds every agreement key to the URI this test pins it under.
 vi.mock("@/lib/shared/publicClient", () => ({
     publicClient: {

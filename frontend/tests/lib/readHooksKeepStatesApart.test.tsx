@@ -36,8 +36,9 @@ import { useWalletProcessIds } from "@/hooks/useWalletProcessIds";
 import useProcessResolveCapacity from "@/hooks/useProcessResolveCapacity";
 import { useMemberResolutionHistory } from "@/lib/registries/useMemberResolutionHistory";
 import { present } from "@/lib/shared/networkRead";
+import { noCoreEvents } from "../support/withdrawGateNet";
 
-const NO_EVENTS = { orderCommitted: [], orderResolved: [], processResolved: [] };
+const NO_EVENTS = noCoreEvents();
 const PROCESS_A = `0x${"a1".repeat(32)}` as const;
 const PROCESS_B = `0x${"b2".repeat(32)}` as const;
 

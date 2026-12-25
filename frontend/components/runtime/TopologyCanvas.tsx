@@ -32,6 +32,7 @@ import { useAgreementsOfOrders } from "@/hooks/useProcessAgreements";
 import { deriveOrderTopology } from "@/lib/semantic/processTopology";
 import { deriveOrderDepths } from "@/lib/shared/orderTopology";
 import { truncateHex } from "@/lib/shared/formatHex";
+import { plural } from "@/lib/shared/utils";
 import { OrderNode, type OrderNodeData } from "./topology/OrderNode";
 // React Flow paints edges, arrowheads and the minimap through SVG `stroke` /
 // `color` props, which take a CSS color — not a Tailwind class. `colorVar`
@@ -191,38 +192,38 @@ export function TopologyCanvas({
         });
 
         const knownOrderIds = new Set(orders.map((o) => o.orderHash));
+        // The orders an order follows, among those drawn.
+        const knownParentsOf = (order: { orderHash: string }) => (topology.get(order.orderHash) ?? []).filter(
+            (parentOrderId) => parentOrderId !== order.orderHash && knownOrderIds.has(parentOrderId),
+        );
+        // "Order N", by position in the list.
+        const orderNumberOf = (order: { orderHash: string }) => orders.findIndex((o) => o.orderHash === order.orderHash) + 1;
 
-        const newNodes: Node[] = orders.map((order, orderIndex) => {
+        const newNodes: Node[] = orders.map((order) => {
             const isBuyer = walletAddress ? hexEqual(walletAddress, order.buyer) : false;
             const isSeller = walletAddress ? hexEqual(walletAddress, order.seller) : false;
 
-            const knownParents = (topology.get(order.orderHash) ?? []).filter(
-                (pid) => pid !== order.orderHash && knownOrderIds.has(pid),
-            );
+            const knownParents = knownParentsOf(order);
             const isRoot = knownParents.length === 0;
             // Add-parent picker options: every other order not already a
             // parent. Labeled "Order N" to match the drawer's node tabs.
             const candidateParents = onAddParent
                 ? orders
                     .filter((o) => o.orderHash !== order.orderHash && !knownParents.includes(o.orderHash))
-                    .map((o) => ({ id: o.orderHash, label: `Order ${orders.findIndex((x) => x.orderHash === o.orderHash) + 1}` }))
+                    .map((o) => ({ id: o.orderHash, label: `Order ${orderNumberOf(o)}` }))
                 : undefined;
 
             return {
                 id: order.orderHash,
                 type: "order",
                 position: posMap.get(order.orderHash) ?? { x: 0, y: 0 },
-                data: { ...order, decimals, isBuyer, isSeller, orderNumber: orderIndex + 1, onDelete: onDeleteNode, isRoot, designerMode, designerClauseValues: clauseValuesByOrderId?.[order.orderHash], onAddSubOrderClick: onAddSubOrder, onAddParentClick: onAddParent, candidateParents } satisfies OrderNodeData,
+                data: { ...order, decimals, isBuyer, isSeller, orderNumber: orderNumberOf(order), onDelete: onDeleteNode, isRoot, designerMode, designerClauseValues: clauseValuesByOrderId?.[order.orderHash], onAddSubOrderClick: onAddSubOrder, onAddParentClick: onAddParent, candidateParents } satisfies OrderNodeData,
             };
         });
 
         const newEdges: Edge[] = [];
         orders.forEach((order) => {
-            const follows = (topology.get(order.orderHash) ?? []).filter(
-                (parentOrderId) => parentOrderId !== order.orderHash && knownOrderIds.has(parentOrderId),
-            );
-
-            follows.forEach((parentOrderId) => {
+            knownParentsOf(order).forEach((parentOrderId) => {
                 newEdges.push({
                     id: `${parentOrderId}-${order.orderHash}`,
                     source: parentOrderId,
@@ -253,7 +254,7 @@ export function TopologyCanvas({
                             <p className="text-sm text-ink-body">
                                 {orders.length === 0
                                     ? emptySubtitle
-                                    : `${orders.length} order${orders.length === 1 ? "" : "s"}${viewedProcessId ? ` · ${truncateHex(viewedProcessId, { head: 10, tail: 0 })}` : ""}`
+                                    : `${plural(orders.length, "order", "orders")}${viewedProcessId ? ` · ${truncateHex(viewedProcessId, { head: 10, tail: 0 })}` : ""}`
                                 }
                             </p>
                         </div>

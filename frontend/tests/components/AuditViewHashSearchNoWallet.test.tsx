@@ -10,10 +10,10 @@
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 // No wallet is connected: the network module names no address.
-import { coreLogs } from "../support/auditCoreLogsNet";
-import { BUYER, CORE, PROCESS, SELLER } from "../support/parties";
+import { coreLogs, FIRST_ORDER, firstOrderLog, strangerOrderLog } from "../support/auditCoreLogsNet";
+import { BUYER, PROCESS, SELLER } from "../support/parties";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { orderCommittedLog, word } from "../lib/__fixtures__/coreLogs";
+import { word } from "../lib/__fixtures__/coreLogs";
 
 const net = vi.hoisted(() => ({ params: new URLSearchParams() }));
 
@@ -28,9 +28,6 @@ import { computeCheckoutHash, withholdClauseContent, type Agreement } from "@fig
 import { ProcessAuditClient } from "@/app/(app)/audit/view/ProcessAuditClient";
 import { HashVerifier } from "@/app/(app)/audit/_components/HashVerifier";
 
-const OTHER_PROCESS = word(0xba7d);
-const ORDER = word(0x0bd1);
-const OTHER_ORDER = word(0x0bd9);
 const CHECKOUT = word(0xc0c1);
 const OTHER_CHECKOUT = word(0xc0c9);
 
@@ -43,12 +40,7 @@ describe("/audit/view hash search with no wallet connected", () => {
     beforeEach(() => {
         cleanup();
         net.params = new URLSearchParams({ process: PROCESS });
-        coreLogs.logs = {
-            OrderCommitted: [
-                orderCommittedLog({ address: CORE, blockNumber: 4n, orderHash: ORDER, processId: PROCESS, buyer: BUYER, seller: SELLER, payment: 300n, checkoutHash: CHECKOUT }),
-                orderCommittedLog({ address: CORE, blockNumber: 6n, orderHash: OTHER_ORDER, processId: OTHER_PROCESS, buyer: BUYER, seller: SELLER, payment: 7n, checkoutHash: OTHER_CHECKOUT }),
-            ],
-        };
+        coreLogs.logs = { OrderCommitted: [firstOrderLog(CHECKOUT), strangerOrderLog(OTHER_CHECKOUT)] };
     });
 
     it("finds the shown process's checkoutHash", async () => {
@@ -56,7 +48,7 @@ describe("/audit/view hash search with no wallet connected", () => {
         search(CHECKOUT);
         const hit = await screen.findByTestId("verify-search-hit-0");
         expect(hit.textContent).toContain("checkoutHash");
-        expect(hit.textContent).toContain(ORDER);
+        expect(hit.textContent).toContain(FIRST_ORDER);
     });
 
     it("searches only the shown process: another process's checkoutHash is no match", async () => {

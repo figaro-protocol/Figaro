@@ -8,7 +8,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderHook, waitFor } from "@testing-library/react";
 
 const CLAUSE = `0x${"0c".repeat(32)}` as const;
-const CHECKOUT = `0x${"cd".repeat(32)}` as const;
 
 const mocks = vi.hoisted(() => ({
     witnessed: vi.fn<(holder: unknown, h: string) => string | null>(),
@@ -16,22 +15,16 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/shared/publicClient", () => ({ publicClient: { getLogs: async () => [] } }));
-vi.mock("@/lib/core/contracts", () => ({
-    CONTRACTS: { core: "0x2222222222222222222222222222222222222222", batchVerifier: "" },
-}));
+vi.mock("@/lib/core/contracts", async () => (await import("../support/withdrawGateNet")).gateContractsMock());
 // The order scan answers; `deriveInFlightOrders` below names the one order.
-vi.mock("@/lib/core/indexer", () => ({
-    getCoreEvents: async () => ({ events: { orderCommitted: [], orderResolved: [], processResolved: [] }, committedLogs: [] }),
-}));
+vi.mock("@/lib/core/indexer", async () => (await import("../support/withdrawGateNet")).quietOrderScanMock());
 vi.mock("@/lib/core/agreementFetch", () => ({
     witnessedAgreementUri: (holder: unknown, h: string) => mocks.witnessed(holder, h),
     fetchAgreement: (...a: unknown[]) => mocks.fetchAgreement(...a),
 }));
-vi.mock("@figaro-protocol/sdk/derive", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@figaro-protocol/sdk/derive")>()),
-    // One in-flight order, whatever the logs say.
-    deriveInFlightOrders: () => [{ processId: `0x${"ab".repeat(32)}`, checkoutHash: CHECKOUT }],
-}));
+// One in-flight order, whatever the logs say.
+vi.mock("@figaro-protocol/sdk/derive", async (importOriginal) =>
+    (await import("../support/withdrawGateNet")).oneInFlightOrderMock(await importOriginal<typeof import("@figaro-protocol/sdk/derive")>()));
 
 import { useWithdrawGate } from "@/lib/registries/withdrawGate";
 

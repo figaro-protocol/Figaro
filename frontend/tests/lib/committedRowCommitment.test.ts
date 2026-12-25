@@ -24,21 +24,18 @@ vi.mock("@/lib/core/contracts", async (importOriginal) =>
 
 import { computeCommitmentProcessId, computeOrderHash, type Commitment } from "@figaro-protocol/sdk";
 import { committedRowCommitment } from "@/lib/core/signedCommitment";
+import { madeUpCommitment } from "../support/madeUpCommitment";
 
 const CHAIN = 11155111;
 const ZERO = `0x${"00".repeat(32)}` as const;
 
-const signedRoot: Commitment = {
+const signedRoot = madeUpCommitment({
     processId: ZERO,
     buyer: "0x70997970c51812dc3a010c7d01b50e0d17dc79c8",
     seller: "0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc",
     token: "0x00000000000000000000000000000000000070c1",
-    payment: 5n,
-    runningTotal: 5n,
-    checkoutHash: `0x${"cc".repeat(32)}`,
-    salt: 7n,
-    commitDeadline: 1_900_000_000n,
-} as Commitment;
+    payment: 5n, runningTotal: 5n, checkoutHash: `0x${"cc".repeat(32)}`, salt: 7n,
+});
 
 /** The row the chain emits for a signed commitment: the derived process id
  *  and the order hash under `contract`'s domain. */

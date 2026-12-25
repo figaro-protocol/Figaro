@@ -22,27 +22,20 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { keyOf, primeClauseSpecs, referenceAssembly } from "./primeClauseSpecs";
 import {
     buyerAuthoredFields,
-    deriveAgreementGroups,
     isFilledValue,
     mergeAssemblyTermFills,
     unfilledRequiredFills,
 } from "@/lib/checkout/checkoutDerivations";
 import { isSiblingFormatSource } from "@/components/runtime/fieldFormatInputs";
 import { getClauseSpec } from "@/lib/shared/clauseSpecSource";
-
-const LEAD = "0x1111111111111111111111111111111111111111" as const;
+import { groupsOf } from "../support/agreementGroups";
 
 /** A reference assembly as the seeding registers it: authored names resolved
  *  to keys, agreements derived, every agreement's agreement beside the assembly. */
 const hydrated = (file: string) =>
     referenceAssembly(file);
 
-const groupsFor = (file: string) =>
-    deriveAgreementGroups({
-        pickedAssembly: { hydratedAssembly: hydrated(file), coSellerBindings: [] },
-        leadAddress: LEAD,
-        sellerCatalogs: [] as never,
-    });
+const groupsFor = (file: string) => groupsOf(hydrated(file));
 
 /** `<spec name>.fieldName` for every demanded fill, deduplicated across orders. */
 const demanded = (
@@ -220,11 +213,7 @@ describe("unfilledRequiredFills — a value already composed on the assembly cou
         // The designer's value sits in agreement-0's registered agreement.
         const order0 = composed.agreements[composed.assembly.agreements[0].agreementHash.toLowerCase() as `0x${string}`];
         order0.clauses[keyOf("figaro-acceptance-criteria")] = { acceptanceBasis: "AQL 2.5 per ISO 2859-1" };
-        const groups = deriveAgreementGroups({
-            pickedAssembly: { hydratedAssembly: composed, coSellerBindings: [] },
-            leadAddress: LEAD,
-            sellerCatalogs: [] as never,
-        });
+        const groups = groupsOf(composed);
         const acceptance = unfilledRequiredFills(groups, {}).filter((m) => m.fieldName === "acceptanceBasis");
         expect(acceptance.map((m) => m.groupKey)).toEqual(["agreement-1"]);
     });

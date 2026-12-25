@@ -17,16 +17,16 @@ vi.mock("@figaro-protocol/sdk", async (importOriginal) =>
 const CART = vi.hoisted(() => ({ items: [] as Array<Record<string, unknown>> }));
 vi.mock("@/lib/checkout/cartStore", () => ({ useCartStore: () => CART }));
 
-import { courierCheckout } from "../support/checkoutPageCourier";
+import "../support/checkoutPageCourier";
+import { RIDE, cartLine, courierCheckout, resetCourierCheckout } from "../support/checkoutPageMock";
 import { CheckoutView } from "@/app/(app)/s/checkout/_components/CheckoutView";
 
-const cartLine = (price: string) => ({ sellerId: SELLER, catalogItemId: "meal", name: "Meal", price, quantity: 1 });
 const sentence = (seller: string, item: string, price: string) =>
     `${seller} lists "${item}" at "${price}", which is not an amount this token can carry. This order cannot be placed.`;
 
 beforeEach(() => {
-    courierCheckout.courierItems = [{ id: "ride", name: "Ride", price: "2", available: true }];
-    CART.items = [cartLine("5")];
+    resetCourierCheckout(RIDE);
+    CART.items = [cartLine()];
 });
 
 describe("CheckoutView — an unpriceable listed price refuses the order before the click", () => {
@@ -35,7 +35,7 @@ describe("CheckoutView — an unpriceable listed price refuses the order before 
         ["missing, never read as zero", ""],
         ["finer than the token's 18 decimals, never rounded", "5.0000000000000000001"],
     ])("the lead seller's cart line %s: the sentence, button disabled, no total", async (_case, price) => {
-        CART.items = [cartLine(price)];
+        CART.items = [cartLine({ price })];
         render(<CheckoutView sellerAddress={SELLER} />);
         const line = await screen.findByTestId("checkout-refusals");
         expect(line.textContent).toBe(sentence("Kitchen", "Meal", price));
@@ -45,7 +45,7 @@ describe("CheckoutView — an unpriceable listed price refuses the order before 
     });
 
     it("a sub-order's item outside the grammar: the same sentence, from the plan's refusal", async () => {
-        courierCheckout.courierItems = [{ id: "ride", name: "Ride", price: "abc", available: true }];
+        courierCheckout.courierItems = [{ ...RIDE, price: "abc" }];
         render(<CheckoutView sellerAddress={SELLER} />);
         const notice = await screen.findByTestId("kit-row-refusal-agreement-1");
         expect(notice.textContent).toBe(sentence("Courier", "Ride", "abc"));

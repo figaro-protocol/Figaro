@@ -3,7 +3,6 @@ import { calculateBonds } from "@figaro-protocol/sdk";
 import { withOg } from "@/lib/shared/pageMetadata";
 import { MarketingHero } from "@/components/marketing/MarketingHero";
 import { MarketingSection } from "@/components/marketing/MarketingSection";
-import { Breadcrumb } from "@/components/shared/Breadcrumb";
 import { BuyerSellerExchangeFigure } from "@/components/figures/BuyerSellerExchangeFigure";
 import { ProcessExchangeFigure } from "@/components/figures/ProcessExchangeFigure";
 
@@ -37,15 +36,11 @@ export const metadata: Metadata = withOg({
 export default function WorkedExample() {
     return (
         <>
-            <div className="container mx-auto px-6 pt-8">
-                <Breadcrumb
-                    items={[
-                        { label: "Participate", href: "/participate" },
-                        { label: "One process, amount by amount" },
-                    ]}
-                />
-            </div>
             <MarketingHero
+                breadcrumb={[
+                    { label: "Participate", href: "/participate" },
+                    { label: "One process, amount by amount" },
+                ]}
                 title="One process, amount by amount."
                 lead="This page shows what each party locks before the work and what it gets back when the buyer closes. It follows one order, in both of its states, then a process of three sellers."
             />

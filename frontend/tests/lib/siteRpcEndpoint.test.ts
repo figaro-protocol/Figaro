@@ -14,24 +14,14 @@
  * endpoint is never mixed with it. Does not prove: what an endpoint answers.
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Transport } from "viem";
+import { setUserEndpoints } from "../support/browserState";
+import { answeringFetch, rpcResponse, walletTransport } from "../support/scanEndpoint";
 import { PUBLISHED_RECORDS } from "@/lib/shared/deploymentRecords";
 
 const SEPOLIA = 11155111;
 const MAP_SEPOLIA = "https://sepolia-from-the-map.example";
 const OWN = "https://visitors-own.example";
 const SECOND = "https://second-from-the-map.example";
-
-function answeringFetch() {
-    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
-        new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: "0x2a" }), {
-            status: 200,
-            headers: { "Content-Type": "application/json" },
-        }),
-    );
-    vi.stubGlobal("fetch", fetchMock);
-    return fetchMock;
-}
 
 /** The page's read module, loaded as a page load would: with the build's
  *  settings and the URL the page was loaded at. */
@@ -95,7 +85,7 @@ describe("a chain the map leaves out", () => {
 
     it("still reads through the visitor's own endpoint for that chain", async () => {
         const fetchMock = answeringFetch();
-        window.localStorage.setItem("figaro.user-endpoints", JSON.stringify({ rpcUrls: { [SEPOLIA]: OWN } }));
+        setUserEndpoints({ rpcUrls: { [SEPOLIA]: OWN } });
         const page = await loadPage({ NEXT_PUBLIC_CHAIN: "sepolia", NEXT_PUBLIC_RPC_URL_BY_CHAIN: "" });
         expect(page.pageRpcUrls).toEqual([OWN]);
         expect(page.pageRpcUrl).toBe(OWN);
@@ -110,12 +100,7 @@ describe("a chain the map leaves out", () => {
             if (method === "eth_blockNumber") return "0x7";
             throw new Error("the wallet does not serve this");
         });
-        const walletTransport = (() => ({
-            config: { key: "fake", name: "Fake", request: vi.fn(), retryCount: 0, retryDelay: 0, timeout: 0, type: "fake" },
-            request: wallet,
-            value: undefined,
-        })) as unknown as Transport;
-        const transport = connectorFirstTransport(undefined, undefined, walletTransport)({});
+        const transport = connectorFirstTransport(undefined, undefined, walletTransport(wallet))({});
         await expect(transport.request({ method: "eth_blockNumber" })).resolves.toBe("0x7");
         await expect(transport.request({ method: "eth_getLogs" })).rejects.toThrow(/No chain endpoint/);
         expect(fetchMock).not.toHaveBeenCalled();
@@ -135,10 +120,7 @@ describe("a chain the map names", () => {
         const fetchMock = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) =>
             new URL(String(input)).origin === new URL(MAP_SEPOLIA).origin
                 ? new Response("unavailable", { status: 503 })
-                : new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: "0x2a" }), {
-                    status: 200,
-                    headers: { "Content-Type": "application/json" },
-                }),
+                : rpcResponse("0x2a"),
         );
         vi.stubGlobal("fetch", fetchMock);
         const page = await loadPage({ NEXT_PUBLIC_CHAIN: "sepolia", NEXT_PUBLIC_RPC_URL_BY_CHAIN: JSON.stringify({ [SEPOLIA]: [MAP_SEPOLIA, SECOND] }) });
@@ -152,7 +134,7 @@ describe("a chain the map names", () => {
 
     it("never mixes the visitor's own endpoint with the site's list", async () => {
         answeringFetch();
-        window.localStorage.setItem("figaro.user-endpoints", JSON.stringify({ rpcUrls: { [SEPOLIA]: OWN } }));
+        setUserEndpoints({ rpcUrls: { [SEPOLIA]: OWN } });
         const page = await loadPage({ NEXT_PUBLIC_CHAIN: "sepolia", NEXT_PUBLIC_RPC_URL_BY_CHAIN: JSON.stringify({ [SEPOLIA]: [MAP_SEPOLIA, SECOND] }) });
         expect(page.pageRpcUrls).toEqual([OWN]);
     });

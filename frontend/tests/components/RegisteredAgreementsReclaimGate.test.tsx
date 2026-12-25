@@ -47,16 +47,8 @@ vi.mock("@/lib/core/eventCache", async () => (await import("../support/historyVi
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: VERIFIER } }));
 vi.mock("@/lib/shared/publicClient", () => ({ publicClient: CLIENT }));
-vi.mock("@/lib/registries/useAgreementRegistry", () => ({
-    usePublishedAgreements: () => scan,
-    fetchRegisteredAgreement: async () => null,
-    warmRegisteredAgreement: () => undefined,
-    getRegisteredAgreement: () => undefined,
-    useRegisteredAgreementsVersion: () => 0,
-}));
-vi.mock("@/lib/registries/useWithdrawStake", () => ({
-    useWithdrawAgreement: () => ({ withdraw: vi.fn(), isPending: false }),
-}));
+vi.mock("@/lib/registries/useAgreementRegistry", async () => (await import("../support/designerRegistriesMock")).listedAgreementsMock(() => scan, () => undefined));
+vi.mock("@/lib/registries/useWithdrawStake", async () => (await import("../support/designerRegistriesMock")).idleWithdrawalsMock());
 vi.mock("@/lib/core/agreementFetch", () => ({
     witnessedAgreementUri: (_holder: unknown, checkoutHash: string) => (bodies.has(checkoutHash.toLowerCase()) ? `ipfs://witnessed-${checkoutHash.slice(2, 10)}` : null),
     fetchAgreement: async (checkoutHash: string) => {

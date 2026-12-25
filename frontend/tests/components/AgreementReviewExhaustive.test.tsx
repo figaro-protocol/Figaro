@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import React from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
@@ -9,8 +7,9 @@ const decimalsState = vi.hoisted(() => ({ decimals: undefined as number | undefi
 vi.mock("@/lib/core/useTokenDecimals", () => ({ default: () => decimalsState }));
 
 import { AgreementReview, fullDumpClauses, pricedLineItems, withheldLeafNotice } from "@/components/runtime/AgreementReview";
-import { _resetClauseSpecCache_TESTING_ONLY, loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
-import { pinSpec } from "../lib/primeClauseSpecs";
+import { _resetClauseSpecCache_TESTING_ONLY } from "@/lib/shared/clauseSpecSource";
+import { pinSpec, authoredSpec } from "../lib/primeClauseSpecs";
+import { loadPinnedSpecs } from "../support/pinnedSpec";
 import { madeUpCommitment } from "../support/madeUpCommitment";
 
 /**
@@ -26,8 +25,7 @@ import { madeUpCommitment } from "../support/madeUpCommitment";
  * (`block.checkout.pricedLines`), never by a field name: the second clause is
  * a stranger's, with its own field names.
  */
-const raw = (name: string) => JSON.parse(readFileSync(path.resolve(process.cwd(), `../clauses/${name}.json`), "utf8"));
-const commerceRaw = raw("figaro-commerce");
+const commerceRaw = authoredSpec("figaro-commerce");
 /** The reference commerce clause with the mark its spec declares. */
 const COMMERCE = pinSpec({
     ...commerceRaw,
@@ -60,10 +58,7 @@ const UNMARKED = pinSpec({ ...commerceRaw, title: `${commerceRaw.title} (unmarke
 
 beforeAll(async () => {
     _resetClauseSpecCache_TESTING_ONLY();
-    const pins = [COMMERCE, STRANGER, UNMARKED];
-    const byUri = new Map(pins.map((p) => [`mem://${p.clauseKey}`, p.bytes]));
-    setClauseSpecFetcher(async (uri) => byUri.get(uri) ?? "");
-    for (const p of pins) await loadClauseSpec(p.clauseKey, `mem://${p.clauseKey}`);
+    await loadPinnedSpecs(COMMERCE, STRANGER, UNMARKED);
 });
 
 describe("AgreementReview renders every committed clauseEntry (finding 1)", () => {

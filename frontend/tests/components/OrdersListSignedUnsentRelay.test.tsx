@@ -15,6 +15,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CHAIN_ID, CORE } from "../support/parties";
+import { signCommitment } from "../support/signedOrder";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { privateKeyToAccount } from "viem/accounts";
 import { recoverTypedDataAddress } from "viem";
@@ -38,37 +39,25 @@ const m = vi.hoisted(() => ({
     inbox: [] as Array<{ payload: unknown; json: string; orderId: string; witnessed: boolean }>,
 }));
 // The seller's member profile publishes its sealing key.
-vi.mock("@/lib/registries/membersRegistryIndexer", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/registries/membersRegistryIndexer")>()),
-    getMemberMetadataURI: async () => "ipfs://bafyprofile",
-}));
-vi.mock("@/lib/registries/profileFetcher", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/registries/profileFetcher")>()),
-    fetchMemberProfile: async () => ({ name: "Seller", handoffSealingKey: await (await import("../support/signedSealingKey")).signedKeyFor(SELLER, m.sellerKey) }),
-}));
+vi.mock("@/lib/registries/membersRegistryIndexer", async (importOriginal) =>
+    (await import("../support/signedSealingKey")).memberProfileUriMock(await importOriginal<typeof import("@/lib/registries/membersRegistryIndexer")>(), () => "with-key"));
+vi.mock("@/lib/registries/profileFetcher", async (importOriginal) =>
+    (await import("../support/signedSealingKey")).memberProfileMock(await importOriginal<typeof import("@/lib/registries/profileFetcher")>(),
+        () => ({ member: SELLER, name: "Seller", key: m.sellerKey })));
 
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => m.address, client: () => m.client }, {
-    useReadContract: () => ({ data: undefined, isLoading: false }),
-    useWatchContractEvent: () => undefined,
-    useDisconnect: () => ({ disconnect: () => undefined }),
+vi.mock("wagmi", async () => (await import("../support/ordersListQuiet")).ordersListWagmiMock({ address: () => m.address, client: () => m.client }, {
     // The row of an order signed by both reads the chain's latest block for
     // its deadline, and the bond allowance of the connected party.
-    useBlock: () => ({ data: { timestamp: 1_000_000_000n }, isError: false }),
+    ...(await import("../support/chainTimeMock")).chainTimeMock(),
     useWriteContract: () => ({ writeContract: () => undefined, data: undefined, isPending: false, isError: false }),
     useWaitForTransactionReceipt: () => ({ data: undefined, isLoading: false, isSuccess: false, isError: false }),
 }));
 // The pending predicates and the chain read are the real ones; the channel
 // hands this wallet nothing back of what it sent, and the inbox holds what a
 // test puts in it.
-vi.mock("@/lib/checkout/orderPendingSellerSignature", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/checkout/orderPendingSellerSignature")>()),
-    usePendingSellerSignature: () => ({ pending: [], dismiss: () => undefined }),
-    useCommitmentPayloadInbox: () => ({ entries: m.inbox, status: "listening", error: null, unopenedSealed: [] }),
-}));
-vi.mock("@/lib/checkout/orderCommitmentFlow", () => ({
-    useOrderCommitmentFlow: () => ({ acceptOrder: vi.fn(), commitOrder: vi.fn(), error: null, reset: vi.fn(), step: "idle" }),
-    commitBroadcastCall: () => null,
-}));
+vi.mock("@/lib/checkout/orderPendingSellerSignature", async (importOriginal) =>
+    (await import("../support/ordersListQuiet")).nothingPendingMock(await importOriginal<typeof import("@/lib/checkout/orderPendingSellerSignature")>(), () => m.inbox));
+vi.mock("@/lib/checkout/orderCommitmentFlow", async () => (await import("../support/commitmentFlowMock")).idleCommitmentFlowMock());
 // The channel accepts and records what it is handed.
 vi.mock("@/lib/data/runtimeServicesContext", () => ({
     useRuntimeServices: () => ({
@@ -100,9 +89,7 @@ const sentCopies = () => sentCopiesOf(BUYER.address);
 const { agreement: AGREEMENT, commitment: COMMITMENT } = notedOrder(BUYER.address, SELLER, 41n);
 
 async function signedPayload(): Promise<CommitmentPayload> {
-    const buyerSig = await BUYER.signTypedData({
-        domain: buildDomain(CHAIN_ID, CORE), types: COMMITMENT_TYPES, primaryType: "Commitment", message: COMMITMENT,
-    });
+    const buyerSig = await signCommitment(BUYER, COMMITMENT, CORE);
     return { commitment: COMMITMENT, agreement: AGREEMENT, buyerSig };
 }
 

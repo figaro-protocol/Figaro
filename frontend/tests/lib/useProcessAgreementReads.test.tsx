@@ -11,6 +11,7 @@ import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { ABSENT, FAILED, present, type NetworkRead } from "@/lib/shared/networkRead";
+import { deferred } from "../support/readStates";
 import { computeCheckoutHash, type Agreement } from "@figaro-protocol/sdk";
 
 const m = vi.hoisted(() => ({
@@ -19,6 +20,7 @@ const m = vi.hoisted(() => ({
 vi.mock("@/lib/core/agreementFetch", () => ({ fetchAgreement: (hash: string) => m.fetch(hash) }));
 
 import { useProcessAgreementReads, useProcessAgreements } from "@/hooks/useProcessAgreements";
+import { freshAgreementStores } from "../support/browserState";
 
 const FAILS = `0x${"f0".repeat(32)}` as `0x${string}`;
 const ZERO = `0x${"00".repeat(32)}`;
@@ -31,13 +33,6 @@ const AGREEMENT: Agreement = {
 };
 const LOADS = computeCheckoutHash(AGREEMENT);
 
-/** A fetch the test settles by hand. */
-function deferred() {
-    let settle: (read: NetworkRead<unknown>) => void = () => undefined;
-    const promise = new Promise<NetworkRead<unknown>>((r) => { settle = r; });
-    return { promise, settle };
-}
-
 /** A consumer asks for `hash`, its fetch fails, and it unmounts: the store keeps the failure. */
 async function failedBefore(hash: string) {
     m.fetch.mockImplementationOnce(async () => FAILED);
@@ -49,26 +44,26 @@ async function failedBefore(hash: string) {
 
 describe("useProcessAgreementReads", () => {
     beforeEach(() => {
-        delete (window as unknown as { __FIGARO_AGREEMENT_STORES__?: unknown }).__FIGARO_AGREEMENT_STORES__;
+        freshAgreementStores();
         m.fetch.mockReset();
     });
     afterEach(() => {
-        delete (window as unknown as { __FIGARO_AGREEMENT_STORES__?: unknown }).__FIGARO_AGREEMENT_STORES__;
+        freshAgreementStores();
     });
 
     it("pending while the fetch is in flight, then present or absent by its answer", async () => {
-        const loads = deferred();
-        const fails = deferred();
+        const loads = deferred<NetworkRead<unknown>>();
+        const fails = deferred<NetworkRead<unknown>>();
         m.fetch.mockImplementation((hash: string) => (hash === LOADS ? loads.promise : fails.promise));
         const { result } = renderHook(() => useProcessAgreementReads([LOADS, FAILS]));
         expect(result.current.get(LOADS)?.status).toBe("pending");
         expect(result.current.get(FAILS)?.status).toBe("pending");
 
-        await act(async () => { loads.settle(present(AGREEMENT)); });
+        await act(async () => { loads.resolve(present(AGREEMENT)); });
         await waitFor(() => expect(result.current.get(LOADS)).toEqual(present(AGREEMENT)));
         expect(result.current.get(FAILS)?.status).toBe("pending");
 
-        await act(async () => { fails.settle(ABSENT); });
+        await act(async () => { fails.resolve(ABSENT); });
         await waitFor(() => expect(result.current.get(FAILS)?.status).toBe("absent"));
     });
 
@@ -82,7 +77,7 @@ describe("useProcessAgreementReads", () => {
     it("a hash that failed before reads pending, never absent, while its retry is in flight, then present", async () => {
         // An earlier consumer's fetch of the hash failed, and that consumer left.
         await failedBefore(FAILS);
-        const retry = deferred();
+        const retry = deferred<NetworkRead<unknown>>();
         m.fetch.mockImplementation(() => retry.promise);
         const seen: string[] = [];
         const { result } = renderHook(() => {
@@ -95,20 +90,20 @@ describe("useProcessAgreementReads", () => {
         expect(seen).not.toContain("absent");
         expect(seen).not.toContain("failed");
 
-        await act(async () => { retry.settle(present(AGREEMENT)); });
+        await act(async () => { retry.resolve(present(AGREEMENT)); });
         await waitFor(() => expect(result.current.get(FAILS)).toEqual(present(AGREEMENT)));
         expect(seen).not.toContain("absent");
         expect(seen).not.toContain("failed");
     });
 
     it("an answer lands in the store after the asking component unmounted, and a second consumer reads it", async () => {
-        const slow = deferred();
+        const slow = deferred<NetworkRead<unknown>>();
         m.fetch.mockImplementation(() => slow.promise);
         const first = renderHook(() => useProcessAgreementReads([LOADS]));
         expect(first.result.current.get(LOADS)?.status).toBe("pending");
         first.unmount();
 
-        await act(async () => { slow.settle(present(AGREEMENT)); });
+        await act(async () => { slow.resolve(present(AGREEMENT)); });
         const second = renderHook(() => useProcessAgreementReads([LOADS]));
         expect(second.result.current.get(LOADS)).toEqual(present(AGREEMENT));
         // The second consumer found it in the store: one fetch in all.
@@ -124,7 +119,7 @@ describe("useProcessAgreementReads", () => {
     it("a changed list of hashes: the hash it adds is fetched once and reads pending until its answer, never absent from an earlier failure; the hash it keeps is not fetched again", async () => {
         // An earlier consumer's fetch of the hash failed, and that consumer left.
         await failedBefore(FAILS);
-        const retry = deferred();
+        const retry = deferred<NetworkRead<unknown>>();
         m.fetch.mockImplementation(async (hash: string) => (hash === LOADS ? present(AGREEMENT) : retry.promise));
         const seen: string[] = [];
         const { result, rerender } = renderHook(({ hashes }: { hashes: string[] }) => {
@@ -141,7 +136,7 @@ describe("useProcessAgreementReads", () => {
         expect(seen).not.toContain("failed");
         expect(m.fetch.mock.calls.map(([h]) => h)).toEqual([LOADS, FAILS]);
 
-        await act(async () => { retry.settle(present(AGREEMENT)); });
+        await act(async () => { retry.resolve(present(AGREEMENT)); });
         await waitFor(() => expect(result.current.get(FAILS)).toEqual(present(AGREEMENT)));
         expect(seen).not.toContain("absent");
         expect(seen).not.toContain("failed");
@@ -151,7 +146,7 @@ describe("useProcessAgreementReads", () => {
     });
 
     it("two consumers mounted together share one fetch per hash and read the same answer", async () => {
-        const slow = deferred();
+        const slow = deferred<NetworkRead<unknown>>();
         m.fetch.mockImplementation(() => slow.promise);
         const { result } = renderHook(() => ({
             a: useProcessAgreementReads([LOADS]),
@@ -161,20 +156,20 @@ describe("useProcessAgreementReads", () => {
         expect(result.current.b.get(LOADS)?.status).toBe("pending");
         expect(m.fetch).toHaveBeenCalledTimes(1);
 
-        await act(async () => { slow.settle(present(AGREEMENT)); });
+        await act(async () => { slow.resolve(present(AGREEMENT)); });
         await waitFor(() => expect(result.current.a.get(LOADS)).toEqual(present(AGREEMENT)));
         expect(result.current.b.get(LOADS)).toEqual(present(AGREEMENT));
         expect(m.fetch).toHaveBeenCalledTimes(1);
     });
 
     it("under StrictMode's double effects: one fetch, the answer reaches the consumer, and unmounting leaves no subscriber", async () => {
-        const slow = deferred();
+        const slow = deferred<NetworkRead<unknown>>();
         m.fetch.mockImplementation(() => slow.promise);
         const { result, unmount } = renderHook(() => useProcessAgreementReads([LOADS]), { wrapper: StrictMode });
         expect(result.current.get(LOADS)?.status).toBe("pending");
         expect(m.fetch).toHaveBeenCalledTimes(1);
 
-        await act(async () => { slow.settle(present(AGREEMENT)); });
+        await act(async () => { slow.resolve(present(AGREEMENT)); });
         await waitFor(() => expect(result.current.get(LOADS)).toEqual(present(AGREEMENT)));
         unmount();
         const store = (window as unknown as { __FIGARO_AGREEMENT_STORES__: Map<string, { subscribers: Set<unknown> }> }).__FIGARO_AGREEMENT_STORES__.get("")!;

@@ -8,6 +8,7 @@
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { WALLET } from "../support/parties";
+import { wizardDraft } from "../support/onboardingDraft";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 
 const SUBSCRIBED = `0x${"ab".repeat(32)}` as const;
@@ -16,10 +17,8 @@ const m = vi.hoisted(() => ({ mounted: true, push: (() => {}) as (href: string) 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: (href: string) => m.push(href) }) }));
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => WALLET }));
 vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => m.mounted }));
-vi.mock("@/lib/registries/onboardingState", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/registries/onboardingState")>()),
-    useOnboardingState: () => m.onboarding,
-}));
+vi.mock("@/lib/registries/onboardingState", async (importOriginal) =>
+    (await import("../support/onboardingDraft")).onboardingStateMock(await importOriginal<typeof import("@/lib/registries/onboardingState")>(), () => m.onboarding));
 vi.mock("@/lib/registries/assemblyChoices", () => ({ useAssemblyChoices: () => ({ read: { status: "present", value: [] } }) }));
 vi.mock("@/components/members/AssemblyChoiceRow", () => ({ AssemblyChoiceRow: () => null }));
 
@@ -31,7 +30,7 @@ beforeEach(() => {
     m.push = vi.fn();
     // The member's saved draft: one assembly subscribed. One object across
     // renders, as the hook keeps it.
-    m.onboarding = { state: { buyerProcessDesigns: [{ processDesignHash: SUBSCRIBED }] }, loaded: true, subject: WALLET, update: vi.fn() };
+    m.onboarding = wizardDraft({ buyerProcessDesigns: [{ processDesignHash: SUBSCRIBED }] });
 });
 
 describe("OnboardingBuyerForm — the wizard chrome", () => {

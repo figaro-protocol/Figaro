@@ -41,9 +41,26 @@ const brandingMock = vi.hoisted(() => ({ value: null as unknown, wallets: [] as 
 vi.mock("@/lib/registries/useMemberBranding", () => ({
     useMemberBranding: (wallet: unknown) => { brandingMock.wallets.push(wallet); return { branding: brandingMock.value, isLoading: false, error: null }; },
 }));
+// The wallet layer's rosette: the members as `useRegisteredCatalogs` answers
+// them (none by default, so a wallet has no profile) and the node a balance
+// is asked of, which answers every token with the same balance.
+const belongingMock = vi.hoisted(() => ({
+    catalogs: { read: { status: "present", value: [] } as unknown },
+    client: (): unknown => ({ readContract: async () => 5n }),
+}));
+vi.mock("@/lib/registries/useRegisteredCatalogs", () => ({ useRegisteredCatalogs: () => belongingMock.catalogs }));
+vi.mock("@/lib/core/eventCache", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/core/eventCache")>()),
+    ...(await import("../support/historyViewMock")).historyViewMock(() => belongingMock.client()),
+}));
 
 import { DataExplorer } from "@/components/data/DataExplorer";
 import { AnalystPrompt } from "@/components/data/AnalystPrompt";
+import { designMarketHref, tokenMarketHref } from "@/lib/data/memberBelonging";
+import { FAILED, PENDING } from "@/lib/shared/networkRead";
+import { BELONGING_PROFILE, GATED, UNGATED, UNLOADED, belongingCorpus } from "../support/belongingFacts";
+import { ERROR_TEXT, flush } from "../support/readStates";
+import * as parties from "../support/parties";
 
 const TOKEN = "0x1111111111111111111111111111111111111111";
 const KEY = `0x${"a1".repeat(32)}`;
@@ -62,12 +79,44 @@ function expectOwnLabel(row: HTMLElement, boundary: string, source: RegExp) {
     expect(labels[0].parentElement!.querySelector('[data-testid="row-source"]')!.textContent).toMatch(source);
 }
 
-describe("DataExplorer — layers name their truth boundary", () => {
-    beforeEach(() => {
-        analystUrlMock.mockReturnValue(null);
-        statusMock.mockReturnValue(null);
-    });
+const PROCESS = `0x${"ab".repeat(32)}`;
+const MARKET = `0x${"cd".repeat(32)}`;
+const BUYER = "0x5555555555555555555555555555555555555555";
+const SELLER = "0x6666666666666666666666666666666666666666";
 
+/** The one order of `processId`: `BUYER` pays `SELLER` 9, committed in block 12. */
+const orderOf = (processId: string) => ({
+    orderHash: `0x${"11".repeat(32)}`,
+    processId,
+    buyer: BUYER,
+    seller: SELLER,
+    token: TOKEN,
+    payment: 9n,
+    runningTotal: 9n,
+    checkoutHash: `0x${"99".repeat(32)}`,
+    salt: 0n,
+    commitDeadline: 0n,
+    state: 1,
+    blockNumber: 12,
+});
+
+/** One process as FigaroCore's own reconstruction hands it over. */
+const processOf = (processId: string, over: Record<string, unknown> = {}) => ({
+    processId,
+    rootBuyer: BUYER,
+    token: TOKEN,
+    runningTotal: 9n,
+    resolved: true,
+    orders: new Map([["o1", orderOf(processId)]]),
+    ...over,
+});
+
+beforeEach(() => {
+    analystUrlMock.mockReturnValue(null);
+    statusMock.mockReturnValue(null);
+});
+
+describe("DataExplorer — layers name their truth boundary", () => {
     it("renders the active layer's boundary label from the doc's vocabulary", () => {
         searchParams = "view=market";
         corpusMock.mockReturnValue({ status: "present", value: corpus() });
@@ -131,11 +180,6 @@ describe("DataExplorer — layers name their truth boundary", () => {
 });
 
 describe("DataExplorer — absence is stated, never fabricated", () => {
-    beforeEach(() => {
-        analystUrlMock.mockReturnValue(null);
-        statusMock.mockReturnValue(null);
-    });
-
     it("counts unattributed processes and says why they are unattributed", () => {
         searchParams = "view=market";
         corpusMock.mockReturnValue({
@@ -265,44 +309,6 @@ describe("AnalystPrompt — the box exists only where a reader does", () => {
 });
 
 describe("DataExplorer — a listed process can be carried into the audit view", () => {
-    const PROCESS = `0x${"ab".repeat(32)}`;
-    const MARKET = `0x${"cd".repeat(32)}`;
-    const BUYER = "0x5555555555555555555555555555555555555555";
-
-    /** One process as FigaroCore's own reconstruction hands it over. */
-    const process = (processId: string, over: Record<string, unknown> = {}) => ({
-        processId,
-        rootBuyer: BUYER,
-        token: TOKEN,
-        runningTotal: 9n,
-        resolved: true,
-        orders: new Map([
-            [
-                "o1",
-                {
-                    orderHash: `0x${"11".repeat(32)}`,
-                    processId,
-                    buyer: BUYER,
-                    seller: "0x6666666666666666666666666666666666666666",
-                    token: TOKEN,
-                    payment: 9n,
-                    runningTotal: 9n,
-                    checkoutHash: `0x${"99".repeat(32)}`,
-                    salt: 0n,
-                    commitDeadline: 0n,
-                    state: 1,
-                    blockNumber: 12,
-                },
-            ],
-        ]),
-        ...over,
-    });
-
-    beforeEach(() => {
-        analystUrlMock.mockReturnValue(null);
-        statusMock.mockReturnValue(null);
-    });
-
     it("the DEFAULT market layer shows each process's id and links it into /audit/view", () => {
         // The default view — no wallet typed, no address known. This is where
         // a reader who has only just arrived actually stands.
@@ -310,7 +316,7 @@ describe("DataExplorer — a listed process can be carried into the audit view",
         corpusMock.mockReturnValue({
             status: "present",
             value: corpus({
-                process: { boundary: "protocol-enforced", processes: new Map([[PROCESS, process(PROCESS)]]) },
+                process: { boundary: "protocol-enforced", processes: new Map([[PROCESS, processOf(PROCESS)]]) },
                 attributionByProcess: new Map([[PROCESS.toLowerCase(), MARKET.toLowerCase()]]),
             } as Partial<GraphCorpus>),
         });
@@ -332,11 +338,11 @@ describe("DataExplorer — a listed process can be carried into the audit view",
             process: {
                 boundary: "protocol-enforced",
                 processes: new Map([
-                    [PROCESS, process(PROCESS)],
-                    [OTHER_PROCESS, process(OTHER_PROCESS, {
+                    [PROCESS, processOf(PROCESS)],
+                    [OTHER_PROCESS, processOf(OTHER_PROCESS, {
                         token: OTHER_TOKEN,
                         resolved: false,
-                        orders: new Map([["o1", { ...process(OTHER_PROCESS).orders.get("o1")!, token: OTHER_TOKEN, payment: 4n, state: 0, blockNumber: 3 }]]),
+                        orders: new Map([["o1", { ...orderOf(OTHER_PROCESS), token: OTHER_TOKEN, payment: 4n, state: 0, blockNumber: 3 }]]),
                     })],
                 ]),
             },
@@ -401,7 +407,7 @@ describe("DataExplorer — a listed process can be carried into the audit view",
         corpusMock.mockReturnValue({
             status: "present",
             value: corpus({
-                process: { boundary: "protocol-enforced", processes: new Map([[PROCESS, process(PROCESS)]]) },
+                process: { boundary: "protocol-enforced", processes: new Map([[PROCESS, processOf(PROCESS)]]) },
                 attributionByProcess: new Map(),
             } as Partial<GraphCorpus>),
         });
@@ -419,7 +425,7 @@ describe("DataExplorer — a listed process can be carried into the audit view",
         corpusMock.mockReturnValue({
             status: "present",
             value: corpus({
-                process: { boundary: "protocol-enforced", processes: new Map([[PROCESS, process(PROCESS)]]) },
+                process: { boundary: "protocol-enforced", processes: new Map([[PROCESS, processOf(PROCESS)]]) },
                 attributionByProcess: new Map([[PROCESS.toLowerCase(), MARKET.toLowerCase()]]),
                 assemblyNames: new Map([[MARKET.toLowerCase(), "Fan-out design"]]),
                 designByProcess: new Map([[PROCESS.toLowerCase(), {
@@ -442,7 +448,7 @@ describe("DataExplorer — a listed process can be carried into the audit view",
         corpusMock.mockReturnValue({
             status: "present",
             value: corpus({
-                process: { boundary: "protocol-enforced", processes: new Map([[PROCESS, process(PROCESS)]]) },
+                process: { boundary: "protocol-enforced", processes: new Map([[PROCESS, processOf(PROCESS)]]) },
             } as unknown as Partial<GraphCorpus>),
         });
         render(<DataExplorer />);
@@ -461,8 +467,6 @@ describe("DataExplorer — a listed process can be carried into the audit view",
 
 describe("DataExplorer — the layer tabs are a WAI-ARIA tab set with 44px targets", () => {
     beforeEach(() => {
-        analystUrlMock.mockReturnValue(null);
-        statusMock.mockReturnValue(null);
         searchParams = "view=market";
         corpusMock.mockReturnValue({ status: "present", value: corpus() });
     });
@@ -517,37 +521,16 @@ describe("DataExplorer — the layer tabs are a WAI-ARIA tab set with 44px targe
 });
 
 describe("DataExplorer — every row of the market, overlays and wallet layers names what backs it", () => {
-    const PROCESS = `0x${"ab".repeat(32)}`;
-    const MARKET = `0x${"cd".repeat(32)}`;
-    const BUYER = "0x5555555555555555555555555555555555555555";
-    const SELLER = "0x6666666666666666666666666666666666666666";
-    const ORDER = {
-        orderHash: `0x${"11".repeat(32)}`,
-        processId: PROCESS,
-        buyer: BUYER,
-        seller: SELLER,
-        token: TOKEN,
-        payment: 9n,
-        runningTotal: 9n,
-        checkoutHash: `0x${"99".repeat(32)}`,
-        salt: 0n,
-        commitDeadline: 0n,
-        state: 1,
-        blockNumber: 12,
-    };
+    const ORDER = orderOf(PROCESS);
     const PROCESS_GRAPH = {
         boundary: "protocol-enforced",
-        processes: new Map([[PROCESS, { processId: PROCESS, rootBuyer: BUYER, token: TOKEN, runningTotal: 9n, resolved: true, orders: new Map([["o1", ORDER]]) }]]),
+        processes: new Map([[PROCESS, processOf(PROCESS, { orders: new Map([["o1", ORDER]]) })]]),
         topology: {
             getProcessesByBuyer: () => [],
             getOrdersBySeller: (w: string) => (w.toLowerCase() === SELLER ? [ORDER] : []),
         },
     };
 
-    beforeEach(() => {
-        analystUrlMock.mockReturnValue(null);
-        statusMock.mockReturnValue(null);
-    });
 
     it("market: a market row is protocol-derived, grouped by provenance; each of its process rows is protocol-enforced", () => {
         searchParams = "view=market";
@@ -604,8 +587,6 @@ describe("DataExplorer — the wallet layer's member row shows the member's own 
     const branding = (cover: Record<string, string>) => ({ branding: cover, assets: {}, name: "Harbor Crane Co" });
 
     beforeEach(() => {
-        analystUrlMock.mockReturnValue(null);
-        statusMock.mockReturnValue(null);
         brandingMock.value = null;
         brandingMock.wallets = [];
         searchParams = `view=wallet&wallet=${WALLET}`;
@@ -656,6 +637,136 @@ describe("DataExplorer — the wallet layer's member row shows the member's own 
 });
 
 /**
+ * The belonging rosette on the wallet layer, for any wallet: drawn from the
+ * corpus the explorer read, the wallet's profile where it has one, and the
+ * balances asked for. Mutations caught: the rosette dropped from the layer or
+ * drawn only for a wallet with a profile; a wallet with no profile told as a
+ * profile naming nothing; a profile or a balance that failed or is still
+ * being read told as an answer.
+ */
+describe("DataExplorer — the wallet layer draws the wallet's belonging rosette", () => {
+    const { SELLER, TOKEN: SOLD_IN } = parties;
+    const rosette = () => screen.getByTestId("wallet-belonging");
+    const rings = (kind: "token" | "design") => [...rosette().querySelectorAll(`circle[data-ring="${kind}"]`)];
+    const openWallet = async (wallet: string = SELLER) => {
+        searchParams = `view=wallet&wallet=${wallet}`;
+        const utils = render(<DataExplorer />);
+        await flush();
+        return utils;
+    };
+
+    beforeEach(() => {
+        analystUrlMock.mockReturnValue(null);
+        statusMock.mockReturnValue(null);
+        brandingMock.value = null;
+        belongingMock.catalogs = { read: { status: "present", value: [] } };
+        belongingMock.client = () => ({ readContract: async () => 5n });
+        corpusMock.mockReturnValue({ status: "present", value: belongingCorpus({ designByProcess: new Map() } as Partial<GraphCorpus>) });
+    });
+
+    it("a wallet with no profile: the rings are what it took part in, with the balances asked for, and the profile's line says it has none", async () => {
+        await openWallet();
+        expect(rings("token")).toHaveLength(1);
+        expect(rings("design").map((c) => c.getAttribute("data-within"))).toEqual(["T1"]);
+        expect(screen.getByTestId("belonging-source-profile").textContent).toContain("This wallet has no member profile among those this page read");
+        expect(screen.getByTestId("belonging-source-participation").textContent).toContain("it took part in 1 token and under 1 process design");
+        expect(screen.getByTestId("belonging-source-holdings").textContent).toContain("asked of the 1 token listed here and of no other; 1 of them answered with a balance above zero");
+        expect(screen.getByTestId(`belonging-token-${SOLD_IN}`).textContent).toBe(
+            "T1 TKN: holds some now; took part in 1 process in it (0 orders as buyer, 1 as seller); gates D1.",
+        );
+        expect(screen.getByTestId(`belonging-design-${GATED}`).textContent).toBe(
+            "D1 Equipment hire: took part in 1 process under it (0 orders as buyer, 1 as seller); token-gated in T1 TKN.",
+        );
+        expect(within(screen.getByTestId("belonging-tokens")).getByRole("link")).toHaveAttribute("href", tokenMarketHref(SOLD_IN));
+        expect(within(screen.getByTestId("belonging-designs")).getByRole("link")).toHaveAttribute("href", designMarketHref(GATED));
+        const text = rosette().textContent ?? "";
+        expect(text).not.toMatch(/None named|named in its profile|names 0 tokens/);
+        expect(text).not.toMatch(ERROR_TEXT);
+        expect(text).not.toMatch(/member of|eligible|verified|permission|whitelist|access/i);
+    });
+
+    it("stands under the layer's heading, one level down, and says what backs it", async () => {
+        await openWallet();
+        expect(within(rosette()).getByRole("heading", { level: 3 }).textContent).toBe("Belonging");
+        expect(within(rosette()).getAllByRole("heading", { level: 4 })).toHaveLength(2);
+        expect(within(rosette()).queryByRole("heading", { level: 2 })).toBeNull();
+        // The explorer's rosette has its own id; a member's page keeps "member-belonging".
+        expect(screen.queryByTestId("member-belonging")).toBeNull();
+        expect(within(rosette()).getByTestId("wallet-belonging-backing").textContent).toMatch(/not one of this layer.s rows[\s\S]*provenance attestation/);
+    });
+
+    it("a wallet with a profile: what the profile names and binds is drawn beside what it took part in", async () => {
+        belongingMock.catalogs = { read: { status: "present", value: [{ address: SELLER.toUpperCase().replace("0X", "0x"), ...BELONGING_PROFILE }] } };
+        await openWallet();
+        expect(screen.getByTestId("belonging-source-profile").textContent).toContain("Its profile names 1 token and binds 2 process designs");
+        expect(rings("token")).toHaveLength(1);
+        expect(rings("design")).toHaveLength(3);
+        expect(screen.getByTestId(`belonging-token-${SOLD_IN}`).textContent).toMatch(/^T1 TKN: named in its profile; holds some now; took part in 1 process/);
+        expect(screen.getByTestId(`belonging-design-${GATED}`).textContent).toContain("not bound in its profile; took part in 1 process under it");
+        expect(screen.getByTestId(`belonging-design-${UNGATED}`).textContent).toContain("bound in its profile; took part in no process under it that this page read");
+        expect(screen.getByTestId(`belonging-design-${UNLOADED}`).textContent).toContain("token gate not read");
+    });
+
+    it("another wallet's profile is not this wallet's", async () => {
+        belongingMock.catalogs = { read: { status: "present", value: [{ address: parties.SELLER_2, ...BELONGING_PROFILE }] } };
+        await openWallet();
+        expect(screen.getByTestId("belonging-source-profile").textContent).toContain("has no member profile");
+        expect(rings("design")).toHaveLength(1);
+    });
+
+    it("failed reads: the profile and the balances each say so, and what the wallet took part in stays drawn", async () => {
+        belongingMock.catalogs = { read: FAILED };
+        belongingMock.client = () => { throw new Error("no endpoint answers"); };
+        await openWallet();
+        expect(screen.getByTestId("belonging-source-profile").textContent).toMatch(ERROR_TEXT);
+        expect(screen.getByTestId("belonging-source-holdings").textContent).toMatch(ERROR_TEXT);
+        expect(screen.getByTestId("belonging-source-participation").textContent).not.toMatch(ERROR_TEXT);
+        expect(rings("token")).toHaveLength(1);
+        expect(screen.getByTestId(`belonging-token-${SOLD_IN}`).textContent).toBe(
+            "T1 TKN: profile not read; balance not read; took part in 1 process in it (0 orders as buyer, 1 as seller); gates D1.",
+        );
+        expect(rosette().textContent).not.toMatch(/has no member profile|holds none/);
+    });
+
+    it("pending reads: the profile is not read yet, no balance is asked before it answers, and nothing is told as failed or as none", async () => {
+        belongingMock.catalogs = { read: PENDING };
+        const asked = vi.fn(async () => 5n);
+        belongingMock.client = () => ({ readContract: asked });
+        await openWallet();
+        expect(screen.getByTestId("belonging-source-profile").textContent).toBe("Not read yet: the member profiles are being read.");
+        expect(screen.getByTestId("belonging-source-holdings")).toHaveAttribute("data-source-state", "pending");
+        expect(asked).not.toHaveBeenCalled();
+        expect(screen.getByTestId(`belonging-token-${SOLD_IN}`).textContent).toMatch(/^T1 TKN: profile not read; balance not read; took part in 1 process/);
+        expect(rosette().textContent).not.toMatch(ERROR_TEXT);
+        expect(rosette().textContent).not.toMatch(/has no member profile|None named/);
+    });
+
+    it("a wallet in no order that was read, with no profile: each line is an answer, no balance is asked and no ring is drawn", async () => {
+        const asked = vi.fn(async () => 5n);
+        belongingMock.client = () => ({ readContract: asked });
+        await openWallet(parties.WALLET);
+        expect(rosette().querySelector("svg")).toBeNull();
+        expect(screen.getByTestId("belonging-source-participation").textContent).toContain("This page read no order this wallet took part in");
+        expect(screen.getByTestId("belonging-source-holdings").textContent).toContain("no balance was asked for");
+        expect(asked).not.toHaveBeenCalled();
+        expect(screen.getByTestId("wallet-empty")).toBeInTheDocument();
+    });
+
+    it("no rosette without a wallet to read, or without the corpus", async () => {
+        const typed = await openWallet("0x12");
+        expect(screen.queryByTestId("wallet-belonging")).toBeNull();
+        typed.unmount();
+        const none = await openWallet("");
+        expect(screen.queryByTestId("wallet-belonging")).toBeNull();
+        none.unmount();
+        corpusMock.mockReturnValue(FAILED);
+        await openWallet();
+        expect(screen.getByTestId("corpus-read-failed")).toBeInTheDocument();
+        expect(screen.queryByTestId("wallet-belonging")).toBeNull();
+    });
+});
+
+/**
  * The wallet view's amounts: what the wallet locked, paid, received and had
  * refunded, and its statements, each stated with the scope it was read in.
  * Mutations caught: a figure shown where the range read is not known; a
@@ -693,11 +804,6 @@ describe("DataExplorer — the wallet's amounts carry the scope they were read i
         scope,
         process: projectProcessGraph(events(withSecondPayout)),
         resolution: projectResolutionGraph(events(withSecondPayout)),
-    });
-
-    beforeEach(() => {
-        analystUrlMock.mockReturnValue(null);
-        statusMock.mockReturnValue(null);
     });
 
     it("states the endpoint, chain, block range and contracts beside the figures", () => {

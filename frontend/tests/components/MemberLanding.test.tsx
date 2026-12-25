@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import "../support/mounted";
 import "../support/plainLinks";
 import { WALLET } from "../support/parties";
-import { REGISTERED_MEMBER, withdrawalStatus } from "../support/memberLandingReads";
+import { REGISTERED_MEMBER, leaveRegistry, sellerProfile, withdrawalStatus } from "../support/memberLandingReads";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const TX = `0x${"ab".repeat(32)}` as const;
@@ -16,20 +16,16 @@ const TX = `0x${"ab".repeat(32)}` as const;
 const mocks = vi.hoisted(() => ({
     unpin: vi.fn(),
     withdraw: vi.fn(),
-    // Stable references: the component's effects key on these reads' identity.
-    profile: {
-        read: { status: "present", value: { registered: true, metadataURI: "ipfs://QmPriorProfile", registeredBlock: 1n } },
-        refetch: () => Promise.resolve(),
-    } as { read: unknown; refetch: () => Promise<void> },
-    withdrawal: {
-        pending: { status: "present", value: 0n },
-        releaseAt: { status: "pending" },
-        withdrawable: { status: "present", value: false },
-        refetch: () => {},
-    } as Record<string, unknown>,
+    // Stable references, set before each test: the component's effects key on these reads' identity.
+    profile: undefined as unknown as { read: unknown; refetch: () => Promise<void> },
+    withdrawal: {} as Record<string, unknown>,
     router: { push: () => {}, replace: vi.fn() },
     fetchProfile: vi.fn(),
     account: {} as { address?: string; isConnected: boolean; status: string },
+    // The registry's withdrawal cooldown; undefined while its read has not landed.
+    cooldown: 60n as bigint | undefined,
+    // What the leave request throws, when it is refused.
+    requestRefusal: null as unknown,
 }));
 
 vi.mock("next/navigation", () => ({ useRouter: () => mocks.router }));
@@ -43,13 +39,14 @@ vi.mock("@/lib/registries/useMembersRegistry", async () => {
         useMemberProfile: () => mocks.profile,
         useRegistrationDeposit: () => ({ status: "present", value: 10n ** 16n }),
         useWithdrawalStatus: () => mocks.withdrawal,
-        useWithdrawalCooldown: () => ({ data: 60n }),
+        useWithdrawalCooldown: () => ({ data: mocks.cooldown }),
         useWithdrawDeposit: () => ({ withdraw: () => mocks.withdraw(), isPending: false, isConfirming: false, error: null }),
         // The request confirms when `requestWithdrawal` resolves.
         useRequestWithdrawal: () => {
             const [hash, setHash] = React.useState<`0x${string}` | undefined>(undefined);
             return {
                 requestWithdrawal: async () => {
+                    if (mocks.requestRefusal) throw mocks.requestRefusal;
                     setHash(TX);
                 },
                 isPending: false,
@@ -72,10 +69,7 @@ import { MemberLanding } from "@/components/members/MemberLanding";
 
 async function leave() {
     render(<MemberLanding />);
-    await screen.findByRole("heading", { name: "Seller" });
-    fireEvent.click(screen.getByRole("button", { name: "Begin" }));
-    fireEvent.click(screen.getByRole("button", { name: "Confirm and leave" }));
-    await screen.findByText("You have left the registry.");
+    await leaveRegistry();
 }
 
 
@@ -83,11 +77,13 @@ beforeEach(() => {
     mocks.account = { address: WALLET, isConnected: true, status: "connected" };
     mocks.profile = REGISTERED_MEMBER;
     mocks.withdrawal = withdrawalStatus();
+    mocks.cooldown = 60n;
+    mocks.requestRefusal = null;
     mocks.router.replace.mockReset();
     mocks.withdraw.mockReset();
     mocks.withdraw.mockResolvedValue(TX);
     mocks.fetchProfile.mockReset();
-    mocks.fetchProfile.mockResolvedValue({ name: "Seller", subjectAddress: WALLET });
+    mocks.fetchProfile.mockResolvedValue(sellerProfile(WALLET));
 });
 
 describe("MemberLanding — a failed read says so, shows no record and takes no action", () => {
@@ -154,12 +150,7 @@ describe("MemberLanding — a failed read says so, shows no record and takes no 
     });
 
     it("a releaseAt read with nothing to read never says 'Released 1/1/1970'", async () => {
-        mocks.withdrawal = {
-            pending: { status: "present", value: 10n ** 16n },
-            releaseAt: { status: "absent" },
-            withdrawable: { status: "present", value: false },
-            refetch: () => {},
-        };
+        mocks.withdrawal = withdrawalStatus({ pending: { status: "present", value: 10n ** 16n }, releaseAt: { status: "absent" } });
         render(<MemberLanding />);
         await screen.findByText(/0\.01 tokens held for you/);
         expect(document.body.textContent).not.toMatch(/Released/);
@@ -195,6 +186,61 @@ describe("MemberLanding — leaving the registry", () => {
         expect(alert.textContent).toMatch(/you have left the registry/i);
         // Still the receipt view: the dismissal is there.
         expect(screen.getByRole("button", { name: "Continue" })).toBeTruthy();
+    });
+
+    it("a refused unpin that carries no message is named, never the thrown value printed", async () => {
+        mocks.unpin.mockRejectedValue({ code: 500 });
+        await leave();
+        const alert = await screen.findByRole("alert");
+        expect(alert.textContent).toBe("You have left the registry; your profile files stay pinned. Unpinning the profile files failed.");
+    });
+
+    it("a refused request that carries no message says leaving failed, never the thrown value printed", async () => {
+        mocks.requestRefusal = { code: 4001 };
+        render(<MemberLanding />);
+        await screen.findByRole("heading", { name: "Seller" });
+        fireEvent.click(screen.getByRole("button", { name: "Begin" }));
+        fireEvent.click(screen.getByRole("button", { name: "Confirm and leave" }));
+        expect((await screen.findByRole("alert")).textContent).toBe("Leaving the registry failed.");
+        expect(screen.queryByText("You have left the registry.")).toBeNull();
+        expect(mocks.unpin).not.toHaveBeenCalled();
+    });
+
+    // The cooldown is the chain's: its read not yet landed is not a cooldown of zero.
+    it("while the cooldown is unread, the receipt never says the stake is reclaimable now", async () => {
+        mocks.cooldown = undefined;
+        mocks.unpin.mockResolvedValue(undefined);
+        await leave();
+        const text = document.body.textContent ?? "";
+        expect(text).not.toMatch(/reclaimable\s+now/);
+        expect(text).toContain("is reclaimable after the cooldown this chain sets");
+    });
+
+    it("while the cooldown is unread, the confirmation still says the stake waits out a cooldown", async () => {
+        mocks.cooldown = undefined;
+        render(<MemberLanding />);
+        await screen.findByRole("heading", { name: "Seller" });
+        fireEvent.click(screen.getByRole("button", { name: "Begin" }));
+        expect(document.body.textContent).toContain("is released separately, after the cooldown this chain sets.");
+    });
+
+    it("a cooldown the chain answers is stated as its length, in the confirmation and in the receipt", async () => {
+        mocks.cooldown = 172_800n;
+        mocks.unpin.mockResolvedValue(undefined);
+        render(<MemberLanding />);
+        await screen.findByRole("heading", { name: "Seller" });
+        fireEvent.click(screen.getByRole("button", { name: "Begin" }));
+        expect(document.body.textContent).toContain("is released separately, after 2 days, the cooldown this chain sets.");
+        fireEvent.click(screen.getByRole("button", { name: "Confirm and leave" }));
+        await screen.findByText("You have left the registry.");
+        expect(document.body.textContent).toContain("is reclaimable after 2 days, the cooldown this chain sets");
+    });
+
+    it("a cooldown of zero is stated as zero", async () => {
+        mocks.cooldown = 0n;
+        mocks.unpin.mockResolvedValue(undefined);
+        await leave();
+        expect(document.body.textContent).toContain("is reclaimable at once; the cooldown here is zero");
     });
 });
 
@@ -245,6 +291,15 @@ describe("MemberLanding — the owed stake is reclaimed only when the chain says
         render(<MemberLanding />);
         fireEvent.click(await reclaim());
         expect((await screen.findByRole("alert")).textContent).toContain("User rejected the request.");
+        expect(screen.queryByTestId("stake-reclaim-receipt")).toBeNull();
+    });
+
+    it("a withdrawal that throws something with no message: the line says the reclaim failed, never the thrown value printed", async () => {
+        mocks.withdrawal = withdrawalStatus({ pending: { status: "present", value: OWED }, withdrawable: { status: "present", value: true } });
+        mocks.withdraw.mockRejectedValue({ code: 4001 });
+        render(<MemberLanding />);
+        fireEvent.click(await reclaim());
+        expect((await screen.findByRole("alert")).textContent).toBe("Reclaiming the stake failed.");
         expect(screen.queryByTestId("stake-reclaim-receipt")).toBeNull();
     });
 });

@@ -34,8 +34,8 @@ import { BUYER, PROCESS, SELLER } from "../support/parties";
 import { workspaceOf } from "../support/orderPage";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { colorTokens, darkColorTokens } from "@/lib/shared/designTokenValues";
-import type { Order as SdkOrder } from "@figaro-protocol/sdk";
-import { OrderState, orderFromSdk } from "@/lib/core/store";
+import { OrderState } from "@/lib/core/store";
+import { madeUpOrder } from "../support/madeUpOrder";
 import { deriveProcessModelFromRuntime } from "@/lib/semantic/deriveProcessModelFromRuntime";
 
 const accountMock = vi.fn(() => ({ address: undefined as string | undefined }));
@@ -295,12 +295,11 @@ describe("/orders/view — H1, radius, target size", () => {
         const model = withModel
             ? deriveProcessModelFromRuntime(
                 { processId: PROCESS, orderCount: 1, hasActive: state === "Active", createdAt: 0, orders: [] },
-                [orderFromSdk({
+                [madeUpOrder({
                     orderHash: `0x${"0a".repeat(32)}`, processId: PROCESS, buyer: BUYER, seller: SELLER,
                     token: "0x00000000000000000000000000000000000000c2", payment: 60n, runningTotal: 160n,
-                    checkoutHash: `0x${"cd".repeat(32)}`, salt: 1n, commitDeadline: 2_000_000_000n,
                     state: state === "Active" ? OrderState.Active : OrderState.Resolved, blockNumber: 4,
-                } as unknown as SdkOrder)],
+                })],
                 new Map(),
                 BUYER,
             )

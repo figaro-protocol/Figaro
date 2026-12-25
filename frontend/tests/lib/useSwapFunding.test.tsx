@@ -17,26 +17,18 @@ import { ERC20_ABI } from "@/lib/core/contracts";
 import { activeChain } from "@/lib/shared/chains";
 import type { AcceptedTokenMetadata } from "@/lib/registries/acceptedTokenMetadata";
 
-// The wagmi surface `useTokenApproval` reads (the shape
-// `useTokenApproval.test.tsx` drives), per test.
-const wagmiState = vi.hoisted(() => ({
-    allowance: { data: undefined as bigint | undefined, isFetched: false, isRefetching: false, refetch: (() => {}) as () => void },
-    write: { data: undefined as `0x${string}` | undefined, isPending: false, isError: false },
-    receipt: { data: undefined as { status: "success" | "reverted" } | undefined, isLoading: false, isSuccess: false, isError: false },
-    writeContract: (() => {}) as (args: unknown) => void,
-    readConfigs: [] as unknown[],
+// The swap composition this deployment names, per test; `null` for none.
+const swap = vi.hoisted(() => ({
     contracts: null as null | { coordinator: `0x${string}`; permit2: `0x${string}`; router: `0x${string}` },
 }));
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => ({ simulateContract: async () => ({}) }) }, {
-    useReadContract: (config: unknown) => { wagmiState.readConfigs.push(config); return wagmiState.allowance; },
-    useWriteContract: () => ({ writeContract: wagmiState.writeContract, ...wagmiState.write }),
-    useWaitForTransactionReceipt: () => wagmiState.receipt,
-}));
+// The wagmi surface `useTokenApproval` reads, per test.
+vi.mock("wagmi", async () => (await import("../support/tokenApprovalWagmi")).approvalWagmiMock());
 vi.mock("@/lib/composability/useSwapComposition", () => ({
-    useSwapComposition: () => (wagmiState.contracts ? { status: "present", value: wagmiState.contracts } : { status: "absent" }),
+    useSwapComposition: () => (swap.contracts ? { status: "present", value: swap.contracts } : { status: "absent" }),
 }));
 
 import { useSwapFunding } from "@/lib/composability/useSwapFunding";
+import { approvalWagmi, resetApprovalWagmi } from "../support/tokenApprovalWagmi";
 
 const PARTY = `0x${"0a".repeat(20)}` as `0x${string}`;
 const CURRENCY = `0x${"cc".repeat(20)}` as `0x${string}`;
@@ -51,12 +43,8 @@ const ACCEPTED: AcceptedTokenMetadata[] = [
 ];
 
 beforeEach(() => {
-    wagmiState.allowance = { data: undefined, isFetched: false, isRefetching: false, refetch: vi.fn() };
-    wagmiState.write = { data: undefined, isPending: false, isError: false };
-    wagmiState.receipt = { data: undefined, isLoading: false, isSuccess: false, isError: false };
-    wagmiState.writeContract = vi.fn();
-    wagmiState.readConfigs = [];
-    wagmiState.contracts = { coordinator: `0x${"c0".repeat(20)}`, permit2: PERMIT2, router: `0x${"d0".repeat(20)}` };
+    resetApprovalWagmi();
+    swap.contracts = { coordinator: `0x${"c0".repeat(20)}`, permit2: PERMIT2, router: `0x${"d0".repeat(20)}` };
 });
 
 const render = (args: Partial<Parameters<typeof useSwapFunding>[0]> = {}) =>
@@ -72,7 +60,7 @@ describe("useSwapFunding — the candidates", () => {
     it("are none where the swap composition is unconfigured, or the party or the denomination is unknown", () => {
         expect(render({ party: undefined }).result.current.candidates).toEqual([]);
         expect(render({ currency: undefined }).result.current.candidates).toEqual([]);
-        wagmiState.contracts = null;
+        swap.contracts = null;
         const { result } = render();
         expect(result.current.candidates).toEqual([]);
         expect(result.current.contracts).toBeNull();
@@ -83,7 +71,7 @@ describe("useSwapFunding — the Permit2 authorization of the chosen token", () 
     it("reads the party's allowance for Permit2 on the chosen token", () => {
         const { result } = render();
         act(() => result.current.setFundingToken(TOKEN_A));
-        expect(wagmiState.readConfigs.at(-1)).toMatchObject({
+        expect(approvalWagmi.readConfigs.at(-1)).toMatchObject({
             address: TOKEN_A, abi: ERC20_ABI, functionName: "allowance", args: [PARTY, PERMIT2], query: { enabled: true },
         });
     });
@@ -93,11 +81,11 @@ describe("useSwapFunding — the Permit2 authorization of the chosen token", () 
         act(() => result.current.setFundingToken(TOKEN_B));
         const cap = 1_010_000n; // the signed maximum input, in the funding token's units
         await act(async () => { await result.current.authorize(cap); });
-        expect(wagmiState.writeContract).toHaveBeenCalledTimes(1);
-        expect(wagmiState.writeContract).toHaveBeenCalledWith({
+        expect(approvalWagmi.writeContract).toHaveBeenCalledTimes(1);
+        expect(approvalWagmi.writeContract).toHaveBeenCalledWith({
             address: TOKEN_B, abi: ERC20_ABI, functionName: "approve", args: [PERMIT2, cap], chainId: activeChain.id,
         });
-        const [{ args }] = (wagmiState.writeContract as ReturnType<typeof vi.fn>).mock.calls[0] as [{ args: [string, bigint] }];
+        const [{ args }] = (approvalWagmi.writeContract as ReturnType<typeof vi.fn>).mock.calls[0] as [{ args: [string, bigint] }];
         expect(args[1]).toBeLessThanOrEqual(cap);
         expect(args[1]).not.toBe(maxUint256);
     });
@@ -107,19 +95,19 @@ describe("useSwapFunding — the Permit2 authorization of the chosen token", () 
         act(() => result.current.setFundingToken(TOKEN_B));
         await act(async () => { await result.current.authorize(null); });
         await act(async () => { await result.current.authorize(0n); });
-        expect(wagmiState.writeContract).not.toHaveBeenCalled();
+        expect(approvalWagmi.writeContract).not.toHaveBeenCalled();
     });
 
     it("authorize sends nothing before a token is chosen", async () => {
         const { result } = render();
         await act(async () => { await result.current.authorize(1_000n); });
-        expect(wagmiState.writeContract).not.toHaveBeenCalled();
+        expect(approvalWagmi.writeContract).not.toHaveBeenCalled();
     });
 
     it("stands against the cap in the funding token's units, whatever the bond is in the process token", () => {
         const { result, rerender } = render();
         act(() => result.current.setFundingToken(TOKEN_A));
-        wagmiState.allowance = { ...wagmiState.allowance, data: 1_000n, isFetched: true };
+        approvalWagmi.allowance = { ...approvalWagmi.allowance, data: 1_000n, isFetched: true };
         rerender();
         expect(result.current.authorizationFor(1_001n)).toBe("needed");
         expect(result.current.authorizationFor(1_000n)).toBe("ready");
@@ -129,7 +117,7 @@ describe("useSwapFunding — the Permit2 authorization of the chosen token", () 
     it("stands reading, never ready, while the cap itself is not yet known", () => {
         const { result, rerender } = render();
         act(() => result.current.setFundingToken(TOKEN_A));
-        wagmiState.allowance = { ...wagmiState.allowance, data: maxUint256, isFetched: true };
+        approvalWagmi.allowance = { ...approvalWagmi.allowance, data: maxUint256, isFetched: true };
         rerender();
         expect(result.current.authorizationFor(10n)).toBe("ready");
         expect(result.current.authorizationFor(null)).toBe("reading");
@@ -140,10 +128,10 @@ describe("useSwapFunding — the Permit2 authorization of the chosen token", () 
         expect(result.current.authorizationFor(10n)).toBe("none");
         act(() => result.current.setFundingToken(TOKEN_A));
         expect(result.current.authorizationFor(10n)).toBe("reading");
-        wagmiState.allowance = { ...wagmiState.allowance, data: 9n, isFetched: true };
+        approvalWagmi.allowance = { ...approvalWagmi.allowance, data: 9n, isFetched: true };
         rerender();
         expect(result.current.authorizationFor(10n)).toBe("needed");
-        wagmiState.allowance = { ...wagmiState.allowance, data: 10n, isFetched: true };
+        approvalWagmi.allowance = { ...approvalWagmi.allowance, data: 10n, isFetched: true };
         rerender();
         expect(result.current.authorizationFor(10n)).toBe("ready");
     });
@@ -151,17 +139,17 @@ describe("useSwapFunding — the Permit2 authorization of the chosen token", () 
     it("stands reading while a known allowance is read again, and authorizing while the approval is in flight", () => {
         const { result, rerender } = render();
         act(() => result.current.setFundingToken(TOKEN_A));
-        wagmiState.allowance = { ...wagmiState.allowance, data: 10n, isFetched: true, isRefetching: true };
+        approvalWagmi.allowance = { ...approvalWagmi.allowance, data: 10n, isFetched: true, isRefetching: true };
         rerender();
         expect(result.current.authorizationFor(10n)).toBe("reading");
-        wagmiState.write = { data: undefined, isPending: true, isError: false };
+        approvalWagmi.write = { data: undefined, isPending: true, isError: false };
         rerender();
         expect(result.current.authorizationFor(10n)).toBe("authorizing");
     });
 
     it("reports a reverted approval as failed", () => {
-        wagmiState.write = { data: `0x${"77".repeat(32)}`, isPending: false, isError: false };
-        wagmiState.receipt = { data: { status: "reverted" }, isLoading: false, isSuccess: true, isError: false };
+        approvalWagmi.write = { data: `0x${"77".repeat(32)}`, isPending: false, isError: false };
+        approvalWagmi.receipt = { data: { status: "reverted" }, isLoading: false, isSuccess: true, isError: false };
         expect(render().result.current.authorizeFailed).toBe(true);
     });
 });

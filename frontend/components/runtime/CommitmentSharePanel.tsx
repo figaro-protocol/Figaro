@@ -28,11 +28,11 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { drawQrCode } from "@/lib/shared/qrCode";
+import { useQrCode } from "@/lib/shared/useQrCode";
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
 import Image from "next/image";
 import { useAccount, useChainId, usePublicClient, useWalletClient } from "wagmi";
-import { tokenFigure } from "@/lib/shared/utils";
+import { tokenFigureWithSymbol } from "@/lib/shared/utils";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import {
@@ -45,6 +45,7 @@ import { presentationRequestsHeldBy, withPresentations, type PresentationHolder 
 import { usePayloadPath } from "@/lib/checkout/pathChoice";
 import { namedPathContract } from "@/lib/core/signedCommitment";
 import { PresentationAttachPanel } from "@/components/runtime/PresentationAttachPanel";
+import { SealingKeyHoldNotice } from "@/components/runtime/SealingKeyHoldNotice";
 import { SignatureStatusLine } from "@/components/runtime/SignatureStatusLine";
 import type { OrderFlowStep } from "@/lib/checkout/orderCommitmentFlow";
 import { hexEqual } from "@/lib/shared/evm";
@@ -52,6 +53,7 @@ import { extractErrorMessage } from "@/lib/shared/errors";
 import { useCopied } from "@/lib/shared/clipboard";
 import { useRuntimeServices } from "@/lib/data/runtimeServicesContext";
 import { truncateHex } from "@/lib/shared/formatHex";
+import { formatBlockTimestamp } from "@/lib/shared/formatTimestamp";
 import {
     checkedSealingKey,
     orderLinkText,
@@ -60,8 +62,11 @@ import {
 } from "@/lib/data/handoff/sealedOrders";
 import type { MemberSealingKey } from "@figaro-protocol/sdk";
 import { commitmentOrderHash } from "@/lib/core/signedCommitment";
-import { PENDING, type NetworkRead } from "@/lib/shared/networkRead";
+import { applyUntilCleanup, PENDING, type NetworkRead } from "@/lib/shared/networkRead";
 import { NoPushChannelError } from "@/lib/data/handoff/nullChannel";
+
+/** The hold each key read that yields no usable key stands for. */
+const SEALING_HOLD = { failed: "read-failed", unbound: "unbound-key", absent: "no-key" } as const;
 
 /** Send state machine for the outbound share: idle → sending → sent | error. */
 type TransportStatus = "idle" | "sending" | "sent" | "error";
@@ -116,8 +121,6 @@ export function CommitmentSharePanel({
     const chainId = useChainId();
     const publicClient = usePublicClient();
     const { handoffMessaging, evidenceTransport } = useRuntimeServices();
-    const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
-    const [qrUnavailable, setQrUnavailable] = useState(false);
     const { copied, copy } = useCopied();
     const [transportStatus, setTransportStatus] = useState<TransportStatus>("idle");
     const [transportError, setTransportError] = useState<string | null>(null);
@@ -162,14 +165,12 @@ export function CommitmentSharePanel({
     }
     useEffect(() => {
         if (!awaiting || !recipientAddress) return;
-        let canceled = false;
-        void sealingKeyReaderFor(publicClient, chainId)(recipientAddress).then(async (read) => {
-            const checked = await checkedSealingKey(read, recipientAddress, chainId);
-            if (canceled) return;
+        const reading = sealingKeyReaderFor(publicClient, chainId)(recipientAddress)
+            .then(async (read) => ({ read, checked: await checkedSealingKey(read, recipientAddress, chainId) }));
+        return applyUntilCleanup(reading, ({ read, checked }) => {
             setPublishedKey(read.status === "present" ? read.value : null);
             setKeyRead(checked);
         });
-        return () => { canceled = true; };
         // publicClient is read once per round: a fresh client object for the
         // same chain must not start another read.
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -209,37 +210,11 @@ export function CommitmentSharePanel({
         setTransportRecipient(null);
     }
 
-    // Generate QR when payload is ready and waiting for counter-party. With
-    // nothing to show, the QR is cleared during render on the render the
-    // inputs change (`useDepsChanged`); the effect generates only.
-    const qrInputsChanged = useDepsChanged([serialized, step, qrSize]);
-    // The QR code encodes what the copy button copies: the sealed message.
-    // A sealed order is usually past the
-    // code's capacity; the copy button then stands in for it.
-    if (qrInputsChanged && (!serialized || step !== "awaiting-seller")) {
-        setQrDataUrl(null);
-        setQrUnavailable(false);
-    }
-    useEffect(() => {
-        if (!serialized || step !== "awaiting-seller") return;
-
-        let canceled = false;
-        drawQrCode(serialized, qrSize)
-            .then((url) => {
-                if (!canceled) {
-                    setQrDataUrl(url);
-                    setQrUnavailable(false);
-                }
-            })
-            .catch(() => {
-                if (!canceled) {
-                    setQrDataUrl(null);
-                    setQrUnavailable(true);
-                }
-            });
-
-        return () => { canceled = true; };
-    }, [serialized, step, qrSize]);
+    // The QR code, drawn while the order waits for the counterparty. It
+    // encodes what the copy button copies: the sealed message. A sealed
+    // order is usually past the code's capacity; the copy button then stands
+    // in for it.
+    const { url: qrDataUrl, unavailable: qrUnavailable } = useQrCode(step === "awaiting-seller" ? serialized : null, qrSize);
 
     const handleCopy = useCallback(async () => {
         if (!serialized) return;
@@ -307,7 +282,7 @@ export function CommitmentSharePanel({
                 </div>
                 <div className="flex justify-between">
                     <span>Payment</span>
-                    <span>{tokenFigure(commitment.payment, tokenDecimals)} tokens</span>
+                    <span>{tokenFigureWithSymbol(commitment.payment, tokenDecimals, "tokens")}</span>
                 </div>
                 {!isRoot && (
                     <div className="flex justify-between">
@@ -319,7 +294,7 @@ export function CommitmentSharePanel({
                 )}
                 <div className="flex justify-between">
                     <span>Deadline</span>
-                    <span>{new Date(Number(commitment.commitDeadline) * 1000).toLocaleTimeString()}</span>
+                    <span data-testid="commitment-deadline">{formatBlockTimestamp(commitment.commitDeadline)}</span>
                 </div>
             </div>
 
@@ -359,37 +334,16 @@ export function CommitmentSharePanel({
                             or holds the copied text, reads none of its terms.
                         </p>
                     )}
-                    {recipientAddress && keyRead.status === "failed" && (
-                        <div className="flex flex-col items-center gap-1" data-testid="commitment-sealing-failed">
-                            <p className="text-xs text-warning-fg text-center max-w-sm">
-                                {truncateHex(recipientAddress)}&apos;s member profile could not be read, so it is not known
-                                whether it publishes a sealing key. Nothing is sent until it is read.
-                            </p>
-                            <Button size="sm" variant="secondary" onClick={() => setKeyReadRound((n) => n + 1)} data-testid="commitment-sealing-retry">
-                                Read again
-                            </Button>
-                        </div>
-                    )}
-                    {recipientAddress && keyRead.status === "unbound" && (
-                        <div className="flex flex-col items-center gap-1" data-testid="commitment-sealing-unbound">
-                            <p className="text-xs text-warning-fg text-center max-w-sm">
-                                This order is not sent: the sealing key in {truncateHex(recipientAddress)}&apos;s member profile is not
-                                signed by its wallet, so it may not be theirs. They must publish it again from their member profile&apos;s Agents page.
-                            </p>
-                            <Button size="sm" variant="secondary" onClick={() => setKeyReadRound((n) => n + 1)} data-testid="commitment-sealing-retry">
-                                Read again
-                            </Button>
-                        </div>
-                    )}
-                    {recipientAddress && keyRead.status === "absent" && (
-                        <div className="flex flex-col items-center gap-1" data-testid="commitment-sealing-absent">
-                            <p className="text-xs text-warning-fg text-center max-w-sm">
-                                This order is not sent: {truncateHex(recipientAddress)} must publish its sealing key in its member profile first.
-                            </p>
-                            <Button size="sm" variant="secondary" onClick={() => setKeyReadRound((n) => n + 1)} data-testid="commitment-sealing-retry">
-                                Read again
-                            </Button>
-                        </div>
+                    {recipientAddress && (keyRead.status === "failed" || keyRead.status === "unbound" || keyRead.status === "absent") && (
+                        <SealingKeyHoldNotice
+                            hold={SEALING_HOLD[keyRead.status]}
+                            name={truncateHex(recipientAddress)}
+                            held="order"
+                            testId={`commitment-sealing-${keyRead.status}`}
+                            onRetry={() => setKeyReadRound((n) => n + 1)}
+                            retryTestId="commitment-sealing-retry"
+                            centered
+                        />
                     )}
                     {qrDataUrl && (
                         <Image

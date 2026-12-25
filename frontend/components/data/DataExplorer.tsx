@@ -17,6 +17,9 @@
  * chain through the standalone client and no view is gated on a connected
  * wallet. The wallet-data view takes ANY address — a spectator reads a
  * stranger's public data exactly as they read a stranger's process.
+ * It also draws that wallet's belonging rosette (`WalletBelonging`), from the
+ * corpus read here, the wallet's member profile where it has one, and one
+ * balance for each token those two name.
  *
  * The URL query is the state (`lib/data/explorer.ts` parses and serializes
  * it), so every view and every wallet subject is a permalink.
@@ -85,10 +88,12 @@ import {
 } from "@/lib/data/explorer";
 import { isValidAddress } from "@/lib/shared/evm";
 import { truncateHex } from "@/lib/shared/formatHex";
+import { presentValue } from "@/lib/shared/networkRead";
 import { formatToken, plural } from "@/lib/shared/utils";
 import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
 import { ContentImage } from "@/components/shared/ContentImage";
 import { useMemberBranding } from "@/lib/registries/useMemberBranding";
+import { WalletBelonging } from "@/components/members/MemberBelonging";
 
 /** An amount in its own denomination — the token's decimals when the token
  *  answered, else base units against the address. Amounts in different
@@ -99,6 +104,26 @@ function Amount({ value, token, corpus }: { value: bigint; token: string; corpus
         <span className="tabular-nums">
             {meta ? `${formatToken(value, meta.decimals)} ${meta.symbol}` : `${value.toString()} (base units of ${truncateHex(token)})`}
         </span>
+    );
+}
+
+/** A token as a row names it: its symbol when the token answered, else its short address. */
+function tokenLabel(corpus: GraphCorpus, token: string): string {
+    return corpus.tokenMeta.get(token.toLowerCase())?.symbol ?? truncateHex(token);
+}
+
+/** A layer's search box over its rows: the query rides in the address (`state.q`). */
+function SearchBox({ what, testId, state, onQuery }: { what: string; testId: string; state: DataExplorerQuery; onQuery: (p: Partial<DataExplorerQuery>) => void }) {
+    return (
+        <Input
+            type="search"
+            value={state.q}
+            onChange={(e) => onQuery({ q: e.target.value })}
+            placeholder={`Search ${what}…`}
+            aria-label={`Search ${what}`}
+            data-testid={testId}
+            className="max-w-sm"
+        />
     );
 }
 
@@ -126,7 +151,7 @@ export function DataExplorer() {
     const [state, setState] = useUrlQueryState(parseDataExplorerQuery, serializeDataExplorerQuery);
 
     const corpusRead = useGraphCorpus();
-    const corpus = corpusRead.status === "present" ? corpusRead.value : null;
+    const corpus = presentValue(corpusRead);
 
     return (
         <div className="space-y-8">
@@ -182,10 +207,10 @@ function CorpusLine({ corpus }: { corpus: GraphCorpus }) {
     const attestations = corpus.overlays.reduce((n, g) => n + g.entries.length, 0);
     return (
         <p className="text-xs text-ink-muted leading-relaxed" data-testid="corpus-line">
-            {corpus.process.processes.size} process{corpus.process.processes.size === 1 ? "" : "es"} ·{" "}
-            {corpus.resolution.chains.size} order chain{corpus.resolution.chains.size === 1 ? "" : "s"} ·{" "}
-            {attestations} attestation{attestations === 1 ? "" : "s"} across {corpus.overlays.length}{" "}
-            clause famil{corpus.overlays.length === 1 ? "y" : "ies"} ·{" "}
+            {plural(corpus.process.processes.size, "process", "processes")} ·{" "}
+            {plural(corpus.resolution.chains.size, "order chain", "order chains")} ·{" "}
+            {plural(attestations, "attestation", "attestations")} across{" "}
+            {plural(corpus.overlays.length, "clause family", "clause families")} ·{" "}
             {corpus.substance.recovering ? "recovering the substance of" : `substance recovered for ${corpus.substance.recovered} of`}{" "}
             the {corpus.substance.attempted} most recent
             {corpus.substance.total > corpus.substance.attempted ? ` (of ${corpus.substance.total})` : ""}
@@ -290,19 +315,11 @@ function MarketView({ corpus, state, onQuery }: { corpus: GraphCorpus; state: Da
                         {MARKET_SORTS.map((o) => <option key={o} value={o}>{SORT_LABEL[o]}</option>)}
                     </Select>
                 </label>
-                <Input
-                    type="search"
-                    value={state.q}
-                    onChange={(e) => onQuery({ q: e.target.value })}
-                    placeholder="Search markets…"
-                    aria-label="Search markets"
-                    data-testid="market-search"
-                    className="max-w-sm"
-                />
+                <SearchBox what="markets" testId="market-search" state={state} onQuery={onQuery} />
             </div>
             <p className="text-sm text-ink-body" data-testid="market-count">
-                {shown.length} market{shown.length === 1 ? "" : "s"}{byDesign ? " attributed" : ", one for each token a process is in"}
-                {unattributed > 0 ? `; ${unattributed} process${unattributed === 1 ? "" : "es"} unattributed` : ""}
+                {plural(shown.length, "market", "markets")}{byDesign ? " attributed" : ", one for each token a process is in"}
+                {unattributed > 0 ? `; ${plural(unattributed, "process", "processes")} unattributed` : ""}
                 .
             </p>
             {unattributed > 0 ? (
@@ -364,10 +381,9 @@ function MarketView({ corpus, state, onQuery }: { corpus: GraphCorpus; state: Da
                             </div>
                             <MarketTokenSourceLine row={r} corpus={corpus} />
                             <p className="text-sm text-ink-body">
-                                {r.processCount} process{r.processCount === 1 ? "" : "es"} ·{" "}
-                                {r.orderCount} order{r.orderCount === 1 ? "" : "s"} ·{" "}
-                                {r.distinctPairCount} distinct buyer&rarr;seller pair
-                                {r.distinctPairCount === 1 ? "" : "s"}
+                                {plural(r.processCount, "process", "processes")} ·{" "}
+                                {plural(r.orderCount, "order", "orders")} ·{" "}
+                                {plural(r.distinctPairCount, "distinct buyer→seller pair", "distinct buyer→seller pairs")}
                             </p>
                             {/* One line per token: amounts in two tokens are never added. */}
                             <ul className="text-sm text-ink-body">
@@ -394,7 +410,7 @@ function MarketView({ corpus, state, onQuery }: { corpus: GraphCorpus; state: Da
                                     : " · one process, so no cadence yet"}
                                 {r.shapes.length > 0 ? " · " : ""}
                                 {r.shapes
-                                    .map((s) => `${s.processCount}× ${s.orderCount} order${s.orderCount === 1 ? "" : "s"}, depth ${s.depth}, width ${s.maxWidth}`)
+                                    .map((s) => `${s.processCount}× ${plural(s.orderCount, "order", "orders")}, depth ${s.depth}, width ${s.maxWidth}`)
                                     .join(", ")}
                             </p>
                         </li>
@@ -567,7 +583,7 @@ function ProcessList({ rows, corpus, testId }: { rows: readonly ProcessRow[]; co
                             {r.processId}
                         </Link>
                         {" · "}
-                        {r.orderCount} order{r.orderCount === 1 ? "" : "s"}
+                        {plural(r.orderCount, "order", "orders")}
                         {" · "}
                         <Amount value={r.runningTotal} token={r.currency} corpus={corpus} /> cumulative
                         {" · "}
@@ -581,7 +597,7 @@ function ProcessList({ rows, corpus, testId }: { rows: readonly ProcessRow[]; co
             <p className="mt-1">
                 {rows.length > shown.length
                     ? `${shown.length} of ${rows.length} processes, most recent first.`
-                    : `${rows.length} process${rows.length === 1 ? "" : "es"}, most recent first.`}
+                    : `${plural(rows.length, "process", "processes")}, most recent first.`}
                 {" "}Each opens its own data at <code className="font-mono">/audit/view</code>.
             </p>
         </div>
@@ -615,17 +631,9 @@ function OverlaysView({ corpus, state, onQuery }: { corpus: GraphCorpus; state: 
     const shown = filterRows(rows, state.q);
     return (
         <div className="space-y-5">
-            <Input
-                type="search"
-                value={state.q}
-                onChange={(e) => onQuery({ q: e.target.value })}
-                placeholder="Search overlays…"
-                aria-label="Search overlays"
-                data-testid="overlay-search"
-                className="max-w-sm"
-            />
+            <SearchBox what="overlays" testId="overlay-search" state={state} onQuery={onQuery} />
             <p className="text-sm text-ink-body" data-testid="overlay-count">
-                {shown.length} overlay{shown.length === 1 ? "" : "s"} in this corpus.
+                {plural(shown.length, "overlay", "overlays")} in this corpus.
             </p>
             {shown.length === 0 ? (
                 <p className="text-sm text-ink-muted" data-testid="overlay-empty">
@@ -644,9 +652,9 @@ function OverlaysView({ corpus, state, onQuery }: { corpus: GraphCorpus; state: 
                                 </code>
                             </div>
                             <p className="text-sm text-ink-body">
-                                {r.entryCount} attestation{r.entryCount === 1 ? "" : "s"} ·{" "}
-                                {r.processCount} process{r.processCount === 1 ? "" : "es"} ·{" "}
-                                {r.attesterCount} attester{r.attesterCount === 1 ? "" : "s"} ·{" "}
+                                {plural(r.entryCount, "attestation", "attestations")} ·{" "}
+                                {plural(r.processCount, "process", "processes")} ·{" "}
+                                {plural(r.attesterCount, "attester", "attesters")} ·{" "}
                                 {r.universes.join(" + ")} resolution
                                 {r.universes.length === 1 ? "" : "s"}
                                 {r.firstBlock !== null ? ` · blocks ${r.firstBlock}–${r.lastBlock}` : ""}
@@ -713,14 +721,13 @@ function ValueFlowView({ corpus }: { corpus: GraphCorpus }) {
                 ) : (
                     <ul className="space-y-2">
                         {rows.map((r) => {
-                            const meta = corpus.tokenMeta.get(r.token.toLowerCase());
                             return (
                                 <li key={r.token} className="text-sm text-ink-body" data-testid={`denomination-${r.token.toLowerCase()}`}>
-                                    <span className="text-ink-heading">{meta?.symbol ?? truncateHex(r.token)}</span>{" "}
+                                    <span className="text-ink-heading">{tokenLabel(corpus, r.token)}</span>{" "}
                                     <code className="font-mono text-xs text-ink-muted">{r.token}</code>
                                     <span className="block text-xs text-ink-muted">
-                                        {r.processCount} process{r.processCount === 1 ? "" : "es"} ·{" "}
-                                        {r.settledOrderCount} resolved order{r.settledOrderCount === 1 ? "" : "s"} ·{" "}
+                                        {plural(r.processCount, "process", "processes")} ·{" "}
+                                        {plural(r.settledOrderCount, "resolved order", "resolved orders")} ·{" "}
                                         <Amount value={r.settledVolume} token={r.token} corpus={corpus} /> transferred at
                                         resolution
                                         {r.pinned ? " · pinned by a designer as a process design's denomination" : ""}
@@ -750,16 +757,15 @@ function ValueFlowView({ corpus }: { corpus: GraphCorpus }) {
                 {legEdges.length > 0 ? (
                     <ul className="space-y-2">
                         {legEdges.map((e) => {
-                            const symbolOf = (token: string) => corpus.tokenMeta.get(token.toLowerCase())?.symbol ?? truncateHex(token);
                             return (
                                 <li
                                     key={`${e.venue}-${e.tokenIn}-${e.tokenOut}`}
                                     className="text-sm text-ink-body"
                                     data-testid={`value-flow-leg-${e.tokenIn.toLowerCase()}-${e.tokenOut.toLowerCase()}`}
                                 >
-                                    <span className="text-ink-heading">{symbolOf(e.tokenIn)} → {symbolOf(e.tokenOut)}</span>
+                                    <span className="text-ink-heading">{tokenLabel(corpus, e.tokenIn)} → {tokenLabel(corpus, e.tokenOut)}</span>
                                     <span className="block text-xs text-ink-muted">
-                                        {e.legCount} leg{e.legCount === 1 ? "" : "s"} ·{" "}
+                                        {plural(e.legCount, "leg", "legs")} ·{" "}
                                         <Amount value={e.volumeIn} token={e.tokenIn} corpus={corpus} /> in ·{" "}
                                         <Amount value={e.volumeOut} token={e.tokenOut} corpus={corpus} /> out · venue{" "}
                                         <code className="font-mono">{truncateHex(e.venue)}</code>
@@ -813,6 +819,17 @@ function WalletView({ corpus, state, onQuery }: { corpus: GraphCorpus; state: Da
                 className="max-w-md font-mono text-xs"
             />
             {valid ? <MemberCover wallet={subject as `0x${string}`} /> : null}
+            {/* The wallet's belonging rosette, for any address: a reading made
+                here from signals of use, under none of this layer's rows. */}
+            {valid ? (
+                <WalletBelonging wallet={subject as `0x${string}`} corpus={corpus}>
+                    <p className="text-xs text-ink-muted" data-testid="wallet-belonging-backing">
+                        This reading is not one of this layer&apos;s rows. What a profile names is the wallet&apos;s own
+                        statement; that it took part is read from the order events, and under which process design
+                        from a party&apos;s provenance attestation; a balance is the token contract&apos;s answer now.
+                    </p>
+                </WalletBelonging>
+            ) : null}
             {!subject ? (
                 <p className="text-sm text-ink-muted" data-testid="wallet-prompt">
                     Paste any address. This data is public by construction, so no wallet
@@ -833,13 +850,11 @@ function WalletView({ corpus, state, onQuery }: { corpus: GraphCorpus; state: Da
             ) : summary ? (
                 <>
                     <p className="text-sm text-ink-body" data-testid="wallet-summary">
-                        {summary.processesAsRootBuyer} process
-                        {summary.processesAsRootBuyer === 1 ? "" : "es"} as root buyer
+                        {plural(summary.processesAsRootBuyer, "process", "processes")} as root buyer
                         {summary.processesAsRootBuyer > 0 ? ` (${summary.resolvedProcesses} resolved)` : ""} ·{" "}
-                        {summary.ordersAsBuyer} order{summary.ordersAsBuyer === 1 ? "" : "s"} as buyer ·{" "}
-                        {summary.ordersAsSeller} order{summary.ordersAsSeller === 1 ? "" : "s"} as seller ·{" "}
-                        {summary.denominations.length} denomination
-                        {summary.denominations.length === 1 ? "" : "s"}
+                        {plural(summary.ordersAsBuyer, "order", "orders")} as buyer ·{" "}
+                        {plural(summary.ordersAsSeller, "order", "orders")} as seller ·{" "}
+                        {plural(summary.denominations.length, "denomination", "denominations")}
                     </p>
                     <WalletLedgerPanel corpus={corpus} wallet={subject as `0x${string}`} />
                     <ul className="space-y-2">
@@ -851,7 +866,7 @@ function WalletView({ corpus, state, onQuery }: { corpus: GraphCorpus; state: Da
                                 <span className="block text-xs text-ink-muted">
                                     with <code className="font-mono">{truncateHex(r.counterparty)}</code> · block{" "}
                                     {r.blockNumber} ·{" "}
-                                    <Link href={`/audit/view?process=${r.processId}`} className="underline hover:text-ink-heading">
+                                    <Link href={processAuditHref(r.processId)} className="underline hover:text-ink-heading">
                                         open the process data
                                     </Link>
                                 </span>
@@ -937,7 +952,7 @@ function WalletLedgerPanel({ corpus, wallet }: { corpus: GraphCorpus; wallet: `0
             </p>
             {ledger.payoutMismatches.length > 0 ? (
                 <p className="text-sm text-ink-body" data-testid="wallet-ledger-mismatches">
-                    {ledger.payoutMismatches.length} order{ledger.payoutMismatches.length === 1 ? "" : "s"} paid out other
+                    {plural(ledger.payoutMismatches.length, "order", "orders")} paid out other
                     amounts than the Core&apos;s arithmetic gives: {ledger.payoutMismatches.map((h) => truncateHex(h)).join(", ")}.
                     The figures above are the amounts the events carry.
                 </p>

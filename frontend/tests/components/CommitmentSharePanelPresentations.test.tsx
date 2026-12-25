@@ -21,22 +21,7 @@ import { BUYER, SELLER } from "../support/sharePanelPage";
 import { CHAIN_ID, CORE, TOKEN } from "../support/parties";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
-import { generateOrderKeypair } from "@figaro-protocol/sdk/handoff";
 
-const SELLER_KEY = generateOrderKeypair();
-
-vi.mock("@/lib/registries/membersRegistryIndexer", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/registries/membersRegistryIndexer")>()),
-    getMemberMetadataURI: async () => "ipfs://bafyprofile",
-}));
-vi.mock("@/lib/registries/profileFetcher", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/registries/profileFetcher")>()),
-    fetchMemberProfile: async () => ({
-        name: "Seller A1",
-        handoffSealingKey: await (await import("../support/signedSealingKey")).signedKeyFor(SELLER, SELLER_KEY.publicKeyHex),
-    }),
-}));
-vi.mock("qrcode", () => ({ toDataURL: async () => "data:image/png;base64," }));
 // The path the order was signed for, read from its signature: the direct path.
 vi.mock("@/lib/checkout/pathChoice", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/checkout/pathChoice")>()),
@@ -52,40 +37,27 @@ vi.mock("@/lib/checkout/orderSignedAndShared", () => ({
 
 import {
     checkAgreementPresentations,
-    computeCheckoutHash,
     computeOrderHash,
     presentationChallenge,
-    registerPresentationVerifier,
-    type Agreement,
-    type Commitment,
     type Hex,
 } from "@figaro-protocol/sdk";
-import { encodePresentationRequest, presentationFieldsOf, type PresentationRequestV1 } from "@figaro-protocol/sdk/clauses";
+import type { PresentationRequestV1 } from "@figaro-protocol/sdk/clauses";
 import { keyOf, primeClauseSpecs } from "../lib/primeClauseSpecs";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import { CommitmentSharePanel } from "@/components/runtime/CommitmentSharePanel";
 import { heldOwnPresentation } from "@/lib/core/witnessContent";
+import { presentationOrder, registerStandInVerifier, standInPresentation } from "../support/presentationStandIn";
 
 const STAND_IN = "frontend-test-stand-in-share";
-registerPresentationVerifier(STAND_IN, async ({ presentation, challenge, audience }) => {
-    const p = presentation.presentation as { challenge: string; audience: string; issuer: string };
-    if (p.challenge !== challenge || p.audience !== audience) throw new Error("the presentation was made for another order");
-    return { kind: "shown", issuer: p.issuer, disclosed: {} };
-});
+registerStandInVerifier(STAND_IN);
 
 let clauseKey: Hex;
 
 /** The buyer-signed order whose agreement carries one request held by `holder`. */
 function orderHeldBy(holder: PresentationRequestV1["holder"]): CommitmentPayload {
-    const request = presentationFieldsOf(specSource().get(clauseKey)!)!.request;
-    const agreement: Agreement = {
-        version: "a1", buyer: BUYER, seller: SELLER,
-        clauses: [{ clause: clauseKey, data: { [request]: encodePresentationRequest({ holder, standard: STAND_IN, query: { q: 1 }, issuers: [] }) } }],
-    };
-    const commitment = {
-        processId: `0x${"00".repeat(32)}`, buyer: BUYER, seller: SELLER, token: TOKEN,
-        payment: 25n, runningTotal: 25n, checkoutHash: computeCheckoutHash(agreement), salt: 7n, commitDeadline: 1_893_456_000n,
-    } as Commitment;
+    const { agreement, commitment } = presentationOrder({ holder, standard: STAND_IN, query: { q: 1 }, issuers: [] }, {
+        buyer: BUYER, seller: SELLER, token: TOKEN, payment: 25n, runningTotal: 25n, commitDeadline: 1_893_456_000n,
+    });
     return { commitment, agreement, buyerSig: "0xabcdef" } as CommitmentPayload;
 }
 
@@ -103,9 +75,9 @@ describe("CommitmentSharePanel — the buyer as the holder", () => {
     it("takes the buyer's presentation before the order leaves, and sends it with the order", async () => {
         const payload = orderHeldBy("buyer");
         render(<CommitmentSharePanel payload={payload} step="awaiting-seller" tokenDecimals={6} />);
-        const { challenge, audience } = presentationChallenge(payload.commitment, CHAIN_ID, CORE);
+        const { challenge } = presentationChallenge(payload.commitment, CHAIN_ID, CORE);
         expect((await screen.findByTestId("share-own-presentations-challenge")).textContent).toBe(challenge);
-        const pasted = JSON.stringify({ standard: STAND_IN, presentation: { challenge, audience, issuer: "issuer-b" } });
+        const pasted = JSON.stringify(standInPresentation(STAND_IN, payload.commitment, CHAIN_ID, CORE, { issuer: "issuer-b" }));
         await act(async () => {
             fireEvent.change(screen.getByTestId(`share-own-presentations-input-${clauseKey.toLowerCase()}`), { target: { value: pasted } });
         });

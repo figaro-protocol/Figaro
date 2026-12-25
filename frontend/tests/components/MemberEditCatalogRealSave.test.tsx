@@ -20,10 +20,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import "../support/mounted";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { Hex } from "@figaro-protocol/sdk";
-import type { CatalogItemMetadata, UnitSystem } from "@/lib/registries/memberCatalogMetadata";
+import type { CatalogItemMetadata } from "@/lib/registries/memberCatalogMetadata";
 
 const SELLER = ANVIL_ACCOUNTS[2] as Hex;
-const CURRENCY = `0x${"ab".repeat(20)}` as Hex;
 const DESIGN = `0x${"d5".repeat(32)}` as Hex;
 
 const OLD_ITEM: CatalogItemMetadata = { id: "bread", name: "Bread", description: "", price: "2", available: true };
@@ -47,25 +46,17 @@ const page = vi.hoisted(() => ({
 vi.mock("next/navigation", () => ({
     useRouter: () => ({ replace: (to: string) => { page.replaced.push(to); }, push: () => undefined }),
 }));
-vi.mock("wagmi", () => {
+vi.mock("wagmi", async () => {
+    const { wagmiMock, writeHooks } = await import("../support/wagmiMock");
     const client = {
         chain: { id: 31337 },
         simulateContract: async (call: Call) => { page.simulated.push(call); },
         waitForTransactionReceipt: async () => ({ status: "success" }),
     };
-    return {
-        useAccount: () => ({ address: SELLER, isConnected: true }),
-        useChainId: () => 31337,
-        usePublicClient: () => client,
-        useWriteContract: () => ({
-            writeContractAsync: async (call: Call) => {
-                page.written.push(call);
-                return `0x${"7a".repeat(32)}`;
-            },
-            data: undefined, isPending: false, error: null,
-        }),
-        useWaitForTransactionReceipt: () => ({ isLoading: false, isSuccess: false, data: undefined }),
-    };
+    return wagmiMock({ address: () => SELLER, client: () => client }, writeHooks(() => async (call: Call) => {
+        page.written.push(call);
+        return `0x${"7a".repeat(32)}`;
+    }));
 });
 vi.mock("@/lib/core/eventCache", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/core/eventCache")>()),
@@ -75,7 +66,8 @@ vi.mock("@/lib/registries/contracts", async (importOriginal) =>
     (await import("../support/registryNet")).registryContracts(await importOriginal<typeof import("@/lib/registries/contracts")>()));
 vi.mock("@/lib/shared/ipfsService", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@/lib/shared/ipfsService")>();
-    const { cidOf, net, pinnedDocuments } = await import("../support/registryNet");
+    const { net, pinnedDocuments } = await import("../support/registryNet");
+    const { cidOf } = await import("../support/contentAddress");
     // The pin transport: the node stores the bytes under their CID, and drops them on unpin.
     Object.assign(actual.DEFAULT_IPFS_SERVICE, {
         pinJSON: async (data: unknown) => {
@@ -93,21 +85,12 @@ vi.mock("@/lib/shared/ipfsService", async (importOriginal) => {
     return pinnedDocuments(actual);
 });
 // The form's own validation is its tests'; here it hands the items to onSave.
-vi.mock("@/components/members/OnboardingCatalogForm", () => ({
-    OnboardingCatalogForm: ({ onSave, externalError }: {
-        onSave: (items: CatalogItemMetadata[], unitSystem: UnitSystem) => Promise<void>; externalError?: string | null;
-    }) => (
-        <div data-testid="catalog-form">
-            <button type="button" onClick={() => void onSave([], "metric").catch(() => undefined)}>save no items</button>
-            <button type="button" onClick={() => void onSave(NEW_ITEMS, "metric").catch(() => undefined)}>save two items</button>
-            {externalError && <p data-testid="form-error">{externalError}</p>}
-        </div>
-    ),
-}));
+vi.mock("@/components/members/OnboardingCatalogForm", async () =>
+    (await import("../support/catalogFormStandIn")).catalogFormStandIn("save two items", () => NEW_ITEMS, true));
 
 import { MemberEditCatalog } from "@/components/members/MemberEditCatalog";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
-import { MEMBERS_REGISTRY, clearNet, memberRegistered, net, pin } from "../support/registryNet";
+import { CURRENCY, MEMBERS_REGISTRY, boundProfile, clearNet, memberRegistered, net, pin } from "../support/registryNet";
 
 /** Pins `body` as a registrant did before the page opened. */
 function pinned(body: unknown): { cid: string; uri: string } {
@@ -135,14 +118,7 @@ describe("MemberEditCatalog — the save, through the real publish and the real 
 
         // Each case starts from documents of its own, so no cached read of another case answers.
         oldCatalog = pinned({ subjectAddress: SELLER, version: `1.${seq}.0`, items: [OLD_ITEM] });
-        oldProfile = pinned({
-            name: `Bakery ${seq}`,
-            description: "Bread every morning",
-            defaultTokenAddress: CURRENCY,
-            acceptedTokens: [{ address: CURRENCY, symbol: "DNM", decimals: 18 }],
-            processBindings: [{ bindingId: "b1", subjectAddress: SELLER, processDesignHash: DESIGN, coSellerBindings: [] }],
-            catalogURI: oldCatalog.uri,
-        });
+        oldProfile = pinned(boundProfile(SELLER, `Bakery ${seq}`, DESIGN, 18, { description: "Bread every morning", catalogURI: oldCatalog.uri }));
         memberRegistered(SELLER, oldProfile.uri, 50n);
     });
 

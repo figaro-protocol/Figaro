@@ -4,6 +4,7 @@ import {
     getOrderEcdhKeypair,
     sweepStaleEcdhKeypairs,
 } from "@/lib/data/handoff/ecdh";
+import { leftEcdhKeypair } from "../support/browserState";
 
 const ECDH_KEYS_STORAGE_KEY = "figaro-ecdh-keys";
 
@@ -22,9 +23,7 @@ describe("sweepStaleEcdhKeypairs (item 2)", () => {
         expect(getOrderEcdhKeypair("0xABC", "order-fresh")).not.toBeNull();
 
         // A definitely-stale keypair, written directly with an old createdAt.
-        const store = JSON.parse(sessionStorage.getItem(ECDH_KEYS_STORAGE_KEY) ?? "{}");
-        store["0xabc:order-stale"] = { publicKeyHex: "0xpub", privateKeyHex: "0xpriv", createdAt: 1 };
-        sessionStorage.setItem(ECDH_KEYS_STORAGE_KEY, JSON.stringify(store));
+        leftEcdhKeypair("0xABC", "order-stale", 1);
 
         const NOW = 24 * 60 * 60 * 1000 + 1000; // just past a 24h window from t=1
         sweepStaleEcdhKeypairs(NOW, 24 * 60 * 60 * 1000);

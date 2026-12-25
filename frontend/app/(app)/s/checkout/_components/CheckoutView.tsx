@@ -20,6 +20,7 @@ import Link from "@/components/shared/Link";
 import { PublishTargetNotice } from "@/components/shared/PublishTargetNotice";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
+import { useNetworkRead } from "@/lib/shared/useNetworkRead";
 import { useChainId, usePublicClient } from "wagmi";
 import { maxOrdersResolvablePerProcess } from "@/lib/shared/chainGasCeilings";
 import { DEVNET_CHAIN_ID } from "@/lib/shared/chains";
@@ -42,8 +43,11 @@ import { namedPathContract } from "@/lib/core/signedCommitment";
 import { useCheckedRelay } from "@/lib/registries/useCheckedRelay";
 import { batchShared, offeredPaths, useBatchPayable } from "@/lib/checkout/pathChoice";
 import { RelayPanel } from "@/components/runtime/RelayPanel";
-import { PENDING, mapRead, present, type NetworkRead } from "@/lib/shared/networkRead";
-import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
+import { PENDING, mapRead, present, unreadOf, type NetworkRead } from "@/lib/shared/networkRead";
+import { PageUnread } from "@/components/shared/PageUnread";
+import { ProcessDesignRefusedNotice } from "@/components/shared/ProcessDesignRefusedNotice";
+import { getProcessDesignRefusal } from "@/lib/registries/useAgreementRegistry";
+import { MemberNotFound } from "@/app/(app)/s/_components/MemberNotFound";
 import { checkoutMeasureRefusals, executeAssemblyCheckout, type AssemblyCheckoutParams } from "@/lib/checkout/assemblyCheckout";
 import {
     deriveAgreementGroups,
@@ -67,10 +71,11 @@ import {
     type ListedPriceTranslation,
 } from "@/lib/composability/swapFunding";
 import { SwapFundingPanel } from "./SwapFundingPanel";
+import { FundingAuthorizeFailedLine, bondShortfall, fundingActLabel, fundingRequestOf, fundingSymbolOf, marginHolds, shortOfBond } from "./swapFundingAct";
 import { StepIndicator } from "@/components/shared/StepIndicator";
 import { buyerCheckoutStrip } from "@/lib/checkout/checkoutSteps";
 import { useSwapFunding, fundingBlocksTheAct } from "@/lib/composability/useSwapFunding";
-import { useFundingMargin, marginBlocksTheAct } from "@/lib/composability/useFundingMargin";
+import { useFundingMargin } from "@/lib/composability/useFundingMargin";
 import useTokenDecimals from "@/lib/core/useTokenDecimals";
 import { useApproveThenAct } from "@/hooks/useApproveThenAct";
 import { FieldControl } from "@/components/runtime/FieldControl";
@@ -83,7 +88,7 @@ import { truncateHex } from "@/lib/shared/formatHex";
 import { parseSendableToken, typedAmountRefusal } from "@/lib/shared/typedAmount";
 import { tokenFigure, tokenFigureWithSymbol } from "@/lib/shared/utils";
 import { useMemberBoundAssemblies, withBoundCoSellers } from "@/lib/registries/useMemberBoundAssemblies";
-import { displayNameForAddress } from "@/lib/registries/memberListing";
+import { displayNameForAddress, findListingByAddress, sellerPageHref } from "@/lib/registries/memberListing";
 import { formatMass, formatVolume } from "@/lib/registries/unitConversion";
 import { getClauseSpec, specSource } from "@/lib/shared/clauseSpecSource";
 import { freshBlindingStore, seedsForSignedInputs, signedInputsOf, withCheckoutBlinding, type CheckoutFills } from "@/lib/checkout/checkoutBlinding";
@@ -163,7 +168,7 @@ export function CheckoutView({ sellerAddress }: Props) {
     );
 
     const memberCatalog = useMemo(
-        () => sellerCatalogs.find((r) => hexEqual(r.address, sellerAddressLower)) ?? null,
+        () => findListingByAddress(sellerCatalogs, sellerAddressLower) ?? null,
         [sellerCatalogs, sellerAddressLower],
     );
 
@@ -184,6 +189,15 @@ export function CheckoutView({ sellerAddress }: Props) {
         () => sellerBoundAssemblies.map((a) => withBoundCoSellers(a, sellerCatalogs)),
         [sellerBoundAssemblies, sellerCatalogs],
     );
+
+    // The process designs the seller's profile binds that the SDK refuses for
+    // what they hold (`getProcessDesignRefusal`): each is left out of the
+    // choice set, as final, and the page says which and why. Read once the
+    // bound designs have answered, which is when a refusal is known.
+    const refusedDesigns = boundRead.status !== "present" ? [] : (memberCatalog?.processBindings ?? []).flatMap((binding) => {
+        const reason = getProcessDesignRefusal(binding.processDesignHash);
+        return reason ? [{ processDesignHash: binding.processDesignHash, reason }] : [];
+    });
 
     // The buyer's options ARE the seller's bound assemblies — each is one
     // option, labeled by the assembly's own name and keyed by its slug.
@@ -235,7 +249,7 @@ export function CheckoutView({ sellerAddress }: Props) {
         return [
             lead,
             ...namedCoSellers.map((a): NetworkRead<ResolutionUniverse[]> => {
-                const member = sellerCatalogs.find((m) => hexEqual(m.address, a));
+                const member = findListingByAddress(sellerCatalogs, a);
                 // A co-seller whose binding is not read yet is pending: never
                 // an empty list, never a path.
                 return member ? present(acceptedPaths(member, processDesignHash)) : PENDING;
@@ -319,11 +333,8 @@ export function CheckoutView({ sellerAddress }: Props) {
         party: buyer ?? undefined,
         currency: currency ?? undefined,
         fundingToken,
-        fundingSymbol: fundingCandidates.find((t) => hexEqual(t.address, fundingToken))?.symbol ?? "",
+        fundingSymbol: fundingSymbolOf(fundingCandidates, fundingToken),
     });
-    const [translationQuotes, setTranslationQuotes] = useState<
-        { key: string; byPrice: Record<string, { result: ListedPriceTranslation | null; failed: boolean }> } | null
-    >(null);
     // The buyer's own amounts, per listed price, in the denomination — a
     // decimal string as typed; absent = the venue quote stands.
     const [translationEdits, setTranslationEdits] = useState<Record<string, string>>({});
@@ -479,7 +490,7 @@ export function CheckoutView({ sellerAddress }: Props) {
         }
     })();
     const defaultOf = (seller: string): `0x${string}` | undefined =>
-        sellerCatalogs.find((c) => hexEqual(c.address, seller))?.defaultTokenAddress as `0x${string}` | undefined;
+        findListingByAddress(sellerCatalogs, seller)?.defaultTokenAddress as `0x${string}` | undefined;
     // Every price the plan lists, as its seller lists it: the lead's cart
     // lines, each bound contributor's catalog item (priced by the SAME
     // derivation the commit walk makes), the buyer's pick for the unbound
@@ -544,43 +555,39 @@ export function CheckoutView({ sellerAddress }: Props) {
     const translationKey = translated.length > 0 && swapFundingContracts && currency
         ? `${currency}|${translated.map((l) => `${l.key}:${l.listedToken}:${l.listedPrice}`).join(",")}`
         : null;
-    // The quotes are reset during render, on the render their key changes
-    // (`useDepsChanged`); the effect asks the venue only.
-    // Keyed on the client's chain: the wallet library keeps one client per
-    // chain, so a new chain is a new client.
-    const translationInputsChanged = useDepsChanged([translationKey, publicClient?.chain?.id]);
-    if (translationInputsChanged) {
-        setTranslationQuotes(
-            !translationKey || !publicClient || !swapFundingContracts || !currency
-                ? null
-                : { key: translationKey, byPrice: {} },
-        );
-    }
-    useEffect(() => {
-        if (!translationKey || !publicClient || !swapFundingContracts || !currency) return;
-        let canceled = false;
-        void Promise.all(translated.map(async (l) => {
-            try {
-                const result = await translateListedPrice(publicClient, swapFundingContracts.router, {
-                    denomination: currency,
-                    listedToken: l.listedToken!,
-                    listedPrice: l.listedPrice,
-                });
-                // No venue, no price from it, or nothing quoted for a price
-                // above zero: no price, the same as a failed quote.
-                if (!result || (result.amount === 0n && result.listedAmount > 0n)) return [l.key, { result: null, failed: true }] as const;
-                return [l.key, { result, failed: false }] as const;
-            } catch (e) {
-                // A failed quote shows nothing; the buyer may state the amount.
-                console.warn("[CheckoutView] venue quote failed:", e);
-                return [l.key, { result: null, failed: true }] as const;
-            }
-        })).then((entries) => { if (!canceled) setTranslationQuotes({ key: translationKey, byPrice: Object.fromEntries(entries) }); });
-        return () => { canceled = true; };
-        // The key carries every input the quotes read.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [translationKey, publicClient]);
-    const currentTranslations = translationQuotes && translationQuotes.key === translationKey ? translationQuotes.byPrice : null;
+    // The venue's quotes, read for the key (`useNetworkRead`): from the render
+    // the key changes in until its quotes land there is none, and an answer
+    // to an earlier key is never shown. The key carries every input the
+    // quotes read. Keyed on the client's chain: the wallet library keeps one
+    // client per chain, so a new chain is a new client.
+    const translationRead = useNetworkRead<Record<string, { result: ListedPriceTranslation | null; failed: boolean }>>(
+        translationKey && publicClient && swapFundingContracts && currency ? [translationKey, publicClient.chain?.id] : null,
+        async () => {
+            if (!publicClient || !swapFundingContracts || !currency) return PENDING;
+            return present(Object.fromEntries(await Promise.all(translated.map(async (l) => {
+                try {
+                    const result = await translateListedPrice(publicClient, swapFundingContracts.router, {
+                        denomination: currency,
+                        listedToken: l.listedToken!,
+                        listedPrice: l.listedPrice,
+                    });
+                    // No venue, no price from it, or nothing quoted for a price
+                    // above zero: no price, the same as a failed quote.
+                    if (!result || (result.amount === 0n && result.listedAmount > 0n)) return [l.key, { result: null, failed: true }] as const;
+                    return [l.key, { result, failed: false }] as const;
+                } catch (e) {
+                    // A failed quote shows nothing; the buyer may state the amount.
+                    console.warn("[CheckoutView] venue quote failed:", e);
+                    return [l.key, { result: null, failed: true }] as const;
+                }
+            }))));
+        },
+    );
+    // With no key there is nothing to translate; with one, no quote stands
+    // until the read answers.
+    const currentTranslations: Record<string, { result: ListedPriceTranslation | null; failed: boolean }> | null = !translationKey || !publicClient
+        ? null
+        : translationRead.status === "present" ? translationRead.value : {};
     // The buyer's amount for one translated price: what the buyer typed, else
     // the venue quote; null while neither stands (the order is held).
     const editedAmount = (key: string): bigint | null => {
@@ -618,34 +625,13 @@ export function CheckoutView({ sellerAddress }: Props) {
     // A failed read of the catalogs or of the seller's bound process designs
     // says that the network could not be read; one that answered with nothing
     // to read renders nothing. Neither shows "Member not found" or an empty choice set.
-    if (catalogsRead.status === "failed" || boundRead.status === "failed") {
-        return (
-            <div className="container mx-auto px-6 py-16 max-w-3xl">
-                <NetworkReadFailedNotice what="the seller and its process designs" testId="checkout-read-failed" />
-            </div>
-        );
-    }
-    if (catalogsRead.status === "absent" || boundRead.status === "absent") return null;
-    if (catalogsRead.status === "pending") {
-        return (
-            <div className="container mx-auto px-6 py-16 max-w-3xl">
-                <p className="text-xs font-semibold text-ink-muted mb-3">Checkout</p>
-                <h1 className="text-3xl font-bold text-ink-primary">Loading…</h1>
-            </div>
-        );
-    }
+    // The bound designs' read in flight does not hold the page: only the catalogs' does.
+    const unread = catalogsRead.status === "failed" || boundRead.status === "failed" || catalogsRead.status === "absent" || boundRead.status === "absent"
+        ? unreadOf([catalogsRead, boundRead]).status
+        : catalogsRead.status === "pending" ? "pending" : null;
+    if (unread) return <PageUnread status={unread} what="the seller and its process designs" testId="checkout-read-failed" eyebrow="Checkout" />;
 
-    if (!memberCatalog) {
-        return (
-            <div className="container mx-auto px-6 py-16 max-w-3xl space-y-4">
-                <p className="text-xs font-semibold text-ink-muted mb-3">Member not found</p>
-                <h1 className="text-3xl font-bold text-ink-primary">No member page for {truncateHex(sellerAddressLower, { head: 10, tail: 0 })}</h1>
-                <Link href="/discover" className="inline-block underline text-sm text-ink-primary hover:text-ink-body">
-                    ← Back to discover
-                </Link>
-            </div>
-        );
-    }
+    if (!memberCatalog) return <MemberNotFound address={sellerAddressLower} />;
 
     // Sub-orders the adopting seller's catalog leaves UNBOUND take the buyer's
     // checkout-time choice; bound sub-orders keep the catalog's designation
@@ -751,13 +737,11 @@ export function CheckoutView({ sellerAddress }: Props) {
     const lockedTotal: bigint | null = planTotal === null
         ? null
         : planTotal > 0n ? calculateBonds(planTotal, planTotal).buyerBond : 0n;
-    const hasInsufficientBalance = !!buyer && tokenBalance !== undefined && lockedTotal !== null && balance < lockedTotal;
+    const hasInsufficientBalance = !!buyer && shortOfBond(tokenBalance, lockedTotal);
     // What the buyer lacks of the process's lock, in its token: derived from
     // the balance read and the whole process's lock, and null while either is
     // unknown (a failed read or one in flight) or decimals() has not answered.
-    const buyerShortfall = hasInsufficientBalance && tokenBalance !== undefined && lockedTotal !== null && tokenDecimals !== undefined
-        ? { amount: lockedTotal - tokenBalance, decimals: tokenDecimals }
-        : null;
+    const buyerShortfall = buyer ? bondShortfall(tokenBalance, lockedTotal, tokenDecimals) : null;
     // Each order's buyer bond, one swap leg each. Every leg draws on the same
     // funding token and pulls its own cap from the one Permit2 allowance, so
     // the cap the panel asks the buyer to authorize is the sum of each leg's
@@ -768,14 +752,8 @@ export function CheckoutView({ sellerAddress }: Props) {
     // maximum input (the funding token's units, not the bond's) — the one
     // derived state the funding panel shows and the place-order button obeys.
     const buyerFunding = swapFunding.authorizationFor(buyerMargin.maxInput);
-    const marginHeld = !!fundingToken && marginBlocksTheAct(buyerMargin);
-    const buyerFundingRequest = fundingToken
-        ? {
-            inputToken: fundingToken,
-            ...(buyerMargin.bps !== null ? { slippageBps: buyerMargin.bps } : {}),
-            ...(swapFunding.allowance !== undefined ? { approvedInput: swapFunding.allowance } : {}),
-        }
-        : undefined;
+    const marginHeld = marginHolds(fundingToken, buyerMargin);
+    const buyerFundingRequest = fundingRequestOf(fundingToken, buyerMargin, swapFunding.allowance);
 
     // Every order in the assembly — root + sub-orders — surfaced for review:
     // the buyer signs and bonds ALL of them. Each clause renders its COMPOSED
@@ -794,17 +772,18 @@ export function CheckoutView({ sellerAddress }: Props) {
     // and every required field is filled.
     const termsReady = clauseSpecsLoaded && missingFills.length === 0;
 
+    // Mass and volume are declared in grams and millilitres; a seller that
+    // declares no unit system has them shown as declared, which is the metric form.
     const cartUnitSystem = memberCatalog.unitSystem ?? "metric";
-    const cartMassGrams = cartItems.reduce((sum, cartItem) => {
-        const catalogItem = memberCatalog.items.find((m) => m.id === cartItem.catalogItemId);
-        if (!catalogItem?.massGrams) return sum;
-        return sum + catalogItem.massGrams * cartItem.quantity;
-    }, 0);
-    const cartVolumeMl = cartItems.reduce((sum, cartItem) => {
-        const catalogItem = memberCatalog.items.find((m) => m.id === cartItem.catalogItemId);
-        if (!catalogItem?.volumeMl) return sum;
-        return sum + catalogItem.volumeMl * cartItem.quantity;
-    }, 0);
+    const catalogItemOf = (catalogItemId: string) => memberCatalog.items.find((m) => m.id === catalogItemId);
+    // A measure is read off the catalog item's own typed property, never by a quoted name.
+    const cartMeasure = (measureOf: (catalogItem: NonNullable<typeof memberCatalog>["items"][number]) => number | undefined) =>
+        cartItems.reduce((sum, cartItem) => {
+            const catalogItem = catalogItemOf(cartItem.catalogItemId);
+            return sum + ((catalogItem && measureOf(catalogItem)) || 0) * cartItem.quantity;
+        }, 0);
+    const cartMassGrams = cartMeasure((catalogItem) => catalogItem.massGrams);
+    const cartVolumeMl = cartMeasure((catalogItem) => catalogItem.volumeMl);
 
     // ONE walk-params construction — the race's dry draft walks and the final
     // commit walk MUST build from identical inputs (the walk's digest
@@ -849,7 +828,7 @@ export function CheckoutView({ sellerAddress }: Props) {
                 unitPrice: cartUnitAmount(item)!.toString(),
                 // The catalog item as the seller lists it now: a composed
                 // clause's declared catalog measures read from it.
-                catalogItem: memberCatalog.items.find((m) => m.id === item.catalogItemId),
+                catalogItem: catalogItemOf(item.catalogItemId),
                 clauseValues: item.clauseValues,
             })),
             assembly: pickedAssembly,
@@ -1105,7 +1084,7 @@ export function CheckoutView({ sellerAddress }: Props) {
     return (
         <div data-testid="checkout-view" data-seller-address={sellerAddressLower} className="container mx-auto px-6 py-10 max-w-2xl space-y-6">
             <div>
-                <Link href={`/s/view?seller=${sellerAddressLower}`} className="text-sm text-ink-muted hover:text-ink-primary">
+                <Link href={sellerPageHref(sellerAddressLower)} className="text-sm text-ink-muted hover:text-ink-primary">
                     ← Back to {memberCatalog.name}
                 </Link>
             </div>
@@ -1124,7 +1103,7 @@ export function CheckoutView({ sellerAddress }: Props) {
                 {cartItems.length === 0 ? (
                     <p className="text-sm text-ink-muted">
                         Your cart is empty.{" "}
-                        <Link href={`/s/view?seller=${sellerAddressLower}`} className="underline text-ink-primary hover:text-ink-body">
+                        <Link href={sellerPageHref(sellerAddressLower)} className="underline text-ink-primary hover:text-ink-body">
                             Browse {memberCatalog.name}&apos;s catalog
                         </Link>{" "}
                         to add items.
@@ -1189,7 +1168,7 @@ export function CheckoutView({ sellerAddress }: Props) {
                                     the seller countersigns it or declines.
                                 </p>
                                 {translated.map((l) => {
-                                    const listedSymbol = sellerCatalogs.find((c) => hexEqual(c.address, l.seller))?.acceptedTokens
+                                    const listedSymbol = findListingByAddress(sellerCatalogs, l.seller)?.acceptedTokens
                                         ?.find((t) => !!l.listedToken && hexEqual(t.address, l.listedToken))?.symbol ?? "";
                                     const quote = currentTranslations?.[l.key];
                                     const typed = translationEdits[l.key];
@@ -1456,6 +1435,9 @@ export function CheckoutView({ sellerAddress }: Props) {
                             seller offers more than one. The options + labels come
                             from the assemblies themselves; the checkout hardcodes
                             no modality. */}
+                        {refusedDesigns.map((refused) => (
+                            <ProcessDesignRefusedNotice key={refused.processDesignHash} {...refused} testId="checkout-design-refused" />
+                        ))}
                         {assemblyOptions.length === 1 && (
                             <div>
                                 <p className="text-xs font-semibold text-ink-muted mb-1">Method</p>
@@ -1540,11 +1522,7 @@ export function CheckoutView({ sellerAddress }: Props) {
                                 shortfall={buyerShortfall}
                             />
                         )}
-                        {swapFunding.authorizeFailed && (
-                            <p className="text-error-fg text-xs" data-testid="funding-authorize-error">
-                                The funding token was not authorized: the wallet refused it or the transaction reverted.
-                            </p>
-                        )}
+                        {swapFunding.authorizeFailed && <FundingAuthorizeFailedLine />}
 
                         {/* A declared composition this frontend does not
                             perform: one line per clause, and no input. */}
@@ -1604,10 +1582,7 @@ export function CheckoutView({ sellerAddress }: Props) {
                             when every named seller accepts the batch path. */}
                         {pickedAssembly && batchPossible && (
                             <RelayPanel
-                                read={checkoutRelays.read}
-                                setting={checkoutRelays.setting}
-                                onSetting={checkoutRelays.setSetting}
-                                onChoose={checkoutRelays.choose}
+                                relays={checkoutRelays}
                                 testIdPrefix="checkout"
                             />
                         )}
@@ -1678,13 +1653,8 @@ export function CheckoutView({ sellerAddress }: Props) {
                                     ? "Approving payment…"
                                     : placingOrder
                                         ? "Placing order…"
-                                        : buyerFunding === "needed"
-                                            ? "Authorize the funding token first"
-                                        : fundingBlocksTheAct(buyerFunding)
-                                            ? "Checking the funding authorization…"
-                                        : marginHeld
-                                            ? "Fix the slippage margin first"
-                                        : !currency
+                                        : fundingActLabel(buyerFunding, marginHeld)
+                                        ?? (!currency
                                             ? "Seller hasn't set a denomination"
                                             : checkoutRefusals.length > 0
                                                 ? "This order cannot be placed"
@@ -1694,7 +1664,7 @@ export function CheckoutView({ sellerAddress }: Props) {
                                                     ? (clauseSpecsFailed ? "Place order" : "Reading the agreement terms…")
                                                     : missingFills.length > 0
                                                         ? "Fill the required terms above"
-                                                        : "Place order"}
+                                                        : "Place order")}
                         </Button>
                         )}
 

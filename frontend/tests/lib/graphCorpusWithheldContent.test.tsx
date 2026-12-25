@@ -15,10 +15,10 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/noAnalyst";
 import { COORDINATOR, CORE, VERIFIER } from "../support/parties";
 import { act, render, screen, waitFor } from "@testing-library/react";
-import { attestationLog, word } from "./__fixtures__/coreLogs";
-import { cachedGetLogsMock, CLIENT } from "../support/graphCorpusNet";
+import { ATTESTED_CLAUSE as CLAUSE, batchedAttestation as withheldB, cachedGetLogsMock, CLIENT, directAttestation as withheldA } from "../support/graphCorpusNet";
 
 const { gateway, NO_ASSEMBLIES, params } = vi.hoisted(() => ({
     gateway: { release: null as null | (() => void), asked: 0 },
@@ -43,17 +43,10 @@ vi.mock("@/lib/core/witnessContent", () => ({
     },
 }));
 vi.mock("@/lib/registries/assemblyChoices", () => ({ useAssemblyChoices: () => NO_ASSEMBLIES }));
-vi.mock("@/lib/data/analystEndpoint", () => ({ getAnalystUrl: () => null, readAnalystStatus: async () => null, askAnalyst: async () => null }));
 vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/data/explore", () => params.current));
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => CLIENT }));
 
 import { DataExplorer } from "@/components/data/DataExplorer";
-
-const PROCESS = word(0xa7);
-const CLAUSE = word(0xc1a);
-const ATTESTER = "0x00000000000000000000000000000000000000a1" as const;
-const withheldA = attestationLog({ address: COORDINATOR, blockNumber: 6n, orderHash: word(0x0d1), processId: PROCESS, attester: ATTESTER, clauseId: CLAUSE, contentRef: word(0xd1) });
-const withheldB = attestationLog({ address: VERIFIER, blockNumber: 8n, orderHash: word(0x0b1), processId: PROCESS, attester: ATTESTER, clauseId: CLAUSE, stage: 1, contentRef: word(0xba) });
 
 describe("/data/explore draws the chain's graphs before the gateway answers for withheld content", () => {
     beforeEach(() => {

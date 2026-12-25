@@ -36,7 +36,7 @@ import {
     type AddresseeBlock,
 } from "@/lib/data/handoff/addressDetail";
 import { useCeremonyPanel } from "@/lib/data/handoff/useCeremonyChannel";
-import { CeremonyBatchPathLine, CeremonyPanelFrame, CeremonyRequestButton } from "@/components/runtime/CeremonyPanelFrame";
+import { CeremonyAnchorVerdict, CeremonyPanelFrame, CeremonyRequestButton, CeremonyStatusLines } from "@/components/runtime/CeremonyPanelFrame";
 import type { InteractionSurfaceProps } from "@/components/runtime/interactionSurfaces";
 
 /** The stage the address detail's anchor is filed at, and read back at. */
@@ -138,16 +138,12 @@ export function AddressDetailPanel({ orderHash, clauseKey, buyer, seller, path }
                             {detail.notifyContact ? ` — ${detail.notifyContact}` : ""}
                         </p>
                     )}
-                    {anchored === "verified" && (
-                        <p className="text-xs font-semibold text-success-fg" data-testid="interaction-address-verified">
-                            ✓ Matches the on-chain anchor
-                        </p>
-                    )}
-                    {anchored === "missing" && (
-                        <p className="text-xs text-warning-fg" data-testid="interaction-address-unanchored">
-                            No on-chain anchor found for this detail yet.
-                        </p>
-                    )}
+                    <CeremonyAnchorVerdict
+                        anchored={anchored}
+                        testIdPrefix="interaction-address"
+                        verified="Matches the on-chain anchor"
+                        missing="No on-chain anchor found for this detail yet."
+                    />
                 </div>
             )}
 
@@ -193,20 +189,15 @@ export function AddressDetailPanel({ orderHash, clauseKey, buyer, seller, path }
                     </Button>
                 </div>
             )}
-            {path === "batch" && <CeremonyBatchPathLine testId="interaction-address-batch-path" />}
-            {!peerPubKey && !sent && !requested && !detail && (
-                <p className="text-[11px] text-ink-muted" data-testid="interaction-address-waiting">
-                    Once either side requests, the other can share — encrypted to this
-                    order alone.
-                </p>
-            )}
-            {sent && (
-                <p className="text-xs font-semibold text-success-fg" data-testid="interaction-address-sent">
-                    ✓ Shared privately — fingerprint anchored on-chain
-                </p>
-            )}
-
-            {error && <p className="text-xs text-error-fg" data-testid="interaction-address-error">{error}</p>}
+            <CeremonyStatusLines
+                testIdPrefix="interaction-address"
+                onBatchPath={path === "batch"}
+                waiting={!peerPubKey && !sent && !requested && !detail}
+                waitingText="Once either side requests, the other can share — encrypted to this order alone."
+                sent={sent}
+                sentText="Shared privately — fingerprint anchored on-chain"
+                error={error}
+            />
         </CeremonyPanelFrame>
     );
 }

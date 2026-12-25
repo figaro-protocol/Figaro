@@ -72,30 +72,18 @@ vi.mock("@/lib/registries/useMemberBoundAssemblies", () => ({
     withBoundCoSellers: (a: unknown) => a,
 }));
 vi.mock("@figaro-protocol/sdk", async (importOriginal) => {
-    const { unboundSubOrderSdkMock, subOrderPlan, CO_SELLER } = await import("../support/checkoutPageMock");
-    return {
-        ...unboundSubOrderSdkMock(await importOriginal<typeof import("@figaro-protocol/sdk")>()),
-        planSubOrderSellers: () => subOrderPlan(CO_SELLER, "ride"),
-    };
+    const { pinnedDesignSdkMock, subOrderPlan, CO_SELLER, DESIGN_HASH } = await import("../support/checkoutPageMock");
+    return pinnedDesignSdkMock(await importOriginal<typeof import("@figaro-protocol/sdk")>(), { designHash: DESIGN_HASH, plan: () => subOrderPlan(CO_SELLER, "ride") });
 });
-vi.mock("@/lib/checkout", () => ({
-    useCommerce: () => ({ address: BUYER }),
-    useCheckout: (_token: unknown, spender: unknown) => {
-        H.spenders.push(spender);
-        const hand = (as: "root" | "sub") => async (preview: { commitment: unknown; agreement: unknown }) => {
-            H.signed.push({ as, commitment: preview.commitment, agreement: preview.agreement });
-            return { commitment: preview.commitment, agreement: preview.agreement, buyerSig: "0x" };
-        };
-        return {
-            decimals: 18, decimalsReady: true, balance: 10n ** 30n, needsAuthorization: () => false, authorize: vi.fn(),
-            authorization: { isPending: false, isConfirming: false, isSuccess: false, isError: false },
-            signRoot: hand("root"), signAndShare: hand("sub"),
-            order: { step: "idle", error: null, payload: null },
-        };
-    },
+vi.mock("@/lib/checkout", async () => (await import("../support/checkoutPageMock")).checkoutMock(() => BUYER, (_token, spender) => {
+    H.spenders.push(spender);
+    const hand = (as: "root" | "sub") => async (preview: { commitment: unknown; agreement: unknown }) => {
+        H.signed.push({ as, commitment: preview.commitment, agreement: preview.agreement });
+        return { commitment: preview.commitment, agreement: preview.agreement, buyerSig: "0x" };
+    };
+    return { balance: 10n ** 30n, signRoot: hand("root"), signAndShare: hand("sub") };
 }));
 vi.mock("@/lib/checkout/cartStore", async () => (await import("../support/checkoutPageMock")).cartMock());
-vi.mock("@/lib/checkout/dispatchRace", () => ({ useDispatchRace: () => ({ result: null }), postToAgentEndpoint: vi.fn() }));
 vi.mock("@/lib/core/useTokenApproval", () => ({ default: () => ({ needsApproval: () => false, allowanceKnown: true }) }));
 vi.mock("@/hooks/useApproveThenAct", () => ({
     useApproveThenAct: () => ({
@@ -104,10 +92,10 @@ vi.mock("@/hooks/useApproveThenAct", () => ({
 }));
 vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: "DNM" }) }));
 vi.mock("@/lib/core/useTokenBalance", () => ({ default: () => ({ read: { status: "present", value: 10n ** 30n }, refetch: () => {} }) }));
-vi.mock("@/components/runtime/DispatchRacePanel", () => ({ DispatchRacePanel: () => null }));
 vi.mock("@/app/(app)/s/checkout/_components/SwapFundingPanel", () => ({ SwapFundingPanel: () => null }));
 
 import "../support/checkoutPageQuiet";
+import "../support/checkoutNoRace";
 import { CheckoutView } from "@/app/(app)/s/checkout/_components/CheckoutView";
 
 const E18 = 10n ** 18n;

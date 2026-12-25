@@ -13,6 +13,15 @@ export const COMMITMENT = madeUpCommitment({
     payment: 2500n, runningTotal: 2500n, checkoutHash: `0x${"c4".repeat(32)}`, commitDeadline: 9_999_999_999n,
 });
 
+/** The leg that commitment's bond is funded through: 5000 of its token, bought with another on the local chain. */
+export const FUNDING_LEG = {
+    chainId: 31337,
+    inputToken: `0x${"11".repeat(20)}`,
+    currency: COMMITMENT.token,
+    bondAmount: 5000n,
+    deadline: 9_999_999_999n,
+} as const;
+
 vi.mock("@/lib/composability/contracts", () => ({
     getWitnessSwapAndCommitCoordinator: () => "0x" + "c0".repeat(20),
 }));

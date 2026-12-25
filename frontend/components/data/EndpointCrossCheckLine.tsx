@@ -11,6 +11,7 @@
 import Link from "@/components/shared/Link";
 import type { ReadScope } from "@figaro-protocol/sdk/derive";
 import { OWN_ENDPOINTS_HREF } from "@/lib/shared/userEndpoints";
+import { plural } from "@/lib/shared/utils";
 import { useSecondEndpointCheck, type SecondEndpointCheck } from "@/lib/data/useSecondEndpointCheck";
 
 /** The line for one state of the comparison, over `scope`. */
@@ -44,7 +45,7 @@ function EndpointCrossCheckText({ check, scope }: { check: SecondEndpointCheck; 
                 return (
                     <>
                         {check.host} and {scope?.endpoint} returned different logs of the order emitters in {blocks}:{" "}
-                        {disputed} log{disputed === 1 ? "" : "s"} one of them lacks. This page cannot tell which is
+                        {plural(disputed, "log", "logs")} one of them lacks. This page cannot tell which is
                         complete; the figures on it are {scope?.endpoint}&apos;s.
                     </>
                 );

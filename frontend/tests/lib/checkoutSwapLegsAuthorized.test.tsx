@@ -13,15 +13,13 @@
  * one cap over the whole locked total.
  */
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import "../support/orderFlowQuiet";
 import { renderHook, waitFor } from "@testing-library/react";
-import { agreementHashOf, hashCommitmentStruct, type Hex, type HydratedProcessDesign } from "@figaro-protocol/sdk";
+import { hashCommitmentStruct, type Hex, type HydratedProcessDesign } from "@figaro-protocol/sdk";
 
 const INPUT_TOKEN = "0x00000000000000000000000000000000000000f1" as const;
 
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => "0x1111111111111111111111111111111111111111" }, {
-    useWalletClient: () => ({ data: null }),
-    useSignTypedData: () => ({ signTypedDataAsync: async () => `0x${"11".repeat(65)}` }),
-}));
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).signingWagmiMock({ address: () => "0x1111111111111111111111111111111111111111" }));
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x0Dac9D673a37cEAfc220eb0B5646375A6Eb88cb5" }));
 vi.mock("@/lib/composability/contracts", async (importOriginal) => ({
@@ -48,17 +46,14 @@ vi.mock("@/lib/composability/swapVenue", async (importOriginal) => ({
 }));
 vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(6));
 vi.mock("@/lib/core/useTokenBalance", () => ({ default: () => ({ read: { status: "present", value: 10n ** 30n } }) }));
-vi.mock("@/lib/core/useFigaroActions", () => ({ useFigaroActions: () => ({ commit: vi.fn() }) }));
-vi.mock("@/lib/composability/useSwapAndCommitActions", () => ({ useSwapAndCommitActions: () => ({ swapAndCommit: vi.fn() }) }));
-vi.mock("@/lib/data/runtimeServicesContext", () => ({ useRuntimeServices: () => ({}) }));
 
-import { loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
 import { executeAssemblyCheckout, planProcessOrders, type AssemblyCheckoutParams } from "@/lib/checkout/assemblyCheckout";
 import { useOrderCommitmentFlow, type BuyerFundingRequest } from "@/lib/checkout/orderCommitmentFlow";
 import { useFundingMargin } from "@/lib/composability/useFundingMargin";
 import type { OrderPreview } from "@/lib/checkout/orderPreview";
 import type { BoundAssembly } from "@/lib/registries/useMemberBoundAssemblies";
-import { canonicalFileBytes, keyOf, pinSpec, primeClauseSpecs } from "./primeClauseSpecs";
+import { hydrateAuthored, keyOf, pinSpec, primeClauseSpecs } from "./primeClauseSpecs";
+import { loadPinnedBesideFiles } from "../support/pinnedSpec";
 
 const BUYER = "0x1111111111111111111111111111111111111111" as const;
 const LEAD = "0x2222222222222222222222222222222222222222" as const;
@@ -79,25 +74,15 @@ let params: AssemblyCheckoutParams & { salt: (nodeId: string) => bigint; deadlin
 
 beforeAll(async () => {
     await primeClauseSpecs(["figaro-commerce"]);
-    setClauseSpecFetcher(async (uri) => (uri === "mem://swap-legs-service" ? SERVICE.bytes : canonicalFileBytes(uri)));
-    await loadClauseSpec(SERVICE.clauseKey, "mem://swap-legs-service");
-    const root = { [keyOf("figaro-commerce")]: {} };
+    await loadPinnedBesideFiles({ "mem://swap-legs-service": SERVICE });
     const sub = { [SERVICE.clauseKey]: {} };
-    const rootHash = agreementHashOf({ clauses: root });
-    const subHash = agreementHashOf({ clauses: sub });
-    hydrated = {
-        assembly: {
-            agreements: [
-                { id: "agreement-0", agreementHash: rootHash, clauses: {}, follows: [] },
-                { id: "agreement-1", agreementHash: subHash, clauses: {}, follows: ["agreement-0"] },
-                { id: "agreement-2", agreementHash: subHash, clauses: {}, follows: ["agreement-0"] },
-            ],
-        },
-        agreements: {
-            [rootHash.toLowerCase() as Hex]: { clauses: root },
-            [subHash.toLowerCase() as Hex]: { clauses: sub },
-        },
-    };
+    hydrated = hydrateAuthored({
+        agreements: [
+            { id: "agreement-0", clauses: { [keyOf("figaro-commerce")]: {} } },
+            { id: "agreement-1", clauses: sub, follows: ["agreement-0"] },
+            { id: "agreement-2", clauses: sub, follows: ["agreement-0"] },
+        ],
+    }, { compose: false });
     params = {
         buyer: BUYER,
         leadSellerAddress: LEAD,

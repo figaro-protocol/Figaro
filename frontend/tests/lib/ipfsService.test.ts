@@ -2,21 +2,16 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { witnessContentCid, witnessContentCidBase32 } from "@figaro-protocol/sdk/derive";
-import { sha256 } from "viem";
 import { ADDRESS_SERVICE_NEEDS_NODE_LINE, DEFAULT_IPFS_SERVICE, MAX_IPFS_DOCUMENT_BYTES, NO_PUBLISH_TARGET_LINE, NoPublishTargetError, activePublishTarget, contentRetryDelayMs, extractIpfsCid, fetchCappedContent, ipfsTimeoutForBytes, resolveContentUri, resolveMemberDocumentUri, type PublishTarget } from "@/lib/shared/ipfsService";
 import { checkContentAddress, parseIpfsUri } from "@figaro-protocol/sdk";
 import { DEFAULT_PIN_SERVICE_INTERFACE, PIN_STATUS_INTERVAL_MS, PIN_STATUS_READS, pinServiceInterface, registerPinServiceInterface, type AddressPinner } from "@/lib/shared/contentPublishers";
-
-/** The CIDv1 of `bytes` as one raw block under sha2-256, in base 16: the
- *  address a node or a service answers for a one-chunk file. */
-function rawCidOf(bytes: Uint8Array): string {
-    return `f01551220${sha256(bytes).slice(2)}`;
-}
+import { setUserEndpoints } from "../support/browserState";
+import { cidOf } from "../support/contentAddress";
 
 /** The address of the file a multipart publish carries. */
 async function addressOfFormFile(body: unknown): Promise<string> {
     const file = (body as FormData).get("file") as Blob;
-    return rawCidOf(new Uint8Array(await file.arrayBuffer()));
+    return cidOf(new Uint8Array(await file.arrayBuffer()));
 }
 
 /** A JSON answer with `status`. */
@@ -35,11 +30,6 @@ function publishTarget(): PublishTarget {
     const target = activePublishTarget();
     if ("refused" in target) throw new Error(target.refused);
     return target;
-}
-
-/** The visitor's own endpoint settings, as `/endpoints` stores them. */
-function setEndpoints(settings: Record<string, string>): void {
-    localStorage.setItem("figaro.user-endpoints", JSON.stringify(settings));
 }
 
 /** Every source file a build compiles or configures from: the app's own tree
@@ -100,13 +90,13 @@ describe("ipfsService", () => {
 
         it("a setting that names no interface reaches the service through the upload interface, with the user's own token", async () => {
             vi.stubEnv("NEXT_PUBLIC_IPFS_API_URL", "");
-            setEndpoints({ pinServiceUrl: "https://pins.example.com/", pinServiceToken: "user-token" });
+            setUserEndpoints({ pinServiceUrl: "https://pins.example.com/", pinServiceToken: "user-token" });
             const fetchMock = honest("IpfsHash");
             globalThis.fetch = fetchMock;
 
             const result = await DEFAULT_IPFS_SERVICE.publishJSON({ hello: "world" });
 
-            expect(result.cid).toBe(rawCidOf(new TextEncoder().encode('{"hello":"world"}')));
+            expect(result.cid).toBe(cidOf(new TextEncoder().encode('{"hello":"world"}')));
             const [url, init] = fetchMock.mock.calls[0];
             expect(url).toBe("https://pins.example.com/pinning/pinFileToIPFS");
             expect(init?.headers).toEqual({ Authorization: "Bearer user-token" });
@@ -115,30 +105,30 @@ describe("ipfsService", () => {
 
         it("a service with no token is not a target", () => {
             vi.stubEnv("NEXT_PUBLIC_IPFS_API_URL", "");
-            setEndpoints({ pinServiceUrl: "https://pins.example.com" });
+            setUserEndpoints({ pinServiceUrl: "https://pins.example.com" });
             expect(activePublishTarget()).toEqual({ refused: NO_PUBLISH_TARGET_LINE });
         });
 
         it("a user's own node beats a service that takes uploads and the build's node", async () => {
-            setEndpoints({ ipfsApiUrl: "http://my-node:5001", pinServiceUrl: "https://pins.example.com", pinServiceToken: "user-token" });
+            setUserEndpoints({ ipfsApiUrl: "http://my-node:5001", pinServiceUrl: "https://pins.example.com", pinServiceToken: "user-token" });
             const fetchMock = honest("Hash");
             globalThis.fetch = fetchMock;
 
             const result = await DEFAULT_IPFS_SERVICE.publishJSON({ hello: "world" });
 
-            expect(result.cid).toBe(rawCidOf(new TextEncoder().encode('{"hello":"world"}')));
+            expect(result.cid).toBe(cidOf(new TextEncoder().encode('{"hello":"world"}')));
             expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual(["http://my-node:5001/api/v0/add?pin=true"]);
         });
 
         it("the user's service beats the node the build names", () => {
-            setEndpoints({ pinServiceUrl: "https://pins.example.com", pinServiceToken: "user-token" });
+            setUserEndpoints({ pinServiceUrl: "https://pins.example.com", pinServiceToken: "user-token" });
             const target = publishTarget();
             expect(target.node).toBeNull();
             expect(target.service?.api).toBe("https://pins.example.com");
         });
 
         it("reports a 403 on unpin as a refusal carrying the service's answer", async () => {
-            setEndpoints({ pinServiceUrl: "https://pins.example.com", pinServiceToken: "user-token" });
+            setUserEndpoints({ pinServiceUrl: "https://pins.example.com", pinServiceToken: "user-token" });
             globalThis.fetch = vi.fn().mockResolvedValue({
                 ok: false,
                 status: 403,
@@ -152,7 +142,7 @@ describe("ipfsService", () => {
         });
 
         it("a 404 on unpin is absence — the state unpin exists to reach", async () => {
-            setEndpoints({ pinServiceUrl: "https://pins.example.com", pinServiceToken: "user-token" });
+            setUserEndpoints({ pinServiceUrl: "https://pins.example.com", pinServiceToken: "user-token" });
             globalThis.fetch = vi.fn().mockResolvedValue({
                 ok: false,
                 status: 404,
@@ -184,11 +174,11 @@ describe("ipfsService", () => {
                         origins: async () => [],
                     }),
                 });
-                setEndpoints({ pinServiceUrl: "https://store.example.org", pinServiceToken: "k", pinServiceInterface: "raw-object-store" });
+                setUserEndpoints({ pinServiceUrl: "https://store.example.org", pinServiceToken: "k", pinServiceInterface: "raw-object-store" });
                 const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
                     if (url === "https://store.example.org/v2/objects") {
                         const bytes = new Uint8Array(await (init?.body as Blob).arrayBuffer());
-                        return jsonAnswer({ data: { address: rawCidOf(bytes) } });
+                        return jsonAnswer({ data: { address: cidOf(bytes) } });
                     }
                     return jsonAnswer({});
                 });
@@ -197,7 +187,7 @@ describe("ipfsService", () => {
                 const cid = await DEFAULT_IPFS_SERVICE.pinJSON({ a: 1 });
                 await DEFAULT_IPFS_SERVICE.unpin(cid);
 
-                expect(cid).toBe(rawCidOf(new TextEncoder().encode('{"a":1}')));
+                expect(cid).toBe(cidOf(new TextEncoder().encode('{"a":1}')));
                 expect(fetchMock.mock.calls.slice(0, 1).map(([url, init]) => [url, init?.method])).toEqual([["https://store.example.org/v2/objects", "PUT"]]);
                 expect(fetchMock.mock.calls.some(([url, init]) => url === `https://store.example.org/v2/objects/${cid}` && init?.method === "DELETE")).toBe(true);
                 expect(fetchMock.mock.calls.some(([url]) => String(url).includes("/pinning/"))).toBe(false);
@@ -205,8 +195,8 @@ describe("ipfsService", () => {
 
             it("the address check refuses a service that answers another address", async () => {
                 vi.stubEnv("NEXT_PUBLIC_IPFS_API_URL", "");
-                setEndpoints({ pinServiceUrl: "https://pins.example.com", pinServiceToken: "user-token" });
-                const other = rawCidOf(new TextEncoder().encode("other bytes"));
+                setUserEndpoints({ pinServiceUrl: "https://pins.example.com", pinServiceToken: "user-token" });
+                const other = cidOf(new TextEncoder().encode("other bytes"));
                 globalThis.fetch = vi.fn(async () => jsonAnswer({ IpfsHash: other })) as unknown as typeof fetch;
 
                 await expect(DEFAULT_IPFS_SERVICE.publishJSON({ hello: "world" })).rejects.toThrow(
@@ -216,14 +206,14 @@ describe("ipfsService", () => {
 
             it("a service that answers an address in a form no reader here can check is refused too", async () => {
                 vi.stubEnv("NEXT_PUBLIC_IPFS_API_URL", "");
-                setEndpoints({ pinServiceUrl: "https://pins.example.com", pinServiceToken: "user-token" });
+                setUserEndpoints({ pinServiceUrl: "https://pins.example.com", pinServiceToken: "user-token" });
                 globalThis.fetch = vi.fn(async () => jsonAnswer({ IpfsHash: "bafyreia" + "a".repeat(52) })) as unknown as typeof fetch;
 
                 await expect(DEFAULT_IPFS_SERVICE.pinJSON({ hello: "world" })).rejects.toThrow(/a form this site cannot check against the content/);
             });
 
             it("the IPFS Pinning Service API: the node adds and provides the bytes, the service pins the checked address with the node's origins", async () => {
-                setEndpoints({ ipfsApiUrl: "http://my-node:5001", pinServiceUrl: "https://psa.example.net", pinServiceToken: "t", pinServiceInterface: "pinning-service-api" });
+                setUserEndpoints({ ipfsApiUrl: "http://my-node:5001", pinServiceUrl: "https://psa.example.net", pinServiceToken: "t", pinServiceInterface: "pinning-service-api" });
                 const peer = "/ip4/203.0.113.9/tcp/4001/p2p/12D3KooWPeer";
                 const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
                     if (url === "http://my-node:5001/api/v0/add?pin=true") return jsonAnswer({ Hash: await addressOfFormFile(init?.body) });
@@ -236,7 +226,7 @@ describe("ipfsService", () => {
 
                 const cid = await DEFAULT_IPFS_SERVICE.pinJSON({ hello: "world" });
 
-                expect(cid).toBe(rawCidOf(new TextEncoder().encode('{"hello":"world"}')));
+                expect(cid).toBe(cidOf(new TextEncoder().encode('{"hello":"world"}')));
                 const pin = fetchMock.mock.calls.find(([url]) => url === "https://psa.example.net/pins");
                 expect(pin?.[1]?.method).toBe("POST");
                 expect((pin?.[1]?.headers as Record<string, string>).Authorization).toBe("Bearer t");
@@ -244,9 +234,9 @@ describe("ipfsService", () => {
             });
 
             it("the IPFS Pinning Service API asks no pin of an address the check refused", async () => {
-                setEndpoints({ ipfsApiUrl: "http://my-node:5001", pinServiceUrl: "https://psa.example.net", pinServiceToken: "t", pinServiceInterface: "pinning-service-api" });
+                setUserEndpoints({ ipfsApiUrl: "http://my-node:5001", pinServiceUrl: "https://psa.example.net", pinServiceToken: "t", pinServiceInterface: "pinning-service-api" });
                 const fetchMock = vi.fn(async (url: string) =>
-                    url.endsWith("/api/v0/add?pin=true") ? jsonAnswer({ Hash: rawCidOf(new TextEncoder().encode("x")) }) : jsonAnswer({}, 202));
+                    url.endsWith("/api/v0/add?pin=true") ? jsonAnswer({ Hash: cidOf(new TextEncoder().encode("x")) }) : jsonAnswer({}, 202));
                 globalThis.fetch = fetchMock as unknown as typeof fetch;
 
                 await expect(DEFAULT_IPFS_SERVICE.pinJSON({ hello: "world" })).rejects.toThrow(/does not hash to/);
@@ -254,7 +244,7 @@ describe("ipfsService", () => {
             });
 
             it("a pin the service reports as failed is a failure with the service's reason", async () => {
-                setEndpoints({ ipfsApiUrl: "http://my-node:5001", pinServiceUrl: "https://psa.example.net", pinServiceToken: "t", pinServiceInterface: "pinning-service-api" });
+                setUserEndpoints({ ipfsApiUrl: "http://my-node:5001", pinServiceUrl: "https://psa.example.net", pinServiceToken: "t", pinServiceInterface: "pinning-service-api" });
                 globalThis.fetch = vi.fn(async (url: string, init?: RequestInit) => {
                     if (url.endsWith("/api/v0/add?pin=true")) return jsonAnswer({ Hash: await addressOfFormFile(init?.body) });
                     if (url.endsWith("/api/v0/id")) return jsonAnswer({ Addresses: [] });
@@ -265,7 +255,7 @@ describe("ipfsService", () => {
             });
 
             it("the IPFS Pinning Service API erases every pin of the address at the service, then the node's", async () => {
-                setEndpoints({ ipfsApiUrl: "http://my-node:5001", pinServiceUrl: "https://psa.example.net", pinServiceToken: "t", pinServiceInterface: "pinning-service-api" });
+                setUserEndpoints({ ipfsApiUrl: "http://my-node:5001", pinServiceUrl: "https://psa.example.net", pinServiceToken: "t", pinServiceInterface: "pinning-service-api" });
                 const cid = "QmGone1111111111111111111111111111111111111111";
                 const fetchMock = vi.fn(async (url: string, _init?: RequestInit) =>
                     url.startsWith("https://psa.example.net/pins?cid=")
@@ -285,7 +275,7 @@ describe("ipfsService", () => {
 
             it("with no node, a service that pins addresses cannot serve, says why, and nothing is sent", async () => {
                 vi.stubEnv("NEXT_PUBLIC_IPFS_API_URL", "");
-                setEndpoints({ pinServiceUrl: "https://psa.example.net", pinServiceToken: "t", pinServiceInterface: "pinning-service-api" });
+                setUserEndpoints({ pinServiceUrl: "https://psa.example.net", pinServiceToken: "t", pinServiceInterface: "pinning-service-api" });
                 const fetchMock = vi.fn();
                 globalThis.fetch = fetchMock;
 
@@ -295,7 +285,7 @@ describe("ipfsService", () => {
             });
 
             it("an interface no publisher is registered for is a refusal that names it", () => {
-                setEndpoints({ pinServiceUrl: "https://pins.example.com", pinServiceToken: "t", pinServiceInterface: "nobody-registered-this" });
+                setUserEndpoints({ pinServiceUrl: "https://pins.example.com", pinServiceToken: "t", pinServiceInterface: "nobody-registered-this" });
                 expect(activePublishTarget()).toEqual({ refused: 'No publisher is registered for the pinning service interface "nobody-registered-this".' });
             });
         });
@@ -318,7 +308,7 @@ describe("ipfsService", () => {
 
         const result = await DEFAULT_IPFS_SERVICE.publishJSON({ hello: "world" });
 
-        const cid = rawCidOf(new TextEncoder().encode('{"hello":"world"}'));
+        const cid = cidOf(new TextEncoder().encode('{"hello":"world"}'));
         expect(result).toEqual({
             cid,
             uri: `ipfs://${cid}`,
@@ -335,7 +325,7 @@ describe("ipfsService", () => {
         });
         const cid = await DEFAULT_IPFS_SERVICE.pinBlob(blob);
 
-        expect(cid).toBe(rawCidOf(new Uint8Array([0x25, 0x50, 0x44, 0x46])));
+        expect(cid).toBe(cidOf(new Uint8Array([0x25, 0x50, 0x44, 0x46])));
         // pinBlob skips the image-only allowlist that uploadFile enforces.
         expect(globalThis.fetch).toHaveBeenCalledTimes(1);
     });
@@ -347,7 +337,7 @@ describe("ipfsService", () => {
             makeFile("photo.jpg", "image/jpeg", 1024),
         );
 
-        const cid = rawCidOf(new Uint8Array(1024));
+        const cid = cidOf(new Uint8Array(1024));
         expect(result.cid).toBe(cid);
         expect(result.uri).toBe(`ipfs://${cid}`);
         expect(result.path).toBe(`/ipfs/${cid}`);
@@ -604,7 +594,7 @@ describe("ipfsService", () => {
         for (const type of types) {
             const file = makeFile("test", type, 100);
             const result = await DEFAULT_IPFS_SERVICE.uploadFile(file);
-            expect(result.cid).toBe(rawCidOf(new Uint8Array(100)));
+            expect(result.cid).toBe(cidOf(new Uint8Array(100)));
         }
     });
 
@@ -814,7 +804,7 @@ describe("ipfsService", () => {
 
         it("a user's own gateway override is the whole chain — no read leaks past it", async () => {
             vi.stubEnv("NEXT_PUBLIC_IPFS_FALLBACK_GATEWAY_URL", "https://public.example");
-            localStorage.setItem("figaro.user-endpoints", JSON.stringify({ ipfsGatewayUrl: "http://my-node:8080" }));
+            setUserEndpoints({ ipfsGatewayUrl: "http://my-node:8080" });
             const seen: string[] = [];
             await fetchCappedContent("http://my-node:8080/ipfs/QmX1111111111111111111111111111111111111111111", {
                 fetch: async (u) => {

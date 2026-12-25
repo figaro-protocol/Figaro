@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { extractContract } from "@/lib/data/audit/contractExtract";
 import { OrderState, type Order } from "@/lib/core/store";
 import { computeCheckoutHash, type Agreement } from "@figaro-protocol/sdk";
+import { leafAgreement } from "../support/leafAgreement";
 
 // The evidence a forum reads states only what the evidence holds: an order's
 // place in its process comes from the chain (a root order's cumulative value
@@ -23,9 +24,7 @@ function order(payment: bigint, runningTotal: bigint, committed: Agreement): Ord
 }
 /** The contract section of an order committed over `held`, read from `held`. */
 const extract = (payment: bigint, runningTotal: bigint, held: Agreement) => extractContract(order(payment, runningTotal, held), held);
-function agreement(follows?: string[]): Agreement {
-    return { buyer: BUYER, seller: SELLER, clauses: [], ...(follows === undefined ? {} : { follows }) } as unknown as Agreement;
-}
+const agreement = (follows?: string[]) => leafAgreement({ buyer: BUYER, seller: SELLER }, follows);
 
 describe("extractContract — the order's place in its process", () => {
     it("reads a root order from the chain when the agreement carries no topology leaf", () => {

@@ -12,15 +12,8 @@
  * one in the same block is taken. Does not prove: that each reader opens one
  * view per call (read at each reader).
  */
-import { describe, expect, it, vi } from "vitest";
-
-const page = vi.hoisted(() => ({ client: null as unknown }));
-vi.mock("@/lib/shared/publicClient", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/shared/publicClient")>()),
-    get publicClient() {
-        return page.client;
-    },
-}));
+import { describe, expect, it } from "vitest";
+import { page } from "../support/pageClient";
 
 import { cachedGetLogs, cachedGetReceiptLogs, historyRead, openHistoryView, type HistoryView } from "@/lib/core/eventCache";
 

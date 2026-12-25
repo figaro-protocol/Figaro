@@ -6,6 +6,7 @@ import { MarketingHero } from "@/components/marketing/MarketingHero";
 import { RegistryExplorer } from "@/components/registries/RegistryExplorer";
 import { MarketingSection } from "@/components/marketing/MarketingSection";
 import { RegistryLifecycleFigure } from "@/components/figures/RegistryLifecycleFigure";
+import { PROSE_LINK } from "@/components/shared/proseLink";
 
 // The registry explorer — the ONE reads-only search surface over the three
 // protocol registries. The concept pages
@@ -53,7 +54,7 @@ export default function Registries() {
                 </p>
                 <RegistryLifecycleFigure className="my-8" />
                 <p className="text-base text-ink-body leading-relaxed">
-                    The participant case is why there is a cooldown. De-listing is immediate, but the stake releases only after a delay fixed at deployment and published on-chain before anyone pays it &mdash; without the delay, a single stake could be walked through one identity after another. What a member&apos;s stake asks of a seller is on <Link href="/members" className="text-ink-heading font-medium hover:underline">Join</Link>.
+                    The participant case is why there is a cooldown. De-listing is immediate, but the stake releases only after a delay fixed at deployment and published on-chain before anyone pays it &mdash; without the delay, a single stake could be walked through one identity after another. What a member&apos;s stake asks of a seller is on <Link href="/members" className={PROSE_LINK}>Join</Link>.
                 </p>
             </MarketingSection>
         </>

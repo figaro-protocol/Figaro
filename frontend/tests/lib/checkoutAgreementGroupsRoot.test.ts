@@ -6,24 +6,21 @@
  * bound co-seller. The review must name the lead seller on the root alone,
  * and the planned co-seller on the second, as the walk commits them.
  */
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { planSubOrderSellers, rootAgreementOf } from "@figaro-protocol/sdk";
 import { deriveAgreementGroups } from "@/lib/checkout/checkoutDerivations";
 import { requiredCoSellerClauses } from "@/lib/registries/assemblyChoices";
 import {
     _resetClauseSpecCache_TESTING_ONLY,
-    loadClauseSpec,
-    setClauseSpecFetcher,
 } from "@/lib/shared/clauseSpecSource";
-import { hydrateAuthored, pinSpec } from "./primeClauseSpecs";
+import { hydrateAuthored, pinSpec, authoredSpec } from "./primeClauseSpecs";
+import { loadPinnedSpecs } from "../support/pinnedSpec";
 
 const LEAD = "0x1111111111111111111111111111111111111111" as const;
 const CO = "0x2222222222222222222222222222222222222222" as const;
 // Two process-log clauses (article `attestations`), one per entry, so each
 // entry is one a co-seller could be asked to bind.
-const base = JSON.parse(readFileSync(path.resolve(process.cwd(), "../clauses/figaro-consent.json"), "utf8"));
+const base = authoredSpec("figaro-consent");
 const logSpec = (version: number) =>
     pinSpec({ ...base, version, block: { ...base.block, design: { ...base.block.design, article: "attestations" } } });
 const SPEC_A = logSpec(101);
@@ -49,9 +46,7 @@ const catalogs = [
 describe("deriveAgreementGroups — two entries that follow nothing", () => {
     beforeAll(async () => {
         _resetClauseSpecCache_TESTING_ONLY();
-        const byUri = new Map([SPEC_A, SPEC_B].map((p) => [`mem://${p.clauseKey}`, p.bytes]));
-        setClauseSpecFetcher(async (uri) => byUri.get(uri) ?? "");
-        for (const p of [SPEC_A, SPEC_B]) await loadClauseSpec(p.clauseKey, `mem://${p.clauseKey}`);
+        await loadPinnedSpecs(SPEC_A, SPEC_B);
     });
     afterAll(() => _resetClauseSpecCache_TESTING_ONLY());
 

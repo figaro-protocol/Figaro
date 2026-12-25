@@ -10,30 +10,15 @@
 import { describe, expect, it, vi } from "vitest";
 import { fetchAgreement, unpinAgreement } from "@/lib/core/agreementFetch";
 import { publishAgreement } from "@/lib/data/agreementPublish";
-import type { Agreement } from "@figaro-protocol/sdk";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
+import { AGREEMENT, evidenceTransport } from "../support/witnessedAgreement";
 
 /** The wallet that witnessed the agreement, on the devnet chain. */
 const HOLDER = { address: ANVIL_ACCOUNTS[8], chainId: 31337 };
 
-const AGREEMENT: Agreement = {
-    version: "a1",
-    buyer: ANVIL_ACCOUNTS[8],
-    seller: ANVIL_ACCOUNTS[1],
-    clauses: [{ clause: `0x${"0c".repeat(32)}`, data: { payment: "1" } }],
-};
-
-function seedTransport(cid: string) {
-    return {
-        pinJSON: vi.fn().mockResolvedValue(cid),
-        buildURI: (c: string) => `ipfs://${c}`,
-        resolveFetchUrl: (uri: string) => uri,
-    };
-}
-
 describe("unpinAgreement", () => {
     it("unpins the pinned CID and forgets the pointer (a later fetch is absent)", async () => {
-        const transport = seedTransport("bafyfixagreementbody");
+        const transport = evidenceTransport({ cid: "bafyfixagreementbody" });
         const { checkoutHash } = await publishAgreement(AGREEMENT, { evidenceTransport: transport, holder: HOLDER });
 
         const unpin = vi.fn().mockResolvedValue(undefined);
@@ -45,7 +30,7 @@ describe("unpinAgreement", () => {
     });
 
     it("rejects a refused unpin with the service's answer and keeps the pointer, so a retry unpins the same CID", async () => {
-        const transport = seedTransport("bafyfixrefusedbody");
+        const transport = evidenceTransport({ cid: "bafyfixrefusedbody" });
         const { checkoutHash } = await publishAgreement(AGREEMENT, { evidenceTransport: transport, holder: HOLDER });
 
         const refusal = new Error("403 Forbidden");

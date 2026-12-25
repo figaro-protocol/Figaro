@@ -8,7 +8,7 @@
  * seller's bond is twice the running total (10), never twice the payment (4).
  * A formula that doubles the payment for the seller fails here.
  *
- * The orders enter through `orderFromSdk` (lib/core/store.ts), the one mapping
+ * The orders enter through `orderFromSdk` (lib/core/store.ts, by `madeUpOrder`), the one mapping
  * every order read shares, from the SDK's order shape the event fold builds.
  * `/audit/view` draws the statements through its real `ProcessFinancialsView`
  * and `DocumentView`; the evidence file's documents come from the real
@@ -18,7 +18,7 @@ import React from "react";
 import { describe, expect, it, vi } from "vitest";
 import { BUYER, PROCESS, TOKEN } from "../support/parties";
 import { render, waitFor, within } from "@testing-library/react";
-import { calculateBonds, calculateResolution, OrderState, type Order as SdkOrder } from "@figaro-protocol/sdk";
+import { calculateBonds, calculateResolution, OrderState } from "@figaro-protocol/sdk";
 
 const m = vi.hoisted(() => ({ orders: [] as unknown[], fees: (async () => ({ byOrder: new Map(), missing: [] })) as () => Promise<unknown> }));
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock());
@@ -27,10 +27,10 @@ vi.mock("@/lib/data/audit/orderFeesPaid", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/data/audit/orderFeesPaid")>()),
     readOrderFeesPaid: () => m.fees(),
 }));
-vi.mock("@/hooks/useProcessOrders", () => ({ useProcessOrders: () => ({ status: "present", value: m.orders }) }));
 vi.mock("@/components/runtime/DownloadAuditBundleButton", () => ({ DownloadAuditBundleButton: () => null }));
 
-import { orderFromSdk, type Order } from "@/lib/core/store";
+import type { Order } from "@/lib/core/store";
+import { madeUpOrder } from "../support/madeUpOrder";
 import { ProcessFinancialsView } from "@/app/(app)/audit/_components/ProcessFinancialsView";
 import { buildAuditBundleData } from "@/lib/data/audit/auditBundlePdf";
 import { DocumentView } from "@/app/(app)/audit/_components/DocumentView";
@@ -42,10 +42,8 @@ const SUB_SELLER = "0x00000000000000000000000000000000000000a2" as const;
 
 /** The two orders of one process, as the event fold builds them. */
 function orders(state: OrderState): Order[] {
-    const at = (orderHash: string, seller: string, payment: bigint, runningTotal: bigint, blockNumber: number) => orderFromSdk({
-        orderHash, processId: PROCESS, buyer: BUYER, seller, token: TOKEN, payment, runningTotal,
-        checkoutHash: `0x${"cd".repeat(32)}`, salt: 1n, commitDeadline: 2_000_000_000n, state, blockNumber,
-    } as unknown as SdkOrder);
+    const at = (orderHash: string, seller: string, payment: bigint, runningTotal: bigint, blockNumber: number) =>
+        madeUpOrder({ orderHash, processId: PROCESS, buyer: BUYER, seller, token: TOKEN, payment, runningTotal, state, blockNumber });
     return [
         at(`0x${"01".repeat(32)}`, ROOT_SELLER, 3n, 3n, 4),
         at(`0x${"02".repeat(32)}`, SUB_SELLER, 2n, 5n, 5),
@@ -66,7 +64,7 @@ it("the fixture's sub-order separates the running total from the payment", () =>
 describe("/audit/view — the financial statements show the SDK's bonds and payouts", () => {
     it("open orders: each bond, summed, as the SDK computes them, and the balance held equal to the claims", async () => {
         m.orders = orders(OrderState.Active);
-        const { findByTestId } = render(<ProcessFinancialsView processId={PROCESS} />);
+        const { findByTestId } = render(<ProcessFinancialsView processId={PROCESS} read={{ status: "present", value: m.orders } as never} />);
         const consolidated = await findByTestId("document-financial-statements-process");
         expect(shownEntry(consolidated, "Sellers' claims (Σ2G)")).toBe((ROOT.sellerBond + SUB.sellerBond).toString());
         expect(shownEntry(consolidated, "Buyer's claim (Σ2P)")).toBe((ROOT.buyerBond + SUB.buyerBond).toString());
@@ -80,7 +78,7 @@ describe("/audit/view — the financial statements show the SDK's bonds and payo
 
     it("resolved orders: the sub-order's seller payout and buyer refund, as the SDK computes them", async () => {
         m.orders = orders(OrderState.Resolved);
-        const { findByTestId } = render(<ProcessFinancialsView processId={PROCESS} />);
+        const { findByTestId } = render(<ProcessFinancialsView processId={PROCESS} read={{ status: "present", value: m.orders } as never} />);
         const consolidated = await findByTestId("document-financial-statements-process");
         const subOrder = m.orders[1] as Order;
         expect(shownLine(consolidated, "resolve-seller-payout", subOrder.orderHash)).toBe(SUB_RESOLUTION.sellerPayout.toString());
@@ -92,7 +90,7 @@ describe("/audit/view — the financial statements show the SDK's bonds and payo
         const sub = m.orders[1] as Order;
         const FEE = 137_666_666_666_666n;
         m.fees = async () => ({ byOrder: new Map([[sub.orderHash.toLowerCase(), { payer: sub.seller, fee: FEE, transfers: [] }]]), missing: [] });
-        const { findByTestId, getAllByTestId } = render(<ProcessFinancialsView processId={PROCESS} />);
+        const { findByTestId, getAllByTestId } = render(<ProcessFinancialsView processId={PROCESS} read={{ status: "present", value: m.orders } as never} />);
         const consolidated = await findByTestId("document-financial-statements-process");
         expect(shownLine(consolidated, "commit-order-fee", sub.orderHash)).toBe(FEE.toString());
         expect(within(consolidated).queryByText("Order fees paid (Σ, wei of ETH)", { exact: true })).toBeNull();
@@ -106,7 +104,7 @@ describe("/audit/view — the financial statements show the SDK's bonds and payo
     it("a failed read of the fees says so, and the statements still show the bonds", async () => {
         m.orders = orders(OrderState.Active);
         m.fees = async () => { throw new Error("rpc down"); };
-        const { findByTestId, getByTestId } = render(<ProcessFinancialsView processId={PROCESS} />);
+        const { findByTestId, getByTestId } = render(<ProcessFinancialsView processId={PROCESS} read={{ status: "present", value: m.orders } as never} />);
         expect((await findByTestId("financials-fees-read-failed")).textContent).toContain("the order fees the commits paid");
         await waitFor(() => expect(shownEntry(getByTestId("document-financial-statements-process"), "Payment payable to sellers")).toBe("0"));
         m.fees = async () => ({ byOrder: new Map(), missing: [] });
@@ -115,7 +113,7 @@ describe("/audit/view — the financial statements show the SDK's bonds and payo
     it("a fee the reader could not read is named, with its reason", async () => {
         m.orders = orders(OrderState.Active);
         m.fees = async () => ({ byOrder: new Map(), missing: [{ part: "Order fee of order 0xb", reason: "the read of its commit transaction 0xc1 failed" }] });
-        const { findByTestId } = render(<ProcessFinancialsView processId={PROCESS} />);
+        const { findByTestId } = render(<ProcessFinancialsView processId={PROCESS} read={{ status: "present", value: m.orders } as never} />);
         expect((await findByTestId("financials-fees-unread")).textContent).toBe("Order fee of order 0xb: the read of its commit transaction 0xc1 failed.");
         m.fees = async () => ({ byOrder: new Map(), missing: [] });
     });

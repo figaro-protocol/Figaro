@@ -18,12 +18,12 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import "../support/clauseSpecsLoaded";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { keccak256, type Hex } from "viem";
-import { privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts";
+import type { PrivateKeyAccount } from "viem/accounts";
+import { BUYER_ACCOUNT, SELLER_ACCOUNT, ceremony, connect, resetCeremony } from "../support/ceremonyPanels";
+import { MEMBER_ACCOUNTS } from "../support/signedSealingKey";
 import { encodeContentFromSpec } from "@figaro-protocol/sdk/clauses";
 
-const SELLER_ACCOUNT = privateKeyToAccount(ANVIL_KEYS[1]);
-const BUYER_ACCOUNT = privateKeyToAccount(ANVIL_KEYS[2]);
-const THIRD_ACCOUNT = privateKeyToAccount(ANVIL_KEYS[3]);
+const THIRD_ACCOUNT = MEMBER_ACCOUNTS[3];
 const SELLER = SELLER_ACCOUNT.address;
 const BUYER = BUYER_ACCOUNT.address;
 const THIRD = THIRD_ACCOUNT.address;
@@ -31,24 +31,8 @@ const THIRD = THIRD_ACCOUNT.address;
 const AS_SELLER = { address: SELLER, chainId: 31337 };
 const AS_BUYER = { address: BUYER, chainId: 31337 };
 
-/** The wallet connected in the page under render. */
-let connected: PrivateKeyAccount | undefined;
-/** The attestations the chain holds, as the indexer returns them. */
-let chain: Array<{ orderHash: string; clauseId: string; stage: number; attester: string; contentRef: string; blockNumber: number; universe: "direct" | "batch" }> = [];
-
-vi.mock("wagmi", () => {
-    // One client for the page's life, as wagmi returns it.
-    const publicClient = {};
-    return {
-        useAccount: () => ({ address: connected?.address }),
-        useWalletClient: () => ({ data: connected ? {
-            signMessage: ({ message }: { message: string }) => connected!.signMessage({ message }),
-            signTypedData: (typed: Parameters<PrivateKeyAccount["signTypedData"]>[0]) => connected!.signTypedData(typed),
-        } : undefined }),
-        useChainId: () => 31337,
-        usePublicClient: () => publicClient,
-    };
-});
+// The connected wallet and the chain's attestations are `support/ceremonyPanels`'s:
+// `connect` names the wallet, `ceremony.chain` is what the indexer returns.
 // The order's contract: the domain every ceremony message is signed under.
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x1111111111111111111111111111111111111111" }));
@@ -56,13 +40,6 @@ vi.mock("@/lib/data/handoff/channel", async () => {
     const { createMockChannel } = await import("@/lib/data/handoff/mockChannel");
     return { getHandoffChannel: async (address: string) => createMockChannel(address) };
 });
-vi.mock("@/lib/core/attestationIndexer", () => ({
-    getAttestationsByOrder: async (_id: number, orderHash: string) =>
-        chain.filter((row) => row.orderHash.toLowerCase() === orderHash.toLowerCase()),
-}));
-vi.mock("@/lib/core/useAttestationCoordinatorActions", () => ({
-    useAttestationCoordinatorActions: () => ({ submitAttestation: vi.fn() }),
-}));
 
 import { PrivateFilingsPanel } from "@/components/runtime/PrivateFilingsPanel";
 import { StageAttestationComparison } from "@/components/runtime/StageAttestationComparison";
@@ -73,7 +50,6 @@ import type { RuntimeAttestation } from "@/lib/core/attestationIndexer";
 import { getClauseSpec } from "@/lib/shared/clauseSpecSource";
 import { pinSpec } from "../lib/primeClauseSpecs";
 import { channelSigner } from "../support/recordingChannel";
-import { ANVIL_KEYS } from "../anvilAccounts";
 import { loadPinned } from "../support/pinnedSpec";
 import { BLINDING_FIELD } from "../support/privateGradeClause";
 
@@ -138,7 +114,7 @@ function leaveSellerBrowser() {
 }
 
 function renderAs(account: PrivateKeyAccount | undefined, order: Hex, events: readonly RuntimeAttestation[], onKept?: () => void) {
-    connected = account;
+    connect(account);
     return render(<PrivateFilingsPanel orderHash={order} buyer={BUYER} seller={SELLER} attestations={events} onKept={onKept} />);
 }
 
@@ -166,14 +142,13 @@ beforeEach(() => {
     window.localStorage.clear();
     window.sessionStorage.clear();
     window.__FIGARO_COORDINATION_MOCK__ = undefined;
-    connected = undefined;
-    chain = [];
+    resetCeremony();
 });
 
 describe("the private filings of one order", () => {
     it("round trip: the buyer asks, the seller sends two, the buyer keeps both and the comparison shows them with no blinding value", async () => {
         const { order, one, two, events } = setup();
-        chain = [...events];
+        ceremony.chain = [...events];
         await buyerRequests(order, events);
 
         sellerKeeps(order, one, two);
@@ -202,7 +177,7 @@ describe("the private filings of one order", () => {
 
     it("an entry whose attestation is not on the chain is kept only once the event appears", async () => {
         const { order, one, two, events } = setup();
-        chain = [one.event];
+        ceremony.chain = [one.event];
         await buyerRequests(order, events);
         sellerKeeps(order, one, two);
         await sellerSends(order, events, 2);
@@ -214,14 +189,14 @@ describe("the private filings of one order", () => {
         expect(readHeldWitness(AS_BUYER, one.event)?.content).toBe(one.content);
         expect(readHeldWitness(AS_BUYER, two.event)).toBeNull();
 
-        chain = [one.event, two.event];
+        ceremony.chain = [one.event, two.event];
         await waitFor(() => expect(screen.getByTestId("private-filings-kept").textContent).toContain("Kept 2 private filings"), { timeout: 8000 });
         expect(readHeldWitness(AS_BUYER, two.event)?.content).toBe(two.content);
     }, 15000);
 
     it("a sender that is not the order's counterparty is refused: nothing it seals is kept", async () => {
         const { order, one, two, events } = setup();
-        chain = [...events];
+        ceremony.chain = [...events];
         await buyerRequests(order, events);
 
         // A third wallet replays the seller's filings, sealed to the buyer's key.
@@ -245,7 +220,7 @@ describe("the private filings of one order", () => {
 
     it("a message that names the seller as its sender but is signed by a third wallet is refused", async () => {
         const { order, one, two, events } = setup();
-        chain = [...events];
+        ceremony.chain = [...events];
         await buyerRequests(order, events);
 
         const buyerKeyMsg = window.__FIGARO_COORDINATION_MOCK__!.messages.find(
@@ -268,7 +243,7 @@ describe("the private filings of one order", () => {
 
     it("a duplicated tab, whose session storage the browser copied with the temporary key, can send the request again and receives the filings", async () => {
         const { order, one, two, events } = setup();
-        chain = [...events];
+        ceremony.chain = [...events];
         await buyerRequests(order, events);
 
         // The duplicate: the same session storage, a page that sent nothing.

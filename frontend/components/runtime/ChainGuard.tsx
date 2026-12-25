@@ -23,6 +23,7 @@
 
 import { useConnection, useSwitchChain } from "wagmi";
 import { Button } from "@/components/ui/Button";
+import { WARNING_STRIP_CLASS } from "@/components/runtime/shellStripClasses";
 import { activeChain, chainById, deploymentOn, pageDeployment, showDeployment } from "@/lib/shared/chains";
 
 export function ChainGuard({ children }: { children: React.ReactNode }) {
@@ -38,11 +39,10 @@ export function ChainGuard({ children }: { children: React.ReactNode }) {
     return (
         <>
             {onOtherChain && (
-                // The `RpcBanner` tokens (an ocher rule and the `-fg` text
-                // channel on canvas), in the page flow so it covers nothing.
+                // The warning strip, in the page flow so it covers nothing.
                 <div
                     role="status"
-                    className="bg-canvas border-y border-warning text-warning-fg text-sm py-2 px-4 flex flex-wrap items-center justify-center gap-3"
+                    className={`${WARNING_STRIP_CLASS} px-4 flex flex-wrap items-center justify-center gap-3`}
                 >
                     <span>
                         Your wallet is on {walletChain}. This page writes to {activeChain.name} only;

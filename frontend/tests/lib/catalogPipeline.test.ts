@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import {
     fetchMemberCatalog,
@@ -10,6 +9,7 @@ import { parseMemberCatalogDocument } from "@/lib/registries/memberCatalogMetada
 import { DEFAULT_IPFS_SERVICE } from "@/lib/shared/ipfsService";
 import type { MemberCatalogMetadata } from "@/lib/registries/memberCatalogMetadata";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
+import { cidOf, gatewayServes } from "../support/contentAddress";
 
 // ── Fixtures ──────────────────────────────────────────────────────────────────
 
@@ -27,16 +27,6 @@ const VALID_MERCHANT_DOC: MemberCatalogMetadata = {
     ],
     version: "1",
 };
-
-/** The raw CIDv1 (base16) of `text`, the form the fetcher recomputes. */
-function cidOf(text: string): string {
-    return `f01551220${createHash("sha256").update(text).digest("hex")}`;
-}
-
-/** Every gateway answers with `text`, a fresh body per request. */
-function gatewayServes(text: string) {
-    return vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(text, { status: 200 }));
-}
 
 const DOC_TEXT = JSON.stringify(VALID_MERCHANT_DOC);
 const DOC_URI = `ipfs://${cidOf(DOC_TEXT)}`;

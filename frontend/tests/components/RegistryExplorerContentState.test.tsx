@@ -1,5 +1,7 @@
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/clauseSpecsLoaded";
+import "../support/registryExplorerQuiet";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { pinSpec } from "../lib/primeClauseSpecs";
 import { _resetClauseSpecCache_TESTING_ONLY, defaultClauseSpecFetcher, getClauseSpecLoadError, loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
@@ -14,14 +16,14 @@ let searchParams = "family=clauses";
 
 const clauseEventsMock = vi.fn();
 vi.mock("@/lib/registries/useClauseRegistry", () => ({ useAllRegisteredClauses: () => clauseEventsMock() }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ loaded: true, loadedCount: 0, total: 0, errors: [], version: 1 }) }));
 const assembliesMock = vi.fn();
 vi.mock("@/lib/registries/assemblyChoices", () => ({ useAssemblyChoices: () => assembliesMock() }));
-vi.mock("@/lib/registries/useRegisteredMembers", () => ({ useRegisteredMembers: () => ({ read: { status: "present", value: [] } }) }));
-vi.mock("@/components/assemblies/AssemblyShapeLine", () => ({ AssemblyShapeLine: () => null }));
 
 import { RegistryExplorer } from "@/components/registries/RegistryExplorer";
-import { loadPinned } from "../support/pinnedSpec";
+import { loadPinned, pinMinimalSpec } from "../support/pinnedSpec";
+
+/** A clause under the logistics article, which two cases list. */
+const cargo = pinMinimalSpec("figaro-cargo", "Cargo", "logistics");
 
 /** The registry row for one clause key: the key and the URI it is pinned at. */
 const ev = (clauseKey: string) => ({
@@ -37,8 +39,8 @@ describe("RegistryExplorer — a row only once its content resolves; a failed re
 
     it("a clause whose spec has not resolved, or failed verification, is no row — no hash as its name, no placeholder article", async () => {
         searchParams = "family=clauses&sort=article";
-        const noArticle = pinSpec({ clauseId: "figaro-noarticle", version: 1, title: "No article", description: "d", fields: [{ name: "x", type: "string", required: true }] });
-        const other = pinSpec({ clauseId: "figaro-other", version: 1, title: "Other", description: "d", fields: [{ name: "x", type: "string", required: true }] });
+        const noArticle = pinMinimalSpec("figaro-noarticle", "No article");
+        const other = pinMinimalSpec("figaro-other", "Other");
         const FRESH = `0x${"f1".repeat(32)}` as const;
         const BAD = `0x${"ba".repeat(32)}` as const;
         setClauseSpecFetcher(async (uri) => {
@@ -141,7 +143,6 @@ describe("RegistryExplorer — a row only once its content resolves; a failed re
 
     it("\"assemblies composing it\" carries the clause facet INTO the assemblies family — the family change resets only what the click did not set", async () => {
         searchParams = "family=clauses&article=logistics";
-        const cargo = pinSpec({ clauseId: "figaro-cargo", version: 1, title: "Cargo", description: "d", fields: [{ name: "x", type: "string", required: true }], block: { design: { article: "logistics" } } });
         await loadPinned(cargo, `ipfs://${cargo.clauseKey}`);
         clauseEventsMock.mockReturnValue(present([ev(cargo.clauseKey)]));
         replaceMock.mockClear();
@@ -234,7 +235,6 @@ describe("RegistryExplorer — the search field and the facet selects are the §
 
     it("each carries the class tokens of a 44px target on the tile radius and the focus token's ring (a style guard of the class list)", async () => {
         searchParams = "family=clauses";
-        const cargo = pinSpec({ clauseId: "figaro-cargo", version: 1, title: "Cargo", description: "d", fields: [{ name: "x", type: "string", required: true }], block: { design: { article: "logistics" } } });
         await loadPinned(cargo, `ipfs://${cargo.clauseKey}`);
         clauseEventsMock.mockReturnValue(present([ev(cargo.clauseKey)]));
 

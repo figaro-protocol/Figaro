@@ -11,28 +11,23 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SELLER } from "../support/parties";
 import { render, screen } from "@testing-library/react";
 
-// The item the seller named for the courier, when it named one. Each test sets it.
-const PLAN = vi.hoisted(() => ({ itemId: undefined as string | undefined }));
 vi.mock("@figaro-protocol/sdk", async (importOriginal) =>
-    (await import("../support/checkoutPageMock")).courierSubOrderSdkMock(await importOriginal<typeof import("@figaro-protocol/sdk")>(), () => PLAN.itemId));
+    (await import("../support/checkoutPageMock")).courierSubOrderSdkMock(await importOriginal<typeof import("@figaro-protocol/sdk")>()));
 vi.mock("@/lib/checkout/cartStore", async () => (await import("../support/checkoutPageMock")).cartMock());
 
-import { courierCheckout } from "../support/checkoutPageCourier";
+import "../support/checkoutPageCourier";
+import { SHORT_RIDE, courierCheckout, resetCourierCheckout } from "../support/checkoutPageMock";
 import { CheckoutView } from "@/app/(app)/s/checkout/_components/CheckoutView";
 import { calculateBonds } from "@figaro-protocol/sdk";
 import { tokenFigure } from "@/lib/shared/utils";
 import { CONNECT_PROMPT } from "../lib/__fixtures__/noWallet";
 
-beforeEach(() => {
-    courierCheckout.courierItems = [];
-    PLAN.itemId = undefined;
-    courierCheckout.measureRefusals = [];
-});
+beforeEach(() => { resetCourierCheckout(); });
 
 describe("CheckoutView — a refused breakdown row refuses the order before the click", () => {
     it("a named item no longer offered: button disabled, the reason beside it, no total", async () => {
-        courierCheckout.courierItems = [{ id: "ride-short", name: "Short ride", price: "2", available: true }];
-        PLAN.itemId = "ride-long";
+        courierCheckout.courierItems = [SHORT_RIDE];
+        courierCheckout.planItemId = "ride-long";
         render(<CheckoutView sellerAddress={SELLER} />);
         const sentence = "The seller named an item from Courier for this order, and Courier no longer offers it. This order cannot be placed.";
         // The courier's row says so and shows no figure: no payment of zero stands for the order.
@@ -76,7 +71,7 @@ describe("CheckoutView — a refused breakdown row refuses the order before the 
     });
 
     it("a required catalog measure missing: button disabled, the walk's sentence beside it", async () => {
-        courierCheckout.courierItems = [{ id: "ride-short", name: "Short ride", price: "2", available: true }];
+        courierCheckout.courierItems = [SHORT_RIDE];
         const sentence = "This order's \"Cargo\" term needs \"Mass\", which it reads from each catalog item's \"massGrams\" — and the items on this order don't supply it. The seller's catalog must state it before this order can be placed.";
         courierCheckout.measureRefusals = [sentence];
         render(<CheckoutView sellerAddress={SELLER} />);
@@ -86,7 +81,7 @@ describe("CheckoutView — a refused breakdown row refuses the order before the 
     });
 
     it("every row priced: button enabled, no refusal line, the total shown", async () => {
-        courierCheckout.courierItems = [{ id: "ride-short", name: "Short ride", price: "2", available: true }];
+        courierCheckout.courierItems = [SHORT_RIDE];
         render(<CheckoutView sellerAddress={SELLER} />);
         const total = await screen.findByTestId("cart-kit-total");
         expect(total.textContent).toMatch(/^7(\.0*)?$/);
@@ -98,7 +93,7 @@ describe("CheckoutView — a refused breakdown row refuses the order before the 
     // No wallet: `useCommerce` answers no address, and the page calls no wagmi
     // account hook (the module's wagmi mock has none, and would throw).
     it("no wallet, read present: the cart, each order's seller and payment and the totals show, and a wallet gate holds none of them", async () => {
-        courierCheckout.courierItems = [{ id: "ride-short", name: "Short ride", price: "2", available: true }];
+        courierCheckout.courierItems = [SHORT_RIDE];
         const { container } = render(<CheckoutView sellerAddress={SELLER} />);
         await screen.findByTestId("cart-kit-total");
         expect(container.textContent).toMatch(/Meal/);
@@ -111,7 +106,7 @@ describe("CheckoutView — a refused breakdown row refuses the order before the 
     });
 
     it("every row priced: the locked figure is the buyer's bonds by the SDK's calculateBonds, order by order", async () => {
-        courierCheckout.courierItems = [{ id: "ride-short", name: "Short ride", price: "2", available: true }];
+        courierCheckout.courierItems = [SHORT_RIDE];
         render(<CheckoutView sellerAddress={SELLER} />);
         await screen.findByTestId("cart-kit-total");
         // The root order pays 5 (running total 5); the sub-order pays 2 (running total 7).

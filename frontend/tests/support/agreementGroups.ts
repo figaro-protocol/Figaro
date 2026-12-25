@@ -1,0 +1,22 @@
+/**
+ * The checkout's agreement groups of a hydrated design that binds no
+ * co-seller and reads no catalog, and one clause's row among them.
+ *
+ *     import { groupsOf, rowOf } from "../support/agreementGroups";
+ */
+import type { HydratedProcessDesign } from "@figaro-protocol/sdk";
+import { deriveAgreementGroups } from "@/lib/checkout/checkoutDerivations";
+
+const LEAD = "0x1111111111111111111111111111111111111111" as const;
+
+/** The groups `deriveAgreementGroups` reads from `hydratedAssembly`, the lead seller a made-up address. */
+export const groupsOf = (hydratedAssembly: HydratedProcessDesign) =>
+    deriveAgreementGroups({
+        pickedAssembly: { hydratedAssembly, coSellerBindings: [] },
+        leadAddress: LEAD,
+        sellerCatalogs: [] as never,
+    });
+
+/** The row of the clause `clauseKey` in the group `key`. */
+export const rowOf = (groups: ReturnType<typeof groupsOf>, key: string, clauseKey: string) =>
+    groups.find((g) => g.key === key)?.clauses.find((c) => c.clauseKey === clauseKey);

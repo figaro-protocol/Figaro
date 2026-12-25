@@ -5,6 +5,7 @@ import { SubjectGrid, type Subject } from "@/components/marketing/SubjectGrid";
 import Link from "@/components/shared/Link";
 import { CtaLink } from "@/components/marketing/CtaLink";
 import { REPOSITORY, REPOSITORY_URL } from "@/lib/shared/repository";
+import { PROSE_LINK } from "@/components/shared/proseLink";
 
 export const metadata: Metadata = withOg({
     title: "The Core's contracts — Figaro",
@@ -32,15 +33,15 @@ const SUBJECTS: Subject[] = [
         body: (
             <>
                 Cryptoeconomics is{" "}
-                <Link href="/working-groups" className="text-ink-heading font-medium hover:underline">
+                <Link href="/working-groups" className={PROSE_LINK}>
                     the discipline that designs and characterizes the protocols governing the production, distribution and consumption of goods and services in a decentralized digital economy
                 </Link>
                 ; Figaro is one such protocol. How two mechanisms, each with its own Nash equilibrium, make keeping the agreement each party&apos;s better move is on{" "}
-                <Link href="/kernel" className="text-ink-heading font-medium hover:underline">
+                <Link href="/kernel" className={PROSE_LINK}>
                     Mechanism
                 </Link>
                 , and the proof is in{" "}
-                <Link href="/papers/asymmetric-bonding" className="text-ink-heading font-medium hover:underline">
+                <Link href="/papers/asymmetric-bonding" className={PROSE_LINK}>
                     Asymmetric Bonding and Buyer Dominance
                 </Link>
                 .
@@ -81,9 +82,9 @@ export default function CoreDoor() {
                     <h2 className="text-heading-h3 text-ink-heading mb-2">The contract catalog.</h2>
                     <p className="text-base text-ink-body leading-relaxed">
                         Every contract is a permissionless primitive, and no contract belongs to a dapp. Solidity 0.8.39. MIT, at{" "}
-                        <a href={REPOSITORY_URL} target="_blank" rel="noopener noreferrer" className="text-ink-heading font-medium hover:underline">{REPOSITORY}</a>
+                        <a href={REPOSITORY_URL} target="_blank" rel="noopener noreferrer" className={PROSE_LINK}>{REPOSITORY}</a>
                         . Every contract with its ABI and install, the clause and agreement model, the per-chain deployment records, and every named revert an integrator can hit are in the{" "}
-                        <a href="/docs/protocol/contracts/" className="text-ink-heading font-medium hover:underline">builder documentation</a>.
+                        <a href="/docs/protocol/contracts/" className={PROSE_LINK}>builder documentation</a>.
                     </p>
                 </div>
             </section>

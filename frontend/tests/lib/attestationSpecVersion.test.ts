@@ -9,8 +9,9 @@ import { hexToBytes, keccak256, type Hex } from "viem";
 import { type Commitment } from "@figaro-protocol/sdk";
 import { decodeContentFromSpec, encodeContentFromSpec } from "@figaro-protocol/sdk/clauses";
 import { extractOverlays, type RecoveredAttestation } from "@figaro-protocol/sdk/derive";
-import { getClauseSpec, loadClauseSpec, setClauseSpecFetcher, specSource } from "@/lib/shared/clauseSpecSource";
+import { getClauseSpec, specSource } from "@/lib/shared/clauseSpecSource";
 import { keyOf, pinSpec, primeClauseSpecs } from "./primeClauseSpecs";
+import { loadPinned, loadPinnedSpecs } from "../support/pinnedSpec";
 import { createCapabilityExecutors, type CapabilityExecutorDeps } from "@/lib/semantic/createCapabilityExecutors";
 import { publishWitnessContent } from "@/lib/core/witnessContent";
 import { BLINDING_FIELD } from "../support/privateGradeClause";
@@ -44,9 +45,7 @@ const SPEC_V1 = pinSpec(SPEC_VERSION_1);
 const SPEC_V2 = pinSpec(SPEC_VERSION_2);
 
 beforeAll(async () => {
-    setClauseSpecFetcher(async (uri) => (uri === "mem://v1" ? SPEC_V1.bytes : SPEC_V2.bytes));
-    await loadClauseSpec(SPEC_V1.clauseKey, "mem://v1");
-    await loadClauseSpec(SPEC_V2.clauseKey, "mem://v2");
+    await loadPinnedSpecs(SPEC_V1, SPEC_V2);
 });
 
 function executors(submitAttestation: CapabilityExecutorDeps["submitAttestation"]) {
@@ -195,8 +194,7 @@ describe("a ladder event is encoded over the set its stage selects", () => {
 
     beforeAll(async () => {
         await primeClauseSpecs(["figaro-courier-process", "figaro-merchant-process"]);
-        setClauseSpecFetcher(async () => HYBRID.bytes);
-        await loadClauseSpec(HYBRID.clauseKey, "mem://hybrid");
+        await loadPinned(HYBRID, "mem://hybrid");
     });
 
     const ladderAction = (clauseKey: Hex, stage: number, eventCode: string) => ({

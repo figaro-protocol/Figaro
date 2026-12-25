@@ -30,10 +30,10 @@ import { useCartStore } from "@/lib/checkout/cartStore";
 import { useRegisteredCatalogs } from "@/lib/registries/useRegisteredCatalogs";
 import { MemberResolutionHistory } from "@/components/runtime/MemberResolutionHistory";
 import { useMemberResolutionHistory } from "@/lib/registries/useMemberResolutionHistory";
-import { useTokenSymbol } from "@/hooks/useTokenSymbol";
+import { useSymbolOrDeclared } from "@/hooks/useSymbolOrDeclared";
+import { findListingByAddress } from "@/lib/registries/memberListing";
 import useTokenDecimals from "@/lib/core/useTokenDecimals";
 import { hexEqual, normalizeAddressParam } from "@/lib/shared/evm";
-import { truncateHex } from "@/lib/shared/formatHex";
 import { formatMass, formatVolume } from "@/lib/registries/unitConversion";
 import { getClauseSpec } from "@/lib/shared/clauseSpecSource";
 
@@ -41,8 +41,9 @@ import type { CatalogItemMetadata } from "@/lib/registries/memberCatalogMetadata
 import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
 import { useSellerAcceptedTokens } from "@/lib/registries/sellerAcceptedTokens";
 import { AcceptedTokenList } from "@/components/members/AcceptedTokenList";
-import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
 import { MemberBelonging } from "@/components/members/MemberBelonging";
+import { PageUnread } from "@/components/shared/PageUnread";
+import { MemberNotFound } from "@/app/(app)/s/_components/MemberNotFound";
 
 interface Props {
     sellerAddress: string;
@@ -57,7 +58,7 @@ export function MemberDetailView({ sellerAddress }: Props) {
 
     const memberCatalog = useMemo(
         () => (catalogsRead.status === "present"
-            ? catalogsRead.value.find((r) => hexEqual(r.address, sellerAddressLower)) ?? null
+            ? findListingByAddress(catalogsRead.value, sellerAddressLower) ?? null
             : null),
         [catalogsRead, sellerAddressLower],
     );
@@ -66,11 +67,8 @@ export function MemberDetailView({ sellerAddress }: Props) {
     // The seller's declared denomination, or undefined — never a coined
     // default (resolved-empty = absence).
     const currency = memberCatalog?.defaultTokenAddress as `0x${string}` | undefined;
-    const { data: resolvedSymbol } = useTokenSymbol(currency ?? "");
     const { decimals: currencyDecimals } = useTokenDecimals(currency);
-    const tokenSymbol = resolvedSymbol
-        ?? (currency ? memberCatalog?.acceptedTokens?.find((t) => hexEqual(t.address, currency))?.symbol : undefined)
-        ?? "";
+    const tokenSymbol = useSymbolOrDeclared(currency, memberCatalog?.acceptedTokens);
 
     // The full accepted set: the profile's declared tokens and each bound
     // process design's pin, derived here and stored nowhere.
@@ -95,41 +93,25 @@ export function MemberDetailView({ sellerAddress }: Props) {
 
     // A failed catalog read says that the network could not be read, never
     // "Member not found"; one that answered with nothing to read renders nothing.
-    if (catalogsRead.status === "failed") {
-        return (
-            <div className="container mx-auto px-6 py-16 max-w-3xl">
-                <NetworkReadFailedNotice what="this seller's catalog" testId="member-detail-read-failed" />
-            </div>
-        );
-    }
-    if (catalogsRead.status === "absent") return null;
-    if (catalogsRead.status === "pending") {
-        return (
-            <div className="container mx-auto px-6 py-16 max-w-3xl">
-                <p className="text-xs font-semibold text-ink-muted mb-3">Seller</p>
-                <h1 className="text-3xl font-bold text-ink-primary">Loading…</h1>
-            </div>
-        );
+    if (catalogsRead.status !== "present") {
+        return <PageUnread status={catalogsRead.status} what="this seller's catalog" testId="member-detail-read-failed" eyebrow="Seller" />;
     }
 
     if (!memberCatalog) {
         return (
-            <div className="container mx-auto px-6 py-16 max-w-3xl space-y-4">
-                <p className="text-xs font-semibold text-ink-muted mb-3">Member not found</p>
-                <h1 className="text-3xl font-bold text-ink-primary">No member page for {truncateHex(sellerAddressLower, { head: 10, tail: 0 })}</h1>
+            <MemberNotFound
+                address={sellerAddressLower}
+                action={(
+                    <Link href="/members" className="inline-block text-sm px-3 py-1.5 rounded border border-ink-primary bg-ink-primary text-paper hover:bg-ink-body">
+                        Register as a member
+                    </Link>
+                )}
+            >
                 <p className="text-sm text-ink-body">
                     This wallet holds no live registration in <code className="text-xs">MembersRegistry</code> on the network
                     you&apos;re connected to, or its profile binds no published process design, or it has pinned no catalog. If this is your wallet, you can complete the registration through the onboarding flow.
                 </p>
-                <div className="flex items-center gap-3 pt-2">
-                    <Link href="/members" className="inline-block text-sm px-3 py-1.5 rounded border border-ink-primary bg-ink-primary text-paper hover:bg-ink-body">
-                        Register as a member
-                    </Link>
-                    <Link href="/discover" className="inline-block underline text-sm text-ink-primary hover:text-ink-body">
-                        ← Back to discover
-                    </Link>
-                </div>
-            </div>
+            </MemberNotFound>
         );
     }
 
@@ -164,10 +146,9 @@ export function MemberDetailView({ sellerAddress }: Props) {
     const cartCount = cartItems.reduce((sum, it) => sum + it.quantity, 0);
     // The item's mass and volume are declared in grams and milliliters
     // (`massGrams`, `volumeMl`); they are converted only to a display system
-    // the seller declared, and otherwise shown in the unit they were declared in.
-    const declaredUnitSystem = memberCatalog.unitSystem;
-    const showMass = (grams: number) => (declaredUnitSystem ? formatMass(grams, declaredUnitSystem) : `${grams} g`);
-    const showVolume = (ml: number) => (declaredUnitSystem ? formatVolume(ml, declaredUnitSystem) : `${ml} ml`);
+    // the seller declared, and otherwise shown in the unit they were declared
+    // in, which is the metric form.
+    const unitSystem = memberCatalog.unitSystem ?? "metric";
 
     // `category` is optional on a catalog item; items without one form one
     // group with no heading — never a placeholder label the seller did not
@@ -270,8 +251,8 @@ export function MemberDetailView({ sellerAddress }: Props) {
                                                                     className="text-[11px] text-ink-muted mb-2 flex flex-wrap gap-x-2"
                                                                     data-testid={`catalog-item-logistics-${catalogItem.id}`}
                                                                 >
-                                                                    {catalogItem.massGrams ? <span>{showMass(catalogItem.massGrams)}</span> : null}
-                                                                    {catalogItem.volumeMl ? <span>· {showVolume(catalogItem.volumeMl)}</span> : null}
+                                                                    {catalogItem.massGrams ? <span>{formatMass(catalogItem.massGrams, unitSystem)}</span> : null}
+                                                                    {catalogItem.volumeMl ? <span>· {formatVolume(catalogItem.volumeMl, unitSystem)}</span> : null}
                                                                 </p>
                                                             )}
                                                             <div className="flex items-center justify-between">

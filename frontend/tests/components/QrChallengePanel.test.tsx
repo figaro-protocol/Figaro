@@ -58,6 +58,20 @@ describe("QrChallengePanel", () => {
         expect(screen.queryByTestId("interaction-qr-match")).toBeNull();
     });
 
+    it("a clause whose spec is not loaded is named by the start of its key, never the whole key", () => {
+        render(<QrChallengePanel {...props} />);
+        const text = screen.getByTestId("interaction-qr-panel").textContent ?? "";
+        expect(text).toContain("Hand-off QR0xabababab…");
+        expect(text).not.toContain(props.clauseKey);
+    });
+
+    it.each(["null", "5", "[]"])("JSON that is no identity (%s) reports not-a-payload", async (raw) => {
+        render(<QrChallengePanel {...props} />);
+        await userEvent.click(screen.getByTestId("interaction-qr-scan-input"));
+        await userEvent.paste(raw);
+        expect(screen.getByTestId("interaction-qr-invalid")).toBeTruthy();
+    });
+
     it("garbage input reports not-a-payload", async () => {
         render(<QrChallengePanel {...props} />);
         await userEvent.click(screen.getByTestId("interaction-qr-scan-input"));

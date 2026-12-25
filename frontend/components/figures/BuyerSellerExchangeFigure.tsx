@@ -1,6 +1,6 @@
 import { calculateBonds, calculateResolution } from "@figaro-protocol/sdk";
 import type { BaseFigureProps } from "@/components/figures/BaseFigureProps";
-import { ArrowMarker } from "@/components/figures/ArrowMarker";
+import { ArrowMarker, MidArrowBranch } from "@/components/figures/ArrowMarker";
 import { FigureFrame } from "@/components/figures/FigureFrame";
 
 export interface BuyerSellerExchangeFigureProps extends BaseFigureProps {
@@ -70,9 +70,6 @@ export function BuyerSellerExchangeFigure({
     const yTop = 62;
     const yBottom = 178;
 
-    const midUp = (x: number) => (x + (x < 200 ? vBuyer : vSeller)) / 2;
-    const midY = (yTop + vy) / 2;
-
     const wave = paymentWavePath(vBuyer, vSeller, vy);
 
     const title = closed
@@ -93,9 +90,7 @@ export function BuyerSellerExchangeFigure({
         >
             <defs>
                 <ArrowMarker id={arrowId} />
-                <marker id={payArrowId} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
-                    <path d="M0,0 L10,5 L0,10 z" className="fill-ink-heading" />
-                </marker>
+                <ArrowMarker id={payArrowId} payment />
             </defs>
 
             {/* ── The parties, and what each locks before the trade ───── */}
@@ -110,15 +105,11 @@ export function BuyerSellerExchangeFigure({
             <text x="200" y="66" fontSize="10" textAnchor="middle" className="fill-ink-muted">Before the trade</text>
 
             {/* Upper branches, each with its arrowhead midway */}
-            {[xBuyer, xSeller].map((x) => {
-                const v = x < 200 ? vBuyer : vSeller;
-                return (
-                    <g key={x}>
-                        <line x1={x} y1={yTop} x2={midUp(x)} y2={midY} strokeWidth="1.5" className="stroke-ink-muted" markerEnd={`url(#${arrowId})`} />
-                        <line x1={midUp(x)} y1={midY} x2={v} y2={vy} strokeWidth="1.5" className="stroke-ink-muted" />
-                    </g>
-                );
-            })}
+            {[xBuyer, xSeller].map((x) => (
+                <g key={x}>
+                    <MidArrowBranch from={[x, yTop]} to={[x < 200 ? vBuyer : vSeller, vy]} arrowId={arrowId} />
+                </g>
+            ))}
 
             {closed ? (
                 <>

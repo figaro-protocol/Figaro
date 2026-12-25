@@ -4,6 +4,7 @@
  */
 import { beforeEach, describe, expect, it } from "vitest";
 import { hostOf, readUserEndpoints, writeUserEndpoints } from "@/lib/shared/userEndpoints";
+import { setUserEndpoints } from "../support/browserState";
 
 describe("userEndpoints — the analyst token", () => {
     beforeEach(() => window.localStorage.clear());
@@ -49,7 +50,7 @@ describe("userEndpoints — the RPC endpoint is one per chain", () => {
     });
 
     it("an RPC endpoint stored under no chain is read for no chain: one chain's node never answers for another", () => {
-        window.localStorage.setItem("figaro.user-endpoints", JSON.stringify({ rpcUrl: "https://nameless.example.com" }));
+        setUserEndpoints({ rpcUrl: "https://nameless.example.com" });
         expect(readUserEndpoints(11155111).rpcUrl).toBeUndefined();
         expect(readUserEndpoints(1).rpcUrl).toBeUndefined();
     });

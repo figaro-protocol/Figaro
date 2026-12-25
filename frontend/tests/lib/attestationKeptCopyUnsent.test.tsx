@@ -8,7 +8,7 @@
  * began is never removed by it.
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, renderHook } from "@testing-library/react";
+import { renderHook } from "@testing-library/react";
 import { keccak256, type Hex } from "viem";
 import { prepareAttestationContent } from "@figaro-protocol/sdk/agent";
 
@@ -26,16 +26,15 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ 
         chain: { id: 31337 },
         simulateContract: () => w.simulate(),
         waitForTransactionReceipt: () => w.receipt(),
-    }) }, {
-    useWriteContract: () => ({ writeContractAsync: () => w.write(), data: undefined, isPending: false }),
-    useWaitForTransactionReceipt: () => ({ isLoading: false, isSuccess: false }),
-}));
+    }) }, (await import("../support/wagmiMock")).writeHooks(() => () => w.write())));
 
 import { filing } from "../support/attestationFiling";
+import { caught as caughtOf } from "../support/readStates";
 import { useAttestationCoordinatorActions } from "@/lib/core/useAttestationCoordinatorActions";
 import { keepPrivateWitnessContent, readKeptWitnessContent } from "@/lib/core/witnessContent";
-import { getClauseSpec, loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
+import { getClauseSpec } from "@/lib/shared/clauseSpecSource";
 import { pinSpec } from "./primeClauseSpecs";
+import { loadPinned } from "../support/pinnedSpec";
 import { BLINDING_FIELD } from "../support/privateGradeClause";
 
 const PRIVATE = pinSpec({
@@ -53,8 +52,7 @@ const PRIVATE = pinSpec({
 });
 
 beforeAll(async () => {
-    setClauseSpecFetcher(async () => PRIVATE.bytes);
-    await loadClauseSpec(PRIVATE.clauseKey, "mem://kept-copy-unsent");
+    await loadPinned(PRIVATE, "mem://kept-copy-unsent");
     filing.clauseKeys = [PRIVATE.clauseKey];
 });
 
@@ -68,14 +66,7 @@ beforeEach(() => {
 /** File one private stage-1 attestation; its content and what it threw. */
 async function file(content: Hex = prepareAttestationContent(getClauseSpec(PRIVATE.clauseKey)!, { reading: "4.2" }, { stage: 1 }).content) {
     const { result } = renderHook(() => useAttestationCoordinatorActions());
-    let caught: unknown;
-    await act(async () => {
-        try {
-            await result.current.submitAttestation("seller", { orderHash: ORDER, clauseId: PRIVATE.clauseKey as Hex, stage: 1, content });
-        } catch (e) {
-            caught = e;
-        }
-    });
+    const caught: unknown = await caughtOf(() => result.current.submitAttestation("seller", { orderHash: ORDER, clauseId: PRIVATE.clauseKey as Hex, stage: 1, content }));
     const kept = readKeptWitnessContent({ address: "0x2222222222222222222222222222222222222222", chainId: 31337 }, { orderHash: ORDER, clauseId: PRIVATE.clauseKey, stage: 1, contentRef: keccak256(content) });
     return { caught, kept };
 }

@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/mounted";
+import "../support/registryNetReads";
 import { render, renderHook, screen, waitFor } from "@testing-library/react";
 
 // The join under test: the members registry's logs → the one member read
@@ -18,19 +20,12 @@ vi.mock("@/lib/core/eventCache", async () => ({
     ...(await import("../support/registryNet")).logReads(),
 }));
 
-vi.mock("@/lib/registries/contracts", async (importOriginal) =>
-    (await import("../support/registryNet")).registryContracts(await importOriginal<typeof import("@/lib/registries/contracts")>()));
-
 const assembliesMock = vi.fn();
 vi.mock("@/lib/registries/useProcessRegistry", () => ({
     usePublishedAssemblies: () => assembliesMock(),
     useAllPublishedAssemblies: () => assembliesMock(),
 }));
 
-vi.mock("@/lib/shared/ipfsService", async (importOriginal) =>
-    (await import("../support/registryNet")).pinnedDocuments(await importOriginal<typeof import("@/lib/shared/ipfsService")>()));
-
-vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => true }));
 vi.mock("@/app/(app)/discover/_components/useDeviceLocation", () => ({
     useDeviceLocation: () => ({ status: "idle", geohash: null, error: null, request: () => undefined, clear: () => undefined }),
 }));

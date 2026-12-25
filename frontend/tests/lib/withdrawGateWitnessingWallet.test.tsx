@@ -27,13 +27,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook, waitFor } from "@testing-library/react";
 import type { Agreement } from "@figaro-protocol/sdk";
 import { connectUnitWallet } from "../support/unitWallet";
+import { IN_FLIGHT_CHECKOUT as CHECKOUT } from "../support/withdrawGateNet";
 
 const DESIGNER = "0x00000000000000000000000000000000000000d1";
 const OTHER = "0x00000000000000000000000000000000000000b1";
 const SELLER = "0x00000000000000000000000000000000000000a1";
 const AGREEMENT_HASH = `0x${"a9".repeat(32)}` as const;
 const DESIGN_HASH = `0x${"d9".repeat(32)}` as const;
-const CHECKOUT = `0x${"cd".repeat(32)}` as const;
 // `useChainId` answers 1 in the shared setup (`tests/setup.ts`).
 const CHAIN = 1;
 
@@ -47,20 +47,14 @@ const AGREEMENT = {
 
 const mocks = vi.hoisted(() => ({ fetchAgreement: vi.fn() }));
 
-vi.mock("@/lib/core/contracts", () => ({
-    CONTRACTS: { core: "0x2222222222222222222222222222222222222222", batchVerifier: "" },
-}));
-vi.mock("@/lib/core/indexer", () => ({
-    getCoreEvents: async () => ({ events: { orderCommitted: [], orderResolved: [], processResolved: [] }, committedLogs: [] }),
-}));
+vi.mock("@/lib/core/contracts", async () => (await import("../support/withdrawGateNet")).gateContractsMock());
+vi.mock("@/lib/core/indexer", async () => (await import("../support/withdrawGateNet")).quietOrderScanMock());
 vi.mock("@/lib/core/agreementFetch", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/core/agreementFetch")>()),
     fetchAgreement: (...a: unknown[]) => mocks.fetchAgreement(...a),
 }));
-vi.mock("@figaro-protocol/sdk/derive", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@figaro-protocol/sdk/derive")>()),
-    deriveInFlightOrders: () => [{ orderHash: `0x${"0a".repeat(32)}`, processId: `0x${"ab".repeat(32)}`, checkoutHash: CHECKOUT }],
-}));
+vi.mock("@figaro-protocol/sdk/derive", async (importOriginal) =>
+    (await import("../support/withdrawGateNet")).oneInFlightOrderMock(await importOriginal<typeof import("@figaro-protocol/sdk/derive")>(), { orderHash: `0x${"0a".repeat(32)}` }));
 
 import { useWithdrawGate } from "@/lib/registries/withdrawGate";
 import { saveAgreementUri } from "@/lib/core/agreementFetch";

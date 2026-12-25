@@ -1,12 +1,12 @@
 "use client";
 
 import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
-import { ContractCodeRow, OutsideCodeRow } from "./ContractCodeRow";
+import Link from "@/components/shared/Link";
+import { ContractCodeRow, OutsideCodeRow, code } from "./ContractCodeRow";
 import { DeploymentInputs, ReleaseSource, sourceWords } from "./ReleaseSource";
 import { useReleaseCheck } from "./useReleaseCheck";
 import { repositoryBlob } from "@/lib/shared/repository";
 
-const code = "font-mono text-xs break-all";
 
 /**
  * The `/contracts` page body. Everything renders before any wallet connects:
@@ -78,7 +78,7 @@ export function ContractsView() {
                     <li>Read the addresses from the deployment record at the commit, not from this page.</li>
                     <li>
                         Read the code through a node of your own. This page reads through your own endpoint when you set one on{" "}
-                        <a className="underline" href="/endpoints/">/endpoints</a>
+                        <Link className="underline" href="/endpoints/">/endpoints</Link>
                         {check.ownEndpoint
                             ? <>; it reads now through your own endpoint{check.rpcHost ? <>, {check.rpcHost}</> : null}.</>
                             : <>; it reads now through the site&apos;s endpoint{check.rpcHost ? <>, {check.rpcHost}</> : null}.</>}

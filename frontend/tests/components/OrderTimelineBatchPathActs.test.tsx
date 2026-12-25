@@ -43,20 +43,20 @@
 import React from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import "../support/orderPageReads";
-import { COORDINATOR, ORDER, PROCESS, SELLER, SELLER_2 } from "../support/parties";
+import "../support/orderPageNothingFiled";
+import { BUYER, COORDINATOR, CORE, ORDER, PROCESS, SELLER, SELLER_2, VERIFIER } from "../support/parties";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { emitsFrom } from "../support/historyViewMock";
+import { statusBody, stubRelayFetch } from "../support/batchPaymentMock";
 import { decodeEventLog } from "viem";
 import { EV_ORDER_COMMITTED, PROVENANCE_LEAF_KEY, buildProvenanceInclusionProof, provenanceContentRef, type Agreement } from "@figaro-protocol/sdk";
 import { orderCommittedLog, orderResolvedLog, processResolvedLog, word, type FixtureLog } from "../lib/__fixtures__/coreLogs";
 
-const { cachedGetLogsMock, account, contracts, agreements, CORE, VERIFIER, VKEY, CLIENT, BUYER, signTypedDataMock, writeContractMock, resolveDirectMock } = vi.hoisted(() => ({
+const { cachedGetLogsMock, account, contracts, agreements, VKEY, CLIENT, signTypedDataMock, writeContractMock, resolveDirectMock } = vi.hoisted(() => ({
     cachedGetLogsMock: vi.fn(),
     account: { address: "0x00000000000000000000000000000000000000b1" as `0x${string}` | undefined },
     contracts: { core: "0x1111111111111111111111111111111111111111", batchVerifier: "0x2222222222222222222222222222222222222222" },
     agreements: new Map<string, unknown>(),
-    CORE: "0x1111111111111111111111111111111111111111",
-    VERIFIER: "0x2222222222222222222222222222222222222222",
     VKEY: `0x${"5a".repeat(32)}` as `0x${string}`,
     CLIENT: {
         chain: { id: 31337 },
@@ -65,16 +65,12 @@ const { cachedGetLogsMock, account, contracts, agreements, CORE, VERIFIER, VKEY,
         simulateContract: vi.fn(async () => ({})),
         waitForTransactionReceipt: vi.fn(async () => ({ status: "success" })),
     },
-    BUYER: "0x00000000000000000000000000000000000000b1" as const,
     signTypedDataMock: vi.fn(async () => `0x${"ab".repeat(32)}${"cd".repeat(32)}1b`),
     writeContractMock: vi.fn(),
     resolveDirectMock: vi.fn(),
 }));
 
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => account.address, client: () => CLIENT }, {
-    useWaitForTransactionReceipt: () => ({ isLoading: false, isSuccess: false }),
-    useWatchContractEvent: () => undefined,
-    useReadContract: () => ({ data: undefined, isLoading: false }),
+vi.mock("wagmi", async () => (await import("../support/orderPageChain")).orderPageWagmiMock(() => account.address, () => CLIENT, {
     useWriteContract: () => ({ writeContractAsync: writeContractMock, data: undefined, isPending: false }),
     useSignTypedData: () => ({ signTypedDataAsync: signTypedDataMock }),
 }));
@@ -103,7 +99,6 @@ vi.mock("@/hooks/useProcessAgreements", () => ({ useProcessAgreements: () => agr
 vi.mock("@/lib/core/agreementFetch", () => ({
     fetchAgreement: async (hash: string) => (agreements.has(hash) ? { status: "present", value: agreements.get(hash) } : { status: "absent" }),
 }));
-vi.mock("@/lib/core/attestationIndexer", () => ({ getAttestationsByProcess: async () => [] }));
 vi.mock("@/lib/core/witnessContent", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/core/witnessContent")>()),
     publishWitnessContent: async () => undefined,
@@ -122,9 +117,6 @@ vi.mock("@/hooks/useProcessResolveCapacity", () => ({ default: () => null }));
 
 // The direct path's writes: never reached on the batch path.
 vi.mock("@/lib/core/useFigaroActions", () => ({ useFigaroActions: () => ({ resolveProcess: resolveDirectMock, hash: undefined, isPending: false }) }));
-vi.mock("@/lib/composability/usePayoutRoutingActions", () => ({
-    usePayoutRoutingActions: () => ({ routeTokenPayout: vi.fn(), isRouting: false, isAvailable: true }),
-}));
 
 // The panels' channel: opened by a party's panel, never sent on here.
 vi.mock("@/lib/data/handoff/channel", async () => {
@@ -150,17 +142,11 @@ const AGREEMENT: Agreement = {
 let relaySent: Array<{ url: string; body: unknown }> = [];
 function relayAnswers(identity: { batch_verifier: string; program_vkey: string; browser_submit_origins?: string[] }) {
     let next = 41;
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-        const url = String(input);
-        relaySent.push({ url, body: init?.body ? JSON.parse(String(init.body)) : undefined });
-        if (url.endsWith("/status")) {
-            return new Response(JSON.stringify({
-                wire_format_version: 1, chain_id: 31337, browser_submit_origins: [window.location.origin], ...identity,
-                state_root: word(1), pending_ops: 0, batches_settled: 0,
-            }), { status: 200 });
-        }
-        return new Response(JSON.stringify({ id: next++ }), { status: 200 });
-    }));
+    stubRelayFetch({
+        status: () => statusBody({ ...identity, state_root: word(1) }),
+        other: () => new Response(JSON.stringify({ id: next++ }), { status: 200 }),
+        sent: (url, init) => { relaySent.push({ url, body: init?.body ? JSON.parse(String(init.body)) : undefined }); },
+    });
 }
 
 /** A log as a node's decoded answer carries it: its raw bytes and its args. */

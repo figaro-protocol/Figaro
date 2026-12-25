@@ -7,17 +7,11 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { agreementLeaves, computeProvenanceLeaf, processDesignHashOf } from "@figaro-protocol/sdk";
 import { executeAssemblyCheckout, planProcessOrders } from "@/lib/checkout/assemblyCheckout";
-import type { BoundAssembly } from "@/lib/registries/useMemberBoundAssemblies";
 import { referenceAssembly, primeClauseSpecs } from "./primeClauseSpecs";
+import { coffeeCheckout } from "../support/racedCheckout";
 
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x0Dac9D673a37cEAfc220eb0B5646375A6Eb88cb5" }));
-
-// The reference assembly as the seeding registers it: built over the authored
-// agreements its agreements name, each agreement's agreement beside the assembly.
-const BUYER = "0x1111111111111111111111111111111111111111" as const;
-const SELLER = "0x2222222222222222222222222222222222222222" as const;
-const TOKEN = "0x3333333333333333333333333333333333333333" as const;
 
 describe("assembly checkout — the provenance leaf", () => {
     beforeAll(async () => {
@@ -25,27 +19,12 @@ describe("assembly checkout — the provenance leaf", () => {
     });
 
     it("every realized order names its agreement's agreement hash and the assembly root as its provenance, in no clause", async () => {
+        // The reference assembly as the seeding registers it: built over the authored
+        // agreements its agreements name, each agreement's agreement beside the assembly.
         const hydratedAssembly = referenceAssembly("pos.json");
         const assembly = hydratedAssembly.assembly;
-        const bound: BoundAssembly = {
-            slug: "asm-test",
-            name: "Point of sale",
-            hydratedAssembly,
-            coSellerBindings: [],
-        };
         const orders = await planProcessOrders(
-            {
-                buyer: BUYER,
-                leadSellerAddress: SELLER,
-                currency: TOKEN,
-                payment: 1_000_000n,
-                lineItems: [{ itemId: "i1", name: "Coffee", quantity: 1, unitPrice: "1000000" }],
-                assembly: bound,
-                sellerCatalogs: [],
-                tokenDecimals: 6,
-                salt: () => 1n,
-                deadline: 4_000_000_000n,
-            },
+            { ...coffeeCheckout(hydratedAssembly), salt: () => 1n, deadline: 4_000_000_000n },
             { chainId: 31337 },
         );
         const processDesignHash = processDesignHashOf(assembly);
@@ -75,16 +54,7 @@ describe("assembly checkout — the resolve cap", () => {
         const signRoot = vi.fn();
         const signAndShare = vi.fn();
         await expect(executeAssemblyCheckout(
-            {
-                buyer: BUYER,
-                leadSellerAddress: SELLER,
-                currency: TOKEN,
-                payment: 1_000_000n,
-                lineItems: [{ itemId: "i1", name: "Coffee", quantity: 1, unitPrice: "1000000" }],
-                assembly: { slug: "asm-test", name: "Point of sale", hydratedAssembly, coSellerBindings: [] },
-                sellerCatalogs: [],
-                tokenDecimals: 6,
-            },
+            coffeeCheckout(hydratedAssembly),
             { chainId: 31337, readResolveCap: async () => count - 1, signRoot, signAndShare },
         )).rejects.toThrow(
             `This assembly composes ${count} orders; ${count - 1} is the most the SDK plans to fit in one atomic `

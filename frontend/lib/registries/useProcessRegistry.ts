@@ -21,7 +21,7 @@ import { keyRegisterRevertMessage } from "@/lib/registries/registryRevertMessage
 import type { RevertMessage } from "@/lib/shared/errors";
 import { createRegistryEventScan, keyRegistryRows, useDesurfaced } from "@/lib/registries/registryEventScan";
 import { fetchPinnedDocument, readRegistryBinding } from "@/lib/registries/registryDocument";
-import { hydrateAnchoredAssembly, getRegisteredAgreementLoadError } from "@/lib/registries/useAgreementRegistry";
+import { hydrateAnchoredAssembly, getProcessDesignRefusal, getRegisteredAgreementLoadError } from "@/lib/registries/useAgreementRegistry";
 import {
     deriveProcessDesignSlug,
     type ProcessDesign,
@@ -181,8 +181,9 @@ export async function fetchAssembly(
  * read and verified against its assembly root (`fetchAssembly`),
  * then every agreement's registered agreement read from the list of keys under the agreement kind
  * by key and verified against it (`hydrateAnchoredAssembly`). Null when the
- * assembly or any agreement's agreement is absent — the assembly is not
- * offered, and nothing falls back to a bundled copy. Rejects when no gateway
+ * assembly or any agreement's agreement is absent, or the SDK refuses the
+ * design (`getProcessDesignRefusal` then holds its reason) — the assembly is
+ * not offered, and nothing falls back to a bundled copy. Rejects when no gateway
  * answered with the assembly or with one of its agreements: a caller's
  * `readNetwork` reads that `failed`.
  */
@@ -203,6 +204,10 @@ export async function fetchHydratedAssembly(
                 `agreement ${failed.id} binds ${failed.agreementHash}, whose document is not the agreement the key names`,
             );
         }
+        // And a design the SDK refuses for what it holds: read again, it is
+        // refused again.
+        const refusal = getProcessDesignRefusal(expectedProcessDesignHash);
+        if (refusal) loadErrors.set(expectedProcessDesignHash.toLowerCase(), `refused: ${refusal}`);
     }
     return hydrated;
 }

@@ -6,14 +6,15 @@
  * struct the winner countersigned.
  */
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { agreementHashOf, hashCommitmentStruct, type Hex, type HydratedProcessDesign } from "@figaro-protocol/sdk";
-import { loadClauseSpec, setClauseSpecFetcher, specSource } from "@/lib/shared/clauseSpecSource";
+import { hashCommitmentStruct, type Hex, type HydratedProcessDesign } from "@figaro-protocol/sdk";
+import { specSource } from "@/lib/shared/clauseSpecSource";
 import { planProcessOrders } from "@/lib/checkout/assemblyCheckout";
 import { freshBlindingStore, withCheckoutBlinding, type CheckoutFills } from "@/lib/checkout/checkoutBlinding";
 import { draftRaceCandidates } from "@/lib/checkout/dispatchRace";
-import { canonicalFileBytes, keyOf, pinSpec, primeClauseSpecs } from "./primeClauseSpecs";
-import { coffeeCheckout, rootAndSubDesign } from "../support/racedCheckout";
-import { BLINDING_FIELD } from "../support/privateGradeClause";
+import { hydrateAuthored, keyOf, primeClauseSpecs } from "./primeClauseSpecs";
+import { loadPinnedBesideFiles } from "../support/pinnedSpec";
+import { coffeeCheckout, pricing, rootAndSubDesign } from "../support/racedCheckout";
+import { privateGradeClause } from "../support/privateGradeClause";
 
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x0Dac9D673a37cEAfc220eb0B5646375A6Eb88cb5" }));
@@ -21,32 +22,15 @@ vi.mock("@/lib/core/contracts", async (importOriginal) =>
 const CANDIDATE_A = "0x4444444444444444444444444444444444444444" as const;
 const CANDIDATE_B = "0x5555555555555555555555555555555555555555" as const;
 
-const PRIVATE = pinSpec({
-    clauseId: "test-race-private",
-    version: 1,
-    title: "Private grade",
-    description: "A private committed value with few possibilities.",
-    fields: [
-        { name: "grade", type: "enum", values: ["a", "b", "c"], required: true, disposition: "private" },
-        BLINDING_FIELD,
-    ],
-});
+const PRIVATE = privateGradeClause("test-race-private");
 
 let hydrated: HydratedProcessDesign;
 
 beforeAll(async () => {
     await primeClauseSpecs(["figaro-commerce"]);
-    setClauseSpecFetcher(async (uri) => (uri === "mem://race-private" ? PRIVATE.bytes : canonicalFileBytes(uri)));
-    await loadClauseSpec(PRIVATE.clauseKey, "mem://race-private");
+    await loadPinnedBesideFiles({ "mem://race-private": PRIVATE });
     hydrated = rootAndSubDesign({ [keyOf("figaro-commerce")]: {} }, { [PRIVATE.clauseKey]: {} });
 });
-
-const pricing = (price: bigint) => ({
-    item: { id: "svc", name: "Service", description: "", price: price.toString(), available: true },
-    payment: price,
-    unitPrice: price,
-    billedQuantity: 1,
-}) as never;
 
 describe("the dispatch race draws a blinding value per candidate's draft", () => {
     it("two candidates' drafts carry different values; the signed order carries the winner's", async () => {
@@ -103,21 +87,13 @@ describe("a retry after a failed raced attempt rebuilds the struct the winner co
     const BOTH_HOLD = (): HydratedProcessDesign => {
         return rootAndSubDesign({ [keyOf("figaro-commerce")]: {}, [PRIVATE.clauseKey]: {} }, { [PRIVATE.clauseKey]: {} });
     };
-    const ASSEMBLY_SCOPE = (): HydratedProcessDesign => {
-        const root = { [keyOf("figaro-commerce")]: {} };
-        const sub = { [keyOf("figaro-commerce")]: {} };
-        const rootHash = agreementHashOf({ clauses: root });
-        return {
-            assembly: {
-                processClauses: { [PRIVATE.clauseKey]: {} },
-                agreements: [
-                    { id: "agreement-0", agreementHash: rootHash, clauses: {}, follows: [] },
-                    { id: "agreement-1", agreementHash: rootHash, clauses: {}, follows: ["agreement-0"] },
-                ],
-            },
-            agreements: { [rootHash.toLowerCase() as Hex]: { clauses: sub } },
-        };
-    };
+    const ASSEMBLY_SCOPE = (): HydratedProcessDesign => hydrateAuthored({
+        processClauses: { [PRIVATE.clauseKey]: {} },
+        agreements: [
+            { id: "agreement-0", clauses: { [keyOf("figaro-commerce")]: {} } },
+            { id: "agreement-1", clauses: { [keyOf("figaro-commerce")]: {} }, follows: ["agreement-0"] },
+        ],
+    }, { compose: false });
 
     async function raceFailRetry(design: HydratedProcessDesign, buyerFills: CheckoutFills) {
         // The page's store: the checkout draws each order's values once.

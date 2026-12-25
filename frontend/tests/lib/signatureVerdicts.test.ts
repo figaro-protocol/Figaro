@@ -17,10 +17,7 @@ import {
     MULTICALL3_ADDRESS,
     WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI,
     DISABLED_SWAP_FUNDING_LEG,
-    COMMITMENT_TYPES,
-    buildDomain,
     computeOrderHash,
-    type Commitment,
 } from "@figaro-protocol/sdk";
 import {
     decodeCommitCalldata,
@@ -28,6 +25,8 @@ import {
     verifyOrderCommitSignatures,
 } from "@/lib/data/audit/signatureVerdicts";
 import { ANVIL_KEYS } from "../anvilAccounts";
+import { signCommitment } from "../support/signedOrder";
+import { madeUpCommitment } from "../support/madeUpCommitment";
 
 const CHAIN_ID = 31337;
 const CORE = "0x0Dac9D673a37cEAfc220eb0B5646375A6Eb88cb5" as const;
@@ -94,25 +93,11 @@ const strangerAccount = privateKeyToAccount(
     ANVIL_KEYS[2],
 );
 
-const commitment: Commitment = {
-    processId: ZERO_BYTES32,
-    buyer: buyerAccount.address,
-    seller: sellerAccount.address,
+const commitment = madeUpCommitment({
+    processId: ZERO_BYTES32, buyer: buyerAccount.address, seller: sellerAccount.address,
     token: "0x5FbDB2315678afecb367f032d93F642f64180aa3",
-    payment: 1_000_000_000_000_000_000n,
-    runningTotal: 1_000_000_000_000_000_000n,
-    checkoutHash: `0x${"ab".repeat(32)}`,
-    salt: 7n,
-    commitDeadline: 4_000_000_000n,
-};
-
-const signCommitment = (account: typeof buyerAccount) =>
-    account.signTypedData({
-        domain: buildDomain(CHAIN_ID, CORE),
-        types: COMMITMENT_TYPES,
-        primaryType: "Commitment",
-        message: commitment,
-    });
+    payment: 1_000_000_000_000_000_000n, runningTotal: 1_000_000_000_000_000_000n, salt: 7n, commitDeadline: 4_000_000_000n,
+});
 
 const orderHash = computeOrderHash(commitment, CHAIN_ID, CORE);
 
@@ -146,8 +131,8 @@ beforeEach(async () => {
     getBatchVerifierMock.mockReset().mockReturnValue(null);
     getBatchAttestationsByOrderMock.mockReset().mockResolvedValue([]);
     getAllBatchSettledMock.mockReset().mockResolvedValue([]);
-    buyerSig = await signCommitment(buyerAccount);
-    sellerSig = await signCommitment(sellerAccount);
+    buyerSig = await signCommitment(buyerAccount, commitment, CORE);
+    sellerSig = await signCommitment(sellerAccount, commitment, CORE);
     commitInput = encodeFunctionData({
         abi: CORE_ABI,
         functionName: "commit",
@@ -187,12 +172,7 @@ describe("verdictsForCommitCalldata", () => {
     });
 
     it("reports invalid when a signature recovers to someone else", async () => {
-        const forged = await strangerAccount.signTypedData({
-            domain: buildDomain(CHAIN_ID, CORE),
-            types: COMMITMENT_TYPES,
-            primaryType: "Commitment",
-            message: commitment,
-        });
+        const forged = await signCommitment(strangerAccount, commitment, CORE);
         const input = encodeFunctionData({
             abi: CORE_ABI,
             functionName: "commit",
@@ -347,13 +327,7 @@ describe("verifyOrderCommitSignatures", () => {
         // selector match alone would read "✗ Invalid" for a commit
         // FigaroCore accepted.
         const WRAPPER = strangerAccount.address;
-        const sign = (a: typeof buyerAccount) =>
-            a.signTypedData({
-                domain: buildDomain(CHAIN_ID, WRAPPER),
-                types: COMMITMENT_TYPES,
-                primaryType: "Commitment",
-                message: commitment,
-            });
+        const sign = (a: typeof buyerAccount) => signCommitment(a, commitment, WRAPPER);
         const input = encodeFunctionData({
             abi: CORE_ABI,
             functionName: "commit",
@@ -385,12 +359,7 @@ describe("verifyOrderCommitSignatures", () => {
     });
 
     it("through another contract, a party whose signature recovers reads valid and one whose does not reads INDIRECT, never invalid", async () => {
-        const forged = await strangerAccount.signTypedData({
-            domain: buildDomain(CHAIN_ID, CORE),
-            types: COMMITMENT_TYPES,
-            primaryType: "Commitment",
-            message: commitment,
-        });
+        const forged = await signCommitment(strangerAccount, commitment, CORE);
         const input = encodeFunctionData({
             abi: WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI,
             functionName: "swapAndCommit",

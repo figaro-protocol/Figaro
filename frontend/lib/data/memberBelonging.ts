@@ -2,10 +2,12 @@
 
 /**
  * A wallet's belonging: the tokens and the process designs it stands in, read
- * when its member page is opened and stored nowhere. It is the wallet's side
- * of the reading the data explorer's market layer makes (`drawMarkets`,
- * lib/data/explorer.ts): that layer asks the SDK's participation reading by
- * market, this one asks it by wallet (`participationOfWallet`).
+ * when a page that draws it is opened and stored nowhere. Two pages draw it:
+ * a member's page, and the data explorer's wallet layer, for any wallet. It
+ * is the wallet's side of the reading the explorer's market layer makes
+ * (`drawMarkets`, lib/data/explorer.ts): that layer asks the SDK's
+ * participation reading by market, this one asks it by wallet
+ * (`participationOfWallet`).
  *
  * Three sources, kept apart in the result and on the page:
  *
@@ -16,11 +18,13 @@
  *     a query with no contract address that a public endpoint serves in
  *     ranges of some thousands of blocks at most, where it serves it at all.
  *   - what the wallet NAMES in its member profile: the accepted tokens, the
- *     default token and the process designs it binds. The page has already
- *     read the profile.
+ *     default token and the process designs it binds. The page hands in its
+ *     read of the profile; a wallet may have none, which is an answer (a
+ *     present read of null) and leaves the other two sources standing.
  *   - what the wallet TOOK PART in: the processes it stood in as buyer or as
- *     seller of an order, from the explorer's own corpus (`useGraphCorpus`),
- *     with the process design each is attributed to and its token.
+ *     seller of an order, from the explorer's corpus as the page read it
+ *     (`useGraphCorpus`), with the process design each is attributed to and
+ *     its token.
  *
  * Whether a process design is token-gated is the corpus's registered fact
  * (`GraphCorpus.pinsByDesign`). A source that was not read is `pending`,
@@ -33,14 +37,14 @@ import { useMemo } from "react";
 import type { Address, PublicClient } from "viem";
 import { ERC20_ABI } from "@figaro-protocol/sdk";
 import { participation, participationOfWallet, type ParticipationCounts, type WalletParticipation } from "@figaro-protocol/sdk/derive";
-import { useGraphCorpus, type GraphCorpus } from "@/lib/data/graphCorpus";
+import type { GraphCorpus } from "@/lib/data/graphCorpus";
 import { serializeDataExplorerQuery } from "@/lib/data/explorer";
 import { openHistoryView } from "@/lib/core/eventCache";
 import { mapRead, presentValue, readNetwork, type NetworkRead } from "@/lib/shared/networkRead";
 import { useNetworkRead } from "@/lib/shared/useNetworkRead";
 
-/** The part of a member's profile this reading uses, as the member page
- *  holds it (`MemberCatalog`). */
+/** The part of a member's profile this reading uses, as the pages hold it
+ *  (`MemberCatalog`). */
 export interface BelongingProfile {
     acceptedTokens?: readonly { address: string; symbol?: string }[];
     defaultTokenAddress?: string;
@@ -124,11 +128,13 @@ export interface MemberBelonging {
     /** The wallet, lowercased. */
     wallet: string;
     sources: {
-        /** The profile is in hand wherever this reading is made. */
-        profile: "present";
+        profile: BelongingSourceState;
         participation: BelongingSourceState;
         holdings: BelongingSourceState;
     };
+    /** Whether the wallet has a member profile: false when the profiles were
+     *  read and none is this wallet's; null when they were not read. */
+    hasProfile: boolean | null;
     /** Every token a source names, in address order. */
     tokens: BelongingToken[];
     /** Every process design a source names, in hash order. */
@@ -142,6 +148,9 @@ export interface MemberBelonging {
 }
 
 const lc = (hex: string) => hex.toLowerCase();
+
+/** What a wallet with no profile, or one whose profile was not read, names. */
+const NO_PROFILE: BelongingProfile = {};
 
 function profileTokens(profile: BelongingProfile): Map<string, string | null> {
     const named = new Map<string, string | null>();
@@ -175,14 +184,17 @@ export function belongingCandidates(profile: BelongingProfile, facts: BelongingM
 /**
  * Put the three sources side by side for one wallet. Each token and each
  * process design carries what every source says of it; a source that was not
- * read says nothing, and its state is in `sources`.
+ * read says nothing, and its state is in `sources`. A wallet with no profile
+ * (`profileRead` present and null) has what it took part in and the balances
+ * asked for.
  */
 export function memberBelonging(
     wallet: string,
-    profile: BelongingProfile,
+    profileRead: NetworkRead<BelongingProfile | null>,
     market: NetworkRead<BelongingMarketFacts>,
     holdings: NetworkRead<ReadonlyMap<string, bigint | null>>,
 ): MemberBelonging {
+    const profile = presentValue(profileRead) ?? NO_PROFILE;
     const facts = presentValue(market);
     const balances = presentValue(holdings);
     const named = profileTokens(profile);
@@ -216,7 +228,8 @@ export function memberBelonging(
 
     return {
         wallet: lc(wallet),
-        sources: { profile: "present", participation: market.status, holdings: holdings.status },
+        sources: { profile: profileRead.status, participation: market.status, holdings: holdings.status },
+        hasProfile: profileRead.status === "present" ? profileRead.value !== null : null,
         tokens,
         designs,
         unattributed: facts?.participation.unattributed ?? null,
@@ -245,22 +258,34 @@ export async function readTokenBalances(
 }
 
 /**
- * The belonging of one wallet, for its member page. The orders are the
- * explorer's corpus, so the page and the market layer read one thing. The
- * balances are asked once the corpus has answered or failed, of the tokens
- * then known (`belongingCandidates`).
+ * The belonging of one wallet, from the reads the page hands in: its read of
+ * the wallet's profile, and the explorer's corpus as the page read it
+ * (`useGraphCorpus`), so the rosette and the market layer read one thing and
+ * the explorer, which holds the corpus already, does not read it twice. The
+ * balances are asked once the profile and the corpus have each answered or
+ * failed, of the tokens then known (`belongingCandidates`). Both reads must
+ * be stable across renders while unchanged.
  */
-export function useMemberBelonging(wallet: `0x${string}`, profile: BelongingProfile): MemberBelonging {
-    const corpus = useGraphCorpus();
+export function useMemberBelonging(
+    wallet: `0x${string}`,
+    profile: NetworkRead<BelongingProfile | null>,
+    corpus: NetworkRead<GraphCorpus>,
+): MemberBelonging {
     const market = useMemo(() => mapRead(corpus, (c) => belongingMarketFacts(c, wallet)), [corpus, wallet]);
     const candidates = useMemo(
-        () => (market.status === "pending" ? null : belongingCandidates(profile, presentValue(market))),
+        () => (market.status === "pending" || profile.status === "pending"
+            ? null
+            : belongingCandidates(presentValue(profile) ?? NO_PROFILE, presentValue(market))),
         [market, profile],
     );
     const asked = candidates?.join(",");
     const holdings = useNetworkRead(
         candidates === null ? null : [wallet, asked],
-        () => readNetwork("useMemberBelonging", async () => readTokenBalances((await openHistoryView()).client, wallet, candidates ?? [])),
+        // With no token named there is nothing to ask the chain: the answer
+        // is the empty set, and no endpoint is opened for it.
+        () => readNetwork("useMemberBelonging", async () => (candidates?.length
+            ? readTokenBalances((await openHistoryView()).client, wallet, candidates)
+            : new Map<string, bigint | null>())),
     );
     return useMemo(() => memberBelonging(wallet, profile, market, holdings), [wallet, profile, market, holdings]);
 }

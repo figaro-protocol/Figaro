@@ -8,18 +8,19 @@ import React from "react";
 import { describe, expect, it, vi } from "vitest";
 import "../support/mounted";
 import { CLIENT } from "../support/parties";
+import { madeUpCommitment } from "../support/madeUpCommitment";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { computeOrderHash } from "@figaro-protocol/sdk";
 import { serializeCommitmentPayload, type CommitmentPayload } from "@figaro-protocol/sdk/agent";
-import { orderCommittedLog, selectorOf, word, type FixtureLog } from "../lib/__fixtures__/coreLogs";
+import { orderCommittedLog, word, type FixtureLog } from "../lib/__fixtures__/coreLogs";
+import { callbacks } from "../support/relayedOrders";
 
-const { CORE, VERIFIER, ME, BUYER, chain, callbacks } = vi.hoisted(() => ({
+const { CORE, VERIFIER, ME, BUYER, chain } = vi.hoisted(() => ({
     CORE: "0x00000000000000000000000000000000000000c0" as const,
     VERIFIER: "0x00000000000000000000000000000000000000c9" as const,
     ME: "0x00000000000000000000000000000000000000a1" as const,
     BUYER: "0x00000000000000000000000000000000000000b1" as const,
     chain: { logs: [] as FixtureLog[] },
-    callbacks: [] as Array<(payload: string, orderId: string) => Promise<void> | void>,
 }));
 
 // The token's contract panel reads the chain on its own; it is held by
@@ -27,26 +28,12 @@ const { CORE, VERIFIER, ME, BUYER, chain, callbacks } = vi.hoisted(() => ({
 vi.mock("@/components/runtime/TokenContractPanel", () => ({ TokenContractPanel: () => null }));
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => ME, client: () => CLIENT }, {
     useWatchContractEvent: () => undefined,
+    ...(await import("../support/chainTimeMock")).chainTimeMock(),
 }));
-const SERVICES = {
-    evidenceTransport: { resolveFetchUrl: (uri: string) => uri },
-    handoffMessaging: {
-        subscribeAnyCommitmentPayload: ({ callback }: { callback: (p: string, id: string) => Promise<void> | void }) => {
-            callbacks.push(callback);
-            return Promise.resolve(() => undefined);
-        },
-    },
-};
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: VERIFIER } }));
-vi.mock("@/lib/core/eventCache", async () => ({
-    ...(await import("../support/historyViewMock")).historyViewMock(),
-    cachedGetLogs: async (_chainId: number, opts: { address: string; event: unknown }) =>
-        chain.logs.filter((l) => l.address.toLowerCase() === opts.address.toLowerCase() && l.topics[0] === selectorOf(opts.event)),
-    cachedGetReceiptLogs: async () => [],
-    // No new head arrives: the order watcher scans once, at mount.
-    watchScanHead: () => () => undefined,
-}));
+// No new head arrives: the order watcher scans once, at mount.
+vi.mock("@/lib/core/eventCache", async () => (await import("../support/historyViewMock")).fixtureLogsCacheMock(() => chain.logs));
 vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@figaro-protocol/sdk")>()),
     verifyCommitmentSignature: vi.fn().mockResolvedValue(true),
@@ -54,9 +41,7 @@ vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({
 vi.mock("@/lib/data/agreementPublish", () => ({ publishAgreement: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("@/lib/shared/e2e", () => ({ isE2EMockSession: () => false }));
 vi.mock("@/lib/registries/useMemberListings", () => ({ useMemberListings: () => ({ read: { status: "present", value: [] } }) }));
-vi.mock("@/lib/checkout/orderCommitmentFlow", () => ({
-    useOrderCommitmentFlow: () => ({ acceptOrder: vi.fn(), commitOrder: vi.fn(), error: null, reset: vi.fn(), step: "idle" }),
-}));
+vi.mock("@/lib/checkout/orderCommitmentFlow", async () => (await import("../support/commitmentFlowMock")).idleCommitmentFlowMock());
 vi.mock("@/lib/checkout/signedUnsentOrders", () => ({
     useSignedUnsentOrders: () => [],
     useSentOrders: () => [],
@@ -65,29 +50,21 @@ vi.mock("@/lib/checkout/signedUnsentOrders", () => ({
     forgetSignedUnsent: vi.fn(),
 }));
 vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(6));
-vi.mock("@/lib/core/useTokenApproval", () => ({
-    default: () => ({ needsApproval: () => false, approve: vi.fn(), isApprovePending: false, isApproveConfirming: false, isApproveSuccess: false, isApproveError: false }),
-}));
-vi.mock("@/lib/data/runtimeServicesContext", () => ({
-    useRuntimeServices: () => SERVICES,
-}));
+vi.mock("@/lib/core/useTokenApproval", async () => (await import("../support/tokenApprovalMock")).tokenApprovalMock());
+vi.mock("@/lib/data/runtimeServicesContext", async () => {
+    const services = (await import("../support/relayedOrders")).makeServices();
+    return { useRuntimeServices: () => services };
+});
 
 import { YourTurnBadge } from "@/components/shared/YourTurnBadge";
 import { OrdersList } from "@/app/(app)/orders/_components/OrdersList";
 
 function payload(salt: bigint): CommitmentPayload {
     return {
-        commitment: {
-            processId: `0x${"00".repeat(32)}`,
-            buyer: BUYER,
-            seller: ME,
-            token: "0x00000000000000000000000000000000000000d1",
-            payment: 10n,
-            runningTotal: 10n,
-            checkoutHash: word(0xc4ec),
-            salt,
-            commitDeadline: 2_000_000_000n,
-        },
+        commitment: madeUpCommitment({
+            buyer: BUYER, seller: ME, token: "0x00000000000000000000000000000000000000d1",
+            payment: 10n, runningTotal: 10n, checkoutHash: word(0xc4ec), salt, commitDeadline: 2_000_000_000n,
+        }),
         agreement: { clauses: [] },
         buyerSig: "0xdeadbeef",
     } as unknown as CommitmentPayload;

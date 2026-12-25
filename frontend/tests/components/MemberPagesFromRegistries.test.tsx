@@ -23,17 +23,15 @@ import "../support/clauseSpecsLoaded";
 import { CORE } from "../support/parties";
 import "../support/registryNetReads";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
-import { encodeEventTopics } from "viem";
-import { EV_ORDER_SELLER, type Hex } from "@figaro-protocol/sdk";
+import { type Hex } from "@figaro-protocol/sdk";
 import { primeClauseSpecs } from "../lib/primeClauseSpecs";
-import { orderCommittedLog, orderResolvedLog, word } from "../lib/__fixtures__/coreLogs";
+import { orderCommittedLog, orderResolvedLog, orderSellerLog, word } from "../lib/__fixtures__/coreLogs";
 
 const SELLER = ANVIL_ACCOUNTS[2] as Hex;
 const UNANCHORED = ANVIL_ACCOUNTS[4] as Hex;
 const BUYER_1 = "0x00000000000000000000000000000000000000b1" as Hex;
 const BUYER_2 = "0x00000000000000000000000000000000000000b2" as Hex;
 const OTHER_SELLER = "0x00000000000000000000000000000000000000a9" as Hex;
-const CURRENCY = `0x${"ab".repeat(20)}` as Hex;
 
 const node = vi.hoisted(() => ({
     client: {
@@ -70,7 +68,7 @@ vi.mock("@/components/members/MemberAgentIdentity", () => ({ MemberAgentIdentity
 import { MemberDiscovery } from "@/app/(app)/discover/_components/MemberDiscovery";
 import { MemberDetailView } from "@/app/(app)/s/view/_components/MemberDetailView";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
-import { clearNet, emit, memberRegistered, net, pin, pinMealCatalog } from "../support/registryNet";
+import { boundProfile, clearNet, emit, memberRegistered, net, pin, registerKitchen } from "../support/registryNet";
 import { registerReferenceDesign } from "../support/registeredReferenceDesign";
 
 /** One order as the Core logs it at commit: `OrderCommitted` and its `OrderSeller`. */
@@ -79,8 +77,7 @@ function committed(order: { n: number; process: Hex; buyer: Hex; seller: Hex; pa
     emit(CORE, "OrderCommitted", orderCommittedLog({
         address: CORE, blockNumber: order.block, orderHash, processId: order.process, buyer: order.buyer, seller: order.seller, payment: order.payment,
     }));
-    const topics = encodeEventTopics({ abi: [EV_ORDER_SELLER], eventName: "OrderSeller", args: { orderHash, seller: order.seller } }) as Hex[];
-    emit(CORE, "OrderSeller", { address: CORE, topics, data: "0x", blockNumber: order.block, logIndex: 1, transactionHash: orderHash, blockHash: word(Number(order.block)) });
+    emit(CORE, "OrderSeller", orderSellerLog({ address: CORE, blockNumber: order.block, orderHash, seller: order.seller }));
     return orderHash;
 }
 
@@ -101,22 +98,9 @@ describe("the member pages — the registries' members and the Core's history, r
         designHash = registerReferenceDesign("pos.json");
 
         // Two members. The first binds the registered design and names a catalog.
-        const catalogURI = pinMealCatalog(SELLER);
-        memberRegistered(SELLER, pin({
-            name: "Kitchen",
-            description: "Warm meals",
-            defaultTokenAddress: CURRENCY,
-            acceptedTokens: [{ address: CURRENCY, symbol: "DNM", decimals: 0 }],
-            processBindings: [{ bindingId: "b1", subjectAddress: SELLER, processDesignHash: designHash, coSellerBindings: [] }],
-            catalogURI,
-        }), 50n);
+        registerKitchen(SELLER, designHash, 0, { description: "Warm meals" });
         // The second binds a process design the list of keys does not hold.
-        memberRegistered(UNANCHORED, pin({
-            name: "Ghost",
-            defaultTokenAddress: CURRENCY,
-            acceptedTokens: [{ address: CURRENCY, symbol: "DNM", decimals: 0 }],
-            processBindings: [{ bindingId: "b1", subjectAddress: UNANCHORED, processDesignHash: word(0x77), coSellerBindings: [] }],
-        }), 51n);
+        memberRegistered(UNANCHORED, pin(boundProfile(UNANCHORED, "Ghost", word(0x77), 0)), 51n);
 
         // The Core's history. The member sold two orders, in two processes, to two buyers.
         const sold1 = committed({ n: 1, process: word(0xa1), buyer: BUYER_1, seller: SELLER, payment: 300n, block: 60n });

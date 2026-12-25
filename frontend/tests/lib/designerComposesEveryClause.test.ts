@@ -12,29 +12,21 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
-import { canonicalFileBytes, keyOf, pinSpec, primeClauseSpecs } from "./primeClauseSpecs";
+import { keyOf, pinSpec, primeClauseSpecs, authoredSpec } from "./primeClauseSpecs";
+import { loadPinnedBesideFiles } from "../support/pinnedSpec";
 import { projectSnapshotForReview } from "@/lib/designer/draftToAssembly";
-import { groupClausesByArticle, loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
-import { createSyntheticRootOrder, startSyntheticSession } from "@/lib/designer/syntheticProcess";
+import { groupClausesByArticle } from "@/lib/shared/clauseSpecSource";
+import { drawCanvas, snapshotOf } from "../support/designSnapshot";
 import type { DesignSnapshot } from "@/lib/designer/syntheticDesignStore";
-
-const CLAUSES_DIR = path.resolve(process.cwd(), "../clauses");
 
 /** One drawn order, composed with `clauses` (clause key → `{}`). */
 function snapshotComposing(clauses: Record<string, Record<string, unknown>>): DesignSnapshot {
-    const session = startSyntheticSession();
-    const root = createSyntheticRootOrder(session);
-    return {
+    const drawn = drawCanvas(1);
+    return snapshotOf(drawn, {
         slug: "asm-every-clause",
         name: "One order",
-        processId: session.processId,
-        nextOrderIndex: session.nextOrderIndex,
-        nextSellerIndex: session.nextSellerIndex,
-        orders: [root.order],
-        createdAt: 1,
-        updatedAt: 1,
-        clausesByOrderId: { [root.order.orderHash]: clauses },
-    };
+        clausesByOrderId: { [drawn.orders[0].orderHash]: clauses },
+    });
 }
 
 /** The clause keys the one agreement of a review carries. */
@@ -104,7 +96,7 @@ describe("a stranger's clause whose article is `mandatory` is an ordinary clause
     let strangerKey: `0x${string}`;
     beforeAll(async () => {
         await primeClauseSpecs(["figaro-commerce", "figaro-schedule"]);
-        const commerce = JSON.parse(readFileSync(path.join(CLAUSES_DIR, "figaro-commerce.json"), "utf8")) as {
+        const commerce = authoredSpec("figaro-commerce") as {
             block: { design: Record<string, unknown> };
         } & Record<string, unknown>;
         const theirs = {
@@ -113,11 +105,9 @@ describe("a stranger's clause whose article is `mandatory` is an ordinary clause
             title: "A stranger's line items",
             block: { ...commerce.block, design: { ...commerce.block.design, article: "mandatory" } },
         };
-        const { clauseKey, bytes } = pinSpec(theirs);
-        strangerKey = clauseKey;
-        const uri = "stranger://mandatory-article";
-        setClauseSpecFetcher(async (u) => (u === uri ? bytes : canonicalFileBytes(u)));
-        await loadClauseSpec(clauseKey, uri);
+        const pinned = pinSpec(theirs);
+        strangerKey = pinned.clauseKey;
+        await loadPinnedBesideFiles({ "stranger://mandatory-article": pinned });
     });
 
     it("is grouped under its own article word, as any article the reader has no rule for", () => {

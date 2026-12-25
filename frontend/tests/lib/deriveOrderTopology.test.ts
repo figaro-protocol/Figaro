@@ -5,14 +5,14 @@
  * from a document that hashes to the order's `checkoutHash`.
  */
 import { describe, expect, it } from "vitest";
-import { computeCheckoutHash, type Agreement } from "@figaro-protocol/sdk";
+import { computeCheckoutHash } from "@figaro-protocol/sdk";
 import { deriveOrderTopology } from "@/lib/semantic/processTopology";
 import type { Order } from "@/lib/core/store";
+import { word } from "./__fixtures__/coreLogs";
+import { leafAgreement } from "../support/leafAgreement";
 
-const word = (n: number) => `0x${n.toString(16).padStart(64, "0")}`;
 const [ROOT, SUB, OTHER] = [word(1), word(2), word(3)];
-const agreement = (follows?: unknown): Agreement =>
-    ({ version: "a1", buyer: `0x${"b1".repeat(20)}`, seller: `0x${"a1".repeat(20)}`, clauses: [], ...(follows === undefined ? {} : { follows }) }) as Agreement;
+const agreement = (follows?: unknown) => leafAgreement({ buyer: `0x${"b1".repeat(20)}`, seller: `0x${"a1".repeat(20)}` }, follows);
 const order = (orderHash: string, rest: Partial<Order>): Order => ({ orderHash, ...rest }) as Order;
 
 describe("deriveOrderTopology", () => {

@@ -52,7 +52,7 @@ export function DisciplineIntersectionFigure({
             // focusable (WCAG, axe's nested-interactive).
             svgProps={hrefs?.some(Boolean) ? { role: "group", ...svgProps } : svgProps}
             viewBox="0 0 660 580"
-            frameClassName="w-full max-w-2xl mx-auto"
+            wide
             title="The disciplines intersecting in one working group"
             desc={
                 <>

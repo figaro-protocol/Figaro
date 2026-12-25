@@ -9,18 +9,19 @@
 import { describe, expect, it } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import { useBusyAction, useKeyedBusyAction } from "@/lib/shared/useBusyAction";
+import { deferred } from "../support/readStates";
 
 describe("useBusyAction", () => {
     it("raises busy while the action runs and returns its value", async () => {
         const { result } = renderHook(() => useBusyAction());
-        let release!: (value: number) => void;
+        const action = deferred<number>();
         let pending!: Promise<number | undefined>;
         act(() => {
-            pending = result.current.run("never shown", () => new Promise<number>((resolve) => { release = resolve; }));
+            pending = result.current.run("never shown", () => action.promise);
         });
         expect(result.current.busy).toBe(true);
         await act(async () => {
-            release(7);
+            action.resolve(7);
             expect(await pending).toBe(7);
         });
         expect(result.current.busy).toBe(false);
@@ -47,14 +48,14 @@ describe("useBusyAction", () => {
 describe("useKeyedBusyAction", () => {
     it("holds the acting row's key while it runs, and one failure line for the list", async () => {
         const { result } = renderHook(() => useKeyedBusyAction<number>());
-        let fail!: (cause: Error) => void;
+        const action = deferred<unknown>();
         let pending!: Promise<unknown>;
         act(() => {
-            pending = result.current.run(2, "Signing failed", () => new Promise((_, reject) => { fail = reject; }));
+            pending = result.current.run(2, "Signing failed", () => action.promise);
         });
         expect(result.current.busyKey).toBe(2);
         await act(async () => {
-            fail(new Error("the wallet refused"));
+            action.reject(new Error("the wallet refused"));
             expect(await pending).toBeUndefined();
         });
         expect(result.current.busyKey).toBeNull();

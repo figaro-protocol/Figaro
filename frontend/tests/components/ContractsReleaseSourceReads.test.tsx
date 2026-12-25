@@ -24,24 +24,12 @@ vi.mock("@/app/(app)/contracts/_components/pageDeployment", () => ({ pageDeploym
 
 import { useReleaseCheck } from "@/app/(app)/contracts/_components/useReleaseCheck";
 import { REPOSITORY } from "@/lib/shared/repository";
+import { coreEntry, releaseFile } from "../support/releaseFile";
 
 const COMMIT = "a".repeat(40);
 const OTHER = "b".repeat(40);
 const INDEX = "/release-code/releases.json";
-const H = `0x${"11".repeat(32)}`;
-
-const releaseFile = (commit: string) => ({
-    releaseCommit: commit,
-    about: "",
-    guestKey: null,
-    build: { command: "forge build --via-ir --ast", solc: "0.8.39", evmVersion: "cancun", optimizer: true, runs: 200, viaIR: true, bytecodeHash: "ipfs" },
-    contracts: {
-        figaroCore: {
-            name: "FigaroCore", source: "src/core/kernel/FigaroCore.sol", runtimeLength: 100, maskedKeccak: H, executableKeccak: H,
-            metadata: { cborLength: 51, ipfs: `0x1220${"00".repeat(32)}`, solc: "0.8.39" }, immutables: [], functions: { "commit()": "0x12345678" },
-        },
-    },
-});
+const CORE_ENTRY = coreEntry(`0x${"11".repeat(32)}`);
 
 /** The URLs fetch was asked for, in order. */
 let requested: string[] = [];
@@ -77,7 +65,7 @@ describe("the release files the /contracts page reads", () => {
     // Fails if a named commit is fetched from the site without its index.
     it("on the site, reads the index first and fetches the named commit's file only as listed", async () => {
         answers[INDEX] = { files: [`${OTHER}.json`, `${COMMIT}.json`] };
-        answers[`/release-code/${COMMIT}.json`] = releaseFile(COMMIT);
+        answers[`/release-code/${COMMIT}.json`] = releaseFile(COMMIT, CORE_ENTRY);
         const { result } = await settled(COMMIT);
         expect(releaseRequests()).toEqual([INDEX, `/release-code/${COMMIT}.json`]);
         const read = result.current.release.read;
@@ -96,8 +84,8 @@ describe("the release files the /contracts page reads", () => {
 
     it("on the site, with no named commit, fetches every listed file", async () => {
         answers[INDEX] = { files: [`${OTHER}.json`, `${COMMIT}.json`] };
-        answers[`/release-code/${OTHER}.json`] = releaseFile(OTHER);
-        answers[`/release-code/${COMMIT}.json`] = releaseFile(COMMIT);
+        answers[`/release-code/${OTHER}.json`] = releaseFile(OTHER, CORE_ENTRY);
+        answers[`/release-code/${COMMIT}.json`] = releaseFile(COMMIT, CORE_ENTRY);
         const { result } = await settled(null);
         expect(releaseRequests()).toEqual([INDEX, `/release-code/${OTHER}.json`, `/release-code/${COMMIT}.json`]);
         const read = result.current.release.read;
@@ -112,7 +100,7 @@ describe("the release files the /contracts page reads", () => {
     })) {
         it(`refuses an index whose files holds ${name}, with the problem stated and no file requested`, async () => {
             answers[INDEX] = { files };
-            answers[`/release-code/${COMMIT}.json`] = releaseFile(COMMIT);
+            answers[`/release-code/${COMMIT}.json`] = releaseFile(COMMIT, CORE_ENTRY);
             const { result } = await settled(COMMIT);
             expect(releaseRequests()).toEqual([INDEX]);
             const read = result.current.release.read;
@@ -141,7 +129,7 @@ describe("the release files the /contracts page reads", () => {
     it("from the repository, fetches the named commit's own file from raw.githubusercontent.com", async () => {
         const url = `https://raw.githubusercontent.com/${REPOSITORY}/${COMMIT}/deployments/code/${COMMIT}.json`;
         answers[INDEX] = { files: [] };
-        answers[url] = releaseFile(COMMIT);
+        answers[url] = releaseFile(COMMIT, CORE_ENTRY);
         const { result } = await settled(COMMIT);
         requested = [];
         act(() => result.current.readRepository());
@@ -153,7 +141,7 @@ describe("the release files the /contracts page reads", () => {
     it("fetches a given URL as given", async () => {
         const url = "https://example.org/some/release.json";
         answers[INDEX] = { files: [] };
-        answers[url] = releaseFile(COMMIT);
+        answers[url] = releaseFile(COMMIT, CORE_ENTRY);
         const { result } = await settled(COMMIT);
         requested = [];
         act(() => result.current.compareWith(url));

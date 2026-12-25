@@ -17,7 +17,7 @@ import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import "../support/mounted";
 import "../support/plainLinks";
-import { KEY, ROWS } from "../support/designerListsPage";
+import { KEY, ROWS, lists } from "../support/designerListsPage";
 import { WALLET } from "../support/parties";
 import { act, render, screen } from "@testing-library/react";
 
@@ -26,38 +26,25 @@ type ReadCase = "failed" | "empty" | "pending" | "present";
 
 const m = vi.hoisted(() => ({
     connected: undefined as `0x${string}` | undefined,
-    named: undefined as `0x${string}` | undefined,
     readCase: "pending" as "failed" | "empty" | "pending" | "present",
 }));
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => m.connected }, {
     useWriteContract: () => ({ writeContractAsync: async () => undefined, isPending: false }),
 }));
-vi.mock("@/lib/shared/viewedWallet", () => ({
-    useViewedWallet: (connected: `0x${string}` | undefined) => m.named ?? connected,
-}));
 
 /** One registry read per list, in the case the test set; each row names the address it was read for. */
-const reads = vi.hoisted(() => {
-    const scan = (row: (by: string) => object) => (subject: string | undefined) => ({
-        read: m.readCase === "failed" ? { status: "failed" }
-            : m.readCase === "pending" ? { status: "pending" }
-                : { status: "present", value: m.readCase === "empty" || !subject ? [] : [row(subject)] },
-        refetch: () => {},
-    });
-    return {
-        clauses: scan((by) => ROWS.clause(by)),
-        agreements: scan((by) => ROWS.agreement(by)),
-        assemblies: scan((by) => ROWS.assembly(by)),
-    };
+lists.read = (row, subject) => ({
+    read: m.readCase === "failed" ? { status: "failed" }
+        : m.readCase === "pending" ? { status: "pending" }
+            : { status: "present", value: m.readCase === "empty" || !subject ? [] : [row(subject)] },
+    refetch: () => {},
 });
 
 vi.mock("@/lib/registries/useRegisterClause", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/useRegisterClause")>()),
-    useRegisteredClausesByWallet: reads.clauses,
+    useRegisteredClausesByWallet: (subject: string | undefined) => lists.read(ROWS.clause, subject),
 }));
-vi.mock("@/lib/registries/assemblyChoices", () => ({ useAssemblyChoices: reads.assemblies }));
-vi.mock("@/lib/registries/useAgreementRegistry", async () => (await import("../support/designerRegistriesMock")).listedAgreementsMock(reads.agreements));
 vi.mock("@/lib/registries/registryWrites", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/registryWrites")>()),
     useRegistryWriteVersion: () => 0,
@@ -89,7 +76,7 @@ async function renderAs(c: ReadCase, Page: () => React.ReactElement) {
 describe("the tool pages that list one address's registrations", () => {
     beforeEach(() => {
         m.connected = WALLET;
-        m.named = undefined;
+        lists.named = undefined;
     });
 
     it.each(PAGES)("%s — the reads fail: each list holds the line that says so, and no row, loading line or empty sentence", async (_route, Page, rows) => {
@@ -117,7 +104,7 @@ describe("the tool pages that list one address's registrations", () => {
 
     it.each(PAGES)("%s — no wallet, an address named: each list shows the address's row, and no prompt to connect stands in for it", async (_route, Page, rows) => {
         m.connected = undefined;
-        m.named = WALLET;
+        lists.named = WALLET;
         const { text } = await renderAs("present", Page);
         for (const id of rows) {
             const row = screen.getByTestId(id);

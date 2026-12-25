@@ -13,9 +13,10 @@
  * commit is a bond, never a coordinator, and is not counted.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { renderHook, waitFor } from "@testing-library/react";
 import { encodeAbiParameters, encodeEventTopics, parseAbi, type Hex } from "viem";
 import { orderCommittedLog, word } from "./__fixtures__/coreLogs";
+import { cachedGetLogsMock, cachedGetReceiptLogsMock, CLIENT } from "../support/graphCorpusNet";
+import { emitsFrom } from "../support/historyViewMock";
 
 const m = vi.hoisted(() => ({
     CORE: "0x1111111111111111111111111111111111111111",
@@ -26,36 +27,14 @@ const m = vi.hoisted(() => ({
     logs: {} as Record<string, unknown[]>,
 }));
 
-const CLIENT = vi.hoisted(() => ({
-    chain: { id: 31337 },
-    // Only HUB_A states a Permit2 and a router. No token answers its metadata.
-    readContract: async ({ address, functionName }: { address: string; functionName: string }) => {
-        if (address.toLowerCase() === "0x00000000000000000000000000000000000a0a0a") {
-            if (functionName === "permit2") return "0x000000000022D473030F116dDEE9F6B43aC78BA3";
-            if (functionName === "router") return "0x0000000000000000000000000000000000000e0e";
-        }
-        throw new Error("no answer");
-    },
-}));
-
-vi.mock("@/lib/core/eventCache", async () => ({
-    ...(await import("../support/historyViewMock")).historyViewMock(() => CLIENT),
-    scanClient: () => CLIENT,
-    cachedGetLogs: async (_id: number, opts: { address: string; eventName: string }) =>
-        opts.address === m.CORE ? (m.logs[opts.eventName] ?? []) : [],
-    cachedGetReceiptLogs: async (_id: number, params: { transactionHash: string }) =>
-        m.receipts[params.transactionHash.toLowerCase()] ?? [],
-}));
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: m.CORE, batchVerifier: m.VERIFIER } }));
-vi.mock("@/lib/shared/publicClient", () => ({ publicClient: CLIENT }));
-vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({ version: 0, loaded: true }) }));
 vi.mock("@/lib/registries/assemblyChoices", () => ({
     useAssemblyChoices: () => ({ read: { status: "present" as const, value: [] }, refetch: () => undefined }),
 }));
 vi.mock("@/lib/core/attestationIndexer", () => ({ getAllAttestationRecords: async () => [] }));
 
-import { useGraphCorpus, type GraphCorpus } from "@/lib/data/graphCorpus";
+import { readCorpus } from "../support/readCorpus";
 import { venuePosture, venuePostureNote } from "@/lib/data/explorer";
 
 const BUYER = "0x00000000000000000000000000000000000000b1" as const;
@@ -81,15 +60,17 @@ function transfer(token: string, from: string, to: string, value: bigint, tx: He
 const ORDER_A = word(0xa1);
 const ORDER_B = word(0xb1);
 
-async function readCorpus(): Promise<GraphCorpus> {
-    const { result } = renderHook(() => useGraphCorpus());
-    await waitFor(() => expect(result.current.status).toBe("present"));
-    if (result.current.status !== "present") throw new Error("corpus not present");
-    return result.current.value;
-}
 
 describe("/data/explore derives each commit's swap coordinator from its own transaction", () => {
     beforeEach(() => {
+        // Only HUB_A states a Permit2 and a router. No token answers its metadata.
+        CLIENT.readContract = async ({ address, functionName }) => {
+            if (address.toLowerCase() === m.HUB_A) {
+                if (functionName === "permit2") return "0x000000000022D473030F116dDEE9F6B43aC78BA3";
+                if (functionName === "router") return VENUE;
+            }
+            throw new Error("no answer");
+        };
         m.logs = {
             OrderCommitted: [
                 orderCommittedLog({ address: m.CORE, blockNumber: 4n, orderHash: ORDER_A, processId: word(0xe1), buyer: BUYER, seller: SELLER, payment: 7n }),
@@ -114,6 +95,9 @@ describe("/data/explore derives each commit's swap coordinator from its own tran
                 transfer(BOND, BUYER, m.CORE, 6n, ORDER_B),
             ],
         };
+        emitsFrom(cachedGetLogsMock, m.CORE, m.logs);
+        cachedGetReceiptLogsMock.mockImplementation(async (_id: number, params: { transactionHash: string }) =>
+            m.receipts[params.transactionHash.toLowerCase()] ?? []);
     });
 
     it("reads the leg through a contract that answers as a coordinator, and counts the one that does not as unread", async () => {

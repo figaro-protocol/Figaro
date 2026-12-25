@@ -19,7 +19,7 @@ import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import "../support/mounted";
 import "../support/plainLinks";
-import { KEY, ROWS } from "../support/designerListsPage";
+import { KEY, ROWS, lists } from "../support/designerListsPage";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 import { WALLET } from "../support/parties";
 import { render, screen } from "@testing-library/react";
@@ -28,35 +28,22 @@ const OTHER = ANVIL_ACCOUNTS[2].toLowerCase() as `0x${string}`;
 
 const m = vi.hoisted(() => ({
     connected: undefined as `0x${string}` | undefined,
-    named: undefined as `0x${string}` | undefined,
     /** Every address a per-address read was started with. */
     readFor: [] as (string | undefined)[],
 }));
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => m.connected }));
-// The helper's rule: the connected wallet, else the address ?wallet= names.
-// `named` set beside `connected` stands for a list whose address is not the
-// connected wallet.
-vi.mock("@/lib/shared/viewedWallet", () => ({
-    useViewedWallet: (connected: `0x${string}` | undefined) => m.named ?? connected,
-}));
+// The helper's rule (`support/designerListsPage`): the connected wallet, else
+// the address ?wallet= names. `lists.named` set beside `connected` stands for
+// a list whose address is not the connected wallet.
 
-/** Each hook's read (the rows are read when a hook is called, after the imports): the address's one registration, recorded by the address it was read for. */
-const reads = vi.hoisted(() => {
-    const presentFor = (row: (by: string) => object) => (subject: string | undefined) => {
-        m.readFor.push(subject);
-        return { read: subject ? { status: "present", value: [row(subject)] } : { status: "pending" }, refetch: () => {} };
-    };
-    return {
-        clauses: presentFor((by) => ROWS.clause(by)),
-        agreements: presentFor((by) => ROWS.agreement(by)),
-        assemblies: presentFor((by) => ROWS.assembly(by)),
-    };
-});
+/** Each list's read: the address's one registration, recorded by the address it was read for. */
+lists.read = (row, subject) => {
+    m.readFor.push(subject);
+    return { read: subject ? { status: "present", value: [row(subject)] } : { status: "pending" }, refetch: () => {} };
+};
 
-vi.mock("@/lib/registries/useRegisterClause", () => ({ useRegisteredClausesByWallet: reads.clauses }));
-vi.mock("@/lib/registries/assemblyChoices", () => ({ useAssemblyChoices: reads.assemblies }));
-vi.mock("@/lib/registries/useAgreementRegistry", async () => (await import("../support/designerRegistriesMock")).listedAgreementsMock(reads.agreements));
+vi.mock("@/lib/registries/useRegisterClause", () => ({ useRegisteredClausesByWallet: (subject: string | undefined) => lists.read(ROWS.clause, subject) }));
 vi.mock("@/lib/registries/registryWrites", () => ({ useRegistryWriteVersion: () => 0 }));
 
 import { ClausesList } from "@/app/(tools)/processes/designer/_components/ClausesList";
@@ -74,13 +61,13 @@ const LISTS = [
 
 beforeEach(() => {
     m.connected = undefined;
-    m.named = undefined;
+    lists.named = undefined;
     m.readFor = [];
 });
 
 describe("a registration list with no wallet connected", () => {
     it.each(LISTS)("%s, a named address: its rows show, read-only, and no hint to connect stands in for them", (_n, List, prefix, rowId, reclaimId) => {
-        m.named = WALLET;
+        lists.named = WALLET;
         const { container } = render(<List />);
         expect(screen.getByTestId(rowId)).toBeInTheDocument();
         expect(m.readFor.every((a) => a === WALLET)).toBe(true);
@@ -90,7 +77,7 @@ describe("a registration list with no wallet connected", () => {
 
     const RECLAIMS = LISTS.filter((row) => row[4] !== null).map(([name, List, , , reclaimId]) => [name, List, reclaimId as string] as const);
     it.each(RECLAIMS)("%s, a named address: no reclaim control is offered", (_n, List, reclaimId) => {
-        m.named = WALLET;
+        lists.named = WALLET;
         render(<List />);
         expect(screen.queryByTestId(reclaimId)).toBeNull();
     });
@@ -109,7 +96,7 @@ describe("a registration list with no wallet connected", () => {
 describe("the reclaim is offered to the registrant only", () => {
     it.each(LISTS.filter(([, , , , reclaimId]) => reclaimId !== null))("%s: a connected wallet that is not the address shown is offered no reclaim", (_n, List, _p, rowId, reclaimId) => {
         m.connected = OTHER;
-        m.named = WALLET;
+        lists.named = WALLET;
         render(<List />);
         expect(screen.getByTestId(rowId)).toBeInTheDocument();
         expect(screen.queryByTestId(reclaimId as string)).toBeNull();

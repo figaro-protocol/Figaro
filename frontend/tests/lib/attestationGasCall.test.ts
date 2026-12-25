@@ -13,7 +13,7 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import { keccak256 } from "viem";
-import { PROVENANCE_LEAF_KEY, provenanceLeafAttestation, provenanceLeafBytes, type Agreement, type Commitment } from "@figaro-protocol/sdk";
+import { PROVENANCE_LEAF_KEY, provenanceLeafAttestation, provenanceLeafBytes, type Agreement } from "@figaro-protocol/sdk";
 
 vi.hoisted(() => {
     process.env.NEXT_PUBLIC_FIGARO_CORE = "0x00000000000000000000000000000000000c0e01";
@@ -21,6 +21,7 @@ vi.hoisted(() => {
 
 import { attestationGasCall } from "@/lib/semantic/createCapabilityExecutors";
 import { commitmentOrderHash } from "@/lib/core/signedCommitment";
+import { madeUpCommitment } from "../support/madeUpCommitment";
 import { OrderState, type Order } from "@/lib/core/store";
 import type { CapabilityActionDescriptor } from "@/lib/semantic/models";
 
@@ -29,17 +30,10 @@ const COORDINATOR = "0x00000000000000000000000000000000000a7701";
 const BUYER = "0x1111111111111111111111111111111111111111";
 const KEY = `0x${"ab".repeat(32)}` as `0x${string}`;
 // A later order of its process: its signed processId is the one the row carries.
-const COMMITMENT: Commitment = {
-    processId: `0x${"99".repeat(32)}`,
-    buyer: BUYER,
-    seller: "0x2222222222222222222222222222222222222222",
-    token: "0x3333333333333333333333333333333333333333",
-    payment: 100n,
-    runningTotal: 200n,
-    checkoutHash: `0x${"cc".repeat(32)}`,
-    salt: 1n,
-    commitDeadline: 9_999_999_999n,
-};
+const COMMITMENT = madeUpCommitment({
+    processId: `0x${"99".repeat(32)}`, buyer: BUYER,
+    payment: 100n, runningTotal: 200n, checkoutHash: `0x${"cc".repeat(32)}`, commitDeadline: 9_999_999_999n,
+});
 const ORDER_HASH = commitmentOrderHash(COMMITMENT, CHAIN);
 const order = (over: Partial<Order> = {}): Order => ({
     ...COMMITMENT, orderHash: ORDER_HASH, state: OrderState.Active, sellerBond: 400n, buyerBond: 200n, ...over,

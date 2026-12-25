@@ -17,17 +17,12 @@ import { computeCheckoutHash, type Agreement } from "@figaro-protocol/sdk";
 import { fetchAgreement, saveAgreementUri, witnessedAgreementUri } from "@/lib/core/agreementFetch";
 import { publishAgreement } from "@/lib/data/agreementPublish";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
+import { AGREEMENT, evidenceTransport } from "../support/witnessedAgreement";
 
-const AGREEMENT: Agreement = {
-    version: "a1",
-    buyer: ANVIL_ACCOUNTS[8],
-    seller: ANVIL_ACCOUNTS[1],
-    clauses: [{ clause: `0x${"0c".repeat(32)}`, data: { payment: "1" } }],
-};
 const TAMPERED: Agreement = { ...AGREEMENT, clauses: [{ clause: `0x${"0c".repeat(32)}`, data: { payment: "2" } }] };
 
 const HOLDER = { address: ANVIL_ACCOUNTS[1], chainId: 31337 };
-const transport = { pinJSON: vi.fn(), buildURI: (c: string) => `ipfs://${c}`, resolveFetchUrl: (u: string) => `https://gw.example/${u}` };
+const transport = evidenceTransport({ resolveFetchUrl: (u) => `https://gw.example/${u}` });
 
 function serve(body: unknown) {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } })));

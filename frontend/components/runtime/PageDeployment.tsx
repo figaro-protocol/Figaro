@@ -43,9 +43,11 @@ import {
 import { hexEqual, isValidAddress } from "@/lib/shared/evm";
 import { truncateHex } from "@/lib/shared/formatHex";
 import { useMounted } from "@/lib/shared/useMounted";
+import { isEvidenceDisplayPath } from "@/lib/shared/evidenceDisplayPath";
+import { SHELL_NOTE_CLASS, WARNING_STRIP_CLASS } from "@/components/runtime/shellStripClasses";
 
 /** The route whose link names everything it reads (its header: a deliberate orphan). */
-const readsWhatItsLinkNames = (pathname: string) => pathname.startsWith("/evidence-display");
+const readsWhatItsLinkNames = isEvidenceDisplayPath;
 
 function AddressNamesDeployment() {
     const pathname = usePathname();
@@ -137,7 +139,7 @@ export function PageDeploymentNotice() {
             <div
                 role="status"
                 data-testid="unlisted-deployment-notice"
-                className="bg-canvas border-y border-warning text-warning-fg text-sm py-2 px-4 text-center"
+                className={`${WARNING_STRIP_CLASS} px-4 text-center`}
             >
                 This address names a deployment this site does not list
                 {(chainId !== null || core) && (
@@ -160,7 +162,7 @@ export function PageDeploymentNotice() {
         <p
             role="note"
             data-testid="listed-deployments-line"
-            className="border-b border-default bg-subtle px-4 py-1 text-center text-xs text-ink-muted"
+            className={SHELL_NOTE_CLASS}
         >
             This page shows {activeChain.name}.{also}
         </p>

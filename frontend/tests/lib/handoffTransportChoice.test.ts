@@ -30,8 +30,7 @@ vi.mock("@/lib/registries/profileFetcher", () => ({
 
 import { getHandoffChannel, handoffTransportRoles, registerHandoffTransport } from "@/lib/data/handoff/channel";
 import { readChosenTransport, writeChosenTransport } from "@/lib/data/handoff/chosenTransport";
-
-const signMessage = async () => "0xsig" as `0x${string}`;
+import { signMessage } from "../support/xmtpStream";
 
 beforeEach(() => {
     inboxes.clear();

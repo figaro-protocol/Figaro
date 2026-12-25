@@ -3,6 +3,7 @@ import { withOg } from "@/lib/shared/pageMetadata";
 import Link from "@/components/shared/Link";
 import { MarketingHero } from "@/components/marketing/MarketingHero";
 import { MarketingSection } from "@/components/marketing/MarketingSection";
+import { PROSE_LINK } from "@/components/shared/proseLink";
 
 export const metadata: Metadata = withOg({
     title: "Invariants — Figaro",
@@ -56,7 +57,7 @@ export default function Invariants() {
                     </ol>
                     <p>
                         The revert or the transfer in <code>FigaroCore</code> that enforces each of the nine is named in the{" "}
-                        <a href="/docs/verification/invariants/" className="text-ink-heading font-medium hover:underline">
+                        <a href="/docs/verification/invariants/" className={PROSE_LINK}>
                             builder documentation
                         </a>
                         .
@@ -66,18 +67,18 @@ export default function Invariants() {
                     </p>
                     <p>
                         They are facts, not rules. Nothing in the smart contract can suspend one, because there is nothing in the smart contract that could. The mechanism they state &mdash; why twice the value, and what walking away costs &mdash; is derived on{" "}
-                        <Link href="/kernel" className="text-ink-heading font-medium hover:underline">
+                        <Link href="/kernel" className={PROSE_LINK}>
                             Mechanism
                         </Link>
                         . What the contracts stating them are tested against &mdash; a verification stack of independent benches, each from a different angle &mdash; is on{" "}
-                        <Link href="/security" className="text-ink-heading font-medium hover:underline">
+                        <Link href="/security" className={PROSE_LINK}>
                             Security
                         </Link>
                         .
                     </p>
                     <p>
                         Nobody admits you, either. A wallet to sign with and a bond to lock are all any actor needs &mdash; a person, a business, or a piece of software, on the same footing; the full treatment is on{" "}
-                        <Link href="/agents" className="text-ink-heading font-medium hover:underline">
+                        <Link href="/agents" className={PROSE_LINK}>
                             Agents
                         </Link>
                         .
@@ -89,11 +90,11 @@ export default function Invariants() {
                 <div className="space-y-4 text-base text-ink-body leading-relaxed max-w-prose">
                     <p>
                         The chain holds a fingerprint of the agreement and nothing more; the evidence a trade leaves, and what stays in your hands, is on{" "}
-                        <Link href="/data" className="text-ink-heading font-medium hover:underline">
+                        <Link href="/data" className={PROSE_LINK}>
                             Data
                         </Link>
                         . What composes with the Core, on the chain and off it, is on{" "}
-                        <Link href="/composition" className="text-ink-heading font-medium hover:underline">
+                        <Link href="/composition" className={PROSE_LINK}>
                             Composition
                         </Link>
                         .

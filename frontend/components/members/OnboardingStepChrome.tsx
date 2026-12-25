@@ -7,6 +7,7 @@ import { Card } from "@/components/ui/Card";
 import { useMounted } from "@/lib/shared/useMounted";
 import { onboardingNextHref, useOnboardingState, type OnboardingStep } from "@/lib/registries/onboardingState";
 import { useAssemblyChoices, type AssemblyChoice } from "@/lib/registries/assemblyChoices";
+import { presentValue } from "@/lib/shared/networkRead";
 
 /**
  * The chrome every wizard-step form in `components/members/Onboarding*Form.tsx`
@@ -35,29 +36,30 @@ export function OnboardingLoadingCard() {
 }
 
 /**
- * The footer row every wizard-step form shares: the back link (the caller's
- * `backHref`, else the step's `defaultBackHref`; label "← Back" unless
- * overridden) and the submit button ("Next →" unless overridden, "Saving…"
- * and disabled while the submit is in flight). `divided` draws the rule above
- * the row; a form that draws the rule over a wider footer passes false.
- * `readFailed` disables the submit: a step whose read failed saves nothing.
- * `error` stands above the row: why the save failed.
+ * The footer row every wizard-step form shares, drawn from the form's `chrome`
+ * (the props above, handed on whole): the back link (the caller's `backHref`,
+ * else the step's `defaultBackHref`; label "← Back" unless overridden) and the
+ * submit button ("Next →" unless overridden, "Saving…" and disabled while the
+ * submit is in flight). `divided` draws the rule above the row; a form that
+ * draws the rule over a wider footer passes false. `readFailed` disables the
+ * submit: a step whose read failed saves nothing. Above the row stands why the
+ * save failed: the caller's `externalError`, or the form's own `error` when it
+ * has one to put before it.
  */
 export function OnboardingStepFooter({
-    backHref,
-    backLabel,
-    submitLabel,
-    submitInFlight,
+    chrome = {},
     defaultBackHref,
     divided = true,
     readFailed = false,
-    error = null,
-}: Pick<OnboardingStepChromeProps, "backHref" | "backLabel" | "submitLabel" | "submitInFlight"> & {
+    error = chrome.externalError ?? null,
+}: {
+    chrome?: OnboardingStepChromeProps;
     defaultBackHref: string;
     divided?: boolean;
     readFailed?: boolean;
     error?: string | null;
 }) {
+    const { backHref, backLabel, submitLabel, submitInFlight = false } = chrome;
     return (
         <>
             {error && <p className="text-sm text-error-fg" role="alert">{error}</p>}
@@ -135,7 +137,7 @@ export function useOnboardingStepState(step: OnboardingStep["id"]) {
  */
 export function useListedAssemblyChoices(): { choicesLoaded: boolean; choices: AssemblyChoice[]; readFailed: boolean } {
     const { read } = useAssemblyChoices();
-    const choices = useMemo(() => (read.status === "present" ? read.value : []), [read]);
+    const choices = useMemo(() => presentValue(read) ?? [], [read]);
     return { choicesLoaded: read.status === "present", choices, readFailed: read.status === "failed" };
 }
 

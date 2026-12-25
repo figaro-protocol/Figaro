@@ -15,6 +15,42 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### The site: a refused process design reads as refused, `/sign` holds the deadline, and "Active" is one word
+
+- **A refused process design is worded as refused.** A design the SDK refuses (`ProcessDesignRefusedError`:
+  one clause key in the design's own clauses and in an agreement) showed as a network read that failed, with
+  a retry. `hydrateOrReject` (`frontend/lib/registries/useAgreementRegistry.ts`) keeps the SDK's reason under
+  the design's hash, and `ProcessDesignRefusedNotice` words it on checkout, the designer's view, the design's
+  page and the `/sign` review, and every action that signs or broadcasts stops on it in the same words
+  (`signingInputsOrRefuse`, `frontend/lib/checkout/orderCommitmentFlow.ts`). No commitment is built from
+  such a design.
+- **`/sign` offers no bond approval past the order's deadline.** The counter-sign step offered the approval
+  past the deadline, and while the chain's time was unread; a party then paid gas for an approval it could
+  not use. No token was lost. It is gated through `useCommitActReads`, as the `/orders` act card is, and says
+  why.
+- **"Active" is the one word for an unresolved process.** The orders list said "In progress" where the
+  process's own page and the topology figure said "Active".
+- The explorer's rosette carries its own test id, `wallet-belonging`.
+- The site's coverage floors rise to 88.7 lines, 86.2 statements, 86.2 functions and 80.4 branches.
+
+### The data explorer's wallet layer draws any wallet's belonging rosette
+
+- **Any wallet, not only a member.** The wallet layer of `/data/explore` draws the belonging rosette
+  for the address typed (`WalletBelonging` in `frontend/components/members/MemberBelonging.tsx`, placed
+  by `WalletView` in `frontend/components/data/DataExplorer.tsx`): the same rings, the same lists in
+  words and the same links to the market by token and by process design as on a member's page. A
+  wallet with no member profile shows what it took part in and the balances asked for, and the
+  profile's own line says it has none. The rosette's heading stands one level under the layer's, and a
+  line under it says what backs each source, since it is not one of the layer's rows.
+- **One reading, handed in.** `useMemberBelonging` (`frontend/lib/data/memberBelonging.ts`) takes the
+  page's read of the profile and the corpus as the page read it. The explorer hands in the corpus it
+  has read, so the orders are read once; a member's page reads the corpus as before. The profile is a
+  source with a state like the other two: failed, not read yet or with nothing to read, each said in
+  its own line, and a ring's line then says "profile not read". The balances are asked once the
+  profile and the corpus have each answered or failed, and with no token named no endpoint is opened.
+- Tests: `frontend/tests/lib/memberBelonging.test.ts`, `frontend/tests/components/MemberBelonging.test.tsx`,
+  `frontend/tests/components/DataExplorer.test.tsx`.
+
 ### SDK: a clause key stands at one level of a process design
 
 - **A design with one clause key at both levels is refused.** Clauses are assembled into an agreement
@@ -66,6 +102,57 @@ entry may have undone it. What holds now is in the documents and the code.
   export scripts list pages with `filesUnder`, `frontend/scripts/env-local.mjs` is the one parser of
   `frontend/.env.local`, `scripts/safe-treasury.mjs` holds the one Safe ABI, the live-batch driver draws
   its salt, chain time and deadline from the SDK, and the zero address is viem's `zeroAddress`.
+
+### The site's pages and components: each repeated piece stands once
+
+- **Sending an order both parties signed.** `/sign`, the `/orders` act card and the signed-by-both row
+  each read the path, the relay, the bond approval and the deadline for themselves, with three sets of
+  checks. One `useCommitActReads` with `CommitActButton` (`frontend/components/runtime/CommitAct.tsx`)
+  serves the three. Past an order's deadline by the chain's latest block no send is offered; before,
+  the `/orders` act card sent the bond approval first and the commit's dry run then refused, so the
+  party paid gas for an approval it could not use, and `/sign`'s send had no approval step.
+- **Reads keyed to their inputs.** Seven hand-written state machines are `useNetworkRead`. The audit
+  page's clause evidence shows "Loading…" when the orders change, where it kept the earlier answer, and
+  `/evidence-display` shows each link its own state, where the first link's failure stayed.
+- **Reclaiming a registration's stake.** `ReclaimStake` (`frontend/components/registries/`) holds the
+  gate, the labels, the caveat and the failure line for `ReclaimStakeRow` and the design view, whose
+  title now says the design de-surfaces "for new compositions". A member's own stake claim is another
+  call with no gate and stays apart; its failure line no longer prints a thrown value.
+- **The sealing-key hold** is one `SealingKeyHoldNotice`, and each of its three surfaces names the
+  member profile's Agents page as the place a key is published again.
+- **Wrong copies set right.** `ContentImage` loads a changed source after an earlier one failed. The
+  leave receipt states the cooldown while its read is out, where it said "now". Payout routing says
+  the browser's storage refused a write, where it said "Not a valid address". A file picker empties
+  after every pick, so the same file can be chosen again after a failed send. The share panel shows the
+  commit deadline with its date. A figure whose decimals are unread shows nothing, where it showed a
+  bare symbol. The agreement drawer's failure line is `text-error-fg`; `text-danger-fg` named no token.
+  The default pricing token is offered only among the rows the save keeps. Catalog item clause fields
+  are not marked required. Designer pages on a phone show the "Your wallet" group in the drawer.
+- **One of each.** `Header` serves both wallet tiers under one `WalletTierShell` (`ToolsHeader` is
+  removed); `designerViewHref`, `sellerPageHref` and `processAuditHref` build their routes at every
+  site; `plural`, `presentValue`, `tokenFigureWithSymbol`, `useBusyAction`, `RegistryListState`,
+  `findListingByAddress` and `formatBlockTimestamp` replace their inline spellings; `Button` gains the
+  `quiet`, `quietLink` and `outlineSoft` variants and the `mini` size; `ClauseValuesEditor`,
+  `ConfirmInline`, `FilePick`, `ChoiceRow`, `PageUnread`, `StatusPill`, `IconFrame`, `TextLines`,
+  `HeroActionStrip` and `PROSE_LINK` each carry what several files wrote out.
+
+### The site's unit and component tests: each helper, stand-in and fixture stands once
+
+- **Inline designs refuse an agreement of no clause.** `hydrateAuthored(…, { compose: false })` in the
+  site's tests keyed inline clause sets without the refusal the SDK tests' helper carries, so a site test
+  could build a design the list of keys would refuse. Both suites' rule now stands in
+  `test/fixtures/hydrateInline.ts`, and `rootAndSubDesign` goes through it. Two cases of
+  `checkoutAgreementGroupsVersion.test.ts` had built such a design and now compose one clause.
+- **The loaded clause specs in the hook's own shape.** `tests/support/clauseSpecsLoaded.ts` answers every
+  field of `ClauseSpecsState`; eleven files that wrote the answer in four shapes import it.
+- **One module for each thing several files wrote.** Among them: the order-commitment flow's stand-ins
+  and the signing wallet (`orderFlowQuiet`, `signingWagmiMock`), the content address of a text
+  (`contentAddress`), a commitment's signature (`signCommitment`), a spec load (`loadPinnedSpecs`,
+  `loadPinnedBesideFiles`, `authoredSpec`), the gas-priced client, a drawn design's snapshot, a relay's
+  status, the write-site scaffolds, the checkout and order page harnesses, a made-up order and a made-up
+  clause. `narrow()` moves to `test/fixtures/narrow.ts`.
+- **The tab row has a test of its own** (`tests/components/Tabs.test.tsx`), and cases that asserted the
+  same behaviour of the same code through the same path in two files stand once.
 
 ### The registries explorer's count line names the set its sentence names
 

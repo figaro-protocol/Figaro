@@ -11,7 +11,6 @@ import React from "react";
 import { describe, expect, it, vi } from "vitest";
 import { render } from "@testing-library/react";
 import { computeCheckoutHash, type Agreement } from "@figaro-protocol/sdk";
-import { OrderState, type Order } from "@/lib/core/store";
 
 vi.mock("@react-pdf/renderer", () => {
     const passthrough = ({ children }: { children?: React.ReactNode }) => React.createElement("div", null, children);
@@ -20,17 +19,12 @@ vi.mock("@react-pdf/renderer", () => {
 
 import { AuditBundlePdf } from "@/lib/data/audit/pdfBundle";
 import { buildAuditBundle } from "@/lib/data/audit/auditBundle";
+import { madeUpOrder } from "../support/madeUpOrder";
 
 const BUYER = "0x1111111111111111111111111111111111111111";
 const SELLER = "0x2222222222222222222222222222222222222222";
 const AGREEMENT: Agreement = { version: "a1", buyer: BUYER, seller: SELLER, clauses: [{ clause: `0x${"0a".repeat(32)}`, data: { note: "a" } }] };
-const ORDER: Order = {
-    orderHash: `0x${"cd".repeat(32)}`, processId: `0x${"ab".repeat(32)}`,
-    buyer: BUYER, seller: SELLER, token: `0x${"33".repeat(20)}`,
-    runningTotal: 1n, payment: 1n, state: OrderState.Active,
-    sellerBond: 2n, buyerBond: 2n, salt: 1n, commitDeadline: 0n,
-    checkoutHash: computeCheckoutHash(AGREEMENT),
-};
+const ORDER = madeUpOrder({ buyer: BUYER, seller: SELLER, commitDeadline: 0n, checkoutHash: computeCheckoutHash(AGREEMENT) });
 
 describe("AuditBundlePdf — the hash appendix page", () => {
     it("says the chain holds only the contentRef hash and the parties hold the content, never calldata", () => {

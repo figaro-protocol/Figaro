@@ -42,7 +42,6 @@ import { witnessContentCid } from "@figaro-protocol/sdk/derive";
 import { DEFAULT_IPFS_SERVICE } from "@/lib/shared/ipfsService";
 import { fieldValueIsWithheld } from "@/components/runtime/fieldPublication";
 import { PublishError } from "@/components/shared/PublishError";
-import { extractErrorMessage } from "@/lib/shared/errors";
 import { useKeyedBusyAction } from "@/lib/shared/useBusyAction";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
@@ -62,7 +61,7 @@ import { useWitnessHolder } from "@/lib/core/useWitnessHolder";
 export function EvidenceCaptureInput(props: FieldFormatInputProps) {
     const { value, onChange, testId } = props;
     const withheld = fieldValueIsWithheld(props);
-    const { busyKey: capturing, error, setError, run } = useKeyedBusyAction<DeviceEvidenceKind>();
+    const { busyKey: capturing, error, setError, run } = useKeyedBusyAction<DeviceEvidenceKind | "purge">();
     const holder = useWitnessHolder();
     const kinds = availableCaptures();
     const retained = value ? findRetainedRawCapture(holder, value) : null;
@@ -97,15 +96,12 @@ export function EvidenceCaptureInput(props: FieldFormatInputProps) {
 
     async function purge() {
         if (!retained) return;
-        setError(null);
-        try {
+        await run("purge", "Purging the evidence failed.", async () => {
             // A withheld capture was never pinned: only the local copy goes.
             if (!withheld) await DEFAULT_IPFS_SERVICE.unpin(retained.cid);
             forgetRetainedRawCapture(holder, retained.uri);
             onChange(undefined);
-        } catch (err) {
-            setError(extractErrorMessage(err, "Purging the evidence failed."));
-        }
+        });
     }
 
     return (
@@ -115,13 +111,12 @@ export function EvidenceCaptureInput(props: FieldFormatInputProps) {
                     {kinds.map((kind) => (
                         <Button
                             key={kind}
-                            variant="outline"
-                            size="compact"
+                            variant="outlineSoft"
+                            size="mini"
                             type="button"
                             onClick={() => void capture(kind)}
                             disabled={capturing !== null}
                             data-testid={`${testId}-capture-${kind}`}
-                            className="text-[11px] px-2 py-1 rounded border-default text-ink-body hover:bg-paper hover:border-default-strong"
                         >
                             {capturing === kind ? "Capturing…" : CAPTURE_LABELS[kind]}
                         </Button>
@@ -139,11 +134,12 @@ export function EvidenceCaptureInput(props: FieldFormatInputProps) {
             {retained && (
                 <Button
                     type="button"
-                    variant="outline"
-                    size="compact"
+                    variant="outlineSoft"
+                    size="mini"
                     onClick={() => void purge()}
+                    disabled={capturing !== null}
                     data-testid={`${testId}-capture-purge`}
-                    className="text-[11px] px-2 py-1 rounded border-default text-ink-muted hover:bg-paper hover:border-error hover:text-error-fg"
+                    className="text-ink-muted hover:border-error hover:text-error-fg"
                 >
                     {withheld ? "Remove this capture" : "Unpin + purge this capture"}
                 </Button>

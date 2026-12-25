@@ -12,9 +12,10 @@
  * the place a presentation is kept, and names the request's standard.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { computeOrderHash, type Commitment, type Hex, type PresentationAttachment } from "@figaro-protocol/sdk";
+import { computeOrderHash, type Hex, type PresentationAttachment } from "@figaro-protocol/sdk";
 import { PRESENTATION_FORMAT, encodePresentation, type FieldSpec } from "@figaro-protocol/sdk/clauses";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
+import { madeUpCommitment } from "../support/madeUpCommitment";
 
 const CORE = "0x00000000000000000000000000000000000000c0" as Hex;
 const VERIFIER = "0x00000000000000000000000000000000000000b7" as Hex;
@@ -40,17 +41,10 @@ const STAGE = 1;
 const FIELD = "presentation";
 const STANDARD = "a-standard-no-verifier-reads";
 
-const commitment: Commitment = {
-    processId: `0x${"00".repeat(32)}` as Hex,
-    buyer: BUYER,
-    seller: SELLER,
-    token: `0x${"44".repeat(20)}` as Hex,
-    payment: 3n,
-    runningTotal: 3n,
-    checkoutHash: `0x${"ab".repeat(32)}` as Hex,
-    salt: 1n,
-    commitDeadline: 4_000_000_000n,
-};
+const commitment = madeUpCommitment({
+    buyer: BUYER, seller: SELLER, token: `0x${"44".repeat(20)}`,
+    payment: 3n, runningTotal: 3n, commitDeadline: 4_000_000_000n,
+});
 const presentation = encodePresentation({ standard: STANDARD, presentation: { challenge: "c", audience: "a" } });
 const attachment: PresentationAttachment = { clause: CLAUSE, stage: STAGE, content: { [FIELD]: presentation } };
 const direct = computeOrderHash(commitment, CHAIN, CORE);

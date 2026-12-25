@@ -11,10 +11,11 @@
  * is published as written.
  */
 import React from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import "../support/mounted";
 import "../support/clauseSpecsLoaded";
 import { WALLET } from "../support/parties";
+import { MEMBER_DRAFT_PROFILE, wizardDraft } from "../support/onboardingDraft";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 
@@ -22,19 +23,17 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ 
 vi.mock("@/components/members/IpfsImageUpload", () => ({ IpfsImageUpload: () => null }));
 vi.mock("@/lib/registries/assemblyChoices", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/assemblyChoices")>()),
-    useAssemblyChoices: () => ({ read: { status: "present", value: [] } }),
+    useAssemblyChoices: () => ({ read: { status: "present", value: CHOICES } }),
 }));
-const TOKEN = "0x5fbdb2315678afecb367f032d93f642f64180aa3";
-const STATE = {
-    profile: { name: "Member", defaultTokenAddress: TOKEN, acceptedTokens: [{ address: TOKEN, symbol: "TKN" }] },
-    assemblies: [],
-};
-vi.mock("@/lib/registries/onboardingState", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/registries/onboardingState")>()),
-    useOnboardingState: () => ({ state: STATE, loaded: true, subject: WALLET, update: vi.fn() }),
-}));
+/** The published designs the step reads, and the member's bindings to them: none unless a test adds one. */
+const CHOICES: { processDesignHash: string; clauses: string[] }[] = [];
+const BINDINGS: { processDesignHash: string }[] = [];
+const STATE = { profile: MEMBER_DRAFT_PROFILE, assemblies: BINDINGS };
+vi.mock("@/lib/registries/onboardingState", async (importOriginal) =>
+    (await import("../support/onboardingDraft")).onboardingStateMock(await importOriginal<typeof import("@/lib/registries/onboardingState")>(), () => wizardDraft(STATE)));
 
 import { OnboardingCatalogForm } from "@/components/members/OnboardingCatalogForm";
+import { keyOf, primeClauseSpecs } from "../lib/primeClauseSpecs";
 
 describe("OnboardingCatalogForm — no item is a catalog of none", () => {
     it("a blank step continues with no items", async () => {
@@ -84,5 +83,46 @@ describe("OnboardingCatalogForm — the price", () => {
         fireEvent.click(screen.getByRole("button", { name: "Save catalog" }));
         await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
         expect(onSave.mock.calls[0][0]).toMatchObject([{ name: "Rivets", price: "0.25" }]);
+    });
+});
+
+// The lead above an item's clause fields says "all optional", and the save
+// refuses nothing left blank: a field the clause's spec requires of the ORDER
+// is asked of the buyer's checkout, not of the seller's item, so it carries no
+// required mark here (the same rule as the profile's standing declarations).
+describe("OnboardingCatalogForm — an item's clause fields", () => {
+    const DESIGN = `0x${"d1".repeat(32)}`;
+    beforeAll(async () => {
+        await primeClauseSpecs(["figaro-freight-class"]);
+    });
+    afterEach(() => {
+        CHOICES.length = 0;
+        BINDINGS.length = 0;
+    });
+
+    it("shows the catalog-filled fields of a bound design's clause, none marked required", () => {
+        const FREIGHT = keyOf("figaro-freight-class");
+        CHOICES.push({ processDesignHash: DESIGN, clauses: [FREIGHT] });
+        BINDINGS.push({ processDesignHash: DESIGN });
+        const { container } = render(<OnboardingCatalogForm submitLabel="Save catalog" />);
+        const group = container.querySelector<HTMLElement>(`[data-testid$="-clause-${FREIGHT}"]`)!;
+        // `nmfcClass` is required by the spec; the item's editor still offers it unmarked.
+        expect(group.querySelector(`[data-testid$="-clause-${FREIGHT}-nmfcClass-group"]`)).not.toBeNull();
+        expect(group.querySelector('[data-testid$="-required"]')).toBeNull();
+    });
+
+    it("the values given in a clause's fields are saved on the item under the clause's key", async () => {
+        const FREIGHT = keyOf("figaro-freight-class");
+        CHOICES.push({ processDesignHash: DESIGN, clauses: [FREIGHT] });
+        BINDINGS.push({ processDesignHash: DESIGN });
+        const onSave = vi.fn(async (_items: unknown[], _unit: unknown) => {});
+        const { container } = render(<OnboardingCatalogForm onSave={onSave} submitLabel="Save catalog" />);
+        fillItem(container, "Pallet", "5");
+        const input = container.querySelector<HTMLElement>(`[data-testid$="-clause-${FREIGHT}-nmfcItem"]`)!;
+        fireEvent.change(input, { target: { value: "156600" } });
+        fireEvent.click(container.querySelector<HTMLElement>(`[data-testid$="-clause-${FREIGHT}-nmfcClass-70"]`)!);
+        fireEvent.click(screen.getByRole("button", { name: "Save catalog" }));
+        await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+        expect(onSave.mock.calls[0][0]).toMatchObject([{ name: "Pallet", clauseValues: { [FREIGHT]: { nmfcClass: "70", nmfcItem: "156600" } } }]);
     });
 });

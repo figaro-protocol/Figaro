@@ -14,7 +14,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { SELLER } from "../support/parties";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { privateGradeClause } from "../support/privateGradeClause";
-import { WON_RACE, subOrderPlan } from "../support/checkoutPageMock";
+import { WON_RACE } from "../support/checkoutPageMock";
 
 const PRIVATE_KEY = vi.hoisted(() => ({ key: "" }));
 
@@ -33,14 +33,15 @@ vi.mock("@/lib/registries/useRegisteredCatalogs", async () => {
     return catalogsMock(kitchen());
 });
 vi.mock("@/lib/registries/useMemberBoundAssemblies", async () => (await import("../support/checkoutPageMock")).twoOrderDesignMock());
-vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@figaro-protocol/sdk")>()),
-    readUtilityTokenPin: () => "0x00000000000000000000000000000000000000d2",
-    agreementClauses: () => ({ [PRIVATE_KEY.key]: {} }),
-    processDesignHashOf: () => `0x${"ab".repeat(32)}`,
-    // The sub-order is unbound: the buyer fills it by a pick or a race.
-    planSubOrderSellers: () => subOrderPlan(),
-}));
+vi.mock("@figaro-protocol/sdk", async (importOriginal) => {
+    const { pinnedDesignSdkMock, subOrderPlan, DESIGN_HASH } = await import("../support/checkoutPageMock");
+    return pinnedDesignSdkMock(await importOriginal<typeof import("@figaro-protocol/sdk")>(), {
+        clauses: () => ({ [PRIVATE_KEY.key]: {} }),
+        designHash: DESIGN_HASH,
+        // The sub-order is unbound: the buyer fills it by a pick or a race.
+        plan: () => subOrderPlan(),
+    });
+});
 vi.mock("@/lib/checkout", async () => (await import("../support/checkoutPageMock")).checkoutMock(() => "0x00000000000000000000000000000000000000b1", () => ({ balance: 10n ** 30n })));
 vi.mock("@/lib/checkout/assemblyCheckout", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/checkout/assemblyCheckout")>()),

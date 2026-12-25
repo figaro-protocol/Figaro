@@ -250,7 +250,7 @@ test.describe('LIVE ORDER — a public deployment traded through the real UI', (
             expect(buyerT0 - buyerT1, 'buyer locked exactly the buyer bond').toBe(bonds.buyerBond);
             expect(sellerT0 - sellerT1, 'seller locked exactly the seller bond').toBe(bonds.sellerBond);
             expect(coreT1 - coreT0, 'FigaroCore escrow holds both bonds').toBe(bonds.buyerBond + bonds.sellerBond);
-            await expect(page.getByTestId(`order-status-${processId}`), 'the order shows In progress').toHaveText('In progress', { timeout: 60_000 });
+            await expect(page.getByTestId(`order-status-${processId}`), 'the order shows Active').toHaveText('Active', { timeout: 60_000 });
 
             // ═══ 5. BUYER — resolve (buyer dominance) ═════════════════════════
             const resolvedBefore = (await scanContractEvents(publicClient, { address: core, abi: CORE_ABI, eventName: 'ProcessResolved', args: { buyer: buyer.address } })).length;

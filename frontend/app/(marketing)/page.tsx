@@ -3,6 +3,8 @@ import { withOg } from "@/lib/shared/pageMetadata";
 import Link from "@/components/shared/Link";
 import { MarketingHero } from "@/components/marketing/MarketingHero";
 import { CtaLink } from "@/components/marketing/CtaLink";
+import { PROSE_LINK } from "@/components/shared/proseLink";
+import { NAV_LINKS } from "@/components/shared/navLinks";
 
 export const metadata: Metadata = withOg({
     title: "Figaro",
@@ -28,23 +30,14 @@ export const metadata: Metadata = withOg({
 // that owns it (docs/README.md § "The marketing pages, one by one") and is linked, never told
 // again here.
 
-const DOORS: { label: string; line: string; href: string }[] = [
-    {
-        label: "Participate",
-        line: "Buy from a member, or publish what you sell so buyers find you, yourself or through a software agent. You keep your whole payment and the data your work produces.",
-        href: "/participate",
-    },
-    {
-        label: "Build",
-        line: "Write the terms a trade runs on, compose them into processes, pick the token, and publish without asking anyone. Sellers bind your processes, and buyers select them.",
-        href: "/terms",
-    },
-    {
-        label: "Research",
-        line: "The theorem, the proofs, the benches and the code are public. The papers open the discussion in each discipline; contribute in your own local working group, without asking anyone’s permission.",
-        href: "/research",
-    },
-];
+// Each door's name and address are the nav map's (`NAV_LINKS`); what is written
+// here is the door's one sentence, by its address.
+const DOOR_LINES: Record<string, string> = {
+    "/participate": "Buy from a member, or publish what you sell so buyers find you, yourself or through a software agent. You keep your whole payment and the data your work produces.",
+    "/terms": "Write the terms a trade runs on, compose them into processes, pick the token, and publish without asking anyone. Sellers bind your processes, and buyers select them.",
+    "/research": "The theorem, the proofs, the benches and the code are public. The papers open the discussion in each discipline; contribute in your own local working group, without asking anyone’s permission.",
+};
+const DOORS = NAV_LINKS.map((door) => ({ ...door, line: DOOR_LINES[door.href] }));
 
 // Other protocols a process composes with, each mark from the project's own brand assets,
 // unaltered, linking to the project; the note is the mark's title. The whole open category,
@@ -73,7 +66,6 @@ const KEEPS: { title: string; body: string }[] = [
     },
 ];
 
-const LINK = "text-ink-heading font-medium hover:underline";
 
 export default function Home() {
     return (
@@ -105,7 +97,7 @@ export default function Home() {
 
                 <p className="mt-8 text-base text-ink-body leading-relaxed">
                     Each side locks a bond before the work, twice what it could walk away with, and gets it back at the one closing.{" "}
-                    <Link href="/agents/worked-example" className={LINK}>
+                    <Link href="/agents/worked-example" className={PROSE_LINK}>
                         See one process worked through, amount by amount
                     </Link>
                     .
@@ -125,7 +117,7 @@ export default function Home() {
                 <div className="mt-10 flex flex-wrap items-center gap-x-6 gap-y-3 text-sm text-ink-muted" data-testid="built-with">
                     <span>
                         A process composes with{" "}
-                        <Link href="/composition" className={LINK}>
+                        <Link href="/composition" className={PROSE_LINK}>
                             other protocols and with legal norms
                         </Link>
                         , such as
@@ -144,19 +136,19 @@ export default function Home() {
                     <h2 className="text-heading-h2 text-ink-heading mb-5">Why it is safe</h2>
                     <p className="text-base text-ink-body leading-relaxed max-w-2xl">
                         What secures a trade is proved, so{" "}
-                        <Link href="/about" className={LINK}>
+                        <Link href="/about" className={PROSE_LINK}>
                             who stands behind Figaro
                         </Link>{" "}
                         does not matter; only the proof does. Two Nash equilibria, one between the buyer and each seller and one among the sellers, make keeping one&rsquo;s word each party&rsquo;s better move. They are proved in{" "}
-                        <Link href="/papers/asymmetric-bonding" className={LINK}>
+                        <Link href="/papers/asymmetric-bonding" className={PROSE_LINK}>
                             Asymmetric Bonding and Buyer Dominance
                         </Link>{" "}
                         and{" "}
-                        <Link href="/kernel" className={LINK}>
+                        <Link href="/kernel" className={PROSE_LINK}>
                             told step by step
                         </Link>
                         , and the main comparisons behind them are machine-checked in Lean 4. The Core&rsquo;s invariants are checked by Certora, Halmos and a TLA+ model; what each covers, and what none covers, is on{" "}
-                        <Link href="/security" className={LINK}>
+                        <Link href="/security" className={PROSE_LINK}>
                             Security
                         </Link>
                         .

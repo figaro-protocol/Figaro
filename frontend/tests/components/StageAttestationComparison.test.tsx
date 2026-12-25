@@ -31,8 +31,10 @@ vi.mock("@/lib/core/useWitnessHolder", () => ({ useWitnessHolder: () => ({ addre
 
 import { StageAttestationComparison } from "@/components/runtime/StageAttestationComparison";
 import type { RuntimeAttestation } from "@/lib/core/attestationIndexer";
-import { getClauseSpec, loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
+import { getClauseSpec } from "@/lib/shared/clauseSpecSource";
 import { pinSpec } from "../lib/primeClauseSpecs";
+import { loadPinnedSpecs } from "../support/pinnedSpec";
+import { clauseBlock } from "../support/termClause";
 import { BLINDING_FIELD } from "../support/privateGradeClause";
 
 const COURIER = "0x3333333333333333333333333333333333333333";
@@ -62,12 +64,6 @@ const stageFields = [
     { name: "locator", type: "string", format: "uri", required: false, minLength: 0, maxLength: 512, label: "Locator" },
 ];
 
-const blockOf = (scope: "process" | "agreement") => ({
-    design: { article: "test-article", scope, nestsUnder: null, fills: ["designNote"], composes: null },
-    checkout: { catalogueFills: [], profileFills: [] },
-    runtime: { interaction: null },
-});
-
 const specOf = (clauseId: string, scope: "process" | "agreement") => ({
     clauseId,
     version: 1,
@@ -75,7 +71,7 @@ const specOf = (clauseId: string, scope: "process" | "agreement") => ({
     description: "A made-up clause for this test.",
     fields: [{ name: "designNote", type: "string", required: true, minLength: 1, maxLength: 140, label: "Design note" }],
     stages: { "1": stageFields },
-    block: blockOf(scope),
+    block: clauseBlock("test-article", scope, ["designNote"]),
 });
 
 const sharedPin = pinSpec(specOf("figaro-test-shared-variation", "process"));
@@ -95,11 +91,7 @@ const SHARED = sharedPin.clauseKey;
 const PER_ORDER = perOrderPin.clauseKey;
 
 beforeAll(async () => {
-    const bytes = new Map([["mem://shared", sharedPin.bytes], ["mem://per-order", perOrderPin.bytes], ["mem://private", privatePin.bytes]]);
-    setClauseSpecFetcher(async (uri) => bytes.get(uri) ?? "");
-    await loadClauseSpec(SHARED, "mem://shared");
-    await loadClauseSpec(PRIVATE_READING, "mem://private");
-    await loadClauseSpec(PER_ORDER, "mem://per-order");
+    await loadPinnedSpecs(sharedPin, privatePin, perOrderPin);
 });
 
 let block = 10;

@@ -23,6 +23,7 @@ vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({
 }));
 
 import { useTokenContractRead } from "@/lib/core/useTokenContractRead";
+import { deferred } from "../support/readStates";
 
 async function flush() {
     await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
@@ -41,12 +42,12 @@ describe("useTokenContractRead", () => {
     });
 
     it("in flight: pending; answered: present, read with the probe as given", async () => {
-        let answer!: (v: unknown) => void;
-        m.read.mockReturnValue(new Promise((r) => { answer = r; }));
+        const inFlight = deferred<unknown>();
+        m.read.mockReturnValue(inFlight.promise);
         const probe = { holder: HOLDER, amount: 5n };
         const { result } = renderHook(() => useTokenContractRead(TOKEN_A, probe));
         expect(result.current).toEqual({ status: "pending" });
-        await act(async () => { answer(ok(TOKEN_A)); });
+        await act(async () => { inFlight.resolve(ok(TOKEN_A)); });
         await flush();
         expect(result.current).toEqual({ status: "present", value: ok(TOKEN_A) });
         expect(m.read).toHaveBeenCalledWith(m.client, TOKEN_A, probe);
