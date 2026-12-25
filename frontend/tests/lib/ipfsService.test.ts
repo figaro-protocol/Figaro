@@ -6,7 +6,13 @@ import { ADDRESS_SERVICE_NEEDS_NODE_LINE, DEFAULT_IPFS_SERVICE, MAX_IPFS_DOCUMEN
 import { checkContentAddress, parseIpfsUri } from "@figaro-protocol/sdk";
 import { DEFAULT_PIN_SERVICE_INTERFACE, PIN_STATUS_INTERVAL_MS, PIN_STATUS_READS, pinServiceInterface, registerPinServiceInterface, type AddressPinner } from "@/lib/shared/contentPublishers";
 import { setUserEndpoints } from "../support/browserState";
-import { cidOf, RAW_BLOCK_CID as CID } from "../support/contentAddress";
+import { cidOf, IMAGE_CID, RAW_BLOCK_CID as CID } from "../support/contentAddress";
+
+/** The devnet's gateway, which a build with no setting reads through. */
+const GATEWAY = "http://127.0.0.1:8080";
+
+/** A CID the unpin tests name. */
+const GONE_CID = "QmGone1111111111111111111111111111111111111111";
 
 /** The address of the file a multipart publish carries. */
 async function addressOfFormFile(body: unknown): Promise<string> {
@@ -15,15 +21,23 @@ async function addressOfFormFile(body: unknown): Promise<string> {
 }
 
 /** A JSON answer with `status`. */
-function jsonAnswer(body: unknown, status = 200): Response {
+function jsonAnswer(body: unknown, status = 200, statusText = status < 300 ? "OK" : "Error"): Response {
     return {
         ok: status >= 200 && status < 300,
         status,
-        statusText: status < 300 ? "OK" : "Error",
+        statusText,
         json: async () => body,
         text: async () => JSON.stringify(body),
     } as unknown as Response;
 }
+
+/** A node or an upload service that answers the true address of the file it
+ *  was sent, under `key`. */
+const honest = (key: "Hash" | "IpfsHash") =>
+    vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+        const cid = await addressOfFormFile(init?.body);
+        return jsonAnswer({ [key]: cid });
+    });
 
 /** The publish target, failing the test when there is none. */
 function publishTarget(): PublishTarget {
@@ -61,14 +75,6 @@ describe("ipfsService", () => {
     });
 
     describe("the publish target: the wallet's own node or a pinning service it chose, never a site account", () => {
-        /** A node or an upload service that answers the true address of the
-         *  file it was sent, under `key`. */
-        const honest = (key: "Hash" | "IpfsHash") =>
-            vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
-                const cid = await addressOfFormFile(init?.body);
-                return jsonAnswer({ [key]: cid });
-            });
-
         it("no build reads a site pinning token", () => {
             const readers = buildSources().filter((f) => readFileSync(f, "utf8").includes("IPFS_PIN_SERVICE"));
             expect(readers).toEqual([]);
@@ -84,7 +90,7 @@ describe("ipfsService", () => {
             await expect(DEFAULT_IPFS_SERVICE.publishJSON({ hello: "world" })).rejects.toThrow(NO_PUBLISH_TARGET_LINE);
             await expect(DEFAULT_IPFS_SERVICE.pinBlob(new Blob(["x"]))).rejects.toBeInstanceOf(NoPublishTargetError);
             await expect(DEFAULT_IPFS_SERVICE.pinKeccakRawBlock(new Uint8Array([1]))).rejects.toBeInstanceOf(NoPublishTargetError);
-            await expect(DEFAULT_IPFS_SERVICE.unpin("QmGone1111111111111111111111111111111111111111")).rejects.toBeInstanceOf(NoPublishTargetError);
+            await expect(DEFAULT_IPFS_SERVICE.unpin(GONE_CID)).rejects.toBeInstanceOf(NoPublishTargetError);
             expect(fetchMock).not.toHaveBeenCalled();
         });
 
@@ -129,29 +135,17 @@ describe("ipfsService", () => {
 
         it("reports a 403 on unpin as a refusal carrying the service's answer", async () => {
             setUserEndpoints({ pinServiceUrl: "https://pins.example.com", pinServiceToken: "user-token" });
-            globalThis.fetch = vi.fn().mockResolvedValue({
-                ok: false,
-                status: 403,
-                statusText: "Forbidden",
-                json: async () => ({}),
-                text: async () => '{"error":{"reason":"NO_SCOPES_FOUND"}}',
-            });
+            globalThis.fetch = vi.fn().mockResolvedValue(jsonAnswer({ error: { reason: "NO_SCOPES_FOUND" } }, 403, "Forbidden"));
 
-            const unpin = DEFAULT_IPFS_SERVICE.unpin("QmGone1111111111111111111111111111111111111111");
+            const unpin = DEFAULT_IPFS_SERVICE.unpin(GONE_CID);
             await expect(unpin).rejects.toThrow(/refused to unpin QmGone1+: 403 Forbidden — \{"error":\{"reason":"NO_SCOPES_FOUND"\}\}\. The content stays pinned\./);
         });
 
         it("a 404 on unpin is absence — the state unpin exists to reach", async () => {
             setUserEndpoints({ pinServiceUrl: "https://pins.example.com", pinServiceToken: "user-token" });
-            globalThis.fetch = vi.fn().mockResolvedValue({
-                ok: false,
-                status: 404,
-                statusText: "Not Found",
-                json: async () => ({}),
-                text: async () => "",
-            });
+            globalThis.fetch = vi.fn().mockResolvedValue(jsonAnswer({}, 404, "Not Found"));
 
-            await expect(DEFAULT_IPFS_SERVICE.unpin("QmGone1111111111111111111111111111111111111111")).resolves.toBeUndefined();
+            await expect(DEFAULT_IPFS_SERVICE.unpin(GONE_CID)).resolves.toBeUndefined();
         });
 
         describe("an interface the visitor's setting names is used with no change to this code", () => {
@@ -256,7 +250,7 @@ describe("ipfsService", () => {
 
             it("the IPFS Pinning Service API erases every pin of the address at the service, then the node's", async () => {
                 setUserEndpoints({ ipfsApiUrl: "http://my-node:5001", pinServiceUrl: "https://psa.example.net", pinServiceToken: "t", pinServiceInterface: "pinning-service-api" });
-                const cid = "QmGone1111111111111111111111111111111111111111";
+                const cid = GONE_CID;
                 const fetchMock = vi.fn(async (url: string, _init?: RequestInit) =>
                     url.startsWith("https://psa.example.net/pins?cid=")
                         ? jsonAnswer({ count: 2, results: [{ requestid: "r1" }, { requestid: "r2" }] })
@@ -304,7 +298,7 @@ describe("ipfsService", () => {
     }
 
     it("publishes JSON and returns CID plus URI variants", async () => {
-        globalThis.fetch = vi.fn(async (_url: string, init?: RequestInit) => jsonAnswer({ Hash: await addressOfFormFile(init?.body) })) as unknown as typeof fetch;
+        globalThis.fetch = honest("Hash");
 
         const result = await DEFAULT_IPFS_SERVICE.publishJSON({ hello: "world" });
 
@@ -313,12 +307,12 @@ describe("ipfsService", () => {
             cid,
             uri: `ipfs://${cid}`,
             path: `/ipfs/${cid}`,
-            gatewayUrl: `http://127.0.0.1:8080/ipfs/${cid}`,
+            gatewayUrl: `${GATEWAY}/ipfs/${cid}`,
         });
     });
 
     it("pins an arbitrary blob (e.g. a PDF) and returns the CID", async () => {
-        globalThis.fetch = vi.fn(async (_url: string, init?: RequestInit) => jsonAnswer({ Hash: await addressOfFormFile(init?.body) })) as unknown as typeof fetch;
+        globalThis.fetch = honest("Hash");
 
         const blob = new Blob([new Uint8Array([0x25, 0x50, 0x44, 0x46])], {
             type: "application/pdf",
@@ -331,7 +325,7 @@ describe("ipfsService", () => {
     });
 
     it("uploads a valid file and returns CID plus URI variants", async () => {
-        globalThis.fetch = vi.fn(async (_url: string, init?: RequestInit) => jsonAnswer({ Hash: await addressOfFormFile(init?.body) })) as unknown as typeof fetch;
+        globalThis.fetch = honest("Hash");
 
         const result = await DEFAULT_IPFS_SERVICE.uploadFile(
             makeFile("photo.jpg", "image/jpeg", 1024),
@@ -345,10 +339,10 @@ describe("ipfsService", () => {
 
     it("resolves ipfs, gateway-path, and http URIs for retrieval", () => {
         expect(DEFAULT_IPFS_SERVICE.resolveFetchUrl("ipfs://bafy123")).toBe(
-            "http://127.0.0.1:8080/ipfs/bafy123",
+            `${GATEWAY}/ipfs/bafy123`,
         );
         expect(DEFAULT_IPFS_SERVICE.resolveFetchUrl("/ipfs/bafy123")).toBe(
-            "http://127.0.0.1:8080/ipfs/bafy123",
+            `${GATEWAY}/ipfs/bafy123`,
         );
         expect(DEFAULT_IPFS_SERVICE.resolveFetchUrl("https://example.com/file.json")).toBe(
             "https://example.com/file.json",
@@ -358,16 +352,16 @@ describe("ipfsService", () => {
 
     describe("resolveContentUri (the canonical resolver)", () => {
         it("resolves ipfs://, /ipfs/, and http(s):// the same as the service method", () => {
-            expect(resolveContentUri("ipfs://QmXyz12311111111111111111111111111111111111111/logo.png")).toBe("http://127.0.0.1:8080/ipfs/QmXyz12311111111111111111111111111111111111111/logo.png");
-            expect(resolveContentUri("/ipfs/bafy123")).toBe("http://127.0.0.1:8080/ipfs/bafy123");
+            expect(resolveContentUri("ipfs://QmXyz12311111111111111111111111111111111111111/logo.png")).toBe(`${GATEWAY}/ipfs/QmXyz12311111111111111111111111111111111111111/logo.png`);
+            expect(resolveContentUri("/ipfs/bafy123")).toBe(`${GATEWAY}/ipfs/bafy123`);
             expect(resolveContentUri("http://example.com/logo.png")).toBe("http://example.com/logo.png");
             expect(resolveContentUri("https://cdn.example.com/logo.png")).toBe("https://cdn.example.com/logo.png");
         });
 
         it("resolves bare CIDv0 / CIDv1 strings", () => {
             const cid = "QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG";
-            expect(resolveContentUri(cid)).toBe(`http://127.0.0.1:8080/ipfs/${cid}`);
-            expect(resolveContentUri("bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi")).toMatch(
+            expect(resolveContentUri(cid)).toBe(`${GATEWAY}/ipfs/${cid}`);
+            expect(resolveContentUri(IMAGE_CID)).toMatch(
                 /^http:\/\/127\.0\.0\.1:8080\/ipfs\/bafy/,
             );
         });
@@ -383,7 +377,7 @@ describe("ipfsService", () => {
                 "QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG", // a real base-58 CIDv0
             ];
             for (const cid of forms) {
-                expect(resolveContentUri(`ipfs://${cid}`)).toBe(`http://127.0.0.1:8080/ipfs/${cid}`);
+                expect(resolveContentUri(`ipfs://${cid}`)).toBe(`${GATEWAY}/ipfs/${cid}`);
                 expect(extractIpfsCid(`ipfs://${cid}`)).toBe(cid);
             }
             // A path that is no encoding at all is absence, never a gateway request.
@@ -395,7 +389,7 @@ describe("ipfsService", () => {
         it("one parser: base 58 keeps its capitals, the unpin path takes no word, the address check takes no path", () => {
             const z = "zb2rhe5P4gXftAwvA4eXQ5HJwsER2owDyS9sKaQRRVQPn93bA";
             expect(parseIpfsUri(`ipfs://${z}`)).toEqual({ cid: z, path: "" });
-            expect(resolveContentUri(`ipfs://${z}`)).toBe(`http://127.0.0.1:8080/ipfs/${z}`);
+            expect(resolveContentUri(`ipfs://${z}`)).toBe(`${GATEWAY}/ipfs/${z}`);
             expect(parseIpfsUri("/ipfs/QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG/a/b.json"))
                 .toEqual({ cid: "QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG", path: "/a/b.json" });
             expect(extractIpfsCid("ipfs://not a cid")).toBeNull();
@@ -404,29 +398,28 @@ describe("ipfsService", () => {
         });
 
         describe("with an explicit gateway, a permissionless registry can anchor any string as a URI", () => {
-        const gw = "http://127.0.0.1:8080";
         const cid = "QmakNHXQng43h94f8TjiTmCk7vQ2remNPrWW4QGR3vESxL";
         it("resolves a CID path, with or without a sub-path", () => {
-            expect(resolveContentUri(`ipfs://${cid}`, gw)).toBe(`${gw}/ipfs/${cid}`);
-            expect(resolveContentUri(`ipfs://${cid}/profile.json`, gw)).toBe(`${gw}/ipfs/${cid}/profile.json`);
-            expect(resolveContentUri(`/ipfs/${cid}`, gw)).toBe(`${gw}/ipfs/${cid}`);
-            expect(resolveContentUri(cid, gw)).toBe(`${gw}/ipfs/${cid}`);
-            expect(resolveContentUri("bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi", gw)).toBe(
-                `${gw}/ipfs/bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi`,
+            expect(resolveContentUri(`ipfs://${cid}`, GATEWAY)).toBe(`${GATEWAY}/ipfs/${cid}`);
+            expect(resolveContentUri(`ipfs://${cid}/profile.json`, GATEWAY)).toBe(`${GATEWAY}/ipfs/${cid}/profile.json`);
+            expect(resolveContentUri(`/ipfs/${cid}`, GATEWAY)).toBe(`${GATEWAY}/ipfs/${cid}`);
+            expect(resolveContentUri(cid, GATEWAY)).toBe(`${GATEWAY}/ipfs/${cid}`);
+            expect(resolveContentUri(IMAGE_CID, GATEWAY)).toBe(
+                `${GATEWAY}/ipfs/${IMAGE_CID}`,
             );
             // The witness-content CID the SDK derives is a base-16 CIDv1: content too.
-            expect(resolveContentUri("ipfs://f01551b20abababababababababababababababababababababababababababababababab", gw)).toBe(
-                `${gw}/ipfs/f01551b20abababababababababababababababababababababababababababababababab`,
+            expect(resolveContentUri("ipfs://f01551b20abababababababababababababababababababababababababababababababab", GATEWAY)).toBe(
+                `${GATEWAY}/ipfs/f01551b20abababababababababababababababababababababababababababababababab`,
             );
             // A raw block's CIDv1 (`bafk…`), the form a JSON pin returns, is content too.
-            expect(resolveContentUri("ipfs://bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy", gw)).toBe(
-                `${gw}/ipfs/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy`,
+            expect(resolveContentUri("ipfs://bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy", GATEWAY)).toBe(
+                `${GATEWAY}/ipfs/bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy`,
             );
         });
         it("treats an IPFS path that is not a CID as absence — no gateway request, no 400", () => {
-            expect(resolveContentUri("ipfs://e2e-trade-seller", gw)).toBeNull();
-            expect(resolveContentUri("/ipfs/not-a-cid", gw)).toBeNull();
-            expect(resolveContentUri("Qm-too-short", gw)).toBeNull();
+            expect(resolveContentUri("ipfs://e2e-trade-seller", GATEWAY)).toBeNull();
+            expect(resolveContentUri("/ipfs/not-a-cid", GATEWAY)).toBeNull();
+            expect(resolveContentUri("Qm-too-short", GATEWAY)).toBeNull();
             // The erasure path reads the same parser: a path that names no CID
             // was never pinned, so there is nothing to unpin.
             expect(extractIpfsCid("ipfs://e2e-trade-seller")).toBeNull();
@@ -444,9 +437,9 @@ describe("ipfsService", () => {
     describe("resolveMemberDocumentUri — IPFS-only (finding 3)", () => {
         it("resolves ipfs:// and bare CIDs through the gateway", () => {
             const cid = "QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG";
-            expect(resolveMemberDocumentUri(`ipfs://${cid}`)).toBe(`http://127.0.0.1:8080/ipfs/${cid}`);
-            expect(resolveMemberDocumentUri(cid)).toBe(`http://127.0.0.1:8080/ipfs/${cid}`);
-            expect(resolveMemberDocumentUri(`/ipfs/${cid}`)).toBe(`http://127.0.0.1:8080/ipfs/${cid}`);
+            expect(resolveMemberDocumentUri(`ipfs://${cid}`)).toBe(`${GATEWAY}/ipfs/${cid}`);
+            expect(resolveMemberDocumentUri(cid)).toBe(`${GATEWAY}/ipfs/${cid}`);
+            expect(resolveMemberDocumentUri(`/ipfs/${cid}`)).toBe(`${GATEWAY}/ipfs/${cid}`);
         });
 
         it("REJECTS raw http(s) locators — no hotlink to an attacker-chosen host", () => {
@@ -488,11 +481,7 @@ describe("ipfsService", () => {
 
     it("throws when the IPFS API returns an empty CID", async () => {
         const file = makeFile("ok.png", "image/png", 500);
-        globalThis.fetch = vi.fn().mockResolvedValue({
-            ok: true,
-            json: async () => ({ Hash: "" }),
-            text: async () => JSON.stringify({ Hash: "" }),
-        });
+        globalThis.fetch = vi.fn().mockResolvedValue(jsonAnswer({ Hash: "" }));
 
         await expect(DEFAULT_IPFS_SERVICE.uploadFile(file)).rejects.toThrow("IPFS upload returned no CID");
     });
@@ -529,41 +518,23 @@ describe("ipfsService", () => {
 
     describe("unpin (the erasure half of pin)", () => {
         it("POSTs pin/rm for the CID", async () => {
-            globalThis.fetch = vi.fn().mockResolvedValue({
-                ok: true,
-                status: 200,
-                statusText: "OK",
-                json: async () => ({ Pins: ["QmGone1111111111111111111111111111111111111111"] }),
-                text: async () => JSON.stringify({ Pins: ["QmGone1111111111111111111111111111111111111111"] }),
-            });
+            globalThis.fetch = vi.fn().mockResolvedValue(jsonAnswer({ Pins: [GONE_CID] }));
 
-            await DEFAULT_IPFS_SERVICE.unpin("QmGone1111111111111111111111111111111111111111");
+            await DEFAULT_IPFS_SERVICE.unpin(GONE_CID);
 
             const [url, init] = (globalThis.fetch as ReturnType<typeof vi.fn>).mock.calls[0] as [string, RequestInit];
-            expect(url).toBe("http://127.0.0.1:5001/api/v0/pin/rm?arg=QmGone1111111111111111111111111111111111111111");
+            expect(url).toBe(`http://127.0.0.1:5001/api/v0/pin/rm?arg=${GONE_CID}`);
             expect(init.method).toBe("POST");
         });
 
         it("treats an already-absent pin as success (erasing an absence is absence)", async () => {
-            globalThis.fetch = vi.fn().mockResolvedValue({
-                ok: false,
-                status: 500,
-                statusText: "Internal Server Error",
-                json: async () => ({ Message: "not pinned or pinned indirectly" }),
-                text: async () => JSON.stringify({ Message: "not pinned or pinned indirectly" }),
-            });
+            globalThis.fetch = vi.fn().mockResolvedValue(jsonAnswer({ Message: "not pinned or pinned indirectly" }, 500, "Internal Server Error"));
 
             await expect(DEFAULT_IPFS_SERVICE.unpin("QmAbsent11111111111111111111111111111111111111")).resolves.toBeUndefined();
         });
 
         it("throws on any other node failure", async () => {
-            globalThis.fetch = vi.fn().mockResolvedValue({
-                ok: false,
-                status: 500,
-                statusText: "Internal Server Error",
-                json: async () => ({ Message: "some other failure" }),
-                text: async () => JSON.stringify({ Message: "some other failure" }),
-            });
+            globalThis.fetch = vi.fn().mockResolvedValue(jsonAnswer({ Message: "some other failure" }, 500, "Internal Server Error"));
 
             await expect(DEFAULT_IPFS_SERVICE.unpin("QmBroken11111111111111111111111111111111111111")).rejects.toThrow("IPFS unpin failed");
         });
@@ -589,7 +560,7 @@ describe("ipfsService", () => {
 
     it("accepts every allowed image MIME type", async () => {
         const types = ["image/jpeg", "image/png", "image/webp", "image/gif", "image/svg+xml"];
-        globalThis.fetch = vi.fn(async (_url: string, init?: RequestInit) => jsonAnswer({ Hash: await addressOfFormFile(init?.body) })) as unknown as typeof fetch;
+        globalThis.fetch = honest("Hash");
 
         for (const type of types) {
             const file = makeFile("test", type, 100);
@@ -685,15 +656,20 @@ describe("ipfsService", () => {
 
         const MB = 1024 * 1024;
 
-        it("aborts mid-stream once the running byte total crosses the cap", async () => {
+        it.each([
+            // No header at all: the bytes are counted off the stream.
+            ["aborts mid-stream once the running byte total crosses the cap", "ipfs://oversized", null],
+            // The header claims 10 bytes, the body delivers 1.75 MB.
+            ["never trusts a lying Content-Length — a small header with an oversized body is still aborted", "ipfs://liar", 10],
+        ])("%s", async (_title, uri, contentLength) => {
             const chunks = Array.from({ length: 6 }, () => new Uint8Array(300 * 1024)); // 1.75 MB
             let canceled = false;
             await expect(
-                fetchCappedContent("ipfs://oversized", {
+                fetchCappedContent(uri, {
                     cap: MB, // 1 MB
                     fetch: async () =>
                         stubResponse({
-                            contentLength: null, // no header at all — must count off the stream
+                            contentLength,
                             body: streamOf(chunks, undefined, () => {
                                 canceled = true;
                             }),
@@ -702,24 +678,6 @@ describe("ipfsService", () => {
             ).rejects.toThrow(/exceeds the maximum size of 1 MB/);
             // The reader was canceled — the download stopped at the ceiling
             // rather than buffering all 1.75 MB.
-            expect(canceled).toBe(true);
-        });
-
-        it("never trusts a lying Content-Length — a small header with an oversized body is still aborted", async () => {
-            const chunks = Array.from({ length: 6 }, () => new Uint8Array(300 * 1024)); // 1.75 MB
-            let canceled = false;
-            await expect(
-                fetchCappedContent("ipfs://liar", {
-                    cap: MB, // 1 MB
-                    fetch: async () =>
-                        stubResponse({
-                            contentLength: 10, // claims 10 bytes, delivers 1.75 MB
-                            body: streamOf(chunks, undefined, () => {
-                                canceled = true;
-                            }),
-                        }),
-                }),
-            ).rejects.toThrow(/exceeds the maximum size of 1 MB/);
             expect(canceled).toBe(true);
         });
 
@@ -742,11 +700,6 @@ describe("ipfsService", () => {
     });
 
     describe("the gateway chain (primary, then the build's fallback gateway)", () => {
-        afterEach(() => {
-            vi.unstubAllEnvs();
-            localStorage.removeItem("figaro.user-endpoints");
-        });
-
         const okResponse = (text: string) =>
             ({
                 ok: true,
@@ -761,21 +714,21 @@ describe("ipfsService", () => {
         it("re-reads the same /ipfs/ path on the fallback gateway when the primary read fails", async () => {
             vi.stubEnv("NEXT_PUBLIC_IPFS_FALLBACK_GATEWAY_URL", "https://public.example");
             const seen: string[] = [];
-            const res = await fetchCappedContent("http://127.0.0.1:8080/ipfs/QmFresh111111111111111111111111111111111111111/spec.json", {
+            const res = await fetchCappedContent(`${GATEWAY}/ipfs/QmFresh111111111111111111111111111111111111111/spec.json`, {
                 fetch: async (u) => {
                     seen.push(u);
                     return new URL(u).origin === "https://public.example" ? okResponse("{}") : failedResponse(504);
                 },
             });
             expect(res.ok).toBe(true);
-            expect(seen).toEqual(["http://127.0.0.1:8080/ipfs/QmFresh111111111111111111111111111111111111111/spec.json", "https://public.example/ipfs/QmFresh111111111111111111111111111111111111111/spec.json"]);
+            expect(seen).toEqual([`${GATEWAY}/ipfs/QmFresh111111111111111111111111111111111111111/spec.json`, "https://public.example/ipfs/QmFresh111111111111111111111111111111111111111/spec.json"]);
         });
 
         it("a thrown network error on the primary also walks to the fallback", async () => {
             vi.stubEnv("NEXT_PUBLIC_IPFS_FALLBACK_GATEWAY_URL", "https://public.example");
-            const res = await fetchCappedContent("http://127.0.0.1:8080/ipfs/QmFresh111111111111111111111111111111111111111", {
+            const res = await fetchCappedContent(`${GATEWAY}/ipfs/QmFresh111111111111111111111111111111111111111`, {
                 fetch: async (u) => {
-                    if (u.startsWith("http://127.0.0.1:8080")) throw new TypeError("Failed to fetch");
+                    if (u.startsWith(GATEWAY)) throw new TypeError("Failed to fetch");
                     return okResponse("{}");
                 },
             });
@@ -784,7 +737,7 @@ describe("ipfsService", () => {
 
         it("returns the LAST outcome when every gateway fails — callers' !ok branch is unchanged", async () => {
             vi.stubEnv("NEXT_PUBLIC_IPFS_FALLBACK_GATEWAY_URL", "https://public.example");
-            const res = await fetchCappedContent("http://127.0.0.1:8080/ipfs/QmMissing1111111111111111111111111111111111111", {
+            const res = await fetchCappedContent(`${GATEWAY}/ipfs/QmMissing1111111111111111111111111111111111111`, {
                 fetch: async (u) => failedResponse(new URL(u).origin === "https://public.example" ? 404 : 504),
             });
             expect(res.ok).toBe(false);
@@ -793,7 +746,7 @@ describe("ipfsService", () => {
 
         it("no fallback configured → exactly one read", async () => {
             const seen: string[] = [];
-            await fetchCappedContent("http://127.0.0.1:8080/ipfs/QmX1111111111111111111111111111111111111111111", {
+            await fetchCappedContent(`${GATEWAY}/ipfs/QmX1111111111111111111111111111111111111111111`, {
                 fetch: async (u) => {
                     seen.push(u);
                     return failedResponse(504);
@@ -831,7 +784,7 @@ describe("ipfsService", () => {
             vi.stubEnv("NEXT_PUBLIC_IPFS_FALLBACK_GATEWAY_URL", "https://public.example");
             const seen: string[] = [];
             await expect(
-                fetchCappedContent("http://127.0.0.1:8080/ipfs/QmHuge1111111111111111111111111111111111111111", {
+                fetchCappedContent(`${GATEWAY}/ipfs/QmHuge1111111111111111111111111111111111111111`, {
                     fetch: async (u) => {
                         seen.push(u);
                         return {
