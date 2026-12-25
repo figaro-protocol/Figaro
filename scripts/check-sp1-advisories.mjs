@@ -29,6 +29,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { isProgram } from "./run-as-program.mjs";
+import { githubHeaders } from "./github-headers.mjs";
 import { takeFlag } from "./cli-args.mjs";
 
 const API = "https://api.github.com";
@@ -103,8 +104,7 @@ export function affectedPins(pins, advisories) {
 }
 
 async function getAll(url) {
-    const headers = { Accept: "application/vnd.github+json" };
-    if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
+    const headers = githubHeaders();
     const out = [];
     let next = url;
     while (next) {
