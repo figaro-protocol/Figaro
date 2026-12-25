@@ -105,7 +105,7 @@ describe("deriveAgreementGroups — a row's fields, its fillable flag and the ga
     });
 
     it("a process design clause the designer valued in part offers the buyer its own field", () => {
-        const row = rowOf(groupsFor(authored), "process-design", DESIGN_PLUS.clauseKey)!;
+        const row = rowOf(groupsFor(authored), "processDesign", DESIGN_PLUS.clauseKey)!;
         expect(row.fillable).toBe(true);
         expect(names(row.fields)).toEqual(["memo"]);
         expect(row.data).toEqual({ currency: TOKEN });

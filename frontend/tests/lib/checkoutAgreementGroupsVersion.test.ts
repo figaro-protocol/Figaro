@@ -54,8 +54,8 @@ describe("deriveAgreementGroups — spec reads by key", () => {
 
     it("keeps a process-design-scoped consent clause in the process design clauses", () => {
         const groups = groupsFor({ processClauses: { [SPEC_V1.clauseKey]: DOCUMENTS }, agreements: [{ id: "agreement-0", clauses: { [V99.clauseKey]: DOCUMENTS } }] });
-        expect(reviewed(groups, "process-design")).toEqual([SPEC_V1.clauseKey]);
-        expect(rowOf(groups, "process-design", SPEC_V1.clauseKey)?.fillable).toBe(false);
+        expect(reviewed(groups, "processDesign")).toEqual([SPEC_V1.clauseKey]);
+        expect(rowOf(groups, "processDesign", SPEC_V1.clauseKey)?.fillable).toBe(false);
     });
 
     it("reads a process-design-scoped clause under the `mandatory` article as an ordinary process design clause", () => {
@@ -63,8 +63,8 @@ describe("deriveAgreementGroups — spec reads by key", () => {
             processClauses: { [V99.clauseKey]: DOCUMENTS },
             agreements: [{ id: "agreement-0", clauses: { [SPEC_V1.clauseKey]: DOCUMENTS } }],
         });
-        expect(reviewed(groups, "process-design")).toEqual([V99.clauseKey]);
-        expect(rowOf(groups, "process-design", V99.clauseKey)).toMatchObject({ fillable: true });
+        expect(reviewed(groups, "processDesign")).toEqual([V99.clauseKey]);
+        expect(rowOf(groups, "processDesign", V99.clauseKey)).toMatchObject({ fillable: true });
     });
 
     it("lists every clause the agreement carries, in the process design's order", () => {

@@ -443,7 +443,7 @@ export function CheckoutView({ sellerAddress }: Props) {
     // (`mergeProcessDesignClauseFills`), so the walk and the price preview see one
     // merged map.
     const processDesignClauseFills = pickedProcessDesign?.hydratedProcessDesign.processDesign.processClauses ?? {};
-    const processDesignFills = clauseFills["process-design"] ?? {};
+    const processDesignFills = clauseFills.processDesign ?? {};
     const mergedProcessDesignEntries = Object.fromEntries(
         (Object.keys(processDesignClauseFills) as `0x${string}`[]).map((clauseKey) => [
             clauseKey,

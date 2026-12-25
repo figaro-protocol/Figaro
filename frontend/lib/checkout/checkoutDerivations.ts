@@ -250,10 +250,10 @@ export function deriveAgreementGroups(args: {
     // denomination pin, a dispute forum), reviewed and buyer-filled ONCE;
     // the checkout walk folds them into every agreement, so every party
     // signs them. Same fillable rules as per-order clauses; keyed by the
-    // reserved group key "process design" (never a process design order id).
+    // reserved group key "processDesign" (never an order id of the process design).
     const processDesignClauseFills: Record<string, Record<string, unknown>> = hydrated.processDesign.processClauses ?? {};
     const processDesignGroup: AgreementGroup[] = Object.keys(processDesignClauseFills).length === 0 ? [] : [{
-        key: "process-design",
+        key: "processDesign",
         label: "Process design clauses (every agreement)",
         clauses: Object.entries(processDesignClauseFills)
             .map(([clauseKey, fields]) => {
