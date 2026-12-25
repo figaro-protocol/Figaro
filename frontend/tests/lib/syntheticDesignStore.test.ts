@@ -38,11 +38,14 @@ import {
 import { clauseDesignFills, getClauseSpec, specSource } from "@/lib/shared/clauseSpecSource";
 import { keyOf, primeClauseSpecs } from "./primeClauseSpecs";
 
+/** An empty browser store, with the shipped clause specs loaded. */
+async function freshStore() {
+    window.localStorage.clear();
+    await primeClauseSpecs();
+}
+
 describe("syntheticDesignStore round-trip", () => {
-    beforeEach(async () => {
-        window.localStorage.clear();
-        await primeClauseSpecs();
-    });
+    beforeEach(() => freshStore());
 
     it("a draft built by the real canvas builders survives save -> load", () => {
         const drawn = drawCanvas();
@@ -84,8 +87,7 @@ describe("design fills are the composition's identity — the disclosure regime"
     const FIELD = "disclosure";
 
     beforeEach(async () => {
-        window.localStorage.clear();
-        await primeClauseSpecs();
+        await freshStore();
         CLAUSE = keyOf(CLAUSE_NAME);
     });
 
@@ -209,10 +211,7 @@ describe("design fills are the composition's identity — the disclosure regime"
 });
 
 describe("buildSyntheticOrder — the agreement carries the clause by its key", () => {
-    beforeEach(async () => {
-        window.localStorage.clear();
-        await primeClauseSpecs();
-    });
+    beforeEach(() => freshStore());
 
     it("a node's clause names the clause key and carries no version", () => {
         const geo = keyOf("figaro-geolocation");

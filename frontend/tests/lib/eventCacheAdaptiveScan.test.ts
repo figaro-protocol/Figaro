@@ -24,6 +24,15 @@ function cappingProvider(cap: bigint, latest: bigint, logBlocks: bigint[], messa
 
 const ADDRESS = "0x992f81049444A5275b4F92e69805a2F8c88B6386" as const;
 
+/** The asks a provider capped at `cap` blocks answered tile [from, latest]
+ *  contiguously. */
+function expectTiled(calls: Array<[bigint, bigint]>, cap: bigint, from: bigint, latest: bigint) {
+    const ok = calls.filter(([a, b], i) => b - a + 1n <= cap && !(i > 0 && calls[i - 1][0] === a && calls[i - 1][1] === b));
+    expect(ok[0][0]).toBe(from);
+    expect(ok[ok.length - 1][1]).toBe(latest);
+    for (let i = 1; i < ok.length; i++) expect(ok[i][0]).toBe(ok[i - 1][1] + 1n);
+}
+
 describe("getLogsAdaptive", () => {
     it("reads the whole range in ONE call when the provider allows it", async () => {
         const p = cappingProvider(1_000_000n, 11_500_000n, [11_488_800n, 11_499_999n], "unused");
@@ -43,10 +52,7 @@ describe("getLogsAdaptive", () => {
         const logs = await getLogsAdaptive(p, { address: ADDRESS, event: undefined, fromBlock: from });
         expect(logs.map((l) => l.blockNumber)).toEqual(logBlocks);
         // Successful calls tile [from, latest] contiguously.
-        const ok = p.calls.filter(([a, b], i) => b - a + 1n <= 1_000n && !(i > 0 && p.calls[i - 1][0] === a && p.calls[i - 1][1] === b));
-        expect(ok[0][0]).toBe(from);
-        expect(ok[ok.length - 1][1]).toBe(latest);
-        for (let i = 1; i < ok.length; i++) expect(ok[i][0]).toBe(ok[i - 1][1] + 1n);
+        expectTiled(p.calls, 1_000n, from, latest);
     });
 
     // 1rpc's keyless gateway caps eth_getLogs at 50 blocks. The scan reads
@@ -62,10 +68,7 @@ describe("getLogsAdaptive", () => {
         const p = cappingProvider(50n, latest, logBlocks, message);
         const logs = await getLogsAdaptive(p, { address: ADDRESS, event: undefined, fromBlock: from });
         expect(logs.map((l) => l.blockNumber)).toEqual(logBlocks);
-        const ok = p.calls.filter(([a, b], i) => b - a + 1n <= 50n && !(i > 0 && p.calls[i - 1][0] === a && p.calls[i - 1][1] === b));
-        expect(ok[0][0]).toBe(from);
-        expect(ok[ok.length - 1][1]).toBe(latest);
-        for (let i = 1; i < ok.length; i++) expect(ok[i][0]).toBe(ok[i - 1][1] + 1n);
+        expectTiled(p.calls, 50n, from, latest);
     });
 
     it("propagates an error that persists down to a one-block range, unchanged", async () => {

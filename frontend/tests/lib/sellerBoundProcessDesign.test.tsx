@@ -34,7 +34,7 @@ import { _setSignPreviewMode_TESTING_ONLY } from "@/lib/checkout/orderPreview";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 import { processDesignBindingsOf } from "../support/memberLandingReads";
 import { keyRegistered, pin } from "../support/registryNet";
-import { oneItemOrder } from "../support/signedOrder";
+import { oneItemOrder, OTHER_SIGNATURE } from "../support/signedOrder";
 
 const BUYER = ANVIL_ACCOUNTS[1] as Hex;
 const SELLER = ANVIL_ACCOUNTS[2] as Hex;
@@ -113,7 +113,7 @@ function payloadUnder(d: ReturnType<typeof design> | null, opts: { buyerSig?: bo
     } : {});
     return opts.buyerSig === false
         ? { commitment, agreement }
-        : { commitment, agreement, buyerSig: `0x${"22".repeat(65)}` as Hex };
+        : { commitment, agreement, buyerSig: OTHER_SIGNATURE };
 }
 
 function quoteRequestUnder(d: ReturnType<typeof design>): CommitmentPayload {

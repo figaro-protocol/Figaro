@@ -14,6 +14,7 @@ import { render, screen, within } from "@testing-library/react";
 import { ProcessDesignsShowcase } from "@/app/(marketing)/(participate)/communities/_components/ProcessDesignsShowcase";
 import { deriveProcessDesignSlug } from "@figaro-protocol/sdk";
 import { processDesignChoice } from "../support/processDesignChoice";
+import { present } from "@/lib/shared/networkRead";
 
 const m = vi.hoisted(() => ({
     params: new URLSearchParams(),
@@ -53,7 +54,6 @@ const member = (address: string, name: string, hashes: string[], over: Record<st
     ...over,
 });
 
-const present = (value: unknown[]) => ({ status: "present", value });
 const cards = () => screen.queryAllByTestId("showcase-process-design");
 const cardOf = (name: string) => within(cards().find((c) => within(c).queryByRole("link", { name })) as HTMLElement);
 

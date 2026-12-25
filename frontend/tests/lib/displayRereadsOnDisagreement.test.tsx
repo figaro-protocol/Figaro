@@ -11,40 +11,20 @@
  * its list. Does not prove: the failed-read line each page draws for its own
  * reader.
  */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { renderHook, waitFor } from "@testing-library/react";
-import { orderCommittedLog, word } from "./__fixtures__/coreLogs";
 
-const { CORE, VERIFIER } = vi.hoisted(() => ({
-    CORE: "0x1111111111111111111111111111111111111d01",
-    VERIFIER: "0x2222222222222222222222222222222222222d02",
-}));
-
-const state = vi.hoisted(() => ({ page: [] as unknown[], second: [] as unknown[], chain: 0 }));
-
-vi.mock("@/lib/shared/publicClient", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/shared/publicClient")>()),
-    publicClient: (await import("../support/scanEndpoint")).logService(() => state.page, () => state.chain),
-}));
-vi.mock("@/lib/core/contracts", async (importOriginal) =>
-    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: VERIFIER } }));
+import { dropped, kept, second, state } from "../support/disagreementNet";
 vi.mock("wagmi", () => ({ useChainId: () => state.chain }));
 // The live watcher is `orderEventWatch.test.tsx`'s; here only the history read runs.
 vi.mock("@/lib/core/useWatchOrderEvents", () => ({ useWatchOrderEvents: () => undefined }));
 
 import { useWalletProcessIds } from "@/hooks/useWalletProcessIds";
 import { getCoreEvents } from "@/lib/core/indexer";
-import { setSecondHistoryReader, type SecondHistoryReaderClient } from "@/lib/core/eventCache";
+import { setSecondHistoryReader } from "@/lib/core/eventCache";
 import { activeChain } from "@/lib/shared/chains";
-import { logService } from "../support/scanEndpoint";
 import { presentValue } from "@/lib/shared/networkRead";
-import { BUYER, SELLER } from "../support/parties";
-
-state.chain = activeChain.id;
-const kept = orderCommittedLog({ address: CORE, blockNumber: 400n, orderHash: word(0x40), processId: word(0x41), buyer: BUYER, seller: SELLER });
-const dropped = orderCommittedLog({ address: CORE, blockNumber: 200n, orderHash: word(0x20), processId: word(0x21), buyer: BUYER, seller: SELLER });
-
-afterEach(() => setSecondHistoryReader(null));
+import { BUYER } from "../support/parties";
 
 describe("a display reader already rendered, when a disagreement is found later", () => {
     it("reads again and fails; the same reader marked for a party's own act keeps its rows", async () => {
@@ -57,10 +37,7 @@ describe("a display reader already rendered, when a disagreement is found later"
 
         // The wallet connects; a read for a party's own act runs the comparison
         // in the background and never fails.
-        setSecondHistoryReader({
-            id: "wallet",
-            client: logService(() => state.second, () => state.chain) as unknown as SecondHistoryReaderClient,
-        });
+        setSecondHistoryReader({ id: "wallet", client: second() });
         await expect(getCoreEvents(activeChain.id, { ownAct: true })).resolves.toBeTruthy();
 
         // The display read is failed, never an empty list.

@@ -41,7 +41,7 @@ import { keyOf, pinSpec, primeClauseSpecs } from "./primeClauseSpecs";
 import { loadPinnedBesideFiles } from "../support/pinnedSpec";
 import { coffeeCheckout, pricing, rootAndSubDesign } from "../support/racedCheckout";
 import { ANVIL_KEYS } from "../anvilAccounts";
-import { BLINDING_FIELD, PRIVATE_PLACE as SECRET } from "../support/privateGradeClause";
+import { PRIVATE_PLACE as SECRET, blindingOf, dropOffClause } from "../support/privateGradeClause";
 
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: (await import("../support/parties")).CORE }));
@@ -53,13 +53,7 @@ const C = privateKeyToAccount(ANVIL_KEYS[3]);
 const ACCOUNTS = [A, B, C];
 
 /** The private value: a string no other byte of a payload carries. */
-const PRIVATE = pinSpec({
-    clauseId: "test-race-drop-off",
-    version: 1,
-    title: "Drop-off place",
-    description: "Where the goods are left, known to the counterparty alone.",
-    fields: [{ name: "place", type: "string", required: true, disposition: "private" }, BLINDING_FIELD],
-});
+const PRIVATE = dropOffClause("test-race-drop-off");
 const PUBLIC = pinSpec({
     clauseId: "test-race-note",
     version: 1,
@@ -96,8 +90,7 @@ async function draftsFor(design: HydratedProcessDesign, fills: Record<string, Re
     return drafts.map((d) => d.draft);
 }
 
-const blindingOf = (draft: CommitmentPayload): string =>
-    draft.agreement.clauses.find((c) => c.clause.toLowerCase() === PRIVATE.clauseKey.toLowerCase())?.data?.blinding as string;
+const draftBlinding = (draft: CommitmentPayload): string => blindingOf(draft.agreement, PRIVATE.clauseKey) as string;
 
 type Behavior = "answer-and-sign" | "answer-then-silent";
 
@@ -166,7 +159,7 @@ describe("a race whose raced order holds a private clause", () => {
 
     it("no message to a losing candidate carries the private value or a blinding value; the winner receives the order whole and its countersignature verifies", async () => {
         const drafts = await draftsFor(design(), { [PRIVATE.clauseKey]: { place: SECRET } });
-        const blindings = drafts.map(blindingOf);
+        const blindings = drafts.map(draftBlinding);
         const { relay, wire, read: sent } = relayDouble(design(), {});
 
         const outcome = await startRace(() => relay, drafts, { chainId: CHAIN_ID, core: CORE, specs: specSource() }).done;

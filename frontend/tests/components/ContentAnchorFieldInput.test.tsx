@@ -153,6 +153,13 @@ describe("ContentAnchorFieldInput — disposition decides publication", () => {
         throw new Error("uploadFile was called for a withheld field");
     });
 
+    /** Affixes the document: its fingerprint fills the field and nothing is uploaded. */
+    async function expectWithheld(onChange: ReturnType<typeof vi.fn>) {
+        await userEvent.upload(screen.getByTestId("f-anchor-affix"), docFile());
+        await waitFor(() => expect(onChange).toHaveBeenCalledWith(DOC_ANCHOR));
+        expect(uploadFile).not.toHaveBeenCalled();
+    }
+
     it("a private field uploads nothing, fills the fingerprint and emits no locator", async () => {
         failIfUploaded();
         const onChange = vi.fn();
@@ -161,9 +168,7 @@ describe("ContentAnchorFieldInput — disposition decides publication", () => {
             <ContentAnchorFieldInput value="" onChange={onChange} onCompanion={onCompanion} disposition="private" testId="f-anchor" />,
         );
         expect(screen.getByTestId("f-anchor-withheld").textContent).toMatch(/stays with you and is not published/);
-        await userEvent.upload(screen.getByTestId("f-anchor-affix"), docFile());
-        await waitFor(() => expect(onChange).toHaveBeenCalledWith(DOC_ANCHOR));
-        expect(uploadFile).not.toHaveBeenCalled();
+        await expectWithheld(onChange);
         expect(onCompanion).not.toHaveBeenCalled();
         expect(screen.queryByTestId("f-anchor-affix-error")).toBeNull();
     });
@@ -181,9 +186,7 @@ describe("ContentAnchorFieldInput — disposition decides publication", () => {
                 testId="f-anchor"
             />,
         );
-        await userEvent.upload(screen.getByTestId("f-anchor-affix"), docFile());
-        await waitFor(() => expect(onChange).toHaveBeenCalledWith(DOC_ANCHOR));
-        expect(uploadFile).not.toHaveBeenCalled();
+        await expectWithheld(onChange);
         expect(onCompanion).not.toHaveBeenCalled();
     });
 
@@ -191,9 +194,7 @@ describe("ContentAnchorFieldInput — disposition decides publication", () => {
         failIfUploaded();
         const onChange = vi.fn();
         render(<ContentAnchorFieldInput value="" onChange={onChange} enclosingPrivate testId="f-anchor" />);
-        await userEvent.upload(screen.getByTestId("f-anchor-affix"), docFile());
-        await waitFor(() => expect(onChange).toHaveBeenCalledWith(DOC_ANCHOR));
-        expect(uploadFile).not.toHaveBeenCalled();
+        await expectWithheld(onChange);
     });
 
     it("a public field whose uri sibling is private uploads nothing", async () => {
@@ -209,9 +210,7 @@ describe("ContentAnchorFieldInput — disposition decides publication", () => {
                 testId="f-anchor"
             />,
         );
-        await userEvent.upload(screen.getByTestId("f-anchor-affix"), docFile());
-        await waitFor(() => expect(onChange).toHaveBeenCalledWith(DOC_ANCHOR));
-        expect(uploadFile).not.toHaveBeenCalled();
+        await expectWithheld(onChange);
         expect(onCompanion).not.toHaveBeenCalled();
     });
 

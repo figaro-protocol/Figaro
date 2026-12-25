@@ -3,7 +3,7 @@ import { COMMITMENT, FUNDING_LEG } from "../support/swapFundingNet";
 
 import { decodeFunctionData } from "viem";
 import { hashCommitmentStruct, type Commitment } from "@figaro-protocol/sdk";
-import { mockSwapVenueSwapAbi } from "../support/mockSwapVenueAbi";
+import { mockSwapVenueSwapAbi, rateVenueClient } from "../support/mockSwapVenueAbi";
 import { privateKeyToAccount } from "viem/accounts";
 import { carriedLegRefusal, quoteFundingLeg, signFundingLeg } from "@/lib/composability/swapFunding";
 import { _resetSwapVenueCache_TESTING_ONLY } from "@/lib/composability/swapVenue";
@@ -17,14 +17,10 @@ const BINDING = { commitment: COMMITMENT, role: "buyer" as const };
  * so what the party reviewed is exactly what they witness-sign (shown == signed).
  */
 describe("quoteFundingLeg → signFundingLeg (item 1)", () => {
-    const publicClient = {
-        // Venue rate 1:2 (num 1, den 2): one unit of input buys half a unit
-        // of output, so the input for a bond is twice the bond. A 1:1 rate
-        // would hide a swapped numerator and denominator.
-        readContract: vi.fn(async ({ functionName }: { functionName: string }) =>
-            functionName === "rateNumerator" ? 1n : 2n,
-        ),
-    } as never;
+    // Venue rate 1:2 (num 1, den 2): one unit of input buys half a unit of
+    // output, so the input for a bond is twice the bond. A 1:1 rate would
+    // hide a swapped numerator and denominator.
+    const publicClient = rateVenueClient(1n, 2n);
 
     beforeEach(() => { vi.clearAllMocks(); _resetSwapVenueCache_TESTING_ONLY(); });
 

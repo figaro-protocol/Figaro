@@ -35,7 +35,7 @@ import { keepPrivateWitnessContent, readKeptWitnessContent } from "@/lib/core/wi
 import { getClauseSpec } from "@/lib/shared/clauseSpecSource";
 import { pinSpec } from "./primeClauseSpecs";
 import { loadPinned } from "../support/pinnedSpec";
-import { BLINDING_FIELD } from "../support/privateGradeClause";
+import { BLINDING_FIELD, READING_FIELD } from "../support/privateGradeClause";
 
 const PRIVATE = pinSpec({
     clauseId: "test-kept-copy-unsent",
@@ -45,7 +45,7 @@ const PRIVATE = pinSpec({
     fields: [{ name: "note", type: "string", required: true }],
     stages: {
         "1": [
-            { name: "reading", type: "string", required: true, disposition: "private" },
+            READING_FIELD,
             BLINDING_FIELD,
         ],
     },

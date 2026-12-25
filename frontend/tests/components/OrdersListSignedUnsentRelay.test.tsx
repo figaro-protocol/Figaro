@@ -15,7 +15,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CHAIN_ID, CORE } from "../support/parties";
-import { signCommitment } from "../support/signedOrder";
+import { signCommitment, OTHER_SIGNATURE } from "../support/signedOrder";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { privateKeyToAccount } from "viem/accounts";
 import { recoverTypedDataAddress } from "viem";
@@ -209,7 +209,7 @@ describe("/orders — a signed order from the tab's store to the channel", () =>
         const sellerCopies = () => sentCopiesOf(SELLER);
         const id = keepSentOrder({ address: SELLER, chainId: CHAIN_ID, payload: quoted });
         // A buyer's signature of the request is no answer to the quote.
-        m.inbox = [{ payload: { commitment: COMMITMENT, agreement: AGREEMENT, buyerSig: `0x${"22".repeat(65)}` }, json: "", orderId: "x", witnessed: true }];
+        m.inbox = [{ payload: { commitment: COMMITMENT, agreement: AGREEMENT, buyerSig: OTHER_SIGNATURE }, json: "", orderId: "x", witnessed: true }];
 
         const first = render(<OrdersList />);
         const row = await screen.findByTestId("order-pending-row");
@@ -219,7 +219,7 @@ describe("/orders — a signed order from the tab's store to the channel", () =>
         first.unmount();
 
         // The buyer signs the quoted order: the answer forgets the copy.
-        m.inbox = [{ payload: { ...quoted, buyerSig: `0x${"22".repeat(65)}` }, json: "", orderId: "x", witnessed: true }];
+        m.inbox = [{ payload: { ...quoted, buyerSig: OTHER_SIGNATURE }, json: "", orderId: "x", witnessed: true }];
         render(<OrdersList />);
         await waitFor(() => expect(sellerCopies()).toEqual({}));
         expect(screen.queryByTestId("order-pending-row")).toBeNull();

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { poolQuote, swapRouter02Client } from "../support/uniswapVenue";
 import { decodeFunctionData, encodeFunctionData, getAddress } from "viem";
 import { SWAP_ROUTER_02_ABI } from "@figaro-protocol/sdk/uniswap-v3";
-import { mockSwapVenueSwapAbi } from "../support/mockSwapVenueAbi";
+import { mockSwapVenueSwapAbi, rateVenueClient } from "../support/mockSwapVenueAbi";
 
 // The pool arithmetic is the SDK's, tested against QuoterV2 there
 // (sdk/tests/uniswapV3Quote.test.ts); here the venue's use of it.
@@ -14,16 +14,6 @@ const WETH = ("0x" + "11".repeat(20)) as `0x${string}`;
 const USDC = ("0x" + "22".repeat(20)) as `0x${string}`;
 const COORD = getAddress("0x" + "c0".repeat(20));
 const MOCK_ABI = mockSwapVenueSwapAbi();
-
-function mockClient(num: bigint, den: bigint) {
-    return {
-        readContract: vi.fn(async ({ functionName }: { functionName: string }) => {
-            if (functionName === "rateNumerator") return num;
-            if (functionName === "rateDenominator") return den;
-            throw new Error(`no such function ${functionName}`);
-        }),
-    } as never;
-}
 
 describe("swapVenue — the venue is DERIVED from the router; two siblings behind one seam", () => {
     beforeEach(() => { _resetSwapVenueCache_TESTING_ONLY(); poolQuote.mockReset(); });
@@ -78,7 +68,7 @@ describe("swapVenue — the venue is DERIVED from the router; two siblings behin
     });
 
     it("devnet mock: exact input from the global rate, no headroom, the mock's own swap() route", async () => {
-        const venue = (await detectSwapVenue(mockClient(1n, 2n), ROUTER))!; // out = in/2 ⇒ in = 2·out
+        const venue = (await detectSwapVenue(rateVenueClient(1n, 2n), ROUTER))!; // out = in/2 ⇒ in = 2·out
         expect(venue.kind).toBe("devnet-mock");
         const quote = (await venue.quote(WETH, USDC, 500n))!;
         expect(quote.amountIn).toBe(1_000n);

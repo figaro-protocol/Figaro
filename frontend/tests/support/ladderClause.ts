@@ -7,6 +7,10 @@
  *   const cards = clauseCards(deriveProcessModelFromRuntime(...), pinned.clauseKey);
  */
 import type { CapabilityModel, ProcessModel } from "@/lib/semantic/models";
+import { clauseBlock } from "./termClause";
+
+/** The `block` of a process-log clause that marks its `event` field as its ladder. */
+export const ladderBlock = { ...clauseBlock("attestations"), runtime: { interaction: null, ladder: "event" } };
 
 /** A clause under the `attestations` article whose spec marks a two-step
  *  ladder (`started`, `done`) and declares no attester and no stage set. */
@@ -17,11 +21,7 @@ export const ladderSpec = (clauseId: string, description: string) => ({
     description,
     fields: [{ name: "event", type: "enum", values: ["started", "done"], required: true }],
     stages: {},
-    block: {
-        design: { article: "attestations", scope: "agreement", nestsUnder: null, fills: [], composes: null },
-        checkout: { catalogueFills: [], profileFills: [] },
-        runtime: { interaction: null, ladder: "event" },
-    },
+    block: ladderBlock,
 });
 
 /** The submit-attestation cards a model offers for one clause, over every order. */

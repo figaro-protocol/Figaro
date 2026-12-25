@@ -10,43 +10,15 @@
  * agree, the gate is `present`. Does not prove: the line the page shows beside
  * the failed gate (`HistoryDisagreementNotice.test.tsx`).
  */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { renderHook, waitFor } from "@testing-library/react";
-import { orderCommittedLog, word, type FixtureLog } from "./__fixtures__/coreLogs";
 
-const { CORE, VERIFIER } = vi.hoisted(() => ({
-    CORE: "0x1111111111111111111111111111111111111e01",
-    VERIFIER: "0x2222222222222222222222222222222222222e02",
-}));
-
-const state = vi.hoisted(() => ({ page: [] as unknown[], second: [] as unknown[], chain: 0 }));
-
-vi.mock("@/lib/shared/publicClient", async (importOriginal) => {
-    const actual = await importOriginal<typeof import("@/lib/shared/publicClient")>();
-    const { logService } = await import("../support/scanEndpoint");
-    return {
-        ...actual,
-        publicClient: logService(() => state.page, () => state.chain),
-    };
-});
-vi.mock("@/lib/core/contracts", async (importOriginal) =>
-    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: VERIFIER } }));
+import { dropped, kept, second, state } from "../support/disagreementNet";
 // No order here was handed to this wallet, so no body is read; each counts unverified.
 vi.mock("@/lib/core/agreementFetch", () => ({ witnessedAgreementUri: () => null, fetchAgreement: async () => null }));
 
 import { useWithdrawGate } from "@/lib/registries/withdrawGate";
-import { setSecondHistoryReader, type SecondHistoryReaderClient } from "@/lib/core/eventCache";
-import { activeChain } from "@/lib/shared/chains";
-import { logService } from "../support/scanEndpoint";
-import { BUYER, SELLER } from "../support/parties";
-
-state.chain = activeChain.id;
-const kept: FixtureLog = orderCommittedLog({ address: CORE, blockNumber: 400n, orderHash: word(0x40), processId: word(0x41), buyer: BUYER, seller: SELLER });
-const dropped: FixtureLog = orderCommittedLog({ address: CORE, blockNumber: 200n, orderHash: word(0x20), processId: word(0x21), buyer: BUYER, seller: SELLER });
-
-const second = () => logService(() => state.second, () => state.chain) as unknown as SecondHistoryReaderClient;
-
-afterEach(() => setSecondHistoryReader(null));
+import { setSecondHistoryReader } from "@/lib/core/eventCache";
 
 describe("useWithdrawGate, compared with the wallet's service", () => {
     it("is present where the two agree", async () => {

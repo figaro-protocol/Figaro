@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { executeTransactionCapabilityAction, type TransactionCapabilityExecutors } from "@/lib/semantic/executeTransactionCapability";
+import { AGREEMENT_HASH, COMPOSITION } from "../support/parties";
 
 describe("executeTransactionCapabilityAction", () => {
     it("dispatches a generic clause attestation, passing the whole action through", async () => {
@@ -50,8 +51,8 @@ describe("executeTransactionCapabilityAction", () => {
             executionType: "transaction" as const,
             kind: "attest-provenance-leaf" as const,
             orderHash: `0x${"3c".repeat(32)}`,
-            agreementHash: `0x${"8b".repeat(32)}` as const,
-            processDesignHash: `0x${"9a".repeat(32)}` as const,
+            agreementHash: AGREEMENT_HASH,
+            processDesignHash: COMPOSITION,
             party: "buyer" as const,
         };
         await executeTransactionCapabilityAction(action, { attestProvenanceLeaf });

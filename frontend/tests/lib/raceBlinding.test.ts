@@ -14,7 +14,7 @@ import { draftRaceCandidates } from "@/lib/checkout/dispatchRace";
 import { hydrateAuthored, keyOf, primeClauseSpecs } from "./primeClauseSpecs";
 import { loadPinnedBesideFiles } from "../support/pinnedSpec";
 import { coffeeCheckout, pricing, rootAndSubDesign } from "../support/racedCheckout";
-import { privateGradeClause } from "../support/privateGradeClause";
+import { blindingOf, privateGradeClause } from "../support/privateGradeClause";
 
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x0Dac9D673a37cEAfc220eb0B5646375A6Eb88cb5" }));
@@ -50,8 +50,7 @@ describe("the dispatch race draws a blinding value per candidate's draft", () =>
             deadline,
             chainId: 31337,
         });
-        const valueOf = (i: number) => drafts[i].draft.agreement.clauses
-            .find((c) => c.clause.toLowerCase() === PRIVATE.clauseKey.toLowerCase())?.data?.blinding;
+        const valueOf = (i: number) => blindingOf(drafts[i].draft.agreement, PRIVATE.clauseKey);
         expect(valueOf(0)).toMatch(/^0x[0-9a-f]{64}$/);
         expect(valueOf(1)).toMatch(/^0x[0-9a-f]{64}$/);
         expect(valueOf(0)).not.toBe(valueOf(1));
@@ -72,7 +71,7 @@ describe("the dispatch race draws a blinding value per candidate's draft", () =>
         }, { chainId: 31337 });
         const order = orders.find((o) => o.nodeId === "agreement-1")!;
         expect(hashCommitmentStruct(order.commitment)).toBe(winner.structHash);
-        expect(order.agreement.clauses.find((c) => c.clause.toLowerCase() === PRIVATE.clauseKey.toLowerCase())?.data?.blinding).toBe(valueOf(1));
+        expect(blindingOf(order.agreement, PRIVATE.clauseKey)).toBe(valueOf(1));
     });
 });
 

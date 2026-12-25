@@ -29,6 +29,13 @@ import {
 } from '@/lib/core/indexer';
 
 
+/** Fresh modules, imported after this, with `contracts` as the deployment record. */
+function withContracts(contracts: { core: string; batchVerifier: string }) {
+    vi.resetModules();
+    vi.doMock('@/lib/core/contracts', async (importOriginal) =>
+        (await import('../support/contractsMock')).contractsMock(await importOriginal<typeof import('@/lib/core/contracts')>(), { contracts }));
+}
+
 describe('the order readers fold both emitters', () => {
     beforeEach(() => {
         cachedGetLogsMock.mockReset();
@@ -65,9 +72,7 @@ describe('the order readers fold both emitters', () => {
     });
 
     it('a network with no verifier configured reads the Core alone', async () => {
-        vi.resetModules();
-        vi.doMock('@/lib/core/contracts', async (importOriginal) =>
-            (await import('../support/contractsMock')).contractsMock(await importOriginal<typeof import('@/lib/core/contracts')>(), { contracts: { core: CORE, batchVerifier: '' } }));
+        withContracts({ core: CORE, batchVerifier: '' });
         const { getAllOrderCommitted: read } = await import('@/lib/core/indexer');
         await read(31337);
         expect(cachedGetLogsMock.mock.calls.map((c) => c[1].address)).toEqual([CORE]);
@@ -76,9 +81,7 @@ describe('the order readers fold both emitters', () => {
 
 describe('getOrderCommittedBySeller reads a batched order', () => {
     it('finds an order whose OrderSeller and OrderCommitted came from the verifier alone', async () => {
-        vi.resetModules();
-        vi.doMock('@/lib/core/contracts', async (importOriginal) =>
-            (await import('../support/contractsMock')).contractsMock(await importOriginal<typeof import('@/lib/core/contracts')>(), { contracts: { core: CORE, batchVerifier: VERIFIER } }));
+        withContracts({ core: CORE, batchVerifier: VERIFIER });
         const { getOrderCommittedBySeller } = await import('@/lib/core/indexer');
         const SELLER = '0x3333333333333333333333333333333333333333';
         cachedGetLogsMock.mockReset();
@@ -123,9 +126,7 @@ describe('the readers over the bytes a node returns, from both emitters', () => 
     };
 
     async function freshIndexer() {
-        vi.resetModules();
-        vi.doMock('@/lib/core/contracts', async (importOriginal) =>
-            (await import('../support/contractsMock')).contractsMock(await importOriginal<typeof import('@/lib/core/contracts')>(), { contracts: { core: CORE, batchVerifier: VERIFIER } }));
+        withContracts({ core: CORE, batchVerifier: VERIFIER });
         cachedGetLogsMock.mockReset();
         cachedGetLogsMock.mockImplementation(async (_id: number, opts: { address: string; eventName: string }) =>
             LOGS[opts.address]?.[opts.eventName] ?? []);

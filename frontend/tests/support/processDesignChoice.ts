@@ -34,3 +34,9 @@ export function processDesignChoice(over: Partial<ProcessDesignChoice> = {}): Pr
         ...over,
     } as ProcessDesignChoice;
 }
+
+/** The process designs read, answered with the one design `over` names. */
+export const loadedChoices = (over: Partial<ProcessDesignChoice>) => ({
+    read: { status: "present" as const, value: [processDesignChoice(over)] },
+    refetch: () => undefined,
+});

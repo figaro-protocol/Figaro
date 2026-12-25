@@ -24,6 +24,7 @@ import "../support/noAnalyst";
 import "../support/mounted";
 import "../support/clauseSpecsLoaded";
 import { PROCESS, WALLET } from "../support/parties";
+import { emptyTimeline } from "../support/emptyTimeline";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { ERROR_TEXT, flush } from "../support/readStates";
 import type { ProcessTimeline } from "@/lib/data/audit/processTimeline";
@@ -105,18 +106,7 @@ import { CONNECT_PROMPT } from "../lib/__fixtures__/noWallet";
 const NOTICE = /The network could not be read for [^.]*, so nothing is shown here\./;
 const stripNotice = (text: string) => text.replace(new RegExp(NOTICE.source, "g"), "");
 
-const EMPTY_TIMELINE: ProcessTimeline = {
-    processId: PROCESS,
-    chainId: 31337,
-    coreAddress: "0x0000000000000000000000000000000000000c0e",
-    coordinatorAddress: null,
-    batchVerifierAddress: null,
-    scannedFromBlock: 0n,
-    generatedAt: "2000-01-01T00:00:00.000Z",
-    events: [],
-    participants: [],
-    summary: { orderCount: 0, resolvedCount: 0, totalPayment: "0", totalSellerPayout: "0", totalBuyerPayout: "0" },
-} as unknown as ProcessTimeline;
+const EMPTY_TIMELINE = emptyTimeline({ processId: PROCESS, chainId: 31337, coreAddress: "0x0000000000000000000000000000000000000c0e" });
 
 /** The network's own answer that nothing was committed, attested or resolved. */
 const EMPTY_CORPUS = emptyCorpus();

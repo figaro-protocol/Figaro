@@ -45,6 +45,7 @@ import { useOrderCommitmentFlow } from "@/lib/checkout/orderCommitmentFlow";
 import { _resetSignPreviewStore_TESTING_ONLY, _setSignPreviewMode_TESTING_ONLY } from "@/lib/checkout/orderPreview";
 import { CommitmentSignPreviewProvider } from "@/components/runtime/CommitmentSignPreviewProvider";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
+import { WALLET_SIGNATURE } from "../support/wagmiMock";
 
 function preview() {
     const { agreement } = buildOrderAgreement(BUYER, SELLER, {
@@ -99,7 +100,7 @@ describe("the confirm modal stands between the flow and the wallet", () => {
         expect(s.typedData.map((t) => t.primaryType)).toEqual(["Commitment"]);
         expect(s.typedData[0]!.message).toEqual({ ...p.commitment });
         expect(screen.queryByTestId("preview-confirm")).toBeNull();
-        expect(await outcome).toMatchObject({ commitment: p.commitment, buyerSig: `0x${"11".repeat(65)}` });
+        expect(await outcome).toMatchObject({ commitment: p.commitment, buyerSig: WALLET_SIGNATURE });
     });
 
     it("after Cancel, the wallet is never asked and the flow returns no signature", async () => {

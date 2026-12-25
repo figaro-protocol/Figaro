@@ -30,7 +30,7 @@ vi.mock("@/lib/core/attestationIndexer", () => ({ getAttestationsByOrder: async 
 vi.mock("@/lib/data/audit/processTimeline", () => ({ buildProcessTimeline: async () => ({ missing: [] }) }));
 
 import { RecoursePanel } from "@/components/runtime/RecoursePanel";
-import { BLINDING_FIELD } from "../support/privateGradeClause";
+import { BLINDING_FIELD, READING_FIELD } from "../support/privateGradeClause";
 
 /** A clause no one has seen: a private committed set and a private witness stage. */
 const SPEC = {
@@ -39,7 +39,7 @@ const SPEC = {
     title: "Private reading",
     description: "A private term and a private reading.",
     fields: [{ name: "grade", type: "enum", values: ["a", "b", "c"], required: true, disposition: "private" }, BLINDING_FIELD],
-    stages: { "1": [{ name: "reading", type: "string", required: true, disposition: "private" }, BLINDING_FIELD] },
+    stages: { "1": [READING_FIELD, BLINDING_FIELD] },
     block: { design: { article: "terms" } },
 };
 

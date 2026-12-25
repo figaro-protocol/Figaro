@@ -15,6 +15,7 @@ vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tok
 
 import { AgreementReview } from "@/components/runtime/AgreementReview";
 import { loadPinned } from "../support/pinnedSpec";
+import { SEAL_FIELD } from "../support/privateGradeClause";
 
 const SPEC = {
     clauseId: "test-private-grade",
@@ -23,7 +24,7 @@ const SPEC = {
     description: "A private value of few possibilities.",
     fields: [
         { name: "grade", type: "enum", values: ["a", "b", "c"], required: true, disposition: "private" },
-        { name: "seal", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true },
+        SEAL_FIELD,
     ],
 };
 const PINNED = pinSpec(SPEC);

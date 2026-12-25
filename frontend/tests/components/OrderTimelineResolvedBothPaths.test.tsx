@@ -82,6 +82,14 @@ function logsAt(emitter: string) {
     };
 }
 
+/** The order's page over `logs` emitted by `emitter`, once it shows the order's status. */
+async function viewOrder(emitter: string, logs: Parameters<typeof emitsFrom>[2]) {
+    emitsFrom(cachedGetLogsMock, emitter, logs);
+    const { container } = render(<OrderTimelineView processId={PROCESS} />);
+    const pill = await screen.findByTestId("order-status-pill", {}, { timeout: 5000 });
+    return { container, pill };
+}
+
 describe.each([
     ["the direct path", CORE],
     ["the batch path", VERIFIER],
@@ -95,10 +103,7 @@ describe.each([
 
     it("an order resolved there reads as completed, with what the resolution moved for the buyer", async () => {
         const { committed, resolved, closed } = logsAt(emitter);
-        emitsFrom(cachedGetLogsMock, emitter, { OrderCommitted: [committed], OrderResolved: [resolved], ProcessResolved: [closed] });
-        render(<OrderTimelineView processId={PROCESS} />);
-
-        const pill = await screen.findByTestId("order-status-pill", {}, { timeout: 5000 });
+        const { pill } = await viewOrder(emitter, { OrderCommitted: [committed], OrderResolved: [resolved], ProcessResolved: [closed] });
         await waitFor(() => expect(pill.textContent).toBe("Completed"));
         expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Order completed");
         expect(screen.getByTestId("resolution-proceeds").textContent).toMatch(/Payment sent/);
@@ -115,10 +120,7 @@ describe.each([
     it("no wallet, read present: a visitor with no wallet reads the order, its status and its timeline, and no prompt to connect stands in for them", async () => {
         account.address = undefined;
         const { committed, resolved, closed } = logsAt(emitter);
-        emitsFrom(cachedGetLogsMock, emitter, { OrderCommitted: [committed], OrderResolved: [resolved], ProcessResolved: [closed] });
-        const { container } = render(<OrderTimelineView processId={PROCESS} />);
-
-        const pill = await screen.findByTestId("order-status-pill", {}, { timeout: 5000 });
+        const { pill, container } = await viewOrder(emitter, { OrderCommitted: [committed], OrderResolved: [resolved], ProcessResolved: [closed] });
         await waitFor(() => expect(pill.textContent).toBe("Completed"));
         expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Order completed");
         expect(screen.getByTestId("order-timeline").textContent).toMatch(/order completed/);
@@ -133,10 +135,7 @@ describe.each([
             contentRef: word(0xfeed), transactionHash: null, blockNumber: 6, universe: emitter === CORE ? "direct" : "batch",
         });
         const { committed, resolved, closed } = logsAt(emitter);
-        emitsFrom(cachedGetLogsMock, emitter, { OrderCommitted: [committed], OrderResolved: [resolved], ProcessResolved: [closed] });
-        render(<OrderTimelineView processId={PROCESS} />);
-
-        const pill = await screen.findByTestId("order-status-pill", {}, { timeout: 5000 });
+        const { pill } = await viewOrder(emitter, { OrderCommitted: [committed], OrderResolved: [resolved], ProcessResolved: [closed] });
         await waitFor(() => expect(pill.textContent).toBe("Completed"));
         const timeline = screen.getByTestId("order-timeline");
         const rows = Array.from(timeline.children) as HTMLElement[];
@@ -154,10 +153,7 @@ describe.each([
 
     it("an order only committed there reads as active, with no resolution shown", async () => {
         const { committed } = logsAt(emitter);
-        emitsFrom(cachedGetLogsMock, emitter, { OrderCommitted: [committed] });
-        render(<OrderTimelineView processId={PROCESS} />);
-
-        const pill = await screen.findByTestId("order-status-pill", {}, { timeout: 5000 });
+        const { pill } = await viewOrder(emitter, { OrderCommitted: [committed] });
         expect(pill.textContent).toBe("Active");
         expect(screen.queryByTestId("resolution-proceeds")).toBeNull();
         expect(screen.getByTestId("order-timeline").textContent).not.toMatch(/order completed/);
@@ -167,10 +163,7 @@ describe.each([
     it("the seller of an order resolved there is offered the payout split, in the order's token", async () => {
         account.address = SELLER;
         const { committed, resolved, closed } = logsAt(emitter);
-        emitsFrom(cachedGetLogsMock, emitter, { OrderCommitted: [committed], OrderResolved: [resolved], ProcessResolved: [closed] });
-        render(<OrderTimelineView processId={PROCESS} />);
-
-        const pill = await screen.findByTestId("order-status-pill", {}, { timeout: 5000 });
+        const { pill } = await viewOrder(emitter, { OrderCommitted: [committed], OrderResolved: [resolved], ProcessResolved: [closed] });
         await waitFor(() => expect(pill.textContent).toBe("Completed"));
         await screen.findByTestId("payout-routing");
         fireEvent.change(screen.getByTestId("payout-routing-recipient-0"), { target: { value: RECIPIENT } });
@@ -185,10 +178,7 @@ describe.each([
     it("the seller of an order only committed there is offered no split", async () => {
         account.address = SELLER;
         const { committed } = logsAt(emitter);
-        emitsFrom(cachedGetLogsMock, emitter, { OrderCommitted: [committed] });
-        render(<OrderTimelineView processId={PROCESS} />);
-
-        const pill = await screen.findByTestId("order-status-pill", {}, { timeout: 5000 });
+        const { pill } = await viewOrder(emitter, { OrderCommitted: [committed] });
         expect(pill.textContent).toBe("Active");
         expect(screen.queryByTestId("payout-routing")).toBeNull();
     });
@@ -199,7 +189,7 @@ describe.each([
         const rootPayment = 3n * 10n ** 18n;
         const running = rootPayment + PAYMENT;
         const ROOT_ORDER = word(0x0bd0);
-        emitsFrom(cachedGetLogsMock, emitter, {
+        const { pill } = await viewOrder(emitter, {
             OrderCommitted: [
                 orderCommittedLog({ address: emitter, blockNumber: 3n, orderHash: ROOT_ORDER, processId: PROCESS, buyer: BUYER, seller: "0x00000000000000000000000000000000000000a0", payment: rootPayment }),
                 orderCommittedLog({ address: emitter, blockNumber: 4n, orderHash: ORDER, processId: PROCESS, buyer: BUYER, seller: SELLER, payment: PAYMENT, runningTotal: running }),
@@ -210,9 +200,6 @@ describe.each([
             ],
             ProcessResolved: [processResolvedLog({ address: emitter, blockNumber: 9n, processId: PROCESS, buyer: BUYER, orderCount: 2n })],
         });
-        render(<OrderTimelineView processId={PROCESS} />);
-
-        const pill = await screen.findByTestId("order-status-pill", {}, { timeout: 5000 });
         await waitFor(() => expect(pill.textContent).toBe("Completed"));
         const bonds = calculateBonds(running, PAYMENT);
         expect(bonds.sellerBond).not.toBe(bonds.buyerBond);

@@ -5,6 +5,12 @@ import {
 } from '@/lib/registries/memberBranding';
 import { gatewayServes, uriOfText } from '../support/contentAddress';
 
+/** Serves `doc`'s bytes from the gateway, and gives the URI they answer to. */
+function serve(doc: object) {
+    const text = JSON.stringify(doc);
+    return { uri: uriOfText(text), fetchSpy: gatewayServes(text) };
+}
+
 describe('memberBranding', () => {
 
     describe('fetchMemberBranding', () => {
@@ -36,9 +42,9 @@ describe('memberBranding', () => {
                 },
             };
 
-            gatewayServes(JSON.stringify(mockDoc));
+            const { uri } = serve(mockDoc);
 
-            const result = await fetchMemberBranding(uriOfText(JSON.stringify(mockDoc)));
+            const result = await fetchMemberBranding(uri);
 
             expect(result).not.toBeNull();
             expect(result!.branding.logoURI).toBe('ipfs://QmLogo1231111111111111111111111111111111111111');
@@ -54,9 +60,9 @@ describe('memberBranding', () => {
                 },
             };
 
-            gatewayServes(JSON.stringify(mockDoc));
+            const { uri } = serve(mockDoc);
 
-            const result = await fetchMemberBranding(uriOfText(JSON.stringify(mockDoc)));
+            const result = await fetchMemberBranding(uri);
 
             expect(result).not.toBeNull();
             expect(result!.assets.imageBaseURI).toBe('ipfs://QmBase1111111111111111111111111111111111111111');
@@ -73,11 +79,7 @@ describe('memberBranding', () => {
         });
 
         it('rejects when the gateway answers an error status: no gateway answered with the document', async () => {
-            vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
-                ok: false,
-                status: 404,
-                statusText: 'Not Found',
-            } as Response);
+            vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response(null, { status: 404, statusText: 'Not Found' }));
 
             await expect(fetchMemberBranding('ipfs://QmMissing1111111111111111111111111111111111111')).rejects.toThrow();
         });
@@ -89,22 +91,14 @@ describe('memberBranding', () => {
         });
 
         it('returns null for non-object response', async () => {
-            vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
-                ok: true,
-                json: () => Promise.resolve('not an object'),
-                text: () => Promise.resolve(JSON.stringify('not an object')),
-            } as Response);
+            vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response(JSON.stringify('not an object')));
 
             const result = await fetchMemberBranding('ipfs://QmNotJson1111111111111111111111111111111111111');
             expect(result).toBeNull();
         });
 
         it('returns null for array response', async () => {
-            vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
-                ok: true,
-                json: () => Promise.resolve([1, 2, 3]),
-                text: () => Promise.resolve(JSON.stringify([1, 2, 3])),
-            } as Response);
+            vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response(JSON.stringify([1, 2, 3])));
 
             const result = await fetchMemberBranding('ipfs://QmArray111111111111111111111111111111111111111');
             expect(result).toBeNull();
@@ -112,10 +106,10 @@ describe('memberBranding', () => {
 
         it('caches results by URI', async () => {
             const mockDoc = { name: 'Cached', branding: { accentColor: '#000' } };
-            const fetchSpy = gatewayServes(JSON.stringify(mockDoc));
+            const { uri, fetchSpy } = serve(mockDoc);
 
-            await fetchMemberBranding(uriOfText(JSON.stringify(mockDoc)));
-            await fetchMemberBranding(uriOfText(JSON.stringify(mockDoc)));
+            await fetchMemberBranding(uri);
+            await fetchMemberBranding(uri);
 
             // Only one fetch despite two calls
             expect(fetchSpy).toHaveBeenCalledTimes(1);
@@ -123,11 +117,11 @@ describe('memberBranding', () => {
 
         it('clearBrandingCache resets the cache', async () => {
             const mockDoc = { name: 'Cached', branding: {} };
-            const fetchSpy = gatewayServes(JSON.stringify(mockDoc));
+            const { uri, fetchSpy } = serve(mockDoc);
 
-            await fetchMemberBranding(uriOfText(JSON.stringify(mockDoc)));
+            await fetchMemberBranding(uri);
             clearBrandingCache();
-            await fetchMemberBranding(uriOfText(JSON.stringify(mockDoc)));
+            await fetchMemberBranding(uri);
 
             expect(fetchSpy).toHaveBeenCalledTimes(2);
         });
@@ -135,9 +129,9 @@ describe('memberBranding', () => {
         it('handles document with no branding or assets gracefully', async () => {
             const mockDoc = { name: 'Bare Seller' };
 
-            gatewayServes(JSON.stringify(mockDoc));
+            const { uri } = serve(mockDoc);
 
-            const result = await fetchMemberBranding(uriOfText(JSON.stringify(mockDoc)));
+            const result = await fetchMemberBranding(uri);
 
             expect(result).not.toBeNull();
             expect(result!.branding).toEqual({

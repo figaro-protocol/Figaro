@@ -8,12 +8,11 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { wrapper } from "../support/servicesWrapper";
+import { handoffPersistenceStub, wrapper } from "../support/servicesWrapper";
 import { useHandoffCleanup } from "@/lib/data/handoff/useHandoffCleanup";
 import { useRuntimeServices } from "@/lib/data/runtimeServicesContext";
 import { DEFAULT_RUNTIME_SERVICES, type RuntimeServices } from "@/lib/data/runtimeServices";
 import type { MemberCatalog } from "@/lib/registries/types";
-import type { HandoffPersistenceService } from "@/lib/data/handoff/handoffPersistenceService";
 import type { IpfsService } from "@/lib/shared/ipfsService";
 import { computeCheckoutHash, type Agreement, type CoreEvents } from "@figaro-protocol/sdk";
 import { publishAgreement } from "@/lib/data/agreementPublish";
@@ -74,11 +73,7 @@ describe("runtime service injection", () => {
     it("useHandoffCleanup sweeps and purges through the injected persistence service, never the default", async () => {
         const defaultSweep = vi.spyOn(DEFAULT_RUNTIME_SERVICES.handoffPersistence, "sweepDuePurges");
         const defaultSchedule = vi.spyOn(DEFAULT_RUNTIME_SERVICES.handoffPersistence, "schedulePurge");
-        const handoffPersistence = {
-            purgeHandoffArtifacts: vi.fn(),
-            schedulePurge: vi.fn(),
-            sweepDuePurges: vi.fn(),
-        } satisfies HandoffPersistenceService;
+        const handoffPersistence = handoffPersistenceStub();
         const services = { ...DEFAULT_RUNTIME_SERVICES, handoffPersistence } satisfies RuntimeServices;
 
         renderHook(() => useHandoffCleanup(), { wrapper: wrapper(services) });
@@ -116,11 +111,7 @@ describe("runtime service injection", () => {
         clock.mockReturnValue(now - 23 * HOUR);
         getOrCreateOrderEcdhKeypair(WALLET, "order-open");
         clock.mockReturnValue(now);
-        const handoffPersistence = {
-            purgeHandoffArtifacts: vi.fn(),
-            schedulePurge: vi.fn(),
-            sweepDuePurges: vi.fn(),
-        } satisfies HandoffPersistenceService;
+        const handoffPersistence = handoffPersistenceStub();
 
         renderHook(() => useHandoffCleanup({ handoffPersistence }));
 

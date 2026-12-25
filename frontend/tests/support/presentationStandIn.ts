@@ -9,6 +9,10 @@ import { specSource } from "@/lib/shared/clauseSpecSource";
 import { keyOf } from "../lib/primeClauseSpecs";
 import { registerStandInVerifierWith } from "../../../test/fixtures/presentationStandIn";
 
+/** The seller and the token of the made-up order a presentation is made for. */
+export const STAND_IN_SELLER = "0xAd29D7a8aD3639F97798c768202F27C1dE81DC55" as Hex;
+export const STAND_IN_TOKEN = "0x5615dEB798BB3E4dFa0139dFa1b3D433Cc23b72f" as Hex;
+
 /** Registers the stand-in verifier under `standard`
  *  (`test/fixtures/presentationStandIn.ts`). */
 export function registerStandInVerifier(standard: string) {

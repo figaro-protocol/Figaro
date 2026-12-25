@@ -14,11 +14,9 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { keccak256, type Hex } from "viem";
 import type { PrivateKeyAccount } from "viem/accounts";
 import { CHAIN_ID } from "./parties";
-import { connectedWallet } from "./recordingChannel";
-import { MEMBER_ACCOUNTS } from "./signedSealingKey";
+import { BUYER_ACCOUNT, SELLER_ACCOUNT, connectedWallet } from "./recordingChannel";
 
-export const SELLER_ACCOUNT = MEMBER_ACCOUNTS[1];
-export const BUYER_ACCOUNT = MEMBER_ACCOUNTS[2];
+export { BUYER_ACCOUNT, SELLER_ACCOUNT } from "./recordingChannel";
 
 export type Row = { orderHash: string; clauseId: string; stage: number; attester: string; contentRef: string; blockNumber: number; universe: "direct" | "batch" };
 export type Filed = { role: string; orderHash: string; clauseId: string; stage: number; content: Hex };

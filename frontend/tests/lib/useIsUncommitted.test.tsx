@@ -8,7 +8,6 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
-import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { contentRetryDelayMs } from "@/lib/shared/ipfsService";
 
 const { CLIENT, CORE, VERIFIER, getCoreEventsMock } = vi.hoisted(() => ({
@@ -34,18 +33,14 @@ vi.mock("@/lib/data/runtimeServicesContext", () => ({ useRuntimeServices: () => 
 import { computeOrderHash } from "@figaro-protocol/sdk";
 import { useIsUncommitted } from "@/lib/checkout/orderPendingSellerSignature";
 import { flushMicrotasks } from "../support/readStates";
-import { madeUpCommitment } from "../support/madeUpCommitment";
+import { buyerSignedPayload, madeUpCommitment } from "../support/madeUpCommitment";
 import { noCoreEventsRead } from "../support/withdrawGateNet";
 
-const PAYLOAD = {
-    commitment: madeUpCommitment({
-        buyer: "0x00000000000000000000000000000000000000b1", seller: "0x00000000000000000000000000000000000000a1",
-        token: "0x00000000000000000000000000000000000000d1",
-        payment: 10n, runningTotal: 10n, checkoutHash: `0x${"c4".repeat(32)}`, commitDeadline: 2_000_000_000n,
-    }),
-    agreement: { clauses: [] },
-    buyerSig: "0xdeadbeef",
-} as unknown as CommitmentPayload;
+const PAYLOAD = buyerSignedPayload({
+    buyer: "0x00000000000000000000000000000000000000b1", seller: "0x00000000000000000000000000000000000000a1",
+    token: "0x00000000000000000000000000000000000000d1",
+    payment: 10n, runningTotal: 10n, checkoutHash: `0x${"c4".repeat(32)}`, commitDeadline: 2_000_000_000n,
+});
 const EMPTY = noCoreEventsRead();
 
 describe("useIsUncommitted — a failed read is unknown, retried on the schedule, then known", () => {

@@ -80,6 +80,13 @@ beforeEach(() => {
     qrMocks.drawn = [];
 });
 
+/** Clicks "Connect Wallet" once the button is enabled. */
+async function clickConnect() {
+    const button = await screen.findByRole("button", { name: "Connect Wallet" });
+    await waitFor(() => expect(button).not.toBeDisabled());
+    fireEvent.click(button);
+}
+
 describe("ConnectWallet — no wallet in this browser", () => {
     it("says no wallet was found and shows no connect button in its place", async () => {
         mocks.connectors = [bare(undefined)];
@@ -111,9 +118,7 @@ describe("ConnectWallet — one wallet", () => {
         const announced = connector({ uid: "u-a", id: "io.example.a", name: "Wallet A", icon: ICON, provider });
         mocks.connectors = [bare(provider), announced];
         renderAffordance();
-        const button = await screen.findByRole("button", { name: "Connect Wallet" });
-        await waitFor(() => expect(button).not.toBeDisabled());
-        fireEvent.click(button);
+        await clickConnect();
         expect(mocks.connect).toHaveBeenCalledTimes(1);
         expect(mocks.connect).toHaveBeenCalledWith({ connector: announced });
         expect(screen.queryByTestId("wallet-picker")).toBeNull();
@@ -123,9 +128,7 @@ describe("ConnectWallet — one wallet", () => {
         const plain = bare({ request: async () => [] });
         mocks.connectors = [plain];
         renderAffordance();
-        const button = await screen.findByRole("button", { name: "Connect Wallet" });
-        await waitFor(() => expect(button).not.toBeDisabled());
-        fireEvent.click(button);
+        await clickConnect();
         expect(mocks.connect).toHaveBeenCalledWith({ connector: plain });
         expect(screen.queryByTestId("wallet-picker")).toBeNull();
     });
@@ -139,9 +142,7 @@ describe("ConnectWallet — several wallets", () => {
         const b = connector({ uid: "u-b", id: "io.example.b", name: "Wallet B", icon: ICON, provider: providerB });
         mocks.connectors = [bare(providerA), a, b];
         renderAffordance();
-        const button = await screen.findByRole("button", { name: "Connect Wallet" });
-        await waitFor(() => expect(button).not.toBeDisabled());
-        fireEvent.click(button);
+        await clickConnect();
         expect(mocks.connect).not.toHaveBeenCalled();
 
         await screen.findByTestId("wallet-picker");
@@ -161,9 +162,7 @@ describe("ConnectWallet — several wallets", () => {
         const a = connector({ uid: "u-a", id: "io.example.a", name: "Wallet A", provider: { request: async () => [] } });
         mocks.connectors = [plain, a];
         renderAffordance();
-        const button = await screen.findByRole("button", { name: "Connect Wallet" });
-        await waitFor(() => expect(button).not.toBeDisabled());
-        fireEvent.click(button);
+        await clickConnect();
         const options = await screen.findAllByTestId("wallet-picker-option");
         expect(options.map((o) => o.textContent)).toEqual(["Injected", "Wallet A"]);
     });
@@ -173,9 +172,7 @@ describe("ConnectWallet — several wallets", () => {
         const b = connector({ uid: "u-b", id: "io.example.b", name: "Wallet B", icon: ICON, provider: {} });
         mocks.connectors = [a, b];
         renderAffordance();
-        const button = await screen.findByRole("button", { name: "Connect Wallet" });
-        await waitFor(() => expect(button).not.toBeDisabled());
-        fireEvent.click(button);
+        await clickConnect();
         const options = await screen.findAllByTestId("wallet-picker-option");
         expect(options[0].querySelector("img")).toBeNull();
         expect(options[1].querySelector("img")?.getAttribute("src")).toBe(ICON);
@@ -209,9 +206,7 @@ describe("ConnectWallet — a wallet on another device, by QR code", () => {
         const b = connector({ uid: "u-b", id: "io.example.b", name: "Wallet B", provider: {} });
         mocks.connectors = [a, b];
         renderAffordance();
-        const button = await screen.findByRole("button", { name: "Connect Wallet" });
-        await waitFor(() => expect(button).not.toBeDisabled());
-        fireEvent.click(button);
+        await clickConnect();
         await screen.findByTestId("wallet-picker");
         expect(screen.queryByTestId("wallet-picker-qr")).toBeNull();
         expect(qrMocks.loaded).toEqual([]);

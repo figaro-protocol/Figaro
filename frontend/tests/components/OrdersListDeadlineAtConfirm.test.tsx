@@ -47,12 +47,13 @@ const m = vi.hoisted(() => ({
 vi.mock("wagmi", async () => {
     const { chainTimeMock, chainTimeClient } = await import("../support/chainTimeMock");
     const { gasPricedClient } = await import("../support/gasClient");
+    const { WALLET_SIGNATURE } = await import("../support/wagmiMock");
     const client = gasPricedClient({ gas: 46_000n, gasPrice: 1n, simulateContract: async () => ({}), ...chainTimeClient(() => m.block) });
     return (await import("../support/ordersListQuiet")).ordersListWagmiMock({ address: () => BUYER.address, client: () => client }, {
         ...chainTimeMock(() => m.block),
         useWriteContract: () => ({ writeContract: (args: unknown) => m.approveSend(args), data: undefined, isPending: false, isError: false }),
         useWaitForTransactionReceipt: () => ({ data: undefined, isLoading: false, isSuccess: false, isError: false }),
-        useSignTypedData: () => ({ signTypedDataAsync: async (typedData: unknown) => { m.prompts.push(typedData); return `0x${"11".repeat(65)}`; } }),
+        useSignTypedData: () => ({ signTypedDataAsync: async (typedData: unknown) => { m.prompts.push(typedData); return WALLET_SIGNATURE; } }),
     });
 });
 vi.mock("@/lib/checkout/orderPendingSellerSignature", async (importOriginal) =>

@@ -7,11 +7,11 @@
  * order structs.
  */
 import { describe, expect, it } from "vitest";
-import { Topology, calculateBonds, calculateResolution, parseOrderCommittedLogs, type Hex } from "@figaro-protocol/sdk";
+import { calculateBonds, calculateResolution, parseOrderCommittedLogs, type Hex } from "@figaro-protocol/sdk";
 import { resolvePayoutLines } from "@/hooks/useSemanticProcessWorkspace";
-import { orderFromSdk } from "@/lib/core/store";
 import { orderCommittedLog, word } from "./__fixtures__/coreLogs";
 import { BUYER, CORE } from "../support/parties";
+import { ordersFromEvents } from "../support/madeUpOrder";
 
 const S1 = "0x00000000000000000000000000000000000000a1";
 const S2 = "0x00000000000000000000000000000000000000a2";
@@ -60,13 +60,11 @@ describe("resolvePayoutLines", () => {
             orderCommittedLog({ address: CORE, blockNumber: 1n, orderHash: word(0x01), processId: PROCESS, buyer: BUYER, seller: S1, payment: 100n, runningTotal: 100n }),
             orderCommittedLog({ address: CORE, blockNumber: 2n, orderHash: word(0x02), processId: PROCESS, buyer: BUYER, seller: S2, payment: 60n, runningTotal: 160n }),
         ];
-        const topology = new Topology();
-        topology.applyEvents({
+        const orders = ordersFromEvents({
             orderCommitted: parseOrderCommittedLogs(logs as unknown as Parameters<typeof parseOrderCommittedLogs>[0]),
             orderResolved: [],
             processResolved: [],
-        }, "direct");
-        const orders = [...topology.getProcess(PROCESS)!.orders.values()].map(orderFromSdk);
+        }, PROCESS, "direct");
         expect(orders.map((o) => o.seller.toLowerCase())).toEqual([S1, S2]);
         expect(resolvePayoutLines(orders, figure).map((l) => l.toLowerCase())).toEqual([
             `seller ${S1} receives 300 t: the payment 100 t and its bond 200 t back.`,

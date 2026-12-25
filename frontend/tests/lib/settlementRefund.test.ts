@@ -1,13 +1,14 @@
 import { describe, it, expect } from "vitest";
 import {
-    Topology, calculateBonds, calculateResolution,
+    calculateBonds, calculateResolution,
     parseOrderCommittedLogs, parseOrderResolvedLogs, parseProcessResolvedLogs, type Hex,
 } from "@figaro-protocol/sdk";
 import { deriveProcessModelFromRuntime } from "@/lib/semantic/deriveProcessModelFromRuntime";
-import { OrderState, orderFromSdk, type Order } from "@/lib/core/store";
+import { OrderState, type Order } from "@/lib/core/store";
 import { orderCommittedLog, orderResolvedLog, processResolvedLog, word } from "./__fixtures__/coreLogs";
 import type { ProcessSummary } from "@/lib/core/walletProcessQueries";
 import { BUYER, SELLER, CORE } from "../support/parties";
+import { ordersFromEvents } from "../support/madeUpOrder";
 
 // The receipt after resolution states what came BACK to this wallet. The
 // buyer's bond carried the payment, so its refund is the bond less that
@@ -111,13 +112,11 @@ describe("what resolution refunds on orders read from the chain's logs", () => {
             orderResolvedLog({ address: CORE, blockNumber: 3n, orderHash: SUB_ORDER, processId: PROCESS as Hex, sellerPayout: 12n, buyerPayout: 2n }),
         ];
         const closed = [processResolvedLog({ address: CORE, blockNumber: 3n, processId: PROCESS as Hex, buyer: BUYER, orderCount: 2n })];
-        const topology = new Topology();
-        topology.applyEvents({
+        return ordersFromEvents({
             orderCommitted: parseOrderCommittedLogs(committed as unknown as Logs),
             orderResolved: parseOrderResolvedLogs(resolved as unknown as Logs),
             processResolved: parseProcessResolvedLogs(closed as unknown as Logs),
-        }, "direct");
-        return [...topology.getProcess(PROCESS as Hex)!.orders.values()].map(orderFromSdk);
+        }, PROCESS, "direct");
     };
     const breakdownOf = (address: string) => {
         const orders = ordersFromLogs();

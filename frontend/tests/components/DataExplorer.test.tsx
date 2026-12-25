@@ -117,11 +117,16 @@ beforeEach(() => {
     statusMock.mockReturnValue(null);
 });
 
+/** The explorer on `view`, the corpus read answering `read`: an empty corpus unless a test gives another. */
+function openView(view: string, read: unknown = { status: "present", value: corpus() }) {
+    searchParams = `view=${view}`;
+    corpusMock.mockReturnValue(read);
+    return render(<DataExplorer />);
+}
+
 describe("DataExplorer — layers name their truth boundary", () => {
     it("renders the active layer's boundary label from the doc's vocabulary", () => {
-        searchParams = "view=market";
-        corpusMock.mockReturnValue({ status: "present", value: corpus() });
-        render(<DataExplorer />);
+        openView("market");
         expect(screen.getByTestId("layer-boundary").textContent).toContain("protocol-derived");
 
         searchParams = "view=value-flow";
@@ -132,8 +137,7 @@ describe("DataExplorer — layers name their truth boundary", () => {
     it("on the value-flow layer each row names what backs it: a denomination's figures are the Core's, a corridor is the venue's", () => {
         const OTHER = "0x2222222222222222222222222222222222222222";
         const VENUE = "0x3333333333333333333333333333333333333333";
-        searchParams = "view=value-flow";
-        corpusMock.mockReturnValue({
+        openView("value-flow", {
             status: "present",
             value: corpus({
                 valueFlow: {
@@ -149,7 +153,6 @@ describe("DataExplorer — layers name their truth boundary", () => {
                 } as GraphCorpus["valueFlow"],
             }),
         });
-        render(<DataExplorer />);
         for (const token of [TOKEN, OTHER]) {
             const row = screen.getByTestId(`denomination-${token}`);
             expect(within(row).getByTestId("row-boundary").textContent).toBe("protocol-enforced");
@@ -160,9 +163,7 @@ describe("DataExplorer — layers name their truth boundary", () => {
     });
 
     it("a failed read says so — no graph, no loading line, never an empty record", () => {
-        searchParams = "view=market";
-        corpusMock.mockReturnValue({ status: "failed" });
-        render(<DataExplorer />);
+        openView("market", { status: "failed" });
         expect(screen.getByTestId("corpus-read-failed").textContent)
             .toBe("The network could not be read for the data, so nothing is shown here.");
         expect(screen.queryByTestId("corpus-line")).toBeNull();
@@ -171,9 +172,7 @@ describe("DataExplorer — layers name their truth boundary", () => {
     });
 
     it("a read with nothing to read renders nothing for the graphs", () => {
-        searchParams = "view=market";
-        corpusMock.mockReturnValue({ status: "absent" });
-        render(<DataExplorer />);
+        openView("market", { status: "absent" });
         expect(screen.queryByTestId("corpus-read-failed")).toBeNull();
         expect(screen.queryByTestId("corpus-loading")).toBeNull();
         expect(screen.queryByTestId("market-empty")).toBeNull();
@@ -182,8 +181,7 @@ describe("DataExplorer — layers name their truth boundary", () => {
 
 describe("DataExplorer — absence is stated, never fabricated", () => {
     it("counts unattributed processes and says why they are unattributed", () => {
-        searchParams = "view=market";
-        corpusMock.mockReturnValue({
+        openView("market", {
             status: "present",
             value: corpus({
                 // Three processes no attestation names a process design for.
@@ -196,15 +194,13 @@ describe("DataExplorer — absence is stated, never fabricated", () => {
                 } as unknown as GraphCorpus["process"],
             }),
         });
-        render(<DataExplorer />);
         expect(screen.getByTestId("market-count").textContent).toContain("3 processes unattributed");
         expect(screen.getByTestId("market-unattributed").textContent).toMatch(/party-private/i);
         expect(screen.getByTestId("market-empty").textContent).toMatch(/not absence of trade/i);
     });
 
     it("an overlay family whose spec never resolved is a ROW carrying its key alone", () => {
-        searchParams = "view=overlays";
-        corpusMock.mockReturnValue({
+        openView("overlays", {
             status: "present",
             value: corpus({
                 overlays: [
@@ -229,7 +225,6 @@ describe("DataExplorer — absence is stated, never fabricated", () => {
                 ],
             } as Partial<GraphCorpus>),
         });
-        render(<DataExplorer />);
         expect(screen.getByTestId("overlay-count").textContent).toContain("1 overlay");
         expect(screen.getByTestId("overlay-unresolved").textContent).toMatch(/never a name or a field it does not/i);
         // The on-chain identity is shown; no invented title.
@@ -237,9 +232,7 @@ describe("DataExplorer — absence is stated, never fabricated", () => {
     });
 
     it("no leg read says the receipts read carry none, and an unread transaction is counted, never 'no corridors exist'", () => {
-        searchParams = "view=value-flow";
-        corpusMock.mockReturnValue({ status: "present", value: corpus({ fundingUnread: { receipts: 0, transactions: 2 } }) });
-        render(<DataExplorer />);
+        openView("value-flow", { status: "present", value: corpus({ fundingUnread: { receipts: 0, transactions: 2 } }) });
         const posture = screen.getByTestId("venue-posture").textContent;
         expect(posture).toMatch(/No commit receipt this site read carries a swap leg/);
         expect(posture).toMatch(/In 2 commit transactions a party's other token went to a contract that states no Permit2 and router, so those legs are unread here\./);
@@ -247,9 +240,7 @@ describe("DataExplorer — absence is stated, never fabricated", () => {
     });
 
     it("the wallet layer asks for any address and needs no connected wallet", () => {
-        searchParams = "view=wallet";
-        corpusMock.mockReturnValue({ status: "present", value: corpus() });
-        render(<DataExplorer />);
+        openView("wallet");
         expect(screen.getByTestId("wallet-prompt").textContent).toMatch(/no wallet needs to be connected/i);
         expect(screen.getByTestId("wallet-input")).toBeInTheDocument();
     });
@@ -313,15 +304,13 @@ describe("DataExplorer — a listed process can be carried into the audit view",
     it("the DEFAULT market layer shows each process's id and links it into /audit/view", () => {
         // The default view — no wallet typed, no address known. This is where
         // a reader who has only just arrived actually stands.
-        searchParams = "view=market";
-        corpusMock.mockReturnValue({
+        openView("market", {
             status: "present",
             value: corpus({
                 process: { boundary: "protocol-enforced", processes: new Map([[PROCESS, processOf(PROCESS)]]) },
                 attributionByProcess: new Map([[PROCESS.toLowerCase(), MARKET.toLowerCase()]]),
             } as Partial<GraphCorpus>),
         });
-        render(<DataExplorer />);
 
         const link = screen.getByTestId(`process-audit-link-${PROCESS.toLowerCase()}`);
         expect(link).toHaveAttribute("href", `/audit/view?process=${PROCESS}`);
@@ -404,15 +393,13 @@ describe("DataExplorer — a listed process can be carried into the audit view",
     });
 
     it("an UNATTRIBUTED process is openable too — the posture hides no id", () => {
-        searchParams = "view=market";
-        corpusMock.mockReturnValue({
+        openView("market", {
             status: "present",
             value: corpus({
                 process: { boundary: "protocol-enforced", processes: new Map([[PROCESS, processOf(PROCESS)]]) },
                 attributionByProcess: new Map(),
             } as Partial<GraphCorpus>),
         });
-        render(<DataExplorer />);
 
         expect(screen.getByTestId("market-processes-unattributed")).toBeInTheDocument();
         expect(screen.getByTestId(`process-audit-link-${PROCESS.toLowerCase()}`)).toHaveAttribute(
@@ -422,8 +409,7 @@ describe("DataExplorer — a listed process can be carried into the audit view",
     });
 
     it("a process linked to a registered process design shows the design's edges between its entries, and names no order", () => {
-        searchParams = "view=market";
-        corpusMock.mockReturnValue({
+        openView("market", {
             status: "present",
             value: corpus({
                 process: { boundary: "protocol-enforced", processes: new Map([[PROCESS, processOf(PROCESS)]]) },
@@ -435,7 +421,6 @@ describe("DataExplorer — a listed process can be carried into the audit view",
                 }]]),
             } as unknown as Partial<GraphCorpus>),
         });
-        render(<DataExplorer />);
         const line = screen.getByTestId(`process-designed-edges-${PROCESS.toLowerCase()}`);
         expect(line.textContent).toContain("“left” follows “root”; “right” follows “root”");
         expect(line.textContent).toMatch(/the design.s edges, not\s+what the parties signed, and no entry is matched to an order/);
@@ -445,22 +430,18 @@ describe("DataExplorer — a listed process can be carried into the audit view",
     });
 
     it("a process with no link to a process design carries no design line", () => {
-        searchParams = "view=market";
-        corpusMock.mockReturnValue({
+        openView("market", {
             status: "present",
             value: corpus({
                 process: { boundary: "protocol-enforced", processes: new Map([[PROCESS, processOf(PROCESS)]]) },
             } as unknown as Partial<GraphCorpus>),
         });
-        render(<DataExplorer />);
         expect(screen.getByTestId(`process-row-${PROCESS.toLowerCase()}`)).toBeInTheDocument();
         expect(screen.queryByTestId(`process-designed-edges-${PROCESS.toLowerCase()}`)).toBeNull();
     });
 
     it("an empty record lists no process rows at all — absence, never a fabricated id", () => {
-        searchParams = "view=market";
-        corpusMock.mockReturnValue({ status: "present", value: corpus() });
-        render(<DataExplorer />);
+        openView("market");
         expect(screen.queryByTestId("market-processes-unattributed")).toBeNull();
         expect(screen.queryByTestId(`process-audit-link-${PROCESS.toLowerCase()}`)).toBeNull();
     });
@@ -507,15 +488,13 @@ describe("DataExplorer — every row of the market, overlays and wallet layers n
 
 
     it("market: a market row is protocol-derived, grouped by provenance; each of its process rows is protocol-enforced", () => {
-        searchParams = "view=market";
-        corpusMock.mockReturnValue({
+        openView("market", {
             status: "present",
             value: corpus({
                 process: PROCESS_GRAPH,
                 attributionByProcess: new Map([[PROCESS.toLowerCase(), MARKET.toLowerCase()]]),
             } as unknown as Partial<GraphCorpus>),
         });
-        render(<DataExplorer />);
         expectOwnLabel(screen.getByTestId(`market-row-${MARKET}`), "protocol-derived", /provenance attestation/);
         expectOwnLabel(screen.getByTestId(`process-row-${PROCESS.toLowerCase()}`), "protocol-enforced", /order events/);
     });

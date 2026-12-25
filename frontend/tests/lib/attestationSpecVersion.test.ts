@@ -14,7 +14,7 @@ import { keyOf, pinSpec, primeClauseSpecs } from "./primeClauseSpecs";
 import { loadPinned, loadPinnedSpecs } from "../support/pinnedSpec";
 import { createCapabilityExecutors, type CapabilityExecutorDeps } from "@/lib/semantic/createCapabilityExecutors";
 import { publishWitnessContent } from "@/lib/core/witnessContent";
-import { BLINDING_FIELD } from "../support/privateGradeClause";
+import { BLINDING_FIELD, READING_FIELD } from "../support/privateGradeClause";
 
 vi.mock("@/lib/core/signedCommitment", () => ({ restoreSignedProcessId: (c: Commitment) => c }));
 
@@ -35,7 +35,7 @@ const SPEC_VERSION_2 = {
     fields: [{ name: "eventType", type: "enum", values: ["prepared", "packed", "shipped"], required: true }],
     stages: {
         "1": [
-            { name: "reading", type: "string", required: true, disposition: "private" },
+            READING_FIELD,
             BLINDING_FIELD,
         ],
     },
@@ -64,20 +64,23 @@ function executors(submitAttestation: CapabilityExecutorDeps["submitAttestation"
     });
 }
 
+/** The capability action of an attestation on `clauseKey`, on one made-up
+ *  order unless `over` names another. */
+const attestationAction = (clauseKey: Hex, over: { stage: number; party: "buyer" | "seller"; orderHash?: Hex; eventCode?: string; ladderField?: string }) => ({
+    executionType: "transaction" as const,
+    kind: "submit-clause-attestation" as const,
+    orderHash: `0x${"aa".repeat(32)}` as Hex,
+    clauseKey,
+    ...over,
+});
+
 describe("attestation under the committed clause key, beside another spec of the same name", () => {
     it("a ladder attestation keys and encodes from the committed version", async () => {
         const submitAttestation = vi.fn(async () => undefined);
         const { executorCallbacks } = executors(submitAttestation);
-        await executorCallbacks.submitClauseAttestation({
-            executionType: "transaction",
-            kind: "submit-clause-attestation",
-            orderHash: `0x${"aa".repeat(32)}`,
-            clauseKey: SPEC_V1.clauseKey,
-            stage: 0,
-            eventCode: "packed",
-            ladderField: "eventType",
-            party: "seller",
-        });
+        await executorCallbacks.submitClauseAttestation(
+            attestationAction(SPEC_V1.clauseKey, { stage: 0, eventCode: "packed", ladderField: "eventType", party: "seller" }),
+        );
         const v1 = getClauseSpec(SPEC_V1.clauseKey)!;
         expect(submitAttestation).toHaveBeenCalledExactlyOnceWith("seller", expect.objectContaining({
             clauseId: SPEC_V1.clauseKey,
@@ -88,14 +91,10 @@ describe("attestation under the committed clause key, beside another spec of the
     it("a witness attestation encodes over the committed version's stage fields", async () => {
         const submitAttestation = vi.fn(async () => undefined);
         const { executorCallbacks } = executors(submitAttestation);
-        await executorCallbacks.submitClauseAttestation({
-            executionType: "transaction",
-            kind: "submit-clause-attestation",
-            orderHash: `0x${"aa".repeat(32)}`,
-            clauseKey: SPEC_V1.clauseKey,
-            stage: 1,
-            party: "buyer",
-        }, { reading: "4C" });
+        await executorCallbacks.submitClauseAttestation(
+            attestationAction(SPEC_V1.clauseKey, { stage: 1, party: "buyer" }),
+            { reading: "4C" },
+        );
         expect(submitAttestation).toHaveBeenCalledExactlyOnceWith("buyer", expect.objectContaining({
             clauseId: SPEC_V1.clauseKey,
             content: encodeContentFromSpec(getClauseSpec(SPEC_V1.clauseKey)!, { reading: "4C" }, { stage: 1 }),
@@ -107,28 +106,17 @@ describe("attestation under the committed clause key, beside another spec of the
         const { executorCallbacks } = executors(submitAttestation);
         // Stage 1 of version 1 requires `reading`; a filing without it fails
         // the off-chain validator before anything reaches the wallet.
-        await expect(executorCallbacks.submitClauseAttestation({
-            executionType: "transaction",
-            kind: "submit-clause-attestation",
-            orderHash: `0x${"aa".repeat(32)}`,
-            clauseKey: SPEC_V1.clauseKey,
-            stage: 1,
-            party: "buyer",
-        }, {})).rejects.toThrow(/reading/);
+        await expect(executorCallbacks.submitClauseAttestation(
+            attestationAction(SPEC_V1.clauseKey, { stage: 1, party: "buyer" }),
+            {},
+        )).rejects.toThrow(/reading/);
         expect(submitAttestation).not.toHaveBeenCalled();
     });
 
     it("a witness on a private stage draws its blinding value: two attestations of one reading carry different content", async () => {
         const submitAttestation = vi.fn(async () => undefined);
         const { executorCallbacks } = executors(submitAttestation);
-        const action = {
-            executionType: "transaction" as const,
-            kind: "submit-clause-attestation" as const,
-            orderHash: `0x${"aa".repeat(32)}`,
-            clauseKey: SPEC_V2.clauseKey,
-            stage: 1,
-            party: "buyer" as const,
-        };
+        const action = attestationAction(SPEC_V2.clauseKey, { stage: 1, party: "buyer" });
         await executorCallbacks.submitClauseAttestation(action, { reading: "4C" });
         await executorCallbacks.submitClauseAttestation(action, { reading: "4C" });
         const contents = (submitAttestation.mock.calls as unknown as [string, { content: Hex }][]).map(([, args]) => args.content);
@@ -141,14 +129,7 @@ describe("attestation under the committed clause key, beside another spec of the
     it("a witness on a public stage carries the same content every time", async () => {
         const submitAttestation = vi.fn(async () => undefined);
         const { executorCallbacks } = executors(submitAttestation);
-        const action = {
-            executionType: "transaction" as const,
-            kind: "submit-clause-attestation" as const,
-            orderHash: `0x${"aa".repeat(32)}`,
-            clauseKey: SPEC_V1.clauseKey,
-            stage: 1,
-            party: "buyer" as const,
-        };
+        const action = attestationAction(SPEC_V1.clauseKey, { stage: 1, party: "buyer" });
         await executorCallbacks.submitClauseAttestation(action, { reading: "4C" });
         await executorCallbacks.submitClauseAttestation(action, { reading: "4C" });
         const contents = (submitAttestation.mock.calls as unknown as [string, { content: Hex }][]).map(([, args]) => args.content);
@@ -197,16 +178,8 @@ describe("a ladder event is encoded over the set its stage selects", () => {
         await loadPinned(HYBRID, "mem://hybrid");
     });
 
-    const ladderAction = (clauseKey: Hex, stage: number, eventCode: string) => ({
-        executionType: "transaction" as const,
-        kind: "submit-clause-attestation" as const,
-        orderHash: ORDER,
-        clauseKey,
-        stage,
-        eventCode,
-        ladderField: "eventType",
-        party: "seller" as const,
-    });
+    const ladderAction = (clauseKey: Hex, stage: number, eventCode: string) =>
+        attestationAction(clauseKey, { orderHash: ORDER, stage, eventCode, ladderField: "eventType", party: "seller" });
 
     const sentContent = async (action: ReturnType<typeof ladderAction>, values?: Record<string, unknown>): Promise<Hex> => {
         const submitAttestation = vi.fn(async () => undefined);

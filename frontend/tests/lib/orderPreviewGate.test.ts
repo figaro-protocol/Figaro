@@ -39,6 +39,14 @@ afterEach(() => {
     _resetSignPreviewStore_TESTING_ONLY();
 });
 
+/** A subscriber past the call it is given on subscribing. */
+function subscribed() {
+    const subscriber = vi.fn();
+    const unsubscribe = subscribeToPendingSign(subscriber);
+    subscriber.mockClear();
+    return { subscriber, unsubscribe };
+}
+
 describe("orderPreview confirm gate", () => {
     it("requestSignConfirmation resolves true when confirmPendingSign is called", async () => {
         const promise = requestSignConfirmation(COMMITMENT, AGREEMENT);
@@ -111,9 +119,7 @@ describe("orderPreview confirm gate", () => {
     });
 
     it("handles a null agreement (when not recoverable from store)", async () => {
-        const subscriber = vi.fn();
-        subscribeToPendingSign(subscriber);
-        subscriber.mockClear();
+        const { subscriber } = subscribed();
 
         const promise = requestSignConfirmation(COMMITMENT, null);
         expect(subscriber).toHaveBeenCalledWith(
@@ -124,9 +130,7 @@ describe("orderPreview confirm gate", () => {
     });
 
     it("unsubscribe stops further notifications", async () => {
-        const subscriber = vi.fn();
-        const unsubscribe = subscribeToPendingSign(subscriber);
-        subscriber.mockClear();
+        const { subscriber, unsubscribe } = subscribed();
         unsubscribe();
 
         const promise = requestSignConfirmation(COMMITMENT, AGREEMENT);
@@ -137,9 +141,7 @@ describe("orderPreview confirm gate", () => {
     });
 
     it("carries the sign intent on the pending preview", async () => {
-        const subscriber = vi.fn();
-        subscribeToPendingSign(subscriber);
-        subscriber.mockClear();
+        const { subscriber } = subscribed();
 
         const promise = requestSignConfirmation(COMMITMENT, AGREEMENT);
         expect(subscriber).toHaveBeenCalledWith(
@@ -150,9 +152,7 @@ describe("orderPreview confirm gate", () => {
     });
 
     it("requestCommitConfirmation shares the gate with commit intent", async () => {
-        const subscriber = vi.fn();
-        subscribeToPendingSign(subscriber);
-        subscriber.mockClear();
+        const { subscriber } = subscribed();
 
         const promise = requestCommitConfirmation(COMMITMENT, AGREEMENT);
         expect(subscriber).toHaveBeenCalledWith(

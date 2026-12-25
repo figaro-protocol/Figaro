@@ -53,12 +53,8 @@ vi.mock("@/lib/registries/onboardingState", () => ({
 vi.mock("@/lib/registries/profileFetcher", () => ({
     fetchMemberProfile: async () => mocks.profile(),
 }));
-vi.mock("@/lib/shared/ipfsService", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/shared/ipfsService")>()),
-    DEFAULT_IPFS_SERVICE: {
-        publishJSON: async () => ({ uri: "ipfs://QmNextProfile" }),
-    },
-}));
+vi.mock("@/lib/shared/ipfsService", async (importOriginal) =>
+    (await import("../support/writeSiteMock")).publishingIpfsMock(await importOriginal<typeof import("@/lib/shared/ipfsService")>(), undefined, "ipfs://QmNextProfile"));
 vi.mock("@/lib/registries/profileErasure", () => ({
     unpinSupersededProfileArtifacts: (...args: unknown[]) => mocks.unpin(...args),
 }));

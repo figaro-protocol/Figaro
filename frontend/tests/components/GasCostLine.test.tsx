@@ -66,24 +66,12 @@ describe("GasCostLine — the gas cost of one transaction before it is sent", ()
         expect(screen.queryByTestId("gas")).toBeNull();
     });
 
-    it("shows nothing when the estimate fails, as for a call that would revert", async () => {
-        C.client = client({ estimate: () => Promise.reject(new Error("execution reverted")) });
-        const { container } = render(<GasCostLine call={CALL} testId="gas" />);
-        await waitFor(() => expect(screen.queryByTestId("gas-reading")).toBeNull());
-        await flushReads();
-        expect(container).toBeEmptyDOMElement();
-    });
-
-    it("shows nothing when the gas price read fails", async () => {
-        C.client = client({ price: () => Promise.reject(new Error("rpc down")) });
-        const { container } = render(<GasCostLine call={CALL} testId="gas" />);
-        await waitFor(() => expect(screen.queryByTestId("gas-reading")).toBeNull());
-        await flushReads();
-        expect(container).toBeEmptyDOMElement();
-    });
-
-    it("shows nothing when the chain estimates no gas, which no sent call costs", async () => {
-        C.client = client({ estimate: () => Promise.resolve(0n) });
+    it.each<[string, Parameters<typeof client>[0]]>([
+        ["when the estimate fails, as for a call that would revert", { estimate: () => Promise.reject(new Error("execution reverted")) }],
+        ["when the gas price read fails", { price: () => Promise.reject(new Error("rpc down")) }],
+        ["when the chain estimates no gas, which no sent call costs", { estimate: () => Promise.resolve(0n) }],
+    ])("shows nothing %s", async (_when, over) => {
+        C.client = client(over);
         const { container } = render(<GasCostLine call={CALL} testId="gas" />);
         await waitFor(() => expect(screen.queryByTestId("gas-reading")).toBeNull());
         await flushReads();

@@ -40,11 +40,12 @@ vi.mock("@/lib/core/contracts", async (importOriginal) => {
 });
 
 import { getCoreEvents } from "@/lib/core/indexer";
-import { orderFromSdk, type Order } from "@/lib/core/store";
+import type { Order } from "@/lib/core/store";
 import { deriveProcessModelFromRuntime } from "@/lib/semantic/deriveProcessModelFromRuntime";
 import { buildAuditBundleData } from "@/lib/data/audit/auditBundlePdf";
 import { emitsFrom } from "../support/historyViewMock";
 import { leafAgreement } from "../support/leafAgreement";
+import { ordersFromEvents } from "../support/madeUpOrder";
 import { BUYER, CHAIN_ID, SELLER as ROOT_SELLER, SELLER_2 as SUB_SELLER, VERIFIER } from "../support/parties";
 
 const PROCESS = word(0xba7c);
@@ -70,10 +71,7 @@ const committed: FixtureLog[] = [
 /** The batched process's orders, read and folded as the order page reads them. */
 async function batchedOrders(): Promise<Order[]> {
     const { events } = await getCoreEvents(CHAIN_ID);
-    const topology = new Topology();
-    topology.applyEvents(events);
-    const process = topology.getProcess(PROCESS);
-    return process ? [...process.orders.values()].map(orderFromSdk) : [];
+    return ordersFromEvents(events, PROCESS);
 }
 
 describe("the readers of a process's edges read a batched trade's topology leaf", () => {

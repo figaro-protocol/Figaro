@@ -11,22 +11,18 @@ import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { formatBlockTimestamp } from "@/lib/shared/formatTimestamp";
-import type { Listing } from "@/lib/registries/memberListing";
 
 vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(6));
 
 import { AwaitingAcceptanceRow } from "@/app/(app)/orders/_components/OrdersList";
-import { markedOrder } from "../support/signedOrder";
+import { listingsOf, markedOrder } from "../support/signedOrder";
 import { BUYER, SELLER } from "../support/parties";
 
 const DEADLINE = 1_893_456_000n; // unix seconds
 
 const PAYLOAD = markedOrder({ processId: `0x${"11".repeat(32)}`, buyer: BUYER, seller: SELLER });
 
-const LISTINGS = [
-    { address: PAYLOAD.commitment.buyer, name: "Buyer B1" },
-    { address: PAYLOAD.commitment.seller, name: "Seller A1" },
-] as unknown as ReadonlyArray<Listing>;
+const LISTINGS = listingsOf(PAYLOAD);
 
 describe("AwaitingAcceptanceRow", () => {
     it("says nothing has moved: no bond is locked until the order is committed", () => {

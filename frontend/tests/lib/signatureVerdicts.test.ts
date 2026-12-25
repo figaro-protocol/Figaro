@@ -250,11 +250,11 @@ describe("verifyOrderCommitSignatures", () => {
     ) =>
         ({ getTransaction } as unknown as PublicClient);
     const TX_HASH = `0x${"11".repeat(32)}` as Hex;
+    /** The log store holds the order's committed log, from `TX_HASH`. */
+    const committed = () => getAllOrderCommittedMock.mockResolvedValue([{ args: { orderHash }, transactionHash: TX_HASH }]);
 
     it("verifies both signatures from the commit transaction's calldata", async () => {
-        getAllOrderCommittedMock.mockResolvedValue([
-            { args: { orderHash }, transactionHash: TX_HASH },
-        ]);
+        committed();
         const client = clientWith(async ({ hash }) => {
             expect(hash).toBe(TX_HASH);
             return { input: commitInput, to: CORE };
@@ -264,18 +264,14 @@ describe("verifyOrderCommitSignatures", () => {
     });
 
     it("reads a commit sent with the order fee, through Multicall3: valid where each signature recovers", async () => {
-        getAllOrderCommittedMock.mockResolvedValue([
-            { args: { orderHash }, transactionHash: TX_HASH },
-        ]);
+        committed();
         const client = clientWith(async () => ({ input: feeBundle({ target: CORE, callData: commitInput }), to: MULTICALL3_ADDRESS }));
         const verdicts = await verifyWith(client);
         expect(verdicts).toEqual({ buyer: "valid", seller: "valid", transactionHash: TX_HASH, batch: null });
     });
 
     it("reads the same bundle sent to another address than Multicall3: the carrier is read from the transaction, never from a known address", async () => {
-        getAllOrderCommittedMock.mockResolvedValue([
-            { args: { orderHash }, transactionHash: TX_HASH },
-        ]);
+        committed();
         const client = clientWith(async () => ({ input: feeBundle({ target: CORE, callData: commitInput }), to: strangerAccount.address }));
         const verdicts = await verifyWith(client);
         expect(verdicts).toEqual({ buyer: "valid", seller: "valid", transactionHash: TX_HASH, batch: null });
@@ -302,9 +298,7 @@ describe("verifyOrderCommitSignatures", () => {
     });
 
     it("rejects — never 'unavailable' — when the transaction cannot be fetched (a failed read renders no verdict)", async () => {
-        getAllOrderCommittedMock.mockResolvedValue([
-            { args: { orderHash }, transactionHash: TX_HASH },
-        ]);
+        committed();
         const client = clientWith(async () => {
             throw new Error("rpc down");
         });
@@ -312,9 +306,7 @@ describe("verifyOrderCommitSignatures", () => {
     });
 
     it("reports unavailable (keeping the tx hash) for undecodable calldata", async () => {
-        getAllOrderCommittedMock.mockResolvedValue([
-            { args: { orderHash }, transactionHash: TX_HASH },
-        ]);
+        committed();
         const client = clientWith(async () => ({ input: "0xdeadbeef" as Hex, to: CORE }));
         const verdicts = await verifyWith(client);
         expect(verdicts).toEqual({ buyer: "unavailable", seller: "unavailable", transactionHash: TX_HASH, batch: null });
@@ -338,17 +330,13 @@ describe("verifyOrderCommitSignatures", () => {
             buyer: "invalid",
             seller: "invalid",
         });
-        getAllOrderCommittedMock.mockResolvedValue([
-            { args: { orderHash }, transactionHash: TX_HASH },
-        ]);
+        committed();
         const verdicts = await verifyWith(clientWith(async () => ({ input, to: WRAPPER })));
         expect(verdicts).toEqual({ buyer: "indirect", seller: "indirect", transactionHash: TX_HASH, batch: null });
     });
 
     it("reads a swapAndCommit sent to a coordinator no list names, from the transaction alone", async () => {
-        getAllOrderCommittedMock.mockResolvedValue([
-            { args: { orderHash }, transactionHash: TX_HASH },
-        ]);
+        committed();
         const input = encodeFunctionData({
             abi: WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI,
             functionName: "swapAndCommit",
@@ -365,17 +353,13 @@ describe("verifyOrderCommitSignatures", () => {
             functionName: "swapAndCommit",
             args: [commitment, buyerSig, forged, DISABLED_SWAP_FUNDING_LEG, DISABLED_SWAP_FUNDING_LEG],
         });
-        getAllOrderCommittedMock.mockResolvedValue([
-            { args: { orderHash }, transactionHash: TX_HASH },
-        ]);
+        committed();
         const verdicts = await verifyWith(clientWith(async () => ({ input, to: COORDINATOR })));
         expect(verdicts).toEqual({ buyer: "valid", seller: "indirect", transactionHash: TX_HASH, batch: null });
     });
 
     it("through another contract, calldata that decodes as no commit reads INDIRECT", async () => {
-        getAllOrderCommittedMock.mockResolvedValue([
-            { args: { orderHash }, transactionHash: TX_HASH },
-        ]);
+        committed();
         const verdicts = await verifyWith(clientWith(async () => ({ input: "0xdeadbeef" as Hex, to: COORDINATOR })));
         expect(verdicts).toEqual({ buyer: "indirect", seller: "indirect", transactionHash: TX_HASH, batch: null });
     });

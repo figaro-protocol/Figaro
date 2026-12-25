@@ -15,6 +15,7 @@ import { useHandoffCleanup } from "@/lib/data/handoff/useHandoffCleanup";
 import { orderResolvedLog, word, type FixtureLog } from "./__fixtures__/coreLogs";
 import { getOrCreateOrderEcdhKeypair, getOrderEcdhKeypair } from "@/lib/data/handoff/ecdh";
 import { leftEcdhKeypair } from "../support/browserState";
+import { handoffPersistenceStub } from "../support/servicesWrapper";
 
 const { CORE, VERIFIER, WALLET, node } = vi.hoisted(() => ({
     CORE: "0x3333333333333333333333333333333333333333",
@@ -39,7 +40,7 @@ const resolvedAt = (address: string, n: number, block: bigint) =>
 describe("useHandoffCleanup on both paths", () => {
     it("purges an order resolved at the Core and one resolved at the batch verifier, each once, as the heads bring them", async () => {
         node.logs.length = 0;
-        const handoffPersistence = { purgeHandoffArtifacts: vi.fn(), schedulePurge: vi.fn(), sweepDuePurges: vi.fn() };
+        const handoffPersistence = handoffPersistenceStub();
         renderHook(() => useHandoffCleanup({ handoffPersistence }));
         await waitFor(() => expect(node.onHead).toBeDefined());
 
@@ -63,7 +64,7 @@ describe("useHandoffCleanup on both paths", () => {
         leftEcdhKeypair(WALLET, "order-abandoned", Date.now() - 25 * 60 * 60 * 1000);
         expect(getOrderEcdhKeypair(WALLET, "order-abandoned")).not.toBeNull();
 
-        const handoffPersistence = { purgeHandoffArtifacts: vi.fn(), schedulePurge: vi.fn(), sweepDuePurges: vi.fn() };
+        const handoffPersistence = handoffPersistenceStub();
         renderHook(() => useHandoffCleanup({ handoffPersistence }));
 
         expect(getOrderEcdhKeypair(WALLET, "order-abandoned")).toBeNull();

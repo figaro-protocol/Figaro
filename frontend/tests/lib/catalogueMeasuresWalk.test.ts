@@ -36,18 +36,7 @@ const inputs = (catalogItem: Record<string, unknown> | undefined) => ({
 });
 
 const plan = (catalogItem: Record<string, unknown> | undefined) => planProcessOrders(
-    {
-        buyer: BUYER,
-        leadSellerAddress: SELLER,
-        token: TOKEN,
-        payment: 10n,
-        lineItems: [{ itemId: "crate", name: "Crate", quantity: 2, unitPrice: "5", ...(catalogItem ? { catalogItem } : {}) }],
-        processDesign: shipment(),
-        sellerCatalogs: [{ address: SELLER, name: "Shipper", items: [] }] as never,
-        tokenDecimals: 0,
-        salt: () => 1n,
-        deadline: 4_000_000_000n,
-    },
+    { ...inputs(catalogItem), buyer: BUYER, salt: () => 1n, deadline: 4_000_000_000n },
     { chainId: 31337 },
 );
 

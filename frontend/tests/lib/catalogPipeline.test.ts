@@ -52,20 +52,13 @@ describe("catalogFetcher", () => {
     });
 
     it("rejects when the gateway answers an error status: no gateway answered with the document", async () => {
-        vi.spyOn(globalThis, "fetch").mockResolvedValueOnce({
-            ok: false,
-            status: 404,
-        } as Response);
+        vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(new Response(null, { status: 404 }));
 
         await expect(fetchMemberCatalog("ipfs://QmNotFound111111111111111111111111111111111111")).rejects.toThrow();
     });
 
     it("returns null for invalid JSON", async () => {
-        vi.spyOn(globalThis, "fetch").mockResolvedValueOnce({
-            ok: true,
-            json: () => Promise.resolve({ invalid: true }),
-            text: () => Promise.resolve(JSON.stringify({ invalid: true })),
-        } as Response);
+        vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(new Response(JSON.stringify({ invalid: true })));
 
         expect(await fetchMemberCatalog("ipfs://QmBad11111111111111111111111111111111111111111")).toBeNull();
     });

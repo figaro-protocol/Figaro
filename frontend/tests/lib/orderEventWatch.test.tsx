@@ -20,9 +20,8 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook, waitFor } from "@testing-library/react";
-import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { computeOrderHash } from "@figaro-protocol/sdk";
-import { madeUpCommitment } from "../support/madeUpCommitment";
+import { buyerSignedPayload, madeUpCommitment } from "../support/madeUpCommitment";
 import { orderCommittedLog, word, type FixtureLog } from "./__fixtures__/coreLogs";
 import { connectedWalletClient, nodeAnswer, walletTransport } from "../support/scanEndpoint";
 
@@ -86,14 +85,10 @@ import { mapRead, present } from "@/lib/shared/networkRead";
 
 const PROCESS = word(0x51);
 /** A buyer's signed root commitment, not yet on the chain. */
-const PAYLOAD = {
-    commitment: madeUpCommitment({
-        buyer: BUYER, seller: SELLER, token: "0x00000000000000000000000000000000000000d1",
-        payment: 10n, runningTotal: 10n, checkoutHash: `0x${"c4".repeat(32)}`, commitDeadline: 2_000_000_000n,
-    }),
-    agreement: { clauses: [] },
-    buyerSig: "0xdeadbeef",
-} as unknown as CommitmentPayload;
+const PAYLOAD = buyerSignedPayload({
+    buyer: BUYER, seller: SELLER, token: "0x00000000000000000000000000000000000000d1",
+    payment: 10n, runningTotal: 10n, checkoutHash: `0x${"c4".repeat(32)}`, commitDeadline: 2_000_000_000n,
+});
 
 /** The payload's order, committed at `emitter` in block `block`: the head moves to it. */
 function land(emitter: string, block: bigint) {

@@ -31,7 +31,7 @@ import React from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { CHAIN_ID, BUYER } from "../support/parties";
 import { render, screen, waitFor } from "@testing-library/react";
-import { keccak256 } from "viem";
+import { keccak256, zeroHash } from "viem";
 
 const { CORE, VERIFIER, WALLET } = vi.hoisted(() => ({
     CORE: "0x00000000000000000000000000000000000c0e01" as const,
@@ -74,14 +74,13 @@ import {
     signedOrderOnPath,
     withPresentations,
 } from "@/lib/checkout/presentationCheck";
-import { presentationOrder, registerStandInVerifier, standInPresentation, standInRequest } from "../support/presentationStandIn";
+import { presentationOrder, registerStandInVerifier, standInPresentation, standInRequest, STAND_IN_TOKEN } from "../support/presentationStandIn";
 import { PresentationRecheck } from "@/app/(app)/audit/_components/PresentationRecheck";
 
 const STAND_IN = "frontend-test-stand-in-recheck";
 registerStandInVerifier(STAND_IN);
 
 const SELLER = WALLET as Hex;
-const ZERO = `0x${"00".repeat(32)}` as Hex;
 const HOLDER = { address: WALLET, chainId: CHAIN_ID };
 const REQUEST = standInRequest(STAND_IN);
 
@@ -94,7 +93,7 @@ let order: Order;
 /** The committed row of `c` on the direct path, as the order readers fold it. */
 function rowOf(c: Commitment, path: "direct" | "batch" | undefined): Order {
     const contract = path === "batch" ? VERIFIER : CORE;
-    const processId = c.processId === ZERO ? computeCommitmentProcessId(c, CHAIN_ID, contract) : c.processId;
+    const processId = c.processId === zeroHash ? computeCommitmentProcessId(c, CHAIN_ID, contract) : c.processId;
     return {
         ...c,
         processId,
@@ -128,7 +127,7 @@ function attestKept(row: Order, presentation: object): AttestationRecord {
 beforeAll(async () => {
     await primeClauseSpecs(["figaro-credential-proof"]);
     ({ clauseKey, fields, agreement, commitment: signed } = presentationOrder(REQUEST, {
-        buyer: BUYER, seller: SELLER, token: "0x5615dEB798BB3E4dFa0139dFa1b3D433Cc23b72f", payment: 100n, runningTotal: 100n, commitDeadline: 2_000_000_000n,
+        buyer: BUYER, seller: SELLER, token: STAND_IN_TOKEN, payment: 100n, runningTotal: 100n, commitDeadline: 2_000_000_000n,
     }));
     order = rowOf(signed, "direct");
 });
