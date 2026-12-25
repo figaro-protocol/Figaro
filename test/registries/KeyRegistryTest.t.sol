@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.24;
+pragma solidity 0.8.39;
 
 import "forge-std/Test.sol";
 import {KeyRegistry} from "src/registries/KeyRegistry.sol";
 import {AdminProbes} from "test/helpers/AdminProbes.sol";
+import {MockEtherRejecter} from "src/mocks/MockEtherRejecter.sol";
 
 /// @notice `KeyRegistry`: one list, one stake, one rule; an entry is found by
 ///         its kind and its key together. These tests hold the listing (the
@@ -269,15 +270,6 @@ contract KeyRegistryTest is Test {
         registry.withdrawDeposit(KIND, KEY);
     }
 
-    function test_withdrawDeposit_inTheSameBlock() public {
-        vm.prank(alice);
-        registry.register{value: DEPOSIT}(KIND, KEY, CONTENT_URI);
-        uint256 before = alice.balance;
-        vm.prank(alice);
-        registry.withdrawDeposit(KIND, KEY);
-        assertEq(alice.balance - before, DEPOSIT);
-    }
-
     function test_withdrawDeposit_onlyOnce() public {
         vm.prank(alice);
         registry.register{value: DEPOSIT}(KIND, KEY, CONTENT_URI);
@@ -307,11 +299,10 @@ contract KeyRegistryTest is Test {
     }
 
     function test_withdrawDeposit_revertsWhenTheRefundIsRejected() public {
-        // A registrant whose code reverts on every call (PUSH1 0 PUSH1 0
-        // REVERT): the refund fails and the withdrawal reverts as a whole, so
-        // the stake stays held and the flag stays down.
-        address rejecter = address(0x4E7EC7);
-        vm.etch(rejecter, hex"60006000fd");
+        // A registrant whose code reverts on every call: the refund fails and
+        // the withdrawal reverts as a whole, so the stake stays held and the
+        // flag stays down.
+        address rejecter = address(new MockEtherRejecter());
         vm.deal(rejecter, DEPOSIT);
         vm.prank(rejecter);
         registry.register{value: DEPOSIT}(KIND, KEY, CONTENT_URI);

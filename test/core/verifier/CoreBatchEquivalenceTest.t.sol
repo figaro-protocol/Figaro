@@ -11,6 +11,7 @@ import "src/mocks/MockSP1Verifier.sol";
 import "src/mocks/MockERC20.sol";
 import {MockERC1271Wallet} from "src/mocks/MockERC1271Wallet.sol";
 import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
+import {AgreementTestHelper} from "test/helpers/AgreementTestHelper.sol";
 
 /// @title The Core and the batch path, replayed from the model's own behaviors
 /// @notice `test/fixtures/tlc-traces.json` is TLC's: `scripts/export-tlc-traces.sh`
@@ -372,9 +373,7 @@ contract CoreBatchEquivalenceTest is Test {
         o.dataHash = keccak256(abi.encode("data", t, oid));
         o.sibling = CommitmentTypes.clauseLeaf(SIBLING_CLAUSE, keccak256(abi.encode("sibling", t, oid)));
         bytes32 leaf = CommitmentTypes.clauseLeaf(CLAUSE, o.dataHash);
-        bytes32 checkout = leaf < o.sibling
-            ? keccak256(abi.encodePacked(leaf, o.sibling))
-            : keccak256(abi.encodePacked(o.sibling, leaf));
+        bytes32 checkout = AgreementTestHelper.hashPair(leaf, o.sibling);
 
         CommitmentTypes.Commitment memory c;
         c.buyer = party[row[C_BUYER]];
@@ -401,9 +400,11 @@ contract CoreBatchEquivalenceTest is Test {
 
     function _commitDirect(uint256 oid, uint256 pid, uint256[] memory row) internal {
         Order storage o = orders[oid];
-        bytes32 digest = SigningTestHelper.typedDataHash(core.DOMAIN_SEPARATOR(), o.d.hashStruct());
+        bytes32 domain = core.DOMAIN_SEPARATOR();
         (bytes32 processId, bytes32 orderHash) = core.commit(
-            o.d, SigningTestHelper.sign(keys[row[C_BUYER]], digest), SigningTestHelper.sign(keys[row[C_SELLER]], digest)
+            o.d,
+            SigningTestHelper.signCommitment(domain, o.d, keys[row[C_BUYER]]),
+            SigningTestHelper.signCommitment(domain, o.d, keys[row[C_SELLER]])
         );
         _bind(DIRECT, oid, pid, processId, orderHash);
 
@@ -422,18 +423,17 @@ contract CoreBatchEquivalenceTest is Test {
     ///      stream's `0x01` entry, the two bonds as deposits, the two events.
     function _commitBatch(uint256 oid, uint256 pid, uint256[] memory row) internal {
         Order storage o = orders[oid];
-        bytes32 structHash = o.b.hashStruct();
-        bytes32 digest = SigningTestHelper.typedDataHash(SigningTestHelper.domainOf(address(verifier)), structHash);
-        bytes32 processId = o.b.processId == bytes32(0) ? digest : o.b.processId;
-        bytes32 orderHash = keccak256(abi.encodePacked(processId, structHash));
+        bytes32 domain = SigningTestHelper.domainOf(address(verifier));
+        (bytes32 processId, bytes32 orderHash) = SigningTestHelper.orderIds(domain, o.b);
         _bind(BATCH, oid, pid, processId, orderHash);
 
         opsStream = bytes.concat(
             opsStream,
-            hex"01",
-            SigningTestHelper.packCommitment(o.b),
-            SigningTestHelper.sign(keys[row[C_BUYER]], digest),
-            SigningTestHelper.sign(keys[row[C_SELLER]], digest)
+            SigningTestHelper.commitEntry(
+                o.b,
+                SigningTestHelper.signCommitment(domain, o.b, keys[row[C_BUYER]]),
+                SigningTestHelper.signCommitment(domain, o.b, keys[row[C_SELLER]])
+            )
         );
         _deposit(o.b.buyer, 2 * o.b.payment);
         _deposit(o.b.seller, 2 * o.b.runningTotal);
@@ -467,56 +467,22 @@ contract CoreBatchEquivalenceTest is Test {
         bytes memory authorization = abi.encode("wallet-code attestation", oid, asSeller);
         MockERC1271Wallet(attester)
             .approve(
-                SigningTestHelper.typedDataHash(
+                SigningTestHelper.attestDigest(
                     SigningTestHelper.domainOf(address(verifier)),
-                    _attestStructHash(asSeller, processId, orderHash, contentRef)
+                    asSeller,
+                    processId,
+                    orderHash,
+                    CLAUSE,
+                    STAGE,
+                    contentRef
                 ),
                 authorization
             );
         opsStream = bytes.concat(
             opsStream,
-            hex"05",
-            asSeller ? bytes1(0x00) : bytes1(0x01),
-            SigningTestHelper.packCommitment(o.b),
-            CLAUSE,
-            bytes1(STAGE),
-            contentRef,
-            bytes2(uint16(authorization.length)),
-            authorization
+            SigningTestHelper.walletAttestEntry(asSeller ? 0 : 1, o.b, CLAUSE, STAGE, contentRef, authorization)
         );
         totalWalletCodeAttestations++;
-    }
-
-    /// @dev The role's attestation struct the party's code validates: the
-    ///      guest's `AttestSeller` / `AttestBuyer`.
-    function _attestStructHash(bool asSeller, bytes32 processId, bytes32 orderHash, bytes32 contentRef)
-        internal
-        pure
-        returns (bytes32)
-    {
-        if (asSeller) {
-            return keccak256(
-                abi.encode(
-                    keccak256("AttestSeller(bytes32 orderHash,bytes32 clauseId,uint8 stage,bytes32 contentRef)"),
-                    orderHash,
-                    CLAUSE,
-                    STAGE,
-                    contentRef
-                )
-            );
-        }
-        return keccak256(
-            abi.encode(
-                keccak256(
-                    "AttestBuyer(bytes32 processId,bytes32 orderHash,bytes32 clauseId,uint8 stage,bytes32 contentRef)"
-                ),
-                processId,
-                orderHash,
-                CLAUSE,
-                STAGE,
-                contentRef
-            )
-        );
     }
 
     function _bind(uint256 path, uint256 oid, uint256 pid, bytes32 processId, bytes32 orderHash) internal {
@@ -562,25 +528,22 @@ contract CoreBatchEquivalenceTest is Test {
             _payout(c.seller, sellerPayout);
             _payout(c.buyer, buyerPayout);
         }
-        bytes32 digest = SigningTestHelper.typedDataHash(
-            SigningTestHelper.domainOf(address(verifier)),
-            keccak256(
-                abi.encode(
-                    keccak256("ResolveProcess(bytes32 processId,uint256 runningTotal)"), processId, row[C_CUMULATIVE]
-                )
-            )
+        bytes32 digest = SigningTestHelper.resolveDigest(
+            SigningTestHelper.domainOf(address(verifier)), processId, row[C_CUMULATIVE]
         );
-        bytes2 n = bytes2(uint16(oids.length));
         if (byWalletCode) {
             bytes memory authorization = abi.encode("wallet-code", t, pid);
             MockERC1271Wallet(party[row[C_BUYER]]).approve(digest, authorization);
             opsStream = bytes.concat(
-                opsStream, hex"04", processId, bytes2(uint16(authorization.length)), authorization, n, listed
+                opsStream, SigningTestHelper.walletResolveEntry(processId, authorization, oids.length, listed)
             );
             totalWalletCodeResolves++;
         } else {
             opsStream = bytes.concat(
-                opsStream, hex"02", processId, SigningTestHelper.sign(keys[row[C_BUYER]], digest), n, listed
+                opsStream,
+                SigningTestHelper.signedResolveEntry(
+                    processId, SigningTestHelper.sign(keys[row[C_BUYER]], digest), oids.length, listed
+                )
             );
             totalSignedResolves++;
         }
@@ -595,15 +558,14 @@ contract CoreBatchEquivalenceTest is Test {
         bytes memory operations = opsStream;
 
         nextRoot = keccak256(abi.encode(nextRoot, t, totalBatches));
-        bytes memory pv = abi.encode(
+        bytes memory pv = BatchHashes.publicValues(
+            address(verifier),
             verifier.stateRoot(),
             nextRoot,
-            uint64(block.chainid),
-            address(verifier),
-            BatchHashes.positions(positions),
-            BatchHashes.attestations(events.attestations),
+            positions,
+            events.attestations,
             uint64(block.timestamp),
-            keccak256(operations)
+            operations
         );
         if (_paysBeforeItPulls(positions)) totalPaysBeforeItPulls++;
         verifier.settleBatch(hex"", pv, positions, events, operations);

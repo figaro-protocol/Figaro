@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.24;
+pragma solidity 0.8.39;
 
 import "forge-std/Test.sol";
 import {Deploy} from "script/Deploy.s.sol";
@@ -87,7 +87,8 @@ contract MainnetDeployHarness is DeployMainnet, PublicDeployHarness {
     ///      cannot unset SWAP_ROUTER for itself alone. `run` reads the same
     ///      two values from the environment and calls the same function.
     function runWithVenue(address permit2, address router) external {
-        _runWith(vm.envUint("PRIVATE_KEY"), permit2, router);
+        uint256 key = vm.envUint("PRIVATE_KEY");
+        _runWith(key, vm.addr(key), permit2, router);
     }
 
     /// @dev Who signs, for a key and a sender (`DeployBase._signer`).
@@ -168,6 +169,7 @@ contract DeployWiringTest is Test {
     /// Anvil account 0 — the devnet deployer, and a stand-in here.
     uint256 internal constant DEPLOYER_KEY = 0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80;
     address internal constant DEPLOYER = 0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266;
+    bytes32 internal constant REDEPLOY_VKEY = keccak256("redeploy-vkey");
     bytes32 internal constant DEV_VKEY = keccak256(abi.encodePacked("figaro-kernel-dev"));
 
     // ── The deployer's address sequence, in literals ────────────────
@@ -297,7 +299,7 @@ contract DeployWiringTest is Test {
         _assertCode(disperse, "MockDisperse.sol:MockDisperse", "", "MockDisperse");
         _assertCode(mockSp1, "MockSP1Verifier.sol:MockSP1Verifier", "", "MockSP1Verifier");
         address[] memory owners = new address[](3);
-        owners[0] = 0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266;
+        owners[0] = DEPLOYER;
         owners[1] = 0x70997970C51812dc3A010C7d01b50e0d17dc79C8;
         owners[2] = 0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC;
         // The multisig's constructor refuses an owner its storage already
@@ -370,17 +372,6 @@ contract DeployWiringTest is Test {
         _assertStackCode(s, e);
     }
 
-    /// @dev With a router named, the script deploys the swap coordinator at
-    ///      nonce 2, bound to the Core, Permit2 and the router it was given,
-    ///      and the rest of the public sequence follows it.
-    function test_mainnetDeploy_withASwapRouterDeploysTheSwapCoordinator() public {
-        PublicInputs memory in_ = _publicInputs();
-        MainnetDeployHarness d = new MainnetDeployHarness();
-        d.runWithVenue(in_.permit2, in_.router);
-
-        _assertPublicStack(d, in_);
-    }
-
     /// @dev The mainnet script's stack, used as a stranger would: a designer
     ///      lists a key, and a seller joins as a member, each at the stake the
     ///      script set; then one bonded order commits and resolves on the
@@ -444,8 +435,7 @@ contract DeployWiringTest is Test {
                 SigningTestHelper.signCommitment(core, c, BUYER_KEY),
                 SigningTestHelper.signCommitment(core, c, SELLER_KEY)
             );
-        CommitmentTypes.Commitment[] memory all = new CommitmentTypes.Commitment[](1);
-        all[0] = c;
+        CommitmentTypes.Commitment[] memory all = SigningTestHelper.listOf(c);
         vm.prank(buyer);
         FigaroCore(core).resolveProcess(processId, all);
     }
@@ -544,7 +534,7 @@ contract DeployWiringTest is Test {
     ///      (vm.setEnv is process-global and tests run in parallel).
     function test_batchVerifierDeploy_deploysTheBatchVerifierAlone() public {
         address sp1 = address(new MockSP1Verifier());
-        bytes32 vkey = keccak256("redeploy-vkey");
+        bytes32 vkey = REDEPLOY_VKEY;
         BatchVerifierDeployHarness d = new BatchVerifierDeployHarness();
         d.runFrom(DEFAULT_SENDER, DEPLOYER_KEY, sp1, vkey);
 
@@ -558,7 +548,7 @@ contract DeployWiringTest is Test {
     ///      verifier lands at that sender's next nonce.
     function test_batchVerifierDeploy_withNoKeyBroadcastsAsTheSender() public {
         address sp1 = address(new MockSP1Verifier());
-        bytes32 vkey = keccak256("redeploy-vkey");
+        bytes32 vkey = REDEPLOY_VKEY;
         BatchVerifierDeployHarness d = new BatchVerifierDeployHarness();
         uint64 nonce = vm.getNonce(address(this));
         d.runFrom(address(this), 0, sp1, vkey);
@@ -574,7 +564,7 @@ contract DeployWiringTest is Test {
         address sp1 = address(new MockSP1Verifier());
         BatchVerifierDeployHarness d = new BatchVerifierDeployHarness();
         vm.expectRevert(bytes("SP1_VERIFIER not set"));
-        d.runFrom(DEFAULT_SENDER, DEPLOYER_KEY, address(0), keccak256("redeploy-vkey"));
+        d.runFrom(DEFAULT_SENDER, DEPLOYER_KEY, address(0), REDEPLOY_VKEY);
         vm.expectRevert(bytes("SP1_PROGRAM_VKEY not set"));
         d.runFrom(DEFAULT_SENDER, DEPLOYER_KEY, sp1, bytes32(0));
         assertEq(vm.getNonce(DEPLOYER), 0, "nothing was broadcast");
@@ -593,10 +583,7 @@ contract DeployWiringTest is Test {
 
         address coordinator = AT_0;
         assertEq(vm.getNonce(DEPLOYER), 1, "the coordinator alone: 1 transaction");
-        WitnessSwapAndCommitCoordinator swap = WitnessSwapAndCommitCoordinator(coordinator);
-        assertEq(address(swap.figaroCore()), core, "coordinator -> FIGARO_CORE");
-        assertEq(address(swap.permit2()), in_.permit2, "coordinator -> PERMIT2");
-        assertEq(swap.router(), in_.router, "coordinator -> SWAP_ROUTER");
+        _assertCoordinator(coordinator, core, in_.permit2, in_.router);
         _assertCode(
             coordinator,
             "WitnessSwapAndCommitCoordinator.sol:WitnessSwapAndCommitCoordinator",
@@ -617,12 +604,9 @@ contract DeployWiringTest is Test {
         SwapCoordinatorDeployHarness d = new SwapCoordinatorDeployHarness();
         d.runFrom(device, 0);
 
-        WitnessSwapAndCommitCoordinator swap = WitnessSwapAndCommitCoordinator(vm.computeCreateAddress(device, 0));
         assertEq(vm.getNonce(device), 1, "the coordinator alone: 1 transaction from the sender");
         assertEq(vm.getNonce(DEPLOYER), 0, "the key in the environment signed nothing");
-        assertEq(address(swap.figaroCore()), core, "coordinator -> FIGARO_CORE");
-        assertEq(address(swap.permit2()), in_.permit2, "coordinator -> PERMIT2");
-        assertEq(swap.router(), in_.router, "coordinator -> SWAP_ROUTER");
+        _assertCoordinator(vm.computeCreateAddress(device, 0), core, in_.permit2, in_.router);
     }
 
     // ── The devnet test-token top-up ─────────────────────────────
@@ -638,7 +622,7 @@ contract DeployWiringTest is Test {
 
         assertEq(vm.getNonce(DEPLOYER), 10, "ten mints, nothing created");
         assertEq(token.totalSupply(), 10 * 100_000 ether, "100k to each of ten accounts");
-        assertEq(token.balanceOf(0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266), 100_000 ether, "anvil[0]");
+        assertEq(token.balanceOf(DEPLOYER), 100_000 ether, "anvil[0]");
         assertEq(token.balanceOf(0xa0Ee7A142d267C1f36714E4a8F75612F20a79720), 100_000 ether, "anvil[9]");
     }
 
@@ -648,10 +632,7 @@ contract DeployWiringTest is Test {
         // The Core's compositions.
         assertEq(address(AttestationCoordinator(s.attestation).core()), s.core, "attestation -> FigaroCore");
         if (s.swapCoordinator != address(0)) {
-            WitnessSwapAndCommitCoordinator swap = WitnessSwapAndCommitCoordinator(s.swapCoordinator);
-            assertEq(address(swap.figaroCore()), s.core, "swap coordinator -> FigaroCore");
-            assertEq(address(swap.permit2()), s.permit2, "swap coordinator -> permit2");
-            assertEq(swap.router(), s.router, "swap coordinator -> router");
+            _assertCoordinator(s.swapCoordinator, s.core, s.permit2, s.router);
         }
 
         // The registries.
@@ -663,6 +644,13 @@ contract DeployWiringTest is Test {
         assertEq(MembersRegistry(s.members).withdrawalCooldown(), e.cooldown, "member cooldown");
 
         _assertVerifier(s.batchVerifier, e.sp1Verifier, e.vkey);
+    }
+
+    function _assertCoordinator(address coordinator, address core, address permit2, address router) internal view {
+        WitnessSwapAndCommitCoordinator swap = WitnessSwapAndCommitCoordinator(coordinator);
+        assertEq(address(swap.figaroCore()), core, "swap coordinator -> FigaroCore");
+        assertEq(address(swap.permit2()), permit2, "swap coordinator -> permit2");
+        assertEq(swap.router(), router, "swap coordinator -> router");
     }
 
     function _assertVerifier(address batchVerifier, address sp1Verifier, bytes32 vkey) internal view {

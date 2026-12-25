@@ -1,13 +1,10 @@
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.24;
+pragma solidity 0.8.39;
 
-import "forge-std/Test.sol";
-import {FigaroCore} from "src/core/kernel/FigaroCore.sol";
 import {CommitmentTypes} from "src/core/kernel/CommitmentTypes.sol";
 import {AttestationCoordinator} from "src/core/attestation/AttestationCoordinator.sol";
-import {MockERC20} from "src/mocks/MockERC20.sol";
 import {AgreementTestHelper} from "test/helpers/AgreementTestHelper.sol";
-import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
+import {FigaroCoreFixture} from "test/helpers/FigaroCoreFixture.sol";
 
 /// @notice An agreement's topology leaf does not open as a clause leaf.
 ///
@@ -30,7 +27,7 @@ import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
 ///         sampled (key, hash) pair opens the leaf, not that none exists. That
 ///         none exists rests on keccak256 being collision resistant across the
 ///         two preimage lengths. The batch path's proof program is not run here.
-contract TopologyLeafNeverOpensTest is Test {
+contract TopologyLeafNeverOpensTest is FigaroCoreFixture {
     using CommitmentTypes for CommitmentTypes.Commitment;
 
     /// @dev The SDK's `TOPOLOGY_LEAF_DOMAIN`. No contract holds it.
@@ -41,15 +38,7 @@ contract TopologyLeafNeverOpensTest is Test {
     /// @dev `0x1cbaf93c…45ab`, the edge the SDK's one-edge vector follows.
     bytes32 internal constant FOLLOWED = keccak256("an order this order follows");
 
-    uint256 internal constant BUYER_KEY = 0xB0;
-    uint256 internal constant SELLER_KEY = 0x51;
-
-    FigaroCore internal core;
     AttestationCoordinator internal coordinator;
-    MockERC20 internal token;
-
-    address internal buyer;
-    address internal seller;
 
     bytes32[] internal leaves;
     bytes32 internal topologyLeaf;
@@ -74,11 +63,8 @@ contract TopologyLeafNeverOpensTest is Test {
     }
 
     function setUp() public {
-        buyer = vm.addr(BUYER_KEY);
-        seller = vm.addr(SELLER_KEY);
-        core = new FigaroCore();
+        _deployCoreAndFundParties();
         coordinator = new AttestationCoordinator(address(core));
-        token = new MockERC20("Test", "TST");
 
         bytes32[] memory follows = new bytes32[](1);
         follows[0] = FOLLOWED;
@@ -89,28 +75,9 @@ contract TopologyLeafNeverOpensTest is Test {
         clauseProof = AgreementTestHelper.proofFor(leaves, 0);
         topologyProof = AgreementTestHelper.proofFor(leaves, 1);
 
-        address[2] memory parties = [buyer, seller];
-        for (uint256 i = 0; i < 2; i++) {
-            token.mint(parties[i], 1_000 ether);
-            vm.prank(parties[i]);
-            token.approve(address(core), type(uint256).max);
-        }
-        order = CommitmentTypes.Commitment({
-            processId: bytes32(0),
-            buyer: buyer,
-            seller: seller,
-            token: address(token),
-            payment: 10 ether,
-            runningTotal: 10 ether,
-            checkoutHash: root,
-            salt: 1,
-            commitDeadline: block.timestamp + 1 hours
-        });
-        (processId, orderHash) = core.commit(
-            order,
-            SigningTestHelper.signCommitment(address(core), order, BUYER_KEY),
-            SigningTestHelper.signCommitment(address(core), order, SELLER_KEY)
-        );
+        order = _rootCommitment(10 ether, 1);
+        order.checkoutHash = root;
+        (processId, orderHash) = _commitSigned(order, SELLER1_KEY);
     }
 
     /// @dev The SDK's topology leaf for a root order (`follows: []`), read from
@@ -143,7 +110,7 @@ contract TopologyLeafNeverOpensTest is Test {
         vm.prank(buyer);
         vm.expectRevert(abi.encodeWithSelector(AttestationCoordinator.InvalidInclusionProof.selector, root, clauseId));
         coordinator.attestAsBuyer(order, clauseId, 0, clauseDataHash, topologyProof, clauseDataHash);
-        vm.prank(seller);
+        vm.prank(seller1);
         vm.expectRevert(abi.encodeWithSelector(AttestationCoordinator.InvalidInclusionProof.selector, root, clauseId));
         coordinator.attestAsSeller(order, clauseId, 1, clauseDataHash, topologyProof, clauseDataHash);
     }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.24;
+pragma solidity 0.8.39;
 
 import "forge-std/Test.sol";
 import {FigaroCore} from "src/core/kernel/FigaroCore.sol";
@@ -122,8 +122,7 @@ contract TreasuryProcurementTest is Test {
         // 3. Buyer-dominant resolution: the seller is paid, the buyer bond
         //    residual returns to the EOA.
         uint256 sellerBefore = token.balanceOf(seller);
-        CommitmentTypes.Commitment[] memory commitments = new CommitmentTypes.Commitment[](1);
-        commitments[0] = c;
+        CommitmentTypes.Commitment[] memory commitments = SigningTestHelper.listOf(c);
         vm.prank(operator);
         core.resolveProcess(processId, commitments);
         assertEq(token.balanceOf(seller) - sellerBefore, 3 * PAYMENT, "seller: own 2x bond back + the payment");
