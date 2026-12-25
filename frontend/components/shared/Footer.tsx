@@ -2,6 +2,7 @@
 
 import Link from "@/components/shared/Link";
 import { REPOSITORY_URL, repositoryBlob } from "@/lib/shared/repository";
+import { OWN_ENDPOINTS_HREF } from "@/lib/shared/userEndpoints";
 
 /** The class of every link in the footer's row. */
 const FOOTER_LINK = "hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-focus rounded";
@@ -68,7 +69,7 @@ export function Footer({ ownEndpoints = false }: { ownEndpoints?: boolean } = {}
                     </Link>
                     {ownEndpoints && (
                         <Link
-                            href="/endpoints"
+                            href={OWN_ENDPOINTS_HREF}
                             data-testid="footer-own-endpoints"
                             className={FOOTER_LINK}
                         >

@@ -151,6 +151,12 @@ export type CodeVerdict =
     | ({ state: "metadata-only"; digests: CodeDigests } & ReleaseEntry)
     | { state: "differs"; against: Difference[] };
 
+/** Whether the code is the release's, its metadata aside or not: the verdicts
+ *  that name the entry they matched. */
+export function isCodeMatch(verdict: CodeVerdict): verdict is Extract<CodeVerdict, { state: "match" | "metadata-only" }> {
+    return verdict.state === "match" || verdict.state === "metadata-only";
+}
+
 /** Compare the code read at an address with each entry: the first entry whose
  *  full hash matches, else the first whose hash without the metadata tail
  *  matches, else every difference. */
@@ -404,7 +410,7 @@ export function constantLines(args: {
  *  code after a match, else the getters' answers. The getters' reads are
  *  given by name. */
 export function constantWords(verdict: CodeVerdict, code: Hex | null, entry: ReleaseContract, getters: Readonly<Record<string, NetworkRead<Hex>>>): ConstantWord[] {
-    if ((verdict.state === "match" || verdict.state === "metadata-only") && code) return wordsFromCode(code, verdict.entry);
+    if (isCodeMatch(verdict) && code) return wordsFromCode(code, verdict.entry);
     return gettersOf(entry).map((name) => ({
         name,
         declaredIn: entry.immutables.find((im) => im.name === name)?.declaredIn ?? null,
