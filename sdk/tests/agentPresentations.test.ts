@@ -42,7 +42,7 @@ function designFor(holder: PresentationRequestV1["holder"]) {
 }
 const overrides = { [keyOf("figaro-commerce")]: itemLine(1000n) };
 const offerParams = (processDesign: ReturnType<typeof designFor>, salt: bigint) => ({
-    processDesign, seller: SELLER.address, currency: TOKEN, payment: 1000n, chainId: CHAIN_ID, core: CORE, deadline: DEADLINE, overrides, specs: SPECS, salt,
+    processDesign, seller: SELLER.address, token: TOKEN, payment: 1000n, chainId: CHAIN_ID, core: CORE, deadline: DEADLINE, overrides, specs: SPECS, salt,
 });
 const wallet: PresentationMaker = async ({ challenge, audience }) => ({ standard: STAND_IN, presentation: standInClaims(challenge, audience) });
 

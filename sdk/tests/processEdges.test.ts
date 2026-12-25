@@ -140,7 +140,7 @@ function referenceDesign(file: string): HydratedProcessDesign {
 async function realize(hydrated: HydratedProcessDesign): Promise<ReconstructedOrder[]> {
     return reconstructOrdersFromProcessDesign(hydrated, {
         buyer: BUYER,
-        currency: TOKEN,
+        token: TOKEN,
         chainId: CHAIN_ID,
         core: CORE,
         nodes: (p) => ({ seller: SELLER, payment: BigInt(10 * (p.index + 1)) }),

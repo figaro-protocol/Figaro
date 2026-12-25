@@ -313,7 +313,7 @@ export async function executeProcessDesignCheckout(
 
     await reconstructOrdersFromProcessDesign(hydrated, {
         buyer,
-        currency,
+        token: currency,
         chainId: deps.chainId,
         core,
         specs,
@@ -528,7 +528,7 @@ export async function planProcessOrders(
     const specs = specSource();
     return reconstructOrdersFromProcessDesign(hydrated, {
         buyer: params.buyer,
-        currency: params.currency,
+        token: params.currency,
         chainId: opts.chainId,
         core: CONTRACTS.core as `0x${string}`,
         specs,

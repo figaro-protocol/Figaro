@@ -74,7 +74,7 @@ const nodes = orderedIds.map((id, i) => ({
 }));
 
 const result = await originateChain(buyerW, pub, addresses, {
-    processDesign, currency: TOKEN, chainId, core: addresses.core, channel, nodes, deadline, specs,
+    processDesign, token: TOKEN, chainId, core: addresses.core, channel, nodes, deadline, specs,
 });
 check("originateChain committed all three orders (3 tx hashes)", result?.hashes?.length === 3);
 

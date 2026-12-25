@@ -185,7 +185,7 @@ export async function commitDesignOrder(
     const token = config.tokenAddress as Hex;
     const chainNow = (await localPublicClient().getBlock({ blockTag: 'latest' })).timestamp;
     const orders = await reconstructOrdersFromProcessDesign(adopted.hydrated, {
-        buyer: buyer.address, currency: token, chainId: LOCAL_ANVIL.id, core,
+        buyer: buyer.address, token: token, chainId: LOCAL_ANVIL.id, core,
         nodes: () => ({ seller: seller.address, payment, overrides }),
         salt: () => generateSalt(),
         deadline: chainNow + 3600n,
@@ -249,7 +249,7 @@ export async function outOfBandRootOrder(
     const filled = fillPricedLines(root.clauses, specs, [{ ...line, quantity: 1, unitPrice: payment.toString() }]);
     const chainNow = (await localPublicClient().getBlock({ blockTag: 'latest' })).timestamp;
     const [order] = await reconstructOrdersFromProcessDesign(design, {
-        buyer, currency, chainId: LOCAL_ANVIL.id, core: config.figaroCore as Hex, specs, deadline: chainNow + 3600n,
+        buyer, token: currency, chainId: LOCAL_ANVIL.id, core: config.figaroCore as Hex, specs, deadline: chainNow + 3600n,
         nodes: (planned) => ({ seller, payment, overrides: planned.index === 0 ? { ...filled, ...overrides } : undefined }),
     });
     return order;

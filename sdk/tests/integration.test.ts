@@ -254,7 +254,7 @@ describe("SDK Integration (Anvil)", () => {
             { clause: keyOf("figaro-commerce"), path: "lineItems.0.unitPrice" },
         ];
         const requestFor = (candidate: Address) => buildQuoteRequest({
-            processDesign: processDesign, buyer: buyerAccount.address, seller: candidate, currency: tokenAddress,
+            processDesign: processDesign, buyer: buyerAccount.address, seller: candidate, token: tokenAddress,
             ceiling: CEILING, chainId: CHAIN_ID, core: coreAddress, pricedFields,
             deadline: chainNow + 3600n, specs: GATE_SPECS,
             overrides: {

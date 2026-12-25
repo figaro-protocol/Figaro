@@ -102,7 +102,7 @@ export const SPECS = specSourceFromFixtures(["figaro-commerce"]);
 export async function buildOffer(): Promise<CommitmentPayload> {
     return buildBuyerOffer(buyerW, {
         processDesign, buyer: BUYER.address, seller: SELLER.address,
-        currency: TOKEN, payment: PAYMENT, chainId: CHAIN_ID, core: CORE, salt: 1n, deadline: 0n,
+        token: TOKEN, payment: PAYMENT, chainId: CHAIN_ID, core: CORE, salt: 1n, deadline: 0n,
         specs: SPECS,
     });
 }

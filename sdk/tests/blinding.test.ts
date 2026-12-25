@@ -148,7 +148,7 @@ describe("the agent paths draw the blinding value where they collect the buyer's
         agreements: [{ id: "agreement-0", clauses: { [COMMERCE]: {}, [PRIVATE_KEY]: {} }, follows: [] }],
     });
     const offerParams = () => ({
-        processDesign, seller: SELLER.address, currency: TOKEN, payment: 1000n, chainId: CHAIN_ID, core: CORE,
+        processDesign, seller: SELLER.address, token: TOKEN, payment: 1000n, chainId: CHAIN_ID, core: CORE,
         deadline: DEADLINE, overrides, specs: SPECS,
     });
 
@@ -173,7 +173,7 @@ describe("the agent paths draw the blinding value where they collect the buyer's
 
     it("buildQuoteRequest draws it once, and the counter-draft keeps the draft's value, so the buyer reproduces the quoted checkoutHash", () => {
         const request = () => buildQuoteRequest({
-            processDesign, buyer: BUYER.address, seller: SELLER.address, currency: TOKEN, ceiling: 1000n,
+            processDesign, buyer: BUYER.address, seller: SELLER.address, token: TOKEN, ceiling: 1000n,
             chainId: CHAIN_ID, core: CORE, pricedFields: PRICED_LINE, deadline: DEADLINE, overrides, specs: SPECS,
         });
         const one = request();
@@ -193,7 +193,7 @@ describe("the agent paths draw the blinding value where they collect the buyer's
             ],
         });
         const offers = await buildChainOffers(buyerW, {
-            processDesign: chain, currency: TOKEN, chainId: CHAIN_ID, core: CORE, deadline: DEADLINE, specs: SPECS,
+            processDesign: chain, token: TOKEN, chainId: CHAIN_ID, core: CORE, deadline: DEADLINE, specs: SPECS,
             nodes: [
                 { nodeId: "agreement-0", seller: SELLER.address, payment: 1000n, overrides: { [COMMERCE]: LINE } },
                 { nodeId: "agreement-1", seller: SELLER.address, payment: 500n, overrides: { [PRIVATE_KEY]: { grade: "a" } } },
@@ -286,7 +286,7 @@ describe("a blinding value that comes from the design is never kept and never si
 
     it("buildQuoteRequest's draft carries a value of its own, never the design's", () => {
         const request = buildQuoteRequest({
-            processDesign: design, buyer: BUYER.address, seller: SELLER.address, currency: TOKEN, ceiling: 1000n,
+            processDesign: design, buyer: BUYER.address, seller: SELLER.address, token: TOKEN, ceiling: 1000n,
             chainId: CHAIN_ID, core: CORE, pricedFields: PRICED_LINE, deadline: DEADLINE, overrides, specs: SPECS,
         });
         const drawn = clauseOf(request.agreement, PRIVATE_KEY).data?.blinding;
@@ -302,7 +302,7 @@ describe("a blinding value that comes from the design is never kept and never si
             clause: PRIVATE_KEY.toLowerCase(), path: "blinding", message: expect.stringMatching(/design.*carries a value for the blinding field/),
         }));
         await expect(buildBuyerOffer(buyerW, {
-            processDesign: design, seller: SELLER.address, currency: TOKEN, payment: 1000n, chainId: CHAIN_ID, core: CORE,
+            processDesign: design, seller: SELLER.address, token: TOKEN, payment: 1000n, chainId: CHAIN_ID, core: CORE,
             deadline: DEADLINE, overrides, specs: SPECS,
         })).rejects.toThrow(/blinding field/);
     });

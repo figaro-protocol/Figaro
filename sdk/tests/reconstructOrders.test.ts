@@ -68,7 +68,7 @@ describe("reconstructOrdersFromProcessDesign — realization", () => {
         const seen: string[] = [];
         const orders = await reconstructOrdersFromProcessDesign(processDesign, {
             buyer: BUYER,
-            currency: TOKEN,
+            token: TOKEN,
             chainId: CHAIN_ID,
             core: CORE,
             specs: SPECS,
@@ -113,7 +113,7 @@ describe("reconstructOrdersFromProcessDesign — realization", () => {
         for (const specs of [SPECS, undefined]) {
             const orders = await reconstructOrdersFromProcessDesign(processDesign, {
                 buyer: BUYER,
-                currency: TOKEN,
+                token: TOKEN,
                 chainId: CHAIN_ID,
                 core: CORE,
                 specs,
@@ -147,7 +147,7 @@ describe("reconstructOrdersFromProcessDesign — realization", () => {
         await expect(
             reconstructOrdersFromProcessDesign(dangling, {
                 buyer: BUYER,
-                currency: TOKEN,
+                token: TOKEN,
                 chainId: CHAIN_ID,
                 core: CORE,
                 deadline: 1_900_000_000n,
@@ -161,7 +161,7 @@ describe("reconstructOrdersFromProcessDesign — realization", () => {
 describe("reconstructOrdersFromProcessDesign — the edges of each check", () => {
     const COMMERCE = keyOf("figaro-commerce");
     const line = (itemId: string) => ({ itemId, name: `the ${itemId}`, quantity: 1, unitPrice: "100" });
-    const base = { buyer: BUYER, currency: TOKEN, chainId: CHAIN_ID, core: CORE, salt: () => 1n, deadline: 1770000000n };
+    const base = { buyer: BUYER, token: TOKEN, chainId: CHAIN_ID, core: CORE, salt: () => 1n, deadline: 1770000000n };
 
     it("with the specs, a node's override of a field replaces the value the design's clause carries", async () => {
         const designed = hydrateAuthored({

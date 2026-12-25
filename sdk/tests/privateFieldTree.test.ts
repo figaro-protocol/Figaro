@@ -427,7 +427,7 @@ describe("M2. two entries built from the same input data never share a per-field
         const wallet = createWalletClient({ account: BUYER, transport: http("http://localhost:0") });
         const processDesign = hydrateAuthored({ agreements: [{ id: "agreement-0", clauses: { [COMMERCE_KEY]: {}, [FLAG.clauseKey]: {} }, follows: [] }] });
         const params = {
-            processDesign, seller: S, currency: "0xcccccccccccccccccccccccccccccccccccccccc" as Hex, payment: 1000n, chainId: CHAIN_ID,
+            processDesign, seller: S, token: "0xcccccccccccccccccccccccccccccccccccccccc" as Hex, payment: 1000n, chainId: CHAIN_ID,
             core: "0x000000000000000000000000000000000000c0de" as Hex, deadline: 1_900_000_000n, specs: SPECS,
             overrides: { [COMMERCE_KEY]: COMMERCE, [FLAG.clauseKey]: input },
         };

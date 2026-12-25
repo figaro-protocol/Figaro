@@ -130,7 +130,7 @@ channel.register(seller, makeSellerOfferHandler(sellerWallet, pub, addresses, {
 const sent = [];
 const keeping = { sendOffer: async (to, offer) => { sent.push(offer); return channel.sendOffer(to, offer); } };
 const tx = await originateProcess(buyerWallet, pub, addresses, {
-  channel: keeping, processDesign: hydratedDesign, seller, currency: token, payment, chainId, core: addresses.core,
+  channel: keeping, processDesign: hydratedDesign, seller, token, payment, chainId, core: addresses.core,
   deadline: computeDeadline(await readChainTimestamp(pub)),   // chain time, never the machine clock
   specs, overrides,                                            // overrides: the buyer's fields, by clause key
 });
@@ -1185,7 +1185,7 @@ channel.register(sellerAddr, makeSellerOfferHandler(sellerWallet, publicClient, 
            // returns null are REFUSED (`checkSellerBindsProcessDesign`)
 }));
 const tx = await originateProcess(buyerWallet, publicClient, addresses, {
-    channel, processDesign, buyer, seller, currency, payment, chainId, core, overrides,
+    channel, processDesign, buyer, seller, token, payment, chainId, core, overrides,
     deadline, // CHAIN time: computeDeadline(await readChainTimestamp(publicClient))
     specs,    // same gate before the buyer signs; required
 });
@@ -1256,7 +1256,7 @@ const a2a = new A2aChannel({
     sealing,                             // as above
 });
 const a2aTx = await originateProcess(buyerWallet, publicClient, addresses,
-    { channel: a2a, processDesign, buyer, seller, currency, payment, chainId, core, overrides,
+    { channel: a2a, processDesign, buyer, seller, token, payment, chainId, core, overrides,
       deadline, specs });   // the same chain-time deadline and the same required sign gate
 // SELLER: the SDK ships no server. `makeA2aOfferResponder` is a pure
 // request→response function any server drives (node:http, express, a
@@ -1297,7 +1297,7 @@ const bitchat = new BitchatChannel({
     transport, localPeerId: myPeerId, messageType: 0x7f, peers, replyTimeoutMs: 60_000, sealing,
 });
 const bitchatTx = await originateProcess(buyerWallet, publicClient, addresses,
-    { channel: bitchat, processDesign, buyer, seller, currency, payment, chainId, core, overrides,
+    { channel: bitchat, processDesign, buyer, seller, token, payment, chainId, core, overrides,
       deadline, specs });
 // SELLER: serve the same handler on its own transport; returns a stop function.
 const stopServing = serveBitchatOffers({
@@ -1373,7 +1373,7 @@ channel.register(courierAddr, makeSellerQuoteHandler(courierWallet, { chainId, c
 const pricedFields = derivePricedFields(
     instantiateRootAgreement(processDesign, { buyer, seller: candidates[0], overrides }).clauses, specs);
 const drafts = candidates.map((seller) => buildQuoteRequest({
-    processDesign, buyer, seller, currency, ceiling, chainId, core,
+    processDesign, buyer, seller, token, ceiling, chainId, core,
     pricedFields,
     overrides,
     deadline,                                      // CHAIN time: computeDeadline(await readChainTimestamp(publicClient))
@@ -2503,7 +2503,7 @@ const planned = planProcessOrders(processDesign);
 //    Commits MUST be submitted in the returned order — root first — so the
 //    FigaroCore sees a consistent running cumulative total.
 const orders = await reconstructOrdersFromProcessDesign(processDesign, {
-  buyer, currency, chainId, core: addresses.core, specs,
+  buyer, token, chainId, core: addresses.core, specs,
   // Chain time, never the host clock: every commitment carries this deadline.
   deadline: computeDeadline(await readChainTimestamp(client)),
   // One ReconstructNodeSpec per agreement: who sells it, what it pays, and
@@ -2511,7 +2511,7 @@ const orders = await reconstructOrdersFromProcessDesign(processDesign, {
   nodes: (node) => ({
     seller: sellerFor(node.nodeId),
     payment: paymentFor(node.nodeId),
-    // The token is the commitment's `currency` param above and the payment
+    // The token is the `token` param above and the payment
     // is `payment` here: neither enters a clause. A pinned process design's token
     // comes from its denomination clause (`readUtilityTokenPin` resolves it);
     // otherwise it is the buyer's pick from the seller's accepted tokens,
@@ -2646,7 +2646,7 @@ const lineItems: ProcessDesignCheckoutLineItem[] = [
 ];
 
 await reconstructOrdersFromProcessDesign(processDesign, {
-  buyer, currency, chainId, core: addresses.core!, specs,
+  buyer, token, chainId, core: addresses.core!, specs,
   deadline: computeDeadline(await readChainTimestamp(client)),
   nodes: (planned: PlannedProcessOrder) => {
     // `planned.clauses` is ALREADY the process-design-scope FOLD over the order

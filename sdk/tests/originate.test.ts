@@ -37,7 +37,7 @@ import { CORE, TOKEN, CHAIN_ID } from "./parties.js";
 const overrides = { [keyOf("figaro-commerce")]: itemLine(1000n) };
 
 function offerParams() {
-    return { processDesign: processDesign, seller: SELLER.address, currency: TOKEN, payment: 1000n, chainId: CHAIN_ID, core: CORE, deadline: DEADLINE, overrides, specs: SPECS };
+    return { processDesign: processDesign, seller: SELLER.address, token: TOKEN, payment: 1000n, chainId: CHAIN_ID, core: CORE, deadline: DEADLINE, overrides, specs: SPECS };
 }
 
 // The seller's own profile, read at acceptance time, binds the process design the
@@ -327,13 +327,13 @@ describe("the process-design-scope fold at root instantiation (audit hole (a), c
             },
         };
         await expect(buildBuyerOffer(buyerW, {
-            processDesign: mismatched, seller: SELLER.address, currency: TOKEN, payment: 1000n,
+            processDesign: mismatched, seller: SELLER.address, token: TOKEN, payment: 1000n,
             chainId: CHAIN_ID, core: CORE, deadline: DEADLINE, overrides, specs: FOLD_SPECS,
         })).rejects.toThrow(/denominated by design/);
         // And the MATCHING pin signs clean — the fold + fill + gate agree, and
         // the signed root commits the provenance leaf.
         const offer = await buildBuyerOffer(buyerW, {
-            processDesign: pinned, seller: SELLER.address, currency: TOKEN, payment: 1000n,
+            processDesign: pinned, seller: SELLER.address, token: TOKEN, payment: 1000n,
             chainId: CHAIN_ID, core: CORE, deadline: DEADLINE, overrides, specs: FOLD_SPECS,
         });
         expect(offer.buyerSig).toBeDefined();
@@ -369,7 +369,7 @@ describe("the designer's values — never changed by a buyer or a seller", () =>
         }],
     });
     const params = (extra: Record<string, Record<string, unknown>>) => ({
-        processDesign: designed, seller: SELLER.address, currency: TOKEN, payment: 1000n,
+        processDesign: designed, seller: SELLER.address, token: TOKEN, payment: 1000n,
         chainId: CHAIN_ID, core: CORE, deadline: DEADLINE, specs: DESIGN_SPECS,
         overrides: { ...overrides, [keyOf("figaro-applicable-law")]: FORUM, ...extra },
     });

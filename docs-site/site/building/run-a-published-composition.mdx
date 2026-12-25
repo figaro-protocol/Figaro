@@ -412,7 +412,7 @@ const before = await snapshot([BUYER.address, ...SELLERS.map((s) => s.key.addres
 // committed root first: no commit lands unless every seller signed.
 const signed = [];
 const result = await originateChain(walletOf(BUYER), pub, addresses, {
-    processDesign: hydrated, currency: TOKEN, chainId: await pub.getChainId(), core: addresses.core, nodes, specs,
+    processDesign: hydrated, token: TOKEN, chainId: await pub.getChainId(), core: addresses.core, nodes, specs,
     deadline: computeDeadline(await readChainTimestamp(pub)),
     channel: { sendOffer: async (seller, offer) => { const r = await channel.sendOffer(seller, offer); if (r) signed.push(r); return r; } },
 });

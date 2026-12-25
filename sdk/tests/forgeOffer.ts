@@ -19,7 +19,7 @@ export async function forgeBuyerOffer(
     });
     const checkoutHash = computeCheckoutHash(agreement);
     const { commitment, typedData } = buildCommitment({
-        processId: ZERO_PROCESS_ID, buyer: account.address, seller: params.seller, token: params.currency,
+        processId: ZERO_PROCESS_ID, buyer: account.address, seller: params.seller, token: params.token,
         payment: params.payment, runningTotal: params.payment,
         checkoutHash, salt: params.salt, commitDeadline: params.deadline,
     }, buildDomain(params.chainId, params.core));

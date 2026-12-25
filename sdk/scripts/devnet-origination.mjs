@@ -145,7 +145,7 @@ export const sellerHandler = ({ specs, readDesign, readProfile }, wallet, { root
 /** The buyer's root order of one line item, signed against `specs`. */
 export const originateOne = ({ specs }, { processDesign, commerceClauseId }, channel, seller, itemName) =>
     originateProcess(buyerW, pub, addresses, {
-        channel, processDesign, seller, currency: TOKEN, payment: PAYMENT, chainId, core: addresses.core, deadline, specs,
+        channel, processDesign, seller, token: TOKEN, payment: PAYMENT, chainId, core: addresses.core, deadline, specs,
         overrides: { [commerceClauseId]: { lineItems: [{ itemId: "sku-1", name: itemName, quantity: 1, unitPrice: PAYMENT.toString() }] } },
     });
 

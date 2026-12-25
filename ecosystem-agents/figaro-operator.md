@@ -239,7 +239,7 @@ channel.register(sellerAddr, makeSellerOfferHandler(sellerWallet, publicClient, 
   specs, readDesign, readProfile,
 }));
 const result = await originateProcess(buyerWallet, publicClient, addresses, {
-  channel, processDesign, seller, currency, payment, chainId, core, overrides, deadline, specs,
+  channel, processDesign, seller, token, payment, chainId, core, overrides, deadline, specs,
 });
 ```
 

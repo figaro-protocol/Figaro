@@ -69,7 +69,7 @@ async function ordersOf(payments: readonly bigint[], parents: readonly number[][
     const paymentOf = new Map(payments.map((p, i) => [`n${i}`, p]));
     const orders = await reconstructOrdersFromProcessDesign(processDesignFrom(parents), {
         buyer: BUYER,
-        currency: TOKEN,
+        token: TOKEN,
         chainId: CHAIN_ID,
         core: CORE,
         specs: SPECS,

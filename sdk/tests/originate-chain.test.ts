@@ -36,7 +36,7 @@ const nodes: ChainNodeSpec[] = [
 const SPECS = specSourceFromFixtures([
     "figaro-commerce", "figaro-courier-process", "figaro-merchant-process",
 ]);
-const params = { processDesign: processDesign, currency: TOKEN, chainId: CHAIN_ID, core: CORE, nodes, salt: () => 42n, deadline: DEADLINE, specs: SPECS };
+const params = { processDesign: processDesign, token: TOKEN, chainId: CHAIN_ID, core: CORE, nodes, salt: () => 42n, deadline: DEADLINE, specs: SPECS };
 
 // A chain-tolerant operator policy: no requireRootShape (sub-orders carry the
 // running cumulative value), the chain's token, cap above the 1800 total.
@@ -138,7 +138,7 @@ describe("the buyer commits only the offer it sent", () => {
     } as unknown as PublicClient;
     const rootParams = {
         processDesign: { ...processDesign, processDesign: { agreements: [processDesign.processDesign.agreements[0]] } },
-        currency: TOKEN, payment: 1000n, chainId: CHAIN_ID, core: CORE,
+        token: TOKEN, payment: 1000n, chainId: CHAIN_ID, core: CORE,
         buyer: BUYER.address, seller: S0.address,
         overrides: nodes[0].overrides, salt: 7n, deadline: DEADLINE, specs: SPECS,
     };

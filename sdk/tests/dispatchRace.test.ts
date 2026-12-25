@@ -50,7 +50,7 @@ const RACE_CTX = { chainId: CHAIN_ID, core: CORE, specs: SPECS };
  *  origination builder and stripped: the struct/agreement construction is
  *  identical between the two legs by design. */
 const draftFor = (candidate: Address, payment: bigint): Promise<CommitmentPayload> => buyerDraft({
-    processDesign, seller: candidate, currency: TOKEN, payment, chainId: CHAIN_ID, core: CORE, deadline: DEADLINE,
+    processDesign, seller: candidate, token: TOKEN, payment, chainId: CHAIN_ID, core: CORE, deadline: DEADLINE,
     overrides: { [keyOf("figaro-commerce")]: itemLine(payment) },
     specs: SPECS,
 });
@@ -63,7 +63,7 @@ describe("validateDraft", () => {
 
     it("rejects a payload carrying a buyer signature — that is an offer, not a draft", async () => {
         const offer = await forgeBuyerOffer(buyerW, {
-            processDesign: processDesign, seller: COURIER_A.address, currency: TOKEN, payment: 1000n, chainId: CHAIN_ID, core: CORE, deadline: DEADLINE,
+            processDesign: processDesign, seller: COURIER_A.address, token: TOKEN, payment: 1000n, chainId: CHAIN_ID, core: CORE, deadline: DEADLINE,
         });
         const check = await validateDraft(offer, COURIER_A.address, undefined, undefined, null, BOUND);
         expect(check.ok).toBe(false);
@@ -199,7 +199,7 @@ const CEILING = 1000n;
  *  payment is the quoted figure, and the line's unit price carries a copy. */
 function requestFor(candidate: Address): CommitmentPayload {
     return buildQuoteRequest({
-        processDesign: processDesign, buyer: BUYER.address, seller: candidate, currency: TOKEN,
+        processDesign: processDesign, buyer: BUYER.address, seller: candidate, token: TOKEN,
         ceiling: CEILING, chainId: CHAIN_ID, core: CORE, pricedFields: PRICED, deadline: DEADLINE, specs: SPECS,
         overrides: {
             [keyOf("figaro-commerce")]: {
@@ -239,7 +239,7 @@ describe("buildQuoteRequest + substitutePricedValue", () => {
         });
         const strangerProcessDesign = hydrateAuthored({ agreements: [{ id: "agreement-0", clauses: { [stranger.clauseKey]: {} }, follows: [] }] });
         const request = (pricedFields: readonly PricedField[]) => buildQuoteRequest({
-            processDesign: strangerProcessDesign, buyer: BUYER.address, seller: COURIER_A.address, currency: TOKEN,
+            processDesign: strangerProcessDesign, buyer: BUYER.address, seller: COURIER_A.address, token: TOKEN,
             ceiling: CEILING, chainId: CHAIN_ID, core: CORE, pricedFields, deadline: DEADLINE, specs: specSourceOf([stranger]),
             overrides: { [stranger.clauseKey]: { rows: [{ count: 1, each: "0" }, { count: 2, each: "0" }] } },
         });
@@ -256,7 +256,7 @@ describe("buildQuoteRequest + substitutePricedValue", () => {
         const { pricedLines: _mark, ...checkout } = raw.block.checkout;
         const unmarked = specSourceOf([viewOf({ ...raw, block: { ...raw.block, checkout } })]);
         expect(buildQuoteRequest({
-            processDesign, buyer: BUYER.address, seller: COURIER_A.address, currency: TOKEN,
+            processDesign, buyer: BUYER.address, seller: COURIER_A.address, token: TOKEN,
             ceiling: CEILING, chainId: CHAIN_ID, core: CORE, pricedFields: [], deadline: DEADLINE, specs: unmarked,
             overrides: { [keyOf("figaro-commerce")]: { lineItems: [{ itemId: "job", name: "Bespoke job", quantity: 1, unitPrice: "0" }] } },
         }).quoteRequest).toEqual({ pricedFields: [] });
@@ -374,13 +374,13 @@ describe("an agreement that composes no line items is quoted and committed on th
 
     it("the buyer drafts at its ceiling, the candidate quotes, the buyer verifies and signs the quoted commitment", async () => {
         const unpriced = buildQuoteRequest({
-            processDesign: bare, buyer: BUYER.address, seller: COURIER_A.address, currency: TOKEN,
+            processDesign: bare, buyer: BUYER.address, seller: COURIER_A.address, token: TOKEN,
             ceiling: CEILING, chainId: CHAIN_ID, core: CORE, pricedFields: [], deadline: DEADLINE, specs: NO_CLAUSES,
         });
         const priced = derivePricedFields(unpriced.agreement.clauses, NO_CLAUSES);
         expect(priced).toEqual([]);
         const req = buildQuoteRequest({
-            processDesign: bare, buyer: BUYER.address, seller: COURIER_A.address, currency: TOKEN,
+            processDesign: bare, buyer: BUYER.address, seller: COURIER_A.address, token: TOKEN,
             ceiling: CEILING, chainId: CHAIN_ID, core: CORE, pricedFields: priced, deadline: DEADLINE, specs: NO_CLAUSES,
         });
         expect(req.commitment.payment).toBe(CEILING);
@@ -465,7 +465,7 @@ describe("the merkle-leaf seam on the race + quote legs (sdk/README.md § 'Proje
      *  alone is allowlist-clean). */
     async function mismatchedDraft(candidate: Address): Promise<CommitmentPayload> {
         const offer = await forgeBuyerOffer(buyerW, {
-            processDesign: processDesign, seller: candidate, currency: TOKEN, payment: 1000n,
+            processDesign: processDesign, seller: candidate, token: TOKEN, payment: 1000n,
             chainId: CHAIN_ID, core: CORE, deadline: DEADLINE,
             overrides: restatedCommerce(BAD_TOKEN, "1000"),
         });
@@ -495,7 +495,7 @@ describe("the merkle-leaf seam on the race + quote legs (sdk/README.md § 'Proje
 
     it("a clean draft still countersigns with the gate on (specs via the mountable handler too)", async () => {
         const offer = await buildBuyerOffer(buyerW, {
-            processDesign: processDesign, seller: COURIER_A.address, currency: TOKEN, payment: 1000n,
+            processDesign: processDesign, seller: COURIER_A.address, token: TOKEN, payment: 1000n,
             chainId: CHAIN_ID, core: CORE, deadline: DEADLINE,
             overrides: fullCommerce("1000"), specs: SPECS,
         });
@@ -517,7 +517,7 @@ describe("the merkle-leaf seam on the race + quote legs (sdk/README.md § 'Proje
         const reply = await quoteDraft(courierAW, clean, CTX, SPECS, () => 700n, quotePolicy, processDesign, BOUND);
         expect(reply?.sellerSig).toBeDefined();
         const tampered = buildQuoteRequest({
-            processDesign: processDesign, buyer: BUYER.address, seller: COURIER_A.address, currency: TOKEN,
+            processDesign: processDesign, buyer: BUYER.address, seller: COURIER_A.address, token: TOKEN,
             ceiling: CEILING, chainId: CHAIN_ID, core: CORE, pricedFields: PRICED, deadline: DEADLINE, specs: SPECS,
             overrides: restatedCommerce(BAD_TOKEN, "0"),
         });
@@ -536,7 +536,7 @@ describe("the merkle-leaf seam on the race + quote legs (sdk/README.md § 'Proje
 
     it("validateDraft, counterSignDraft and quoteDraft refuse a draft missing a clause of the registered agreement it names", async () => {
         const offer = await buildBuyerOffer(buyerW, {
-            processDesign: processDesign, seller: COURIER_A.address, currency: TOKEN, payment: 1000n,
+            processDesign: processDesign, seller: COURIER_A.address, token: TOKEN, payment: 1000n,
             chainId: CHAIN_ID, core: CORE, deadline: DEADLINE,
             overrides: fullCommerce("1000"), specs: SPECS,
         });
