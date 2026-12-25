@@ -50,7 +50,7 @@
  */
 import { test, expect } from './devnet-multi-test';
 import type { Hex } from 'viem';
-import { keyOf, primeRegisteredClauseSpecs, canvasOrders, openOrderRegistry, registryClause, DESIGNER_HUB_PATH, waitForDesignerCanvas, openNewDesign, reviewDraft, saveDraft, reopenDraft } from './devnet-helpers';
+import { keyOf, primeRegisteredClauseSpecs, canvasOrders, openOrderRegistry, registryClause, DESIGNER_HUB_PATH, waitForDesignerCanvas, openNewDesign, reviewDraft, saveDraft, reopenDraft, drawerClause } from './devnet-helpers';
 import type { Page } from '@playwright/test';
 import { DRAFT_INDEX_KEY, NEW_DESIGN_AUTOSAVE_KEY } from '@/lib/designer/syntheticDesignStore';
 import { composedClauseChip } from './probeProcessDesign';
@@ -84,9 +84,7 @@ test.beforeAll(async () => {
 async function openGeoToggle(page: Page) {
     await canvasOrders(page).openRoot();
     await openOrderRegistry(page);
-    const box = registryClause(page, GEO_CLAUSE_KEY);
-    await expect(box, 'drawer surfaces the geo clause').toHaveCount(1, { timeout: 20000 });
-    return box;
+    return drawerClause(page, GEO_CLAUSE_KEY, 'drawer surfaces the geo clause');
 }
 
 test.describe('Designer AgreementDrawer (devnet)', () => {

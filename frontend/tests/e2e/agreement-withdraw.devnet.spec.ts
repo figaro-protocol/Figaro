@@ -60,7 +60,8 @@ import { type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
     confirmAgreementPreviews, discoverAnchoredProcessDesigns, isBindingOf, memberProfileBindings, readAgreementBinding, waitForConnected, RPC_URL, LOCAL_ANVIL,
-    publishSealingKeys, canvasOrders, openOrderRegistry, localPublicClient, keyRegistryAddress, registeredKeys, registryClause, openOrderAgreements, DESIGNER_HUB_PATH, openNewDesign,
+    publishSealingKeys, canvasOrders, openOrderRegistry, localPublicClient, keyRegistryAddress, registeredKeys, openOrderAgreements, DESIGNER_HUB_PATH, openNewDesign,
+    drawerClause,
 } from './devnet-helpers';
 import { attachLocalSigner } from './local-signer';
 import { makeProbeSpec, publishProbeProcessDesign, registerProbeClause } from './probeProcessDesign';
@@ -127,8 +128,7 @@ test.describe('The list of keys (agreement kind) withdraw — the designer recla
 
         await canvasOrders(page).openRoot();
         await openOrderRegistry(page);
-        const probe = registryClause(page, clauseKey);
-        await expect(probe, 'the drawer surfaces the just-registered probe clause').toHaveCount(1, { timeout: 20000 });
+        const probe = await drawerClause(page, clauseKey, 'the drawer surfaces the just-registered probe clause');
         await probe.check();
 
         // ── REGISTER ON ITS OWN (staked intent): the drawer's agreements tab

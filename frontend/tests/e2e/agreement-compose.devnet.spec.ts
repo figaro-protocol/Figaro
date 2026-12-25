@@ -25,27 +25,24 @@
  *   hydrated design commits and resolves; each order's agreement names both
  *   keys in its provenance.
  */
-import { createWalletClient, http, parseEther, type Hex } from 'viem';
+import { parseEther, type Hex } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import {
-    ERC20_ABI,
     MEMBERS_REGISTRY_ABI,
     agreementHashOf,
-    calculateBonds,
     generateSalt,
     reconstructOrdersFromProcessDesign,
     processDesignHashOf,
 } from '@figaro-protocol/sdk';
-import { CORE_ABI } from '@/lib/core/contracts';
 import { test, expect } from './devnet-multi-test';
 import {
-    LOCAL_ANVIL, RPC_URL, discoverAnchoredProcessDesigns, keyOf, localPublicClient, pinJSONToIPFS, primeRegisteredClauseSpecs, publishOrAdoptReviewed,
+    LOCAL_ANVIL, discoverAnchoredProcessDesigns, keyOf, localPublicClient, pinJSONToIPFS, primeRegisteredClauseSpecs, publishOrAdoptReviewed,
     readAgreementBinding, readLocalDeploymentConfig, referenceProcessDesignBuilt, readRegisteredAgreementDocument, waitForConnected, reviewDraft, isRegisteredMember, composeCommerceOn,
     registryClause, composeClauseOn, openOrderAgreements, canvasOrders, openNewDesign,
 } from './devnet-helpers';
 import { makeProbeSpec, registerProbeClause } from './probeProcessDesign';
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from '../anvilAccounts';
-import { registerAgreementFromDrawer, fundDevnetWallets } from './devnet-steps';
+import { registerAgreementFromDrawer, fundDevnetWallets, sendAs, commitRootOrder, resolveRootOrder } from './devnet-steps';
 
 // The buyer is anvil[0] (the minter); the root order's seller is the
 // data-market member A wallet (36) — registered if absent, never re-profiled,
@@ -65,7 +62,6 @@ test.describe('AGREEMENTS — bind a registered agreement, compose a new one, pu
         const membersRegistry = config.membersRegistry as Hex;
         expect(core && token && membersRegistry, 'full deployment record (run ./scripts/deploy-local.sh)').toBeTruthy();
         const publicClient = localPublicClient();
-        const receipt = (hash: Hex) => publicClient.waitForTransactionReceipt({ hash });
 
         // ── The registered agreement the root agreement binds: the point-of-sale
         //    reference's, derived as the seeding derives it and read BY KEY. ──
@@ -134,17 +130,12 @@ test.describe('AGREEMENTS — bind a registered agreement, compose a new one, pu
         const buyer = privateKeyToAccount(BUYER_KEY);
         const seller = privateKeyToAccount(SELLER_KEY);
         const subSeller = privateKeyToAccount(generatePrivateKey());
-        const buyerWallet = createWalletClient({ account: buyer, chain: LOCAL_ANVIL, transport: http(RPC_URL) });
-        const sellerWallet = createWalletClient({ account: seller, chain: LOCAL_ANVIL, transport: http(RPC_URL) });
-        const subSellerWallet = createWalletClient({ account: subSeller, chain: LOCAL_ANVIL, transport: http(RPC_URL) });
         await fundDevnetWallets([subSeller.address, seller.address, buyer.address]);
         // The root seller's member stake is live before the clock moves.
         if (!(await isRegisteredMember(seller.address))) {
             const deposit = await publicClient.readContract({ address: membersRegistry, abi: MEMBERS_REGISTRY_ABI, functionName: 'registrationDeposit' });
             const { uri } = await pinJSONToIPFS({ subjectAddress: seller.address, name: 'Skyline Survey Works', specialty: 'aerial survey flights' });
-            await receipt(await sellerWallet.writeContract({
-                address: membersRegistry, abi: MEMBERS_REGISTRY_ABI, functionName: 'register', args: [uri], value: deposit,
-            }));
+            await sendAs(seller, { address: membersRegistry, abi: MEMBERS_REGISTRY_ABI, functionName: 'register', args: [uri] }, deposit);
         }
 
         const payment = parseEther('1');
@@ -167,29 +158,16 @@ test.describe('AGREEMENTS — bind a registered agreement, compose a new one, pu
             deadline: chainNow + 3600n,
         });
         expect(orders).toHaveLength(2);
-        const walletOf = (address: string) => (address.toLowerCase() === seller.address.toLowerCase() ? sellerWallet : subSellerWallet);
+        const sellerOf = (address: string) => (address.toLowerCase() === seller.address.toLowerCase() ? seller : subSeller);
         for (const order of orders) {
             const entry = anchored!.agreements.find((s) => s.id === order.nodeId)!;
             expect(order.agreement.provenance, 'each order names its registered agreement and the process design')
                 .toEqual({ agreementHash: entry.agreementHash, processDesignHash: anchored!.processDesignHash });
-            const { buyerBond, sellerBond } = calculateBonds(order.runningTotal, order.payment);
-            await receipt(await buyerWallet.writeContract({ address: token, abi: ERC20_ABI, functionName: 'approve', args: [core, buyerBond] }));
-            const orderSellerWallet = walletOf(order.commitment.seller);
-            await receipt(await orderSellerWallet.writeContract({ address: token, abi: ERC20_ABI, functionName: 'approve', args: [core, sellerBond] }));
-            const buyerSig = await buyerWallet.signTypedData(order.typedData);
-            const sellerSig = await orderSellerWallet.signTypedData(order.typedData);
-            const committed = await receipt(await buyerWallet.writeContract({
-                address: core, abi: CORE_ABI, functionName: 'commit', args: [order.commitment, buyerSig, sellerSig],
-            }));
-            expect(committed.status, `order ${order.nodeId} commits`).toBe('success');
+            await test.step(`order ${order.nodeId} commits`, () => commitRootOrder(buyer, sellerOf(order.commitment.seller), order));
         }
         // The root signs processId 0; every sub-order names the derived id.
         const processId = orders[orders.length - 1].processId as Hex;
-        const resolved = await receipt(await buyerWallet.writeContract({
-            address: core, abi: CORE_ABI, functionName: 'resolveProcess',
-            args: [processId, orders.map((o) => o.commitment)],
-        }));
-        expect(resolved.status, 'the buyer resolves the process').toBe('success');
+        await resolveRootOrder(buyer, processId, orders.map((o) => o.commitment));
     });
     test('a designer registers an agreement on its own from the drawer, and the drawer offers it', async ({ page }) => {
         await primeRegisteredClauseSpecs();

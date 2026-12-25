@@ -15,6 +15,8 @@ import {
     type GetContractEventsParameters,
     type GetContractEventsReturnType,
     type PublicClient,
+    maxUint256,
+    parseEther,
 } from 'viem';
 import { privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import { ANVIL_KEYS } from '../anvilAccounts';
@@ -270,6 +272,25 @@ export async function namePayoutRoutingContract(page: Page, contract: Hex): Prom
     await page.getByTestId('payout-routing-contract-save').click();
     await expect(page.getByTestId('payout-routing-contract-address'), 'the panel shows the named contract in full').toHaveText(contract);
 }
+
+/** On the open payout-routing panel, two legs routed onward: 0.3 to the first
+ *  recipient and 0.25 to the second, executed until the panel confirms it.
+ *  `message` is that confirmation's. */
+export async function routeTwoLegs(page: Page, recipients: readonly [Hex, Hex], message: string): Promise<void> {
+    await page.getByTestId('payout-routing-recipient-0').fill(recipients[0]);
+    await page.getByTestId('payout-routing-amount-0').fill('0.3');
+    await page.getByTestId('payout-routing-add-leg').click();
+    await page.getByTestId('payout-routing-recipient-1').fill(recipients[1]);
+    await page.getByTestId('payout-routing-amount-1').fill('0.25');
+    await page.getByTestId('payout-routing-execute').click();
+    await expect(page.getByTestId('payout-routing-success'), message).toBeVisible({ timeout: 60000 });
+}
+
+/** The allowance left once `total` is spent from the allowance `before`: an
+ *  unlimited one stays, one that covered the total loses it, a short one was
+ *  topped up to exactly the total and is consumed. */
+export const spentAllowance = (before: bigint, total: bigint): bigint =>
+    before === maxUint256 ? maxUint256 : before >= total ? before - total : 0n;
 
 /** A read-only viem client on the local Anvil chain. */
 export function localPublicClient() {
@@ -1398,6 +1419,21 @@ export async function forEachCheckoutField(
     for (let i = 0; i < n; i++) await action(controls.nth(i));
 }
 
+/** The checkout values of one aerial-survey order: the flight line, the
+ *  window and the surveyor's credential as given, the route, and data terms
+ *  that permit the buyer's disclosure. */
+export function aerialSurveyFills(window: { windowStart: string; windowEnd: string }, credential: Record<string, unknown>) {
+    return {
+        [keyOf('figaro-commerce')]: {
+            lineItems: [{ itemId: 'survey-flight', name: 'Aerial survey flight', quantity: 1, unitPrice: parseEther('1').toString() }],
+        },
+        [keyOf('figaro-schedule')]: window,
+        [keyOf('figaro-geolocation')]: { geocodeStandard: 'geohash', origin: '9q8yyk', destination: '9q8yys' },
+        [keyOf('figaro-credential')]: credential,
+        [keyOf('figaro-data-terms')]: { buyerDisclosure: 'permit' },
+    };
+}
+
 /** Fill the delivery process design's GENERAL-clause transaction particulars on the
  *  buyer's checkout view. Design time is STRUCTURAL:
  *  process designs arrive value-free by construction; the buyer authors the
@@ -1465,6 +1501,14 @@ export async function composeCommerceOn(page: Page, orderIds: readonly string[] 
 
 /** The checkbox of the clause `clauseKey` on the open drawer's registry tab. */
 export const registryClause = (page: Page, clauseKey: Hex) => page.getByTestId(`drawer-registry-clause-${clauseKey}`);
+
+/** The registry tab's row for `clauseKey`, awaited into existence: the drawer
+ *  lists a clause once its spec is read from the chain and IPFS. */
+export async function drawerClause(page: Page, clauseKey: Hex, message: string) {
+    const box = registryClause(page, clauseKey);
+    await expect(box, message).toHaveCount(1, { timeout: 20000 });
+    return box;
+}
 
 /** The designer composes the clause `clauseKey` on the order `orderId` (or the one the open drawer is on): its registry tab, the clause checked. */
 export async function composeClauseOn(page: Page, clauseKey: Hex, orderId?: string): Promise<void> {

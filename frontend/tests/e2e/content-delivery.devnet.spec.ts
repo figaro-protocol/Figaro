@@ -54,6 +54,7 @@ import {
     publishOrAdoptReviewed, keyOf, primeRegisteredClauseSpecs, composeCommerceOn, E2E_HANDOFF_OVER_XMTP, xmtpInboxOnLocalBroker, openFreshDesigner,
     publishSealingKeys, mockBusMessageTypes, reviewDraft, onboardSeller, canvasOrders, openOrderRegistry, pinnedAgreementText, checkoutField,
     registryClause,
+    drawerClause,
 } from './devnet-helpers';
 import { decodeContentFromSpec, encodeContentFromSpec } from '@figaro-protocol/sdk/clauses';
 import { getClauseSpec } from '@/lib/shared/clauseSpecSource';
@@ -118,8 +119,7 @@ test.describe('CONTENT DELIVERY — the digital hand-off ceremony, encrypted to 
         await openOrderRegistry(page);
         // The designer composes the commerce clause, as any clause.
         await composeCommerceOn(page);
-        const checkbox = registryClause(page, TARGET_CLAUSE);
-        await expect(checkbox, `the drawer surfaces ${TARGET_CLAUSE} from the live registry`).toHaveCount(1, { timeout: 20000 });
+        const checkbox = await drawerClause(page, TARGET_CLAUSE, `the drawer surfaces ${TARGET_CLAUSE} from the live registry`);
         await checkbox.check();
         // The composition IS the freelancer reference (process-designs/freelancer.json):
         // content-handoff + geolocation. Identity is the

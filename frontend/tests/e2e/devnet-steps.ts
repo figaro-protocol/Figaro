@@ -299,6 +299,15 @@ export const attestations = (
     address: emitter, abi: ATTESTATION_COORDINATOR_ABI, eventName: 'Attestation', args, fromBlock: 0n,
 });
 
+/** The attestation `attester` filed on the process for the clause's stage `stage`, once the chain holds it. */
+export async function landedAttestation(processId: Hex, clauseKey: Hex, stage: number, attester: Hex, message: string) {
+    const find = async () => (await attestations({ processId })).find((e) => Number(e.args.stage) === stage
+        && (e.args.clauseId as string).toLowerCase() === clauseKey.toLowerCase()
+        && (e.args.attester as string).toLowerCase() === attester.toLowerCase());
+    await expect.poll(async () => !!(await find()), { timeout: 60000, message }).toBe(true);
+    return (await find())!;
+}
+
 /** How many orders committed on the Core stand in a process no buyer has resolved, whoever's they are. */
 export async function inFlightOrders(): Promise<number> {
     const core = readLocalDeploymentConfig().figaroCore as Hex;
@@ -682,6 +691,19 @@ export const witnessInput = (page: Page, clauseKey: Hex, field: string): Locator
 export const witnessExecute = (capability: Locator | Page): Locator =>
     capability.getByTestId('capability-execute-submit-clause-attestation');
 
+/**
+ * A witness filed through `capability` lands on the timeline: the row of its
+ * `stage` appears, labeled by the clause spec's `title`, and the capability
+ * stays offered, since a witness is repeatable while the order is unresolved.
+ */
+export async function expectWitnessLanded(page: Page, capability: Locator, stage: number, title: string): Promise<void> {
+    const row = page.getByTestId(`timeline-event-stage-${stage}`).first();
+    await expect(row, 'the witness attestation lands on the timeline').toBeVisible({ timeout: 60000 });
+    await expect(row, 'the row is labeled by the spec title').toContainText(title);
+    await expect(capability, 'the witness capability remains offered after filing (repeatable while unresolved)')
+        .toBeVisible({ timeout: 15000 });
+}
+
 /** On the open audit page, the rows of the cash-flow log: the line table of the process's consolidated statement. */
 export const auditCashflowRows = (page: Page): Locator =>
     page.locator('[data-testid="document-lines-financial-statements-process"] tbody tr');
@@ -742,7 +764,7 @@ export async function verifyAgreementOnAudit(
 }
 
 /** `member`'s published profile binds the design `slug`: its editor adds the binding when it is not there. */
-export async function ensureDesignBound(page: Page, member: Hex, slug: string): Promise<Hex> {
+export async function ensureDesignBound(page: Page, member: Hex, slug: string, lands = "the member's binding lands"): Promise<Hex> {
     const hash = await anchoredProcessDesignHash(slug);
     const bound = async () => (await memberProfileBindings(member)).some((b) => isBindingOf(b, hash));
     if (!(await bound())) {
@@ -752,7 +774,7 @@ export async function ensureDesignBound(page: Page, member: Hex, slug: string): 
         await row.locator('input[type="checkbox"]').first().check();
         await page.getByRole('button', { name: 'Save changes' }).click();
     }
-    await expect.poll(bound, { timeout: 60000, message: "the member's binding lands" }).toBe(true);
+    await expect.poll(bound, { timeout: 60000, message: lands }).toBe(true);
     return hash;
 }
 
@@ -890,6 +912,21 @@ export async function seedOneItemSeller(walletKey: Hex, listing: {
         },
     });
     return catalogURI;
+}
+
+/**
+ * The wallet of `walletKey` is a seller bound to the listing's design: when its
+ * pinned profile does not bind it yet, the listing is seeded and the binding
+ * polled for, with `message` naming the seller. Returns the wallet's address.
+ */
+export async function ensureBoundSeller(walletKey: Hex, listing: Parameters<typeof seedOneItemSeller>[1], message: string): Promise<Hex> {
+    const { address } = privateKeyToAccount(walletKey);
+    const bound = async () => (await memberProfileBindings(address)).some((b) => isBindingOf(b, listing.processDesignHash));
+    if (!(await bound())) {
+        await seedOneItemSeller(walletKey, listing);
+        await expect.poll(bound, { timeout: 60000, message }).toBe(true);
+    }
+    return address;
 }
 
 /** A courier registered with one delivery item at `price`, bound to the design `processDesignHash`. */

@@ -44,7 +44,7 @@ import {
 import { keyOf, primeRegisteredClauseSpecs, publishSealingKeys, onboardSeller, pinnedAgreementText, localPublicClient, checkoutField, registryClause, publishSingleOrderDesign } from './devnet-helpers';
 import { makeProbeSpec, makeProbeWitnessSpec, registerProbeClause } from './probeProcessDesign';
 import { anchorAgreement } from '@figaro-protocol/sdk';
-import { committedOrders, confirmPreview, openCheckout, placeOrder, resolveProcess, sendSealed, tradeBalances, verifyAgreementOnAudit, openOrders, openOrderPage, witnessCapability, witnessInput, witnessExecute, openAuditEvidence, acceptCommitted } from './devnet-steps';
+import { committedOrders, confirmPreview, openCheckout, placeOrder, resolveProcess, sendSealed, tradeBalances, verifyAgreementOnAudit, openOrders, openOrderPage, witnessCapability, witnessInput, witnessExecute, openAuditEvidence, acceptCommitted, expectWitnessLanded } from './devnet-steps';
 
 // Clause keys are located by the names their specs carry (`keyOf`), over
 // the specs the chain registered — primed once per file.
@@ -246,17 +246,7 @@ test.describe('PERMISSIONLESS CLAUSE — the definition of green (devnet)', () =
         ).toBeVisible({ timeout: 30000 });
         await witnessInput(page, WITNESS_KEY, 'probeReading').fill('42');
         await witnessExecute(witnessCap).click();
-        const witnessRow = page.getByTestId('timeline-event-stage-1').first();
-        await expect(
-            witnessRow,
-            'the witness attestation lands on the timeline',
-        ).toBeVisible({ timeout: 60000 });
-        await expect(witnessRow, 'the row is labeled by the never-seen spec title')
-            .toContainText(WITNESS_TITLE);
-        await expect(
-            witnessCap,
-            'the witness capability remains offered (repeatable while the order is active)',
-        ).toBeVisible({ timeout: 15000 });
+        await expectWitnessLanded(page, witnessCap, 1, WITNESS_TITLE);
 
         // ── BUYER ORDERS LIST — IN PROGRESS: before resolving, the buyer reads the
         //    actor-neutral /orders list. It is event-driven: useWalletProcessRows

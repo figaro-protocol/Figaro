@@ -84,18 +84,20 @@
  */
 import fs from 'fs';
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
-import { maxUint256, parseEther, type Hex } from 'viem';
+import { parseEther, type Hex } from 'viem';
 import {
     assertPinnedInIpfs, confirmAgreementPreviews, deliveryClauseKeys, keyOf, primeRegisteredClauseSpecs, DELIVERY_DEVICE, ensureDeliveryProcessDesign, fillDeliveryCheckout, ladderLabelsOf,
     memberProfileBindings, anchoredProcessDesignHash, isBindingOf, deployPayoutRoutingStandIn, namePayoutRoutingContract, publishSealingKeys,
     pinnedAgreementText, standAtDeliveryDevice, ipfsCat,
+    routeTwoLegs,
+    spentAllowance,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS } from '../anvilAccounts';
 import { anchorAgreement } from '@figaro-protocol/sdk';
 import { calculateBonds, computeClauseLeaf, type AgreementClause } from '@figaro-protocol/sdk';
 import { encodeGeohash } from '@figaro-protocol/sdk/derive';
 import { getClauseSpec } from '@/lib/shared/clauseSpecSource';
-import { acceptOrderAs, committedOrders, openCheckout, placeOrder, resolveProcess, sendSealed, walkLadderStages, tokenAllowance, attestations, openOrderPage, witnessCapability, witnessInput, witnessExecute, openAudit, expectEvidenceLeaves, verifyAgreementOnAudit, designates, coreTokenBalances, contributorBreakdown, auditCashflowRows, orderAcceptor, tradeBalances } from './devnet-steps';
+import { acceptOrderAs, committedOrders, openCheckout, placeOrder, resolveProcess, sendSealed, walkLadderStages, tokenAllowance, attestations, openOrderPage, witnessCapability, witnessInput, witnessExecute, openAudit, expectEvidenceLeaves, verifyAgreementOnAudit, designates, coreTokenBalances, contributorBreakdown, auditCashflowRows, orderAcceptor, tradeBalances, ensureDesignBound } from './devnet-steps';
 
 
 const BUYER = ANVIL_ACCOUNTS[2] as Hex; // anvil[2] — a buyer no other spec uses
@@ -208,17 +210,7 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
         await expect.poll(merchantConformant, {
             timeout: 60000, message: "the merchant's re-pinned profile carries the binding + courier designation",
         }).toBe(true);
-        if (!(await memberProfileBindings(COURIER)).some((b) => isBindingOf(b, deliveryHash))) {
-            await gotoAsWallet(page, COURIER, '/members/edit/processes?e2e=devnet');
-            const row = page.getByTestId(`seller-process-design-row-${deliverySlug}`);
-            await row.waitFor({ state: 'visible', timeout: 30000 });
-            await row.locator('input[type="checkbox"]').first().check();
-            await page.getByRole('button', { name: 'Save changes' }).click();
-        }
-        await expect.poll(async () =>
-            (await memberProfileBindings(COURIER)).some((b) => isBindingOf(b, deliveryHash)), {
-            timeout: 60000, message: "the courier's re-pinned profile carries the binding",
-        }).toBe(true);
+        await ensureDesignBound(page, COURIER, deliverySlug, "the courier's re-pinned profile carries the binding");
 
         // ── BASELINES for every party, before any bond moves. ──
         const queryCommitted = () => committedOrders(BUYER);
@@ -796,16 +788,7 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
         const routing = page.getByTestId('payout-routing');
         await expect(routing, 'the routing surface derives for the resolved seller').toBeVisible({ timeout: 30000 });
         await namePayoutRoutingContract(page, payoutRouter);
-        await page.getByTestId('payout-routing-recipient-0').fill(MERCHANT_SUPPLIER);
-        await page.getByTestId('payout-routing-amount-0').fill('0.3');
-        await page.getByTestId('payout-routing-add-leg').click();
-        await page.getByTestId('payout-routing-recipient-1').fill(MERCHANT_LANDLORD);
-        await page.getByTestId('payout-routing-amount-1').fill('0.25');
-        await page.getByTestId('payout-routing-execute').click();
-        await expect(
-            page.getByTestId('payout-routing-success'),
-            'the batch routes (approve + one atomic disperse)',
-        ).toBeVisible({ timeout: 60000 });
+        await routeTwoLegs(page, [MERCHANT_SUPPLIER, MERCHANT_LANDLORD], 'the batch routes (approve + one atomic disperse)');
         expect(await balanceOf(MERCHANT_SUPPLIER) - supplier0, 'the supplier leg arrived exactly').toBe(parseEther('0.3'));
         expect(await balanceOf(MERCHANT_LANDLORD) - landlord0, 'the landlord leg arrived exactly').toBe(parseEther('0.25'));
         expect(merchantSettled - await balanceOf(MERCHANT), 'the merchant paid exactly the batch total').toBe(parseEther('0.55'));
@@ -816,6 +799,6 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
         expect(
             await allowanceToRouter(),
             'the merchant authorized the payout-routing contract for exactly the batch total',
-        ).toBe(allowance0 === maxUint256 ? maxUint256 : allowance0 >= batchTotal ? allowance0 - batchTotal : 0n);
+        ).toBe(spentAllowance(allowance0, batchTotal));
     });
 });

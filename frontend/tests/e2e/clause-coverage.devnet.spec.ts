@@ -62,7 +62,7 @@ import { keccak256 } from 'viem';
 import { anchorAgreement, ATTESTATION_COORDINATOR_ABI } from '@figaro-protocol/sdk';
 import { clauseIsProcessDesignScoped, getClauseSpec } from '@/lib/shared/clauseSpecSource';
 import type { Page } from '@playwright/test';
-import { committedOrders, openCheckout, placeOrder, sendSealed, tradeBalances, verifyAgreementOnAudit, attestations, confirmPreview, openOrderPage, witnessCapability, witnessInput, witnessExecute, openAuditEvidence, acceptCommitted } from './devnet-steps';
+import { committedOrders, openCheckout, placeOrder, sendSealed, tradeBalances, verifyAgreementOnAudit, attestations, confirmPreview, openOrderPage, witnessCapability, witnessInput, witnessExecute, openAuditEvidence, acceptCommitted, expectWitnessLanded } from './devnet-steps';
 
 
 
@@ -623,19 +623,7 @@ test.describe('PER-CLAUSE COVERAGE — each seeded clause no other e2e drives fl
                 // UI reaction: the witness lands on the timeline — the row's
                 // stable testid carries the stage code; its visible text is the
                 // clause's own title (spec-derived, never frontend copy).
-                const witnessRow = page.getByTestId(`timeline-event-stage-${witnessStage}`).first();
-                await expect(
-                    witnessRow,
-                    'the witness attestation lands on the timeline',
-                ).toBeVisible({ timeout: 60000 });
-                await expect(witnessRow, 'the row is labeled by the spec title')
-                    .toContainText(registeredSpec!.title);
-                // Repeatable while the order is active: filing once does NOT
-                // retire the capability (periodic records are the point).
-                await expect(
-                    witnessCap,
-                    'the witness capability remains offered after filing (repeatable while unresolved)',
-                ).toBeVisible({ timeout: 15000 });
+                await expectWitnessLanded(page, witnessCap, witnessStage, registeredSpec!.title);
 
                 // Out-of-band: the Attestation event landed at the declared
                 // stage, attested by the seller — read fresh from the chain.

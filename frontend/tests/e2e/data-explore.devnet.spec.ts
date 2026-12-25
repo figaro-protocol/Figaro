@@ -109,7 +109,7 @@ import {
     type VenueEvent,
 } from '@figaro-protocol/sdk/derive';
 import { formatToken } from '@/lib/shared/utils';
-import { LOCAL_ANVIL, RPC_URL, discoverAnchoredProcessDesigns, localPublicClient, pinWitnessBytes, readAgreementBinding, readLocalDeploymentConfig, keyOf, primeRegisteredClauseSpecs, IPFS_GATEWAY_URL } from './devnet-helpers';
+import { LOCAL_ANVIL, RPC_URL, discoverAnchoredProcessDesigns, localPublicClient, pinWitnessBytes, readAgreementBinding, readLocalDeploymentConfig, keyOf, primeRegisteredClauseSpecs, IPFS_GATEWAY_URL, aerialSurveyFills } from './devnet-helpers';
 import { CORE_ABI } from '@/lib/core/contracts';
 import { TEST_TOKEN_ABI, sendAs, attestDirect, commitDesignOrder, attestations, fundDevnetWallets } from './devnet-steps';
 
@@ -272,23 +272,18 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
         // ── ONE bonded process through the SDK's ONE process design walk: the
         //    client (buyer) books the surveyor (seller); value legs asserted
         //    from the token contract (the e2e value-legs rule). ──
-        const seeded = await commitDesignOrder(aerial!, client, surveyor, parseEther('1'), {
-            [keyOf('figaro-commerce')]: {
-                lineItems: [{ itemId: 'survey-flight', name: 'Aerial survey flight', quantity: 1, unitPrice: parseEther('1').toString() }],
-            },
-            [keyOf('figaro-schedule')]: { windowStart: '2026-09-15T09:00:00Z', windowEnd: '2026-09-15T13:00:00Z' },
-            [GEO]: { geocodeStandard: 'geohash', origin: '9q8yyk', destination: '9q8yys' },
+        const seeded = await commitDesignOrder(aerial!, client, surveyor, parseEther('1'), aerialSurveyFills(
+            { windowStart: '2026-09-15T09:00:00Z', windowEnd: '2026-09-15T13:00:00Z' },
             // The surveyor's own credential declaration (its issuing
             // institution's register, the credential's name, its
             // identifier): the app's checkout folds it from the
             // seller's profile; no agreement names the institution.
-            [CREDENTIAL]: {
+            {
                 credentialRegisterUri: 'https://uav-register.example/registrations?entry={id}',
                 credentialTitle: 'Remote pilot certificate',
                 credentialId: 'RPC-107-0077',
             },
-            [DATA_TERMS]: { buyerDisclosure: 'permit' },
-        }, undefined, 'the aerial-survey reference');
+        ), undefined, 'the aerial-survey reference');
         const { order } = seeded;
         const processId = seeded.event.args.processId as Hex;
 

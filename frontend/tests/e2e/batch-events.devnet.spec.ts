@@ -70,9 +70,9 @@
  * populate-test-data, as every devnet spec does; needs nothing it seeds.
  */
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
-import { keccak256, maxUint256, parseEther, stringToHex, type Hex, type PublicClient } from 'viem';
+import { keccak256, parseEther, stringToHex, type Hex, type PublicClient } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { LOCAL_ANVIL, RPC_URL, deployPayoutRoutingStandIn, discoverAnchoredProcessDesigns, expectOrderFeeSharesReceived, keyOf, localPublicClient, namePayoutRoutingContract, pinJSONToIPFS, primeRegisteredClauseSpecs, readLocalDeploymentConfig, waitForConnected, seedAgreementLocator } from './devnet-helpers';
+import { LOCAL_ANVIL, RPC_URL, deployPayoutRoutingStandIn, discoverAnchoredProcessDesigns, expectOrderFeeSharesReceived, keyOf, localPublicClient, namePayoutRoutingContract, pinJSONToIPFS, primeRegisteredClauseSpecs, readLocalDeploymentConfig, waitForConnected, seedAgreementLocator, routeTwoLegs, spentAllowance } from './devnet-helpers';
 import { attachLocalSigner } from './local-signer';
 import { publishProbeProcessDesign } from './probeProcessDesign';
 import { expectBatchCompleted, requireRelayBinary, submitRelayCommit, withRelay } from './relayProcess';
@@ -84,7 +84,7 @@ import {
 import { ATTEST_SELLER_TYPES, SequencerClient } from '@figaro-protocol/sdk/agent';
 import { specSource } from '@/lib/shared/clauseSpecSource';
 import { ZERO_ADDRESS } from '@/lib/shared/evm';
-import { tokenBalance, specKey, sendAs, rootCommitment, rootOrderFrom, attestations, openOrderPage, openAudit, fundDevnetWallets, mintTestTokens } from './devnet-steps';
+import { tokenBalance, specKey, sendAs, rootCommitment, rootOrderFrom, attestations, openOrderPage, openAudit, fundDevnetWallets, mintTestTokens, tokenAllowance } from './devnet-steps';
 
 const RELAY_PORT = 3011;
 
@@ -349,8 +349,7 @@ test.describe('BATCH EVENTS — a batch-resolved order renders from chain events
             const PAYOUT_FIRST = '0x00000000000000000000000000000000000000c3' as Hex;
             const PAYOUT_SECOND = '0x00000000000000000000000000000000000000d4' as Hex;
             const payoutRouter = await deployPayoutRoutingStandIn();
-            const allowanceToRouter = () =>
-                publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'allowance', args: [SELLER.address, payoutRouter] }) as Promise<bigint>;
+            const allowanceToRouter = () => tokenAllowance(token, SELLER.address, payoutRouter);
             const [first0, second0, sellerPaid, allowance0] = await Promise.all([
                 balanceOf(PAYOUT_FIRST), balanceOf(PAYOUT_SECOND), balanceOf(SELLER.address), allowanceToRouter(),
             ]);
@@ -360,20 +359,13 @@ test.describe('BATCH EVENTS — a batch-resolved order renders from chain events
             await expect(page.getByTestId('payout-routing'), 'the routing surface derives for the seller of a batch-resolved order')
                 .toBeVisible({ timeout: 60000 });
             await namePayoutRoutingContract(page, payoutRouter);
-            await page.getByTestId('payout-routing-recipient-0').fill(PAYOUT_FIRST);
-            await page.getByTestId('payout-routing-amount-0').fill('0.3');
-            await page.getByTestId('payout-routing-add-leg').click();
-            await page.getByTestId('payout-routing-recipient-1').fill(PAYOUT_SECOND);
-            await page.getByTestId('payout-routing-amount-1').fill('0.25');
-            await page.getByTestId('payout-routing-execute').click();
-            await expect(page.getByTestId('payout-routing-success'), 'the split routes (approve + one atomic disperse)')
-                .toBeVisible({ timeout: 60000 });
+            await routeTwoLegs(page, [PAYOUT_FIRST, PAYOUT_SECOND], 'the split routes (approve + one atomic disperse)');
             expect(await balanceOf(PAYOUT_FIRST) - first0, 'the first leg arrived exactly').toBe(parseEther('0.3'));
             expect(await balanceOf(PAYOUT_SECOND) - second0, 'the second leg arrived exactly').toBe(parseEther('0.25'));
             const splitTotal = parseEther('0.55');
             expect(sellerPaid - await balanceOf(SELLER.address), 'the seller paid exactly the split total').toBe(splitTotal);
             expect(await allowanceToRouter(), 'the seller authorized the payout-routing contract for exactly the split total')
-                .toBe(allowance0 === maxUint256 ? maxUint256 : allowance0 >= splitTotal ? allowance0 - splitTotal : 0n);
+                .toBe(spentAllowance(allowance0, splitTotal));
         });
     });
 

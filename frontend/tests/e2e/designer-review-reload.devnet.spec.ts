@@ -27,7 +27,7 @@
 import { test, expect } from './devnet-multi-test';
 import type { Hex } from 'viem';
 import type { Page } from '@playwright/test';
-import { keyOf, primeRegisteredClauseSpecs, canvasOrders, openOrderRegistry, registryClause, waitForDesignerCanvas, openNewDesign } from './devnet-helpers';
+import { keyOf, primeRegisteredClauseSpecs, canvasOrders, openOrderRegistry, waitForDesignerCanvas, openNewDesign, drawerClause } from './devnet-helpers';
 import { composedClauseChip } from './probeProcessDesign';
 
 let GEO_CLAUSE_KEY: Hex;
@@ -46,8 +46,7 @@ async function composeOn(page: Page, orderId: string, clauseKey: Hex) {
     await page.locator(`[data-order-id="${orderId}"]`).first().click();
     await page.getByTestId('agreement-drawer').waitFor({ state: 'visible', timeout: 10000 });
     await openOrderRegistry(page, orderId);
-    const box = registryClause(page, clauseKey);
-    await expect(box, `the drawer surfaces ${clauseKey}`).toHaveCount(1, { timeout: 20000 });
+    const box = await drawerClause(page, clauseKey, `the drawer surfaces ${clauseKey}`);
     await box.check();
 }
 

@@ -39,11 +39,11 @@ import { test, expect, ANVIL_ACCOUNTS } from './devnet-multi-test';
 import { parseEther, parseUnits, type Hex } from 'viem';
 import { anchorAgreement } from '@figaro-protocol/sdk';
 import {
-    discoverAnchoredProcessDesigns, referenceProcessDesignSlugWithLiveToken, readLocalDeploymentConfig, memberProfileBindings, keyOf, primeRegisteredClauseSpecs, anchoredProcessDesignHash,
-    isBindingOf, publishSealingKeys, pinnedAgreementText, LOCAL_ANVIL, venueRate, pinnedCatalogOf, DELIVERY_DEVICE,
+    discoverAnchoredProcessDesigns, referenceProcessDesignSlugWithLiveToken, readLocalDeploymentConfig, keyOf, primeRegisteredClauseSpecs, anchoredProcessDesignHash,
+    publishSealingKeys, pinnedAgreementText, LOCAL_ANVIL, venueRate, pinnedCatalogOf, DELIVERY_DEVICE,
 } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
-import { acceptNextOrder, committedOrders, confirmPreview, mintTestTokens, placeOrder, resolveProcess, sendSealed, nextCommitted, openAuditFinancials, openCheckout, tokenBalance, tokenDecimals, seedOneItemSeller, tradeBalances } from './devnet-steps';
+import { acceptNextOrder, committedOrders, confirmPreview, mintTestTokens, placeOrder, resolveProcess, sendSealed, nextCommitted, openAuditFinancials, openCheckout, tokenBalance, tokenDecimals, tradeBalances, ensureBoundSeller } from './devnet-steps';
 
 // Clause keys are located by the names their specs carry (`keyOf`), over
 // the specs the chain registered — primed once per file.
@@ -74,40 +74,32 @@ async function findEquipmentHireProcessDesign(tokenAddress: Hex): Promise<string
 async function ensureEquipmentHireSeller(mockToken: Hex, permitToken: Hex): Promise<Hex> {
     const slug = await findEquipmentHireProcessDesign(mockToken);
     const processDesignHash = await anchoredProcessDesignHash(slug);
-    const bound = (await memberProfileBindings(SELLER)).some((b) => isBindingOf(b, processDesignHash));
-    if (!bound) {
-        await seedOneItemSeller(SELLER_KEY, {
-            name: 'Focal Point Rentals',
-            description: 'Equipment-hire reference seller — seeded by equipment-hire.devnet.spec.ts',
-            item: {
-                id: ITEM_ID,
-                name: 'Camera kit — day rate',
-                description: 'A mirrorless camera kit, hired for the equipment-hire reference scenario.',
-                price: '1',
-                category: 'equipment',
-            },
-            symbol: 'MOCK',
-            bindingId: 'equipment-hire-reference',
-            processDesignHash,
-            extra: {
-                // BOTH devnet tokens accepted — the picker would normally
-                // render (more than one accepted token); the process design's pin
-                // must suppress it regardless. The default is deliberately
-                // the OTHER token, so the pin is shown to override the
-                // seller's own default too, not just coincide with it.
-                acceptedTokens: [
-                    { address: mockToken, symbol: 'MOCK', chainId: LOCAL_ANVIL.id },
-                    { address: permitToken, symbol: 'MPMT', chainId: LOCAL_ANVIL.id },
-                ],
-                defaultTokenAddress: permitToken,
-            },
-        });
-        await expect.poll(async () =>
-            (await memberProfileBindings(SELLER)).some((b) => isBindingOf(b, processDesignHash)), {
-            timeout: 60000, message: "the equipment-hire seller's pinned profile carries the binding",
-        }).toBe(true);
-    }
-    return SELLER;
+    return ensureBoundSeller(SELLER_KEY, {
+        name: 'Focal Point Rentals',
+        description: 'Equipment-hire reference seller — seeded by equipment-hire.devnet.spec.ts',
+        item: {
+            id: ITEM_ID,
+            name: 'Camera kit — day rate',
+            description: 'A mirrorless camera kit, hired for the equipment-hire reference scenario.',
+            price: '1',
+            category: 'equipment',
+        },
+        symbol: 'MOCK',
+        bindingId: 'equipment-hire-reference',
+        processDesignHash,
+        extra: {
+            // BOTH devnet tokens accepted — the picker would normally
+            // render (more than one accepted token); the process design's pin
+            // must suppress it regardless. The default is deliberately
+            // the OTHER token, so the pin is shown to override the
+            // seller's own default too, not just coincide with it.
+            acceptedTokens: [
+                { address: mockToken, symbol: 'MOCK', chainId: LOCAL_ANVIL.id },
+                { address: permitToken, symbol: 'MPMT', chainId: LOCAL_ANVIL.id },
+            ],
+            defaultTokenAddress: permitToken,
+        },
+    }, "the equipment-hire seller's pinned profile carries the binding");
 }
 
 test.describe('THE UTILITY-TOKEN REFERENCE — equipment hire, denominated by design (devnet)', () => {
