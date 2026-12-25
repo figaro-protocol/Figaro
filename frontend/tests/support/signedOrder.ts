@@ -6,6 +6,10 @@ import { keyOf } from "../lib/primeClauseSpecs";
 import { madeUpCommitment } from "./madeUpCommitment";
 import { CHAIN_ID, TOKEN } from "./parties";
 
+/** A signature stand-in that is not the wallet's (`WALLET_SIGNATURE`,
+ *  ./wagmiMock), so a test tells the two parties' signatures apart. */
+export const OTHER_SIGNATURE: Hex = `0x${"22".repeat(65)}`;
+
 /** The EIP-712 signature `account` makes over `commitment` under the domain
  *  of `contract` (the Core, or a batch verifier) on `chainId`: a real one,
  *  which recovers to the account. */
@@ -64,7 +68,7 @@ export function signedOrder(
     const order = oneItemOrder(buyer, seller, { runningTotal });
     return {
         commitment: { ...order.commitment, ...over }, agreement: order.agreement,
-        ...(signatures.buyer ? { buyerSig: `0x${"22".repeat(65)}` as Hex } : {}),
+        ...(signatures.buyer ? { buyerSig: OTHER_SIGNATURE } : {}),
         ...(signatures.seller ? { sellerSig: `0x${"33".repeat(65)}` as Hex } : {}),
     };
 }

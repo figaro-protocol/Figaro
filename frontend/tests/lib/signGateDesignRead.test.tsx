@@ -36,6 +36,7 @@ import { registeredLog } from "../support/registeredLog";
 import { consentDocuments, keyOf, primeClauseSpecs, referenceProcessDesign, authoredSpec, pinSpec } from "./primeClauseSpecs";
 import { specSource, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
+import { OTHER_SIGNATURE } from "../support/signedOrder";
 
 const BUYER = ANVIL_ACCOUNTS[1] as Hex;
 const SELLER = ANVIL_ACCOUNTS[2] as Hex;
@@ -178,7 +179,7 @@ function payloadFor(
         salt: 1n,
         commitDeadline: 9_999_999_999n,
     };
-    return { commitment, agreement, buyerSig: `0x${"22".repeat(65)}` as Hex };
+    return { commitment, agreement, buyerSig: OTHER_SIGNATURE };
 }
 
 const signed = (p: CommitmentPayload): CommitmentPayload => ({ ...p, sellerSig: `0x${"33".repeat(65)}` as Hex });
@@ -369,7 +370,7 @@ describe("the sign gate judges the order the checkout walk planned", () => {
             },
             { chainId: 31337 },
         );
-        return { commitment: root!.commitment, agreement: root!.agreement, buyerSig: `0x${"22".repeat(65)}` as Hex } satisfies CommitmentPayload;
+        return { commitment: root!.commitment, agreement: root!.agreement, buyerSig: OTHER_SIGNATURE } satisfies CommitmentPayload;
     }
 
     it("signs the planned root order", async () => {

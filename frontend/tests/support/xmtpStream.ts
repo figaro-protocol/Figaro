@@ -4,6 +4,7 @@
  * reads the network's stream.
  */
 import { vi } from "vitest";
+import { WALLET_SIGNATURE } from "./wagmiMock";
 
 export type XmtpWireMessage = { id: string; content: string; senderInboxId: string };
 
@@ -62,4 +63,4 @@ export function xmtpSdkMock(stream: () => ReturnType<typeof controllableStream>,
 }
 
 /** A wallet's `signMessage` that answers one fixed signature. */
-export const signMessage = async () => `0x${"11".repeat(65)}` as `0x${string}`;
+export const signMessage = async () => WALLET_SIGNATURE;

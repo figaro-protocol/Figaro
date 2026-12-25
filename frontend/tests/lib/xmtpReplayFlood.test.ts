@@ -19,6 +19,7 @@ const stream = controllableStream();
 vi.mock("@xmtp/browser-sdk", async () => (await import("../support/xmtpStream")).xmtpSdkMock(() => stream, { ownInbox: true }));
 
 import { createXmtpChannel } from "@/lib/data/handoff/xmtpChannel";
+import { OTHER_SIGNATURE } from "../support/signedOrder";
 
 const ORDER = `0x${"0d".repeat(32)}`;
 /** More messages than the channel keeps for one inbox. */
@@ -26,7 +27,7 @@ const FLOOD = 250;
 
 function pubkeyFrom(id: string, senderInboxId: string, senderAddress: string, ts: number): XmtpWireMessage {
     const message: EcdhPubkeyMessage = {
-        type: "ECDH_PUBKEY", orderId: ORDER, pubKeyHex: `0x04${"ab".repeat(64)}`, senderAddress, sig: `0x${"22".repeat(65)}`, ts,
+        type: "ECDH_PUBKEY", orderId: ORDER, pubKeyHex: `0x04${"ab".repeat(64)}`, senderAddress, sig: OTHER_SIGNATURE, ts,
     };
     return { id, senderInboxId, content: JSON.stringify(message) };
 }

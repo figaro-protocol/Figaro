@@ -182,7 +182,7 @@ import { signedKeyRead } from "../support/signedSealingKey";
 import { commitmentOrderHash } from "@/lib/core/signedCommitment";
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from "../anvilAccounts";
 import { BLINDING_FIELD, PRIVATE_PLACE as SECRET } from "../support/privateGradeClause";
-import { signedOrder } from "../support/signedOrder";
+import { signedOrder, OTHER_SIGNATURE } from "../support/signedOrder";
 import { gasPricedClient } from "../support/gasClient";
 
 /** The `/sign?payload=` search a link carries: the order sealed to the
@@ -816,7 +816,7 @@ describe("/sign — the gas cost of submitting a fully signed order", () => {
             functionName: "commit",
             account: SELLER,
         });
-        expect(estimated[0].args.slice(1)).toEqual([`0x${"22".repeat(65)}`, SELLER_SIG]);
+        expect(estimated[0].args.slice(1)).toEqual([OTHER_SIGNATURE, SELLER_SIG]);
     });
 
     it("on the batch path, shows no gas cost and reads none", async () => {
@@ -925,7 +925,7 @@ describe("/sign — sending a fully signed order checks what /orders checks", ()
 describe("/sign — the gas cost of the counter-sign's commit, while the wallet asks", () => {
     const CALL = {
         address: "0x1111111111111111111111111111111111111111", abi: [], functionName: "commit",
-        args: ["0xc0", `0x${"22".repeat(65)}`, `0x${"33".repeat(65)}`], account: SELLER,
+        args: ["0xc0", OTHER_SIGNATURE, `0x${"33".repeat(65)}`], account: SELLER,
     };
     let estimated: unknown[] = [];
     const plainClient = m.client;

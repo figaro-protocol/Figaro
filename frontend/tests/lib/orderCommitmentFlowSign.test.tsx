@@ -43,17 +43,18 @@ import { commitmentOrderHash } from "@/lib/core/signedCommitment";
 import type { FundingQuote } from "@/lib/composability/swapFunding";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 import { acted as run } from "../support/readStates";
-import { oneItemOrder } from "../support/signedOrder";
+import { oneItemOrder, OTHER_SIGNATURE } from "../support/signedOrder";
 import { chainTimeClient } from "../support/chainTimeMock";
 import { CHAIN_TIME_UNREAD_TEXT, DEADLINE_PASSED_TEXT } from "@/lib/checkout/commitDeadline";
 import { CORE } from "../support/parties";
+import { WALLET_SIGNATURE } from "../support/wagmiMock";
 
 const BUYER = ANVIL_ACCOUNTS[1] as Hex;
 const SELLER = ANVIL_ACCOUNTS[2] as Hex;
 const TOKEN = `0x${"ab".repeat(20)}` as Hex;
 const INPUT_TOKEN = `0x${"1a".repeat(20)}` as Hex;
-const SIG = `0x${"11".repeat(65)}` as Hex;
-const BUYER_SIG = `0x${"22".repeat(65)}` as Hex;
+const SIG = WALLET_SIGNATURE;
+const BUYER_SIG = OTHER_SIGNATURE;
 /** A buyer's witness-signed leg relayed with the order. */
 const BUYER_LEG = {
     enabled: true, inputToken: INPUT_TOKEN, maxInput: 211n, permitNonce: 5n, permitDeadline: 9_999_999_999n,

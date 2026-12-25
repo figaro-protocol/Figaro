@@ -47,18 +47,29 @@ export function designerStorage(): Record<string, string | null> {
     return Object.fromEntries(storageEntries("figaro:designer:"));
 }
 
+/** The key the visitor's own endpoint settings are stored under. */
+export const USER_ENDPOINTS_KEY = "figaro.user-endpoints";
+
 /** The visitor's own endpoint settings, as `/endpoints` stores them. */
 export function setUserEndpoints(settings: Record<string, unknown>): void {
-    window.localStorage.setItem("figaro.user-endpoints", JSON.stringify(settings));
+    window.localStorage.setItem(USER_ENDPOINTS_KEY, JSON.stringify(settings));
 }
+
+/** Takes the visitor's endpoint settings away. */
+export function clearUserEndpoints(): void {
+    window.localStorage.removeItem(USER_ENDPOINTS_KEY);
+}
+
+/** The session's key for the ECDH keys of a ceremony. */
+export const ECDH_KEYS_STORAGE_KEY = "figaro-ecdh-keys";
 
 /** Writes a keypair of `wallet` for `orderId`, stamped `createdAt`, straight
  *  into the session's store of ECDH keys beside what it holds: a key an
  *  earlier ceremony left. */
 export function leftEcdhKeypair(wallet: string, orderId: string, createdAt: number): void {
-    const store = JSON.parse(window.sessionStorage.getItem("figaro-ecdh-keys") ?? "{}");
+    const store = JSON.parse(window.sessionStorage.getItem(ECDH_KEYS_STORAGE_KEY) ?? "{}");
     store[`${wallet.toLowerCase()}:${orderId}`] = { publicKeyHex: "0xpub", privateKeyHex: "0xpriv", createdAt };
-    window.sessionStorage.setItem("figaro-ecdh-keys", JSON.stringify(store));
+    window.sessionStorage.setItem(ECDH_KEYS_STORAGE_KEY, JSON.stringify(store));
 }
 
 /** Drops the agreement stores the page keeps on `window`, one per wallet, so the next read starts with none. */

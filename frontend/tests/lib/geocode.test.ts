@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { geocodeAddress } from "@/lib/registries/geocode";
-import { setUserEndpoints } from "../support/browserState";
+import { clearUserEndpoints, setUserEndpoints } from "../support/browserState";
 import { narrow } from "../../../test/fixtures/narrow";
 
 const fetchMock = vi.fn();
@@ -49,7 +49,7 @@ describe("geocodeAddress", () => {
             const url = (fetchMock.mock.calls[0]?.[0] ?? "") as string;
             expect(url).toBe("https://geo.example.com/search?q=Champ%20de%20Mars&format=json&limit=1");
         } finally {
-            window.localStorage.removeItem("figaro.user-endpoints");
+            clearUserEndpoints();
         }
     });
 

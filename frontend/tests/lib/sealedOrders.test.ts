@@ -57,6 +57,7 @@ import { CONTRACTS } from "@/lib/core/contracts";
 import { ANVIL_ACCOUNTS, MEMBER_ACCOUNTS, signedKeyFor, signedKeyRead } from "../support/signedSealingKey";
 import { keepSealingKey } from "@/lib/core/witnessContent";
 import { markedOrder } from "../support/signedOrder";
+import { WALLET_SIGNATURE } from "../support/wagmiMock";
 
 /** Anvil accounts: each signs the sealing key its profile publishes. */
 const BUYER = ANVIL_ACCOUNTS[0]!.toLowerCase();
@@ -282,7 +283,7 @@ describe("reading a member's sealing key from its own profile", () => {
 });
 
 describe("an offer to a seller's agent endpoint", () => {
-    const signer = { sign: vi.fn(async () => `0x${"11".repeat(65)}` as `0x${string}`) };
+    const signer = { sign: vi.fn(async () => WALLET_SIGNATURE) };
     const holder = { address: BUYER, chainId: 31337 };
 
     /** What an offer to the seller is sent with when the buyer's profile
@@ -327,7 +328,7 @@ describe("an offer to a seller's agent endpoint", () => {
 
     it("the page is told right before the wallet is asked to sign the reply key", async () => {
         const order: string[] = [];
-        const signing = { sign: vi.fn(async () => { order.push("sign"); return `0x${"11".repeat(65)}` as `0x${string}`; }) };
+        const signing = { sign: vi.fn(async () => { order.push("sign"); return WALLET_SIGNATURE; }) };
         const options = await agentOfferSending(SELLER, {
             readProfile: async () => ({ status: "absent" }), holder, signer: signing,
             beforeReplyKeySignature: async () => { order.push("announce"); },

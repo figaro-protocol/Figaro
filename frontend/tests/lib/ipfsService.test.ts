@@ -5,7 +5,7 @@ import { witnessContentCid, witnessContentCidBase32 } from "@figaro-protocol/sdk
 import { ADDRESS_SERVICE_NEEDS_NODE_LINE, DEFAULT_IPFS_SERVICE, MAX_IPFS_DOCUMENT_BYTES, NO_PUBLISH_TARGET_LINE, NoPublishTargetError, activePublishTarget, contentRetryDelayMs, extractIpfsCid, fetchCappedContent, ipfsTimeoutForBytes, resolveContentUri, resolveMemberDocumentUri, type PublishTarget } from "@/lib/shared/ipfsService";
 import { checkContentAddress, parseIpfsUri } from "@figaro-protocol/sdk";
 import { DEFAULT_PIN_SERVICE_INTERFACE, PIN_STATUS_INTERVAL_MS, PIN_STATUS_READS, pinServiceInterface, registerPinServiceInterface, type AddressPinner } from "@/lib/shared/contentPublishers";
-import { setUserEndpoints } from "../support/browserState";
+import { clearUserEndpoints, setUserEndpoints } from "../support/browserState";
 import { cidOf, IMAGE_CID, RAW_BLOCK_CID as CID } from "../support/contentAddress";
 
 /** The devnet's gateway, which a build with no setting reads through. */
@@ -71,7 +71,7 @@ describe("ipfsService", () => {
     });
     afterEach(() => {
         vi.unstubAllEnvs();
-        localStorage.removeItem("figaro.user-endpoints");
+        clearUserEndpoints();
     });
 
     describe("the publish target: the wallet's own node or a pinning service it chose, never a site account", () => {

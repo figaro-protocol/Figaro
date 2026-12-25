@@ -36,7 +36,7 @@ import { keyOf, primeClauseSpecs } from "./primeClauseSpecs";
 import { orderCommittedLog, type FixtureLog } from "./__fixtures__/coreLogs";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 import { keyRegistered, pin } from "../support/registryNet";
-import { oneItemOrder } from "../support/signedOrder";
+import { oneItemOrder, OTHER_SIGNATURE } from "../support/signedOrder";
 import { CORE } from "../support/parties";
 
 const BUYER = ANVIL_ACCOUNTS[1] as Hex;
@@ -139,7 +139,7 @@ function orderAgreement(seller: Hex, agreementHash: Hex, title: string, follows:
  *  agreements in `followed`. */
 function childPayload(follows: Hex[], followed: Agreement[]): CommitmentPayload {
     const order = oneItemOrder(BUYER, SELLER, { processId: PROCESS, token: TOKEN, runningTotal: 2000n, salt: 2n }, termsOf(CHILD_HASH, "Child terms", follows));
-    return { ...order, buyerSig: `0x${"22".repeat(65)}` as Hex, followed };
+    return { ...order, buyerSig: OTHER_SIGNATURE, followed };
 }
 
 describe("acceptOrder checks the orders a sub-order follows against its design", () => {
