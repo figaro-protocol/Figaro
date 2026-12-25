@@ -153,7 +153,7 @@ contract MembersRegistry {
     // ── Registration ────────────────────────────────────────────────────
 
     /// @notice Register as a member. Requires msg.value == registrationDeposit.
-    ///         Exact match prevents excess token from being trapped in the contract
+    ///         Exact match prevents an excess of the native token from being trapped in the contract
     ///         (no sweep function, no owner). Deposit is reclaimable via
     ///         requestWithdrawal() then withdraw().
     /// @param metadataURI  IPFS or HTTPS URI pointing to the member's metadata JSON.

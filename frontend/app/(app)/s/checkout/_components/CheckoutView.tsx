@@ -322,7 +322,7 @@ export function CheckoutView({ sellerAddress }: Props) {
     // the path is absent.
     const swapFunding = useSwapFunding({
         party: buyer ?? undefined,
-        token ?? undefined,
+        token: token ?? undefined,
         acceptedTokens: memberCatalog?.acceptedTokens,
     });
     const swapFundingContracts = swapFunding.contracts;
@@ -331,7 +331,7 @@ export function CheckoutView({ sellerAddress }: Props) {
     // signature binds; the bond it quotes for is known below (`marginFor`).
     const fundingMargins = useFundingMargin({
         party: buyer ?? undefined,
-        token ?? undefined,
+        token: token ?? undefined,
         fundingToken,
         fundingSymbol: fundingSymbolOf(fundingCandidates, fundingToken),
     });

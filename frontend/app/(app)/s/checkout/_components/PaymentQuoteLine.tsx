@@ -46,7 +46,7 @@ export function PaymentQuoteLine({ token, amount, router }: {
     const read = useNetworkRead(
         key && publicClient && token && quoteToken && router && amount !== null ? [key, publicClient.chain?.id] : null,
         () => readNetwork("payment quote", () => quotePaymentInToken(publicClient as NonNullable<typeof publicClient>, router as `0x${string}`, {
-            token as `0x${string}`,
+            token: token as `0x${string}`,
             amount: amount as bigint,
             quoteToken: quoteToken as `0x${string}`,
         })),
