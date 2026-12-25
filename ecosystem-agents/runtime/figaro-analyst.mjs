@@ -65,7 +65,7 @@ import { TRUTH_BOUNDARY_GLOSS } from "@figaro-protocol/sdk/derive";
 import {
     corpusStatus, tradeStory, graphInventory, marketShapeAnswer, syncCorpus, walletRecordAnswer,
 } from "./analyst.mjs";
-import { requireEnv } from "./env.mjs";
+import { commaList, requireEnv } from "./env.mjs";
 import { ipfsGateways } from "./ipfsRead.mjs";
 
 // ── Model configuration — present or absent, never guessed ──────────────────
@@ -286,9 +286,8 @@ export function newAnalystToken() {
 
 /** The origins granted CORS reads: exact origins, comma-separated. */
 export function corsOrigins(env = process.env) {
-    return (env.FIGARO_ANALYST_CORS_ORIGINS ?? "")
-        .split(",")
-        .map((o) => o.trim().replace(/\/$/, ""))
+    return commaList(env.FIGARO_ANALYST_CORS_ORIGINS)
+        .map((o) => o.replace(/\/$/, ""))
         .filter(Boolean);
 }
 
@@ -302,6 +301,12 @@ async function readBody(req, cap = 64 * 1024) {
     }
     return Buffer.concat(chunks).toString("utf-8");
 }
+
+/** The routes that are always present, each with the query it takes. */
+const DETERMINISTIC_ROUTES = [
+    "/status", "/graphs", "/queries/market-shape",
+    "/queries/wallet-record?wallet=", "/queries/trade-story?process=",
+];
 
 /**
  * Build the request handler over a synced corpus. Exported so the tests drive
@@ -357,8 +362,7 @@ export function makeAnalystHandler(getCorpus, config = modelConfig(), {
                         ? { available: true, model: config.model }
                         : { available: false, reason: config.reason },
                     routes: [
-                        "GET /status", "GET /graphs", "GET /queries/market-shape",
-                        "GET /queries/wallet-record?wallet=", "GET /queries/trade-story?process=",
+                        ...DETERMINISTIC_ROUTES.map((route) => `GET ${route}`),
                         ...(config.enabled ? ["POST /prompt"] : []),
                     ],
                 });
@@ -393,7 +397,7 @@ export function makeAnalystHandler(getCorpus, config = modelConfig(), {
                     return send(res, 404, {
                         error: "no prompt endpoint on this analyst",
                         reason: config.reason,
-                        deterministicRoutes: ["/status", "/graphs", "/queries/market-shape", "/queries/wallet-record", "/queries/trade-story"],
+                        deterministicRoutes: DETERMINISTIC_ROUTES.map((route) => route.split("?")[0]),
                     });
                 }
                 // A configured loop spends the host's model turns: the token's.
@@ -436,10 +440,7 @@ export function makeAnalystHandler(getCorpus, config = modelConfig(), {
 /** The EXTRA endpoints to corroborate against, beside RPC_URL. Unset or empty
  *  = no cross-check — one endpoint cannot corroborate, and that is silence. */
 export function crosscheckRpcUrls(env = process.env) {
-    return (env.FIGARO_ANALYST_CROSSCHECK_RPC_URLS ?? "")
-        .split(",")
-        .map((url) => url.trim())
-        .filter(Boolean);
+    return commaList(env.FIGARO_ANALYST_CROSSCHECK_RPC_URLS);
 }
 
 async function main() {
