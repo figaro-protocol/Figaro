@@ -24,7 +24,7 @@
  */
 
 import type { Order } from "@/lib/core/store";
-import type { ExtractedDocument } from "./types";
+import { documentHeader, type ExtractedDocument } from "./types";
 import { hexEqual } from "@/lib/shared/evm";
 
 /** Which party of an order a registry entry is about. */
@@ -90,12 +90,7 @@ export function extractMembersRegistry(
 ): MembersRegistryDocument {
     const member = party === "seller" ? order.seller : order.buyer;
     const base = {
-        title: `Members registry entry — the ${party}`,
-        orderHash: order.orderHash,
-        processId: order.processId,
-        checkoutHash: order.checkoutHash ?? "0x",
-        buyer: order.buyer,
-        seller: order.seller,
+        ...documentHeader(order, `Members registry entry — the ${party}`),
         party,
         member,
     };

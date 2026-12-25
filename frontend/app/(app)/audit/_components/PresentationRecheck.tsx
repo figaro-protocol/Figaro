@@ -29,6 +29,7 @@ import type { Order } from "@/lib/core/store";
 import type { WitnessHolder } from "@/lib/shared/holderStorage";
 import { truncateHex } from "@/lib/shared/formatHex";
 import { PresentationOutcomeLine, PRESENTATION_NOT_SHOWN } from "@/components/runtime/PresentationCheck";
+import { isoBlockTimestamp } from "@/lib/shared/formatTimestamp";
 
 interface Props {
     order: Order;
@@ -68,7 +69,7 @@ export function PresentationRecheck({ order, agreement, attestations, holder, sp
                 <>
                     <p className="text-ink-muted" data-testid={`${testId}-time`} data-at={read.checkedAt ?? ""}>
                         {read.checkedAt !== undefined
-                            ? `Checked at this page's time, the chain's latest block: ${new Date(read.checkedAt * 1000).toISOString()}.`
+                            ? `Checked at this page's time, the chain's latest block: ${isoBlockTimestamp(read.checkedAt)}.`
                             : "The chain's time could not be read, so the check ran with no time: a request that asks for a recent status is unchecked."}
                     </p>
                     <ul className="space-y-2">
