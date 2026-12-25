@@ -415,18 +415,6 @@ fn a_misstated_shape_reaches_another_previous_root() {
     );
 }
 
-#[test]
-fn a_leaf_removed_is_refused() {
-    let a = path(0x00, 1);
-    let prev = BTreeMap::from([(a, vh(1))]);
-    let (mut leaves, proof) = honest(&prev, &[a]);
-    leaves[0].after = None;
-    assert_eq!(
-        roots(&leaves, &proof).map(|(_, after)| after),
-        Err(TreeError::LeafRemoved)
-    );
-}
-
 /// An entry present before and absent after is refused as a removal before
 /// the descent reads the proof: whatever the proof shows at its position (the
 /// leaf itself, an empty position, another leaf), the refusal names the removal.
