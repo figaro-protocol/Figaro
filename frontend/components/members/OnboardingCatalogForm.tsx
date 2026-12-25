@@ -215,9 +215,9 @@ export function OnboardingCatalogForm({
     // binds a process design that composes none of them and is asked for none. A
     // newly registered product-property clause surfaces with zero change here.
     const { version: clauseSpecsVersion } = useClauseSpecs();
-    // A failed read would show items without the fields the bound process
-    // designs ask for: the step says so and saves nothing.
-    const { choices: processDesignChoices, readFailed: choicesReadFailed } = useListedProcessDesignChoices();
+    // A running or failed read would show items without the fields the bound
+    // process designs ask for: the step says which and saves nothing.
+    const { choices: processDesignChoices, readPending: choicesReadPending, readFailed: choicesReadFailed } = useListedProcessDesignChoices();
     const catalogClauses = useMemo(
         () => catalogClausesForBindings(state.processDesignBindings ?? [], processDesignChoices),
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -301,7 +301,7 @@ export function OnboardingCatalogForm({
 
     function validateAndContinue(e: React.FormEvent) {
         e.preventDefault();
-        if (choicesReadFailed) return;
+        if (choicesReadPending || choicesReadFailed) return;
         const completeItems = items.filter(isItemComplete);
         // A member need not sell anything: a step left blank continues with
         // no items. A row started and left without a name or a price is
@@ -397,6 +397,7 @@ export function OnboardingCatalogForm({
                 </div>
             </Card>
 
+            {choicesReadPending && <OnboardingLoadingCard />}
             {choicesReadFailed && <NetworkReadFailedNotice what={PUBLISHED_DESIGNS_READ} testId="catalog-process-designs-read-failed" />}
             <div className="space-y-6">
                 {items.map((item, index) => (
@@ -455,6 +456,7 @@ export function OnboardingCatalogForm({
             <OnboardingStepFooter
                 chrome={chrome}
                 readFailed={choicesReadFailed}
+                readPending={choicesReadPending}
                 defaultBackHref={onboardingPrevHref("catalog")}
             />
         </form>

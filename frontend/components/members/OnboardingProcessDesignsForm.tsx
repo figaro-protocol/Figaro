@@ -127,7 +127,7 @@ export function OnboardingProcessDesignsForm({
     // The published process designs as a read: no choices and no autosave until
     // it is present. A failed read never writes `processDesignBindings: []` over the
     // draft: the step says the network could not be read and saves nothing.
-    const { choicesLoaded, choices, readFailed } = useListedProcessDesignChoices();
+    const { choicesLoaded, choices, readPending, readFailed } = useListedProcessDesignChoices();
 
     const [selected, setSelected] = useState<Set<string>>(new Set());
     const [coSellersByProcessDesign, setCoSellersByProcessDesign] = useState<
@@ -189,7 +189,7 @@ export function OnboardingProcessDesignsForm({
 
     function handleNext(e: React.FormEvent) {
         e.preventDefault();
-        if (readFailed) return;
+        if (readPending || readFailed) return;
         // A profile names a process design on at least one side. In the
         // wizard the buyer step is still ahead, so the review step holds the
         // rule; in edit mode the buyer side is already known.
@@ -235,6 +235,7 @@ export function OnboardingProcessDesignsForm({
                 </p>
             </Card>
 
+            {readPending && <OnboardingLoadingCard />}
             {readFailed && <NetworkReadFailedNotice what={PUBLISHED_DESIGNS_READ} testId="seller-process-designs-read-failed" />}
             <div className="space-y-3">
                 {choices.map((choice) => {
@@ -335,6 +336,7 @@ export function OnboardingProcessDesignsForm({
                 chrome={chrome}
                 error={submitError ?? chrome.externalError}
                 readFailed={readFailed}
+                readPending={readPending}
                 defaultBackHref={onboardingPrevHref("process-designs")}
             />
         </form>

@@ -1,7 +1,8 @@
 /**
  * OnboardingReview — the register-or-update choice rests on the chain's
  * answer. A failed MembersRegistry read is never "unregistered": no "Publish &
- * register" button and no stake line are offered on it.
+ * register" button and no stake line are offered on it, and the publish's place
+ * says whether the read is running or failed.
  */
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -34,22 +35,33 @@ describe("OnboardingReview — a failed registration read offers no register/upd
         expect(screen.queryByText(/Stake:/)).toBeNull();
     });
 
-    // The page has no line of its own for this read: its place stays empty,
-    // and the draft, which is the browser's, shows as it stands.
-    it.each([
-        ["failed", FAILED],
-        ["in flight", PENDING],
-    ] as const)("%s: no 'Publish & register', no 'Update profile', no stake line, no error text and no loading line; the draft still shows", (_state, read) => {
-        review.registration = read;
-        const { container } = render(<OnboardingReview />);
+    // The publish's place says which of the two it is, and the draft, which is
+    // the browser's, shows as it stands.
+    const expectNoPublishWithTheDraft = (container: HTMLElement) => {
         const text = container.textContent ?? "";
         expect(screen.queryByText("Publish & register")).toBeNull();
         expect(screen.queryByText("Update profile")).toBeNull();
+        expect(screen.queryByTestId("review-confirm-publish")).toBeNull();
         expect(text).not.toMatch(/Stake:|Update your registered profile/);
-        expect(text).not.toMatch(ERROR_TEXT);
-        expect(text).not.toMatch(/Loading/);
         expect(text).toMatch(/Seller/);
         expect(text).toMatch(/Item/);
+    };
+
+    it("failed: the line that says the registration could not be read, no loading line, no publish; the draft still shows", () => {
+        review.registration = FAILED;
+        const { container } = render(<OnboardingReview />);
+        expect(screen.getByTestId("review-registration-read-failed").textContent)
+            .toBe("The network could not be read for this wallet's registration, so nothing is shown here.");
+        expect(container.textContent).not.toMatch(/Loading/);
+        expectNoPublishWithTheDraft(container);
+    });
+
+    it("in flight: the loading line, no error text, no publish; the draft still shows", () => {
+        review.registration = PENDING;
+        const { container } = render(<OnboardingReview />);
+        expect(screen.getByText("Loading…")).toBeInTheDocument();
+        expect(container.textContent).not.toMatch(ERROR_TEXT);
+        expectNoPublishWithTheDraft(container);
     });
 
     it("the chain's answer 'not registered': 'Publish & register' with the stake line", () => {
