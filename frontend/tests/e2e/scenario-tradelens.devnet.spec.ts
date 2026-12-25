@@ -96,7 +96,7 @@ test.describe('TRADELENS SCENARIO — six bonded value-adders, authored on the c
                 nodeIds.push(after.find((id) => !before.has(id))!);
             }
 
-            // PROCESS DESIGN CLAUSES (design.scope: "process"): the dispute clauses
+            // PROCESS DESIGN CLAUSES (design.scope: "process-design"): the dispute clauses
             // compose ONCE in the ProcessDesignClausesPanel with no values — the BUYER
             // chooses the law, the forum and the subcourt at checkout, once for
             // every agreement of the process (fillTradelensCheckout).

@@ -34,7 +34,7 @@
         },
         "processDesignClauses": {
             "type": "object",
-            "description": "The clauses composed once for the whole design (a clause whose `block.design.scope` is `process`), keyed as the agreement document keys its clauses, each value the designer's fills.",
+            "description": "The clauses composed once for the whole design (a clause whose `block.design.scope` is `process-design`), keyed as the agreement document keys its clauses, each value the designer's fills.",
             "propertyNames": { "$ref": "#/$defs/clauseRef" },
             "additionalProperties": { "type": "object" }
         },

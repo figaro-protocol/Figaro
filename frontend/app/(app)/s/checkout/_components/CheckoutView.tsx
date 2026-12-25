@@ -283,7 +283,7 @@ export function CheckoutView({ sellerAddress }: Props) {
     // unit of account the catalog quotes in). None ⇒ undefined — never a
     // coined default (resolved-empty = absence); ordering is gated off below.
     // The pin binds the whole process design (design.scope:
-    // "process") — a term of the composition, folded into
+    // "process-design") — a term of the composition, folded into
     // every agreement at checkout; the old root-order convention is dead.
     const utilityTokenPin = pickedProcessDesign
         ? readUtilityTokenPin(pickedProcessDesign.hydratedProcessDesign.processDesign.processDesignClauses ?? {}, specSource())

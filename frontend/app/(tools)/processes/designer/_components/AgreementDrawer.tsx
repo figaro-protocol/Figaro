@@ -578,7 +578,7 @@ function ClauseRegistryPanel({
             .map((g) => ({
                 article: g.article,
                 entries: g.clauses
-                    // Clauses that bind the whole process design (design.scope: "process")
+                    // Clauses that bind the whole process design (design.scope: "process-design")
                     // compose once for the whole process design, never per order —
                     // the drawer offering them here is how duplicates would
                     // happen.

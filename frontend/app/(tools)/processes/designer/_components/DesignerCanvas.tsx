@@ -896,7 +896,7 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
                     <ProcessDesignIdentity snapshot={identitySnapshot} />
 
                     {/* Process-design-level composition — clauses declaring
-                        design.scope: "process"; the drawer excludes them, so
+                        design.scope: "process-design"; the drawer excludes them, so
                         the two surfaces partition the registry by scope. */}
                     <ProcessDesignClausesPanel
                         values={processDesignClauses}

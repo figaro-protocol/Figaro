@@ -16,7 +16,7 @@ REUSE, anywhere, anytime — a **process design** of agreements (a `ProcessDesig
 `@figaro-protocol/sdk`: one agreement per future `FigaroCore` order, each naming the
 `agreementHash` of a **registered agreement** — a reusable composition of clauses, registered once
 on the list of keys under the agreement kind — plus the agreement's own fills, the topology) **plus the clauses that bind the whole
-process design (`scope: "process"`), composed once for the whole design**. Its identity IS its composition:
+process design (`scope: "process-design"`), composed once for the whole design**. Its identity IS its composition:
 `processDesignHash = processDesignHashOf(processDesign)` — a merkle root over one leaf per order
 agreement (keyed by its `agreementHash`) and one leaf for `processDesignClauses` when any are composed;
 editorial prose — `name`, `summary`, `description` — excluded, so renaming never forks
@@ -38,7 +38,7 @@ change it, and register the fork under your own key; the fork is yours, and you 
   registering makes it discoverable everywhere that reads the registry — no frontend to
   satisfy. A clause's `block` is presentation, outside its clause key — but **eleven hints in
   it are the reference tooling's rules for collecting the data, and two of them decide
-  what the reference tooling writes into YOUR process design**: `design.scope: "process"` (composed once for the whole
+  what the reference tooling writes into YOUR process design**: `design.scope: "process-design"` (composed once for the whole
   design, carried by every agreement — composing it on an agreement is a build error, not a
   no-op), and `design.fills` (the only fields whose design-time values survive into a
   agreement; every other clause's entry is `{}`). Read a composed clause's hints with
@@ -125,14 +125,14 @@ clause map by clause KEY — `keccak256` of the canonical clause spec without it
 **Build it with `buildProcessDesign` (root `@figaro-protocol/sdk`), not by hand.** It takes, per
 order, EITHER the
 registered agreement it binds (`registeredByOrderId`, hydrated) OR the clauses composed for a
-new one (`clausesByOrderId`), plus the selection of clauses that bind the whole process design (`scope: "process"`) and a `SpecSource`, and returns `{ processDesign, agreements }` — `agreements` being every NEW composed
+new one (`clausesByOrderId`), plus the selection of clauses that bind the whole process design (`scope: "process-design"`) and a `SpecSource`, and returns `{ processDesign, agreements }` — `agreements` being every NEW composed
 agreement keyed by its `agreementHash`, to register before the process design. It enforces the rules
 below BY CONSTRUCTION rather than by your care: it REFUSES an agreement composing no clause,
 REFUSES an order that both binds a registered agreement and composes clauses, keeps exactly
 the clauses composed for each new agreement, strips every
 value that is not a declared designer fill — **field-granular**, so one stray transaction particular sitting
 beside a legitimate fill on the same clause strips too, instead of riding its neighbor's
-declaration — and REFUSES a scope error outright (a clause that binds the whole process design (`scope: "process"`) composed on an
+declaration — and REFUSES a scope error outright (a clause that binds the whole process design (`scope: "process-design"`) composed on an
 agreement, or an agreement-scoped clause composed at process design level, throws; neither is a
 silent no-op). It also throws when a composed clause's spec is not loaded. Then `serializeProcessDesign(processDesign)` returns the JSON
 to pin and the `processDesignHash` to register. Checkout later fills values and writes the
@@ -161,13 +161,13 @@ derive identity.
   checkout each order's agreement carries the edges as the
   format's topology leaf (`Agreement.follows`, the parents' order hashes). There are **no** `nodes`/`edges` arrays —
   that is a canvas-internal editing form, never the published document.
-- **`processDesignClauses` is where a clause that binds the whole process design (`scope: "process"`) lives** — the same
+- **`processDesignClauses` is where a clause that binds the whole process design (`scope: "process-design"`) lives** — the same
   `clauseKey → designer values` map, composed ONCE for the whole design, at the top level of
   the process design. At checkout every one of these is carried into EVERY order's agreement, so every party
   signs the process-design-wide term inside their own agreement. A clause belongs here iff its
-  spec declares `block.design.scope: "process"` (read it with `parseProjectionHints`);
+  spec declares `block.design.scope: "process-design"` (read it with `parseProjectionHints`);
   putting it on an order instead is a build error, not a variant. This is the only place a
-  **utility-token pin** can be composed — `figaro-utility-token` declares the scope that binds the whole process design (`scope: "process"`) and
+  **utility-token pin** can be composed — `figaro-utility-token` declares the scope that binds the whole process design (`scope: "process-design"`) and
   a `token` designer fill, so a process design denominated in a designer's own token is
   expressible ONLY through `processDesignClauses`. Once pinned, the pin is part of the process design's
   identity: the same composition in another token is a different process design.

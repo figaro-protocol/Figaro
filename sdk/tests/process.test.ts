@@ -306,7 +306,7 @@ describe("composeAuthoredAgreement + composeAuthoredProcessDesign (seed-time der
         const agreements = [{ id: "agreement-0", agreement: "bare" }];
         const compose = (processDesignClauses: Record<string, unknown>) =>
             composeAuthoredProcessDesign({ processDesignClauses, agreements }, { bare: base }, specs).processDesign.processDesignClauses;
-        expect(() => compose({ "figaro-commerce": {} })).toThrow(/does not declare design\.scope "process"/);
+        expect(() => compose({ "figaro-commerce": {} })).toThrow(/does not declare design\.scope "process-design"/);
         // A value the spec does not give the designer to fill is the order's, and is not kept.
         expect(compose({ "figaro-applicable-law": { applicableLaw: "ch" } })).toEqual({ [keyOf("figaro-applicable-law")]: {} });
     });

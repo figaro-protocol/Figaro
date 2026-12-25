@@ -338,7 +338,7 @@ describe("the reference designer's build never writes a blinding value", () => {
     const SCOPED = viewOf({
         ...PRIVATE_RAW,
         clauseId: "test-private-design-scoped",
-        block: { design: { article: "terms", scope: "process", fills: ["grade", "blinding"] } },
+        block: { design: { article: "terms", scope: "process-design", fills: ["grade", "blinding"] } },
     });
     const specs = specSourceWithRegistrations(SPECS, [NAMED, SCOPED]);
     const composedValues = { grade: "a", blinding: `0x${"6e".repeat(32)}` };

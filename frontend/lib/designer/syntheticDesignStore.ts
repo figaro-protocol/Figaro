@@ -149,7 +149,7 @@ export interface DesignSnapshot {
      *  refuses an agreement that does both. */
     registeredByOrderId?: Record<string, `0x${string}`>;
     /** The clauses that bind the whole process design — clauses declaring
-     *  `design.scope: "process"`, composed once for the whole design
+     *  `design.scope: "process-design"`, composed once for the whole design
      *  (clause key → the designer's design.fills values; other clauses `{}`).
      *  Drives the process design's `processDesignClauses`. */
     processDesignClauses?: Record<string, Record<string, unknown>>;

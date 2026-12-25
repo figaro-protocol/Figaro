@@ -2,7 +2,7 @@
 
 /**
  * ProcessDesignClausesPanel — the PROCESS-DESIGN-LEVEL composition surface:
- * every registered clause declaring `design.scope: "process"`
+ * every registered clause declaring `design.scope: "process-design"`
  * (a term of the composition itself — a denomination pin, a dispute forum),
  * read live from the list of keys under the clause kind, a checkbox each, composed ONCE for the
  * whole design. Field editors render exactly for `design.fills` — the same

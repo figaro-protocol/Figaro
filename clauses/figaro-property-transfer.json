@@ -94,7 +94,7 @@
     "block": {
         "design": {
             "article": "external-events",
-            "scope": "process",
+            "scope": "process-design",
             "nestsUnder": null,
             "fills": [
                 "anticipatedEvents"

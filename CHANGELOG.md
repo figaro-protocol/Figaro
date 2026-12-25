@@ -19,7 +19,7 @@ entry may have undone it. What holds now is in the documents and the code.
 
 "Assembly" was the old word for a process design and stood in about 460 files. "Currency" stood for a token,
 which is an asset and not money (`docs/OPEN_WORLD.md` § 1). Both are replaced across the SDK, the site, the
-scripts, the agent prompts and the documents. No hash, no contract, no ABI and no pinned document changes.
+scripts, the agent prompts, the documents, the contracts' comments and the formal specs. No ABI changes.
 
 **Breaking, in the SDK** (`@figaro-protocol/sdk`):
 
@@ -42,15 +42,27 @@ scripts, the agent prompts and the documents. No hash, no contract, no ABI and n
 - `resolveAuthoredClauseKeys` no longer refuses a document that carries `assemblyClauses` or
   `assemblyClauseVersions`: nothing writes them, and nothing has shipped.
 
-**Kept, because a hash covers them:** the design's field `processClauses`, its leaf label
-`figaro-process-clauses`, the scope value `"process"`, the profile's field `processBindings`, and the utility-token
-clause's field `currency`. In prose the clauses that bind a whole process design are "process design clauses" and
-their scope is "process-design-scoped".
+**Names a hash covers change too, so no old name stands beside a new one:**
+
+- A process design's field `processClauses` is `processDesignClauses`, its leaf label `figaro-process-clauses` is
+  `figaro-process-design-clauses`, and the SDK's `PROCESS_CLAUSES_LEAF_KEY` / `PROCESS_CLAUSES_LEAF_LABEL` are
+  `PROCESS_DESIGN_CLAUSES_LEAF_KEY` / `PROCESS_DESIGN_CLAUSES_LEAF_LABEL`. The hash of every process design that
+  carries such clauses changes.
+- A clause spec's `block.design.scope` is `"agreement"` or `"process-design"` (was `"process"`). The five reference
+  clauses that declare it have new clause keys; in one of them, the utility-token clause, the field `currency` is
+  `token`.
+- A member profile's field `processBindings` is `processDesignBindings` (`parseProcessDesignBindings`).
+- A published process design's slug is `process-design-<first 8 bytes>` (was `asm-…`), and a draft's handle
+  `process-design-draft-<random>`.
+- The swap coordinator's internal argument `bondCurrency` is `bondToken`, and the contracts' comments say "native
+  token" and "bond token". No ABI changes; the contracts' metadata hashes do, as with any change to a source file.
+
+Nothing has shipped, so nothing reads the old names: a document written with one is refused or unread.
 
 **Elsewhere:**
 
 - The site: the registry explorer's family is `?family=process-designs`; the eight redirects from `/assemblies…`
-  are gone; the onboarding draft keeps its bindings under `processBindings`; a pasted composition is
+  are gone; the onboarding draft keeps its bindings under `processDesignBindings`; a pasted composition is
   `{ "processDesign": …, "agreements": … }`. Test ids, file names and the folder `frontend/components/process-designs/`
   follow.
 - The agent prompt is `ecosystem-agents/figaro-process-designer.md`, its manual page

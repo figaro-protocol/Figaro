@@ -64,19 +64,19 @@ const stageFields = [
     { name: "locator", type: "string", format: "uri", required: false, minLength: 0, maxLength: 512, label: "Locator" },
 ];
 
-const specOf = (clauseId: string, scope: "process" | "agreement") => ({
+const specOf = (clauseId: string, scope: "process-design" | "agreement") => ({
     clauseId,
     version: 1,
-    title: scope === "process" ? "Shared variation" : "Per-order variation",
+    title: scope === "process-design" ? "Shared variation" : "Per-order variation",
     description: "A made-up clause for this test.",
     fields: [{ name: "designNote", type: "string", required: true, minLength: 1, maxLength: 140, label: "Design note" }],
     stages: { "1": stageFields },
     block: clauseBlock("test-article", scope, ["designNote"]),
 });
 
-const sharedPin = pinSpec(specOf("figaro-test-shared-variation", "process"));
+const sharedPin = pinSpec(specOf("figaro-test-shared-variation", "process-design"));
 const privatePin = pinSpec({
-    ...specOf("figaro-test-private-reading", "process"),
+    ...specOf("figaro-test-private-reading", "process-design"),
     title: "Private reading",
     stages: {
         "1": [

@@ -79,7 +79,7 @@ function projectionCases() {
 /** Two-node parent-edged design (root + child), each order composing the
  *  commerce clause, exercising the local relabeling, the sparse-version
  *  normalization, and the placement of a clause that binds the whole process
- *  design (applicable-law declares design.scope "process" and no design fill —
+ *  design (applicable-law declares design.scope "process-design" and no design fill —
  *  the designer composes it once for the whole process design with no values,
  *  and the buyer fills it at checkout). */
 function processDesignCase() {

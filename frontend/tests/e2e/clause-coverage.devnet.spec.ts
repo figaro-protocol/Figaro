@@ -213,7 +213,7 @@ const RUNGS: ClauseRung[] = [
         },
     },
     {
-        // PROCESS-DESIGN-SCOPED (design.scope: "process"), BUYER-FILLED: the designer
+        // PROCESS-DESIGN-SCOPED (design.scope: "process-design"), BUYER-FILLED: the designer
         // composes the clause once on the ProcessDesignClausesPanel with no values;
         // the buyer chooses the law and the forum at checkout, once for every
         // agreement of the process, and both are required once the clause is
@@ -233,7 +233,7 @@ const RUNGS: ClauseRung[] = [
         },
     },
     {
-        // PROCESS-DESIGN-SCOPED (design.scope: "process"), BUYER-FILLED: the same
+        // PROCESS-DESIGN-SCOPED (design.scope: "process-design"), BUYER-FILLED: the same
         // recourse family as figaro-applicable-law; the subcourt is the buyer's
         // choice at checkout and carries no default.
         clauseId: 'figaro-arbitration-kleros',
@@ -492,7 +492,7 @@ test.describe('PER-CLAUSE COVERAGE — each seeded clause no other e2e drives fl
             // any clause: nothing is written in, and an order composing no
             // clause does not publish.
             //
-            // PROCESS-DESIGN-SCOPED clauses (design.scope: "process") compose ONCE on the ProcessDesignClausesPanel, never per
+            // PROCESS-DESIGN-SCOPED clauses (design.scope: "process-design") compose ONCE on the ProcessDesignClausesPanel, never per
             // order — AgreementDrawer's registry list excludes them by design
             // (AgreementDrawer.tsx / ProcessDesignClausesPanel.tsx partition the live
             // registry by declared scope). Everything else keeps the per-order

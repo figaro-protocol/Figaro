@@ -302,7 +302,7 @@ describe("projection — golden-vector byte-exactness", () => {
     });
 
     it("the composed clauses + relabeling + process design clauses reproduce the frozen process design + processDesignHash", () => {
-        // figaro-applicable-law is PROCESS-DESIGN-SCOPED (design.scope: "process")
+        // figaro-applicable-law is PROCESS-DESIGN-SCOPED (design.scope: "process-design")
         // with no design fill: the designer composes it with no values and the
         // buyer fills it at checkout, so the process design carries the clause under
         // its key with an empty value, and that is what the frozen output holds.
@@ -321,14 +321,14 @@ describe("projection — golden-vector byte-exactness", () => {
             orders: [{ orderHash: "synthetic-root", follows: [] }],
             clausesByOrderId: { "synthetic-root": { [keyOf("figaro-applicable-law")]: {} } },
             specs: SPECS,
-        })).toThrow(/design\.scope "process"/);
+        })).toThrow(/design\.scope "process-design"/);
         // …and an agreement-scoped clause composed for the whole process design likewise.
         expect(() => buildProcessDesign({
             orders: [{ orderHash: "synthetic-root", follows: [] }],
             clausesByOrderId: { "synthetic-root": COMMERCE },
             processDesignClauses: { [keyOf("figaro-geolocation")]: {} },
             specs: SPECS,
-        })).toThrow(/does not declare design\.scope "process"/);
+        })).toThrow(/does not declare design\.scope "process-design"/);
     });
 
     it("refuses a clause whose design.scope is neither \"agreement\" nor \"process\", at either level", () => {
@@ -340,7 +340,7 @@ describe("projection — golden-vector byte-exactness", () => {
         const law = viewOf(raw);
         const stale: ProjectionSpecView = { ...law, hints: { ...law.hints, scope: "order" } };
         const specs = specSourceOf([viewOf(rawSpecOf("figaro-commerce")), stale]);
-        const refused = /declares design\.scope "order" — a scope is "agreement" or "process"/;
+        const refused = /declares design\.scope "order" — a scope is "agreement" or "process-design"/;
         expect(() => buildProcessDesign({
             orders: [{ orderHash: "synthetic-root", follows: [] }],
             clausesByOrderId: { "synthetic-root": { ...COMMERCE, [stale.clauseKey]: {} } },
@@ -568,7 +568,7 @@ describe("parseProjectionHints — block.checkout.catalogueMeasures", () => {
 
 describe("readBlockHints — the hints, or the errors and no hints", () => {
     const FULL = {
-        design: { article: "terms", scope: "process", fills: ["a"] },
+        design: { article: "terms", scope: "process-design", fills: ["a"] },
         checkout: {
             catalogueFills: ["b"],
             profileFills: ["c"],
@@ -589,7 +589,7 @@ describe("readBlockHints — the hints, or the errors and no hints", () => {
         expect(readBlockHints(FULL)).toEqual({
             ok: true,
             hints: {
-                article: "terms", scope: "process", designFills: ["a"],
+                article: "terms", scope: "process-design", designFills: ["a"],
                 catalogueFills: ["b"], profileFills: ["c"],
                 catalogueMeasures: FULL.checkout.catalogueMeasures,
                 pricedLines: FULL.checkout.pricedLines,
@@ -850,7 +850,7 @@ describe("composeOrderAgreement — one agreement's registered agreement, on its
 
     it("refuses a process-design-scoped clause and a clause whose spec is not loaded", () => {
         expect(() => composeOrderAgreement({ clauses: { [keyOf("figaro-applicable-law")]: {} }, specs: SPECS }))
-            .toThrow(/design\.scope "process"/);
+            .toThrow(/design\.scope "process-design"/);
         expect(() => composeOrderAgreement({ clauses: { [`0x${"ab".repeat(32)}`]: {} }, specs: SPECS }))
             .toThrow(/spec is not loaded/);
     });

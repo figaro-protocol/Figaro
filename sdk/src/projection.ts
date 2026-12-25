@@ -16,7 +16,7 @@
  * Six `block` attributes are the reference tooling's rules for collecting
  * the data a party signs: `design.article` (`"denomination"`: the deploy-time
  * token fill),
- * `design.scope` (`"process"`: composed once for the whole design and folded
+ * `design.scope` (`"process-design"`: composed once for the whole design and folded
  * into every agreement at checkout), `design.fills` (the fields whose values
  * the DESIGNER composes into the process design; every other clause's process design
  * values are `{}` and its fields fill at checkout), and the `checkout` fills
@@ -71,7 +71,7 @@ import { hexEqual, errorMessage, isPlainRecord, isAddressHex, isBytes32Hex, type
 export interface ProjectionHints {
     /** The spec's `block.design.article` (e.g. `"attestations"`, `"denomination"`). */
     article?: string;
-    /** The spec's `block.design.scope` — `"process"` marks a clause composed
+    /** The spec's `block.design.scope` — `"process-design"` marks a clause composed
      *  ONCE for the whole design (a term of the composition: a denomination
      *  pin, a dispute forum) and folded into EVERY agreement at checkout so
      *  every party signs it. Absent/`"agreement"` = the default: composed
@@ -248,7 +248,7 @@ function blockHints(block: unknown, path: string, errors: SpecParseError[]): Pro
     hints.article = design.article as string;
     if (design.scope !== undefined) {
         if (typeof design.scope !== "string" || !DESIGN_SCOPES.includes(design.scope)) {
-            return fail(`${path}.design.scope`, 'scope must be "agreement" or "process" when present');
+            return fail(`${path}.design.scope`, 'scope must be "agreement" or "process-design" when present');
         }
         hints.scope = design.scope;
     }
@@ -518,25 +518,25 @@ export function specIsProcessLog(spec: ProjectionSpecView): boolean {
 }
 
 /** True for a clause that binds the whole process design
- *  (`block.design.scope: "process"`) — a term of the composition itself (a
+ *  (`block.design.scope: "process-design"`) — a term of the composition itself (a
  *  denomination pin, a dispute forum), composed ONCE for the whole design and
  *  folded into EVERY agreement at checkout so every party signs it. Every other
  *  clause is agreement-scoped: a term of one relationship, composed per order. */
 export function specIsProcessDesignScoped(spec: ProjectionSpecView): boolean {
-    return spec.hints?.scope === "process";
+    return spec.hints?.scope === "process-design";
 }
 
 /** The two values `block.design.scope` takes; a spec that declares none binds
  *  one agreement. */
-const DESIGN_SCOPES: readonly string[] = ["agreement", "process"];
+const DESIGN_SCOPES: readonly string[] = ["agreement", "process-design"];
 
 /** Throws when a composed clause declares a `block.design.scope` outside
- *  `"agreement"` and `"process"`: the composition never guesses where such a
+ *  `"agreement"` and `"process-design"`: the composition never guesses where such a
  *  clause binds. */
 function assertKnownScope(clauseKey: Hex, spec: ProjectionSpecView): void {
     const scope = spec.hints?.scope;
     if (scope !== undefined && !DESIGN_SCOPES.includes(scope)) {
-        throw new Error(`${clauseLabel(clauseKey, spec)} declares design.scope "${scope}" — a scope is "agreement" or "process"`);
+        throw new Error(`${clauseLabel(clauseKey, spec)} declares design.scope "${scope}" — a scope is "agreement" or "process-design"`);
     }
 }
 
@@ -662,7 +662,7 @@ export function specCheckoutDerivations(spec: ProjectionSpecView): Readonly<Reco
 
 /** The field of a clause that pins the COMPOSITION's denomination, or
  *  undefined. It reads three of the spec's hints (`spec.hints`, lifted from
- *  the `block` by `parseProjectionHints`): the scope is `"process"`
+ *  the `block` by `parseProjectionHints`): the scope is `"process-design"`
  *  (`block.design.scope`), the article is `"denomination"`
  *  (`block.design.article`), and exactly one of the fields listed in
  *  `block.design.fills` is a top-level `string` field of format
@@ -1748,7 +1748,7 @@ function composedSpec(specs: SpecSource, clauseKey: Hex, level: string): Project
 }
 
 /** The clauses that bind a whole process design, as its document carries them:
- *  each one's spec declares `design.scope: "process"`, and only its
+ *  each one's spec declares `design.scope: "process-design"`, and only its
  *  `design.fills` values are kept, the value-free rule agreements follow. The
  *  one rule for a drawn design and a written one. */
 function composeProcessDesignClauses(
@@ -1760,7 +1760,7 @@ function composeProcessDesignClauses(
         const spec = composedSpec(specs, clauseKey, "for the whole process design");
         if (!specIsProcessDesignScoped(spec)) {
             throw new Error(
-                `${clauseLabel(clauseKey, spec)} does not declare design.scope "process" — compose it on an order, not for the whole process design`,
+                `${clauseLabel(clauseKey, spec)} does not declare design.scope "process-design" — compose it on an order, not for the whole process design`,
             );
         }
         out[clauseKey] = designFillValues(spec, values);
@@ -1806,7 +1806,7 @@ export function composeOrderAgreement(args: {
         assertKnownScope(clauseKey, spec);
         if (specIsProcessDesignScoped(spec)) {
             throw new Error(
-                `${clauseLabel(clauseKey, spec)} declares design.scope "process" — compose it once for the whole process design, not on an order`,
+                `${clauseLabel(clauseKey, spec)} declares design.scope "process-design" — compose it once for the whole process design, not on an order`,
             );
         }
     }
@@ -1848,7 +1848,7 @@ export function buildProcessDesign(args: {
      *  clauses of its own. */
     registeredByOrderId?: Readonly<Record<string, RegisteredAgreement>>;
     /** The clauses that bind the whole process design — clauses declaring
-     *  `block.design.scope: "process"`, composed ONCE for the whole design
+     *  `block.design.scope: "process-design"`, composed ONCE for the whole design
      *  (clauseKey → the designer's values). Optional; absent = none. */
     processDesignClauses?: Readonly<Record<Hex, Record<string, unknown>>>;
     specs: SpecSource;
@@ -1868,7 +1868,7 @@ export function buildProcessDesign(args: {
             const spec = composedSpec(specs, clauseKey, "on an order");
             if (specIsProcessDesignScoped(spec)) {
                 throw new Error(
-                    `${clauseLabel(clauseKey, spec)} declares design.scope "process" — compose it once for the whole process design, not on an order`,
+                    `${clauseLabel(clauseKey, spec)} declares design.scope "process-design" — compose it once for the whole process design, not on an order`,
                 );
             }
         }

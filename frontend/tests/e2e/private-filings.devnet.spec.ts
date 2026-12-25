@@ -74,7 +74,7 @@ function privateStageSpec(nonce: string) {
                 { name: 'blinding', type: 'string', format: 'bytes32-hex', required: true, disposition: 'private', blinding: true },
             ],
         },
-        block: { design: { article: 'logistics', scope: 'process' } },
+        block: { design: { article: 'logistics', scope: 'process-design' } },
     };
 }
 

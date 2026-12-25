@@ -16,7 +16,7 @@ export interface ProcessTopologyFigureProps extends BaseFigureProps {
     legs: readonly ProcessTopologyLeg[];
     /** How the citing paper names the one party on the buyer side of every edge. */
     buyerLabel: string;
-    /** Token/unit prefix for every figure in the diagram (e.g. "$"). */
+    /** Currency/unit prefix for every figure in the diagram (e.g. "$"). */
     unit: string;
     figureTitle: string;
     figureDesc: string;

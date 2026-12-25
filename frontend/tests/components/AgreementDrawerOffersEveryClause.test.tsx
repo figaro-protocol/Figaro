@@ -12,7 +12,7 @@
  * `lib/shared/clauseBlockBinding.ts`, read by `clauseIsProcessDesignScoped`): the
  * drawer offers every agreement-scoped clause and no process-design-scoped one, and
  * the process design clauses panel offers every process-design-scoped clause and no
- * agreement-scoped one. A stranger's clause that declares `"process"` is
+ * agreement-scoped one. A stranger's clause that declares `"process-design"` is
  * read by its declaration alone, never by its name.
  */
 import React from "react";
@@ -32,7 +32,7 @@ import { keyOf, pinSpec, primeClauseSpecs, authoredSpec } from "../lib/primeClau
 import { loadPinnedBesideFiles } from "../support/pinnedSpec";
 
 let strangers: Hex;
-/** A stranger's clause with commerce's fields that declares `design.scope: "process"`. */
+/** A stranger's clause with commerce's fields that declares `design.scope: "process-design"`. */
 let strangersShared: Hex;
 
 beforeAll(async () => {
@@ -54,7 +54,7 @@ beforeAll(async () => {
         ...raw,
         clauseId: "stranger-shared-terms",
         title: "A stranger's shared terms",
-        block: { ...raw.block, design: { ...raw.block.design, scope: "process" } },
+        block: { ...raw.block, design: { ...raw.block.design, scope: "process-design" } },
     };
     const sharedPin = pinSpec(shared);
     strangersShared = sharedPin.clauseKey;

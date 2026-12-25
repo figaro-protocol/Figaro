@@ -16,7 +16,7 @@
     "block": {
         "design": {
             "article": "denomination",
-            "scope": "process",
+            "scope": "process-design",
             "nestsUnder": null,
             "fills": [
                 "token"

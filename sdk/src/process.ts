@@ -147,7 +147,7 @@ export interface ProcessDesign {
      *  process design hash like the rest of the editorial prose. */
     faq?: readonly ProcessDesignFaqEntry[];
     /** PROCESS-DESIGN-SCOPED clauses — clauses declaring
-     *  `design.scope: "process"`, composed ONCE for the whole design
+     *  `design.scope: "process-design"`, composed ONCE for the whole design
      *  (clauseKey → the designer's values, `design.fills` only — same
      *  value-free rule as agreements). At checkout every one of these folds
      *  into EVERY agreement, so every party signs the process-design-wide term in

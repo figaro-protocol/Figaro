@@ -245,7 +245,7 @@ export function clauseNestsUnder(clauseKey: string): string | null {
     return NESTS_UNDER.get(norm(clauseKey)) ?? null;
 }
 
-/** True if a clause binds the whole process design (`block.design.scope: "process"`) —
+/** True if a clause binds the whole process design (`block.design.scope: "process-design"`) —
  *  a term of the composition itself (a denomination pin, a dispute forum):
  *  composed once for the whole process design in the designer, folded into EVERY
  *  agreement at checkout so every party signs it. ANY registered clause
