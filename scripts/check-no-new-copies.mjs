@@ -11,12 +11,14 @@
 // is a copy. The check reads the tree at the base and the tree as it is now,
 // and fails when the tree holds a copy the base did not. It keeps no list of
 // allowed copies: nothing can be added to one. A copy the base already held
-// passes until it is removed, and `--count` says how many lines are left.
+// passes until it is removed, in the places it had: one more place for it is a
+// copy added. `--count` says how many lines are left.
 //
 // What is read: every tracked text file of the languages in EXTENSIONS, in any
 // folder: contracts, Rust, TypeScript, scripts, workflows, tests. What is not:
 // the folders and files in SKIP (compiled output, vendored code, lockfiles,
-// data), and within a file the lines in `significant` below (blank lines,
+// data; a fixtures folder's data is no language of EXTENSIONS, and the code
+// helpers that live in one are read), and within a file the lines in `significant` below (blank lines,
 // comments, lone brackets, import statements).
 //
 // A line is compared after its indentation is removed. A window counts only
@@ -56,7 +58,7 @@ export const RENAMED_WEIGHT = 160;
 export const EXTENSIONS = [".sol", ".rs", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".sh", ".py", ".yml", ".yaml", ".tla", ".lean", ".spec"];
 export const SKIP = [
     /(^|\/)node_modules\//, /^lib\//, /^abi\//, /(^|\/)dist\//, /(^|\/)out\//, /(^|\/)target\//,
-    /(^|\/)fixtures\//, /^deployments\//, /package-lock\.json$/, /\.min\.js$/, /^frontend\/public\//,
+    /^deployments\//, /package-lock\.json$/, /\.min\.js$/, /^frontend\/public\//,
 ];
 
 /** Whether the check reads the file at `file`, a path from the repository's root. */
@@ -138,14 +140,24 @@ export function copies(files, how = AS_WRITTEN) {
     return new Map([...places].filter(([, at]) => at.length > 1));
 }
 
+/** How many places each file of `at` holds. */
+const perFile = (at) => at.reduce((count, p) => count.set(p.file, (count.get(p.file) ?? 0) + 1), new Map());
+
 /** The copies of `head` that `base` did not hold, merged into runs of lines:
- *  each as the place added and one other place the same lines stand. */
+ *  each as the place added and one other place the same lines stand. A copy
+ *  the base held in as many places passes, wherever its places now are (a
+ *  file renamed moves one). One more place for it is a copy added: the places
+ *  reported are those of the files that hold more of them than at the base. */
 export function added(base, head, how = AS_WRITTEN) {
     const before = copies(base, how);
     const runs = [];
     for (const [hash, at] of copies(head, how)) {
-        if (before.has(hash)) continue;
+        const held = before.get(hash) ?? [];
+        if (at.length <= held.length) continue;
+        const heldIn = perFile(held);
+        const nowIn = perFile(at);
         for (const [i, place] of at.entries()) {
+            if (held.length > 0 && nowIn.get(place.file) <= (heldIn.get(place.file) ?? 0)) continue;
             const other = at[i === 0 ? 1 : 0];
             const run = runs.find((r) => r.file === place.file && r.other === other.file && place.from <= r.to + 1 && place.to >= r.from - 1);
             if (run) {

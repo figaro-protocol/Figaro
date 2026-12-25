@@ -71,9 +71,15 @@ test("a copy the base already held passes, and still passes when one of its plac
     assert.deepEqual(added(base, moved), []);
 });
 
-test("a third place for a copy the base held is not reported; the base's copies are counted", () => {
+test("the base's copies are counted, and a third place for a copy the base held twice is a copy added", () => {
     const base = withFile("scripts/two.mjs", `${block("beta")}\n`);
     assert.equal(copiedLines(base), 20);
+    const third = new Map([...base, ["scripts/three.mjs", `${block("beta")}\n`]]);
+    const runs = added(base, third);
+    assert.deepEqual(runs.map((r) => r.file), ["scripts/three.mjs"]);
+    // A second place inside a file that held one is one more place too.
+    const twiceInOne = new Map([...base, ["scripts/two.mjs", `${block("beta")}\nconst between = 1;\n${block("beta")}\n`]]);
+    assert.deepEqual([...new Set(added(base, twiceInOne).map((r) => r.file))], ["scripts/two.mjs"]);
 });
 
 test("the same lines with other indentation are a copy", () => {
@@ -102,7 +108,7 @@ test("a new file that repeats nothing passes", () => {
 });
 
 test("what is read: every language's code, and no compiled output, vendored code, lockfile or fixture", () => {
-    for (const file of ["src/core/kernel/FigaroCore.sol", "prover/lib/src/lib.rs", "scripts/devup.sh", ".github/workflows/sdk-ci.yml", "frontend/tests/e2e/a.spec.ts", "formal/MC.tla"]) {
+    for (const file of ["src/core/kernel/FigaroCore.sol", "prover/lib/src/lib.rs", "scripts/devup.sh", ".github/workflows/sdk-ci.yml", "frontend/tests/e2e/a.spec.ts", "formal/MC.tla", "test/fixtures/hydrateInline.ts"]) {
         assert.equal(isRead(file), true, file);
     }
     for (const file of ["lib/forge-std/src/Test.sol", "sdk/dist/index.js", "frontend/node_modules/x/index.js", "package-lock.json", "test/fixtures/x.json", "abi/FigaroCore.json", "docs/THEORY.md"]) {

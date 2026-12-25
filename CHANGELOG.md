@@ -541,6 +541,10 @@ It also reads a copy whose names were changed. Eight consecutive lines that are 
 name and every literal is set aside are a copy too, and adding one fails. `--list-renamed` prints those
 the tree holds.
 
+One more place for a copy the tree already held is a copy added: the check let a third place pass, because
+it knew the lines. And the code helpers kept in a `fixtures` folder are read (`test/fixtures/hydrateInline.ts`
+among them); the folder's data was never a language the check reads.
+
 ### A share paid to the DAO stays its own transfer
 
 Where an order has no designer, or a designer's or the founder's account refuses ETH, that share is
