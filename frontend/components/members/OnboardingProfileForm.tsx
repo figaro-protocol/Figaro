@@ -59,6 +59,9 @@ interface FormState {
     profileClauseValues: ProfileClauseValuesMap;
 }
 
+/** An accepted-token row not yet filled in. */
+const EMPTY_TOKEN_ROW = { address: "", symbol: "" };
+
 const EMPTY_FORM: FormState = {
     name: "",
     description: "",
@@ -70,7 +73,7 @@ const EMPTY_FORM: FormState = {
     logoURI: "",
     coverImageURI: "",
     coverImageAlt: "",
-    acceptedTokens: [{ address: "", symbol: "" }],
+    acceptedTokens: [EMPTY_TOKEN_ROW],
     defaultTokenAddress: "",
     profileClauseValues: {},
 };
@@ -123,7 +126,7 @@ export function fromDraft(draft: OnboardingProfileDraft | undefined): FormState 
                 name: t.name,
                 logoURI: t.logoURI,
             }))
-            : [{ address: "", symbol: "" }],
+            : [EMPTY_TOKEN_ROW],
         defaultTokenAddress: draft.defaultTokenAddress ?? "",
         profileClauseValues: draft.profileClauseValues ?? {},
     };
@@ -289,7 +292,7 @@ export function OnboardingProfileForm({
 
     async function locateFromAddress() {
         if (!form.addressText.trim()) {
-            setLocateError("Type an address first.");
+            setLocateError(geocodeErrorMessage("empty-query"));
             return;
         }
         setLocating("address");
@@ -325,7 +328,7 @@ export function OnboardingProfileForm({
     function addTokenRow() {
         setForm((prev) => ({
             ...prev,
-            acceptedTokens: [...prev.acceptedTokens, { address: "", symbol: "" }],
+            acceptedTokens: [...prev.acceptedTokens, EMPTY_TOKEN_ROW],
         }));
     }
 
