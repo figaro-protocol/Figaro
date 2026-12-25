@@ -207,7 +207,7 @@ jobs:
               uses: ./.github/actions/rust-toolchain
 
             - name: Setup Node.js
-              if: matrix.suite == 'sdk'
+              if: matrix.suite != 'rust'
               uses: ./.github/actions/node
 
             # sdk/ is a workspace of the root package.json with no lockfile of
@@ -216,15 +216,11 @@ jobs:
               if: matrix.suite == 'sdk'
               run: npm ci --workspace sdk
 
-            # The install frontend-ci.yml makes, and its "Build SDK": the site
-            # runs the SDK's built output.
-            - name: Setup Node.js, install the workspace root and the frontend
+            # The SDK built and the frontend installed over it, as frontend-ci.yml
+            # does: the site runs the SDK's built output.
+            - name: Build SDK and install frontend dependencies
               if: matrix.suite == 'site'
-              uses: ./.github/actions/frontend-install
-
-            - name: Build the SDK the site runs
-              if: matrix.suite == 'site'
-              run: npm ci --workspace sdk && npm run build --workspace sdk
+              uses: ./.github/actions/sdk-frontend-install
 
             # The unmutated run of the site file's selection, which names the
             # test files every mutant of the file will run.
