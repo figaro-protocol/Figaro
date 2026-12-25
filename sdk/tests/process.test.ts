@@ -1,6 +1,4 @@
 import { describe, it, expect } from "vitest";
-import { readFileSync, readdirSync } from "node:fs";
-import path from "node:path";
 import { keccak256, toHex, concat, type Hex } from "viem";
 import {
     computeProcessLeaf,
@@ -25,7 +23,7 @@ import { PROVENANCE_LEAF_KEY, buildMerkleRoot, canonicalize, computeClauseLeaf, 
 import { composeAuthoredProcessDesign, composeAuthoredAgreement, composeAuthoredAgreements } from "../src/projection.js";
 import { hydrateAuthored } from "./hydrate.js";
 import { keccakHex, ozVerify, processDesignLeaf, rootOf, utf8Hex } from "./independentMerkle.js";
-import { authoredAgreements, keyOf, rawSpecOf, specSourceFromFixtures, specSourceOf, specSourceOfEveryClause, viewOf } from "./specFixtures.js";
+import { authoredAgreements, jsonFilesIn, keyOf, rawSpecOf, readAuthored, specSourceFromFixtures, specSourceOf, specSourceOfEveryClause, viewOf } from "./specFixtures.js";
 
 describe("processDesignComposedClauseKeys", () => {
     it("unions the process-design-scoped clauses with every agreement's clauses, sorted and de-duplicated", () => {
@@ -348,9 +346,8 @@ describe("composeAuthoredAgreement + composeAuthoredProcessDesign (seed-time der
             byName[name] = document;
         }
         const used = new Set<string>();
-        const dir = path.resolve(__dirname, "../../process-designs");
-        for (const file of readdirSync(dir).filter((f) => f.endsWith(".json"))) {
-            const authored = JSON.parse(readFileSync(path.join(dir, file), "utf8")) as { agreements: { agreement: string }[] };
+        for (const file of jsonFilesIn("process-designs")) {
+            const authored = readAuthored("process-designs", file) as { agreements: { agreement: string }[] };
             for (const entry of authored.agreements) used.add(entry.agreement);
             const { processDesign, agreements } = composeAuthoredProcessDesign(authored, byName, all);
             for (const key of processDesignComposedClauseKeys(processDesign, agreements)) expect(all.get(key), `${file} ${key}`).toBeDefined();
@@ -418,16 +415,14 @@ describe("resolveAuthoredClauseKeys (seed-time authoring resolver)", () => {
 
     it("resolves every authored agreement in agreements/ and every reference process design's process-design-scoped clauses against clauses/", () => {
         const all = specSourceOfEveryClause();
-        const agreementsDir = path.resolve(__dirname, "../../agreements");
-        for (const file of readdirSync(agreementsDir).filter((f) => f.endsWith(".json"))) {
-            const resolved = resolveAuthoredClauseKeys(JSON.parse(readFileSync(path.join(agreementsDir, file), "utf8")), all) as {
+        for (const file of jsonFilesIn("agreements")) {
+            const resolved = resolveAuthoredClauseKeys(readAuthored("agreements", file), all) as {
                 clauses: Record<string, unknown>;
             };
             for (const key of Object.keys(resolved.clauses)) expect(all.get(key as Hex), `${file} ${key}`).toBeDefined();
         }
-        const dir = path.resolve(__dirname, "../../process-designs");
-        for (const file of readdirSync(dir).filter((f) => f.endsWith(".json"))) {
-            const resolved = resolveAuthoredClauseKeys(JSON.parse(readFileSync(path.join(dir, file), "utf8")), all) as {
+        for (const file of jsonFilesIn("process-designs")) {
+            const resolved = resolveAuthoredClauseKeys(readAuthored("process-designs", file), all) as {
                 processDesignClauses?: Record<string, unknown>;
             };
             for (const key of Object.keys(resolved.processDesignClauses ?? {})) expect(all.get(key as Hex), `${file} ${key}`).toBeDefined();

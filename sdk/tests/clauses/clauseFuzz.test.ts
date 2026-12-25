@@ -18,11 +18,9 @@
  * generator asserts nothing about what a case deserves; the coverage test
  * checks that the draws reach the grain cap and the private set's rules.
  */
-import { readdirSync, readFileSync } from "node:fs";
-import path from "node:path";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { blindingField } from "../specFixtures.js";
+import { blindingField, jsonFilesIn, readAuthored } from "../specFixtures.js";
 import {
     contentFieldsFor,
     encodeContentFromSpec,
@@ -46,8 +44,6 @@ const GRAIN_REFUSAL = /geohash carries at most \d+ characters/;
 /** The messages `parseClauseSpec` gives when a private set's rules refuse a
  *  spec: its blinding field, and the mix of public and private fields. */
 const PRIVATE_SET_REFUSAL = /blinding|mix public and private/;
-
-const CLAUSES_DIR = path.resolve(__dirname, "../../../clauses");
 
 // ── Content, drawn from a field's shape ─────────────────────────────────────
 
@@ -490,10 +486,7 @@ function stagesOf(rawSpec: unknown): (number | null)[] {
 }
 
 function build(seed: number, perSpec: number, generatedSpecs: number): Case[] {
-    const protocol = readdirSync(CLAUSES_DIR)
-        .filter((f) => f.endsWith(".json"))
-        .sort()
-        .map((f) => ({ origin: f, spec: JSON.parse(readFileSync(path.join(CLAUSES_DIR, f), "utf8")) as unknown }));
+    const protocol = jsonFilesIn("clauses").map((f) => ({ origin: f, spec: readAuthored("clauses", f) as unknown }));
     const generated = fc
         .sample(generatedSpecArb, { seed, numRuns: generatedSpecs })
         .map((spec, i) => ({ origin: `generated-${i}`, spec: spec as unknown }));

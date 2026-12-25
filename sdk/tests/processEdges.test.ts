@@ -10,21 +10,17 @@
  * case a positional reading gets wrong ("C follows R", "B follows A").
  */
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { commitOrder, projectProcessGraph } from "../src/derive/graphs.js";
 import { followsOfEdges, marketShape, processEdges, signedFollows } from "../src/derive/queries.js";
 import { reconstructOrdersFromProcessDesign, type ReconstructedOrder } from "../src/reconstructOrders.js";
-import { composeAuthoredAgreements, composeAuthoredProcessDesign } from "../src/projection.js";
 import { computeCheckoutHash, type Agreement } from "../src/agreement.js";
-import type { HydratedProcessDesign, RegisteredAgreement } from "../src/process.js";
+import type { HydratedProcessDesign } from "../src/process.js";
 import type { CoreEvents } from "../src/state.js";
 import type { Hex, Order, OrderCommittedEvent } from "../src/types.js";
-import { authoredAgreements, specSourceOfEveryClause } from "./specFixtures.js";
+import { readAuthored, referenceDesign } from "./specFixtures.js";
 import { BUYER, SELLER, TOKEN, CORE, CHAIN_ID } from "./parties.js";
 import { word } from "./hex.js";
 
-const ROOT = path.resolve(__dirname, "../..");
 const PROCESS = word(0xf00);
 
 // ── A fan-out with a chain below one branch, committed out of the design's order ──
@@ -121,15 +117,6 @@ describe("processEdges — sibling orders committed out of the design's order", 
 
 // ── The reference process design, realized through the one design → orders walk ──
 
-/** The reference process design, derived as the seeding derives it. */
-function referenceDesign(file: string): HydratedProcessDesign {
-    const specs = specSourceOfEveryClause();
-    const byName: Record<string, RegisteredAgreement> = {};
-    for (const [name, { document }] of Object.entries(composeAuthoredAgreements(authoredAgreements(), specs))) byName[name] = document;
-    const authored = JSON.parse(readFileSync(path.join(ROOT, "process-designs", file), "utf8"));
-    return composeAuthoredProcessDesign(authored, byName, specs);
-}
-
 async function realize(hydrated: HydratedProcessDesign): Promise<ReconstructedOrder[]> {
     return reconstructOrdersFromProcessDesign(hydrated, {
         buyer: BUYER,
@@ -169,7 +156,7 @@ describe("processEdges — the reference process design's realized agreements", 
         // The edges the written design declares (process-designs/tradelens.json:
         // each agreement's `follows`, by agreement id), carried to the order
         // each agreement became — never the realized agreements' own leaves.
-        const authored = JSON.parse(readFileSync(path.join(ROOT, "process-designs", "tradelens.json"), "utf8")) as {
+        const authored = readAuthored("process-designs", "tradelens.json") as {
             agreements: { id: string; follows?: string[] }[];
         };
         const orderOf = new Map(orders.map((o) => [o.nodeId, o.orderHash]));

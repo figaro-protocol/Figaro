@@ -7,19 +7,16 @@
 // Positive corpus: every shipped example spec must pass BOTH.
 // Negative corpus: a malformed spec must fail BOTH.
 import { describe, expect, it } from "vitest";
-import { readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import { parseClauseSpec } from "../../src/clauses/spec.js";
 import { parseProjectionHints } from "../../src/projection.js";
 import schema from "../../src/clauses/clause-spec.schema.json" with { type: "json" };
-import { BLINDING_FIELD, rawSpecWith } from "../specFixtures.js";
+import { BLINDING_FIELD, jsonFilesIn, rawSpecWith, readAuthored } from "../specFixtures.js";
 
 const ajv = new Ajv2020({ allErrors: true, strict: false });
 const validateAgainstSchema = ajv.compile(schema);
 
-const examplesDir = join(__dirname, "../../../clauses");
-const exampleFiles = readdirSync(examplesDir).filter((f) => f.endsWith(".json"));
+const exampleFiles = jsonFilesIn("clauses");
 
 /** Each part of `block` and the attributes the published schema declares for
  *  it, read from `$defs.block`: `design` → `$defs.blockDesign`, and so on. */
@@ -38,7 +35,7 @@ describe("clause-spec.schema.json <-> parseClauseSpec conformance", () => {
     });
 
     it.each(exampleFiles)("%s validates against BOTH the published schema and the parser", (file) => {
-        const spec = JSON.parse(readFileSync(join(examplesDir, file), "utf8"));
+        const spec = readAuthored("clauses", file);
         const schemaOk = validateAgainstSchema(spec);
         expect(schemaOk, `schema rejected ${file}: ${JSON.stringify(validateAgainstSchema.errors)}`).toBe(true);
         expect(parseClauseSpec(spec).ok, `parser rejected ${file}`).toBe(true);
@@ -197,7 +194,7 @@ describe("clause-spec.schema.json <-> parseClauseSpec conformance", () => {
     // fine); this bar binds OUR specs, so an author reading any of them sees
     // the full attribute set.
     it.each(exampleFiles)("%s expresses every standard attribute (zero/empty/null, never absent)", (file) => {
-        const spec = JSON.parse(readFileSync(join(examplesDir, file), "utf8"));
+        const spec = readAuthored("clauses", file);
         for (const key of ["clauseId", "version", "title", "description", "fields", "stages", "block"]) {
             expect(key in spec, `${file}: top-level ${key} must be expressed`).toBe(true);
         }
@@ -228,7 +225,7 @@ describe("clause-spec.schema.json <-> parseClauseSpec conformance", () => {
             });
         };
         for (const file of exampleFiles) {
-            const spec = JSON.parse(readFileSync(join(examplesDir, file), "utf8"));
+            const spec = readAuthored("clauses", file);
             const block = Object.fromEntries(Object.entries(spec.block as Record<string, unknown>).map(([part, v]) => [part, recording(part, v)]));
             parseProjectionHints({ ...spec, block });
         }

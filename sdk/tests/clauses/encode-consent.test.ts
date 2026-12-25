@@ -3,6 +3,7 @@ import { decodeAbiParameters, type Hex } from "viem";
 import { encodeContentFromSpec } from "../../src/clauses/encode.js";
 import { parseClauseSpec } from "../../src/clauses/spec.js";
 import { validateContent } from "../../src/clauses/validate.js";
+import { parsedSpec } from "../specFixtures.js";
 import consentSpecRaw from "../../../clauses/figaro-consent.json" with { type: "json" };
 
 // Test-local shape for the consent fixture (the encoder itself is generic and
@@ -18,9 +19,7 @@ interface ConsentContent {
 const SAMPLE_HASH: Hex = `0x${"ab".repeat(32)}`;
 const ALT_HASH: Hex = `0x${"cd".repeat(32)}`;
 
-const _consentParsed = parseClauseSpec(consentSpecRaw);
-if (!_consentParsed.ok) throw new Error(`consent spec failed to parse: ${JSON.stringify(_consentParsed.errors)}`);
-const CONSENT_SPEC = _consentParsed.spec;
+const CONSENT_SPEC = parsedSpec(consentSpecRaw);
 function encodeConsent(content: ConsentContent): Hex {
     return encodeContentFromSpec(CONSENT_SPEC, content as unknown as Record<string, unknown>);
 }
@@ -58,8 +57,6 @@ describe("figaro-consent — spec", () => {
     });
 
     it("accepts a single-document payload", () => {
-        const parsed = parseClauseSpec(consentSpecRaw);
-        if (!parsed.ok) throw new Error("spec failed to parse");
         const content = {
             documents: [
                 {
@@ -69,67 +66,53 @@ describe("figaro-consent — spec", () => {
                 },
             ],
         };
-        expect(validateContent(content, parsed.spec).ok).toBe(true);
+        expect(validateContent(content, CONSENT_SPEC).ok).toBe(true);
     });
 
     it("accepts a multi-document payload", () => {
-        const parsed = parseClauseSpec(consentSpecRaw);
-        if (!parsed.ok) throw new Error("spec failed to parse");
         const content = {
             documents: [
                 { documentHash: SAMPLE_HASH, documentVersion: "1.0.0", documentTitle: "Terms of Service" },
                 { documentHash: ALT_HASH, documentVersion: "2025-04-29", documentTitle: "Privacy Policy" },
             ],
         };
-        expect(validateContent(content, parsed.spec).ok).toBe(true);
+        expect(validateContent(content, CONSENT_SPEC).ok).toBe(true);
     });
 
     it("rejects empty documents array (minItems 1)", () => {
-        const parsed = parseClauseSpec(consentSpecRaw);
-        if (!parsed.ok) throw new Error("spec failed to parse");
-        expect(validateContent({ documents: [] }, parsed.spec).ok).toBe(false);
+        expect(validateContent({ documents: [] }, CONSENT_SPEC).ok).toBe(false);
     });
 
     it("rejects missing documents (required)", () => {
-        const parsed = parseClauseSpec(consentSpecRaw);
-        if (!parsed.ok) throw new Error("spec failed to parse");
-        expect(validateContent({}, parsed.spec).ok).toBe(false);
+        expect(validateContent({}, CONSENT_SPEC).ok).toBe(false);
     });
 
     it("rejects non-bytes32 documentHash", () => {
-        const parsed = parseClauseSpec(consentSpecRaw);
-        if (!parsed.ok) throw new Error("spec failed to parse");
         const content = {
             documents: [{ documentHash: "0xdeadbeef", documentVersion: "1.0.0", documentTitle: "Privacy Policy" }],
         };
-        expect(validateContent(content, parsed.spec).ok).toBe(false);
+        expect(validateContent(content, CONSENT_SPEC).ok).toBe(false);
     });
 
     it("rejects empty documentVersion (minLength 1)", () => {
-        const parsed = parseClauseSpec(consentSpecRaw);
-        if (!parsed.ok) throw new Error("spec failed to parse");
         const content = {
             documents: [{ documentHash: SAMPLE_HASH, documentVersion: "", documentTitle: "Privacy Policy" }],
         };
-        expect(validateContent(content, parsed.spec).ok).toBe(false);
+        expect(validateContent(content, CONSENT_SPEC).ok).toBe(false);
     });
 
     it("rejects documentVersion longer than 32 chars", () => {
-        const parsed = parseClauseSpec(consentSpecRaw);
-        if (!parsed.ok) throw new Error("spec failed to parse");
         const content = {
             documents: [{ documentHash: SAMPLE_HASH, documentVersion: "a".repeat(33), documentTitle: "Privacy Policy" }],
         };
-        expect(validateContent(content, parsed.spec).ok).toBe(false);
+        expect(validateContent(content, CONSENT_SPEC).ok).toBe(false);
     });
 
     it("rejects documentTitle longer than 200 chars", () => {
-        const parsed = parseClauseSpec(consentSpecRaw);
-        if (!parsed.ok) throw new Error("spec failed to parse");
         const content = {
             documents: [{ documentHash: SAMPLE_HASH, documentVersion: "1.0.0", documentTitle: "a".repeat(201) }],
         };
-        expect(validateContent(content, parsed.spec).ok).toBe(false);
+        expect(validateContent(content, CONSENT_SPEC).ok).toBe(false);
     });
 });
 

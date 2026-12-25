@@ -10,9 +10,24 @@ import path from "node:path";
 import type { Hex } from "viem";
 import { parseClauseSpec, type ClauseSpec } from "../src/clauses/index.js";
 import { computeClauseKey } from "../src/discovery.js";
-import { parseProjectionHints, type ProjectionSpecView, type SpecSource } from "../src/projection.js";
+import { composeAuthoredAgreements, composeAuthoredProcessDesign, parseProjectionHints, type ProjectionSpecView, type SpecSource } from "../src/projection.js";
+import type { RegisteredAgreement } from "../src/process.js";
 
-const CLAUSES_DIR = path.resolve(__dirname, "../../clauses");
+const ROOT = path.resolve(__dirname, "../..");
+const CLAUSES_DIR = path.join(ROOT, "clauses");
+
+/** The folders of authored documents at the repository's root. */
+type AuthoredDir = "clauses" | "agreements" | "process-designs";
+
+/** The `.json` files of `<dir>/`, sorted. */
+export const jsonFilesIn = (dir: AuthoredDir): string[] => readdirSync(path.join(ROOT, dir)).filter((f) => f.endsWith(".json")).sort();
+
+/** The document `<dir>/<file>`, parsed. */
+export const readAuthored = (dir: AuthoredDir, file: string): ReturnType<typeof JSON.parse> =>
+    JSON.parse(readFileSync(path.join(ROOT, dir, file), "utf8"));
+
+/** The names of the specs in `clauses/`, each its file's name without `.json`. */
+export const clauseNames = (): string[] => jsonFilesIn("clauses").map((f) => f.replace(/\.json$/, ""));
 
 /** The raw spec document `clauses/<name>.json`. */
 export function rawSpecOf(name: string): Record<string, unknown> {
@@ -72,18 +87,22 @@ export function specSourceFromFixtures(names: readonly string[]): SpecSource {
 
 /** A SpecSource over every spec in `clauses/`. */
 export function specSourceOfEveryClause(): SpecSource {
-    return specSourceFromFixtures(readdirSync(CLAUSES_DIR).filter((f) => f.endsWith(".json")).map((f) => f.replace(/\.json$/, "")));
+    return specSourceFromFixtures(clauseNames());
 }
 
 /** Every authored agreement in `agreements/`, as written, by its file's name
  *  without `.json`: what `composeAuthoredAgreements` takes. */
 export function authoredAgreements(): Record<string, object> {
-    const dir = path.resolve(CLAUSES_DIR, "../agreements");
-    const byName: Record<string, object> = {};
-    for (const file of readdirSync(dir).filter((f) => f.endsWith(".json"))) {
-        byName[file.replace(/\.json$/, "")] = JSON.parse(readFileSync(path.join(dir, file), "utf8"));
-    }
-    return byName;
+    return Object.fromEntries(jsonFilesIn("agreements").map((f) => [f.replace(/\.json$/, ""), readAuthored("agreements", f)]));
+}
+
+/** The reference process design `process-designs/<file>`, composed over
+ *  `agreements/` and `clauses/` as the seeding derives it. */
+export function referenceDesign(file: string) {
+    const specs = specSourceOfEveryClause();
+    const byName: Record<string, RegisteredAgreement> = {};
+    for (const [name, { document }] of Object.entries(composeAuthoredAgreements(authoredAgreements(), specs))) byName[name] = document;
+    return composeAuthoredProcessDesign(readAuthored("process-designs", file), byName, specs);
 }
 
 /** A SpecSource over the given views, read by key (case-insensitive). */
