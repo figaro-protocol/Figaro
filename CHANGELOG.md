@@ -15,6 +15,27 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### Found by reviewing the duplicates work: a mutant runner that could not compile, a refusal read as a failed read
+
+Found by reading every change of the duplicates work again, and by running each suite before it and after it.
+
+- **The Certora mutant runner copies the harness's helper.** The verifier's harness imports
+  `test/helpers/VerifierSteps.sol` since the harness steps were shared, and `scripts/test-certora-mutants.sh`
+  copied only `src/`, `certora/` and OpenZeppelin into a mutant's tree, so no mutant could compile. It copies
+  `test/helpers` too, and refuses, before any job is sent, a tree that lacks a file a harness imports.
+- **An entry that fills a clause its agreement does not compose is a refused design.** `agreementClauses` throws
+  `ProcessDesignRefusedError` for it, where it threw a plain error that the site read as a failed read.
+- **A tool's release that cannot be read stops the job.** Four steps read `tool-versions` inside an `echo`, where
+  a failed read left the release empty and the install took whatever was newest. Each reads first.
+- **The guest key build runs cargo with `--locked`** (`scripts/prover-box/build-guest.sh`), as every other cargo
+  call of the release does.
+- **The checkout's refused-design test no longer depends on timing.** It read the whole page for "could not be
+  read", and the token's own panel says exactly that once its read fails, so the test passed only while that line
+  had not landed yet (it failed on an idle machine). It reads the page without that panel.
+- **Three tests can now fail:** the figure's locked-equals-paid check sums the figures it draws, where it compared
+  two written sums; the trailing slash of the site's address is read from `siteUrl`, where a URL hid it; a
+  visitor that is no party is given the time a party's panels take to mount before their absence is asserted.
+
 ### Tests that could pass when the thing they name was broken, and the permit token's one symbol
 
 Found by reading the 81 places where the SDK's tests and the browser specs did one step in two ways.

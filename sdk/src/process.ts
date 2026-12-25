@@ -180,25 +180,6 @@ export function boundAgreement(hydrated: HydratedProcessDesign, entry: ProcessDe
     return doc;
 }
 
-/** The clauses an agreement instantiates: the registered agreement's
- *  `clauses` with the agreement's own fills merged over them (per clause,
- *  the agreement's values win for the fields it names). An agreement
- *  fills clauses its agreement composes and never adds one: a fill naming a
- *  clause the registered agreement does not carry throws. */
-export function agreementClauses(hydrated: HydratedProcessDesign, entry: ProcessDesignAgreement): Record<Hex, Record<string, unknown>> {
-    const composed = boundAgreement(hydrated, entry).clauses;
-    const out: Record<Hex, Record<string, unknown>> = { ...composed };
-    const carried = new Map((Object.keys(composed) as Hex[]).map((k) => [k.toLowerCase(), k]));
-    for (const [clauseKey, values] of Object.entries(entry.clauses ?? {}) as [Hex, Record<string, unknown>][]) {
-        const key = carried.get(clauseKey.toLowerCase());
-        if (!key) {
-            throw new Error(`agreement ${entry.id} fills clause ${clauseKey}, which its agreement ${entry.agreementHash} does not compose`);
-        }
-        out[key] = { ...out[key], ...values };
-    }
-    return out;
-}
-
 /** A process design refused for what it holds, as distinct from one that
  *  could not be read: a surface words the two differently. */
 export class ProcessDesignRefusedError extends Error {
@@ -206,6 +187,26 @@ export class ProcessDesignRefusedError extends Error {
         super(message);
         this.name = "ProcessDesignRefusedError";
     }
+}
+
+/** The clauses an agreement instantiates: the registered agreement's
+ *  `clauses` with the agreement's own fills merged over them (per clause,
+ *  the agreement's values win for the fields it names). An agreement
+ *  fills clauses its agreement composes and never adds one: a fill naming a
+ *  clause the registered agreement does not carry is refused
+ *  (`ProcessDesignRefusedError`): the design holds it, no read failed. */
+export function agreementClauses(hydrated: HydratedProcessDesign, entry: ProcessDesignAgreement): Record<Hex, Record<string, unknown>> {
+    const composed = boundAgreement(hydrated, entry).clauses;
+    const out: Record<Hex, Record<string, unknown>> = { ...composed };
+    const carried = new Map((Object.keys(composed) as Hex[]).map((k) => [k.toLowerCase(), k]));
+    for (const [clauseKey, values] of Object.entries(entry.clauses ?? {}) as [Hex, Record<string, unknown>][]) {
+        const key = carried.get(clauseKey.toLowerCase());
+        if (!key) {
+            throw new ProcessDesignRefusedError(`agreement ${entry.id} fills clause ${clauseKey}, which its agreement ${entry.agreementHash} does not compose`);
+        }
+        out[key] = { ...out[key], ...values };
+    }
+    return out;
 }
 
 /** Clauses are assembled into an agreement, and agreements into a process

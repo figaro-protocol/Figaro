@@ -79,8 +79,12 @@ describe("StackedBondChainFigure", () => {
             "resolves → seller 35.00 · buyer 5.00",
             "resolves → seller 37.50 · buyer 2.50",
         ]);
-        // Locked: seller bonds 20 + 30 + 35 and buyer bonds 20 + 10 + 5. Paid out: the same 120.
-        expect(30 + 10 + 35 + 5 + 37.5 + 2.5).toBe(20 + 30 + 35 + 20 + 10 + 5);
+        // What the figure draws as locked is what it draws as paid out, summed from its own text.
+        const drawn = (prefix: string) => text.filter((t) => t.startsWith(prefix))
+            .flatMap((t) => [...t.slice(prefix.length).matchAll(/\d+\.\d\d/g)].map(([figure]) => Number(figure)))
+            .reduce((sum, figure) => sum + figure, 0);
+        expect(drawn("resolves")).toBe(drawn("seller bond = 2 × cumulative →") + drawn("buyer bond = 2 × payment →"));
+        expect(drawn("resolves")).toBe(120);
     });
 
     it("states the total payment and the buyer's bonds in all", () => {
