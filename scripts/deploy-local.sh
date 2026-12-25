@@ -280,7 +280,7 @@ echo "   Deployment: $CORE_DEPLOYMENT"
 
 # ── Clauses — pin specs to IPFS + anchor on the list of keys under the clause kind ─────────────
 # Deploy.s.sol deploys the registry but registers NO clauses — Solidity cannot pin
-# to IPFS (Deploy.s.sol:77-80). populate-clauses.mjs is the single clause-population
+# to IPFS (Deploy.s.sol:88-92). populate-clauses.mjs is the single clause-population
 # path (same script prod/testnet/mainnet use) and is idempotent: a clause already on
 # the registry is skipped. Running it HERE makes a bare `deploy-local.sh` self-
 # sufficient — every deploy ends with the reference clauses pinned + anchored.

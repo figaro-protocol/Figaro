@@ -219,13 +219,15 @@ describe("member wizard steps: the process-design-registry read shows no row it 
         expect(submitButton(container)).not.toBeDisabled();
     });
 
-    it.each(WIZARD_STEPS)("%s — the read is in flight: no row and no line about the network", async (_route, Step, fromRead) => {
+    it.each(WIZARD_STEPS)("%s — the read is in flight: the loading line, no row, no line about the network, and the save disabled", async (_route, Step, fromRead) => {
         m.choices = PENDING;
         const { container } = render(<Step />);
         await flush();
         expect(container.textContent ?? "").not.toContain(STEP_NOTICE);
         expect(container.textContent ?? "").not.toMatch(ERROR_TEXT);
+        expect(container.textContent).toContain("Loading…");
         expect(container.querySelector(fromRead)).toBeNull();
+        expect(submitButton(container)).toBeDisabled();
     });
 });
 

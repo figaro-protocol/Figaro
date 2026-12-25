@@ -3,9 +3,12 @@ import { withOg } from "@/lib/shared/pageMetadata";
 import { OnboardingShell } from "@/components/members/OnboardingShell";
 import { OnboardingProcessDesignsForm } from "@/components/members/OnboardingProcessDesignsForm";
 
+const DESCRIPTION =
+    "Pick the process designs registered on this network that you bind to. Per-process-design customization (trusted co-sellers, mechanism configuration) is added after first registration.";
+
 export const metadata: Metadata = withOg({
     title: "Sell through — Member onboarding",
-    description: "Pick the process designs registered on this network that you bind to. Per-process-design customization is added after first registration.",
+    description: DESCRIPTION,
 });
 
 export default function OnboardingProcessDesignsPage() {
@@ -15,7 +18,7 @@ export default function OnboardingProcessDesignsPage() {
             title="Process designs you sell through"
             description={
                 <p>
-                    Pick the process designs registered on this network that you bind to. Per-process-design customization (trusted co-sellers, mechanism configuration) is added after first registration.
+                    {DESCRIPTION}
                 </p>
             }
         >

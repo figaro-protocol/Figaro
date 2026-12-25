@@ -15,6 +15,15 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### Onboarding, page headings, loading lines and two FAQs
+
+Each member onboarding page but `/members/review` writes its description once, for its metadata and its lead.
+The FAQs of the `pos` and `local-commerce` process designs state the order fee beside the gas
+(`docs/DESIGN_DECISIONS.md` section 62). The loading line of each query-parameter page and of
+`/evidence-display` stands under the page's top heading, and the designer's view and edit pages have one. The
+Sell through, Buy through and Catalog steps show a loading line and hold save while the published process designs
+are read; `/members/review` shows a loading line while the registration is read and says when that read failed.
+
 ### One name: process design. And a token is a token
 
 "Assembly" was the old word for a process design and stood in about 460 files. "Currency" stood for a token,

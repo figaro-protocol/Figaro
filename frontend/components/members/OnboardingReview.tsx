@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { GasCostLine } from "@/components/runtime/GasCostLine";
 import { OnboardingLoadingCard } from "@/components/members/OnboardingStepChrome";
+import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
 import { ContentImage } from "@/components/shared/ContentImage";
 import { TransactionReceipt } from "@/components/shared/TransactionReceipt";
 import { useMounted } from "@/lib/shared/useMounted";
@@ -126,7 +127,8 @@ export function OnboardingReview() {
 
     // The register-or-update choice rests on the chain's answer: until the
     // registration read is present, neither is offered (a failed read is
-    // never "unregistered").
+    // never "unregistered"), and the publish's place says whether the read is
+    // running or failed.
     const { read: registration } = useMemberProfile(address);
     const registrationKnown = registration.status === "present";
     const isRegistered = registration.status === "present" && registration.value.registered;
@@ -369,6 +371,10 @@ export function OnboardingReview() {
             </Card>}
 
             {/* Publish — only once the registry has answered for the signer. */}
+            {signer && registration.status === "pending" && <OnboardingLoadingCard />}
+            {signer && registration.status === "failed" && (
+                <NetworkReadFailedNotice what="this wallet's registration" testId="review-registration-read-failed" />
+            )}
             {signer && registrationKnown && <Card className="p-6 space-y-3">
                 <h2 className="text-heading-h2 text-ink-heading">
                     {isRegistered ? "Update your registered profile" : "Publish"}

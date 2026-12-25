@@ -41,8 +41,9 @@ export function OnboardingLoadingCard() {
  * else the step's `defaultBackHref`; label "← Back" unless overridden) and the
  * submit button ("Next →" unless overridden, "Saving…" and disabled while the
  * submit is in flight). `divided` draws the rule above the row; a form that
- * draws the rule over a wider footer passes false. `readFailed` disables the
- * submit: a step whose read failed saves nothing. Above the row stands why the
+ * draws the rule over a wider footer passes false. `readPending` and
+ * `readFailed` disable the submit: a step saves nothing until its read has
+ * answered, and nothing when it failed. Above the row stands why the
  * save failed: the caller's `externalError`, or the form's own `error` when it
  * has one to put before it.
  */
@@ -51,12 +52,14 @@ export function OnboardingStepFooter({
     defaultBackHref,
     divided = true,
     readFailed = false,
+    readPending = false,
     error = chrome.externalError ?? null,
 }: {
     chrome?: OnboardingStepChromeProps;
     defaultBackHref: string;
     divided?: boolean;
     readFailed?: boolean;
+    readPending?: boolean;
     error?: string | null;
 }) {
     const { backHref, backLabel, submitLabel, submitInFlight = false } = chrome;
@@ -70,7 +73,7 @@ export function OnboardingStepFooter({
                 >
                     {backLabel ?? "← Back"}
                 </Link>
-                <Button type="submit" disabled={submitInFlight || readFailed}>
+                <Button type="submit" disabled={submitInFlight || readFailed || readPending}>
                     {submitInFlight ? "Saving…" : (submitLabel ?? "Next →")}
                 </Button>
             </div>
@@ -131,14 +134,16 @@ export function useOnboardingStepState(step: OnboardingStep["id"]) {
 /**
  * The published process designs a wizard step lists as rows. Until the read is
  * present the step lists no row (`choices` is empty) and `choicesLoaded` is
- * false, so a step that writes from the list waits for it. `readFailed` says
+ * false, so a step that writes from the list waits for it. `readPending` says
+ * the read is still running: the step then shows the loading card in place of
+ * its rows, and saves nothing yet. `readFailed` says
  * the read failed: the step then says the network could not be read in place
  * of its rows, and saves nothing.
  */
-export function useListedProcessDesignChoices(): { choicesLoaded: boolean; choices: ProcessDesignChoice[]; readFailed: boolean } {
+export function useListedProcessDesignChoices(): { choicesLoaded: boolean; choices: ProcessDesignChoice[]; readPending: boolean; readFailed: boolean } {
     const { read } = useProcessDesignChoices();
     const choices = useMemo(() => presentValue(read) ?? [], [read]);
-    return { choicesLoaded: read.status === "present", choices, readFailed: read.status === "failed" };
+    return { choicesLoaded: read.status === "present", choices, readPending: read.status === "pending", readFailed: read.status === "failed" };
 }
 
 /** What the wizard steps' line says could not be read. */

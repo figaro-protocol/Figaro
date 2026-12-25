@@ -43,7 +43,7 @@ export function OnboardingBuyerForm({
 }: OnboardingBuyerFormProps = {}) {
     const { mounted, state, loaded, update, hydrated, markHydrated, advance } = useOnboardingStepState("buyer");
 
-    const { choices, readFailed } = useListedProcessDesignChoices();
+    const { choices, readPending, readFailed } = useListedProcessDesignChoices();
 
     const [subscribed, setSubscribed] = useState<Set<string>>(new Set());
 
@@ -67,7 +67,7 @@ export function OnboardingBuyerForm({
 
     function handleNext(e: React.FormEvent) {
         e.preventDefault();
-        if (readFailed) return;
+        if (readPending || readFailed) return;
         finishStep(onSave && (() => onSave(buildSubscriptions(subscribed))), advance);
     }
 
@@ -93,6 +93,7 @@ export function OnboardingBuyerForm({
                 </p>
             </Card>
 
+            {readPending && <OnboardingLoadingCard />}
             {readFailed && <NetworkReadFailedNotice what={PUBLISHED_DESIGNS_READ} testId="buyer-process-designs-read-failed" />}
             <div className="space-y-3">
                 {choices.map((choice) => {
@@ -137,6 +138,7 @@ export function OnboardingBuyerForm({
             <OnboardingStepFooter
                 chrome={chrome}
                 readFailed={readFailed}
+                readPending={readPending}
                 defaultBackHref={onboardingPrevHref("buyer")}
             />
         </form>
