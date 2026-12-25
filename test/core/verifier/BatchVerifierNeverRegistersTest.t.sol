@@ -11,8 +11,8 @@ import {KeyRegistry} from "src/registries/KeyRegistry.sol";
 import {MembersRegistry} from "src/registries/MembersRegistry.sol";
 import {MockSP1Verifier} from "src/mocks/MockSP1Verifier.sol";
 import {MockERC20} from "src/mocks/MockERC20.sol";
-import {MockERC1271Wallet} from "src/mocks/MockERC1271Wallet.sol";
 import {FigaroBatchVerifierFixture} from "test/core/verifier/FigaroBatchVerifierTest.t.sol";
+import {WalletCode} from "test/helpers/WalletCode.sol";
 
 /// A contract that does call a registry's register function: the control that
 /// shows the recording below catches such a call.
@@ -58,12 +58,6 @@ contract BatchVerifierNeverRegistersTest is FigaroBatchVerifierFixture {
         ];
     }
 
-    function _selectorOf(bytes memory data) internal pure returns (bytes4 sel) {
-        if (data.length >= 4) {
-            sel = bytes4(data[0]) | (bytes4(data[1]) >> 8) | (bytes4(data[2]) >> 16) | (bytes4(data[3]) >> 24);
-        }
-    }
-
     function _isCall(VmSafe.AccountAccessKind k) internal pure returns (bool) {
         return k == VmSafe.AccountAccessKind.Call || k == VmSafe.AccountAccessKind.StaticCall
             || k == VmSafe.AccountAccessKind.DelegateCall || k == VmSafe.AccountAccessKind.CallCode;
@@ -81,7 +75,7 @@ contract BatchVerifierNeverRegistersTest is FigaroBatchVerifierFixture {
             if (!_isCall(a.kind)) continue;
             if (caller != address(0) && a.accessor != caller) continue;
             if (target != address(0) && a.account != target) continue;
-            if (sel != bytes4(0) && _selectorOf(a.data) != sel) continue;
+            if (sel != bytes4(0) && bytes4(a.data) != sel) continue;
             n++;
         }
     }
@@ -108,8 +102,7 @@ contract BatchVerifierNeverRegistersTest is FigaroBatchVerifierFixture {
     /// of an unregistered clause key, and a resolve entry; return the recorded calls.
     function _runBatchRecorded() internal returns (VmSafe.AccountAccess[] memory log) {
         bytes memory authorization = bytes("guardian-approval");
-        vm.etch(buyer, type(MockERC1271Wallet).runtimeCode);
-        MockERC1271Wallet(buyer).approve(_walletDigest(), authorization);
+        WalletCode.installWallet(buyer, _walletDigest(), authorization);
 
         FigaroBatchVerifier.NetPosition[] memory payouts = _walletPositions();
         FigaroBatchVerifier.NetPosition[] memory positions = new FigaroBatchVerifier.NetPosition[](3);

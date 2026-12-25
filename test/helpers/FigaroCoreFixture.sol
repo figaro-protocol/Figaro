@@ -8,11 +8,7 @@ import {FigaroCore} from "src/core/kernel/FigaroCore.sol";
 import {CommitmentTypes} from "src/core/kernel/CommitmentTypes.sol";
 import {MockPermitToken} from "src/mocks/MockPermitToken.sol";
 import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
-
-/// @notice The mint every mock token of `src/mocks/` offers a test.
-interface IMintable {
-    function mint(address to, uint256 amount) external;
-}
+import {IMockERC20} from "script/MintTokens.s.sol";
 
 /// @notice The start of a `FigaroCore` test: a Core, a token, and a buyer,
 ///         three sellers and an outsider that each hold the token and have
@@ -99,7 +95,7 @@ abstract contract FigaroCoreFixture is Test {
     ///      Core without limit. The approval goes through `SafeERC20`, so a
     ///      token whose `approve` returns nothing is funded the same way.
     function _fund(address token_, address party, uint256 amount) internal {
-        IMintable(token_).mint(party, amount);
+        IMockERC20(token_).mint(party, amount);
         vm.prank(party);
         SafeERC20.forceApprove(IERC20(token_), address(core), type(uint256).max);
     }
@@ -111,17 +107,7 @@ abstract contract FigaroCoreFixture is Test {
 
     /// @dev The first order of a process: the buyer's, with `seller1`.
     function _rootCommitment(uint256 payment, uint256 salt) internal view returns (CommitmentTypes.Commitment memory) {
-        return CommitmentTypes.Commitment({
-            processId: bytes32(0),
-            buyer: buyer,
-            seller: seller1,
-            token: address(token),
-            payment: payment,
-            runningTotal: payment,
-            checkoutHash: _rootCheckoutHash(),
-            salt: salt,
-            commitDeadline: block.timestamp + 1 hours
-        });
+        return SigningTestHelper.rootOrder(buyer, seller1, address(token), payment, _rootCheckoutHash(), salt);
     }
 
     /// @dev Commit `c` signed by the buyer and by the seller holding `sellerKey`.
@@ -174,5 +160,12 @@ abstract contract FigaroCoreFixture is Test {
     ) internal returns (bytes32 orderHash, CommitmentTypes.Commitment memory c) {
         c = _subCommitment(processId, seller, payment, runningTotal, salt);
         (, orderHash) = _commitSigned(c, sellerKey);
+    }
+
+    /// @dev The buyer resolves the process that holds `c` alone.
+    function _resolve(bytes32 processId, CommitmentTypes.Commitment memory c) internal {
+        CommitmentTypes.Commitment[] memory list = SigningTestHelper.listOf(c);
+        vm.prank(buyer);
+        core.resolveProcess(processId, list);
     }
 }

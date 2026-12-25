@@ -231,10 +231,4 @@ contract WeirdTokenTest is FigaroCoreFixture {
         c.token = bondToken;
         _commitSigned(c, sellerKey);
     }
-
-    function _resolve(bytes32 processId, CommitmentTypes.Commitment memory c) internal {
-        CommitmentTypes.Commitment[] memory list = SigningTestHelper.listOf(c);
-        vm.prank(buyer);
-        core.resolveProcess(processId, list);
-    }
 }

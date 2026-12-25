@@ -300,17 +300,9 @@ contract FigaroCoreTest is FigaroCoreFixture {
     function test_selfDeal_isNetZero() public {
         uint256 payment = 50 ether;
 
-        CommitmentTypes.Commitment memory c = CommitmentTypes.Commitment({
-            processId: bytes32(0),
-            buyer: buyer,
-            seller: buyer,
-            token: address(token),
-            payment: payment,
-            runningTotal: payment,
-            checkoutHash: keccak256("self-deal"),
-            salt: 1,
-            commitDeadline: block.timestamp + 1 hours
-        });
+        CommitmentTypes.Commitment memory c = _rootCommitment(payment, 1);
+        c.seller = buyer;
+        c.checkoutHash = keccak256("self-deal");
 
         bytes memory sig = SigningTestHelper.signCommitment(coreDomain, c, BUYER_KEY);
         uint256 balBefore = token.balanceOf(buyer);

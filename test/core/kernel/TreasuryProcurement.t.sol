@@ -74,17 +74,10 @@ contract TreasuryProcurementTest is Test {
     // ── EIP-712 helpers (the FigaroCore-test idiom) ─────────────────────
 
     function _procurementCommitment() internal view returns (CommitmentTypes.Commitment memory) {
-        return CommitmentTypes.Commitment({
-            processId: bytes32(0),
-            buyer: operator,
-            seller: seller,
-            token: address(token),
-            payment: PAYMENT,
-            runningTotal: PAYMENT,
-            checkoutHash: keccak256("procurement-agreement"),
-            salt: 1,
-            commitDeadline: block.timestamp + 1 hours
-        });
+        return
+            SigningTestHelper.rootOrder(
+                operator, seller, address(token), PAYMENT, keccak256("procurement-agreement"), 1
+            );
     }
 
     /// @dev The 2-of-3 funding act: owner1 proposes the transfer, owner2

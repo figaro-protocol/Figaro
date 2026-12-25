@@ -32,17 +32,7 @@ abstract contract WitnessSwapLegs is Test {
         view
         returns (CommitmentTypes.Commitment memory)
     {
-        return CommitmentTypes.Commitment({
-            processId: bytes32(0),
-            buyer: buyer,
-            seller: seller,
-            token: token,
-            payment: payment,
-            runningTotal: payment,
-            checkoutHash: checkoutHash,
-            salt: salt,
-            commitDeadline: block.timestamp + 1 hours
-        });
+        return SigningTestHelper.rootOrder(buyer, seller, token, payment, checkoutHash, salt);
     }
 
     /// @dev The Permit2 witness digest a party signs for the leg funding

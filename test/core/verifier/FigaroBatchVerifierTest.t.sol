@@ -15,6 +15,7 @@ import {MockERC20Blocklist} from "src/mocks/MockERC20Blocklist.sol";
 import {MockERC1271Wallet} from "src/mocks/MockERC1271Wallet.sol";
 import {MockDelegatingWallet} from "src/mocks/MockDelegatingWallet.sol";
 import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
+import {WalletCode} from "test/helpers/WalletCode.sol";
 
 /// @dev Unit tests for the batch verifier: eight-word public values,
 ///      net-position reconciliation and the re-emitted attestations. Hash
@@ -60,30 +61,49 @@ abstract contract FigaroBatchVerifierFixture is Test {
 
     // ── Batch construction ──────────────────────────────────────────
 
-    function _canonicalBatch()
-        internal
-        view
-        returns (
-            bytes memory publicValues,
-            FigaroBatchVerifier.NetPosition[] memory positions,
-            FigaroBatchVerifier.BatchEventData memory events,
-            bytes32 newRoot
-        )
-    {
-        positions = new FigaroBatchVerifier.NetPosition[](2);
+    /// @dev What one `settleBatch` call is handed besides the proof and the
+    ///      stream, and the root its public values move to.
+    struct Batch {
+        bytes pv;
+        FigaroBatchVerifier.NetPosition[] positions;
+        FigaroBatchVerifier.BatchEventData events;
+        bytes32 newRoot;
+    }
+
+    function _canonicalBatch() internal view returns (Batch memory b) {
+        b.positions = new FigaroBatchVerifier.NetPosition[](2);
         // Buyer nets a deposit (owes 200); seller nets a payout (receives 300).
-        positions[0] = FigaroBatchVerifier.NetPosition(address(token), buyer, 200 ether, 0);
-        positions[1] = FigaroBatchVerifier.NetPosition(address(token), seller, 0, 300 ether);
+        b.positions[0] = FigaroBatchVerifier.NetPosition(address(token), buyer, 200 ether, 0);
+        b.positions[1] = FigaroBatchVerifier.NetPosition(address(token), seller, 0, 300 ether);
 
         FigaroBatchVerifier.AttestationData[] memory atts = new FigaroBatchVerifier.AttestationData[](1);
         atts[0] = FigaroBatchVerifier.AttestationData(
             keccak256("order"), keccak256("process"), seller, clauseKey, 0, keccak256("content")
         );
 
-        events = FigaroBatchVerifier.BatchEventData(atts);
-        newRoot = keccak256("next-root");
+        b.events = FigaroBatchVerifier.BatchEventData(atts);
+        b.newRoot = keccak256("next-root");
 
-        publicValues = _pvWithOperations(positions, events, newRoot, hex"");
+        b.pv = _pvWithOperations(b.positions, b.events, b.newRoot, hex"");
+    }
+
+    /// @dev A batch that moves no token and re-emits no attestation, from the
+    ///      genesis root to `newRoot`, publishing `operations`, proven at the
+    ///      supplied time `clock`.
+    function _emptyBatchProvenAt(bytes32 newRoot, bytes memory operations, uint64 clock)
+        internal
+        view
+        returns (Batch memory b)
+    {
+        b.positions = BatchHashes.noPositions();
+        b.events = BatchHashes.noEvents();
+        b.newRoot = newRoot;
+        b.pv = _pvProvenAt(b.positions, b.events, newRoot, operations, clock);
+    }
+
+    /// @dev The same batch, proven at this block's time.
+    function _emptyBatch(bytes32 newRoot, bytes memory operations) internal view returns (Batch memory) {
+        return _emptyBatchProvenAt(newRoot, operations, uint64(block.timestamp));
     }
 
     /// @dev `n` positions, each paying one token out to its own account, the
@@ -241,11 +261,9 @@ abstract contract FigaroBatchVerifierFixture is Test {
     /// Land a batch whose stream is `operations` and which moves nothing;
     /// return the `Attestation` logs it emitted.
     function _settleAttestEntry(bytes memory operations) internal returns (Vm.Log[] memory attestations) {
-        FigaroBatchVerifier.NetPosition[] memory positions = BatchHashes.noPositions();
-        FigaroBatchVerifier.BatchEventData memory events = BatchHashes.noEvents();
-        bytes memory pv = _pvWithOperations(positions, events, keccak256("attest-root"), operations);
+        Batch memory b = _emptyBatch(keccak256("attest-root"), operations);
         vm.recordLogs();
-        verifier.settleBatch(hex"", pv, positions, events, operations);
+        verifier.settleBatch(hex"", b.pv, b.positions, b.events, operations);
         attestations = _attestationLogs(vm.getRecordedLogs());
         assertEq(verifier.stateRoot(), keccak256("attest-root"), "the batch lands");
     }
@@ -253,12 +271,10 @@ abstract contract FigaroBatchVerifierFixture is Test {
     /// Send a batch whose stream is `operations` and which moves nothing, and
     /// require that the verifier refuses it with `revertData`.
     function _refusesAttestEntry(bytes memory operations, bytes memory revertData) internal {
-        FigaroBatchVerifier.NetPosition[] memory positions = BatchHashes.noPositions();
-        FigaroBatchVerifier.BatchEventData memory events = BatchHashes.noEvents();
-        bytes memory pv = _pvWithOperations(positions, events, keccak256("attest-root"), operations);
+        Batch memory b = _emptyBatch(keccak256("attest-root"), operations);
         bytes32 before = verifier.stateRoot();
         vm.expectRevert(revertData);
-        verifier.settleBatch(hex"", pv, positions, events, operations);
+        verifier.settleBatch(hex"", b.pv, b.positions, b.events, operations);
         assertEq(verifier.stateRoot(), before, "the batch does not land");
     }
 
@@ -280,15 +296,13 @@ abstract contract FigaroBatchVerifierFixture is Test {
     /// carries the `Attestation`, and the walk reaches both a landing and a
     /// refusal by name.
     function _walkAttestationLimits(bytes memory operations) internal {
-        FigaroBatchVerifier.NetPosition[] memory positions = BatchHashes.noPositions();
-        FigaroBatchVerifier.BatchEventData memory events = BatchHashes.noEvents();
-        bytes memory pv = _pvWithOperations(positions, events, keccak256("attest-root"), operations);
+        Batch memory b = _emptyBatch(keccak256("attest-root"), operations);
         bytes memory callData =
-            abi.encodeWithSelector(this.landAttestWith.selector, uint256(0), pv, positions, events, operations);
+            abi.encodeWithSelector(this.landAttestWith.selector, uint256(0), b.pv, b.positions, b.events, operations);
 
         uint256 snap = vm.snapshotState();
         uint256 g0 = gasleft();
-        verifier.settleBatch(hex"", pv, positions, events, operations);
+        verifier.settleBatch(hex"", b.pv, b.positions, b.events, operations);
         uint256 full = g0 - gasleft();
         vm.revertToState(snap);
 
@@ -346,11 +360,9 @@ abstract contract FigaroBatchVerifierFixture is Test {
     /// time `clock`: the verifier holds that time only to be no later than
     /// this block, so the deadline alone decides.
     function _landCommitProvenAt(CommitmentTypes.Commitment memory c, uint64 clock) internal {
-        FigaroBatchVerifier.NetPosition[] memory positions = BatchHashes.noPositions();
-        FigaroBatchVerifier.BatchEventData memory events = BatchHashes.noEvents();
         bytes memory operations = _commitEntry(c);
-        bytes memory pv = _pvProvenAt(positions, events, keccak256("deadline-root"), operations, clock);
-        verifier.settleBatch(hex"", pv, positions, events, operations);
+        Batch memory b = _emptyBatchProvenAt(keccak256("deadline-root"), operations, clock);
+        verifier.settleBatch(hex"", b.pv, b.positions, b.events, operations);
     }
 
     // ── Differential fuzz: the assembly packers against the mirrors ──
@@ -464,12 +476,7 @@ contract FigaroBatchVerifierTest is FigaroBatchVerifierFixture {
     // ── Happy path ──────────────────────────────────────────────────
 
     function test_settleBatch_advancesRoot_reconciles_and_emits() public {
-        (
-            bytes memory pv,
-            FigaroBatchVerifier.NetPosition[] memory positions,
-            FigaroBatchVerifier.BatchEventData memory events,
-            bytes32 newRoot
-        ) = _canonicalBatch();
+        Batch memory b = _canonicalBatch();
 
         uint256 buyerBefore = token.balanceOf(buyer);
         uint256 sellerBefore = token.balanceOf(seller);
@@ -478,9 +485,9 @@ contract FigaroBatchVerifierTest is FigaroBatchVerifierFixture {
         emit FigaroBatchVerifier.Attestation(
             keccak256("order"), keccak256("process"), seller, clauseKey, 0, keccak256("content")
         );
-        verifier.settleBatch(hex"", pv, positions, events, hex"");
+        verifier.settleBatch(hex"", b.pv, b.positions, b.events, hex"");
 
-        assertEq(verifier.stateRoot(), newRoot, "root advances");
+        assertEq(verifier.stateRoot(), b.newRoot, "root advances");
         assertEq(verifier.batchCount(), 1);
         // Value legs from the chain: buyer pulled 200, seller pushed 300.
         assertEq(buyerBefore - token.balanceOf(buyer), 200 ether, "buyer net deposit");
@@ -493,12 +500,7 @@ contract FigaroBatchVerifierTest is FigaroBatchVerifierFixture {
     /// are the same as when this suite's usual sender lands it, and the caller
     /// receives nothing and pays nothing but gas.
     function test_settleBatch_aStrangerWithNoRoleLandsTheBatchAsTheUsualSenderDoes() public {
-        (
-            bytes memory pv,
-            FigaroBatchVerifier.NetPosition[] memory positions,
-            FigaroBatchVerifier.BatchEventData memory events,
-            bytes32 newRoot
-        ) = _canonicalBatch();
+        Batch memory b = _canonicalBatch();
         address stranger = makeAddr("stranger-with-no-role");
         assertTrue(stranger != address(this) && stranger != buyer && stranger != seller, "no usual sender, no party");
         assertEq(token.balanceOf(stranger), 0, "the stranger holds no token");
@@ -511,21 +513,21 @@ contract FigaroBatchVerifierTest is FigaroBatchVerifierFixture {
         // The same batch from the usual sender, for the reference.
         uint256 snap = vm.snapshotState();
         vm.recordLogs();
-        verifier.settleBatch(hex"", pv, positions, events, hex"");
+        verifier.settleBatch(hex"", b.pv, b.positions, b.events, hex"");
         Vm.Log[] memory usual = vm.getRecordedLogs();
         uint256 buyerUsual = token.balanceOf(buyer);
         uint256 sellerUsual = token.balanceOf(seller);
         uint256 verifierUsual = token.balanceOf(address(verifier));
-        assertEq(verifier.stateRoot(), newRoot, "the usual sender lands it");
+        assertEq(verifier.stateRoot(), b.newRoot, "the usual sender lands it");
         vm.revertToState(snap);
         assertEq(verifier.stateRoot(), GENESIS, "back before the batch");
 
         vm.recordLogs();
         vm.prank(stranger);
-        verifier.settleBatch(hex"", pv, positions, events, hex"");
+        verifier.settleBatch(hex"", b.pv, b.positions, b.events, hex"");
         Vm.Log[] memory fromStranger = vm.getRecordedLogs();
 
-        assertEq(verifier.stateRoot(), newRoot, "the root moves to the proven root");
+        assertEq(verifier.stateRoot(), b.newRoot, "the root moves to the proven root");
         assertEq(verifier.batchCount(), 1, "one batch landed");
         assertEq(buyerBefore - token.balanceOf(buyer), 200 ether, "the buyer's net deposit");
         assertEq(token.balanceOf(seller) - sellerBefore, 300 ether, "the seller's net payout");
@@ -555,23 +557,18 @@ contract FigaroBatchVerifierTest is FigaroBatchVerifierFixture {
     }
 
     function test_settleBatch_rejectsABlockTimestampOutOfRange() public {
-        (
-            ,
-            FigaroBatchVerifier.NetPosition[] memory positions,
-            FigaroBatchVerifier.BatchEventData memory events,
-            bytes32 newRoot
-        ) = _canonicalBatch();
+        Batch memory b = _canonicalBatch();
 
         // A future clock: the guest could otherwise claim any time, and the
         // deadline gate it runs against that clock would be a fiction.
         uint64 future = uint64(block.timestamp + 1);
-        bytes memory pvFuture = _pvProvenAt(positions, events, newRoot, hex"", future);
+        bytes memory pvFuture = _pvProvenAt(b.positions, b.events, b.newRoot, hex"", future);
         vm.expectRevert(
             abi.encodeWithSelector(
                 FigaroBatchVerifier.BatchTimestampOutOfRange.selector, future, uint64(block.timestamp)
             )
         );
-        verifier.settleBatch(hex"", pvFuture, positions, events, hex"");
+        verifier.settleBatch(hex"", pvFuture, b.positions, b.events, hex"");
     }
 
     // ── The open world: a clause key no one registered ──────────────
@@ -586,90 +583,68 @@ contract FigaroBatchVerifierTest is FigaroBatchVerifierFixture {
         (, uint64 registeredAt,,) = registry.bindings(keccak256("figaro:clause"), novelKey);
         assertEq(registeredAt, 0, "no registry holds the key");
 
-        (
-            ,
-            FigaroBatchVerifier.NetPosition[] memory positions,
-            FigaroBatchVerifier.BatchEventData memory events,
-            bytes32 newRoot
-        ) = _canonicalBatch();
-        events.attestations[0].clauseId = novelKey;
-        bytes memory pv = _pvWithOperations(positions, events, newRoot, hex"");
+        Batch memory b = _canonicalBatch();
+        b.events.attestations[0].clauseId = novelKey;
+        bytes memory pv = _pvWithOperations(b.positions, b.events, b.newRoot, hex"");
 
         vm.expectEmit(true, true, true, true, address(verifier));
         emit FigaroBatchVerifier.Attestation(
             keccak256("order"), keccak256("process"), seller, novelKey, 0, keccak256("content")
         );
         vm.startStateDiffRecording();
-        verifier.settleBatch(hex"", pv, positions, events, hex"");
+        verifier.settleBatch(hex"", pv, b.positions, b.events, hex"");
         VmSafe.AccountAccess[] memory accesses = vm.stopAndReturnStateDiff();
         for (uint256 i = 0; i < accesses.length; i++) {
             assertTrue(accesses[i].account != address(registry), "nothing calls the list of keys");
         }
         (, registeredAt,,) = registry.bindings(keccak256("figaro:clause"), novelKey);
         assertEq(registeredAt, 0, "the clause key is still unlisted");
-        assertEq(verifier.stateRoot(), newRoot);
+        assertEq(verifier.stateRoot(), b.newRoot);
     }
 
     // ── Continuity + hash-integrity reverts ─────────────────────────
 
     function test_settleBatch_revertsOnStaleRoot() public {
-        (
-            bytes memory pv,
-            FigaroBatchVerifier.NetPosition[] memory positions,
-            FigaroBatchVerifier.BatchEventData memory events,
-        ) = _canonicalBatch();
-        verifier.settleBatch(hex"", pv, positions, events, hex"");
+        Batch memory b = _canonicalBatch();
+        verifier.settleBatch(hex"", b.pv, b.positions, b.events, hex"");
 
         // Replaying the same batch: prevRoot no longer matches.
         vm.expectRevert(
             abi.encodeWithSelector(FigaroBatchVerifier.StateRootMismatch.selector, verifier.stateRoot(), GENESIS)
         );
-        verifier.settleBatch(hex"", pv, positions, events, hex"");
+        verifier.settleBatch(hex"", b.pv, b.positions, b.events, hex"");
     }
 
     function test_settleBatch_revertsOnChainIdMismatch() public {
-        (
-            ,
-            FigaroBatchVerifier.NetPosition[] memory positions,
-            FigaroBatchVerifier.BatchEventData memory events,
-            bytes32 newRoot
-        ) = _canonicalBatch();
+        Batch memory b = _canonicalBatch();
         bytes memory pv = abi.encode(
             GENESIS,
-            newRoot,
+            b.newRoot,
             uint64(999),
             address(verifier),
-            BatchHashes.positions(positions),
-            BatchHashes.attestations(events.attestations),
+            BatchHashes.positions(b.positions),
+            BatchHashes.attestations(b.events.attestations),
             uint64(block.timestamp),
             keccak256(hex"")
         );
         vm.expectRevert(
             abi.encodeWithSelector(FigaroBatchVerifier.ChainIdMismatch.selector, uint64(block.chainid), uint64(999))
         );
-        verifier.settleBatch(hex"", pv, positions, events, hex"");
+        verifier.settleBatch(hex"", pv, b.positions, b.events, hex"");
     }
 
     function test_settleBatch_revertsOnTamperedPositions() public {
-        (
-            bytes memory pv,
-            FigaroBatchVerifier.NetPosition[] memory positions,
-            FigaroBatchVerifier.BatchEventData memory events,
-        ) = _canonicalBatch();
-        positions[1].payout = 999 ether; // calldata no longer matches the proven hash
+        Batch memory b = _canonicalBatch();
+        b.positions[1].payout = 999 ether; // calldata no longer matches the proven hash
         vm.expectRevert(FigaroBatchVerifier.PositionHashMismatch.selector);
-        verifier.settleBatch(hex"", pv, positions, events, hex"");
+        verifier.settleBatch(hex"", b.pv, b.positions, b.events, hex"");
     }
 
     function test_settleBatch_revertsOnTamperedAttestations() public {
-        (
-            bytes memory pv,
-            FigaroBatchVerifier.NetPosition[] memory positions,
-            FigaroBatchVerifier.BatchEventData memory events,
-        ) = _canonicalBatch();
-        events.attestations[0].contentRef = keccak256("forged");
+        Batch memory b = _canonicalBatch();
+        b.events.attestations[0].contentRef = keccak256("forged");
         vm.expectRevert(FigaroBatchVerifier.AttestationHashMismatch.selector);
-        verifier.settleBatch(hex"", pv, positions, events, hex"");
+        verifier.settleBatch(hex"", b.pv, b.positions, b.events, hex"");
     }
 
     // ── Construction guards ─────────────────────────────────────────
@@ -693,15 +668,13 @@ contract FigaroBatchVerifierTest is FigaroBatchVerifierFixture {
     // ── Empty batch: keccak("") channels + BatchSettled emission ────
 
     function test_settleBatch_emptyBatch_emitsBatchSettled() public {
-        FigaroBatchVerifier.NetPosition[] memory positions = BatchHashes.noPositions();
-        FigaroBatchVerifier.BatchEventData memory events = BatchHashes.noEvents();
         bytes32 newRoot = keccak256("empty-batch-root");
         // Empty arrays must hash to keccak256("") on both channels.
-        bytes memory pv = _pvWithOperations(positions, events, newRoot, hex"");
+        Batch memory b = _emptyBatch(newRoot, hex"");
 
         vm.expectEmit(true, true, true, true, address(verifier));
         emit FigaroBatchVerifier.BatchSettled(1, GENESIS, newRoot, 0);
-        verifier.settleBatch(hex"", pv, positions, events, hex"");
+        verifier.settleBatch(hex"", b.pv, b.positions, b.events, hex"");
 
         assertEq(verifier.stateRoot(), newRoot, "root advances on empty batch");
         assertEq(verifier.batchCount(), 1);
@@ -736,43 +709,25 @@ contract FigaroBatchVerifierTest is FigaroBatchVerifierFixture {
     /// byte, and the proof bytes it was handed byte for byte. The mock accepts
     /// any arguments, so only the recorded call can show what the contract asks.
     function test_settleBatch_asksTheBoundVerifierOnceWithTheKeyTheValuesAndTheProof() public {
-        (
-            bytes memory pv,
-            FigaroBatchVerifier.NetPosition[] memory positions,
-            FigaroBatchVerifier.BatchEventData memory events,
-            bytes32 newRoot
-        ) = _canonicalBatch();
+        Batch memory b = _canonicalBatch();
 
-        vm.expectCall(address(sp1), abi.encodeCall(ISP1Verifier.verifyProof, (VKEY, pv, PROOF)), 1);
-        verifier.settleBatch(PROOF, pv, positions, events, hex"");
-        assertEq(verifier.stateRoot(), newRoot, "the asked batch lands");
+        vm.expectCall(address(sp1), abi.encodeCall(ISP1Verifier.verifyProof, (VKEY, b.pv, PROOF)), 1);
+        verifier.settleBatch(PROOF, b.pv, b.positions, b.events, hex"");
+        assertEq(verifier.stateRoot(), b.newRoot, "the asked batch lands");
     }
 
     /// The same of a second batch on the advanced root: each settle asks once,
     /// with that batch's own values and proof, never the first batch's.
     function test_settleBatch_asksTheVerifierOncePerBatchWithThatBatchsValues() public {
-        (
-            bytes memory pv1,
-            FigaroBatchVerifier.NetPosition[] memory positions,
-            FigaroBatchVerifier.BatchEventData memory events,
-            bytes32 root1
-        ) = _canonicalBatch();
-        verifier.settleBatch(PROOF, pv1, positions, events, hex"");
+        Batch memory b = _canonicalBatch();
+        verifier.settleBatch(PROOF, b.pv, b.positions, b.events, hex"");
 
         FigaroBatchVerifier.NetPosition[] memory none = BatchHashes.noPositions();
         FigaroBatchVerifier.BatchEventData memory noEvents = BatchHashes.noEvents();
-        bytes memory pv2 = BatchHashes.publicValues(
-            address(verifier),
-            root1,
-            keccak256("second-root"),
-            none,
-            noEvents.attestations,
-            uint64(block.timestamp),
-            hex""
-        );
+        bytes memory pv2 = BatchHashes.emptyBatchValues(address(verifier), b.newRoot, keccak256("second-root"), hex"");
         bytes memory proof2 = bytes.concat(PROOF, hex"02");
         vm.expectCall(address(sp1), abi.encodeCall(ISP1Verifier.verifyProof, (VKEY, pv2, proof2)), 1);
-        vm.expectCall(address(sp1), abi.encodeCall(ISP1Verifier.verifyProof, (VKEY, pv1, PROOF)), 0);
+        vm.expectCall(address(sp1), abi.encodeCall(ISP1Verifier.verifyProof, (VKEY, b.pv, PROOF)), 0);
         verifier.settleBatch(proof2, pv2, none, noEvents, hex"");
         assertEq(verifier.batchCount(), 2, "both batches land");
     }
@@ -780,20 +735,16 @@ contract FigaroBatchVerifierTest is FigaroBatchVerifierFixture {
     /// A batch whose verifier call reverts lands nothing: the call was made
     /// with the batch's own arguments, and its revert undoes the settle whole.
     function test_settleBatch_aVerifierRevertOnTheAskedArgumentsLandsNothing() public {
-        (
-            bytes memory pv,
-            FigaroBatchVerifier.NetPosition[] memory positions,
-            FigaroBatchVerifier.BatchEventData memory events,
-        ) = _canonicalBatch();
+        Batch memory b = _canonicalBatch();
         uint256 buyerBefore = token.balanceOf(buyer);
         uint256 sellerBefore = token.balanceOf(seller);
         uint256 verifierBefore = token.balanceOf(address(verifier));
 
         sp1.setRejectProofs(true);
-        vm.expectCall(address(sp1), abi.encodeCall(ISP1Verifier.verifyProof, (VKEY, pv, PROOF)), 1);
+        vm.expectCall(address(sp1), abi.encodeCall(ISP1Verifier.verifyProof, (VKEY, b.pv, PROOF)), 1);
         vm.recordLogs();
         vm.expectRevert(MockSP1Verifier.InvalidProof.selector);
-        verifier.settleBatch(PROOF, pv, positions, events, hex"");
+        verifier.settleBatch(PROOF, b.pv, b.positions, b.events, hex"");
 
         assertEq(vm.getRecordedLogs().length, 0, "no event is left by a refused batch");
         assertEq(verifier.stateRoot(), GENESIS, "root must not advance");
@@ -806,24 +757,20 @@ contract FigaroBatchVerifierTest is FigaroBatchVerifierFixture {
     // ── The public values are eight words, no more and no fewer ────
 
     function test_settleBatch_revertsOnPublicValuesOfAnotherLength() public {
-        (
-            bytes memory pv,
-            FigaroBatchVerifier.NetPosition[] memory positions,
-            FigaroBatchVerifier.BatchEventData memory events,
-        ) = _canonicalBatch();
-        assertEq(pv.length, verifier.PUBLIC_VALUES_LENGTH(), "the canonical batch carries eight words");
-        assertEq(pv.length, 256, "eight words are 256 bytes");
+        Batch memory b = _canonicalBatch();
+        assertEq(b.pv.length, verifier.PUBLIC_VALUES_LENGTH(), "the canonical batch carries eight words");
+        assertEq(b.pv.length, 256, "eight words are 256 bytes");
         uint256 buyerBefore = token.balanceOf(buyer);
 
         // Seven words — the stream cut short by one.
         bytes memory seven = new bytes(224);
         for (uint256 i = 0; i < 224; i++) {
-            seven[i] = pv[i];
+            seven[i] = b.pv[i];
         }
         // Nine words — 288 bytes, one word too many.
-        bytes memory nine = bytes.concat(pv, bytes32(uint256(1)));
+        bytes memory nine = bytes.concat(b.pv, bytes32(uint256(1)));
         bytes memory oneShort = new bytes(255);
-        bytes memory oneOver = bytes.concat(pv, bytes1(0));
+        bytes memory oneOver = bytes.concat(b.pv, bytes1(0));
         bytes[5] memory wrong = [seven, nine, oneShort, oneOver, bytes("")];
 
         for (uint256 i = 0; i < wrong.length; i++) {
@@ -832,7 +779,7 @@ contract FigaroBatchVerifierTest is FigaroBatchVerifierFixture {
                     FigaroBatchVerifier.PublicValuesLengthMismatch.selector, uint256(256), wrong[i].length
                 )
             );
-            verifier.settleBatch(hex"", wrong[i], positions, events, hex"");
+            verifier.settleBatch(hex"", wrong[i], b.positions, b.events, hex"");
         }
 
         assertEq(verifier.stateRoot(), GENESIS, "root must not advance");
@@ -844,13 +791,12 @@ contract FigaroBatchVerifierTest is FigaroBatchVerifierFixture {
         // The length is the contract's own check: a verifier that would
         // reject the proof is never reached. Nine words, 288 bytes, are one
         // word too many.
-        (, FigaroBatchVerifier.NetPosition[] memory positions, FigaroBatchVerifier.BatchEventData memory events,) =
-            _canonicalBatch();
+        Batch memory b = _canonicalBatch();
         sp1.setRejectProofs(true);
         vm.expectRevert(
             abi.encodeWithSelector(FigaroBatchVerifier.PublicValuesLengthMismatch.selector, uint256(256), uint256(288))
         );
-        verifier.settleBatch(hex"", new bytes(288), positions, events, hex"");
+        verifier.settleBatch(hex"", new bytes(288), b.positions, b.events, hex"");
     }
 
     /// A batch of one resolve lands however long ago it was proven: a resolve
@@ -859,8 +805,7 @@ contract FigaroBatchVerifierTest is FigaroBatchVerifierFixture {
     /// starting state.
     function test_settleBatch_aResolveLandsHoweverOldItsSuppliedTime() public {
         bytes memory authorization = bytes("guardian-approval");
-        vm.etch(buyer, type(MockERC1271Wallet).runtimeCode);
-        MockERC1271Wallet(buyer).approve(_walletDigest(), authorization);
+        WalletCode.installWallet(buyer, _walletDigest(), authorization);
         uint256 sellerBefore = token.balanceOf(seller);
         uint256 start = vm.snapshotState();
 
@@ -876,8 +821,7 @@ contract FigaroBatchVerifierTest is FigaroBatchVerifierFixture {
 
     function test_settleBatch_walletCodeResolve_paysOutWhenTheBuyersCodeValidates() public {
         bytes memory authorization = bytes("guardian-approval");
-        vm.etch(buyer, type(MockERC1271Wallet).runtimeCode);
-        MockERC1271Wallet(buyer).approve(_walletDigest(), authorization);
+        WalletCode.installWallet(buyer, _walletDigest(), authorization);
         uint256 buyerBefore = token.balanceOf(buyer);
         uint256 sellerBefore = token.balanceOf(seller);
 
@@ -891,9 +835,8 @@ contract FigaroBatchVerifierTest is FigaroBatchVerifierFixture {
     }
 
     function test_settleBatch_walletCodeResolve_revertsTheBatchWhenTheCodeRefuses() public {
-        vm.etch(buyer, type(MockERC1271Wallet).runtimeCode);
         // The code validates other bytes for the digest, not these.
-        MockERC1271Wallet(buyer).approve(_walletDigest(), bytes("guardian-approval"));
+        WalletCode.installWallet(buyer, _walletDigest(), bytes("guardian-approval"));
         uint256 sellerBefore = token.balanceOf(seller);
         vm.expectRevert(
             abi.encodeWithSelector(FigaroBatchVerifier.WalletCodeAuthorizationRefused.selector, WALLET_PROCESS, buyer)
@@ -916,8 +859,7 @@ contract FigaroBatchVerifierTest is FigaroBatchVerifierFixture {
     /// batch resolves. Asked after the transfers, the same wallet refuses.
     function test_settleBatch_walletCodeResolve_isAskedBeforeTheTokenTransfers() public {
         bytes memory authorization = bytes("guardian-approval");
-        vm.etch(buyer, type(MockERC1271Wallet).runtimeCode);
-        MockERC1271Wallet(buyer).approve(_walletDigest(), authorization);
+        WalletCode.installWallet(buyer, _walletDigest(), authorization);
         // Yes while the buyer holds what it holds now; no once its payout lands.
         MockERC1271Wallet(buyer).setBalanceCeiling(address(token), token.balanceOf(buyer));
         _settleWalletResolve(authorization);
@@ -940,8 +882,7 @@ contract FigaroBatchVerifierTest is FigaroBatchVerifierFixture {
         for (uint8 role = 0; role < 2; role++) {
             vm.revertToState(fresh);
             address party = role == 0 ? seller : buyer;
-            vm.etch(party, type(MockERC1271Wallet).runtimeCode);
-            MockERC1271Wallet(party).approve(_attestDigest(role, c), authorization);
+            WalletCode.installWallet(party, _attestDigest(role, c), authorization);
             vm.expectEmit(true, true, true, true, address(verifier));
             emit FigaroBatchVerifier.Attestation(
                 _attestOrderHash(c), c.processId, party, ATT_CLAUSE, ATT_STAGE, ATT_CONTENT
@@ -956,9 +897,8 @@ contract FigaroBatchVerifierTest is FigaroBatchVerifierFixture {
     /// without its `Attestation`.
     function test_settleBatch_walletCodeAttestation_revertsTheBatchWhenTheCodeRefuses() public {
         CommitmentTypes.Commitment memory c = _walletOrder();
-        vm.etch(seller, type(MockERC1271Wallet).runtimeCode);
         // The code validates other bytes for the digest, not these.
-        MockERC1271Wallet(seller).approve(_attestDigest(0, c), bytes("session-key-approval"));
+        WalletCode.installWallet(seller, _attestDigest(0, c), bytes("session-key-approval"));
         _refusesAttestEntry(_attestEntry(0, c, bytes("a stranger's bytes")), _attestationRefused(c, seller));
     }
 
@@ -985,8 +925,7 @@ contract FigaroBatchVerifierTest is FigaroBatchVerifierFixture {
         CommitmentTypes.Commitment memory c = _walletOrder();
         c.seller = c.buyer;
         bytes memory authorization = bytes("session-key-approval");
-        vm.etch(c.buyer, type(MockERC1271Wallet).runtimeCode);
-        MockERC1271Wallet(c.buyer).approve(_attestDigest(0, c), authorization);
+        WalletCode.installWallet(c.buyer, _attestDigest(0, c), authorization);
         // The wrong role byte asks the other digest, which the code refuses.
         _refusesAttestEntry(_attestEntry(1, c, authorization), _attestationRefused(c, c.buyer));
         Vm.Log[] memory asSeller = _settleAttestEntry(_attestEntry(0, c, authorization));
@@ -1000,8 +939,7 @@ contract FigaroBatchVerifierTest is FigaroBatchVerifierFixture {
         CommitmentTypes.Commitment memory c = _walletOrder();
         c.processId = bytes32(0);
         bytes memory authorization = bytes("session-key-approval");
-        vm.etch(seller, type(MockERC1271Wallet).runtimeCode);
-        MockERC1271Wallet(seller).approve(_attestDigest(0, c), authorization);
+        WalletCode.installWallet(seller, _attestDigest(0, c), authorization);
         (bytes32 processId, bytes32 orderHash) =
             SigningTestHelper.orderIds(SigningTestHelper.domainOf(address(verifier)), c);
         assertTrue(processId != bytes32(0) && processId != WALLET_PROCESS, "the process id is derived from the order");
@@ -1014,8 +952,7 @@ contract FigaroBatchVerifierTest is FigaroBatchVerifierFixture {
     function test_settleBatch_walletCodeAttestation_revertsTheBatchOnAShortAnswer() public {
         CommitmentTypes.Commitment memory c = _walletOrder();
         bytes memory authorization = bytes("session-key-approval");
-        vm.etch(seller, type(MockERC1271Wallet).runtimeCode);
-        MockERC1271Wallet(seller).approve(_attestDigest(0, c), authorization);
+        WalletCode.installWallet(seller, _attestDigest(0, c), authorization);
         MockERC1271Wallet(seller).setAnswerShape(1);
         _refusesAttestEntry(_attestEntry(0, c, authorization), _attestationRefused(c, seller));
     }
@@ -1025,8 +962,7 @@ contract FigaroBatchVerifierTest is FigaroBatchVerifierFixture {
     function test_settleBatch_walletCodeAttestation_readsOneWordOfAHugeAnswer() public {
         CommitmentTypes.Commitment memory c = _walletOrder();
         bytes memory authorization = bytes("session-key-approval");
-        vm.etch(seller, type(MockERC1271Wallet).runtimeCode);
-        MockERC1271Wallet(seller).approve(_attestDigest(0, c), authorization);
+        WalletCode.installWallet(seller, _attestDigest(0, c), authorization);
         MockERC1271Wallet(seller).setAnswerShape(2);
         uint256 g0 = gasleft();
         assertEq(_settleAttestEntry(_attestEntry(0, c, authorization)).length, 1, "the first word is the magic value");
@@ -1040,11 +976,9 @@ contract FigaroBatchVerifierTest is FigaroBatchVerifierFixture {
         vm.etch(seller, type(MockERC1271Wallet).runtimeCode);
         MockERC1271Wallet(seller).setAnswerShape(3);
         bytes memory operations = _attestEntry(0, c, bytes("session-key-approval"));
-        FigaroBatchVerifier.NetPosition[] memory positions = BatchHashes.noPositions();
-        FigaroBatchVerifier.BatchEventData memory events = BatchHashes.noEvents();
-        bytes memory pv = _pvWithOperations(positions, events, keccak256("attest-root"), operations);
+        Batch memory b = _emptyBatch(keccak256("attest-root"), operations);
         vm.expectRevert(_attestationRefused(c, seller));
-        verifier.settleBatch{gas: 5_000_000}(hex"", pv, positions, events, operations);
+        verifier.settleBatch{gas: 5_000_000}(hex"", b.pv, b.positions, b.events, operations);
     }
 
     /// THE STARVATION PROBE. A validation that costs 4,000,000 gas, under
@@ -1056,8 +990,7 @@ contract FigaroBatchVerifierTest is FigaroBatchVerifierFixture {
     function test_settleBatch_walletCodeAttestation_gasStarvationProbe() public {
         CommitmentTypes.Commitment memory c = _walletOrder();
         bytes memory authorization = bytes("session-key-approval");
-        vm.etch(seller, type(MockERC1271Wallet).runtimeCode);
-        MockERC1271Wallet(seller).approve(_attestDigest(0, c), authorization);
+        WalletCode.installWallet(seller, _attestDigest(0, c), authorization);
         MockERC1271Wallet(seller).setValidationGas(4_000_000);
         _walkAttestationLimits(_attestEntry(0, c, authorization));
     }
@@ -1080,24 +1013,20 @@ contract FigaroBatchVerifierTest is FigaroBatchVerifierFixture {
     }
 
     function test_settleBatch_refusesOperationsWhoseHashIsNotCommitted() public {
-        (
-            bytes memory pv,
-            FigaroBatchVerifier.NetPosition[] memory positions,
-            FigaroBatchVerifier.BatchEventData memory events,
-        ) = _canonicalBatch();
+        Batch memory b = _canonicalBatch();
         // The proof committed the empty stream; the submitter sends another.
         bytes memory other = hex"01deadbeef";
         vm.expectRevert(FigaroBatchVerifier.OperationsHashMismatch.selector);
-        verifier.settleBatch(hex"", pv, positions, events, other);
+        verifier.settleBatch(hex"", b.pv, b.positions, b.events, other);
         // And a stream the proof committed cannot be withheld.
         bytes memory committed =
             vm.parseJsonBytes(vm.readFile("test/fixtures/operation-stream-vectors.json"), ".streams[0].stream");
-        bytes memory pvCommitted = _pvWithOperations(positions, events, keccak256("next-root"), committed);
+        bytes memory pvCommitted = _pvWithOperations(b.positions, b.events, keccak256("next-root"), committed);
         vm.expectRevert(FigaroBatchVerifier.OperationsHashMismatch.selector);
-        verifier.settleBatch(hex"", pvCommitted, positions, events, hex"");
+        verifier.settleBatch(hex"", pvCommitted, b.positions, b.events, hex"");
         // Nor sent with one byte after it.
         vm.expectRevert(FigaroBatchVerifier.OperationsHashMismatch.selector);
-        verifier.settleBatch(hex"", pvCommitted, positions, events, bytes.concat(committed, hex"00"));
+        verifier.settleBatch(hex"", pvCommitted, b.positions, b.events, bytes.concat(committed, hex"00"));
         assertEq(verifier.stateRoot(), GENESIS, "root must not advance");
         assertEq(verifier.batchCount(), 0, "no batch counted");
     }
@@ -1132,13 +1061,8 @@ contract FigaroBatchVerifierTest is FigaroBatchVerifierFixture {
     //    stage-255 boundary packs identically to abi.encodePacked ────
 
     function test_settleBatch_rootChainsAcrossBatches_andStageBoundaryPacks() public {
-        (
-            bytes memory pv1,
-            FigaroBatchVerifier.NetPosition[] memory positions,
-            FigaroBatchVerifier.BatchEventData memory events,
-            bytes32 root2
-        ) = _canonicalBatch();
-        verifier.settleBatch(hex"", pv1, positions, events, hex"");
+        Batch memory b = _canonicalBatch();
+        verifier.settleBatch(hex"", b.pv, b.positions, b.events, hex"");
 
         // Batch 2 chains root2 → root3 and carries a stage-255 attestation:
         // the contract's assembly packing (mstore8 for the uint8) must match
@@ -1151,7 +1075,7 @@ contract FigaroBatchVerifierTest is FigaroBatchVerifierFixture {
         FigaroBatchVerifier.BatchEventData memory events2 = FigaroBatchVerifier.BatchEventData(atts);
         bytes32 root3 = keccak256("root-3");
         bytes memory pv2 =
-            BatchHashes.publicValues(address(verifier), root2, root3, none, atts, uint64(block.timestamp), hex"");
+            BatchHashes.publicValues(address(verifier), b.newRoot, root3, none, atts, uint64(block.timestamp), hex"");
 
         vm.expectEmit(true, true, true, true, address(verifier));
         emit FigaroBatchVerifier.Attestation(
@@ -1166,20 +1090,15 @@ contract FigaroBatchVerifierTest is FigaroBatchVerifierFixture {
     // ── Verifying-contract binding revert ───────────────────────────
 
     function test_settleBatch_revertsOnVerifyingContractMismatch() public {
-        (
-            ,
-            FigaroBatchVerifier.NetPosition[] memory positions,
-            FigaroBatchVerifier.BatchEventData memory events,
-            bytes32 newRoot
-        ) = _canonicalBatch();
+        Batch memory b = _canonicalBatch();
         address impostor = address(0xBEEF);
         bytes memory pv = BatchHashes.publicValues(
-            impostor, GENESIS, newRoot, positions, events.attestations, uint64(block.timestamp), hex""
+            impostor, GENESIS, b.newRoot, b.positions, b.events.attestations, uint64(block.timestamp), hex""
         );
         vm.expectRevert(
             abi.encodeWithSelector(FigaroBatchVerifier.VerifyingContractMismatch.selector, address(verifier), impostor)
         );
-        verifier.settleBatch(hex"", pv, positions, events, hex"");
+        verifier.settleBatch(hex"", pv, b.positions, b.events, hex"");
     }
 
     // ── Fee-on-transfer deposit revert ──────────────────────────────
@@ -1207,11 +1126,7 @@ contract FigaroBatchVerifierTest is FigaroBatchVerifierFixture {
     // advance, no batch counted.
 
     function test_settleBatch_atomicRevert_onRevokedApproval() public {
-        (
-            bytes memory pv,
-            FigaroBatchVerifier.NetPosition[] memory positions,
-            FigaroBatchVerifier.BatchEventData memory events,
-        ) = _canonicalBatch();
+        Batch memory b = _canonicalBatch();
         uint256 sellerBefore = token.balanceOf(seller);
 
         vm.prank(buyer);
@@ -1221,7 +1136,7 @@ contract FigaroBatchVerifierTest is FigaroBatchVerifierFixture {
         vm.expectRevert(
             abi.encodeWithSelector(IERC20Errors.ERC20InsufficientAllowance.selector, address(verifier), 0, 200 ether)
         );
-        verifier.settleBatch(hex"", pv, positions, events, hex"");
+        verifier.settleBatch(hex"", b.pv, b.positions, b.events, hex"");
 
         assertEq(verifier.stateRoot(), GENESIS, "root must not advance on failed resolve");
         assertEq(verifier.batchCount(), 0, "no batch counted on a failed resolve");
@@ -1269,22 +1184,17 @@ contract FigaroBatchVerifierTest is FigaroBatchVerifierFixture {
     /// and the number of positions. The clock is proven an hour before the
     /// landing block, so a clock written as the block's cannot pass.
     function test_settleBatch_summaryEventsCarryEveryField() public {
-        (
-            ,
-            FigaroBatchVerifier.NetPosition[] memory positions,
-            FigaroBatchVerifier.BatchEventData memory events,
-            bytes32 newRoot
-        ) = _canonicalBatch();
-        assertEq(positions.length, 2, "two positions");
+        Batch memory b = _canonicalBatch();
+        assertEq(b.positions.length, 2, "two positions");
         bytes memory operations = _commitEntry(_walletOrder());
         uint64 clock = uint64(block.timestamp - 1 hours);
-        bytes memory pv = _pvProvenAt(positions, events, newRoot, operations, clock);
+        bytes memory pv = _pvProvenAt(b.positions, b.events, b.newRoot, operations, clock);
 
         vm.expectEmit(true, false, false, true, address(verifier));
         emit FigaroBatchVerifier.BatchOperations(1, clock, operations);
         vm.expectEmit(true, true, true, true, address(verifier));
-        emit FigaroBatchVerifier.BatchSettled(1, GENESIS, newRoot, 2);
-        verifier.settleBatch(hex"", pv, positions, events, operations);
+        emit FigaroBatchVerifier.BatchSettled(1, GENESIS, b.newRoot, 2);
+        verifier.settleBatch(hex"", pv, b.positions, b.events, operations);
     }
 
     /// A state-neutral batch's proof lands again: the root check is the only
@@ -1445,14 +1355,10 @@ contract FigaroBatchVerifierTest is FigaroBatchVerifierFixture {
     /// An effect added to settleBatch without a public value to bind it
     /// surfaces here as an unaccounted write.
     function test_settleBatch_writesNothingThePublicValuesDoNotBind() public {
-        (
-            bytes memory pv,
-            FigaroBatchVerifier.NetPosition[] memory positions,
-            FigaroBatchVerifier.BatchEventData memory events,
-        ) = _canonicalBatch();
+        Batch memory b = _canonicalBatch();
 
         vm.startStateDiffRecording();
-        verifier.settleBatch(hex"", pv, positions, events, hex"");
+        verifier.settleBatch(hex"", b.pv, b.positions, b.events, hex"");
         VmSafe.AccountAccess[] memory accesses = vm.stopAndReturnStateDiff();
 
         bool verifierWrote;
@@ -1499,25 +1405,20 @@ contract FigaroBatchVerifierTest is FigaroBatchVerifierFixture {
         vm.assume(other != chainId);
         vm.chainId(chainId);
 
-        (
-            ,
-            FigaroBatchVerifier.NetPosition[] memory positions,
-            FigaroBatchVerifier.BatchEventData memory events,
-            bytes32 newRoot
-        ) = _canonicalBatch();
-        bytes32 tokenOps = BatchHashes.positions(positions);
-        bytes32 att = BatchHashes.attestations(events.attestations);
+        Batch memory b = _canonicalBatch();
+        bytes32 tokenOps = BatchHashes.positions(b.positions);
+        bytes32 att = BatchHashes.attestations(b.events.attestations);
 
         bytes memory wrong = abi.encode(
-            GENESIS, newRoot, other, address(verifier), tokenOps, att, uint64(block.timestamp), keccak256(hex"")
+            GENESIS, b.newRoot, other, address(verifier), tokenOps, att, uint64(block.timestamp), keccak256(hex"")
         );
         vm.expectRevert(abi.encodeWithSelector(FigaroBatchVerifier.ChainIdMismatch.selector, chainId, other));
-        verifier.settleBatch(hex"", wrong, positions, events, hex"");
+        verifier.settleBatch(hex"", wrong, b.positions, b.events, hex"");
 
         bytes memory right = abi.encode(
-            GENESIS, newRoot, chainId, address(verifier), tokenOps, att, uint64(block.timestamp), keccak256(hex"")
+            GENESIS, b.newRoot, chainId, address(verifier), tokenOps, att, uint64(block.timestamp), keccak256(hex"")
         );
-        verifier.settleBatch(hex"", right, positions, events, hex"");
-        assertEq(verifier.stateRoot(), newRoot, "the batch proved for this chain's id lands");
+        verifier.settleBatch(hex"", right, b.positions, b.events, hex"");
+        assertEq(verifier.stateRoot(), b.newRoot, "the batch proved for this chain's id lands");
     }
 }
