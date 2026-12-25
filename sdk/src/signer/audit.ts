@@ -7,8 +7,7 @@
  * outside the wire it was meant for).
  */
 
-import * as fs from "node:fs";
-import * as path from "node:path";
+import { appendJsonLine } from "./paths.js";
 
 export interface AuditEntry {
     ts: string;
@@ -22,6 +21,5 @@ export interface AuditEntry {
 }
 
 export function appendAudit(file: string, entry: AuditEntry): void {
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.appendFileSync(file, `${JSON.stringify(entry)}\n`);
+    appendJsonLine(file, entry);
 }

@@ -30,6 +30,7 @@ import { hexEqual, isPlainRecord, isBytes32Hex } from "../types.js";
 import { canonicalContentHash, hashClauseData, type AgreementClause } from "../agreement.js";
 import { anchorAgreement, anchorAttestationContent } from "../anchored.js";
 import type { Unread } from "./scope.js";
+import { isStageNumber } from "../clauses/spec.js";
 
 /** Whose holdings these are: a wallet on a chain. */
 export interface HoldingsOwner {
@@ -98,14 +99,10 @@ function asList(value: unknown): unknown[] {
     return Array.isArray(value) ? value : [];
 }
 
-function isStage(value: unknown): value is number {
-    return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 255;
-}
-
 function checkReport(raw: unknown, record: HoldingsPublicRecord): CheckedReport | Unread {
     const e = asRecord(raw);
     const orderHash = isBytes32Hex(e.orderHash) ? e.orderHash : undefined;
-    if (!orderHash || !isBytes32Hex(e.clauseId) || !isStage(e.stage) || !isBytes32Hex(e.contentRef)) {
+    if (!orderHash || !isBytes32Hex(e.clauseId) || !isStageNumber(e.stage) || !isBytes32Hex(e.contentRef)) {
         return { part: "a report", ...(orderHash ? { orderHash } : {}), reason: "its place or its fingerprint does not parse" };
     }
     const content = typeof e.content === "string" && /^0x([0-9a-fA-F]{2})*$/.test(e.content) ? (e.content as Hex) : null;
