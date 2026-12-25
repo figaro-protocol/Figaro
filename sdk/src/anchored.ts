@@ -54,17 +54,6 @@ declare const ANCHORED: unique symbol;
  *  commitment's own `buyer` and `seller` before relying on them. */
 export type Anchored<T> = T & { readonly [ANCHORED]: true };
 
-/** Fetched bytes (which must be UTF-8) or text, parsed as JSON with
- *  prototype-pollution keys stripped; `undefined` when they are not that. */
-function parseJsonDocument(raw: Uint8Array | string): unknown {
-    try {
-        const text = typeof raw === "string" ? raw : new TextDecoder("utf-8", { fatal: true }).decode(raw);
-        return JSON.parse(text, strippingReviver);
-    } catch {
-        return undefined;
-    }
-}
-
 /** A clause spec, verified against its clause key: the fetched bytes are
  *  parsed (prototype-pollution keys stripped), and `computeClauseKey` of the
  *  parsed document — `keccak256` of the canonical bytes of the spec without
@@ -109,6 +98,17 @@ export function anchorRegisteredAgreement(
         return null;
     }
     return hexEqual(recomputed, agreementHash) ? (doc as unknown as Anchored<RegisteredAgreement>) : null;
+}
+
+/** Fetched bytes (which must be UTF-8) or text, parsed as JSON with
+ *  prototype-pollution keys stripped; `undefined` when they are not that. */
+function parseJsonDocument(raw: Uint8Array | string): unknown {
+    try {
+        const text = typeof raw === "string" ? raw : new TextDecoder("utf-8", { fatal: true }).decode(raw);
+        return JSON.parse(text, strippingReviver);
+    } catch {
+        return undefined;
+    }
 }
 
 /**

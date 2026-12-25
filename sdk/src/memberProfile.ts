@@ -39,7 +39,7 @@ import {
     asString,
     type UnknownRecord,
 } from "./documentParse.js";
-import { hexEqual, isPlainRecord, isSignature65Hex, isBytes32Hex } from "./types.js";
+import { hexEqual, isPlainRecord, isSignature65Hex } from "./types.js";
 import { isGeohash } from "./derive/geo.js";
 import type { Address } from "./types.js";
 import type { ResolutionUniverse } from "./events.js";
