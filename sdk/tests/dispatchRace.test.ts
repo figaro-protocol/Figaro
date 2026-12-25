@@ -19,7 +19,7 @@ import { forgeBuyerOffer } from "./forgeOffer.js";
 import { processDesignHashOf, deriveProcessDesignSlug } from "../src/process.js";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
 import { BUYER, CHAIN_NOW, COMMERCE_DESIGN as processDesign, DEADLINE, POLICY as policy, SPECS, buyerDraft, buyerW, itemLine, walletOf } from "./offerHandshake.js";
-import { CORE, TOKEN, CHAIN_ID } from "./parties.js";
+import { BAD_TOKEN, CORE, TOKEN, CHAIN_ID } from "./parties.js";
 
 const COURIER_A = privateKeyToAccount(ANVIL_KEYS[1]);
 const COURIER_B = privateKeyToAccount(ANVIL_KEYS[2]);
@@ -450,7 +450,6 @@ describe("requestQuotes over the coordination channel", () => {
 });
 
 describe("the merkle-leaf seam on the race + quote legs (sdk/README.md § 'Projection')", () => {
-    const BAD_TOKEN = "0xdddddddddddddddddddddddddddddddddddddddd" as Address;
     const fullCommerce = (payment: string) => ({
         [keyOf("figaro-commerce")]: {
             lineItems: [{ itemId: "x", name: "Item", quantity: 1, unitPrice: payment }],

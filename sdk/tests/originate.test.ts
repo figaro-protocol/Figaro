@@ -28,7 +28,7 @@ import { makeSellerOfferHandler } from "../src/agent/originate.js";
 import { deriveProcessDesignSlug } from "../src/process.js";
 import type { CommitmentPayload } from "../src/agent/coordination.js";
 import { forgeBuyerOffer } from "./forgeOffer.js";
-import { CORE, TOKEN, CHAIN_ID } from "./parties.js";
+import { BAD_TOKEN, CORE, TOKEN, CHAIN_ID } from "./parties.js";
 
 
 /** The chain's now the seller legs bound the deadline from: the offers'
@@ -206,7 +206,6 @@ describe("origination handshake — the anti-tamper gate (security)", () => {
     // refused with the same anti-tamper treatment as every other structural
     // check, but ONLY when the seller's SpecSource is supplied (`specs`).
     it("rejects an offer whose commerce clause restates a token", async () => {
-        const BAD_TOKEN = "0xdddddddddddddddddddddddddddddddddddddddd" as Address;
         const restated = {
             ...offerParams(),
             overrides: {

@@ -15,6 +15,55 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### One name: process design. And a token is a token
+
+"Assembly" was the old word for a process design and stood in about 460 files. "Currency" stood for a token,
+which is an asset and not money (`docs/OPEN_WORLD.md` § 1). Both are replaced across the SDK, the site, the
+scripts, the agent prompts and the documents. No hash, no contract, no ABI and no pinned document changes.
+
+**Breaking, in the SDK** (`@figaro-protocol/sdk`):
+
+- `DiscoveryGraph.getAssemblies()` / `getAssembly(hash)` and `FigaroContext.getAssemblies()` are
+  `getProcessDesigns()` / `getProcessDesign(hash)`; `DiscoveryEvents.assemblyRegistered` / `assemblyWithdrawn` are
+  `processDesignRegistered` / `processDesignWithdrawn`; `ContextRefresh.newAssemblies` is `newProcessDesigns`.
+- The property `assembly` of `HydratedProcessDesign`, of `BuiltProcessDesign` and of the result of
+  `hydrateProcessDesign`, and the option `assembly` of `BuildOfferParams`, `BuildChainParams` and
+  `BuildQuoteRequestParams`, are `processDesign`. `BoundProcessPlanInput.hydratedAssembly` is
+  `BoundProcessDesignPlanInput.hydratedProcessDesign`.
+- Names that said `Process…` for the design say `ProcessDesign…`: `ProcessDesignBindingRecord`,
+  `ProcessDesignCheckoutLineItem`, `BuyerProcessDesignSubscription`, `ProcessDesignRegisteredEvent`,
+  `ProcessDesignWithdrawnEvent`, `ProcessDesignRegistryEvents`, `ProcessDesignBindingCheck`,
+  `parseProcessDesignRegistryLogs`, `parseProcessDesignBindingDocument`, `deriveProcessDesignWithdrawGate`,
+  `checkSellerBindsProcessDesign`, `specIsProcessDesignScoped`.
+- The option `currency` of `BuildOfferParams`, `BuildChainParams`, `BuildQuoteRequestParams` and `ReconstructParams`
+  is `token`. `OfferPolicy.currencyAllowlist` is `tokenAllowlist`. `fillDeployTimeCurrency`, `deployTimeCurrencyOf`
+  and the written design's field `deployTimeCurrency` are `fillDeployTimeToken`, `deployTimeTokenOf` and
+  `deployTimeToken`. The policy refusals read "no token allowlist" and "offer token … is not in the policy allowlist".
+- `resolveAuthoredClauseKeys` no longer refuses a document that carries `assemblyClauses` or
+  `assemblyClauseVersions`: nothing writes them, and nothing has shipped.
+
+**Kept, because a hash covers them:** the design's field `processClauses`, its leaf label
+`figaro-process-clauses`, the scope value `"process"`, the profile's field `processBindings`, and the utility-token
+clause's field `currency`. In prose the clauses that bind a whole process design are "process design clauses" and
+their scope is "process-design-scoped".
+
+**Elsewhere:**
+
+- The site: the registry explorer's family is `?family=process-designs`; the eight redirects from `/assemblies…`
+  are gone; the onboarding draft keeps its bindings under `processBindings`; a pasted composition is
+  `{ "processDesign": …, "agreements": … }`. Test ids, file names and the folder `frontend/components/process-designs/`
+  follow.
+- The agent prompt is `ecosystem-agents/figaro-process-designer.md`, its manual page
+  `/docs/building/agents/process-designer`, and the fetch tool's mode `figaro-fetch process-design <hash>`.
+- The native asset is "the native token" where it read "the chain's own currency". "Fiat currency" and
+  "local currency" stand.
+- Contract comments, `formal/` and `certora/` still say "currency": a contract's comment is part of its bytecode's
+  metadata, so those change with the next deployment.
+- `scripts/check-no-new-copies.mjs`: a file moved or renamed brings its named values with it and is not read
+  as a copy added.
+- `docs/VERIFICATION_MAP.md` K-6 quoted `currency.safeTransfer`, which the contract does not hold; it quotes
+  `token.safeTransfer`.
+
 ### Found by reviewing the duplicates work: a mutant runner that could not compile, a refusal read as a failed read
 
 Found by reading every change of the duplicates work again, and by running each suite before it and after it.
