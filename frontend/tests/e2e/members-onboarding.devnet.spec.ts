@@ -40,9 +40,8 @@
 import { clampPublicGeohash } from "@figaro-protocol/sdk/clauses";
 import { expect, type Page } from "@playwright/test";
 import { test, gotoAsWallet } from "./devnet-multi-test";
-import { assertPinnedInIpfs, holdWalletSend, discoverAnchoredAssemblies, discoverMembers, discoverSeedAssemblies, isBindingOf, primeRegisteredClauseSpecs, readLocalDeploymentConfig, type DiscoveredAssembly, membersRegistryAddress, registeredKeys, latestMemberProfileURI, resolveIpfsURI } from "./devnet-helpers";
-import { PROCESS_DESIGN_KIND, readUtilityTokenPin } from '@figaro-protocol/sdk';
-import { specSource } from '@/lib/shared/clauseSpecSource';
+import { assertPinnedInIpfs, holdWalletSend, discoverAnchoredAssemblies, discoverMembers, discoverSeedAssemblies, isBindingOf, primeRegisteredClauseSpecs, readLocalDeploymentConfig, type DiscoveredAssembly, membersRegistryAddress, registeredKeys, latestMemberProfileURI, resolveIpfsURI, designerPinnedToken } from "./devnet-helpers";
+import { PROCESS_DESIGN_KIND } from '@figaro-protocol/sdk';
 // The one place the seller-page route is written — the spec follows the same
 // route the site links, never a second copy of the string.
 import { sellerPageHref } from '@/lib/registries/memberListing';
@@ -148,12 +147,11 @@ async function onboardViaWizard(
     // assembly-scoped terms pin a token, read by its declared field — and
     // read off its row, with the pinned address verbatim.
     await primeRegisteredClauseSpecs();
-    const pinOf = (a: DiscoveredAssembly) => readUtilityTokenPin(a.hydrated.assembly.processClauses ?? {}, specSource());
-    const pinned = (await discoverAnchoredAssemblies()).find((a) => pinOf(a) !== undefined);
+    const pinned = (await discoverAnchoredAssemblies()).find((a) => designerPinnedToken(a) !== undefined);
     expect(pinned, 'an anchored assembly whose designer pinned its token').toBeDefined();
-    await expect(page.getByTestId(`seller-assembly-pinned-token-${pinned!.slug}`)).toContainText(pinOf(pinned!)!);
+    await expect(page.getByTestId(`seller-assembly-pinned-token-${pinned!.slug}`)).toContainText(designerPinnedToken(pinned!)!);
     // An assembly with no pin carries no such note.
-    const open = (await discoverAnchoredAssemblies()).find((a) => pinOf(a) === undefined);
+    const open = (await discoverAnchoredAssemblies()).find((a) => designerPinnedToken(a) === undefined);
     if (open) await expect(page.getByTestId(`seller-assembly-pinned-token-${open.slug}`)).toHaveCount(0);
     const checkedBoxes = page.locator('[data-testid^="seller-assembly-row-"] input[type="checkbox"]:checked');
     while (await checkedBoxes.count() > 0) {

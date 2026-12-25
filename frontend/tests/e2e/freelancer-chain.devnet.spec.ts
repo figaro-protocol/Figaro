@@ -45,18 +45,15 @@
  *             value-flow graph; one resolve pays every seller in MOCK.
  */
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
-import {
-    calculateBonds, parseOrderCommittedLogs, parseOrderResolvedLogs, parseProcessResolvedLogs,
-} from '@figaro-protocol/sdk';
+import { calculateBonds } from '@figaro-protocol/sdk';
 import { projectResolutionGraph, projectValueFlow, readFundingLegs } from '@figaro-protocol/sdk/derive';
 import { mnemonicToAccount, privateKeyToAccount } from 'viem/accounts';
 import { parseUnits, type Hex } from 'viem';
 import {
     LOCAL_ANVIL, confirmAgreementPreviews, fillFreelancerChainCheckout, findFreelancerChainAssembly, latestMemberProfileURI, readLocalDeploymentConfig, resolveIpfsURI, waitForConnected,
-    keyOf, primeRegisteredClauseSpecs, anchoredProcessDesignHash, setVenueRate, venueRate, swapCoordinatorStated, publishSealingKeys, committedThrough, localPublicClient,
+    keyOf, primeRegisteredClauseSpecs, anchoredProcessDesignHash, setVenueRate, venueRate, swapCoordinatorStated, publishSealingKeys, committedThrough, localPublicClient, readOrderEvents,
 } from './devnet-helpers';
 import { formatToken } from '@/lib/shared/utils';
-import { CORE_ABI } from '@/lib/core/contracts';
 import { truncateHex } from '@/lib/shared/formatHex';
 import { ANVIL_ACCOUNTS, ANVIL_KEYS, ANVIL_MNEMONIC } from '../anvilAccounts';
 import { TEST_TOKEN_ABI, acceptNextOrder, committedOrders, openCheckout, placeOrder, sendSealed, tokenBalance, openOrderPage, resolveOpenProcess, resolveProcess, sendAs, mintTestTokens, attestations, confirmPreview, authorizeIfAsked, fundBondFromToken, nextCommitted, openAuditEvidence, seedOneItemSeller } from './devnet-steps';
@@ -496,17 +493,7 @@ test.describe('FREELANCE VALUE CHAIN — three bonded deliverables over the encr
                 .toBe(leg.payload.amountIn);
             expect(await tokenBalance(mockToken, c1.address) - base.get(`mock:${c1.address.toLowerCase()}`)!,
                 'contributor-1\'s MOCK moved only by what the leg yielded beyond its bond').toBe(leg.payload.amountOut - sellerBond(1));
-            const [committedAll, resolvedAll, processResolvedAll] = await Promise.all([
-                publicClient.getContractEvents({ address: core, abi: CORE_ABI, eventName: 'OrderCommitted', fromBlock: 0n }),
-                publicClient.getContractEvents({ address: core, abi: CORE_ABI, eventName: 'OrderResolved', fromBlock: 0n }),
-                publicClient.getContractEvents({ address: core, abi: CORE_ABI, eventName: 'ProcessResolved', fromBlock: 0n }),
-            ]);
-            type SdkLogs = Parameters<typeof parseOrderCommittedLogs>[0];
-            const graph = projectValueFlow(projectResolutionGraph({
-                orderCommitted: parseOrderCommittedLogs(committedAll as unknown as SdkLogs),
-                orderResolved: parseOrderResolvedLogs(resolvedAll as unknown as SdkLogs),
-                processResolved: parseProcessResolvedLogs(processResolvedAll as unknown as SdkLogs),
-            }), legs);
+            const graph = projectValueFlow(projectResolutionGraph(await readOrderEvents({}, [core])), legs);
             const edge = graph.edges.find((e) => e.basis === 'composition-derived');
             expect(edge, 'the funding leg is an edge between two denominations').toMatchObject({
                 tokenIn: leg.payload.tokenIn, tokenOut: leg.payload.tokenOut,
