@@ -111,7 +111,7 @@ async function onboardViaWizard(
     // The second devnet token joins acceptedTokens — a denomination the
     // buyer may pick, and a token either party may fund its bond from
     // (swap-funded-checkout orders from this seller). Default stays MOCK.
-    await page.getByRole("button", { name: /\+ MOCKP$/ }).click();
+    await page.getByRole("button", { name: /\+ MPMT$/ }).click();
     await page.locator('input[name="defaultTokenAddress"]').first().check();
     await page.getByRole("button", { name: /^Next/ }).click();
     await expect(page).toHaveURL(/\/members\/processes/);
@@ -376,12 +376,8 @@ test.describe("member registration wizard (devnet)", () => {
         const sellerPage = promisedSellerPage ?? sellerPageHref(SELLER.address);
         await page.goto(`${sellerPage}&e2e=devnet`, { waitUntil: "domcontentloaded" });
         const detail = page.getByTestId("member-detail-view");
-        try {
-            await detail.waitFor({ state: "visible", timeout: 30000 });
-        } catch {
-            await page.reload({ waitUntil: "domcontentloaded" });
-            await detail.waitFor({ state: "visible", timeout: 30000 });
-        }
+        // No reload: a member that shows only after one is the discovery defect, not a pass.
+        await detail.waitFor({ state: "visible", timeout: 30000 });
         await expect(detail).toContainText(SELLER.name);
         await expect(detail).toContainText(SELLER.product.name);
 

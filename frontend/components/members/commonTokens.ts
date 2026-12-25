@@ -41,7 +41,7 @@ const localTokens: () => CommonToken[] = () => {
     const mock = normalizeAddress(process.env.NEXT_PUBLIC_TOKEN_ADDRESS);
     if (mock) out.push({ address: mock, symbol: "MOCK", name: "Mock ERC-20 (devnet)" });
     const permit = normalizeAddress(process.env.NEXT_PUBLIC_PERMIT_TOKEN_ADDRESS);
-    if (permit) out.push({ address: permit, symbol: "MOCKP", name: "Mock Permit token (devnet)" });
+    if (permit) out.push({ address: permit, symbol: "MPMT", name: "Mock Permit token (devnet)" });
     return out;
 };
 

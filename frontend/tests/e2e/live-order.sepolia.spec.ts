@@ -148,9 +148,6 @@ test.describe('LIVE ORDER — a public deployment traded through the real UI', (
             const posRow = page.getByTestId(`seller-assembly-row-${posSlug}`);
             await posRow.waitFor({ state: 'visible', timeout: 120_000 });
             await posRow.locator('input[type="checkbox"]').first().check();
-            const offer = page.locator(`[data-testid^="disclosure-${posSlug}-"][data-testid$="-seller-offer"]`).first();
-            await offer.waitFor({ state: 'visible', timeout: 60_000 });
-            if (!(await offer.isChecked())) await offer.check();
             await page.getByRole('button', { name: /^Next/ }).click();
             await expect(page).toHaveURL(/\/members\/buyer/);
             await page.getByRole('button', { name: /^Next/ }).click();

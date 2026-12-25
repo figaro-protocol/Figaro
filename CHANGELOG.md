@@ -15,6 +15,23 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### Tests that could pass when the thing they name was broken, and the permit token's one symbol
+
+Found by reading the 81 places where the SDK's tests and the browser specs did one step in two ways.
+
+- **The local permit token is `MPMT` in the wizard too.** The wizard's quick-add named the local permit
+  token `MOCKP` (`frontend/components/members/commonTokens.ts`) where the contract's symbol is `MPMT`
+  (`src/mocks/MockPermitToken.sol`). A profile published before the chain read returned stated the wrong
+  symbol. Local chain only; no token moves on a symbol.
+- **`uniswapV3Quote.test.ts`:** the replay stand-in counts a read when it is asked, so "was not read" fails
+  when the guard in `sdk/src/uniswap-v3/quote.ts` is removed.
+- **`expectNoCourierDesignated`** requires the binding it reads; a profile that could not be read passed.
+- **`members-onboarding.devnet.spec.ts`** no longer reloads when the promised seller page does not show.
+- **`member-edit-ui.devnet.spec.ts`** counts page errors as well as console errors (`collectConsoleErrors`).
+- **`payout-routing.sepolia.spec.ts`** keeps the sealing keys when it clears storage, as the two specs
+  sharing its browser profile do; **`live-order.sepolia.spec.ts`** no longer waits for a checkbox the
+  wizard does not render.
+
 ### The site: a refused process design reads as refused, `/sign` holds the deadline, and "Active" is one word
 
 - **A refused process design is worded as refused.** A design the SDK refuses (`ProcessDesignRefusedError`:

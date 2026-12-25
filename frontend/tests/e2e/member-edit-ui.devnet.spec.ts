@@ -38,6 +38,7 @@ import { deriveProcessDesignSlug } from '@/lib/shared/assembly';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { ZERO_ADDRESS } from '@/lib/shared/evm';
 import { ensureDesignBound } from './devnet-steps';
+import { collectConsoleErrors } from './test-helpers';
 
 
 // A wallet no other spec uses: the edits never touch the suite's default
@@ -233,10 +234,7 @@ test.describe('Seller edit UI surfaces (devnet)', () => {
     });
 
     test('/members/edit/agents — set MCP endpoint, submit, MemberProfileUpdated emits', async ({ page }) => {
-        const consoleErrors: string[] = [];
-        page.on('console', (m) => {
-            if (m.type() === 'error') consoleErrors.push(m.text());
-        });
+        const consoleErrors = collectConsoleErrors(page);
         const seller = SELLER;
         const tokenAddress = requireEnv('NEXT_PUBLIC_TOKEN_ADDRESS');
         const seeded = await seedRegisteredMember({
