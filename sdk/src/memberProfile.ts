@@ -31,6 +31,7 @@
 import {
     asAddress,
     asArrayOf,
+    asBytes32,
     asClauseKey,
     asOptionalAddress,
     asOptionalString,
@@ -383,10 +384,7 @@ function parseBindingPaths(value: unknown, path: string): ResolutionUniverse[] |
 /** A processDesignHash is a 32-byte keccak digest, not a 20-byte address —
  *  validate the `0x` + hex shape at digest length. */
 function asProcessDesignHash(value: unknown, path: string): `0x${string}` {
-    if (!isBytes32Hex(value)) {
-        throw new Error(`${path} must be a 32-byte hex hash.`);
-    }
-    return value;
+    return asBytes32(value, path, "hex hash");
 }
 
 // ── Type-specific parsers ────────────────────────────────────────────────────
@@ -434,16 +432,18 @@ function parseLocation(value: unknown, path: string): MemberLocation | undefined
 
 function parseAgentServicesField(value: unknown, path: string): MemberAgentServices | undefined {
     if (value === undefined) return undefined;
-    const record = asRecord(value, path);
-    const services: MemberAgentServices = {};
-    for (const [transport, endpoint] of Object.entries(record)) {
-        // The transport set is open: a key this runtime does not know is kept
-        // when its value is an endpoint string, and a value of another shape
-        // (a structured entry for a transport of another kind, a null) is
-        // skipped. A value that cannot be used never fails the profile.
-        if (typeof endpoint === "string") services[transport] = endpoint;
-    }
-    return services;
+    return stringEndpoints(asRecord(value, path));
+}
+
+/** The transports of `services` whose value is an endpoint string. The
+ *  transport set is open: a key this runtime does not know is kept when its
+ *  value is an endpoint string, and a value of another shape (a structured
+ *  entry for a transport of another kind, a null) is skipped. A value that
+ *  cannot be used never fails the profile. */
+function stringEndpoints(services: UnknownRecord): MemberAgentServices {
+    return Object.fromEntries(
+        Object.entries(services).filter((entry): entry is [string, string] => typeof entry[1] === "string"),
+    );
 }
 
 /** The published sealing key. A key under a scheme this reader does not know
@@ -598,9 +598,7 @@ export function projectAgentServices(value: unknown): AgentServiceInfo {
         return { services: {}, capabilities: [], reachable: false };
     }
 
-    const services: MemberAgentServices = Object.fromEntries(
-        Object.entries(rawServices).filter((entry): entry is [string, string] => typeof entry[1] === "string"),
-    );
+    const services = stringEndpoints(rawServices);
     const capabilities = Array.isArray(record.capabilities)
         ? (record.capabilities as unknown[]).filter((c): c is string => typeof c === "string")
         : [];
