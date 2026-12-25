@@ -85,23 +85,22 @@
 import fs from 'fs';
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
 import { maxUint256, parseEther, type Hex } from 'viem';
-import { mnemonicToAccount } from 'viem/accounts';
 import {
     assertPinnedInIpfs, confirmAgreementPreviews, deliveryClauseKeys, keyOf, primeRegisteredClauseSpecs, DELIVERY_DEVICE, ensureDeliveryProcessDesign, fillDeliveryCheckout, ladderLabelsOf,
     memberProfileBindings, anchoredProcessDesignHash, isBindingOf, deployPayoutRoutingStandIn, namePayoutRoutingContract, publishSealingKeys,
     pinnedAgreementText, standAtDeliveryDevice,
 } from './devnet-helpers';
-import { ANVIL_ACCOUNTS, ANVIL_MNEMONIC } from '../anvilAccounts';
+import { ANVIL_ACCOUNTS } from '../anvilAccounts';
 import { anchorAgreement } from '@figaro-protocol/sdk';
 import { calculateBonds, computeClauseLeaf, type AgreementClause } from '@figaro-protocol/sdk';
 import { encodeGeohash } from '@figaro-protocol/sdk/derive';
 import { getClauseSpec } from '@/lib/shared/clauseSpecSource';
-import { acceptOrderAs, committedOrders, openCheckout, placeOrder, resolveProcess, sendSealed, walkLadderStages, tokenAllowance, attestations, openOrderPage, witnessCapability, witnessInput, witnessExecute, openAudit, expectEvidenceLeaves, verifyAgreementOnAudit, designates, coreTokenBalances, contributorBreakdown, auditCashflowRows } from './devnet-steps';
+import { acceptOrderAs, committedOrders, openCheckout, placeOrder, resolveProcess, sendSealed, walkLadderStages, tokenAllowance, attestations, openOrderPage, witnessCapability, witnessInput, witnessExecute, openAudit, expectEvidenceLeaves, verifyAgreementOnAudit, designates, coreTokenBalances, contributorBreakdown, auditCashflowRows, orderAcceptor, tradeBalances } from './devnet-steps';
 
 
 const BUYER = ANVIL_ACCOUNTS[2] as Hex; // anvil[2] — a buyer no other spec uses
-const MERCHANT = mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 7 }).address as Hex; // Meridian Books
-const COURIER = mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 8 }).address as Hex; // Cardinal Couriers
+const MERCHANT = ANVIL_ACCOUNTS[7] as Hex; // Meridian Books
+const COURIER = ANVIL_ACCOUNTS[8] as Hex; // Cardinal Couriers
 
 // The delivery composition's clause KEYS, located by name over the specs the
 // chain registered (primed before any test reads them).
@@ -227,6 +226,7 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
         const [buyer0, merchant0, courier0, core0] = await Promise.all([
             balanceOf(BUYER), balanceOf(MERCHANT), balanceOf(COURIER), balanceOf(core),
         ]);
+        const rootTrade = await tradeBalances(BUYER, MERCHANT);
 
         // Every order goes sealed to its recipient's published key: each wallet
         // this run sends an order to publishes one first, in this context.
@@ -325,9 +325,7 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
 
         // ── ACCEPTS in walk order (root creates the process, the sub extends
         //    it), exact bond deltas after each. ──
-        // The full accept (`acceptOrderAs`): the commit transaction succeeded and the
-        // order was committed against that seller, both read out of band.
-        const acceptAs = (seller: Hex, label: string) => acceptOrderAs(page, seller, label, queryCommitted);
+        const acceptAs = orderAcceptor(page, BUYER);
 
         // The merchant's commit exists only once it has signed: while its
         // wallet is asked to send it, the card shows that call's gas cost.
@@ -342,12 +340,7 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
         expect(merchantEvent.args.payment, "item payment = the merchant's catalog price").toBe(parseEther('1'));
         expect(merchantEvent.args.runningTotal, 'root cumulative = its own payment').toBe(parseEther('1'));
         const merchantBonds = calculateBonds(merchantEvent.args.runningTotal!, merchantEvent.args.payment!);
-        {
-            const [b, m, c] = await Promise.all([balanceOf(BUYER), balanceOf(MERCHANT), balanceOf(core)]);
-            expect(buyer0 - b, 'after the item commit: buyer down by its buyer bond').toBe(merchantBonds.buyerBond);
-            expect(merchant0 - m, 'after the item commit: merchant down by its seller bond').toBe(merchantBonds.sellerBond);
-            expect(c - core0, 'after the item commit: escrow up by both bonds').toBe(merchantBonds.buyerBond + merchantBonds.sellerBond);
-        }
+        await rootTrade.expectBonded(merchantEvent.args, 'after the item commit: ');
 
         const courierEvent = await acceptAs(COURIER, 'courier');
         expect(courierEvent.args.processId, 'the courier order extends the SAME process').toBe(processId);

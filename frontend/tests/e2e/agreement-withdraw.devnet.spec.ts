@@ -55,9 +55,9 @@
  * Requires Anvil + ./scripts/devup.sh (deploy + populate) + Kubo + :3100.
  */
 import type { Locator, Page } from '@playwright/test';
-import { test, expect, gotoAsWallet } from './devnet-multi-test';
+import { test, expect, gotoAsWallet, ANVIL_ACCOUNTS } from './devnet-multi-test';
 import { type Hex } from 'viem';
-import { mnemonicToAccount, privateKeyToAccount } from 'viem/accounts';
+import { privateKeyToAccount } from 'viem/accounts';
 import {
     confirmAgreementPreviews, discoverAnchoredProcessDesigns, isBindingOf, memberProfileBindings, readAgreementBinding, waitForConnected, RPC_URL, LOCAL_ANVIL,
     publishSealingKeys, canvasOrders, openOrderRegistry, localPublicClient, keyRegistryAddress, registeredKeys, registryClause, openOrderAgreements, DESIGNER_HUB_PATH, openNewDesign,
@@ -65,7 +65,6 @@ import {
 import { attachLocalSigner } from './local-signer';
 import { makeProbeSpec, publishProbeProcessDesign, registerProbeClause } from './probeProcessDesign';
 import { AGREEMENT_KIND } from '@figaro-protocol/sdk';
-import { ANVIL_MNEMONIC } from '../anvilAccounts';
 import { acceptNextOrder, committedOrders, openCheckout, placeOrder, registerAgreementFromDrawer, sendSealed, resolveProcess, specKey, stakeBaseline, expectForeignInFlightCaveat, nextCommitted, seedOneItemSeller, fundDevnetWallets } from './devnet-steps';
 
 
@@ -77,7 +76,7 @@ import { acceptNextOrder, committedOrders, openCheckout, placeOrder, registerAgr
 // wallet's ETH (stake + gas) and touches no member profile, catalog or token
 // balance, so the seeded member is unaffected; every ETH assert is a delta
 // between reads with only this spec's own transaction in between.
-const DESIGNER = mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 9 }).address as Hex;
+const DESIGNER = ANVIL_ACCOUNTS[9] as Hex;
 
 // The blocked-gate test's own wallets: keys derived from this file's name and
 // the role, so a re-run signs as the same two wallets and no other spec does.

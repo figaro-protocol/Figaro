@@ -55,12 +55,10 @@
  *
  * Requires Anvil + ./scripts/deploy-local.sh + Kubo + the dev server (:3100).
  */
-import { test, expect } from './devnet-multi-test';
+import { test, expect, ANVIL_ACCOUNTS } from './devnet-multi-test';
 import { decodeFunctionData, type Hex } from 'viem';
-import { privateKeyToAccount, mnemonicToAccount } from 'viem/accounts';
 import { readLocalDeploymentConfig, assertPinnedInIpfs, keyOf, primeRegisteredClauseSpecs, publishSealingKeys, onboardSeller, openOrderRegistry, pinnedAgreementText, localPublicClient, checkoutField, registryClause, canvasOrders, publishSingleOrderDesign } from './devnet-helpers';
 import { keccak256 } from 'viem';
-import { ANVIL_KEYS, ANVIL_MNEMONIC } from '../anvilAccounts';
 import { anchorAgreement, ATTESTATION_COORDINATOR_ABI } from '@figaro-protocol/sdk';
 import { clauseIsProcessDesignScoped, getClauseSpec } from '@/lib/shared/clauseSpecSource';
 import type { Page } from '@playwright/test';
@@ -68,9 +66,8 @@ import { committedOrders, openCheckout, placeOrder, sendSealed, tradeBalances, v
 
 
 
-const BUYER = privateKeyToAccount(ANVIL_KEYS[0] as Hex).address; // anvil[0] — buyer + author
-const seller = mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 16 }); // anvil[16] — used by no other spec
-const SELLER = seller.address;
+const BUYER = ANVIL_ACCOUNTS[0] as Hex; // anvil[0] — buyer + author
+const SELLER = ANVIL_ACCOUNTS[16] as Hex; // anvil[16] — used by no other spec
 
 /** One rung: how the target clause gets composed + filled, and what must
  *  surface in the audit. All selectors drive the REAL generic surfaces, each

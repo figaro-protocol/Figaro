@@ -63,29 +63,28 @@
  */
 import { test, expect } from './devnet-multi-test';
 import { type Hex } from 'viem';
-import { mnemonicToAccount } from 'viem/accounts';
 import {
     confirmAgreementPreviews, deliveryClauseKeys, keyOf, primeRegisteredClauseSpecs, discoverAnchoredProcessDesigns, readLocalDeploymentConfig, memberProfileBindings,
     publishOrAdoptReviewed, anchoredProcessDesignHash, isBindingOf, composeCommerceOn, openFreshDesigner, publishSealingKeys, reviewDraft, onboardSeller, canvasOrders,
     openOrderRegistry, pinnedAgreementText, localPublicClient, pinnedCatalogOf,
 } from './devnet-helpers';
-import { ANVIL_ACCOUNTS, ANVIL_MNEMONIC } from '../anvilAccounts';
+import { ANVIL_ACCOUNTS } from '../anvilAccounts';
 import { anchorAgreement, calculateBonds } from '@figaro-protocol/sdk';
-import { acceptOrderAs, committedOrders, placeOrder, sendSealed, tokenBalance, ensureDesignBound, chooseMethod, openSellerPage, cartToCheckout, resolveOpenProcess, openOrderPage, openAuditFinancials, designates, contributorBreakdown, auditCashflowRows } from './devnet-steps';
+import { committedOrders, placeOrder, sendSealed, tokenBalance, ensureDesignBound, chooseMethod, openSellerPage, cartToCheckout, resolveOpenProcess, openOrderPage, openAuditFinancials, designates, contributorBreakdown, auditCashflowRows, orderAcceptor, tradeBalances } from './devnet-steps';
 
 
 const BUYER = ANVIL_ACCOUNTS[4] as Hex;
 const LEAD = {
-    address: mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 17 }).address as Hex,
+    address: ANVIL_ACCOUNTS[17] as Hex,
     name: 'Kit Works',
     specialty: 'kit process design lead',
     geohash: '9q8yyk8z5',
     product: { name: 'Component kit', price: '1' },
 };
 // Seeded co-sellers (their catalogs price the sub-orders live).
-const SUPPLIER_B = mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 8 }).address as Hex; // Cardinal Couriers
-const SUPPLIER_D = mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 11 }).address as Hex; // Fernhill Nursery
-const SUPPLIER_C = mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 12 }).address as Hex; // Sterling Goods
+const SUPPLIER_B = ANVIL_ACCOUNTS[8] as Hex; // Cardinal Couriers
+const SUPPLIER_D = ANVIL_ACCOUNTS[11] as Hex; // Fernhill Nursery
+const SUPPLIER_C = ANVIL_ACCOUNTS[12] as Hex; // Sterling Goods
 
 // Clause KEYS, located by name over the specs the chain registered.
 let DELIVERY_CLAUSES: ReturnType<typeof deliveryClauseKeys>;
@@ -239,6 +238,7 @@ test.describe('KIT DIAMOND — a DAG join: one buyer, four orders, two parents o
             balanceOf(BUYER), balanceOf(LEAD.address), balanceOf(SUPPLIER_B),
             balanceOf(SUPPLIER_C), balanceOf(SUPPLIER_D), balanceOf(core),
         ]);
+        const rootTrade = await tradeBalances(BUYER, LEAD.address);
 
         // Every order goes sealed to its recipient's published key: each wallet
         // this run sends an order to publishes one first, in this context.
@@ -274,19 +274,12 @@ test.describe('KIT DIAMOND — a DAG join: one buyer, four orders, two parents o
 
         // ── ACCEPTS in walk order (root, B, C, D). Amounts from chain events. ──
         const queryCommitted = () => committedOrders(BUYER);
-        // The full accept (`acceptOrderAs`): the commit transaction succeeded and the
-        // order was committed against that seller, both read out of band.
-        const acceptAs = (seller: Hex, label: string) => acceptOrderAs(page, seller, label, queryCommitted);
+        const acceptAs = orderAcceptor(page, BUYER);
 
         const rootEvent = await acceptAs(LEAD.address, 'lead');
         const processId = rootEvent.args.processId!;
         const rootBonds = calculateBonds(rootEvent.args.runningTotal!, rootEvent.args.payment!);
-        {
-            const [b, l, k] = await Promise.all([balanceOf(BUYER), balanceOf(LEAD.address), balanceOf(core)]);
-            expect(buyer0 - b, 'after root: buyer down by its buyer bond').toBe(rootBonds.buyerBond);
-            expect(lead0 - l, 'after root: lead down by its seller bond').toBe(rootBonds.sellerBond);
-            expect(k - core0, 'after root: escrow up by both bonds').toBe(rootBonds.buyerBond + rootBonds.sellerBond);
-        }
+        await rootTrade.expectBonded(rootEvent.args, 'after root: ');
 
         const bEvent = await acceptAs(SUPPLIER_B, 'supplier B');
         expect(bEvent.args.processId, 'B extends the SAME process').toBe(processId);

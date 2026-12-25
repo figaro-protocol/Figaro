@@ -591,6 +591,15 @@ export async function acceptOrderAs<E extends {
     return event;
 }
 
+/**
+ * A scenario's accept by label: `acceptOrderAs` over the orders `buyer` committed,
+ * so each commit transaction succeeded and the order was committed against that
+ * seller, both read out of band.
+ */
+export function orderAcceptor(page: Page, buyer: Hex) {
+    return (seller: Hex, label: string) => acceptOrderAs(page, seller, label, () => committedOrders(buyer));
+}
+
 /** The order page of the process `processId`, opened as `wallet` and connected. The page has `timeout` to render the order. */
 export async function openOrderPage(page: Page, wallet: Hex, processId: string, query = 'e2e=devnet', timeout = 30000): Promise<void> {
     await gotoAsWallet(page, wallet, `/orders/view?process=${processId}&${query}`);
@@ -1042,20 +1051,20 @@ export async function tradeBalances(buyer: Hex, seller: Hex, token = readLocalDe
     const read = () => Promise.all([tokenBalance(token, buyer), tokenBalance(token, seller), tokenBalance(token, core)]);
     const [buyer0, seller0, core0] = await read();
     return {
-        /** The order's commit locked both bonds in the Core. */
-        async expectBonded(order: { runningTotal?: bigint; payment?: bigint }): Promise<void> {
+        /** The order's commit locked both bonds in the Core. `when` opens each message. */
+        async expectBonded(order: { runningTotal?: bigint; payment?: bigint }, when = ''): Promise<void> {
             const { buyerBond, sellerBond } = calculateBonds(order.runningTotal!, order.payment!);
             const [buyer1, seller1, core1] = await read();
-            expect(buyer0 - buyer1, 'buyer balance decreased by the buyer bond').toBe(buyerBond);
-            expect(seller0 - seller1, 'seller balance decreased by the seller bond').toBe(sellerBond);
-            expect(core1 - core0, 'FigaroCore escrow increased by both bonds').toBe(buyerBond + sellerBond);
+            expect(buyer0 - buyer1, `${when}buyer balance decreased by the buyer bond`).toBe(buyerBond);
+            expect(seller0 - seller1, `${when}seller balance decreased by the seller bond`).toBe(sellerBond);
+            expect(core1 - core0, `${when}FigaroCore escrow increased by both bonds`).toBe(buyerBond + sellerBond);
         },
-        /** The resolve returned the bonds and paid the seller. */
-        async expectSettled(payment: bigint): Promise<void> {
+        /** The resolve returned the bonds and paid the seller. `when` opens each message. */
+        async expectSettled(payment: bigint, when = ''): Promise<void> {
             const [buyer1, seller1, core1] = await read();
-            expect(buyer0 - buyer1, 'buyer net paid exactly the payment').toBe(payment);
-            expect(seller1 - seller0, 'seller net earned exactly the payment').toBe(payment);
-            expect(core1, 'FigaroCore escrow returned to its baseline').toBe(core0);
+            expect(buyer0 - buyer1, `${when}buyer net paid exactly the payment`).toBe(payment);
+            expect(seller1 - seller0, `${when}seller net earned exactly the payment`).toBe(payment);
+            expect(core1, `${when}FigaroCore escrow returned to its baseline`).toBe(core0);
         },
         /** Nothing was committed: no balance moved. */
         async expectUnmoved(): Promise<void> {

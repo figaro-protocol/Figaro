@@ -47,7 +47,7 @@
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
 import { calculateBonds } from '@figaro-protocol/sdk';
 import { projectResolutionGraph, projectValueFlow, readFundingLegs } from '@figaro-protocol/sdk/derive';
-import { mnemonicToAccount, privateKeyToAccount } from 'viem/accounts';
+import { privateKeyToAccount } from 'viem/accounts';
 import { parseUnits, type Hex } from 'viem';
 import {
     LOCAL_ANVIL, confirmAgreementPreviews, fillFreelancerChainCheckout, findFreelancerChainProcessDesign, latestMemberProfileURI, readLocalDeploymentConfig, resolveIpfsURI, waitForConnected,
@@ -55,7 +55,7 @@ import {
 } from './devnet-helpers';
 import { formatToken } from '@/lib/shared/utils';
 import { truncateHex } from '@/lib/shared/formatHex';
-import { ANVIL_ACCOUNTS, ANVIL_KEYS, ANVIL_MNEMONIC } from '../anvilAccounts';
+import { ANVIL_ACCOUNTS, ANVIL_KEYS } from '../anvilAccounts';
 import { TEST_TOKEN_ABI, acceptNextOrder, committedOrders, openCheckout, placeOrder, sendSealed, tokenBalance, openOrderPage, resolveOpenProcess, resolveProcess, sendAs, mintTestTokens, attestations, confirmPreview, authorizeIfAsked, fundBondFromToken, nextCommitted, openAuditEvidence, seedOneItemSeller, coreTokenBalances } from './devnet-steps';
 
 let CONTENT_CLAUSE: Hex;
@@ -136,7 +136,7 @@ test.describe('FREELANCE VALUE CHAIN — three bonded deliverables over the encr
         const slug = await findFreelancerChainProcessDesign();
         const sellers = CHAIN_SELLERS.map((s) => ({
             ...s,
-            address: mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: s.index }).address as Hex,
+            address: ANVIL_ACCOUNTS[s.index] as Hex,
         }));
         const lead = sellers[0];
 
@@ -299,7 +299,7 @@ test.describe('FREELANCE VALUE CHAIN — three bonded deliverables over the encr
         const slug = await findFreelancerChainProcessDesign();
         const sellers = CHAIN_SELLERS.map((s) => ({
             ...s,
-            address: mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: s.index }).address as Hex,
+            address: ANVIL_ACCOUNTS[s.index] as Hex,
         }));
         const [lead, c1, c2] = sellers;
 

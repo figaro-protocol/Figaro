@@ -45,7 +45,6 @@
  */
 import { test, expect } from './devnet-multi-test';
 import { type Hex } from 'viem';
-import { mnemonicToAccount } from 'viem/accounts';
 import {
     confirmAgreementPreviews,
     discoverMembers,
@@ -54,13 +53,13 @@ import {
     publishSealingKeys,
     standAtDeliveryDevice,
 } from './devnet-helpers';
-import { ANVIL_ACCOUNTS, ANVIL_MNEMONIC } from '../anvilAccounts';
+import { ANVIL_ACCOUNTS } from '../anvilAccounts';
 import { calculateBonds } from '@figaro-protocol/sdk';
-import { acceptOrderAs, committedOrders, openCheckout, placeOrder, resolveProcess, sendSealed, chooseMethod, ensureDeliveryBound, expectNoCourierDesignated, openAuditFinancials, coreTokenBalances, contributorBreakdown } from './devnet-steps';
+import { committedOrders, openCheckout, placeOrder, resolveProcess, sendSealed, chooseMethod, ensureDeliveryBound, expectNoCourierDesignated, openAuditFinancials, coreTokenBalances, contributorBreakdown, orderAcceptor, tradeBalances } from './devnet-steps';
 
 
 const BUYER = ANVIL_ACCOUNTS[4] as Hex; // anvil[4] — shared with kit-diamond and clause-authoring
-const MERCHANT = mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 6 }).address as Hex; // Ridgeway Hardware
+const MERCHANT = ANVIL_ACCOUNTS[6] as Hex; // Ridgeway Hardware
 
 test.describe('BUYER-ASSIGNED — the buyer picks the courier at checkout (devnet)', () => {
     test.setTimeout(420_000);
@@ -103,6 +102,7 @@ test.describe('BUYER-ASSIGNED — the buyer picks the courier at checkout (devne
         const [buyer0, merchant0, courier0, core0] = await Promise.all([
             balanceOf(BUYER), balanceOf(MERCHANT), balanceOf(COURIER), balanceOf(core),
         ]);
+        const rootTrade = await tradeBalances(BUYER, MERCHANT);
 
         // Every order goes sealed to its recipient's published key: each wallet
         // this run sends an order to publishes one first, in this context.
@@ -142,20 +142,13 @@ test.describe('BUYER-ASSIGNED — the buyer picks the courier at checkout (devne
 
         // ── ACCEPTS in walk order; every amount read from chain events. ──
         const queryCommitted = () => committedOrders(BUYER);
-        // The full accept (`acceptOrderAs`): the commit transaction succeeded and the
-        // order was committed against that seller, both read out of band.
-        const acceptAs = (seller: Hex, label: string) => acceptOrderAs(page, seller, label, queryCommitted);
+        const acceptAs = orderAcceptor(page, BUYER);
 
         // Root — the merchant. Creates the process.
         const rootEvent = await acceptAs(MERCHANT, 'merchant');
         const processId = rootEvent.args.processId!;
         const rootBonds = calculateBonds(rootEvent.args.runningTotal!, rootEvent.args.payment!);
-        {
-            const [b, m, c] = await Promise.all([balanceOf(BUYER), balanceOf(MERCHANT), balanceOf(core)]);
-            expect(buyer0 - b, 'after root: buyer down by its buyer bond').toBe(rootBonds.buyerBond);
-            expect(merchant0 - m, 'after root: merchant down by its seller bond').toBe(rootBonds.sellerBond);
-            expect(c - core0, 'after root: escrow up by both bonds').toBe(rootBonds.buyerBond + rootBonds.sellerBond);
-        }
+        await rootTrade.expectBonded(rootEvent.args, 'after root: ');
 
         // Sub — the courier. THE scenario assert: the committed seller is the
         // wallet the BUYER picked, and it bonds against the cumulative value.

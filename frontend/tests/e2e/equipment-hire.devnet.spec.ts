@@ -37,14 +37,13 @@
  */
 import { test, expect, ANVIL_ACCOUNTS } from './devnet-multi-test';
 import { parseEther, parseUnits, type Hex } from 'viem';
-import { privateKeyToAccount } from 'viem/accounts';
-import { anchorAgreement, calculateBonds } from '@figaro-protocol/sdk';
+import { anchorAgreement } from '@figaro-protocol/sdk';
 import {
     discoverAnchoredProcessDesigns, referenceProcessDesignSlugWithLiveToken, readLocalDeploymentConfig, memberProfileBindings, keyOf, primeRegisteredClauseSpecs, anchoredProcessDesignHash,
     isBindingOf, publishSealingKeys, pinnedAgreementText, LOCAL_ANVIL, venueRate, pinnedCatalogOf, DELIVERY_DEVICE,
 } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
-import { acceptNextOrder, committedOrders, confirmPreview, mintTestTokens, placeOrder, resolveProcess, sendSealed, nextCommitted, openAuditFinancials, openCheckout, tokenBalance, tokenDecimals, seedOneItemSeller } from './devnet-steps';
+import { acceptNextOrder, committedOrders, confirmPreview, mintTestTokens, placeOrder, resolveProcess, sendSealed, nextCommitted, openAuditFinancials, openCheckout, tokenBalance, tokenDecimals, seedOneItemSeller, tradeBalances } from './devnet-steps';
 
 // Clause keys are located by the names their specs carry (`keyOf`), over
 // the specs the chain registered — primed once per file.
@@ -59,7 +58,7 @@ const BUYER = ANVIL_ACCOUNTS[0] as Hex;
 // freelancer-chain's lead seller: that spec publishes the wallet's profile
 // again on every run, so each spec replaced the other's bindings and catalog.
 const SELLER_KEY = ANVIL_KEYS[34] as Hex;
-const SELLER = privateKeyToAccount(SELLER_KEY).address as Hex;
+const SELLER = ANVIL_ACCOUNTS[34] as Hex;
 
 async function findEquipmentHireProcessDesign(tokenAddress: Hex): Promise<string> {
     // Identity, never a clause-shape heuristic (several single-order
@@ -131,9 +130,7 @@ test.describe('THE UTILITY-TOKEN REFERENCE — equipment hire, denominated by de
         // Bond escrow baseline, in the PIN's token — the token every leg
         // below must move in, regardless of what the seller's accepted array
         // or default happens to be.
-        const [buyerBefore, sellerBefore, coreBefore] = await Promise.all([
-            tokenBalance(mockToken, BUYER), tokenBalance(mockToken, SELLER_ADDR), tokenBalance(mockToken, core),
-        ]);
+        const trade = await tradeBalances(BUYER, SELLER_ADDR, mockToken);
 
         // Every order goes sealed to its recipient's published key: each wallet
         // this run sends an order to publishes one first, in this context.
@@ -208,13 +205,7 @@ test.describe('THE UTILITY-TOKEN REFERENCE — equipment hire, denominated by de
         const processId = event.args.processId!;
 
         // Value leg at commit — the bond LOCK, in the pin's token.
-        const { buyerBond, sellerBond } = calculateBonds(event.args.runningTotal!, event.args.payment!);
-        const [buyerAfterCommit, sellerAfterCommit, coreAfterCommit] = await Promise.all([
-            tokenBalance(mockToken, BUYER), tokenBalance(mockToken, SELLER_ADDR), tokenBalance(mockToken, core),
-        ]);
-        expect(buyerBefore - buyerAfterCommit, 'buyer balance decreased by the buyer bond, in the pinned token').toBe(buyerBond);
-        expect(sellerBefore - sellerAfterCommit, 'seller balance decreased by the seller bond, in the pinned token').toBe(sellerBond);
-        expect(coreAfterCommit - coreBefore, 'FigaroCore escrow increased by both bonds, in the pinned token').toBe(buyerBond + sellerBond);
+        await trade.expectBonded(event.args, 'in the pinned token: ');
 
         // ── (c) THE PROVENANCE PAIR: the committed agreement (network SSoT,
         //    IPFS-pinned) carries the commerce leaf AND the figaro-utility-token
@@ -241,12 +232,7 @@ test.describe('THE UTILITY-TOKEN REFERENCE — equipment hire, denominated by de
         // ── (d) FULL-CYCLE RESOLUTION: buyer NET −payment, seller NET
         //    +payment, escrow returns to baseline — ALL in the pinned token. ──
         const payment = event.args.payment!;
-        const [buyerFinal, sellerFinal, coreFinal] = await Promise.all([
-            tokenBalance(mockToken, BUYER), tokenBalance(mockToken, SELLER_ADDR), tokenBalance(mockToken, core),
-        ]);
-        expect(buyerBefore - buyerFinal, 'buyer net paid exactly the payment, in the pinned token').toBe(payment);
-        expect(sellerFinal - sellerBefore, 'seller net earned exactly the payment, in the pinned token').toBe(payment);
-        expect(coreFinal, 'FigaroCore escrow returned to its baseline').toBe(coreBefore);
+        await trade.expectSettled(payment, 'in the pinned token: ');
         // The seller's permit-token balance never moved — the pin, not the
         // seller's default, governed resolution end to end.
         expect(await tokenBalance(permitToken, SELLER_ADDR), 'the seller\'s OTHER accepted token is untouched')

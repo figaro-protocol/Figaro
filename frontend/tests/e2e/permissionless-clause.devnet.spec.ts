@@ -37,14 +37,12 @@
  *
  * Requires Anvil + ./scripts/deploy-local.sh + Kubo + the dev server (:3100).
  */
-import { test, expect } from './devnet-multi-test';
+import { test, expect, ANVIL_ACCOUNTS } from './devnet-multi-test';
 import {
     type Hex,
 } from 'viem';
-import { privateKeyToAccount, mnemonicToAccount } from 'viem/accounts';
 import { keyOf, primeRegisteredClauseSpecs, publishSealingKeys, onboardSeller, pinnedAgreementText, localPublicClient, checkoutField, registryClause, publishSingleOrderDesign } from './devnet-helpers';
 import { makeProbeSpec, makeProbeWitnessSpec, registerProbeClause } from './probeProcessDesign';
-import { ANVIL_KEYS, ANVIL_MNEMONIC } from '../anvilAccounts';
 import { anchorAgreement } from '@figaro-protocol/sdk';
 import { committedOrders, confirmPreview, openCheckout, placeOrder, resolveProcess, sendSealed, tradeBalances, verifyAgreementOnAudit, openOrders, openOrderPage, witnessCapability, witnessInput, witnessExecute, openAuditEvidence, acceptCommitted } from './devnet-steps';
 
@@ -74,9 +72,8 @@ const NOVEL_FIRST_STAGE_LABEL = 'Probe opened';
 // runtime-attestability is DERIVED from its enum ladder, not declared.
 
 
-const BUYER = privateKeyToAccount(ANVIL_KEYS[0] as Hex).address; // anvil[0] — buyer + author + registeredBy
-const seller = mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 14 }); // anvil[14] — shared only with rate-pricing (both self-establish idempotently)
-const SELLER = seller.address;
+const BUYER = ANVIL_ACCOUNTS[0] as Hex; // anvil[0] — buyer + author + registeredBy
+const SELLER = ANVIL_ACCOUNTS[14] as Hex; // anvil[14] — shared only with rate-pricing (both self-establish idempotently)
 
 
 test.describe('PERMISSIONLESS CLAUSE — the definition of green (devnet)', () => {

@@ -37,7 +37,7 @@ import {
 import {
     C, CARRIER, COMMIT_ORDER, CUSTOMS, DEVICE, FORWARDER, INLAND, INSPECTOR, PRICES, SHIPPER, TRADELENS_BUYER as BUYER, findTradelensProcessDesign, signTradelensChain,
 } from './tradelensScenario';
-import { acceptOrderAs, committedOrders, walkLadderStages, resolveProcess, witnessInput, mintTestTokens, attestations, openOrderPage, witnessCapability, witnessExecute, openAuditEvidence, expectEvidenceLeaves, coreTokenBalances } from './devnet-steps';
+import { committedOrders, walkLadderStages, resolveProcess, witnessInput, mintTestTokens, attestations, openOrderPage, witnessCapability, witnessExecute, openAuditEvidence, expectEvidenceLeaves, coreTokenBalances, orderAcceptor } from './devnet-steps';
 
 // Clause keys (`C`) are located by the names their specs carry, over the
 // specs the chain registered — primed once per file.
@@ -80,9 +80,7 @@ test.describe('TRADELENS RUNTIME — six sellers bond, the container story attes
         // ── ACCEPTS in commit order; exact bond deltas after each. ──
         const queryCommitted = () => committedOrders(BUYER);
         const committedBefore = (await queryCommitted()).length;
-        // The full accept (`acceptOrderAs`): the commit transaction succeeded and the
-        // order was committed against that seller, both read out of band.
-        const acceptAs = (seller: Hex, label: string) => acceptOrderAs(page, seller, label, queryCommitted);
+        const acceptAs = orderAcceptor(page, BUYER);
 
         let expectedCumulative = 0n;
         let buyerBondSoFar = 0n;

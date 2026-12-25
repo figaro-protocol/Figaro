@@ -18,12 +18,11 @@
 // checkout specs); the fact this spec is responsible for is the tab's copy of the
 // signed payload and its hand-off to the channel, both read from the page.
 import { test, expect, ANVIL_ACCOUNTS } from './devnet-multi-test';
-import { mnemonicToAccount } from 'viem/accounts';
 import { holdIpfsApi, waitForConnected, publishSealingKeys, fillPosCheckout } from './devnet-helpers';
-import { ANVIL_MNEMONIC } from '../anvilAccounts';
 import { confirmPreview, openCheckout } from './devnet-steps';
+import type { Hex } from 'viem';
 
-const STATIONER = mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 5 }).address;
+const STATIONER = ANVIL_ACCOUNTS[5] as Hex;
 const BUYER = ANVIL_ACCOUNTS[0] as `0x${string}`;
 
 test.describe('signed, not yet sent (devnet)', () => {

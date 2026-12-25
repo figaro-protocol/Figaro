@@ -43,11 +43,9 @@
  * and names the anchored content-derived slug, which the spec adopts
  * (`publishOrAdoptReviewed`), then binds and orders against that slug.
  */
-import { test, expect } from './devnet-multi-test';
+import { test, expect, ANVIL_ACCOUNTS } from './devnet-multi-test';
 import { type Hex } from 'viem';
-import { privateKeyToAccount, mnemonicToAccount } from 'viem/accounts';
 import { keyOf, primeRegisteredClauseSpecs, publishSealingKeys, onboardSeller, pinnedAgreementText, registryClause, publishSingleOrderDesign } from './devnet-helpers';
-import { ANVIL_KEYS, ANVIL_MNEMONIC } from '../anvilAccounts';
 import { committedOrders, confirmPreview, openCheckout, placeOrder, sendSealed, tradeBalances, openAuditEvidence, verifyAgreementOnAudit, acceptCommitted } from './devnet-steps';
 
 // Clause keys are located by the names their specs carry (`keyOf`), over
@@ -58,9 +56,8 @@ test.beforeAll(async () => {
 
 
 
-const BUYER = privateKeyToAccount(ANVIL_KEYS[0] as Hex).address; // anvil[0] — buyer + author
-const seller = mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 15 }); // anvil[15] — also process-design-chain's lead
-const SELLER = seller.address;
+const BUYER = ANVIL_ACCOUNTS[0] as Hex; // anvil[0] — buyer + author
+const SELLER = ANVIL_ACCOUNTS[15] as Hex; // anvil[15] — also process-design-chain's lead
 
 // The authored physical facts — mass + volume (both required by figaro-cargo) and
 // packaged dimensions. The fold sums mass/volume across the (single) cart line and,

@@ -21,20 +21,19 @@
  * process-design-chain and local-commerce already certify.
  */
 import { test } from './devnet-multi-test';
-import { mnemonicToAccount } from 'viem/accounts';
 import { formatEther, parseEther, type Hex } from 'viem';
 import {
     keyOf, primeRegisteredClauseSpecs, DELIVERY_DEVICE, checkoutField, expectRelayedOrder,
 } from './devnet-helpers';
-import { ANVIL_ACCOUNTS, ANVIL_MNEMONIC } from '../anvilAccounts';
+import { ANVIL_ACCOUNTS } from '../anvilAccounts';
 import { signRatePricedOrder } from './devnet-steps';
 
 
 // Fresh wallets (anvil --accounts 22): a buyer no other spec uses (13), and two
 // sellers past the range every other spec occupies (20, 21).
 const BUYER = ANVIL_ACCOUNTS[13] as Hex;
-const LEAD = mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 20 }).address as Hex;
-const PROVIDER = mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 21 }).address as Hex;
+const LEAD = ANVIL_ACCOUNTS[20] as Hex;
+const PROVIDER = ANVIL_ACCOUNTS[21] as Hex;
 
 let PROCESS_CLAUSE: Hex; // the ladder the binding keys on
 let SCHEDULE_CLAUSE: Hex;

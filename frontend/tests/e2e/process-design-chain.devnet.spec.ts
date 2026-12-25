@@ -57,14 +57,13 @@
  */
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
 import { parseEther, type Hex } from 'viem';
-import { mnemonicToAccount } from 'viem/accounts';
 import {
     confirmAgreementPreviews, discoverSeedProcessDesigns, latestMemberProfileURI, readLocalDeploymentConfig, memberProfileBindings, keyOf, primeRegisteredClauseSpecs, isBindingOf,
     waitForConnected, swapCoordinatorStated, publishSealingKeys, onboardSeller, committedThrough, localPublicClient, checkoutField,
 } from './devnet-helpers';
-import { ANVIL_ACCOUNTS, ANVIL_MNEMONIC } from '../anvilAccounts';
+import { ANVIL_ACCOUNTS } from '../anvilAccounts';
 import { calculateBonds } from '@figaro-protocol/sdk';
-import { acceptOrderAs, committedOrders, confirmPreview, placeOrder, resolveProcess, sendSealed, tokenBalance, ensureDesignBound, openAudit, openSellerPage, cartToCheckout, tokenAllowance, authorizeIfAsked, fundBondFromToken, nextCommitted, openOrderPage, expectEvidenceLeaves, designates, mintTestTokens, contributorBreakdown, auditCashflowRows, witnessExecute } from './devnet-steps';
+import { committedOrders, confirmPreview, placeOrder, resolveProcess, sendSealed, tokenBalance, ensureDesignBound, openAudit, openSellerPage, cartToCheckout, tokenAllowance, authorizeIfAsked, fundBondFromToken, nextCommitted, openOrderPage, expectEvidenceLeaves, designates, mintTestTokens, contributorBreakdown, auditCashflowRows, witnessExecute, orderAcceptor, tradeBalances } from './devnet-steps';
 
 
 const BUYER = ANVIL_ACCOUNTS[0] as Hex; // anvil[0] — the fixture's default buyer
@@ -75,14 +74,14 @@ const BUYER = ANVIL_ACCOUNTS[0] as Hex; // anvil[0] — the fixture's default bu
 //    catalog-fold's seller, which rewrites its profile. The co-sellers are seeded sellers —
 //    their catalogs price the sub-orders live at checkout.
 const LEAD = {
-    address: mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 15 }).address as Hex,
+    address: ANVIL_ACCOUNTS[15] as Hex,
     name: 'Chain Lead Workshop',
     specialty: 'delivery chain lead',
     geohash: '9q8yyk8z1',
     product: { name: 'Family dinner box', price: '1' },
 };
-const COURIER = mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 8 }).address as Hex; // Cardinal Couriers
-const SUPPLIER = mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 11 }).address as Hex; // Fernhill Nursery
+const COURIER = ANVIL_ACCOUNTS[8] as Hex; // Cardinal Couriers
+const SUPPLIER = ANVIL_ACCOUNTS[11] as Hex; // Fernhill Nursery
 
 // The chain process design's sub-order process clauses — the designation keys the
 // lead fills in the co-seller editor (scenario input, mirrored from the
@@ -193,6 +192,7 @@ test.describe('VALUE-ADDED CHAIN — one buyer binds three sellers; one resolve 
             balanceOf(BUYER), balanceOf(LEAD.address), balanceOf(COURIER), balanceOf(SUPPLIER), balanceOf(core),
             balanceOfPermit(COURIER),
         ]);
+        const rootTrade = await tradeBalances(BUYER, LEAD.address);
 
         // ── CHECKOUT: the buyer orders from the lead, PICKS the chain process design
         //    (the seller offers two), reviews the P&L breakdown, and places —
@@ -240,21 +240,13 @@ test.describe('VALUE-ADDED CHAIN — one buyer binds three sellers; one resolve 
         //    sequence). Each seller accepts its OWN order on /orders; after each
         //    commit the exact bond deltas are asserted for EVERY party. ──
         const queryCommitted = () => committedOrders(BUYER);
-        // The full accept (`acceptOrderAs`): the commit transaction succeeded and the
-        // order was committed against that seller, both read out of band.
-        const acceptAs = (seller: Hex, label: string) => acceptOrderAs(page, seller, label, queryCommitted);
+        const acceptAs = orderAcceptor(page, BUYER);
 
         // Root — the lead. Creates the process at cumulative 1.
         const rootEvent = await acceptAs(LEAD.address, 'lead');
         const processId = rootEvent.args.processId!;
         expect(rootEvent.args.payment, 'root payment = the lead catalog price').toBe(parseEther('1'));
-        {
-            const { buyerBond, sellerBond } = calculateBonds(rootEvent.args.runningTotal!, rootEvent.args.payment!);
-            const [b, l, c] = await Promise.all([balanceOf(BUYER), balanceOf(LEAD.address), balanceOf(core)]);
-            expect(buyer0 - b, 'after root: buyer down by its buyer bond').toBe(buyerBond);
-            expect(lead0 - l, 'after root: lead down by its seller bond').toBe(sellerBond);
-            expect(c - core0, 'after root: escrow up by both bonds').toBe(buyerBond + sellerBond);
-        }
+        await rootTrade.expectBonded(rootEvent.args, 'after root: ');
 
         // First sub — the courier. Extends the process to cumulative 2; the
         // courier bonds against the CUMULATIVE value through its own link, not just its own payment

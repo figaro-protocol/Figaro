@@ -25,11 +25,9 @@
  *
  * Requires Anvil + ./scripts/deploy-local.sh + populate-test-data + Kubo + :3100.
  */
-import { test, expect, gotoAsWallet } from './devnet-multi-test';
+import { test, expect, gotoAsWallet, ANVIL_ACCOUNTS } from './devnet-multi-test';
 import { type Hex } from 'viem';
-import { privateKeyToAccount } from 'viem/accounts';
 import { readLocalDeploymentConfig, keyOf, primeRegisteredClauseSpecs, waitForConnected, RPC_URL, publishSealingKeys, LOCAL_ANVIL } from './devnet-helpers';
-import { ANVIL_KEYS } from '../anvilAccounts';
 import { calculateBonds, computeClauseLeaf } from '@figaro-protocol/sdk';
 import { acceptNextOrder, committedOrders, confirmPreview, openCheckout, placeOrder, sendSealed, nextCommitted, tokenBalance, openAudit } from './devnet-steps';
 import { WIZARD_MEMBER } from './test-helpers';
@@ -41,7 +39,7 @@ test.beforeAll(async () => {
 });
 
 
-const BUYER = privateKeyToAccount(ANVIL_KEYS[0] as Hex).address; // anvil[0] — the fixture default buyer
+const BUYER = ANVIL_ACCOUNTS[0] as Hex; // anvil[0] — the fixture default buyer
 // The wizard seller the devnet-authoring gate registers (anvil[13]), bound
 // to the seed process design — the same producing pair the payment-token specs use.
 const SELLER = WIZARD_MEMBER;
