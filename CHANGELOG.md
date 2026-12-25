@@ -316,6 +316,21 @@ with `vm.expectEmit`.
   mempool's re-indexing and the start-up refusals each stand once; no refusal, served text or gas
   figure changed. Seven tests whose assertions another test makes on the same input are removed.
   Nothing compiled into the proof program changed.
+### The SDK's tests and the browser specs: each repeated helper stands once
+
+- **`proveAndSettle` has one test file.** `sdk/tests/proveAndSettle.test.ts` holds every test of the two
+  files that were, on one stand-in relay and one stand-in chain; `relayProveAndSettle.test.ts` is gone.
+- **SDK test helpers.** `madeUpCommitment.ts` holds the made-up commitments, `bytes.ts` the byte helpers of
+  the two reference implementations, `presentationStandIn.ts` the stand-in presentation verifier.
+  `batchHarness.ts` exports `deployContract` and `sendCall`, `coreLogs.ts` `coreEvents`, `offerHandshake.ts`
+  the offer tests' policy, deadline, design and draft, `parties.ts` the coordinator and the frozen
+  vectors' parties, `specFixtures.ts` `blindingField`. The suites' relay listens on the loopback address
+  alone.
+- **Browser spec steps.** `devnet-steps.ts` holds `fundDevnetWallets` (minting through `mintTestTokens`),
+  `registerAgreementFromDrawer`, and the search for a rate-priced design by its shape. `devnet-helpers.ts`
+  reads the members registry through the SDK's ABI and holds `latestMemberProfile`.
+- **`seedRegisteredMember` asks the registry.** It registers or updates by the registry's own `registered`
+  view and sends the deposit the chain states, where it counted events and sent a fixed amount.
 
 ### The site's reads keep a failed read apart from an empty one
 
