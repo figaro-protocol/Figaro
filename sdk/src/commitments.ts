@@ -25,7 +25,8 @@
  */
 
 import type { PublicClient } from "viem";
-import { bytesToHex, keccak256, encodeAbiParameters, encodePacked, hashTypedData, toBytes, verifyTypedData } from "viem";
+import { secp256k1 } from "@noble/curves/secp256k1";
+import { bytesToHex, hexToBigInt, keccak256, encodeAbiParameters, encodePacked, hashTypedData, parseSignature, toBytes, verifyTypedData } from "viem";
 import { readProcessState, type ProcessReadOptions } from "./events.js";
 import { hexEqual } from "./types.js";
 import type {
@@ -106,8 +107,21 @@ export function hashCommitmentStruct(c: Commitment): Hex {
     return keccak256(encodeAbiParameters(params, values as never));
 }
 
+/** Is the signature in the one form FigaroCore accepts: 65 bytes, a last
+ *  byte of 27 or 28, and `s` in the lower half of the curve order? Every
+ *  signature has a twin (`n - s`, the other parity) that recovers to the same
+ *  signer, and the same signature can be written with a last byte of 0 or 1.
+ *  FigaroCore (OpenZeppelin's `ECDSA`) and the proof refuse both, and viem's
+ *  recovery accepts both, so the checks below refuse them here. Throws on
+ *  bytes that are no signature; both callers answer `false` for that. */
+function hasCoreSignatureForm(signature: Hex): boolean {
+    const v = signature.length === 132 ? signature.slice(130) : "";
+    return (v === "1b" || v === "1c") && hexToBigInt(parseSignature(signature).s) <= secp256k1.CURVE.n / 2n;
+}
+
 /**
- * Does `signature` over `commitment` recover to `signer`? The canonical
+ * Does `signature` over `commitment` recover to `signer`, in the one form
+ * FigaroCore accepts (`hasCoreSignatureForm`)? The canonical
  * EIP-712 Commitment signature check — FigaroCore re-verifies on-chain, so a
  * caller uses this to REFUSE early (a relayed payload carrying a forged or
  * unsigned counterparty signature) rather than pay gas on a guaranteed revert,
@@ -125,6 +139,7 @@ export async function verifyCommitmentSignature(
     // verifyTypedData THROW during recovery — for a "did this verify?" check
     // that is a `false`, not an exception the caller must guard.
     try {
+        if (!hasCoreSignatureForm(signature)) return false;
         return await verifyTypedData({
             address: signer,
             domain: buildDomain(ctx.chainId, ctx.core),
@@ -221,6 +236,7 @@ export async function verifyResolveProcessSignature(
     ctx: { chainId: number; core: Address },
 ): Promise<boolean> {
     try {
+        if (!hasCoreSignatureForm(signature)) return false;
         return await verifyTypedData({
             address: signer,
             domain: buildDomain(ctx.chainId, ctx.core),
