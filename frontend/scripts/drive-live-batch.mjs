@@ -175,7 +175,7 @@ import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import {
-    createPublicClient, createWalletClient, defineChain, http,
+    createPublicClient, createWalletClient, http,
     keccak256, hashTypedData, stringToHex, parseAbi, encodeFunctionData,
     zeroAddress, maxUint256,
 } from 'viem';
@@ -193,6 +193,7 @@ import { SequencerClient, batchAttestationTypedData, batchPayment } from '@figar
 import { proveAndSettle } from '@figaro-protocol/sdk/relay';
 import { mined } from '../../scripts/mined.mjs';
 import { preflightFindings } from './drive-live-batch-preflight.mjs';
+import { resolveChain } from './populate-clauses.mjs';
 import { execSync } from 'node:child_process';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -269,14 +270,8 @@ const ERC1271_MAGIC = '0x1626ba7e';
 
 // ── Clients ─────────────────────────────────────────────────────────────────
 
-const probe = createPublicClient({ transport: http(RPC_URL) });
-const chainId = await probe.getChainId();
-const chain = defineChain({
-    id: chainId,
-    name: `chain-${chainId}`,
-    nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
-    rpcUrls: { default: { http: [RPC_URL] } },
-});
+const chain = await resolveChain();
+const chainId = chain.id;
 const publicClient = createPublicClient({ chain, transport: http(RPC_URL, { retryCount: 6, retryDelay: 2000 }) });
 const buyerAccount = privateKeyToAccount(BUYER_KEY);
 const sellerAccount = privateKeyToAccount(SELLER_KEY);

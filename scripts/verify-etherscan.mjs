@@ -44,8 +44,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { CONTRACTS, OPTIONAL_CONTRACTS } from "./release-code-lib.mjs";
+import { artifactFiles, CONTRACTS, OPTIONAL_CONTRACTS } from "./release-code-lib.mjs";
 import { isProgram } from "./run-as-program.mjs";
+import { takeFlag } from "./cli-args.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -85,12 +86,7 @@ export function readCreations(broadcastFiles) {
 
 /** Every artifact JSON under `artifactsDir` named `<name>.json`. */
 function artifactsNamed(artifactsDir, name) {
-    const found = [];
-    for (const dir of fs.readdirSync(artifactsDir)) {
-        const file = path.join(artifactsDir, dir, `${name}.json`);
-        if (fs.existsSync(file)) found.push(file);
-    }
-    return found;
+    return artifactFiles(artifactsDir).filter((file) => path.basename(file) === `${name}.json`);
 }
 
 /**
@@ -184,18 +180,11 @@ function defaultBroadcastFiles(chainId) {
 function main() {
     const args = process.argv.slice(2);
     const broadcasts = [];
-    let artifactsDir = path.join(root, "out");
-    let dryRun = false;
-    let only;
-    const positional = [];
-    for (let i = 0; i < args.length; i++) {
-        if (args[i] === "--broadcast") broadcasts.push(args[++i]);
-        else if (args[i] === "--artifacts") artifactsDir = args[++i];
-        else if (args[i] === "--only") only = args[++i];
-        else if (args[i] === "--dry-run") dryRun = true;
-        else positional.push(args[i]);
-    }
-    const [recordPath] = positional;
+    for (let file; (file = takeFlag(args, "broadcast")) !== undefined;) broadcasts.push(file);
+    const artifactsDir = takeFlag(args, "artifacts") ?? path.join(root, "out");
+    const only = takeFlag(args, "only");
+    const dryRun = args.includes("--dry-run");
+    const [recordPath] = args.filter((a) => a !== "--dry-run");
     if (!recordPath) {
         console.error("usage: verify-etherscan.mjs <record.json> [--broadcast <run.json>]... [--artifacts <dir>] [--only <record key>] [--dry-run]");
         process.exit(2);

@@ -3,7 +3,23 @@
 // scripts/emit-release-code.mjs compare each contract's code with the
 // release's build, and scripts/verify-etherscan.mjs verifies each on
 // Etherscan. The reading of the code and the links between the contracts are
-// the SDK's (sdk/src/releaseCode.ts), which the website reads too.
+// the SDK's (sdk/src/releaseCode.ts), which the website reads too. The last
+// two also list forge's artifacts here.
+
+import fs from "node:fs";
+import path from "node:path";
+
+/** Every artifact JSON under `dir`, as `out/<File>.sol/<Name>.json` lays them out. */
+export function artifactFiles(dir) {
+    const files = [];
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        if (!entry.isDirectory()) continue;
+        for (const f of fs.readdirSync(path.join(dir, entry.name))) {
+            if (f.endsWith(".json")) files.push(path.join(dir, entry.name, f));
+        }
+    }
+    return files;
+}
 
 /** The record key → the contract compiled for it. `keyRegistry` is the list of
  *  keys: clauses, agreements and process designs, each entry under its kind. */

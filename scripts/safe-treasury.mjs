@@ -60,6 +60,8 @@ import {
 import { privateKeyToAccount } from "viem/accounts";
 import { failed, withUrlHosts } from "./url-host.mjs";
 import { isProgram } from "./run-as-program.mjs";
+import { chainOf } from "./chain-of.mjs";
+import { takeFlag } from "./cli-args.mjs";
 import { same } from "./same-hex.mjs";
 import { mined } from "./mined.mjs";
 
@@ -249,8 +251,8 @@ export async function treasurySafe({ command, expected, client, wallet, log = ()
 
 async function main() {
     const [command, expectedPath, ...rest] = process.argv.slice(2);
-    const rpcUrl = rest[rest.indexOf("--rpc-url") + 1];
-    if (!["address", "ensure", "check"].includes(command) || !expectedPath || !rest.includes("--rpc-url") || !rpcUrl) {
+    const rpcUrl = takeFlag(rest, "rpc-url");
+    if (!["address", "ensure", "check"].includes(command) || !expectedPath || !rpcUrl) {
         console.error("usage: safe-treasury.mjs <address|ensure|check> <expected.json> --rpc-url <rpc>");
         process.exit(2);
     }
@@ -269,7 +271,7 @@ async function main() {
     }
     if (command === "ensure" && signer.kind === "key") {
         const account = privateKeyToAccount(process.env.PRIVATE_KEY);
-        wallet = createWalletClient({ account, chain: { id: chainId, name: `chain-${chainId}`, nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 }, rpcUrls: { default: { http: [rpcUrl] } } }, transport: http(rpcUrl) });
+        wallet = createWalletClient({ account, chain: chainOf(chainId, rpcUrl), transport: http(rpcUrl) });
     }
     if (command === "ensure" && signer.kind === "ledger") {
         // The device signs through `cast send --ledger`; the address is read
@@ -287,7 +289,7 @@ async function main() {
         // Refused unless the node answers as Anvil: a public chain is never
         // asked to sign for an address.
         const { impersonatedWalletClient } = await import("../frontend/scripts/populate-clauses.mjs");
-        wallet = await impersonatedWalletClient({ address: signer.address, chain: { id: chainId, name: `chain-${chainId}`, nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 }, rpcUrls: { default: { http: [rpcUrl] } } }, rpcUrl });
+        wallet = await impersonatedWalletClient({ address: signer.address, chain: chainOf(chainId, rpcUrl), rpcUrl });
     }
     const result = await treasurySafe({ command, expected, client, wallet, log: (line) => console.error(`   ${line}`) });
     if (result.errors.length) {

@@ -159,6 +159,7 @@ import { parseClauseSpec } from '@figaro-protocol/sdk/clauses';
 import { mined } from '../../scripts/mined.mjs';
 import { SAFE_ABI } from '../../scripts/safe-treasury.mjs';
 import { isProgram } from '../../scripts/run-as-program.mjs';
+import { chainOf } from '../../scripts/chain-of.mjs';
 import { clauseRegistrant } from '../../scripts/seed/plan.mjs';
 import { failed } from '../../scripts/url-host.mjs';
 import { ANVIL_MNEMONIC } from '../../test/fixtures/anvilAccounts.ts';
@@ -178,12 +179,7 @@ export const AGREEMENTS_DIR = path.resolve(__dirname, '../../agreements');
 export const PROCESS_DESIGNS_DIR = path.resolve(__dirname, '../../process-designs');
 const RPC_URL = process.env.RPC_URL ?? 'http://127.0.0.1:8545';
 
-export const LOCAL_ANVIL = defineChain({
-    id: 31337,
-    name: 'Localhost',
-    nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
-    rpcUrls: { default: { http: [RPC_URL] } },
-});
+export const LOCAL_ANVIL = defineChain(chainOf(31337, RPC_URL, 'Localhost'));
 
 /** Resolve the ACTUAL chain at RPC_URL (devnet 31337, Sepolia 11155111, …).
  *  The chain id is read from the node, never assumed — a hardcoded devnet
@@ -191,12 +187,7 @@ export const LOCAL_ANVIL = defineChain({
 export async function resolveChain() {
     const probe = createPublicClient({ transport: http(RPC_URL) });
     const id = await probe.getChainId();
-    return defineChain({
-        id,
-        name: `chain-${id}`,
-        nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
-        rpcUrls: { default: { http: [RPC_URL] } },
-    });
+    return defineChain(chainOf(id, RPC_URL));
 }
 
 /** Minimal MockTreasuryMultisig surface for the genesis-seed path — a

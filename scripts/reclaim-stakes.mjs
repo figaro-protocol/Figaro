@@ -62,6 +62,7 @@ import { same } from "./same-hex.mjs";
 import { failed } from "./url-host.mjs";
 import { isProgram } from "./run-as-program.mjs";
 import { takeFlag } from "./cli-args.mjs";
+import { chainOf } from "./chain-of.mjs";
 
 // A node that answers 429 (or a JSON-RPC rate-limit error) is asked again, at
 // most five attempts in all: four waits of 1, 2, 4 and 8 seconds, 15 s at most.
@@ -244,7 +245,7 @@ async function main() {
     const publicClient = createPublicClient({ transport: rpcTransport(rpcUrl) });
     const chainId = await publicClient.getChainId();
     if (chainId !== record.chainId) throw new Error(`the node is on chain ${chainId}; the record is chain ${record.chainId}`);
-    const chain = { id: chainId, name: `chain ${chainId}`, nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 }, rpcUrls: { default: { http: [rpcUrl] } } };
+    const chain = chainOf(chainId, rpcUrl, `chain ${chainId}`);
 
     const actor = await actorFromEnv({ chain, rpcUrl, publicClient });
     if (actor && walletArg && !same(actor.address, walletArg)) {

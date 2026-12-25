@@ -44,22 +44,10 @@ import { keccak256 } from "viem";
 import { checkReleaseRevision } from "./check-release-revision.mjs";
 import { takeFlag } from "./cli-args.mjs";
 import { maskImmutables, splitMetadata } from "../sdk/src/releaseCode.ts";
-import { CONTRACTS } from "./release-code-lib.mjs";
+import { artifactFiles, CONTRACTS } from "./release-code-lib.mjs";
 import { isProgram } from "./run-as-program.mjs";
 
 const BYTES32 = /^0x[0-9a-f]{64}$/;
-
-/** Every artifact JSON under `dir`, as `out/<File>.sol/<Name>.json` lays them out. */
-function artifactFiles(dir) {
-    const files = [];
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-        if (!entry.isDirectory()) continue;
-        for (const f of fs.readdirSync(path.join(dir, entry.name))) {
-            if (f.endsWith(".json")) files.push(path.join(dir, entry.name, f));
-        }
-    }
-    return files;
-}
 
 /** AST id → { name, declaredIn, source } for every variable any artifact's AST
  *  declares. One id that two artifacts declare differently is a refusal: the
