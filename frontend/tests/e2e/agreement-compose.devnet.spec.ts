@@ -151,7 +151,7 @@ test.describe('AGREEMENTS — bind a registered agreement, compose a new one, pu
         const chainNow = (await publicClient.getBlock({ blockTag: 'latest' })).timestamp;
         const orders = await reconstructOrdersFromProcessDesign(anchored!.hydrated, {
             buyer: buyer.address,
-            token: token,
+            token,
             chainId: LOCAL_ANVIL.id,
             core,
             nodes: (planned) => ({

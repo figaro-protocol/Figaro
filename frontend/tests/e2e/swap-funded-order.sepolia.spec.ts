@@ -216,7 +216,7 @@ test.describe('SWAP-FUNDED ORDER — the on-ramp through the real venue, traded 
             const spent = buyerFundingBefore - buyerFundingAfter;
             // The swap's input, read from the receipt's transfers by the SDK's
             // funding-leg reader: what the coordinator pulled less what it returned.
-            const legs = readFundingLegs(receipt.logs, { buyer: buyer.address, seller: seller.address, token: token }, coordinator);
+            const legs = readFundingLegs(receipt.logs, { buyer: buyer.address, seller: seller.address, token }, coordinator);
             expect(legs, 'one funding leg in the commit transaction').toHaveLength(1);
             expect(legs[0].payload.party.toLowerCase(), 'the leg funded the buyer').toBe(buyer.address.toLowerCase());
             expect(legs[0].payload.tokenIn.toLowerCase(), `the leg's input is ${fundingSymbol}`).toBe(fundingToken.toLowerCase());

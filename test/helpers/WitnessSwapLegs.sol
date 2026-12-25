@@ -36,7 +36,7 @@ abstract contract WitnessSwapLegs is Test {
             processId: bytes32(0),
             buyer: buyer,
             seller: seller,
-            token: token,
+            token,
             payment: payment,
             runningTotal: payment,
             checkoutHash: checkoutHash,

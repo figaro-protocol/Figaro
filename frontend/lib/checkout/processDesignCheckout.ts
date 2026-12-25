@@ -313,7 +313,7 @@ export async function executeProcessDesignCheckout(
 
     await reconstructOrdersFromProcessDesign(hydrated, {
         buyer,
-        token: token,
+        token,
         chainId: deps.chainId,
         core,
         specs,
