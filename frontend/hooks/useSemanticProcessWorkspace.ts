@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAccount, useChainId, usePublicClient, useWaitForTransactionReceipt } from "wagmi";
 import { useWalletProcessIds } from "@/hooks/useWalletProcessIds";
-import type { ProcessSummary } from "@/lib/core/walletProcessQueries";
+import { summarizeProcesses, type ProcessSummary } from "@/lib/core/walletProcessQueries";
 import { useProcessOrders } from "@/hooks/useProcessOrders";
 import { useProcessAgreements } from "@/hooks/useProcessAgreements";
 import useTokenApproval from "@/lib/core/useTokenApproval";
@@ -11,7 +11,7 @@ import useTokenDecimals from "@/lib/core/useTokenDecimals";
 import { calculateResolution } from "@figaro-protocol/sdk";
 import { tokenFigure } from "@/lib/shared/utils";
 import { CONTRACTS, getAttestationCoordinator } from "@/lib/core/contracts";
-import { OrderState, useOrderStore, type Order } from "@/lib/core/store";
+import { useOrderStore, type Order } from "@/lib/core/store";
 import { coreResolveCall, useFigaroActions } from "@/lib/core/useFigaroActions";
 import type { ContractCall } from "@/lib/shared/contractWrite";
 import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
@@ -28,6 +28,7 @@ import { CapabilityActionDescriptor, CapabilityExecutionInput, CapabilityModel }
 import { executeTransactionCapabilityAction } from "@/lib/semantic/executeTransactionCapability";
 import { PENDING, present, presentValue, readNetwork, unreadOf, type NetworkRead } from "@/lib/shared/networkRead";
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
+import { orderCheckoutHashes } from "@/lib/core/orderCheckoutHashes";
 
 /** The orders an absent or pending read stands for in the executors' inputs —
  *  no model and no capability is derived from it (`processModel` is null). */
@@ -88,10 +89,7 @@ export function useSemanticProcessWorkspace({ processId }: Options) {
     // The orders the model is derived from — read only through `ordersRead`;
     // no model exists until the read is present (see `processModel`).
     const processOrders = ordersRead.status === "present" ? ordersRead.value : NO_ORDERS;
-    const checkoutHashes = useMemo(
-        () => processOrders.map((order) => order.checkoutHash).filter((hash): hash is string => Boolean(hash)),
-        [processOrders],
-    );
+    const checkoutHashes = useMemo(() => orderCheckoutHashes(processOrders), [processOrders]);
     const processAgreements = useProcessAgreements(checkoutHashes);
     const selectedToken = processOrders[0]?.token as `0x${string}` | undefined;
     // The active order's on-chain token, or undefined — never a coined default.
@@ -171,18 +169,11 @@ export function useSemanticProcessWorkspace({ processId }: Options) {
     // the order — auditors, journalists, counterparty researchers, etc.
     // The event log is public; the page should follow.
     //
-    // deriveProcessModelFromRuntime only reads `summary.processId` from
-    // the summary it receives (lines 532-556 of that file), so a minimal
-    // synthetic ProcessSummary suffices; the participant-specific role
-    // discrimination happens downstream against `address`.
+    // deriveProcessModelFromRuntime reads only `summary.processId`, kept here
+    // as the caller spelled it; the participant-specific role discrimination
+    // happens downstream against `address`.
     const fallbackSummary: ProcessSummary | null = (!selectedSummary && effectiveProcessId && ordersRead.status === "present" && processOrders.length > 0)
-        ? {
-            processId: effectiveProcessId,
-            orderCount: processOrders.length,
-            hasActive: processOrders.some((order) => order.state === OrderState.Active),
-            createdAt: 0,
-            orders: processOrders.map((order) => ({ id: order.orderHash, state: order.state })),
-        }
+        ? { ...summarizeProcesses(processOrders)[0], processId: effectiveProcessId }
         : null;
     const effectiveSummary = selectedSummary ?? fallbackSummary;
 
