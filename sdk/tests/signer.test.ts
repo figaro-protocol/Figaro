@@ -7,6 +7,7 @@
  * key held in the daemon only.
  */
 
+import { randomBytes } from "node:crypto";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -476,7 +477,9 @@ describe("keystore", () => {
         ({ version: 3, crypto: sealScrypt(Buffer.from(privateKey.slice(2), "hex"), passphrase, 8192, 8) });
 
     it("round-trips a scrypt V3 keystore", () => {
-        expect(decryptKeystore(makeKeystore(KEY, "open sesame"), "open sesame")).toBe(KEY);
+        // A salt and an IV of this run, so the ones the file states are what opens it.
+        const crypto = sealScrypt(Buffer.from(KEY.slice(2), "hex"), "open sesame", 8192, 8, 32, randomBytes(32), randomBytes(16));
+        expect(decryptKeystore({ version: 3, crypto }, "open sesame")).toBe(KEY);
     });
 
     it("refuses a wrong passphrase via the MAC — never returns a garbage key", () => {

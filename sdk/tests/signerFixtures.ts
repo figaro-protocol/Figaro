@@ -146,13 +146,13 @@ const IV = Buffer.from("1b".repeat(16), "hex");
 export type KeystoreCrypto = NonNullable<KeystoreV3["crypto"]>;
 
 /** Seal `plain` under `dk` as a Web3 Secret Storage file does. */
-function seal(dk: Buffer, plain: Buffer, kdf: string, kdfparams: Record<string, unknown>): KeystoreCrypto {
-    const cipher = createCipheriv("aes-128-ctr", dk.subarray(0, 16), IV);
+function seal(dk: Buffer, plain: Buffer, kdf: string, kdfparams: Record<string, unknown>, iv = IV): KeystoreCrypto {
+    const cipher = createCipheriv("aes-128-ctr", dk.subarray(0, 16), iv);
     const ciphertext = Buffer.concat([cipher.update(plain), cipher.final()]);
     return {
         cipher: "aes-128-ctr",
         ciphertext: ciphertext.toString("hex"),
-        cipherparams: { iv: IV.toString("hex") },
+        cipherparams: { iv: iv.toString("hex") },
         kdf,
         kdfparams,
         mac: keccak256(Buffer.concat([dk.subarray(16, 32), ciphertext])),
@@ -165,8 +165,9 @@ export function sealPbkdf2(plain: Buffer, passphrase: string, dklen = 32): Keyst
     return seal(dk, plain, "pbkdf2", { c: 1000, dklen, prf: "hmac-sha256", salt: SALT.toString("hex") });
 }
 
-/** `plain` sealed under `passphrase`, the key derived by scrypt. */
-export function sealScrypt(plain: Buffer, passphrase: string, n: number, r: number, dklen = 32): KeystoreCrypto {
-    const dk = scryptSync(passphrase, SALT, dklen, { N: n, r, p: 1, maxmem: 256 * n * r });
-    return seal(dk, plain, "scrypt", { n, r, p: 1, dklen, salt: SALT.toString("hex") });
+/** `plain` sealed under `passphrase`, the key derived by scrypt. `salt` and
+ *  `iv` are fixed unless a test passes its own. */
+export function sealScrypt(plain: Buffer, passphrase: string, n: number, r: number, dklen = 32, salt = SALT, iv = IV): KeystoreCrypto {
+    const dk = scryptSync(passphrase, salt, dklen, { N: n, r, p: 1, maxmem: 256 * n * r });
+    return seal(dk, plain, "scrypt", { n, r, p: 1, dklen, salt: salt.toString("hex") }, iv);
 }
