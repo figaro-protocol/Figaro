@@ -3,10 +3,10 @@ pragma solidity 0.8.39;
 
 import {FigaroBatchVerifierFixture} from "test/core/verifier/FigaroBatchVerifierTest.t.sol";
 import "src/core/verifier/FigaroBatchVerifier.sol";
-import {MockERC1271Wallet} from "src/mocks/MockERC1271Wallet.sol";
 import {Vm} from "forge-std/Vm.sol";
 import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
 import {BatchHashes} from "test/helpers/BatchHashes.sol";
+import {WalletCode} from "test/helpers/WalletCode.sol";
 
 /// @dev Account code that answers every ERC-1271 question with the magic
 ///      value and reads none of the bytes it is asked about.
@@ -357,8 +357,7 @@ contract BatchGasCeilingTest is FigaroBatchVerifierFixture {
         bytes32 digest = SigningTestHelper.resolveDigest(
             SigningTestHelper.domainOf(address(verifier)), keccak256("process"), 1 ether
         );
-        vm.etch(address(uint160(0xB0B)), type(MockERC1271Wallet).runtimeCode);
-        MockERC1271Wallet(address(uint160(0xB0B))).approve(digest, authorization);
+        WalletCode.installWallet(address(uint160(0xB0B)), digest, authorization);
         uint256 signed = _settleCallGas(_resolveEntry(1));
         vm.cool(address(uint160(0xB0B)));
         uint256 byCode = _settleCallGas(_walletCodeEntry(1, authorization));
@@ -378,8 +377,7 @@ contract BatchGasCeilingTest is FigaroBatchVerifierFixture {
         uint256 g0 = _settleCallGas(hex"");
         CommitmentTypes.Commitment memory c = _walletOrder();
         bytes memory authorization = _signature(999);
-        vm.etch(c.seller, type(MockERC1271Wallet).runtimeCode);
-        MockERC1271Wallet(c.seller).approve(_attestDigest(0, c), authorization);
+        WalletCode.installWallet(c.seller, _attestDigest(0, c), authorization);
         vm.cool(c.seller);
         bytes memory entry = _attestEntry(0, c, authorization);
         vm.recordLogs();

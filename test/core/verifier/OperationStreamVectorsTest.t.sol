@@ -6,11 +6,11 @@ import "src/core/verifier/FigaroBatchVerifier.sol";
 import "src/core/kernel/CommitmentTypes.sol";
 import "src/mocks/MockSP1Verifier.sol";
 import "src/mocks/MockERC20.sol";
-import {MockERC1271Wallet} from "src/mocks/MockERC1271Wallet.sol";
 import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
 import {BatchHashes, VKEY} from "test/helpers/BatchHashes.sol";
 import {MockForwarder} from "src/mocks/MockForwarder.sol";
 import {VerifierSteps} from "test/helpers/VerifierSteps.sol";
+import {WalletCode} from "test/helpers/WalletCode.sol";
 
 /// @title The operation stream's cross-language lock, chain side
 /// @notice `test/fixtures/operation-stream-vectors.json` is written by the
@@ -121,8 +121,7 @@ abstract contract OperationStreamVectorsFixture is Test {
                 _approveWalletCode(json, eb);
             } else if (_kindIs(json, eb, "attestByWalletCode")) {
                 (, address party, bytes32 digest) = _fixtureAttestation(json, eb);
-                vm.etch(party, type(MockERC1271Wallet).runtimeCode);
-                MockERC1271Wallet(party).approve(digest, vm.parseJsonBytes(json, string.concat(eb, ".authorization")));
+                WalletCode.installWallet(party, digest, vm.parseJsonBytes(json, string.concat(eb, ".authorization")));
             }
         }
     }
@@ -172,8 +171,7 @@ abstract contract OperationStreamVectorsFixture is Test {
             runningTotal += vm.parseJsonUint(json, string.concat(eb, ".commitments[", vm.toString(i), "].payment"));
         }
         bytes32 digest = SigningTestHelper.resolveDigest(_domain(), processId, runningTotal);
-        vm.etch(buyer, type(MockERC1271Wallet).runtimeCode);
-        MockERC1271Wallet(buyer).approve(digest, vm.parseJsonBytes(json, string.concat(eb, ".authorization")));
+        WalletCode.installWallet(buyer, digest, vm.parseJsonBytes(json, string.concat(eb, ".authorization")));
     }
 
     // ── The stream walk over generated streams ─────────────────────────
@@ -260,11 +258,11 @@ abstract contract OperationStreamVectorsFixture is Test {
             emit FigaroBatchVerifier.Attestation(orderHash, processId, party, clauseId, stage, contentRef);
         }
         if (validate) {
-            vm.etch(party, type(MockERC1271Wallet).runtimeCode);
-            MockERC1271Wallet(party)
-                .approve(
-                    SigningTestHelper.attestDigest(_domain(), asSeller, c, clauseId, stage, contentRef), authorization
-                );
+            WalletCode.installWallet(
+                party,
+                SigningTestHelper.attestDigest(_domain(), asSeller, c, clauseId, stage, contentRef),
+                authorization
+            );
         }
         return SigningTestHelper.walletAttestEntry(asSeller ? 0 : 1, c, clauseId, stage, contentRef, authorization);
     }
@@ -304,8 +302,7 @@ abstract contract OperationStreamVectorsFixture is Test {
         }
         bytes memory authorization = _authorization(h);
         if (!expect) {
-            vm.etch(buyer, type(MockERC1271Wallet).runtimeCode);
-            MockERC1271Wallet(buyer).approve(SigningTestHelper.resolveDigest(_domain(), processId, sum), authorization);
+            WalletCode.installWallet(buyer, SigningTestHelper.resolveDigest(_domain(), processId, sum), authorization);
         }
         return SigningTestHelper.walletResolveEntry(processId, authorization, count, listed);
     }
@@ -604,8 +601,7 @@ contract OperationStreamVectorsTest is OperationStreamVectorsFixture {
         address buyer = address(uint160(uint256(keccak256(abi.encode(h, "buyer")))));
         CommitmentTypes.Commitment memory c = _drawCommitment(h, buyer);
         bytes memory auth = _authorization(h | (uint256(2) << 32)); // 17 bytes
-        vm.etch(buyer, type(MockERC1271Wallet).runtimeCode);
-        MockERC1271Wallet(buyer).approve(SigningTestHelper.resolveDigest(_domain(), processId, c.payment), auth);
+        WalletCode.installWallet(buyer, SigningTestHelper.resolveDigest(_domain(), processId, c.payment), auth);
 
         uint256 snapshot = vm.snapshotState();
         bytes memory one = SigningTestHelper.walletResolveEntry(processId, auth, 1, SigningTestHelper.packCommitment(c));
