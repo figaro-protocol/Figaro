@@ -1,3 +1,8 @@
+/** True for `devnet` and every `devnet-` flavor of the `?e2e=` parameter. */
+export function isDevnetFamilyMode(value: string | null | undefined): boolean {
+    return value === 'devnet' || (typeof value === 'string' && value.startsWith('devnet-'));
+}
+
 // Simple feature flag for runtime test helpers
 export const TEST_HELPERS_ENABLED = ((): boolean => {
     try {
@@ -27,7 +32,7 @@ export const TEST_HELPERS_ENABLED = ((): boolean => {
     try {
         if (typeof window !== 'undefined') {
             const v = new URLSearchParams(window.location.search).get('e2e');
-            return v === 'mock' || v === 'devnet' || (typeof v === 'string' && v.startsWith('devnet-'));
+            return v === 'mock' || isDevnetFamilyMode(v);
         }
     } catch (e) {
         // ignore

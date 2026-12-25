@@ -24,7 +24,7 @@
 import { DEPLOYMENT_LINKS, STATED_CONSTANTS, isAddressHex, isBytes32Hex, isPlainRecord } from "@figaro-protocol/sdk";
 import { domainSeparator, getAddress, keccak256, numberToHex, stringToHex, type Address, type Hex } from "viem";
 import type { NetworkRead } from "./networkRead";
-import type { ReleaseCodeFile, ReleaseContract } from "./releaseCodeFile";
+import { SHA, type ReleaseCodeFile, type ReleaseContract } from "./releaseCodeFile";
 import { codeDigests, immutableWords, shortString, type CodeDigests } from "./runtimeCode";
 import type { Eip712DomainRead, ProxyLocations } from "./readDeployedCode";
 
@@ -39,7 +39,6 @@ export interface DeploymentInput {
     releaseCommit: string | null;
 }
 
-const SHA = /^[0-9a-f]{40}$/;
 const UINT = /^\d+$/;
 
 type Obj = Record<string, unknown>;

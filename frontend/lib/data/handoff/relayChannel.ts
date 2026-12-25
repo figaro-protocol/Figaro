@@ -31,7 +31,7 @@
 import {
     deserializeCommitmentPayload,
     withholdsContent,
-    MAX_COMMITMENT_PAYLOAD_BYTES,
+    payloadOverLimit,
     type CommitmentPayload,
     type CoordinationChannel,
 } from "@figaro-protocol/sdk/agent";
@@ -165,7 +165,7 @@ export function createRelayCoordinationChannel(deps: RelayChannelDeps): RelayCoo
                                 // answer, opened here, is read.
                                 if (senderIdentity !== SEALED_SENDER_IDENTITY) return;
                                 try {
-                                    if (new TextEncoder().encode(payloadJson).length > MAX_COMMITMENT_PAYLOAD_BYTES) return;
+                                    if (payloadOverLimit(payloadJson)) return;
                                     const payload = deserializeCommitmentPayload(payloadJson);
                                     // The buyer's own relayed draft can echo on
                                     // the same key, and an answer the winner

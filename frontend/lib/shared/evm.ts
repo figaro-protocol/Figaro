@@ -41,6 +41,16 @@ export function recordAddress(value: string | undefined): `0x${string}` {
     return (value || "") as `0x${string}`;
 }
 
+/** True for a whole number a `uint8` holds, the type of an attestation's stage. */
+export function isUint8Stage(n: unknown): n is number {
+    return typeof n === "number" && Number.isInteger(n) && n >= 0 && n <= 255;
+}
+
+/** True for `0x` and an even number of hex digits: bytes, possibly none. */
+export function isBytesHex(x: unknown): x is `0x${string}` {
+    return typeof x === "string" && /^0x([0-9a-fA-F]{2})*$/.test(x);
+}
+
 /** A log's place on the chain: its block, its transaction and its index there,
  *  the key two readings of one log are deduplicated by. */
 export function logPlace(log: { blockNumber?: unknown; transactionHash?: unknown; logIndex?: unknown }): string {
