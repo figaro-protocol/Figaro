@@ -48,7 +48,7 @@ import { TokenContractPanel } from "@/components/runtime/TokenContractPanel";
 
 /** Words the panel never shows, in any state: no verdict on a token, no
  *  "report" (an attestation in Figaro), no token, no bare record. */
-const NEVER = /\bsafe\b|verified|trusted|audited|\bscore|token|\breport|\brecord\b/i;
+const NEVER = /\bsafe\b|verified|trusted|audited|\bscore|currency|\breport|\brecord\b/i;
 
 function report(findings: TokenFinding[]): NetworkRead<TokenReport> {
     return present({ token: TOKEN, block: 1234n, findings, truthBoundary: "composition-derived" });

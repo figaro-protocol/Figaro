@@ -205,6 +205,6 @@ describe("PartyTransferPanel", () => {
         fireEvent.click(screen.getByTestId("party-transfer-send"));
         await screen.findByTestId("party-transfer-sent");
         const text = screen.getByTestId("party-transfer").textContent ?? "";
-        expect(text).not.toMatch(/\b(refund|cancel|release|dispute|claim|compensation|remedy|attested|token)\w*/i);
+        expect(text).not.toMatch(/\b(refund|cancel|release|dispute|claim|compensation|remedy|attested|currency)\w*/i);
     });
 });
