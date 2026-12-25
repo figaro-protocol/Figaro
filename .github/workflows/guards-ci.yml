@@ -214,3 +214,8 @@ jobs:
                       bash "scripts/lint-$g.sh"
                       echo "::endgroup::"
                   done
+
+            # The build above put solc 0.8.39 in foundry's compiler cache, where
+            # the script looks for it.
+            - name: The compiler's listed bugs are not triggered
+              run: bash scripts/check-solc-0839-bugs.sh

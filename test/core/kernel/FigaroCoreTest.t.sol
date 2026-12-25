@@ -57,6 +57,35 @@ contract FigaroCoreTest is FigaroCoreFixture {
     }
 
     // ═══════════════════════════════════════════════════════════════
+    // 4b: Two sellers' sub-orders signed for one running total race
+    //     (docs/THREAT_MODEL.md C-10)
+    // ═══════════════════════════════════════════════════════════════
+
+    function test_subOrder_staleRunningTotal_reverts() public {
+        (bytes32 processId,,) = _commitRoot(50 ether, 1);
+
+        // Two sellers each sign a sub-order for the running total 80.
+        _commitSub(processId, seller2, 30 ether, 80 ether, SELLER2_KEY, 2);
+
+        // The second finds the process at 80 already: it would bring it to 110.
+        uint256 seller3Before = token.balanceOf(seller3);
+        CommitmentTypes.Commitment memory late = _subCommitment(processId, seller3, 30 ether, 80 ether, 3);
+        vm.expectRevert(abi.encodeWithSelector(FigaroCore.RunningTotalMismatch.selector, 80 ether, 110 ether));
+        _commitSigned(late, SELLER3_KEY);
+
+        (,, uint256 cumValue, uint256 activeCount) = core.processes(processId);
+        assertEq(cumValue, 80 ether, "the refused order moved no running total");
+        assertEq(activeCount, 2, "the refused order is not active");
+        assertEq(token.balanceOf(seller3), seller3Before, "the refused seller bonded nothing");
+
+        // Signed again for the running total the process now reaches, it commits.
+        _commitSub(processId, seller3, 30 ether, 110 ether, SELLER3_KEY, 3);
+        (,, cumValue, activeCount) = core.processes(processId);
+        assertEq(cumValue, 110 ether, "the order signed again advanced the running total");
+        assertEq(activeCount, 3, "three active orders");
+    }
+
+    // ═══════════════════════════════════════════════════════════════
     // 5: Seller bond scales with cumulative value
     // ═══════════════════════════════════════════════════════════════
 
