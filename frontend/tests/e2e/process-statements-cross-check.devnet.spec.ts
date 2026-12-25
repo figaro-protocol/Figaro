@@ -122,22 +122,25 @@ test.describe('THE FINANCIAL STATEMENTS OF A RESOLVED PROCESS — /audit/view ag
             await expect(rows.nth(1).locator('dd')).toHaveText(header.value);
 
             // Per token: a balance sheet, and an income statement where the
-            // scope has one. No other part.
+            // scope has one. Then the order fees, in the native token, where
+            // the scope paid one. No other part.
             const labels: string[] = [];
+            const parts: Array<[string, { key: string; value: bigint }[]]> = [];
             for (const t of s.byToken) {
-                const parts: Array<[string, { key: string; value: bigint }[]]> = [[`Balance sheet · ${t.token}`, t.balanceSheet]];
+                parts.push([`Balance sheet · ${t.token}`, t.balanceSheet]);
                 if (t.incomeStatement.length > 0) parts.push([`Income statement · ${t.token}`, t.incomeStatement]);
-                for (const [label, entries] of parts) {
-                    labels.push(label);
-                    const part = partHeaded(statement, label);
-                    await expect(part, `the ${s.scope.kind} statement shows "${label}"`).toHaveCount(1);
-                    const shown = part.getByTestId('document-entry');
-                    await expect(shown).toHaveCount(entries.length);
-                    for (const [j, e] of entries.entries()) {
-                        const spans = shown.nth(j).locator(':scope > div > span');
-                        await expect(spans.nth(0)).toHaveText(e.key);
-                        await expect(spans.nth(1), `${label}, ${e.key}`).toHaveText(e.value.toString());
-                    }
+            }
+            if (s.native.length > 0) parts.push(['Income statement · ETH', s.native]);
+            for (const [label, entries] of parts) {
+                labels.push(label);
+                const part = partHeaded(statement, label);
+                await expect(part, `the ${s.scope.kind} statement shows "${label}"`).toHaveCount(1);
+                const shown = part.getByTestId('document-entry');
+                await expect(shown).toHaveCount(entries.length);
+                for (const [j, e] of entries.entries()) {
+                    const spans = shown.nth(j).locator(':scope > div > span');
+                    await expect(spans.nth(0)).toHaveText(e.key);
+                    await expect(spans.nth(1), `${label}, ${e.key}`).toHaveText(e.value.toString());
                 }
             }
             // The legend follows the parts, and names exactly the labels emitted.
