@@ -75,11 +75,10 @@ import {
     type SealedOpenRefusal,
     type SealedReplyKey,
 } from "@figaro-protocol/sdk/handoff";
-import { computeOrderHash, type MemberSealingKey } from "@figaro-protocol/sdk";
+import { computeOrderHash, type MemberSealingKey, type MemberProfileMetadata } from "@figaro-protocol/sdk";
 import type { PublicClient } from "viem";
 import { getMemberMetadataURI } from "@/lib/registries/membersRegistryIndexer";
 import { fetchMemberProfile } from "@/lib/registries/profileFetcher";
-import type { MemberProfileMetadata } from "@/lib/registries/memberProfileMetadata";
 import { heldSealingKey, heldSealingKeyFor, heldSealingKeys, keepSealingKey, type HeldSealingKey } from "@/lib/core/witnessContent";
 import type { WitnessHolder } from "@/lib/shared/holderStorage";
 import { namedPathContract, pathContract } from "@/lib/core/signedCommitment";

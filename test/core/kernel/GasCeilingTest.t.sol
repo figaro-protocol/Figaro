@@ -107,7 +107,7 @@ contract GasCeilingTest is FigaroCoreFixture {
     ///         commits and calldata is charged at the tx level, not in the call).
     ///         If this band breaks, the resolve loop changed — RE-MEASURE the
     ///         all-in cost on live post-fork receipts and update
-    ///         RESOLVE_GAS_PER_ORDER + chainGasCeilings.ts in lockstep.
+    ///         RESOLVE_GAS_PER_ORDER + sdk/src/gasCeilings.ts in lockstep.
     function test_Gas_resolveExecutionMarginal() public {
         uint256 g50 = _resolveExecGas(50, 0x510000);
         uint256 g100 = _resolveExecGas(100, 0x520000);

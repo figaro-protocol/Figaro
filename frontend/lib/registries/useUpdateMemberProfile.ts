@@ -35,13 +35,9 @@ import { toError } from "@/lib/shared/errors";
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
 import { DEFAULT_IPFS_SERVICE } from "@/lib/shared/ipfsService";
 import { unpinSupersededProfileArtifacts } from "@/lib/registries/profileErasure";
-import {
-    parseMemberProfileDocument,
-    type MemberProfileMetadata,
-} from "@/lib/registries/memberProfileMetadata";
 import { useUpdateProfile } from "@/lib/registries/useMembersRegistry";
 import { specSource } from "@/lib/shared/clauseSpecSource";
-import { assertPublicClauseValues } from "@figaro-protocol/sdk";
+import { assertPublicClauseValues, parseMemberProfileDocument, type MemberProfileMetadata } from "@figaro-protocol/sdk";
 import type { ContractCall } from "@/lib/shared/contractWrite";
 
 type MemberProfilePatch = Partial<MemberProfileMetadata>;

@@ -21,8 +21,13 @@
  * (which anchors the reference process designs and registers the seeded members).
  */
 import { test, expect } from '@playwright/test';
-import { CLAUSE_KIND, AGREEMENT_KIND, PROCESS_DESIGN_KIND, computeClauseKey } from '@figaro-protocol/sdk';
-import { deriveProcessDesignSlug } from '@/lib/shared/processDesign';
+import {
+    CLAUSE_KIND,
+    AGREEMENT_KIND,
+    PROCESS_DESIGN_KIND,
+    computeClauseKey,
+    deriveProcessDesignSlug,
+} from '@figaro-protocol/sdk';
 import { discoverAnchoredProcessDesigns, readAgreementBinding, resolveIpfsURI, readKeyBinding, registeredKeys } from './devnet-helpers';
 
 test.describe('Registry explorer (devnet) — the disclosures and facets over the chain\'s rows', () => {

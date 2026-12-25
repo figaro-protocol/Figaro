@@ -7,7 +7,7 @@ import {
     publishMemberCatalog,
     type PublishResult,
 } from '@/lib/registries/catalogPublisher';
-import type { MemberCatalogMetadata } from '@/lib/registries/memberCatalogMetadata';
+import type { MemberCatalogMetadata } from '@figaro-protocol/sdk';
 
 export interface CatalogService {
     fetchMemberCatalog(metadataURI: string): Promise<MemberCatalogMetadata | null>;

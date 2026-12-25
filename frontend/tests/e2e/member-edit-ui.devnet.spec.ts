@@ -33,8 +33,13 @@ import {
     chainProfileReader, holdWalletSend, isBindingOf, latestMemberProfileURI, pinJSONToIPFS, referenceProcessDesignHash, seedRegisteredMember, localPublicClient, LOCAL_ANVIL,
     keyRegistryAddress, membersRegistryAddress,
 } from './devnet-helpers';
-import { KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, MEMBERS_REGISTRY_ABI, type MemberProfileMetadata } from '@figaro-protocol/sdk';
-import { deriveProcessDesignSlug } from '@/lib/shared/processDesign';
+import {
+    KEY_REGISTRY_ABI,
+    PROCESS_DESIGN_KIND,
+    MEMBERS_REGISTRY_ABI,
+    type MemberProfileMetadata,
+    deriveProcessDesignSlug,
+} from '@figaro-protocol/sdk';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { ZERO_ADDRESS } from '@/lib/shared/evm';
 import { ensureDesignBound } from './devnet-steps';

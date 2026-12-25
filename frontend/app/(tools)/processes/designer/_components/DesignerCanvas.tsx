@@ -80,7 +80,7 @@ import {
     useRegisteredAgreementsVersion,
 } from "@/lib/registries/useAgreementRegistry";
 import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
-import { maxCommitsLandableInOneBlock, maxOrdersResolvablePerProcess } from "@/lib/shared/chainGasCeilings";
+import { maxCommitsLandableInOneBlock, maxOrdersResolvablePerProcess } from "@figaro-protocol/sdk";
 import { useChainId, usePublicClient } from "wagmi";
 import { formatRelative } from "@/lib/shared/formatTimestamp";
 import { designerViewHref } from "@/lib/shared/designerViewHref";

@@ -1,9 +1,7 @@
 import { geohashCommonPrefix } from "@figaro-protocol/sdk/derive";
-import type { AcceptedTokenMetadata } from "@/lib/registries/acceptedTokenMetadata";
-import type { MemberProfileMetadata } from "@/lib/registries/memberProfileMetadata";
+import { type AcceptedTokenMetadata, type MemberProfileMetadata, deriveProcessDesignSlug } from "@figaro-protocol/sdk";
 import { hexEqual } from "@/lib/shared/evm";
 import { resolveMemberDocumentUri } from "@/lib/shared/ipfsService";
-import { deriveProcessDesignSlug } from "@/lib/shared/processDesign";
 
 /**
  * Generic member-listing surface for `/discover`.

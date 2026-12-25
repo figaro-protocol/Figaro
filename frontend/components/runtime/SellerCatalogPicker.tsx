@@ -29,12 +29,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { isAddress } from "viem";
 import { useRegisteredCatalogs } from "@/lib/registries/useRegisteredCatalogs";
-import type { CatalogItemMetadata } from "@/lib/registries/memberCatalogMetadata";
+import { type CatalogItemMetadata, deriveProcessDesignSlug } from "@figaro-protocol/sdk";
 import { presentValue } from "@/lib/shared/networkRead";
 import { useSymbolOrDeclared } from "@/hooks/useSymbolOrDeclared";
 import { Input } from "@/components/ui/Input";
 import { bindsProcessDesign, findListingByAddress } from "@/lib/registries/memberListing";
-import { deriveProcessDesignSlug } from "@/lib/shared/processDesign";
 
 export interface SellerSelection {
     seller: `0x${string}`;

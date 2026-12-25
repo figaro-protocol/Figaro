@@ -29,8 +29,8 @@ vi.mock("wagmi", async () => {
 vi.mock("@/lib/registries/catalogPublisher", () => ({
     publishMemberCatalog: async () => ({ uri: "ipfs://bafycatalog" }),
 }));
-vi.mock("@/lib/registries/memberProfileMetadata", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/registries/memberProfileMetadata")>()),
+vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@figaro-protocol/sdk")>()),
     parseMemberProfileDocument: (doc: unknown) => doc,
 }));
 vi.mock("@/lib/shared/ipfsService", async (importOriginal) => ({

@@ -5,9 +5,8 @@ import {
 } from "@/lib/registries/catalogFetcher";
 import { publishMemberCatalog } from "@/lib/registries/catalogPublisher";
 import { createCatalogService } from "@/lib/registries/catalogService";
-import { parseMemberCatalogDocument } from "@/lib/registries/memberCatalogMetadataParser";
+import { parseMemberCatalogDocument, type MemberCatalogMetadata } from "@figaro-protocol/sdk";
 import { DEFAULT_IPFS_SERVICE } from "@/lib/shared/ipfsService";
-import type { MemberCatalogMetadata } from "@/lib/registries/memberCatalogMetadata";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 import { cidOf, gatewayServes } from "../support/contentAddress";
 

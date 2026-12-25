@@ -13,8 +13,7 @@
  * after a write are fresh without explicit invalidation.
  */
 
-import type { MemberProfileMetadata } from "@/lib/registries/memberProfileMetadata";
-import { tryParseMemberProfileDocument } from "@/lib/registries/memberProfileMetadata";
+import { type MemberProfileMetadata, tryParseMemberProfileDocument } from "@figaro-protocol/sdk";
 import { createUriFetcher } from "@/lib/registries/uriFetcher";
 import { getMemberMetadataURI } from "@/lib/registries/membersRegistryIndexer";
 import type { MemberProfileReader } from "@figaro-protocol/sdk";

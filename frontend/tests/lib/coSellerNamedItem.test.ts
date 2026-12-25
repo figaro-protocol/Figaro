@@ -11,7 +11,7 @@ import { planProcessOrders } from "@/lib/checkout/processDesignCheckout";
 import { buyerBondLegs, deriveKitBreakdown } from "@/lib/checkout/checkoutDerivations";
 import { requiredCoSellerClauses } from "@/lib/registries/processDesignChoices";
 import type { BoundProcessDesign } from "@/lib/registries/useMemberBoundProcessDesigns";
-import { parseMemberCatalogDocument } from "@/lib/registries/memberCatalogMetadataParser";
+import { parseMemberCatalogDocument } from "@figaro-protocol/sdk";
 import { primeClauseSpecs, referenceProcessDesign } from "./primeClauseSpecs";
 import { BUYER, TOKEN, SELLER, SELLER_2 as COURIER } from "../support/parties";
 

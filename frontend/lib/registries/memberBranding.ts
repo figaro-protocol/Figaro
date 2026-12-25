@@ -12,7 +12,7 @@
  * frontends can render the member's identity.
  */
 
-import type { MemberBrandingMetadata } from "@/lib/registries/memberBrandingMetadata";
+import type { MemberBrandingMetadata } from "@figaro-protocol/sdk";
 import { createUriFetcher } from "@/lib/registries/uriFetcher";
 
 // ── Types ─────────────────────────────────────────────────────────────────────

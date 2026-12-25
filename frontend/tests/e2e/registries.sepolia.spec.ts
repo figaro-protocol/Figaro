@@ -21,8 +21,15 @@
  * lands, this says whether the site shows it.
  */
 import { test, expect } from '@playwright/test';
-import { KEY_REGISTRY_ABI, CLAUSE_KIND, AGREEMENT_KIND, PROCESS_DESIGN_KIND, MEMBERS_REGISTRY_ABI, agreementHashOf } from '@figaro-protocol/sdk';
-import { deriveProcessDesignSlug } from '@/lib/shared/processDesign';
+import {
+    KEY_REGISTRY_ABI,
+    CLAUSE_KIND,
+    AGREEMENT_KIND,
+    PROCESS_DESIGN_KIND,
+    MEMBERS_REGISTRY_ABI,
+    agreementHashOf,
+    deriveProcessDesignSlug,
+} from '@figaro-protocol/sdk';
 import { E2E_CHAIN, readRegisteredAgreementDocument, scanContractEvents, localPublicClient, keyRegistryAddress, membersRegistryAddress, isRegisteredMember } from './devnet-helpers';
 
 test.describe('PUBLIC REGISTRIES — the explorer shows exactly what the chain holds, content resolved', () => {

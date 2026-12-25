@@ -3,7 +3,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { extractErrorMessage } from "@/lib/shared/errors";
 import Link from "@/components/shared/Link";
-import { isDecimalAmountString, listRateQuantitySources } from "@figaro-protocol/sdk";
+import {
+    isDecimalAmountString,
+    listRateQuantitySources,
+    type CatalogItemMetadata,
+    type UnitSystem,
+} from "@figaro-protocol/sdk";
 import { Button } from "@/components/ui/Button";
 import { FilePick } from "@/components/ui/FilePick";
 import { Card } from "@/components/ui/Card";
@@ -19,10 +24,6 @@ import {
     onboardingStepLabel,
 } from "@/lib/registries/onboardingState";
 import { PRICE_FORMAT_REASON, parseCatalogCsv, uid } from "@/lib/registries/parseCatalogCsv";
-import type {
-    CatalogItemMetadata,
-    UnitSystem,
-} from "@/lib/registries/memberCatalogMetadata";
 import {
     gramsToInput,
     lengthUnitLabel,

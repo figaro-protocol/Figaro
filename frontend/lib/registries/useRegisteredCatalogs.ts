@@ -17,8 +17,7 @@
 
 import { useMemo } from "react";
 import type { MemberCatalog } from "@/lib/registries/types";
-import type { MemberProfileMetadata } from "@/lib/registries/memberProfileMetadata";
-import type { MemberCatalogMetadata } from "@/lib/registries/memberCatalogMetadata";
+import type { MemberProfileMetadata, MemberCatalogMetadata } from "@figaro-protocol/sdk";
 import { projectCheckedMembers, useRegisteredMembers, type ProfiledMemberRow } from "@/lib/registries/useRegisteredMembers";
 import { usePublishedProcessDesigns } from "@/lib/registries/useProcessDesignRegistry";
 import { resolveMemberDocumentUri } from "@/lib/shared/ipfsService";

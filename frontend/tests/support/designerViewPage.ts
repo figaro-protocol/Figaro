@@ -8,7 +8,7 @@
  * adds its own wallet, its own `bindings` read and its own canvas.
  */
 import { vi } from "vitest";
-import { deriveProcessDesignSlug } from "@/lib/shared/processDesign";
+import { deriveProcessDesignSlug } from "@figaro-protocol/sdk";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 
 vi.mock("next/navigation", async () => (await import("./navigationMock")).navigationMock("/processes/designer/view"));

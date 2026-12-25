@@ -19,8 +19,7 @@ import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import "../support/mounted";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import type { Hex } from "@figaro-protocol/sdk";
-import type { CatalogItemMetadata } from "@/lib/registries/memberCatalogMetadata";
+import type { Hex, CatalogItemMetadata } from "@figaro-protocol/sdk";
 
 const SELLER = ANVIL_ACCOUNTS[2] as Hex;
 const DESIGN = `0x${"d5".repeat(32)}` as Hex;

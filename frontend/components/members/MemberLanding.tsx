@@ -37,7 +37,7 @@ import { unpinSupersededProfileArtifacts } from "@/lib/registries/profileErasure
 import { extractErrorMessage } from "@/lib/shared/errors";
 import { useBusyAction } from "@/lib/shared/useBusyAction";
 import { cooldownPhrase } from "@/lib/registries/cooldownPhrase";
-import type { MemberProfileMetadata } from "@/lib/registries/memberProfileMetadata";
+import type { MemberProfileMetadata } from "@figaro-protocol/sdk";
 import { nativeAmount } from "@/lib/shared/nativeAmount";
 import { presentValue } from "@/lib/shared/networkRead";
 import { formatBlockTimestamp } from "@/lib/shared/formatTimestamp";

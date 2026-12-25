@@ -9,8 +9,7 @@
  * pipeline in `lib/registries/uriFetcher.ts`.
  */
 
-import type { MemberCatalogMetadata } from "@/lib/registries/memberCatalogMetadata";
-import { parseMemberCatalogDocument } from "@/lib/registries/memberCatalogMetadataParser";
+import { type MemberCatalogMetadata, parseMemberCatalogDocument } from "@figaro-protocol/sdk";
 import { createUriFetcher } from "@/lib/registries/uriFetcher";
 
 const CACHE_TTL_MS = 15 * 60 * 1000; // 15 minutes

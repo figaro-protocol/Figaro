@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { profileDraftOf } from "@/lib/registries/onboardingState";
-import type { MemberProfileMetadata } from "@/lib/registries/memberProfileMetadata";
+import type { MemberProfileMetadata } from "@figaro-protocol/sdk";
 
 describe("profileDraftOf", () => {
     it("carries every draft field of the profile, and none of the others", () => {

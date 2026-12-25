@@ -8,15 +8,11 @@ import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Select";
 import { bindingIdOf } from "@/lib/shared/bindingId";
 import { ZERO_ADDRESS, hexEqual } from "@/lib/shared/evm";
-import type { ResolutionUniverse } from "@figaro-protocol/sdk";
+import type { ResolutionUniverse, ProcessDesignBindingRecord, CoSellerBinding } from "@figaro-protocol/sdk";
 import { getClauseSpec } from "@/lib/shared/clauseSpecSource";
 import { useRegisteredCatalogs } from "@/lib/registries/useRegisteredCatalogs";
 import { findListingByAddress } from "@/lib/registries/memberListing";
 import { onboardingPrevHref } from "@/lib/registries/onboardingState";
-import type {
-    ProcessDesignBindingRecord,
-    CoSellerBinding,
-} from "@/lib/registries/memberProfileMetadata";
 import {
     type ProcessDesignChoice,
     requiredCoSellerClauses,

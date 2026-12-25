@@ -15,7 +15,7 @@
 
 import { ZERO_ADDRESS, isValidAddress } from "@/lib/shared/evm";
 import { DEVNET_CHAIN_ID } from "@/lib/shared/chains";
-import type { AcceptedTokenMetadata } from "@/lib/registries/acceptedTokenMetadata";
+import type { AcceptedTokenMetadata } from "@figaro-protocol/sdk";
 
 /** A quick-add token suggestion — the identity subset of the member's
  *  accepted-token descriptor (one type for the concept, not two). */

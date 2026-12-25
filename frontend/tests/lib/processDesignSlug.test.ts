@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { agreementHashOf, serializeProcessDesign } from "@figaro-protocol/sdk";
-import { deriveProcessDesignSlug, type ProcessDesign } from "@/lib/shared/processDesign";
+import {
+    agreementHashOf,
+    serializeProcessDesign,
+    deriveProcessDesignSlug,
+    type ProcessDesign,
+} from "@figaro-protocol/sdk";
 
 // Construct process designs directly (no spec cache needed) to test the
 // serialize → processDesignHash → slug pipeline in isolation. The clause keys

@@ -11,10 +11,14 @@
  */
 
 import { useEffect, useState } from "react";
-import { acceptedPaths, type HydratedProcessDesign, type ResolutionUniverse } from "@figaro-protocol/sdk";
+import {
+    acceptedPaths,
+    type HydratedProcessDesign,
+    type ResolutionUniverse,
+    type CoSellerBinding,
+} from "@figaro-protocol/sdk";
 import { useMemberProfile } from "@/lib/registries/useMembersRegistry";
 import { fetchMemberProfile } from "@/lib/registries/profileFetcher";
-import type { CoSellerBinding } from "@/lib/registries/memberProfileMetadata";
 import { processDesignHashOf } from "@figaro-protocol/sdk";
 import { bindsProcessDesign, findListingByAddress } from "@/lib/registries/memberListing";
 import {

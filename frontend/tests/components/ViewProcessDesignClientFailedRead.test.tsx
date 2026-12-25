@@ -26,9 +26,13 @@ vi.mock("@/components/runtime/TopologyCanvas", () => ({ TopologyCanvas: () => nu
 import { ViewProcessDesignClient } from "@/app/(tools)/processes/designer/view/ViewProcessDesignClient";
 import { CONNECT_PROMPT } from "../lib/__fixtures__/noWallet";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
-import { agreementHashOf, processDesignHashOf, type ProcessDesign } from "@figaro-protocol/sdk";
+import {
+    agreementHashOf,
+    processDesignHashOf,
+    type ProcessDesign,
+    deriveProcessDesignSlug,
+} from "@figaro-protocol/sdk";
 import { hydrateOrReject } from "@/lib/registries/useAgreementRegistry";
-import { deriveProcessDesignSlug } from "@/lib/shared/processDesign";
 
 describe("ViewProcessDesignClient — a failed binding read surfaces no process design", () => {
     it("bindings read fails: the one line that says so, and no 'Reclaim stake' for the event's registeredBy", async () => {

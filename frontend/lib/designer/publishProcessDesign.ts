@@ -24,7 +24,7 @@
  *      Before the call, a CLIENT-SIDE publish guard checks
  *      that the agreement count fits the per-process gas
  *      ceiling, derived at runtime from the active chain's block gas limit
- *      via `maxOrdersResolvablePerProcess` in `@/lib/shared/chainGasCeilings`.
+ *      via `maxOrdersResolvablePerProcess` in `@figaro-protocol/sdk`.
  *      The count is not a contract parameter and is never stored on-chain.
  *
  * No graceful retry, no optimistic UI — the publish is a single atomic
@@ -39,12 +39,19 @@ import { requirePresent, simulateWrite, simulateWriteVerify } from "@/lib/shared
 import { useTrackedWrite } from "@/lib/shared/useTrackedWrite";
 import { DEFAULT_IPFS_SERVICE } from "@/lib/shared/ipfsService";
 import type { DesignSnapshot } from "@/lib/designer/syntheticDesignStore";
-import { assertPublicClauseValues, canonicalize, composeOrderAgreement, serializeProcessDesign, type RegisteredAgreement, type SpecSource } from "@figaro-protocol/sdk";
+import {
+    assertPublicClauseValues,
+    canonicalize,
+    composeOrderAgreement,
+    serializeProcessDesign,
+    type RegisteredAgreement,
+    type SpecSource,
+    deriveProcessDesignSlug,
+    maxOrdersResolvablePerProcess,
+} from "@figaro-protocol/sdk";
 import { snapshotToProcessDesign } from "@/lib/designer/draftToProcessDesign";
 import { specSource } from "@/lib/shared/clauseSpecSource";
-import { deriveProcessDesignSlug } from "@/lib/shared/processDesign";
 import { hexEqual } from "@/lib/shared/evm";
-import { maxOrdersResolvablePerProcess } from "@/lib/shared/chainGasCeilings";
 import { AGREEMENT_KIND, KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, getKeyRegistry } from "@/lib/registries/contracts";
 import {
     readAgreementBinding,
@@ -178,7 +185,7 @@ export function usePublishProcessDesign() {
         // resolveProcess within a block. Same ceiling the designer canvas gates
         // node addition on, so a process design designed there never trips this — the
         // guard catches forked / hand-crafted process designs. (Commit landing rate is
-        // a checkout-time signal, not a size cap; see chainGasCeilings.)
+        // a checkout-time signal, not a size cap; see the SDK's gasCeilings.ts.)
         const perProcessCap = await maxOrdersResolvablePerProcess(client);
         if (snapshot.orders.length > perProcessCap) {
             throw new Error(

@@ -19,7 +19,13 @@ import { ZERO_ADDRESS } from "@/lib/shared/evm";
 import { renderHook } from "@testing-library/react";
 import { caught } from "../support/readStates";
 import { TX, writeClient } from "../support/writeSiteMock";
-import { agreementHashOf, type Hex, type ProcessDesign, type RegisteredAgreement } from "@figaro-protocol/sdk";
+import {
+    agreementHashOf,
+    type Hex,
+    type ProcessDesign,
+    type RegisteredAgreement,
+    type MemberProfileMetadata,
+} from "@figaro-protocol/sdk";
 import { pinSpec } from "./primeClauseSpecs";
 import { loadPinnedSpecs } from "../support/pinnedSpec";
 
@@ -97,7 +103,6 @@ import { publishMemberCatalog } from "@/lib/registries/catalogPublisher";
 import { usePublishMemberProfile } from "@/lib/registries/usePublishMemberProfile";
 import { useUpdateMemberProfile } from "@/lib/registries/useUpdateMemberProfile";
 import type { DesignSnapshot } from "@/lib/designer/syntheticDesignStore";
-import type { MemberProfileMetadata } from "@/lib/registries/memberProfileMetadata";
 import { BLINDING_FIELD } from "../support/privateGradeClause";
 
 beforeAll(async () => {

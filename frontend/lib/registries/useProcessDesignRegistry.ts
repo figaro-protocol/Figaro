@@ -14,7 +14,13 @@
  */
 
 import { isValidAddress } from "@/lib/shared/evm";
-import { anchorProcessDesign, type Anchored, type HydratedProcessDesign } from "@figaro-protocol/sdk";
+import {
+    anchorProcessDesign,
+    type Anchored,
+    type HydratedProcessDesign,
+    deriveProcessDesignSlug,
+    type ProcessDesign,
+} from "@figaro-protocol/sdk";
 import { KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, getKeyRegistry } from "@/lib/registries/contracts";
 import { safeJsonParse } from "@/lib/shared/safeJson";
 import { keyRegisterRevertMessage } from "@/lib/registries/registryRevertMessages";
@@ -22,12 +28,8 @@ import type { RevertMessage } from "@/lib/shared/errors";
 import { createRegistryEventScan, keyRegistryRows, useDesurfaced } from "@/lib/registries/registryEventScan";
 import { fetchPinnedDocument, readRegistryBinding } from "@/lib/registries/registryDocument";
 import { hydrateAnchoredProcessDesign, getProcessDesignRefusal, getRegisteredAgreementLoadError } from "@/lib/registries/useAgreementRegistry";
-import {
-    deriveProcessDesignSlug,
-    type ProcessDesign,
-} from "@/lib/shared/processDesign";
 
-// Per-process gas ceiling lives in `@/lib/shared/chainGasCeilings`
+// Per-process gas ceiling lives in `@figaro-protocol/sdk`
 // (`maxOrdersResolvablePerProcess`) — the ceiling depends on the active
 // chain's block gas limit; it is never a hardcoded literal. Callers that
 // need the chain-aware cap import `maxOrdersResolvablePerProcess` directly.

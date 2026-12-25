@@ -24,7 +24,8 @@ vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => specs.
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => specs.client }));
 // The chain's two ceilings: one order resolves per process, so the blank
 // canvas's root already stands at the cap.
-vi.mock("@/lib/shared/chainGasCeilings", () => ({
+vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@figaro-protocol/sdk")>()),
     maxOrdersResolvablePerProcess: async () => 1,
     maxCommitsLandableInOneBlock: async () => 1,
 }));

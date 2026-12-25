@@ -16,7 +16,7 @@ import {
     listCatalogSourcedClauses,
     type KnownClause,
 } from "@/lib/shared/clauseSpecSource";
-import type { CatalogItemMetadata } from "@/lib/registries/memberCatalogMetadata";
+import type { CatalogItemMetadata } from "@figaro-protocol/sdk";
 
 /**
  * Validate an item's catalog-sourced clause values against each clause's

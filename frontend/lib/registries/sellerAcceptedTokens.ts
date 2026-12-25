@@ -16,8 +16,7 @@
  */
 
 import { useMemo } from "react";
-import { designClauseSets, readUtilityTokenPins } from "@figaro-protocol/sdk";
-import type { AcceptedTokenMetadata } from "@/lib/registries/acceptedTokenMetadata";
+import { designClauseSets, readUtilityTokenPins, type AcceptedTokenMetadata } from "@figaro-protocol/sdk";
 import { useMemberBoundProcessDesigns } from "@/lib/registries/useMemberBoundProcessDesigns";
 import { useProcessDesignChoices } from "@/lib/registries/processDesignChoices";
 import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";

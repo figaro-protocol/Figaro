@@ -28,7 +28,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { parseMembersRegistryLogs } from "@figaro-protocol/sdk";
+import { parseMembersRegistryLogs, type MemberProfileMetadata, type MemberCatalogMetadata } from "@figaro-protocol/sdk";
 import { foldMemberRegistrations, type MemberRegistration } from "@/lib/registries/membersRegistryIndexer";
 import { MEMBERS_REGISTRY_ABI, getMembersRegistry } from "@/lib/registries/contracts";
 import { createRegistryEventScan, useDesurfaced } from "@/lib/registries/registryEventScan";
@@ -36,8 +36,6 @@ import { fetchMemberProfile } from "@/lib/registries/profileFetcher";
 import { fetchMemberCatalog } from "@/lib/registries/catalogFetcher";
 import { scheduleContentRetry } from "@/lib/shared/ipfsService";
 import { ABSENT, FAILED, PENDING, mapRead, present, unreadOf, type NetworkRead } from "@/lib/shared/networkRead";
-import type { MemberProfileMetadata } from "@/lib/registries/memberProfileMetadata";
-import type { MemberCatalogMetadata } from "@/lib/registries/memberCatalogMetadata";
 
 export interface RegisteredMemberRow extends MemberRegistration {
     /** The pinned profile, once read; null while its first read is in flight,

@@ -28,8 +28,7 @@ import { expect, type Page } from '@playwright/test';
 import { sellerPageHref } from '@/lib/registries/memberListing';
 import { test, gotoAsWallet, ANVIL_ACCOUNTS } from './devnet-multi-test';
 import type { Hex } from 'viem';
-import { KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND } from '@figaro-protocol/sdk';
-import { deriveProcessDesignSlug } from '@/lib/shared/processDesign';
+import { KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, deriveProcessDesignSlug } from '@figaro-protocol/sdk';
 import {
     discoverAnchoredProcessDesigns, latestMemberProfileURI, localPublicClient, referenceProcessDesignSlug, referenceProcessDesignHash, keyRegistryAddress, registeredKeys, pinnedCatalogOf,
     sellerProcessDesignRows,

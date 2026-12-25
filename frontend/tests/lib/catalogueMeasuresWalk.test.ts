@@ -10,7 +10,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { checkoutMeasureRefusals, planProcessOrders } from "@/lib/checkout/processDesignCheckout";
 import type { BoundProcessDesign } from "@/lib/registries/useMemberBoundProcessDesigns";
 import { publishMemberCatalog } from "@/lib/registries/catalogPublisher";
-import { parseMemberCatalogDocument } from "@/lib/registries/memberCatalogMetadataParser";
+import { parseMemberCatalogDocument } from "@figaro-protocol/sdk";
 import { hydrateAuthored, keyOf, primeClauseSpecs } from "./primeClauseSpecs";
 import { BUYER, TOKEN, SELLER } from "../support/parties";
 

@@ -18,14 +18,13 @@ import { TransactionReceipt } from "@/components/shared/TransactionReceipt";
 import { useMounted } from "@/lib/shared/useMounted";
 import { onboardingStepLabel, useOnboardingState } from "@/lib/registries/onboardingState";
 import { sellerPageHref } from "@/lib/registries/memberListing";
-import { deriveProcessDesignSlug } from "@/lib/shared/processDesign";
+import { deriveProcessDesignSlug, type MemberProfileMetadata } from "@figaro-protocol/sdk";
 import { bindingIdOf } from "@/lib/shared/bindingId";
 import {
     useMemberProfile,
     useRegistrationDeposit,
     useWithdrawalCooldown,
 } from "@/lib/registries/useMembersRegistry";
-import { type MemberProfileMetadata } from "@/lib/registries/memberProfileMetadata";
 import { cooldownPhrase } from "@/lib/registries/cooldownPhrase";
 import { usePublishMemberProfile } from "@/lib/registries/usePublishMemberProfile";
 import { useDraftAcceptedTokens } from "@/lib/registries/sellerAcceptedTokens";

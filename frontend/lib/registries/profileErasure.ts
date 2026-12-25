@@ -14,7 +14,7 @@
  * erasure is idempotent (unpinning an absent pin is absence).
  */
 import { extractIpfsCid, type IpfsService } from "@/lib/shared/ipfsService";
-import type { MemberProfileMetadata } from "@/lib/registries/memberProfileMetadata";
+import type { MemberProfileMetadata } from "@figaro-protocol/sdk";
 import { extractErrorMessage } from "@/lib/shared/errors";
 
 /** The URI-valued fields a profile document can reference on IPFS. */

@@ -12,7 +12,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import { ProcessDesignsShowcase } from "@/app/(marketing)/(participate)/communities/_components/ProcessDesignsShowcase";
-import { deriveProcessDesignSlug } from "@/lib/shared/processDesign";
+import { deriveProcessDesignSlug } from "@figaro-protocol/sdk";
 import { processDesignChoice } from "../support/processDesignChoice";
 
 const m = vi.hoisted(() => ({

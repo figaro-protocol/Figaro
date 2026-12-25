@@ -1,7 +1,7 @@
 #!/bin/bash
 # lint-chain-gas.sh — Gate: the per-order gas constants in
-# sdk/src/gasCeilings.ts (the canonical TS home; the frontend's
-# chainGasCeilings.ts is a re-export) must byte-match the Foundry
+# sdk/src/gasCeilings.ts (the canonical TS home, which the frontend
+# imports) must byte-match the Foundry
 # anchor constants in test/core/kernel/GasCeilingTest.t.sol.
 #
 # Source of truth is the Foundry test — that's where the empirical

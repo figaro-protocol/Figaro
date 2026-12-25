@@ -6,7 +6,7 @@ import {
     validateCatalogClauseValues,
 } from "@/lib/registries/catalogClauseValues";
 import { _resetClauseSpecCache_TESTING_ONLY } from "@/lib/shared/clauseSpecSource";
-import type { CatalogItemMetadata } from "@/lib/registries/memberCatalogMetadata";
+import type { CatalogItemMetadata } from "@figaro-protocol/sdk";
 import { authoredSpecSet, primeClauseSpecs } from "./primeClauseSpecs";
 
 /** The key of a spec in clauses/ — computed from its file, so it holds with

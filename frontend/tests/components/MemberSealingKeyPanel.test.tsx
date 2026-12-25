@@ -16,7 +16,7 @@ import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { generateOrderKeypair, SEALING_KEY_SCHEME, verifyPublishedSealingKey } from "@figaro-protocol/sdk/handoff";
-import type { MemberSealingKey } from "@figaro-protocol/sdk";
+import type { MemberSealingKey, MemberProfileMetadata } from "@figaro-protocol/sdk";
 
 /** The member's wallet client, as wagmi answers it: `undefined` before the
  *  wallet is ready. */
@@ -28,7 +28,6 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ 
 import { MemberSealingKeyPanel, sealingKeyStanding } from "@/components/members/MemberSealingKeyPanel";
 import { heldSealingKey, heldSealingKeys, keepSealingKey } from "@/lib/core/witnessContent";
 import { ProfileUpdatedStepFailedError } from "@/lib/registries/useUpdateMemberProfile";
-import type { MemberProfileMetadata } from "@/lib/registries/memberProfileMetadata";
 import { MEMBER_ACCOUNTS, signedKeyFor } from "../support/signedSealingKey";
 
 const MEMBER_ACCOUNT = MEMBER_ACCOUNTS[1]!;

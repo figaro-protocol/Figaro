@@ -1,6 +1,10 @@
-import type { CatalogItemMetadata, UnitSystem } from "@/lib/registries/memberCatalogMetadata";
-import type { AcceptedTokenMetadata } from "@/lib/registries/acceptedTokenMetadata";
-import type { ProcessDesignBindingRecord, MemberAgentServices } from "@/lib/registries/memberProfileMetadata";
+import type {
+    CatalogItemMetadata,
+    UnitSystem,
+    AcceptedTokenMetadata,
+    ProcessDesignBindingRecord,
+    MemberAgentServices,
+} from "@figaro-protocol/sdk";
 
 /**
  * Buyer-side projection of a member's profile + catalog.
