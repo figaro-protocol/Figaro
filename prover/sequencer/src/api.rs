@@ -1066,12 +1066,11 @@ mod funding_door_tests {
     use super::*;
     use crate::rpc_double::{block_at, call_of, hex_value, serve, unserved, Answer, RpcDouble};
     use crate::submitter::{IERC1271WalletCode, IERC20Funding, ERC1271_MAGIC_VALUE};
-    use crate::test_support::{test_app_state, TEST_IDENTITY};
+    use crate::test_support::{test_app_state, test_funding_gate, TEST_IDENTITY};
     use alloy::sol_types::SolCall;
     use alloy_primitives::U256;
     use figaro_kernel::types::Commitment;
     use figaro_prove_test::build_canonical_batch_input;
-    use figaro_test_support::CHAIN_ID;
 
     /// The spender the bonds are approved to in these tests.
     const VERIFIER: Address = Address::repeat_byte(0x0b);
@@ -1118,11 +1117,7 @@ mod funding_door_tests {
     /// canonical commit's buyer, who pays for its order from its own account.
     fn relay(rpc_url: String) -> AppState {
         AppState {
-            funding: Some(FundingGate {
-                rpc_url: rpc_url.clone(),
-                verifier: VERIFIER,
-                chain_id: CHAIN_ID,
-            }),
+            funding: Some(test_funding_gate(rpc_url.clone(), VERIFIER)),
             payments: Some(PaymentGate {
                 operator: signed_commit().1.buyer,
                 ..crate::test_support::test_gate(rpc_url)

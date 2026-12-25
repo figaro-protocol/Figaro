@@ -392,12 +392,12 @@ mod tests {
     async fn a_two_order_resolve_is_rebuilt_from_its_stream_to_the_batch_s_root() {
         let (root_op, sub_op, root, sub, process_id, buyer_sig) =
             crate::test_support::two_order_process();
-        let resolve = figaro_kernel::types::KernelOp::Resolve {
+        let resolve = crate::test_support::resolve_of(
             process_id,
-            running_total: sub.running_total,
-            commitments: vec![root, sub],
+            sub.running_total,
+            vec![root, sub],
             buyer_sig,
-        };
+        );
         let input = figaro_kernel::types::BatchInput {
             operations: vec![root_op, sub_op, resolve],
             ..build_canonical_batch_input()

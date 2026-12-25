@@ -1108,7 +1108,8 @@ pub async fn read_program_vkey(
 mod tests {
     use super::*;
     use crate::test_support::{
-        commitment_of, never_applying_resolve, pending, unsigned_commit, UNREACHABLE_RPC,
+        commitment_of, never_applying_resolve, pending, test_funding_gate, unsigned_commit,
+        UNREACHABLE_RPC,
     };
     use alloy::primitives::{B256, U256};
     use figaro_kernel::types::Commitment;
@@ -1274,11 +1275,7 @@ mod tests {
     /// and the reason says so; a non-commit op is not a funding question.
     #[tokio::test]
     async fn funding_filter_drops_a_commit_it_cannot_verify() {
-        let gate = FundingGate {
-            rpc_url: UNREACHABLE_RPC.to_string(),
-            verifier: Address::repeat_byte(0x02),
-            chain_id: CHAIN_ID,
-        };
+        let gate = test_funding_gate(UNREACHABLE_RPC.to_string(), Address::repeat_byte(0x02));
         let ops = vec![
             pending(
                 1,
@@ -1490,11 +1487,7 @@ mod tests {
     }
 
     fn gate(rpc_url: String) -> FundingGate {
-        FundingGate {
-            rpc_url,
-            verifier: VERIFIER,
-            chain_id: CHAIN_ID,
-        }
+        test_funding_gate(rpc_url, VERIFIER)
     }
 
     // The relay asks the buyer's code the verifier's question, from the
