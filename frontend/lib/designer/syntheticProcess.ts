@@ -17,6 +17,10 @@ import { buildOrderAgreement } from "@figaro-protocol/sdk";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import { draftOrderTopology } from "@/lib/shared/orderTopology";
 
+/** One token in its 18-decimal units: the payment a drawn order shows where
+ *  no order was committed. */
+export const DISPLAY_PAYMENT = 1_000_000_000_000_000_000n;
+
 /** Address space for synthetic actors. Distinct prefix avoids visual confusion with live wallets. */
 export function syntheticAddress(entry: number): `0x${string}` {
     return ("0x" + "de51" + entry.toString(16).padStart(36, "0")) as `0x${string}`;
@@ -133,7 +137,7 @@ export function createSyntheticRootOrder(
 ): CreatedOrder {
     const orderIndex = session.nextOrderIndex++;
     const sellerIndex = session.nextSellerIndex++;
-    const payment = 1_000_000_000_000_000_000n; // 1.0
+    const payment = DISPLAY_PAYMENT;
 
     return buildSyntheticOrder({
         orderId: syntheticBytes32(`order${orderIndex}${session.processId.slice(2, 8)}`),

@@ -118,9 +118,9 @@ import {
     type IpfsService,
 } from "@/lib/shared/ipfsService";
 import { attestationContentFields, getClauseSpec, specSource } from "@/lib/shared/clauseSpecSource";
-import { hexEqual, isBytes32Hex, isEmptyHex } from "@/lib/shared/evm";
+import { hexEqual, isBytes32Hex, isEmptyHex, isBytesHex, isUint8Stage } from "@/lib/shared/evm";
 import { listStorageKeys, readJsonStorage, removeStorage, writeJsonStorage } from "@/lib/shared/storage";
-import { forgetHolderEntries, holderPrefix, usableHolder, type WitnessHolder } from "@/lib/shared/holderStorage";
+import { forgetHolderEntries, holderPrefix, usableHolder, type WitnessHolder, EXPORTED_BY_ANOTHER_HOLDER, NOT_A_FILINGS_EXPORT, isSameHolder } from "@/lib/shared/holderStorage";
 import {
     findRetainedRawCapture,
     forgetHeldRawCaptures,
@@ -342,8 +342,8 @@ export function keepReceivedWitnessContent(holder: WitnessHolder | null | undefi
 function checkedEntry(entry: unknown, contentRef: Hex | string): { content: Anchored<Hex>; received: boolean } | null {
     if (!isBytes32Hex(contentRef) || !entry || typeof entry !== "object") return null;
     const { content, received } = entry as { content?: unknown; received?: unknown };
-    if (typeof content !== "string" || !/^0x([0-9a-fA-F]{2})*$/.test(content)) return null;
-    const anchored = anchorAttestationContent(content as Hex, contentRef);
+    if (!isBytesHex(content)) return null;
+    const anchored = anchorAttestationContent(content, contentRef);
     return anchored ? { content: anchored, received: received === true } : null;
 }
 
@@ -540,7 +540,7 @@ function checkedPresentationContent(stored: unknown): Record<string, string> | n
 
 function validPresentationPlace(place: { orderHash: unknown; clause: unknown; stage: unknown }): boolean {
     return isBytes32Hex(place.orderHash) && isBytes32Hex(place.clause)
-        && typeof place.stage === "number" && Number.isInteger(place.stage) && place.stage >= 0 && place.stage <= 255;
+        && isUint8Stage(place.stage);
 }
 
 /**
@@ -850,23 +850,23 @@ export function importKeptWitnessContent(
     try {
         parsed = JSON.parse(text);
     } catch {
-        return { kept: 0, dropped: 0, refusal: "This file is not an export of private filings." };
+        return { kept: 0, dropped: 0, refusal: NOT_A_FILINGS_EXPORT };
     }
     const file = (parsed && typeof parsed === "object" ? parsed : {}) as {
         format?: unknown; chainId?: unknown; address?: unknown; entries?: unknown; committed?: unknown; presentations?: unknown; captures?: unknown;
         sealingKeys?: unknown;
     };
     if ((file.format !== KEPT_WITNESS_EXPORT_FORMAT && file.format !== KEPT_WITNESS_EXPORT_FORMAT_EARLIER) || !Array.isArray(file.entries)) {
-        return { kept: 0, dropped: 0, refusal: "This file is not an export of private filings." };
+        return { kept: 0, dropped: 0, refusal: NOT_A_FILINGS_EXPORT };
     }
-    if (file.chainId !== owner.chainId || typeof file.address !== "string" || !hexEqual(file.address, owner.address)) {
-        return { kept: 0, dropped: 0, refusal: "This file was exported by another wallet or on another chain." };
+    if (!isSameHolder(file, owner)) {
+        return { kept: 0, dropped: 0, refusal: EXPORTED_BY_ANOTHER_HOLDER };
     }
     let kept = 0;
     for (const raw of file.entries) {
         const e = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
         const stage = e.stage;
-        if (!isBytes32Hex(e.orderHash) || !isBytes32Hex(e.clauseId) || typeof stage !== "number" || !Number.isInteger(stage) || stage < 0 || stage > 255) continue;
+        if (!isBytes32Hex(e.orderHash) || !isBytes32Hex(e.clauseId) || !isUint8Stage(stage)) continue;
         const place = { orderHash: e.orderHash as Hex, clauseId: e.clauseId as Hex, stage, contentRef: e.contentRef as string };
         const checked = checkedEntry({ content: e.content, received: e.received }, place.contentRef);
         if (!checked) continue;

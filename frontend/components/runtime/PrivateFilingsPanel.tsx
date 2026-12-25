@@ -95,10 +95,8 @@ export function PrivateFilingsPanel({ orderHash, path, buyer, seller, attestatio
     const handleSend = useCallback(async () => {
         const count = await deliver("Sending the private filings failed.", async (ctx) => {
             const { count } = await sendPrivateFilings(ctx.channel, {
-                myAddress: ctx.address, recipientAddress: ctx.counterparty, orderId: orderHash,
-                recipientPubKeyHex: ctx.peerPubKey,
+                ...ctx.envelope,
                 filings: heldOwnPrivateFilings(orderHash, attestations, holder && hexEqual(holder.address, ctx.address) ? holder : null),
-                signAuth: ctx.signAuth,
             });
             // The filings are attested already: this send files nothing.
             return { result: count };

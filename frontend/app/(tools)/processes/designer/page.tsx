@@ -6,6 +6,7 @@ import { PublishedList } from "./_components/PublishedList";
 import { ClausesList } from "./_components/ClausesList";
 import { RegisteredAgreementsReclaim } from "./_components/RegisteredAgreementsReclaim";
 import { Breadcrumb } from "@/components/shared/Breadcrumb";
+import { ToolSection } from "@/app/(tools)/_components/ToolSection";
 
 export const metadata: Metadata = withOg({
     title: "Designer — Figaro",
@@ -38,45 +39,33 @@ export default function DesignerLanding() {
                 </div>
             </section>
 
-            <section className="container mx-auto px-6 pb-12 max-w-3xl border-t border-default pt-12">
-                <h2 className="text-heading-h2 text-ink-heading mb-6">
-                    Your drafts
-                </h2>
+            <ToolSection title="Your drafts" bottom="pb-12">
                 <p className="text-sm text-ink-muted mb-6 max-w-2xl">
                     Designs you&apos;ve saved from the composition canvas. Drafts are kept in this browser&apos;s local storage; they don&apos;t leave your machine.
                 </p>
                 <DraftsList />
-            </section>
+            </ToolSection>
 
-            <section className="container mx-auto px-6 pb-12 max-w-3xl border-t border-default pt-12">
-                <h2 className="text-heading-h2 text-ink-heading mb-6">
-                    Your published process designs
-                </h2>
+            <ToolSection title="Your published process designs" bottom="pb-12">
                 <p className="text-sm text-ink-muted mb-6 max-w-2xl">
                     Designs published to the on-chain list of keys, under the process design kind by the connected wallet, or by the address a link names with <code>?wallet=0x…</code>. Reconstructed from <code>Registered</code> events filtered by that address.
                 </p>
                 <PublishedList />
-            </section>
+            </ToolSection>
 
-            <section className="container mx-auto px-6 pb-12 max-w-3xl border-t border-default pt-12">
-                <h2 className="text-heading-h2 text-ink-heading mb-6">
-                    Your registered agreements
-                </h2>
+            <ToolSection title="Your registered agreements" bottom="pb-12">
                 <p className="text-sm text-ink-muted mb-6 max-w-2xl">
                     Agreements registered on the on-chain list of keys, under the agreement kind by the connected wallet, or by the address a link names with <code>?wallet=0x…</code>, reconstructed from <code>Registered</code> events filtered by that address. Only the wallet that registered an agreement reclaims its stake. Reclaiming a stake returns it and de-surfaces the agreement for new compositions; the binding stays anchored, and every process design already composed from it keeps reading it.
                 </p>
                 <RegisteredAgreementsReclaim />
-            </section>
+            </ToolSection>
 
-            <section className="container mx-auto px-6 pb-12 max-w-3xl border-t border-default pt-12">
-                <h2 className="text-heading-h2 text-ink-heading mb-6">
-                    Your clauses
-                </h2>
+            <ToolSection title="Your clauses" bottom="pb-12">
                 <p className="text-sm text-ink-muted mb-6 max-w-2xl">
                     Clauses registered on the on-chain list of keys, under the clause kind by the connected wallet, or by the address a link names with <code>?wallet=0x…</code>. Reconstructed from <code>Registered</code> events filtered by that address. Clauses are first-write-wins and immutable once registered: each is keyed by the hash of its pinned spec.
                 </p>
                 <ClausesList />
-            </section>
+            </ToolSection>
 
         </div>
     );

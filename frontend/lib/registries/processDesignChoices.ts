@@ -13,8 +13,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { activeChain } from "@/lib/shared/chains";
-import { clauseIsProcessLog, getClauseSpec } from "@/lib/shared/clauseSpecSource";
-import { truncateHex } from "@/lib/shared/formatHex";
+import { clauseIsProcessLog } from "@/lib/shared/clauseSpecSource";
 import { agreementClauses, processDesignComposedClauseKeys, rootAgreementOf, type HydratedProcessDesign } from "@figaro-protocol/sdk";
 import { chainById } from "@/lib/shared/chains";
 import { resolveMemberDocumentUri, scheduleContentRetry } from "@/lib/shared/ipfsService";
@@ -22,6 +21,7 @@ import {
     usePublishedProcessDesigns,
     fetchHydratedProcessDesign, getProcessDesignLoadError } from "@/lib/registries/useProcessDesignRegistry";
 import { mapRead, presentValue, type NetworkRead } from "@/lib/shared/networkRead";
+import { clauseTitleOrKey } from "@/lib/shared/clauseTitleOrKey";
 
 /**
  * The `networkTargets` value of an on-chain-registered process design: the name of
@@ -70,7 +70,7 @@ export function requiredCoSellerClauses(hydrated: HydratedProcessDesign): string
  *  the first three inline, summarizes the rest as `+N more`. Callers
  *  typically place the full set in the row's `title` tooltip. */
 export function formatProcessDesignClauseList(clauses: readonly string[]): string {
-    const trimmed = clauses.map((key) => getClauseSpec(key)?.title ?? truncateHex(key, { head: 10, tail: 0 }));
+    const trimmed = clauses.map(clauseTitleOrKey);
     if (trimmed.length <= 3) return trimmed.join(", ");
     return `${trimmed.slice(0, 3).join(", ")}, +${trimmed.length - 3} more`;
 }

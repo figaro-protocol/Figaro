@@ -25,7 +25,7 @@ import { KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, getKeyRegistry } from "@/lib/reg
 import { safeJsonParse } from "@/lib/shared/safeJson";
 import { keyRegisterRevertMessage } from "@/lib/registries/registryRevertMessages";
 import type { RevertMessage } from "@/lib/shared/errors";
-import { createRegistryEventScan, keyRegistryRows, useDesurfaced } from "@/lib/registries/registryEventScan";
+import { createKeyRegistryScan, useDesurfaced } from "@/lib/registries/registryEventScan";
 import { fetchPinnedDocument, readRegistryBinding } from "@/lib/registries/registryDocument";
 import { hydrateAnchoredProcessDesign, getProcessDesignRefusal, getRegisteredAgreementLoadError } from "@/lib/registries/useAgreementRegistry";
 
@@ -94,29 +94,24 @@ export function processDesignRegisterRevertMessage(attemptedSlug: string): Rever
  * flagged — a registering wallet must still see (and reason about) their own
  * withdrawn bindings.
  *
- * The paired scan is the shared factory shape (`createRegistryEventScan`):
+ * The paired scan is the shared factory shape (`createKeyRegistryScan`):
  * both streams ride the event cache through the standalone `publicClient`
  * (so the marketing tier, which mounts no wallet provider, renders it), and
  * `failed` reports a read that THREW — distinct from resolved-empty. To pick
  * up a newly published process design after mount, call `refetch`.
  */
-const useProcessDesignRegistryScan = createRegistryEventScan<PublishedProcessDesign>({
-    getRegistry: getKeyRegistry,
-    kind: PROCESS_DESIGN_KIND,
-    abi: KEY_REGISTRY_ABI,
-    registeredEventName: "Registered",
-    withdrawnEventName: "DepositWithdrawn",
-    label: "usePublishedProcessDesigns",
-    // All rows, flagged — the de-surface policy is applied in
-    // `usePublishedProcessDesigns`, where a consumer that must SHOW withdrawn
-    // stakes (the registry explorer's withdrawn view) can opt out of it.
-    toRows: (registeredLogs, withdrawnLogs) =>
-        keyRegistryRows(registeredLogs, withdrawnLogs, PROCESS_DESIGN_KIND).map(({ key, ...row }): PublishedProcessDesign => ({
-            slug: deriveProcessDesignSlug(key),
-            processDesignHash: key,
-            ...row,
-        })),
-});
+// All rows, flagged — the de-surface policy is applied in
+// `usePublishedProcessDesigns`, where a consumer that must SHOW withdrawn
+// stakes (the registry explorer's withdrawn view) can opt out of it.
+const useProcessDesignRegistryScan = createKeyRegistryScan(
+    PROCESS_DESIGN_KIND,
+    "usePublishedProcessDesigns",
+    ({ key, ...row }): PublishedProcessDesign => ({
+        slug: deriveProcessDesignSlug(key),
+        processDesignHash: key,
+        ...row,
+    }),
+);
 
 /** `opts.ownAct`: the caller acts on the list (checkout's choice of a process
  *  design), and a disagreement with a second reading never fails the scan

@@ -13,6 +13,7 @@ import { verifyTxSuccess, type ReceiptClient } from "@/lib/shared/verifyTxSucces
 import type { Commitment, Hex } from "@figaro-protocol/sdk";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { CONTRACTS } from "@/lib/core/contracts";
+import { BOTH_SIGNATURES_REQUIRED } from "@/lib/shared/errors";
 
 interface CommitBroadcaster {
     (commitment: Commitment, buyerSig: Hex, sellerSig: Hex): Promise<Hex>;
@@ -53,7 +54,7 @@ export async function commitSignedOrder(params: {
     const { payload, commit, publicClient, waitForReceipt = false } = params;
 
     if (!payload.buyerSig || !payload.sellerSig) {
-        throw new Error("Both signatures are required before an order can be committed.");
+        throw new Error(BOTH_SIGNATURES_REQUIRED);
     }
 
     if (canReadCap(publicClient)) {

@@ -36,6 +36,7 @@ import {
 } from "@/lib/shared/clauseSpecSource";
 import { FieldControl } from "@/components/runtime/FieldControl";
 import { truncateHex } from "@/lib/shared/formatHex";
+import { presentValue } from "@/lib/shared/networkRead";
 
 /** The process design hash and each agreement's agreement hash. */
 function CompositionAgreements({ composition }: { composition: { processDesignHash: `0x${string}`; agreementHashes: readonly `0x${string}`[] } }) {
@@ -83,7 +84,7 @@ export function ProcessDesignClausesPanel({
     composition?: { processDesignHash: `0x${string}`; agreementHashes: readonly `0x${string}`[] };
 }) {
     const { read: registeredRead } = useAllRegisteredClauses();
-    const registered = registeredRead.status === "present" ? registeredRead.value : null;
+    const registered = presentValue(registeredRead);
     const { version: specsVersion } = useClauseSpecs();
 
     // Live registry ∩ loaded specs, filtered to process design scope — derived,

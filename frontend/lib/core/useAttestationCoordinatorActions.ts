@@ -12,7 +12,7 @@ import { getAllOrderCommitted, getStringArg } from "@/lib/core/indexer";
 import { committedRowCommitment } from "@/lib/core/signedCommitment";
 import { keccak256 } from "viem";
 import { hexEqual } from "@/lib/shared/evm";
-import { truncateHex } from "@/lib/shared/formatHex";
+import { shortHash } from "@/lib/shared/formatHex";
 import {
     PROVENANCE_LEAF_KEY,
     buildSignedClauseInclusionProof,
@@ -49,7 +49,7 @@ export function attestationReceipt(
     // The clauseId here is a runtime value (the clause being attested), not a
     // hardcoded literal — find its clause by matching the on-chain id.
     const clauseEntry = agreement.clauses.find((s) => hexEqual(s.clause, clauseId));
-    if (!clauseEntry) return { problem: `Clause ${truncateHex(clauseId, { head: 10, tail: 0 })} not committed in the signed agreement` };
+    if (!clauseEntry) return { problem: `Clause ${shortHash(clauseId)} not committed in the signed agreement` };
     return { clauseDataHash: hashClauseData(clauseEntry), proof: buildSignedClauseInclusionProof(agreement, clauseEntry.clause).proof };
 }
 
@@ -141,7 +141,7 @@ export function useAttestationCoordinatorActions({ attestOnBatchPath }: Attestat
         const log = (await getAllOrderCommitted(chainId, { ownAct: true }))
             .find((l) => hexEqual(getStringArg(l, "orderHash"), orderHash));
         if (!log) {
-            const message = `Unable to reconstruct commitment for ${truncateHex(orderHash, { head: 10, tail: 0 })}`;
+            const message = `Unable to reconstruct commitment for ${shortHash(orderHash)}`;
             setError(message);
             throw new Error(message);
         }
@@ -165,7 +165,7 @@ export function useAttestationCoordinatorActions({ attestOnBatchPath }: Attestat
         const path: ResolutionUniverse = hexEqual((log as { address?: string }).address, getBatchVerifier() ?? undefined) ? "batch" : "direct";
         const target = committedRowCommitment({ ...c, orderHash }, chainId, path);
         if (!target) {
-            const message = `The order ${truncateHex(orderHash, { head: 10, tail: 0 })} that this page's endpoint returned does not hash to its own order hash, so no attestation is built on it.`;
+            const message = `The order ${shortHash(orderHash)} that this page's endpoint returned does not hash to its own order hash, so no attestation is built on it.`;
             setError(message);
             throw new Error(message);
         }
@@ -188,7 +188,7 @@ export function useAttestationCoordinatorActions({ attestOnBatchPath }: Attestat
         const holder = address && publicClient?.chain ? { address, chainId: publicClient.chain.id } : null;
         const read = await fetchAgreement(targetCheckoutHash, null, { holder });
         if (read.status !== "present") {
-            const message = `Agreement unavailable for ${truncateHex(targetCheckoutHash, { head: 10, tail: 0 })} — `
+            const message = `Agreement unavailable for ${shortHash(targetCheckoutHash)} — `
                 + `cannot generate inclusion proof`;
             setError(message);
             throw new Error(message);

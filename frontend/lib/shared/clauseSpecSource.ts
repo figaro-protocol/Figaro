@@ -24,7 +24,7 @@ import { parseBlockBinding, type ClauseBlockBinding, type JurisdictionMark, type
 import { PROVENANCE_LEAF_KEY, anchorClauseSpec, deriveAnchored, specCatalogFills, specDesignFills, specEndpoints, specIsProcessLog, specIsProcessDesignScoped, specMarkedFields, specProfileFills, type Anchored, type EndpointsMark, type Hex, type ProjectionHints, type ProjectionSpecView, type SpecSource } from "@figaro-protocol/sdk";
 import { DEFAULT_IPFS_SERVICE, fetchCappedBinary } from "@/lib/shared/ipfsService";
 import { checkContentAddress } from "@figaro-protocol/sdk";
-import { truncateHex } from "@/lib/shared/formatHex";
+import { shortHash } from "@/lib/shared/formatHex";
 
 /** A loaded clause spec: the SDK `ClauseSpec` (content-only — `fields`/`stages`),
  *  the hints the SDK reads from its `block` (`readBlockHints`, the one reading
@@ -267,8 +267,14 @@ export function clauseIsProcessDesignScoped(clauseKey: string): boolean {
  *  one this codebase has never seen. A private field is never among them
  *  (`publicFillNames`). */
 export function clauseDesignFills(clauseKey: string): readonly string[] {
+    return fillsOf(clauseKey, specDesignFills);
+}
+
+/** The public names one fill list of a clause's spec gives; none while the
+ *  spec is not loaded. */
+function fillsOf(clauseKey: string, specFills: typeof specDesignFills): readonly string[] {
     const spec = getClauseSpec(clauseKey);
-    return spec ? publicFillNames(spec, specDesignFills(spec)) : [];
+    return spec ? publicFillNames(spec, specFills(spec)) : [];
 }
 
 /** The names a fill list gives, less every private field of the spec's
@@ -292,8 +298,7 @@ function publicFillNames(spec: ClauseSpec, names: readonly string[]): readonly s
  *  one this codebase has never seen. A private field is never among them
  *  (`publicFillNames`). */
 export function clauseCatalogFills(clauseKey: string): readonly string[] {
-    const spec = getClauseSpec(clauseKey);
-    return spec ? publicFillNames(spec, specCatalogFills(spec)) : [];
+    return fillsOf(clauseKey, specCatalogFills);
 }
 
 /** Every loaded clause identity with catalog-filled fields — the set a
@@ -315,8 +320,7 @@ export function listCatalogSourcedClauses(): readonly KnownClause[] {
  *  one this codebase has never seen. A private field is never among them
  *  (`publicFillNames`). */
 export function clauseProfileFills(clauseKey: string): readonly string[] {
-    const spec = getClauseSpec(clauseKey);
-    return spec ? publicFillNames(spec, specProfileFills(spec)) : [];
+    return fillsOf(clauseKey, specProfileFills);
 }
 
 /** Every loaded clause identity with profile-filled fields — the set the
@@ -540,7 +544,7 @@ export function describeAttestation(
         return { clauseTitle: "Process design provenance", eventLabel: "provenance attested", eventCode: "provenance-leaf" };
     }
     const spec = getClauseSpec(clauseKey);
-    if (!spec) return { clauseTitle: truncateHex(clauseKey, { head: 10, tail: 0 }), eventLabel: `stage ${stage}`, eventCode: `stage-${stage}` };
+    if (!spec) return { clauseTitle: shortHash(clauseKey), eventLabel: `stage ${stage}`, eventCode: `stage-${stage}` };
     // A DECLARED witness stage (spec.stages[stage]) is not a ladder ordinal —
     // labeling it through the committed enum would misread (e.g. a cold-chain
     // reading at stage 1 is not "refrigerated"). The witness's display name is
@@ -627,7 +631,7 @@ export function describeClause(clauseKey: string, data: Record<string, unknown> 
     if (!spec) {
         return {
             clauseKey,
-            title: truncateHex(clauseKey, { head: 10, tail: 0 }),
+            title: shortHash(clauseKey),
             fields: rawFieldDescriptions(d),
             blinded: false,
         };
@@ -678,7 +682,7 @@ export function describeWitness(
     if (!spec || !stageFields) {
         return {
             clauseKey,
-            title: spec?.title ?? truncateHex(clauseKey, { head: 10, tail: 0 }),
+            title: spec?.title ?? shortHash(clauseKey),
             fields: rawFieldDescriptions(d),
             blinded: false,
         };

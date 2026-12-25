@@ -448,7 +448,7 @@ function MarketView({ corpus, state, onQuery }: { corpus: GraphCorpus; state: Da
  */
 function MarketTokenSourceLine({ row, corpus }: { row: MarketRow; corpus: GraphCorpus }) {
     const source = row.tokenSource;
-    const tokenName = (token: string) => corpus.tokenMeta.get(token.toLowerCase())?.symbol ?? truncateHex(token);
+    const tokenName = (token: string) => tokenLabel(corpus, token);
     const designName = (design: string) => corpus.processDesignNames.get(design.toLowerCase()) ?? truncateHex(design);
     if (source.kind === "unknown") return null;
     const run = row.participation.designs;

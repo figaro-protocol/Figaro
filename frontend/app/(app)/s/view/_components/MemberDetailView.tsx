@@ -44,6 +44,8 @@ import { AcceptedTokenList } from "@/components/members/AcceptedTokenList";
 import { MemberBelonging } from "@/components/members/MemberBelonging";
 import { PageUnread } from "@/components/shared/PageUnread";
 import { MemberNotFound } from "@/app/(app)/s/_components/MemberNotFound";
+import { presentValue } from "@/lib/shared/networkRead";
+import { linesOfSeller } from "@/lib/checkout/cartLines";
 
 interface Props {
     sellerAddress: string;
@@ -57,9 +59,7 @@ export function MemberDetailView({ sellerAddress }: Props) {
     useClauseSpecs();
 
     const memberCatalog = useMemo(
-        () => (catalogsRead.status === "present"
-            ? findListingByAddress(catalogsRead.value, sellerAddressLower) ?? null
-            : null),
+        () => findListingByAddress(presentValue(catalogsRead) ?? [], sellerAddressLower) ?? null,
         [catalogsRead, sellerAddressLower],
     );
 
@@ -142,7 +142,7 @@ export function MemberDetailView({ sellerAddress }: Props) {
 
     // The merchant-scoped cart — the basis for the "Review order" summary. The
     // bond math, method choice, and commit all live on the checkout surface.
-    const cartItems = items.filter((it) => it.sellerId === sellerAddressLower);
+    const cartItems = linesOfSeller(items, sellerAddressLower);
     const cartCount = cartItems.reduce((sum, it) => sum + it.quantity, 0);
     // The item's mass and volume are declared in grams and milliliters
     // (`massGrams`, `volumeMl`); they are converted only to a display system

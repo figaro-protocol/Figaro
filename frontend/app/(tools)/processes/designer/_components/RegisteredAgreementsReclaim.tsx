@@ -32,6 +32,7 @@ import { useWithdrawAgreement } from "@/lib/registries/useWithdrawStake";
 import { ReclaimStakeRow } from "@/components/registries/ReclaimStakeRow";
 import { hexEqual } from "@/lib/shared/evm";
 import { plural } from "@/lib/shared/utils";
+import { presentValue } from "@/lib/shared/networkRead";
 
 export function RegisteredAgreementsReclaim() {
     return (
@@ -45,7 +46,7 @@ function AgreementRows({ subject, signer }: ListedAddress) {
     // The connected wallet's own list is what it reclaims from: a disagreement
     // with the wallet's service never fails it (`HistoryReadOptions`).
     const { read, refetch } = usePublishedAgreements(subject, { ownAct: !!signer });
-    const data = read.status === "present" ? read.value : null;
+    const data = presentValue(read);
     const { withdraw } = useWithdrawAgreement();
     // Re-renders as each document is read and verified (the labels read the
     // session cache).

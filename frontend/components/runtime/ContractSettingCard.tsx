@@ -7,6 +7,38 @@ import { Input } from "@/components/ui/Input";
 import { useMounted } from "@/lib/shared/useMounted";
 import { useContractSettingForm, type ContractSettingFormArgs } from "@/lib/composability/useContractSettingForm";
 
+/** A browser setting's two buttons: change what is held, or name one where
+ *  none is (`addLabel`), and clear what is held. */
+export function SettingButtons({ testId, held, addLabel, onChange, onClear }: {
+    testId: string;
+    held: boolean;
+    addLabel: string;
+    onChange: () => void;
+    onClear: () => void;
+}) {
+    return (
+        <div className="flex flex-wrap gap-2">
+            <Button type="button" size="sm" variant="outline" onClick={onChange} data-testid={`${testId}-change`}>
+                {held ? "Change" : addLabel}
+            </Button>
+            {held && (
+                <Button type="button" size="sm" variant="outline" onClick={onClear} data-testid={`${testId}-clear`}>
+                    Clear
+                </Button>
+            )}
+        </div>
+    );
+}
+
+/** What a setting says before it accepts a value. */
+export function BeforeList({ testId, lines }: { testId: string; lines: readonly string[] }) {
+    return (
+        <ol className="list-decimal pl-5 space-y-1 text-xs text-ink-body" data-testid={`${testId}-before`}>
+            {lines.map((line) => <li key={line}>{line}</li>)}
+        </ol>
+    );
+}
+
 /**
  * ContractSettingCard — the card where this browser names one contract for the
  * page's chain. What naming it does is said before an address is accepted
@@ -45,22 +77,11 @@ export function ContractSettingCard<Answer extends { status: "answers" }>({
                 {current(named ? <span className="font-mono break-all" data-testid={`${testId}-current-address`}>{named}</span> : null)}
             </p>
             {!form.editing && (
-                <div className="flex flex-wrap gap-2">
-                    <Button type="button" size="sm" variant="outline" onClick={form.startEditing} data-testid={`${testId}-change`}>
-                        {named ? "Change" : `Name a ${noun}`}
-                    </Button>
-                    {named && (
-                        <Button type="button" size="sm" variant="outline" onClick={form.clear} data-testid={`${testId}-clear`}>
-                            Clear
-                        </Button>
-                    )}
-                </div>
+                <SettingButtons testId={testId} held={!!named} addLabel={`Name a ${noun}`} onChange={form.startEditing} onClear={form.clear} />
             )}
             {form.editing && (
                 <div className="space-y-2" data-testid={`${testId}-form`}>
-                    <ol className="list-decimal pl-5 space-y-1 text-xs text-ink-body" data-testid={`${testId}-before`}>
-                        {before.map((line) => <li key={line}>{line}</li>)}
-                    </ol>
+                    <BeforeList testId={testId} lines={before} />
                     <div className="flex items-center gap-2">
                         <Input
                             type="text"

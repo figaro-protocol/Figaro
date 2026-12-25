@@ -76,13 +76,6 @@
         @apply bg-subtle-hover;
     }
 
-    /* Section card (.card, .section-card) — bg-paper with border-default
-       and the canonical section shadow. */
-    .card,
-    .section-card {
-        @apply bg-paper border border-default rounded-section shadow-section p-xl;
-    }
-
     /* Subtle divider */
     hr {
         @apply border-default my-8;
