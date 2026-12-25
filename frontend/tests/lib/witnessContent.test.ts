@@ -96,7 +96,7 @@ function proximityContent(): Hex {
 const spyOnWarn = () => vi.spyOn(console, "warn").mockImplementation(() => {});
 
 /** Publishes `content` as the proximity clause's stage-1 witness through `pin`. */
-const publishProximity = (content: Hex, pin: Parameters<typeof publishWitnessContent>[0]["ipfs"]["pinKeccakRawBlock"]) =>
+const publishProximity = (content: Hex, pin: NonNullable<Parameters<typeof publishWitnessContent>[0]["ipfs"]>["pinKeccakRawBlock"]) =>
     publishWitnessContent({ clauseId: keyOf("figaro-proximity-policy"), stage: 1, content, ipfs: { pinKeccakRawBlock: pin } });
 
 describe("publishWitnessContent", () => {
