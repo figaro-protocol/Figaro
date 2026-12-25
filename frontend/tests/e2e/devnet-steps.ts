@@ -429,26 +429,29 @@ export async function registerAgreementFromDrawer(page: Page): Promise<Hex> {
     return agreementHash;
 }
 
-/** The buyer clicks "Place order" once the checkout is ready for it. `ready` is the message of that check, where a spec has its own. */
-export async function placeOrder(page: Page, ready = 'the buyer is connected and the order is ready → "Place order"'): Promise<void> {
+/** The buyer clicks "Place order" once the checkout is ready for it. `ready` is the message of that check, where a spec has its own;
+ *  `patience` is how long the check waits, which a public chain's run lengthens. */
+export async function placeOrder(page: Page, ready = 'the buyer is connected and the order is ready → "Place order"', patience = 20000): Promise<void> {
     const place = page.getByTestId('btn-place-order');
-    await expect(place, ready).toHaveText(/Place order/, { timeout: 20000 });
+    await expect(place, ready).toHaveText(/Place order/, { timeout: patience });
     await place.click();
 }
 
-/** The wallet confirms the agreement the preview shows. `onPreview` reads the open preview before the confirm. */
-export async function confirmPreview(page: Page, onPreview?: (modal: Locator) => Promise<void>): Promise<void> {
+/** The wallet confirms the agreement the preview shows. `onPreview` reads the open preview before the confirm;
+ *  `patience` is how long the step waits for the preview. */
+export async function confirmPreview(page: Page, onPreview?: (modal: Locator) => Promise<void>, patience = 30000): Promise<void> {
     const modal = page.getByTestId('agreement-preview-modal');
-    await modal.waitFor({ state: 'visible', timeout: 30000 });
+    await modal.waitFor({ state: 'visible', timeout: patience });
     await onPreview?.(modal);
     await page.getByTestId('preview-confirm').click();
 }
 
-/** The buyer sends the signed order to the seller, sealed. `sent` is the message of the check that the send was answered. */
-export async function sendSealed(page: Page, sent?: string): Promise<void> {
-    await page.getByTestId('buyer-share-panel').waitFor({ timeout: 60000 });
+/** The buyer sends the signed order to the seller, sealed. `sent` is the message of the check that the send was answered;
+ *  `patience` is how long the step waits for the share panel, then for that answer. */
+export async function sendSealed(page: Page, sent?: string, patience: { panel?: number; answer?: number } = {}): Promise<void> {
+    await page.getByTestId('buyer-share-panel').waitFor({ timeout: patience.panel ?? 60000 });
     await page.getByTestId('send-commitment-sealed').click();
-    await expect(page.getByTestId('commitment-send-status'), sent).toBeVisible({ timeout: 30000 });
+    await expect(page.getByTestId('commitment-send-status'), sent).toBeVisible({ timeout: patience.answer ?? 30000 });
 }
 
 /**
