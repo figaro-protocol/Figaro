@@ -280,17 +280,19 @@ contract AttestationCoordinatorTest is FigaroCoreFixture {
         new AttestationCoordinator(address(0));
     }
 
+    /// @dev One order with the lifecycle clause, committed and resolved.
+    function _commitAndResolve() internal returns (CommitmentTypes.Commitment memory c) {
+        bytes32 processId;
+        (processId,, c) = _commitRootSingle(50 ether, 1, LIFECYCLE_CLAUSE, "");
+        _resolve(processId, c);
+    }
+
     // ═══════════════════════════════════════════════════════════════
     // TEST 13: Seller attestation on resolved order reverts
     // ═══════════════════════════════════════════════════════════════
 
     function test_sellerAttestation_resolvedOrder_reverts() public {
-        (bytes32 processId,, CommitmentTypes.Commitment memory c) = _commitRootSingle(50 ether, 1, LIFECYCLE_CLAUSE, "");
-
-        // Resolve the process
-        CommitmentTypes.Commitment[] memory cs = SigningTestHelper.listOf(c);
-        vm.prank(buyer);
-        core.resolveProcess(processId, cs);
+        CommitmentTypes.Commitment memory c = _commitAndResolve();
 
         // The evidence window closes at resolve (orderStatus == 2)
         vm.prank(seller1);
@@ -303,11 +305,7 @@ contract AttestationCoordinatorTest is FigaroCoreFixture {
     // ═══════════════════════════════════════════════════════════════
 
     function test_buyerAttestation_resolvedOrder_reverts() public {
-        (bytes32 processId,, CommitmentTypes.Commitment memory c) = _commitRootSingle(50 ether, 1, LIFECYCLE_CLAUSE, "");
-
-        CommitmentTypes.Commitment[] memory cs = SigningTestHelper.listOf(c);
-        vm.prank(buyer);
-        core.resolveProcess(processId, cs);
+        CommitmentTypes.Commitment memory c = _commitAndResolve();
 
         vm.prank(buyer);
         vm.expectRevert(AttestationCoordinator.OrderAlreadyResolved.selector);
@@ -345,17 +343,10 @@ contract AttestationCoordinatorTest is FigaroCoreFixture {
         // A committed order in a different process with a different buyer address
         // (seller1 as buyer — irrelevant because the fake isn't committed here).
         address otherBuyer = seller1;
-        CommitmentTypes.Commitment memory c2 = CommitmentTypes.Commitment({
-            processId: bytes32(0),
-            buyer: otherBuyer,
-            seller: seller2,
-            token: address(token),
-            payment: 25 ether,
-            runningTotal: 25 ether,
-            checkoutHash: AgreementTestHelper.singleClauseRoot(LIFECYCLE_CLAUSE, ""),
-            salt: 2,
-            commitDeadline: block.timestamp + 1 hours
-        });
+        CommitmentTypes.Commitment memory c2 = _rootCommitment(25 ether, 2);
+        c2.buyer = otherBuyer;
+        c2.seller = seller2;
+        c2.checkoutHash = AgreementTestHelper.singleClauseRoot(LIFECYCLE_CLAUSE, "");
         bytes memory bs = SigningTestHelper.signCommitment(address(core), c2, SELLER1_KEY); // seller1 acts as buyer here
         bytes memory ss = SigningTestHelper.signCommitment(address(core), c2, SELLER2_KEY);
         core.commit(c2, bs, ss);

@@ -418,17 +418,7 @@ contract DeployWiringTest is Test {
         vm.prank(seller);
         token.approve(core, type(uint256).max);
 
-        c = CommitmentTypes.Commitment({
-            processId: bytes32(0),
-            buyer: buyer,
-            seller: seller,
-            token: address(token),
-            payment: 100 ether,
-            runningTotal: 100 ether,
-            checkoutHash: keccak256("the agreement"),
-            salt: 1,
-            commitDeadline: block.timestamp + 1 hours
-        });
+        c = SigningTestHelper.rootOrder(buyer, seller, address(token), 100 ether, keccak256("the agreement"), 1);
         (bytes32 processId,) = FigaroCore(core)
             .commit(
                 c,

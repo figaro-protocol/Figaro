@@ -283,6 +283,29 @@ library SigningTestHelper {
 
     // ── Fixtures ─────────────────────────────────────────────────────
 
+    /// @dev The first order of a process: the running total is its payment,
+    ///      and its deadline an hour after this block.
+    function rootOrder(
+        address buyer,
+        address seller,
+        address token,
+        uint256 payment,
+        bytes32 checkoutHash,
+        uint256 salt
+    ) internal view returns (CommitmentTypes.Commitment memory) {
+        return CommitmentTypes.Commitment({
+            processId: bytes32(0),
+            buyer: buyer,
+            seller: seller,
+            token: token,
+            payment: payment,
+            runningTotal: payment,
+            checkoutHash: checkoutHash,
+            salt: salt,
+            commitDeadline: block.timestamp + 1 hours
+        });
+    }
+
     /// @dev The commitment a JSON fixture holds at `at`. A number is read
     ///      whether the fixture writes it as a JSON number or as a decimal
     ///      string (a uint256 does not fit JSON's number).

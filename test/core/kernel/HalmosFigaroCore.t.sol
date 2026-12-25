@@ -311,8 +311,7 @@ contract HalmosFigaroCore is Test {
         (bytes32 processId,) = _commitSigned(c);
 
         // Resolve
-        CommitmentTypes.Commitment[] memory commitments = new CommitmentTypes.Commitment[](1);
-        commitments[0] = c;
+        CommitmentTypes.Commitment[] memory commitments = SigningTestHelper.listOf(c);
 
         vm.prank(buyer);
         core.resolveProcess(processId, commitments);
@@ -343,8 +342,7 @@ contract HalmosFigaroCore is Test {
         // After commit: status = 1 (committed)
         assert(core.orderStatus(orderHash) == 1);
 
-        CommitmentTypes.Commitment[] memory commitments = new CommitmentTypes.Commitment[](1);
-        commitments[0] = c;
+        CommitmentTypes.Commitment[] memory commitments = SigningTestHelper.listOf(c);
 
         vm.prank(buyer);
         core.resolveProcess(processId, commitments);
@@ -367,8 +365,7 @@ contract HalmosFigaroCore is Test {
 
         (bytes32 processId,) = _commitSigned(c);
 
-        CommitmentTypes.Commitment[] memory commitments = new CommitmentTypes.Commitment[](1);
-        commitments[0] = c;
+        CommitmentTypes.Commitment[] memory commitments = SigningTestHelper.listOf(c);
 
         // Any caller but the buyer, the seller included, is refused by the
         // buyer gate itself — use low-level call for Halmos
