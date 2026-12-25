@@ -497,16 +497,12 @@ pub fn wallet_code_question(
 /// and when its code refuses the operation.
 fn wallet_code_terms(op: &KernelOp) -> (&'static str, &'static str, &'static str) {
     match op {
-        KernelOp::AttestByWalletCode {
-            role: figaro_kernel::types::AttesterRole::Seller,
-            ..
-        } => (
-            "seller",
-            "AttesterHasNoCode",
-            "WalletCodeAttestationRefused",
-        ),
-        KernelOp::AttestByWalletCode { .. } => {
-            ("buyer", "AttesterHasNoCode", "WalletCodeAttestationRefused")
+        KernelOp::AttestByWalletCode { role, .. } => {
+            let party = match role {
+                figaro_kernel::types::AttesterRole::Seller => "seller",
+                figaro_kernel::types::AttesterRole::Buyer => "buyer",
+            };
+            (party, "AttesterHasNoCode", "WalletCodeAttestationRefused")
         }
         _ => ("buyer", "BuyerHasNoCode", "WalletCodeAuthorizationRefused"),
     }
@@ -762,13 +758,18 @@ sol! {
     }
 }
 
+/// The relay's key, parsed: the one parse of `SEQUENCER_PRIVATE_KEY` and its
+/// one error text.
+fn relay_signer(private_key: &str) -> Result<PrivateKeySigner, String> {
+    private_key
+        .parse()
+        .map_err(|e| format!("SEQUENCER_PRIVATE_KEY is not a private key: {e}"))
+}
+
 /// The account of the relay's key: what it sends from, and what a party
 /// grants its allowance to.
 pub fn operator_of(private_key: &str) -> Result<Address, String> {
-    private_key
-        .parse::<PrivateKeySigner>()
-        .map(|signer| signer.address())
-        .map_err(|e| format!("SEQUENCER_PRIVATE_KEY is not a private key: {e}"))
+    relay_signer(private_key).map(|signer| signer.address())
 }
 
 /// Configuration for the on-chain submitter.
@@ -892,10 +893,7 @@ pub async fn submit_batch(
     let planned = planned + crate::gas::payments_gas(charges.len() as u64);
     let gas_ceiling = crate::gas::settle_ceiling(planned, result.positions.len(), budget);
     // Build provider with signer
-    let signer: PrivateKeySigner = config
-        .private_key
-        .parse()
-        .map_err(|e| transient(format!("invalid private key: {e}")))?;
+    let signer = relay_signer(&config.private_key).map_err(transient)?;
     let from = signer.address();
     let wallet = EthereumWallet::from(signer);
 

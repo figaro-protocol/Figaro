@@ -388,13 +388,10 @@ async fn rate_limit(
     let ip = client_ip(&req);
     if !limiter.admit(ip) {
         warn!(%ip, route = %req.uri().path(), "submission rate limit");
-        return (
+        return refusal(
             StatusCode::TOO_MANY_REQUESTS,
-            Json(ErrorResponse {
-                error: "submission rate limit for this address; retry after the window".to_string(),
-            }),
-        )
-            .into_response();
+            "submission rate limit for this address; retry after the window".to_string(),
+        );
     }
     next.run(req).await
 }
@@ -552,7 +549,7 @@ fn payload_error(route: &'static str, rej: JsonRejection) -> Response {
     // operation takes any. The log carries the status alone, the reason goes
     // to the sender.
     warn!(route, %status, "payload rejected");
-    (status, Json(ErrorResponse { error })).into_response()
+    refusal(status, error)
 }
 
 /// A request body read as `T` exactly as axum's `Json` reads it — the same
@@ -590,15 +587,10 @@ impl StrictJsonRejection {
                 // The path is the sender's to choose, like the body: the log
                 // carries the status alone, the reason goes to the sender.
                 warn!(route, status = %StatusCode::UNPROCESSABLE_ENTITY, "payload carries an unknown field");
-                (
+                refusal(
                     StatusCode::UNPROCESSABLE_ENTITY,
-                    Json(ErrorResponse {
-                        error: format!(
-                            "unknown field `{path}`: the relay's wire format names no such field"
-                        ),
-                    }),
+                    format!("unknown field `{path}`: the relay's wire format names no such field"),
                 )
-                    .into_response()
             }
         }
     }
@@ -684,17 +676,18 @@ fn submit_error(route: &'static str, kind: &'static str, e: SubmitError) -> Resp
     // No operation carries a party's content, so a refusal's reason names
     // fingerprints and addresses alone.
     warn!(route, kind, %status, %error, "submission rejected");
+    refusal(status, error)
+}
+
+/// A refusal as every route answers one: `status`, the reason as JSON.
+fn refusal(status: StatusCode, error: String) -> Response {
     (status, Json(ErrorResponse { error })).into_response()
 }
 
 /// A submission the relay could not verify because the chain could not be
 /// asked: `503`, to retry, its reason with every URL taken out.
 fn unverifiable(error: String) -> Response {
-    (
-        StatusCode::SERVICE_UNAVAILABLE,
-        Json(ErrorResponse { error }),
-    )
-        .into_response()
+    refusal(StatusCode::SERVICE_UNAVAILABLE, error)
 }
 
 fn op_kind(op: &KernelOp) -> &'static str {
@@ -764,13 +757,10 @@ async fn submit_op(
             Ok(Ok(())) => {}
             Ok(Err(unfunded)) => {
                 warn!(route = "/submit", kind, %unfunded, "unfunded commitment refused");
-                return (
+                return refusal(
                     StatusCode::PAYMENT_REQUIRED,
-                    Json(ErrorResponse {
-                        error: format!("unfunded commitment: {unfunded}"),
-                    }),
-                )
-                    .into_response();
+                    format!("unfunded commitment: {unfunded}"),
+                );
             }
             Err(read) => {
                 let read = without_urls(&read);
@@ -794,7 +784,7 @@ async fn submit_op(
                 };
                 let (Refused::Provenance(error) | Refused::Unpaid(error)) = refused;
                 warn!(route = "/submit", kind, %status, %error, "unpaid commitment refused");
-                return (status, Json(ErrorResponse { error })).into_response();
+                return refusal(status, error);
             }
             Err(read) => {
                 let read = without_urls(&read);
@@ -820,13 +810,10 @@ async fn submit_op(
             Ok(Ok(())) => {}
             Ok(Err(refused)) => {
                 warn!(route = "/submit", kind, %refused, "wallet-code operation refused");
-                return (
+                return refusal(
                     StatusCode::BAD_REQUEST,
-                    Json(ErrorResponse {
-                        error: format!("wallet-code operation refused: {refused}"),
-                    }),
-                )
-                    .into_response();
+                    format!("wallet-code operation refused: {refused}"),
+                );
             }
             Err(read) => {
                 let read = without_urls(&read);
