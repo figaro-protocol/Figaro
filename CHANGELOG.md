@@ -29,6 +29,9 @@ Found by reading every change of the duplicates work again, and by running each 
   a failed read left the release empty and the install took whatever was newest. Each reads first.
 - **The guest key build runs cargo with `--locked`** (`scripts/prover-box/build-guest.sh`), as every other cargo
   call of the release does.
+- **The checkout's refused-design test no longer depends on timing.** It read the whole page for "could not be
+  read", and the token's own panel says exactly that once its read fails, so the test passed only while that line
+  had not landed yet (it failed on an idle machine). It reads the page without that panel.
 - **Three tests can now fail:** the figure's locked-equals-paid check sums the figures it draws, where it compared
   two written sums; the trailing slash of the site's address is read from `siteUrl`, where a URL hid it; a
   visitor that is no party is given the time a party's panels take to mount before their absence is asserted.
