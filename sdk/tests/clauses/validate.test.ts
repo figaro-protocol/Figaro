@@ -6,6 +6,14 @@ import { BLINDING_FIELD, parsedSpecWith } from "../specFixtures.js";
 /** The blinding field a private set declares (`parseClauseSpec`), and a value for it. */
 const BLINDING_VALUE = `0x${"5a".repeat(32)}`;
 
+/** A spec of one required field `v`, built in code, whose rule `key` is null:
+ *  `parseClauseSpec` refuses such a spec, so only code can hand one over. */
+const nulled = (field: object, key: string) => {
+    const spec = parsedSpecWith([{ name: "v", required: true, ...field }]);
+    (spec.fields[0] as unknown as Record<string, unknown>)[key] = null;
+    return spec;
+};
+
 describe("validateContent", () => {
     it("accepts a valid object with all required fields", () => {
         const spec = parsedSpecWith([
@@ -319,11 +327,6 @@ describe("validateContent — a value of another type, by the refusal's own word
 
     it("reads a null bound of a spec built in code as zero, never as no bound", () => {
         // `parseClauseSpec` refuses a null bound; a spec built in code can carry one.
-        const nulled = (field: object, bound: string) => {
-            const spec = one(field);
-            (spec.fields[0] as unknown as Record<string, unknown>)[bound] = null;
-            return spec;
-        };
         expect(validateContent({ v: "a" }, nulled({ type: "string" }, "maxLength")).ok).toBe(false);
         expect(validateContent({ v: 1 }, nulled({ type: "integer" }, "max")).ok).toBe(false);
         expect(validateContent({ v: -1 }, nulled({ type: "integer" }, "min")).ok).toBe(false);
@@ -351,11 +354,6 @@ describe("validateContent — a spec built without the parser, with null where a
     // `parseClauseSpec` refuses a null bound, pattern or limit; a caller that hands
     // `validateContent` a spec read from JSON without it can carry one. Such a rule
     // refuses the value, or the call throws: it never lets the value pass unchecked.
-    const nulled = (field: object, key: string) => {
-        const spec = parsedSpecWith([{ name: "v", required: true, ...field }]);
-        (spec.fields[0] as unknown as Record<string, unknown>)[key] = null;
-        return spec;
-    };
     const passes = (content: unknown, spec: ReturnType<typeof parsedSpecWith>) => {
         try {
             return validateContent(content, spec).ok;

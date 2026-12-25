@@ -45,6 +45,7 @@ import {
 } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { foundry } from "viem/chains";
+import { word } from "./hex.js";
 import type { ChildProcess } from "node:child_process";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -78,6 +79,7 @@ import {
     waitForSequencer,
     type RelayConfig,
 } from "./batchHarness.js";
+import { CHAIN_ID } from "./parties.js";
 
 await requireAnvil();
 requireSequencerBinary();
@@ -208,7 +210,7 @@ describe("Batch E2E: a revocation mid-flight dead-letters the revoker alone", ()
         // ── 3. Two commits: buyer × seller A, buyer × seller B ──
         const quote = await sequencerClient.quote();
         const allowance = await grantAllowance(publicClient, buyerWallet, quote.operator, 2n * batchOrderCost(quote, true).allowance);
-        const domain = buildDomain(31337, batchVerifierAddress);
+        const domain = buildDomain(CHAIN_ID, batchVerifierAddress);
         const commitWith = async (seller: typeof sellerAWallet, salt: bigint) => {
             const { commitment, typedData } = buildCommitment(
                 {
@@ -219,7 +221,7 @@ describe("Batch E2E: a revocation mid-flight dead-letters the revoker alone", ()
                     token: tokenAddress,
                     payment: PAYMENT,
                     runningTotal: PAYMENT,
-                    checkoutHash: keccak256(`0x${salt.toString(16).padStart(64, "0")}`),
+                    checkoutHash: keccak256(word(salt)),
                     salt,
                     commitDeadline: computeDeadline(await readChainTimestamp(publicClient)),
                 },
@@ -229,7 +231,7 @@ describe("Batch E2E: a revocation mid-flight dead-letters the revoker alone", ()
             const sellerSig = await seller.signTypedData(typedData);
             const submitted = await sequencerClient.submitCommit(commitment, buyerSig, sellerSig, batchPayment(undefined, allowance));
             expect(typeof submitted.id).toBe("number");
-            return computeOrderHash(commitment, 31337, batchVerifierAddress);
+            return computeOrderHash(commitment, CHAIN_ID, batchVerifierAddress);
         };
         const [orderA, orderB] = await Promise.all([
             commitWith(sellerAWallet, 1n),

@@ -18,6 +18,11 @@
  * - Each act moves the step (signing → awaiting-seller, sharing →
  *   awaiting-seller, committing → done) and a failure records its message
  *   and stands at "error".
+ * - Once the party has confirmed, and before anything is asked of the wallet,
+ *   every act that signs or sends holds the order's deadline against the
+ *   chain's latest block once more (`assertDeadlineStands`): past it, or with
+ *   the chain's time unread, no signature and no bond approval is requested
+ *   and nothing is sent.
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook } from "@testing-library/react";
@@ -39,6 +44,8 @@ import type { FundingQuote } from "@/lib/composability/swapFunding";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 import { acted as run } from "../support/readStates";
 import { oneItemOrder } from "../support/signedOrder";
+import { chainTimeClient } from "../support/chainTimeMock";
+import { CHAIN_TIME_UNREAD_TEXT, DEADLINE_PASSED_TEXT } from "@/lib/checkout/commitDeadline";
 
 const BUYER = ANVIL_ACCOUNTS[1] as Hex;
 const SELLER = ANVIL_ACCOUNTS[2] as Hex;
@@ -59,6 +66,10 @@ const s = vi.hoisted(() => ({
     acts: [] as string[],
     typedData: [] as Array<{ primaryType: string; domain: unknown; message: Record<string, unknown> }>,
     signFails: null as unknown,
+    /** The chain's latest block, as the flow's client reads it; null is a read that fails. */
+    block: { timestamp: 1_000_000_000n } as { timestamp: bigint } | null,
+    /** Runs when the party confirms: what the chain does while the preview is open. */
+    onConfirm: null as null | (() => void),
 }));
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).signingWagmiMock<{ primaryType: string; domain: unknown; message: Record<string, unknown> }>({ address: () => s.address, client: () => s.client }, (typedData) => {
@@ -89,8 +100,8 @@ vi.mock("@figaro-protocol/sdk/agent", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@figaro-protocol/sdk/agent")>()),
     validateDraft: async () => ({ ok: true }),
 }));
-const confirm = vi.fn(async (..._args: unknown[]) => { s.acts.push("confirm"); return true; });
-const commitConfirm = vi.fn(async (..._args: unknown[]) => { s.acts.push("confirm-commit"); return true; });
+const confirm = vi.fn(async (..._args: unknown[]) => { s.acts.push("confirm"); s.onConfirm?.(); return true; });
+const commitConfirm = vi.fn(async (..._args: unknown[]) => { s.acts.push("confirm-commit"); s.onConfirm?.(); return true; });
 vi.mock("@/lib/checkout/orderPreview", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/checkout/orderPreview")>()),
     requestSignConfirmation: (...args: unknown[]) => confirm(...args),
@@ -140,7 +151,9 @@ beforeAll(async () => { await primeClauseSpecs(["figaro-commerce"]); });
 beforeEach(() => {
     sessionStorage.clear();
     s.address = BUYER;
-    s.client = { chain: { id: 31337 } };
+    s.block = { timestamp: 1_000_000_000n };
+    s.onConfirm = null;
+    s.client = { chain: { id: 31337 }, ...chainTimeClient(() => s.block) };
     s.acts = [];
     s.typedData = [];
     s.signFails = null;
@@ -667,5 +680,78 @@ describe("commitOrder — the broadcast of a fully-signed order", () => {
         expect(commitSignedOrder.mock.calls[0][0]).toMatchObject({ waitForReceipt: false });
         expect(value).toBe(`0x${"cc".repeat(32)}`);
         expect(result.current.step).toBe("done");
+    });
+});
+
+// The deadline is held against the chain's latest block before an act is
+// offered (`useCommitActReads`). It can pass while the agreement preview
+// stands open, so the flow reads the chain's time again once the party has
+// confirmed, and before anything is asked of the wallet.
+describe("the order's deadline, read against the chain once the party has confirmed", () => {
+    /** The deadline of every order `preview` builds (`oneItemOrder`). */
+    const DEADLINE = 9_999_999_999n;
+    /** The seller's bond approval, as an act card hands it to the flow (`beforeBroadcast`). */
+    const approveBond = vi.fn(async () => { s.acts.push("approve"); });
+    beforeEach(() => { approveBond.mockClear(); });
+
+    type Flow = ReturnType<typeof useOrderCommitmentFlow>;
+    /** Each act of the flow that asks the wallet for something after a confirm, and the confirm it opens. */
+    const ACTS: ReadonlyArray<readonly [string, string, string, (flow: Flow) => Promise<unknown>]> = [
+        ["the seller's accept (acceptOrder)", SELLER, "confirm", (flow) => {
+            const p = preview();
+            return flow.acceptOrder({ commitment: p.commitment, agreement: p.agreement, buyerSig: BUYER_SIG }, undefined, { beforeBroadcast: approveBond });
+        }],
+        ["the send of an order signed by both (commitOrder)", SELLER, "confirm-commit", (flow) => {
+            const p = preview();
+            return flow.commitOrder({ commitment: p.commitment, agreement: p.agreement, buyerSig: BUYER_SIG, sellerSig: SIG }, { beforeBroadcast: approveBond });
+        }],
+        ["the counter-signature of a draft (counterSignAndReturn)", SELLER, "confirm", (flow) => {
+            const p = preview();
+            return flow.counterSignAndReturn({ commitment: p.commitment, agreement: p.agreement });
+        }],
+        ["the quote of a quote request (quoteAndReturn)", SELLER, "confirm", (flow) => flow.quoteAndReturn(quoteRequestAt500(), 300n)],
+        ["the buyer's signature (signAndShare)", BUYER, "confirm", (flow) => flow.signAndShare(preview())],
+    ];
+
+    describe.each(ACTS)("%s", (_name, wallet, confirmAct, act) => {
+        it.each([
+            ["the deadline passes while the preview is open", { timestamp: DEADLINE + 1n }, DEADLINE_PASSED_TEXT],
+            ["the chain's time cannot be read at the confirm", null, CHAIN_TIME_UNREAD_TEXT],
+        ] as const)("%s: no signature and no bond approval is requested, nothing is sent, and the flow says why", async (_case, atConfirm, text) => {
+            const sent: unknown[] = [];
+            await sellerSendingSealed(async (message: unknown) => { sent.push(message); }, async () => {
+                s.address = wallet;
+                // Offered while the deadline stands; the chain moves with the preview open.
+                s.onConfirm = () => { s.block = atConfirm; };
+                const { result } = renderHook(() => useOrderCommitmentFlow());
+                const { caught } = await run(() => act(result.current));
+                expect((caught as Error).message).toBe(text);
+                // The confirm was the last thing that happened: the wallet was asked for nothing.
+                expect(s.acts).toEqual([confirmAct]);
+                expect(s.typedData).toEqual([]);
+                expect(approveBond).not.toHaveBeenCalled();
+                expect(commitSignedOrder).not.toHaveBeenCalled();
+                expect(shareSignedOrder).not.toHaveBeenCalled();
+                expect(sent).toEqual([]);
+                expect(result.current.error).toBe(text);
+                expect(result.current.step).toBe("error");
+            });
+        });
+    });
+
+    it("at the deadline's own second the accept goes on: the signature, then the bond approval, then the commit", async () => {
+        s.address = SELLER;
+        s.onConfirm = () => { s.block = { timestamp: DEADLINE }; };
+        const { result } = renderHook(() => useOrderCommitmentFlow());
+        const { caught } = await run(() => ACTS[0][3](result.current));
+        expect(caught).toBeUndefined();
+        expect(s.acts).toEqual(["confirm", "sign:Commitment", "approve"]);
+        expect(commitSignedOrder).toHaveBeenCalledTimes(1);
+        expect(result.current.step).toBe("done");
+    });
+
+    it("the two refusals are the words the act cards hold an order with", () => {
+        expect(DEADLINE_PASSED_TEXT).toBe("Its deadline has passed on the chain, so this order can no longer be sent.");
+        expect(CHAIN_TIME_UNREAD_TEXT).toBe("The chain\u2019s time could not be read, so it is not known whether the deadline has passed; nothing is offered until it is read.");
     });
 });

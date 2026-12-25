@@ -5,6 +5,8 @@ import type { VenueEvent, SwapLeg } from "../src/derive/composition.js";
 import { marketShape, participation, participationByMarket, participationOfWallet, walletRecord } from "../src/derive/queries.js";
 import { Topology } from "../src/state.js";
 import type { CoreEvents } from "../src/state.js";
+import { coreEvents } from "./coreLogs.js";
+import { word } from "./hex.js";
 import type { ProcessGraph } from "../src/derive/graphs.js";
 import { OrderState } from "../src/types.js";
 import type { Hex, Address, OrderCommittedEvent } from "../src/types.js";
@@ -16,10 +18,6 @@ const PID2 = "0x0000000000000000000000000000000000000000000000000000000000000011
 const OHASH = "0x0000000000000000000000000000000000000000000000000000000000000002" as Hex;
 const OHASH2 = "0x0000000000000000000000000000000000000000000000000000000000000003" as Hex;
 const OHASH3 = "0x0000000000000000000000000000000000000000000000000000000000000004" as Hex;
-
-function mkEvents(overrides: Partial<CoreEvents> = {}): CoreEvents {
-    return { orderCommitted: [], orderResolved: [], processResolved: [], ...overrides };
-}
 
 function mkCommit(overrides: Partial<OrderCommittedEvent> = {}): OrderCommittedEvent {
     return {
@@ -44,7 +42,7 @@ function mkCommit(overrides: Partial<OrderCommittedEvent> = {}): OrderCommittedE
  *  any other (FigaroCore.sol, `NotProcessBuyer`). The second order's running
  *  total, 250, is the first payment plus its own. */
 function resolvedChainEvents(): CoreEvents {
-    return mkEvents({
+    return coreEvents({
         orderCommitted: [
             mkCommit({ blockNumber: 1 }),
             mkCommit({
@@ -97,7 +95,7 @@ describe("projectResolutionGraph", () => {
     });
 
     it("an active order carries null observed payouts — absence, not expectation", () => {
-        const graph = projectResolutionGraph(mkEvents({ orderCommitted: [mkCommit()] }));
+        const graph = projectResolutionGraph(coreEvents({ orderCommitted: [mkCommit()] }));
         const [entry] = graph.chains.get(PROCESS_ID)!.orders;
         expect(entry.state).toBe(OrderState.Active);
         expect(entry.sellerPayout).toBeNull();
@@ -112,7 +110,7 @@ describe("commitOrder", () => {
      *  process's map can hold them in. The topology replays commits by block,
      *  so the map is rebuilt here in each order. */
     const everyMapOrder = (commits: OrderCommittedEvent[]): Hex[][] => {
-        const process = projectProcessGraph(mkEvents({ orderCommitted: commits })).processes.get(PROCESS_ID)!;
+        const process = projectProcessGraph(coreEvents({ orderCommitted: commits })).processes.get(PROCESS_ID)!;
         const [a, b, c] = [...process.orders];
         return [[a, b, c], [a, c, b], [b, a, c], [b, c, a], [c, a, b], [c, b, a]]
             .map((held) => commitOrder({ ...process, orders: new Map(held) }).map((o) => o.orderHash));
@@ -138,7 +136,7 @@ describe("commitOrder", () => {
 
 describe("projectResolutionGraph — an observed payout of zero", () => {
     it("is carried as zero, never as an absent payout", () => {
-        const graph = projectResolutionGraph(mkEvents({
+        const graph = projectResolutionGraph(coreEvents({
             orderCommitted: [mkCommit()],
             orderResolved: [{ orderHash: OHASH, processId: PROCESS_ID, sellerPayout: 0n, buyerPayout: 0n, blockNumber: 5 }],
         }));
@@ -153,7 +151,7 @@ describe("projectResolutionGraph — an observed payout of zero", () => {
 describe("projectValueFlow", () => {
     it("builds token nodes from resolved denominations and edges from caller-supplied venue logs", () => {
         const resolution = projectResolutionGraph(
-            mkEvents({
+            coreEvents({
                 orderCommitted: [
                     mkCommit(),
                     mkCommit({ orderHash: OHASH2, processId: PID2, token: TOKEN2, payment: 40n, runningTotal: 40n }),
@@ -224,7 +222,7 @@ describe("projectValueFlow", () => {
     });
 
     it("no venue logs supplied means no venue edges — absence, never a bundled venue", () => {
-        const graph = projectValueFlow(projectResolutionGraph(mkEvents()), [], []);
+        const graph = projectValueFlow(projectResolutionGraph(coreEvents()), [], []);
         expect(graph.nodes).toEqual([]);
         expect(graph.edges).toEqual([]);
     });
@@ -233,7 +231,7 @@ describe("projectValueFlow", () => {
 // ── Canonical queries ───────────────────────────────────────────────────────
 
 describe("marketShape", () => {
-    const events = mkEvents({
+    const events = coreEvents({
         orderCommitted: [
             mkCommit({ blockNumber: 1 }),
             mkCommit({
@@ -274,7 +272,7 @@ describe("marketShape", () => {
 
     it("derives chain shapes from caller-supplied parent edges via topological order", () => {
         // Root + two co-equal children of the root: 0-rooted depth 1, width 2.
-        const fanOut = mkEvents({
+        const fanOut = coreEvents({
             orderCommitted: [
                 mkCommit({ blockNumber: 1 }),
                 mkCommit({ orderHash: OHASH2, seller: SELLER2, payment: 50n, runningTotal: 150n, blockNumber: 2 }),
@@ -296,7 +294,7 @@ describe("marketShape", () => {
     });
 
     it("an order whose edges the caller does not know leaves its process unshaped, never a second root", () => {
-        const twoOrders = mkEvents({
+        const twoOrders = coreEvents({
             orderCommitted: [
                 mkCommit({ blockNumber: 1 }),
                 mkCommit({ orderHash: OHASH2, seller: SELLER2, payment: 50n, runningTotal: 150n, blockNumber: 2 }),
@@ -317,7 +315,7 @@ describe("walletRecord", () => {
         // The seller of the first process buys its own inputs in a second
         // process, where it is the root buyer: a wallet's roles are per
         // order, and one process has one buyer.
-        const graph = projectProcessGraph(mkEvents({
+        const graph = projectProcessGraph(coreEvents({
             orderCommitted: [
                 mkCommit({ blockNumber: 1 }),
                 mkCommit({ orderHash: OHASH2, processId: PID2, buyer: SELLER, seller: SELLER2, payment: 60n, runningTotal: 60n, blockNumber: 2 }),
@@ -343,7 +341,7 @@ describe("walletRecord", () => {
     });
 
     it("a wallet with no history resolves to empty arrays — absence, not error", () => {
-        const graph = projectProcessGraph(mkEvents());
+        const graph = projectProcessGraph(coreEvents());
         const record = walletRecord(graph, VENUE);
         expect(record.processesAsRootBuyer).toEqual([]);
         expect(record.ordersAsBuyer).toEqual([]);
@@ -353,21 +351,20 @@ describe("walletRecord", () => {
 
 describe("marketShape and walletRecord — the edges of each check", () => {
     const PID3 = `0x${"00".repeat(31)}21` as Hex;
-    const O = (n: number) => `0x${"00".repeat(31)}${n.toString(16).padStart(2, "0")}` as Hex;
 
     /** Three processes of one buyer in one token. The first has two orders,
      *  at blocks 1 and 7, and is resolved; the two others have one order
      *  each, at blocks 3 and 5, and are open. */
-    const three = mkEvents({
+    const three = coreEvents({
         orderCommitted: [
-            mkCommit({ orderHash: O(0x31), blockNumber: 1 }),
-            mkCommit({ orderHash: O(0x32), seller: SELLER2, payment: 150n, runningTotal: 250n, blockNumber: 7 }),
-            mkCommit({ orderHash: O(0x33), processId: PID2, payment: 70n, runningTotal: 70n, blockNumber: 3 }),
-            mkCommit({ orderHash: O(0x34), processId: PID3, payment: 30n, runningTotal: 30n, blockNumber: 5 }),
+            mkCommit({ orderHash: word(0x31), blockNumber: 1 }),
+            mkCommit({ orderHash: word(0x32), seller: SELLER2, payment: 150n, runningTotal: 250n, blockNumber: 7 }),
+            mkCommit({ orderHash: word(0x33), processId: PID2, payment: 70n, runningTotal: 70n, blockNumber: 3 }),
+            mkCommit({ orderHash: word(0x34), processId: PID3, payment: 30n, runningTotal: 30n, blockNumber: 5 }),
         ],
         orderResolved: [
-            { orderHash: O(0x31), processId: PROCESS_ID, sellerPayout: 300n, buyerPayout: 100n, blockNumber: 8 },
-            { orderHash: O(0x32), processId: PROCESS_ID, sellerPayout: 650n, buyerPayout: 150n, blockNumber: 8 },
+            { orderHash: word(0x31), processId: PROCESS_ID, sellerPayout: 300n, buyerPayout: 100n, blockNumber: 8 },
+            { orderHash: word(0x32), processId: PROCESS_ID, sellerPayout: 650n, buyerPayout: 150n, blockNumber: 8 },
         ],
         processResolved: [{ processId: PROCESS_ID, buyer: BUYER, orderCount: 2n, blockNumber: 8 }],
     });
@@ -396,8 +393,8 @@ describe("marketShape and walletRecord — the edges of each check", () => {
 
     it("gives a group's commit blocks in rising order, whatever order the processes were read in", () => {
         const topology = new Topology();
-        for (const [processId, orderHash, blockNumber] of [[PROCESS_ID, O(0x41), 9], [PID2, O(0x42), 1], [PID3, O(0x43), 5]] as const) {
-            topology.applyEvents(mkEvents({ orderCommitted: [mkCommit({ processId, orderHash, blockNumber })] }));
+        for (const [processId, orderHash, blockNumber] of [[PROCESS_ID, word(0x41), 9], [PID2, word(0x42), 1], [PID3, word(0x43), 5]] as const) {
+            topology.applyEvents(coreEvents({ orderCommitted: [mkCommit({ processId, orderHash, blockNumber })] }));
         }
         const graph: ProcessGraph = { boundary: "protocol-enforced", processes: topology.processes, topology };
         expect([...graph.processes.keys()]).toEqual([PROCESS_ID, PID2, PID3]);
@@ -425,7 +422,7 @@ describe("participation — one reading, asked by market and by wallet", () => {
     // BUYER buys under design A, sells under design B (both in TOKEN), buys
     // again under design A in TOKEN2, and sells in a process no design is
     // known for. SELLER2 stands in the first process only.
-    const events = mkEvents({
+    const events = coreEvents({
         orderCommitted: [
             mkCommit({ processId: P(0x21), orderHash: P(0x31), blockNumber: 1 }),
             mkCommit({ processId: P(0x21), orderHash: P(0x32), seller: SELLER2, payment: 50n, runningTotal: 150n, blockNumber: 2 }),

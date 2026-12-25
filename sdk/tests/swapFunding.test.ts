@@ -20,6 +20,7 @@ import {
     parseAbiParameters,
     toHex,
 } from "viem";
+import { labelHash } from "./hex.js";
 import {
     DISABLED_SWAP_FUNDING_LEG,
     SWAP_WITNESS_PERMIT_TYPES,
@@ -83,7 +84,7 @@ const COMMITMENT: Commitment = {
     token: "0x4444444444444444444444444444444444444444",
     payment: 1000n,
     runningTotal: 1000n,
-    checkoutHash: keccak256(toHex("agreement")),
+    checkoutHash: labelHash("agreement"),
     salt: 7n,
     commitDeadline: 1_900_000_000n,
 };

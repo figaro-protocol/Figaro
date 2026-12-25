@@ -22,6 +22,8 @@ export const CHAIN_ID = 31337;
 export const CORE: Address = "0x5FbDB2315678afecb367f032d93F642f64180aa3";
 export const TOKEN: Address = "0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512";
 export const VERIFIER: Address = "0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0";
+/** The attestation coordinator's address: no contract stands there. */
+export const COORDINATOR: Address = "0x000000000000000000000000000000000000a77e";
 /** The deployment a sealed order and a published sealing key are bound to. */
 export const DEPLOYMENT = { chainId: CHAIN_ID, contract: CORE };
 
@@ -31,6 +33,10 @@ export const SELLER: Address = ANVIL_ACCOUNTS[1];
 export const SELLER2: Address = ANVIL_ACCOUNTS[16];
 /** An account that is no party to the trade. */
 export const OTHER: Address = ANVIL_ACCOUNTS[2];
+
+/** The buyer and the seller the frozen vectors carry (`test/fixtures/`). */
+export const VECTOR_BUYER: Address = "0x0376AAc07Ad725E01357B1725B5ceC61aE10473c";
+export const VECTOR_SELLER: Address = "0xAd29D7a8aD3639F97798c768202F27C1dE81DC55";
 
 export const ZERO_ADDRESS: Address = "0x0000000000000000000000000000000000000000";
 

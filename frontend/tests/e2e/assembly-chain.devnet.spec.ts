@@ -56,15 +56,15 @@
  * Requires Anvil + ./scripts/deploy-local.sh + populate-test-data + Kubo + :3100.
  */
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
-import { createWalletClient, http, parseEther, type Hex } from 'viem';
+import { parseEther, type Hex } from 'viem';
 import { mnemonicToAccount } from 'viem/accounts';
 import {
     confirmAgreementPreviews, discoverSeedAssemblies, latestMemberProfileURI, readLocalDeploymentConfig, memberProfileBindings, keyOf, primeRegisteredClauseSpecs, isBindingOf,
-    waitForConnected, RPC_URL, LOCAL_ANVIL, swapCoordinatorStated, publishSealingKeys, onboardSeller, committedThrough, localPublicClient, checkoutField,
+    waitForConnected, swapCoordinatorStated, publishSealingKeys, onboardSeller, committedThrough, localPublicClient, checkoutField,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS, ANVIL_MNEMONIC } from '../anvilAccounts';
 import { calculateBonds } from '@figaro-protocol/sdk';
-import { TEST_TOKEN_ABI, acceptOrderAs, committedOrders, confirmPreview, placeOrder, resolveProcess, sendSealed, tokenBalance, ensureDesignBound, openAudit, openSellerPage, cartToCheckout, tokenAllowance, authorizeIfAsked, fundBondFromToken, nextCommitted, openOrderPage, expectEvidenceLeaves, designates } from './devnet-steps';
+import { acceptOrderAs, committedOrders, confirmPreview, placeOrder, resolveProcess, sendSealed, tokenBalance, ensureDesignBound, openAudit, openSellerPage, cartToCheckout, tokenAllowance, authorizeIfAsked, fundBondFromToken, nextCommitted, openOrderPage, expectEvidenceLeaves, designates, mintTestTokens } from './devnet-steps';
 
 
 const BUYER = ANVIL_ACCOUNTS[0] as Hex; // anvil[0] — the fixture's default buyer
@@ -186,16 +186,7 @@ test.describe('VALUE-ADDED CHAIN — one buyer binds three sellers; one resolve 
         {
             const held = await balanceOfPermit(COURIER);
             const floor = parseEther('100');
-            if (held < floor) {
-                const courierWallet = createWalletClient({
-                    account: mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 8 }),
-                    chain: LOCAL_ANVIL, transport: http(RPC_URL),
-                });
-                const hash = await courierWallet.writeContract({
-                    address: permitToken, abi: TEST_TOKEN_ABI, functionName: 'mint', args: [COURIER, floor - held],
-                });
-                await publicClient.waitForTransactionReceipt({ hash });
-            }
+            if (held < floor) await mintTestTokens([COURIER], floor - held, permitToken);
         }
 
         const [buyer0, lead0, courier0, supplier0, core0, courierPermit0] = await Promise.all([

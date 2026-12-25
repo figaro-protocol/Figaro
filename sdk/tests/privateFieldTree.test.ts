@@ -53,6 +53,7 @@ import { keyOf, specSourceFromFixtures, specSourceWithRegistrations, viewOf, BLI
 import { createWalletClient, http } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
+import { CHAIN_ID } from "./parties.js";
 
 /** A clause no one has seen, with a private committed set: a value of three
  *  possibilities, a free string, an optional note, and the blinding field. */
@@ -426,7 +427,7 @@ describe("M2. two entries built from the same input data never share a per-field
         const wallet = createWalletClient({ account: BUYER, transport: http("http://localhost:0") });
         const assembly = hydrateAuthored({ agreements: [{ id: "agreement-0", clauses: { [COMMERCE_KEY]: {}, [FLAG.clauseKey]: {} }, follows: [] }] });
         const params = {
-            assembly, seller: S, currency: "0xcccccccccccccccccccccccccccccccccccccccc" as Hex, payment: 1000n, chainId: 31337,
+            assembly, seller: S, currency: "0xcccccccccccccccccccccccccccccccccccccccc" as Hex, payment: 1000n, chainId: CHAIN_ID,
             core: "0x000000000000000000000000000000000000c0de" as Hex, deadline: 1_900_000_000n, specs: SPECS,
             overrides: { [COMMERCE_KEY]: COMMERCE, [FLAG.clauseKey]: input },
         };

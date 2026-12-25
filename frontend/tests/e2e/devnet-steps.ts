@@ -5,7 +5,7 @@
  * a figure, a refusal) stays in the test, between the steps.
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { createWalletClient, formatEther, http, keccak256, parseUnits, stringToHex, type Hex } from 'viem';
+import { createWalletClient, formatEther, http, keccak256, parseEther, parseUnits, stringToHex, type Hex } from 'viem';
 import { privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import { buildCommitment, buildDomain, buildOrderAgreement, buildSignedClauseInclusionProof, calculateBonds, generateSalt, hashClauseData } from '@figaro-protocol/sdk';
 import { ATTESTATION_COORDINATOR_ABI, KEY_REGISTRY_ABI } from '@figaro-protocol/sdk';
@@ -17,7 +17,7 @@ import { serializeCommitmentPayload, type CommitmentPayload } from '@figaro-prot
 import { specSource } from '@/lib/shared/clauseSpecSource';
 import { CORE_ABI } from '@/lib/core/contracts';
 import {
-    anchoredProcessDesignHash, deliveryClauseKeys, discoverSeedAssemblies, ensureDeliveryAssembly, fundDevnetWallets, holdWalletSend, isBindingOf, LOCAL_ANVIL, localPublicClient,
+    anchoredProcessDesignHash, deliveryClauseKeys, discoverAnchoredAssemblies, discoverSeedAssemblies, ensureDeliveryAssembly, holdWalletSend, isBindingOf, LOCAL_ANVIL, localPublicClient,
     memberProfileBindings, pinJSONToIPFS, readLocalDeploymentConfig, RPC_URL, seedRegisteredMember, waitForConnected, authorizeFundingToken, type DiscoveredAssembly,
     type SeedMemberProfile, confirmAgreementPreviews, drawTwoOrderDesign, onboardSeller, publishOrAdoptReviewed, publishSealingKeys, registryClause, reviewDraft, TEST_TOKEN_ABI,
     keyRegistryAddress, registeredKeys,
@@ -70,6 +70,22 @@ export async function resetAllowance(owner: PrivateKeyAccount, spender: Hex, tok
 export async function mintTestTokens(wallets: readonly Hex[], amount: bigint, token = readLocalDeploymentConfig().tokenAddress as Hex): Promise<void> {
     for (const who of wallets) {
         await sendAs(privateKeyToAccount(ANVIL_KEYS[0]), { address: token, abi: TEST_TOKEN_ABI, functionName: 'mint', args: [who, amount] });
+    }
+}
+
+/** Top up wallets the anvil launch never funded (a spec's own derived keys):
+ *  ETH by a plain transfer from anvil[0], as any new wallet receives it, and
+ *  the devnet token through its open mint. Only a wallet below the floor is
+ *  topped up, so a re-run sends nothing it does not need. */
+export async function fundDevnetWallets(wallets: readonly Hex[]): Promise<void> {
+    const publicClient = localPublicClient();
+    const token = readLocalDeploymentConfig().tokenAddress as Hex;
+    for (const who of wallets) {
+        if ((await publicClient.getBalance({ address: who })) < parseEther('1')) {
+            const hash = await walletOf(privateKeyToAccount(ANVIL_KEYS[0])).sendTransaction({ to: who, value: parseEther('10') });
+            await publicClient.waitForTransactionReceipt({ hash });
+        }
+        if ((await tokenBalance(token, who)) < parseEther('100')) await mintTestTokens([who], parseEther('1000'), token);
     }
 }
 
@@ -395,26 +411,47 @@ export async function checkoutLockedTotal(page: Page, decimals: number): Promise
     return parseUnits((await page.getByTestId('checkout-locked-total').textContent({ timeout: 30000 }))?.trim() ?? '', decimals);
 }
 
-/** The buyer clicks "Place order" once the checkout is ready for it. `ready` is the message of that check, where a spec has its own. */
-export async function placeOrder(page: Page, ready = 'the buyer is connected and the order is ready → "Place order"'): Promise<void> {
+
+/**
+ * On the open order's agreements tab, the designer registers the order's
+ * agreement on its own, with no process design published. Returns the hash
+ * the order then binds, read from the bound key's title.
+ */
+export async function registerAgreementFromDrawer(page: Page): Promise<Hex> {
+    const register = page.getByTestId('drawer-register-agreement');
+    await expect(register, 'a composed order offers to register its agreement on its own').toBeEnabled({ timeout: 10000 });
+    await register.click();
+    const bound = page.getByTestId('drawer-bound-agreement-hash');
+    await expect(bound, 'the order binds the agreement it just registered').toBeVisible({ timeout: 60000 });
+    await expect(page.getByTestId('drawer-register-agreement-error')).toHaveCount(0);
+    const agreementHash = (await bound.getAttribute('title')) as Hex;
+    expect(agreementHash, 'the bound key is a full agreement hash').toMatch(/^0x[0-9a-fA-F]{64}$/);
+    return agreementHash;
+}
+
+/** The buyer clicks "Place order" once the checkout is ready for it. `ready` is the message of that check, where a spec has its own;
+ *  `patience` is how long the check waits, which a public chain's run lengthens. */
+export async function placeOrder(page: Page, ready = 'the buyer is connected and the order is ready → "Place order"', patience = 20000): Promise<void> {
     const place = page.getByTestId('btn-place-order');
-    await expect(place, ready).toHaveText(/Place order/, { timeout: 20000 });
+    await expect(place, ready).toHaveText(/Place order/, { timeout: patience });
     await place.click();
 }
 
-/** The wallet confirms the agreement the preview shows. `onPreview` reads the open preview before the confirm. */
-export async function confirmPreview(page: Page, onPreview?: (modal: Locator) => Promise<void>): Promise<void> {
+/** The wallet confirms the agreement the preview shows. `onPreview` reads the open preview before the confirm;
+ *  `patience` is how long the step waits for the preview. */
+export async function confirmPreview(page: Page, onPreview?: (modal: Locator) => Promise<void>, patience = 30000): Promise<void> {
     const modal = page.getByTestId('agreement-preview-modal');
-    await modal.waitFor({ state: 'visible', timeout: 30000 });
+    await modal.waitFor({ state: 'visible', timeout: patience });
     await onPreview?.(modal);
     await page.getByTestId('preview-confirm').click();
 }
 
-/** The buyer sends the signed order to the seller, sealed. `sent` is the message of the check that the send was answered. */
-export async function sendSealed(page: Page, sent?: string): Promise<void> {
-    await page.getByTestId('buyer-share-panel').waitFor({ timeout: 60000 });
+/** The buyer sends the signed order to the seller, sealed. `sent` is the message of the check that the send was answered;
+ *  `patience` is how long the step waits for the share panel, then for that answer. */
+export async function sendSealed(page: Page, sent?: string, patience: { panel?: number; answer?: number } = {}): Promise<void> {
+    await page.getByTestId('buyer-share-panel').waitFor({ timeout: patience.panel ?? 60000 });
     await page.getByTestId('send-commitment-sealed').click();
-    await expect(page.getByTestId('commitment-send-status'), sent).toBeVisible({ timeout: 30000 });
+    await expect(page.getByTestId('commitment-send-status'), sent).toBeVisible({ timeout: patience.answer ?? 30000 });
 }
 
 /**
@@ -683,6 +720,8 @@ export function designates(
 /** `merchant`'s binding of the delivery design names no courier, read from its pinned profile. */
 export async function expectNoCourierDesignated(merchant: Hex, deliveryHash: Hex, message: string): Promise<void> {
     const binding = (await memberProfileBindings(merchant)).find((b) => isBindingOf(b, deliveryHash));
+    // A profile that cannot be read binds nothing, and nothing designates no one: the binding has to be there first.
+    expect(binding, `${message}: the merchant's profile binds the delivery design`).toBeDefined();
     expect(designates(binding, deliveryClauseKeys().courier), message).toBe(false);
 }
 
@@ -866,9 +905,8 @@ type RateTradeSeller = Omit<Parameters<typeof onboardSeller>[1], 'slugs' | 'desi
  */
 export async function signRatePricedOrder(page: Page, trade: {
     buyer: Hex;
-    /** The spec's own search for its design among the anchored ones, by shape. */
-    findDesign: () => Promise<string | undefined>;
-    /** What the drawn order composes beside commerce: the ladder the lead designates by, then the clause the quantity is read from. */
+    /** What the drawn order composes beside commerce: the ladder the lead designates by, then the clause the quantity is read from.
+     *  The design is found among the anchored ones by this shape: a process design holds no value that could name it. */
     clauses: readonly [Hex, Hex];
     designText: Parameters<typeof reviewDraft>[1];
     lead: RateTradeSeller;
@@ -889,7 +927,16 @@ export async function signRatePricedOrder(page: Page, trade: {
     // The canvas steps run only when the chain does not hold the design yet;
     // the check after them runs on every run. Design time is structural: the
     // clauses are selected here, and their values are the buyer's, at checkout.
-    let slug = await trade.findDesign();
+    // Two agreements: the rate-priced one composes commerce, the ladder and
+    // the quantity clause and nothing more; the lead's composes commerce alone.
+    const findDesign = async (): Promise<string | undefined> => (await discoverAnchoredAssemblies()).find((design) => {
+        if (design.agreements.length !== 2) return false;
+        const keysets = design.agreements.map((entry) => Object.keys(entry.clauses ?? {}));
+        const priced = keysets.find((keys) => keys.includes(processClause) && keys.includes(quantityClause));
+        const leading = keysets.find((keys) => !keys.includes(processClause));
+        return !!priced && priced.length === 3 && !!leading && leading.length === 1;
+    })?.slug;
+    let slug = await findDesign();
     const author = async (): Promise<string> => {
         await drawTwoOrderDesign(page);
         await registryClause(page, processClause).check();
@@ -897,7 +944,7 @@ export async function signRatePricedOrder(page: Page, trade: {
         return publishOrAdoptReviewed(page, await reviewDraft(page, trade.designText));
     };
     const published = slug ?? await author();
-    slug = await trade.findDesign();
+    slug = await findDesign();
     expect(slug, messages.designFound).toBe(published);
     const processDesignHash = await anchoredProcessDesignHash(slug!);
 

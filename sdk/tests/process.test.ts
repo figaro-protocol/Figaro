@@ -25,7 +25,7 @@ import { PROVENANCE_LEAF_KEY, buildMerkleRoot, canonicalize, computeClauseLeaf, 
 import { composeAuthoredProcessDesign, composeAuthoredAgreement, composeAuthoredAgreements } from "../src/projection.js";
 import { hydrateAuthored } from "./hydrate.js";
 import { keccakHex, ozVerify, rootOf, utf8Hex } from "./independentMerkle.js";
-import { keyOf, rawSpecOf, specSourceOf, viewOf } from "./specFixtures.js";
+import { keyOf, rawSpecOf, specSourceFromFixtures, specSourceOf, viewOf } from "./specFixtures.js";
 
 describe("processDesignComposedClauseKeys", () => {
     it("unions the assembly-scoped clauses with every agreement's clauses, sorted and de-duplicated", () => {
@@ -234,7 +234,7 @@ describe("an agreement's clauses at checkout", () => {
 
 describe("composeAuthoredAgreement + composeAuthoredProcessDesign (seed-time derivation)", () => {
     const names = ["figaro-commerce", "figaro-applicable-law", "figaro-handoff"];
-    const specs = specSourceOf(names.map((n) => viewOf(rawSpecOf(n))));
+    const specs = specSourceFromFixtures(names);
     /** The commerce clause, named as a designer composes it. */
     const COMMERCE = { "figaro-commerce": {} };
     /** The commerce clause alone: a complete agreement with nothing else composed. */
@@ -369,8 +369,7 @@ describe("composeAuthoredAgreement + composeAuthoredProcessDesign (seed-time der
 });
 
 describe("resolveAuthoredClauseKeys (seed-time authoring resolver)", () => {
-    const specs = specSourceOf(["figaro-commerce", "figaro-applicable-law", "figaro-data-license"]
-        .map((n) => viewOf(rawSpecOf(n))));
+    const specs = specSourceFromFixtures(["figaro-commerce", "figaro-applicable-law", "figaro-data-license"]);
 
     it("rewrites a name-keyed assembly's agreements and assembly-scoped clauses to keys", () => {
         const authored = {

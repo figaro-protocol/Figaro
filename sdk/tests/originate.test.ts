@@ -22,7 +22,7 @@ import { processDesignHashOf } from "../src/process.js";
 import type { Address } from "../src/types.js";
 import { keyOf, specSourceFromFixtures } from "./specFixtures.js";
 import { hydrateAuthored, profileBinding } from "./hydrate.js";
-import { BUYER, SELLER, buyerW, sellerW } from "./offerHandshake.js";
+import { BUYER, CHAIN_NOW, COMMERCE_DESIGN as assembly, DEADLINE, POLICY as policy, SELLER, SPECS, buyerW, itemLine, sellerW } from "./offerHandshake.js";
 import type { PublicClient } from "viem";
 import { makeSellerOfferHandler } from "../src/agent/originate.js";
 import { deriveProcessDesignSlug } from "../src/process.js";
@@ -30,19 +30,14 @@ import type { CommitmentPayload } from "../src/agent/coordination.js";
 import { forgeBuyerOffer } from "./forgeOffer.js";
 import { CORE, TOKEN, CHAIN_ID } from "./parties.js";
 
-const SPECS = specSourceFromFixtures(["figaro-commerce"]);
 
 /** The chain's now the seller legs bound the deadline from: the offers'
  *  deadline (1_900_000_000) is one hour past it. */
-const CHAIN_NOW = 1_900_000_000n - 3600n;
 
-const assembly = hydrateAuthored({
-    agreements: [{ id: "agreement-0", clauses: { [keyOf("figaro-commerce")]: {} }, follows: [] }],
-});
-const overrides = { [keyOf("figaro-commerce")]: { lineItems: [{ itemId: "x", name: "Item", quantity: 1, unitPrice: "1000" }] } };
+const overrides = { [keyOf("figaro-commerce")]: itemLine(1000n) };
 
 function offerParams() {
-    return { assembly: assembly, seller: SELLER.address, currency: TOKEN, payment: 1000n, chainId: CHAIN_ID, core: CORE, deadline: 1_900_000_000n, overrides, specs: SPECS };
+    return { assembly: assembly, seller: SELLER.address, currency: TOKEN, payment: 1000n, chainId: CHAIN_ID, core: CORE, deadline: DEADLINE, overrides, specs: SPECS };
 }
 
 // The seller's own profile, read at acceptance time, binds the assembly the
@@ -50,7 +45,6 @@ function offerParams() {
 const BOUND = profileBinding(assembly);
 
 // A conforming operator policy for the root offer above (payment 1000, TOKEN).
-const policy: OfferPolicy = { requireRootShape: true, currencyAllowlist: [TOKEN], maxValue: 10_000n };
 
 describe("instantiateRootAgreement", () => {
     it("merges overrides onto the assembly's root clause bag", () => {
@@ -334,13 +328,13 @@ describe("the assembly-scope fold at root instantiation (audit hole (a), closed)
         };
         await expect(buildBuyerOffer(buyerW, {
             assembly: mismatched, seller: SELLER.address, currency: TOKEN, payment: 1000n,
-            chainId: CHAIN_ID, core: CORE, deadline: 1_900_000_000n, overrides, specs: FOLD_SPECS,
+            chainId: CHAIN_ID, core: CORE, deadline: DEADLINE, overrides, specs: FOLD_SPECS,
         })).rejects.toThrow(/denominated by design/);
         // And the MATCHING pin signs clean — the fold + fill + gate agree, and
         // the signed root commits the provenance leaf.
         const offer = await buildBuyerOffer(buyerW, {
             assembly: pinned, seller: SELLER.address, currency: TOKEN, payment: 1000n,
-            chainId: CHAIN_ID, core: CORE, deadline: 1_900_000_000n, overrides, specs: FOLD_SPECS,
+            chainId: CHAIN_ID, core: CORE, deadline: DEADLINE, overrides, specs: FOLD_SPECS,
         });
         expect(offer.buyerSig).toBeDefined();
         expect(offer.agreement.provenance?.processDesignHash).toBe(processDesignHashOf(pinned.assembly));
@@ -376,7 +370,7 @@ describe("the designer's values — never changed by a buyer or a seller", () =>
     });
     const params = (extra: Record<string, Record<string, unknown>>) => ({
         assembly: designed, seller: SELLER.address, currency: TOKEN, payment: 1000n,
-        chainId: CHAIN_ID, core: CORE, deadline: 1_900_000_000n, specs: DESIGN_SPECS,
+        chainId: CHAIN_ID, core: CORE, deadline: DEADLINE, specs: DESIGN_SPECS,
         overrides: { ...overrides, [keyOf("figaro-applicable-law")]: FORUM, ...extra },
     });
 
@@ -589,8 +583,7 @@ describe("gateSeller — the head the seller legs share: the wallet's account, t
 });
 
 describe("the seller's deadline cap — the latest deadline it will counter-sign, one field of its offer policy", () => {
-    // The offers above carry deadline 1_900_000_000n.
-    const DEADLINE = 1_900_000_000n;
+    // The offers above carry `DEADLINE`.
     const addresses = { core: CORE } as Parameters<typeof makeSellerOfferHandler>[2];
     const pubAt = (timestamp: bigint) => ({
         getChainId: async () => CHAIN_ID,

@@ -42,6 +42,7 @@ import {
     type Hex,
     type Address,
 } from "viem";
+import { labelHash } from "./hex.js";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { foundry } from "viem/chains";
 import type { ChildProcess } from "node:child_process";
@@ -102,6 +103,7 @@ import {
     type RelayConfig,
 } from "./batchHarness.js";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
+import { CHAIN_ID } from "./parties.js";
 
 // ── The chain and the relay binary, or the file fails ───────────────────────
 
@@ -197,13 +199,13 @@ describe("Batch E2E: SDK → Sequencer → BatchVerifier", () => {
         encodeContentFromSpec(parsedSpec, JSON.parse(CLAUSE_DATA), { stage: 0 }),
     );
     // The process design and the agreement the provenance leaf names.
-    const PROCESS_DESIGN = keccak256(stringToHex("batch-e2e-process-design"));
+    const PROCESS_DESIGN = labelHash("batch-e2e-process-design");
     const agreement: Agreement = {
         version: "a1",
         buyer: buyerAccount.address,
         seller: sellerAccount.address,
         clauses: [{ clause: clauseKey, data: JSON.parse(CLAUSE_DATA) }],
-        provenance: { agreementHash: keccak256(stringToHex("batch-e2e-agreement")), processDesignHash: PROCESS_DESIGN },
+        provenance: { agreementHash: labelHash("batch-e2e-agreement"), processDesignHash: PROCESS_DESIGN },
     };
     const checkoutHash = computeCheckoutHash(agreement);
     // The clause leaf's proof under that root: the attestation carries it.
@@ -274,7 +276,7 @@ describe("Batch E2E: SDK → Sequencer → BatchVerifier", () => {
     /** The first order of a process under `salt`: built under the verifier's
      *  domain and signed by the buyer and the seller. */
     async function signedOrder(salt: bigint) {
-        const domain = buildDomain(31337, batchVerifierAddress);
+        const domain = buildDomain(CHAIN_ID, batchVerifierAddress);
         const { commitment, typedData } = buildCommitment(
             {
                 processId:
@@ -334,13 +336,13 @@ describe("Batch E2E: SDK → Sequencer → BatchVerifier", () => {
         // computeOrderHash derives the root processId itself from the
         // signed commitment (processId = 0) — pass the ORIGINAL struct.
         const processId = hashTypedData(typedData) as Hex;
-        const orderHash = computeOrderHash(commitment, 31337, batchVerifierAddress);
+        const orderHash = computeOrderHash(commitment, CHAIN_ID, batchVerifierAddress);
 
-        const clauseDataHash = keccak256(stringToHex(CLAUSE_DATA));
+        const clauseDataHash = labelHash(CLAUSE_DATA);
         const attestTyped = batchAttestationTypedData(
             "seller",
             { target: commitment, clauseId: clauseKey, stage: 0, contentRef, clauseDataHash, proof: clauseProof },
-            31337,
+            CHAIN_ID,
             batchVerifierAddress,
         );
         // The SDK signs over the order's id under the verifier's domain.
@@ -595,7 +597,7 @@ describe("Batch E2E: SDK → Sequencer → BatchVerifier", () => {
             const allowance = await grantAllowance(publicClient, buyerWallet, quote.operator, batchOrderCost(quote, true).allowance, 1n);
             await inStep.submitCommit(commitment, buyerSig, sellerSig, batchPayment(agreement, allowance));
             const processId = hashTypedData(typedData) as Hex;
-            const orderHash = computeOrderHash(commitment, 31337, batchVerifierAddress);
+            const orderHash = computeOrderHash(commitment, CHAIN_ID, batchVerifierAddress);
             await waitForBatchCount(inStep, 2, 5 * 60_000);
 
             const rootAfterCommit = (await publicClient.readContract({

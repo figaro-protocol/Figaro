@@ -49,17 +49,17 @@
  * ceremony.
  */
 import { test, expect } from './devnet-multi-test';
-import { createWalletClient, http, keccak256, parseEther, type Hex } from 'viem';
+import { keccak256, type Hex } from 'viem';
 import { mnemonicToAccount, privateKeyToAccount } from 'viem/accounts';
 import {
-    publishOrAdoptReviewed, keyOf, primeRegisteredClauseSpecs, composeCommerceOn, E2E_HANDOFF_OVER_XMTP, xmtpInboxOnLocalBroker, openFreshDesigner, RPC_URL, LOCAL_ANVIL,
-    publishSealingKeys, mockBusMessageTypes, reviewDraft, onboardSeller, canvasOrders, openOrderRegistry, localPublicClient, pinnedAgreementText, checkoutField,
+    publishOrAdoptReviewed, keyOf, primeRegisteredClauseSpecs, composeCommerceOn, E2E_HANDOFF_OVER_XMTP, xmtpInboxOnLocalBroker, openFreshDesigner,
+    publishSealingKeys, mockBusMessageTypes, reviewDraft, onboardSeller, canvasOrders, openOrderRegistry, pinnedAgreementText, checkoutField,
 } from './devnet-helpers';
 import { ANVIL_KEYS, ANVIL_MNEMONIC } from '../anvilAccounts';
 import { decodeContentFromSpec, encodeContentFromSpec } from '@figaro-protocol/sdk/clauses';
 import { getClauseSpec } from '@/lib/shared/clauseSpecSource';
 import type { Page } from '@playwright/test';
-import { acceptNextOrder, committedOrders, confirmPreview, openCheckout, placeOrder, sendSealed, tradeBalances, nextCommitted, attestations, openOrders, openOrderPage } from './devnet-steps';
+import { acceptNextOrder, committedOrders, confirmPreview, openCheckout, placeOrder, sendSealed, tradeBalances, nextCommitted, attestations, openOrders, openOrderPage, fundDevnetWallets } from './devnet-steps';
 
 /** The kept private witness entry in this browser whose place ends at the
  *  content reference, read out of band from localStorage; null when none. */
@@ -108,17 +108,9 @@ test.describe('CONTENT DELIVERY — the digital hand-off ceremony, encrypted to 
 
     test('compose → bind → encrypted-transfer checkout → deliver through the panel → rehash matches the on-chain evidence', async ({ page }) => {
 
-        const publicClient = localPublicClient();
-
         // ── FUND the seller wallet (idempotent): a plain ETH transfer from
         //    the buyer — how any new wallet arrives on mainnet. ──
-        if ((await publicClient.getBalance({ address: SELLER })) < parseEther('1')) {
-            const funder = createWalletClient({
-                account: privateKeyToAccount(ANVIL_KEYS[0] as Hex), chain: LOCAL_ANVIL, transport: http(RPC_URL),
-            });
-            const hash = await funder.sendTransaction({ to: SELLER, value: parseEther('10') });
-            await publicClient.waitForTransactionReceipt({ hash });
-        }
+        await fundDevnetWallets([SELLER]);
 
         // ── COMPOSE-OR-ADOPT: author the digital-deliverable assembly on the
         //    real canvas; identity is the composition, so a re-run adopts the

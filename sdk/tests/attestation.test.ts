@@ -6,8 +6,8 @@ import {
     filterByStage,
 } from "../src/derive/attestation.js";
 import type { Address, AttestationEvent } from "../src/types.js";
-import { keccak256, stringToHex, encodeAbiParameters } from "viem";
-import { word } from "./hex.js";
+import { keccak256, encodeAbiParameters } from "viem";
+import { labelHash, word } from "./hex.js";
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -16,7 +16,7 @@ const addr = (n: number): Address =>
 
 // Two arbitrary clause IDs — the filters are clause-agnostic.
 const CLAUSE_A_ID = keccak256(encodeAbiParameters([{ type: "string" }, { type: "uint64" }], ["clause-a", 1n]));
-const CLAUSE_B_ID = keccak256(stringToHex("clause-b"));
+const CLAUSE_B_ID = labelHash("clause-b");
 
 function makeAttestation(overrides: Partial<AttestationEvent> = {}): AttestationEvent {
     return {

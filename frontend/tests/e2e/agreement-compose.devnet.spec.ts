@@ -39,13 +39,13 @@ import {
 import { CORE_ABI } from '@/lib/core/contracts';
 import { test, expect } from './devnet-multi-test';
 import {
-    LOCAL_ANVIL, RPC_URL, discoverAnchoredAssemblies, fundDevnetWallets, keyOf, localPublicClient, pinJSONToIPFS, primeRegisteredClauseSpecs, publishOrAdoptReviewed,
+    LOCAL_ANVIL, RPC_URL, discoverAnchoredAssemblies, keyOf, localPublicClient, pinJSONToIPFS, primeRegisteredClauseSpecs, publishOrAdoptReviewed,
     readAgreementBinding, readLocalDeploymentConfig, referenceAssemblyBuilt, readRegisteredAgreementDocument, waitForConnected, reviewDraft, isRegisteredMember, composeCommerceOn,
     registryClause, composeClauseOn, openOrderAgreements, canvasOrders, openNewDesign,
 } from './devnet-helpers';
 import { makeProbeSpec, registerProbeClause } from './probeAssembly';
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from '../anvilAccounts';
-import { TEST_TOKEN_ABI } from './devnet-steps';
+import { registerAgreementFromDrawer, fundDevnetWallets } from './devnet-steps';
 
 // The buyer is anvil[0] (the minter); the root order's seller is the
 // data-market member A wallet (36) — registered if absent, never re-profiled,
@@ -137,15 +137,7 @@ test.describe('AGREEMENTS — bind a registered agreement, compose a new one, pu
         const buyerWallet = createWalletClient({ account: buyer, chain: LOCAL_ANVIL, transport: http(RPC_URL) });
         const sellerWallet = createWalletClient({ account: seller, chain: LOCAL_ANVIL, transport: http(RPC_URL) });
         const subSellerWallet = createWalletClient({ account: subSeller, chain: LOCAL_ANVIL, transport: http(RPC_URL) });
-        await fundDevnetWallets([subSeller.address]);
-        if ((await publicClient.getBalance({ address: seller.address })) < parseEther('1')) {
-            await receipt(await buyerWallet.sendTransaction({ to: seller.address, value: parseEther('50') }));
-        }
-        for (const [wallet, who] of [[buyerWallet, buyer], [sellerWallet, seller]] as const) {
-            await receipt(await wallet.writeContract({
-                address: token, abi: TEST_TOKEN_ABI, functionName: 'mint', args: [who.address, parseEther('100')],
-            }));
-        }
+        await fundDevnetWallets([subSeller.address, seller.address, buyer.address]);
         // The root seller's member stake is live before the clock moves.
         if (!(await isRegisteredMember(seller.address))) {
             const deposit = await publicClient.readContract({ address: membersRegistry, abi: MEMBERS_REGISTRY_ABI, functionName: 'registrationDeposit' });
@@ -217,16 +209,8 @@ test.describe('AGREEMENTS — bind a registered agreement, compose a new one, pu
         await page.getByTestId('designer-name-input').fill(`Alone ${nonce}`);
 
         await openOrderAgreements(page);
-        const register = page.getByTestId('drawer-register-agreement');
-        await expect(register, 'the composed order offers to register its agreement on its own').toBeEnabled({ timeout: 10000 });
-        await register.click();
-
         // ── REACTION: the agreement binds the registered key. ──
-        const boundKey = page.getByTestId('drawer-bound-agreement-hash');
-        await expect(boundKey, 'the agreement binds the agreement it just registered').toBeVisible({ timeout: 60000 });
-        const agreementHash = (await boundKey.getAttribute('title')) as Hex;
-        expect(agreementHash).toMatch(/^0x[0-9a-f]{64}$/i);
-        await expect(page.getByTestId('drawer-register-agreement-error')).toHaveCount(0);
+        const agreementHash = await registerAgreementFromDrawer(page);
         await expect(page.getByTestId(`drawer-agreement-${agreementHash}`), 'the live registry list now offers it to any assembly')
             .toBeVisible({ timeout: 30000 });
 

@@ -59,14 +59,14 @@ import { test, expect, gotoAsWallet } from './devnet-multi-test';
 import { type Hex } from 'viem';
 import { mnemonicToAccount, privateKeyToAccount } from 'viem/accounts';
 import {
-    confirmAgreementPreviews, discoverAnchoredAssemblies, fundDevnetWallets, isBindingOf, memberProfileBindings, readAgreementBinding, waitForConnected, RPC_URL, LOCAL_ANVIL,
+    confirmAgreementPreviews, discoverAnchoredAssemblies, isBindingOf, memberProfileBindings, readAgreementBinding, waitForConnected, RPC_URL, LOCAL_ANVIL,
     publishSealingKeys, canvasOrders, openOrderRegistry, localPublicClient, keyRegistryAddress, registeredKeys, registryClause, openOrderAgreements, DESIGNER_HUB_PATH, openNewDesign,
 } from './devnet-helpers';
 import { attachLocalSigner } from './local-signer';
 import { makeProbeSpec, publishProbeAssembly, registerProbeClause } from './probeAssembly';
 import { AGREEMENT_KIND } from '@figaro-protocol/sdk';
 import { ANVIL_MNEMONIC } from '../anvilAccounts';
-import { acceptNextOrder, committedOrders, openCheckout, placeOrder, sendSealed, resolveProcess, specKey, stakeBaseline, expectForeignInFlightCaveat, nextCommitted, seedOneItemSeller } from './devnet-steps';
+import { acceptNextOrder, committedOrders, openCheckout, placeOrder, registerAgreementFromDrawer, sendSealed, resolveProcess, specKey, stakeBaseline, expectForeignInFlightCaveat, nextCommitted, seedOneItemSeller, fundDevnetWallets } from './devnet-steps';
 
 
 // anvil[9] — the agreement DESIGNER. Anvil launches 47 unlocked accounts
@@ -135,19 +135,10 @@ test.describe('The list of keys (agreement kind) withdraw — the designer recla
         // ── REGISTER ON ITS OWN (staked intent): the drawer's agreements tab
         //    (AgreementDrawer presentArticles: identity, agreements, registry). ──
         await openOrderAgreements(page);
-        const registerBtn = page.getByTestId('drawer-register-agreement');
-        await expect(registerBtn, 'one composed clause → the register action is open').toBeEnabled({ timeout: 10000 });
-
-        const registerStake = await stakeBaseline(DESIGNER);
-        await registerBtn.click();
-
-        // The order now BINDS the registered key; the bound hash's title is the
+        // The order then BINDS the registered key; the bound hash's title is the
         // full agreementHash (AgreementDrawer `drawer-bound-agreement-hash`).
-        const boundHash = page.getByTestId('drawer-bound-agreement-hash');
-        await expect(boundHash, 'the registration binds the order to its registered agreement').toBeVisible({ timeout: 60000 });
-        await expect(page.getByTestId('drawer-register-agreement-error')).toHaveCount(0);
-        const drawerHash = (await boundHash.getAttribute('title')) as Hex;
-        expect(drawerHash, 'the bound key is a full agreementHash').toMatch(/^0x[0-9a-fA-F]{64}$/);
+        const registerStake = await stakeBaseline(DESIGNER);
+        const drawerHash = await registerAgreementFromDrawer(page);
 
         // The chain fact: exactly one Registered by the designer since
         // the pre-click head (pattern 17), keyed by the drawer's hash. Value

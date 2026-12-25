@@ -22,6 +22,12 @@
  * It owns the EIP-712 domain and the confirm gate — before every sign, and
  * before the standalone commit broadcast (`commitOrder`). It does NOT approve
  * — that is `useTokenApproval`'s job, wired beside the preview.
+ *
+ * Right after each confirm, and before anything is asked of the wallet (a
+ * signature, the bond approval of `beforeBroadcast`, the commit), the order's
+ * deadline is held against the chain's latest block once more
+ * (`assertDeadlineStands`): past it, or with the chain's time unread, the act
+ * stops there.
  */
 import { useCallback, useState } from "react";
 import {
@@ -70,6 +76,7 @@ import {
     type OrderPreview,
     type SwapConfirmationDetails,
 } from "@/lib/checkout/orderPreview";
+import { assertDeadlineStands } from "@/lib/checkout/commitDeadline";
 import { shareSignedOrder } from "@/lib/checkout/orderSignedAndShared";
 import { relayCommitmentPayload } from "@/lib/data/handoff/relayChannel";
 import { NoPushChannelError } from "@/lib/data/handoff/nullChannel";
@@ -518,6 +525,11 @@ export function useOrderCommitmentFlow() {
         // `fee` the order fee when this wallet sends the commit next.
         const approved = await requestSignConfirmation(commitment, agreement, swap, carriedSwaps, fee);
         if (!approved) throw new Error("Signing canceled by user.");
+        // The party has confirmed: the chain's time is read again, before
+        // anything is asked of the wallet. A deadline that passed while the
+        // preview stood open, or a time that cannot be read, stops here, with
+        // no signature made and no bond approval sent (`commitDeadline.ts`).
+        await assertDeadlineStands(publicClient, commitment);
         // The party keeps its own private terms in this browser before it
         // signs: the public pin carries only their data hashes, and its
         // evidence file reads them back from here (`readHeldAgreement`).
@@ -542,7 +554,7 @@ export function useOrderCommitmentFlow() {
             },
         });
         return sig as Hex;
-    }, [address, chainId, signTypedDataAsync]);
+    }, [address, chainId, signTypedDataAsync, publicClient]);
 
     /**
      * BUYER side: sign the previewed order WITHOUT relaying it. Returns the
@@ -1072,6 +1084,9 @@ export function useOrderCommitmentFlow() {
             price.confirmation,
         );
         if (!approved) throw new Error("Commit canceled by user.");
+        // As at the sign step: the deadline is held against the chain's time
+        // once more, before the bond approval and the broadcast.
+        await assertDeadlineStands(publicClient, payload.commitment);
         await opts?.beforeBroadcast?.();
         setStep("committing");
         if (path === "batch") {

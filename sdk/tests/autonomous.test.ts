@@ -8,7 +8,7 @@ import { orderToCommitment, restoreSignedProcessId, computeCommitmentProcessId, 
 import { OrderState } from "../src/types.js";
 import type { Order, Commitment, FigaroAddresses, Address, Hex } from "../src/types.js";
 import type { InitiateProcessAction, ResolveProcessAction, AttestAction } from "../src/agent/proposer.js";
-import { CORE, BUYER, SELLER, TOKEN, CHAIN_ID } from "./parties.js";
+import { CORE, BUYER, SELLER, TOKEN, CHAIN_ID, COORDINATOR } from "./parties.js";
 
 const AGREEMENT = "0x00000000000000000000000000000000000000000000000000000000000a9ee1" as Hex;
 const PROCESS = "0x0000000000000000000000000000000000000000000000000000000000000009" as Hex;
@@ -17,7 +17,6 @@ const addresses: FigaroAddresses = { core: CORE };
 // executeAction throws BEFORE touching either client on every input-missing path.
 const wallet = {} as unknown as WalletClient;
 const pub = {} as unknown as PublicClient;
-const COORDINATOR = "0x000000000000000000000000000000000000a77e" as Address;
 const TX = `0x${"11".repeat(32)}` as Hex;
 
 const DAO = "0x00000000000000000000000000000000000da0da" as Address;
@@ -27,7 +26,7 @@ const DESIGNER = "0x000000000000000000000000000000000000d351" as Address;
  *  order fee's plan makes: the designer of record, a base fee, Multicall3's
  *  code and a simulation in which every call succeeds. */
 const feePub = {
-    getChainId: async () => 31337,
+    getChainId: async () => CHAIN_ID,
     readContract: async () => [DESIGNER, 1n, false] as const,
     getBlock: async () => ({ gasLimit: 30_000_000n, baseFeePerGas: 10n ** 9n }),
     getCode: async () => "0x6000" as Hex,
@@ -241,7 +240,7 @@ describe("executeAction — the success paths reach the writes", () => {
         const bundle = bundleOf(calls[0]);
         // The designer read from the list of keys, the record's DAO, this
         // release's founder, then the commit.
-        expect(bundle.map((c) => c.target)).toEqual([DESIGNER, DAO, founderOf(31337), CORE]);
+        expect(bundle.map((c) => c.target)).toEqual([DESIGNER, DAO, founderOf(CHAIN_ID), CORE]);
         expect(bundle.slice(0, 3).reduce((sum, c) => sum + c.value, 0n)).toBe(orderFee(true, 10n ** 9n));
         expect(bundle[3].callData).toBe(encodeFunctionData({ abi: CORE_ABI, functionName: "commit", args: [root, BUYER_SIG, SELLER_SIG] }));
     });

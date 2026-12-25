@@ -53,17 +53,17 @@
  * Requires Anvil + ./scripts/deploy-local.sh + populate-test-data + Kubo.
  */
 import { test, expect } from './devnet-multi-test';
-import { concat, createWalletClient, http, keccak256, parseEther, type Hex } from 'viem';
+import { concat, keccak256, parseEther, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
     MEMBERS_REGISTRY_ABI, buildSignedClauseInclusionProof, fillProfileClauses, hashClauseData, processDesignHashOf, verifyInclusionProof,
 } from '@figaro-protocol/sdk';
 import { prepareAttestationContent } from '@figaro-protocol/sdk/agent';
 import { getClauseSpec, specSource } from '@/lib/shared/clauseSpecSource';
-import { LOCAL_ANVIL, RPC_URL, chainProfileReader, discoverAnchoredAssemblies, localPublicClient, pinJSONToIPFS, readLocalDeploymentConfig, keyOf, primeRegisteredClauseSpecs, type DiscoveredAssembly } from './devnet-helpers';
+import { chainProfileReader, discoverAnchoredAssemblies, localPublicClient, pinJSONToIPFS, readLocalDeploymentConfig, keyOf, primeRegisteredClauseSpecs, type DiscoveredAssembly } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
-import { TEST_TOKEN_ABI, tokenBalance, sendAs, attestDirect, commitDesignOrder, attestations } from './devnet-steps';
+import { sendAs, attestDirect, commitDesignOrder, attestations, fundDevnetWallets } from './devnet-steps';
 
 
 // ── This spec's DEDICATED wallets (indices 36/37 — see the wallet-allocation
@@ -117,7 +117,6 @@ test.describe('DATA MARKET — dual-posture value legs over the anchored data as
             'full deployment record (run ./scripts/deploy-local.sh)').toBeTruthy();
 
         const publicClient = localPublicClient();
-        const receipt = (hash: Hex) => publicClient.waitForTransactionReceipt({ hash });
         const memberA = privateKeyToAccount(MEMBER_A_KEY);
         const memberB = privateKeyToAccount(MEMBER_B_KEY);
 
@@ -126,19 +125,7 @@ test.describe('DATA MARKET — dual-posture value legs over the anchored data as
         //    ANVIL_ACCOUNTS holds, so 36/37 can be
         //    UNFUNDED — a plain ETH transfer from anvil[0] is how any new
         //    wallet arrives; the open mock mint covers their bonds. ──
-        const funder = createWalletClient({
-            account: privateKeyToAccount(ANVIL_KEYS[0] as Hex), chain: LOCAL_ANVIL, transport: http(RPC_URL),
-        });
-        for (const member of [memberA, memberB]) {
-            if ((await publicClient.getBalance({ address: member.address })) < parseEther('1')) {
-                await receipt(await funder.sendTransaction({ to: member.address, value: parseEther('50') }));
-            }
-        }
-        for (const member of [memberA, memberB]) {
-            if ((await tokenBalance(token, member.address)) < parseEther('50')) {
-                await sendAs(member, { address: token, abi: TEST_TOKEN_ABI, functionName: 'mint', args: [member.address, parseEther('100')] });
-            }
-        }
+        await fundDevnetWallets([memberA.address, memberB.address]);
 
         // ── LIVE STAKES: both members hold an un-withdrawn MembersRegistry
         //    deposit (registered if absent, idempotent), asserted from the

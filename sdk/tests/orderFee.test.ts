@@ -29,29 +29,16 @@ import {
 import { commitAndResolveGasOfOrder } from "../src/gasCeilings.js";
 import { CORE_ABI, PROCESS_DESIGN_KIND } from "../src/abis.js";
 import type { Address, Commitment, Hex } from "../src/types.js";
+import { FEE_DAO as DAO, FEE_DESIGNER as DESIGNER, FEE_ORDER as ROOT, FEE_SIG as SIG } from "./madeUpCommitment.js";
 import { CHAIN_ID } from "./parties.js";
 
 const GWEI = 10n ** 9n;
 const CORE = `0x${"c0".repeat(20)}` as Address;
-const DESIGNER = `0x${"d1".repeat(20)}` as Address;
-const DAO = `0x${"da".repeat(20)}` as Address;
 /** The local chain's, which this release states (`FOUNDER_BY_CHAIN`). */
 const FOUNDER = founderOf(CHAIN_ID);
 const KEYS = `0x${"4e".repeat(20)}` as Address;
 const DESIGN = `0x${"de".repeat(32)}` as Hex;
 const SENDER = `0x${"5e".repeat(20)}` as Address;
-const SIG = `0x${"ab".repeat(65)}` as Hex;
-const ROOT: Commitment = {
-    processId: `0x${"00".repeat(32)}`,
-    buyer: `0x${"b1".repeat(20)}`,
-    seller: `0x${"51".repeat(20)}`,
-    token: `0x${"70".repeat(20)}`,
-    payment: 100n,
-    runningTotal: 100n,
-    checkoutHash: `0x${"cc".repeat(32)}`,
-    salt: 7n,
-    commitDeadline: 1_900_000_000n,
-};
 
 describe("the order's gas and the fee", () => {
     it("is a third of commit and resolve, with the closing's fixed part on the order that opens the process", () => {
@@ -377,16 +364,18 @@ describe("the founder's address", () => {
     });
 
     it("is refused where none is stated", () => {
-        expect(founderOf(31337)).toBe(FOUNDER_BY_CHAIN[31337]);
+        expect(founderOf(CHAIN_ID)).toBe(FOUNDER_BY_CHAIN[CHAIN_ID]);
         expect(() => founderOf(1)).toThrow(/states no founder's address for chain 1/);
         expect(() => founderOf(424242)).toThrow(/chain 424242/);
     });
 });
 
+/** The calldata of a bundle of `c` sent to Multicall3. */
+const input = (c: readonly Call3Value[]) => encodeFunctionData({ abi: MULTICALL3_ABI, functionName: "aggregate3Value", args: [c] });
+
 describe("orderFeePaidIn: the fee read back from the commit's transaction", () => {
     const shares = orderFeeShares(1000n, { designer: DESIGNER, dao: DAO, founder: FOUNDER });
     const { calls } = orderFeeCalls(CORE, ROOT, SIG, SIG, shares);
-    const input = (c: readonly Call3Value[]) => encodeFunctionData({ abi: MULTICALL3_ABI, functionName: "aggregate3Value", args: [c] });
     /** The fee a bundle sent to Multicall3 paid, which the test expects to be read. */
     const read = (c: readonly Call3Value[]) => {
         const paid = orderFeePaidIn({ from: SENDER, to: MULTICALL3_ADDRESS, input: input(c) });
@@ -455,7 +444,6 @@ describe("orderFeePaidIn: the fee read back from the commit's transaction", () =
 describe("orderFeeBundleIn: the one parse of the bundle's calldata", () => {
     const shares = orderFeeShares(1000n, { designer: DESIGNER, dao: DAO, founder: FOUNDER });
     const { calls } = orderFeeCalls(CORE, ROOT, SIG, SIG, shares);
-    const input = (c: readonly Call3Value[]) => encodeFunctionData({ abi: MULTICALL3_ABI, functionName: "aggregate3Value", args: [c] });
     const lower = (c: Call3Value) => ({ ...c, target: c.target.toLowerCase() });
 
     it("splits the calls before the last from the last, in order and as carried", () => {

@@ -42,11 +42,11 @@ import { test, expect } from './devnet-multi-test';
 import { formatUnits, parseUnits, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
-    LOCAL_ANVIL, RPC_URL, confirmAgreementPreviews, discoverAnchoredAssemblies, fillFreelancerChainCheckout, findFreelancerChainAssembly, fundDevnetWallets, isBindingOf, keyOf,
+    LOCAL_ANVIL, RPC_URL, confirmAgreementPreviews, discoverAnchoredAssemblies, fillFreelancerChainCheckout, findFreelancerChainAssembly, isBindingOf, keyOf,
     memberProfileBindings, primeRegisteredClauseSpecs, readLocalDeploymentConfig, waitForConnected, publishSealingKeys,
 } from './devnet-helpers';
 import { attachLocalSigner } from './local-signer';
-import { acceptNextOrder, committedOrders, openCheckout, placeOrder, sendSealed, tokenBalance, resolveProcess, specKey, tokenDecimals, tokenSymbol, nextCommitted, seedOneItemSeller } from './devnet-steps';
+import { acceptNextOrder, committedOrders, openCheckout, placeOrder, sendSealed, tokenBalance, resolveProcess, specKey, tokenDecimals, tokenSymbol, nextCommitted, seedOneItemSeller, fundDevnetWallets } from './devnet-steps';
 
 
 const BUYER_KEY = specKey('checkout-parity.devnet.spec.ts', 'buyer');

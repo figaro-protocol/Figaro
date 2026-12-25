@@ -10,7 +10,6 @@ import {
     hexToBytes,
     http,
     parseAbi,
-    parseEther,
     type Abi,
     type ContractEventName,
     type GetContractEventsParameters,
@@ -419,19 +418,6 @@ export function readLocalDeploymentConfig(): DeploymentConfig {
 // to exercise.)
 
 
-/** MembersRegistry ABI fragment for seedRegisteredMember. Local copy keeps
- *  the seed helper independent of the frontend's full ABI export. */
-const MEMBERS_REGISTRY_REGISTER_ABI = parseAbi([
-    'function register(string metadataURI) external payable',
-    'function updateProfile(string metadataURI) external',
-    'event MemberRegistered(address indexed member, string metadataURI)',
-    // The DE-SURFACING event. `MemberWithdrawn` is the later custody event and
-    // must not be used to decide whether an address is currently registered.
-    'event MemberWithdrawalRequested(address indexed member, uint256 amount, uint256 releaseAt)',
-]);
-
-const MEMBER_REGISTRATION_DEPOSIT = parseEther('0.001');
-
 /** Minimal profile shape for `seedRegisteredMember`. Mirrors the required
  *  + most-common fields of `MemberProfileMetadata` so callers can author
  *  a registration JSON without pulling the full frontend metadata type. */
@@ -513,28 +499,10 @@ export async function seedRegisteredMember(opts: {
     const publicClient = localPublicClient();
     const sellerClient = createWalletClient({ account: seller, chain: LOCAL_ANVIL, transport: http(RPC_URL) });
     // Idempotent on the PERSISTED devnet: `register` reverts AlreadyRegistered
-    // on a second call, so re-runs route through `updateProfile` (profile
-    // updates are by design). Registered-or-not is read from the event stream
-    // — the network is the source of truth, the contract exposes no view. A
-    // wallet is registered iff registrations OUTNUMBER withdrawals (the
-    // withdraw spec's wallet cycles register→withdraw every run).
-    const [priorRegistrations, priorWithdrawals] = await Promise.all([
-        publicClient.getContractEvents({
-            address: membersRegistry,
-            abi: MEMBERS_REGISTRY_REGISTER_ABI,
-            eventName: 'MemberRegistered',
-            args: { member: seller.address },
-            fromBlock: 0n,
-        }),
-        publicClient.getContractEvents({
-            address: membersRegistry,
-            abi: MEMBERS_REGISTRY_REGISTER_ABI,
-            eventName: 'MemberWithdrawalRequested',
-            args: { member: seller.address },
-            fromBlock: 0n,
-        }),
-    ]);
-    if (priorRegistrations.length > priorWithdrawals.length) {
+    // for a wallet that holds a live registration, so a re-run goes through
+    // `updateProfile` (profile updates are by design). Whether it does is the
+    // registry's own `registered` view, the condition both calls check.
+    if (await isRegisteredMember(seller.address)) {
         // account = the ACCOUNT OBJECT, not the address: viem then signs
         // locally and broadcasts raw, so the helper works for any walletKey —
         // an address-only account asks the node to sign, which only succeeds
@@ -542,7 +510,7 @@ export async function seedRegisteredMember(opts: {
         const { request } = await publicClient.simulateContract({
             account: seller,
             address: membersRegistry,
-            abi: MEMBERS_REGISTRY_REGISTER_ABI,
+            abi: MEMBERS_REGISTRY_ABI,
             functionName: 'updateProfile',
             args: [profileURI],
         });
@@ -551,10 +519,10 @@ export async function seedRegisteredMember(opts: {
         const { request } = await publicClient.simulateContract({
             account: seller,
             address: membersRegistry,
-            abi: MEMBERS_REGISTRY_REGISTER_ABI,
+            abi: MEMBERS_REGISTRY_ABI,
             functionName: 'register',
             args: [profileURI],
-            value: MEMBER_REGISTRATION_DEPOSIT,
+            value: await publicClient.readContract({ address: membersRegistry, abi: MEMBERS_REGISTRY_ABI, functionName: 'registrationDeposit' }),
         });
         await publicClient.waitForTransactionReceipt({ hash: await sellerClient.writeContract(request) });
     }
@@ -661,17 +629,10 @@ export async function assertPinnedInIpfs(cid: string): Promise<void> {
 // (This mirrors what `useRegisteredMembers` does; it additionally keeps
 // the `processBindings` that the buyer-facing `MemberCatalog` projection drops.)
 
-/** MembersRegistry registration events — carry the profile metadataURI. Internal
- *  to discovery; read by `discoverMembers`. */
-const MEMBER_REGISTERED_EVENT_ABI = parseAbi([
-    'event MemberRegistered(address indexed member, string metadataURI)',
-    'event MemberProfileUpdated(address indexed member, string metadataURI)',
-    // De-surfacing is the REQUEST, not the later ETH release: a member who has
-    // left is gone from discovery immediately while their deposit is still in
-    // cooldown. Counting `MemberWithdrawn` here would keep them discoverable for
-    // that whole window.
-    'event MemberWithdrawalRequested(address indexed member, uint256 amount, uint256 releaseAt)',
-]);
+// The registry's events are read through the SDK's `MEMBERS_REGISTRY_ABI`.
+// De-surfacing is `MemberWithdrawalRequested`, the REQUEST, not the later ETH
+// release (`MemberWithdrawn`): a member who has left is gone from discovery
+// at once, while its deposit is still in cooldown.
 
 export interface DiscoveredMember {
     address: `0x${string}`;
@@ -714,13 +675,13 @@ export async function discoverMembers(): Promise<DiscoveredMember[]> {
     const membersRegistry = membersRegistryAddress();
     const [events, updates, withdrawals] = await Promise.all([
         publicClient.getContractEvents({
-            address: membersRegistry, abi: MEMBER_REGISTERED_EVENT_ABI, eventName: 'MemberRegistered', fromBlock: 0n,
+            address: membersRegistry, abi: MEMBERS_REGISTRY_ABI, eventName: 'MemberRegistered', fromBlock: 0n,
         }),
         publicClient.getContractEvents({
-            address: membersRegistry, abi: MEMBER_REGISTERED_EVENT_ABI, eventName: 'MemberProfileUpdated', fromBlock: 0n,
+            address: membersRegistry, abi: MEMBERS_REGISTRY_ABI, eventName: 'MemberProfileUpdated', fromBlock: 0n,
         }),
         publicClient.getContractEvents({
-            address: membersRegistry, abi: MEMBER_REGISTERED_EVENT_ABI, eventName: 'MemberWithdrawalRequested', fromBlock: 0n,
+            address: membersRegistry, abi: MEMBERS_REGISTRY_ABI, eventName: 'MemberWithdrawalRequested', fromBlock: 0n,
         }),
     ]);
     const withdrawnCount = new Map<string, number>();
@@ -789,11 +750,11 @@ export async function latestMemberProfileURI(member: `0x${string}`): Promise<str
     const membersRegistry = membersRegistryAddress();
     const [registrations, updates] = await Promise.all([
         scanContractEvents(publicClient, {
-            address: membersRegistry, abi: MEMBER_REGISTERED_EVENT_ABI, eventName: 'MemberRegistered',
+            address: membersRegistry, abi: MEMBERS_REGISTRY_ABI, eventName: 'MemberRegistered',
             args: { member },
         }),
         scanContractEvents(publicClient, {
-            address: membersRegistry, abi: MEMBER_REGISTERED_EVENT_ABI, eventName: 'MemberProfileUpdated',
+            address: membersRegistry, abi: MEMBERS_REGISTRY_ABI, eventName: 'MemberProfileUpdated',
             args: { member },
         }),
     ]);
@@ -802,15 +763,22 @@ export async function latestMemberProfileURI(member: `0x${string}`): Promise<str
         .at(-1)?.args.metadataURI as string | undefined;
 }
 
+/** The document a member's latest profile URI points at, fetched from the
+ *  network and parsed as JSON. Undefined when the member anchored no profile;
+ *  a fetch that fails throws. */
+export async function latestMemberProfile<Doc = Record<string, unknown>>(member: `0x${string}`): Promise<Doc | undefined> {
+    const uri = await latestMemberProfileURI(member);
+    return uri ? await (await fetch(resolveIpfsURI(uri))).json() as Doc : undefined;
+}
+
 /** A member's OWN profile read from the chain at the moment it is needed —
  *  MembersRegistry's latest metadataURI for the member → the pinned document
  *  → the SDK's parse: the `readProfile` a seller handler takes. Null when the
  *  member has no profile; a read that fails throws (`MemberProfileReader`). */
 export function chainProfileReader(): MemberProfileReader {
     return async (member) => {
-        const uri = await latestMemberProfileURI(member);
-        if (!uri) return null;
-        return parseMemberProfileDocument(await (await fetch(resolveIpfsURI(uri))).json());
+        const document = await latestMemberProfile<unknown>(member);
+        return document === undefined ? null : parseMemberProfileDocument(document);
     };
 }
 
@@ -932,16 +900,10 @@ export function chainDesignReader(): (provenance: { processDesignHash: string })
 export async function memberProfileBindings(
     seller: `0x${string}`,
 ): Promise<DiscoveredMember['processBindings']> {
-    const uri = await latestMemberProfileURI(seller);
-    if (!uri) return [];
-    try {
-        const doc = await (await fetch(resolveIpfsURI(uri))).json() as {
-            processBindings?: DiscoveredMember['processBindings'];
-        };
-        return doc.processBindings ?? [];
-    } catch {
-        return [];
-    }
+    // A profile that cannot be fetched binds nothing a reader can see: the
+    // specs poll this until the profile they wait for is served.
+    const profile = await latestMemberProfile<{ processBindings?: DiscoveredMember['processBindings'] }>(seller).catch(() => undefined);
+    return profile?.processBindings ?? [];
 }
 
 /**
@@ -952,10 +914,8 @@ export async function memberProfileBindings(
 export async function pinnedCatalogOf<Doc = { items?: Array<{ id: string; name: string; price: string }> }>(
     member: `0x${string}`,
 ): Promise<{ catalogURI?: string; catalog?: Doc }> {
-    const profileURI = await latestMemberProfileURI(member);
-    if (!profileURI) return {};
-    const profile = await (await fetch(resolveIpfsURI(profileURI))).json() as { catalogURI?: string };
-    if (!profile.catalogURI) return {};
+    const profile = await latestMemberProfile<{ catalogURI?: string }>(member);
+    if (!profile?.catalogURI) return {};
     return { catalogURI: profile.catalogURI, catalog: await (await fetch(resolveIpfsURI(profile.catalogURI))).json() as Doc };
 }
 
@@ -1462,28 +1422,6 @@ export async function fillFreelancerChainCheckout(page: Page): Promise<void> {
     await everyField(`${keyOf('figaro-content-handoff')}-contentHandoff-encrypted-transfer`, (c) => c.check());
     await everyField(`${keyOf('figaro-geolocation')}-origin`, (c) => c.fill('9q8yyk'));
     await everyField(`${keyOf('figaro-geolocation')}-destination`, (c) => c.fill('u15pk4'));
-}
-
-/** Top up wallets the anvil launch never funded (a spec's own derived keys):
- *  ETH by a plain transfer from anvil[0], as any new wallet receives it, and
- *  the devnet token through its open mint. Only a wallet below the floor is
- *  topped up, so a re-run sends nothing it does not need. */
-export async function fundDevnetWallets(wallets: readonly `0x${string}`[]): Promise<void> {
-    const publicClient = localPublicClient();
-    const token = readLocalDeploymentConfig().tokenAddress as `0x${string}`;
-    const funder = createWalletClient({
-        account: privateKeyToAccount(ANVIL_KEYS[0] as `0x${string}`), chain: LOCAL_ANVIL, transport: http(RPC_URL),
-    });
-    for (const who of wallets) {
-        if ((await publicClient.getBalance({ address: who })) < parseEther('1')) {
-            await publicClient.waitForTransactionReceipt({ hash: await funder.sendTransaction({ to: who, value: parseEther('10') }) });
-        }
-        if ((await publicClient.readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'balanceOf', args: [who] })) < parseEther('100')) {
-            await publicClient.waitForTransactionReceipt({
-                hash: await funder.writeContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'mint', args: [who, parseEther('1000')] }),
-            });
-        }
-    }
 }
 
 /** The designer composes the commerce clause on each canvas order named, as

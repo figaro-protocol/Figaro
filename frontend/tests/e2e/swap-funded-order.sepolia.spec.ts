@@ -31,7 +31,7 @@ import { readFundingLegs } from '@figaro-protocol/sdk/derive';
 import { CORE_ABI, ERC20_ABI } from '@/lib/core/contracts';
 import { E2E_CHAIN, committedThrough, TEST_TOKEN_ABI, readLocalDeploymentConfig, scanContractEvents, swapCoordinatorStated, primeRegisteredClauseSpecs, publishSealingKeys, clearStorageKeepingSealingKeys, localPublicClient, isRegisteredMember, setChainBalance, resolveIpfsURI, fillPosCheckout } from './devnet-helpers';
 import { ITEM_PRICE, SMOKE_TRADE_TIMEOUT, expectSmokeWalletsFunded, openSmokeContext, smokeParties } from './live-order-shared';
-import { tokenBalance, tokenAllowance, sendAs, mintTestTokens, nextCommitted } from './devnet-steps';
+import { tokenBalance, tokenAllowance, sendAs, mintTestTokens, nextCommitted, placeOrder, confirmPreview, sendSealed } from './devnet-steps';
 
 // Clause keys are located by the names their specs carry (`keyOf`), over
 // the specs the chain registered — primed once per file.
@@ -185,18 +185,14 @@ test.describe('SWAP-FUNDED ORDER — the on-ramp through the real venue, traded 
             };
             if (await allowance() < buyerFundingBefore) await authorizeFunding();
             expect(await allowance(), 'the Permit2 allowance covers the funding').toBeGreaterThanOrEqual(buyerFundingBefore);
-            const place = page.getByTestId('btn-place-order');
-            await expect(place).toHaveText(/Place order/, { timeout: 60_000 });
-            await place.click();
-            await page.getByTestId('agreement-preview-modal').waitFor({ state: 'visible', timeout: 120_000 });
-            await expect(page.getByTestId('preview-swap'), 'the swap-funded bond is surfaced in the confirm').toBeVisible();
-            const shownCap = (await page.getByTestId('preview-swap-max-input').textContent())?.trim() ?? '';
-            expect(shownCap, 'the signed cap is shown').not.toBe('');
-            testInfo.annotations.push({ type: 'swap-cap', description: `maxInput shown: ${shownCap}` });
-            await page.getByTestId('preview-confirm').click();
-            await page.getByTestId('buyer-share-panel').waitFor({ timeout: 300_000 });
-            await page.getByTestId('send-commitment-sealed').click();
-            await expect(page.getByTestId('commitment-send-status')).toBeVisible({ timeout: 120_000 });
+            await placeOrder(page, undefined, 60_000);
+            await confirmPreview(page, async () => {
+                await expect(page.getByTestId('preview-swap'), 'the swap-funded bond is surfaced in the confirm').toBeVisible();
+                const shownCap = (await page.getByTestId('preview-swap-max-input').textContent())?.trim() ?? '';
+                expect(shownCap, 'the signed cap is shown').not.toBe('');
+                testInfo.annotations.push({ type: 'swap-cap', description: `maxInput shown: ${shownCap}` });
+            }, 120_000);
+            await sendSealed(page, undefined, { panel: 300_000, answer: 120_000 });
 
             // ═══ 2. SELLER — accept: the coordinator swaps + commits ══════════
             await switchTo(seller.address, '/orders?e2e=devnet');

@@ -29,7 +29,7 @@ import { expect, test } from '@playwright/test';
 import { formatUnits, keccak256, parseUnits, stringToHex, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { CORE_ABI, ERC20_ABI } from '@/lib/core/contracts';
-import { E2E_CHAIN, deployPayoutRoutingStandIn, namePayoutRoutingContract, readLocalDeploymentConfig, scanContractEvents, localPublicClient } from './devnet-helpers';
+import { E2E_CHAIN, deployPayoutRoutingStandIn, namePayoutRoutingContract, readLocalDeploymentConfig, scanContractEvents, localPublicClient, clearStorageKeepingSealingKeys } from './devnet-helpers';
 import { tokenBalance } from './devnet-steps';
 import { openSmokeContext, smokeParties } from './live-order-shared';
 
@@ -91,7 +91,8 @@ test.describe('PAYOUT ROUTING — a resolved seller routes receipts through the 
 
         const { ctx, page, switchTo } = await openSmokeContext(testInfo, { seller, buyer }, seller.address);
         try {
-            await page.evaluate(() => window.localStorage.clear());
+            // The three smoke specs share one browser profile, and it holds the private half of the sealing key published on the chain.
+            await clearStorageKeepingSealingKeys(page);
             await switchTo(seller.address, `/orders/view?process=${processId}&e2e=devnet`);
             await page.getByTestId('order-timeline-view').waitFor({ timeout: 120_000 });
             const routing = page.getByTestId('payout-routing');

@@ -8,7 +8,8 @@
  * outside the module under test.
  */
 import { describe, expect, it } from "vitest";
-import { keccak256, toHex } from "viem";
+import { keccak256 } from "viem";
+import { labelHash } from "./hex.js";
 import { asAddress, asArrayOf, asBoolean, asClauseKey, asEnum, asOptionalAddress, asOptionalNumber, asOptionalString, asRecord, asString } from "../src/documentParse.js";
 import { strippedKeyPath, strippingReviver } from "../src/safeJson.js";
 import { depthsOverParents, topologicalOrder } from "../src/topology.js";
@@ -148,7 +149,7 @@ describe("truth boundaries — every projection names one the gloss explains", (
             ...extractOverlays([{
                 event: {
                     orderHash: `0x${"01".repeat(32)}`, processId: `0x${"02".repeat(32)}`, attester: `0x${"03".repeat(20)}`,
-                    clauseId: keccak256(toHex("a clause nobody loaded")), stage: 0, contentRef: keccak256("0x"),
+                    clauseId: labelHash("a clause nobody loaded"), stage: 0, contentRef: keccak256("0x"),
                     blockNumber: 1, transactionHash: null, universe: "direct",
                 },
                 content: null,

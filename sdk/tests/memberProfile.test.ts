@@ -14,6 +14,7 @@ import { deriveProcessDesignSlug } from "../src/process.js";
 import { generateOrderKeypair } from "../src/handoff/index.js";
 import type { Agreement } from "../src/agreement.js";
 import { ANVIL_ACCOUNTS } from "../../test/fixtures/anvilAccounts.js";
+import { CHAIN_ID } from "./parties.js";
 
 describe("member profile metadata parser", () => {
     const VALID_DOC = {
@@ -263,7 +264,7 @@ describe("member profile metadata parser", () => {
         const SCHEME = "figaro:sealed-message:v1";
         const KEY = generateOrderKeypair().publicKeyHex;
         const withKey = (handoffSealingKey: unknown) => ({ name: "Bob", handoffSealingKey });
-        const EXPECT = { member: ANVIL_ACCOUNTS[0], chainId: 31337 };
+        const EXPECT = { member: ANVIL_ACCOUNTS[0], chainId: CHAIN_ID };
 
         it("a key in its one spelling parses; unsigned, the reader takes it for no member", async () => {
             const profile = parseMemberProfileDocument(withKey({ scheme: SCHEME, publicKeyHex: KEY }));

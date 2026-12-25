@@ -21,7 +21,7 @@ import type { HydratedProcessDesign, RegisteredAgreement } from "../src/process.
 import type { CoreEvents } from "../src/state.js";
 import type { Hex, Order, OrderCommittedEvent } from "../src/types.js";
 import { specSourceOf, viewOf } from "./specFixtures.js";
-import { BUYER, SELLER, TOKEN, CORE } from "./parties.js";
+import { BUYER, SELLER, TOKEN, CORE, CHAIN_ID } from "./parties.js";
 import { word } from "./hex.js";
 
 const ROOT = path.resolve(__dirname, "../..");
@@ -141,7 +141,7 @@ async function realize(hydrated: HydratedProcessDesign): Promise<ReconstructedOr
     return reconstructOrdersFromProcessDesign(hydrated, {
         buyer: BUYER,
         currency: TOKEN,
-        chainId: 31337,
+        chainId: CHAIN_ID,
         core: CORE,
         nodes: (p) => ({ seller: SELLER, payment: BigInt(10 * (p.index + 1)) }),
         salt: (id) => BigInt(id.length + 7),

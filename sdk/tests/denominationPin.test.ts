@@ -12,24 +12,14 @@
 import { describe, expect, it } from "vitest";
 import { computeClauseKey } from "../src/discovery.js";
 import { buildOrderAgreement, specDenominationPinField, validateCommitmentAgreement } from "../src/projection.js";
-import type { Commitment } from "../src/types.js";
 import { specSourceOf, viewOf } from "./specFixtures.js";
+import { madeUpCommitment } from "./madeUpCommitment.js";
 import { BUYER, SELLER } from "./parties.js";
 
 const SIGNED_TOKEN = "0x0000000000000000000000000000000000000001" as const;
 const PINNED_TOKEN = "0x0000000000000000000000000000000000000002" as const;
 
-const COMMITMENT: Commitment = {
-    processId: `0x${"00".repeat(32)}`,
-    buyer: BUYER,
-    seller: SELLER,
-    token: SIGNED_TOKEN,
-    payment: 1n,
-    runningTotal: 1n,
-    checkoutHash: `0x${"00".repeat(32)}`,
-    salt: 0n,
-    commitDeadline: 0n,
-};
+const COMMITMENT = madeUpCommitment({ token: SIGNED_TOKEN });
 
 /** A clause no repository file carries: its own id and its own field name. */
 const settlementAsset = (article: string) => ({

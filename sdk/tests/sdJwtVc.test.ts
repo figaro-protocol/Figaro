@@ -35,6 +35,7 @@ import { narrow } from "./narrow.js";
 import {
     CONTRACT, D_CLASS, digest, enc, HOLDER_JWK, HOLDER_SK, ISS, jwsEdDsa, jwsEs256, METADATA_URL, order, p256Jwk, refusal, serve, uncheckedReason, VCT,
 } from "./sdJwtVcIssuer.js";
+import { CHAIN_ID } from "./parties.js";
 
 const STANDARD = "test-sd-jwt-vc";
 registerPresentationVerifier(STANDARD, verifySdJwtVcPresentation);
@@ -79,9 +80,9 @@ function present(challenge: string, audience: string, opts: Opts = {}): string {
 
 const CORE = CONTRACT;
 const OTHER_CONTRACT = "0x000000000000000000000000000000000000bead" as Hex;
-const A = presentationChallenge(order(1n), 31337, CORE);
-const B = presentationChallenge(order(2n), 31337, CORE);
-const A_ELSEWHERE = presentationChallenge(order(1n), 31337, OTHER_CONTRACT);
+const A = presentationChallenge(order(1n), CHAIN_ID, CORE);
+const B = presentationChallenge(order(2n), CHAIN_ID, CORE);
+const A_ELSEWHERE = presentationChallenge(order(1n), CHAIN_ID, OTHER_CONTRACT);
 
 const QUERY = { id: "license", format: "dc+sd-jwt", meta: { vct_values: [VCT] }, claims: [{ path: ["license_class"], values: ["C", "CE"] }] };
 const REQUEST: PresentationRequestV1 = { holder: "seller", standard: STANDARD, issuers: [ISS], query: QUERY };

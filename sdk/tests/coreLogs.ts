@@ -12,8 +12,14 @@ import {
     type Abi, type AbiEvent, type Address, type Hex, type Log, type PublicClient,
 } from "viem";
 import { CORE_ABI } from "../src/abis.js";
+import type { CoreEvents } from "../src/state.js";
 import { word } from "./hex.js";
 import { BUYER, SELLER, TOKEN, ZERO_ADDRESS } from "./parties.js";
+
+/** The Core's decoded events with no event in them, but for those `overrides` gives. */
+export function coreEvents(overrides: Partial<CoreEvents> = {}): CoreEvents {
+    return { orderCommitted: [], orderResolved: [], processResolved: [], ...overrides };
+}
 
 /** Where a log stands: its emitter, its block, and its place in the block. */
 export interface LogPlace {

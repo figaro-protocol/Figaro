@@ -44,7 +44,7 @@ import {
     latestMemberProfileURI, DELIVERY_DEVICE, fillPosCheckout,
 } from './devnet-helpers';
 import { ITEM_PRICE, SMOKE_TRADE_TIMEOUT, expectSmokeWalletsFunded, openSmokeContext, smokeParties } from './live-order-shared';
-import { tokenBalance, mintTestTokens, nextCommitted } from './devnet-steps';
+import { tokenBalance, mintTestTokens, nextCommitted, placeOrder, confirmPreview, sendSealed } from './devnet-steps';
 
 // Clause keys are located by the names their specs carry (`keyOf`), over
 // the specs the chain registered — primed once per file.
@@ -148,9 +148,6 @@ test.describe('LIVE ORDER — a public deployment traded through the real UI', (
             const posRow = page.getByTestId(`seller-assembly-row-${posSlug}`);
             await posRow.waitFor({ state: 'visible', timeout: 120_000 });
             await posRow.locator('input[type="checkbox"]').first().check();
-            const offer = page.locator(`[data-testid^="disclosure-${posSlug}-"][data-testid$="-seller-offer"]`).first();
-            await offer.waitFor({ state: 'visible', timeout: 60_000 });
-            if (!(await offer.isChecked())) await offer.check();
             await page.getByRole('button', { name: /^Next/ }).click();
             await expect(page).toHaveURL(/\/members\/buyer/);
             await page.getByRole('button', { name: /^Next/ }).click();
@@ -222,14 +219,9 @@ test.describe('LIVE ORDER — a public deployment traded through the real UI', (
             await page.getByTestId('btn-review-order').click();
             await page.getByTestId('checkout-view').waitFor({ timeout: 60_000 });
             await fillPosCheckout(page, 'consume-onsite');
-            const place = page.getByTestId('btn-place-order');
-            await expect(place, 'buyer connected + order ready → "Place order"').toHaveText(/Place order/, { timeout: 60_000 });
-            await place.click();
-            await page.getByTestId('agreement-preview-modal').waitFor({ state: 'visible', timeout: 60_000 });
-            await page.getByTestId('preview-confirm').click();
-            await page.getByTestId('buyer-share-panel').waitFor({ timeout: 300_000 });
-            await page.getByTestId('send-commitment-sealed').click();
-            await expect(page.getByTestId('commitment-send-status')).toBeVisible({ timeout: 60_000 });
+            await placeOrder(page, 'buyer connected + order ready → "Place order"', 60_000);
+            await confirmPreview(page, undefined, 60_000);
+            await sendSealed(page, undefined, { panel: 300_000, answer: 60_000 });
 
             // ═══ 4. SELLER — accept on /orders = counter-sign + commit ════════
             await switchTo(seller.address, '/orders?e2e=devnet');

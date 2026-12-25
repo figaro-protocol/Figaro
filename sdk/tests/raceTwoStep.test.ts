@@ -1,7 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { createWalletClient, http } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { buildBuyerOffer, type OfferPolicy } from "../src/agent/originate.js";
 import {
     availabilityAnswer, buildQuoteRequest, candidateForm, makeSellerQuoteHandler, makeSellerRaceHandler, requestCounterSignatures,
     requestQuotes, startRace, verifyRaceReply,
@@ -17,18 +15,14 @@ import type { Address, Hex } from "../src/types.js";
 import { HttpChannel, makeHttpOfferResponder } from "../src/agent/httpChannel.js";
 import { generateOrderKeypair, parseSealedOrderMessage } from "../src/handoff/index.js";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
-import { profiles, recordingFetch } from "./offerHandshake.js";
+import { BUYER, CHAIN_NOW, COMMERCE_DESIGN as publicOnly, DEADLINE, POLICY as policy, buyerDraft, itemLine, profiles, recordingFetch, walletOf } from "./offerHandshake.js";
 import { CORE, TOKEN, CHAIN_ID } from "./parties.js";
 
-const BUYER = privateKeyToAccount(ANVIL_KEYS[0]);
 const A = privateKeyToAccount(ANVIL_KEYS[1]);
 const B = privateKeyToAccount(ANVIL_KEYS[2]);
 const C = privateKeyToAccount(ANVIL_KEYS[3]);
-const CHAIN_NOW = 1_900_000_000n - 3600n;
 const CTX = { chainId: CHAIN_ID, core: CORE, chainNow: CHAIN_NOW };
 const CLOCK = { getBlock: async () => ({ timestamp: CHAIN_NOW }) };
-const walletOf = (account: typeof A) => createWalletClient({ account, transport: http("http://localhost:0") });
-const buyerW = walletOf(BUYER);
 
 /** A clause no one has seen, whose committed set is private: where the
  *  buyer's goods are dropped off. */
@@ -48,27 +42,19 @@ const SECRET = "Back door of 41 Quay Street";
 const withPrivate = hydrateAuthored({
     agreements: [{ id: "agreement-0", clauses: { [COMMERCE]: {}, [PRIVATE_KEY]: {} }, follows: [] }],
 });
-const publicOnly = hydrateAuthored({
-    agreements: [{ id: "agreement-0", clauses: { [COMMERCE]: {} }, follows: [] }],
-});
 
-const policy: OfferPolicy = { requireRootShape: true, currencyAllowlist: [TOKEN], maxValue: 10_000n };
 const RACE_CTX = { chainId: CHAIN_ID, core: CORE, specs: SPECS };
 
 /** A race draft for `candidate` at `payment` under `design`: built through
  *  the origination builder, which draws a fresh blinding value for each
  *  private clause, and stripped of the buyer's signature. */
 async function draftFor(design: typeof withPrivate, candidate: Address, payment: bigint): Promise<CommitmentPayload> {
-    const overrides: Record<string, Record<string, unknown>> = {
-        [COMMERCE]: { lineItems: [{ itemId: "x", name: "Item", quantity: 1, unitPrice: payment.toString() }] },
-    };
+    const overrides: Record<string, Record<string, unknown>> = { [COMMERCE]: itemLine(payment) };
     if (design === withPrivate) overrides[PRIVATE_KEY] = { place: SECRET };
-    const offer = await buildBuyerOffer(buyerW, {
+    return buyerDraft({
         assembly: design, seller: candidate, currency: TOKEN, payment, chainId: CHAIN_ID, core: CORE,
-        deadline: 1_900_000_000n, overrides, specs: SPECS,
+        deadline: DEADLINE, overrides, specs: SPECS,
     });
-    const { buyerSig: _stripped, ...draft } = offer;
-    return draft;
 }
 
 /** The blinding value a draft's private clause carries. */
@@ -202,7 +188,7 @@ describe("a race over a draft that holds a private clause: two steps", () => {
         register(C.address, quoteHandler(C, 900n));
         const requestFor = (seller: Address) => buildQuoteRequest({
             assembly: withPrivate, buyer: BUYER.address, seller, currency: TOKEN, ceiling: 1000n, chainId: CHAIN_ID, core: CORE,
-            pricedFields: [{ clause: COMMERCE, path: "lineItems.0.unitPrice" }], deadline: 1_900_000_000n, specs: SPECS,
+            pricedFields: [{ clause: COMMERCE, path: "lineItems.0.unitPrice" }], deadline: DEADLINE, specs: SPECS,
             overrides: {
                 [COMMERCE]: { lineItems: [{ itemId: "job", name: "Bespoke job", quantity: 1, unitPrice: "0" }] },
                 [PRIVATE_KEY]: { place: SECRET },
@@ -251,7 +237,7 @@ describe("the quote leg's confirmation holds the winner to its answer", () => {
         register(B.address, quoteHandler(B, (d) => (isWhole(d) ? 950n : 500n)));
         const requestFor = (seller: Address) => buildQuoteRequest({
             assembly: withPrivate, buyer: BUYER.address, seller, currency: TOKEN, ceiling: 1000n, chainId: CHAIN_ID, core: CORE,
-            pricedFields: [{ clause: COMMERCE, path: "lineItems.0.unitPrice" }], deadline: 1_900_000_000n, specs: SPECS,
+            pricedFields: [{ clause: COMMERCE, path: "lineItems.0.unitPrice" }], deadline: DEADLINE, specs: SPECS,
             overrides: {
                 [COMMERCE]: { lineItems: [{ itemId: "job", name: "Bespoke job", quantity: 1, unitPrice: "0" }] },
                 [PRIVATE_KEY]: { place: SECRET },

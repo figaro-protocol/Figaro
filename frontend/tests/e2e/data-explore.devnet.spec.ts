@@ -88,9 +88,7 @@ import * as os from 'os';
 import * as path from 'path';
 import {
     bytesToHex,
-    createWalletClient,
     formatUnits,
-    http,
     keccak256,
     parseEther,
     stringToHex,
@@ -112,9 +110,8 @@ import {
 } from '@figaro-protocol/sdk/derive';
 import { formatToken } from '@/lib/shared/utils';
 import { LOCAL_ANVIL, RPC_URL, discoverAnchoredAssemblies, localPublicClient, pinWitnessBytes, readAgreementBinding, readLocalDeploymentConfig, keyOf, primeRegisteredClauseSpecs } from './devnet-helpers';
-import { ANVIL_KEYS } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
-import { TEST_TOKEN_ABI, tokenBalance, sendAs, attestDirect, commitDesignOrder, attestations } from './devnet-steps';
+import { TEST_TOKEN_ABI, sendAs, attestDirect, commitDesignOrder, attestations, fundDevnetWallets } from './devnet-steps';
 
 
 // ── This spec's DEDICATED wallets: keys derived from the spec's own label
@@ -232,25 +229,12 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
             'full deployment record (run ./scripts/deploy-local.sh)').toBeTruthy();
 
         const publicClient = localPublicClient();
-        const receipt = (hash: Hex) => publicClient.waitForTransactionReceipt({ hash });
         const surveyor = privateKeyToAccount(SURVEYOR_KEY);
         const client = privateKeyToAccount(CLIENT_KEY);
 
         // ── SEED funding (idempotent): ETH by plain transfer from anvil[0] —
         //    how any new wallet arrives — and MOCK via the open mock mint. ──
-        const funder = createWalletClient({
-            account: privateKeyToAccount(ANVIL_KEYS[0] as Hex), chain: LOCAL_ANVIL, transport: http(RPC_URL),
-        });
-        for (const wallet of [surveyor, client]) {
-            if ((await publicClient.getBalance({ address: wallet.address })) < parseEther('1')) {
-                await receipt(await funder.sendTransaction({ to: wallet.address, value: parseEther('10') }));
-            }
-        }
-        for (const account of [surveyor, client]) {
-            if ((await tokenBalance(token, account.address)) < parseEther('50')) {
-                await sendAs(account, { address: token, abi: TEST_TOKEN_ABI, functionName: 'mint', args: [account.address, parseEther('100')] });
-            }
-        }
+        await fundDevnetWallets([surveyor.address, client.address]);
 
         // ── ADOPT from chain + IPFS: anchored assemblies resolved in full —
         //    each agreement's agreement read by key from the list of keys under the agreement kind

@@ -11,7 +11,7 @@ import * as fs from "node:fs";
 import * as net from "node:net";
 import * as os from "node:os";
 import * as path from "node:path";
-import type { Address, Hex } from "viem";
+import type { Hex } from "viem";
 import {
     createSignerDaemon,
     reviveTypedMessage,
@@ -19,11 +19,8 @@ import {
 } from "../src/signer/index.js";
 import type { SignerCustody } from "../src/signer/custody.js";
 import { MAX_REQUEST_LINE_CHARS, wireStringify } from "../src/signer/wire.js";
-import { buildCommitment, buildDomain } from "../src/index.js";
-import { ANVIL_ACCOUNTS } from "../../test/fixtures/anvilAccounts.js";
-import { COMMIT_SELECTOR, CORE, KEY, NATIVE_CEILINGS, TOKEN, WALLET, policy as basePolicy } from "./signerFixtures.js";
+import { COMMIT_SELECTOR, CORE, KEY, NATIVE_CEILINGS, OTHER, SIGNER_CHAIN_ID, WALLET, commitmentTypedData as commitment, policy as basePolicy } from "./signerFixtures.js";
 
-const OTHER = ANVIL_ACCOUNTS[2] as Address;
 const COMMIT_DATA = `${COMMIT_SELECTOR}00` as Hex;
 
 /** A policy that grants ETH: every transaction spends some on its fee. */
@@ -131,16 +128,6 @@ function converse(socketPath: string, pieces: string[], want: number, waitMs = 4
 
 const one = async (s: Stand, line: string) => (await converse(s.socketPath, [`${line}\n`], 1)).replies[0];
 
-/** A commitment the wallet signs as buyer: its bond is 2 × 500,000. */
-function commitment(salt = 7n) {
-    return buildCommitment({
-        processId: ("0x" + "00".repeat(32)) as Hex,
-        buyer: WALLET, seller: OTHER, token: TOKEN,
-        payment: 500_000n, runningTotal: 500_000n,
-        checkoutHash: ("0x" + "11".repeat(32)) as Hex,
-        salt, commitDeadline: 9_999_999_999n,
-    }, buildDomain(11155111, CORE)).typedData;
-}
 const typedLine = (id: number, params: unknown = commitment()) => wireStringify({ id, op: "signTypedData", params });
 
 /** A commit transaction as the wire carries it, every quantity a string. */
@@ -292,7 +279,7 @@ describe("signer daemon — typed data", () => {
 describe("signer daemon — transactions", () => {
     const REVIVED = {
         to: CORE, data: COMMIT_DATA, value: 0n, gas: 100_000n, maxFeePerGas: 10n, maxPriorityFeePerGas: 1n,
-        nonce: 5, chainId: 11155111, type: "eip1559",
+        nonce: 5, chainId: SIGNER_CHAIN_ID, type: "eip1559",
     };
 
     it("hands the custody each quantity as a bigint and the nonce and chain id as numbers, decimal or hex on the wire", async () => {
@@ -312,7 +299,7 @@ describe("signer daemon — transactions", () => {
         const s = await stand();
         const legacy = { to: CORE, data: COMMIT_DATA, value: "0x0", gas: "100000", gasPrice: "0x7", nonce: "0", chainId: "11155111", type: "legacy" };
         expect((await one(s, txLine(1, legacy))).ok).toBe(true);
-        expect(s.transactions).toEqual([{ to: CORE, data: COMMIT_DATA, value: 0n, gas: 100_000n, gasPrice: 7n, nonce: 0, chainId: 11155111, type: "legacy" }]);
+        expect(s.transactions).toEqual([{ to: CORE, data: COMMIT_DATA, value: 0n, gas: 100_000n, gasPrice: 7n, nonce: 0, chainId: SIGNER_CHAIN_ID, type: "legacy" }]);
         expect(typeof (s.transactions[0] as { gasPrice: unknown }).gasPrice).toBe("bigint");
     });
 
@@ -328,7 +315,7 @@ describe("signer daemon — transactions", () => {
 
     it("hands the custody a quantity the wire carries as a number as that number", async () => {
         const s = await stand();
-        expect((await one(s, txLine(1, { ...WIRE_TX, gas: 100000, nonce: 5, chainId: 11155111 }))).ok).toBe(true);
+        expect((await one(s, txLine(1, { ...WIRE_TX, gas: 100000, nonce: 5, chainId: SIGNER_CHAIN_ID }))).ok).toBe(true);
         expect(s.transactions).toEqual([{ ...REVIVED, gas: 100000 }]);
         expect(typeof (s.transactions[0] as { gas: unknown }).gas).toBe("number");
     });

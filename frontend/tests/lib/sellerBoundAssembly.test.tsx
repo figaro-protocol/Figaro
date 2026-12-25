@@ -44,7 +44,7 @@ const CURRENCY = `0x${"ab".repeat(20)}` as Hex;
 // confirm), the caller's pre-broadcast step, the broadcast.
 const callOrder: string[] = [];
 
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).signingWagmiMock({ address: () => SELLER, client: () => ({}) }, () => { callOrder.push("sign"); }));
+vi.mock("wagmi", async () => (await import("../support/wagmiMock")).signingWagmiMock({ address: () => SELLER }, () => { callOrder.push("sign"); }));
 
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x00000000000000000000000000000000000000c0" }));

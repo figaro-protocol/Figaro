@@ -5,7 +5,7 @@ import type { ReadScope } from "../src/derive/scope.js";
 import { calculateBonds, calculateResolution } from "../src/bonds.js";
 import type { CoreEvents } from "../src/state.js";
 import type { Hex, Address, OrderCommittedEvent } from "../src/types.js";
-import { BUYER, SELLER, SELLER2, TOKEN } from "./parties.js";
+import { BUYER, SELLER, SELLER2, TOKEN, CHAIN_ID } from "./parties.js";
 
 const TOKEN2 = "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee" as Address;
 const PID = `0x${"01".repeat(32)}` as Hex;
@@ -15,7 +15,7 @@ const O2 = `0x${"03".repeat(32)}` as Hex;
 const O3 = `0x${"04".repeat(32)}` as Hex;
 
 const SCOPE: ReadScope = {
-    chainId: 31337,
+    chainId: CHAIN_ID,
     endpoint: "http://127.0.0.1:8545",
     fromBlock: 0n,
     toBlock: 10n,

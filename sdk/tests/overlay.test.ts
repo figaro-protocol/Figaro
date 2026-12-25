@@ -8,6 +8,7 @@ import { computeClauseKey } from "../src/discovery.js";
 import type { UniverseAttestationEvent } from "../src/events.js";
 import type { Hex, Address } from "../src/types.js";
 import { keccak256, toHex } from "viem";
+import { word } from "./hex.js";
 import { parsedSpec, specSourceOf } from "./specFixtures.js";
 import { PROVENANCE_LEAF_KEY, provenanceLeafBytes, provenanceContentRef } from "../src/agreement.js";
 
@@ -218,7 +219,7 @@ describe("extractOverlays — the edges of each check", () => {
     const spec = parsedSpec(COUNT_SPEC_JSON);
 
     it("a clause key that sorts before the provenance leaf's is an ordinary clause, read by its spec", () => {
-        const lowKey = `0x${"00".repeat(31)}01` as Hex;
+        const lowKey = word(1);
         expect(lowKey < PROVENANCE_LEAF_KEY.toLowerCase()).toBe(true);
         const content = encodeContentFromSpec(spec, { count: 3 });
         const [graph] = extractOverlays([recovered(lowKey, content)], specSourceOf([{ ...spec, clauseKey: lowKey }]));

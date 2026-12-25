@@ -5,7 +5,8 @@
  * renamed field fails.
  */
 import { describe, expect, it } from "vitest";
-import { decodeAbiParameters, encodeAbiParameters, encodeFunctionData, encodePacked, getAddress, keccak256, toHex, verifyTypedData } from "viem";
+import { decodeAbiParameters, encodeAbiParameters, encodeFunctionData, encodePacked, getAddress, toHex, verifyTypedData } from "viem";
+import { labelHash } from "./hex.js";
 import { privateKeyToAccount } from "viem/accounts";
 import { computeCheckoutHash, computeProvenanceLeaf, verifyInclusionProof, type Agreement } from "../src/agreement.js";
 import { batchPayment, type SequencerQuote } from "../src/agent/sequencer.js";
@@ -16,6 +17,7 @@ import {
     requestOrderAllowance, signOrderAllowance, type WalletRpc,
 } from "../src/orderPayment.js";
 import type { Address, Hex } from "../src/types.js";
+import { CHAIN_ID } from "./parties.js";
 
 const OPERATOR: Address = "0x1111111111111111111111111111111111111111";
 const MANAGER: Address = "0x2222222222222222222222222222222222222222";
@@ -107,7 +109,7 @@ describe("the payment sent with a commit", () => {
         version: "a1",
         buyer: PARTY,
         seller: OPERATOR,
-        clauses: [{ clause: keccak256(toHex("a clause")), data: { value: "1" } }],
+        clauses: [{ clause: labelHash("a clause"), data: { value: "1" } }],
         provenance: { agreementHash: `0x${"a1".repeat(32)}`, processDesignHash: `0x${"d1".repeat(32)}` },
     };
 
@@ -211,7 +213,7 @@ describe("batchOrderFeesPaidIn: the fee read back from the transaction that land
         const calls: Call[] = [];
         const pulled = charges.filter((c) => c.from);
         if (pulled.length > 0) {
-            const contexts = await Promise.all(pulled.map((c, i) => signOrderAllowance(c.from!, { operator: OPERATOR, amount: 10n ** 18n, chainId: 31337, expiry: 1_700_003_600, salt: BigInt(i) })));
+            const contexts = await Promise.all(pulled.map((c, i) => signOrderAllowance(c.from!, { operator: OPERATOR, amount: 10n ** 18n, chainId: CHAIN_ID, expiry: 1_700_003_600, salt: BigInt(i) })));
             const redeem = encodeFunctionData({
                 abi: BATCH_LANDING_ABI,
                 functionName: "redeemDelegations",

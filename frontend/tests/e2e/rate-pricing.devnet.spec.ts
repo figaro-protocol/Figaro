@@ -25,7 +25,7 @@ import { test } from './devnet-multi-test';
 import { mnemonicToAccount } from 'viem/accounts';
 import { formatEther, parseEther, type Hex } from 'viem';
 import {
-    discoverAnchoredAssemblies, keyOf, primeRegisteredClauseSpecs, DELIVERY_DEVICE, checkoutField, expectRelayedOrder,
+    keyOf, primeRegisteredClauseSpecs, DELIVERY_DEVICE, checkoutField, expectRelayedOrder,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS, ANVIL_MNEMONIC } from '../anvilAccounts';
 import { geohashCentroidDistanceKm } from '@figaro-protocol/sdk/derive';
@@ -67,29 +67,6 @@ const BILLED_KM = Math.max(1, Math.ceil(KM));
 const EXPECTED_SUB_PAYMENT = parseEther(RATE) * BigInt(BILLED_KM);
 const EXPECTED_TOTAL = parseEther('1') + EXPECTED_SUB_PAYMENT; // lead item 1 + hauled leg
 
-
-/** This scenario's assembly, recognized on-chain by SHAPE: exactly two
- *  orders, the sub-order carrying the process ladder AND geolocation with
- *  exactly these committed endpoints (content-addressing makes re-runs land
- *  on the same slug). */
-async function findRateAssembly(): Promise<string | undefined> {
-    const assemblies = await discoverAnchoredAssemblies();
-    // Discovery is STRUCTURAL (assemblies are value-free by
-    // construction — the geohashes are the buyer's checkout fills, so no
-    // anchored value can identify the assembly). The rate shape: a two-node
-    // chain whose hauled leg composes process + geo and NOTHING else beyond
-    // the commerce clause its agreement names (the delivery assembly's courier leg also
-    // carries handoff + proximity → 5 keys, and its root carries merchant +
-    // modalities → 3 keys; this shape is 3 and 1).
-    return assemblies.find((t) => {
-        if (t.agreements.length !== 2) return false;
-        const keysets = t.agreements.map((o) => Object.keys(o.clauses ?? {}));
-        const sub = keysets.find((k) => k.includes(PROCESS_CLAUSE) && k.includes(GEO_CLAUSE));
-        const root = keysets.find((k) => !k.includes(PROCESS_CLAUSE));
-        return !!sub && sub.length === 3 && !!root && root.length === 1;
-    })?.slug;
-}
-
 test.describe('RATE PRICING — a contributor prices per started km of the committed leg (devnet)', () => {
     test.setTimeout(420_000);
 
@@ -111,7 +88,6 @@ test.describe('RATE PRICING — a contributor prices per started km of the commi
         //    exactly the derived payment, under the buyer's signature. ──
         await signRatePricedOrder(page, {
             buyer: BUYER,
-            findDesign: findRateAssembly,
             clauses: [PROCESS_CLAUSE, GEO_CLAUSE],
             designText: {
                 name: 'Rate-priced haul',

@@ -37,20 +37,14 @@
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
 import { parseUnits, type Hex, type TransactionReceipt } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import {
-    calculateBonds,
-    parseOrderCommittedLogs,
-    parseOrderResolvedLogs,
-    parseProcessResolvedLogs,
-} from '@figaro-protocol/sdk';
+import { calculateBonds } from '@figaro-protocol/sdk';
 import { projectResolutionGraph, projectValueFlow, readFundingLegs, type SwapLeg, type VenueEvent } from '@figaro-protocol/sdk/derive';
 import {
     authorizeFundingToken, latestMemberProfileURI, localPublicClient, readLocalDeploymentConfig, setVenueRate, waitForConnected, swapCoordinatorStated, publishSealingKeys,
-    committedThrough, venueRate, pinnedCatalogOf,
+    committedThrough, venueRate, pinnedCatalogOf, readOrderEvents,
 } from './devnet-helpers';
 import { formatToken } from '@/lib/shared/utils';
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from '../anvilAccounts';
-import { CORE_ABI } from '@/lib/core/contracts';
 import type { Page } from '@playwright/test';
 import { TEST_TOKEN_ABI, acceptNextOrder, resolveProcess, sendSealed, nextCommitted, openCheckout, tokenBalance, tokenDecimals, sendAs, mintTestTokens, committedOrders, placeOrder, confirmPreview, authorizeIfAsked } from './devnet-steps';
 import { WIZARD_MEMBER } from './test-helpers';
@@ -194,17 +188,7 @@ test.describe('THE PAYMENT TOKEN — the pick is the denomination; the invariant
      *  transaction read from its receipt by the SDK's `readFundingLegs` —
      *  `party` is the commitment's party whose bond the leg funded. */
     async function valueFlowWithLeg(receipt: TransactionReceipt, event: CommittedLog, party: Hex) {
-        const [committed, resolved, processResolved] = await Promise.all([
-            publicClient.getContractEvents({ address: core, abi: CORE_ABI, eventName: 'OrderCommitted', fromBlock: 0n }),
-            publicClient.getContractEvents({ address: core, abi: CORE_ABI, eventName: 'OrderResolved', fromBlock: 0n }),
-            publicClient.getContractEvents({ address: core, abi: CORE_ABI, eventName: 'ProcessResolved', fromBlock: 0n }),
-        ]);
-        type SdkLogs = Parameters<typeof parseOrderCommittedLogs>[0];
-        const resolution = projectResolutionGraph({
-            orderCommitted: parseOrderCommittedLogs(committed as unknown as SdkLogs),
-            orderResolved: parseOrderResolvedLogs(resolved as unknown as SdkLogs),
-            processResolved: parseProcessResolvedLogs(processResolved as unknown as SdkLogs),
-        });
+        const resolution = projectResolutionGraph(await readOrderEvents({}, [core]));
         const legs = readFundingLegs(receipt.logs, {
             buyer: event.args.buyer!, seller: event.args.seller!, token: event.args.token!,
         }, coordinator);

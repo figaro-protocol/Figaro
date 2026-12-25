@@ -24,7 +24,7 @@ import { test } from './devnet-multi-test';
 import { mnemonicToAccount } from 'viem/accounts';
 import { formatEther, parseEther, type Hex } from 'viem';
 import {
-    discoverAnchoredAssemblies, keyOf, primeRegisteredClauseSpecs, DELIVERY_DEVICE, checkoutField, expectRelayedOrder,
+    keyOf, primeRegisteredClauseSpecs, DELIVERY_DEVICE, checkoutField, expectRelayedOrder,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS, ANVIL_MNEMONIC } from '../anvilAccounts';
 import { signRatePricedOrder } from './devnet-steps';
@@ -59,21 +59,6 @@ const RATE = '0.5';
 const EXPECTED_SUB_PAYMENT = parseEther(RATE) * BigInt(BILLED_HOURS);
 const EXPECTED_TOTAL = parseEther('1') + EXPECTED_SUB_PAYMENT; // fixed lead 1 + booked session
 
-
-/** This scenario's assembly, recognized on-chain by SHAPE: exactly two orders,
- *  the sub-order carrying the process ladder AND figaro-schedule (the schedule
- *  clause is unique to this assembly — no seeded assembly composes it). */
-async function findBookingAssembly(): Promise<string | undefined> {
-    const assemblies = await discoverAnchoredAssemblies();
-    return assemblies.find((t) => {
-        if (t.agreements.length !== 2) return false;
-        const keysets = t.agreements.map((o) => Object.keys(o.clauses ?? {}));
-        const sub = keysets.find((k) => k.includes(PROCESS_CLAUSE) && k.includes(SCHEDULE_CLAUSE));
-        const root = keysets.find((k) => !k.includes(SCHEDULE_CLAUSE));
-        return !!sub && sub.length === 3 && !!root && root.length === 1;
-    })?.slug;
-}
-
 test.describe('BOOKING-WINDOW PRICING — a contributor prices per started hour of the committed window (devnet)', () => {
     test.setTimeout(420_000);
 
@@ -93,7 +78,6 @@ test.describe('BOOKING-WINDOW PRICING — a contributor prices per started hour 
         //    the buyer's signature. ──
         await signRatePricedOrder(page, {
             buyer: BUYER,
-            findDesign: findBookingAssembly,
             clauses: [PROCESS_CLAUSE, SCHEDULE_CLAUSE],
             designText: {
                 name: 'Booked hourly session',

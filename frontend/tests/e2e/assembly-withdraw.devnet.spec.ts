@@ -47,12 +47,12 @@
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
 import { type Hex } from 'viem';
 import { mnemonicToAccount } from 'viem/accounts';
-import { waitForConnected, fundDevnetWallets, publishSealingKeys, onboardSeller, registeredKeys } from './devnet-helpers';
+import { waitForConnected, publishSealingKeys, onboardSeller, registeredKeys } from './devnet-helpers';
 import { publishProbeAssembly } from './probeAssembly';
 import { PROCESS_DESIGN_KIND } from '@figaro-protocol/sdk';
 import { deriveProcessDesignSlug } from '@/lib/shared/assembly';
 import { ANVIL_MNEMONIC } from '../anvilAccounts';
-import { acceptNextOrder, committedOrders, confirmPreview, openCheckout, placeOrder, resolveProcess, sendSealed, tradeBalances, nextCommitted, stakeBaseline, expectReclaimHeldInFlight, expectForeignInFlightCaveat } from './devnet-steps';
+import { acceptNextOrder, committedOrders, confirmPreview, openCheckout, placeOrder, resolveProcess, sendSealed, tradeBalances, nextCommitted, stakeBaseline, expectReclaimHeldInFlight, expectForeignInFlightCaveat, fundDevnetWallets } from './devnet-steps';
 
 
 
