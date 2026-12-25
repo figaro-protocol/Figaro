@@ -153,11 +153,20 @@ export async function fetchAttestationRecords(
     toBlock: bigint | "latest" = "latest",
     chunkSize?: bigint,
 ): Promise<UniverseAttestationEvent[]> {
-    const fetchFrom = async (address: Address | undefined): Promise<Log[]> =>
-        address ? fetchLogsChunked(client, { address, fromBlock, toBlock, chunkSize }) : [];
-    const directLogs = await fetchFrom(addresses.attestationCoordinator);
-    const batchLogs = await fetchFrom(addresses.batchVerifier);
+    const range = { fromBlock, toBlock, chunkSize };
+    const directLogs = await fetchOptionalLogs(client, addresses.attestationCoordinator, range);
+    const batchLogs = await fetchOptionalLogs(client, addresses.batchVerifier, range);
     return tagAttestationUniverses(directLogs, batchLogs);
+}
+
+/** The chunked logs of `address` over `range`; none when no address is
+ *  configured. */
+async function fetchOptionalLogs(
+    client: PublicClient,
+    address: Address | undefined,
+    range: { fromBlock: bigint; toBlock: bigint | "latest"; chunkSize?: bigint },
+): Promise<Log[]> {
+    return address ? fetchLogsChunked(client, { address, ...range }) : [];
 }
 
 export function parseAttestationLogs(logs: Log[]): AttestationEvent[] {
@@ -391,10 +400,9 @@ export async function fetchCoreEvents(
     chunkSize?: bigint,
 ) {
     const resolvedToBlock = toBlock === "latest" ? await client.getBlockNumber() : toBlock;
-    const fetchFrom = async (address: Address | undefined): Promise<Log[]> =>
-        address ? fetchLogsChunked(client, { address, fromBlock, toBlock: resolvedToBlock, chunkSize }) : [];
-    const coreLogs = await fetchFrom(addresses.core);
-    const batchLogs = await fetchFrom(addresses.batchVerifier);
+    const range = { fromBlock, toBlock: resolvedToBlock, chunkSize };
+    const coreLogs = await fetchOptionalLogs(client, addresses.core, range);
+    const batchLogs = await fetchOptionalLogs(client, addresses.batchVerifier, range);
     const logs = batchLogs.length === 0 ? coreLogs : [...coreLogs, ...batchLogs].sort(compareChainOrder);
 
     return {
@@ -442,21 +450,13 @@ export async function fetchProcessesResolved(
     toBlock: bigint | "latest" = "latest",
     chunkSize?: bigint,
 ): Promise<ProcessResolvedState[]> {
-    const states = await Promise.all(processIds.map((processId) =>
-        client.readContract({
-            address: addresses.core,
-            abi: CORE_ABI,
-            functionName: "processes",
-            args: [processId],
-        }) as Promise<readonly [Address, Address, bigint, bigint]>,
-    ));
+    const states = await Promise.all(processIds.map((processId) => readCoreProcess(client, addresses.core, processId)));
     const onCore = states.map(([rootBuyer]) => BigInt(rootBuyer) !== 0n);
 
     const resolvedToBlock = toBlock === "latest" ? await client.getBlockNumber() : toBlock;
     const resolvedBlocks = async (address: Address | undefined): Promise<Map<string, number>> => {
         const out = new Map<string, number>();
-        if (!address) return out;
-        const logs = await fetchLogsChunked(client, { address, fromBlock, toBlock: resolvedToBlock, chunkSize });
+        const logs = await fetchOptionalLogs(client, address, { fromBlock, toBlock: resolvedToBlock, chunkSize });
         for (const e of parseProcessResolvedLogs(logs)) out.set(e.processId.toLowerCase(), e.blockNumber);
         return out;
     };
@@ -513,6 +513,21 @@ export interface ProcessChainState {
     activeOrderCount: bigint;
 }
 
+/** The Core's `processes(processId)` getter: rootBuyer, token, runningTotal,
+ *  activeOrderCount. */
+async function readCoreProcess(
+    client: ProcessStateReader,
+    core: Address,
+    processId: Hex,
+): Promise<readonly [Address, Address, bigint, bigint]> {
+    return (await client.readContract({
+        address: core,
+        abi: CORE_ABI,
+        functionName: "processes",
+        args: [processId],
+    })) as readonly [Address, Address, bigint, bigint];
+}
+
 /**
  * One process's `rootBuyer`, `token`, `runningTotal` and `activeOrderCount`,
  * whichever path made it.
@@ -537,12 +552,7 @@ export async function readProcessState(
     processId: Hex,
     options: ProcessReadOptions = {},
 ): Promise<ProcessChainState> {
-    const [rootBuyer, token, runningTotal, activeOrderCount] = (await client.readContract({
-        address: core,
-        abi: CORE_ABI,
-        functionName: "processes",
-        args: [processId],
-    })) as readonly [Address, Address, bigint, bigint];
+    const [rootBuyer, token, runningTotal, activeOrderCount] = await readCoreProcess(client, core, processId);
     const onCore = { processId, rootBuyer, token, runningTotal, activeOrderCount };
     if (BigInt(rootBuyer) !== 0n) return { ...onCore, path: "direct" };
     if (!options.batchVerifier) return { ...onCore, path: null };
