@@ -92,7 +92,7 @@ import {
 import { labelHash } from "./hex.js";
 import { privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts";
 import { foundry } from "viem/chains";
-import { spawn, type ChildProcess } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -114,7 +114,7 @@ import {
     type Commitment,
 } from "../src/index.js";
 import { SequencerClient, batchAttestationTypedData, batchPayment } from "../src/agent/sequencer.js";
-import { computeCommitmentProcessId, RESOLVE_PROCESS_TYPES } from "../src/commitments.js";
+import { computeCommitmentProcessId } from "../src/commitments.js";
 
 import {
     MOCK_ERC20_ABI,
@@ -127,7 +127,9 @@ import {
     loadBytecode,
     loadRuntimeBytecode,
     requireAnvilBinary,
-    waitForRpc,
+    signResolve,
+    startAnvil,
+    verifierState,
     requireSequencerBinary,
     startSequencer,
     stopSequencer,
@@ -329,8 +331,7 @@ describe("Batch E2E: the model's traces through the Core and the proof program",
         fixture = JSON.parse(fs.readFileSync(TRACES_PATH, "utf-8")) as Fixture;
         // A base fee of zero stays zero: a large settleBatch never raises the
         // fee past what a transaction the run sent just before it offered.
-        anvil = spawn("anvil", ["--port", String(ANVIL_PORT), "--silent", "--base-fee", "0"], { stdio: "ignore" });
-        if (!(await waitForRpc(RPC_URL, 30_000))) throw new Error(`anvil did not start on ${RPC_URL}`);
+        anvil = await startAnvil(ANVIL_PORT, ["--base-fee", "0"]);
 
         const stack = await deployBatchStack(publicClient, deployerWallet);
         tokenB = stack.tokenAddress;
@@ -568,12 +569,7 @@ describe("Batch E2E: the model's traces through the Core and the proof program",
                 concat(["0x04", processIdB, u16((authorization.length - 2) / 2), authorization, u16(listB.length), listed]),
             );
         } else {
-            const sig = await buyer.account.signTypedData({
-                domain: buildDomain(CHAIN_ID, verifier),
-                types: RESOLVE_PROCESS_TYPES,
-                primaryType: "ResolveProcess",
-                message: { processId: processIdB, runningTotal },
-            });
+            const sig = await signResolve(buyer.account, verifier, processIdB, runningTotal);
             await relay.submitResolve(processIdB, runningTotal, listB, sig);
             expectEntry(run.t, concat(["0x02", processIdB, sig, u16(listB.length), listed]));
         }
@@ -794,7 +790,7 @@ describe("Batch E2E: the model's traces through the Core and the proof program",
         expect(await balanceOf(tokenD, core)).toBe(0n);
         expect(await balanceOf(tokenB, verifier)).toBe(0n);
 
-        const batches = (await publicClient.readContract({ address: verifier, abi: BATCH_VERIFIER_ABI, functionName: "batchCount" })) as bigint;
+        const batches = (await verifierState(publicClient, verifier)).batchCount;
         for (const line of fundedByAQueuedPayout) {
             console.log(`[traces] sent again once the round's earlier operations landed: ${line}`);
         }
@@ -841,12 +837,7 @@ describe("Batch E2E: the model's traces through the Core and the proof program",
             };
         };
         const resolveSig = (signer: Party, processId: Hex, runningTotal: bigint) =>
-            signer.account.signTypedData({
-                domain: buildDomain(CHAIN_ID, verifier),
-                types: RESOLVE_PROCESS_TYPES,
-                primaryType: "ResolveProcess",
-                message: { processId, runningTotal },
-            });
+            signResolve(signer.account, verifier, processId, runningTotal);
 
         // An open process of two orders on each path, landed.
         const ids: Record<Path, Hex> = { direct: ZERO_ID, batch: ZERO_ID };
@@ -890,7 +881,7 @@ describe("Batch E2E: the model's traces through the Core and the proof program",
                 `${name}: FigaroCore refuses it`,
             ).rejects.toThrow();
             const before = await holdings();
-            const batchesBefore = (await publicClient.readContract({ address: verifier, abi: BATCH_VERIFIER_ABI, functionName: "batchCount" })) as bigint;
+            const batchesBefore = (await verifierState(publicClient, verifier)).batchCount;
             const deadBefore = (await relay.status()).dead_lettered_ops ?? 0;
             let batchAnswer = "";
             try {
@@ -914,7 +905,7 @@ describe("Batch E2E: the model's traces through the Core and the proof program",
             await new Promise((r) => setTimeout(r, 5000));
             expect(await holdings(), `${name}: no token moved on the batch path`).toEqual(before);
             expect(
-                (await publicClient.readContract({ address: verifier, abi: BATCH_VERIFIER_ABI, functionName: "batchCount" })) as bigint,
+                (await verifierState(publicClient, verifier)).batchCount,
                 `${name}: no batch landed`,
             ).toBe(batchesBefore);
             refusals.push({ name, direct: directAnswer, batch: batchAnswer });

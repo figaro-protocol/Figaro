@@ -41,7 +41,6 @@ import {
     keccak256,
     parseEther,
     type Address,
-    type Hex,
 } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { foundry } from "viem/chains";
@@ -53,14 +52,9 @@ import * as path from "node:path";
 import {
     BATCH_VERIFIER_ABI,
     CORE_ABI,
-    ERC20_ABI,
-    buildCommitment,
-    buildDomain,
     batchOrderCost,
     calculateBonds,
     computeOrderHash,
-    computeDeadline,
-    readChainTimestamp,
 } from "../src/index.js";
 import { SequencerClient, batchPayment } from "../src/agent/sequencer.js";
 import {
@@ -72,6 +66,9 @@ import {
     installAccountCode,
     MOCK_ERC20_ABI,
     removeRelayState,
+    signRootOrder,
+    tokenBalances,
+    verifierState,
     requireAnvil,
     requireSequencerBinary,
     startSequencer,
@@ -210,25 +207,10 @@ describe("Batch E2E: a revocation mid-flight dead-letters the revoker alone", ()
         // ── 3. Two commits: buyer × seller A, buyer × seller B ──
         const quote = await sequencerClient.quote();
         const allowance = await grantAllowance(publicClient, buyerWallet, quote.operator, 2n * batchOrderCost(quote, true).allowance);
-        const domain = buildDomain(CHAIN_ID, batchVerifierAddress);
         const commitWith = async (seller: typeof sellerAWallet, salt: bigint) => {
-            const { commitment, typedData } = buildCommitment(
-                {
-                    processId:
-                        "0x0000000000000000000000000000000000000000000000000000000000000000" as Hex,
-                    buyer: buyerAccount.address,
-                    seller: seller.account.address,
-                    token: tokenAddress,
-                    payment: PAYMENT,
-                    runningTotal: PAYMENT,
-                    checkoutHash: keccak256(word(salt)),
-                    salt,
-                    commitDeadline: computeDeadline(await readChainTimestamp(publicClient)),
-                },
-                domain,
-            );
-            const buyerSig = await buyerWallet.signTypedData(typedData);
-            const sellerSig = await seller.signTypedData(typedData);
+            const { commitment, buyerSig, sellerSig } = await signRootOrder(publicClient, buyerWallet, seller, {
+                verifier: batchVerifierAddress, token: tokenAddress, payment: PAYMENT, checkoutHash: keccak256(word(salt)), salt,
+            });
             const submitted = await sequencerClient.submitCommit(commitment, buyerSig, sellerSig, batchPayment(undefined, allowance));
             expect(typeof submitted.id).toBe("number");
             return computeOrderHash(commitment, CHAIN_ID, batchVerifierAddress);
@@ -274,11 +256,7 @@ describe("Batch E2E: a revocation mid-flight dead-letters the revoker alone", ()
         // One batch landed: the refused one was never mined (the node's
         // simulation refused the send), the re-formed one carries seller A.
         expect(
-            await publicClient.readContract({
-                address: batchVerifierAddress,
-                abi: BATCH_VERIFIER_ABI,
-                functionName: "batchCount",
-            }),
+            (await verifierState(publicClient, batchVerifierAddress)).batchCount,
             "exactly one batch reached the verifier",
         ).toBe(1n);
         const settled = await publicClient.getContractEvents({
@@ -293,19 +271,9 @@ describe("Batch E2E: a revocation mid-flight dead-letters the revoker alone", ()
             "the batch that landed is the one formed after the revocation",
         ).toBe(true);
 
-        const balanceOf = (who: Address) =>
-            publicClient.readContract({
-                address: tokenAddress,
-                abi: ERC20_ABI,
-                functionName: "balanceOf",
-                args: [who],
-            }) as Promise<bigint>;
-        const [buyerBal, sellerABal, sellerBBal, verifierBal] = await Promise.all([
-            balanceOf(buyerAccount.address),
-            balanceOf(sellerAAccount.address),
-            balanceOf(sellerBAccount.address),
-            balanceOf(batchVerifierAddress),
-        ]);
+        const [buyerBal, sellerABal, sellerBBal, verifierBal] = await tokenBalances(
+            publicClient, tokenAddress, buyerAccount.address, sellerAAccount.address, sellerBAccount.address, batchVerifierAddress,
+        );
         expect(sellerABal, "seller A's bond was pulled").toBe(0n);
         expect(sellerBBal, "seller B's bond never moved").toBe(bonds.sellerBond);
         expect(buyerBal, "the buyer bonded the one commit that landed").toBe(bonds.buyerBond);

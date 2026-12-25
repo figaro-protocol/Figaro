@@ -53,16 +53,11 @@ import * as path from "node:path";
 import {
     BATCH_VERIFIER_ABI,
     CORE_ABI,
-    ERC20_ABI,
-    buildCommitment,
-    buildDomain,
     calculateBonds,
     computeOrderHash,
     buildSignedClauseInclusionProof,
     computeCheckoutHash,
     type Agreement,
-    computeDeadline,
-    readChainTimestamp,
     fetchAttestationRecords,
     fetchCoreEvents,
     fetchProcessesResolved,
@@ -73,9 +68,10 @@ import {
     orderFee,
     orderFeeShares,
 } from "../src/index.js";
-import { parseClauseSpec, encodeContentFromSpec } from "../src/clauses/index.js";
+import { encodeContentFromSpec } from "../src/clauses/index.js";
 import { SequencerClient, batchAttestationTypedData, batchPayment } from "../src/agent/sequencer.js";
-import { RESOLVE_PROCESS_TYPES } from "../src/commitments.js";
+import { clauseKeyPreimage } from "../src/discovery.js";
+import { parsedSpec, rawSpecOf } from "./specFixtures.js";
 import { proveAndSettle } from "../src/relay/index.js";
 
 import {
@@ -89,15 +85,17 @@ import {
     fundBonds,
     grantAllowance,
     installAccountCode,
-    loadSpecJson,
     operatorOf,
     removeRelayState,
+    signResolve,
+    signRootOrder,
     requireAnvil,
     requireSequencerBinary,
     sequencerBinaryPath,
     startSequencer,
     stopSequencer,
     tokenBalances,
+    verifierState,
     waitForBatchCount,
     waitForSequencer,
     type RelayConfig,
@@ -187,16 +185,12 @@ describe("Batch E2E: SDK → Sequencer → BatchVerifier", () => {
     // (canonical ABI encoding at stage 0); then the first order's agreement,
     // the clause and the provenance leaf naming the process design, whose
     // root is the order's checkoutHash.
-    const specJson = loadSpecJson("figaro-modalities");
-    const parsedSpec = (() => {
-        const r = parseClauseSpec(JSON.parse(specJson));
-        if (!r.ok) throw new Error(`spec parse failed: ${JSON.stringify(r.errors)}`);
-        return r.spec;
-    })();
+    const specJson = clauseKeyPreimage(rawSpecOf("figaro-modalities"));
+    const spec = parsedSpec(JSON.parse(specJson));
     // The key is the hash of the canonical spec without `block`.
     const clauseKey = keccak256(stringToHex(specJson));
     const contentRef = keccak256(
-        encodeContentFromSpec(parsedSpec, JSON.parse(CLAUSE_DATA), { stage: 0 }),
+        encodeContentFromSpec(spec, JSON.parse(CLAUSE_DATA), { stage: 0 }),
     );
     // The process design and the agreement the provenance leaf names.
     const PROCESS_DESIGN = labelHash("batch-e2e-process-design");
@@ -273,29 +267,10 @@ describe("Batch E2E: SDK → Sequencer → BatchVerifier", () => {
         removeRelayState(STATE_PATH, SECOND_STATE_PATH);
     });
 
-    /** The first order of a process under `salt`: built under the verifier's
-     *  domain and signed by the buyer and the seller. */
-    async function signedOrder(salt: bigint) {
-        const domain = buildDomain(CHAIN_ID, batchVerifierAddress);
-        const { commitment, typedData } = buildCommitment(
-            {
-                processId:
-                    "0x0000000000000000000000000000000000000000000000000000000000000000" as Hex,
-                buyer: buyerAccount.address,
-                seller: sellerAccount.address,
-                token: tokenAddress,
-                payment: PAYMENT,
-                runningTotal: PAYMENT,
-                checkoutHash,
-                salt,
-                commitDeadline: computeDeadline(await readChainTimestamp(publicClient)),
-            },
-            domain,
-        );
-        const buyerSig = await buyerWallet.signTypedData(typedData);
-        const sellerSig = await sellerWallet.signTypedData(typedData);
-        return { domain, commitment, typedData, buyerSig, sellerSig };
-    }
+    /** The first order of a process under `salt`, signed by both parties. */
+    const signedOrder = (salt: bigint) => signRootOrder(publicClient, buyerWallet, sellerWallet, {
+        verifier: batchVerifierAddress, token: tokenAddress, payment: PAYMENT, checkoutHash, salt,
+    });
 
     it("full batch lifecycle: commit + attest land in a batch, then resolve pays out", async () => {
         // ── 1. Build commitment ─────────────────────────────────
@@ -304,7 +279,7 @@ describe("Batch E2E: SDK → Sequencer → BatchVerifier", () => {
 
         // ── 2. Sign + submit Commit ─────────────────────────────
 
-        const { domain, commitment, typedData, buyerSig, sellerSig } = await signedOrder(42n);
+        const { commitment, typedData, buyerSig, sellerSig } = await signedOrder(42n);
 
         // What the order costs, from the operator's quote, and the allowance
         // for it, granted by the buyer.
@@ -448,11 +423,7 @@ describe("Batch E2E: SDK → Sequencer → BatchVerifier", () => {
         attachLogs(secondProcess);
         await waitForSequencer(SECOND_URL, 10 * 60_000);
         const secondClient = new SequencerClient({ url: SECOND_URL });
-        const rootAtRebuild = (await publicClient.readContract({
-            address: batchVerifierAddress,
-            abi: BATCH_VERIFIER_ABI,
-            functionName: "stateRoot",
-        })) as string;
+        const { stateRoot: rootAtRebuild } = await verifierState(publicClient, batchVerifierAddress);
         expect((await secondClient.status()).state_root.toLowerCase()).toBe(rootAtRebuild.toLowerCase());
         expect(fs.existsSync(SECOND_STATE_PATH), "the relay wrote the rebuilt state as its kept file").toBe(true);
 
@@ -462,13 +433,9 @@ describe("Batch E2E: SDK → Sequencer → BatchVerifier", () => {
         sequencerProcess = startSequencer(relay);
         attachLogs(sequencerProcess);
         await waitForSequencer(SEQUENCER_URL, 10 * 60_000);
-        const onChainRoot = await publicClient.readContract({
-            address: batchVerifierAddress,
-            abi: BATCH_VERIFIER_ABI,
-            functionName: "stateRoot",
-        });
+        const { stateRoot: onChainRoot } = await verifierState(publicClient, batchVerifierAddress);
         expect((await sequencerClient.status()).state_root.toLowerCase()).toBe(
-            (onChainRoot as string).toLowerCase(),
+            onChainRoot.toLowerCase(),
         );
 
         // ── 5. Sign + submit Resolve; wait for batch 2 ──────────
@@ -476,12 +443,7 @@ describe("Batch E2E: SDK → Sequencer → BatchVerifier", () => {
         // The process holds the one order: its cumulative value is that
         // order's expected cumulative value.
         const runningTotal = commitment.runningTotal;
-        const buyerResolveSig = await buyerWallet.signTypedData({
-            domain,
-            types: RESOLVE_PROCESS_TYPES,
-            primaryType: "ResolveProcess" as const,
-            message: { processId, runningTotal },
-        });
+        const buyerResolveSig = await signResolve(buyerAccount, batchVerifierAddress, processId, runningTotal);
 
         const resolveResult = await secondClient.submitResolve(
             processId,
@@ -507,18 +469,9 @@ describe("Batch E2E: SDK → Sequencer → BatchVerifier", () => {
 
         // ── 7. State root advanced; both batches resolved ────────
 
-        const finalRoot = (await publicClient.readContract({
-            address: batchVerifierAddress,
-            abi: BATCH_VERIFIER_ABI,
-            functionName: "stateRoot",
-        })) as Hex;
+        const { stateRoot: finalRoot, batchCount: finalBatchCount } = await verifierState(publicClient, batchVerifierAddress);
         expect(finalRoot).not.toBe(computeGenesisRoot());
 
-        const finalBatchCount = (await publicClient.readContract({
-            address: batchVerifierAddress,
-            abi: BATCH_VERIFIER_ABI,
-            functionName: "batchCount",
-        })) as bigint;
         expect(finalBatchCount).toBe(2n);
 
         const status = await secondClient.status();
@@ -592,7 +545,7 @@ describe("Batch E2E: SDK → Sequencer → BatchVerifier", () => {
             const inStep = new SequencerClient({ url: `http://127.0.0.1:${SEQUENCER_PORT + 2}` });
             await fundBonds(publicClient, deployerWallet, tokenAddress, batchVerifierAddress, [[buyerWallet, bonds.buyerBond], [sellerWallet, bonds.sellerBond]]);
 
-            const { domain, commitment, typedData, buyerSig, sellerSig } = await signedOrder(43n);
+            const { commitment, typedData, buyerSig, sellerSig } = await signedOrder(43n);
             const quote = await inStep.quote();
             const allowance = await grantAllowance(publicClient, buyerWallet, quote.operator, batchOrderCost(quote, true).allowance, 1n);
             await inStep.submitCommit(commitment, buyerSig, sellerSig, batchPayment(agreement, allowance));
@@ -600,13 +553,8 @@ describe("Batch E2E: SDK → Sequencer → BatchVerifier", () => {
             const orderHash = computeOrderHash(commitment, CHAIN_ID, batchVerifierAddress);
             await waitForBatchCount(inStep, 2, 5 * 60_000);
 
-            const rootAfterCommit = (await publicClient.readContract({
-                address: batchVerifierAddress, abi: BATCH_VERIFIER_ABI, functionName: "stateRoot",
-            })) as Hex;
-            expect((await publicClient.readContract({
-                address: tokenAddress, abi: ERC20_ABI, functionName: "balanceOf",
-                args: [batchVerifierAddress],
-            })) as bigint, "both bonds sit in the verifier").toBe(bonds.buyerBond + bonds.sellerBond);
+            const { stateRoot: rootAfterCommit } = await verifierState(publicClient, batchVerifierAddress);
+            expect((await tokenBalances(publicClient, tokenAddress, batchVerifierAddress))[0], "both bonds sit in the verifier").toBe(bonds.buyerBond + bonds.sellerBond);
 
             // ── 2. The chain carries the commitment, in the Core's shape ──
             // A stranger's first fact: the verifier emitted `OrderCommitted`
@@ -638,12 +586,7 @@ describe("Batch E2E: SDK → Sequencer → BatchVerifier", () => {
             // takes the buyer's signed resolve, proves the batch and lands it,
             // and answers with the transaction that resolved the process.
             const runningTotal = commitment.runningTotal;
-            const buyerResolveSig = await buyerWallet.signTypedData({
-                domain,
-                types: RESOLVE_PROCESS_TYPES,
-                primaryType: "ResolveProcess" as const,
-                message: { processId, runningTotal },
-            });
+            const buyerResolveSig = await signResolve(buyerAccount, batchVerifierAddress, processId, runningTotal);
             const settled = await proveAndSettle(
                 {
                     relayBinary: sequencerBinaryPath(),
@@ -660,13 +603,10 @@ describe("Batch E2E: SDK → Sequencer → BatchVerifier", () => {
             const receipt = await publicClient.getTransactionReceipt({ hash: settled.transactionHash });
             expect(receipt.status).toBe("success");
             expect(receipt.to?.toLowerCase()).toBe(batchVerifierAddress.toLowerCase());
-            expect((await publicClient.readContract({
-                address: batchVerifierAddress, abi: BATCH_VERIFIER_ABI, functionName: "batchCount",
-            })) as bigint, "the batch the buyer landed is the verifier's last").toBe(settled.batchId);
+            const after = await verifierState(publicClient, batchVerifierAddress);
+            expect(after.batchCount, "the batch the buyer landed is the verifier's last").toBe(settled.batchId);
             expect(
-                ((await publicClient.readContract({
-                    address: batchVerifierAddress, abi: BATCH_VERIFIER_ABI, functionName: "stateRoot",
-                })) as Hex).toLowerCase(),
+                after.stateRoot.toLowerCase(),
                 "the root moved past the one the commit left",
             ).not.toBe(rootAfterCommit.toLowerCase());
 
@@ -693,9 +633,7 @@ describe("Batch E2E: SDK → Sequencer → BatchVerifier", () => {
     // from it, so the rebuild from the chain fails and the relay refuses to
     // start; proveAndSettle rejects with that output and lands nothing.
     it("proveAndSettle reports a relay that refuses to start, with the relay's own output", async () => {
-        const countBefore = (await publicClient.readContract({
-            address: batchVerifierAddress, abi: BATCH_VERIFIER_ABI, functionName: "batchCount",
-        })) as bigint;
+        const { batchCount: countBefore } = await verifierState(publicClient, batchVerifierAddress);
         await expect(
             proveAndSettle(
                 {
@@ -713,8 +651,6 @@ describe("Batch E2E: SDK → Sequencer → BatchVerifier", () => {
                 },
             ),
         ).rejects.toThrow(/the relay exited with 2 before it was ready[\s\S]*refusing to start/);
-        expect((await publicClient.readContract({
-            address: batchVerifierAddress, abi: BATCH_VERIFIER_ABI, functionName: "batchCount",
-        })) as bigint).toBe(countBefore);
+        expect((await verifierState(publicClient, batchVerifierAddress)).batchCount).toBe(countBefore);
     }, 3 * 60_000);
 });
