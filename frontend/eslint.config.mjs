@@ -15,6 +15,7 @@ const VITEST_ASSERTIONS = [
     "expectBuiltWork",
     "expectCopyHeld",
     "expectDesignerShareSentToDao",
+    "expectWithheld",
     "expectFailed",
     "expectFlowOpenedWithNoApproval",
     "expectKeysMoveSelection",

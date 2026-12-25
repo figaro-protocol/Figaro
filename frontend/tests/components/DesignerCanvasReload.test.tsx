@@ -199,11 +199,16 @@ beforeEach(() => {
     h.wallet = { address: undefined, isConnected: false };
 });
 
+/** A blank canvas, as the "new process design" link opens it. */
+function mountFresh() {
+    h.search = new URLSearchParams("fresh=1");
+    return mountCanvas(<NewProcessDesignClient />);
+}
+
 describe("DesignerCanvas — unsaved work on /processes/designer/new survives", () => {
     it("a reload: every kind of work is back, exactly, with no Save", async () => {
         // The person opens a blank canvas; the client strips ?fresh=1 from the URL.
-        h.search = new URLSearchParams("fresh=1");
-        const first = await mountCanvas(<NewProcessDesignClient />);
+        const first = await mountFresh();
         const ids = await buildWork();
         const before = await readWork();
         expectBuiltWork(before, ids);
@@ -225,8 +230,7 @@ describe("DesignerCanvas — unsaved work on /processes/designer/new survives", 
     });
 
     it("leaving for another route and coming back with the back button: every kind of work is back, exactly", async () => {
-        h.search = new URLSearchParams("fresh=1");
-        const first = await mountCanvas(<NewProcessDesignClient />);
+        const first = await mountFresh();
         const ids = await buildWork();
         const before = await readWork();
 
@@ -245,8 +249,7 @@ describe("DesignerCanvas — unsaved work on /processes/designer/new survives", 
     });
 
     it("a draft made with no wallet connected is still there after a wallet connects", async () => {
-        h.search = new URLSearchParams("fresh=1");
-        const first = await mountCanvas(<NewProcessDesignClient />);
+        const first = await mountFresh();
         const ids = await buildWork();
         const before = await readWork();
         first.unmount();
@@ -264,8 +267,7 @@ describe("DesignerCanvas — unsaved work on /processes/designer/new survives", 
 describe("DesignerCanvas — two saved drafts do not leak into each other", () => {
     it("each named draft opens on /processes/designer/edit with its own work only", async () => {
         // Draft one: the full work, saved.
-        h.search = new URLSearchParams("fresh=1");
-        const first = await mountCanvas(<NewProcessDesignClient />);
+        const first = await mountFresh();
         const ids = await buildWork();
         const one = await readWork();
         fireEvent.click(screen.getByTestId("designer-save"));
@@ -273,8 +275,7 @@ describe("DesignerCanvas — two saved drafts do not leak into each other", () =
         first.unmount();
 
         // Draft two: a blank canvas with a name only, saved.
-        h.search = new URLSearchParams("fresh=1");
-        const second = await mountCanvas(<NewProcessDesignClient />);
+        const second = await mountFresh();
         typeInto("designer-name-input", "Second");
         await act(async () => {});
         const two = await readWork();
@@ -301,8 +302,7 @@ describe("DesignerCanvas — two saved drafts do not leak into each other", () =
 describe("DesignerCanvas — unsaved work on a named draft at /processes/designer/edit?slug=", () => {
     /** Save the built work as a named draft, and open it in the editor. */
     async function openSavedDraft() {
-        h.search = new URLSearchParams("fresh=1");
-        const first = await mountCanvas(<NewProcessDesignClient />);
+        const first = await mountFresh();
         await buildWork();
         fireEvent.click(screen.getByTestId("designer-save"));
         const [slug] = listNamedDrafts().map((d) => d.slug);
@@ -342,8 +342,7 @@ describe("DesignerCanvas — unsaved work on a named draft at /processes/designe
 describe("DesignerCanvas — opening a saved draft does not overwrite unsaved work on /processes/designer/new", () => {
     it("unsaved work on /new is still there after another draft is opened and the person goes back", async () => {
         // A saved draft, blank but for its name.
-        h.search = new URLSearchParams("fresh=1");
-        const saved = await mountCanvas(<NewProcessDesignClient />);
+        const saved = await mountFresh();
         typeInto("designer-name-input", "Other draft");
         await act(async () => {});
         fireEvent.click(screen.getByTestId("designer-save"));
@@ -351,8 +350,7 @@ describe("DesignerCanvas — opening a saved draft does not overwrite unsaved wo
         saved.unmount();
 
         // Unsaved work on a fresh canvas.
-        h.search = new URLSearchParams("fresh=1");
-        const fresh = await mountCanvas(<NewProcessDesignClient />);
+        const fresh = await mountFresh();
         const ids = await buildWork();
         const before = await readWork();
         fresh.unmount();
@@ -375,8 +373,7 @@ const nameValue = () => (screen.getByTestId("designer-name-input") as HTMLInputE
 /** Save a canvas holding only a name as a named draft; returns its slug. */
 async function saveNamed(name: string): Promise<string> {
     const before = new Set(listNamedDrafts().map((d) => d.slug));
-    h.search = new URLSearchParams("fresh=1");
-    const view = await mountCanvas(<NewProcessDesignClient />);
+    const view = await mountFresh();
     typeInto("designer-name-input", name);
     await act(async () => {});
     fireEvent.click(screen.getByTestId("designer-save"));
@@ -426,8 +423,7 @@ describe("DesignerCanvas — each design keeps its own autosave", () => {
     });
 
     it("an autosave under figaro:designer:current opens once on /new and moves to the new design's key", async () => {
-        h.search = new URLSearchParams("fresh=1");
-        const first = await mountCanvas(<NewProcessDesignClient />);
+        const first = await mountFresh();
         const ids = await buildWork();
         const before = await readWork();
         first.unmount();
@@ -483,8 +479,7 @@ describe("DesignerCanvas — each design keeps its own autosave", () => {
     });
 
     it("Reset clears every kind of work, and a reload brings none of it back", async () => {
-        h.search = new URLSearchParams("fresh=1");
-        const first = await mountCanvas(<NewProcessDesignClient />);
+        const first = await mountFresh();
         await buildWork();
         fireEvent.click(screen.getByTestId("designer-reset"));
         await act(async () => {});
@@ -561,8 +556,7 @@ describe("DesignerCanvas — the pages with no wallet connected", () => {
     });
 
     it("/processes/designer/edit — no wallet, read present: the saved draft opens with its name and orders, and no prompt to connect stands in for them", async () => {
-        h.search = new URLSearchParams("fresh=1");
-        const first = await mountCanvas(<NewProcessDesignClient />);
+        const first = await mountFresh();
         await act(async () => { canvas().onAddSubOrder(canvas().orders[0].orderHash); });
         typeInto("designer-name-input", "No wallet draft");
         await act(async () => {});
