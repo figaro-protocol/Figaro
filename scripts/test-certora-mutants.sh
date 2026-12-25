@@ -138,7 +138,16 @@ for m in "${MUTANTS[@]}"; do
     mkdir -p "$dir/lib/openzeppelin-contracts"
     cp -R "$ROOT/src" "$dir/src"
     cp -R "$ROOT/certora" "$dir/certora"
+    # The verifier's harness is test/helpers/VerifierSteps.sol with one view added.
+    mkdir -p "$dir/test"
+    cp -R "$ROOT/test/helpers" "$dir/test/helpers"
     cp -R "$ROOT/lib/openzeppelin-contracts/contracts" "$dir/lib/openzeppelin-contracts/contracts"
+    # Every file a harness imports from the repository stands in the mutant's
+    # tree: without one the tool compiles nothing and the run reports no rule.
+    # Checked here so that --make-only shows it, with no job sent.
+    for imported in $(sed -nE 's/^import .*"((src|test|certora)\/[^"]+)";$/\1/p' "$dir"/certora/harness/*.sol | sort -u); do
+        [ -f "$dir/$imported" ] || { echo "❌ $m: a harness imports $imported, which the mutant's tree does not hold"; exit 1; }
+    done
     mutate "$m" "$dir/$CONTRACT" || { echo "❌ $m could not be made"; exit 1; }
     if cmp -s "$ROOT/$CONTRACT" "$dir/$CONTRACT"; then
         echo "❌ $m left the contract unchanged"; exit 1

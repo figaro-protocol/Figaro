@@ -306,8 +306,10 @@ jobs:
               id: pins
               run: |
                   set -euo pipefail
-                  echo "slither=$(bash scripts/tool-version.sh slither)" >> "$GITHUB_OUTPUT"
-                  echo "semgrep=$(bash scripts/tool-version.sh semgrep)" >> "$GITHUB_OUTPUT"
+                  slither=$(bash scripts/tool-version.sh slither)
+                  echo "slither=$slither" >> "$GITHUB_OUTPUT"
+                  semgrep=$(bash scripts/tool-version.sh semgrep)
+                  echo "semgrep=$semgrep" >> "$GITHUB_OUTPUT"
 
             - name: Run Slither
               uses: crytic/slither-action@b52cc1cbfee9ca3e8722dd5224299d16c9a6b80f # v0.4.2

@@ -8,6 +8,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { ReactElement } from "react";
 import { ogCard } from "@/lib/shared/pageMetadata";
+import { siteUrl } from "@/lib/shared/siteUrl";
 import { colorTokens } from "@/lib/shared/designTokenValues";
 
 const m = vi.hoisted(() => ({ images: [] as { element: unknown; options: unknown }[] }));
@@ -77,6 +78,8 @@ describe("the root layout", () => {
         const { metadata } = await load();
         expect(String(metadata.metadataBase)).toBe("https://figaro.host.example/");
         expect((metadata.metadataBase as URL).origin).toBe("https://figaro.host.example");
+        // A URL reads the same with or without the slash, so the drop is read where it is made.
+        expect(siteUrl()).toBe("https://figaro.host.example");
     });
 
     it("resolves them against the placeholder host when the build names none", async () => {

@@ -56,5 +56,5 @@ mkdir -p target/elf-compilation/riscv64im-succinct-zkvm-elf/release
 cp target/elf-compilation/docker/riscv64im-succinct-zkvm-elf/release/figaro-prover \
    target/elf-compilation/riscv64im-succinct-zkvm-elf/release/figaro-prover
 
-SP1_SKIP_PROGRAM_BUILD=true SP1_VKEY_ONLY=1 cargo run -p figaro-prove-test --release 2>&1 | tail -3
+SP1_SKIP_PROGRAM_BUILD=true SP1_VKEY_ONLY=1 cargo run --locked -p figaro-prove-test --release 2>&1 | tail -3
 echo BUILD-GUEST-COMPLETE
