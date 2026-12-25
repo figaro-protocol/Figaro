@@ -12,9 +12,12 @@ import {
 } from "../src/agent/did.js";
 import type { DIDDocument } from "../src/agent/did.js";
 
-/** did:web:example.com's document: one mainnet account under the
- *  verification method `fragment` names. */
-function exampleDocument(fragment: string): DIDDocument {
+/** The account the documents below bind. */
+const ADDRESS = "0x89a932207c485f85226d86f7cd486a89a24fcc12";
+
+/** did:web:example.com's document: one account on `chainId` (mainnet unless
+ *  named) under the verification method `fragment` names. */
+function exampleDocument(fragment: string, chainId = 1): DIDDocument {
     return {
         "@context": "https://www.w3.org/ns/did/v1",
         id: "did:web:example.com",
@@ -23,8 +26,7 @@ function exampleDocument(fragment: string): DIDDocument {
                 id: `did:web:example.com#${fragment}`,
                 type: "EcdsaSecp256k1RecoveryMethod2020",
                 controller: "did:web:example.com",
-                blockchainAccountId:
-                    "eip155:1:0x89a932207c485f85226d86f7cd486a89a24fcc12",
+                blockchainAccountId: `eip155:${chainId}:${ADDRESS}`,
             },
         ],
     };
@@ -231,7 +233,7 @@ describe("extractServiceEndpoints", () => {
     it("round-trips a coordination endpoint built by buildSellerDidDocument", () => {
         const built = buildSellerDidDocument(
             "did:web:agent-42.example.com",
-            "0x89a932207c485f85226d86f7cd486a89a24fcc12",
+            ADDRESS,
             1,
             [{ id: "did:web:agent-42.example.com#mcp", type: "MCPEndpoint", serviceEndpoint: "https://agent-42.example.com/mcp" }],
         );
@@ -249,7 +251,7 @@ describe("extractEthereumAddresses", () => {
         const result = extractEthereumAddresses(doc);
         expect(result).toHaveLength(1);
         expect(result[0].address).toBe(
-            "0x89a932207c485f85226d86f7cd486a89a24fcc12",
+            ADDRESS,
         );
         expect(result[0].chainId).toBe(1);
     });
@@ -329,19 +331,7 @@ describe("extractEthereumAddresses", () => {
 // ── didDocumentMatchesAddress ────────────────────────────────────────────────
 
 describe("didDocumentMatchesAddress", () => {
-    const doc: DIDDocument = {
-        "@context": "https://www.w3.org/ns/did/v1",
-        id: "did:web:example.com",
-        verificationMethod: [
-            {
-                id: "did:web:example.com#controller",
-                type: "EcdsaSecp256k1RecoveryMethod2020",
-                controller: "did:web:example.com",
-                blockchainAccountId:
-                    "eip155:31337:0x89a932207c485f85226d86f7cd486a89a24fcc12",
-            },
-        ],
-    };
+    const doc = exampleDocument("controller", 31337);
 
     it("matches case-insensitively", () => {
         expect(
@@ -356,7 +346,7 @@ describe("didDocumentMatchesAddress", () => {
         expect(
             didDocumentMatchesAddress(
                 doc,
-                "0x89a932207c485f85226d86f7cd486a89a24fcc12",
+                ADDRESS,
                 31337,
             ),
         ).toBe(true);
@@ -366,7 +356,7 @@ describe("didDocumentMatchesAddress", () => {
         expect(
             didDocumentMatchesAddress(
                 doc,
-                "0x89a932207c485f85226d86f7cd486a89a24fcc12",
+                ADDRESS,
                 1,
             ),
         ).toBe(false);
@@ -383,6 +373,21 @@ describe("didDocumentMatchesAddress", () => {
 });
 
 // ── resolveDidWeb ───────────────────────────────────────────────────────────
+
+/** A fetch whose answer is a streamed body of the chunks `next` hands out,
+ *  one a read, until it hands out none. No Content-Length: the size cap must
+ *  be caught mid-stream. */
+function streaming(next: () => Promise<Uint8Array | undefined>, cancel: () => Promise<unknown>) {
+    const reader = {
+        read: async () => {
+            const value = await next();
+            return value ? { done: false, value } : { done: true, value: undefined };
+        },
+        cancel,
+        releaseLock: () => {},
+    };
+    return vi.fn().mockResolvedValue({ ok: true, status: 200, headers: new Headers(), body: { getReader: () => reader } });
+}
 
 describe("resolveDidWeb", () => {
     const validDoc = exampleDocument("controller");
@@ -465,7 +470,7 @@ describe("buildSellerDidDocument", () => {
     it("builds a minimal DID Document", () => {
         const doc = buildSellerDidDocument(
             "did:web:seller.example.com",
-            "0x89a932207c485f85226d86f7cd486a89a24fcc12",
+            ADDRESS,
             31337,
         );
 
@@ -473,7 +478,7 @@ describe("buildSellerDidDocument", () => {
         expect(doc["@context"]).toContain("https://www.w3.org/ns/did/v1");
         expect(doc.verificationMethod).toHaveLength(1);
         expect(doc.verificationMethod![0].blockchainAccountId).toBe(
-            "eip155:31337:0x89a932207c485f85226d86f7cd486a89a24fcc12",
+            `eip155:31337:${ADDRESS}`,
         );
         expect(doc.authentication).toEqual([
             "did:web:seller.example.com#controller",
@@ -483,7 +488,7 @@ describe("buildSellerDidDocument", () => {
     it("includes service endpoints when provided", () => {
         const doc = buildSellerDidDocument(
             "did:web:seller.example.com",
-            "0x89a932207c485f85226d86f7cd486a89a24fcc12",
+            ADDRESS,
             1,
             [
                 {
@@ -670,20 +675,7 @@ describe("resolveDidWeb — SSRF hardening", () => {
         // Two 700 KiB chunks — the second pushes the total past 1 MiB.
         const sizes = [700 * 1024, 700 * 1024];
         let i = 0;
-        const reader = {
-            read: async () =>
-                i < sizes.length
-                    ? { done: false, value: new Uint8Array(sizes[i++]) }
-                    : { done: true, value: undefined },
-            cancel,
-            releaseLock: () => {},
-        };
-        const mockFetch = vi.fn().mockResolvedValue({
-            ok: true,
-            status: 200,
-            headers: new Headers(), // no Content-Length ⇒ must be caught mid-stream
-            body: { getReader: () => reader },
-        });
+        const mockFetch = streaming(async () => (i < sizes.length ? new Uint8Array(sizes[i++]) : undefined), cancel);
         const result = await resolveDidWeb("did:web:example.com", mockFetch);
         expect(result.document).toBeNull();
         expect(result.error).toContain("size cap");
@@ -695,20 +687,7 @@ describe("resolveDidWeb — SSRF hardening", () => {
         const mid = Math.floor(bytes.length / 2);
         const chunks = [bytes.slice(0, mid), bytes.slice(mid)];
         let i = 0;
-        const reader = {
-            read: async () =>
-                i < chunks.length
-                    ? { done: false, value: chunks[i++] }
-                    : { done: true, value: undefined },
-            cancel: async () => {},
-            releaseLock: () => {},
-        };
-        const mockFetch = vi.fn().mockResolvedValue({
-            ok: true,
-            status: 200,
-            headers: new Headers(),
-            body: { getReader: () => reader },
-        });
+        const mockFetch = streaming(async () => chunks[i++], async () => {});
         const result = await resolveDidWeb("did:web:example.com", mockFetch);
         expect(result.error).toBeNull();
         expect(result.document).toEqual(validDoc);

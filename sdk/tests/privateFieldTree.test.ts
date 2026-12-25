@@ -46,6 +46,7 @@ import {
     type ClauseFieldDisclosure,
 } from "../src/index.js";
 import { buildBuyerOffer } from "../src/agent/originate.js";
+import { itemLine } from "./offerHandshake.js";
 import type { Commitment } from "../src/types.js";
 import { refFieldTree, refPath, refTreeInOrder, refHex } from "./fieldTreeReference.js";
 import { hydrateAuthored } from "./hydrate.js";
@@ -88,7 +89,7 @@ const COMMERCE_KEY = keyOf("figaro-commerce");
 const GEO_KEY = keyOf("figaro-geolocation");
 const B = "0x00000000000000000000000000000000000000b1" as const;
 const S = "0x00000000000000000000000000000000000000c2" as const;
-const COMMERCE = { lineItems: [{ itemId: "x", name: "Item", quantity: 1, unitPrice: "1000" }] };
+const COMMERCE = itemLine("1000");
 const GEO = { geohash: "u0yjjd" };
 const SEED = `0x${"ab".repeat(32)}` as Hex;
 const HELD = { grade: "b", lot: "L-7", blinding: SEED };

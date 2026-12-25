@@ -15,14 +15,12 @@ import type { Address, Hex } from "../src/types.js";
 import { HttpChannel, makeHttpOfferResponder } from "../src/agent/httpChannel.js";
 import { generateOrderKeypair, parseSealedOrderMessage } from "../src/handoff/index.js";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
-import { BUYER, CHAIN_NOW, COMMERCE_DESIGN as publicOnly, DEADLINE, POLICY as policy, buyerDraft, itemLine, profiles, recordingFetch, walletOf } from "./offerHandshake.js";
+import { BUYER, CLOCK, COMMERCE_DESIGN as publicOnly, CTX, DEADLINE, POLICY as policy, buyerDraft, itemLine, jobLine, profiles, recordingFetch, walletOf } from "./offerHandshake.js";
 import { CORE, TOKEN, CHAIN_ID } from "./parties.js";
 
 const A = privateKeyToAccount(ANVIL_KEYS[1]);
 const B = privateKeyToAccount(ANVIL_KEYS[2]);
 const C = privateKeyToAccount(ANVIL_KEYS[3]);
-const CTX = { chainId: CHAIN_ID, core: CORE, chainNow: CHAIN_NOW };
-const CLOCK = { getBlock: async () => ({ timestamp: CHAIN_NOW }) };
 
 /** A clause no one has seen, whose committed set is private: where the
  *  buyer's goods are dropped off. */
@@ -88,6 +86,21 @@ const raceHandler = (account: typeof A, design: typeof withPrivate, accept: (d: 
     makeSellerRaceHandler(walletOf(account), CTX, {
         chainClient: CLOCK, accept, policy, specs: SPECS, readDesign: async () => design, readProfile: profileBinding(design),
     });
+
+/** `account`'s quote handler, quoting `figure` for each request on the private design. */
+const quoteHandler = (account: typeof A, figure: (d: CommitmentPayload) => bigint) => makeSellerQuoteHandler(walletOf(account), CTX, {
+    chainClient: CLOCK, quote: figure, policy, specs: SPECS, readDesign: async () => withPrivate, readProfile: profileBinding(withPrivate),
+});
+
+/** The buyer's quote request to `seller`, over the private design. */
+const requestFor = (seller: Address) => buildQuoteRequest({
+    processDesign: withPrivate, buyer: BUYER.address, seller, token: TOKEN, ceiling: 1000n, chainId: CHAIN_ID, core: CORE,
+    pricedFields: [{ clause: COMMERCE, path: "lineItems.0.unitPrice" }], deadline: DEADLINE, specs: SPECS,
+    overrides: {
+        [COMMERCE]: jobLine("0"),
+        [PRIVATE_KEY]: { place: SECRET },
+    },
+});
 
 /** True when every clause of the payload's agreement carries its content. */
 const isWhole = (payload: CommitmentPayload) => payload.agreement.clauses.every((c) => c.data !== undefined);
@@ -187,20 +200,9 @@ describe("a race over a draft that holds a private clause: two steps", () => {
 
     it("the quote leg: each candidate quotes on the public form, the winner quotes the request whole, and no loser receives the content", async () => {
         const { channel, register, sent } = recordingChannel();
-        const quoteHandler = (account: typeof A, figure: bigint) => makeSellerQuoteHandler(walletOf(account), CTX, {
-            chainClient: CLOCK, quote: () => figure, policy, specs: SPECS, readDesign: async () => withPrivate, readProfile: profileBinding(withPrivate),
-        });
-        register(A.address, quoteHandler(A, 700n));
-        register(B.address, quoteHandler(B, 500n));
-        register(C.address, quoteHandler(C, 900n));
-        const requestFor = (seller: Address) => buildQuoteRequest({
-            processDesign: withPrivate, buyer: BUYER.address, seller, token: TOKEN, ceiling: 1000n, chainId: CHAIN_ID, core: CORE,
-            pricedFields: [{ clause: COMMERCE, path: "lineItems.0.unitPrice" }], deadline: DEADLINE, specs: SPECS,
-            overrides: {
-                [COMMERCE]: { lineItems: [{ itemId: "job", name: "Bespoke job", quantity: 1, unitPrice: "0" }] },
-                [PRIVATE_KEY]: { place: SECRET },
-            },
-        });
+        register(A.address, quoteHandler(A, () => 700n));
+        register(B.address, quoteHandler(B, () => 500n));
+        register(C.address, quoteHandler(C, () => 900n));
         const drafts = [requestFor(A.address), requestFor(B.address), requestFor(C.address)];
         const blindings = drafts.map(blindingOf);
 
@@ -236,20 +238,9 @@ describe("the buyer's check of an answer", () => {
 describe("the quote leg's confirmation holds the winner to its answer", () => {
     it("a winner that quotes the request whole above its answer gives way to the next answer", async () => {
         const { channel, register } = recordingChannel();
-        const quoteHandler = (account: typeof A, figure: (d: CommitmentPayload) => bigint) => makeSellerQuoteHandler(walletOf(account), CTX, {
-            chainClient: CLOCK, quote: figure, policy, specs: SPECS, readDesign: async () => withPrivate, readProfile: profileBinding(withPrivate),
-        });
         register(A.address, quoteHandler(A, () => 700n));
         // B answers 500 on the public form, then quotes 950 on the request whole.
         register(B.address, quoteHandler(B, (d) => (isWhole(d) ? 950n : 500n)));
-        const requestFor = (seller: Address) => buildQuoteRequest({
-            processDesign: withPrivate, buyer: BUYER.address, seller, token: TOKEN, ceiling: 1000n, chainId: CHAIN_ID, core: CORE,
-            pricedFields: [{ clause: COMMERCE, path: "lineItems.0.unitPrice" }], deadline: DEADLINE, specs: SPECS,
-            overrides: {
-                [COMMERCE]: { lineItems: [{ itemId: "job", name: "Bespoke job", quantity: 1, unitPrice: "0" }] },
-                [PRIVATE_KEY]: { place: SECRET },
-            },
-        });
 
         const { winner } = await requestQuotes(channel, [requestFor(A.address), requestFor(B.address)], RACE_CTX);
 

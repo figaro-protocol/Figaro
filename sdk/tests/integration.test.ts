@@ -47,6 +47,7 @@ import {
     InProcessChannel,
     type OfferPolicy,
 } from "../src/agent/index.js";
+import { jobLine } from "./offerHandshake.js";
 import type { FigaroAddresses } from "../src/types.js";
 import { ANVIL_URL, MOCK_ERC20_ABI, deployContract, loadBytecode, requireAnvil, tokenBalances } from "./batchHarness.js";
 import { commitDirect } from "./commitDirect.js";
@@ -258,9 +259,7 @@ describe("SDK Integration (Anvil)", () => {
             ceiling: CEILING, chainId: CHAIN_ID, core: coreAddress, pricedFields,
             deadline: chainNow + 3600n, specs: GATE_SPECS,
             overrides: {
-                [keyOf("figaro-commerce")]: {
-                    lineItems: [{ itemId: "job", name: "Bespoke job", quantity: 1, unitPrice: "0" }],
-                },
+                [keyOf("figaro-commerce")]: jobLine("0"),
             },
         });
 

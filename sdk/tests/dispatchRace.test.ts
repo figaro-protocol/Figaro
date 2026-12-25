@@ -18,16 +18,13 @@ import { hydrateAuthored, profileBinding } from "./hydrate.js";
 import { forgeBuyerOffer } from "./forgeOffer.js";
 import { processDesignHashOf, deriveProcessDesignSlug } from "../src/process.js";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
-import { BUYER, CHAIN_NOW, COMMERCE_DESIGN as processDesign, DEADLINE, POLICY as policy, SPECS, buyerDraft, buyerW, itemLine, walletOf } from "./offerHandshake.js";
+import { BUYER, CLOCK, COMMERCE_DESIGN as processDesign, CTX, DEADLINE, POLICY as policy, SPECS, buyerDraft, buyerW, itemLine, jobLine, walletOf } from "./offerHandshake.js";
 import { BAD_TOKEN, CORE, TOKEN, CHAIN_ID } from "./parties.js";
 
 const COURIER_A = privateKeyToAccount(ANVIL_KEYS[1]);
 const COURIER_B = privateKeyToAccount(ANVIL_KEYS[2]);
 /** The chain's now the seller legs bound the deadline from: the offers'
  *  deadline (1_900_000_000) is one hour past it. */
-const CTX = { chainId: CHAIN_ID, core: CORE, chainNow: CHAIN_NOW };
-/** The chain clock a mounted handler reads at each payload, standing at CHAIN_NOW. */
-const CLOCK = { getBlock: async () => ({ timestamp: CHAIN_NOW }) };
 
 // signTypedData on a local account is offline — no RPC call — so a dummy transport is fine.
 const courierAW = walletOf(COURIER_A);
@@ -202,9 +199,7 @@ function requestFor(candidate: Address): CommitmentPayload {
         processDesign: processDesign, buyer: BUYER.address, seller: candidate, token: TOKEN,
         ceiling: CEILING, chainId: CHAIN_ID, core: CORE, pricedFields: PRICED, deadline: DEADLINE, specs: SPECS,
         overrides: {
-            [keyOf("figaro-commerce")]: {
-                lineItems: [{ itemId: "job", name: "Bespoke job", quantity: 1, unitPrice: "0" }],
-            },
+            [keyOf("figaro-commerce")]: jobLine("0"),
         },
     });
 }
@@ -258,7 +253,7 @@ describe("buildQuoteRequest + substitutePricedValue", () => {
         expect(buildQuoteRequest({
             processDesign, buyer: BUYER.address, seller: COURIER_A.address, token: TOKEN,
             ceiling: CEILING, chainId: CHAIN_ID, core: CORE, pricedFields: [], deadline: DEADLINE, specs: unmarked,
-            overrides: { [keyOf("figaro-commerce")]: { lineItems: [{ itemId: "job", name: "Bespoke job", quantity: 1, unitPrice: "0" }] } },
+            overrides: { [keyOf("figaro-commerce")]: jobLine("0") },
         }).quoteRequest).toEqual({ pricedFields: [] });
     });
 
@@ -451,9 +446,7 @@ describe("requestQuotes over the coordination channel", () => {
 
 describe("the merkle-leaf seam on the race + quote legs (sdk/README.md § 'Projection')", () => {
     const fullCommerce = (payment: string) => ({
-        [keyOf("figaro-commerce")]: {
-            lineItems: [{ itemId: "x", name: "Item", quantity: 1, unitPrice: payment }],
-        },
+        [keyOf("figaro-commerce")]: itemLine(payment),
     });
     /** Commerce restating a token — a field its spec does not declare. */
     const restatedCommerce = (token: Address, payment: string) => ({
@@ -630,12 +623,11 @@ describe("the candidate's deadline cap on the race and quote legs", () => {
 
     it("the mounted handlers read the chain's clock through chainClient at each payload", async () => {
         const draft = await draftFor(COURIER_A.address, 1000n);
-        const ctx = { chainId: CHAIN_ID, core: CORE, chainNow: CHAIN_NOW };
-        const race = (t: bigint) => makeSellerRaceHandler(courierAW, ctx, { accept: () => true, policy: capped, ...GATE, readProfile: BOUND, chainClient: clockAt(t) });
+        const race = (t: bigint) => makeSellerRaceHandler(courierAW, CTX, { accept: () => true, policy: capped, ...GATE, readProfile: BOUND, chainClient: clockAt(t) });
         expect(await race(DEADLINE - 601n)(draft)).toBeNull();
         expect((await race(DEADLINE - 600n)(draft))?.sellerSig).toBeDefined();
         const req = requestFor(COURIER_A.address);
-        const quote = (t: bigint) => makeSellerQuoteHandler(courierAW, ctx, { quote: () => 700n, policy: cappedQuote, ...GATE, readProfile: BOUND, chainClient: clockAt(t) });
+        const quote = (t: bigint) => makeSellerQuoteHandler(courierAW, CTX, { quote: () => 700n, policy: cappedQuote, ...GATE, readProfile: BOUND, chainClient: clockAt(t) });
         expect(await quote(DEADLINE - 601n)(req)).toBeNull();
         expect((await quote(DEADLINE - 600n)(req))?.sellerSig).toBeDefined();
     });

@@ -99,6 +99,12 @@ const NOBODY_PUBLISHES = profiles({});
 /** A plain wallet client signs the reply key. */
 const walletSigns = SEALED_SEND.sealing.signReplyKey;
 const SELLER_SEALING = SEALED_ANSWER.sealing;
+/** The buyer's sealing where the seller publishes its key and the buyer's wallet signs the reply key. */
+const BUYER_SEALING: OfferSealing = { readProfile: SELLER_PUBLISHES, deployment: DEPLOYMENT, signReplyKey: walletSigns };
+
+/** The buyer's HTTP channel to its one seller, posting through `fetchFn`. */
+const channelOver = (fetchFn: typeof fetch, sealing: OfferSealing = BUYER_SEALING) =>
+    new HttpChannel({ resolveEndpoint: async () => "https://seller.example/offer", fetchFn, sealing });
 
 /** Every string a carrier must never hold, each in lowercase. */
 function secretsOf(offer: CommitmentPayload, signed?: CommitmentPayload | null): string[] {
@@ -147,8 +153,7 @@ describe("an offer between two agents travels sealed", () => {
             answers.push(out.answer);
             return out;
         });
-        const sealing: OfferSealing = { readProfile: SELLER_PUBLISHES, deployment: DEPLOYMENT, signReplyKey: walletSigns };
-        const channel = new HttpChannel({ resolveEndpoint: async () => "https://seller.example/offer", fetchFn: carrier.fetchFn, sealing });
+        const channel = channelOver(carrier.fetchFn);
 
         const offer = await buildOffer();
         const signed = await channel.sendOffer(SELLER.address, offer);
@@ -167,7 +172,7 @@ describe("an offer between two agents travels sealed", () => {
         const channel = new A2aChannel({
             resolveEndpoint: async () => "https://seller.example/a2a",
             fetchFn: carrier.fetchFn,
-            sealing: { readProfile: SELLER_PUBLISHES, deployment: DEPLOYMENT, signReplyKey: walletSigns },
+            sealing: BUYER_SEALING,
         });
         const offer = await buildOffer();
         const signed = await channel.sendOffer(SELLER.address, offer);
@@ -186,7 +191,7 @@ describe("an offer between two agents travels sealed", () => {
         try {
             const channel = new BitchatChannel({
                 transport: mesh.buyer, localPeerId: BUYER_PEER, messageType: 0x7f, peers: PEERS, replyTimeoutMs: 5_000,
-                sealing: { readProfile: SELLER_PUBLISHES, deployment: DEPLOYMENT, signReplyKey: walletSigns },
+                sealing: BUYER_SEALING,
             });
             const offer = await buildOffer();
             const signed = await channel.sendOffer(SELLER.address, offer);
@@ -206,11 +211,7 @@ describe("a seller that publishes no sealing key", () => {
     it("is sent nothing, and the refusal is the typed NoSealingKeyError", async () => {
         const { handler, runs } = countingHandler();
         const carrier = recordingFetch(makeHttpOfferResponder(handler, { readProfile: NOBODY_PUBLISHES }));
-        const channel = new HttpChannel({
-            resolveEndpoint: async () => "https://seller.example/offer",
-            fetchFn: carrier.fetchFn,
-            sealing: { readProfile: NOBODY_PUBLISHES, deployment: DEPLOYMENT, signReplyKey: walletSigns },
-        });
+        const channel = channelOver(carrier.fetchFn, { ...BUYER_SEALING, readProfile: NOBODY_PUBLISHES });
         await expect(channel.sendOffer(SELLER.address, await buildOffer())).rejects.toBeInstanceOf(NoSealingKeyError);
         expect(carrier.recorded).toEqual([]);
         expect(runs()).toBe(0);
@@ -232,7 +233,7 @@ describe("a seller that publishes no sealing key", () => {
         const options = {
             resolveEndpoint: async () => "https://seller.example/offer",
             fetchFn: carrier.fetchFn,
-            sealing: { readProfile: NOBODY_PUBLISHES, deployment: DEPLOYMENT, signReplyKey: walletSigns },
+            sealing: { ...BUYER_SEALING, readProfile: NOBODY_PUBLISHES },
             whenNoKey: "send-readable",
         } as ConstructorParameters<typeof HttpChannel>[0];
         await expect(new HttpChannel(options).sendOffer(SELLER.address, offer)).rejects.toBeInstanceOf(NoSealingKeyError);
@@ -252,15 +253,12 @@ describe("a seller whose profile names a key its wallet did not sign", () => {
         const offer = await buildOffer();
         const { handler, runs } = countingHandler();
         const carrier = recordingFetch(makeHttpOfferResponder(handler, { sealing: SELLER_SEALING, readProfile: PUBLISHED }));
-        const channel = new HttpChannel({
-            resolveEndpoint: async () => "https://seller.example/offer",
-            fetchFn: carrier.fetchFn,
-            sealing: { readProfile: reader, deployment: DEPLOYMENT, signReplyKey: walletSigns },
-        });
+        const sealing: OfferSealing = { ...BUYER_SEALING, readProfile: reader };
+        const channel = channelOver(carrier.fetchFn, sealing);
         const refusal = await channel.sendOffer(SELLER.address, offer).catch((e: unknown) => e);
         expect(refusal).toBeInstanceOf(UnboundSealingKeyError);
         expect((refusal as UnboundSealingKeyError).reason).toBe(reason);
-        await expect(prepareOffer(SELLER.address, offer, { sealing: { readProfile: reader, deployment: DEPLOYMENT, signReplyKey: walletSigns } }))
+        await expect(prepareOffer(SELLER.address, offer, { sealing }))
             .rejects.toBeInstanceOf(UnboundSealingKeyError);
         expect(carrier.recorded).toEqual([]);
         expect(runs()).toBe(0);
@@ -446,11 +444,7 @@ describe("an agent whose signer refuses HandoffMessage typed data", () => {
             answers.push(out.answer);
             return out;
         });
-        const channel = new HttpChannel({
-            resolveEndpoint: async () => "https://seller.example/offer",
-            fetchFn: carrier.fetchFn,
-            sealing: { readProfile: PUBLISHED, deployment: DEPLOYMENT, signReplyKey: gatedSign, openingKeyHex: BUYER_KEY.privateKeyHex },
-        });
+        const channel = channelOver(carrier.fetchFn, { readProfile: PUBLISHED, deployment: DEPLOYMENT, signReplyKey: gatedSign, openingKeyHex: BUYER_KEY.privateKeyHex });
         const offer = await buildOffer();
         const signed = await channel.sendOffer(SELLER.address, offer);
 
@@ -488,11 +482,7 @@ describe("an oversize message", () => {
 
     it("as an answer, is refused by the buyer at the read cap", async () => {
         const fetchFn = (async () => new Response("z".repeat(MAX_OFFER_WIRE_BYTES + 1), { status: 200 })) as unknown as typeof fetch;
-        const channel = new HttpChannel({
-            resolveEndpoint: async () => "https://seller.example/offer",
-            fetchFn,
-            sealing: { readProfile: SELLER_PUBLISHES, deployment: DEPLOYMENT, signReplyKey: walletSigns },
-        });
+        const channel = channelOver(fetchFn);
         await expect(channel.sendOffer(SELLER.address, await buildOffer())).rejects.toThrow(/cap/);
     });
 });
@@ -570,7 +560,7 @@ describe("a sealed offer and its answer", () => {
     it("draws no unsealed answer on the buyer's side either", async () => {
         const offer = await buildOffer();
         const prepared = await prepareOffer(SELLER.address, offer, {
-            sealing: { readProfile: SELLER_PUBLISHES, deployment: DEPLOYMENT, signReplyKey: walletSigns },
+            sealing: BUYER_SEALING,
         });
         await expect(prepared.readAnswer(serializeCommitmentPayload(offer))).rejects.toBeInstanceOf(SealedOpenError);
     });
@@ -598,7 +588,7 @@ describe("prepareOffer", () => {
         const offer = await buildOffer();
         const read = vi.fn(profiles({ [ATTACKER.address.toLowerCase()]: generateOrderKeypair().publicKeyHex }));
         await expect(prepareOffer(ATTACKER.address, offer, {
-            sealing: { readProfile: read, deployment: DEPLOYMENT, signReplyKey: walletSigns },
+            sealing: { ...BUYER_SEALING, readProfile: read },
         })).rejects.toThrow(/another seller/);
         expect(read).not.toHaveBeenCalled();
     });
@@ -606,11 +596,7 @@ describe("prepareOffer", () => {
     it("sends nothing when the profile reader throws", async () => {
         const { handler, runs } = countingHandler();
         const carrier = recordingFetch(makeHttpOfferResponder(handler, { readProfile: NOBODY_PUBLISHES }));
-        const channel = new HttpChannel({
-            resolveEndpoint: async () => "https://seller.example/offer",
-            fetchFn: carrier.fetchFn,
-            sealing: { readProfile: async () => { throw new Error("gateway timeout"); }, deployment: DEPLOYMENT, signReplyKey: walletSigns },
-        });
+        const channel = channelOver(carrier.fetchFn, { ...BUYER_SEALING, readProfile: async () => { throw new Error("gateway timeout"); } });
         await expect(channel.sendOffer(SELLER.address, await buildOffer())).rejects.toThrow(/gateway timeout/);
         expect(carrier.recorded).toEqual([]);
         expect(runs()).toBe(0);
@@ -749,7 +735,7 @@ describe("the sealed offer — the edges of each check", () => {
     it("the buyer holding a reply key and its own key opens an answer sealed to its own key", async () => {
         const offer = await buildOffer();
         const prepared = await prepareOffer(SELLER.address, offer, {
-            sealing: { readProfile: SELLER_PUBLISHES, deployment: DEPLOYMENT, signReplyKey: walletSigns, openingKeyHex: BUYER_KEY.privateKeyHex },
+            sealing: { ...BUYER_SEALING, openingKeyHex: BUYER_KEY.privateKeyHex },
         });
         const opened = await prepared.readAnswer(await toBuyer(serializeCommitmentPayload(offer), threadOf(prepared.wire)));
         expect(opened.commitment.checkoutHash).toBe(offer.commitment.checkoutHash);
@@ -786,7 +772,7 @@ describe("the sealed offer — the edges of each check", () => {
 
     it("a responder that holds a signed reply key reads no profile for the buyer", async () => {
         const offer = await buildOffer();
-        const prepared = await prepareOffer(SELLER.address, offer, { sealing: { readProfile: SELLER_PUBLISHES, deployment: DEPLOYMENT, signReplyKey: walletSigns } });
+        const prepared = await prepareOffer(SELLER.address, offer, { sealing: BUYER_SEALING });
         const read = vi.fn(PUBLISHED);
         const answer = await answerOffer(prepared.wire, countingHandler().handler, { sealing: SELLER_SEALING, readProfile: read });
         expect(answer).toMatchObject({ outcome: "signed", answeredAs: "reply-key" });
@@ -795,7 +781,7 @@ describe("the sealed offer — the edges of each check", () => {
 
     it("an answer too long to seal is a rejection with its reason, never a throw", async () => {
         const offer = await buildOffer();
-        const prepared = await prepareOffer(SELLER.address, offer, { sealing: { readProfile: SELLER_PUBLISHES, deployment: DEPLOYMENT, signReplyKey: walletSigns } });
+        const prepared = await prepareOffer(SELLER.address, offer, { sealing: BUYER_SEALING });
         const long: OfferHandler = async (o) => ({ ...o, pad: "x".repeat(1024 * 1024 + 1) }) as never;
         const answer = await answerOffer(prepared.wire, long, { sealing: SELLER_SEALING, readProfile: PUBLISHED });
         expect(answer).toEqual({ outcome: "rejected", inbound: "sealed", reason: expect.stringMatching(/\S/) });
