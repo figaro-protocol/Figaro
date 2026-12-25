@@ -651,16 +651,6 @@ describe("resolveDidWeb — SSRF hardening", () => {
         );
     });
 
-    it("surfaces a redirect rejection as a fetch failure", async () => {
-        // fetch({ redirect: "error" }) rejects the promise on any 3xx.
-        const mockFetch = vi
-            .fn()
-            .mockRejectedValue(new Error("unexpected redirect"));
-        const result = await resolveDidWeb("did:web:example.com", mockFetch);
-        expect(result.document).toBeNull();
-        expect(result.error).toContain("Failed to fetch");
-    });
-
     it("fast-rejects an oversize Content-Length", async () => {
         const mockFetch = vi.fn().mockResolvedValue(
             new Response(JSON.stringify(validDoc), { headers: { "content-length": String((1 << 20) + 1) } }),

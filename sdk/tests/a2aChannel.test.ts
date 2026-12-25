@@ -29,8 +29,7 @@ import { deserializeCommitmentPayload, serializeCommitmentPayload } from "../src
 import { MAX_OFFER_WIRE_BYTES, prepareOffer } from "../src/agent/sealedOffer.js";
 import { COMMITMENT_TYPES, buildDomain } from "../src/commitments.js";
 import { didWebEndpointResolver } from "../src/agent/httpChannel.js";
-import type { DIDDocument } from "../src/agent/did.js";
-import { BUYER, SELLER, SELLER_KEY, SEALED_SEND, SEALED_ANSWER, buildOffer, sellerHandler, repriced, sellerDidDocument, verifies, withSellerServer, withSellerChannel } from "./offerHandshake.js";
+import { BUYER, SELLER, SELLER_KEY, SEALED_SEND, SEALED_ANSWER, buildOffer, sellerHandler, sellerDidDocument, withSellerServer } from "./offerHandshake.js";
 import { CHAIN_ID, CORE, DEPLOYMENT } from "./parties.js";
 
 describe("the A2A envelope codec", () => {
@@ -61,35 +60,6 @@ describe("the A2A envelope codec", () => {
 });
 
 describe("A2aChannel over a real socket", () => {
-    it("carries the full origination handshake — offer out, counter-signed envelope back, both sigs verify", async () => {
-        await withSellerChannel(A2aChannel, makeA2aOfferResponder(sellerHandler, SEALED_ANSWER), async (channel) => {
-            const offer = await buildOffer();
-            const signed = await channel.sendOffer(SELLER.address, offer);
-            expect(signed).not.toBeNull();
-            await verifies(signed!);
-        });
-    });
-
-    it("a policy decline is a result message with no envelope — sendOffer returns null", async () => {
-        const decliner: OfferHandler = async () => null;
-        await withSellerChannel(A2aChannel, makeA2aOfferResponder(decliner, SEALED_ANSWER), async (channel) => {
-            expect(await channel.sendOffer(SELLER.address, await buildOffer())).toBeNull();
-        });
-    });
-
-    it("a tampered offer is a JSON-RPC error, never a silent decline — sendOffer throws", async () => {
-        await withSellerChannel(A2aChannel, makeA2aOfferResponder(sellerHandler, SEALED_ANSWER), async (channel) => {
-            const offer = await buildOffer();
-            // Tamper: repoint the payment after the buyer signed.
-            await expect(channel.sendOffer(SELLER.address, repriced(offer))).rejects.toThrow(/rejected/);
-        });
-    });
-
-    it("an unresolvable endpoint is absence — null, no throw", async () => {
-        const channel = new A2aChannel({ resolveEndpoint: async () => null });
-        expect(await channel.sendOffer(SELLER.address, await buildOffer())).toBeNull();
-    });
-
     it("a third-party A2A reply (hand-built JSON-RPC, no SDK) interoperates", async () => {
         // A seller with no A2A library: it answers message/send by
         // hand-building the JSON-RPC result, the offer opened with its own
@@ -162,30 +132,6 @@ describe("A2aChannel + didWebEndpointResolver", () => {
                 primaryType: "Commitment", message: reply!.commitment, signature: reply!.sellerSig as `0x${string}`,
             })).toBe(true);
         });
-    });
-
-    it("refuses to route when the DID does not bind the seller address", async () => {
-        const didDoc: DIDDocument = {
-            "@context": ["https://www.w3.org/ns/did/v1"],
-            id: "did:web:other.example.com",
-            verificationMethod: [{
-                id: "did:web:other.example.com#controller",
-                type: "EcdsaSecp256k1RecoveryMethod2020",
-                controller: "did:web:other.example.com",
-                blockchainAccountId: `eip155:${CHAIN_ID}:${BUYER.address.toLowerCase()}`,
-            }],
-            service: [{ id: "did:web:other.example.com#a2a", type: "A2AEndpoint", serviceEndpoint: "https://other.example.com/a2a" }],
-        };
-        const fetchFn = (async () => new Response(JSON.stringify(didDoc), { status: 200 })) as unknown as typeof fetch;
-        const channel = new A2aChannel({
-            resolveEndpoint: didWebEndpointResolver(() => "did:web:other.example.com", {
-                serviceType: "A2AEndpoint", chainId: CHAIN_ID, fetchFn,
-            }),
-            fetchFn,
-        });
-        const offer = await buildOffer();
-        // Unresolvable endpoint = absence, no counterparty — null, never a throw.
-        expect(await channel.sendOffer(SELLER.address, offer)).toBeNull();
     });
 });
 

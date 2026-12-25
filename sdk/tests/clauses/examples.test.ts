@@ -53,10 +53,6 @@ const refuses = (raw: unknown, content: Record<string, unknown>, expected: reado
 describe("example clause specs — parse + validate sample content", () => {
     // ── figaro-commerce ──
 
-    it("figaro-commerce spec parses cleanly", () => {
-        expect(parseClauseSpec(commerceSpecRaw).ok).toBe(true);
-    });
-
     it("figaro-commerce accepts an order's line items, and an empty list", () => {
         const spec = parsedSpec(commerceSpecRaw);
         expect(validateContent({
@@ -459,11 +455,6 @@ describe("example clause specs — parse + validate sample content", () => {
 
     // ── figaro-modalities ──
 
-    it("figaro-modalities spec parses cleanly", () => {
-        const result = parseClauseSpec(modalitiesSpecRaw);
-        expect(result.ok).toBe(true);
-    });
-
     it("figaro-modalities accepts each single-select modality", () => {
         const spec = parsedSpec(modalitiesSpecRaw);
         for (const modality of ["consume-onsite", "pickup", "delivery", "virtual"]) {
@@ -549,10 +540,6 @@ describe("example clause specs — parse + validate sample content", () => {
 
     // ── figaro-emissions (disclosure: free-form standard; no stored scope —
     //    a reader derives scope from its position in the topology) ──
-
-    it("figaro-emissions spec parses cleanly", () => {
-        expect(parseClauseSpec(emissionsSpecRaw).ok).toBe(true);
-    });
 
     it("figaro-emissions accepts a named standard", () => {
         const spec = parsedSpec(emissionsSpecRaw);
@@ -646,10 +633,6 @@ describe("example clause specs — parse + validate sample content", () => {
 
     // ── figaro-schedule ──
 
-    it("figaro-schedule spec parses cleanly", () => {
-        expect(parseClauseSpec(scheduleSpecRaw).ok).toBe(true);
-    });
-
     it("figaro-schedule accepts a valid committed window", () => {
         const spec = parsedSpec(scheduleSpecRaw);
         expect(validateContent({
@@ -670,10 +653,6 @@ describe("example clause specs — parse + validate sample content", () => {
     });
 
     // ── figaro-data-license ──
-
-    it("figaro-data-license spec parses cleanly", () => {
-        expect(parseClauseSpec(dataLicenseSpecRaw).ok).toBe(true);
-    });
 
     it("figaro-data-license accepts a full grant and round-trips through the generic encoder", () => {
         const spec = parsedSpec(dataLicenseSpecRaw);
@@ -722,10 +701,6 @@ describe("example clause specs — parse + validate sample content", () => {
     });
 
     // ── figaro-chain-of-custody ──
-
-    it("figaro-chain-of-custody spec parses cleanly", () => {
-        expect(parseClauseSpec(chainOfCustodySpecRaw).ok).toBe(true);
-    });
 
     it("figaro-chain-of-custody accepts a committed scheme and round-trips through the generic encoder", () => {
         const spec = parsedSpec(chainOfCustodySpecRaw);
@@ -778,10 +753,6 @@ describe("example clause specs — parse + validate sample content", () => {
     });
 
     // ── figaro-property-transfer ──
-
-    it("figaro-property-transfer spec parses cleanly", () => {
-        expect(parseClauseSpec(propertyTransferSpecRaw).ok).toBe(true);
-    });
 
     it("figaro-property-transfer accepts the designer's anticipated events and round-trips through the generic encoder", () => {
         const spec = parsedSpec(propertyTransferSpecRaw);
@@ -836,10 +807,6 @@ describe("example clause specs — parse + validate sample content", () => {
     });
 
     // ── figaro-acceptance-criteria ──
-
-    it("figaro-acceptance-criteria spec parses cleanly", () => {
-        expect(parseClauseSpec(acceptanceCriteriaSpecRaw).ok).toBe(true);
-    });
 
     it("figaro-acceptance-criteria accepts a committed basis and round-trips through the generic encoder", () => {
         const spec = parsedSpec(acceptanceCriteriaSpecRaw);

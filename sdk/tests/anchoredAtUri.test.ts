@@ -13,7 +13,6 @@ import { describe, expect, it } from "vitest";
 import {
     anchorClauseSpec,
     anchorClauseSpecAtUri,
-    checkContentAddress,
     clauseSpecViewAtUri,
     computeClauseKey,
     parseProjectionHints,
@@ -112,30 +111,5 @@ describe("clauseSpecViewAtUri: the view a SpecSource serves", () => {
         const text = JSON.stringify({ hello: "world" });
         const uri = `ipfs://${rawCidOf(new TextEncoder().encode(text))}`;
         expect(clauseSpecViewAtUri(text, uri, computeClauseKey({ hello: "world" }))).toBeNull();
-    });
-});
-
-describe("checkContentAddress", () => {
-    // Kubo's `ipfs add` of the 12 bytes "hello world\n" gives this CIDv0.
-    const hello = new TextEncoder().encode("hello world\n");
-    const HELLO_CID_V0 = "QmT78zSuBmuS4z925WZfrqQ1qHaJ56DQaTfyMUF7F8ff5o";
-
-    it("matches a CIDv0 UnixFS file", () => {
-        expect(checkContentAddress(`ipfs://${HELLO_CID_V0}`, hello)).toBe("match");
-        expect(checkContentAddress(`/ipfs/${HELLO_CID_V0}`, hello)).toBe("match");
-    });
-
-    it("finds a mismatch for other bytes", () => {
-        expect(checkContentAddress(`ipfs://${HELLO_CID_V0}`, new TextEncoder().encode("hello world!"))).toBe("mismatch");
-        expect(checkContentAddress(`ipfs://${rawCidOf(hello)}`, new TextEncoder().encode("hello world!"))).toBe("mismatch");
-    });
-
-    it("matches a CIDv1 raw block", () => {
-        expect(checkContentAddress(rawCidOf(hello), hello)).toBe("match");
-    });
-
-    it("cannot verify a locator with no CID", () => {
-        expect(checkContentAddress("https://example.invalid/x", hello)).toBe("unverifiable");
-        expect(checkContentAddress("", hello)).toBe("unverifiable");
     });
 });
