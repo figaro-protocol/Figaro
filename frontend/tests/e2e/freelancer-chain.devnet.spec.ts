@@ -50,13 +50,14 @@ import { projectResolutionGraph, projectValueFlow, readFundingLegs } from '@figa
 import { privateKeyToAccount } from 'viem/accounts';
 import { parseUnits, type Hex } from 'viem';
 import {
-    LOCAL_ANVIL, confirmAgreementPreviews, fillFreelancerChainCheckout, findFreelancerChainProcessDesign, latestMemberProfileURI, readLocalDeploymentConfig, resolveIpfsURI, 
+    LOCAL_ANVIL, confirmAgreementPreviews, fillFreelancerChainCheckout, findFreelancerChainProcessDesign, readLocalDeploymentConfig, resolveIpfsURI, 
     keyOf, primeRegisteredClauseSpecs, anchoredProcessDesignHash, setVenueRate, venueRate, swapCoordinatorStated, publishSealingKeys, committedThrough, localPublicClient, readOrderEvents,
+    latestMemberProfile,
 } from './devnet-helpers';
 import { formatToken } from '@/lib/shared/utils';
 import { truncateHex } from '@/lib/shared/formatHex';
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from '../anvilAccounts';
-import { TEST_TOKEN_ABI, acceptNextOrder, committedOrders, openCheckout, placeOrder, sendSealed, tokenBalance, openOrderPage, resolveOpenProcess, resolveProcess, sendAs, mintTestTokens, attestations, confirmPreview, authorizeIfAsked, fundBondFromToken, nextCommitted, openAuditEvidence, seedOneItemSeller, coreTokenBalances, openSign } from './devnet-steps';
+import { TEST_TOKEN_ABI, acceptNextOrder, committedOrders, openCheckout, placeOrder, sendSealed, tokenBalance, openOrderPage, resolveOpenProcess, resolveProcess, sendAs, mintTestTokens, attestations, confirmPreview, authorizeIfAsked, fundBondFromToken, nextCommitted, openAuditEvidence, seedOneItemSeller, coreTokenBalances, openSign, readTranslation } from './devnet-steps';
 
 let CONTENT_CLAUSE: Hex;
 test.beforeAll(async () => {
@@ -311,8 +312,7 @@ test.describe('FREELANCE VALUE CHAIN — three bonded deliverables over the encr
         /** contributor-1's listed price, read out of band from its pinned
          *  profile and catalog (registry events → IPFS). */
         const c1Listing = async () => {
-            const profileURI = await latestMemberProfileURI(c1.address);
-            const profile = await (await fetch(resolveIpfsURI(profileURI!))).json() as { catalogURI: string; defaultTokenAddress: string };
+            const profile = (await latestMemberProfile<{ catalogURI: string; defaultTokenAddress: string }>(c1.address))!;
             const catalog = await (await fetch(resolveIpfsURI(profile.catalogURI))).json() as { items: Array<{ id: string; price: string }> };
             return { catalogURI: profile.catalogURI, defaultToken: profile.defaultTokenAddress, item: catalog.items[0] };
         };
@@ -359,11 +359,9 @@ test.describe('FREELANCE VALUE CHAIN — three bonded deliverables over the encr
             await expect(translation, 'one listed price is in another token: contributor-1\'s').toHaveCount(1, { timeout: 30000 });
             await expect(translation).toHaveText(listedBefore.item.price);
             const key = (await translation.getAttribute('data-testid'))!.slice('payment-translation-listed-'.length);
-            await expect(page.getByTestId(`payment-translation-quote-${key}`), 'the venue quote of the listed price renders')
-                .toBeVisible({ timeout: 30000 });
-            await expect(page.getByTestId(`payment-translation-source-${key}`), 'the quote names its venue').toContainText('devnet-mock');
-            const quote = (await page.getByTestId(`payment-translation-quote-${key}`).innerText()).trim();
-            const signed = (await page.getByTestId(`payment-translation-amount-${key}`).inputValue()).trim();
+            const { quote, signed } = await readTranslation(page, key, {
+                onShown: () => expect(page.getByTestId(`payment-translation-source-${key}`), 'the quote names its venue').toContainText('devnet-mock'),
+            });
             expect(signed, 'the field holds the quote until the buyer changes it').toBe(quote);
             const listedAmount = parseUnits(listedBefore.item.price, 18);
             const translated = (listedAmount * 7n + 3n - 1n) / 3n;

@@ -1956,6 +1956,21 @@ export async function publishSingleOrderDesign(
     return publishOrAdoptReviewed(page, await reviewDraft(page, text));
 }
 
+/** Unchecks every box `checked` still finds: a wizard walk in update mode starts from none. */
+export async function uncheckAll(checked: Locator): Promise<void> {
+    while ((await checked.count()) > 0) await checked.first().uncheck();
+}
+
+/** From the wizard's catalog step, through the agents and endpoints steps, to review. */
+export async function advanceToReview(page: Page): Promise<void> {
+    await page.getByRole('button', { name: /^Next/ }).click();
+    await expect(page).toHaveURL(/\/members\/agents/);
+    await page.getByRole('button', { name: /^Next/ }).click();
+    await expect(page).toHaveURL(/\/members\/endpoints/);
+    await page.getByRole('button', { name: /^Next/ }).click();
+    await page.waitForURL(/\/members\/review/, { timeout: 30000 });
+}
+
 /** Walk the registration wizard for a seller wallet: profile, the local token
  *  accepted as default, each process design of `slugs` bound (with a co-seller
  *  designated when `designate` is set), one catalog item, and publish. With
@@ -1990,7 +2005,7 @@ export async function onboardSeller(page: Page, opts: {
     await page.locator('[data-testid^="seller-process-design-row-"]').first().waitFor({ state: 'visible', timeout: 30000 });
     if (opts.only) {
         const bound = page.locator('[data-testid^="seller-process-design-row-"] input[type="checkbox"]:checked');
-        while ((await bound.count()) > 0) await bound.first().uncheck();
+        await uncheckAll(bound);
     }
     for (const slug of opts.slugs) {
         const row = page.getByTestId(`seller-process-design-row-${slug}`);
@@ -2023,12 +2038,7 @@ export async function onboardSeller(page: Page, opts: {
         await page.locator('[data-testid^="item-"][data-testid$="-rate-source"]').selectOption(opts.product.rate.source);
     }
     await opts.onCatalog?.();
-    await page.getByRole('button', { name: /^Next/ }).click();
-    await expect(page).toHaveURL(/\/members\/agents/);
-    await page.getByRole('button', { name: /^Next/ }).click();
-    await expect(page).toHaveURL(/\/members\/endpoints/);
-    await page.getByRole('button', { name: /^Next/ }).click();
-    await page.waitForURL(/\/members\/review/, { timeout: 30000 });
+    await advanceToReview(page);
     await expect(page.getByText(opts.name).first(), 'the review names the member').toBeVisible({ timeout: 30000 });
     await page.getByTestId('review-confirm-publish').click();
     await expect(page.getByRole('heading', { name: /Registered\.|Profile updated/i }))

@@ -529,6 +529,21 @@ export async function authorizeIfAsked(page: Page, next: Locator, message?: stri
     await next.waitFor({ state: 'visible', timeout: 60000 });
 }
 
+/** The checkout's translation of the listed price under `key` into the picked
+ *  token: the venue quote shown, and the amount in the field the buyer signs.
+ *  `rendered` is the message of the wait for the quote; `onShown` reads beside
+ *  the quote, before the two values. */
+export async function readTranslation(page: Page, key: string, { rendered = 'the venue quote of the listed price renders', onShown }: {
+    rendered?: string;
+    onShown?: () => Promise<void>;
+} = {}): Promise<{ quote: string; signed: string }> {
+    await expect(page.getByTestId(`payment-translation-quote-${key}`), rendered).toBeVisible({ timeout: 30000 });
+    await onShown?.();
+    const quote = (await page.getByTestId(`payment-translation-quote-${key}`).innerText()).trim();
+    const signed = (await page.getByTestId(`payment-translation-amount-${key}`).inputValue()).trim();
+    return { quote, signed };
+}
+
 /** In the open funding panel, the party picks `token` and authorizes it. */
 export async function pickFundingToken(page: Page, token: Hex): Promise<void> {
     await page.getByTestId(`funding-token-option-${token.toLowerCase()}`).click();

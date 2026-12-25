@@ -46,7 +46,7 @@ import {
 import { formatToken } from '@/lib/shared/utils';
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from '../anvilAccounts';
 import type { Page } from '@playwright/test';
-import { TEST_TOKEN_ABI, acceptNextOrder, resolveProcess, sendSealed, nextCommitted, openCheckout, tokenBalance, tokenDecimals, sendAs, mintTestTokens, committedOrders, placeOrder, confirmPreview, authorizeIfAsked, openSign, pickFundingToken } from './devnet-steps';
+import { TEST_TOKEN_ABI, acceptNextOrder, resolveProcess, sendSealed, nextCommitted, openCheckout, tokenBalance, tokenDecimals, sendAs, mintTestTokens, committedOrders, placeOrder, confirmPreview, authorizeIfAsked, openSign, pickFundingToken, readTranslation } from './devnet-steps';
 import { WIZARD_MEMBER } from './test-helpers';
 
 
@@ -112,17 +112,6 @@ test.describe('THE PAYMENT TOKEN — the pick is the denomination; the invariant
         await page.getByTestId('payment-token-picker').waitFor({ state: 'visible', timeout: 30000 });
         await page.getByTestId(`payment-token-${symbol}`).check();
         return itemId;
-    }
-
-    /** The translation of the cart line's listed price into the pick: the
-     *  venue quote shown, and the amount in the field the buyer signs. */
-    async function readTranslation(page: Page, itemId: string): Promise<{ quote: string; signed: string }> {
-        const key = `line:${itemId}`;
-        await expect(page.getByTestId(`payment-translation-quote-${key}`), 'the venue quote of the listed price renders')
-            .toBeVisible({ timeout: 30000 });
-        const quote = (await page.getByTestId(`payment-translation-quote-${key}`).innerText()).trim();
-        const signed = (await page.getByTestId(`payment-translation-amount-${key}`).inputValue()).trim();
-        return { quote, signed };
     }
 
     /** Place the order and relay it over the channel. `expectSwap` asserts the
@@ -262,7 +251,7 @@ test.describe('THE PAYMENT TOKEN — the pick is the denomination; the invariant
         ]);
 
         const itemId = await buyerPicksPayment(page, 'MPMT');
-        const { signed } = await readTranslation(page, itemId);
+        const { signed } = await readTranslation(page, `line:${itemId}`);
 
         // The buyer holds no MPMT: its funding leg, from MOCK.
         await page.getByTestId('swap-funding-panel').waitFor({ state: 'visible', timeout: 30000 });
@@ -321,7 +310,7 @@ test.describe('THE PAYMENT TOKEN — the pick is the denomination; the invariant
         ]);
 
         const itemId = await buyerPicksPayment(page, 'MPMT');
-        const { signed } = await readTranslation(page, itemId);
+        const { signed } = await readTranslation(page, `line:${itemId}`);
         const salt = await placeAndShare(page);
 
         const listed = await pinnedCatalogPrice(itemId);
@@ -385,7 +374,7 @@ test.describe('THE PAYMENT TOKEN — the pick is the denomination; the invariant
             const key = `line:${itemId}`;
             await expect(page.getByTestId(`payment-translation-listed-${key}`), 'the listed price, in the seller\'s token')
                 .toHaveText(listedBefore.price);
-            const { quote, signed } = await readTranslation(page, itemId);
+            const { quote, signed } = await readTranslation(page, `line:${itemId}`);
             await expect(page.getByTestId(`payment-translation-source-${key}`), 'the quote names its venue')
                 .toContainText('devnet-mock');
             expect(signed, 'the field holds the quote until the buyer changes it').toBe(quote);

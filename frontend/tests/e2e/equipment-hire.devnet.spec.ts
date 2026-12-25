@@ -43,7 +43,7 @@ import {
     publishSealingKeys, pinnedAgreementText, LOCAL_ANVIL, venueRate, pinnedCatalogOf, DELIVERY_DEVICE,
 } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
-import { acceptNextOrder, committedOrders, confirmPreview, mintTestTokens, placeOrder, resolveProcess, sendSealed, nextCommitted, openAuditFinancials, openCheckout, tokenBalance, tokenDecimals, tradeBalances, ensureBoundSeller } from './devnet-steps';
+import { acceptNextOrder, committedOrders, confirmPreview, mintTestTokens, placeOrder, resolveProcess, sendSealed, nextCommitted, openAuditFinancials, openCheckout, tokenBalance, tokenDecimals, tradeBalances, ensureBoundSeller, readTranslation } from './devnet-steps';
 
 // Clause keys are located by the names their specs carry (`keyOf`), over
 // the specs the chain registered — primed once per file.
@@ -147,13 +147,10 @@ test.describe('THE UTILITY-TOKEN REFERENCE — equipment hire, denominated by de
         // listed MPMT price into MOCK at the venue's quote, and the field
         // holds the amount the buyer signs.
         const translationKey = `line:${ITEM_ID}`;
-        await expect(
-            page.getByTestId(`payment-translation-quote-${translationKey}`),
-            'the listed price is translated into the pin at a venue quote',
-        ).toBeVisible({ timeout: 30000 });
-        const signedAmount = (await page.getByTestId(`payment-translation-amount-${translationKey}`).inputValue()).trim();
-        expect(signedAmount, 'the field holds the quote until the buyer changes it')
-            .toBe((await page.getByTestId(`payment-translation-quote-${translationKey}`).innerText()).trim());
+        const { quote, signed: signedAmount } = await readTranslation(page, translationKey, {
+            rendered: 'the listed price is translated into the pin at a venue quote',
+        });
+        expect(signedAmount, 'the field holds the quote until the buyer changes it').toBe(quote);
 
         // The equipment-hire reference's transaction particulars: pickup —
         // the renter collects, origin = destination. The design has one

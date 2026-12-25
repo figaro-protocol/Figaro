@@ -40,7 +40,7 @@
 import { clampPublicGeohash } from "@figaro-protocol/sdk/clauses";
 import { expect, type Page } from "@playwright/test";
 import { test, gotoAsWallet } from "./devnet-multi-test";
-import { assertPinnedInIpfs, sellerProcessDesignRows, holdWalletSend, discoverAnchoredProcessDesigns, discoverMembers, discoverSeedProcessDesigns, isBindingOf, primeRegisteredClauseSpecs, readLocalDeploymentConfig, type DiscoveredProcessDesign, membersRegistryAddress, registeredKeys, latestMemberProfileURI, resolveIpfsURI, designerPinnedToken } from "./devnet-helpers";
+import { assertPinnedInIpfs, sellerProcessDesignRows, holdWalletSend, discoverAnchoredProcessDesigns, discoverMembers, discoverSeedProcessDesigns, isBindingOf, primeRegisteredClauseSpecs, readLocalDeploymentConfig, type DiscoveredProcessDesign, membersRegistryAddress, registeredKeys, latestMemberProfileURI, resolveIpfsURI, designerPinnedToken, uncheckAll, advanceToReview } from "./devnet-helpers";
 import { PROCESS_DESIGN_KIND } from '@figaro-protocol/sdk';
 // The one place the seller-page route is written — the spec follows the same
 // route the site links, never a second copy of the string.
@@ -154,9 +154,7 @@ async function onboardViaWizard(
     const open = (await discoverAnchoredProcessDesigns()).find((a) => designerPinnedToken(a) === undefined);
     if (open) await expect(page.getByTestId(`seller-process-design-pinned-token-${open.slug}`)).toHaveCount(0);
     const checkedBoxes = page.locator('[data-testid^="seller-process-design-row-"] input[type="checkbox"]:checked');
-    while (await checkedBoxes.count() > 0) {
-        await checkedBoxes.first().uncheck();
-    }
+    await uncheckAll(checkedBoxes);
     // The seller side is optional: Next with nothing selected moves on to
     // the buyer step, and Back returns here to bind.
     await page.getByRole("button", { name: /^Next/ }).click();
@@ -253,16 +251,8 @@ async function onboardViaWizard(
         await expect(page.locator(`[data-testid$="-clause-${unboundClause}"]`)).toHaveCount(0);
     }
 
-    await page.getByRole("button", { name: /^Next/ }).click();
-    await expect(page).toHaveURL(/\/members\/agents/);
-
-    // Agents: skip
-    await page.getByRole("button", { name: /^Next/ }).click();
-    await expect(page).toHaveURL(/\/members\/endpoints/);
-
-    // Endpoints: skip (device config, optional)
-    await page.getByRole("button", { name: /^Next/ }).click();
-    await page.waitForURL(/\/members\/review/, { timeout: 30_000 });
+    // Agents and endpoints: skipped (device config, optional).
+    await advanceToReview(page);
 
     // Review + publish (pin catalog + profile → register tx)
     await expect(page.getByText(SELLER.name)).toBeVisible();

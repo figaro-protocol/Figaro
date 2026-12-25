@@ -34,7 +34,10 @@ import type { Page } from '@playwright/test';
 import { test, expect, gotoAsWallet, ANVIL_ACCOUNTS } from './devnet-multi-test';
 import { parseEther, type Hex } from 'viem';
 import {
-    discoverAnchoredProcessDesigns, latestMemberProfileURI, referenceProcessDesignSlug, resolveIpfsURI, keyOf, primeRegisteredClauseSpecs, publishSealingKeys, checkoutField,
+    discoverAnchoredProcessDesigns, referenceProcessDesignSlug, resolveIpfsURI, keyOf, primeRegisteredClauseSpecs, publishSealingKeys, checkoutField,
+    uncheckAll,
+    advanceToReview,
+    latestMemberProfile,
 } from './devnet-helpers';
 import { mintTestTokens, placeOrder, resolveProcess, sendSealed, tradeBalances, nextCommitted, openSellerPage, cartToCheckout, committedOrders, confirmPreview, acceptNextOrder } from './devnet-steps';
 
@@ -88,11 +91,11 @@ interface PublishedDataMember {
  *  the latest registry event for the wallet → the pinned profile → the pinned
  *  catalog. Null when the wallet has published nothing. */
 async function readPublishedDataMember(): Promise<PublishedDataMember | null> {
-    const latest = await latestMemberProfileURI(DATA_SELLER);
-    if (!latest) return null;
-    const fetchPinned = async (uri: string) => (await fetch(resolveIpfsURI(uri))).json();
-    const profile = await fetchPinned(latest);
-    const catalog = profile.catalogURI ? await fetchPinned(profile.catalogURI) : { items: [] };
+    const profile = await latestMemberProfile<{
+        catalogURI?: string; processDesignBindings?: unknown; buyerProcessDesigns?: unknown;
+    }>(DATA_SELLER);
+    if (!profile) return null;
+    const catalog = profile.catalogURI ? await (await fetch(resolveIpfsURI(profile.catalogURI))).json() : { items: [] };
     return {
         // A binding names its process design by the full process design hash; the
         // slug it is compared under is derived from it.
@@ -142,7 +145,7 @@ async function authorDataMemberThroughWizard(page: Page, surveyHash: string, sur
     const sellRows = page.locator('[data-testid^="seller-process-design-row-"]');
     await sellRows.first().waitFor({ state: 'visible', timeout: 30000 });
     const checkedSell = page.locator('[data-testid^="seller-process-design-row-"] input[type="checkbox"]:checked');
-    while ((await checkedSell.count()) > 0) await checkedSell.first().uncheck();
+    await uncheckAll(checkedSell);
     for (const slug of [surveySlug, streamSlug]) {
         const row = page.getByTestId(`seller-process-design-row-${slug}`);
         await row.waitFor({ state: 'visible', timeout: 30000 });
@@ -155,7 +158,7 @@ async function authorDataMemberThroughWizard(page: Page, surveyHash: string, sur
     const buyRows = page.locator('[data-testid^="buyer-process-design-row-"]');
     await buyRows.first().waitFor({ state: 'visible', timeout: 30000 });
     const checkedBuy = page.locator('[data-testid^="buyer-process-design-row-"] input[type="checkbox"]:checked');
-    while ((await checkedBuy.count()) > 0) await checkedBuy.first().uncheck();
+    await uncheckAll(checkedBuy);
     await page.getByTestId(`buyer-process-design-row-${surveySlug}`).locator('input[type="checkbox"]').first().check();
     await page.getByRole('button', { name: /^Next/ }).click();
     await expect(page).toHaveURL(/\/members\/catalog/);
@@ -180,12 +183,7 @@ async function authorDataMemberThroughWizard(page: Page, surveyHash: string, sur
         await page.getByTestId(`${license}-access-${product.license.access}`).check();
         await page.getByTestId(`${license}-redistribution-${product.license.redistribution}`).check();
     }
-    await page.getByRole('button', { name: /^Next/ }).click();
-    await expect(page).toHaveURL(/\/members\/agents/);
-    await page.getByRole('button', { name: /^Next/ }).click();
-    await expect(page).toHaveURL(/\/members\/endpoints/);
-    await page.getByRole('button', { name: /^Next/ }).click();
-    await page.waitForURL(/\/members\/review/, { timeout: 30000 });
+    await advanceToReview(page);
     await page.getByTestId('review-confirm-publish').click();
     await expect(page.getByRole('heading', { name: /Registered\.|Profile updated/i })).toBeVisible({ timeout: 60000 });
 }
