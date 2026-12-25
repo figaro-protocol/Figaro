@@ -554,6 +554,18 @@ consecutive lines of code standing in two places, in any language: contracts, Ru
 workflows and tests. The check compares the change with the branch it merges into and keeps no list of
 allowed copies; a copy that was there before passes until it is removed.
 
+The same check reads named values. A declaration `NAME = <value>` whose value holds a long literal (an
+address, a key, a hash, a phrase) and which a second file declares under the same name with the same
+value is a copy of one line, and adding one fails. `--list-values` prints those the tree holds.
+
+It also reads a copy whose names were changed. Eight consecutive lines that are the same once every
+name and every literal is set aside are a copy too, and adding one fails. `--list-renamed` prints those
+the tree holds.
+
+One more place for a copy the tree already held is a copy added: the check let a third place pass, because
+it knew the lines. And the code helpers kept in a `fixtures` folder are read (`test/fixtures/hydrateInline.ts`
+among them); the folder's data was never a language the check reads.
+
 ### A share paid to the DAO stays its own transfer
 
 Where an order has no designer, or a designer's or the founder's account refuses ETH, that share is

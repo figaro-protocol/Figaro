@@ -9,7 +9,14 @@
 // another file; a run of short lines, a block of comments and a block of
 // imports are no copy; a copy with other indentation is one; a new file that
 // repeats nothing passes; the command exits 1 on a planted copy in a real
-// repository and 0 once the copy is taken out.
+// repository and 0 once the copy is taken out. The named value: a declaration
+// another file holds fails in TypeScript, Rust and Solidity, whatever its cast
+// or the case of its hex; one the base held in that file passes; another name,
+// another value or a short value is no copy.
+// The renamed copy: a block copied with other names, strings and numbers fails
+// and names both places; one the base held passes; a block of another shape,
+// and a run of lines too light once names are set aside, are no copy; a copy
+// as written is named once, by the first rule.
 
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -18,7 +25,7 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { WINDOW, added, copiedLines, copies, isRead, significant } from "./check-no-new-copies.mjs";
+import { WINDOW, added, addedRenamed, addedValues, copiedLines, copies, isRead, namedValues, renamed, renamedOnly, repeatedValues, significant } from "./check-no-new-copies.mjs";
 
 const SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), "check-no-new-copies.mjs");
 
@@ -64,9 +71,15 @@ test("a copy the base already held passes, and still passes when one of its plac
     assert.deepEqual(added(base, moved), []);
 });
 
-test("a third place for a copy the base held is not reported; the base's copies are counted", () => {
+test("the base's copies are counted, and a third place for a copy the base held twice is a copy added", () => {
     const base = withFile("scripts/two.mjs", `${block("beta")}\n`);
     assert.equal(copiedLines(base), 20);
+    const third = new Map([...base, ["scripts/three.mjs", `${block("beta")}\n`]]);
+    const runs = added(base, third);
+    assert.deepEqual(runs.map((r) => r.file), ["scripts/three.mjs"]);
+    // A second place inside a file that held one is one more place too.
+    const twiceInOne = new Map([...base, ["scripts/two.mjs", `${block("beta")}\nconst between = 1;\n${block("beta")}\n`]]);
+    assert.deepEqual([...new Set(added(base, twiceInOne).map((r) => r.file))], ["scripts/two.mjs"]);
 });
 
 test("the same lines with other indentation are a copy", () => {
@@ -95,7 +108,7 @@ test("a new file that repeats nothing passes", () => {
 });
 
 test("what is read: every language's code, and no compiled output, vendored code, lockfile or fixture", () => {
-    for (const file of ["src/core/kernel/FigaroCore.sol", "prover/lib/src/lib.rs", "scripts/devup.sh", ".github/workflows/sdk-ci.yml", "frontend/tests/e2e/a.spec.ts", "formal/MC.tla"]) {
+    for (const file of ["src/core/kernel/FigaroCore.sol", "prover/lib/src/lib.rs", "scripts/devup.sh", ".github/workflows/sdk-ci.yml", "frontend/tests/e2e/a.spec.ts", "formal/MC.tla", "test/fixtures/hydrateInline.ts"]) {
         assert.equal(isRead(file), true, file);
     }
     for (const file of ["lib/forge-std/src/Test.sol", "sdk/dist/index.js", "frontend/node_modules/x/index.js", "package-lock.json", "test/fixtures/x.json", "abi/FigaroCore.json", "docs/THEORY.md"]) {
@@ -126,4 +139,80 @@ test("the command exits 1 on a planted copy and 0 once it is taken out", () => {
     } finally {
         fs.rmSync(dir, { recursive: true, force: true });
     }
+});
+
+const PLANTED = `0x${"00".repeat(19)}b1`;
+const VALUES = new Map([["sdk/tests/one.test.ts", `const BUYER = "${PLANTED}" as const;\n`]]);
+
+test("a named value another file declares is refused, whatever its cast or the case of its hex", () => {
+    for (const [file, line] of [
+        ["frontend/tests/two.test.ts", `export const BUYER = "${PLANTED.toUpperCase().replace("0X", "0x")}" as Address;`],
+        ["sdk/tests/two.test.ts", `    const BUYER = "${PLANTED}";`],
+    ]) {
+        const found = addedValues(VALUES, new Map([...VALUES, [file, `${line}\n`]]));
+        assert.deepEqual(found.map((v) => [v.file, v.number, v.other, v.otherNumber]), [[file, 1, "sdk/tests/one.test.ts", 1]], file);
+    }
+});
+
+test("a named value is read in Rust and in Solidity", () => {
+    assert.equal(namedValues(`pub const DAO: &str = "0x00000000000000000000000000000000000000da";`).length, 1);
+    assert.equal(namedValues(`    address internal constant DAO = 0x00000000000000000000000000000000000000dA;`).length, 1);
+    assert.equal(namedValues(`    bytes32 constant SALT = 0x00000000000000000000000000000000000000000000000000000000000000aa;`)[0].key.startsWith("SALT = "), true);
+});
+
+test("a named value the base held in that file passes, and so does one that moves to a single file", () => {
+    const two = new Map([...VALUES, ["sdk/tests/two.test.ts", `const BUYER = "${PLANTED}";\n`]]);
+    assert.equal(repeatedValues(two).size, 1);
+    assert.deepEqual(addedValues(two, two), []);
+    assert.deepEqual(addedValues(two, new Map([["sdk/tests/parties.ts", `export const BUYER = "${PLANTED}";\n`]])), []);
+});
+
+test("another name, another value and a short value are no copy", () => {
+    for (const line of [
+        `const SELLER = "${PLANTED}";`,
+        `const BUYER = "0x00000000000000000000000000000000000000b2";`,
+    ]) {
+        assert.deepEqual(addedValues(VALUES, new Map([...VALUES, ["sdk/tests/two.test.ts", `${line}\n`]])), [], line);
+    }
+    const short = new Map([["a.ts", `const NAME = "figaro";\n`], ["b.ts", `const NAME = "figaro";\n`]]);
+    assert.equal(repeatedValues(short).size, 0);
+});
+
+/** Ten lines of one shape, with names, strings and numbers that `seed` and `n` choose. */
+const shaped = (seed, n) =>
+    Array.from({ length: 10 }, (_, i) => `    const ${seed}Row${i} = await read${seed}(client, "${seed}-${i}", ${n + i}, { retries: ${n}, label: "${seed}" });`).join("\n");
+const SHAPED = new Map([["sdk/tests/one.test.ts", `${shaped("alpha", 3)}\n`]]);
+
+test("names and literals are set aside, and the words of a language stay", () => {
+    assert.equal(renamed(`const total = await sum(rows, "label", 0x1f, 12n);`), "const I = await I(I, S, N, N);");
+    assert.equal(renamed("if (buyer === seller) return null;"), "if (I === I) return null;");
+});
+
+test("a block copied with other names, strings and numbers is refused, and both places are named", () => {
+    const head = new Map([...SHAPED, ["frontend/tests/two.test.ts", `${shaped("omega", 70)}\n`]]);
+    assert.deepEqual(added(SHAPED, head), [], "no line is the same as written");
+    const found = addedRenamed(SHAPED, head);
+    assert.deepEqual(found.map((r) => [r.file, r.other]), [
+        ["frontend/tests/two.test.ts", "sdk/tests/one.test.ts"],
+        ["sdk/tests/one.test.ts", "frontend/tests/two.test.ts"],
+    ]);
+    assert.equal(renamedOnly(head).length, 2);
+});
+
+test("a renamed copy the base held passes", () => {
+    const two = new Map([...SHAPED, ["frontend/tests/two.test.ts", `${shaped("omega", 70)}\n`]]);
+    assert.deepEqual(addedRenamed(two, two), []);
+});
+
+test("a block of another shape, and lines too light without their names, are no renamed copy", () => {
+    const other = Array.from({ length: 10 }, (_, i) => `    expect(await page${i}.locate("row-${i}").count(), "rows of page ${i}").toBeGreaterThan(${i});`).join("\n");
+    assert.deepEqual(addedRenamed(SHAPED, new Map([...SHAPED, ["frontend/tests/two.test.ts", `${other}\n`]])), []);
+    const light = (seed) => Array.from({ length: 10 }, (_, i) => `    ${seed}Field${i}: ${seed}Value${i},`).join("\n");
+    assert.deepEqual(addedRenamed(new Map([["a.ts", `${light("alpha")}\n`]]), new Map([["a.ts", `${light("alpha")}\n`], ["b.ts", `${light("omega")}\n`]])), []);
+});
+
+test("a copy as written is named once, by the first rule", () => {
+    const head = new Map([...SHAPED, ["frontend/tests/two.test.ts", `${shaped("alpha", 3)}\n`]]);
+    assert.equal(added(SHAPED, head).length, 2);
+    assert.deepEqual(addedRenamed(SHAPED, head), []);
 });
