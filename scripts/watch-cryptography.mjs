@@ -22,6 +22,7 @@
 import fs from "node:fs";
 import { parseArgs } from "node:util";
 import { isProgram } from "./run-as-program.mjs";
+import { githubHeaders } from "./github-headers.mjs";
 
 const BLOG = "https://blog.ethereum.org/feed.xml";
 
@@ -85,8 +86,7 @@ async function read(url, headers) {
 }
 
 async function repoItems(repo) {
-    const headers = { Accept: "application/vnd.github+json" };
-    if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
+    const headers = githubHeaders();
     const api = `https://api.github.com/repos/${repo}`;
     const releases = await (await read(`${api}/releases?per_page=100`, headers)).json();
     const advisories = await (await read(`${api}/security-advisories?state=published&sort=published&direction=desc&per_page=100`, headers)).json();

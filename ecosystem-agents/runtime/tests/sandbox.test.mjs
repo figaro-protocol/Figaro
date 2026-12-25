@@ -50,6 +50,14 @@ const SBX_POLICY = {
     egress: [], rpcUrl: "http://127.0.0.1:1",
 };
 
+/** A workspace holding the policy file a launcher run reads. */
+function workspaceWithPolicy(policy = SBX_POLICY) {
+    const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "sbx-ws-"));
+    const policyFile = path.join(workspace, "policy.json");
+    fs.writeFileSync(policyFile, JSON.stringify(policy));
+    return { workspace, policyFile };
+}
+
 function sandboxed(opts) {
     return spawnSync("sandbox-exec", sandboxArgs(opts), { encoding: "utf-8" });
 }
@@ -174,9 +182,7 @@ test("the launcher makes the secret paths unreadable BY DEFAULT; every --deny-re
     // A home directory of the test's own, holding what a real one holds, and
     // a directory beside it — both outside temp, which the sandbox may read.
     const home = fs.realpathSync(fs.mkdtempSync(path.join(os.homedir(), ".sbx-home-")));
-    const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "sbx-ws-"));
-    const policyFile = path.join(workspace, "policy.json");
-    fs.writeFileSync(policyFile, JSON.stringify(SBX_POLICY));
+    const { workspace, policyFile } = workspaceWithPolicy();
     const signerDir = fs.mkdtempSync(path.join(os.homedir(), ".sbx-signer-"));
     const elsewhere = fs.realpathSync(fs.mkdtempSync(path.join(os.homedir(), ".sbx-opt-")));
     const put = (p, body = "secret") => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, body); return p; };
@@ -251,9 +257,7 @@ test("the launcher makes the secret paths unreadable BY DEFAULT; every --deny-re
 });
 
 test("the launcher scrubs key-shaped environment variables", () => {
-    const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "sbx-ws-"));
-    const policyFile = path.join(workspace, "policy.json");
-    fs.writeFileSync(policyFile, JSON.stringify(SBX_POLICY));
+    const { workspace, policyFile } = workspaceWithPolicy();
     // The launcher requires the signer's directory to exist.
     const signerDir = fs.mkdtempSync(path.join(os.homedir(), ".sbx-signer-"));
     try {
@@ -293,9 +297,7 @@ test("the launcher scrubs key-shaped environment variables", () => {
 
 test("the launcher keeps keyed RPC endpoints outside and hands the agent the proxy's relays", async () => {
     const stub = await keyedRpcStub();
-    const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "sbx-ws-"));
-    const policyFile = path.join(workspace, "policy.json");
-    fs.writeFileSync(policyFile, JSON.stringify({ ...SBX_POLICY, egress: [stub.origin] }));
+    const { workspace, policyFile } = workspaceWithPolicy({ ...SBX_POLICY, egress: [stub.origin] });
     const signerDir = fs.mkdtempSync(path.join(os.homedir(), ".sbx-signer-"));
     // The agent reads RPC_URL and calls it from inside the sandbox, where the
     // stub's own port is closed: an answer can only have come through the relay.
@@ -336,9 +338,7 @@ test("the launcher keeps keyed RPC endpoints outside and hands the agent the pro
     }
 
     // An RPC_URL whose origin the policy does not name is refused at launch.
-    const offList = fs.mkdtempSync(path.join(os.tmpdir(), "sbx-ws-"));
-    const offPolicy = path.join(offList, "policy.json");
-    fs.writeFileSync(offPolicy, JSON.stringify(SBX_POLICY));
+    const { workspace: offList, policyFile: offPolicy } = workspaceWithPolicy();
     const own = fs.mkdtempSync(path.join(os.homedir(), ".sbx-signer-"));
     try {
         const refused = spawnSync("node", [
@@ -357,9 +357,7 @@ test("the launcher keeps keyed RPC endpoints outside and hands the agent the pro
 
 test("the analyst starts under the wrapper with keyed RPC endpoints, syncs through the relays, and serves", async () => {
     const stub = await keyedRpcStub();
-    const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "sbx-ws-"));
-    const policyFile = path.join(workspace, "policy.json");
-    fs.writeFileSync(policyFile, JSON.stringify({ ...SBX_POLICY, egress: [stub.origin] }));
+    const { workspace, policyFile } = workspaceWithPolicy({ ...SBX_POLICY, egress: [stub.origin] });
     const record = path.join(workspace, "deployment.json");
     fs.writeFileSync(record, JSON.stringify({ figaroCore: "0x1111111111111111111111111111111111111111", deploymentBlock: 0 }));
     const signerDir = fs.mkdtempSync(path.join(os.homedir(), ".sbx-signer-"));
@@ -423,9 +421,7 @@ test("figaro-fetch under the wrapper: a file read nobody granted is refused prom
     });
     await new Promise((r) => gateway.listen(0, "127.0.0.1", r));
     const gatewayOrigin = `http://127.0.0.1:${gateway.address().port}`;
-    const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "sbx-ws-"));
-    const policyFile = path.join(workspace, "policy.json");
-    fs.writeFileSync(policyFile, JSON.stringify({ ...SBX_POLICY, egress: [rpc.origin, gatewayOrigin] }));
+    const { workspace, policyFile } = workspaceWithPolicy({ ...SBX_POLICY, egress: [rpc.origin, gatewayOrigin] });
     const signerDir = fs.mkdtempSync(path.join(os.homedir(), ".sbx-signer-"));
     // The deployment record sits outside every default grant: readable only by --allow-read.
     const recordDir = fs.realpathSync(fs.mkdtempSync(path.join(os.homedir(), ".sbx-record-")));
@@ -537,9 +533,7 @@ test("the signer's directory is never writable; its socket stays connectable", a
 });
 
 test("the launcher refuses a signer socket in a directory the sandbox may write", () => {
-    const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "sbx-ws-"));
-    const policyFile = path.join(workspace, "policy.json");
-    fs.writeFileSync(policyFile, JSON.stringify(SBX_POLICY));
+    const { workspace, policyFile } = workspaceWithPolicy();
     const launch = (socket) => spawnSync("node", [
         path.join(__dirname, "..", "run-sandboxed.mjs"),
         "--policy", policyFile, "--workspace", workspace, "--signer-socket", socket,

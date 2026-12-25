@@ -61,11 +61,11 @@ import { SAFE_1_4_1, SAFE_ABI, predictSafeAddress, resolveSafeSpec, setupInitial
 import { safeApprovalSignatures, vaultExecute } from "../frontend/scripts/populate-clauses.mjs";
 import { ANVIL_MNEMONIC as MNEMONIC } from "../test/fixtures/anvilAccounts.ts";
 import { mined } from "./mined.mjs";
+import { proxyCreationCode } from "./fixtures/safe-proxy-creation-code.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const SCRIPT = path.join(here, "safe-treasury.mjs");
 const fixture = JSON.parse(fs.readFileSync(path.join(here, "fixtures/safe-runtime-code-1.4.1.json"), "utf8"));
-const proxyCreationCode = fs.readFileSync(path.join(here, "fixtures/safe-proxy-creation-code-1.4.1.hex"), "utf8").trim();
 
 // Anvil's own accounts, from its public test mnemonic: never a real key.
 const account = (addressIndex) => mnemonicToAccount(MNEMONIC, { addressIndex });

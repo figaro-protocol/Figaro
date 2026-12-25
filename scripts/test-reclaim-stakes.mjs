@@ -17,9 +17,9 @@ import { test } from "node:test";
 import { encodeAbiParameters, encodeEventTopics, toEventSelector, toFunctionSelector } from "viem";
 import { SHAPES, describePlan, planReclaim, shapeOf } from "./reclaim-stakes.mjs";
 import { codePushes } from "../sdk/dist/index.js";
+import { ANVIL_ACCOUNTS } from "../test/fixtures/anvilAccounts.ts";
 
-const WALLET = "0x1111111111111111111111111111111111111111";
-const OTHER = "0x2222222222222222222222222222222222222222";
+const [WALLET, OTHER] = ANVIL_ACCOUNTS;
 const k = (n) => `0x${n.toString(16).padStart(64, "0")}`;
 const KIND = k(0xc1);
 

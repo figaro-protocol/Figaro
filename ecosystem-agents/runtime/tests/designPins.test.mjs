@@ -15,8 +15,8 @@ import * as fs from "node:fs";
 import { agreementHashOf, computeClauseKey, readProjectionHints } from "@figaro-protocol/sdk";
 import { parseClauseSpec } from "@figaro-protocol/sdk/clauses";
 import { readDesigns } from "../analyst.mjs";
+import { TOKEN } from "./analystFixture.mjs";
 
-const TOKEN = "0x4444444444444444444444444444444444444444";
 const DESIGN_HASH = `0x${"d5".repeat(32)}`;
 
 // The repository's own denomination clause: the spec whose shape pins.

@@ -19,9 +19,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { keccak256 } from "viem";
 import { SAFE_1_4_1, predictSafeAddress, resolveSafeSpec, setupInitializer, signerChoice } from "./safe-treasury.mjs";
+import { proxyCreationCode } from "./fixtures/safe-proxy-creation-code.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const proxyCreationCode = fs.readFileSync(path.join(here, "fixtures/safe-proxy-creation-code-1.4.1.hex"), "utf8").trim();
 const SALT = "53398024396778278514654654104326085161219145538666249498023220408953596548217";
 const sepolia = JSON.parse(fs.readFileSync(path.join(here, "../deployments/11155111.expected.json"), "utf8"));
 

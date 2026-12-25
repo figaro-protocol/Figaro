@@ -16,10 +16,11 @@ import { test } from "node:test";
 import { parseAbi } from "viem";
 import { mined } from "./mined.mjs";
 import { sendCall } from "../frontend/scripts/populate-clauses.mjs";
+import { ANVIL_ACCOUNTS } from "../test/fixtures/anvilAccounts.ts";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const HASH = `0x${"ab".repeat(32)}`;
-const WALLET = "0x1111111111111111111111111111111111111111";
+const WALLET = ANVIL_ACCOUNTS[0];
 const REGISTRY = "0x2222222222222222222222222222222222222222";
 const abi = parseAbi(["function register(string uri) payable"]);
 

@@ -26,14 +26,11 @@ import * as http from "node:http";
 import { decodeFunctionData, encodeAbiParameters, encodeEventTopics, toHex } from "viem";
 import { ATTESTATION_COORDINATOR_ABI, CORE_ABI, ERC20_ABI, WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI } from "@figaro-protocol/sdk";
 import { corpusStatus, corroborateEndpoints, marketShapeAnswer, syncCorpus, tradeStory, walletRecordAnswer } from "../analyst.mjs";
+import { BUYER, CLAUSE_KEY, SELLER_A, TOKEN } from "./analystFixture.mjs";
 
 const CORE = "0x000000000000000000000000000000000000c0de";
 const COORDINATOR = "0x000000000000000000000000000000000000a77e";
 const VERIFIER = "0x000000000000000000000000000000000000ba7c";
-const BUYER = "0x1111111111111111111111111111111111111111";
-const SELLER = "0x2222222222222222222222222222222222222222";
-const TOKEN = "0x4444444444444444444444444444444444444444";
-const CLAUSE_KEY = `0x${"cc".repeat(32)}`;
 const word = (n) => `0x${n.toString(16).padStart(64, "0")}`;
 
 const DIRECT_PROCESS = word(0xd1);
@@ -64,11 +61,11 @@ function raw(address, abi, eventName, args, blockNumber, logIndex, txIndex) {
 function trade({ orderEmitter, attestationEmitter, processId, orderHash, payment, at }) {
     return [
         raw(orderEmitter, CORE_ABI, "OrderCommitted", {
-            orderHash, processId, buyer: BUYER, seller: SELLER, token: TOKEN, payment,
+            orderHash, processId, buyer: BUYER, seller: SELLER_A, token: TOKEN, payment,
             runningTotal: payment, checkoutHash: word(0xee), salt: 1n, commitDeadline: 9_999_999_999n,
         }, at, 0, at),
         raw(attestationEmitter, ATTESTATION_COORDINATOR_ABI, "Attestation", {
-            orderHash, processId, attester: SELLER, clauseId: CLAUSE_KEY, stage: 1, contentRef: word(0xabc0 + at),
+            orderHash, processId, attester: SELLER_A, clauseId: CLAUSE_KEY, stage: 1, contentRef: word(0xabc0 + at),
         }, at + 1, 0, at + 1),
         raw(orderEmitter, CORE_ABI, "OrderResolved", {
             orderHash, processId, sellerPayout: 3n * payment, buyerPayout: payment,
@@ -104,10 +101,10 @@ const transfer = (token, from, to, value) => ({
     removed: false,
 });
 const FUNDING_TRANSFERS = [
-    transfer(OTHER_TOKEN, SELLER, SWAPPER, 40n),
+    transfer(OTHER_TOKEN, SELLER_A, SWAPPER, 40n),
     transfer(OTHER_TOKEN, SWAPPER, VENUE, 40n),
     transfer(TOKEN, VENUE, SWAPPER, 200n),
-    transfer(TOKEN, SWAPPER, SELLER, 200n),
+    transfer(TOKEN, SWAPPER, SELLER_A, 200n),
 ];
 
 /** A transaction's receipt as a node returns it: the funding transfers of
@@ -206,7 +203,7 @@ test("a commit funded through a coordinator no record names: its leg is read fro
     assert.equal(leg.venue.toLowerCase(), VENUE);
     assert.deepEqual(
         { ...leg.payload, party: leg.payload.party.toLowerCase(), tokenIn: leg.payload.tokenIn.toLowerCase(), tokenOut: leg.payload.tokenOut.toLowerCase() },
-        { party: SELLER, tokenIn: OTHER_TOKEN, tokenOut: TOKEN, amountIn: 40n, amountOut: 200n },
+        { party: SELLER_A, tokenIn: OTHER_TOKEN, tokenOut: TOKEN, amountIn: 40n, amountOut: 200n },
     );
     const edge = corpus.graphs.valueFlow.edges.find((e) => e.basis === "composition-derived");
     assert.equal(edge.legCount, 1, "the leg is an edge between the two denominations");
@@ -237,7 +234,7 @@ test("the batched process answers trade-story as the direct one does: resolved, 
 
 test("wallet-record lists the seller's orders on both paths", async () => {
     const corpus = await syncCorpus({ rpcUrl, deploymentRecord: RECORD, recoverSubstance: false, gateways: [] });
-    const seller = walletRecordAnswer(corpus, SELLER);
+    const seller = walletRecordAnswer(corpus, SELLER_A);
     assert.deepEqual(new Set(seller.ordersAsSeller.map((o) => o.orderHash)), new Set([DIRECT_ORDER, BATCH_ORDER]));
     const buyer = walletRecordAnswer(corpus, BUYER);
     assert.equal(buyer.processesAsRootBuyer.length, 2, "the buyer's two processes, one on each path");

@@ -12,12 +12,12 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { zeroAddress } from "viem";
 import { checkRegistrars, plannedRegistrations } from "./check-deployment-registrars.mjs";
 
 const SEEDER = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266";
 const STRANGER = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8";
 const TOKEN = "0x5FbDB2315678afecb367f032d93F642f64180aa3";
-const ZERO = "0x0000000000000000000000000000000000000000";
 
 const plan = {
     agreements: { "aerial-survey-flight": "seeder" },
@@ -31,7 +31,7 @@ async function run(planOverride, bindings) {
     const failed = [];
     await checkRegistrars({
         planned: plannedRegistrations(planOverride),
-        readBinding: async (_family, key) => bindings.get(key) ?? [ZERO, 0n, false, ""],
+        readBinding: async (_family, key) => bindings.get(key) ?? [zeroAddress, 0n, false, ""],
         walletAddress: (name) => (name === "seeder" ? { address: SEEDER } : { undecided: true }),
         ok: (label) => passed.push(label),
         bad: (label, why) => failed.push(`${label}: ${why}`),
