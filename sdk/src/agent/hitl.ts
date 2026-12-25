@@ -151,6 +151,6 @@ export class ActionQueue<TApprovalContext = unknown> {
 
     /** Number of pending items. */
     get pendingCount(): number {
-        return this.items.filter((i) => i.status === "pending").length;
+        return this.pending().length;
     }
 }

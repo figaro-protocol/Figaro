@@ -16,7 +16,12 @@ import { bytesToHex, concatBytes, hexToBytes } from "@noble/hashes/utils";
 import { ml_kem768_x25519 as xwing } from "@noble/post-quantum/hybrid.js";
 import { isAddressHex, isPlainRecord } from "../types.js";
 import { isCanonicalPublicKey, SEALING_KEY_SCHEME, sealingPublicKey } from "./sealingKey.js";
-import { verifyPublishedSealingKey, type PublishedSealingKeyField, type UnboundSealingKeyReason } from "./auth.js";
+import {
+    verifyPublishedSealingKey,
+    type PublishedSealingKey,
+    type PublishedSealingKeyField,
+    type UnboundSealingKeyReason,
+} from "./auth.js";
 
 // ── Keypairs ───────────────────────────────────────────────────
 
@@ -103,6 +108,12 @@ export function b64UrlDecodeCanonical(b64: string): Uint8Array | "not base64url"
     return b64UrlEncode(bytes) === b64 ? bytes : "not canonical base64url";
 }
 
+/** The AES-256-GCM key of a 32-byte shared secret, for one use. */
+async function importSharedKey(sharedSecretHex: string, usage: "encrypt" | "decrypt"): Promise<CryptoKey> {
+    const rawKey = hexToBytes(sharedSecretHex.replace(/^0x/, ""));
+    return crypto.subtle.importKey("raw", rawKey.buffer as ArrayBuffer, { name: "AES-GCM" }, false, [usage]);
+}
+
 /**
  * Encrypt any string payload (an AES key, an addressee block, …) under a
  * 32-byte secret.
@@ -114,14 +125,7 @@ export async function wrapWithSharedSecret(
     keyB64: string,
     sharedSecretHex: string,
 ): Promise<string> {
-    const rawKey = hexToBytes(sharedSecretHex.replace(/^0x/, ""));
-    const aesKey = await crypto.subtle.importKey(
-        "raw",
-        rawKey.buffer as ArrayBuffer,
-        { name: "AES-GCM" },
-        false,
-        ["encrypt"],
-    );
+    const aesKey = await importSharedKey(sharedSecretHex, "encrypt");
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const ct = await crypto.subtle.encrypt(
         { name: "AES-GCM", iv },
@@ -144,14 +148,7 @@ export async function unwrapWithSharedSecret(
     wrappedB64: string,
     sharedSecretHex: string,
 ): Promise<string> {
-    const rawKey = hexToBytes(sharedSecretHex.replace(/^0x/, ""));
-    const aesKey = await crypto.subtle.importKey(
-        "raw",
-        rawKey.buffer as ArrayBuffer,
-        { name: "AES-GCM" },
-        false,
-        ["decrypt"],
-    );
+    const aesKey = await importSharedKey(sharedSecretHex, "decrypt");
     const combined = b64UrlDecode(wrappedB64);
     const iv = combined.slice(0, 12);
     const ct = combined.slice(12);
@@ -447,6 +444,14 @@ export class UnboundSealingKeyError extends NoSealingKeyError {
     }
 }
 
+/** The public key a read of `recipientAddress`'s published key gave; throws
+ *  `NoSealingKeyError` or `UnboundSealingKeyError` when it gave none. */
+export function publicKeyOrThrow(read: PublishedSealingKey, recipientAddress: string): string {
+    if (read.status === "absent") throw new NoSealingKeyError(recipientAddress);
+    if (read.status === "unbound") throw new UnboundSealingKeyError(recipientAddress, read.reason);
+    return read.publicKeyHex;
+}
+
 /**
  * The form `payload` takes before any carrier holds it: sealed to the
  * recipient's published key, once that key's signature recovers to the
@@ -470,13 +475,12 @@ export async function prepareForCarrier(params: {
     reply?: SealedReplyKey;
 }): Promise<CarrierForm> {
     const key = await verifyPublishedSealingKey(params.recipientKey, { member: params.recipientAddress, chainId: params.chainId });
-    if (key.status === "absent") throw new NoSealingKeyError(params.recipientAddress);
-    if (key.status === "unbound") throw new UnboundSealingKeyError(params.recipientAddress, key.reason);
+    const publicKeyHex = publicKeyOrThrow(key, params.recipientAddress);
     return {
         form: "sealed",
         sealed: await sealToKey({
             recipientAddress: params.recipientAddress,
-            recipientPublicKeyHex: key.publicKeyHex,
+            recipientPublicKeyHex: publicKeyHex,
             payload: params.payload,
             threadId: params.threadId,
             reply: params.reply,

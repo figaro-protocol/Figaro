@@ -23,6 +23,16 @@ export function strippingReviver(key: string, value: unknown): unknown {
 }
 
 /**
+ * Write a value as an own, enumerable, writable property, whatever its name.
+ * An assignment to `__proto__` on a plain object sets its prototype instead,
+ * and the value is lost; the object keeps the ordinary prototype, so a caller
+ * reads it as it reads any parsed JSON.
+ */
+export function setOwnField(out: Record<string, unknown>, name: string, value: unknown): void {
+    Object.defineProperty(out, name, { value, enumerable: true, writable: true, configurable: true });
+}
+
+/**
  * The path of the first `__proto__`, `constructor` or `prototype` key at any
  * depth of `value` (`$.fields[0].constructor`), or `null` when it carries
  * none. A document hashed with such a key hashes bytes no reader parsing with

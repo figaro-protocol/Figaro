@@ -88,12 +88,17 @@ export function asOptionalAddress(value: unknown, path: string): `0x${string}` |
     return asAddress(value, path);
 }
 
+/** A 32-byte value as 0x hex; `noun` names it in the refusal. */
+export function asBytes32(value: unknown, path: string, noun: string): `0x${string}` {
+    if (!isBytes32Hex(value)) {
+        throw new Error(`${path} must be a 32-byte ${noun}.`);
+    }
+    return value;
+}
+
 /** A clause key — the 32-byte keccak digest of the clause's canonical spec
  *  without `block` (`computeClauseKey`). An authored document's clause NAMES resolve to keys
  *  through `resolveAuthoredClauseKeys` before the document is published. */
 export function asClauseKey(value: unknown, path: string): `0x${string}` {
-    if (!isBytes32Hex(value)) {
-        throw new Error(`${path} must be a 32-byte clause key.`);
-    }
-    return value;
+    return asBytes32(value, path, "clause key");
 }

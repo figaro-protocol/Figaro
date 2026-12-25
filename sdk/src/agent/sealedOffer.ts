@@ -62,9 +62,8 @@ import { computeOrderHash } from "../commitments.js";
 import { profileSealingKey, type MemberProfileReader } from "../memberProfile.js";
 import {
     generateOrderKeypair,
-    NoSealingKeyError,
+    publicKeyOrThrow,
     SealedOpenError,
-    UnboundSealingKeyError,
     type SealedOpenRefusal,
     type SealedReplyKey,
 } from "../handoff/ecdh.js";
@@ -221,9 +220,7 @@ export async function prepareOffer(
 
     // No key its wallet signed, no send: the offer carries the whole
     // agreement, its private sets and their blinding values among it.
-    if (sellerRead.status === "absent") throw new NoSealingKeyError(seller);
-    if (sellerRead.status === "unbound") throw new UnboundSealingKeyError(seller, sellerRead.reason);
-    const sellerKey = sellerRead.publicKeyHex;
+    const sellerKey = publicKeyOrThrow(sellerRead, seller);
 
     let reply: SealedReplyKey | undefined;
     let replyPrivateKeyHex: string | null = null;

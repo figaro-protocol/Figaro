@@ -10,7 +10,7 @@
  */
 
 import type { Address, Hex } from "viem";
-import { isAddressHex, isPlainRecord as isRecord } from "../types.js";
+import { isAddressHex, isPlainRecord as isRecord, isQuantityString } from "../types.js";
 
 /** Value ceilings, all amounts as decimal strings in base units.
  *
@@ -102,7 +102,7 @@ export const QUANTITY_TX_FIELDS = [
 export function readQuantity(v: unknown): bigint | null {
     if (typeof v === "bigint") return v;
     if (typeof v === "number" && Number.isSafeInteger(v) && v >= 0) return BigInt(v);
-    if (typeof v === "string" && /^(0x[0-9a-fA-F]+|[0-9]+)$/.test(v)) return BigInt(v);
+    if (isQuantityString(v)) return BigInt(v);
     return null;
 }
 

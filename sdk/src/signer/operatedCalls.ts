@@ -53,19 +53,21 @@ export const COMMITTING_CALLS = [
  *  may call on it: `aggregate3Value`, which carries the order fee and the
  *  commit. No record names Multicall3: its address is the same on every chain. */
 export const MULTICALL3_TARGET = MULTICALL3_ADDRESS.toLowerCase() as Address;
-export const AGGREGATE3_VALUE_SELECTOR = toFunctionSelector(
-    functionNamed(MULTICALL3_ABI as Abi, "aggregate3Value", "multicall3"),
-).toLowerCase() as Hex;
+export const AGGREGATE3_VALUE_SELECTOR = selectorOf(MULTICALL3_ABI as Abi, "aggregate3Value", "multicall3");
 
 /** The selectors of `COMMITTING_CALLS`, lowercased. */
 export function committingSelectors(): Hex[] {
-    return COMMITTING_CALLS.map(([key, name]) =>
-        toFunctionSelector(functionNamed(OPERATED_CALLS[key].abi as Abi, name, key)).toLowerCase() as Hex);
+    return COMMITTING_CALLS.map(([key, name]) => selectorOf(OPERATED_CALLS[key].abi as Abi, name, key));
 }
 
 /** The record keys of the two EIP-712 domains a Figaro wallet signs under:
  *  the direct path's and the batch path's. */
 export const SIGNING_DOMAINS = ["figaroCore", "batchVerifier"] as const;
+
+/** The selector of the one function named `name` in `abi`, lowercased. */
+function selectorOf(abi: Abi, name: string, key: string): Hex {
+    return toFunctionSelector(functionNamed(abi, name, key)).toLowerCase() as Hex;
+}
 
 /** The one function named `name` in `abi`; an absent or overloaded name is
  *  an error, since a name must pick exactly one selector. */
@@ -82,7 +84,7 @@ function functionNamed(abi: Abi, name: string, key: string): AbiFunction {
 export function operatedSelectors(): Record<OperatedRecordKey, Hex[]> {
     const out = {} as Record<OperatedRecordKey, Hex[]>;
     for (const [key, { abi, functions }] of Object.entries(OPERATED_CALLS) as [OperatedRecordKey, (typeof OPERATED_CALLS)[OperatedRecordKey]][]) {
-        out[key] = functions.map((f) => toFunctionSelector(functionNamed(abi as Abi, f, key)).toLowerCase() as Hex);
+        out[key] = functions.map((f) => selectorOf(abi as Abi, f, key));
     }
     return out;
 }

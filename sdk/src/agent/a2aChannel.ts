@@ -213,11 +213,9 @@ export function makeA2aOfferResponder(
         }
         // Any JSON value parses: a request, its message and each part are
         // checked to be objects before a field of them is read.
-        if (!isPlainRecord(request)) {
-            return errorResponse(null, INVALID_PARAMS, "expected message/send with a message param", { outcome: "refused", refusal: "malformed" });
-        }
-        const id = typeof request.id === "string" || typeof request.id === "number" ? request.id : null;
+        const id = isPlainRecord(request) && (typeof request.id === "string" || typeof request.id === "number") ? request.id : null;
         if (
+            !isPlainRecord(request) ||
             request.method !== "message/send" ||
             !isPlainRecord(request.params) ||
             !isPlainRecord(request.params.message) ||

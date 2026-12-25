@@ -24,6 +24,7 @@
  */
 
 import { decodeAbiParameters, encodeAbiParameters, type AbiParameter, type Hex } from "viem";
+import { setOwnField } from "../safeJson.js";
 import { declaredStageFields, ownValue, type FieldSpec, type ClauseSpec } from "./spec.js";
 
 // ── Generic spec-driven encoder ─────────────────────────────────────────────
@@ -209,14 +210,4 @@ export function decodeContentFromSpec(
     const out: Record<string, unknown> = {};
     fields.forEach((field, i) => { setOwnField(out, field.name, jsonValueOf(field, values[i])); });
     return out;
-}
-
-/**
- * Write a decoded field as an own, enumerable, writable property, whatever
- * its name. An assignment to `__proto__` on a plain object sets its
- * prototype instead, and the field is lost; the object keeps the ordinary
- * prototype, so a caller reads it as it reads any parsed JSON.
- */
-function setOwnField(out: Record<string, unknown>, name: string, value: unknown): void {
-    Object.defineProperty(out, name, { value, enumerable: true, writable: true, configurable: true });
 }

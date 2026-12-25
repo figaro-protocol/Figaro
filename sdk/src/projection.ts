@@ -1747,6 +1747,17 @@ function composedSpec(specs: SpecSource, clauseKey: Hex, level: string): Project
     return spec;
 }
 
+/** Refuses a clause composed on an order that does not belong there: its spec
+ *  not loaded, a scope this reader does not know, or process-design scope. */
+function assertOrderScoped(specs: SpecSource, clauseKey: Hex): void {
+    const spec = composedSpec(specs, clauseKey, "on an order");
+    if (specIsProcessDesignScoped(spec)) {
+        throw new Error(
+            `${clauseLabel(clauseKey, spec)} declares design.scope "process-design" — compose it once for the whole process design, not on an order`,
+        );
+    }
+}
+
 /** The clauses that bind a whole process design, as its document carries them:
  *  each one's spec declares `design.scope: "process-design"`, and only its
  *  `design.fills` values are kept, the value-free rule agreements follow. The
@@ -1798,18 +1809,7 @@ export function composeOrderAgreement(args: {
     specs: SpecSource;
 }): { composed: RegisteredAgreement; agreementHash: Hex } {
     const { clauses: composedClauses, specs } = args;
-    for (const clauseKey of Object.keys(composedClauses) as Hex[]) {
-        const spec = specs.get(clauseKey);
-        if (!spec) {
-            throw new Error(`clause ${clauseKey} is composed on an order but its spec is not loaded`);
-        }
-        assertKnownScope(clauseKey, spec);
-        if (specIsProcessDesignScoped(spec)) {
-            throw new Error(
-                `${clauseLabel(clauseKey, spec)} declares design.scope "process-design" — compose it once for the whole process design, not on an order`,
-            );
-        }
-    }
+    for (const clauseKey of Object.keys(composedClauses) as Hex[]) assertOrderScoped(specs, clauseKey);
     // Design time is STRUCTURAL: the agreement keeps the designer's clause
     // SELECTION, but a clause's field values are transaction particulars —
     // filled at checkout, never composed. Only clauses declaring designer
@@ -1864,14 +1864,7 @@ export function buildProcessDesign(args: {
     // loaded is a build error too: the build never composes a clause it
     // cannot read.
     for (const clauseMap of Object.values(clausesByOrderId)) {
-        for (const clauseKey of Object.keys(clauseMap) as Hex[]) {
-            const spec = composedSpec(specs, clauseKey, "on an order");
-            if (specIsProcessDesignScoped(spec)) {
-                throw new Error(
-                    `${clauseLabel(clauseKey, spec)} declares design.scope "process-design" — compose it once for the whole process design, not on an order`,
-                );
-            }
-        }
+        for (const clauseKey of Object.keys(clauseMap) as Hex[]) assertOrderScoped(specs, clauseKey);
     }
     const processDesignSelection = composeProcessDesignClauses(processDesignClauses ?? {}, specs);
     // Re-label each design-time (synthetic) order id to a clean local label

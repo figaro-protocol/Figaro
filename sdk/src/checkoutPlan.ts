@@ -570,14 +570,25 @@ export function fillClassClauses(
             (li) => li.clauseValues?.[clauseKey] && Object.keys(li.clauseValues[clauseKey]).length > 0,
         );
         if (!line) continue;
-        const declared = specCatalogFills(spec);
-        const authored = Object.fromEntries(
-            Object.entries(line.clauseValues![clauseKey]).filter(([k, v]) => declared.includes(k) && v !== undefined && v !== ""),
-        );
-        if (Object.keys(authored).length === 0) continue;
-        out = { ...out, [clauseKey]: mergeUnderProcessDesign(out[clauseKey], authored) };
+        out = withAuthored(out, clauseKey, line.clauseValues![clauseKey], specCatalogFills(spec));
     }
     return out;
+}
+
+/** `clauses` with the clause's stored values folded in: only the `declared`
+ *  fields that hold a value, under the process design's pins. Unchanged when
+ *  none does. */
+function withAuthored(
+    clauses: ClauseFields,
+    clauseKey: Hex,
+    stored: Record<string, unknown>,
+    declared: readonly string[],
+): ClauseFields {
+    const authored = Object.fromEntries(
+        Object.entries(stored).filter(([k, v]) => declared.includes(k) && v !== undefined && v !== ""),
+    );
+    if (Object.keys(authored).length === 0) return clauses;
+    return { ...clauses, [clauseKey]: mergeUnderProcessDesign(clauses[clauseKey], authored) };
 }
 
 /** Merge authored master data UNDER the process design's committed values: a field
@@ -619,11 +630,7 @@ export function fillProfileClauses(
         if (declared.length === 0) continue;
         const stored = profileValues[clauseKey];
         if (!stored || Object.keys(stored).length === 0) continue;
-        const authored = Object.fromEntries(
-            Object.entries(stored).filter(([k, v]) => declared.includes(k) && v !== undefined && v !== ""),
-        );
-        if (Object.keys(authored).length === 0) continue;
-        out = { ...out, [clauseKey]: mergeUnderProcessDesign(out[clauseKey], authored) };
+        out = withAuthored(out, clauseKey, stored, declared);
     }
     return out;
 }
@@ -1008,24 +1015,39 @@ function markedEndpoints(
     return geohash ? { from: mark.from, to: mark.to } : undefined;
 }
 
+/** The two signed values of the fields `mark` names, when exactly one clause
+ *  of the order is marked and both are non-empty strings; null otherwise. */
+function soleMarkedStringPair(
+    ctx: RateQuantityContext,
+    mark: (spec: ProjectionSpecView, values: Record<string, unknown>) => readonly [string, string] | undefined,
+): [string, string] | null {
+    const pairs: [unknown, unknown][] = [];
+    for (const [clauseKey, values] of Object.entries(ctx.clauses)) {
+        const spec = ctx.specs.get(clauseKey as Hex);
+        if (!spec) continue;
+        const marked = mark(spec, values);
+        if (marked) pairs.push([values[marked[0]], values[marked[1]]]);
+    }
+    if (pairs.length !== 1) return null;
+    const [first, second] = pairs[0]!;
+    if (typeof first !== "string" || typeof second !== "string" || !first || !second) {
+        return null;
+    }
+    return [first, second];
+}
+
 function resolveOrderGeodistance(ctx: RateQuantityContext): number | null {
     // Exactly one clause of the order may mark its endpoints: with none, or
     // with two or more, no spec says which distance the order means, and the
     // quantity is unresolvable, never junk-priced. A standard other than
     // geohash marks no geohash endpoints, so its codes are never read as
     // geohash.
-    const pairs: { from: unknown; to: unknown }[] = [];
-    for (const [clauseKey, values] of Object.entries(ctx.clauses)) {
-        const spec = ctx.specs.get(clauseKey as Hex);
-        if (!spec) continue;
+    const pair = soleMarkedStringPair(ctx, (spec, values) => {
         const marked = markedEndpoints(spec, values);
-        if (marked) pairs.push({ from: values[marked.from], to: values[marked.to] });
-    }
-    if (pairs.length !== 1) return null;
-    const { from, to } = pairs[0]!;
-    if (typeof from !== "string" || typeof to !== "string" || !from || !to) {
-        return null;
-    }
+        return marked && [marked.from, marked.to];
+    });
+    if (!pair) return null;
+    const [from, to] = pair;
     try {
         return geohashCentroidDistanceKm(from, to);
     } catch {
@@ -1054,18 +1076,12 @@ function resolveBookingWindowHours(ctx: RateQuantityContext): number | null {
     // Exactly one clause of the order may mark a window: with none, or with
     // two or more, no spec says which window the order means, and the
     // quantity is unresolvable, never junk-priced.
-    const windows: { start: unknown; end: unknown }[] = [];
-    for (const [clauseKey, values] of Object.entries(ctx.clauses)) {
-        const spec = ctx.specs.get(clauseKey as Hex);
-        if (!spec) continue;
+    const pair = soleMarkedStringPair(ctx, (spec) => {
         const marked = markedTimeWindow(spec);
-        if (marked) windows.push({ start: values[marked.start], end: values[marked.end] });
-    }
-    if (windows.length !== 1) return null;
-    const { start, end } = windows[0]!;
-    if (typeof start !== "string" || typeof end !== "string" || !start || !end) {
-        return null;
-    }
+        return marked && [marked.start, marked.end];
+    });
+    if (!pair) return null;
+    const [start, end] = pair;
     const startMs = Date.parse(start);
     const endMs = Date.parse(end);
     // Malformed date-time or a non-positive window is unresolvable — the pricing
