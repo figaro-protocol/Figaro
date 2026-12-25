@@ -64,6 +64,7 @@ import { StatusPill, processTone } from "./StatusPill";
 import { PAGE_UNREAD_FRAME, PageEyebrow, PageUnread } from "@/components/shared/PageUnread";
 import { HistoryDisagreementNotice } from "@/components/runtime/HistoryDisagreementNotice";
 import { getAttestationCoordinator, getBatchVerifier } from "@/lib/core/contracts";
+import { presentValue } from "@/lib/shared/networkRead";
 
 /** One row of the timeline: its dot, title, the line under it and what backs the row. */
 function TimelineRow({ title, boundary, source, children, ...li }: {
@@ -95,7 +96,7 @@ export function OrderTimelineView({ processId }: Props) {
     const { read: listingsRead } = useMemberListings();
     // Names come only from listings the registry returned; an absent read
     // names no one (the address itself is shown).
-    const listings = listingsRead.status === "present" ? listingsRead.value : [];
+    const listings = presentValue(listingsRead) ?? [];
     const resolveCapacity = useProcessResolveCapacity(processId as `0x${string}`);
     const [filingsKeptRound, setFilingsKeptRound] = useState(0);
     const onFilingsKept = useCallback(() => setFilingsKeptRound((n) => n + 1), []);

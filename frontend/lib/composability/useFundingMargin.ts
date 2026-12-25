@@ -164,7 +164,7 @@ export function useFundingMargin({
             text,
             defaultBps: current?.slippageBps ?? null,
             quotedInput: current?.quotedInputs ?? null,
-            balance: balance.status === "present" ? balance.value : null,
+            balance: presentValue(balance),
         });
         return { ...state, venue: current?.venue ?? null, decimals, symbol: fundingSymbol, onChange: setText };
     };

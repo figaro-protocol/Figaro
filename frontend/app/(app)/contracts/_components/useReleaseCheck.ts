@@ -166,7 +166,7 @@ async function checkContract(args: {
     const words = constantWords(verdict, code.value, entry, getters);
     const wordOf = (name: string): Hex | null => {
         const w = words.find((c) => c.name === name)?.word;
-        return w?.status === "present" ? w.value : null;
+        return w ? presentValue(w) : null;
     };
 
     const reads: ConstantReads = { ...NO_CONSTANT_READS };
@@ -252,7 +252,7 @@ export function useReleaseCheck(client: CodeReader = publicClient): ReleaseCheck
         if (deployment.status !== "present" || otherChain !== null) return;
         if (expected.status === "pending" || release.read.status === "pending") return;
         const d = deployment.value;
-        const e = expected.status === "present" ? expected.value : null;
+        const e = presentValue(expected);
         const inputs = checkInputs;
         const add = (part: "rows" | "outside", key: string, value: Checked | NetworkRead<Hex>) => setResults((prev) => {
             const base = prev?.inputs === inputs ? prev : { inputs, rows: {}, outside: {} };
@@ -283,7 +283,7 @@ export function useReleaseCheck(client: CodeReader = publicClient): ReleaseCheck
                 key,
                 name: contractNameOf(key, candidates),
                 address,
-                noAddress: address ? null : noAddressOf(key, expected.status === "present" ? expected.value : null),
+                noAddress: address ? null : noAddressOf(key, presentValue(expected)),
                 verdict: done?.verdict ?? { state: "reading" },
                 proxy: done?.proxy ?? PENDING,
                 constants: done?.constants ?? null,

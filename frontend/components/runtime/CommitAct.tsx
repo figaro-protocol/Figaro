@@ -32,7 +32,7 @@ import { ownBond } from "@/lib/core/walletProcessQueries";
 import useTokenApproval from "@/lib/core/useTokenApproval";
 import { useApproveThenAct } from "@/hooks/useApproveThenAct";
 import type { ContractCall } from "@/lib/shared/contractWrite";
-import { FAILED, PENDING, present, type NetworkRead } from "@/lib/shared/networkRead";
+import { FAILED, PENDING, present, type NetworkRead, presentValue } from "@/lib/shared/networkRead";
 
 /** What an act that commits a signed order reads before any wallet prompt:
  *
@@ -63,7 +63,7 @@ export function useCommitActReads(
     const pathRead = usePayloadPath(payload);
     const orderPath: ResolutionUniverse | null = payload && unsignedIsDirect && !payload.buyerSig && !payload.sellerSig
         ? "direct"
-        : pathRead.status === "present" ? pathRead.value : null;
+        : presentValue(pathRead);
     const onBatchPath = orderPath === "batch";
     const buyer = commitment?.buyer;
     const seller = commitment?.seller;

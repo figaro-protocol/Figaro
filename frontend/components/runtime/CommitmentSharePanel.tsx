@@ -62,7 +62,7 @@ import {
 } from "@/lib/data/handoff/sealedOrders";
 import type { MemberSealingKey } from "@figaro-protocol/sdk";
 import { commitmentOrderHash } from "@/lib/core/signedCommitment";
-import { applyUntilCleanup, PENDING, type NetworkRead } from "@/lib/shared/networkRead";
+import { applyUntilCleanup, PENDING, type NetworkRead, presentValue } from "@/lib/shared/networkRead";
 import { NoPushChannelError } from "@/lib/data/handoff/nullChannel";
 
 /** The hold each key read that yields no usable key stands for. */
@@ -168,7 +168,7 @@ export function CommitmentSharePanel({
         const reading = sealingKeyReaderFor(publicClient, chainId)(recipientAddress)
             .then(async (read) => ({ read, checked: await checkedSealingKey(read, recipientAddress, chainId) }));
         return applyUntilCleanup(reading, ({ read, checked }) => {
-            setPublishedKey(read.status === "present" ? read.value : null);
+            setPublishedKey(presentValue(read));
             setKeyRead(checked);
         });
         // publicClient is read once per round: a fresh client object for the

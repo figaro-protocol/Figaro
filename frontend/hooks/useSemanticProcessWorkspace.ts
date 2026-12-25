@@ -198,7 +198,7 @@ export function useSemanticProcessWorkspace({ processId }: Options) {
         ).then((next) => { if (!canceled) setAttestationsRead(next); });
         return () => { canceled = true; };
     }, [chainId, effectiveProcessId, processReloadKey]);
-    const processAttestations = attestationsRead.status === "present" ? attestationsRead.value : null;
+    const processAttestations = presentValue(attestationsRead);
 
     // `clauseSpecsVersion` is read so this inline derivation re-runs once a
     // late-loading clause spec resolves (the generic deriver needs each clause's
