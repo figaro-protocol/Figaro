@@ -17,6 +17,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import { renderProfile } from "../sandboxProfile.mjs";
+import { collect, listenLoopback } from "./helpers.mjs";
 import { RPC_KEY, keyedRpcStub } from "./rpcStub.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -58,6 +59,19 @@ function workspaceWithPolicy(policy = SBX_POLICY) {
     return { workspace, policyFile };
 }
 
+/** A signer directory of the test's own, under the home directory. */
+function signerHome() {
+    return fs.mkdtempSync(path.join(os.homedir(), ".sbx-signer-"));
+}
+
+/** The launcher's script and the three flags every launch gives it. */
+function launcherArgs({ policyFile, workspace, signerDir, signerSocket = path.join(signerDir, "signer.sock") }) {
+    return [
+        path.join(__dirname, "..", "run-sandboxed.mjs"),
+        "--policy", policyFile, "--workspace", workspace, "--signer-socket", signerSocket,
+    ];
+}
+
 function sandboxed(opts) {
     return spawnSync("sandbox-exec", sandboxArgs(opts), { encoding: "utf-8" });
 }
@@ -65,14 +79,7 @@ function sandboxed(opts) {
 /** The same, without blocking this process: a stub signer served from here
  *  must answer while the sandboxed command runs. */
 function sandboxedAsync(opts) {
-    return new Promise((resolve) => {
-        const child = spawn("sandbox-exec", sandboxArgs(opts));
-        let stdout = "";
-        let stderr = "";
-        child.stdout.on("data", (c) => (stdout += c));
-        child.stderr.on("data", (c) => (stderr += c));
-        child.on("close", (status) => resolve({ status, stdout, stderr }));
-    });
+    return collect(spawn("sandbox-exec", sandboxArgs(opts)));
 }
 
 test("a write outside the workspace is denied; inside, it lands", () => {
@@ -139,14 +146,12 @@ test("direct outbound network is denied, and so is every loopback port but the p
     // One loopback listener stands in for the egress proxy; the other for
     // what else listens on a host — a local IPFS API, a devnet, a proxy that
     // forwards anywhere. Only the first is a way out.
-    const proxy = http.createServer((_req, res) => res.end("proxy"));
-    const other = http.createServer((_req, res) => res.end("other"));
-    await new Promise((r) => proxy.listen(0, "127.0.0.1", r));
-    await new Promise((r) => other.listen(0, "127.0.0.1", r));
-    const proxyPort = proxy.address().port;
+    const proxy = await listenLoopback(http.createServer((_req, res) => res.end("proxy")));
+    const other = await listenLoopback(http.createServer((_req, res) => res.end("other")));
+    const proxyPort = proxy.port;
     if (nestedLoopbackBlocked(proxyPort)) {
-        await new Promise((r) => proxy.close(r));
-        await new Promise((r) => other.close(r));
+        await proxy.close();
+        await other.close();
         fs.rmSync(workspace, { recursive: true, force: true });
         throw new Error("the shell is already sandboxed: a nested sandbox-exec cannot reach the loopback port of the stand-in proxy even under a permissive profile, so this host cannot run the test; run it from a shell outside any sandbox");
     }
@@ -156,7 +161,7 @@ test("direct outbound network is denied, and so is every loopback port but the p
         const direct = sandboxed({ workspace, proxyPort, cmd: "nc -z -G 3 1.1.1.1 443" });
         assert.notEqual(direct.status, 0, "outbound escaped the sandbox");
 
-        const loop = sandboxed({ workspace, proxyPort, cmd: `nc -z 127.0.0.1 ${other.address().port}` });
+        const loop = sandboxed({ workspace, proxyPort, cmd: `nc -z 127.0.0.1 ${other.port}` });
         assert.notEqual(loop.status, 0, "a loopback service other than the proxy was reachable");
 
         // The kernel now and then refuses a connect to the port the profile
@@ -172,8 +177,8 @@ test("direct outbound network is denied, and so is every loopback port but the p
         }
         assert.equal(toProxy.status, 0, toProxy.stderr);
     } finally {
-        await new Promise((r) => proxy.close(r));
-        await new Promise((r) => other.close(r));
+        await proxy.close();
+        await other.close();
         fs.rmSync(workspace, { recursive: true, force: true });
     }
 });
@@ -183,7 +188,7 @@ test("the launcher makes the secret paths unreadable BY DEFAULT; every --deny-re
     // a directory beside it — both outside temp, which the sandbox may read.
     const home = fs.realpathSync(fs.mkdtempSync(path.join(os.homedir(), ".sbx-home-")));
     const { workspace, policyFile } = workspaceWithPolicy();
-    const signerDir = fs.mkdtempSync(path.join(os.homedir(), ".sbx-signer-"));
+    const signerDir = signerHome();
     const elsewhere = fs.realpathSync(fs.mkdtempSync(path.join(os.homedir(), ".sbx-opt-")));
     const put = (p, body = "secret") => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, body); return p; };
     const secrets = {
@@ -221,9 +226,7 @@ test("the launcher makes the secret paths unreadable BY DEFAULT; every --deny-re
         .map(([name, p]) => `if cat '${p}' >/dev/null 2>&1; then echo "READ ${name}"; else echo "DENIED ${name}"; fi`)
         .join("; ");
     const launch = (extra) => spawnSync("node", [
-        path.join(__dirname, "..", "run-sandboxed.mjs"),
-        "--policy", policyFile, "--workspace", workspace,
-        "--signer-socket", path.join(signerDir, "signer.sock"),
+        ...launcherArgs({ policyFile, workspace, signerDir }),
         "--keystore", secrets.named,
         "--deny-read", path.join(elsewhere, "a"),
         "--deny-read", path.join(elsewhere, "b"),
@@ -259,12 +262,10 @@ test("the launcher makes the secret paths unreadable BY DEFAULT; every --deny-re
 test("the launcher scrubs key-shaped environment variables", () => {
     const { workspace, policyFile } = workspaceWithPolicy();
     // The launcher requires the signer's directory to exist.
-    const signerDir = fs.mkdtempSync(path.join(os.homedir(), ".sbx-signer-"));
+    const signerDir = signerHome();
     try {
         const run = spawnSync("node", [
-            path.join(__dirname, "..", "run-sandboxed.mjs"),
-            "--policy", policyFile, "--workspace", workspace,
-            "--signer-socket", path.join(signerDir, "signer.sock"),
+            ...launcherArgs({ policyFile, workspace, signerDir }),
             "--", "/bin/sh", "-c", "env",
         ], {
             encoding: "utf-8",
@@ -298,7 +299,7 @@ test("the launcher scrubs key-shaped environment variables", () => {
 test("the launcher keeps keyed RPC endpoints outside and hands the agent the proxy's relays", async () => {
     const stub = await keyedRpcStub();
     const { workspace, policyFile } = workspaceWithPolicy({ ...SBX_POLICY, egress: [stub.origin] });
-    const signerDir = fs.mkdtempSync(path.join(os.homedir(), ".sbx-signer-"));
+    const signerDir = signerHome();
     // The agent reads RPC_URL and calls it from inside the sandbox, where the
     // stub's own port is closed: an answer can only have come through the relay.
     // The probe calls once: the kernel's intermittent EPERM on the proxy's
@@ -310,19 +311,10 @@ test("the launcher keeps keyed RPC endpoints outside and hands the agent the pro
         "console.log(`RPC_URL=${process.env.RPC_URL}`);",
         "console.log(`CHAIN=${(await res.json()).result}`);",
     ].join("\n"));
-    const run = await new Promise((resolve) => {
-        const child = spawn("node", [
-            path.join(__dirname, "..", "run-sandboxed.mjs"),
-            "--policy", policyFile, "--workspace", workspace,
-            "--signer-socket", path.join(signerDir, "signer.sock"),
-            "--", "/bin/sh", "-c", `env; node ${probe}`,
-        ], { env: { ...process.env, RPC_URL: stub.keyedUrl, FIGARO_ANALYST_CROSSCHECK_RPC_URLS: `${stub.keyedUrl}, ${stub.keyedUrl}` } });
-        let stdout = "";
-        let stderr = "";
-        child.stdout.on("data", (c) => (stdout += c));
-        child.stderr.on("data", (c) => (stderr += c));
-        child.on("close", (status) => resolve({ status, stdout, stderr }));
-    });
+    const run = await collect(spawn("node", [
+        ...launcherArgs({ policyFile, workspace, signerDir }),
+        "--", "/bin/sh", "-c", `env; node ${probe}`,
+    ], { env: { ...process.env, RPC_URL: stub.keyedUrl, FIGARO_ANALYST_CROSSCHECK_RPC_URLS: `${stub.keyedUrl}, ${stub.keyedUrl}` } }));
     try {
         assert.equal(run.status, 0, run.stderr);
         assert.ok(!run.stdout.includes(RPC_KEY), "the key crossed into the sandbox");
@@ -339,11 +331,10 @@ test("the launcher keeps keyed RPC endpoints outside and hands the agent the pro
 
     // An RPC_URL whose origin the policy does not name is refused at launch.
     const { workspace: offList, policyFile: offPolicy } = workspaceWithPolicy();
-    const own = fs.mkdtempSync(path.join(os.homedir(), ".sbx-signer-"));
+    const own = signerHome();
     try {
         const refused = spawnSync("node", [
-            path.join(__dirname, "..", "run-sandboxed.mjs"),
-            "--policy", offPolicy, "--workspace", offList, "--signer-socket", path.join(own, "signer.sock"),
+            ...launcherArgs({ policyFile: offPolicy, workspace: offList, signerDir: own }),
             "--", "/bin/sh", "-c", "true",
         ], { encoding: "utf-8", env: { ...process.env, RPC_URL: `https://rpc.example/v3/${RPC_KEY}` } });
         assert.notEqual(refused.status, 0);
@@ -360,11 +351,10 @@ test("the analyst starts under the wrapper with keyed RPC endpoints, syncs throu
     const { workspace, policyFile } = workspaceWithPolicy({ ...SBX_POLICY, egress: [stub.origin] });
     const record = path.join(workspace, "deployment.json");
     fs.writeFileSync(record, JSON.stringify({ figaroCore: "0x1111111111111111111111111111111111111111", deploymentBlock: 0 }));
-    const signerDir = fs.mkdtempSync(path.join(os.homedir(), ".sbx-signer-"));
-    const free = net.createServer();
-    await new Promise((r) => free.listen(0, "127.0.0.1", r));
-    const analystPort = free.address().port;
-    await new Promise((r) => free.close(r));
+    const signerDir = signerHome();
+    const free = await listenLoopback(net.createServer());
+    const analystPort = free.port;
+    await free.close();
 
     const env = {
         ...process.env, RPC_URL: stub.keyedUrl, FIGARO_ANALYST_CROSSCHECK_RPC_URLS: stub.keyedUrl,
@@ -374,9 +364,7 @@ test("the analyst starts under the wrapper with keyed RPC endpoints, syncs throu
     // Detached: the launcher and the sandboxed analyst share one process
     // group, ended together below.
     const launcher = spawn("node", [
-        path.join(__dirname, "..", "run-sandboxed.mjs"),
-        "--policy", policyFile, "--workspace", workspace,
-        "--signer-socket", path.join(signerDir, "signer.sock"),
+        ...launcherArgs({ policyFile, workspace, signerDir }),
         "--", process.execPath, path.join(__dirname, "..", "figaro-analyst.mjs"),
     ], { env, detached: true });
     let stderr = "";
@@ -414,15 +402,14 @@ test("figaro-fetch under the wrapper: a file read nobody granted is refused prom
     const rpc = await keyedRpcStub();
     const gatewaySeen = [];
     const ABSENT_CID = "bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku";
-    const gateway = http.createServer((req, res) => {
+    const gateway = await listenLoopback(http.createServer((req, res) => {
         gatewaySeen.push(req.url);
         if (req.url.endsWith(ABSENT_CID)) { res.statusCode = 404; return res.end(); }
         res.end("granted-content");
-    });
-    await new Promise((r) => gateway.listen(0, "127.0.0.1", r));
-    const gatewayOrigin = `http://127.0.0.1:${gateway.address().port}`;
+    }));
+    const gatewayOrigin = gateway.origin;
     const { workspace, policyFile } = workspaceWithPolicy({ ...SBX_POLICY, egress: [rpc.origin, gatewayOrigin] });
-    const signerDir = fs.mkdtempSync(path.join(os.homedir(), ".sbx-signer-"));
+    const signerDir = signerHome();
     // The deployment record sits outside every default grant: readable only by --allow-read.
     const recordDir = fs.realpathSync(fs.mkdtempSync(path.join(os.homedir(), ".sbx-record-")));
     const record = path.join(recordDir, "deployment.json");
@@ -432,21 +419,17 @@ test("figaro-fetch under the wrapper: a file read nobody granted is refused prom
 
     // A run past BOUND_MS is a hang: the launcher's process group is killed and the run fails.
     const BOUND_MS = 20_000;
-    const fetchUnderWrapper = (launcherArgs, fetchArgs) => new Promise((resolve) => {
+    const fetchUnderWrapper = async (extra, fetchArgs) => {
         const child = spawn("node", [
-            path.join(__dirname, "..", "run-sandboxed.mjs"),
-            "--policy", policyFile, "--workspace", workspace,
-            "--signer-socket", path.join(signerDir, "signer.sock"), ...launcherArgs,
+            ...launcherArgs({ policyFile, workspace, signerDir }), ...extra,
             "--", process.execPath, path.join(__dirname, "..", "figaro-fetch.mjs"), ...fetchArgs,
         ], { env, detached: true });
-        let stdout = "";
-        let stderr = "";
         let hung = false;
         const timer = setTimeout(() => { hung = true; try { process.kill(-child.pid, "SIGKILL"); } catch { /* gone */ } }, BOUND_MS);
-        child.stdout.on("data", (c) => (stdout += c));
-        child.stderr.on("data", (c) => (stderr += c));
-        child.on("close", (status) => { clearTimeout(timer); resolve({ status, stdout, stderr, hung }); });
-    });
+        const result = await collect(child);
+        clearTimeout(timer);
+        return { ...result, hung };
+    };
     const clauseKey = `0x${"11".repeat(32)}`;
     try {
         // A gateway read on the egress allowlist reaches the model framed.
@@ -479,7 +462,7 @@ test("figaro-fetch under the wrapper: a file read nobody granted is refused prom
         assert.ok(rpc.seen.length > 0 && rpc.seen.every((p) => p === `/v3/${RPC_KEY}`), "the registries were not read through the relay");
     } finally {
         await rpc.close();
-        await new Promise((r) => gateway.close(r));
+        await gateway.close();
         fs.rmSync(recordDir, { recursive: true, force: true });
         fs.rmSync(signerDir, { recursive: true, force: true });
         fs.rmSync(workspace, { recursive: true, force: true });
@@ -491,7 +474,7 @@ test("the signer's directory is never writable; its socket stays connectable", a
     // record. Both sit beside the socket, in a directory the sandbox may not
     // write, under the home directory as the default is.
     const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "sbx-ws-"));
-    const signerDir = fs.realpathSync(fs.mkdtempSync(path.join(os.homedir(), ".sbx-signer-")));
+    const signerDir = fs.realpathSync(signerHome());
     const socket = path.join(signerDir, "signer.sock");
     const journal = path.join(signerDir, "window.jsonl");
     const audit = path.join(signerDir, "audit.jsonl");
@@ -535,8 +518,7 @@ test("the signer's directory is never writable; its socket stays connectable", a
 test("the launcher refuses a signer socket in a directory the sandbox may write", () => {
     const { workspace, policyFile } = workspaceWithPolicy();
     const launch = (socket) => spawnSync("node", [
-        path.join(__dirname, "..", "run-sandboxed.mjs"),
-        "--policy", policyFile, "--workspace", workspace, "--signer-socket", socket,
+        ...launcherArgs({ policyFile, workspace, signerSocket: socket }),
         "--", "/bin/sh", "-c", "true",
     ], { encoding: "utf-8" });
     try {
@@ -564,7 +546,7 @@ test("the launcher refuses a signer socket in a directory the sandbox may write"
         assert.notEqual(missing.status, 0, "launched on a missing signer directory");
         assert.match(missing.stderr, /start the signer first/);
         // A directory of the signer's own, under the home directory, launches.
-        const own = fs.mkdtempSync(path.join(os.homedir(), ".sbx-signer-"));
+        const own = signerHome();
         try {
             const ok = launch(path.join(own, "signer.sock"));
             assert.equal(ok.status, 0, ok.stderr);

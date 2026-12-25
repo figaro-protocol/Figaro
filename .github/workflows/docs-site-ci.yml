@@ -16,8 +16,9 @@ on:
       - "sdk/src/**"
       - "sdk/README.md"
       - "sdk/typedoc.json"
-      # docs-site/scripts/verification-counts.mjs imports it.
+      # docs-site/scripts/verification-counts.mjs imports these.
       - "scripts/run-as-program.mjs"
+      - "scripts/files-under.mjs"
       - ".nvmrc"
       # Every local action: a change to one starts the workflow, whichever
       # of them its jobs call.

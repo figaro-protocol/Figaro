@@ -585,12 +585,28 @@ _expect_swap_wiring() {
   expect_eq "swapCoordinator.router()"       "$(read_call "$SWAP_COORD_ADDR" 'router()(address)')"             "$SWAP_ROUTER"
 }
 
-# The full stack: the batch verifier, then the compositions. A wrapper may define read_back_chain_extra for checks of
-# its own, run in the same pass.
-read_back_stack_wiring() {
+# Each read-back below starts here, then runs its expect_eq lines.
+_read_back_begin() {
   echo ""
   echo "🔎 Reading the wiring back from chain $ACTUAL_CHAIN_ID ..."
   WIRING_FAIL=0
+}
+
+# <headline> <line...>: ends the run, saying so, when a check of the read-back failed.
+_read_back_end() {
+  if [ "$WIRING_FAIL" != "0" ]; then
+    echo ""
+    echo "❌ $1"
+    shift
+    printf '   %s\n' "$@"
+    exit 1
+  fi
+}
+
+# The full stack: the batch verifier, then the compositions. A wrapper may define read_back_chain_extra for checks of
+# its own, run in the same pass.
+read_back_stack_wiring() {
+  _read_back_begin
   _expect_verifier_wiring
   expect_eq "attestation.core()"             "$(read_call "$ATTESTATION_ADDR" 'core()(address)')"              "$CORE_ADDR"
   _expect_swap_wiring
@@ -598,46 +614,30 @@ read_back_stack_wiring() {
     read_back_chain_extra
   fi
 
-  if [ "$WIRING_FAIL" != "0" ]; then
-    echo ""
-    echo "❌ The deployed wiring does not match what this script was given. The"
-    echo "   broadcast above has happened; these are the addresses it produced:"
-    echo "   core=$CORE_ADDR attestation=$ATTESTATION_ADDR keys=$KEY_ADDR"
-    echo "   members=$MEMBERS_ADDR"
-    echo "   batchVerifier=$BATCH_VERIFIER_ADDR swapCoordinator=$SWAP_COORD_ADDR"
-    echo "   No record is written; a stack with a wrong immutable is redeployed, never recorded."
-    exit 1
-  fi
+  _read_back_end "The deployed wiring does not match what this script was given. The" \
+    "broadcast above has happened; these are the addresses it produced:" \
+    "core=$CORE_ADDR attestation=$ATTESTATION_ADDR keys=$KEY_ADDR" \
+    "members=$MEMBERS_ADDR" \
+    "batchVerifier=$BATCH_VERIFIER_ADDR swapCoordinator=$SWAP_COORD_ADDR" \
+    "No record is written; a stack with a wrong immutable is redeployed, never recorded."
 }
 
 # The batch verifier alone.
 read_back_verifier_wiring() {
-  echo ""
-  echo "🔎 Reading the wiring back from chain $ACTUAL_CHAIN_ID ..."
-  WIRING_FAIL=0
+  _read_back_begin
   _expect_verifier_wiring
-  if [ "$WIRING_FAIL" != "0" ]; then
-    echo ""
-    echo "❌ The redeployed batch verifier's wiring does not match what this script was given."
-    echo "   The broadcast above has happened; it produced batchVerifier=$BATCH_VERIFIER_ADDR"
-    echo "   No record is updated; a verifier with a wrong immutable is redeployed, never recorded."
-    exit 1
-  fi
+  _read_back_end "The redeployed batch verifier's wiring does not match what this script was given." \
+    "The broadcast above has happened; it produced batchVerifier=$BATCH_VERIFIER_ADDR" \
+    "No record is updated; a verifier with a wrong immutable is redeployed, never recorded."
 }
 
 # The swap coordinator alone, against the live stack's core.
 read_back_swap_wiring() {
-  echo ""
-  echo "🔎 Reading the wiring back from chain $ACTUAL_CHAIN_ID ..."
-  WIRING_FAIL=0
+  _read_back_begin
   _expect_swap_wiring
-  if [ "$WIRING_FAIL" != "0" ]; then
-    echo ""
-    echo "❌ The swap coordinator's wiring does not match what this script was given."
-    echo "   The broadcast above has happened; it produced swapCoordinator=$SWAP_COORD_ADDR"
-    echo "   No record is updated; a coordinator with a wrong immutable is redeployed, never recorded."
-    exit 1
-  fi
+  _read_back_end "The swap coordinator's wiring does not match what this script was given." \
+    "The broadcast above has happened; it produced swapCoordinator=$SWAP_COORD_ADDR" \
+    "No record is updated; a coordinator with a wrong immutable is redeployed, never recorded."
 }
 
 # ── Where the record goes ────────────────────────────────────────────────────

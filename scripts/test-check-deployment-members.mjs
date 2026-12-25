@@ -13,6 +13,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import fs from "node:fs";
 import path from "node:path";
+import { collectors } from "./check-deployment-collectors.mjs";
 import { checkMembers, plannedMembers, MEMBERS_DIR } from "./check-deployment-members.mjs";
 
 const OPERATOR = "0x2222222222222222222222222222222222222222";
@@ -26,9 +27,7 @@ const PLAN = { members: { founder: "founder", dao: "daoOperator", deployer: "dep
 
 /** A chain where `members` maps lower(address) → the profile name it pinned. */
 async function run(plan, members, { gateway = true } = {}) {
-    const passed = [];
-    const failed = [];
-    const notes = [];
+    const seen = collectors();
     await checkMembers({
         planned: plannedMembers(plan),
         readRegistered: async (a) => members.has(a.toLowerCase()),
@@ -36,11 +35,9 @@ async function run(plan, members, { gateway = true } = {}) {
         readProfile: async (uri) => (gateway ? { name: members.get(uri.slice(7)) } : null),
         walletAddress: (n) => (WALLETS[n] ? { address: WALLETS[n] } : { undecided: true }),
         vaultAddress: VAULT,
-        ok: (l) => passed.push(l),
-        bad: (l, why) => failed.push(`${l}: ${why}`),
-        note: (n) => notes.push(n),
+        ...seen,
     });
-    return { passed, failed, notes };
+    return seen;
 }
 const seeded = () => new Map([
     [FOUNDER.toLowerCase(), nameOf("founder")],

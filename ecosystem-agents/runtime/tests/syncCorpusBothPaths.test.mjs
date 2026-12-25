@@ -27,6 +27,7 @@ import { decodeFunctionData, encodeAbiParameters, encodeEventTopics, toHex } fro
 import { ATTESTATION_COORDINATOR_ABI, CORE_ABI, ERC20_ABI, WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI } from "@figaro-protocol/sdk";
 import { corpusStatus, corroborateEndpoints, marketShapeAnswer, syncCorpus, tradeStory, walletRecordAnswer } from "../analyst.mjs";
 import { BUYER, CLAUSE_KEY, SELLER_A, TOKEN } from "./analystFixture.mjs";
+import { listenLoopback } from "./helpers.mjs";
 
 const CORE = "0x000000000000000000000000000000000000c0de";
 const COORDINATOR = "0x000000000000000000000000000000000000a77e";
@@ -130,12 +131,12 @@ function callAnswer({ to, data }) {
     return encodeAbiParameters([{ type: "address" }], [functionName === "permit2" ? PERMIT2 : ROUTER]);
 }
 
-let server;
 let rpcUrl;
+let close;
 const asked = [];
 
 before(async () => {
-    server = http.createServer((req, res) => {
+    const server = http.createServer((req, res) => {
         let body = "";
         req.on("data", (c) => { body += c; });
         req.on("end", () => {
@@ -161,11 +162,10 @@ before(async () => {
             res.end(JSON.stringify(Array.isArray(calls) ? calls.map(reply) : reply(calls)));
         });
     });
-    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-    rpcUrl = `http://127.0.0.1:${server.address().port}`;
+    ({ origin: rpcUrl, close } = await listenLoopback(server));
 });
 
-after(() => new Promise((resolve) => server.close(resolve)));
+after(() => close());
 
 const RECORD = {
     chainId: 31337,
@@ -175,9 +175,12 @@ const RECORD = {
     batchVerifier: VERIFIER,
 };
 
+/** The sync as shipped, against the node above, fetching nothing from a gateway. */
+const sync = (record = RECORD) => syncCorpus({ rpcUrl, deploymentRecord: record, recoverSubstance: false, gateways: [] });
+
 test("the sync reads the verifier's order events and attestations beside the Core's and the coordinator's", async () => {
     asked.length = 0;
-    const corpus = await syncCorpus({ rpcUrl, deploymentRecord: RECORD, recoverSubstance: false, gateways: [] });
+    const corpus = await sync();
     for (const address of [CORE, COORDINATOR, VERIFIER]) {
         assert.ok(asked.includes(address), `the sync asked the node for ${address}'s logs`);
     }
@@ -195,7 +198,7 @@ test("the sync reads the verifier's order events and attestations beside the Cor
 });
 
 test("a commit funded through a coordinator no record names: its leg is read from the commit's own receipt", async () => {
-    const corpus = await syncCorpus({ rpcUrl, deploymentRecord: RECORD, recoverSubstance: false, gateways: [] });
+    const corpus = await sync();
     assert.equal(corpus.unreadReceipts, 0);
     assert.equal(corpus.unreadFundingTransactions, 0);
     assert.equal(corpus.fundingLegs.length, 1, "the direct commit's seller funded its bond; the batched commit is plain");
@@ -210,15 +213,12 @@ test("a commit funded through a coordinator no record names: its leg is read fro
 });
 
 test("a record that names another coordinator changes nothing: the leg's coordinator is the receipt's", async () => {
-    const corpus = await syncCorpus({
-        rpcUrl, recoverSubstance: false, gateways: [],
-        deploymentRecord: { ...RECORD, witnessSwapAndCommitCoordinator: "0x000000000000000000000000000000000000c00d" },
-    });
+    const corpus = await sync({ ...RECORD, witnessSwapAndCommitCoordinator: "0x000000000000000000000000000000000000c00d" });
     assert.equal(corpus.fundingLegs.length, 1);
 });
 
 test("the batched process answers trade-story as the direct one does: resolved, with the chain's payouts and its attestation tagged batch", async () => {
-    const corpus = await syncCorpus({ rpcUrl, deploymentRecord: RECORD, recoverSubstance: false, gateways: [] });
+    const corpus = await sync();
     const direct = tradeStory(corpus, DIRECT_PROCESS);
     const batched = tradeStory(corpus, BATCH_PROCESS);
     for (const [story, payment, universe] of [[direct, 100n, "direct"], [batched, 70n, "batch"]]) {
@@ -233,7 +233,7 @@ test("the batched process answers trade-story as the direct one does: resolved, 
 });
 
 test("wallet-record lists the seller's orders on both paths", async () => {
-    const corpus = await syncCorpus({ rpcUrl, deploymentRecord: RECORD, recoverSubstance: false, gateways: [] });
+    const corpus = await sync();
     const seller = walletRecordAnswer(corpus, SELLER_A);
     assert.deepEqual(new Set(seller.ordersAsSeller.map((o) => o.orderHash)), new Set([DIRECT_ORDER, BATCH_ORDER]));
     const buyer = walletRecordAnswer(corpus, BUYER);
@@ -242,7 +242,7 @@ test("wallet-record lists the seller's orders on both paths", async () => {
 
 test("a record with no batch verifier reads the direct path alone: the batched trade is absent, never misread", async () => {
     const { batchVerifier: _omitted, ...directOnly } = RECORD;
-    const corpus = await syncCorpus({ rpcUrl, deploymentRecord: directOnly, recoverSubstance: false, gateways: [] });
+    const corpus = await sync(directOnly);
     assert.equal(corpusStatus(corpus).orderCommitted, 1);
     assert.equal(tradeStory(corpus, BATCH_PROCESS).found, false);
 });

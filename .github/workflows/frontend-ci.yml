@@ -26,6 +26,7 @@ on:
       # The scripts of frontend/scripts/ import these.
       - "scripts/run-as-program.mjs"
       - "scripts/mined.mjs"
+      - "scripts/chain-of.mjs"
       # Every local action: a change to one starts the workflow, whichever
       # of them its jobs call.
       - ".github/actions/**"

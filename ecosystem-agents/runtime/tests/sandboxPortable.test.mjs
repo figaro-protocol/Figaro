@@ -17,6 +17,7 @@ import { allowedOrigin, egressOrigins, originAllowed, rpcRelayUrl, startEgressPr
 import {
     applyAllowReads, canonical, defaultDenyReads, renderProfile, runtimeReadRoots, scrubEnv, valueCarriesUrlCredential,
 } from "../sandboxProfile.mjs";
+import { collect, listenLoopback } from "./helpers.mjs";
 import { RPC_KEY, keyedRpcStub } from "./rpcStub.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -27,6 +28,29 @@ const POLICY = {
 };
 
 // ── Egress proxy decisions ──────────────────────────────────────────────────
+
+/** The status a CONNECT through the proxy at `proxyPort` answers. */
+function connectStatus(proxyPort, host, port) {
+    return new Promise((resolve, reject) => {
+        const req = http.request({ host: "127.0.0.1", port: proxyPort, method: "CONNECT", path: `${host}:${port}` });
+        req.on("connect", (res, socket) => { socket.destroy(); resolve(res.statusCode); });
+        req.on("error", reject);
+        req.end();
+    });
+}
+
+/** The answer to a GET of the absolute URI `target` through the proxy at `proxyPort`. */
+function forward(proxyPort, target) {
+    return new Promise((resolve, reject) => {
+        const req = http.request({ host: "127.0.0.1", port: proxyPort, method: "GET", path: target }, (res) => {
+            let body = "";
+            res.on("data", (c) => (body += c));
+            res.on("end", () => resolve({ status: res.statusCode, body }));
+        });
+        req.on("error", reject);
+        req.end();
+    });
+}
 
 test("the allowlist derives host, port and scheme from policy origins", () => {
     const origins = egressOrigins(POLICY);
@@ -51,64 +75,44 @@ test("the allowlist derives host, port and scheme from policy origins", () => {
 
 test("the proxy refuses a CONNECT off the allowlist or on another port, tunnels one on it", async () => {
     // A local echo target stands in for an allowed origin.
-    const echo = http.createServer((_req, res) => res.end("reached"));
-    await new Promise((r) => echo.listen(0, "127.0.0.1", r));
+    const echo = await listenLoopback(http.createServer((_req, res) => res.end("reached")));
     const denials = [];
     const proxy = await startEgressProxy({
-        policy: { egress: [`http://127.0.0.1:${echo.address().port}`], rpcUrl: "https://ipfs.io" }, port: 0,
+        policy: { egress: [echo.origin], rpcUrl: "https://ipfs.io" }, port: 0,
         onDecision: (d) => { if (!d.allowed) denials.push(d.host); },
     });
 
-    const connectStatus = (host, port) => new Promise((resolve, reject) => {
-        const req = http.request({
-            host: "127.0.0.1", port: proxy.port, method: "CONNECT", path: `${host}:${port}`,
-        });
-        req.on("connect", (res, socket) => { socket.destroy(); resolve(res.statusCode); });
-        req.on("error", reject);
-        req.end();
-    });
-
-    assert.equal(await connectStatus("evil.example", 443), 403);
-    assert.equal(await connectStatus("127.0.0.1", echo.address().port), 200);
-    assert.equal(await connectStatus("127.0.0.1", 22), 403, "an allowed host on another port");
-    assert.equal(await connectStatus("ipfs.io", 8080), 403, "an allowed host on another port");
+    assert.equal(await connectStatus(proxy.port, "evil.example", 443), 403);
+    assert.equal(await connectStatus(proxy.port, "127.0.0.1", echo.port), 200);
+    assert.equal(await connectStatus(proxy.port, "127.0.0.1", 22), 403, "an allowed host on another port");
+    assert.equal(await connectStatus(proxy.port, "ipfs.io", 8080), 403, "an allowed host on another port");
     assert.deepEqual(denials, ["evil.example:443", "127.0.0.1:22", "ipfs.io:8080"]);
 
     await proxy.close();
-    await new Promise((r) => echo.close(r));
+    await echo.close();
 });
 
 test("absolute-URI forwarding refuses every scheme but http: cleanly, and checks the port", async () => {
     // An https:/ftp: absolute URI to an ALLOWED host once threw inside the
     // request handler and took the launcher down; it is a refusal now, and
     // the proxy keeps answering.
-    const echo = http.createServer((_req, res) => res.end("reached"));
-    await new Promise((r) => echo.listen(0, "127.0.0.1", r));
-    const port = echo.address().port;
+    const echo = await listenLoopback(http.createServer((_req, res) => res.end("reached")));
+    const { port } = echo;
     const proxy = await startEgressProxy({
         policy: { egress: [`http://127.0.0.1:${port}`, "https://ipfs.io"], rpcUrl: "https://ipfs.io" }, port: 0,
     });
-    const forward = (target) => new Promise((resolve, reject) => {
-        const req = http.request({ host: "127.0.0.1", port: proxy.port, method: "GET", path: target }, (res) => {
-            let body = "";
-            res.on("data", (c) => (body += c));
-            res.on("end", () => resolve({ status: res.statusCode, body }));
-        });
-        req.on("error", reject);
-        req.end();
-    });
     try {
-        assert.equal((await forward("https://ipfs.io/")).status, 400);
-        assert.equal((await forward("ftp://ipfs.io/")).status, 400);
-        assert.equal((await forward(`https://127.0.0.1:${port}/`)).status, 400);
-        assert.equal((await forward("http://ipfs.io/")).status, 403, "plain http to a host listed as https:");
-        assert.equal((await forward("http://127.0.0.1:1/")).status, 403, "an allowed host on another port");
-        const ok = await forward(`http://127.0.0.1:${port}/`);
+        assert.equal((await forward(proxy.port, "https://ipfs.io/")).status, 400);
+        assert.equal((await forward(proxy.port, "ftp://ipfs.io/")).status, 400);
+        assert.equal((await forward(proxy.port, `https://127.0.0.1:${port}/`)).status, 400);
+        assert.equal((await forward(proxy.port, "http://ipfs.io/")).status, 403, "plain http to a host listed as https:");
+        assert.equal((await forward(proxy.port, "http://127.0.0.1:1/")).status, 403, "an allowed host on another port");
+        const ok = await forward(proxy.port, `http://127.0.0.1:${port}/`);
         assert.equal(ok.status, 200);
         assert.equal(ok.body, "reached", "the proxy still answers after every refusal");
     } finally {
         await proxy.close();
-        await new Promise((r) => echo.close(r));
+        await echo.close();
     }
 });
 
@@ -120,38 +124,19 @@ test("the proxy forwards to the allowlist entry's own host and port; the client 
     assert.equal(allowedOrigin(origins, { host: "ipfs.io", port: 443, protocol: "http:" }), undefined);
 
     const seen = [];
-    const echo = http.createServer((req, res) => { seen.push({ url: req.url, host: req.headers.host }); res.end("reached"); });
-    await new Promise((r) => echo.listen(0, "127.0.0.1", r));
-    const port = echo.address().port;
+    const echo = await listenLoopback(http.createServer((req, res) => { seen.push({ url: req.url, host: req.headers.host }); res.end("reached"); }));
+    const { port } = echo;
     const proxy = await startEgressProxy({ policy: { egress: [`http://127.0.0.1:${port}`], rpcUrl: "https://ipfs.io" }, port: 0 });
-    const forward = (target) => new Promise((resolve, reject) => {
-        const req = http.request({ host: "127.0.0.1", port: proxy.port, method: "GET", path: target }, (res) => {
-            res.resume();
-            res.on("end", () => resolve(res.statusCode));
-        });
-        req.on("error", reject);
-        req.end();
-    });
     try {
-        assert.equal(await forward(`http://127.0.0.1:${port}/a/b?c=1`), 200);
-        assert.equal(await forward(`http://127.0.0.1.evil.example:${port}/`), 403);
-        assert.equal(await forward(`http://user@evil.example:${port}/`), 403);
+        assert.equal((await forward(proxy.port, `http://127.0.0.1:${port}/a/b?c=1`)).status, 200);
+        assert.equal((await forward(proxy.port, `http://127.0.0.1.evil.example:${port}/`)).status, 403);
+        assert.equal((await forward(proxy.port, `http://user@evil.example:${port}/`)).status, 403);
         assert.deepEqual(seen, [{ url: "/a/b?c=1", host: `127.0.0.1:${port}` }]);
     } finally {
         await proxy.close();
-        await new Promise((r) => echo.close(r));
+        await echo.close();
     }
 });
-
-/** The status a CONNECT through the proxy at `proxyPort` answers. */
-function connectStatus(proxyPort, host, port) {
-    return new Promise((resolve, reject) => {
-        const req = http.request({ host: "127.0.0.1", port: proxyPort, method: "CONNECT", path: `${host}:${port}` });
-        req.on("connect", (res, socket) => { socket.destroy(); resolve(res.statusCode); });
-        req.on("error", reject);
-        req.end();
-    });
-}
 
 test("the proxy relays JSON-RPC to the keyed endpoint it holds; the client never sees the key", async () => {
     const stub = await keyedRpcStub();
@@ -237,26 +222,18 @@ async function fetchThroughRefusingConnect({ refusals, refusePort, proxyPort, ta
     const probe = path.join(dir, "probe.mjs");
     fs.writeFileSync(probe, `const r = await fetch(${JSON.stringify(target)}); console.log("BODY=" + (await r.text()));`);
     try {
-        return await new Promise((resolve) => {
-            const child = spawn(process.execPath, [
-                "--no-warnings", "--import", inject, "--import", path.join(__dirname, "..", "proxy-bootstrap.mjs"), probe,
-            ], { env: { PATH: process.env.PATH, HTTP_PROXY: `http://127.0.0.1:${proxyPort}`, HTTPS_PROXY: `http://127.0.0.1:${proxyPort}`, NO_PROXY: "", no_proxy: "" } });
-            let stdout = "";
-            let stderr = "";
-            child.stdout.on("data", (c) => (stdout += c));
-            child.stderr.on("data", (c) => (stderr += c));
-            child.on("close", (status) => resolve({ status, stdout, stderr }));
-        });
+        return await collect(spawn(process.execPath, [
+            "--no-warnings", "--import", inject, "--import", path.join(__dirname, "..", "proxy-bootstrap.mjs"), probe,
+        ], { env: { PATH: process.env.PATH, HTTP_PROXY: `http://127.0.0.1:${proxyPort}`, HTTPS_PROXY: `http://127.0.0.1:${proxyPort}`, NO_PROXY: "", no_proxy: "" } }));
     } finally {
         fs.rmSync(dir, { recursive: true, force: true });
     }
 }
 
 test("the bootstrap retries a connect EPERM to the proxy's port, and a refusal that persists still fails", async () => {
-    const origin = http.createServer((_req, res) => res.end("through"));
-    await new Promise((r) => origin.listen(0, "127.0.0.1", r));
-    const target = `http://127.0.0.1:${origin.address().port}/`;
-    const proxy = await startEgressProxy({ policy: { egress: [target.slice(0, -1)], rpcUrl: "https://ipfs.io" }, port: 0 });
+    const origin = await listenLoopback(http.createServer((_req, res) => res.end("through")));
+    const target = `${origin.origin}/`;
+    const proxy = await startEgressProxy({ policy: { egress: [origin.origin], rpcUrl: "https://ipfs.io" }, port: 0 });
     try {
         const spurious = await fetchThroughRefusingConnect({ refusals: 2, refusePort: proxy.port, proxyPort: proxy.port, target });
         assert.equal(spurious.status, 0, spurious.stderr);
@@ -267,7 +244,7 @@ test("the bootstrap retries a connect EPERM to the proxy's port, and a refusal t
         assert.match(persistent.stderr, /EPERM/);
     } finally {
         await proxy.close();
-        await new Promise((r) => origin.close(r));
+        await origin.close();
     }
 });
 

@@ -22,6 +22,7 @@
 import fs from "node:fs";
 import { VERIFIED_CONTRACTS } from "./verify-etherscan.mjs";
 import { isProgram } from "./run-as-program.mjs";
+import { takeFlag } from "./cli-args.mjs";
 
 /** Record key → the line the script prints for it. */
 export const PRINTED_NAMES = {
@@ -72,20 +73,17 @@ export function printedLines(map, dao) {
 }
 
 function main() {
-    const argv = process.argv.slice(2);
-    const opt = {};
-    const pos = [];
-    for (let i = 0; i < argv.length; i++) {
-        if (argv[i].startsWith("--")) opt[argv[i].slice(2)] = argv[++i];
-        else pos.push(argv[i]);
-    }
+    const args = process.argv.slice(2);
+    const chainId = takeFlag(args, "chain-id");
+    const dao = takeFlag(args, "dao");
+    const [file] = args;
     try {
-        if (!pos[0] || !opt["chain-id"] || !opt.dao) {
+        if (!file || !chainId || !dao) {
             throw new Error("usage: broadcast-addresses.mjs <run-latest.json> --chain-id <id> --dao <addr>");
         }
-        const run = JSON.parse(fs.readFileSync(pos[0], "utf8"));
-        const map = addressesFromBroadcast(run, { chainId: opt["chain-id"] });
-        console.log(printedLines(map, opt.dao));
+        const run = JSON.parse(fs.readFileSync(file, "utf8"));
+        const map = addressesFromBroadcast(run, { chainId });
+        console.log(printedLines(map, dao));
     } catch (e) {
         console.error(`❌ ${e.message}`);
         process.exit(1);

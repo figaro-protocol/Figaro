@@ -16,24 +16,17 @@
 // files counted and spelled out; an Echidna property a `function echidna_…`
 // under src/echidna; a TLA+ configuration a `.cfg` file directly in formal/,
 // each one TLC run of `scripts/test-tla.sh`, counted and spelled out.
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isProgram } from '../../scripts/run-as-program.mjs';
+import { filesUnder } from '../../scripts/files-under.mjs';
 
 const WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten',
     'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty'];
 
-function walk(dir, out = []) {
-    let entries = [];
-    try { entries = readdirSync(dir); } catch { return out; }
-    for (const name of entries) {
-        const p = join(dir, name);
-        if (statSync(p).isDirectory()) walk(p, out);
-        else out.push(p);
-    }
-    return out;
-}
+/** Every file under `dir`; a tree this checkout does not hold counts none. */
+const walk = (dir) => (existsSync(dir) ? filesUnder(dir) : []);
 
 function countLines(files, re) {
     let n = 0;

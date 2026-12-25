@@ -252,6 +252,7 @@ jobs:
                   import * as net from "node:net";
                   import * as http from "node:http";
                   import { frame } from "/repo/ecosystem-agents/runtime/dataChannel.mjs";
+                  import { SECRET_ENV } from "/repo/ecosystem-agents/runtime/sandboxProfile.mjs";
 
                   // 1. Writes: denied outside the workspace and temp; inside, they land.
                   assert.throws(() => fs.writeFileSync("/repo/escape-attempt", "pwned"), "write escaped into the read-only repo");
@@ -261,7 +262,6 @@ jobs:
                   console.log("PASS write boundary");
 
                   // 2. Secrets: nothing key-shaped crossed, and no secret paths are mounted.
-                  const SECRET_ENV = /KEY|SECRET|TOKEN|JWT|PASS|MNEMONIC|PRIVATE|AUTH|CREDENTIAL|COOKIE|SESSION|SEED/i; // the launcher's own pattern (sandboxProfile.mjs)
                   const leaked = Object.keys(process.env).filter((k) => SECRET_ENV.test(k));
                   assert.deepEqual(leaked, [], `key-shaped environment crossed the boundary: ${leaked}`);
                   assert.equal(process.env.PRIVATE_KEY, undefined, "the runner's canary PRIVATE_KEY crossed the boundary");

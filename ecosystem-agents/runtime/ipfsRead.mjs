@@ -40,6 +40,21 @@ export function ipfsGateways(env = process.env) {
  */
 const UNRESOLVED = new Set([404, 408, 410, 451, 504, 524]);
 
+/** One timed, size-capped GET of `url`: `{ bytes }`, `{ unresolved }` (see
+ *  `UNRESOLVED`), or what went wrong — `{ status }`, `{ overCap }`, or
+ *  `{ error }`, the name of what was thrown. Each caller words its own message. */
+async function fetchCapped(url, timeoutMs, maxBytes) {
+    try {
+        const res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
+        if (UNRESOLVED.has(res.status)) return { unresolved: true };
+        if (!res.ok) return { status: res.status };
+        const bytes = await readCappedBytes(res, maxBytes);
+        return bytes === null ? { overCap: true } : { bytes };
+    } catch (e) {
+        return { error: e instanceof Error ? e.name : String(e) };
+    }
+}
+
 /**
  * Fetch one CID's raw bytes. Returns `null` when a gateway ANSWERED but could
  * not resolve the address (see `UNRESOLVED`); throws when no gateway answered
@@ -52,28 +67,15 @@ export async function fetchIpfsBytes(cid, { gateways = ipfsGateways(), timeoutMs
     const failures = [];
     let unresolved = false;
     for (const gateway of gateways) {
-        try {
-            const res = await fetch(`${gateway}/ipfs/${cid}`, { signal: AbortSignal.timeout(timeoutMs) });
-            if (UNRESOLVED.has(res.status)) { unresolved = true; continue; }
-            if (!res.ok) { failures.push(`${gateway} answered ${res.status}`); continue; }
-            const bytes = await readCappedBytes(res, maxBytes);
-            if (bytes === null) {
-                failures.push(`${gateway} served more than the ${maxBytes}-byte cap`);
-                continue;
-            }
-            return bytes;
-        } catch (e) {
-            failures.push(`${gateway}: ${e instanceof Error ? e.name : String(e)}`);
-        }
+        const got = await fetchCapped(`${gateway}/ipfs/${cid}`, timeoutMs, maxBytes);
+        if (got.bytes) return got.bytes;
+        if (got.unresolved) unresolved = true;
+        else if (got.status) failures.push(`${gateway} answered ${got.status}`);
+        else if (got.overCap) failures.push(`${gateway} served more than the ${maxBytes}-byte cap`);
+        else failures.push(`${gateway}: ${got.error}`);
     }
     if (unresolved && failures.length === 0) return null;
     throw new Error(`content ${cid} unreachable — ${failures.join("; ")}`);
-}
-
-/** The same read, decoded as UTF-8 text. `null` is absence, as above. */
-export async function fetchIpfsText(cid, options = {}) {
-    const bytes = await fetchIpfsBytes(cid, options);
-    return bytes === null ? null : new TextDecoder().decode(bytes);
 }
 
 /**
@@ -87,17 +89,11 @@ export async function fetchIpfsText(cid, options = {}) {
 export async function fetchUriBytes(uri, options = {}) {
     if (uri.startsWith("https://")) {
         const { timeoutMs = DEFAULT_TIMEOUT_MS, maxBytes = DEFAULT_MAX_BYTES } = options;
-        let res;
-        try {
-            res = await fetch(uri, { signal: AbortSignal.timeout(timeoutMs) });
-        } catch (e) {
-            throw new Error(`content ${uri} unreachable — ${e instanceof Error ? e.name : String(e)}`);
-        }
-        if (UNRESOLVED.has(res.status)) return null;
-        if (!res.ok) throw new Error(`content ${uri} unreachable — answered ${res.status}`);
-        const bytes = await readCappedBytes(res, maxBytes);
-        if (bytes === null) throw new Error(`content ${uri} unreachable — more than the ${maxBytes}-byte cap`);
-        return bytes;
+        const got = await fetchCapped(uri, timeoutMs, maxBytes);
+        if (got.bytes) return got.bytes;
+        if (got.unresolved) return null;
+        const reason = got.status ? `answered ${got.status}` : got.overCap ? `more than the ${maxBytes}-byte cap` : got.error;
+        throw new Error(`content ${uri} unreachable — ${reason}`);
     }
     if (/^[a-z][a-z0-9+.-]*:\/\//i.test(uri) && !uri.startsWith("ipfs://")) {
         throw new Error(`content ${uri}: the ${uri.split(":")[0]} scheme is not one this reader fetches (ipfs://, https://)`);

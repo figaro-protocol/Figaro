@@ -34,6 +34,7 @@ import {
 import {
     fixtureCorpus, X_DEMO, BUYER, SELLER_A, SELLER_B, PROCESS, ORDER_A, CLAUSE_KEY, CONTENT_REF,
 } from "./analystFixture.mjs";
+import { listenLoopback } from "./helpers.mjs";
 
 const emptyCorpus = () => {
     const core = { orderCommitted: [], orderResolved: [], processResolved: [], orderSeller: [] };
@@ -50,6 +51,24 @@ const emptyCorpus = () => {
         },
     };
 };
+
+/** An agreement between the fixture's buyer and first seller, one x-demo
+ *  clause carrying `data`. */
+const agreementDoc = ({ data = {}, ...overrides } = {}) => ({
+    version: "a1", buyer: BUYER, seller: SELLER_A,
+    clauses: [{ clause: X_DEMO, data }],
+    ...overrides,
+});
+
+/** A configured model: no run through it reaches a network. */
+const STUB_MODEL = { enabled: true, apiKey: "k", model: "m", apiUrl: "https://stub" };
+
+/** A party's attestation of the provenance leaf, as the chain reports it. */
+const leafEvent = (attester, agreementHash, design, blockNumber = 21) => ({
+    orderHash: ORDER_A, processId: PROCESS, attester, clauseId: PROVENANCE_LEAF_KEY,
+    stage: 0, contentRef: provenanceContentRef(agreementHash, design), blockNumber, transactionHash: null,
+    universe: "direct",
+});
 
 // ── Step 2: the fingerprint IS the lookup ───────────────────────────────────
 
@@ -80,11 +99,8 @@ test("a malformed fingerprint is refused, never guessed at", () => {
 test("an agreement whose root is not a committed chain fact is REFUSED, whoever handed it over", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "analyst-agr-"));
     try {
-        const good = {
-            version: "a1", buyer: BUYER, seller: SELLER_A,
-            clauses: [{ clause: X_DEMO, data: { processDesignHash: "0xfeed" } }],
-        };
-        const forged = { ...good, clauses: [{ clause: X_DEMO, data: { processDesignHash: "0xbeef" } }] };
+        const good = agreementDoc({ data: { processDesignHash: "0xfeed" } });
+        const forged = agreementDoc({ data: { processDesignHash: "0xbeef" } });
         fs.writeFileSync(path.join(dir, "good.json"), JSON.stringify(good));
         fs.writeFileSync(path.join(dir, "forged.json"), JSON.stringify(forged));
         fs.writeFileSync(path.join(dir, "junk.json"), "{not json");
@@ -187,12 +203,7 @@ test("every attacker-authored readable string leaves framed: decoded fields and 
 });
 
 test("a provenance that is not a bytes32 attributes nothing — party free text never reaches the wire", () => {
-    const doc = (provenance) => ({
-        version: "a1", buyer: BUYER, seller: SELLER_A,
-        clauses: [{ clause: X_DEMO, data: {} }],
-        provenance,
-    });
-    const shapeWith = (provenance, agreement = doc(provenance)) => {
+    const shapeWith = (provenance, agreement = agreementDoc({ provenance })) => {
         const corpus = fixtureCorpus();
         corpus.held = {
             byHash: new Map([["0x01", { agreement, order: corpus.core.orderCommitted[0] }]]),
@@ -202,10 +213,7 @@ test("a provenance that is not a bytes32 attributes nothing — party free text 
     };
     // The provenance leaf is the agreement format's: a clause carrying a
     // processDesignHash field is a clause's content and attributes nothing.
-    const clauseOnly = shapeWith(undefined, {
-        version: "a1", buyer: BUYER, seller: SELLER_A,
-        clauses: [{ clause: X_DEMO, data: { processDesignHash: `0x${"5a".repeat(32)}` } }],
-    });
+    const clauseOnly = shapeWith(undefined, agreementDoc({ data: { processDesignHash: `0x${"5a".repeat(32)}` } }));
     assert.equal(clauseOnly.groups.length, 0);
     assert.equal(clauseOnly.unattributedProcessCount, 1);
     const agreementHash = `0x${"6b".repeat(32)}`;
@@ -227,11 +235,7 @@ test("market-shape reads each held agreement's own topology leaf for the chain's
     const processDesignHash = `0x${"5a".repeat(32)}`;
     const provenance = { agreementHash: `0x${"6b".repeat(32)}`, processDesignHash };
     const held = (order, follows, clauseData = {}) => ({
-        agreement: {
-            version: "a1", buyer: BUYER, seller: order.seller,
-            clauses: [{ clause: X_DEMO, data: clauseData }],
-            provenance, ...(follows === undefined ? {} : { follows }),
-        },
+        agreement: agreementDoc({ seller: order.seller, data: clauseData, provenance, ...(follows === undefined ? {} : { follows }) }),
         order,
     });
     const shapeOf = (a, b) => {
@@ -254,11 +258,7 @@ test("market-shape reads each held agreement's own topology leaf for the chain's
 // A sub-order whose leaf is [] follows nothing, and is shown as that.
 const TWO_ORDER_PROVENANCE = { agreementHash: `0x${"6b".repeat(32)}`, processDesignHash: `0x${"5a".repeat(32)}` };
 const heldAgreement = (order, follows) => ({
-    agreement: {
-        version: "a1", buyer: BUYER, seller: order.seller,
-        clauses: [{ clause: X_DEMO, data: {} }],
-        provenance: TWO_ORDER_PROVENANCE, ...(follows === undefined ? {} : { follows }),
-    },
+    agreement: agreementDoc({ seller: order.seller, provenance: TWO_ORDER_PROVENANCE, ...(follows === undefined ? {} : { follows }) }),
     order,
 });
 /** The market shape of the fixture's two-order process with the given holdings. */
@@ -340,11 +340,7 @@ test("the buyer's attestation of the provenance leaf is named as the agreement's
     const composition = `0x${"7e".repeat(32)}`;
     const agreementHash = `0x${"8f".repeat(32)}`;
     const corpus = fixtureCorpus();
-    const event = {
-        orderHash: ORDER_A, processId: PROCESS, attester: BUYER, clauseId: PROVENANCE_LEAF_KEY,
-        stage: 0, contentRef: provenanceContentRef(agreementHash, composition), blockNumber: 21, transactionHash: null,
-        universe: "direct",
-    };
+    const event = leafEvent(BUYER, agreementHash, composition);
     corpus.graphs.overlays = extractOverlays(
         [...corpus.recovered, { event, content: provenanceLeafBytes(agreementHash, composition) }], corpus.specs,
     );
@@ -360,14 +356,9 @@ test("the buyer's attestation of the provenance leaf is named as the agreement's
 test("market-shape attributes a process a party attested the provenance leaf of — the public overlay, no held agreement", () => {
     const composition = `0x${"7e".repeat(32)}`;
     const agreementHash = `0x${"8f".repeat(32)}`;
-    const leafEvent = (attester, design, blockNumber = 21) => ({
-        orderHash: ORDER_A, processId: PROCESS, attester, clauseId: PROVENANCE_LEAF_KEY,
-        stage: 0, contentRef: provenanceContentRef(agreementHash, design), blockNumber, transactionHash: null,
-        universe: "direct",
-    });
     const leafAttestation = (attester, content) => {
         const corpus = fixtureCorpus();
-        corpus.graphs.overlays = extractOverlays([...corpus.recovered, { event: leafEvent(attester, composition), content }], corpus.specs);
+        corpus.graphs.overlays = extractOverlays([...corpus.recovered, { event: leafEvent(attester, agreementHash, composition), content }], corpus.specs);
         return corpus;
     };
     // Content recovered: the leaf decodes to both keys, and the pair hashes
@@ -396,7 +387,7 @@ test("market-shape attributes a process a party attested the provenance leaf of 
     const forged = fixtureCorpus();
     const otherDesign = `0x${"6d".repeat(32)}`;
     forged.graphs.overlays = extractOverlays(
-        [...forged.recovered, { event: leafEvent(BUYER, composition), content: provenanceLeafBytes(agreementHash, otherDesign) }],
+        [...forged.recovered, { event: leafEvent(BUYER, agreementHash, composition), content: provenanceLeafBytes(agreementHash, otherDesign) }],
         forged.specs,
     );
     assert.equal(marketShapeAnswer(forged).groups.length, 0);
@@ -407,8 +398,8 @@ test("market-shape attributes a process a party attested the provenance leaf of 
     const contested = fixtureCorpus();
     contested.graphs.overlays = extractOverlays([
         ...contested.recovered,
-        { event: leafEvent(BUYER, composition, 21), content: provenanceLeafBytes(agreementHash, composition) },
-        { event: leafEvent(SELLER_A, otherDesign, 22), content: provenanceLeafBytes(agreementHash, otherDesign) },
+        { event: leafEvent(BUYER, agreementHash, composition, 21), content: provenanceLeafBytes(agreementHash, composition) },
+        { event: leafEvent(SELLER_A, agreementHash, otherDesign, 22), content: provenanceLeafBytes(agreementHash, otherDesign) },
     ], contested.specs);
     assert.equal(marketShapeAnswer(contested).groups.length, 0);
     assert.equal(marketShapeAnswer(contested).unattributedProcessCount, 1);
@@ -562,9 +553,8 @@ const AUTH = { authorization: `Bearer ${BEARER}` };
 
 async function serve(corpus, config, options = {}) {
     const server = http.createServer(makeAnalystHandler(() => corpus, config, { token: BEARER, ...options }));
-    await new Promise((r) => server.listen(0, "127.0.0.1", r));
-    const base = `http://127.0.0.1:${server.address().port}`;
-    return { base, close: () => new Promise((r) => server.close(r)) };
+    const { origin: base, close } = await listenLoopback(server);
+    return { base, close };
 }
 
 test("the deterministic routes answer with their truth boundaries", async () => {
@@ -627,8 +617,7 @@ test("/prompt and market-shape answer only the bearer of this run's token; /prom
     const held = new Promise((r) => { release = r; });
     let runs = 0;
     const runPromptImpl = async () => { runs += 1; await held; return { answer: "ok", trace: [], turns: 1, truncated: false }; };
-    const config = { enabled: true, apiKey: "k", model: "m", apiUrl: "https://stub" };
-    const { base, close } = await serve(fixtureCorpus(), config, { runPromptImpl, maxPrompts: 1 });
+    const { base, close } = await serve(fixtureCorpus(), STUB_MODEL, { runPromptImpl, maxPrompts: 1 });
     const ask = (headers) => fetch(`${base}/prompt`, {
         method: "POST",
         // text/plain: the body a page sends with no preflight at all.
@@ -705,10 +694,9 @@ test("/status and trade-story name held and rejected agreements only to the bear
 });
 
 test("a route that fails answers 500 with a fixed text — the error and its stack stay on the host", async () => {
-    const config = { enabled: true, apiKey: "k", model: "m", apiUrl: "https://stub" };
     const secret = "upstream https://provider.example/v1?key=sk-secret at /home/host/analyst.mjs:1:1";
     const runPromptImpl = async () => { throw new Error(secret); };
-    const { base, close } = await serve(fixtureCorpus(), config, { runPromptImpl });
+    const { base, close } = await serve(fixtureCorpus(), STUB_MODEL, { runPromptImpl });
     const logged = [];
     const consoleError = console.error;
     console.error = (...args) => { logged.push(args.join(" ")); };
@@ -726,17 +714,15 @@ test("a route that fails answers 500 with a fixed text — the error and its sta
 });
 
 test("a handler built without a token is closed, not open", async () => {
-    const config = { enabled: true, apiKey: "k", model: "m", apiUrl: "https://stub" };
-    const server = http.createServer(makeAnalystHandler(() => fixtureCorpus(), config, {
+    const { origin, close } = await listenLoopback(http.createServer(makeAnalystHandler(() => fixtureCorpus(), STUB_MODEL, {
         runPromptImpl: async () => { throw new Error("reached"); },
-    }));
-    await new Promise((r) => server.listen(0, "127.0.0.1", r));
+    })));
     try {
-        const res = await fetch(`http://127.0.0.1:${server.address().port}/prompt`, {
+        const res = await fetch(`${origin}/prompt`, {
             method: "POST", headers: { authorization: "Bearer " }, body: "{\"question\":\"q\"}",
         });
         assert.equal(res.status, 401);
-    } finally { await new Promise((r) => server.close(r)); }
+    } finally { await close(); }
 });
 
 test("with no model configured /prompt is ABSENT — an honest 404 naming why, never a stub", async () => {

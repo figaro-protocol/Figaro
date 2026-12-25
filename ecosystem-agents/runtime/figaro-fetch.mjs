@@ -36,6 +36,8 @@ function fail(message) {
     process.exit(1);
 }
 
+/** The promise's value, or the run ends with its error's message. */
+const orFail = (promise) => promise.catch((e) => fail(e instanceof Error ? e.message : String(e)));
 
 const [, , mode, ...args] = process.argv;
 if (!mode) fail("usage: figaro-fetch <clause|agreement|process-design|profile|ipfs|witness> <ref>");
@@ -47,14 +49,17 @@ function provenanceRef(uri) {
 }
 
 async function fetchContent(uri) {
-    let text;
-    try {
-        text = await fetchUriText(uri);
-    } catch (e) {
-        return fail(e instanceof Error ? e.message : String(e));
-    }
+    const text = await orFail(fetchUriText(uri));
     if (text === null) fail(`content ${uri} is not published — absence, not an error`);
     return text;
+}
+
+/** Print a registry-anchored document, framed: `what` names what was asked
+ *  for, `noun` what the registry anchors at `uri`. A `hit` that is not the
+ *  anchored document ends the run. */
+function printAnchored(source, noun, what, uri, hit) {
+    if (hit.absent) fail(`${what}: no anchored ${noun} at ${uri} — ${hit.absent} (absence, not the registry's content)`);
+    console.log(frame({ source, ...provenanceRef(uri), content: hit.text }));
 }
 
 async function discovery() {
@@ -78,12 +83,7 @@ async function main() {
         // read: `contentRef` IS the content address, and the bytes are verified
         // to hash back to it before anything is printed.
         const contentRef = args[0] ?? fail("usage: figaro-fetch witness <contentRef>");
-        let hit;
-        try {
-            hit = await fetchWitnessContent(contentRef);
-        } catch (e) {
-            return fail(e instanceof Error ? e.message : String(e));
-        }
+        const hit = await orFail(fetchWitnessContent(contentRef));
         if (!hit) fail(`no published content for ${contentRef} — private, erased, or never published (absence, not an error)`);
         console.log(frame({
             source: "attestation-content", refKind: "cid", ref: hit.cid, content: hit.content,
@@ -100,10 +100,7 @@ async function main() {
         // Verified against the clause key (the hash of the spec without `block`)
         // before it is printed: a gateway can serve any bytes.
         const hit = await fetchAnchoredClauseSpec(clause);
-        if (hit.absent) fail(`clause ${clauseKey}: no anchored spec at ${clause.contentURI} — ${hit.absent} (absence, not the registry's content)`);
-        console.log(frame({
-            source: "clause-registry", ...provenanceRef(clause.contentURI), content: hit.text,
-        }));
+        printAnchored("clause-registry", "spec", `clause ${clauseKey}`, clause.contentURI, hit);
         return;
     }
 
@@ -117,10 +114,7 @@ async function main() {
         if (!agreement) fail(`agreement ${agreementHash} is not registered`);
         // Verified against its key before it is printed.
         const hit = await fetchAnchoredRegisteredAgreement(agreement);
-        if (hit.absent) fail(`agreement ${agreementHash}: no anchored document at ${agreement.contentURI} — ${hit.absent} (absence, not the registry's content)`);
-        console.log(frame({
-            source: "agreement-registry", ...provenanceRef(agreement.contentURI), content: hit.text,
-        }));
+        printAnchored("agreement-registry", "document", `agreement ${agreementHash}`, agreement.contentURI, hit);
         return;
     }
 
@@ -131,10 +125,7 @@ async function main() {
         if (!processDesign) fail(`process design ${processDesignHash} is not live on the registry`);
         // Verified against its process design hash before it is printed.
         const hit = await fetchAnchoredProcessDesign(processDesign);
-        if (hit.absent) fail(`process design ${processDesignHash}: no anchored process design at ${processDesign.contentURI} — ${hit.absent} (absence, not the registry's content)`);
-        console.log(frame({
-            source: "process-design-registry", ...provenanceRef(processDesign.contentURI), content: hit.text,
-        }));
+        printAnchored("process-design-registry", "process design", `process design ${processDesignHash}`, processDesign.contentURI, hit);
         return;
     }
 
@@ -153,4 +144,4 @@ async function main() {
     fail(`unknown mode ${mode}`);
 }
 
-main().catch((e) => fail(e instanceof Error ? e.message : String(e)));
+orFail(main());

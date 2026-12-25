@@ -13,6 +13,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { zeroAddress } from "viem";
+import { collectors } from "./check-deployment-collectors.mjs";
 import { checkRegistrars, plannedRegistrations } from "./check-deployment-registrars.mjs";
 
 const SEEDER = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266";
@@ -27,16 +28,14 @@ const plan = {
 
 /** Run the check with a chain that holds `bindings` (key -> [registeredBy, registeredAt, withdrawn, uri]). */
 async function run(planOverride, bindings) {
-    const passed = [];
-    const failed = [];
+    const seen = collectors();
     await checkRegistrars({
         planned: plannedRegistrations(planOverride),
         readBinding: async (_family, key) => bindings.get(key) ?? [zeroAddress, 0n, false, ""],
         walletAddress: (name) => (name === "seeder" ? { address: SEEDER } : { undecided: true }),
-        ok: (label) => passed.push(label),
-        bad: (label, why) => failed.push(`${label}: ${why}`),
+        ...seen,
     });
-    return { passed, failed };
+    return seen;
 }
 
 const keysOf = () => {

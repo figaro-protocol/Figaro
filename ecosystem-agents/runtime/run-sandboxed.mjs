@@ -43,6 +43,7 @@ import { fileURLToPath } from "node:url";
 import { resolveSignerPaths, validatePolicy } from "@figaro-protocol/sdk/signer";
 import { rpcRelayUrl, startEgressProxy } from "./egress-proxy.mjs";
 import { applyAllowReads, canonical, defaultDenyReads, renderProfile, runtimeReadRoots, scrubEnv } from "./sandboxProfile.mjs";
+import { commaList } from "./env.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -145,7 +146,7 @@ for (const writable of [workspaceReal, tmpDir, canonical("/tmp")]) {
 // the agent receives the relays' loopback addresses in their place. Every
 // endpoint's origin must be on the policy's egress allowlist.
 const { RPC_URL: rpcUrl, FIGARO_ANALYST_CROSSCHECK_RPC_URLS: crosscheckList, ...hostEnv } = process.env;
-const crosscheckUrls = (crosscheckList ?? "").split(",").map((u) => u.trim()).filter(Boolean);
+const crosscheckUrls = commaList(crosscheckList);
 const rpcUpstreams = [...(rpcUrl ? [rpcUrl] : []), ...crosscheckUrls];
 let proxy;
 try {

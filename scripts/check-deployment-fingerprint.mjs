@@ -35,6 +35,13 @@ export function fingerprintFields(helperSource) {
     return fields.sort();
 }
 
+/** Whether a record holds something under a field: present and not the empty
+ *  string a deploy writes for a contract it did not deploy. */
+const isHeld = (raw) => raw !== undefined && raw !== null && raw !== "";
+
+/** What the expectations file says under "fingerprintAbsent", unchecked. */
+const namedAbsent = (expected) => expected?.fingerprintAbsent ?? [];
+
 /** The fingerprinted fields read against one record and its expectations.
  *  `failures`: each field held as something other than an address, and each
  *  field not held that the expectations do not name, with what the record
@@ -43,7 +50,7 @@ export function fingerprintFields(helperSource) {
  *  fingerprint for this deployment. */
 export function fingerprintCheck(helperSource, record, expected) {
     const fields = fingerprintFields(helperSource);
-    const named = expected?.fingerprintAbsent ?? [];
+    const named = namedAbsent(expected);
     if (!Array.isArray(named)) throw new Error("expectations: fingerprintAbsent must be a list of record keys");
     for (const f of named) {
         if (!fields.includes(f)) throw new Error(`expectations: fingerprintAbsent names ${f}, which the fingerprint does not hash`);
@@ -52,8 +59,7 @@ export function fingerprintCheck(helperSource, record, expected) {
     const withheld = [];
     for (const field of fields) {
         const raw = record[field];
-        const held = raw !== undefined && raw !== null && raw !== "";
-        if (held) {
+        if (isHeld(raw)) {
             if (typeof raw !== "string" || !ADDRESS_RE.test(raw)) failures.push({ field, value: String(raw) });
         } else if (named.includes(field)) {
             withheld.push(field);
@@ -73,7 +79,6 @@ export function fingerprintCheck(helperSource, record, expected) {
  *  record holds is never stated absent, whatever the list says. */
 export function statedAbsent(record, expected, key) {
     const raw = record[key];
-    const held = raw !== undefined && raw !== null && raw !== "";
-    const named = expected?.fingerprintAbsent ?? [];
-    return !held && Array.isArray(named) && named.includes(key);
+    const named = namedAbsent(expected);
+    return !isHeld(raw) && Array.isArray(named) && named.includes(key);
 }

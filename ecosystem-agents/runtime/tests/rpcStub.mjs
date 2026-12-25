@@ -5,6 +5,7 @@
  */
 
 import * as http from "node:http";
+import { listenLoopback } from "./helpers.mjs";
 
 /** A JSON-RPC endpoint on loopback whose path carries a key, as a provider's
  *  does: it answers only on the keyed path and keeps every path it saw. */
@@ -28,7 +29,6 @@ export async function keyedRpcStub() {
             res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(out));
         });
     });
-    await new Promise((r) => server.listen(0, "127.0.0.1", r));
-    const origin = `http://127.0.0.1:${server.address().port}`;
-    return { seen, origin, keyedUrl: `${origin}/v3/${RPC_KEY}`, close: () => new Promise((r) => server.close(r)) };
+    const { origin, close } = await listenLoopback(server);
+    return { seen, origin, keyedUrl: `${origin}/v3/${RPC_KEY}`, close };
 }

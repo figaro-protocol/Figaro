@@ -61,6 +61,7 @@ import { SAFE_1_4_1, SAFE_ABI, predictSafeAddress, resolveSafeSpec, setupInitial
 import { safeApprovalSignatures, vaultExecute } from "../frontend/scripts/populate-clauses.mjs";
 import { ANVIL_MNEMONIC as MNEMONIC } from "../test/fixtures/anvilAccounts.ts";
 import { mined } from "./mined.mjs";
+import { chainOf } from "./chain-of.mjs";
 import { proxyCreationCode } from "./fixtures/safe-proxy-creation-code.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -122,7 +123,7 @@ before(async () => {
         anvil.once("error", (error) => reject(new Error(`anvil did not start: ${error.message}`)));
         anvil.once("exit", (code) => reject(new Error(`anvil exited with ${code} before it answered`)));
     });
-    chain = { id: CHAIN_ID, name: "anvil", nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 }, rpcUrls: { default: { http: [rpcUrl] } } };
+    chain = chainOf(CHAIN_ID, rpcUrl, "anvil");
     pub = createPublicClient({ chain, transport: http(rpcUrl) });
     const answered = (async () => {
         for (let i = 0; i < 100; i++) {
