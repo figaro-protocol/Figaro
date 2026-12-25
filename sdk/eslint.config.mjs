@@ -11,8 +11,9 @@ import vitest from "@vitest/eslint-plugin";
 // `fc.assert`, which throws when a property fails, and two helpers of the
 // tests that call `expect` themselves: `refusedAt` (tests/clauses/spec.test.ts)
 // and `writeHarvestedFixture` (tests/harvest.ts), which fails the run when the
-// fixture it writes differs from the one committed.
-const ASSERTIONS = ["expect", "assert", "fc.assert", "refusedAt", "refusedAndNothingSent", "refusedAsUnreadable", "writeHarvestedFixture"];
+// fixture it writes differs from the one committed; and `accepts` and `refuses`
+// (tests/clauses/examples.test.ts).
+const ASSERTIONS = ["expect", "assert", "fc.assert", "refusedAt", "refusedAndNothingSent", "refusedAsUnreadable", "writeHarvestedFixture", "accepts", "refuses"];
 
 export default [
     {

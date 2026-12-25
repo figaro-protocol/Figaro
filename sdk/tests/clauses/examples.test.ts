@@ -38,15 +38,15 @@ import { parsedSpec, BLINDING_FIELD } from "../specFixtures.js";
  *  the one the test names, and the reason is pinned with the path. */
 const refusals = (r: ReturnType<typeof validateContent>) => narrow(r, "ok", false).errors;
 
-/** A test that the clause of `raw` accepts each of `contents`. */
-const accepts = (raw: unknown, contents: readonly Record<string, unknown>[]) => () => {
+/** Asserts that the clause of `raw` accepts each of `contents`. */
+const accepts = (raw: unknown, contents: readonly Record<string, unknown>[]) => {
     const spec = parsedSpec(raw);
     for (const content of contents) expect(validateContent(content, spec).ok).toBe(true);
 };
 
-/** A test that the clause of `raw` refuses `content` with `expected`, its
+/** Asserts that the clause of `raw` refuses `content` with `expected`, its
  *  whole list of refusals. */
-const refuses = (raw: unknown, content: Record<string, unknown>, expected: readonly { path: string; message: string }[]) => () => {
+const refuses = (raw: unknown, content: Record<string, unknown>, expected: readonly { path: string; message: string }[]) => {
     expect(refusals(validateContent(content, parsedSpec(raw)))).toEqual(expected);
 };
 
@@ -236,11 +236,11 @@ describe("example clause specs — parse + validate sample content", () => {
 
     // ── figaro-cargo ──
 
-    it("figaro-cargo accepts a valid mass/volume pair", accepts(cargoSpecRaw, [{ massGrams: 500, volumeMl: 1000 }]));
+    it("figaro-cargo accepts a valid mass/volume pair", () => accepts(cargoSpecRaw, [{ massGrams: 500, volumeMl: 1000 }]));
 
-    it("figaro-cargo rejects zero mass", refuses(cargoSpecRaw, { massGrams: 0, volumeMl: 1 }, [{ path: "$.massGrams", message: "value 0 is below min 1" }]));
+    it("figaro-cargo rejects zero mass", () => refuses(cargoSpecRaw, { massGrams: 0, volumeMl: 1 }, [{ path: "$.massGrams", message: "value 0 is below min 1" }]));
 
-    it("figaro-cargo rejects zero volume", refuses(cargoSpecRaw, { massGrams: 1, volumeMl: 0 }, [{ path: "$.volumeMl", message: "value 0 is below min 1" }]));
+    it("figaro-cargo rejects zero volume", () => refuses(cargoSpecRaw, { massGrams: 1, volumeMl: 0 }, [{ path: "$.volumeMl", message: "value 0 is below min 1" }]));
 
     // ── figaro-hazmat (UN dangerous goods) ──
 
@@ -586,13 +586,13 @@ describe("example clause specs — parse + validate sample content", () => {
 
     // ── figaro-proximity-policy ──
 
-    it("figaro-proximity-policy accepts each declared band as a single-element list", accepts(proximityPolicySpecRaw, ["zone-wifi", "nearby-ble", "contact-nfc"].map((band) => ({ bands: [band] }))));
+    it("figaro-proximity-policy accepts each declared band as a single-element list", () => accepts(proximityPolicySpecRaw, ["zone-wifi", "nearby-ble", "contact-nfc"].map((band) => ({ bands: [band] }))));
 
-    it("figaro-proximity-policy accepts multi-band offers", accepts(proximityPolicySpecRaw, [{ bands: ["nearby-ble", "contact-nfc"] }]));
+    it("figaro-proximity-policy accepts multi-band offers", () => accepts(proximityPolicySpecRaw, [{ bands: ["nearby-ble", "contact-nfc"] }]));
 
-    it("figaro-proximity-policy rejects empty bands array", refuses(proximityPolicySpecRaw, { bands: [] }, [{ path: "$.bands", message: "array shorter than minItems 1" }]));
+    it("figaro-proximity-policy rejects empty bands array", () => refuses(proximityPolicySpecRaw, { bands: [] }, [{ path: "$.bands", message: "array shorter than minItems 1" }]));
 
-    it("figaro-proximity-policy rejects an unknown band", refuses(proximityPolicySpecRaw, { bands: ["psychic"] }, [{ path: "$.bands[0]", message: "value \"psychic\" not in enum [zone-wifi, nearby-ble, precise-uwb, contact-nfc]" }]));
+    it("figaro-proximity-policy rejects an unknown band", () => refuses(proximityPolicySpecRaw, { bands: ["psychic"] }, [{ path: "$.bands[0]", message: "value \"psychic\" not in enum [zone-wifi, nearby-ble, precise-uwb, contact-nfc]" }]));
 
     it("figaro-proximity-policy rejects unknown fields (closed clause — the proof lives in the witness stage)", () => {
         const spec = parsedSpec(proximityPolicySpecRaw);
@@ -616,33 +616,33 @@ describe("example clause specs — parse + validate sample content", () => {
 
     // ── figaro-merchant-process ──
 
-    it("figaro-merchant-process accepts each known eventType", accepts(merchantSpecRaw, ["prep-started", "ready-for-pickup", "handed-off"].map((e) => ({ eventType: e }))));
+    it("figaro-merchant-process accepts each known eventType", () => accepts(merchantSpecRaw, ["prep-started", "ready-for-pickup", "handed-off"].map((e) => ({ eventType: e }))));
 
-    it("figaro-merchant-process rejects unknown eventType", refuses(merchantSpecRaw, { eventType: "burned-the-meal" }, [{ path: "$.eventType", message: "value \"burned-the-meal\" not in enum [prep-started, ready-for-pickup, handed-off]" }]));
+    it("figaro-merchant-process rejects unknown eventType", () => refuses(merchantSpecRaw, { eventType: "burned-the-meal" }, [{ path: "$.eventType", message: "value \"burned-the-meal\" not in enum [prep-started, ready-for-pickup, handed-off]" }]));
 
     // ── figaro-courier-process ──
 
-    it("figaro-courier-process accepts each known eventType", accepts(courierSpecRaw, ["en-route-pickup", "arrived-pickup", "in-transit", "arrived-dropoff", "completed"].map((e) => ({ eventType: e }))));
+    it("figaro-courier-process accepts each known eventType", () => accepts(courierSpecRaw, ["en-route-pickup", "arrived-pickup", "in-transit", "arrived-dropoff", "completed"].map((e) => ({ eventType: e }))));
 
-    it("figaro-courier-process rejects unknown eventType", refuses(courierSpecRaw, { eventType: "teleported" }, [{ path: "$.eventType", message: "value \"teleported\" not in enum [en-route-pickup, arrived-pickup, in-transit, arrived-dropoff, completed]" }]));
+    it("figaro-courier-process rejects unknown eventType", () => refuses(courierSpecRaw, { eventType: "teleported" }, [{ path: "$.eventType", message: "value \"teleported\" not in enum [en-route-pickup, arrived-pickup, in-transit, arrived-dropoff, completed]" }]));
 
     // ── figaro-dimweight (dimensional/volumetric billed weight) ──
 
-    it("figaro-dimweight accepts a billed weight with its divisor", accepts(dimweightSpecRaw, [{ billedMassGrams: 5000, divisor: 5000 }]));
+    it("figaro-dimweight accepts a billed weight with its divisor", () => accepts(dimweightSpecRaw, [{ billedMassGrams: 5000, divisor: 5000 }]));
 
-    it("figaro-dimweight rejects a zero billed weight", refuses(dimweightSpecRaw, { billedMassGrams: 0, divisor: 5000 }, [{ path: "$.billedMassGrams", message: "value 0 is below min 1" }]));
+    it("figaro-dimweight rejects a zero billed weight", () => refuses(dimweightSpecRaw, { billedMassGrams: 0, divisor: 5000 }, [{ path: "$.billedMassGrams", message: "value 0 is below min 1" }]));
 
-    it("figaro-dimweight rejects a missing divisor (billed weight is not reproducible without it)", refuses(dimweightSpecRaw, { billedMassGrams: 5000 }, [{ path: "$.divisor", message: "required field \"divisor\" is missing" }]));
+    it("figaro-dimweight rejects a missing divisor (billed weight is not reproducible without it)", () => refuses(dimweightSpecRaw, { billedMassGrams: 5000 }, [{ path: "$.divisor", message: "required field \"divisor\" is missing" }]));
 
     // ── figaro-handoff (physical hand-off point) ──
 
-    it("figaro-handoff accepts each declared hand-off kind as a single-element list", accepts(handoffSpecRaw, ["face-to-face", "dead-drop", "parking-area", "locker"].map((kind) => ({ handoff: [kind] }))));
+    it("figaro-handoff accepts each declared hand-off kind as a single-element list", () => accepts(handoffSpecRaw, ["face-to-face", "dead-drop", "parking-area", "locker"].map((kind) => ({ handoff: [kind] }))));
 
-    it("figaro-handoff accepts multiple hand-off kinds", accepts(handoffSpecRaw, [{ handoff: ["face-to-face", "locker"] }]));
+    it("figaro-handoff accepts multiple hand-off kinds", () => accepts(handoffSpecRaw, [{ handoff: ["face-to-face", "locker"] }]));
 
-    it("figaro-handoff rejects an empty hand-off list", refuses(handoffSpecRaw, { handoff: [] }, [{ path: "$.handoff", message: "array shorter than minItems 1" }]));
+    it("figaro-handoff rejects an empty hand-off list", () => refuses(handoffSpecRaw, { handoff: [] }, [{ path: "$.handoff", message: "array shorter than minItems 1" }]));
 
-    it("figaro-handoff rejects an unknown hand-off kind", refuses(handoffSpecRaw, { handoff: ["teleport"] }, [{ path: "$.handoff[0]", message: "value \"teleport\" not in enum [face-to-face, dead-drop, parking-area, locker]" }]));
+    it("figaro-handoff rejects an unknown hand-off kind", () => refuses(handoffSpecRaw, { handoff: ["teleport"] }, [{ path: "$.handoff[0]", message: "value \"teleport\" not in enum [face-to-face, dead-drop, parking-area, locker]" }]));
 
     // ── figaro-schedule ──
 
