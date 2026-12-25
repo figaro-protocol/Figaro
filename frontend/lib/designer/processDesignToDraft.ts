@@ -37,7 +37,6 @@ import type { DesignSnapshot } from "./syntheticDesignStore";
 import { Order } from "@/lib/core/store";
 import { DISPLAY_PAYMENT, buildSyntheticOrder, syntheticAddress } from "./syntheticProcess";
 
-/** 1.0 — display-only payment; the process design itself carries none. */
 const SYNTHETIC_PROCESS_ID = `0x${"00".repeat(32)}` as `0x${string}`;
 
 /**

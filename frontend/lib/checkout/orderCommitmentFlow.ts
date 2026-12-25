@@ -565,7 +565,20 @@ export function useOrderCommitmentFlow() {
             domain: buildDomain(chainId, verifyingContract),
             types: COMMITMENT_TYPES,
             primaryType: "Commitment",
-            message: commitment,
+            // The nine typed fields and nothing else: a counterparty's
+            // payload may carry other keys, and the wallet is shown and sent
+            // only what the signature covers.
+            message: {
+                processId: commitment.processId,
+                buyer: commitment.buyer,
+                seller: commitment.seller,
+                token: commitment.token,
+                payment: commitment.payment,
+                runningTotal: commitment.runningTotal,
+                checkoutHash: commitment.checkoutHash,
+                salt: commitment.salt,
+                commitDeadline: commitment.commitDeadline,
+            },
         });
         return sig as Hex;
     }, [address, chainId, signTypedDataAsync, publicClient]);
