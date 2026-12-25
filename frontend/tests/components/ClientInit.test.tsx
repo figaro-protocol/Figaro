@@ -15,8 +15,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render } from "@testing-library/react";
 import { calculateBonds } from "@figaro-protocol/sdk";
+import { WALLET } from "../support/parties";
 
-const WALLET = "0x00000000000000000000000000000000000000b2";
 const INJECTED = { id: "injected", type: "injected" };
 const ANNOUNCED = { id: "io.wallet", type: "announced" };
 

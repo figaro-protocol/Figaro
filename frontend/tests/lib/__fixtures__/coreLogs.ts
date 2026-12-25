@@ -151,3 +151,15 @@ export function processResolvedLog(args: {
         transactionHash: word(Number(args.blockNumber) + 0xc000), blockHash: word(Number(args.blockNumber)),
     };
 }
+
+/** One trade as `emitter` emits it: its order committed at block 4, and at
+ *  block 9 the order resolved, three payments to the seller and one back to
+ *  the buyer, with its process. */
+export function resolvedTradeLogs(emitter: string, trade: { orderHash: Hex; processId: Hex; buyer: `0x${string}`; seller: `0x${string}`; payment: bigint }) {
+    const { orderHash, processId, buyer, seller, payment } = trade;
+    return {
+        committed: orderCommittedLog({ address: emitter, blockNumber: 4n, orderHash, processId, buyer, seller, payment }),
+        resolved: orderResolvedLog({ address: emitter, blockNumber: 9n, orderHash, processId, sellerPayout: 3n * payment, buyerPayout: payment }),
+        processClosed: processResolvedLog({ address: emitter, blockNumber: 9n, processId, buyer }),
+    };
+}

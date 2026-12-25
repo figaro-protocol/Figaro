@@ -15,6 +15,7 @@ import { publishAgreement } from "@/lib/data/agreementPublish";
 import { ANVIL_KEYS } from "../anvilAccounts";
 import { signCommitment } from "../support/signedOrder";
 import { madeUpCommitment } from "../support/madeUpCommitment";
+import { CORE, VERIFIER } from "../support/parties";
 
 /**
  * Regression for the unsolicited-pin finding (frontend security audit,
@@ -40,15 +41,13 @@ const SELLER = sellerAccount.address;
 const BUYER = buyerAccount.address;
 
 const CHAIN_ID = 31337;
-const CORE = "0x00000000000000000000000000000000000000c0" as Hex;
-const VERIFIER = "0x00000000000000000000000000000000000000b0" as Hex;
 
 // A stable devnet core and batch verifier so the signature gate has both
 // domains (partial mock — other modules import MEMBERS_REGISTRY_ABI etc. from here).
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), {
-        core: "0x00000000000000000000000000000000000000c0",
-        batchVerifier: () => "0x00000000000000000000000000000000000000b0",
+        core: (await import("../support/parties")).CORE,
+        batchVerifier: () => VERIFIER,
     }));
 
 // The pin — the side effect the gate must protect. We assert on its calls.

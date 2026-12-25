@@ -19,8 +19,8 @@ import {
 } from "@/lib/shared/clauseSpecSource";
 import { pinSpec } from "./primeClauseSpecs";
 import { loadPinnedSpecs } from "../support/pinnedSpec";
+import { SEAL_FIELD as SEAL } from "../support/privateGradeClause";
 
-const SEAL = { name: "seal", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true };
 const PRIVATE_SPEC = {
     clauseId: "test-private-reading",
     version: 1,

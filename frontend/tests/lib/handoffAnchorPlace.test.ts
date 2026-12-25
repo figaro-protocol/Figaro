@@ -13,8 +13,6 @@ const ORDER = `0x${"0a".repeat(32)}`;
 const CLAUSE = `0x${"c1".repeat(32)}`;
 const OTHER_CLAUSE = `0x${"c2".repeat(32)}`;
 const REF = `0x${"ef".repeat(32)}` as const;
-const SELLER = "0x2222222222222222222222222222222222222222";
-const THIRD = "0x3333333333333333333333333333333333333333";
 
 let rows: Array<Record<string, unknown>> = [];
 vi.mock("@/lib/core/attestationIndexer", () => ({
@@ -23,6 +21,7 @@ vi.mock("@/lib/core/attestationIndexer", () => ({
 }));
 
 import { attestationAnchorMatches } from "@/lib/data/handoff/handoffAnchorState";
+import { SELLER, SELLER_2 as THIRD } from "../support/parties";
 
 const place = { contentRef: REF, clauseId: CLAUSE, stage: 1, attester: SELLER };
 const row = (over: Record<string, unknown>) => ({

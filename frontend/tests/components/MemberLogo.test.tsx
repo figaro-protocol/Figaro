@@ -12,9 +12,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { MemberLogo } from "@/components/modules/MemberBrandingModule";
 import { resolveMemberDocumentUri } from "@/lib/shared/ipfsService";
+import { SELLER } from "../support/parties";
+import { IMAGE_CID as CID } from "../support/contentAddress";
 
-const SELLER = "0x00000000000000000000000000000000000000a1";
-const CID = "bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi";
 
 const m = vi.hoisted(() => ({
     branding: null as { logoURI?: string } | null,

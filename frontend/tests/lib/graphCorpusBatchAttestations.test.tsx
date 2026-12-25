@@ -24,7 +24,7 @@
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import "../support/noAnalyst";
-import { COORDINATOR, CORE, VERIFIER } from "../support/parties";
+import { COORDINATOR, CORE, VERIFIER, BUYER, SELLER } from "../support/parties";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { orderCommittedLog, word, type FixtureLog } from "./__fixtures__/coreLogs";
 import { CONNECT_PROMPT } from "./__fixtures__/noWallet";
@@ -132,8 +132,6 @@ describe("/data/explore counts attestations from FigaroBatchVerifier and Attesta
 const MARKET = word(0x3a3);
 const AGREEMENT = word(0x3b3);
 const BATCHED_PROCESS = word(0xb7c);
-const BUYER = "0x00000000000000000000000000000000000000b1" as const;
-const SELLER = "0x00000000000000000000000000000000000000a1" as const;
 const MARKET_NAME = "A stranger's batched market";
 
 const batchedCommit = orderCommittedLog({ address: VERIFIER, blockNumber: 4n, orderHash: word(0x0b7), processId: BATCHED_PROCESS, buyer: BUYER, seller: SELLER });

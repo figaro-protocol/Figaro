@@ -24,7 +24,7 @@
  */
 import React from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { CHAIN_ID, TOKEN } from "../support/parties";
+import { CHAIN_ID, TOKEN, CORE } from "../support/parties";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { privateKeyToAccount } from "viem/accounts";
 import {
@@ -47,10 +47,9 @@ import { keyOf, primeClauseSpecs } from "../lib/primeClauseSpecs";
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from "../anvilAccounts";
 import { rootAndSubDesign } from "../support/racedCheckout";
 
-const CORE = "0x0Dac9D673a37cEAfc220eb0B5646375A6Eb88cb5" as const;
 
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
-    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x0Dac9D673a37cEAfc220eb0B5646375A6Eb88cb5" }));
+    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: (await import("../support/parties")).CORE }));
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock());
 vi.mock("@/lib/data/runtimeServicesContext", () => ({ useRuntimeServices: () => ({ handoffMessaging: {} }) }));
 /** How the members registry answers a profile read: every member publishes

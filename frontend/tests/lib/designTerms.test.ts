@@ -17,11 +17,10 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { HydratedProcessDesign } from "@figaro-protocol/sdk";
 import { projectDesignTerms, type ClauseTerms, type DesignTerms } from "@/lib/checkout/designTerms";
 import { _resetClauseSpecCache_TESTING_ONLY, getClauseSpec } from "@/lib/shared/clauseSpecSource";
-import { hydrateAuthored, pinSpec, authoredSpec } from "./primeClauseSpecs";
+import { hydrateAuthored, pinSpec, authoredSpec, GEOCODER } from "./primeClauseSpecs";
 import { loadPinnedSpecs } from "../support/pinnedSpec";
+import { PINNED_TOKEN as TOKEN } from "../support/parties";
 
-const TOKEN = "0x6Bb43E3C52dd24CEeD652B9069A97cc9E21c99EB" as const;
-const GEOCODER = "https://geocoder.invalid/search";
 
 const withField = (spec: Record<string, unknown>, field: Record<string, unknown>) =>
     ({ ...spec, title: `${spec.title} (lookalike)`, fields: [...(spec.fields as unknown[]), field] });

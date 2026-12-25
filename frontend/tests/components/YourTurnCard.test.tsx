@@ -119,6 +119,25 @@ function expectSellerBondApprovedToCore(beforeBroadcast: () => Promise<void>) {
     });
 }
 
+/** The card `renderIt` draws hands its flow one step when `button` is pressed, and approves nothing itself. */
+function expectFlowOpenedWithNoApproval(renderIt: () => ReturnType<typeof vi.fn>, button: string) {
+    const opened = renderIt();
+    fireEvent.click(screen.getByTestId(button));
+    expect(approval.approve).not.toHaveBeenCalled();
+    expect(opened).toHaveBeenCalledTimes(1);
+    expect(typeof opened.mock.calls[0][0]).toBe("function");
+}
+
+/** With an allowance that covers the bond, the step the card hands its flow resolves and sends no approval. */
+async function expectNoApprovalOfACoveredBond(renderIt: () => ReturnType<typeof vi.fn>, button: string) {
+    approval.covered = true;
+    const opened = renderIt();
+    fireEvent.click(screen.getByTestId(button));
+    const beforeBroadcast = opened.mock.calls[0][0] as () => Promise<void>;
+    await expect(beforeBroadcast()).resolves.toBeUndefined();
+    expect(approval.approve).not.toHaveBeenCalled();
+}
+
 describe("YourTurnCard — no act while the order's path is read", () => {
     afterEach(() => { wallet.path = { status: "present", value: "direct" }; });
 
@@ -140,11 +159,7 @@ describe("YourTurnCard accept — the seller's bond is approved after the terms 
     });
 
     it("clicking Accept opens the accept flow and approves nothing", () => {
-        const onAccept = renderCard();
-        fireEvent.click(screen.getByTestId("btn-accept-order"));
-        expect(approval.approve).not.toHaveBeenCalled();
-        expect(onAccept).toHaveBeenCalledTimes(1);
-        expect(typeof onAccept.mock.calls[0][0]).toBe("function");
+        expectFlowOpenedWithNoApproval(renderCard, "btn-accept-order");
     });
 
     it("the step handed to the flow approves the seller bond, 2 × cumulative value, exactly the bond shown", () => {
@@ -155,12 +170,7 @@ describe("YourTurnCard accept — the seller's bond is approved after the terms 
     });
 
     it("an allowance that already covers the bond sends no approval, and the step resolves", async () => {
-        approval.covered = true;
-        const onAccept = renderCard();
-        fireEvent.click(screen.getByTestId("btn-accept-order"));
-        const beforeBroadcast = onAccept.mock.calls[0][0] as () => Promise<void>;
-        await expect(beforeBroadcast()).resolves.toBeUndefined();
-        expect(approval.approve).not.toHaveBeenCalled();
+        await expectNoApprovalOfACoveredBond(renderCard, "btn-accept-order");
     });
 });
 
@@ -274,11 +284,7 @@ describe("YourTurnCard submit — the seller's bond is approved after the commit
     });
 
     it("clicking Submit opens the commit flow and approves nothing", () => {
-        const onSubmit = renderReady();
-        fireEvent.click(screen.getByTestId("btn-submit-ready-order"));
-        expect(approval.approve).not.toHaveBeenCalled();
-        expect(onSubmit).toHaveBeenCalledTimes(1);
-        expect(typeof onSubmit.mock.calls[0][0]).toBe("function");
+        expectFlowOpenedWithNoApproval(renderReady, "btn-submit-ready-order");
     });
 
     it("the step handed to the flow approves the seller bond, 2 × cumulative value, exactly the bond shown", () => {
@@ -288,12 +294,7 @@ describe("YourTurnCard submit — the seller's bond is approved after the commit
     });
 
     it("an allowance that already covers the bond sends no approval, and the step resolves", async () => {
-        approval.covered = true;
-        const onSubmit = renderReady();
-        fireEvent.click(screen.getByTestId("btn-submit-ready-order"));
-        const beforeBroadcast = onSubmit.mock.calls[0][0] as () => Promise<void>;
-        await expect(beforeBroadcast()).resolves.toBeUndefined();
-        expect(approval.approve).not.toHaveBeenCalled();
+        await expectNoApprovalOfACoveredBond(renderReady, "btn-submit-ready-order");
     });
 });
 

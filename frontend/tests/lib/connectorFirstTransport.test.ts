@@ -20,6 +20,15 @@ beforeEach(() => {
     vi.unstubAllGlobals();
 });
 
+/** A session in e2e `mode`: the HTTP leg answers `httpAnswer`, and the wallet leg an answer no test expects. */
+function e2eSession(mode: string, httpAnswer: string) {
+    window.sessionStorage.setItem("figaro:e2e-mode", mode);
+    const fetchMock = answeringFetch(httpAnswer);
+    const walletRequest = vi.fn(async () => "0xbad");
+    const transport = connectorFirstTransport(RPC_URL, undefined, walletTransport(walletRequest))({});
+    return { fetchMock, walletRequest, transport };
+}
+
 describe("connectorFirstTransport", () => {
     it("routes a read through the connected wallet's provider; http is untouched", async () => {
         const fetchMock = answeringFetch("0xdead");
@@ -44,10 +53,7 @@ describe("connectorFirstTransport", () => {
     });
 
     it("never consults the wallet leg in a devnet e2e session", async () => {
-        window.sessionStorage.setItem("figaro:e2e-mode", "devnet");
-        const fetchMock = answeringFetch("0x5");
-        const walletRequest = vi.fn(async () => "0xbad");
-        const transport = connectorFirstTransport(RPC_URL, undefined, walletTransport(walletRequest))({});
+        const { fetchMock, walletRequest, transport } = e2eSession("devnet", "0x5");
 
         await expect(transport.request({ method: "eth_blockNumber" })).resolves.toBe("0x5");
         expect(walletRequest).not.toHaveBeenCalled();
@@ -55,10 +61,7 @@ describe("connectorFirstTransport", () => {
     });
 
     it("never consults the wallet leg in a mock e2e session — the mock short-circuit answers", async () => {
-        window.sessionStorage.setItem("figaro:e2e-mode", "mock");
-        const fetchMock = answeringFetch("0xbad");
-        const walletRequest = vi.fn(async () => "0xbad");
-        const transport = connectorFirstTransport(RPC_URL, undefined, walletTransport(walletRequest))({});
+        const { fetchMock, walletRequest, transport } = e2eSession("mock", "0xbad");
 
         // mockAwareHttp's ?e2e=mock short-circuit serves the stubbed default.
         await expect(transport.request({ method: "eth_blockNumber" })).resolves.toBe("0x0");

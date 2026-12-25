@@ -19,10 +19,9 @@ import React from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import "../support/auditNoVerdict";
 import "../support/clauseSpecsLoaded";
-import { BUYER, ORDER, PROCESS, SELLER } from "../support/parties";
+import { BUYER, ORDER, PROCESS, SELLER, SELLER_2 as OTHER } from "../support/parties";
 import { render, screen } from "@testing-library/react";
 
-const OTHER = "0x00000000000000000000000000000000000000e1";
 
 const { wallet, orders, agreementReads } = vi.hoisted(() => ({
     wallet: { address: undefined as string | undefined },

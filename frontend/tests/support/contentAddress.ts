@@ -9,6 +9,12 @@
 import { createHash } from "node:crypto";
 import { expect, vi } from "vitest";
 
+/** A CID as a pinning service names an image, for a test that reads no bytes behind it. */
+export const IMAGE_CID = "bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi";
+
+/** A raw block's CIDv1 (`bafk…`), the form a JSON pin answers with. */
+export const RAW_BLOCK_CID = "bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy";
+
 /** The CID of `bytes`: the address a node or a service answers for a one-chunk file. */
 export const cidOf = (bytes: string | Uint8Array) => `f01551220${createHash("sha256").update(bytes).digest("hex")}`;
 

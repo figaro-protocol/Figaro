@@ -20,7 +20,7 @@
  */
 import React from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { CHAIN_ID, CORE } from "../support/parties";
+import { CHAIN_ID, CORE, BUYER } from "../support/parties";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import {
     checkAgreementPresentations,
@@ -36,7 +36,6 @@ import {
     parsePresentationRequest,
     PRESENTATION_FORMAT,
     PRESENTATION_REQUEST_FORMAT,
-    type PresentationRequestV1,
 } from "@figaro-protocol/sdk/clauses";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 
@@ -45,7 +44,7 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ 
 
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 import { primeClauseSpecs } from "../lib/primeClauseSpecs";
-import { credentialProofClause, presentationOrder, registerStandInVerifier, standInPresentation } from "../support/presentationStandIn";
+import { credentialProofClause, presentationOrder, registerStandInVerifier, standInPresentation, standInRequest } from "../support/presentationStandIn";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import { getFieldFormatInput } from "@/components/runtime/fieldFormatInputs";
 import { PresentationCheck } from "@/components/runtime/PresentationCheck";
@@ -54,9 +53,8 @@ import { PresentationAttachPanel } from "@/components/runtime/PresentationAttach
 const STAND_IN = "frontend-test-stand-in-presentation";
 registerStandInVerifier(STAND_IN);
 
-const BUYER = "0x0376AAc07Ad725E01357B1725B5ceC61aE10473c" as Hex;
 const SELLER = "0xAd29D7a8aD3639F97798c768202F27C1dE81DC55" as Hex;
-const REQUEST: PresentationRequestV1 = { holder: "seller", standard: STAND_IN, query: { claim: "licensed" }, issuers: ["issuer-a"] };
+const REQUEST = standInRequest(STAND_IN);
 
 let clauseKey: Hex;
 let requestField: string;

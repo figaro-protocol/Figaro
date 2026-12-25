@@ -27,7 +27,6 @@ import { TX } from "../support/writeSiteMock";
 import { keyOf, primeClauseSpecs } from "./primeClauseSpecs";
 
 const KEY_REGISTRY = "0x00000000000000000000000000000000000a5501";
-const DESIGNER = "0x1111111111111111111111111111111111111111";
 const STAKE = 7n * 10n ** 16n;
 
 const s = vi.hoisted(() => ({
@@ -67,6 +66,7 @@ import { activeChain } from "@/lib/shared/chains";
 import { drawCanvas, snapshotOf } from "../support/designSnapshot";
 import type { DesignSnapshot } from "@/lib/designer/syntheticDesignStore";
 import { ZERO_ADDRESS } from "@/lib/shared/evm";
+import { DESIGNER } from "../support/parties";
 
 type Call = { address: string; functionName: string; args: readonly unknown[]; value?: bigint; chainId?: number };
 const shape = ({ address, functionName, args, value }: Call) => ({ address: address.toLowerCase(), functionName, args, value });

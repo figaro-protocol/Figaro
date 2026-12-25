@@ -24,6 +24,8 @@ import { OrderState, type Order } from "@/lib/core/store";
 import { madeUpOrder } from "../support/madeUpOrder";
 import type { ProcessSummary } from "@/lib/core/walletProcessQueries";
 import { computeCommitmentProcessId, ZERO_PROCESS_ID } from "@figaro-protocol/sdk";
+import { BUYER, SELLER } from "../support/parties";
+import { CONFIGURED_CORE as CORE } from "../support/writeSiteMock";
 
 // The root's signed process id is restored under the configured Core.
 vi.hoisted(() => {
@@ -32,8 +34,6 @@ vi.hoisted(() => {
     process.env.NEXT_PUBLIC_BATCH_VERIFIER = "0x00000000000000000000000000000000000b0e01";
 });
 
-const BUYER = "0x1111111111111111111111111111111111111111";
-const SELLER = "0x2222222222222222222222222222222222222222";
 const STRANGER = "0x3333333333333333333333333333333333333333";
 const PROCESS = `0x${"ab".repeat(32)}`;
 const OTHER_PROCESS = `0x${"ac".repeat(32)}`;
@@ -94,7 +94,6 @@ describe("a resolve names every active order of its process, and only those", ()
     // The root as both parties signed it: processId 0. Its process id is the
     // digest of that commitment under the Core's domain, as the Core derives
     // it, and every order of the process carries that id in the store.
-    const CORE = "0x00000000000000000000000000000000000c0e01" as const;
     const TOKEN = `0x${"44".repeat(20)}` as Hex;
     const signedRoot = {
         processId: ZERO_PROCESS_ID as Hex,

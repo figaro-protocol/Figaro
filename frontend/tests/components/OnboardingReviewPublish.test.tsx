@@ -29,7 +29,6 @@ const w = vi.hoisted(() => {
         state: {} as Record<string, unknown>,
     };
 });
-const MEMBERS_REGISTRY = "0x00000000000000000000000000000000000e3b01";
 const DESIGN = `0x${"d5".repeat(32)}` as `0x${string}`;
 
 vi.mock("wagmi", async () => {
@@ -80,6 +79,7 @@ vi.mock("@/lib/shared/ipfsService", async (importOriginal) => ({
 import OnboardingReviewPage from "@/app/(app)/members/review/page";
 import { activeChain } from "@/lib/shared/chains";
 import { ZERO_ADDRESS } from "@/lib/shared/evm";
+import { CONFIGURED_MEMBERS_REGISTRY as MEMBERS_REGISTRY } from "../support/writeSiteMock";
 
 const ITEM = { id: "i1", name: "Courier run", price: "12.50", available: true };
 

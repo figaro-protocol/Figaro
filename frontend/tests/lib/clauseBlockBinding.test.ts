@@ -307,6 +307,13 @@ describe("parseBlockBinding — clause block-binding (sectioned UI half)", () =>
             design: { article: "dispute-resolution", composes: { interface: "kleros-v1", forumUrl } },
         });
 
+        /** The block is refused, with an error at the forum's URL. */
+        const expectRefused = (forumUrl: string) => {
+            const { block, errors } = parse(withUrl(forumUrl));
+            expect(block).toBeNull();
+            expect(errors.some((e) => e.path === "$.block.design.composes.forumUrl")).toBe(true);
+        };
+
         it("parses a valid https forumUrl", () => {
             const { block, errors } = parse(withUrl("https://forum.example.com/case/1"));
             expect(errors).toEqual([]);
@@ -314,33 +321,23 @@ describe("parseBlockBinding — clause block-binding (sectioned UI half)", () =>
         });
 
         it("rejects a javascript: forumUrl", () => {
-            const { block, errors } = parse(withUrl("javascript:alert(1)"));
-            expect(block).toBeNull();
-            expect(errors.some((e) => e.path === "$.block.design.composes.forumUrl")).toBe(true);
+            expectRefused("javascript:alert(1)");
         });
 
         it("rejects a data: forumUrl", () => {
-            const { block, errors } = parse(withUrl("data:text/html,<script>alert(1)</script>"));
-            expect(block).toBeNull();
-            expect(errors.some((e) => e.path === "$.block.design.composes.forumUrl")).toBe(true);
+            expectRefused("data:text/html,<script>alert(1)</script>");
         });
 
         it("rejects a plain http: forumUrl (no downgrade)", () => {
-            const { block, errors } = parse(withUrl("http://forum.example.com/case/1"));
-            expect(block).toBeNull();
-            expect(errors.some((e) => e.path === "$.block.design.composes.forumUrl")).toBe(true);
+            expectRefused("http://forum.example.com/case/1");
         });
 
         it("rejects a protocol-relative // forumUrl", () => {
-            const { block, errors } = parse(withUrl("//forum.example.com/case/1"));
-            expect(block).toBeNull();
-            expect(errors.some((e) => e.path === "$.block.design.composes.forumUrl")).toBe(true);
+            expectRefused("//forum.example.com/case/1");
         });
 
         it("rejects a whitespace-obfuscated scheme", () => {
-            const { block, errors } = parse(withUrl(" \tjavascript:alert(1)"));
-            expect(block).toBeNull();
-            expect(errors.some((e) => e.path === "$.block.design.composes.forumUrl")).toBe(true);
+            expectRefused(" \tjavascript:alert(1)");
         });
     });
 });

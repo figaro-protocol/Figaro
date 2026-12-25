@@ -19,9 +19,8 @@ import React from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import type { HydratedProcessDesign } from "@figaro-protocol/sdk";
-import { hydrateAuthored, keyOf, primeClauseSpecs } from "../lib/primeClauseSpecs";
+import { hydrateAuthored, keyOf, primeClauseSpecs, GEOCODER } from "../lib/primeClauseSpecs";
 
-const GEOCODER = "https://geocoder.invalid/search";
 const KEY = `0x${"ab".repeat(32)}` as const;
 const TWIN = `0x${"ab".repeat(8)}${"cd".repeat(24)}` as const;
 const SLUG = `process-design-${"ab".repeat(8)}`;
@@ -53,6 +52,13 @@ const registered = (h: HydratedProcessDesign | null, stakeWithdrawn = false) => 
     status: "present",
     value: { processDesignHash: KEY, registeredBy: `0x${"11".repeat(20)}`, stakeWithdrawn, hydrated: h },
 });
+
+/** The page at the design's key, the list answering `design` for it. */
+function showDesign(design: typeof m.design) {
+    m.query = `hash=${KEY}`;
+    m.design = design;
+    render(<DesignAgreements />);
+}
 
 describe("DesignAgreements", () => {
     beforeAll(async () => {
@@ -89,9 +95,7 @@ describe("DesignAgreements", () => {
     });
 
     it("well-formed: every agreement and clause title, who fills each field, the designer's value", async () => {
-        m.query = `hash=${KEY}`;
-        m.design = registered(hydrated);
-        render(<DesignAgreements />);
+        showDesign(registered(hydrated));
         await waitFor(() => expect(screen.getAllByTestId("design-agreement")).toHaveLength(2));
         expect(screen.getAllByTestId("design-clause-title")).toHaveLength(3);
         expect(screen.getByText(/It follows agreement 1\./)).toBeInTheDocument();
@@ -104,9 +108,7 @@ describe("DesignAgreements", () => {
     });
 
     it("the forum: a clause whose spec declares the dispute-resolution article is named; with none, the page says none is named", async () => {
-        m.query = `hash=${KEY}`;
-        m.design = registered(withForum);
-        render(<DesignAgreements />);
+        showDesign(registered(withForum));
         await waitFor(() => expect(screen.getByTestId("design-forum-named")).toHaveTextContent("Applicable law and forum"));
         expect(screen.queryByTestId("design-forum-none")).toBeNull();
         cleanup();
@@ -117,56 +119,44 @@ describe("DesignAgreements", () => {
     });
 
     it("failed: a failed clause read names no forum, and never says none is named", async () => {
-        m.query = `hash=${KEY}`;
-        m.design = registered(withForum);
         m.specs = { loaded: false, failed: true, readFailed: true, version: 0 };
-        render(<DesignAgreements />);
+        showDesign(registered(withForum));
         await waitFor(() => expect(screen.getByTestId("design-unread")).toBeInTheDocument());
         expect(screen.queryByTestId("design-forum-named")).toBeNull();
         expect(screen.queryByTestId("design-forum-none")).toBeNull();
     });
 
     it("optional: the designer's questions and a withdrawn stake show only when present", async () => {
-        m.query = `hash=${KEY}`;
         const withFaq = { ...hydrated, processDesign: { ...hydrated.processDesign, faq: [{ question: "Who carries it?", answer: "The second seller." }] } };
-        m.design = registered(withFaq, true);
-        render(<DesignAgreements />);
+        showDesign(registered(withFaq, true));
         await waitFor(() => expect(screen.getByText("The designer's answers.")).toBeInTheDocument());
         expect(screen.getByText("Who carries it?")).toBeInTheDocument();
         expect(screen.getByTestId("design-withdrawn")).toBeInTheDocument();
     });
 
     it("failed: a failed list read says the network could not be read, and shows no terms", async () => {
-        m.query = `hash=${KEY}`;
-        m.design = { status: "failed" };
-        render(<DesignAgreements />);
+        showDesign({ status: "failed" });
         await waitFor(() => expect(screen.getByTestId("design-unread")).toHaveTextContent("The network could not be read"));
         expect(screen.queryByTestId("design-agreement")).toBeNull();
         expect(screen.queryByTestId("design-none")).toBeNull();
     });
 
     it("failed: a registered design whose document could not be read is never called unregistered", async () => {
-        m.query = `hash=${KEY}`;
-        m.design = registered(null);
-        render(<DesignAgreements />);
+        showDesign(registered(null));
         await waitFor(() => expect(screen.getByTestId("design-doc-unread")).toHaveTextContent("A process design is registered under this key"));
         expect(screen.queryByTestId("design-none")).toBeNull();
         expect(screen.queryByTestId("design-agreement")).toBeNull();
     });
 
     it("failed: a failed clause read shows no terms", async () => {
-        m.query = `hash=${KEY}`;
-        m.design = registered(hydrated);
         m.specs = { loaded: false, failed: true, readFailed: true, version: 0 };
-        render(<DesignAgreements />);
+        showDesign(registered(hydrated));
         await waitFor(() => expect(screen.getByTestId("design-unread")).toBeInTheDocument());
         expect(screen.queryByTestId("design-clause-title")).toBeNull();
     });
 
     it("absent: a key the list holds nothing under says so", async () => {
-        m.query = `hash=${KEY}`;
-        m.design = { status: "absent" };
-        render(<DesignAgreements />);
+        showDesign({ status: "absent" });
         await waitFor(() => expect(screen.getByTestId("design-none")).toHaveTextContent("No process design is registered under this key"));
     });
 

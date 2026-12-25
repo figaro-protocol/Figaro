@@ -9,7 +9,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
-import { TX, membersRegistryClient } from "../support/writeSiteMock";
+import { TX, membersRegistryClient, CONFIGURED_MEMBERS_REGISTRY as REGISTRY } from "../support/writeSiteMock";
 
 const w = vi.hoisted(() => {
     process.env.NEXT_PUBLIC_MEMBERS_REGISTRY = "0x00000000000000000000000000000000000e3b01";
@@ -95,7 +95,6 @@ describe("usePublishMemberProfile — the registry write", () => {
     }
     const sent = () => w.write.mock.calls.map(([c]) => ({ address: c.address, functionName: c.functionName, args: c.args, value: c.value }));
     const simulated = () => (w.client.simulateContract as ReturnType<typeof vi.fn>).mock.calls.map(([c]) => ({ address: c.address, functionName: c.functionName, args: c.args, value: c.value }));
-    const REGISTRY = "0x00000000000000000000000000000000000e3b01";
 
     it("a wallet not yet registered sends register(profileURI) with the registry's stake, simulated first and held to its receipt", async () => {
         await publish();

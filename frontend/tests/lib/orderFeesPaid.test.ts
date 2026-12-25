@@ -38,9 +38,9 @@ vi.mock("@/lib/core/indexer", async (importOriginal) => ({
 vi.mock("@/lib/core/eventCache", () => ({ openHistoryView: async () => ({ client: { getTransaction: (a: { hash: string }) => h.tx(a), getTransactionReceipt: (a: { hash: string }) => h.receipt(a) } }) }));
 
 import { batchLandings, orderFeeDetails, readOrderFeePaid, readOrderFeesPaid, withOrderFees, type TransactionReader } from "@/lib/data/audit/orderFeesPaid";
+import { DESIGNER } from "../support/parties";
 
 const SENDER = "0x000000000000000000000000000000000000005e" as const;
-const DESIGNER = "0x00000000000000000000000000000000000000d1" as const;
 const DAO = "0x00000000000000000000000000000000000000da" as const;
 const hash = (b: string) => `0x${b.repeat(32)}` as `0x${string}`;
 /** A bundle that pays 0.0006 and 0.0004 ETH, then makes one call. */

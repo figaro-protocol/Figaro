@@ -58,6 +58,26 @@ function chainHolds(kind: Hex, registered: unknown[], withdrawn: unknown[], regi
     );
 }
 
+/** Each key with whether its deposit was withdrawn, as a read that keeps the withdrawn entry lists them. */
+const BOTH_WITH_THE_WITHDRAWN_FLAGGED = [
+    [KEY_LIVE, false],
+    [KEY_GONE, true],
+];
+
+/** The chain holds two registrations of `kind`, KEY_LIVE's and KEY_GONE's,
+ *  and the withdrawal of KEY_GONE's deposit. */
+function chainHoldsLiveAndGone(kind: Hex) {
+    chainHolds(
+        kind,
+        [
+            keyRegistryLog("Registered", { kind, key: KEY_LIVE, registeredBy: REGISTRANT, contentURI: "ipfs://live" }, 5n),
+            keyRegistryLog("Registered", { kind, key: KEY_GONE, registeredBy: REGISTRANT, contentURI: "ipfs://gone" }, 4n),
+        ],
+        [keyRegistryLog("DepositWithdrawn", { kind, key: KEY_GONE, registeredBy: REGISTRANT, amount: 1n }, 6n)],
+        "Registered",
+    );
+}
+
 async function settled(result: { current: { read: { status: string } } }) {
     await waitFor(() => expect(result.current.read.status).not.toBe("pending"));
     return result.current.read as unknown as { status: string; value?: Array<Record<string, unknown>> };
@@ -70,15 +90,7 @@ describe("a withdrawn entry leaves view in the registry hooks", () => {
     });
 
     it("agreements: the network-wide read drops the withdrawn one; the wallet's read and includeWithdrawn keep it flagged", async () => {
-        chainHolds(
-            AGREEMENT_KIND,
-            [
-                keyRegistryLog("Registered", { kind: AGREEMENT_KIND, key: KEY_LIVE, registeredBy: REGISTRANT, contentURI: "ipfs://live" }, 5n),
-                keyRegistryLog("Registered", { kind: AGREEMENT_KIND, key: KEY_GONE, registeredBy: REGISTRANT, contentURI: "ipfs://gone" }, 4n),
-            ],
-            [keyRegistryLog("DepositWithdrawn", { kind: AGREEMENT_KIND, key: KEY_GONE, registeredBy: REGISTRANT, amount: 1n }, 6n)],
-            "Registered",
-        );
+        chainHoldsLiveAndGone(AGREEMENT_KIND);
 
         const all = renderHook(() => usePublishedAgreements(undefined));
         const allRead = await settled(all.result);
@@ -87,10 +99,7 @@ describe("a withdrawn entry leaves view in the registry hooks", () => {
 
         const own = renderHook(() => usePublishedAgreements(REGISTRANT));
         const ownRead = await settled(own.result);
-        expect(ownRead.value?.map((r) => [r.agreementHash, r.stakeWithdrawn])).toEqual([
-            [KEY_LIVE, false],
-            [KEY_GONE, true],
-        ]);
+        expect(ownRead.value?.map((r) => [r.agreementHash, r.stakeWithdrawn])).toEqual(BOTH_WITH_THE_WITHDRAWN_FLAGGED);
 
         const opted = renderHook(() => usePublishedAgreements(undefined, { includeWithdrawn: true }));
         const optedRead = await settled(opted.result);
@@ -98,15 +107,7 @@ describe("a withdrawn entry leaves view in the registry hooks", () => {
     });
 
     it("process designs: the network-wide read drops the withdrawn one; the wallet's read keeps it flagged", async () => {
-        chainHolds(
-            PROCESS_DESIGN_KIND,
-            [
-                keyRegistryLog("Registered", { kind: PROCESS_DESIGN_KIND, key: KEY_LIVE, registeredBy: REGISTRANT, contentURI: "ipfs://live" }, 5n),
-                keyRegistryLog("Registered", { kind: PROCESS_DESIGN_KIND, key: KEY_GONE, registeredBy: REGISTRANT, contentURI: "ipfs://gone" }, 4n),
-            ],
-            [keyRegistryLog("DepositWithdrawn", { kind: PROCESS_DESIGN_KIND, key: KEY_GONE, registeredBy: REGISTRANT, amount: 1n }, 6n)],
-            "Registered",
-        );
+        chainHoldsLiveAndGone(PROCESS_DESIGN_KIND);
 
         const all = renderHook(() => useAllPublishedProcessDesigns());
         const allRead = await settled(all.result);
@@ -115,29 +116,15 @@ describe("a withdrawn entry leaves view in the registry hooks", () => {
 
         const own = renderHook(() => usePublishedProcessDesigns(REGISTRANT));
         const ownRead = await settled(own.result);
-        expect(ownRead.value?.map((r) => [r.processDesignHash, r.stakeWithdrawn])).toEqual([
-            [KEY_LIVE, false],
-            [KEY_GONE, true],
-        ]);
+        expect(ownRead.value?.map((r) => [r.processDesignHash, r.stakeWithdrawn])).toEqual(BOTH_WITH_THE_WITHDRAWN_FLAGGED);
     });
 
     it("clauses: the hook flags the withdrawn one, and the offering predicate drops it", async () => {
-        chainHolds(
-            CLAUSE_KIND,
-            [
-                keyRegistryLog("Registered", { kind: CLAUSE_KIND, key: KEY_LIVE, contentURI: "ipfs://live", registeredBy: REGISTRANT }, 5n),
-                keyRegistryLog("Registered", { kind: CLAUSE_KIND, key: KEY_GONE, contentURI: "ipfs://gone", registeredBy: REGISTRANT }, 4n),
-            ],
-            [keyRegistryLog("DepositWithdrawn", { kind: CLAUSE_KIND, key: KEY_GONE, registeredBy: REGISTRANT, amount: 1n }, 6n)],
-            "Registered",
-        );
+        chainHoldsLiveAndGone(CLAUSE_KIND);
 
         const { result } = renderHook(() => useAllRegisteredClauses());
         const read = await settled(result);
-        expect(read.value?.map((r) => [r.clauseKey, r.stakeWithdrawn])).toEqual([
-            [KEY_LIVE, false],
-            [KEY_GONE, true],
-        ]);
+        expect(read.value?.map((r) => [r.clauseKey, r.stakeWithdrawn])).toEqual(BOTH_WITH_THE_WITHDRAWN_FLAGGED);
         const offered = (read.value as Array<{ clauseKey: string; stakeWithdrawn: boolean }>).filter(isLiveRegistration);
         expect(offered.map((r) => r.clauseKey)).toEqual([KEY_LIVE]);
     });

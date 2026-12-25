@@ -13,7 +13,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { decodeFunctionData, encodeFunctionData, type Abi } from "viem";
 import { MEMBERS_REGISTRY_ABI } from "@figaro-protocol/sdk";
-import { TX, membersRegistryClient } from "../support/writeSiteMock";
+import { TX, membersRegistryClient, CONFIGURED_MEMBERS_REGISTRY as REGISTRY } from "../support/writeSiteMock";
 
 const w = vi.hoisted(() => {
     process.env.NEXT_PUBLIC_MEMBERS_REGISTRY = "0x00000000000000000000000000000000000e3b01";
@@ -25,7 +25,6 @@ const w = vi.hoisted(() => {
         registered: false,
     };
 });
-const REGISTRY = "0x00000000000000000000000000000000000e3b01";
 const STAKE = 5n * 10n ** 16n;
 
 vi.mock("wagmi", async () => {

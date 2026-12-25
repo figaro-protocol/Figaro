@@ -27,9 +27,9 @@ import {
 import { ANVIL_KEYS } from "../anvilAccounts";
 import { signCommitment } from "../support/signedOrder";
 import { madeUpCommitment } from "../support/madeUpCommitment";
+import { CORE } from "../support/parties";
 
 const CHAIN_ID = 31337;
-const CORE = "0x0Dac9D673a37cEAfc220eb0B5646375A6Eb88cb5" as const;
 
 vi.mock("@/lib/core/contracts", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@/lib/core/contracts")>();
@@ -39,7 +39,7 @@ vi.mock("@/lib/core/contracts", async (importOriginal) => {
         // the order readers tell a batched commit by its emitter's address.
         CONTRACTS: {
             ...actual.CONTRACTS,
-            core: "0x0Dac9D673a37cEAfc220eb0B5646375A6Eb88cb5",
+            core: (await import("../support/parties")).CORE,
             get batchVerifier() { return getBatchVerifierMock() ?? ""; },
         },
         getBatchVerifier: () => getBatchVerifierMock(),

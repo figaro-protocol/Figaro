@@ -3,6 +3,7 @@ import { extractContract } from "@/lib/data/audit/contractExtract";
 import { OrderState, type Order } from "@/lib/core/store";
 import { computeCheckoutHash, type Agreement } from "@figaro-protocol/sdk";
 import { leafAgreement } from "../support/leafAgreement";
+import { BUYER, SELLER } from "../support/parties";
 
 // The evidence a forum reads states only what the evidence holds: an order's
 // place in its process comes from the chain (a root order's cumulative value
@@ -10,8 +11,6 @@ import { leafAgreement } from "../support/leafAgreement";
 // from the topology leaf its agreement carries (`Agreement.follows`), and only
 // when that agreement's leaves hash to the order's own `checkoutHash`. No order
 // is reported as a root for lacking one.
-const BUYER = "0x1111111111111111111111111111111111111111";
-const SELLER = "0x2222222222222222222222222222222222222222";
 const PARENT = `0x${"aa".repeat(32)}`;
 
 /** An order committed over `committed`: its `checkoutHash` is the merkle root of that agreement's leaves. */

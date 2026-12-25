@@ -19,7 +19,10 @@ import { hashCommitmentStruct, type Hex, type HydratedProcessDesign } from "@fig
 
 const INPUT_TOKEN = "0x00000000000000000000000000000000000000f1" as const;
 
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).signingWagmiMock({ address: () => "0x1111111111111111111111111111111111111111" }));
+vi.mock("wagmi", async () => {
+    const { BUYER } = await import("../support/parties");
+    return (await import("../support/wagmiMock")).signingWagmiMock({ address: () => BUYER });
+});
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x0Dac9D673a37cEAfc220eb0B5646375A6Eb88cb5" }));
 vi.mock("@/lib/composability/contracts", async (importOriginal) => ({
@@ -54,10 +57,8 @@ import type { OrderPreview } from "@/lib/checkout/orderPreview";
 import type { BoundProcessDesign } from "@/lib/registries/useMemberBoundProcessDesigns";
 import { hydrateAuthored, keyOf, pinSpec, primeClauseSpecs } from "./primeClauseSpecs";
 import { loadPinnedBesideFiles } from "../support/pinnedSpec";
+import { BUYER, TOKEN, SELLER } from "../support/parties";
 
-const BUYER = "0x1111111111111111111111111111111111111111" as const;
-const LEAD = "0x2222222222222222222222222222222222222222" as const;
-const TOKEN = "0x3333333333333333333333333333333333333333" as const;
 
 // A made-up clause for the sub-orders, with no committed field.
 const SERVICE = pinSpec({
@@ -85,7 +86,7 @@ beforeAll(async () => {
     }, { compose: false });
     params = {
         buyer: BUYER,
-        leadSellerAddress: LEAD,
+        leadSellerAddress: SELLER,
         token: TOKEN,
         payment: 1_000_001n,
         lineItems: [{ itemId: "i1", name: "Coffee", quantity: 1, unitPrice: "1000001" }],

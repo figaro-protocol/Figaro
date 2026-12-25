@@ -10,7 +10,7 @@
  * wire carry neither the private value nor a public term.
  */
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { BUYER } from "../support/parties";
+import { BUYER, CORE } from "../support/parties";
 import { privateKeyToAccount } from "viem/accounts";
 import { signedKeyRead } from "../support/signedSealingKey";
 import { signCommitment } from "../support/signedOrder";
@@ -41,11 +41,10 @@ import { keyOf, pinSpec, primeClauseSpecs } from "./primeClauseSpecs";
 import { loadPinnedBesideFiles } from "../support/pinnedSpec";
 import { coffeeCheckout, pricing, rootAndSubDesign } from "../support/racedCheckout";
 import { ANVIL_KEYS } from "../anvilAccounts";
-import { BLINDING_FIELD } from "../support/privateGradeClause";
+import { BLINDING_FIELD, PRIVATE_PLACE as SECRET } from "../support/privateGradeClause";
 
-const CORE = "0x0Dac9D673a37cEAfc220eb0B5646375A6Eb88cb5" as const;
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
-    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x0Dac9D673a37cEAfc220eb0B5646375A6Eb88cb5" }));
+    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: (await import("../support/parties")).CORE }));
 
 const CHAIN_ID = 31337;
 const A = privateKeyToAccount(ANVIL_KEYS[1]);
@@ -54,7 +53,6 @@ const C = privateKeyToAccount(ANVIL_KEYS[3]);
 const ACCOUNTS = [A, B, C];
 
 /** The private value: a string no other byte of a payload carries. */
-const SECRET = "Back door of 41 Quay Street";
 const PRIVATE = pinSpec({
     clauseId: "test-race-drop-off",
     version: 1,

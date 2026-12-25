@@ -7,13 +7,12 @@ import { deriveProcessModelFromRuntime } from "@/lib/semantic/deriveProcessModel
 import { OrderState, orderFromSdk, type Order } from "@/lib/core/store";
 import { orderCommittedLog, orderResolvedLog, processResolvedLog, word } from "./__fixtures__/coreLogs";
 import type { ProcessSummary } from "@/lib/core/walletProcessQueries";
+import { BUYER, SELLER, CORE } from "../support/parties";
 
 // The receipt after resolution states what came BACK to this wallet. The
 // buyer's bond carried the payment, so its refund is the bond less that
 // payment; the seller's bond is refunded whole. The beta panel's buyer read
 // "Bond returned: 6" for a 3 MOCK order — the locked amount, not the refund.
-const BUYER = "0x1111111111111111111111111111111111111111";
-const SELLER = "0x2222222222222222222222222222222222222222";
 const PROCESS = `0x${"ab".repeat(32)}`;
 
 const order: Order = {
@@ -97,7 +96,6 @@ describe("what resolution refunds on a sub-order whose running total is not its 
 // events carry no bond, so each refund shown is derived from the payment and
 // the running total the commit event holds, on a sub-order where the two differ.
 describe("what resolution refunds on orders read from the chain's logs", () => {
-    const CORE = "0x00000000000000000000000000000000000000c0";
     const SUB_SELLER = "0x4444444444444444444444444444444444444444";
     const ROOT_ORDER = word(0x01);
     const SUB_ORDER = word(0x02);

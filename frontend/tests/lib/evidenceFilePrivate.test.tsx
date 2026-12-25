@@ -41,9 +41,8 @@ import { pinSpec } from "./primeClauseSpecs";
 import { madeUpOrder } from "../support/madeUpOrder";
 import { loadPinned, loadPinnedSpecs } from "../support/pinnedSpec";
 import { BLINDING_FIELD, privateGradeClause } from "../support/privateGradeClause";
+import { BUYER, SELLER } from "../support/parties";
 
-const BUYER = "0x00000000000000000000000000000000000000b1";
-const SELLER = "0x00000000000000000000000000000000000000a1";
 const BLINDING = `0x${"3c".repeat(32)}`;
 
 const PRIVATE = pinSpec({

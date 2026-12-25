@@ -6,7 +6,7 @@ import { ADDRESS_SERVICE_NEEDS_NODE_LINE, DEFAULT_IPFS_SERVICE, MAX_IPFS_DOCUMEN
 import { checkContentAddress, parseIpfsUri } from "@figaro-protocol/sdk";
 import { DEFAULT_PIN_SERVICE_INTERFACE, PIN_STATUS_INTERVAL_MS, PIN_STATUS_READS, pinServiceInterface, registerPinServiceInterface, type AddressPinner } from "@/lib/shared/contentPublishers";
 import { setUserEndpoints } from "../support/browserState";
-import { cidOf } from "../support/contentAddress";
+import { cidOf, RAW_BLOCK_CID as CID } from "../support/contentAddress";
 
 /** The address of the file a multipart publish carries. */
 async function addressOfFormFile(body: unknown): Promise<string> {
@@ -863,7 +863,6 @@ describe("ipfsService", () => {
  */
 describe("the Pinning Service API pin: published only once it reads pinned", () => {
     const API = "https://psa.example.net";
-    const CID = "bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy";
     const status = (s: string) => jsonAnswer({ requestid: "r1", status: s, created: "", pin: { cid: CID }, delegates: [] }, 202);
 
     function pinner(): AddressPinner {

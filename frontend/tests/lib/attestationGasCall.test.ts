@@ -24,10 +24,10 @@ import { commitmentOrderHash } from "@/lib/core/signedCommitment";
 import { madeUpCommitment } from "../support/madeUpCommitment";
 import { OrderState, type Order } from "@/lib/core/store";
 import type { CapabilityActionDescriptor } from "@/lib/semantic/models";
+import { BUYER } from "../support/parties";
 
 const CHAIN = 31337;
 const COORDINATOR = "0x00000000000000000000000000000000000a7701";
-const BUYER = "0x1111111111111111111111111111111111111111";
 const KEY = `0x${"ab".repeat(32)}` as `0x${string}`;
 // A later order of its process: its signed processId is the one the row carries.
 const COMMITMENT = madeUpCommitment({

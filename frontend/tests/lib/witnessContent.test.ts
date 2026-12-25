@@ -41,7 +41,7 @@ import { getClauseSpec } from "@/lib/shared/clauseSpecSource";
 import { extractProcessLogs } from "@/lib/data/audit/processLogsExtract";
 import type { Order } from "@/lib/core/store";
 import { keyOf, pinSpec, primeClauseSpecs } from "./primeClauseSpecs";
-import { storageEntries } from "../support/browserState";
+import { storageEntries, storageRefusesWrites } from "../support/browserState";
 import { loadPinned, loadPinnedSpecs } from "../support/pinnedSpec";
 import { clauseBlock, termClause } from "../support/termClause";
 import { BLINDING_FIELD } from "../support/privateGradeClause";
@@ -296,7 +296,7 @@ describe("the attester keeps its own private witness content", () => {
 
     it("says refused when the browser will not keep it, so the caller sends nothing", () => {
         window.localStorage.clear();
-        const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("quota"); });
+        const setItem = storageRefusesWrites();
         try {
             expect(keepPrivateWitnessContent(H, { orderHash: ORDER, clauseId: PRIVATE.clauseKey, stage: 1, content: privateContent() })).toBe("refused");
         } finally {

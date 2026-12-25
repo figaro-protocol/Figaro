@@ -13,17 +13,14 @@ import { requiredCoSellerClauses } from "@/lib/registries/processDesignChoices";
 import type { BoundProcessDesign } from "@/lib/registries/useMemberBoundProcessDesigns";
 import { parseMemberCatalogDocument } from "@/lib/registries/memberCatalogMetadataParser";
 import { primeClauseSpecs, referenceProcessDesign } from "./primeClauseSpecs";
+import { BUYER, TOKEN, SELLER, SELLER_2 as COURIER } from "../support/parties";
 
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x0Dac9D673a37cEAfc220eb0B5646375A6Eb88cb5" }));
 
-const BUYER = "0x1111111111111111111111111111111111111111" as const;
-const LEAD = "0x2222222222222222222222222222222222222222" as const;
-const COURIER = "0x4444444444444444444444444444444444444444" as const;
-const TOKEN = "0x3333333333333333333333333333333333333333" as const;
 
 const catalogsWith = (courierItems: Array<{ id: string; name: string; price: string; available: boolean }>) => [
-    { address: LEAD, name: "Kitchen", items: [] },
+    { address: SELLER, name: "Kitchen", items: [] },
     { address: COURIER, name: "Courier", items: courierItems },
 ] as never;
 
@@ -45,7 +42,7 @@ const ITEMS = [
 
 const breakdown = (processDesign: BoundProcessDesign, items: typeof ITEMS) => deriveKitBreakdown({
     pickedProcessDesign: processDesign,
-    leadAddress: LEAD,
+    leadAddress: SELLER,
     sellerCatalogs: catalogsWith(items),
     cartTotal: 10n,
     clauseFills: {},
@@ -59,7 +56,7 @@ const breakdown = (processDesign: BoundProcessDesign, items: typeof ITEMS) => de
 const plan = (processDesign: BoundProcessDesign, items: typeof ITEMS) => planProcessOrders(
     {
         buyer: BUYER,
-        leadSellerAddress: LEAD,
+        leadSellerAddress: SELLER,
         token: TOKEN,
         payment: 10n,
         lineItems: [{ itemId: "meal", name: "Meal", quantity: 1, unitPrice: "10" }],

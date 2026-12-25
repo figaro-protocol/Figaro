@@ -6,6 +6,7 @@ import { processDesignChoice } from "../support/processDesignChoice";
 import { MemberCard } from "@/app/(app)/discover/_components/MemberCard";
 import { profileToListing } from "@/lib/registries/memberListing";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
+import { IMAGE_CID as CID } from "../support/contentAddress";
 
 /**
  * A card shows the image its document names, and nothing in its place when
@@ -19,7 +20,6 @@ vi.mock("@/lib/registries/useMemberResolutionHistory", () => ({
 
 const CHOICE = processDesignChoice();
 
-const CID = "bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi";
 
 describe("a process design's image on its card", () => {
     it("renders the image the document names, with the designer's words as alt", () => {

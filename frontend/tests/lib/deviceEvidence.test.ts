@@ -18,6 +18,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { keccak256, toHex, type Hex } from "viem";
 import { canonicalContentHash } from "@figaro-protocol/sdk";
+import { SELLER_2 } from "../support/parties";
 
 vi.mock("@/lib/shared/deviceLocation", () => ({
     getDeviceLocation: async () => ({ lat: 52.3702, lon: 4.8952, accuracyM: 12 }),
@@ -135,7 +136,7 @@ describe("the public artifact of a device capture", () => {
 
 describe("a raw capture belongs to the wallet that made it, on its chain", () => {
     const FIRST = { address: "0x00000000000000000000000000000000000000a1", chainId: 31337 };
-    const SECOND = { address: "0x00000000000000000000000000000000000000b2", chainId: 31337 };
+    const SECOND = { address: SELLER_2, chainId: 31337 };
     const FIRST_ON_OTHER_CHAIN = { address: FIRST.address, chainId: 11155111 };
     const URI = "ipfs://bafkreiaaaacapture";
 

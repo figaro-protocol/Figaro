@@ -20,9 +20,8 @@ vi.mock("@react-pdf/renderer", () => {
 import { AuditBundlePdf } from "@/lib/data/audit/pdfBundle";
 import { buildAuditBundle } from "@/lib/data/audit/auditBundle";
 import { madeUpOrder } from "../support/madeUpOrder";
+import { BUYER, SELLER } from "../support/parties";
 
-const BUYER = "0x1111111111111111111111111111111111111111";
-const SELLER = "0x2222222222222222222222222222222222222222";
 const AGREEMENT: Agreement = { version: "a1", buyer: BUYER, seller: SELLER, clauses: [{ clause: `0x${"0a".repeat(32)}`, data: { note: "a" } }] };
 const ORDER = madeUpOrder({ buyer: BUYER, seller: SELLER, commitDeadline: 0n, checkoutHash: computeCheckoutHash(AGREEMENT) });
 

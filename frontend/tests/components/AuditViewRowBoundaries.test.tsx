@@ -19,10 +19,9 @@ import React from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import "../support/clauseSpecsLoaded";
 import "../support/auditPageQuiet";
-import { BUYER, ORDER, PROCESS, SELLER, TOKEN } from "../support/parties";
+import { BUYER, ORDER, PROCESS, SELLER, TOKEN, SELLER_2 } from "../support/parties";
 import { render, screen, within } from "@testing-library/react";
 
-const SUB_SELLER = "0x00000000000000000000000000000000000000a2" as const;
 const ORDERS = { status: "present", value: [{ orderHash: ORDER, processId: PROCESS, checkoutHash: `0x${"cd".repeat(32)}`, buyer: BUYER, seller: SELLER }] };
 const { rows, agreementReads, ordersRead } = vi.hoisted(() => ({
     rows: [] as unknown[],
@@ -112,7 +111,7 @@ describe("/audit/view — every row names what backs it", () => {
             madeUpOrder({ orderHash: hash, processId: PROCESS, buyer: BUYER, seller, token: TOKEN, payment, runningTotal, state, blockNumber });
         ordersRead.current = present([
             order(`0x${"01".repeat(32)}`, SELLER, 100n, 100n, OrderState.Resolved, 4),
-            order(`0x${"02".repeat(32)}`, SUB_SELLER, 60n, 160n, OrderState.Active, 5),
+            order(`0x${"02".repeat(32)}`, SELLER_2, 60n, 160n, OrderState.Active, 5),
         ]);
         render(<ProcessFinancialsView processId={PROCESS} read={ordersRead.current as never} />);
         const lines = await screen.findAllByTestId("document-line");

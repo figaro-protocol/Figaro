@@ -60,9 +60,8 @@ describe("CheckoutView — a refused breakdown row refuses the order before the 
 
     it("a co-seller with no available item: no figure, its own notice, button disabled, no total", async () => {
         render(<CheckoutView sellerAddress={SELLER} />);
-        const notice = await screen.findByTestId("kit-row-refusal-agreement-1");
         const sentence = "Courier offers no available item for this order, or its catalog could not be read. This order cannot be placed.";
-        expect(notice.textContent).toBe(sentence);
+        expect((await screen.findByTestId("kit-row-refusal-agreement-1")).textContent).toBe(sentence);
         expect(screen.queryByTestId("kit-row-payment-agreement-1")).toBeNull();
         expect(screen.getByTestId("btn-place-order")).toBeDisabled();
         expect(screen.getByTestId("checkout-refusals").textContent).toBe(sentence);

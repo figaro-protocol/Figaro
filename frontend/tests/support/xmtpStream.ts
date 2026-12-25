@@ -33,6 +33,10 @@ export function controllableStream() {
  *
  *     vi.mock("@xmtp/browser-sdk", async () => (await import("../support/xmtpStream")).xmtpSdkMock(() => stream));
  */
+/** The wallet a test opens its channel as, and the wallet that writes to it, each in mixed case. */
+export const OWN_WALLET = "0xAaAa000000000000000000000000000000000001";
+export const COUNTERPARTY = "0xBbBb000000000000000000000000000000000002";
+
 /** The inbox of the client `xmtpSdkMock` creates with `ownInbox`. */
 export const OWN_INBOX = "own-inbox";
 

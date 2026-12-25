@@ -133,8 +133,7 @@ describe("a ceremony over a transport registered by role name", () => {
 
         connect(SELLER_ACCOUNT);
         render(panel());
-        const detail = await screen.findByTestId("interaction-address-detail", undefined, { timeout: 5000 });
-        expect(detail.textContent).toContain("Ada Door");
+        expect((await screen.findByTestId("interaction-address-detail", undefined, { timeout: 5000 })).textContent).toContain("Ada Door");
         await screen.findByTestId("interaction-address-verified", undefined, { timeout: 5000 });
 
         // The seller's key, the buyer's key and the buyer's wrapped detail,

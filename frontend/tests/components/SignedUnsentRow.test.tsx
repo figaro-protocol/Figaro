@@ -68,6 +68,17 @@ function renderRow(entry: SignedOrderCopy, address: string | undefined, opts: {
     );
 }
 
+/** Copy is pressed on the row of `orderId`, the counterparty's key read
+ *  through `readKey`: nothing is copied, and the order is held as `hold`. */
+async function expectCopyHeld(orderId: string, readKey: SealingKeyReader, hold: SealingKeyHold) {
+    const writeText = clipboard();
+    const onHold = vi.fn();
+    renderRow({ orderId, payload: PAYLOAD }, PAYLOAD.commitment.buyer, { readKey, onHold });
+    await act(async () => { fireEvent.click(screen.getByTestId("btn-copy-unsent")); });
+    await waitFor(() => expect(onHold).toHaveBeenCalledWith(hold));
+    expect(writeText).not.toHaveBeenCalled();
+}
+
 describe("SignedUnsentRow", () => {
     it("names the seller when the connected wallet is the buyer", () => {
         renderRow({ orderId: "o1", payload: PAYLOAD }, PAYLOAD.commitment.buyer);
@@ -107,12 +118,7 @@ describe("SignedUnsentRow", () => {
     });
 
     it("with no key published, Copy copies nothing and holds the order", async () => {
-        const writeText = clipboard();
-        const onHold = vi.fn();
-        renderRow({ orderId: "o6", payload: PAYLOAD }, PAYLOAD.commitment.buyer, { readKey: keyAbsent, onHold });
-        await act(async () => { fireEvent.click(screen.getByTestId("btn-copy-unsent")); });
-        await waitFor(() => expect(onHold).toHaveBeenCalledWith("no-key"));
-        expect(writeText).not.toHaveBeenCalled();
+        await expectCopyHeld("o6", keyAbsent, "no-key");
     });
 
     it("with no key published, the held row says the counterparty must publish its key first, and offers no other way to send", () => {
@@ -125,21 +131,11 @@ describe("SignedUnsentRow", () => {
     });
 
     it("a failed profile read is never read as no key: Copy copies nothing, and the row says the read failed", async () => {
-        const writeText = clipboard();
-        const onHold = vi.fn();
-        renderRow({ orderId: "o9", payload: PAYLOAD }, PAYLOAD.commitment.buyer, { readKey: keyFailed, onHold });
-        await act(async () => { fireEvent.click(screen.getByTestId("btn-copy-unsent")); });
-        await waitFor(() => expect(onHold).toHaveBeenCalledWith("read-failed"));
-        expect(writeText).not.toHaveBeenCalled();
+        await expectCopyHeld("o9", keyFailed, "read-failed");
     });
 
     it("a read still in flight copies nothing either", async () => {
-        const writeText = clipboard();
-        const onHold = vi.fn();
-        renderRow({ orderId: "o10", payload: PAYLOAD }, PAYLOAD.commitment.buyer, { readKey: keyPending, onHold });
-        await act(async () => { fireEvent.click(screen.getByTestId("btn-copy-unsent")); });
-        await waitFor(() => expect(onHold).toHaveBeenCalledWith("read-failed"));
-        expect(writeText).not.toHaveBeenCalled();
+        await expectCopyHeld("o10", keyPending, "read-failed");
     });
 
     it("the failed-read hold names the counterparty", () => {

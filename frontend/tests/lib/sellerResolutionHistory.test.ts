@@ -28,9 +28,9 @@ vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: VERIFIER }, coordinator: () => COORDINATOR, batchVerifier: () => VERIFIER }));
 
 import { getSellerResolutionHistory } from "@/lib/registries/memberResolutionHistory";
+import { BUYER } from "../support/parties";
 
 const MEMBER = "0x00000000000000000000000000000000000000a1";
-const BUYER = "0x00000000000000000000000000000000000000b1";
 const CO_SELLER = "0x00000000000000000000000000000000000000c1";
 const TOKEN = `0x${"77".repeat(20)}`;
 const CLAUSE = `0x${"cc".repeat(32)}`;

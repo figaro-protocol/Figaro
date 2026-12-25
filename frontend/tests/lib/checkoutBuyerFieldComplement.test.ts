@@ -21,8 +21,8 @@ import {
 import { hydrateAuthored, pinSpec, authoredSpec } from "./primeClauseSpecs";
 import { loadPinnedSpecs } from "../support/pinnedSpec";
 import { groupsOf, rowOf } from "../support/agreementGroups";
+import { PINNED_TOKEN as TOKEN } from "../support/parties";
 
-const TOKEN = "0x6Bb43E3C52dd24CEeD652B9069A97cc9E21c99EB" as const;
 
 const withField = (spec: Record<string, unknown>, field: Record<string, unknown>) =>
     ({ ...spec, title: `${spec.title} (lookalike)`, fields: [...(spec.fields as unknown[]), field] });

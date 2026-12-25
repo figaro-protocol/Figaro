@@ -10,7 +10,7 @@ import React from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import "../support/auditNoVerdict";
 import "../support/clauseSpecsLoaded";
-import { ORDER, PROCESS } from "../support/parties";
+import { ORDER, PROCESS, BUYER, SELLER } from "../support/parties";
 import { render, screen } from "@testing-library/react";
 
 const HELD_REF = `0x${"e1".repeat(32)}`;
@@ -88,8 +88,6 @@ describe("ProcessClauseEvidence names missing only what this device does not hol
 });
 
 describe("ProcessClauseEvidence tells a withheld clause from a clause signed with no field", () => {
-    const BUYER = "0x00000000000000000000000000000000000000b1";
-    const SELLER = "0x00000000000000000000000000000000000000a1";
 
     async function renderWith(values: Record<string, Record<string, unknown>>, withhold: boolean) {
         const built = buildOrderAgreement(BUYER, SELLER, values, specSource());

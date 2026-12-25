@@ -41,7 +41,7 @@ import { usePublicClient } from "wagmi";
 import { requirePresent, simulateWriteVerify, type ContractCall } from "@/lib/shared/contractWrite";
 import { useTrackedWrite } from "@/lib/shared/useTrackedWrite";
 import { membersRegistryCall } from "@/lib/registries/useMembersRegistry";
-import { MEMBERS_REGISTRY_NAME, readRegistrationDeposit } from "@/lib/registries/registrationDeposit";
+import { MEMBERS_REGISTRY_NAME, NO_STAKE_CLIENT, readRegistrationDeposit } from "@/lib/registries/registrationDeposit";
 import { DEFAULT_IPFS_SERVICE } from "@/lib/shared/ipfsService";
 import {
     parseMemberProfileDocument,
@@ -88,7 +88,7 @@ export function usePublishMemberProfile() {
 
     async function publish(input: PublishMemberInput): Promise<PublishMemberOutcome> {
         const registry = requirePresent(getMembersRegistry(), "MembersRegistry address not configured (NEXT_PUBLIC_MEMBERS_REGISTRY).");
-        const client = requirePresent(publicClient, "No public client available to read the registration stake.");
+        const client = requirePresent(publicClient, NO_STAKE_CLIENT);
         // The profile is pinned in public: refuse, before any pin, a value
         // of a private field or of a clause whose spec cannot be read. The
         // catalog's own items are checked where it is pinned

@@ -13,6 +13,8 @@ export const DELEGATION_MANAGER = "0xdb9B1e94B5b69Df7e401DDbedE43491141047dB3";
 export const QUOTE_DAO = "0x00000000000000000000000000000000000da001";
 /** The founder `deployments/31337.expected.json` states. */
 export const QUOTE_FOUNDER = "0x00000000000000000000000000000000000f0de5";
+/** The registrant of the order's process design, the fee's third recipient. */
+export const QUOTE_DESIGNER = "0x00000000000000000000000000000000000de501";
 /** The delegation the wallet grants. */
 export const GRANTED = "0xabcd";
 

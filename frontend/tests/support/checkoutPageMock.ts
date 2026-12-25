@@ -14,6 +14,8 @@ import { vi } from "vitest";
 import type { DispatchRaceStep, useDispatchRace } from "@/lib/checkout/dispatchRace";
 import { BUYER, SELLER } from "./parties";
 
+/** What the checkout and the sign page say to a wallet that is both sides of an order. */
+export const ONE_WALLET_LINE = "This frontend does not place an order whose buyer and seller are one wallet; the SDK and the Core do.";
 export const CO_SELLER = "0x00000000000000000000000000000000000000cc";
 export const DENOM = "0x00000000000000000000000000000000000000d2";
 export const FUNDING_TOKEN = "0x00000000000000000000000000000000000000f1";

@@ -37,13 +37,11 @@ vi.mock("@/lib/shared/clauseSpecSource", () => ({
 }));
 
 import { buildProcessTimeline } from "@/lib/data/audit/processTimeline";
+import { BUYER, SELLER } from "../support/parties";
 
 const PROCESS = word(0xab);
 const ORDER = word(0x0d);
-const BUYER = "0x00000000000000000000000000000000000000b1" as const;
-const SELLER = "0x00000000000000000000000000000000000000a1" as const;
 const CLAUSE = word(0xc1a);
-const TOKEN = "0x00000000000000000000000000000000000000c1";
 
 // Each log carries the args the cache attaches: decoded back from the encoded
 // topics and data, so the args cannot differ from the bytes.

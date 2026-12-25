@@ -190,6 +190,15 @@ describe("the catalog publish", () => {
     });
 });
 
+/** `send` refuses a private value and a value of an unread spec, each by
+ *  its own words; nothing is pinned, and `sent` is not called. */
+async function expectPrivateAndUnreadRefused(send: (key: Hex) => Promise<Error | undefined>, sent: unknown) {
+    expect((await send(PRIVATE.clauseKey))?.message).toMatch(/the member profile is pinned in public.*private field grade/);
+    expect((await send(UNREAD))?.message).toMatch(/spec could not be read/);
+    expect(s.pins).toEqual([]);
+    expect(sent).not.toHaveBeenCalled();
+}
+
 describe("the profile publish", () => {
     function publish(key: Hex) {
         const { result } = renderHook(() => usePublishMemberProfile());
@@ -200,10 +209,7 @@ describe("the profile publish", () => {
     }
 
     it("refuses a private value and a value of an unread spec, and pins nothing", async () => {
-        expect((await publish(PRIVATE.clauseKey))?.message).toMatch(/the member profile is pinned in public.*private field grade/);
-        expect((await publish(UNREAD))?.message).toMatch(/spec could not be read/);
-        expect(s.pins).toEqual([]);
-        expect(s.write).not.toHaveBeenCalled();
+        await expectPrivateAndUnreadRefused(publish, s.write);
     });
 
     it("pins a value of a field with no disposition", async () => {
@@ -220,10 +226,7 @@ describe("the profile update", () => {
     }
 
     it("refuses a private value and a value of an unread spec, and pins nothing", async () => {
-        expect((await save(PRIVATE.clauseKey))?.message).toMatch(/the member profile is pinned in public.*private field grade/);
-        expect((await save(UNREAD))?.message).toMatch(/spec could not be read/);
-        expect(s.pins).toEqual([]);
-        expect(s.updateProfile).not.toHaveBeenCalled();
+        await expectPrivateAndUnreadRefused(save, s.updateProfile);
     });
 
     it("pins a value of a field with no disposition", async () => {

@@ -19,7 +19,7 @@ import { ContractFunctionRevertedError, encodeErrorResult, keccak256, type Abi }
 import { revertOf } from "../support/contractRevert";
 import { caught as invokeCaught } from "../support/readStates";
 import { testCaseTitles } from "../support/testTitles";
-import { TX, WRITE_SITE_COMMITMENT, writeClient } from "../support/writeSiteMock";
+import { TX, WRITE_SITE_COMMITMENT, writeClient, CONFIGURED_CORE as CORE, CONFIGURED_KEY_REGISTRY as KEY_REGISTRY, CONFIGURED_SWAP_COORDINATOR as SWAP_COORDINATOR, CONFIGURED_MEMBERS_REGISTRY as MEMBERS_REGISTRY } from "../support/writeSiteMock";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { treeSourceFiles } from "./__fixtures__/sourceTree";
@@ -125,12 +125,8 @@ import { createCapabilityExecutors, type CapabilityExecutorDeps } from "@/lib/se
 
 // The configured addresses each write is sent to (set in the hoisted block
 // and in the `@/lib/composability/contracts` mock above).
-const CORE = "0x00000000000000000000000000000000000c0e01";
 /** The one list of keys every kind is written to. */
-const KEY_REGISTRY = "0x00000000000000000000000000000000000c1a01";
-const MEMBERS_REGISTRY = "0x00000000000000000000000000000000000e3b01";
 const PAYOUT_ROUTER = "0x00000000000000000000000000000000000d1501";
-const SWAP_COORDINATOR = "0x00000000000000000000000000000000000c0a01";
 const ATTESTATION_COORDINATOR = "0x00000000000000000000000000000000000a7701";
 const PROBE_SPEC = { clauseId: "figaro-probe", version: 1, title: "Probe", description: "A clause with no field, registered to see the write.", fields: [] };
 // The signed agreement the `fetchAgreement` mock serves: no clause, its

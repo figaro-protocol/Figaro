@@ -29,7 +29,7 @@
  */
 import React from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { CHAIN_ID } from "../support/parties";
+import { CHAIN_ID, BUYER } from "../support/parties";
 import { render, screen, waitFor } from "@testing-library/react";
 import { keccak256 } from "viem";
 
@@ -62,7 +62,6 @@ import {
     encodeContentFromSpec,
     encodePresentation,
     encodePresentationRequest,
-    type PresentationRequestV1,
 } from "@figaro-protocol/sdk/clauses";
 import { primeClauseSpecs } from "../lib/primeClauseSpecs";
 import { specSource } from "@/lib/shared/clauseSpecSource";
@@ -75,17 +74,16 @@ import {
     signedOrderOnPath,
     withPresentations,
 } from "@/lib/checkout/presentationCheck";
-import { presentationOrder, registerStandInVerifier, standInPresentation } from "../support/presentationStandIn";
+import { presentationOrder, registerStandInVerifier, standInPresentation, standInRequest } from "../support/presentationStandIn";
 import { PresentationRecheck } from "@/app/(app)/audit/_components/PresentationRecheck";
 
 const STAND_IN = "frontend-test-stand-in-recheck";
 registerStandInVerifier(STAND_IN);
 
-const BUYER = "0x0376AAc07Ad725E01357B1725B5ceC61aE10473c" as Hex;
 const SELLER = WALLET as Hex;
 const ZERO = `0x${"00".repeat(32)}` as Hex;
 const HOLDER = { address: WALLET, chainId: CHAIN_ID };
-const REQUEST: PresentationRequestV1 = { holder: "seller", standard: STAND_IN, query: { claim: "licensed" }, issuers: ["issuer-a"] };
+const REQUEST = standInRequest(STAND_IN);
 
 let clauseKey: Hex;
 let fields: { request: string; presentation: string; stage: number };

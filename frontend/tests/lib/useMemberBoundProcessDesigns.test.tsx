@@ -7,7 +7,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook, waitFor } from "@testing-library/react";
 
-const SELLER = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8" as const;
 const memberProfile = vi.hoisted(() => ({ uri: "" }));
 const fetchCappedBinaryMock = vi.hoisted(() => vi.fn());
 // Stable references: the hook's effect keys on the registry reads' identity.
@@ -39,6 +38,7 @@ vi.mock("@/lib/shared/ipfsService", async (importOriginal) => ({
 
 import { useMemberBoundProcessDesigns } from "@/lib/registries/useMemberBoundProcessDesigns";
 import { expectGatewayRead, expectNoRequest, servedBytes, uriOfText } from "../support/contentAddress";
+import { WALLET as SELLER } from "../support/parties";
 
 const PROFILE = {
     name: "Seller",

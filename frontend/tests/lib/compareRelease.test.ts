@@ -16,6 +16,7 @@ import type { ReleaseCodeFile } from "@/lib/shared/releaseCodeFile";
 import { FAILED, PENDING, present } from "@/lib/shared/networkRead";
 import { contractEntry } from "../../../scripts/emit-release-code.mjs";
 import fixture from "../../../test/fixtures/release-code-artifact.json";
+import { COORDINATOR_ARTIFACT as artifact, COORDINATOR_DECLARATIONS as declarations } from "../support/releaseFile";
 
 const built = fixture.deployedBytecode.object as Hex;
 const refs = fixture.deployedBytecode.immutableReferences;
@@ -33,12 +34,6 @@ function deployedWith(word: Hex): Hex {
 const addressWord = (a: Address): Hex => `0x${"0".repeat(24)}${a.slice(2).toLowerCase()}`;
 const deployed = deployedWith(addressWord(CORE));
 
-const artifact = {
-    deployedBytecode: fixture.deployedBytecode,
-    metadata: { settings: { compilationTarget: { "src/core/attestation/AttestationCoordinator.sol": "AttestationCoordinator" } } },
-    methodIdentifiers: { "core()": "f2f4eb26" },
-};
-const declarations = new Map(Object.keys(refs).map((id) => [Number(id), { name: "core", declaredIn: "AttestationCoordinator", source: "src/core/attestation/AttestationCoordinator.sol" }]));
 
 function entry() {
     const { entry: e, problem } = contractEntry(artifact, declarations);

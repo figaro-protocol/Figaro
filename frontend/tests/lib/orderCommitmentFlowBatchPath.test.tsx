@@ -43,10 +43,9 @@ import { heldOwnPresentation } from "@/lib/core/witnessContent";
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from "../anvilAccounts";
 import { acted as run } from "../support/readStates";
 import { oneItemOrder, signCommitment } from "../support/signedOrder";
+import { CORE, VERIFIER } from "../support/parties";
 
 const CHAIN_ID = 31337;
-const CORE = "0x00000000000000000000000000000000000000c0" as Hex;
-const VERIFIER = "0x00000000000000000000000000000000000000b7" as Hex;
 const TOKEN = `0x${"ab".repeat(20)}` as Hex;
 
 const buyerAccount = privateKeyToAccount(ANVIL_KEYS[1]);
@@ -68,10 +67,11 @@ const s = vi.hoisted(() => ({
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).signingWagmiMock<{ domain: { verifyingContract: string }; primaryType: string }>({ address: () => "0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc", client: () => s.client }, (typedData) => { s.walletPrompts.push(typedData); }, { useWalletClient: () => ({ data: s.wallet }) }));
 vi.mock("@/lib/core/contracts", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@/lib/core/contracts")>();
+    const { CORE, VERIFIER } = await import("../support/parties");
     return {
         ...actual,
-        CONTRACTS: { core: "0x00000000000000000000000000000000000000c0", batchVerifier: "0x00000000000000000000000000000000000000b7" },
-        getBatchVerifier: () => "0x00000000000000000000000000000000000000b7",
+        CONTRACTS: { core: CORE, batchVerifier: VERIFIER },
+        getBatchVerifier: () => VERIFIER,
     };
 });
 vi.mock("@/lib/core/indexer", async (importOriginal) => ({

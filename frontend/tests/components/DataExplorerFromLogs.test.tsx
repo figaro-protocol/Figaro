@@ -12,7 +12,7 @@ import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { BUYER, CORE, ORDER, PROCESS, SELLER, VERIFIER } from "../support/parties";
 import { render, screen } from "@testing-library/react";
-import { orderCommittedLog, orderResolvedLog, processResolvedLog, word, type FixtureLog } from "../lib/__fixtures__/coreLogs";
+import { resolvedTradeLogs, word, type FixtureLog } from "../lib/__fixtures__/coreLogs";
 import { cachedGetLogsMock } from "../support/graphCorpusNet";
 import { emitsFrom } from "../support/historyViewMock";
 
@@ -36,9 +36,7 @@ import { DataExplorer } from "@/components/data/DataExplorer";
 
 const PAYMENT = 7n;
 
-const committed = orderCommittedLog({ address: CORE, blockNumber: 4n, orderHash: ORDER, processId: PROCESS, buyer: BUYER, seller: SELLER, payment: PAYMENT });
-const resolved = orderResolvedLog({ address: CORE, blockNumber: 9n, orderHash: ORDER, processId: PROCESS, sellerPayout: 3n * PAYMENT, buyerPayout: PAYMENT });
-const processClosed = processResolvedLog({ address: CORE, blockNumber: 9n, processId: PROCESS, buyer: BUYER });
+const { committed, resolved, processClosed } = resolvedTradeLogs(CORE, { orderHash: ORDER, processId: PROCESS, buyer: BUYER, seller: SELLER, payment: PAYMENT });
 
 function coreEmits(logs: Record<string, FixtureLog[]>) {
     emitsFrom(cachedGetLogsMock, CORE, logs);

@@ -17,6 +17,7 @@ import { computeCheckoutHash, type Agreement } from "@figaro-protocol/sdk";
 import { fetchAgreement, saveAgreementUri, witnessedAgreementUri } from "@/lib/core/agreementFetch";
 import { publishAgreement } from "@/lib/data/agreementPublish";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
+import { SELLER_2 } from "../support/parties";
 import { AGREEMENT, evidenceTransport } from "../support/witnessedAgreement";
 
 const TAMPERED: Agreement = { ...AGREEMENT, clauses: [{ clause: `0x${"0c".repeat(32)}`, data: { payment: "2" } }] };
@@ -48,7 +49,7 @@ describe("fetchAgreement keeps only a body that hashes to its checkoutHash", () 
 });
 
 describe("the address an agreement was read at belongs to the wallet that witnessed it, on its chain", () => {
-    const SECOND = { address: "0x00000000000000000000000000000000000000b2", chainId: 31337 };
+    const SECOND = { address: SELLER_2, chainId: 31337 };
     const HOLDER_ON_OTHER_CHAIN = { address: HOLDER.address, chainId: 11155111 };
     beforeEach(() => window.localStorage.clear());
     afterEach(() => vi.unstubAllGlobals());

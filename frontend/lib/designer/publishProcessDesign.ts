@@ -34,7 +34,7 @@
 
 import { useAccount, useWriteContract, usePublicClient } from "wagmi";
 import type { Abi } from "viem";
-import { KEY_REGISTRY_NAME, readRegistrationDeposit, type RegistrationDepositReader } from "@/lib/registries/registrationDeposit";
+import { KEY_REGISTRY_NAME, NO_STAKE_CLIENT, readRegistrationDeposit, type RegistrationDepositReader } from "@/lib/registries/registrationDeposit";
 import { requirePresent, simulateWrite, simulateWriteVerify } from "@/lib/shared/contractWrite";
 import { useTrackedWrite } from "@/lib/shared/useTrackedWrite";
 import { DEFAULT_IPFS_SERVICE } from "@/lib/shared/ipfsService";
@@ -135,7 +135,7 @@ export function useRegisterDesignedAgreement() {
         clauses: Readonly<Record<`0x${string}`, Record<string, unknown>>>;
         name?: string;
     }): Promise<RegisteredAgreementOutcome> {
-        const client = requirePresent(publicClient, "No public client available to read the registration stake.");
+        const client = requirePresent(publicClient, NO_STAKE_CLIENT);
         const address = requirePresent(connected, "Connect a wallet before registering an agreement.");
         if (Object.keys(args.clauses).length === 0) {
             throw new Error("Compose at least one clause on this order before registering its agreement.");
@@ -172,7 +172,7 @@ export function usePublishProcessDesign() {
         reviewedProcessDesignHash?: `0x${string}`,
     ): Promise<PublishOutcome> {
         const registry = requirePresent(getKeyRegistry(), KEY_REGISTRY_UNSET);
-        const client = requirePresent(publicClient, "No public client available to read the registration stake.");
+        const client = requirePresent(publicClient, NO_STAKE_CLIENT);
         const address = requirePresent(connected, "Connect a wallet before publishing.");
         // Hard cap = the resolve ceiling: every order must resolve in one atomic
         // resolveProcess within a block. Same ceiling the designer canvas gates

@@ -12,13 +12,11 @@ import type { BoundProcessDesign } from "@/lib/registries/useMemberBoundProcessD
 import { publishMemberCatalog } from "@/lib/registries/catalogPublisher";
 import { parseMemberCatalogDocument } from "@/lib/registries/memberCatalogMetadataParser";
 import { hydrateAuthored, keyOf, primeClauseSpecs } from "./primeClauseSpecs";
+import { BUYER, TOKEN, SELLER } from "../support/parties";
 
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x0Dac9D673a37cEAfc220eb0B5646375A6Eb88cb5" }));
 
-const BUYER = "0x1111111111111111111111111111111111111111" as const;
-const LEAD = "0x2222222222222222222222222222222222222222" as const;
-const TOKEN = "0x3333333333333333333333333333333333333333" as const;
 
 const shipment = (): BoundProcessDesign => ({
     slug: "process-design-test",
@@ -28,24 +26,24 @@ const shipment = (): BoundProcessDesign => ({
 });
 
 const inputs = (catalogItem: Record<string, unknown> | undefined) => ({
-    leadSellerAddress: LEAD,
+    leadSellerAddress: SELLER,
     token: TOKEN,
     payment: 10n,
     lineItems: [{ itemId: "crate", name: "Crate", quantity: 2, unitPrice: "5", ...(catalogItem ? { catalogItem } : {}) }],
     processDesign: shipment(),
-    sellerCatalogs: [{ address: LEAD, name: "Shipper", items: [] }] as never,
+    sellerCatalogs: [{ address: SELLER, name: "Shipper", items: [] }] as never,
     tokenDecimals: 0,
 });
 
 const plan = (catalogItem: Record<string, unknown> | undefined) => planProcessOrders(
     {
         buyer: BUYER,
-        leadSellerAddress: LEAD,
+        leadSellerAddress: SELLER,
         token: TOKEN,
         payment: 10n,
         lineItems: [{ itemId: "crate", name: "Crate", quantity: 2, unitPrice: "5", ...(catalogItem ? { catalogItem } : {}) }],
         processDesign: shipment(),
-        sellerCatalogs: [{ address: LEAD, name: "Shipper", items: [] }] as never,
+        sellerCatalogs: [{ address: SELLER, name: "Shipper", items: [] }] as never,
         tokenDecimals: 0,
         salt: () => 1n,
         deadline: 4_000_000_000n,
@@ -85,7 +83,7 @@ describe("the checkout walk over a clause's declared catalog measures", () => {
         let pinned = "";
         await publishMemberCatalog(
             {
-                subjectAddress: LEAD,
+                subjectAddress: SELLER,
                 version: "1",
                 items: [{ id: "crate", name: "Crate", price: "5", available: true, massGrams: 700, volumeMl: 1300 }],
             } as never,

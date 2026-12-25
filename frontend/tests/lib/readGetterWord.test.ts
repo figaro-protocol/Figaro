@@ -10,8 +10,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createPublicClient, custom, type Hex } from "viem";
 import { readGetterWord } from "@/lib/shared/readDeployedCode";
+import { CORE as AT } from "../support/parties";
 
-const AT = "0x00000000000000000000000000000000000000a1" as const;
 const WORD = `0x${"00".repeat(31)}2a` as Hex;
 
 function clientAnswering(answer: Hex | { code: number; message: string; data?: string }) {

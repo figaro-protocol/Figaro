@@ -47,8 +47,7 @@ describe("CheckoutView — an unpriceable listed price refuses the order before 
     it("a sub-order's item outside the grammar: the same sentence, from the plan's refusal", async () => {
         courierCheckout.courierItems = [{ ...RIDE, price: "abc" }];
         render(<CheckoutView sellerAddress={SELLER} />);
-        const notice = await screen.findByTestId("kit-row-refusal-agreement-1");
-        expect(notice.textContent).toBe(sentence("Courier", "Ride", "abc"));
+        expect((await screen.findByTestId("kit-row-refusal-agreement-1")).textContent).toBe(sentence("Courier", "Ride", "abc"));
         expect(screen.getByTestId("checkout-refusals").textContent).toBe(sentence("Courier", "Ride", "abc"));
         expect(screen.getByTestId("btn-place-order")).toBeDisabled();
     });

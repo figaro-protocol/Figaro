@@ -34,6 +34,12 @@ const EXAMPLES_DIR = path.resolve(process.cwd(), "../clauses");
 
 /** The bytes a designer pins for `spec` — its canonical JSON, `block`
  *  included — and its clause key (the spec without `block`, hashed). Tests that serve a spec of their own pin it through this. */
+/** The geocoder a designer sets in `figaro-geolocation`: a URL nothing answers at. */
+export const GEOCODER = "https://geocoder.invalid/search";
+
+/** The one document `figaro-consent` names in the design of case `caseId`. */
+export const consentDocuments = (caseId: number) => [{ documentHash: `0x${"d0".repeat(32)}`, documentVersion: "1.0.0", documentTitle: `Terms ${caseId}` }];
+
 export function pinSpec(spec: unknown): { clauseKey: Hex; bytes: string } {
     return { clauseKey: computeClauseKey(spec), bytes: canonicalize(spec) };
 }

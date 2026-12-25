@@ -15,8 +15,8 @@ import {
 } from "@/lib/shared/clauseSpecSource";
 import { hydrateAuthored, pinSpec, authoredSpec } from "./primeClauseSpecs";
 import { loadPinnedSpecs } from "../support/pinnedSpec";
+import { LEAD } from "../support/agreementGroups";
 
-const LEAD = "0x1111111111111111111111111111111111111111" as const;
 const CO = "0x2222222222222222222222222222222222222222" as const;
 // Two process-log clauses (article `attestations`), one per entry, so each
 // entry is one a co-seller could be asked to bind.

@@ -37,8 +37,8 @@ import SignPage from "@/app/(app)/sign/page";
 import { YourTurnCard } from "@/app/(app)/orders/_components/OrdersList";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 import { signedOrder } from "../support/signedOrder";
+import { ONE_WALLET_LINE as LINE } from "../support/checkoutPageMock";
 
-const LINE = "This frontend does not place an order whose buyer and seller are one wallet; the SDK and the Core do.";
 
 async function renderSign(p: CommitmentPayload) {
     // A link carries an order sealed to the connected wallet.

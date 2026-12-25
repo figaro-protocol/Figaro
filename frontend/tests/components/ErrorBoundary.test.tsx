@@ -7,6 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { ErrorBoundary } from "@/components/shared/ErrorBoundary";
 
+/** The message of the error a failing child throws. */
+const MESSAGE = "the registry did not answer";
 /** What the child throws on its next render; `undefined` when it renders. */
 let failure: { thrown: unknown } | undefined;
 
@@ -36,15 +38,15 @@ describe("ErrorBoundary", () => {
     });
 
     it("shows the heading and the error's message in place of a child that throws", () => {
-        failure = { thrown: new Error("the registry did not answer") };
+        failure = { thrown: new Error(MESSAGE) };
         render(<ErrorBoundary><Child /></ErrorBoundary>);
         expect(screen.getByRole("heading", { name: "Something went wrong" })).toBeInTheDocument();
-        expect(screen.getByText("the registry did not answer")).toBeInTheDocument();
+        expect(screen.getByText(MESSAGE)).toBeInTheDocument();
         expect(screen.queryByText("the page")).toBeNull();
     });
 
     it("reports the caught error on the console, under its own name", () => {
-        const error = new Error("the registry did not answer");
+        const error = new Error(MESSAGE);
         failure = { thrown: error };
         render(<ErrorBoundary><Child /></ErrorBoundary>);
         const own = logged.mock.calls.find((call: unknown[]) => call[0] === "[ErrorBoundary] Uncaught error:");
@@ -53,15 +55,15 @@ describe("ErrorBoundary", () => {
     });
 
     it("shows the given fallback, and not its own words, when one is given", () => {
-        failure = { thrown: new Error("the registry did not answer") };
+        failure = { thrown: new Error(MESSAGE) };
         render(<ErrorBoundary fallback={<p>the fallback</p>}><Child /></ErrorBoundary>);
         expect(screen.getByText("the fallback")).toBeInTheDocument();
         expect(screen.queryByText("Something went wrong")).toBeNull();
-        expect(screen.queryByText("the registry did not answer")).toBeNull();
+        expect(screen.queryByText(MESSAGE)).toBeNull();
     });
 
     it("Try again renders the children again once they no longer throw", () => {
-        failure = { thrown: new Error("the registry did not answer") };
+        failure = { thrown: new Error(MESSAGE) };
         render(<ErrorBoundary><Child /></ErrorBoundary>);
         failure = undefined;
         fireEvent.click(screen.getByRole("button", { name: "Try again" }));

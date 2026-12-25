@@ -9,8 +9,8 @@
 import { describe, expect, it } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { ContentImage } from "@/components/shared/ContentImage";
+import { IMAGE_CID as CID } from "../support/contentAddress";
 
-const CID = "bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi";
 const OTHER = "bafybeihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku";
 const FALLBACK = <span data-testid="fallback" />;
 

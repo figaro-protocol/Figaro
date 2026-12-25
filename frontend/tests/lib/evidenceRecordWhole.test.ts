@@ -56,11 +56,9 @@ vi.mock("@/lib/registries/profileFetcher", () => ({ fetchMemberProfile: async ()
 vi.mock("@/lib/data/audit/documentProjection", () => ({ projectDocuments: () => [], statementsDocument: () => ({ genre: "", title: "", header: [] }) }));
 
 import { buildAuditBundleData } from "@/lib/data/audit/auditBundlePdf";
+import { BUYER, SELLER, TOKEN, DESIGNER } from "../support/parties";
 
 const PROCESS = word(0xab);
-const BUYER = "0x00000000000000000000000000000000000000b1" as const;
-const SELLER = "0x00000000000000000000000000000000000000a1" as const;
-const TOKEN = "0x00000000000000000000000000000000000000c1";
 const OTHER_TOKEN = "0x00000000000000000000000000000000000000d2";
 const ORDER_A = word(0x0a);
 const ORDER_B = word(0x0b);
@@ -214,7 +212,6 @@ describe("the evidence file holds the process's events, once each", () => {
 
 describe("the evidence file names what it does not contain", () => {
     it("shows, on the commit's line of the timeline, the order fee its sender paid, read from the commit's transaction", async () => {
-        const DESIGNER = "0x00000000000000000000000000000000000000d1" as const;
         const input = encodeFunctionData({ abi: MULTICALL3_ABI, functionName: "aggregate3Value", args: [[
             { target: DESIGNER, allowFailure: false, value: 10n ** 15n, callData: "0x" },
             { target: CORE as `0x${string}`, allowFailure: false, value: 0n, callData: "0x12345678" },

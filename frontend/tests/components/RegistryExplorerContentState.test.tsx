@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "../support/clauseSpecsLoaded";
 import "../support/registryExplorerQuiet";
 import { fireEvent, render, screen } from "@testing-library/react";
+import { expectKeysMoveSelection, expectRovingTabIndex, expectTabsAre44pxTargets, expectTabsControlOnePanel } from "../support/tabSet";
 import { pinSpec } from "../lib/primeClauseSpecs";
 import { _resetClauseSpecCache_TESTING_ONLY, defaultClauseSpecFetcher, getClauseSpecLoadError, loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
 
@@ -183,49 +184,25 @@ describe("RegistryExplorer — the family tabs are a WAI-ARIA tab set with 44px 
 
     it("each tab controls the one tabpanel, which is labeled by the selected tab and holds the results", () => {
         render(<RegistryExplorer />);
-        const tabs = screen.getAllByRole("tab");
-        const panel = screen.getByRole("tabpanel");
-        for (const tab of tabs) expect(tab.getAttribute("aria-controls")).toBe(panel.id);
-        const selected = tabs.filter((t) => t.getAttribute("aria-selected") === "true");
-        expect(selected).toHaveLength(1);
-        expect(selected[0].id).toBeTruthy();
-        expect(panel.getAttribute("aria-labelledby")).toBe(selected[0].id);
+        const panel = expectTabsControlOnePanel();
         expect(panel).toContainElement(screen.getByTestId("registry-search"));
         expect(panel).toContainElement(screen.getByTestId("registry-count"));
     });
 
     it("roving tabindex: only the selected tab is in the tab order", () => {
         render(<RegistryExplorer />);
-        for (const tab of screen.getAllByRole("tab")) {
-            expect(tab.getAttribute("tabindex")).toBe(tab.getAttribute("aria-selected") === "true" ? "0" : "-1");
-        }
+        expectRovingTabIndex();
     });
 
     it("arrow keys, Home and End move the selection along the row", () => {
         replaceMock.mockClear();
         render(<RegistryExplorer />);
-        const tabs = screen.getAllByRole("tab");
-        const familyOf = (t: HTMLElement) => t.dataset.testid!.replace("registry-family-", "");
-        const first = tabs[0];
-        expect(first.getAttribute("aria-selected")).toBe("true");
-        fireEvent.keyDown(first, { key: "ArrowRight" });
-        expect(replaceMock.mock.calls.at(-1)?.[0]).toContain(`family=${familyOf(tabs[1])}`);
-        fireEvent.keyDown(first, { key: "ArrowLeft" });
-        expect(replaceMock.mock.calls.at(-1)?.[0]).toContain(`family=${familyOf(tabs.at(-1)!)}`);
-        fireEvent.keyDown(first, { key: "Home" });
-        expect(replaceMock.mock.calls.at(-1)?.[0]).toContain(`family=${familyOf(tabs[0])}`);
-        fireEvent.keyDown(first, { key: "End" });
-        expect(replaceMock.mock.calls.at(-1)?.[0]).toContain(`family=${familyOf(tabs.at(-1)!)}`);
+        expectKeysMoveSelection(replaceMock, "family", "registry-family-");
     });
 
     it("every tab carries the class tokens of a 44px target on the tile radius (a style guard of the class list, not of layout)", () => {
         render(<RegistryExplorer />);
-        for (const tab of screen.getAllByRole("tab")) {
-            const cls = tab.getAttribute("class") ?? "";
-            expect(cls).toContain("min-h-11");
-            expect(cls).toContain("rounded-tile");
-            expect(cls).not.toMatch(/(^|\s)rounded(\s|$)/);
-        }
+        expectTabsAre44pxTargets();
     });
 });
 

@@ -13,7 +13,6 @@ import "../support/clauseSpecsLoaded";
 import { AUTHOR, SLUG, publishedBy, view } from "../support/designerViewPage";
 import { fireEvent, render, screen } from "@testing-library/react";
 
-const CID = "bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi";
 
 const CLIENT = { chain: { id: 31337 }, readContract: async () => [AUTHOR, 1n, false, "ipfs://a"] };
 
@@ -21,6 +20,7 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ 
 vi.mock("@/components/runtime/TopologyCanvas", () => ({ TopologyCanvas: () => null }));
 
 import { ViewProcessDesignClient } from "@/app/(tools)/processes/designer/view/ViewProcessDesignClient";
+import { IMAGE_CID as CID } from "../support/contentAddress";
 
 beforeEach(() => {
     view.doc = {};
