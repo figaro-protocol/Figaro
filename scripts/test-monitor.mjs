@@ -45,9 +45,10 @@ import { foundry } from "viem/chains";
 import { buildCommitment, buildDomain, computeDeadline, readChainTimestamp } from "../sdk/dist/index.js";
 import { ANVIL_MNEMONIC as MNEMONIC } from "../test/fixtures/anvilAccounts.ts";
 import { mined } from "./mined.mjs";
+import { DEVNET_RPC_URL } from "./devnet-rpc.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const RPC_URL = process.env.RPC_URL ?? "http://127.0.0.1:8545";
+const RPC_URL = process.env.RPC_URL ?? DEVNET_RPC_URL;
 const work = fs.mkdtempSync(path.join(os.tmpdir(), "figaro-monitor-test-"));
 const transport = http(RPC_URL);
 const pub = createPublicClient({ chain: foundry, transport });

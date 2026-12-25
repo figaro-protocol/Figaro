@@ -4,9 +4,12 @@
 # chain share: scripts/devup.sh, scripts/devdown.sh, scripts/deploy-local.sh,
 # scripts/anvil-fork.sh, scripts/prover-box/run-fork.sh and
 # .github/actions/devnet-chain. Sourced, never run. Sourcing defines functions
-# and one constant and runs nothing.
+# and two constants and runs nothing.
 
 DEVSTACK_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# Where the local chain answers. The scripts that run on node read the same
+# address from scripts/devnet-rpc.mjs.
+DEVNET_RPC_URL="http://127.0.0.1:8545"
 
 # note <text>: prints a step's heading, in bold, after a blank line.
 note() { printf '\n\033[1m▸ %s\033[0m\n' "$1"; }
@@ -33,15 +36,15 @@ wait_for_rpc() {
     return 1
 }
 
-# start_devnet_anvil <log file>: starts the local chain detached on port 8545,
+# start_devnet_anvil <log file>: starts the local chain detached at DEVNET_RPC_URL,
 # with every account of anvil_accounts unlocked and funded, its output in <log
 # file>, and waits for it to answer. Returns 1, after printing the log, when
 # it does not.
 start_devnet_anvil() {
     local count
     count=$(anvil_accounts | grep -c .) || { echo "could not read Anvil's accounts from test/fixtures/anvilAccounts.ts"; return 1; }
-    nohup anvil --port 8545 --accounts "$count" > "$1" 2>&1 &
-    if ! wait_for_rpc http://127.0.0.1:8545; then
+    nohup anvil --port "${DEVNET_RPC_URL##*:}" --accounts "$count" > "$1" 2>&1 &
+    if ! wait_for_rpc "$DEVNET_RPC_URL"; then
         echo "anvil did not come up; its log, $1:"
         cat "$1"
         return 1

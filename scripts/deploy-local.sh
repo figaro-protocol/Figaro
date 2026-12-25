@@ -20,8 +20,6 @@ CORE_ENV="$REPO_ROOT/frontend/.env.local"
 DEPLOY_DIR="$REPO_ROOT/.deployments"
 CORE_DEPLOYMENT="$DEPLOY_DIR/local.json"
 
-RPC_URL="${RPC_URL:-http://127.0.0.1:8545}"
-
 # Randomized throwaway deployer (devnet default). The universal Anvil
 # default-deployer addresses (FigaroCore at 0xCf7Ed3…, MockERC20 at
 # 0x5FbDB…, etc. — identical on every dev machine on Earth) collide with
@@ -36,6 +34,7 @@ RPC_URL="${RPC_URL:-http://127.0.0.1:8545}"
 # the local node holds it unlocked, so it sends with no key written here.
 # shellcheck source=devstack-common.sh
 source "$SCRIPT_DIR/devstack-common.sh"
+RPC_URL="${RPC_URL:-$DEVNET_RPC_URL}"
 if [ -z "${PRIVATE_KEY:-}" ]; then
     PRIVATE_KEY="0x$(openssl rand -hex 32)"
     DEPLOYER_ADDR=$(cast wallet address --private-key "$PRIVATE_KEY")
@@ -194,15 +193,21 @@ fi
 echo ""
 echo "✍️  Updating $CORE_ENV ..."
 touch "$CORE_ENV"
-update_env "$CORE_ENV" "NEXT_PUBLIC_FIGARO_CORE"              "$CORE_ADDR"
-update_env "$CORE_ENV" "NEXT_PUBLIC_TOKEN_ADDRESS"             "$TOKEN_ADDR"
-update_env "$CORE_ENV" "NEXT_PUBLIC_PERMIT_TOKEN_ADDRESS"      "$PERMIT_ADDR"
-update_env "$CORE_ENV" "NEXT_PUBLIC_ATTESTATION_COORDINATOR"   "$ATTESTATION_ADDR"
-update_env "$CORE_ENV" "NEXT_PUBLIC_WITNESS_SWAP_AND_COMMIT_COORDINATOR" "$SWAP_COORD_ADDR"
-update_env "$CORE_ENV" "NEXT_PUBLIC_KEY_REGISTRY"              "$KEY_ADDR"
-update_env "$CORE_ENV" "NEXT_PUBLIC_MEMBERS_REGISTRY"         "$MEMBERS_ADDR"
-update_env "$CORE_ENV" "NEXT_PUBLIC_BATCH_VERIFIER"            "$BATCH_VERIFIER_ADDR"
-update_env "$CORE_ENV" "NEXT_PUBLIC_DAO_TREASURY"              "$DAO_TREASURY_ADDR"
+# Each address written is one line of the summary below.
+WRITTEN=()
+write_address() {
+  update_env "$CORE_ENV" "$1" "$2"
+  WRITTEN+=("   $1=$2")
+}
+write_address "NEXT_PUBLIC_FIGARO_CORE"                         "$CORE_ADDR"
+write_address "NEXT_PUBLIC_TOKEN_ADDRESS"                       "$TOKEN_ADDR"
+write_address "NEXT_PUBLIC_PERMIT_TOKEN_ADDRESS"                "$PERMIT_ADDR"
+write_address "NEXT_PUBLIC_ATTESTATION_COORDINATOR"             "$ATTESTATION_ADDR"
+write_address "NEXT_PUBLIC_WITNESS_SWAP_AND_COMMIT_COORDINATOR" "$SWAP_COORD_ADDR"
+write_address "NEXT_PUBLIC_KEY_REGISTRY"                        "$KEY_ADDR"
+write_address "NEXT_PUBLIC_MEMBERS_REGISTRY"                    "$MEMBERS_ADDR"
+write_address "NEXT_PUBLIC_BATCH_VERIFIER"                      "$BATCH_VERIFIER_ADDR"
+write_address "NEXT_PUBLIC_DAO_TREASURY"                        "$DAO_TREASURY_ADDR"
 # The build names no contract Figaro did not deploy: the swap coordinator
 # states its router and Permit2, and a seller names its own payout-routing
 # contract (scripts/devnet-payout-routing.sh gives the devnet one).
@@ -266,15 +271,7 @@ fi
 echo ""
 echo "✅ Deployment complete!"
 echo ""
-echo "   NEXT_PUBLIC_FIGARO_CORE=$CORE_ADDR"
-echo "   NEXT_PUBLIC_TOKEN_ADDRESS=$TOKEN_ADDR"
-echo "   NEXT_PUBLIC_PERMIT_TOKEN_ADDRESS=$PERMIT_ADDR"
-echo "   NEXT_PUBLIC_ATTESTATION_COORDINATOR=$ATTESTATION_ADDR"
-echo "   NEXT_PUBLIC_WITNESS_SWAP_AND_COMMIT_COORDINATOR=$SWAP_COORD_ADDR"
-echo "   NEXT_PUBLIC_KEY_REGISTRY=$KEY_ADDR"
-echo "   NEXT_PUBLIC_MEMBERS_REGISTRY=$MEMBERS_ADDR"
-echo "   NEXT_PUBLIC_BATCH_VERIFIER=$BATCH_VERIFIER_ADDR"
-echo "   NEXT_PUBLIC_DAO_TREASURY=$DAO_TREASURY_ADDR"
+printf '%s\n' "${WRITTEN[@]}"
 echo "   NEXT_PUBLIC_IPFS_API_URL / NEXT_PUBLIC_IPFS_GATEWAY_URL / NEXT_PUBLIC_IPFS_FALLBACK_GATEWAY_URL — local Kubo defaults (set only if absent)"
 echo "   Deployment: $CORE_DEPLOYMENT"
 

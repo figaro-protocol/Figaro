@@ -111,7 +111,7 @@ jobs:
                           scripts/verify-etherscan.mjs | scripts/propose-gas-constants.mjs) ;;
                           scripts/deploy-sepolia.sh | scripts/deploy-swap-coordinator.sh) ;;
                           scripts/reclaim-stakes.mjs | scripts/run-as-program.mjs | scripts/mined.mjs) ;;
-                          scripts/chain-of.mjs | scripts/cli-args.mjs) ;;
+                          scripts/chain-of.mjs | scripts/cli-args.mjs | scripts/devnet-rpc.mjs) ;;
                           scripts/fork-rehearsal.sh | scripts/test-*.mjs | scripts/safe-treasury.mjs) ;;
                           scripts/fixtures/* | scripts/seed/*) ;;
                           scripts/deploy-common.sh | scripts/anvil-fork.sh | scripts/devstack-common.sh) ;;

@@ -62,6 +62,7 @@ import { same } from "./same-hex.mjs";
 import { failed } from "./url-host.mjs";
 import { isProgram } from "./run-as-program.mjs";
 import { takeFlag } from "./cli-args.mjs";
+import { DEVNET_RPC_URL } from "./devnet-rpc.mjs";
 import { chainOf } from "./chain-of.mjs";
 
 // A node that answers 429 (or a JSON-RPC rate-limit error) is asked again, at
@@ -241,7 +242,7 @@ async function main() {
         process.exit(2);
     }
     const record = JSON.parse(fs.readFileSync(recordPath, "utf8"));
-    const rpcUrl = process.env.RPC_URL ?? "http://127.0.0.1:8545";
+    const rpcUrl = process.env.RPC_URL ?? DEVNET_RPC_URL;
     const publicClient = createPublicClient({ transport: rpcTransport(rpcUrl) });
     const chainId = await publicClient.getChainId();
     if (chainId !== record.chainId) throw new Error(`the node is on chain ${chainId}; the record is chain ${record.chainId}`);

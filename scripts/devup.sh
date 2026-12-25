@@ -20,10 +20,9 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 cd "$REPO_ROOT"
 
-RPC_URL="${RPC_URL:-http://127.0.0.1:8545}"
-
 # shellcheck source=devstack-common.sh
 source "$SCRIPT_DIR/devstack-common.sh"
+RPC_URL="${RPC_URL:-$DEVNET_RPC_URL}"
 
 # ── 0. SDK dist ─────────────────────────────────────────────────────────────
 # The frontend executes sdk/dist (file:../sdk + exports map), and tsc never

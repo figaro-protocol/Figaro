@@ -90,6 +90,7 @@ import { fingerprintCheck, statedAbsent } from "./check-deployment-fingerprint.m
 import { checkHeldValues, fetchContent } from "./check-deployment-held-values.mjs";
 import { checkReleaseRevision } from "./check-release-revision.mjs";
 import { takeFlag } from "./cli-args.mjs";
+import { DEVNET_RPC_URL } from "./devnet-rpc.mjs";
 import { DEPLOYMENT_LINKS, STATED_CONSTANTS, maskImmutables } from "../sdk/src/releaseCode.ts";
 import { CONTRACTS } from "./release-code-lib.mjs";
 import { treasurySafe } from "./safe-treasury.mjs";
@@ -107,7 +108,7 @@ if (!recordPath || !expectedPath) {
 }
 const record = JSON.parse(fs.readFileSync(recordPath, "utf8"));
 const expected = JSON.parse(fs.readFileSync(expectedPath, "utf8"));
-const client = createPublicClient({ transport: http(process.env.RPC_URL ?? "http://127.0.0.1:8545") });
+const client = createPublicClient({ transport: http(process.env.RPC_URL ?? DEVNET_RPC_URL) });
 
 const failures = [];
 let passed = 0;
