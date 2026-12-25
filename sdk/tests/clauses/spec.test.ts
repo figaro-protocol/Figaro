@@ -78,13 +78,10 @@ describe("parseClauseSpec — meta-clause validation", () => {
     });
 
     it("recursively parses array.items", () => {
-        const result = parseClauseSpec({
-            clauseId: "t", version: 1, title: "T", description: "D",
-            fields: [{
+        const result = parseClauseSpec(rawSpecWith([{
                 name: "tags", type: "array", required: true,
                 items: { type: "string", name: "*", required: true },
-            }],
-        });
+            }]));
         expect(result.ok && result.spec.fields[0]).toEqual({
             name: "tags", required: true, type: "array", items: { name: "*", required: true, type: "string" },
         });
@@ -94,16 +91,13 @@ describe("parseClauseSpec — meta-clause validation", () => {
     });
 
     it("recursively parses object.fields", () => {
-        const result = parseClauseSpec({
-            clauseId: "t", version: 1, title: "T", description: "D",
-            fields: [{
+        const result = parseClauseSpec(rawSpecWith([{
                 name: "loc", type: "object", required: true,
                 fields: [
                     { name: "lat", type: "integer", required: true },
                     { name: "lon", type: "integer", required: true },
                 ],
-            }],
-        });
+            }]));
         expect(result.ok && result.spec.fields[0]).toEqual({
             name: "loc", required: true, type: "object", fields: [
                 { name: "lat", required: true, type: "integer" },
@@ -130,14 +124,10 @@ describe("parseClauseSpec — meta-clause validation", () => {
     });
 
     it("parses stage overrides", () => {
-        const result = parseClauseSpec({
-            clauseId: "t", version: 1, title: "T", description: "D",
-            fields: [{ name: "x", type: "string", required: true }],
-            stages: {
+        const result = parseClauseSpec(rawSpecWith([{ name: "x", type: "string", required: true }], {
                 1: [{ name: "x", type: "string", required: true },
                     { name: "extra", type: "boolean", required: false }],
-            },
-        });
+            }));
         expect(result.ok).toBe(true);
         expect(narrow(result, "ok", true).spec.stages?.[1].length).toBe(2);
     });
@@ -158,11 +148,7 @@ describe("parseClauseSpec — meta-clause validation", () => {
     // live in the frontend: frontend/lib/shared/clauseBlockBinding.ts +
     // frontend/tests/lib/clauseBlockBinding.test.ts.
     it("ignores the block slice (frontend-owned) without failing", () => {
-        const result = parseClauseSpec({
-            clauseId: "t", version: 1, title: "T", description: "D",
-            fields: [{ name: "x", type: "string", required: true }],
-            block: { design: { article: "logistics", nestsUnder: null, fills: [], composes: null } },
-        });
+        const result = parseClauseSpec({ ...rawSpecWith([{ name: "x", type: "string", required: true }]), block: { design: { article: "logistics", nestsUnder: null, fills: [], composes: null } } });
         expect(result.ok).toBe(true);
         expect("block" in narrow(result, "ok", true).spec).toBe(false);
     });
@@ -170,13 +156,10 @@ describe("parseClauseSpec — meta-clause validation", () => {
     // The generic build encoder fills absent optional input from FieldSpec
     // `default` — round-trip it and reject shape mismatches.
     it("preserves a type-matching field default through the parse", () => {
-        const result = parseClauseSpec({
-            clauseId: "t", version: 1, title: "T", description: "D",
-            fields: [
+        const result = parseClauseSpec(rawSpecWith([
                 { name: "scope", type: "integer", min: 1, max: 3, required: false, default: 1 },
                 { name: "coordination", type: "array", required: false, default: ["a"], items: { type: "enum", values: ["a", "b"] } },
-            ],
-        });
+            ]));
         expect(result.ok).toBe(true);
         const { fields } = narrow(result, "ok", true).spec;
         expect(fields[0].default).toBe(1);
@@ -189,9 +172,7 @@ describe("parseClauseSpec — meta-clause validation", () => {
             { name: "court", type: "enum", values: ["a", "b"], required: false, default: "c" },
             { name: "obj", type: "object", fields: [], required: false, default: "x" },
         ]) {
-            const result = parseClauseSpec({
-                clauseId: "t", version: 1, title: "T", description: "D", fields: [field],
-            });
+            const result = parseClauseSpec(rawSpecWith([field]));
             expect(result.ok, `default on ${field.name} must be rejected`).toBe(false);
         }
     });

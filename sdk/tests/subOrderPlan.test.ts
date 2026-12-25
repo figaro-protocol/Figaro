@@ -466,16 +466,7 @@ describe("order-geodistance — the endpoints the spec marks", () => {
             { [unmarked.clauseKey]: { cellSystem: "geohash", pickupCell: SF, dropoffCell: LA } },
             specSourceOf([unmarked]),
         )).toBeNull();
-        const p = resolveSubOrderPricing({
-            node: nodeWithClauses({ [unmarked.clauseKey]: { cellSystem: "geohash", pickupCell: SF, dropoffCell: LA } }),
-            seller: SWIFT,
-            sellerCatalogs: rateCatalog({
-                id: "haul", name: "Haul", price: "0.01", available: true,
-                pricingPolicy: "rate", rateUnit: "km", rateQuantitySource: "order-geodistance",
-            }),
-            tokenDecimals: 18,
-            specs: specSourceOf([unmarked]),
-        });
+        const p = priceRate("order-geodistance", { [unmarked.clauseKey]: { cellSystem: "geohash", pickupCell: SF, dropoffCell: LA } }, { specs: specSourceOf([unmarked]) });
         expect(p.payment).toBe(0n);
         expect(p.issue).toBe("unresolvable-quantity");
     });
@@ -568,16 +559,7 @@ describe("booking-window — the window the spec marks", () => {
     it("prices hours on a stranger's clause that marks its window under its own field names", () => {
         const specs = specSourceOf([RENTAL]);
         expect(bookingHours({ [RENTAL.clauseKey]: { pickUpAt: NINE, returnBy: HALF_PAST_TWELVE } }, specs)).toBe(3.5);
-        const p = resolveSubOrderPricing({
-            node: nodeWithClauses({ [RENTAL.clauseKey]: { pickUpAt: NINE, returnBy: HALF_PAST_TWELVE } }),
-            seller: SWIFT,
-            sellerCatalogs: rateCatalog({
-                id: "rental", name: "Rental", price: "0.5", available: true,
-                pricingPolicy: "rate", rateUnit: "hour", rateQuantitySource: "booking-window",
-            }),
-            tokenDecimals: 18,
-            specs,
-        });
+        const p = priceRate("booking-window", { [RENTAL.clauseKey]: { pickUpAt: NINE, returnBy: HALF_PAST_TWELVE } }, { specs });
         expect(p.issue).toBeUndefined();
         expect(p.billedQuantity).toBe(4);
     });

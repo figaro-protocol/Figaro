@@ -1,26 +1,18 @@
 /**
- * A stand-in presentation standard for the unit tests: a presentation is a
- * plain object naming the challenge and audience it was made for, its issuer
- * and its claims, and the verifier shows the claims of one made for the order
- * it is checked against. Beside it, the order such a presentation is made
- * for: one whose agreement carries a request in the credential-proof clause.
+ * The stand-in presentation standard for the unit tests, and the order such a
+ * presentation is made for: one whose agreement carries a request in the
+ * credential-proof clause.
  */
 import { computeCheckoutHash, presentationChallenge, registerPresentationVerifier, type Agreement, type Commitment, type Hex } from "@figaro-protocol/sdk";
 import { encodePresentationRequest, presentationFieldsOf, type PresentationRequestV1 } from "@figaro-protocol/sdk/clauses";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import { keyOf } from "../lib/primeClauseSpecs";
+import { registerStandInVerifierWith } from "../../../test/fixtures/presentationStandIn";
 
-/** Registers the stand-in verifier under `standard`. A presentation marked
- *  `unreadable` is left unchecked; one made for another challenge or audience
- *  is refused with that reason. */
+/** Registers the stand-in verifier under `standard`
+ *  (`test/fixtures/presentationStandIn.ts`). */
 export function registerStandInVerifier(standard: string) {
-    registerPresentationVerifier(standard, async ({ presentation, challenge, audience }) => {
-        const p = presentation.presentation as { challenge: string; audience: string; issuer: string; claims: unknown; unreadable?: true };
-        if (p.unreadable) return { kind: "unchecked", reason: "the issuer document could not be read" };
-        if (p.challenge !== challenge) throw new Error("the presentation was made for another challenge");
-        if (p.audience !== audience) throw new Error("the presentation was made for another audience");
-        return { kind: "shown", issuer: p.issuer, disclosed: p.claims };
-    });
+    registerStandInVerifierWith(registerPresentationVerifier, standard);
 }
 
 /** What a verifier asks of the seller under `standard`: the claim `licensed`, by "issuer-a". */

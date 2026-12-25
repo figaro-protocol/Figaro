@@ -47,8 +47,9 @@ import {
     InProcessChannel,
     type OfferPolicy,
 } from "../src/agent/index.js";
+import { jobLine } from "./offerHandshake.js";
 import type { FigaroAddresses } from "../src/types.js";
-import { ANVIL_URL, MOCK_ERC20_ABI, deployContract, loadBytecode, requireAnvil, tokenBalances } from "./batchHarness.js";
+import { ANVIL_URL, MOCK_ERC20_ABI, deployContract, fundBonds, loadBytecode, requireAnvil, tokenBalances } from "./batchHarness.js";
 import { commitDirect } from "./commitDirect.js";
 import { buildFundingLegReceipts } from "./fundingLegReceipts.js";
 import { readFundingLegs } from "../src/derive/fundingLegs.js";
@@ -120,35 +121,8 @@ describe("SDK Integration (Anvil)", () => {
         // So both bonds are 2 × payment
         const bonds = calculateBonds(PAYMENT, PAYMENT);
 
-        // ── 1. Mint tokens to both parties ──────────────────────────────
-        await buyerWallet.writeContract({
-            address: tokenAddress,
-            abi: MOCK_ERC20_ABI,
-            functionName: "mint",
-            args: [buyerAccount.address, bonds.buyerBond],
-        }).then((h) => publicClient.waitForTransactionReceipt({ hash: h }));
-
-        await buyerWallet.writeContract({
-            address: tokenAddress,
-            abi: MOCK_ERC20_ABI,
-            functionName: "mint",
-            args: [sellerAccount.address, bonds.sellerBond],
-        }).then((h) => publicClient.waitForTransactionReceipt({ hash: h }));
-
-        // ── 2. Approve FigaroCore to spend bonds ────────────────────────
-        await buyerWallet.writeContract({
-            address: tokenAddress,
-            abi: MOCK_ERC20_ABI,
-            functionName: "approve",
-            args: [coreAddress, bonds.buyerBond],
-        }).then((h) => publicClient.waitForTransactionReceipt({ hash: h }));
-
-        await sellerWallet.writeContract({
-            address: tokenAddress,
-            abi: MOCK_ERC20_ABI,
-            functionName: "approve",
-            args: [coreAddress, bonds.sellerBond],
-        }).then((h) => publicClient.waitForTransactionReceipt({ hash: h }));
+        // ── 1-2. Mint each party its bond and approve FigaroCore for it ──
+        await fundBonds(publicClient, buyerWallet, tokenAddress, coreAddress, [[buyerWallet, bonds.buyerBond], [sellerWallet, bonds.sellerBond]]);
 
         // ── 3. Build commitment via SDK ─────────────────────────────────
         const domain = buildDomain(CHAIN_ID, coreAddress);
@@ -258,9 +232,7 @@ describe("SDK Integration (Anvil)", () => {
             ceiling: CEILING, chainId: CHAIN_ID, core: coreAddress, pricedFields,
             deadline: chainNow + 3600n, specs: GATE_SPECS,
             overrides: {
-                [keyOf("figaro-commerce")]: {
-                    lineItems: [{ itemId: "job", name: "Bespoke job", quantity: 1, unitPrice: "0" }],
-                },
+                [keyOf("figaro-commerce")]: jobLine("0"),
             },
         });
 
@@ -277,14 +249,7 @@ describe("SDK Integration (Anvil)", () => {
 
         // ── 3. Fund + approve ONLY the parties that commit; baselines. ──
         const bonds = calculateBonds(WINNING_QUOTE, WINNING_QUOTE);
-        await buyerWallet.writeContract({ address: tokenAddress, abi: MOCK_ERC20_ABI, functionName: "mint", args: [buyerAccount.address, bonds.buyerBond] })
-            .then((h) => publicClient.waitForTransactionReceipt({ hash: h }));
-        await buyerWallet.writeContract({ address: tokenAddress, abi: MOCK_ERC20_ABI, functionName: "mint", args: [sellerAccount.address, bonds.sellerBond] })
-            .then((h) => publicClient.waitForTransactionReceipt({ hash: h }));
-        await buyerWallet.writeContract({ address: tokenAddress, abi: MOCK_ERC20_ABI, functionName: "approve", args: [coreAddress, bonds.buyerBond] })
-            .then((h) => publicClient.waitForTransactionReceipt({ hash: h }));
-        await sellerWallet.writeContract({ address: tokenAddress, abi: MOCK_ERC20_ABI, functionName: "approve", args: [coreAddress, bonds.sellerBond] })
-            .then((h) => publicClient.waitForTransactionReceipt({ hash: h }));
+        await fundBonds(publicClient, buyerWallet, tokenAddress, coreAddress, [[buyerWallet, bonds.buyerBond], [sellerWallet, bonds.sellerBond]]);
         const [buyer0, winner0, loser0, core0] = await balances(buyerAccount.address, sellerAccount.address, loserAccount.address, coreAddress);
         expect(loser0, "the losing quoter holds ZERO tokens — quoting needed none").toBe(0n);
 

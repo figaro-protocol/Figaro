@@ -8,7 +8,7 @@ import { createWalletClient, http, verifyTypedData } from "viem";
 import { expect } from "vitest";
 import { privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts";
 import { buildBuyerOffer, counterSignOffer, type OfferPolicy } from "../src/agent/originate.js";
-import type { CommitmentPayload, OfferHandler } from "../src/agent/coordination.js";
+import type { CommitmentPayload, CoordinationChannel, OfferHandler } from "../src/agent/coordination.js";
 import { COMMITMENT_TYPES, buildDomain } from "../src/commitments.js";
 import type { DIDDocument } from "../src/agent/did.js";
 import type { OfferResponderOptions } from "../src/agent/sealedOffer.js";
@@ -70,6 +70,10 @@ export const sellerW = walletOf(SELLER);
 /** The commit deadline the offers carry, and the chain's time an hour before it. */
 export const DEADLINE = 1_900_000_000n;
 export const CHAIN_NOW = DEADLINE - 3600n;
+/** What a seller's leg is told of the chain: the deployment and that time. */
+export const CTX = { chainId: CHAIN_ID, core: CORE, chainNow: CHAIN_NOW };
+/** The chain clock a mounted handler reads at each payload, standing at CHAIN_NOW. */
+export const CLOCK = { getBlock: async () => ({ timestamp: CHAIN_NOW }) };
 
 /** A seller's policy for a root offer in the test token: a cap above the payment. */
 export const POLICY: OfferPolicy = { requireRootShape: true, tokenAllowlist: [TOKEN], maxValue: 10_000n };
@@ -82,6 +86,10 @@ export const COMMERCE_DESIGN = hydrateAuthored({
 
 /** The commerce clause's values for one item at `unitPrice`. */
 export const itemLine = (unitPrice: bigint | string) => ({ lineItems: [{ itemId: "x", name: "Item", quantity: 1, unitPrice: unitPrice.toString() }] });
+
+/** The commerce clause's values for one bespoke job at `unitPrice`: what a
+ *  quote request carries. */
+export const jobLine = (unitPrice: string) => ({ lineItems: [{ itemId: "job", name: "Bespoke job", quantity: 1, unitPrice }] });
 
 /** The buyer's offer over `params`, without its signature: the draft a
  *  candidate seller is sent. */
@@ -193,6 +201,14 @@ export async function withSellerServer<T>(responder: Responder, body: (url: stri
         await stop();
     }
 }
+
+/** Runs `body` with a buyer's channel of the class `Channel`, sealing, its
+ *  endpoint a seller's server that answers with `responder`. */
+export const withSellerChannel = <T>(
+    Channel: new (config: { resolveEndpoint: () => Promise<string> } & typeof SEALED_SEND) => CoordinationChannel,
+    responder: Responder,
+    body: (channel: CoordinationChannel) => Promise<T>,
+): Promise<T> => withSellerServer(responder, (url) => body(new Channel({ resolveEndpoint: async () => url, ...SEALED_SEND })));
 
 /** The seller's did:web document, naming one service. */
 export const sellerDidDocument = (fragment: string, type: string, serviceEndpoint: string): DIDDocument => ({

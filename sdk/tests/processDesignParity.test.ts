@@ -19,7 +19,7 @@
  *   1. Regenerate the fixture on `HARVEST_PROCESS_DESIGN_VECTORS=1`.
  *   2. Otherwise, assert the SDK still reproduces the frozen bytes.
  */
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { keccak256, toHex, type Hex } from "viem";
 import { describe, expect, it } from "vitest";
@@ -46,7 +46,7 @@ import {
 import {
     PROCESS_DESIGN_ONE, PROCESS_DESIGN_THREE, PROCESS_DESIGN_TWO, REGISTERED_DESIGN, REGISTERED_ONE, REGISTERED_THREE,
 } from "./processDesignVectors.js";
-import { writeHarvestedFixture } from "./harvest.js";
+import { frozenFixture } from "./harvest.js";
 
 const FIXTURE_PATH = path.resolve(__dirname, "../../test/fixtures/process-design-vectors.json");
 
@@ -136,18 +136,7 @@ function build() {
 }
 
 describe("Process design parity vectors — the composition tree's lock", () => {
-    if (process.env.HARVEST_PROCESS_DESIGN_VECTORS === "1") {
-        it("regenerates test/fixtures/process-design-vectors.json", () => {
-            writeHarvestedFixture(FIXTURE_PATH, `${JSON.stringify(build(), null, 4)}\n`);
-        });
-        return;
-    }
-
-    it("the SDK reproduces the frozen fixture byte-for-byte", () => {
-        expect(existsSync(FIXTURE_PATH), "fixture missing — harvest with HARVEST_PROCESS_DESIGN_VECTORS=1").toBe(true);
-        const frozen = readFileSync(FIXTURE_PATH, "utf8");
-        expect(`${JSON.stringify(build(), null, 4)}\n`).toBe(frozen);
-    });
+    if (frozenFixture(FIXTURE_PATH, "HARVEST_PROCESS_DESIGN_VECTORS", "regenerates test/fixtures/process-design-vectors.json", build)) return;
 
     it("every frozen value is rebuilt from its bytes by an independent implementation of the format", () => {
         // Each value is recomputed from the frozen bytes with

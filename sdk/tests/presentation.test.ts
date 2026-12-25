@@ -40,6 +40,15 @@ const input = (over: Partial<PresentationCheckInput> = {}): PresentationCheckInp
     fetchJson: async () => { throw new Error("no fetch in this test"); }, ...over,
 });
 
+const SPECS = specSourceFromFixtures(["figaro-credential-proof"]);
+const KEY = keyOf("figaro-credential-proof");
+/** The holder's side of a request: the stand-in's claims for what it is asked. */
+const present = async ({ challenge, audience }: { challenge: Hex; audience: string }): Promise<PresentationV1> => ({
+    standard: STAND_IN, presentation: standInClaims(challenge, audience),
+});
+/** A reader that finds nothing to fetch. */
+const fetchJson = async () => null;
+
 describe("checkPresentation — the outcome of one check", () => {
     it("a standard with no registered verifier is unchecked, never a pass", async () => {
         const outcome = await checkPresentation(input({
@@ -84,16 +93,11 @@ describe("checkPresentation — the outcome of one check", () => {
 });
 
 describe("checkAgreementPresentations / makePresentationAttachments — one order's requests", () => {
-    const SPECS = specSourceFromFixtures(["figaro-credential-proof"]);
-    const KEY = keyOf("figaro-credential-proof");
     const agreement: Agreement = {
         version: "a1", buyer: BUYER, seller: SELLER,
         clauses: [{ clause: KEY, data: { presentationRequest: encodePresentationRequest(REQUEST) } }],
     };
     const order = (salt: bigint) => orderOver(salt, computeCheckoutHash(agreement));
-    const present = async ({ challenge, audience }: { challenge: Hex; audience: string }): Promise<PresentationV1> => ({
-        standard: STAND_IN, presentation: standInClaims(challenge, audience),
-    });
     const ctx = (c: Commitment) => ({ commitment: c, agreement, specs: SPECS, chainId: CHAIN_ID, contract: CORE });
 
     it("the holder's attachment for an order verifies for that order and does not verify for another", async () => {
@@ -101,7 +105,6 @@ describe("checkAgreementPresentations / makePresentationAttachments — one orde
         const attachments = await makePresentationAttachments({ ...ctx(a), role: "seller", present });
         expect(attachments).toHaveLength(1);
         expect(attachments[0]!.stage).toBe(1);
-        const fetchJson = async () => null;
         const forA = await checkAgreementPresentations({ ...ctx(a), attachments, fetchJson, holder: "seller" });
         expect(forA.map((o) => o.outcome.kind)).toEqual(["verifies-against-request"]);
         const forB = await checkAgreementPresentations({ ...ctx(order(2n)), attachments, fetchJson, holder: "seller" });
@@ -110,23 +113,21 @@ describe("checkAgreementPresentations / makePresentationAttachments — one orde
     });
 
     it("a request with no attachment is unchecked; a holder filter keeps only that party's requests", async () => {
-        const none = await checkAgreementPresentations({ ...ctx(order(1n)), attachments: undefined, fetchJson: async () => null });
+        const none = await checkAgreementPresentations({ ...ctx(order(1n)), attachments: undefined, fetchJson });
         expect(none.map((o) => o.outcome.kind)).toEqual(["unchecked"]);
-        expect(await checkAgreementPresentations({ ...ctx(order(1n)), attachments: [], fetchJson: async () => null, holder: "buyer" })).toEqual([]);
+        expect(await checkAgreementPresentations({ ...ctx(order(1n)), attachments: [], fetchJson, holder: "buyer" })).toEqual([]);
         expect(await makePresentationAttachments({ ...ctx(order(1n)), role: "buyer", present })).toEqual([]);
     });
 
     it("an agreement that does not hash to the commitment's checkoutHash leaves the outcome unchecked", async () => {
         const c = { ...order(1n), checkoutHash: `0x${"11".repeat(32)}` as Hex };
         const attachments = await makePresentationAttachments({ ...ctx(c), role: "seller", present });
-        const out = await checkAgreementPresentations({ ...ctx(c), attachments, fetchJson: async () => null });
+        const out = await checkAgreementPresentations({ ...ctx(c), attachments, fetchJson });
         expect(out[0]!.outcome).toMatchObject({ kind: "unchecked", reason: expect.stringMatching(/checkoutHash/) });
     });
 });
 
 describe("presentation — the edges of each check", () => {
-    const SPECS = specSourceFromFixtures(["figaro-credential-proof"]);
-    const KEY = keyOf("figaro-credential-proof");
     /** A second clause key that resolves to the same spec, so one agreement
      *  can carry two requests. */
     const KEY2 = `0x${"7e".repeat(32)}` as Hex;
@@ -138,10 +139,6 @@ describe("presentation — the edges of each check", () => {
         commitment: orderOver(1n, checkoutHash),
         agreement, specs: TWO, chainId: CHAIN_ID, contract: CORE,
     });
-    const present = async ({ challenge, audience }: { challenge: Hex; audience: string }): Promise<PresentationV1> => ({
-        standard: STAND_IN, presentation: standInClaims(challenge, audience),
-    });
-    const fetchJson = async () => null;
     const one: Agreement = { version: "a1", buyer: BUYER, seller: SELLER, clauses: [entry(KEY, REQUEST)] };
 
     it("a verifier is registered under a name, never under the empty string", () => {

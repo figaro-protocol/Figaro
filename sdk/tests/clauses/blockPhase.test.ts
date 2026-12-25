@@ -4,14 +4,14 @@
 // frontend that calls the SDK. So the hints the SDK reads (`parseProjectionHints`)
 // carry the design and checkout parts only, and neither module reads the
 // runtime part (sdk/src/clauses/clause-spec.schema.json, `$defs.block`).
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parseProjectionHints } from "../../src/projection.js";
+import { jsonFilesIn, readAuthored } from "../specFixtures.js";
 
 const SRC = join(__dirname, "../../src");
-const examplesDir = join(__dirname, "../../../clauses");
-const exampleFiles = readdirSync(examplesDir).filter((f) => f.endsWith(".json"));
+const exampleFiles = jsonFilesIn("clauses");
 
 /** A read of the runtime part: `block.runtime`, `block?.runtime` or `block["runtime"]`. */
 const RUNTIME_READ = /\bblock\??\.runtime\b|\[\s*["']runtime["']\s*\]/;
@@ -45,7 +45,7 @@ describe("the SDK's pre-commit modules read no part of block named for runtime",
     });
 
     it.each(exampleFiles)("%s: its hints do not change when block.runtime is taken away", (file) => {
-        const spec = JSON.parse(readFileSync(join(examplesDir, file), "utf8"));
+        const spec = readAuthored("clauses", file);
         const { runtime: _runtime, ...rest } = spec.block;
         expect(parseProjectionHints(spec)).toEqual(parseProjectionHints({ ...spec, block: rest }));
     });

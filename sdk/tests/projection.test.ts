@@ -71,6 +71,26 @@ function commerceData() {
     };
 }
 
+/** The two agreements the golden vectors freeze: the spec defaults, and the
+ *  process log's empty anchor. */
+const goldenDefaults = () => buildOrderAgreement(BUYER, SELLER, {
+    [keyOf("figaro-commerce")]: commerceData(),
+    [keyOf("figaro-applicable-law")]: { applicableLaw: "US-NY", forum: "us-federal-court" },
+}, SPECS);
+const goldenLog = () => buildOrderAgreement(BUYER, SELLER, {
+    [keyOf("figaro-commerce")]: commerceData(),
+    [keyOf("figaro-merchant-process")]: {},
+}, SPECS);
+
+/** A built design of one agreement, as a buyer who picked it holds it. */
+function pickedOf(built: ReturnType<typeof buildProcessDesign>): HydratedProcessDesign {
+    const [entry] = built.processDesign.agreements;
+    return {
+        processDesign: built.processDesign,
+        agreements: { [entry.agreementHash.toLowerCase() as `0x${string}`]: built.agreements[entry.agreementHash] },
+    };
+}
+
 describe("assertAgreementSignable — the shared sign gate", () => {
     it("passes a conforming agreement whose hash matches its merkle root", () => {
         const { agreement, checkoutHash } = buildOrderAgreement(BUYER, SELLER, {
@@ -251,14 +271,8 @@ describe("projection — golden-vector byte-exactness", () => {
     if (process.env.HARVEST_PROJECTION_VECTORS === "1") {
         it("regenerates fixtures/promotion-golden-vectors.json", () => {
             const current = JSON.parse(readFileSync(FIXTURE, "utf8")) as Record<string, unknown>;
-            const defaults = buildOrderAgreement(BUYER, SELLER, {
-                [keyOf("figaro-commerce")]: commerceData(),
-                [keyOf("figaro-applicable-law")]: { applicableLaw: "US-NY", forum: "us-federal-court" },
-            }, SPECS);
-            const processLog = buildOrderAgreement(BUYER, SELLER, {
-                [keyOf("figaro-commerce")]: commerceData(),
-                [keyOf("figaro-merchant-process")]: {},
-            }, SPECS);
+            const defaults = goldenDefaults();
+            const processLog = goldenLog();
             const built = goldenVectorChain();
             const processDesign = serializeProcessDesign(built.processDesign);
             current.agreementProjection = {
@@ -282,19 +296,13 @@ describe("projection — golden-vector byte-exactness", () => {
     };
 
     it("spec-default injection reproduces the frozen agreement + hash", () => {
-        const { agreement, checkoutHash } = buildOrderAgreement(BUYER, SELLER, {
-            [keyOf("figaro-commerce")]: commerceData(),
-            [keyOf("figaro-applicable-law")]: { applicableLaw: "US-NY", forum: "us-federal-court" },
-        }, SPECS);
+        const { agreement, checkoutHash } = goldenDefaults();
         expect(canonicalize(agreement)).toBe(vectors.agreementProjection.defaults.canonicalAgreement);
         expect(checkoutHash).toBe(vectors.agreementProjection.defaults.checkoutHash);
     });
 
     it("the process-log empty anchor reproduces the frozen agreement + hash", () => {
-        const { agreement, checkoutHash } = buildOrderAgreement(BUYER, SELLER, {
-            [keyOf("figaro-commerce")]: commerceData(),
-            [keyOf("figaro-merchant-process")]: {},
-        }, SPECS);
+        const { agreement, checkoutHash } = goldenLog();
         expect(canonicalize(agreement)).toBe(
             vectors.agreementProjection.processLog.canonicalAgreement,
         );
@@ -991,10 +999,7 @@ describe("the sign gate's design check — the designer's values against the des
             specs: SPECS,
         });
         const [entry] = built.processDesign.agreements;
-        const picked: HydratedProcessDesign = {
-            processDesign: built.processDesign,
-            agreements: { [entry.agreementHash.toLowerCase() as `0x${string}`]: built.agreements[entry.agreementHash] },
-        };
+        const picked = pickedOf(built);
         const provenance = { agreementHash: entry.agreementHash, processDesignHash: processDesignHashOf(built.processDesign) };
         const { agreement } = buildOrderAgreement(BUYER, SELLER, {
             [keyOf("figaro-commerce")]: commerceData(),
@@ -1014,10 +1019,7 @@ describe("the sign gate's design check — the designer's values against the des
             specs: SPECS,
         });
         const [entry] = built.processDesign.agreements;
-        const picked: HydratedProcessDesign = {
-            processDesign: built.processDesign,
-            agreements: { [entry.agreementHash.toLowerCase() as `0x${string}`]: built.agreements[entry.agreementHash] },
-        };
+        const picked = pickedOf(built);
         const provenance = { agreementHash: entry.agreementHash, processDesignHash: processDesignHashOf(built.processDesign) };
         const { agreement } = buildOrderAgreement(BUYER, SELLER, { [keyOf("figaro-commerce")]: commerceData() }, SPECS);
         const issuesOf = (follows: unknown) => {

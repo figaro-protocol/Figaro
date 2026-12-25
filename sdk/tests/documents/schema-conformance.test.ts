@@ -11,12 +11,10 @@
 // form, composes, and passes it again in its REGISTERED / PINNED form.
 // Negative corpus: a malformed document fails BOTH the schema and the composer.
 import { describe, expect, it } from "vitest";
-import { readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import { composeAuthoredAgreement, composeAuthoredProcessDesign } from "../../src/projection.js";
 import { agreementHashOf, processDesignHashOf, type RegisteredAgreement } from "../../src/process.js";
-import { specSourceFromFixtures } from "../specFixtures.js";
+import { jsonFilesIn, readAuthored, specSourceOfEveryClause } from "../specFixtures.js";
 import agreementSchema from "../../src/agreement.schema.json" with { type: "json" };
 import processDesignSchema from "../../src/process-design.schema.json" with { type: "json" };
 
@@ -24,17 +22,14 @@ const ajv = new Ajv2020({ allErrors: true, strict: false });
 const validAgreement = ajv.compile(agreementSchema);
 const validProcessDesign = ajv.compile(processDesignSchema);
 
-const ROOT = join(__dirname, "../../..");
-const clauseNames = readdirSync(join(ROOT, "clauses")).filter((f) => f.endsWith(".json")).map((f) => f.replace(/\.json$/, ""));
-const specs = specSourceFromFixtures(clauseNames);
+const specs = specSourceOfEveryClause();
 
-const agreementFiles = readdirSync(join(ROOT, "agreements")).filter((f) => f.endsWith(".json")).sort();
-const processDesignFiles = readdirSync(join(ROOT, "process-designs")).filter((f) => f.endsWith(".json")).sort();
-const readJson = (p: string) => JSON.parse(readFileSync(p, "utf8")) as object;
+const agreementFiles = jsonFilesIn("agreements");
+const processDesignFiles = jsonFilesIn("process-designs");
 
 const agreementsByName: Record<string, RegisteredAgreement> = {};
 for (const file of agreementFiles) {
-    agreementsByName[file.replace(/\.json$/, "")] = composeAuthoredAgreement(readJson(join(ROOT, "agreements", file)), specs).document;
+    agreementsByName[file.replace(/\.json$/, "")] = composeAuthoredAgreement(readAuthored("agreements", file), specs).document;
 }
 
 const errorsOf = (v: { errors?: unknown }) => JSON.stringify(v.errors);
@@ -45,7 +40,7 @@ describe("agreement.schema.json <-> composeAuthoredAgreement conformance", () =>
     });
 
     it.each(agreementFiles)("%s passes the schema written, composes, and passes it registered", (file) => {
-        const written = readJson(join(ROOT, "agreements", file));
+        const written = readAuthored("agreements", file);
         expect(validAgreement(written), `schema rejected the written ${file}: ${errorsOf(validAgreement)}`).toBe(true);
         const { document, agreementHash } = composeAuthoredAgreement(written, specs);
         expect(validAgreement(document), `schema rejected the registered ${file}: ${errorsOf(validAgreement)}`).toBe(true);
@@ -71,7 +66,7 @@ describe("process-design.schema.json <-> composeAuthoredProcessDesign conformanc
     });
 
     it.each(processDesignFiles)("%s passes the schema written, builds, and passes it pinned", (file) => {
-        const written = readJson(join(ROOT, "process-designs", file));
+        const written = readAuthored("process-designs", file);
         expect(validProcessDesign(written), `schema rejected the written ${file}: ${errorsOf(validProcessDesign)}`).toBe(true);
         const built = composeAuthoredProcessDesign(written, agreementsByName, specs);
         expect(validProcessDesign(built.processDesign), `schema rejected the pinned ${file}: ${errorsOf(validProcessDesign)}`).toBe(true);

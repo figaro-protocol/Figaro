@@ -22,17 +22,9 @@ import {
     quoteExactOutputFromPools,
     type UniswapV3ReadClient,
 } from "../src/uniswap-v3/index.js";
+import { reviveBigints } from "../../test/fixtures/reviveBigints.js";
 
 type Address = `0x${string}`;
-
-const revive = (v: unknown): unknown => {
-    if (Array.isArray(v)) return v.map(revive);
-    if (v && typeof v === "object") {
-        if ("bigint" in v) return BigInt((v as { bigint: string }).bigint);
-        return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, revive(x)]));
-    }
-    return v;
-};
 
 interface Case {
     id: string;
@@ -51,8 +43,8 @@ interface Recording {
 }
 
 const fixture = JSON.parse(readFileSync(path.resolve(__dirname, "fixtures/uniswap-v3-pools.json"), "utf8")) as { sepolia: unknown; mainnet: unknown };
-const sepolia = revive(fixture.sepolia) as Recording;
-const mainnet = revive(fixture.mainnet) as Recording;
+const sepolia = reviveBigints(fixture.sepolia) as Recording;
+const mainnet = reviveBigints(fixture.mainnet) as Recording;
 const caseOf = (r: Recording, id: string) => r.cases.find((c) => c.id === id)!;
 
 /** Serves the captured reads. A read that names another block, or that was

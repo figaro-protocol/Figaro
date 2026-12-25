@@ -14,7 +14,7 @@ import {
 import { CLAUSE_KIND, AGREEMENT_KIND, PROCESS_DESIGN_KIND } from "../src/abis.js";
 import type { Address, FigaroAddresses, Hex } from "../src/types.js";
 import { canonicalize } from "../src/agreement.js";
-import { logClient } from "./coreLogs.js";
+import { logClient, noDiscoveryEvents } from "./coreLogs.js";
 import { CORE } from "./parties.js";
 
 const MEMBER_A = "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" as Address;
@@ -26,20 +26,6 @@ const COMP_1 = "0x00000000000000000000000000000000000000000000000000000000000000
 const COMP_2 = "0x0000000000000000000000000000000000000000000000000000000000000012" as Hex;
 const KEY_1 = "0x00000000000000000000000000000000000000000000000000000000000000a1" as Hex;
 const KEY_2 = "0x00000000000000000000000000000000000000000000000000000000000000a2" as Hex;
-function mkEvents(overrides: Partial<DiscoveryEvents> = {}): DiscoveryEvents {
-    return {
-        clauseRegistered: [],
-        clauseWithdrawn: [],
-        memberRegistered: [],
-        memberWithdrawn: [],
-        processDesignRegistered: [],
-        processDesignWithdrawn: [],
-        agreementRegistered: [],
-        agreementWithdrawn: [],
-        ...overrides,
-    };
-}
-
 describe("computeClauseKey", () => {
     it("is keccak256 of the canonical bytes of the spec without block (key order does not matter)", () => {
         const spec = { clauseId: "clause-a", version: 1, fields: { b: 1, a: 2 } };
@@ -55,7 +41,7 @@ describe("computeClauseKey", () => {
 
 describe("DiscoveryGraph — clauses", () => {
     it("surfaces a registered clause under its key", () => {
-        const g = reconstructDiscovery(mkEvents({
+        const g = reconstructDiscovery(noDiscoveryEvents({
             clauseRegistered: [{
                 clauseKey: KEY_1, contentURI: "ipfs://spec", registeredBy: CLAUSE_REGISTERED_BY,
                 blockNumber: 1, logIndex: 0, transactionHash: null,
@@ -67,7 +53,7 @@ describe("DiscoveryGraph — clauses", () => {
     });
 
     it("de-surfaces a clause once its deposit is withdrawn (the withdrawal carries the same key)", () => {
-        const g = reconstructDiscovery(mkEvents({
+        const g = reconstructDiscovery(noDiscoveryEvents({
             clauseRegistered: [{
                 clauseKey: KEY_1, contentURI: "ipfs://ghg", registeredBy: CLAUSE_REGISTERED_BY,
                 blockNumber: 1, logIndex: 0, transactionHash: null,
@@ -79,7 +65,7 @@ describe("DiscoveryGraph — clauses", () => {
     });
 
     it("two keys are two live clauses", () => {
-        const g = reconstructDiscovery(mkEvents({
+        const g = reconstructDiscovery(noDiscoveryEvents({
             clauseRegistered: [
                 { clauseKey: KEY_1, contentURI: "ipfs://v1", registeredBy: CLAUSE_REGISTERED_BY, blockNumber: 1, logIndex: 0, transactionHash: null },
                 { clauseKey: KEY_2, contentURI: "ipfs://v2", registeredBy: CLAUSE_REGISTERED_BY, blockNumber: 2, logIndex: 0, transactionHash: null },
@@ -91,7 +77,7 @@ describe("DiscoveryGraph — clauses", () => {
 
 describe("DiscoveryGraph — process designs", () => {
     it("surfaces registered process designs and de-surfaces on withdraw", () => {
-        const g = reconstructDiscovery(mkEvents({
+        const g = reconstructDiscovery(noDiscoveryEvents({
             processDesignRegistered: [
                 { processDesignHash: COMP_1, registeredBy: PROCESS_DESIGN_REGISTERED_BY, contentURI: "ipfs://a1", blockNumber: 1, logIndex: 0, transactionHash: TX },
                 { processDesignHash: COMP_2, registeredBy: PROCESS_DESIGN_REGISTERED_BY, contentURI: "ipfs://a2", blockNumber: 1, logIndex: 1, transactionHash: TX },
@@ -111,7 +97,7 @@ describe("DiscoveryGraph — registered agreements", () => {
     const AGR_2 = ("0x" + "e2".repeat(32)) as Hex;
 
     it("surfaces live agreements, de-surfaces on withdraw, and keeps the binding readable whatever the stake", () => {
-        const g = reconstructDiscovery(mkEvents({
+        const g = reconstructDiscovery(noDiscoveryEvents({
             agreementRegistered: [
                 { agreementHash: AGR_1, registeredBy: PROCESS_DESIGN_REGISTERED_BY, contentURI: "ipfs://g1", blockNumber: 3, logIndex: 0, transactionHash: null },
                 { agreementHash: AGR_2, registeredBy: PROCESS_DESIGN_REGISTERED_BY, contentURI: "ipfs://g2", blockNumber: 4, logIndex: 1, transactionHash: null },
@@ -129,7 +115,7 @@ describe("DiscoveryGraph — registered agreements", () => {
     });
 
     it("first-seen wins for a key", () => {
-        const g = reconstructDiscovery(mkEvents({
+        const g = reconstructDiscovery(noDiscoveryEvents({
             agreementRegistered: [
                 { agreementHash: AGR_1, registeredBy: PROCESS_DESIGN_REGISTERED_BY, contentURI: "ipfs://first", blockNumber: 1, logIndex: 0, transactionHash: null },
                 { agreementHash: AGR_1, registeredBy: MEMBER_A, contentURI: "ipfs://second", blockNumber: 2, logIndex: 0, transactionHash: null },
@@ -141,7 +127,7 @@ describe("DiscoveryGraph — registered agreements", () => {
 
 describe("DiscoveryGraph — members (order-dependent liveness)", () => {
     it("current metadataURI is the most-recent register/update", () => {
-        const g = reconstructDiscovery(mkEvents({
+        const g = reconstructDiscovery(noDiscoveryEvents({
             memberRegistered: [
                 { member: MEMBER_A, metadataURI: "ipfs://old", updated: false, blockNumber: 1, logIndex: 0, transactionHash: TX },
                 { member: MEMBER_A, metadataURI: "ipfs://new", updated: true, blockNumber: 3, logIndex: 0, transactionHash: TX },
@@ -151,7 +137,7 @@ describe("DiscoveryGraph — members (order-dependent liveness)", () => {
     });
 
     it("requesting withdrawal de-surfaces the member", () => {
-        const g = reconstructDiscovery(mkEvents({
+        const g = reconstructDiscovery(noDiscoveryEvents({
             memberRegistered: [{ member: MEMBER_A, metadataURI: "ipfs://x", updated: false, blockNumber: 1, logIndex: 0, transactionHash: TX }],
             memberWithdrawn: [{ member: MEMBER_A, blockNumber: 4, logIndex: 0 }],
         }));
@@ -160,7 +146,7 @@ describe("DiscoveryGraph — members (order-dependent liveness)", () => {
     });
 
     it("re-registration after leaving re-surfaces the member (latest event wins, not raw counts)", () => {
-        const g = reconstructDiscovery(mkEvents({
+        const g = reconstructDiscovery(noDiscoveryEvents({
             memberRegistered: [
                 { member: MEMBER_A, metadataURI: "ipfs://first", updated: false, blockNumber: 1, logIndex: 0, transactionHash: TX },
                 { member: MEMBER_A, metadataURI: "ipfs://second", updated: false, blockNumber: 7, logIndex: 0, transactionHash: TX },
@@ -173,7 +159,7 @@ describe("DiscoveryGraph — members (order-dependent liveness)", () => {
     });
 
     it("orders a within-block withdrawal request AFTER a same-block registration by logIndex", () => {
-        const g = reconstructDiscovery(mkEvents({
+        const g = reconstructDiscovery(noDiscoveryEvents({
             memberRegistered: [{ member: MEMBER_B, metadataURI: "ipfs://y", updated: false, blockNumber: 2, logIndex: 0, transactionHash: TX }],
             memberWithdrawn: [{ member: MEMBER_B, blockNumber: 2, logIndex: 1 }],
         }));
@@ -182,7 +168,7 @@ describe("DiscoveryGraph — members (order-dependent liveness)", () => {
 
     it("is idempotent under re-applied overlapping batches", () => {
         const g = new DiscoveryGraph();
-        const batch = mkEvents({
+        const batch = noDiscoveryEvents({
             memberRegistered: [{ member: MEMBER_A, metadataURI: "ipfs://z", updated: false, blockNumber: 1, logIndex: 0, transactionHash: TX }],
         });
         g.applyEvents(batch);
@@ -284,11 +270,9 @@ describe("registry log parsers (decode round-trip — no chain)", () => {
     it("end-to-end: decoded logs fold to the correct live view", () => {
         const regLog = registeredLog(PROCESS_DESIGN_KIND, COMP_2, PROCESS_DESIGN_REGISTERED_BY, "ipfs://live", 1n, 0);
         const { registered, withdrawn } = parseProcessDesignRegistryLogs([regLog]);
-        const g = reconstructDiscovery({
-            clauseRegistered: [], clauseWithdrawn: [], memberRegistered: [], memberWithdrawn: [],
+        const g = reconstructDiscovery(noDiscoveryEvents({
             processDesignRegistered: registered, processDesignWithdrawn: withdrawn,
-            agreementRegistered: [], agreementWithdrawn: [],
-        });
+        }));
         expect(g.getProcessDesigns()).toHaveLength(1);
         expect(g.getProcessDesign(COMP_2)?.contentURI).toBe("ipfs://live");
     });
@@ -320,7 +304,7 @@ describe("computeClauseKey and DiscoveryGraph — the edges of each check", () =
 
     it("the first registration of a clause or a process design stands, and a later one of the same key changes nothing", () => {
         const g = new DiscoveryGraph();
-        g.applyEvents(mkEvents({
+        g.applyEvents(noDiscoveryEvents({
             clauseRegistered: [
                 { clauseKey: KEY_1, contentURI: "ipfs://first", registeredBy: CLAUSE_REGISTERED_BY, blockNumber: 1, logIndex: 0, transactionHash: null },
                 { clauseKey: KEY_1, contentURI: "ipfs://second", registeredBy: MEMBER_A, blockNumber: 2, logIndex: 0, transactionHash: null },
@@ -336,7 +320,7 @@ describe("computeClauseKey and DiscoveryGraph — the edges of each check", () =
 
     it("a withdrawal of a key never registered changes nothing and throws nothing", () => {
         const g = new DiscoveryGraph();
-        g.applyEvents(mkEvents({
+        g.applyEvents(noDiscoveryEvents({
             clauseWithdrawn: [{ clauseKey: KEY_2, registeredBy: CLAUSE_REGISTERED_BY, blockNumber: 3, logIndex: 0 }],
             processDesignWithdrawn: [{ processDesignHash: COMP_2, registeredBy: PROCESS_DESIGN_REGISTERED_BY, blockNumber: 3, logIndex: 0 }],
             agreementWithdrawn: [{ agreementHash: KEY_2, registeredBy: CLAUSE_REGISTERED_BY, blockNumber: 3, logIndex: 0 }],
@@ -348,19 +332,19 @@ describe("computeClauseKey and DiscoveryGraph — the edges of each check", () =
 
     it("an older batch applied after a newer one changes no member, in an earlier block or earlier in the same block", () => {
         const joined = (blockNumber: number, logIndex: number) =>
-            mkEvents({ memberRegistered: [{ member: MEMBER_A, metadataURI: "ipfs://now", updated: false, blockNumber, logIndex, transactionHash: TX }] });
+            noDiscoveryEvents({ memberRegistered: [{ member: MEMBER_A, metadataURI: "ipfs://now", updated: false, blockNumber, logIndex, transactionHash: TX }] });
         for (const [at, stale] of [[[20, 5], [10, 9]], [[20, 5], [20, 3]], [[20, 5], [10, 1]]] as const) {
             const g = new DiscoveryGraph();
             g.applyEvents(joined(at[0], at[1]));
-            g.applyEvents(mkEvents({ memberWithdrawn: [{ member: MEMBER_A, blockNumber: stale[0], logIndex: stale[1] }] }));
+            g.applyEvents(noDiscoveryEvents({ memberWithdrawn: [{ member: MEMBER_A, blockNumber: stale[0], logIndex: stale[1] }] }));
             expect(g.getMember(MEMBER_A), String(stale)).toEqual({ member: MEMBER_A, metadataURI: "ipfs://now" });
         }
     });
 
     it("a stale event of one member does not stop the events of another in the same batch", () => {
         const g = new DiscoveryGraph();
-        g.applyEvents(mkEvents({ memberRegistered: [{ member: MEMBER_A, metadataURI: "ipfs://a", updated: false, blockNumber: 20, logIndex: 0, transactionHash: TX }] }));
-        g.applyEvents(mkEvents({
+        g.applyEvents(noDiscoveryEvents({ memberRegistered: [{ member: MEMBER_A, metadataURI: "ipfs://a", updated: false, blockNumber: 20, logIndex: 0, transactionHash: TX }] }));
+        g.applyEvents(noDiscoveryEvents({
             memberWithdrawn: [{ member: MEMBER_A, blockNumber: 10, logIndex: 0 }],
             memberRegistered: [{ member: MEMBER_B, metadataURI: "ipfs://b", updated: false, blockNumber: 15, logIndex: 0, transactionHash: TX }],
         }));
@@ -370,7 +354,7 @@ describe("computeClauseKey and DiscoveryGraph — the edges of each check", () =
 
 describe("DiscoveryGraph — empty", () => {
     it("returns empty views with no events", () => {
-        const g = reconstructDiscovery(mkEvents());
+        const g = reconstructDiscovery(noDiscoveryEvents());
         expect(g.getClauses()).toEqual([]);
         expect(g.getMembers()).toEqual([]);
         expect(g.getProcessDesigns()).toEqual([]);

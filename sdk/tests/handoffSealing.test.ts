@@ -54,6 +54,14 @@ const BLINDING = "0x9f3c1d2e4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2
 /** The golden order, with a private clause added to its agreement. */
 const orderWithPrivateTerms = (): string => goldenOrderWithPrivateClause({ doorAddress: PRIVATE_ADDRESS, blinding: BLINDING });
 
+/** `payload` sealed to the seller's `recipientPublicKeyHex` on the thread the
+ *  tests use, `over` naming what a test seals otherwise. */
+const seal = (recipientPublicKeyHex: string, payload: string, over: Partial<Parameters<typeof sealToKey>[0]> = {}) =>
+    sealToKey({ threadId: THREAD, recipientAddress: SELLER, recipientPublicKeyHex, payload, ...over });
+/** `sealed` opened as the seller on that thread, `over` naming what a test opens otherwise. */
+const open = (sealed: SealedMessage, recipientPrivateKeyHex: string, over: Partial<Parameters<typeof openSealed>[0]> = {}) =>
+    openSealed({ threadId: THREAD, sealed, recipientAddress: SELLER, recipientPrivateKeyHex, ...over });
+
 /** A carrier that keeps a copy of every message it is handed. */
 function recordingCarrier() {
     const recorded: string[] = [];
@@ -110,11 +118,7 @@ describe("handoff sealing — the order travels sealed whoever carries it", () =
 
         const received = JSON.parse(wire) as CarrierForm;
         if (received.form !== "sealed") throw new Error("expected a sealed form");
-        const opened = await openSealed({ threadId: THREAD,
-            sealed: received.sealed,
-            recipientAddress: SELLER,
-            recipientPrivateKeyHex: recipient.privateKeyHex,
-        });
+        const opened = await open(received.sealed, recipient.privateKeyHex);
         expect(opened.payload).toBe(order);
         expect(deserializeCommitmentPayload(opened.payload).agreement.clauses.at(-1)?.data).toEqual({
             doorAddress: PRIVATE_ADDRESS,
@@ -124,8 +128,8 @@ describe("handoff sealing — the order travels sealed whoever carries it", () =
 
     it("each message uses a fresh secret, so two seals of one order differ", async () => {
         const recipient = generateOrderKeypair();
-        const a = await sealToKey({ threadId: THREAD, recipientAddress: SELLER, recipientPublicKeyHex: recipient.publicKeyHex, payload: "x" });
-        const b = await sealToKey({ threadId: THREAD, recipientAddress: SELLER, recipientPublicKeyHex: recipient.publicKeyHex, payload: "x" });
+        const a = await seal(recipient.publicKeyHex, "x");
+        const b = await seal(recipient.publicKeyHex, "x");
         expect(a.encapsulatedKeyHex).not.toBe(b.encapsulatedKeyHex);
         expect(a.sealedB64).not.toBe(b.sealedB64);
     });
@@ -134,24 +138,19 @@ describe("handoff sealing — the order travels sealed whoever carries it", () =
         const recipient = generateOrderKeypair();
         const replyKp = generateOrderKeypair();
         const reply = { publicKeyHex: replyKp.publicKeyHex, senderAddress: OTHER, ts: 1_000, sig: "0x" + "ab".repeat(65) };
-        const sealed = await sealToKey({ threadId: THREAD,
-            recipientAddress: SELLER,
-            recipientPublicKeyHex: recipient.publicKeyHex,
-            payload: "order",
-            reply,
-        });
-        const opened = await openSealed({ threadId: THREAD, sealed, recipientAddress: SELLER, recipientPrivateKeyHex: recipient.privateKeyHex });
+        const sealed = await seal(recipient.publicKeyHex, "order", { reply });
+        const opened = await open(sealed, recipient.privateKeyHex);
         expect(opened.reply).toEqual(reply);
         // The answer travels sealed to the reply key, and opens with its private half.
-        const answer = await sealToKey({ threadId: THREAD, recipientAddress: OTHER, recipientPublicKeyHex: opened.reply!.publicKeyHex, payload: "signed" });
-        expect((await openSealed({ threadId: THREAD, sealed: answer, recipientAddress: OTHER, recipientPrivateKeyHex: replyKp.privateKeyHex })).payload).toBe("signed");
+        const answer = await seal(opened.reply!.publicKeyHex, "signed", { recipientAddress: OTHER });
+        expect((await open(answer, replyKp.privateKeyHex, { recipientAddress: OTHER })).payload).toBe("signed");
     });
 
     it("pads the plaintext to a power-of-two length", async () => {
         const recipient = generateOrderKeypair();
         const sealedLength = async (payload: string) =>
             Buffer.from(
-                (await sealToKey({ threadId: THREAD, recipientAddress: SELLER, recipientPublicKeyHex: recipient.publicKeyHex, payload })).sealedB64,
+                (await seal(recipient.publicKeyHex, payload)).sealedB64,
                 "base64url",
             ).byteLength;
         // 12-byte IV + padded plaintext + 16-byte GCM tag. The recipient's
@@ -165,35 +164,35 @@ describe("handoff sealing — refusals", () => {
     it("the wrong private key cannot open the message", async () => {
         const recipient = generateOrderKeypair();
         const stranger = generateOrderKeypair();
-        const sealed = await sealToKey({ threadId: THREAD, recipientAddress: SELLER, recipientPublicKeyHex: recipient.publicKeyHex, payload: orderWithPrivateTerms() });
-        expect(await refusalOf(openSealed({ threadId: THREAD, sealed, recipientAddress: SELLER, recipientPrivateKeyHex: stranger.privateKeyHex }))).toBe("cannot-open");
+        const sealed = await seal(recipient.publicKeyHex, orderWithPrivateTerms());
+        expect(await refusalOf(open(sealed, stranger.privateKeyHex))).toBe("cannot-open");
     });
 
     it("a message sealed for another wallet is refused, though the key opens it", async () => {
         const recipient = generateOrderKeypair();
-        const sealed = await sealToKey({ threadId: THREAD, recipientAddress: OTHER, recipientPublicKeyHex: recipient.publicKeyHex, payload: "order" });
-        expect(await refusalOf(openSealed({ threadId: THREAD, sealed, recipientAddress: SELLER, recipientPrivateKeyHex: recipient.privateKeyHex }))).toBe("wrong-recipient");
+        const sealed = await seal(recipient.publicKeyHex, "order", { recipientAddress: OTHER });
+        expect(await refusalOf(open(sealed, recipient.privateKeyHex))).toBe("wrong-recipient");
     });
 
     it("a changed byte of the sealed bytes is refused", async () => {
         const recipient = generateOrderKeypair();
-        const sealed = await sealToKey({ threadId: THREAD, recipientAddress: SELLER, recipientPublicKeyHex: recipient.publicKeyHex, payload: orderWithPrivateTerms() });
-        expect(await refusalOf(openSealed({ threadId: THREAD, sealed: tamper(sealed), recipientAddress: SELLER, recipientPrivateKeyHex: recipient.privateKeyHex }))).toBe("cannot-open");
+        const sealed = await seal(recipient.publicKeyHex, orderWithPrivateTerms());
+        expect(await refusalOf(open(tamper(sealed), recipient.privateKeyHex))).toBe("cannot-open");
     });
 
     it("sealed bytes opened under another thread id than the one sealed inside are refused", async () => {
         const recipient = generateOrderKeypair();
-        const sealed = await sealToKey({ threadId: THREAD, recipientAddress: SELLER, recipientPublicKeyHex: recipient.publicKeyHex, payload: "order" });
+        const sealed = await seal(recipient.publicKeyHex, "order");
         const moved = "0x" + "2b".repeat(32);
-        expect(await refusalOf(openSealed({ threadId: moved, sealed, recipientAddress: SELLER, recipientPrivateKeyHex: recipient.privateKeyHex }))).toBe("wrong-thread");
-        expect((await openSealed({ threadId: THREAD, sealed, recipientAddress: SELLER, recipientPrivateKeyHex: recipient.privateKeyHex })).payload).toBe("order");
+        expect(await refusalOf(open(sealed, recipient.privateKeyHex, { threadId: moved }))).toBe("wrong-thread");
+        expect((await open(sealed, recipient.privateKeyHex)).payload).toBe("order");
     });
 
     it("the ciphertext of another message in its place is refused", async () => {
         const recipient = generateOrderKeypair();
-        const sealed = await sealToKey({ threadId: THREAD, recipientAddress: SELLER, recipientPublicKeyHex: recipient.publicKeyHex, payload: "order" });
-        const swapped = { ...sealed, encapsulatedKeyHex: (await sealToKey({ threadId: THREAD, recipientAddress: SELLER, recipientPublicKeyHex: recipient.publicKeyHex, payload: "order" })).encapsulatedKeyHex };
-        expect(await refusalOf(openSealed({ threadId: THREAD, sealed: swapped, recipientAddress: SELLER, recipientPrivateKeyHex: recipient.privateKeyHex }))).toBe("cannot-open");
+        const sealed = await seal(recipient.publicKeyHex, "order");
+        const swapped = { ...sealed, encapsulatedKeyHex: (await seal(recipient.publicKeyHex, "order")).encapsulatedKeyHex };
+        expect(await refusalOf(open(swapped, recipient.privateKeyHex))).toBe("cannot-open");
     });
 
     it("a published key that is no X-Wing key sends nothing", async () => {
@@ -303,7 +302,7 @@ describe("handoff sealing — the construction", () => {
 
     it("opens with the stated construction, written independently of the module", async () => {
         const recipient = generateOrderKeypair();
-        const sealed = await sealToKey({ threadId: THREAD, recipientAddress: SELLER, recipientPublicKeyHex: recipient.publicKeyHex, payload: "order" });
+        const sealed = await seal(recipient.publicKeyHex, "order");
         const secret = xwingSealingSecret(recipient.privateKeyHex, sealed.encapsulatedKeyHex);
         expect(JSON.parse(await unwrapWithSharedSecret(sealed.sealedB64, secret)))
             .toMatchObject({ v: 2, recipient: SELLER.toLowerCase(), recipientKey: recipient.publicKeyHex, thread: THREAD, payload: "order" });
@@ -314,24 +313,24 @@ describe("handoff sealing — the construction", () => {
         const inner = JSON.stringify({ v: 2, recipient: SELLER.toLowerCase(), recipientKey: recipient.publicKeyHex, thread: THREAD, payload: "order" });
         const answer = Buffer.from(await answerExchange(inner, recipient.publicKeyHex), "base64url");
         const sealed = { encapsulatedKeyHex: answer.subarray(0, 1120).toString("hex"), sealedB64: answer.subarray(1120).toString("base64url") };
-        expect(await refusalOf(openSealed({ threadId: THREAD, sealed, recipientAddress: SELLER, recipientPrivateKeyHex: recipient.privateKeyHex }))).toBe("cannot-open");
+        expect(await refusalOf(open(sealed, recipient.privateKeyHex))).toBe("cannot-open");
     });
 
     it("refuses every other spelling of the ciphertext, and a key in its place", async () => {
         const recipient = generateOrderKeypair();
-        const sealed = await sealToKey({ threadId: THREAD, recipientAddress: SELLER, recipientPublicKeyHex: recipient.publicKeyHex, payload: "order" });
+        const sealed = await seal(recipient.publicKeyHex, "order");
         for (const spelling of ["0x" + sealed.encapsulatedKeyHex, sealed.encapsulatedKeyHex.toUpperCase(), sealed.encapsulatedKeyHex.slice(2), recipient.publicKeyHex]) {
-            expect(await refusalOf(openSealed({ threadId: THREAD, sealed: { ...sealed, encapsulatedKeyHex: spelling }, recipientAddress: SELLER, recipientPrivateKeyHex: recipient.privateKeyHex }))).toBe("malformed");
+            expect(await refusalOf(open({ ...sealed, encapsulatedKeyHex: spelling }, recipient.privateKeyHex))).toBe("malformed");
         }
     });
 
     it("a changed byte of either half of the ciphertext is refused", async () => {
         const recipient = generateOrderKeypair();
-        const sealed = await sealToKey({ threadId: THREAD, recipientAddress: SELLER, recipientPublicKeyHex: recipient.publicKeyHex, payload: "order" });
+        const sealed = await seal(recipient.publicKeyHex, "order");
         for (const at of [0, 1087, 1088, 1110]) {
             const bytes = hexToBytes(sealed.encapsulatedKeyHex);
             bytes[at] ^= 1;
-            expect(await refusalOf(openSealed({ threadId: THREAD, sealed: { ...sealed, encapsulatedKeyHex: bytesToHex(bytes) }, recipientAddress: SELLER, recipientPrivateKeyHex: recipient.privateKeyHex }))).toBe("cannot-open");
+            expect(await refusalOf(open({ ...sealed, encapsulatedKeyHex: bytesToHex(bytes) }, recipient.privateKeyHex))).toBe("cannot-open");
         }
     });
 
@@ -339,27 +338,27 @@ describe("handoff sealing — the construction", () => {
         const recipient = generateOrderKeypair();
         const other = generateOrderKeypair();
         const base = { v: 2, recipient: SELLER.toLowerCase(), recipientKey: recipient.publicKeyHex, thread: THREAD, payload: "order" };
-        const open = async (innerText: string) =>
-            refusalOf(openSealed({ threadId: THREAD, sealed: await sealRaw(recipient.publicKeyHex, innerText), recipientAddress: SELLER, recipientPrivateKeyHex: recipient.privateKeyHex }));
+        const openRaw = async (innerText: string) =>
+            refusalOf(open(await sealRaw(recipient.publicKeyHex, innerText), recipient.privateKeyHex));
 
-        expect(await open(JSON.stringify({ ...base, recipientKey: other.publicKeyHex }))).toBe("wrong-key");
-        expect(await open(JSON.stringify({ ...base, v: 1 }))).toBe("wrong-version");
-        expect(await open(JSON.stringify({ ...base, thread: "0x" + "2b".repeat(32) }))).toBe("wrong-thread");
-        expect(await open(JSON.stringify({ ...base, thread: 7 }))).toBe("malformed");
-        expect(await open(JSON.stringify({ v: 2, recipient: base.recipient, recipientKey: base.recipientKey, payload: "order" }))).toBe("malformed");
-        expect(await open("not json")).toBe("malformed");
-        expect(await open(JSON.stringify([base]))).toBe("malformed");
-        expect(await open(JSON.stringify({ ...base, payload: 7 }))).toBe("malformed");
+        expect(await openRaw(JSON.stringify({ ...base, recipientKey: other.publicKeyHex }))).toBe("wrong-key");
+        expect(await openRaw(JSON.stringify({ ...base, v: 1 }))).toBe("wrong-version");
+        expect(await openRaw(JSON.stringify({ ...base, thread: "0x" + "2b".repeat(32) }))).toBe("wrong-thread");
+        expect(await openRaw(JSON.stringify({ ...base, thread: 7 }))).toBe("malformed");
+        expect(await openRaw(JSON.stringify({ v: 2, recipient: base.recipient, recipientKey: base.recipientKey, payload: "order" }))).toBe("malformed");
+        expect(await openRaw("not json")).toBe("malformed");
+        expect(await openRaw(JSON.stringify([base]))).toBe("malformed");
+        expect(await openRaw(JSON.stringify({ ...base, payload: 7 }))).toBe("malformed");
         const reply = { key: other.publicKeyHex, sender: OTHER, ts: 1, sig: "0x" + "ab".repeat(65) };
-        expect(await open(JSON.stringify({ ...base, reply: { ...reply, key: "02" + "00".repeat(32) } }))).toBe("malformed");
-        expect(await open(JSON.stringify({ ...base, reply: { ...reply, key: "0x" + other.publicKeyHex } }))).toBe("malformed");
-        expect(await open(JSON.stringify({ ...base, reply: { ...reply, sender: "nobody" } }))).toBe("malformed");
-        expect(await open(JSON.stringify({ ...base, reply: { ...reply, ts: -1 } }))).toBe("malformed");
-        expect(await open(JSON.stringify({ ...base, reply: { ...reply, sig: 7 } }))).toBe("malformed");
-        expect(await open(JSON.stringify({ ...base, reply: 5 }))).toBe("malformed");
-        expect((await openSealed({ threadId: THREAD, sealed: await sealRaw(recipient.publicKeyHex, JSON.stringify({ ...base, reply })), recipientAddress: SELLER, recipientPrivateKeyHex: recipient.privateKeyHex })).reply?.publicKeyHex).toBe(other.publicKeyHex);
+        expect(await openRaw(JSON.stringify({ ...base, reply: { ...reply, key: "02" + "00".repeat(32) } }))).toBe("malformed");
+        expect(await openRaw(JSON.stringify({ ...base, reply: { ...reply, key: "0x" + other.publicKeyHex } }))).toBe("malformed");
+        expect(await openRaw(JSON.stringify({ ...base, reply: { ...reply, sender: "nobody" } }))).toBe("malformed");
+        expect(await openRaw(JSON.stringify({ ...base, reply: { ...reply, ts: -1 } }))).toBe("malformed");
+        expect(await openRaw(JSON.stringify({ ...base, reply: { ...reply, sig: 7 } }))).toBe("malformed");
+        expect(await openRaw(JSON.stringify({ ...base, reply: 5 }))).toBe("malformed");
+        expect((await open(await sealRaw(recipient.publicKeyHex, JSON.stringify({ ...base, reply })), recipient.privateKeyHex)).reply?.publicKeyHex).toBe(other.publicKeyHex);
         // The same raw sealer with the honest inner opens, so each refusal above is the field's.
-        const opened = await openSealed({ threadId: THREAD, sealed: await sealRaw(recipient.publicKeyHex, JSON.stringify(base)), recipientAddress: SELLER, recipientPrivateKeyHex: recipient.privateKeyHex });
+        const opened = await open(await sealRaw(recipient.publicKeyHex, JSON.stringify(base)), recipient.privateKeyHex);
         expect(opened.payload).toBe("order");
     });
 });

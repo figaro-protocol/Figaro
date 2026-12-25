@@ -26,11 +26,16 @@ import { ChildProcess, spawn, spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
 
-import { privateKeyToAccount } from "viem/accounts";
+import { privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts";
 
-import { BATCH_VERIFIER_ABI, DELEGATION_FRAMEWORK, signOrderAllowance } from "../src/index.js";
-import { clauseKeyPreimage } from "../src/discovery.js";
+import {
+    BATCH_VERIFIER_ABI, DELEGATION_FRAMEWORK, buildCommitment, buildDomain, computeDeadline, readChainTimestamp, signOrderAllowance,
+} from "../src/index.js";
+import { RESOLVE_PROCESS_TYPES } from "../src/commitments.js";
 import type { SequencerClient } from "../src/agent/sequencer.js";
+import { CHAIN_ID } from "./parties.js";
+
+const REPO_ROOT = path.resolve(import.meta.dirname, "../..");
 
 /** The chain the suites run against; `ANVIL_URL` points them at another Anvil. */
 export const ANVIL_URL = process.env.ANVIL_URL ?? "http://127.0.0.1:8545";
@@ -79,8 +84,8 @@ export function requireAnvilBinary(): void {
 }
 
 /** Whether a JSON-RPC node answers `eth_chainId` at `url` within
- *  `timeoutMs`, for the suites that start an Anvil of their own. */
-export async function waitForRpc(url: string, timeoutMs: number): Promise<boolean> {
+ *  `timeoutMs`. */
+async function waitForRpc(url: string, timeoutMs: number): Promise<boolean> {
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
         try {
@@ -99,11 +104,21 @@ export async function waitForRpc(url: string, timeoutMs: number): Promise<boolea
     return false;
 }
 
+/** Start an Anvil of a suite's own on `port` and wait until it answers. */
+export async function startAnvil(port: number, args: readonly string[] = []): Promise<ChildProcess> {
+    const anvil = spawn("anvil", ["--port", String(port), "--silent", ...args], { stdio: "ignore" });
+    const url = `http://127.0.0.1:${port}`;
+    if (!(await waitForRpc(url, 30_000))) {
+        anvil.kill("SIGTERM");
+        throw new Error(`anvil did not start on ${url}`);
+    }
+    return anvil;
+}
+
 // ── Contract bytecode loaders ───────────────────────────────────────────────
 
 function loadArtifact(contractPath: string): { bytecode: { object: Hex }; deployedBytecode: { object: Hex } } {
-    const repoRoot = path.resolve(import.meta.dirname, "../..");
-    return JSON.parse(fs.readFileSync(path.join(repoRoot, "out", contractPath), "utf-8"));
+    return JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "out", contractPath), "utf-8"));
 }
 
 /** A contract's creation bytecode, from the artifact Foundry wrote to out/. */
@@ -114,15 +129,6 @@ export function loadBytecode(contractPath: string): Hex {
 /** A contract's runtime bytecode, the code an address carries after deployment. */
 export function loadRuntimeBytecode(contractPath: string): Hex {
     return loadArtifact(contractPath).deployedBytecode.object;
-}
-
-// ── The suites' clause: figaro-modalities, the bytes its key hashes ─────────
-
-/** The canonical serialization of `clauses/<name>.json` without its
- *  top-level `block` (`clauseKeyPreimage`): the bytes the clause key hashes. */
-export function loadSpecJson(name: string): string {
-    const repoRoot = path.resolve(import.meta.dirname, "../..");
-    return clauseKeyPreimage(JSON.parse(fs.readFileSync(path.join(repoRoot, "clauses", `${name}.json`), "utf-8")));
 }
 
 // ── Genesis state root ───────────────────────────────────────────────────────
@@ -215,12 +221,7 @@ export async function deployBatchStack(
 
     // ── Verify genesis root matches ─────────────────────────
 
-    const onChainRoot = await publicClient.readContract({
-        address: batchVerifierAddress,
-        abi: BATCH_VERIFIER_ABI,
-        functionName: "stateRoot",
-    });
-    expect(onChainRoot).toBe(computeGenesisRoot());
+    expect((await verifierState(publicClient, batchVerifierAddress)).stateRoot).toBe(computeGenesisRoot());
 
     return { tokenAddress, coreAddress, batchVerifierAddress, keyRegistryAddress };
 }
@@ -244,7 +245,7 @@ interface DelegationFramework {
 /** The Delegation Framework v1.3.0's runtime code, as a public chain holds it. */
 const FRAMEWORK = (
     JSON.parse(
-        fs.readFileSync(path.resolve(import.meta.dirname, "../../scripts/fixtures/delegation-framework-runtime-code.json"), "utf-8"),
+        fs.readFileSync(path.join(REPO_ROOT, "scripts/fixtures/delegation-framework-runtime-code.json"), "utf-8"),
     ) as DelegationFramework
 ).contracts;
 
@@ -284,11 +285,10 @@ export async function grantAllowance(publicClient: PublicClient, party: Wallet, 
 // ── Sequencer process management ────────────────────────────────────────────
 
 export function sequencerBinaryPath(): string {
-    const repoRoot = path.resolve(import.meta.dirname, "../..");
     // The RELEASE binary: SP1's key setup runs inside the sequencer (the
     // startup fingerprint check, `--vkey`), seconds optimized and the better
     // part of an hour unoptimized.
-    return path.join(repoRoot, "prover", "target", "release", "sequencer");
+    return path.join(REPO_ROOT, "prover", "target", "release", "sequencer");
 }
 
 /**
@@ -435,6 +435,50 @@ export const tokenBalances = (publicClient: PublicClient, token: Address, ...hol
     Promise.all(holders.map((holder) => publicClient.readContract({
         address: token, abi: MOCK_ERC20_ABI, functionName: "balanceOf", args: [holder],
     }) as Promise<bigint>));
+
+/** The verifier's state root and how many batches it has settled. */
+export async function verifierState(publicClient: PublicClient, verifier: Address): Promise<{ stateRoot: Hex; batchCount: bigint }> {
+    const read = (functionName: "stateRoot" | "batchCount") =>
+        publicClient.readContract({ address: verifier, abi: BATCH_VERIFIER_ABI, functionName });
+    const [stateRoot, batchCount] = await Promise.all([read("stateRoot"), read("batchCount")]);
+    return { stateRoot: stateRoot as Hex, batchCount: batchCount as bigint };
+}
+
+/** The first order of a process under `salt`: built under the verifier's
+ *  domain, its deadline from the chain's time, and signed by the buyer and the
+ *  seller. */
+export async function signRootOrder(
+    publicClient: PublicClient, buyer: Wallet, seller: Wallet,
+    order: { verifier: Address; token: Address; payment: bigint; checkoutHash: Hex; salt: bigint },
+) {
+    const { verifier, token, payment, checkoutHash, salt } = order;
+    const { commitment, typedData } = buildCommitment(
+        {
+            processId: `0x${"00".repeat(32)}`,
+            buyer: buyer.account.address,
+            seller: seller.account.address,
+            token,
+            payment,
+            runningTotal: payment,
+            checkoutHash,
+            salt,
+            commitDeadline: computeDeadline(await readChainTimestamp(publicClient)),
+        },
+        buildDomain(CHAIN_ID, verifier),
+    );
+    const buyerSig = await buyer.signTypedData(typedData);
+    const sellerSig = await seller.signTypedData(typedData);
+    return { commitment, typedData, buyerSig, sellerSig };
+}
+
+/** The buyer's signature over a batched process's resolution. */
+export const signResolve = (buyer: PrivateKeyAccount, verifier: Address, processId: Hex, runningTotal: bigint): Promise<Hex> =>
+    buyer.signTypedData({
+        domain: buildDomain(CHAIN_ID, verifier),
+        types: RESOLVE_PROCESS_TYPES,
+        primaryType: "ResolveProcess",
+        message: { processId, runningTotal },
+    });
 
 /** Remove a relay's state file and the files it writes beside it. */
 export function removeRelayState(...statePaths: string[]): void {

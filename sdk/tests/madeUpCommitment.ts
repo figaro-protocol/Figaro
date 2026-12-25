@@ -28,6 +28,15 @@ export function madeUpCommitment(over: Partial<Commitment> = {}): Commitment {
     };
 }
 
+/** A frozen vector's commitment, each amount and number read from its decimal text. */
+export function commitmentOfVector(raw: Record<string, string>): Commitment {
+    return {
+        processId: raw.processId as Hex, buyer: raw.buyer as Address, seller: raw.seller as Address, token: raw.token as Address,
+        payment: BigInt(raw.payment!), runningTotal: BigInt(raw.runningTotal!), checkoutHash: raw.checkoutHash as Hex,
+        salt: BigInt(raw.salt!), commitDeadline: BigInt(raw.commitDeadline!),
+    };
+}
+
 /** The order the relay's wire tests send: each amount differs from the
  *  others, so a field written in another's place is seen. */
 export const RELAY_COMMITMENT: Commitment = {

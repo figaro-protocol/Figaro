@@ -24,13 +24,13 @@ import {
     makeA2aOfferResponder,
     wireFromA2aMessage,
 } from "../src/agent/a2aChannel.js";
-import type { OfferHandler, CommitmentPayload } from "../src/agent/coordination.js";
+import type { OfferHandler } from "../src/agent/coordination.js";
 import { deserializeCommitmentPayload, serializeCommitmentPayload } from "../src/agent/coordination.js";
 import { MAX_OFFER_WIRE_BYTES, prepareOffer } from "../src/agent/sealedOffer.js";
 import { COMMITMENT_TYPES, buildDomain } from "../src/commitments.js";
 import { didWebEndpointResolver } from "../src/agent/httpChannel.js";
 import type { DIDDocument } from "../src/agent/did.js";
-import { BUYER, SELLER, SELLER_KEY, SEALED_SEND, SEALED_ANSWER, buildOffer, sellerHandler, startSellerServer, sellerDidDocument, verifies, withSellerServer } from "./offerHandshake.js";
+import { BUYER, SELLER, SELLER_KEY, SEALED_SEND, SEALED_ANSWER, buildOffer, sellerHandler, repriced, sellerDidDocument, verifies, withSellerServer, withSellerChannel } from "./offerHandshake.js";
 import { CHAIN_ID, CORE, DEPLOYMENT } from "./parties.js";
 
 describe("the A2A envelope codec", () => {
@@ -62,8 +62,7 @@ describe("the A2A envelope codec", () => {
 
 describe("A2aChannel over a real socket", () => {
     it("carries the full origination handshake — offer out, counter-signed envelope back, both sigs verify", async () => {
-        await withSellerServer(makeA2aOfferResponder(sellerHandler, SEALED_ANSWER), async (url) => {
-            const channel = new A2aChannel({ resolveEndpoint: async () => url, ...SEALED_SEND });
+        await withSellerChannel(A2aChannel, makeA2aOfferResponder(sellerHandler, SEALED_ANSWER), async (channel) => {
             const offer = await buildOffer();
             const signed = await channel.sendOffer(SELLER.address, offer);
             expect(signed).not.toBeNull();
@@ -73,29 +72,17 @@ describe("A2aChannel over a real socket", () => {
 
     it("a policy decline is a result message with no envelope — sendOffer returns null", async () => {
         const decliner: OfferHandler = async () => null;
-        const { url, stop } = await startSellerServer(makeA2aOfferResponder(decliner, SEALED_ANSWER));
-        try {
-            const channel = new A2aChannel({ resolveEndpoint: async () => url, ...SEALED_SEND });
+        await withSellerChannel(A2aChannel, makeA2aOfferResponder(decliner, SEALED_ANSWER), async (channel) => {
             expect(await channel.sendOffer(SELLER.address, await buildOffer())).toBeNull();
-        } finally {
-            await stop();
-        }
+        });
     });
 
     it("a tampered offer is a JSON-RPC error, never a silent decline — sendOffer throws", async () => {
-        const { url, stop } = await startSellerServer(makeA2aOfferResponder(sellerHandler, SEALED_ANSWER));
-        try {
-            const channel = new A2aChannel({ resolveEndpoint: async () => url, ...SEALED_SEND });
+        await withSellerChannel(A2aChannel, makeA2aOfferResponder(sellerHandler, SEALED_ANSWER), async (channel) => {
             const offer = await buildOffer();
             // Tamper: repoint the payment after the buyer signed.
-            const tampered: CommitmentPayload = {
-                ...offer,
-                commitment: { ...offer.commitment, payment: offer.commitment.payment + 1n },
-            };
-            await expect(channel.sendOffer(SELLER.address, tampered)).rejects.toThrow(/rejected/);
-        } finally {
-            await stop();
-        }
+            await expect(channel.sendOffer(SELLER.address, repriced(offer))).rejects.toThrow(/rejected/);
+        });
     });
 
     it("an unresolvable endpoint is absence — null, no throw", async () => {

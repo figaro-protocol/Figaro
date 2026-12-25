@@ -30,6 +30,22 @@ const ZERO_HASH = word(0);
 /** A committed clause's data, whose hash an attestation's witness carries. */
 const CLAUSE_DATA = `{"modality":"delivery"}`;
 
+/** A client whose fetch keeps each request it is handed and answers 200 with
+ *  `id`, or with the request's place among them when none is given. */
+function capturingClient(id?: number) {
+    const sent: { path: string; body: string }[] = [];
+    const client = new SequencerClient({
+        url: "http://localhost:3001",
+        fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
+            sent.push({ path: new URL(String(input)).pathname, body: String(init?.body) });
+            return new Response(JSON.stringify({ id: id ?? sent.length, pending: 1 }), { status: 200 });
+        }) as typeof globalThis.fetch,
+    });
+    /** The body of the latest request, parsed. */
+    const posted = () => JSON.parse(sent.at(-1)!.body);
+    return { client, sent, posted };
+}
+
 // ── Mock fetch factory ──────────────────────────────────────────────────────
 
 function mockFetch(responses: Map<string, { status: number; body: unknown }>): typeof globalThis.fetch {
@@ -75,19 +91,9 @@ describe("registering never enters a batch: the operations the SDK sends the rel
 
     /** What each `submit*` method sends: the path and the operation's tag. */
     async function sent(): Promise<string[]> {
-        const seen: string[] = [];
-        const client = new SequencerClient({
-            url: "http://localhost:3001",
-            fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
-                const body = JSON.parse(String(init?.body)) as { operation: Record<string, unknown> };
-                const pathname = new URL(String(input)).pathname;
-                const tag = Object.keys(body.operation)[0];
-                seen.push(`${pathname} ${tag}`);
-                return new Response(JSON.stringify({ id: 1, pending: 1 }), { status: 200 });
-            }) as typeof globalThis.fetch,
-        });
+        const { client, sent: requests } = capturingClient(1);
         for (const call of Object.values(calls)) await call(client);
-        return seen;
+        return requests.map((r) => `${r.path} ${Object.keys((JSON.parse(r.body) as { operation: Record<string, unknown> }).operation)[0]}`);
     }
 
     it("the client's submitting methods are exactly the known ones", () => {
@@ -202,14 +208,7 @@ describe("SequencerClient", () => {
     });
 
     it("submitResolveByWalletCode posts the wallet-code form with its authorization bytes", async () => {
-        let captured: unknown;
-        const client = new SequencerClient({
-            url: "http://localhost:3001",
-            fetch: (async (_input: RequestInfo | URL, init?: RequestInit) => {
-                captured = JSON.parse(init?.body as string);
-                return new Response(JSON.stringify({ id: 4 }), { status: 200 });
-            }) as typeof globalThis.fetch,
-        });
+        const { client, posted } = capturingClient(4);
         const authorization = "0x677561726469616e2d617070726f76616c" as const;
         const result = await client.submitResolveByWalletCode(
             ZERO_HASH,
@@ -218,7 +217,7 @@ describe("SequencerClient", () => {
             authorization,
         );
         expect(result.id).toBe(4);
-        const body = captured as { operation: Record<string, Record<string, unknown>> };
+        const body = posted() as { operation: Record<string, Record<string, unknown>> };
         expect(Object.keys(body.operation)).toEqual(["ResolveByWalletCode"]);
         expect(body.operation.ResolveByWalletCode).toEqual({
             process_id: ZERO_HASH,
@@ -229,14 +228,7 @@ describe("SequencerClient", () => {
     });
 
     it("submitAttestByWalletCode posts the wallet-code form with its role and authorization bytes", async () => {
-        let captured: unknown;
-        const client = new SequencerClient({
-            url: "http://localhost:3001",
-            fetch: (async (_input: RequestInfo | URL, init?: RequestInit) => {
-                captured = JSON.parse(init?.body as string);
-                return new Response(JSON.stringify({ id: 6 }), { status: 200 });
-            }) as typeof globalThis.fetch,
-        });
+        const { client, posted } = capturingClient(6);
         const authorization = "0x73657373696f6e2d6b6579" as const;
         const clauseDataHash = labelHash(CLAUSE_DATA);
         const result = await client.submitAttestByWalletCode({
@@ -250,7 +242,7 @@ describe("SequencerClient", () => {
             inclusionProof: [],
         });
         expect(result.id).toBe(6);
-        const body = captured as { operation: Record<string, Record<string, unknown>> };
+        const body = posted() as { operation: Record<string, Record<string, unknown>> };
         expect(Object.keys(body.operation)).toEqual(["AttestByWalletCode"]);
         expect(body.operation.AttestByWalletCode).toEqual({
             role: "Seller",
@@ -264,14 +256,7 @@ describe("SequencerClient", () => {
     });
 
     it("an attestation submission carries the coordinator's arguments and no field for content", async () => {
-        let raw = "";
-        const client = new SequencerClient({
-            url: "http://localhost:3001",
-            fetch: (async (_input: RequestInfo | URL, init?: RequestInit) => {
-                raw = init?.body as string;
-                return new Response(JSON.stringify({ id: 5 }), { status: 200 });
-            }) as typeof globalThis.fetch,
-        });
+        const { client, sent: requests } = capturingClient(5);
         const clauseDataHash = labelHash(CLAUSE_DATA);
         const sibling = labelHash("a sibling leaf");
         await client.submitAttestAsSeller({
@@ -283,6 +268,7 @@ describe("SequencerClient", () => {
             clauseDataHash,
             inclusionProof: [sibling],
         });
+        const raw = requests[0]!.body;
         const body = JSON.parse(raw) as { operation: { AttestAsSeller: { proof: unknown } } };
         expect(body.operation.AttestAsSeller.proof).toEqual({
             clause_data_hash: clauseDataHash,
@@ -292,14 +278,7 @@ describe("SequencerClient", () => {
     });
 
     it("submitAttestAsSeller posts the target order alone, the seller's own order", async () => {
-        let captured: unknown;
-        const client = new SequencerClient({
-            url: "http://localhost:3001",
-            fetch: (async (_input: RequestInfo | URL, init?: RequestInit) => {
-                captured = JSON.parse(init?.body as string);
-                return new Response(JSON.stringify({ id: 4 }), { status: 200 });
-            }) as typeof globalThis.fetch,
-        });
+        const { client, posted } = capturingClient(4);
         await client.submitAttestAsSeller({
             target: testCommitment,
             clauseId: ZERO_HASH,
@@ -309,7 +288,7 @@ describe("SequencerClient", () => {
             clauseDataHash: labelHash(CLAUSE_DATA),
             inclusionProof: [],
         });
-        const body = captured as { operation: { AttestAsSeller: Record<string, unknown> } };
+        const body = posted() as { operation: { AttestAsSeller: Record<string, unknown> } };
         expect(body.operation.AttestAsSeller).toHaveProperty("target");
         expect(body.operation.AttestAsSeller).not.toHaveProperty("role");
     });
@@ -326,14 +305,7 @@ describe("SequencerClient", () => {
             clauseDataHash: labelHash(CLAUSE_DATA),
             proof: [labelHash("a sibling leaf")] as const,
         };
-        const posted: Record<string, Record<string, unknown>>[] = [];
-        const client = new SequencerClient({
-            url: "http://localhost:3001",
-            fetch: (async (_input: RequestInfo | URL, init?: RequestInit) => {
-                posted.push(JSON.parse(init?.body as string).operation);
-                return new Response(JSON.stringify({ id: posted.length }), { status: 200 });
-            }) as typeof globalThis.fetch,
-        });
+        const { client, sent: requests } = capturingClient();
         const orderHash = computeOrderHash(at.target, chainId, verifier);
         // The buyer's typed data also names the process.
         expect(batchAttestationTypedData("buyer", at, chainId, verifier).message)
@@ -345,9 +317,9 @@ describe("SequencerClient", () => {
             const signature = await party.signTypedData(typed);
             expect(await recoverTypedDataAddress({ ...typed, signature })).toBe(party.address);
             const { id } = await client.submitSignedAttestation(role, at, signature);
-            expect(id).toBe(posted.length);
+            expect(id).toBe(requests.length);
         }
-        const [sellerOp, buyerOp] = posted;
+        const [sellerOp, buyerOp] = requests.map((r) => JSON.parse(r.body).operation as Record<string, Record<string, unknown>>);
         expect(Object.keys(sellerOp!)).toEqual(["AttestAsSeller"]);
         expect(Object.keys(buyerOp!)).toEqual(["AttestAsBuyer"]);
         for (const op of [sellerOp!.AttestAsSeller!, buyerOp!.AttestAsBuyer!]) {

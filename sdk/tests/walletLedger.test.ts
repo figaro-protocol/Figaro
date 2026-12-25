@@ -4,6 +4,7 @@ import { walletLedger } from "../src/derive/ledger.js";
 import type { ReadScope } from "../src/derive/scope.js";
 import { calculateBonds, calculateResolution } from "../src/bonds.js";
 import type { CoreEvents } from "../src/state.js";
+import { madeUpCommitted } from "./coreLogs.js";
 import type { Hex, Address, OrderCommittedEvent } from "../src/types.js";
 import { BUYER, SELLER, SELLER2, TOKEN, TOKEN2, CHAIN_ID } from "./parties.js";
 
@@ -22,11 +23,9 @@ const SCOPE: ReadScope = {
 };
 
 function commit(o: Partial<OrderCommittedEvent>): OrderCommittedEvent {
-    return {
-        orderHash: O1, processId: PID, buyer: BUYER, seller: SELLER, token: TOKEN,
-        payment: 100n, runningTotal: 100n, checkoutHash: `0x${"5c".repeat(32)}` as Hex,
-        salt: 1n, commitDeadline: 999999999n, blockNumber: 1, transactionHash: null, ...o,
-    };
+    return madeUpCommitted({
+        orderHash: O1, processId: PID, payment: 100n, runningTotal: 100n, checkoutHash: `0x${"5c".repeat(32)}` as Hex, ...o,
+    });
 }
 
 /** One buyer and two sellers in one resolved process, with the payouts the

@@ -6,7 +6,7 @@ import {
     deriveAgreementWithdrawGate,
     type InFlightAgreement,
 } from "../src/derive/withdraw.js";
-import { coreEvents } from "./coreLogs.js";
+import { coreEvents, madeUpCommitted } from "./coreLogs.js";
 import type { Agreement } from "../src/agreement.js";
 import type {
     Hex,
@@ -26,21 +26,10 @@ const ORDER_1 = ("0x" + "11".repeat(32)) as Hex;
 const CHECKOUT_HASH = ("0x" + "99".repeat(32)) as Hex;
 
 function committed(overrides: Partial<OrderCommittedEvent> = {}): OrderCommittedEvent {
-    return {
-        orderHash: ORDER_1,
-        processId: PROC_A,
-        buyer: BUYER,
-        seller: SELLER,
-        token: TOKEN,
-        payment: 1000n,
-        runningTotal: 1000n,
-        checkoutHash: CHECKOUT_HASH,
-        salt: 0n,
-        commitDeadline: 0n,
-        blockNumber: 1,
-        transactionHash: null,
-        ...overrides,
-    };
+    return madeUpCommitted({
+        orderHash: ORDER_1, processId: PROC_A, token: TOKEN, payment: 1000n, runningTotal: 1000n,
+        checkoutHash: CHECKOUT_HASH, salt: 0n, commitDeadline: 0n, ...overrides,
+    });
 }
 
 /** An agreement composing exactly the given clause ids (data is irrelevant to

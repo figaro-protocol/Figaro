@@ -20,7 +20,7 @@
  * and never skips. It is one of the SDK's chain files
  * (vitest.chain.config.ts).
  */
-import { spawn, type ChildProcess } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
     createPublicClient, createTestClient, createWalletClient, getAddress, http, parseAbi,
@@ -29,7 +29,7 @@ import {
 import { privateKeyToAccount } from "viem/accounts";
 import { foundry } from "viem/chains";
 import { UPGRADE_STORAGE_KEYS, readTokenReport, type TokenFinding } from "../src/index.js";
-import { MOCK_ERC20_ABI, deployContract, loadBytecode, requireAnvilBinary, sendCall, waitForRpc, type Wallet } from "./batchHarness.js";
+import { MOCK_ERC20_ABI, deployContract, loadBytecode, requireAnvilBinary, sendCall, startAnvil, type Wallet } from "./batchHarness.js";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
 
 requireAnvilBinary();
@@ -71,8 +71,7 @@ describe("the token report, read from mock tokens on a chain", () => {
     const properties = (findings: TokenFinding[]) => findings.map((f) => `${f.property}:${f.certainty}`).sort();
 
     beforeAll(async () => {
-        anvil = spawn("anvil", ["--port", String(ANVIL_PORT), "--silent"], { stdio: "ignore" });
-        if (!(await waitForRpc(RPC_URL, 30_000))) throw new Error(`anvil did not start on ${RPC_URL}`);
+        anvil = await startAnvil(ANVIL_PORT);
         for (const name of Object.keys(BYTECODE) as (keyof typeof BYTECODE)[]) {
             tokens[name] = await deploy(name);
             await send(tokens[name], MOCK_ERC20_ABI, "mint", [holder.address, 10n * AMOUNT]);

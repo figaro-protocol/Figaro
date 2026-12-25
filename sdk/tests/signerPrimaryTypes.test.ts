@@ -12,13 +12,13 @@ import {
     validatePolicy, evaluateTypedData, GATED_PRIMARY_TYPES, type SignerPolicy,
 } from "../src/signer/index.js";
 import { policyForbidsPrimaryType } from "../src/signer/policy.js";
-import { COMMIT_SELECTOR, CORE, ME, NOTHING_SPENT, RAW_POLICY, SIGNER_CHAIN_ID, policy as basePolicy, refusal } from "./signerFixtures.js";
+import { CORE_ONLY, CORE, ME, NOTHING_SPENT, RAW_POLICY, SIGNER_CHAIN_ID, policy as basePolicy, refusal } from "./signerFixtures.js";
 
 const PROCESS = `0x${"ab".repeat(32)}`;
 const ORDER = `0x${"cd".repeat(32)}`;
 
 /** The Core alone verifies and is the one contract allowlisted. */
-const RAW = { ...RAW_POLICY, verifyingContracts: [CORE], contracts: { [CORE]: [COMMIT_SELECTOR] } };
+const RAW = { ...RAW_POLICY, ...CORE_ONLY };
 const policy = (extra: Record<string, unknown> = {}) => basePolicy({ ...RAW, ...extra });
 
 const MESSAGES: Record<string, Record<string, unknown>> = {

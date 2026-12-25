@@ -139,6 +139,16 @@ describe("withClauseBlinding — the committed set of one clause", () => {
 
 /** What the buyer fills in at the checkout: the line, and the private clause's own field. */
 const overrides = { [COMMERCE]: LINE, [PRIVATE_KEY]: { grade: "c" } };
+/** What every quote request of these tests states beside its process design. */
+const QUOTE = {
+    buyer: BUYER.address, seller: SELLER.address, token: TOKEN, ceiling: 1000n,
+    chainId: CHAIN_ID, core: CORE, pricedFields: PRICED_LINE, deadline: DEADLINE, overrides, specs: SPECS,
+};
+/** A root order of 1,000 between the buyer and the seller over `checkoutHash`. */
+const commitmentOver = (checkoutHash: Hex) => buildCommitment({
+    processId: ZERO_PROCESS_ID, buyer: BUYER.address, seller: SELLER.address, token: TOKEN, payment: 1000n, runningTotal: 1000n,
+    checkoutHash, commitDeadline: DEADLINE,
+}, buildDomain(CHAIN_ID, CORE)).commitment;
 /** The agreement's entry for the clause of `key`. */
 const clauseOf = (agreement: Agreement, key: Hex) =>
     agreement.clauses.find((c) => c.clause.toLowerCase() === key.toLowerCase())!;
@@ -172,10 +182,7 @@ describe("the agent paths draw the blinding value where they collect the buyer's
     });
 
     it("buildQuoteRequest draws it once, and the counter-draft keeps the draft's value, so the buyer reproduces the quoted checkoutHash", () => {
-        const request = () => buildQuoteRequest({
-            processDesign, buyer: BUYER.address, seller: SELLER.address, token: TOKEN, ceiling: 1000n,
-            chainId: CHAIN_ID, core: CORE, pricedFields: PRICED_LINE, deadline: DEADLINE, overrides, specs: SPECS,
-        });
+        const request = () => buildQuoteRequest({ processDesign, ...QUOTE });
         const one = request();
         const two = request();
         expect(isBlindingValue(clauseOf(one.agreement, PRIVATE_KEY).data?.blinding)).toBe(true);
@@ -254,10 +261,7 @@ describe("a blinding value that comes from the design is never kept and never si
             clauses: built.clauses.map((c) => c.clause.toLowerCase() === PRIVATE_KEY.toLowerCase() ? { ...c, data: { ...c.data, blinding } } : c),
         };
         const checkoutHash = computeCheckoutHash(agreement);
-        const { commitment } = buildCommitment({
-            processId: ZERO_PROCESS_ID, buyer: BUYER.address, seller: SELLER.address, token: TOKEN, payment: 1000n, runningTotal: 1000n,
-            checkoutHash, commitDeadline: DEADLINE,
-        }, buildDomain(CHAIN_ID, CORE));
+        const commitment = commitmentOver(checkoutHash);
         return { agreement, checkoutHash, commitment };
     };
 
@@ -285,10 +289,7 @@ describe("a blinding value that comes from the design is never kept and never si
     });
 
     it("buildQuoteRequest's draft carries a value of its own, never the design's", () => {
-        const request = buildQuoteRequest({
-            processDesign: design, buyer: BUYER.address, seller: SELLER.address, token: TOKEN, ceiling: 1000n,
-            chainId: CHAIN_ID, core: CORE, pricedFields: PRICED_LINE, deadline: DEADLINE, overrides, specs: SPECS,
-        });
+        const request = buildQuoteRequest({ processDesign: design, ...QUOTE });
         const drawn = clauseOf(request.agreement, PRIVATE_KEY).data?.blinding;
         expect(isBlindingValue(drawn)).toBe(true);
         expect(drawn).not.toBe(DESIGNED);
@@ -380,10 +381,7 @@ describe("the sign gate and prepareAttestationContent re-check the set rules on 
     it("the sign gate refuses a clause whose hand-built spec breaks the set rules", () => {
         const specs = specSourceWithRegistrations(SPECS, [HAND_BUILT]);
         const { agreement, checkoutHash } = buildOrderAgreement(BUYER.address, SELLER.address, { [HAND_BUILT.clauseKey]: { grade: "b" } }, specs);
-        const { commitment } = buildCommitment({
-            processId: ZERO_PROCESS_ID, buyer: BUYER.address, seller: SELLER.address, token: TOKEN, payment: 1000n, runningTotal: 1000n,
-            checkoutHash, commitDeadline: DEADLINE,
-        }, buildDomain(CHAIN_ID, CORE));
+        const commitment = commitmentOver(checkoutHash);
         const check = validateCommitmentAgreement(agreement, checkoutHash, specs, commitment, null);
         expect(check.ok).toBe(false);
         expect(check.issues).toContainEqual(expect.objectContaining({

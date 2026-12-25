@@ -5,7 +5,7 @@
  * canonicalization is pinned to it on its side; this suite pins the SDK's and
  * is the fixture's one harvest path (`HARVEST_CLAUSE_KEYS=1`).
  */
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { keccak256, toBytes, type Hex } from "viem";
@@ -14,18 +14,15 @@ import { agreementHashOf, resolveAuthoredClauseKeys, type RegisteredAgreement } 
 import { anchorClauseSpec } from "../src/anchored.js";
 import { clauseKeyPreimage, computeClauseKey } from "../src/discovery.js";
 import { buildOrderAgreement } from "../src/projection.js";
-import { rawSpecOf, specSourceOf, viewOf } from "./specFixtures.js";
+import { clauseNames, rawSpecOf, specSourceOf, viewOf } from "./specFixtures.js";
 import { writeHarvestedFixture } from "./harvest.js";
 import { ANVIL_ACCOUNTS } from "../../test/fixtures/anvilAccounts.js";
 
-const CLAUSES_DIR = path.resolve(__dirname, "../../clauses");
 const FIXTURE = path.resolve(__dirname, "../../test/fixtures/clause-keys.json");
 
 function harvest(): Record<string, string> {
     const out: Record<string, string> = {};
-    for (const file of readdirSync(CLAUSES_DIR).filter((f) => f.endsWith(".json")).sort()) {
-        out[file.replace(/\.json$/, "")] = computeClauseKey(JSON.parse(readFileSync(path.join(CLAUSES_DIR, file), "utf8")));
-    }
+    for (const name of clauseNames()) out[name] = computeClauseKey(rawSpecOf(name));
     return out;
 }
 
@@ -33,7 +30,7 @@ describe("clause keys — test/fixtures/clause-keys.json", () => {
     it("every clause's key is keccak256 of the canonical bytes of its spec without `block`, and the fixture holds them", () => {
         const keys = harvest();
         for (const [name, key] of Object.entries(keys)) {
-            const { block: _block, ...protocol } = JSON.parse(readFileSync(path.join(CLAUSES_DIR, `${name}.json`), "utf8"));
+            const { block: _block, ...protocol } = rawSpecOf(name);
             expect(key).toBe(keccak256(toBytes(canonicalize(protocol))));
         }
         // The harvest switch rewrites the fixture and fails when that moved it;

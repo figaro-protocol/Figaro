@@ -7,12 +7,12 @@
  * key held in the daemon only.
  */
 
+import { randomBytes } from "node:crypto";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { randomBytes, createCipheriv, scryptSync } from "node:crypto";
-import { keccak256, createWalletClient, custom, encodeFunctionData, type Address, type Hex } from "viem";
+import { createWalletClient, custom, encodeFunctionData, type Address, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 
 import {
@@ -35,7 +35,7 @@ import { ERC20_ABI, buildCommitment, buildDomain } from "../src/index.js";
 import { batchAttestationTypedData } from "../src/agent/index.js";
 import { narrow } from "./narrow.js";
 import { word } from "./hex.js";
-import { COMMIT_SELECTOR, CORE, KEY, NATIVE_CEILINGS, NOTHING_SPENT, OTHER, RAW_POLICY, SIGNER_CHAIN_ID, TOKEN, VERIFIER, WALLET, commitmentTypedData, policy } from "./signerFixtures.js";
+import { COMMIT_SELECTOR, CORE, KEY, NATIVE_CEILINGS, NOTHING_SPENT, OTHER, RAW_POLICY, SIGNER_CHAIN_ID, TOKEN, VERIFIER, WALLET, commitmentTypedData, COMMIT_TX, converse, freshSignerDir, policy, sealScrypt } from "./signerFixtures.js";
 
 // ── Fixtures ────────────────────────────────────────────────────────────────
 
@@ -49,12 +49,7 @@ const withNative = () => policy({ ceilings: NATIVE_CEILINGS });
 /** A complete EIP-1559 transaction, as a wallet client hands one to the
  *  signer: every field the gate evaluates is present. */
 function tx(overrides: Record<string, unknown> = {}): Record<string, unknown> {
-    return {
-        to: CORE, data: `${COMMIT_SELECTOR}00`, value: 0n,
-        gas: 100_000n, maxFeePerGas: 10n, maxPriorityFeePerGas: 1n,
-        nonce: 0, chainId: SIGNER_CHAIN_ID, type: "eip1559",
-        ...overrides,
-    };
+    return { ...COMMIT_TX, ...overrides };
 }
 
 /** A Commitment message as a wallet is asked to sign it. `runningTotal` is
@@ -478,28 +473,13 @@ describe("simulation veto", () => {
 // ── Keystore custody ────────────────────────────────────────────────────────
 
 describe("keystore", () => {
-    function makeKeystore(privateKey: Hex, passphrase: string) {
-        const salt = randomBytes(32);
-        const iv = randomBytes(16);
-        const dk = scryptSync(passphrase, salt, 32, { N: 8192, r: 8, p: 1, maxmem: 256 * 8192 * 8 });
-        const cipher = createCipheriv("aes-128-ctr", dk.subarray(0, 16), iv);
-        const ciphertext = Buffer.concat([cipher.update(Buffer.from(privateKey.slice(2), "hex")), cipher.final()]);
-        const mac = keccak256(Buffer.concat([dk.subarray(16, 32), ciphertext]));
-        return {
-            version: 3,
-            crypto: {
-                cipher: "aes-128-ctr",
-                ciphertext: ciphertext.toString("hex"),
-                cipherparams: { iv: iv.toString("hex") },
-                kdf: "scrypt",
-                kdfparams: { n: 8192, r: 8, p: 1, dklen: 32, salt: salt.toString("hex") },
-                mac,
-            },
-        };
-    }
+    const makeKeystore = (privateKey: Hex, passphrase: string) =>
+        ({ version: 3, crypto: sealScrypt(Buffer.from(privateKey.slice(2), "hex"), passphrase, 8192, 8) });
 
     it("round-trips a scrypt V3 keystore", () => {
-        expect(decryptKeystore(makeKeystore(KEY, "open sesame"), "open sesame")).toBe(KEY);
+        // A salt and an IV of this run, so the ones the file states are what opens it.
+        const crypto = sealScrypt(Buffer.from(KEY.slice(2), "hex"), "open sesame", 8192, 8, 32, randomBytes(32), randomBytes(16));
+        expect(decryptKeystore({ version: 3, crypto }, "open sesame")).toBe(KEY);
     });
 
     it("refuses a wrong passphrase via the MAC — never returns a garbage key", () => {
@@ -588,9 +568,7 @@ describe("spend journal", () => {
 // ── Daemon ↔ account round-trip ─────────────────────────────────────────────
 
 describe("daemon and socket account", () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "signer-daemon-"));
-    const socketPath = path.join(dir, "signer.sock");
-    const auditPath = path.join(dir, "audit.jsonl");
+    const { socketPath, auditPath, journalPath } = freshSignerDir("signer-daemon-");
     const p = policy();
     let daemon: ReturnType<typeof createSignerDaemon>;
 
@@ -600,7 +578,7 @@ describe("daemon and socket account", () => {
             privateKey: KEY,
             socketPath,
             auditPath,
-            journalPath: path.join(dir, "window.jsonl"),
+            journalPath,
             simulate: async () => ({ reverted: false }),
         });
         await daemon.listen();
@@ -696,47 +674,18 @@ describe("daemon rolling ceiling under pipelined requests", () => {
         // both pass the same empty window. The daemon serializes the critical
         // clause; this pins that. perPeriod admits one commitment's 2×payment
         // bond (1_000_000) but not two.
-        const net = await import("node:net");
         const { wireStringify } = await import("../src/signer/wire.js");
-        const { strippingReviver } = await import("../src/safeJson.js");
-        const dir = fs.mkdtempSync(path.join(os.tmpdir(), "signer-toctou-"));
-        const socketPath = path.join(dir, "signer.sock");
+        const { socketPath, auditPath, journalPath } = freshSignerDir("signer-toctou-");
         const p = policy({ ceilings: { perAction: "1000000", perPeriod: "1500000", periodSecs: 86400 } });
         const d = createSignerDaemon({
-            policy: p, privateKey: KEY, socketPath,
-            auditPath: path.join(dir, "audit.jsonl"),
-            journalPath: path.join(dir, "window.jsonl"),
+            policy: p, privateKey: KEY, socketPath, auditPath, journalPath,
             simulate: async () => ({ reverted: false }),
         });
         await d.listen();
         try {
-            const domain = buildDomain(p.chainId, CORE);
-            const line = (id: number, salt: bigint) => {
-                const { typedData } = buildCommitment({
-                    processId: ("0x" + "00".repeat(32)) as Hex,
-                    buyer: WALLET, seller: OTHER, token: TOKEN,
-                    payment: 500_000n, runningTotal: 500_000n,
-                    checkoutHash: ("0x" + "11".repeat(32)) as Hex,
-                    salt, commitDeadline: 9_999_999_999n,
-                }, domain);
-                return wireStringify({ id, op: "signTypedData", params: typedData });
-            };
-            const responses = await new Promise<Array<{ ok: boolean }>>((resolve, reject) => {
-                const conn = net.connect(socketPath);
-                let buf = "";
-                const got: Array<{ ok: boolean }> = [];
-                conn.on("connect", () => conn.write(`${line(1, 1n)}\n${line(2, 2n)}\n`));
-                conn.on("data", (chunk) => {
-                    buf += chunk.toString("utf-8");
-                    let nl: number;
-                    while ((nl = buf.indexOf("\n")) >= 0) {
-                        got.push(JSON.parse(buf.slice(0, nl), strippingReviver));
-                        buf = buf.slice(nl + 1);
-                        if (got.length === 2) { conn.end(); resolve(got); }
-                    }
-                });
-                conn.on("error", reject);
-            });
+            const line = (id: number, salt: bigint) => wireStringify({ id, op: "signTypedData", params: commitmentTypedData(salt) });
+            const { replies: responses } = await converse(socketPath, [`${line(1, 1n)}\n${line(2, 2n)}\n`], 2);
+            expect(responses).toHaveLength(2);
             const granted = responses.filter((r) => r.ok).length;
             expect(granted, `daemon granted ${granted} signatures; the ceiling allows 1`).toBe(1);
         } finally {
@@ -749,34 +698,25 @@ describe("daemon rolling ceiling under pipelined requests", () => {
 
 describe("daemon signs transactions under the fee bound", () => {
     it("records each fee in the window and refuses the transaction that would pass it", async () => {
-        const dir = fs.mkdtempSync(path.join(os.tmpdir(), "signer-fee-"));
-        const socketPath = path.join(dir, "signer.sock");
-        const journalPath = path.join(dir, "window.jsonl");
+        const { socketPath, auditPath, journalPath } = freshSignerDir("signer-fee-");
         // One fee of FEE fits the period; a second does not.
         const p = policy({ ceilings: { ...RAW_POLICY.ceilings, perActionNative: "1000000", perPeriodNative: "1500000" } });
         const d = createSignerDaemon({
-            policy: p, privateKey: KEY, socketPath,
-            auditPath: path.join(dir, "audit.jsonl"),
-            journalPath,
+            policy: p, privateKey: KEY, socketPath, auditPath, journalPath,
             simulate: async () => ({ reverted: false }),
             nowSecs: () => 1000,
         });
         await d.listen();
         try {
             const account = socketSignerAccount({ socketPath, address: WALLET });
-            const base = {
-                to: CORE, data: `${COMMIT_SELECTOR}00` as Hex, value: 0n,
-                gas: 100_000n, maxFeePerGas: 10n, maxPriorityFeePerGas: 1n,
-                nonce: 0, chainId: SIGNER_CHAIN_ID, type: "eip1559" as const,
-            };
-            const signed = await account.signTransaction(base);
+            const signed = await account.signTransaction(COMMIT_TX);
             expect(signed).toMatch(/^0x02/);
             expect(new SpendJournal(journalPath, 86400).spent(1000)).toEqual({ token: 0n, native: FEE });
 
-            await expect(account.signTransaction({ ...base, nonce: 1 })).rejects.toThrow(/perPeriodNative/);
-            await expect(account.signTransaction({ ...base, nonce: 1, maxFeePerGas: 10n ** 12n }))
+            await expect(account.signTransaction({ ...COMMIT_TX, nonce: 1 })).rejects.toThrow(/perPeriodNative/);
+            await expect(account.signTransaction({ ...COMMIT_TX, nonce: 1, maxFeePerGas: 10n ** 12n }))
                 .rejects.toThrow(/perActionNative/);
-            await expect(account.signTransaction({ ...base, nonce: 1, chainId: 1 })).rejects.toThrow(/chainId/);
+            await expect(account.signTransaction({ ...COMMIT_TX, nonce: 1, chainId: 1 })).rejects.toThrow(/chainId/);
         } finally {
             await d.close();
         }
@@ -787,13 +727,10 @@ describe("daemon signs transactions under the fee bound", () => {
         // the fees, the nonce and the chain, and hands the prepared request
         // to the account. The gate refuses a field it does not evaluate, so
         // this pins that viem's prepared request carries none.
-        const dir = fs.mkdtempSync(path.join(os.tmpdir(), "signer-wallet-"));
-        const socketPath = path.join(dir, "signer.sock");
+        const { socketPath, auditPath, journalPath } = freshSignerDir("signer-wallet-");
         const p = policy({ ceilings: { ...RAW_POLICY.ceilings, perActionNative: "10000000000000000", perPeriodNative: "10000000000000000" } });
         const d = createSignerDaemon({
-            policy: p, privateKey: KEY, socketPath,
-            auditPath: path.join(dir, "audit.jsonl"),
-            journalPath: path.join(dir, "window.jsonl"),
+            policy: p, privateKey: KEY, socketPath, auditPath, journalPath,
             simulate: async () => ({ reverted: false }),
         });
         await d.listen();
@@ -937,22 +874,15 @@ describe("daemon simulation veto — the daemon's own simulation against a node"
     /** Ask the daemon, with no injected simulation, to sign one commit transaction. */
     async function signUnder(scenario: NodeScenario) {
         const node = await nodeDouble(scenario);
-        const dir = fs.mkdtempSync(path.join(os.tmpdir(), "signer-sim-"));
-        const socketPath = path.join(dir, "signer.sock");
+        const { socketPath, auditPath, journalPath } = freshSignerDir("signer-sim-");
         const d = createSignerDaemon({
             policy: policy({ ceilings: NATIVE_CEILINGS, egress: [node.url], rpcUrl: node.url }),
-            privateKey: KEY, socketPath,
-            auditPath: path.join(dir, "audit.jsonl"),
-            journalPath: path.join(dir, "window.jsonl"),
+            privateKey: KEY, socketPath, auditPath, journalPath,
         });
         await d.listen();
         try {
             const account = socketSignerAccount({ socketPath, address: WALLET });
-            const outcome = await account.signTransaction({
-                to: CORE, data: `${COMMIT_SELECTOR}00` as Hex, value: 0n,
-                gas: 100_000n, maxFeePerGas: 10n, maxPriorityFeePerGas: 1n,
-                nonce: 0, chainId: SIGNER_CHAIN_ID, type: "eip1559",
-            }).then((signed) => ({ signed }), (error: Error) => ({ refused: error.message }));
+            const outcome = await account.signTransaction(COMMIT_TX).then((signed) => ({ signed }), (error: Error) => ({ refused: error.message }));
             return { outcome, methods: node.methods, balanceTraces: node.balanceTraces };
         } finally {
             await d.close();
@@ -1209,12 +1139,10 @@ describe("daemon bounds the request line", () => {
         const net = await import("node:net");
         const { MAX_REQUEST_LINE_CHARS } = await import("../src/signer/wire.js");
         const { strippingReviver } = await import("../src/safeJson.js");
-        const dir = fs.mkdtempSync(path.join(os.tmpdir(), "signer-line-"));
-        const socketPath = path.join(dir, "signer.sock");
+        const { socketPath, auditPath, journalPath } = freshSignerDir("signer-line-");
         const d = createSignerDaemon({
             policy: policy(), privateKey: KEY, socketPath,
-            auditPath: path.join(dir, "audit.jsonl"),
-            journalPath: path.join(dir, "window.jsonl"),
+            auditPath, journalPath,
             simulate: async () => ({ reverted: false }),
         });
         await d.listen();
@@ -1243,17 +1171,7 @@ describe("daemon bounds the request line", () => {
             expect(first.error).toContain(`exceeds ${MAX_REQUEST_LINE_CHARS} characters`);
 
             // The daemon still answers a well-formed request on a new connection.
-            const health = await new Promise<{ id: number; ok: boolean }>((resolve, reject) => {
-                const conn = net.connect(socketPath);
-                let buf = "";
-                conn.on("connect", () => conn.write(`${JSON.stringify({ id: 7, op: "health" })}\n`));
-                conn.on("data", (c) => {
-                    buf += c.toString("utf-8");
-                    const nl = buf.indexOf("\n");
-                    if (nl >= 0) { conn.end(); resolve(JSON.parse(buf.slice(0, nl), strippingReviver)); }
-                });
-                conn.on("error", reject);
-            });
+            const health = (await converse(socketPath, [`${JSON.stringify({ id: 7, op: "health" })}\n`], 1)).replies[0];
             expect(health).toMatchObject({ id: 7, ok: true });
         } finally {
             await d.close();

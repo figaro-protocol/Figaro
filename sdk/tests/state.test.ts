@@ -49,6 +49,12 @@ const OHASH = FIRST.orderHash;
 const OHASH2 = SECOND.orderHash;
 const [OTHER] = commitSequence(OTHER_BUYER, [70n], 9n, 2);
 
+/** The events of the process's resolution: its one order's payouts. */
+const RESOLVED = {
+    processResolved: [{ processId: PID, buyer: BUYER, orderCount: 1n, blockNumber: 2 } as ProcessResolvedEvent],
+    orderResolved: [{ orderHash: OHASH, processId: PID, sellerPayout: 300n, buyerPayout: 100n, blockNumber: 2 } as OrderResolvedEvent],
+};
+
 describe("reconstruct", () => {
     it("returns empty map for no events", () => {
         const result = reconstruct(coreEvents());
@@ -69,18 +75,7 @@ describe("reconstruct", () => {
     it("applies resolution to orders", () => {
         const events = coreEvents({
             orderCommitted: [FIRST],
-            processResolved: [
-                { processId: PID, buyer: BUYER, orderCount: 1n, blockNumber: 2 } as ProcessResolvedEvent,
-            ],
-            orderResolved: [
-                {
-                    orderHash: OHASH,
-                    processId: PID,
-                    sellerPayout: 300n,
-                    buyerPayout: 100n,
-                    blockNumber: 2,
-                } as OrderResolvedEvent,
-            ],
+            ...RESOLVED,
         });
         const processes = reconstruct(events);
         const order = processes.get(PID)!.orders.get(OHASH)!;
@@ -117,14 +112,7 @@ describe("Topology", () => {
         }));
         expect(topology.getActiveProcesses().length).toBe(1);
 
-        topology.applyEvents(coreEvents({
-            processResolved: [
-                { processId: PID, buyer: BUYER, orderCount: 1n, blockNumber: 2 } as ProcessResolvedEvent,
-            ],
-            orderResolved: [
-                { orderHash: OHASH, processId: PID, sellerPayout: 300n, buyerPayout: 100n, blockNumber: 2 } as OrderResolvedEvent,
-            ],
-        }));
+        topology.applyEvents(coreEvents(RESOLVED));
         expect(topology.getActiveProcesses().length).toBe(0);
     });
 

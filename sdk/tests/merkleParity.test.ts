@@ -37,7 +37,7 @@
  *      Solidity and Rust legs at that file through `MERKLE_VECTORS`.
  *   3. Otherwise, assert the SDK still reproduces the frozen bytes.
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
@@ -57,7 +57,7 @@ import { agreementHashOf, processDesignHashOf } from "../src/process.js";
 import { PROCESS_DESIGN_THREE, REGISTERED_DESIGN } from "./processDesignVectors.js";
 import { VECTOR_BUYER, VECTOR_SELLER } from "./parties.js";
 import { keyOf } from "./specFixtures.js";
-import { writeHarvestedFixture } from "./harvest.js";
+import { frozenFixture } from "./harvest.js";
 import { keccak256, toBytes, type Hex } from "viem";
 
 const FUZZ_PATH = path.resolve(__dirname, "../../test/fixtures/streams/agreements.json");
@@ -183,12 +183,7 @@ describe("Merkle parity vectors — the three-way lock", () => {
         return;
     }
 
-    if (process.env.HARVEST_MERKLE_VECTORS === "1") {
-        it("regenerates test/fixtures/merkle-vectors.json", () => {
-            writeHarvestedFixture(FIXTURE_PATH, `${JSON.stringify(build(), null, 4)}\n`);
-        });
-        return;
-    }
+    if (frozenFixture(FIXTURE_PATH, "HARVEST_MERKLE_VECTORS", "regenerates test/fixtures/merkle-vectors.json", build)) return;
 
     it("the frozen one-edge topology vector is the SDK's leaf of its own edge", () => {
         const frozen = JSON.parse(readFileSync(FIXTURE_PATH, "utf8")) as { topologyVectors: { label: string; follows: Hex[]; leaf: Hex }[] };
@@ -198,11 +193,5 @@ describe("Merkle parity vectors — the three-way lock", () => {
         expect(computeTopologyLeaf(oneEdge!.follows)).toBe(oneEdge!.leaf);
         // TopologyLeafNeverOpensTest.t.sol reads this vector and holds its own
         // Solidity leaf to it; that test, run by Foundry, is the proof.
-    });
-
-    it("the SDK reproduces the frozen fixture byte-for-byte", () => {
-        expect(existsSync(FIXTURE_PATH), "fixture missing — harvest with HARVEST_MERKLE_VECTORS=1").toBe(true);
-        const frozen = readFileSync(FIXTURE_PATH, "utf8");
-        expect(`${JSON.stringify(build(), null, 4)}\n`).toBe(frozen);
     });
 });

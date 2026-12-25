@@ -21,7 +21,7 @@
  *      EIP-712 encoding changed and the fixture must be re-harvested (and the
  *      Foundry side re-checked) deliberately.
  */
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
@@ -33,7 +33,7 @@ import {
 import { RESOLVE_PROCESS_TYPES, hashResolveProcess } from "../src/commitments.js";
 import { ATTEST_BUYER_TYPES, ATTEST_SELLER_TYPES, batchAttestationTypedData } from "../src/agent/sequencer.js";
 import { keccak256, encodeAbiParameters, hashStruct, hashTypedData, toBytes, type Hex } from "viem";
-import { writeHarvestedFixture } from "./harvest.js";
+import { frozenFixture } from "./harvest.js";
 import { ANVIL_ACCOUNTS } from "../../test/fixtures/anvilAccounts.js";
 import { CHAIN_ID } from "./parties.js";
 
@@ -188,12 +188,7 @@ function build() {
 }
 
 describe("EIP-712 parity vectors — the cross-language lock", () => {
-    if (process.env.HARVEST_EIP712_VECTORS === "1") {
-        it("regenerates test/fixtures/eip712-vectors.json", () => {
-            writeHarvestedFixture(FIXTURE_PATH, `${JSON.stringify(build(), null, 4)}\n`);
-        });
-        return;
-    }
+    if (frozenFixture(FIXTURE_PATH, "HARVEST_EIP712_VECTORS", "regenerates test/fixtures/eip712-vectors.json", build)) return;
 
     it("hashResolveProcess is the ResolveProcess digest the guest and the verifier derive", () => {
         const frozen = JSON.parse(readFileSync(FIXTURE_PATH, "utf8")) as {
@@ -266,11 +261,5 @@ describe("EIP-712 parity vectors — the cross-language lock", () => {
                 expect(Object.keys(v.message), primaryType).toEqual(fields.map((f) => f.name));
             }
         }
-    });
-
-    it("the SDK reproduces the frozen fixture byte-for-byte", () => {
-        expect(existsSync(FIXTURE_PATH), "fixture missing — harvest with HARVEST_EIP712_VECTORS=1").toBe(true);
-        const frozen = readFileSync(FIXTURE_PATH, "utf8");
-        expect(`${JSON.stringify(build(), null, 4)}\n`).toBe(frozen);
     });
 });

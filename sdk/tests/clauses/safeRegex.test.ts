@@ -1,5 +1,3 @@
-import { readdirSync, readFileSync } from "node:fs";
-import path from "node:path";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
@@ -15,7 +13,7 @@ import {
 } from "../../src/clauses/safeRegex.js";
 import { parseClauseSpec, validateContent } from "../../src/clauses/index.js";
 import { narrow } from "../narrow.js";
-import { parsedSpecWith } from "../specFixtures.js";
+import { jsonFilesIn, parsedSpecWith, readAuthored } from "../specFixtures.js";
 
 /**
  * A clause's `pattern` is untrusted: anyone registers a spec. The SDK matches
@@ -36,33 +34,17 @@ describe("safeRegexTest — linear-time pattern matching", () => {
     });
 
     it("validates a spec carrying ^(a|a)*$ in linear time, on a long value too", () => {
-        const parsed = parseClauseSpec({
-            clauseId: "x",
-            version: 1,
-            title: "t",
-            description: "d",
-            fields: [{ name: "s", type: "string", required: true, pattern: "^(a|a)*$" }],
-        });
-        expect(parsed.ok).toBe(true);
-        if (!parsed.ok) return;
+        const spec = parsedSpecWith([{ name: "s", type: "string", required: true, pattern: "^(a|a)*$" }]);
         const start = performance.now();
-        const verdict = validateContent({ s: "a".repeat(100_000) + "!" }, parsed.spec);
+        const verdict = validateContent({ s: "a".repeat(100_000) + "!" }, spec);
         expect(performance.now() - start).toBeLessThan(1000);
         expect(narrow(verdict, "ok", false).errors.map((e) => e.message)).toEqual(["string does not match pattern ^(a|a)*$"]);
         expect(verdict.ok).toBe(false);
     });
 
     it("does not run the pattern of a value over maxLength", () => {
-        const parsed = parseClauseSpec({
-            clauseId: "x",
-            version: 1,
-            title: "t",
-            description: "d",
-            fields: [{ name: "s", type: "string", required: true, maxLength: 8, pattern: "^(a|a)*$" }],
-        });
-        expect(parsed.ok).toBe(true);
-        if (!parsed.ok) return;
-        const verdict = validateContent({ s: "a".repeat(40) + "!" }, parsed.spec);
+        const spec = parsedSpecWith([{ name: "s", type: "string", required: true, maxLength: 8, pattern: "^(a|a)*$" }]);
+        const verdict = validateContent({ s: "a".repeat(40) + "!" }, spec);
         expect(verdict.ok).toBe(false);
         if (verdict.ok) return;
         expect(verdict.errors.map((e) => e.message)).toEqual(["string longer than maxLength 8"]);
@@ -101,17 +83,9 @@ describe("safeRegexTest — linear-time pattern matching", () => {
     });
 
     it("tests a value longer than 4,096 characters against its pattern, in a field with no maxLength", () => {
-        const parsed = parseClauseSpec({
-            clauseId: "x",
-            version: 1,
-            title: "t",
-            description: "d",
-            fields: [{ name: "s", type: "string", required: true, pattern: "^a+$" }],
-        });
-        expect(parsed.ok).toBe(true);
-        if (!parsed.ok) return;
-        expect(validateContent({ s: "a".repeat(5000) }, parsed.spec).ok).toBe(true);
-        expect(validateContent({ s: "a".repeat(4999) + "b" }, parsed.spec).ok).toBe(false);
+        const spec = parsedSpecWith([{ name: "s", type: "string", required: true, pattern: "^a+$" }]);
+        expect(validateContent({ s: "a".repeat(5000) }, spec).ok).toBe(true);
+        expect(validateContent({ s: "a".repeat(4999) + "b" }, spec).ok).toBe(false);
         expect(safeRegexTest("^y+$", "x".repeat(5000))).toBe(false);
     });
 
@@ -298,7 +272,6 @@ describe("the content's total — one content's pattern work is bounded too", ()
 
 /** Every `pattern` a protocol clause in `clauses/` declares, at any depth. */
 function protocolPatterns(): string[] {
-    const dir = path.resolve(__dirname, "../../../clauses");
     const found = new Set<string>();
     const walk = (v: unknown) => {
         if (Array.isArray(v)) v.forEach(walk);
@@ -309,9 +282,7 @@ function protocolPatterns(): string[] {
             }
         }
     };
-    for (const f of readdirSync(dir).filter((n) => n.endsWith(".json"))) {
-        walk(JSON.parse(readFileSync(path.join(dir, f), "utf8")));
-    }
+    for (const f of jsonFilesIn("clauses")) walk(readAuthored("clauses", f));
     return [...found];
 }
 

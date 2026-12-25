@@ -31,14 +31,21 @@ const ORDER = `0x${"ab".repeat(32)}`;
 const CEREMONY = `${ORDER}#content`;
 const PUBKEY = `02${"11".repeat(32)}`;
 
+/** What the seller signs to the buyer on this ceremony, of `kind`, over `body`. */
+const fieldsOf = (kind: HandoffMessageFields["kind"], body: string): HandoffMessageFields => ({
+    kind, ceremony: CEREMONY, sender: seller.address, recipient: buyer.address, ts: 1_000, body,
+});
+
+/** The seller's wrapped-key message of `blob`, as the wire carries it, under `sig`. */
+const wrappedMessage = (sig: string) => ({
+    type: "ECDH_WRAPPED_KEY" as const, orderId: CEREMONY, wrappedKeyB64: "blob", senderAddress: seller.address, ts: 1_000, sig,
+});
+
 /** The seller's signed offer of its public key to the buyer, as the wire
  *  carries it. Every argument after the first lets one test sign a message
  *  that differs from what the wire then claims. */
 async function sellerOffer(over: Partial<HandoffMessageFields> = {}, deployment = DEPLOYMENT): Promise<EcdhPubkeyMessage> {
-    const fields: HandoffMessageFields = {
-        kind: "ECDH_PUBKEY", ceremony: CEREMONY, sender: seller.address,
-        recipient: buyer.address, ts: 1_000, body: PUBKEY, ...over,
-    };
+    const fields: HandoffMessageFields = { ...fieldsOf("ECDH_PUBKEY", PUBKEY), ...over };
     return {
         type: "ECDH_PUBKEY", orderId: CEREMONY, pubKeyHex: PUBKEY,
         senderAddress: seller.address, ts: 1_000,
@@ -109,20 +116,14 @@ describe("handoff auth — what a receiver accepts and refuses", () => {
     });
 
     it("refuses the counterparty's name on a message another wallet signed", async () => {
-        const fields: HandoffMessageFields = {
-            kind: "ECDH_PUBKEY", ceremony: CEREMONY, sender: seller.address,
-            recipient: buyer.address, ts: 1_000, body: PUBKEY,
-        };
-        const msg = { ...(await sellerOffer()), sig: await third.signTypedData(handoffMessageTypedData(fields, DEPLOYMENT)) };
+        const sig = await third.signTypedData(handoffMessageTypedData(fieldsOf("ECDH_PUBKEY", PUBKEY), DEPLOYMENT));
+        const msg = { ...(await sellerOffer()), sig };
         expect(await verifyHandoffMessage(msg, buyerExpects)).toEqual({ accepted: false, refusal: "bad-signature" });
     });
 
     it("refuses a signature carried over to another kind with the same body", async () => {
         const offer = await sellerOffer({ body: "blob" });
-        const wrapped: EcdhWrappedKeyMessage = {
-            type: "ECDH_WRAPPED_KEY", orderId: CEREMONY, wrappedKeyB64: "blob",
-            senderAddress: seller.address, ts: 1_000, sig: offer.sig,
-        };
+        const wrapped: EcdhWrappedKeyMessage = wrappedMessage(offer.sig);
         expect(await verifyHandoffMessage(wrapped, buyerExpects)).toEqual({ accepted: false, refusal: "bad-signature" });
     });
 
@@ -142,15 +143,9 @@ describe("handoff auth — what a receiver accepts and refuses", () => {
     });
 
     it("accepts the counterparty's wrapped key, whose signed body is the blob", async () => {
-        const fields: HandoffMessageFields = {
-            kind: "ECDH_WRAPPED_KEY", ceremony: CEREMONY, sender: seller.address,
-            recipient: buyer.address, ts: 1_000, body: "blob",
-        };
-        const wrapped: EcdhWrappedKeyMessage = {
-            type: "ECDH_WRAPPED_KEY", orderId: CEREMONY, wrappedKeyB64: "blob",
-            senderAddress: seller.address, ts: 1_000,
-            sig: await seller.signTypedData(handoffMessageTypedData(fields, DEPLOYMENT)),
-        };
+        const wrapped: EcdhWrappedKeyMessage = wrappedMessage(
+            await seller.signTypedData(handoffMessageTypedData(fieldsOf("ECDH_WRAPPED_KEY", "blob"), DEPLOYMENT)),
+        );
         expect(await verifyHandoffMessage(wrapped, buyerExpects)).toEqual({ accepted: true });
     });
 
@@ -158,13 +153,8 @@ describe("handoff auth — what a receiver accepts and refuses", () => {
         // A kind that sorts below both ceremony kinds, signed over the body
         // the receiver would read: only the check of the kind refuses it.
         const kind = "A_KIND" as unknown as HandoffMessageFields["kind"];
-        const fields: HandoffMessageFields = {
-            kind, ceremony: CEREMONY, sender: seller.address, recipient: buyer.address, ts: 1_000, body: "blob",
-        };
-        const msg = {
-            type: kind, orderId: CEREMONY, wrappedKeyB64: "blob", senderAddress: seller.address, ts: 1_000,
-            sig: await seller.signTypedData(handoffMessageTypedData(fields, DEPLOYMENT)),
-        } as unknown as EcdhWrappedKeyMessage;
+        const sig = await seller.signTypedData(handoffMessageTypedData(fieldsOf(kind, "blob"), DEPLOYMENT));
+        const msg = { ...wrappedMessage(sig), type: kind } as unknown as EcdhWrappedKeyMessage;
         expect(await verifyHandoffMessage(msg, buyerExpects)).toEqual({ accepted: false, refusal: "bad-signature" });
     });
 

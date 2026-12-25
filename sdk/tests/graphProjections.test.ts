@@ -5,7 +5,7 @@ import type { VenueEvent, SwapLeg } from "../src/derive/composition.js";
 import { marketShape, participation, participationByMarket, participationOfWallet, walletRecord } from "../src/derive/queries.js";
 import { Topology } from "../src/state.js";
 import type { CoreEvents } from "../src/state.js";
-import { coreEvents } from "./coreLogs.js";
+import { coreEvents, madeUpCommitted } from "./coreLogs.js";
 import { word } from "./hex.js";
 import type { ProcessGraph } from "../src/derive/graphs.js";
 import { OrderState } from "../src/types.js";
@@ -19,21 +19,10 @@ const OHASH2 = word(3);
 const OHASH3 = word(4);
 
 function mkCommit(overrides: Partial<OrderCommittedEvent> = {}): OrderCommittedEvent {
-    return {
-        orderHash: OHASH,
-        processId: PROCESS_ID,
-        buyer: BUYER,
-        seller: SELLER,
-        token: TOKEN,
-        payment: 100n,
-        runningTotal: 100n,
-        checkoutHash: `0x${"5c".repeat(32)}` as Hex,
-        salt: 1n,
-        commitDeadline: 999999999n,
-        blockNumber: 1,
-        transactionHash: null,
-        ...overrides,
-    };
+    return madeUpCommitted({
+        orderHash: OHASH, processId: PROCESS_ID, payment: 100n, runningTotal: 100n,
+        checkoutHash: `0x${"5c".repeat(32)}` as Hex, ...overrides,
+    });
 }
 
 /** A root order + a second order of the same process, the process resolved.
