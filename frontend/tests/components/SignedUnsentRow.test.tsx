@@ -12,7 +12,6 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { clipboard } from "../support/browserState";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { generateOrderKeypair } from "@figaro-protocol/sdk/handoff";
-import type { Listing } from "@/lib/registries/memberListing";
 import type { SignedOrderCopy } from "@/lib/checkout/signedUnsentOrders";
 import { sealedMessageFromText, type SealingKeyReader } from "@/lib/data/handoff/sealedOrders";
 import { PENDING } from "@/lib/shared/networkRead";
@@ -25,7 +24,7 @@ vi.mock("@/lib/core/useTokenDecimals",async () => (await import("../support/toke
 
 import { SignedUnsentRow } from "@/app/(app)/orders/_components/OrdersList";
 import type { SealingKeyHold } from "@/lib/shared/sealingKeyHoldLine";
-import { markedOrder } from "../support/signedOrder";
+import { listingsOf, markedOrder } from "../support/signedOrder";
 
 const PAYLOAD = markedOrder({
     processId: `0x${"11".repeat(32)}`,
@@ -33,10 +32,7 @@ const PAYLOAD = markedOrder({
     seller: ANVIL_ACCOUNTS[1].toLowerCase(),
 });
 
-const LISTINGS = [
-    { address: PAYLOAD.commitment.buyer, name: "Buyer B1" },
-    { address: PAYLOAD.commitment.seller, name: "Seller A1" },
-] as unknown as ReadonlyArray<Listing>;
+const LISTINGS = listingsOf(PAYLOAD);
 
 const SELLER_KEY = generateOrderKeypair();
 const keyPresent: SealingKeyReader = async (member) => signedKeyRead(member, SELLER_KEY.publicKeyHex);

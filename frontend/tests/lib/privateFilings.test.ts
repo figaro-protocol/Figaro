@@ -42,7 +42,7 @@ import { pinSpec } from "./primeClauseSpecs";
 import { loadPinned } from "../support/pinnedSpec";
 import { BUYER_ACCOUNT, SELLER_ACCOUNT, buyerSign, recordingChannel, sellerSign } from "../support/recordingChannel";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
-import { BLINDING_FIELD } from "../support/privateGradeClause";
+import { BLINDING_FIELD, READING_FIELD } from "../support/privateGradeClause";
 
 const SELLER = SELLER_ACCOUNT.address;
 const BUYER = BUYER_ACCOUNT.address;
@@ -62,11 +62,11 @@ const PRIVATE = pinSpec({
     fields: [{ name: "note", type: "string", required: true, disposition: "public" }],
     stages: {
         "1": [
-            { name: "reading", type: "string", required: true, disposition: "private" },
+            READING_FIELD,
             BLINDING_FIELD,
         ],
         "2": [
-            { name: "reading", type: "string", required: true, disposition: "private" },
+            READING_FIELD,
             BLINDING_FIELD,
         ],
     },

@@ -41,7 +41,7 @@ import { keyOf, pinSpec, primeClauseSpecs } from "./primeClauseSpecs";
 import { loadPinnedBesideFiles } from "../support/pinnedSpec";
 import { coffeeCheckout, pricing, rootAndSubDesign } from "../support/racedCheckout";
 import { ANVIL_KEYS } from "../anvilAccounts";
-import { BLINDING_FIELD, PRIVATE_PLACE as SECRET, blindingOf } from "../support/privateGradeClause";
+import { PRIVATE_PLACE as SECRET, blindingOf, dropOffClause } from "../support/privateGradeClause";
 
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: (await import("../support/parties")).CORE }));
@@ -53,13 +53,7 @@ const C = privateKeyToAccount(ANVIL_KEYS[3]);
 const ACCOUNTS = [A, B, C];
 
 /** The private value: a string no other byte of a payload carries. */
-const PRIVATE = pinSpec({
-    clauseId: "test-race-drop-off",
-    version: 1,
-    title: "Drop-off place",
-    description: "Where the goods are left, known to the counterparty alone.",
-    fields: [{ name: "place", type: "string", required: true, disposition: "private" }, BLINDING_FIELD],
-});
+const PRIVATE = dropOffClause("test-race-drop-off");
 const PUBLIC = pinSpec({
     clauseId: "test-race-note",
     version: 1,

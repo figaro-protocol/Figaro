@@ -14,7 +14,7 @@ import { keyOf, pinSpec, primeClauseSpecs } from "./primeClauseSpecs";
 import { loadPinned, loadPinnedSpecs } from "../support/pinnedSpec";
 import { createCapabilityExecutors, type CapabilityExecutorDeps } from "@/lib/semantic/createCapabilityExecutors";
 import { publishWitnessContent } from "@/lib/core/witnessContent";
-import { BLINDING_FIELD } from "../support/privateGradeClause";
+import { BLINDING_FIELD, READING_FIELD } from "../support/privateGradeClause";
 
 vi.mock("@/lib/core/signedCommitment", () => ({ restoreSignedProcessId: (c: Commitment) => c }));
 
@@ -35,7 +35,7 @@ const SPEC_VERSION_2 = {
     fields: [{ name: "eventType", type: "enum", values: ["prepared", "packed", "shipped"], required: true }],
     stages: {
         "1": [
-            { name: "reading", type: "string", required: true, disposition: "private" },
+            READING_FIELD,
             BLINDING_FIELD,
         ],
     },

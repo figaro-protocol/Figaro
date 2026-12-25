@@ -8,7 +8,7 @@ import React from "react";
 import { describe, expect, it, vi } from "vitest";
 import "../support/mounted";
 import { CLIENT } from "../support/parties";
-import { madeUpCommitment } from "../support/madeUpCommitment";
+import { buyerSignedPayload } from "../support/madeUpCommitment";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { computeOrderHash } from "@figaro-protocol/sdk";
 import { serializeCommitmentPayload, type CommitmentPayload } from "@figaro-protocol/sdk/agent";
@@ -60,14 +60,10 @@ import { YourTurnBadge } from "@/components/shared/YourTurnBadge";
 import { OrdersList } from "@/app/(app)/orders/_components/OrdersList";
 
 function payload(salt: bigint): CommitmentPayload {
-    return {
-        commitment: madeUpCommitment({
-            buyer: BUYER, seller: ME, token: "0x00000000000000000000000000000000000000d1",
-            payment: 10n, runningTotal: 10n, checkoutHash: word(0xc4ec), salt, commitDeadline: 2_000_000_000n,
-        }),
-        agreement: { clauses: [] },
-        buyerSig: "0xdeadbeef",
-    } as unknown as CommitmentPayload;
+    return buyerSignedPayload({
+        buyer: BUYER, seller: ME, token: "0x00000000000000000000000000000000000000d1",
+        payment: 10n, runningTotal: 10n, checkoutHash: word(0xc4ec), salt, commitDeadline: 2_000_000_000n,
+    });
 }
 
 describe("the badge and the orders list agree", () => {

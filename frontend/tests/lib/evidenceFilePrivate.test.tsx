@@ -40,7 +40,7 @@ import { getClauseSpec, specSource } from "@/lib/shared/clauseSpecSource";
 import { pinSpec } from "./primeClauseSpecs";
 import { madeUpOrder } from "../support/madeUpOrder";
 import { loadPinned, loadPinnedSpecs } from "../support/pinnedSpec";
-import { BLINDING_FIELD, privateGradeClause } from "../support/privateGradeClause";
+import { BLINDING_FIELD, privateGradeClause, READING_FIELD } from "../support/privateGradeClause";
 import { BUYER, SELLER } from "../support/parties";
 
 const BLINDING = `0x${"3c".repeat(32)}`;
@@ -56,7 +56,7 @@ const PRIVATE = pinSpec({
     ],
     stages: {
         "1": [
-            { name: "reading", type: "string", required: true, disposition: "private" },
+            READING_FIELD,
             BLINDING_FIELD,
         ],
     },

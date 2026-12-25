@@ -11,7 +11,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { processDesignHashOf, type Hex, type HydratedProcessDesign } from "@figaro-protocol/sdk";
 import { primeClauseSpecs, referenceProcessDesign, keyOf } from "./primeClauseSpecs";
-import type { MemberCatalog } from "@/lib/registries/types";
+import { memberCatalog as catalog } from "../support/memberCatalog";
 import { bindsProcessDesign } from "@/lib/registries/memberListing";
 import { withBoundCoSellers, type BoundProcessDesign } from "@/lib/registries/useMemberBoundProcessDesigns";
 import { pricedRaceCandidates } from "@/lib/checkout/dispatchRace";
@@ -26,17 +26,6 @@ const OTHER_PROCESS_DESIGN = `0x${"77".repeat(32)}` as Hex;
 
 let hydrated: HydratedProcessDesign;
 let processDesignHash: Hex;
-
-function catalog(address: Hex, price: string, boundTo: Hex[]): MemberCatalog {
-    return {
-        name: address.slice(0, 8),
-        address,
-        description: "",
-        specialty: "",
-        items: [{ id: "service", name: "Service", description: "Service", price, available: true }],
-        processDesignBindings: boundTo.map((h, i) => ({ bindingId: `b-${i}`, subjectAddress: address, processDesignHash: h })),
-    } as MemberCatalog;
-}
 
 function bound(designated: Hex[]): BoundProcessDesign {
     return {

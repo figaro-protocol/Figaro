@@ -4,6 +4,7 @@
  * at in `over` (the payment, the running total, the salt, the process).
  */
 import type { Commitment } from "@figaro-protocol/sdk";
+import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 
 export function madeUpCommitment(over: Partial<Commitment> = {}): Commitment {
     return {
@@ -19,3 +20,8 @@ export function madeUpCommitment(over: Partial<Commitment> = {}): Commitment {
         ...over,
     };
 }
+
+/** A made-up commitment as the buyer alone has signed it, over an agreement
+ *  of no clause: it awaits the seller. */
+export const buyerSignedPayload = (over: Partial<Commitment> = {}) =>
+    ({ commitment: madeUpCommitment(over), agreement: { clauses: [] }, buyerSig: "0xdeadbeef" }) as unknown as CommitmentPayload;

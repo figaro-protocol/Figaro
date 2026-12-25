@@ -5,6 +5,7 @@ import { specSource } from "@/lib/shared/clauseSpecSource";
 import { keyOf } from "../lib/primeClauseSpecs";
 import { madeUpCommitment } from "./madeUpCommitment";
 import { CHAIN_ID, TOKEN } from "./parties";
+import type { Listing } from "@/lib/registries/memberListing";
 
 /** A signature stand-in that is not the wallet's (`WALLET_SIGNATURE`,
  *  ./wagmiMock), so a test tells the two parties' signatures apart. */
@@ -96,3 +97,9 @@ export function markedOrder(parties: { processId: Hex; buyer: string; seller: st
         buyerSig: "0xabcdef",
     } as unknown as CommitmentPayload;
 }
+
+/** The listings that name the two parties of `payload`: "Buyer B1" and "Seller A1". */
+export const listingsOf = (payload: CommitmentPayload) => [
+    { address: payload.commitment.buyer, name: "Buyer B1" },
+    { address: payload.commitment.seller, name: "Seller A1" },
+] as unknown as ReadonlyArray<Listing>;

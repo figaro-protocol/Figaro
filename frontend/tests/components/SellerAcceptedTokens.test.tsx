@@ -13,7 +13,6 @@ import type { HydratedProcessDesign } from "@figaro-protocol/sdk";
 import {
     _resetClauseSpecCache_TESTING_ONLY,
 } from "@/lib/shared/clauseSpecSource";
-import { pinSpec, authoredSpec } from "../lib/primeClauseSpecs";
 
 const TOKEN_A = "0x1111111111111111111111111111111111111111";
 const TOKEN_B = "0x2222222222222222222222222222222222222222";
@@ -32,11 +31,9 @@ vi.mock("@/hooks/useTokenSymbol", () => ({
 
 import { useSellerAcceptedTokens } from "@/lib/registries/sellerAcceptedTokens";
 import { AcceptedTokenList } from "@/components/members/AcceptedTokenList";
-import { loadPinned } from "../support/pinnedSpec";
+import { loadPinned, utilityTokenPin } from "../support/pinnedSpec";
 
-const canonical = authoredSpec("figaro-utility-token");
-// The canonical spec declares `token` as the designer's fill: a pin.
-const PIN = pinSpec(canonical);
+const PIN = utilityTokenPin();
 
 /** A bound process design whose design-scoped clauses are `processDesignClauses`. */
 function boundDesign(processDesignClauses: Record<string, Record<string, unknown>> | undefined) {

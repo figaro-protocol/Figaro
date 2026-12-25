@@ -13,13 +13,9 @@ import { CORE } from "./parties";
 vi.mock("@/lib/core/useTokenBalance", () => ({
     default: () => ({ read: { status: "present", value: 10n ** 30n }, refetch: () => undefined }),
 }));
-vi.mock("@/lib/core/useTokenApproval", () => ({
-    default: () => ({
-        needsApproval: () => false, allowanceKnown: true, isAllowanceRefetching: false,
-        isApprovePending: false, isApproveConfirming: false, isApproveSuccess: false, isApproveError: false,
-        allowance: undefined, approve: () => undefined,
-    }),
-}));
+vi.mock("@/lib/core/useTokenApproval", async () => (await import("./tokenApprovalMock")).tokenApprovalMock(undefined, () => ({
+    allowanceKnown: true, isAllowanceRefetching: false, allowance: undefined, approve: () => undefined,
+})));
 vi.mock("@/lib/checkout/orderPendingSellerSignature", () => ({
     useCommitmentPayloadInbox: () => ({ entries: [], status: "idle", error: null }),
     // The chain read of which orders are committed has answered: none is.

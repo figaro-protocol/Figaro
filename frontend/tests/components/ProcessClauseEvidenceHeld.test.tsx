@@ -38,7 +38,7 @@ import { present } from "@/lib/shared/networkRead";
 import { pinSpec } from "../lib/primeClauseSpecs";
 import { loadPinnedSpecs } from "../support/pinnedSpec";
 import { clauseBlock, termClause } from "../support/termClause";
-import { BLINDING_FIELD, privateTermClause } from "../support/privateGradeClause";
+import { BLINDING_FIELD, privateTermClause, READING_FIELD } from "../support/privateGradeClause";
 
 const spec = termClause({
     clauseId: "figaro-test-held-stage",
@@ -46,7 +46,7 @@ const spec = termClause({
     description: "A made-up clause with a private stage-1 witness.",
     stages: {
         "1": [
-            { name: "reading", type: "string", required: true, disposition: "private" },
+            READING_FIELD,
             BLINDING_FIELD,
         ],
     },

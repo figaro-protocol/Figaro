@@ -104,14 +104,11 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ 
 }));
 // The allowance read and the approve are the hook's own; here the allowance
 // either covers the sender's bond or does not, and each approval is recorded.
-vi.mock("@/lib/core/useTokenApproval", () => ({
-    default: (args: { owner?: string; spender?: string }) => ({
-        needsApproval: () => !m.allowanceCovers,
-        approve: (amount: bigint) => { m.approved.push({ amount, owner: args.owner, spender: args.spender }); },
-        approveCall: () => null,
-        isApprovePending: false, isApproveConfirming: false, isApproveSuccess: false, isApproveError: false,
-    }),
-}));
+vi.mock("@/lib/core/useTokenApproval", async () => (await import("../support/tokenApprovalMock")).tokenApprovalMock(undefined, (args) => ({
+    needsApproval: () => !m.allowanceCovers,
+    approve: (amount: bigint) => { m.approved.push({ amount, owner: args.owner, spender: args.spender }); },
+    approveCall: () => null,
+})));
 // The review's reads are the sign action's own (`readSigningInputs`): the
 // clause specs through the registry, then the design. No design is read here.
 vi.mock("@/lib/checkout/orderCommitmentFlow", async (importOriginal) => ({
@@ -181,9 +178,25 @@ import { sealedLinkSearch } from "../support/sealedLink";
 import { signedKeyRead } from "../support/signedSealingKey";
 import { commitmentOrderHash } from "@/lib/core/signedCommitment";
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from "../anvilAccounts";
-import { BLINDING_FIELD, PRIVATE_PLACE as SECRET } from "../support/privateGradeClause";
+import { PRIVATE_PLACE as SECRET, dropOffClause } from "../support/privateGradeClause";
 import { signedOrder, OTHER_SIGNATURE } from "../support/signedOrder";
 import { gasPricedClient } from "../support/gasClient";
+
+const PLAIN_CLIENT = m.client;
+afterEach(() => { m.client = PLAIN_CLIENT; });
+
+/** Stands in a client that estimates `gas` at 2 gwei, and answers the list it
+ *  records each estimated call in. */
+function priceGas<Config>(gas: Parameters<typeof gasPricedClient>[0]["gas"]): Config[] {
+    const estimated: Config[] = [];
+    m.client = gasPricedClient({
+        ...PLAIN_CLIENT,
+        gas,
+        gasPrice: 2_000_000_000n,
+        estimated: (config: Config) => { estimated.push(config); },
+    }) as typeof m.client;
+    return estimated;
+}
 
 /** The `/sign?payload=` search a link carries: the order sealed to the
  *  connected wallet's published key, which this browser keeps. A link
@@ -785,26 +798,15 @@ describe("/sign — the gas cost of submitting a fully signed order", () => {
     const SELLER_SIG = `0x${"33".repeat(65)}` as Hex;
     type Estimated = { address: string; functionName: string; args: readonly unknown[]; account: string };
     let estimated: Estimated[] = [];
-    const plainClient = m.client;
 
     async function openSigned() {
-        estimated = [];
-        m.client = gasPricedClient({
-            ...plainClient,
-            gas: 90_000n,
-            gasPrice: 2_000_000_000n,
-            estimated: (config: Estimated) => { estimated.push(config); },
-        }) as typeof m.client;
+        estimated = priceGas(90_000n);
         m.search = await sealedLink({ ...payload(), sellerSig: SELLER_SIG });
         render(<SignPage />);
         await flush();
         await flush();
         await flush();
     }
-
-    afterEach(() => {
-        m.client = plainClient;
-    });
 
     it("on the direct path, shows the estimate for FigaroCore's commit with both signatures, sent from this wallet", async () => {
         await openSigned();
@@ -928,16 +930,9 @@ describe("/sign — the gas cost of the counter-sign's commit, while the wallet 
         args: ["0xc0", OTHER_SIGNATURE, `0x${"33".repeat(65)}`], account: SELLER,
     };
     let estimated: unknown[] = [];
-    const plainClient = m.client;
 
     async function sending(estimate: () => Promise<bigint>, broadcastCall: unknown) {
-        estimated = [];
-        m.client = gasPricedClient({
-            ...plainClient,
-            gas: estimate,
-            gasPrice: 2_000_000_000n,
-            estimated: (config: unknown) => { estimated.push(config); },
-        }) as typeof m.client;
+        estimated = priceGas(estimate);
         m.flow = { ...m.flow, step: "committing", broadcastCall };
         m.search = await sealedLink(payload());
         render(<SignPage />);
@@ -945,10 +940,6 @@ describe("/sign — the gas cost of the counter-sign's commit, while the wallet 
         await flush();
         await flush();
     }
-
-    afterEach(() => {
-        m.client = plainClient;
-    });
 
     it("shows the estimate for the call the flow is sending", async () => {
         await sending(async () => 90_000n, CALL);
@@ -1124,13 +1115,7 @@ describe("/sign — a link carries a sealed order only", () => {
 });
 
 describe("/sign — a race draft in its public form", () => {
-    const PRIVATE = pinSpec({
-        clauseId: "test-sign-drop-off",
-        version: 1,
-        title: "Drop-off place",
-        description: "Where the goods are left, known to the counterparty alone.",
-        fields: [{ name: "place", type: "string", required: true, disposition: "private" }, BLINDING_FIELD],
-    });
+    const PRIVATE = dropOffClause("test-sign-drop-off");
 
     beforeAll(async () => {
         await loadPinnedBesideFiles({ "mem://sign-drop-off": PRIVATE });

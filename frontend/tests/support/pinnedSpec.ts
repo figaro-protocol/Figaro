@@ -8,7 +8,7 @@
  * it empty first calls `_resetClauseSpecCache_TESTING_ONLY()` itself.
  */
 import { loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
-import { canonicalFileBytes, pinSpec } from "../lib/primeClauseSpecs";
+import { authoredSpec, canonicalFileBytes, pinSpec } from "../lib/primeClauseSpecs";
 
 type Pinned = ReturnType<typeof pinSpec>;
 
@@ -19,6 +19,10 @@ export function pinMinimalSpec(clauseId: string, title: string, article?: string
         ...(article ? { block: { design: { article } } } : {}),
     });
 }
+
+/** The authored utility-token clause, pinned: it declares `token` as the
+ *  designer's fill, which a design pins. */
+export const utilityTokenPin = () => pinSpec(authoredSpec("figaro-utility-token"));
 
 /** Load `pinned` (`pinSpec`'s answer) from `uri`. The fetcher stays set to its bytes. */
 export async function loadPinned(pinned: Pinned, uri: string): Promise<void> {

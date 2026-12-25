@@ -9,6 +9,7 @@
  * an Anvil account instead (`MEMBER_ACCOUNTS`, tests/support/signedSealingKey.ts).
  */
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
+import type { Agreement } from "@figaro-protocol/sdk";
 
 type Hex = `0x${string}`;
 
@@ -41,3 +42,12 @@ export const ORDER = `0x${"0b".repeat(32)}` as Hex;
 /** The local chain's id, and the public client of a test that reads nothing through it. */
 export const CHAIN_ID = 31337;
 export const CLIENT = { chain: { id: CHAIN_ID } };
+
+/** An agreement of two public clauses, each a note. */
+export const TWO_NOTE_AGREEMENT: Agreement = {
+    version: "a1", buyer: BUYER, seller: SELLER,
+    clauses: [
+        { clause: `0x${"0a".repeat(32)}`, data: { note: "a" } },
+        { clause: `0x${"0b".repeat(32)}`, data: { note: "b" } },
+    ],
+};

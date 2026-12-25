@@ -45,7 +45,7 @@ import { storageEntries, storageRefusesWrites } from "../support/browserState";
 import { loadPinned, loadPinnedSpecs } from "../support/pinnedSpec";
 import { AGREEMENT_HASH, COMPOSITION } from "../support/parties";
 import { clauseBlock, termClause } from "../support/termClause";
-import { BLINDING_FIELD } from "../support/privateGradeClause";
+import { BLINDING_FIELD, READING_FIELD } from "../support/privateGradeClause";
 
 /** The wallet and chain every keep and read below is made for. */
 const H = { address: "0x00000000000000000000000000000000000000a1", chainId: 31337 };
@@ -329,7 +329,7 @@ describe("privacy is judged by the set the content was encoded from", () => {
         description: "A public term whose stage-1 witness is private.",
         stages: {
             "1": [
-                { name: "reading", type: "string", required: true, disposition: "private" },
+                READING_FIELD,
                 BLINDING_FIELD,
             ],
         },

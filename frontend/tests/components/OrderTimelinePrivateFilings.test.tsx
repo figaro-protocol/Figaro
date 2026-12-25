@@ -54,10 +54,10 @@ vi.mock("@/components/runtime/PrivateFilingsPanel", () => ({
 
 import "../support/orderPageQuiet";
 import { OrderTimelineView } from "@/app/(app)/orders/_components/OrderTimelineView";
-import { BLINDING_FIELD } from "../support/privateGradeClause";
+import { BLINDING_FIELD, READING_FIELD } from "../support/privateGradeClause";
 
 const READING = [
-    { name: "reading", type: "string", required: true, disposition: "private" },
+    READING_FIELD,
     BLINDING_FIELD,
 ];
 const specNamed = (clauseId: string) => pinSpec({

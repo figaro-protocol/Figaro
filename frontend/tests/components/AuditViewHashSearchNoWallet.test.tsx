@@ -11,7 +11,7 @@ import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 // No wallet is connected: the network module names no address.
 import { coreLogs, FIRST_ORDER, firstOrderLog, strangerOrderLog } from "../support/auditCoreLogsNet";
-import { BUYER, PROCESS, SELLER } from "../support/parties";
+import { PROCESS, TWO_NOTE_AGREEMENT } from "../support/parties";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { word } from "../lib/__fixtures__/coreLogs";
 
@@ -61,13 +61,7 @@ describe("/audit/view hash search with no wallet connected", () => {
 
 describe("the agreement mode over the public form", () => {
     it("rebuilds the root from an agreement whose private clause the public form withheld", () => {
-        const signed: Agreement = {
-            version: "a1", buyer: BUYER, seller: SELLER,
-            clauses: [
-                { clause: `0x${"0a".repeat(32)}`, data: { note: "a" } },
-                { clause: `0x${"0b".repeat(32)}`, data: { note: "b" } },
-            ],
-        };
+        const signed = TWO_NOTE_AGREEMENT;
         const pinned: Agreement = { ...signed, clauses: [signed.clauses[0], withholdClauseContent(signed.clauses[1])] };
         render(<HashVerifier />);
         fireEvent.change(screen.getByTestId("verify-agreement-input"), { target: { value: JSON.stringify(pinned) } });

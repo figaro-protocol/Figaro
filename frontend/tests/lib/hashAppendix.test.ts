@@ -18,18 +18,12 @@ import { buildHashAppendix } from "@/lib/data/audit/hashAppendix";
 import type { Order } from "@/lib/core/store";
 import { madeUpOrder } from "../support/madeUpOrder";
 import type { AttestationRecord } from "@/lib/core/attestationIndexer";
-import { AGREEMENT_HASH, BUYER, COMPOSITION, SELLER } from "../support/parties";
+import { AGREEMENT_HASH, BUYER, COMPOSITION, SELLER, TWO_NOTE_AGREEMENT } from "../support/parties";
 
 const orderFor = (agreement: Agreement): Order =>
     madeUpOrder({ buyer: BUYER, seller: SELLER, commitDeadline: 0n, checkoutHash: computeCheckoutHash(agreement) });
 
-const base: Agreement = {
-    version: "a1", buyer: BUYER, seller: SELLER,
-    clauses: [
-        { clause: `0x${"0a".repeat(32)}`, data: { note: "a" } },
-        { clause: `0x${"0b".repeat(32)}`, data: { note: "b" } },
-    ],
-};
+const base = TWO_NOTE_AGREEMENT;
 
 const leavesOf = (agreement: Agreement) =>
     buildHashAppendix(orderFor(agreement), agreement, []).anchors

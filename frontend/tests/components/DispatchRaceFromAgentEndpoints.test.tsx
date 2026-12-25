@@ -46,6 +46,7 @@ import type { BoundProcessDesign } from "@/lib/registries/useMemberBoundProcessD
 import { keyOf, primeClauseSpecs } from "../lib/primeClauseSpecs";
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from "../anvilAccounts";
 import { rootAndSubDesign } from "../support/racedCheckout";
+import { memberCatalog } from "../support/memberCatalog";
 
 
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
@@ -106,17 +107,8 @@ beforeAll(async () => {
     designHash = processDesignHashOf(hydrated.processDesign);
 });
 
-function catalog(address: string, price: string): MemberCatalog {
-    return {
-        name: address.slice(0, 8),
-        address,
-        description: "",
-        specialty: "",
-        items: [{ id: "service", name: "Service", description: "Service", price, available: true }],
-        processDesignBindings: [{ bindingId: "b-0", subjectAddress: address, processDesignHash: designHash }],
-        agentServices: { rest: endpointOf(address) },
-    } as MemberCatalog;
-}
+const catalog = (address: string, price: string) =>
+    memberCatalog(address, price, [designHash], { agentServices: { rest: endpointOf(address) } });
 
 /** How each endpoint answers: `sign` with the named key, `decline`, or never. */
 type Answer = { sign: typeof CHEAP } | "decline" | "never";

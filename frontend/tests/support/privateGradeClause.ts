@@ -43,6 +43,20 @@ export function privateTermClause(clauseId: string, title: string) {
     });
 }
 
+/** A place known to the counterparty alone, committed with its blinding value. */
+export function dropOffClause(clauseId: string) {
+    return pinSpec({
+        clauseId,
+        version: 1,
+        title: "Drop-off place",
+        description: "Where the goods are left, known to the counterparty alone.",
+        fields: [{ name: "place", type: "string", required: true, disposition: "private" }, BLINDING_FIELD],
+    });
+}
+
+/** A reading the parties hold off chain. */
+export const READING_FIELD = { name: "reading", type: "string", required: true, disposition: "private" } as const;
+
 /** The blinding value an agreement carries for the clause `clauseKey`. */
 export const blindingOf = (agreement: Agreement, clauseKey: string) =>
     agreement.clauses.find((c) => c.clause.toLowerCase() === clauseKey.toLowerCase())?.data?.blinding;
