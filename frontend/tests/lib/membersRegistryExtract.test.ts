@@ -1,14 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { extractMembersRegistry, type MemberRegistrationRow } from "@/lib/data/audit/membersRegistryExtract";
-import { OrderState, type Order } from "@/lib/core/store";
+import { bareOrder } from "../support/madeUpOrder";
 
 const SELLER = "0xAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 
-const mkOrder = (o: Partial<Order> & Pick<Order, "orderHash" | "seller">): Order => ({
-    processId: "0xPROC", buyer: "0xBUYER", token: "0xTOKEN",
-    runningTotal: 0n, payment: 0n, state: OrderState.Active,
-    sellerBond: 0n, buyerBond: 0n, salt: 0n, commitDeadline: 0n, ...o,
-});
+const mkOrder = bareOrder("0xTOKEN");
 
 describe("extractMembersRegistry — withdrawal-aware fold", () => {
     it("registered:false, no notice mentioning withdrawal, when the seller never registered", () => {

@@ -8,7 +8,7 @@
  *
  *     import { madeUpOrder } from "../support/madeUpOrder";
  */
-import type { Order as SdkOrder } from "@figaro-protocol/sdk";
+import { Topology, type Order as SdkOrder } from "@figaro-protocol/sdk";
 import { OrderState, orderFromSdk, type Order } from "@/lib/core/store";
 
 export function madeUpOrder(over: Partial<Order> = {}): Order {
@@ -34,3 +34,24 @@ export function madeUpOrder(over: Partial<Order> = {}): Order {
     }
     return order;
 }
+
+/** The orders of `processId` in a chain's events, folded as the page folds
+ *  them (the SDK's `Topology`, projected by `orderFromSdk`). */
+export function ordersFromEvents(
+    events: Parameters<Topology["applyEvents"]>[0],
+    processId: string,
+    path?: Parameters<Topology["applyEvents"]>[1],
+): Order[] {
+    const topology = new Topology();
+    topology.applyEvents(events, path);
+    const process = topology.getProcess(processId as Parameters<Topology["getProcess"]>[0]);
+    return process ? [...process.orders.values()].map(orderFromSdk) : [];
+}
+
+/** A maker of orders with no amounts in `token`, for a document reader's test,
+ *  which names the order's hash, its seller and whatever else it reads. */
+export const bareOrder = (token: Order["token"]) => (over: Partial<Order> & Pick<Order, "orderHash" | "seller">): Order => ({
+    processId: "0xPROC", buyer: "0xBUYER", token,
+    runningTotal: 0n, payment: 0n, state: OrderState.Active,
+    sellerBond: 0n, buyerBond: 0n, salt: 0n, commitDeadline: 0n, ...over,
+});

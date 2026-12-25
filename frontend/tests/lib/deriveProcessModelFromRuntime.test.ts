@@ -3,7 +3,9 @@ import type { Agreement } from "@figaro-protocol/sdk";
 import { PROVENANCE_LEAF_KEY, hashClauseData, provenanceContentRef } from "@figaro-protocol/sdk";
 import { pinSpec } from "./primeClauseSpecs";
 import { loadPinned, loadPinnedSpecs } from "../support/pinnedSpec";
-import { clauseCards, ladderSpec } from "../support/ladderClause";
+import { clauseCards, ladderBlock, ladderSpec } from "../support/ladderClause";
+import { clauseBlock } from "../support/termClause";
+import { AGREEMENT_HASH, COMPOSITION } from "../support/parties";
 import { BUYER, ROOT_SELLER as SELLER, SUB_SELLER as SELLER_B, LONE_HASH as ORDER_HASH, LONE_CHECKOUT as CHECKOUT_HASH, loneOrder as order, loneSummary as summary } from "./twoOrderProcess";
 import { deriveProcessModelFromRuntime } from "@/lib/semantic/deriveProcessModelFromRuntime";
 import { OrderState, type Order } from "@/lib/core/store";
@@ -40,6 +42,10 @@ const reasserted = (clauseIndex: number, attester: string): RuntimeAttestation =
     universe: "direct",
 });
 
+/** The re-assert cards a model offers, over every order. */
+const reassertIn = (model: ReturnType<typeof deriveProcessModelFromRuntime>): CapabilityModel[] =>
+    model.orders.flatMap((o) => o.capabilities).filter((c) => c.actionKind === "reassert-committed-clauses");
+
 const reassertCards = (address: string, attestations: RuntimeAttestation[] = []): CapabilityModel[] => {
     const model = deriveProcessModelFromRuntime(
         summary,
@@ -49,7 +55,7 @@ const reassertCards = (address: string, attestations: RuntimeAttestation[] = [])
         undefined,
         attestations,
     );
-    return model.orders.flatMap((o) => o.capabilities).filter((c) => c.actionKind === "reassert-committed-clauses");
+    return reassertIn(model);
 };
 
 const choicesOf = (card: CapabilityModel): CapabilityModel[] => {
@@ -124,18 +130,16 @@ describe("re-assert committed clauses — one card per party per order", () => {
 // process is open, beside the committed clauses, from its own choice. It is
 // the format's leaf, never a clauseEntry: it is keyed by the reserved key.
 describe("re-assert committed clauses — the provenance leaf", () => {
-    const COMPOSITION = `0x${"9a".repeat(32)}` as `0x${string}`;
-    const AGREEMENT_HASH = `0x${"8b".repeat(32)}` as `0x${string}`;
     const withProvenance: Agreement = { ...agreement, provenance: { agreementHash: AGREEMENT_HASH, processDesignHash: COMPOSITION } };
     const cardsWith = (address: string, attestations: RuntimeAttestation[] = [], state = OrderState.Active) =>
-        deriveProcessModelFromRuntime(
+        reassertIn(deriveProcessModelFromRuntime(
             summary,
             [{ ...order, state }],
             new Map([[CHECKOUT_HASH, withProvenance]]),
             address,
             undefined,
             attestations,
-        ).orders.flatMap((o) => o.capabilities).filter((c) => c.actionKind === "reassert-committed-clauses");
+        ));
     const provenanceChoices = (cards: CapabilityModel[]) =>
         cards.flatMap(choicesOf).filter((c) => c.actionKind === "reassert-provenance-leaf");
 
@@ -204,9 +208,7 @@ describe("re-assert committed clauses — several orders in one process", () => 
     ]);
     const cardsFor = (address: string, attestations: RuntimeAttestation[] = []): CapabilityModel[] =>
         // orderB first in the input: the position comes from the chain, not the array.
-        deriveProcessModelFromRuntime(summary, [orderB, order], agreements, address, undefined, attestations)
-            .orders.flatMap((o) => o.capabilities)
-            .filter((c) => c.actionKind === "reassert-committed-clauses");
+        reassertIn(deriveProcessModelFromRuntime(summary, [orderB, order], agreements, address, undefined, attestations));
 
     it("two orders → two buyer cards whose sub-lines differ and name each order's seller", () => {
         const cards = cardsFor(BUYER);
@@ -340,11 +342,7 @@ describe("a process-log clause that marks no ladder offers no ladder step", () =
         description: "An attestations-article clause with an enum field and no ladder mark.",
         fields: [{ name: "grade", type: "enum", values: ["low", "high"], required: true }],
         stages: {},
-        block: {
-            design: { article: "attestations", scope: "agreement", nestsUnder: null, fills: [], composes: null },
-            checkout: { catalogueFills: [], profileFills: [] },
-            runtime: { interaction: null },
-        },
+        block: clauseBlock("attestations"),
     };
     const pinned = pinSpec(UNMARKED_SPEC);
     const agreements = new Map<string, Agreement>([
@@ -378,11 +376,7 @@ describe("cards offer no input for a blinding field", () => {
             SEAL,
         ],
         stages: {},
-        block: {
-            design: { article: "attestations", scope: "agreement", nestsUnder: null, fills: [], composes: null },
-            checkout: { catalogueFills: [], profileFills: [] },
-            runtime: { interaction: null, ladder: "event" },
-        },
+        block: ladderBlock,
     };
     const WITNESS_SPEC = {
         clauseId: "test-private-witness",
@@ -433,11 +427,7 @@ describe("a process-log ladder at an ordinal that declares a stage set", () => {
             "1": [{ name: "grams", type: "integer", required: true }],
             "5": [{ name: "reading", type: "string", required: true }],
         },
-        block: {
-            design: { article: "attestations", scope: "agreement", nestsUnder: null, fills: [], composes: null },
-            checkout: { catalogueFills: [], profileFills: [] },
-            runtime: { interaction: null, ladder: "event" },
-        },
+        block: ladderBlock,
     };
     const pinned = pinSpec(HYBRID_SPEC);
     const agreements = new Map<string, Agreement>([

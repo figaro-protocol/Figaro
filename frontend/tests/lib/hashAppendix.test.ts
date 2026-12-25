@@ -18,10 +18,7 @@ import { buildHashAppendix } from "@/lib/data/audit/hashAppendix";
 import type { Order } from "@/lib/core/store";
 import { madeUpOrder } from "../support/madeUpOrder";
 import type { AttestationRecord } from "@/lib/core/attestationIndexer";
-import { BUYER, SELLER } from "../support/parties";
-
-const COMPOSITION = `0x${"9a".repeat(32)}` as `0x${string}`;
-const AGREEMENT_HASH = `0x${"8b".repeat(32)}` as `0x${string}`;
+import { AGREEMENT_HASH, BUYER, COMPOSITION, SELLER } from "../support/parties";
 
 const orderFor = (agreement: Agreement): Order =>
     madeUpOrder({ buyer: BUYER, seller: SELLER, commitDeadline: 0n, checkoutHash: computeCheckoutHash(agreement) });

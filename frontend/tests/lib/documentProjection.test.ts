@@ -5,6 +5,7 @@ import { OrderState, type Order } from "@/lib/core/store";
 import { computeCheckoutHash, type Agreement } from "@figaro-protocol/sdk";
 import { _resetClauseSpecCache_TESTING_ONLY } from "@/lib/shared/clauseSpecSource";
 import { keyOf, primeClauseSpecs } from "./primeClauseSpecs";
+import { bareOrder } from "../support/madeUpOrder";
 
 afterEach(() => {
     _resetClauseSpecCache_TESTING_ONLY();
@@ -15,11 +16,7 @@ const ALL = [
     "figaro-geolocation", "figaro-cargo", "figaro-freight-class", "figaro-handoff",
 ];
 
-const mkOrder = (o: Partial<Order> & Pick<Order, "orderHash" | "seller">): Order => ({
-    processId: "0xPROC", buyer: "0xBUYER", token: "0xToKeN",
-    runningTotal: 0n, payment: 0n, state: OrderState.Active,
-    sellerBond: 0n, buyerBond: 0n, salt: 0n, commitDeadline: 0n, ...o,
-});
+const mkOrder = bareOrder("0xToKeN");
 
 /** A followed order's hash, for a topology leaf. */
 const PARENT = `0x${"0a".repeat(32)}`;
@@ -48,6 +45,13 @@ const commerce = (lineItems: { name: string; quantity: number }[]) =>
     ({ clause: "figaro-commerce", data: { lineItems } });
 
 const doc = (docs: ReturnType<typeof projectDocuments>, genre: string) => docs.filter((d) => d.genre === genre);
+
+/** The bills of lading of one carriage order committed to `agreementUnderTest`. */
+const bolOf = (agreementUnderTest: Agreement, over: Partial<Order> = {}) => doc(projectDocuments(
+    DOCUMENT_LAYOUTS,
+    [mkOrder({ orderHash: "0xC", seller: "0xCARRIER", checkoutHash: "0xh", ...over })],
+    new Map([["0xh", agreementUnderTest]]),
+), "bill-of-lading");
 
 describe("projectDocuments — generic engine over declared process designs", () => {
     it("commercial-invoice: one per SELLER, applies where a commerce leaf exists", async () => {
@@ -167,12 +171,7 @@ describe("projectDocuments — generic engine over declared process designs", ()
             // a digital deliverable: a hand-off of content, not of goods
             [{ clause: "figaro-content-handoff", data: { contentHandoff: "ipfs" } }, { clause: "figaro-geolocation", data: { origin: "a", destination: "b" } }],
         ]) {
-            const docs = projectDocuments(
-                DOCUMENT_LAYOUTS,
-                [mkOrder({ orderHash: "0xS", seller: "0xS", checkoutHash: "0xh" })],
-                new Map([["0xh", subOrder(shape)]]),
-            );
-            expect(doc(docs, "bill-of-lading")).toHaveLength(0);
+            expect(bolOf(subOrder(shape), { orderHash: "0xS", seller: "0xS" })).toHaveLength(0);
         }
     });
 
@@ -219,12 +218,6 @@ const strangerSpec = (clauseId: string, fields: { name: string; type: string; va
 const byKey = (clauses: { clause: string; data: Record<string, unknown> }[], follows?: string[]): Agreement =>
     ({ clauses, ...(follows === undefined ? {} : { follows }) } as unknown as Agreement);
 
-const bolOf = (agreementUnderTest: Agreement) => doc(projectDocuments(
-    DOCUMENT_LAYOUTS,
-    [mkOrder({ orderHash: "0xC", seller: "0xCARRIER", checkoutHash: "0xh" })],
-    new Map([["0xh", agreementUnderTest]]),
-), "bill-of-lading");
-
 describe("document layouts read the marks a clause's spec declares", () => {
     it("a stranger's route, carriage and cargo clauses, under their own field names, make a bill of lading", async () => {
         const route = await serveSpec(strangerSpec("stranger-lane",
@@ -268,17 +261,13 @@ describe("document layouts read the marks a clause's spec declares", () => {
 
     it("the reference clauses, with their marks, fill the bill of lading's sections", async () => {
         await primeClauseSpecs([...ALL, "figaro-incoterms"]);
-        const bols = doc(projectDocuments(
-            DOCUMENT_LAYOUTS,
-            [mkOrder({ orderHash: "0xC", seller: "0xCOURIER", checkoutHash: "0xh" })],
-            new Map([["0xh", agreement([
-                { clause: "figaro-geolocation", data: { origin: "9q8yy", destination: "9q8yyk8yu" } },
-                { clause: "figaro-cargo", data: { massGrams: 500 } },
-                { clause: "figaro-freight-class", data: { nmfcClass: "100" } },
-                { clause: "figaro-incoterms", data: { incotermsRule: "FOB" } },
-                { clause: "figaro-handoff", data: { handoff: "face-to-face" } },
-            ], [PARENT])]]),
-        ), "bill-of-lading");
+        const bols = bolOf(agreement([
+            { clause: "figaro-geolocation", data: { origin: "9q8yy", destination: "9q8yyk8yu" } },
+            { clause: "figaro-cargo", data: { massGrams: 500 } },
+            { clause: "figaro-freight-class", data: { nmfcClass: "100" } },
+            { clause: "figaro-incoterms", data: { incotermsRule: "FOB" } },
+            { clause: "figaro-handoff", data: { handoff: "face-to-face" } },
+        ], [PARENT]), { seller: "0xCOURIER" });
         expect(bols).toHaveLength(1);
         expect(bols[0].leafParts!.map((s) => s.label)).toEqual(["Cargo", "Freight class", "Delivery terms", "Mode of carriage"]);
     });
