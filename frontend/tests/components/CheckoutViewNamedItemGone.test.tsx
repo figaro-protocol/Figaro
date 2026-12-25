@@ -28,8 +28,7 @@ beforeEach(() => {
 describe("CheckoutView — the item a seller named for a co-seller is no longer offered", () => {
     it("the courier's row says the named item is no longer offered and shows no payment", async () => {
         render(<CheckoutView sellerAddress={SELLER} />);
-        const notice = await screen.findByTestId("kit-row-refusal-agreement-1");
-        expect(notice.textContent).toBe(
+        expect((await screen.findByTestId("kit-row-refusal-agreement-1")).textContent).toBe(
             "The seller named an item from Courier for this order, and Courier no longer offers it. This order cannot be placed.",
         );
         // The row shows no figure: no payment of zero stands for the order.

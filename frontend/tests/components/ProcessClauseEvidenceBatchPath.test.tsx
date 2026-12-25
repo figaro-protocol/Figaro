@@ -44,6 +44,7 @@ import { ProcessClauseEvidence } from "@/app/(app)/audit/_components/ProcessClau
 import { pinSpec } from "../lib/primeClauseSpecs";
 import { loadPinned } from "../support/pinnedSpec";
 import { clauseBlock } from "../support/termClause";
+import { SELLER as ATTESTER } from "../support/parties";
 
 const spec = pinSpec({
     clauseId: "figaro-test-evidence-stage",
@@ -59,7 +60,6 @@ beforeAll(async () => {
     await loadPinned(spec, "mem://spec");
 });
 
-const ATTESTER = "0x00000000000000000000000000000000000000a1" as const;
 const DIRECT_REF = `0x${"d1".repeat(32)}` as Hex;
 const BATCH_REF = `0x${"ba".repeat(32)}` as Hex;
 const emitted = (address: string, blockNumber: bigint, orderHash: string, contentRef: Hex) =>

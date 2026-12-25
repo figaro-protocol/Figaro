@@ -12,8 +12,8 @@ import type { ReadScope } from "@figaro-protocol/sdk/derive";
 import { word, type FixtureLog } from "./__fixtures__/coreLogs";
 import { endpointClient, nodeAnswer } from "../support/scanEndpoint";
 import { compareWithSecondEndpoint, crossCheckEmitters } from "@/lib/data/endpointCrossCheck";
+import { CORE } from "../support/parties";
 
-const CORE = "0x1111111111111111111111111111111111111111" as Address;
 const BATCH = "0x2222222222222222222222222222222222222222" as Address;
 
 /** A log of no named event, at `block` and `index`. */

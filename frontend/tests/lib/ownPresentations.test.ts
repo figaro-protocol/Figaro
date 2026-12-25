@@ -17,10 +17,8 @@ import { PRESENTATION_FORMAT, encodePresentation, type FieldSpec } from "@figaro
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { madeUpCommitment } from "../support/madeUpCommitment";
 
-const CORE = "0x00000000000000000000000000000000000000c0" as Hex;
-const VERIFIER = "0x00000000000000000000000000000000000000b7" as Hex;
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
-    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x00000000000000000000000000000000000000c0" }));
+    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: (await import("../support/parties")).CORE }));
 
 import {
     exportKeptWitnessContent,
@@ -31,9 +29,8 @@ import {
 } from "@/lib/core/witnessContent";
 import { heldPresentationPresets } from "@/lib/checkout/presentationCheck";
 import { forgetSentOrder, keepSentOrder } from "@/lib/checkout/signedUnsentOrders";
+import { CORE, VERIFIER, BUYER, SELLER } from "../support/parties";
 
-const BUYER = "0x2222222222222222222222222222222222222222";
-const SELLER = "0x1111111111111111111111111111111111111111";
 const CHAIN = 31337;
 const HOLDER = { address: SELLER, chainId: CHAIN };
 const CLAUSE = `0x${"c1".repeat(32)}` as Hex;

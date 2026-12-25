@@ -37,6 +37,7 @@ import { orderCommittedLog, type FixtureLog } from "./__fixtures__/coreLogs";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 import { keyRegistered, pin } from "../support/registryNet";
 import { oneItemOrder } from "../support/signedOrder";
+import { CORE } from "../support/parties";
 
 const BUYER = ANVIL_ACCOUNTS[1] as Hex;
 const SELLER = ANVIL_ACCOUNTS[2] as Hex;
@@ -49,7 +50,7 @@ const UNHASHED_ORDER = `0x${"01".repeat(32)}` as Hex;
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).signingWagmiMock({ address: () => SELLER }));
 
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
-    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x00000000000000000000000000000000000000c0" }));
+    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: (await import("../support/parties")).CORE }));
 
 vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({ ...(await importOriginal<typeof import("@figaro-protocol/sdk")>()), verifyCommitmentSignature: async () => true }));
 
@@ -68,7 +69,6 @@ vi.mock("@/lib/registries/profileFetcher", async (importOriginal) => {
 // The chain's OrderCommitted logs, as a node returns them: encoded, at the
 // Core's address. The indexer's own parser decodes them, so the gate reads
 // what the SDK's decoder gives and never a row written beside it.
-const CORE = "0x00000000000000000000000000000000000000c0";
 const committed: FixtureLog[] = [];
 /** Commit an order of `LEAD` on the chain, under the order hash its fields
  *  hash to (the fixture's token, salt and deadline), or under `orderHash`

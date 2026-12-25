@@ -15,13 +15,11 @@ import { hydrateAuthored, keyOf, primeClauseSpecs } from "./primeClauseSpecs";
 import { coffeeCheckout } from "../support/racedCheckout";
 import { loadPinnedBesideFiles } from "../support/pinnedSpec";
 import { privateGradeClause } from "../support/privateGradeClause";
+import { BUYER, SELLER, TOKEN } from "../support/parties";
 
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x0Dac9D673a37cEAfc220eb0B5646375A6Eb88cb5" }));
 
-const BUYER = "0x1111111111111111111111111111111111111111" as const;
-const SELLER = "0x2222222222222222222222222222222222222222" as const;
-const TOKEN = "0x3333333333333333333333333333333333333333" as const;
 
 const PRIVATE = privateGradeClause("test-private-grade");
 

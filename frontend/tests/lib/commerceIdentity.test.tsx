@@ -10,8 +10,8 @@ import { describe, expect, it, vi } from "vitest";
 import { renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { CommerceProvider, useCommerce } from "@/lib/checkout";
+import { WALLET } from "../support/parties";
 
-const WALLET = "0x00000000000000000000000000000000000000b2";
 const m = vi.hoisted(() => ({ address: undefined as string | undefined }));
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({

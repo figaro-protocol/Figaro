@@ -18,8 +18,8 @@ vi.mock("@/lib/shared/publicClient", () => ({
 
 import { registerAgreement } from "@/lib/designer/publishProcessDesign";
 import { activeChain } from "@/lib/shared/chains";
+import { DESIGNER } from "../support/parties";
 
-const DESIGNER = "0x1111111111111111111111111111111111111111" as const;
 const DOC: RegisteredAgreement = {
     name: "Probe",
     clauses: { [`0x${"ab".repeat(32)}`]: {}, [`0x${"cd".repeat(32)}`]: { regime: "open" } },

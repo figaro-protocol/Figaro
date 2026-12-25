@@ -7,7 +7,8 @@
 import type { HydratedProcessDesign } from "@figaro-protocol/sdk";
 import { deriveAgreementGroups } from "@/lib/checkout/checkoutDerivations";
 
-const LEAD = "0x1111111111111111111111111111111111111111" as const;
+/** The lead seller `groupsOf` reads the groups for. */
+export const LEAD = "0x1111111111111111111111111111111111111111" as const;
 
 /** The groups `deriveAgreementGroups` reads from `hydratedProcessDesign`, the lead seller a made-up address. */
 export const groupsOf = (hydratedProcessDesign: HydratedProcessDesign) =>

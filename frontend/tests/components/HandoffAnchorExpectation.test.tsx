@@ -13,7 +13,7 @@
  * from another wallet.
  */
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { BUYER, ORDER, SELLER } from "../support/parties";
+import { BUYER, ORDER, SELLER, SELLER_2 as THIRD } from "../support/parties";
 import { render } from "@testing-library/react";
 import { completionEvidenceAnchor, contentDigestOf } from "@/lib/data/handoff/contentDelivery";
 import { addressDetailAnchorRef } from "@/lib/data/handoff/addressDetail";
@@ -36,7 +36,6 @@ import { ContentDeliveryPanel } from "@/components/runtime/ContentDeliveryPanel"
 import { AddressDetailPanel } from "@/components/runtime/AddressDetailPanel";
 import { attestationAnchorMatches } from "@/lib/data/handoff/handoffAnchorState";
 
-const THIRD = "0x3333333333333333333333333333333333333333";
 const CONTENT_HASH = `0x${"de".repeat(32)}` as const;
 const BLINDING = `0x${"5b".repeat(32)}` as const;
 const BLOB = "c2VhbGVkLWJsb2I=";

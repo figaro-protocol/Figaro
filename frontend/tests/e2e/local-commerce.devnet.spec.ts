@@ -88,7 +88,7 @@ import { maxUint256, parseEther, type Hex } from 'viem';
 import { mnemonicToAccount } from 'viem/accounts';
 import {
     assertPinnedInIpfs, confirmAgreementPreviews, deliveryClauseKeys, keyOf, primeRegisteredClauseSpecs, DELIVERY_DEVICE, ensureDeliveryProcessDesign, fillDeliveryCheckout, ladderLabelsOf,
-    readLocalDeploymentConfig, memberProfileBindings, anchoredProcessDesignHash, isBindingOf, deployPayoutRoutingStandIn, namePayoutRoutingContract, publishSealingKeys,
+    memberProfileBindings, anchoredProcessDesignHash, isBindingOf, deployPayoutRoutingStandIn, namePayoutRoutingContract, publishSealingKeys,
     pinnedAgreementText, standAtDeliveryDevice,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS, ANVIL_MNEMONIC } from '../anvilAccounts';
@@ -96,7 +96,7 @@ import { anchorAgreement } from '@figaro-protocol/sdk';
 import { calculateBonds, computeClauseLeaf, type AgreementClause } from '@figaro-protocol/sdk';
 import { encodeGeohash } from '@figaro-protocol/sdk/derive';
 import { getClauseSpec } from '@/lib/shared/clauseSpecSource';
-import { acceptOrderAs, committedOrders, openCheckout, placeOrder, resolveProcess, sendSealed, tokenBalance, walkLadderStages, tokenAllowance, attestations, openOrderPage, witnessCapability, witnessInput, witnessExecute, openAudit, expectEvidenceLeaves, verifyAgreementOnAudit, designates } from './devnet-steps';
+import { acceptOrderAs, committedOrders, openCheckout, placeOrder, resolveProcess, sendSealed, walkLadderStages, tokenAllowance, attestations, openOrderPage, witnessCapability, witnessInput, witnessExecute, openAudit, expectEvidenceLeaves, verifyAgreementOnAudit, designates, coreTokenBalances, contributorBreakdown, auditCashflowRows } from './devnet-steps';
 
 
 const BUYER = ANVIL_ACCOUNTS[2] as Hex; // anvil[2] — a buyer no other spec uses
@@ -165,10 +165,7 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
 
     test('the delivery process design, bound by its sellers, runs from checkout to a fully-attested resolution', async ({ page, browser }) => {
 
-        const config = readLocalDeploymentConfig();
-        const core = config.figaroCore as Hex;
-        const token = config.tokenAddress as Hex;
-        const balanceOf = (who: Hex) => tokenBalance(token, who);
+        const { core, token, balanceOf } = coreTokenBalances();
 
         // The transfer ladders' stage labels, derived from the REGISTERED specs
         // (chain → IPFS) — the walk follows the network's spec, never a roster.
@@ -243,7 +240,7 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
             page.getByTestId('method-static'),
             "one binding → the method line names the merchant's delivery process design",
         ).toHaveAttribute('data-method', deliverySlug!, { timeout: 30000 });
-        await expect(page.getByTestId('cart-contributor-breakdown'), 'checkout shows the two-contributor P&L')
+        await expect(contributorBreakdown(page), 'checkout shows the two-contributor P&L')
             .toBeVisible({ timeout: 30000 });
         await expect(page.getByTestId('cart-kit-total'), 'item 1 + delivery 1').toHaveText(/^2(\.0*)?$/, { timeout: 15000 });
         await expect(page.getByTestId('checkout-locked-total'), 'the buyer locks 2× the total').toHaveText(/^4(\.0*)?$/, { timeout: 15000 });
@@ -600,7 +597,7 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
         //    (on-chain, AttestationCoordinator reverts OrderResolved). ──
         await openOrderPage(page, COURIER, processId);
         await expect(
-            page.getByTestId('capability-execute-submit-clause-attestation'),
+            witnessExecute(page),
             'no attestation capability survives resolution — the evidence window is closed',
         ).toHaveCount(0, { timeout: 30000 });
 
@@ -673,7 +670,7 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
         //    pays out the seller, per order: 8 rows, 2 of each kind. Each commit
         //    also paid its order fee, in ETH beside the Core: 2 rows more. The
         //    cash flow is the consolidated statement's line table. ──
-        const cashflowRows = page.locator('[data-testid="document-lines-financial-statements-process"] tbody tr');
+        const cashflowRows = auditCashflowRows(page);
         await expect(cashflowRows, 'one cash-flow row per FigaroCore transfer, and one per order fee').toHaveCount(10, { timeout: 30000 });
         for (const [kind, count] of [
             ['commit-buyer-deposit', 2],
@@ -782,7 +779,7 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
             'both sellers surface an individual statement for a walletless reader',
         ).toHaveCount(2, { timeout: 30000 });
         await expect(
-            spectatorPage.locator('[data-testid="document-lines-financial-statements-process"] tbody tr'),
+            auditCashflowRows(spectatorPage),
             'every FigaroCore transfer, and each order fee, renders for a walletless reader',
         ).toHaveCount(10, { timeout: 30000 });
         await spectator.close();

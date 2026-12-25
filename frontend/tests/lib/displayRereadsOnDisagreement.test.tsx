@@ -38,12 +38,11 @@ import { setSecondHistoryReader, type SecondHistoryReaderClient } from "@/lib/co
 import { activeChain } from "@/lib/shared/chains";
 import { logService } from "../support/scanEndpoint";
 import { presentValue } from "@/lib/shared/networkRead";
+import { BUYER, SELLER } from "../support/parties";
 
 state.chain = activeChain.id;
-const buyer = "0x00000000000000000000000000000000000000b1" as const;
-const seller = "0x00000000000000000000000000000000000000a1" as const;
-const kept = orderCommittedLog({ address: CORE, blockNumber: 400n, orderHash: word(0x40), processId: word(0x41), buyer, seller });
-const dropped = orderCommittedLog({ address: CORE, blockNumber: 200n, orderHash: word(0x20), processId: word(0x21), buyer, seller });
+const kept = orderCommittedLog({ address: CORE, blockNumber: 400n, orderHash: word(0x40), processId: word(0x41), buyer: BUYER, seller: SELLER });
+const dropped = orderCommittedLog({ address: CORE, blockNumber: 200n, orderHash: word(0x20), processId: word(0x21), buyer: BUYER, seller: SELLER });
 
 afterEach(() => setSecondHistoryReader(null));
 
@@ -51,8 +50,8 @@ describe("a display reader already rendered, when a disagreement is found later"
     it("reads again and fails; the same reader marked for a party's own act keeps its rows", async () => {
         state.page = [kept];
         state.second = [dropped, kept];
-        const display = renderHook(() => useWalletProcessIds(buyer));
-        const act = renderHook(() => useWalletProcessIds(buyer, { ownAct: true }));
+        const display = renderHook(() => useWalletProcessIds(BUYER));
+        const act = renderHook(() => useWalletProcessIds(BUYER, { ownAct: true }));
         await waitFor(() => expect(presentValue(display.result.current)).toHaveLength(1));
         await waitFor(() => expect(presentValue(act.result.current)).toHaveLength(1));
 

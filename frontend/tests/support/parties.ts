@@ -1,8 +1,8 @@
 /**
  * The one set of made-up parties, contracts and identifiers the unit tests
- * name: a buyer, two sellers, a token, the Core, its batch verifier and the
- * attestation coordinator, one process and its root order, and the local
- * chain. Constants only: importing it registers no stand-in, so any test and
+ * name: a buyer, two sellers, a token, a designer, a payout's recipient, the
+ * Core, its batch verifier and the attestation coordinator, one process and
+ * its root order, and the local chain. Constants only: importing it registers no stand-in, so any test and
  * any support module may import it, above or below a `vi.mock`.
  *
  * No key signs for these addresses. A test whose signature must recover takes
@@ -16,6 +16,12 @@ export const BUYER = "0x00000000000000000000000000000000000000b1" as const;
 export const SELLER = "0x00000000000000000000000000000000000000a1" as const;
 export const SELLER_2 = "0x00000000000000000000000000000000000000a2" as const;
 export const TOKEN = "0x00000000000000000000000000000000000000c1" as const;
+/** A token's address in checksum case, as a design's clause pins one. */
+export const PINNED_TOKEN = "0x6Bb43E3C52dd24CEeD652B9069A97cc9E21c99EB" as const;
+/** The registrant of a process design. */
+export const DESIGNER = "0x00000000000000000000000000000000000000d1" as const;
+/** Who a routed payout is sent to. */
+export const RECIPIENT = "0x0000000000000000000000000000000000005e11" as const;
 
 /** The connected wallet of a test that names neither side of an order:
  *  Anvil's account 1, in lower case as a link or a store key carries it. */

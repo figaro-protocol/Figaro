@@ -32,12 +32,12 @@ import { test, expect } from './devnet-multi-test';
 import { calculateBonds } from '@figaro-protocol/sdk';
 import { parseUnits, type Hex } from 'viem';
 import {
-    ladderLabelsOf, primeRegisteredClauseSpecs, readLocalDeploymentConfig, standAtDeliveryDevice,
+    ladderLabelsOf, primeRegisteredClauseSpecs, standAtDeliveryDevice,
 } from './devnet-helpers';
 import {
     C, CARRIER, COMMIT_ORDER, CUSTOMS, DEVICE, FORWARDER, INLAND, INSPECTOR, PRICES, SHIPPER, TRADELENS_BUYER as BUYER, findTradelensProcessDesign, signTradelensChain,
 } from './tradelensScenario';
-import { acceptOrderAs, committedOrders, tokenBalance, walkLadderStages, resolveProcess, witnessInput, mintTestTokens, attestations, openOrderPage, witnessCapability, witnessExecute, openAuditEvidence, expectEvidenceLeaves } from './devnet-steps';
+import { acceptOrderAs, committedOrders, walkLadderStages, resolveProcess, witnessInput, mintTestTokens, attestations, openOrderPage, witnessCapability, witnessExecute, openAuditEvidence, expectEvidenceLeaves, coreTokenBalances } from './devnet-steps';
 
 // Clause keys (`C`) are located by the names their specs carry, over the
 // specs the chain registered — primed once per file.
@@ -56,10 +56,7 @@ test.describe('TRADELENS RUNTIME — six sellers bond, the container story attes
         const slug = await findTradelensProcessDesign();
         expect(slug, 'the Tradelens process design is anchored — run scenario-tradelens first').toBeTruthy();
 
-        const config = readLocalDeploymentConfig();
-        const token = config.tokenAddress as Hex;
-        const core = config.figaroCore as Hex;
-        const balanceOf = (who: Hex) => tokenBalance(token, who);
+        const { core, balanceOf } = coreTokenBalances();
 
         // ── FUND every party (permissionless devnet mint): the buyer's
         //    payment+bond legs and each seller's 2G bond — the last seller

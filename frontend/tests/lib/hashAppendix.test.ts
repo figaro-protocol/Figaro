@@ -18,9 +18,8 @@ import { buildHashAppendix } from "@/lib/data/audit/hashAppendix";
 import type { Order } from "@/lib/core/store";
 import { madeUpOrder } from "../support/madeUpOrder";
 import type { AttestationRecord } from "@/lib/core/attestationIndexer";
+import { BUYER, SELLER } from "../support/parties";
 
-const BUYER = "0x1111111111111111111111111111111111111111";
-const SELLER = "0x2222222222222222222222222222222222222222";
 const COMPOSITION = `0x${"9a".repeat(32)}` as `0x${string}`;
 const AGREEMENT_HASH = `0x${"8b".repeat(32)}` as `0x${string}`;
 

@@ -12,7 +12,7 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import type { EcdhPubkeyMessage } from "@figaro-protocol/sdk/handoff";
-import { controllableStream, signMessage, type XmtpWireMessage } from "../support/xmtpStream";
+import { controllableStream, signMessage, type XmtpWireMessage, OWN_WALLET as WALLET, COUNTERPARTY } from "../support/xmtpStream";
 
 const stream = controllableStream();
 
@@ -20,8 +20,6 @@ vi.mock("@xmtp/browser-sdk", async () => (await import("../support/xmtpStream"))
 
 import { createXmtpChannel } from "@/lib/data/handoff/xmtpChannel";
 
-const WALLET = "0xAaAa000000000000000000000000000000000001";
-const COUNTERPARTY = "0xBbBb000000000000000000000000000000000002";
 const ORDER = `0x${"0d".repeat(32)}`;
 /** More messages than the channel keeps for one inbox. */
 const FLOOD = 250;

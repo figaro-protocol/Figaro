@@ -7,6 +7,7 @@ import { keepSealingKey } from "@/lib/core/witnessContent";
 import { commitmentOrderHash } from "@/lib/core/signedCommitment";
 import { signedKeyRead } from "../support/signedSealingKey";
 import { markedOrder } from "../support/signedOrder";
+import { WALLET as SELLER } from "../support/parties";
 
 const onAnyCommitmentPayloadMock = vi.fn();
 const onAnySealedOrderMock = vi.fn();
@@ -73,7 +74,6 @@ describe("handoffMessagingService", () => {
     });
 
     it("a sealed order is opened with the kept key and delivered under its order hash; one no kept key opens is reported unopened", async () => {
-        const SELLER = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8";
         const key = generateOrderKeypair();
         const order = {
             ...markedOrder(

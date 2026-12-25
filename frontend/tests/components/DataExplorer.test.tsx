@@ -61,6 +61,7 @@ import { FAILED, PENDING } from "@/lib/shared/networkRead";
 import { BELONGING_PROFILE, GATED, UNGATED, UNLOADED, belongingCorpus } from "../support/belongingFacts";
 import { ERROR_TEXT, flush } from "../support/readStates";
 import * as parties from "../support/parties";
+import { expectKeysMoveSelection, expectRovingTabIndex, expectTabsAre44pxTargets, expectTabsControlOnePanel } from "../support/tabSet";
 
 const TOKEN = "0x1111111111111111111111111111111111111111";
 const KEY = `0x${"a1".repeat(32)}`;
@@ -473,50 +474,23 @@ describe("DataExplorer — the layer tabs are a WAI-ARIA tab set with 44px targe
 
     it("each tab controls the one tabpanel, which is labeled by the selected tab", () => {
         render(<DataExplorer />);
-        const tabs = screen.getAllByRole("tab");
-        const panel = screen.getByRole("tabpanel");
-        for (const tab of tabs) {
-            expect(tab.getAttribute("aria-controls")).toBe(panel.id);
-        }
-        const selected = tabs.filter((t) => t.getAttribute("aria-selected") === "true");
-        expect(selected).toHaveLength(1);
-        expect(selected[0].id).toBeTruthy();
-        expect(panel.getAttribute("aria-labelledby")).toBe(selected[0].id);
-        expect(panel).toContainElement(screen.getByTestId("layer-boundary"));
+        expect(expectTabsControlOnePanel()).toContainElement(screen.getByTestId("layer-boundary"));
     });
 
     it("roving tabindex: only the selected tab is in the tab order", () => {
         render(<DataExplorer />);
-        for (const tab of screen.getAllByRole("tab")) {
-            expect(tab.getAttribute("tabindex")).toBe(tab.getAttribute("aria-selected") === "true" ? "0" : "-1");
-        }
+        expectRovingTabIndex();
     });
 
     it("arrow keys, Home and End move the selection along the row", () => {
         replaceMock.mockClear();
         render(<DataExplorer />);
-        const tabs = screen.getAllByRole("tab");
-        const viewOf = (t: HTMLElement) => t.dataset.testid!.replace("graph-view-", "");
-        const first = tabs[0];
-        expect(first.getAttribute("aria-selected")).toBe("true");
-        fireEvent.keyDown(first, { key: "ArrowRight" });
-        expect(replaceMock.mock.calls.at(-1)?.[0]).toContain(`view=${viewOf(tabs[1])}`);
-        fireEvent.keyDown(first, { key: "ArrowLeft" });
-        expect(replaceMock.mock.calls.at(-1)?.[0]).toContain(`view=${viewOf(tabs.at(-1)!)}`);
-        fireEvent.keyDown(first, { key: "Home" });
-        expect(replaceMock.mock.calls.at(-1)?.[0]).toContain(`view=${viewOf(tabs[0])}`);
-        fireEvent.keyDown(first, { key: "End" });
-        expect(replaceMock.mock.calls.at(-1)?.[0]).toContain(`view=${viewOf(tabs.at(-1)!)}`);
+        expectKeysMoveSelection(replaceMock, "view", "graph-view-");
     });
 
     it("every tab is a 44px target (WCAG 2.5.5) on the tile radius", () => {
         render(<DataExplorer />);
-        for (const tab of screen.getAllByRole("tab")) {
-            const cls = tab.getAttribute("class") ?? "";
-            expect(cls).toContain("min-h-11");
-            expect(cls).toContain("rounded-tile");
-            expect(cls).not.toMatch(/(^|\s)rounded(\s|$)/);
-        }
+        expectTabsAre44pxTargets();
     });
 });
 
@@ -774,8 +748,7 @@ describe("DataExplorer — the wallet layer draws the wallet's belonging rosette
  * refunded or paid.
  */
 describe("DataExplorer — the wallet's amounts carry the scope they were read in", () => {
-    const BUYER = "0x00000000000000000000000000000000000000b1";
-    const SELLER = "0x00000000000000000000000000000000000000a1";
+    const { BUYER, SELLER } = parties;
     const P1 = `0x${"01".repeat(32)}`;
     const O1 = `0x${"02".repeat(32)}`;
     const O2 = `0x${"03".repeat(32)}`;

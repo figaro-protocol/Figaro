@@ -36,9 +36,8 @@ vi.mock("@/lib/core/attestationIndexer", () => ({ getAllAttestationRecords: asyn
 
 import { readCorpus } from "../support/readCorpus";
 import { venuePosture, venuePostureNote } from "@/lib/data/explorer";
+import { BUYER, SELLER } from "../support/parties";
 
-const BUYER = "0x00000000000000000000000000000000000000b1" as const;
-const SELLER = "0x00000000000000000000000000000000000000a1" as const;
 /** The process's token, as the fixture's `OrderCommitted` names it. */
 const BOND = "0x00000000000000000000000000000000000000c1";
 const INPUT = "0x00000000000000000000000000000000000000d1";

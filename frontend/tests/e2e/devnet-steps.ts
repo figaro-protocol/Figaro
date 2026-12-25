@@ -39,6 +39,13 @@ export const tokenBalance = (token: Hex, who: Hex, blockNumber?: bigint): Promis
     localPublicClient().readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'balanceOf', args: [who], blockNumber });
 
 /** What `owner` lets `spender` take of `token`, read from the token contract. */
+/** The local deployment's Core and payment token, and a holder's balance of that token. */
+export function coreTokenBalances(): { core: Hex; token: Hex; balanceOf: (who: Hex) => Promise<bigint> } {
+    const config = readLocalDeploymentConfig();
+    const token = config.tokenAddress as Hex;
+    return { core: config.figaroCore as Hex, token, balanceOf: (who) => tokenBalance(token, who) };
+}
+
 export const tokenAllowance = (token: Hex, owner: Hex, spender: Hex): Promise<bigint> =>
     localPublicClient().readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'allowance', args: [owner, spender] });
 
@@ -385,18 +392,26 @@ export async function openSellerPage(page: Page, wallet: Hex, seller: Hex, query
     await waitForConnected(page);
 }
 
+/** On the open seller page, the button that adds the item `itemId` to the cart, else that of the first item listed. */
+export const addToCartButton = (page: Page, itemId?: string): Locator =>
+    (itemId === undefined ? page.locator('[data-testid^="btn-add-"]').first() : page.getByTestId(`btn-add-${itemId}`));
+
+/** On the open checkout, the profit-and-loss breakdown: one row per contributor. */
+export const contributorBreakdown = (page: Page): Locator => page.getByTestId('cart-contributor-breakdown');
+
 /**
  * On the open seller page, the buyer puts one item in the cart (the item
  * `itemId`, else the first listed) and opens the checkout. Returns the id of
- * the item it added.
+ * the item it added. `patience` is how long the item, then the checkout, may
+ * take to render, which a public chain's run lengthens.
  */
-export async function cartToCheckout(page: Page, itemId?: string): Promise<string> {
-    const addBtn = itemId === undefined ? page.locator('[data-testid^="btn-add-"]').first() : page.getByTestId(`btn-add-${itemId}`);
-    await addBtn.waitFor({ state: 'visible', timeout: 20000 });
+export async function cartToCheckout(page: Page, itemId?: string, patience = 20000): Promise<string> {
+    const addBtn = addToCartButton(page, itemId);
+    await addBtn.waitFor({ state: 'visible', timeout: patience });
     const added = (await addBtn.getAttribute('data-testid'))!.slice('btn-add-'.length);
     await addBtn.click();
     await page.getByTestId('btn-review-order').click();
-    await page.getByTestId('checkout-view').waitFor({ timeout: 20000 });
+    await page.getByTestId('checkout-view').waitFor({ timeout: patience });
     return added;
 }
 
@@ -513,15 +528,33 @@ export async function acceptNextOrder(page: Page, seller: Hex, { only = false, o
 /**
  * The chain gains one order: `queryCommitted` (a spec's own read of
  * `OrderCommitted`) reaches `before + 1` events. Returns the newest.
+ * `message` is the message of that wait, where a spec has its own.
  * `patience` is how long the wait lasts and how often it reads, where a
  * chain confirms slower than the local one.
  */
 export async function nextCommitted<E>(
-    queryCommitted: () => Promise<readonly E[]>, before: number, message: string, patience: { timeout?: number; intervals?: number[] } = {},
+    queryCommitted: () => Promise<readonly E[]>, before: number, message = 'a new OrderCommitted lands on-chain',
+    patience: { timeout?: number; intervals?: number[] } = {},
 ): Promise<E> {
     await expect.poll(async () => (await queryCommitted()).length, { timeout: 60000, ...patience, message }).toBe(before + 1);
     const events = await queryCommitted();
     return events[events.length - 1];
+}
+
+/**
+ * The seller `seller` accepts the order waiting on it (`accept` is what
+ * `acceptNextOrder` takes), and the chain gains it: `buyer`'s `OrderCommitted`
+ * events, `before` of them when the buyer set out, are one more, and the new
+ * one was committed against that seller. `against` is the message of that
+ * last check. Returns the event.
+ */
+export async function acceptCommitted(
+    page: Page, buyer: Hex, seller: Hex, before: number, against: string, accept: Parameters<typeof acceptNextOrder>[2] = {},
+) {
+    await acceptNextOrder(page, seller, accept);
+    const event = await nextCommitted(() => committedOrders(buyer), before);
+    expect(event.args.seller?.toLowerCase(), against).toBe(seller.toLowerCase());
+    return event;
 }
 
 /**
@@ -574,6 +607,18 @@ interface ResolveWords {
 }
 
 /**
+ * On the open order page, the buyer clicks the resolve once the page shows it
+ * and offers it enabled. `canResolve` is the message of that check;
+ * `patience` is how long each of the two waits lasts.
+ */
+export async function clickResolve(page: Page, canResolve: string, patience = 30000): Promise<void> {
+    const resolveBtn = page.getByTestId('capability-execute-resolve-process');
+    await resolveBtn.waitFor({ state: 'visible', timeout: patience });
+    await expect(resolveBtn, canResolve).toBeEnabled({ timeout: patience });
+    await resolveBtn.click();
+}
+
+/**
  * On the open order page of `processId`, the buyer resolves the process: the
  * chain gains one resolution by that buyer, and exactly one of that process.
  */
@@ -581,10 +626,7 @@ export async function resolveOpenProcess(page: Page, buyer: Hex, processId: stri
     canResolve = 'the buyer can resolve the active process', landed = 'ProcessResolved lands on-chain',
 }: ResolveWords = {}): Promise<void> {
     const before = (await resolvedProcesses(buyer)).length;
-    const resolveBtn = page.getByTestId('capability-execute-resolve-process');
-    await resolveBtn.waitFor({ state: 'visible', timeout: 30000 });
-    await expect(resolveBtn, canResolve).toBeEnabled({ timeout: 30000 });
-    await resolveBtn.click();
+    await clickResolve(page, canResolve);
     await expect.poll(async () => (await resolvedProcesses(buyer)).length, { timeout: 60000, message: landed }).toBe(before + 1);
     expect(
         (await resolvedProcesses(buyer)).filter((e) => e.args.processId?.toLowerCase() === processId.toLowerCase()),
@@ -629,9 +671,13 @@ export const witnessCapability = (page: Page, clauseKey: Hex): Locator =>
 export const witnessInput = (page: Page, clauseKey: Hex, field: string): Locator =>
     page.getByTestId(`capability-input-${clauseKey}-${field}`);
 
-/** The button that files the witness, inside the rail card `capability`. */
-export const witnessExecute = (capability: Locator): Locator =>
+/** The button that files the witness, inside the rail card `capability`; given the page, every such button on it. */
+export const witnessExecute = (capability: Locator | Page): Locator =>
     capability.getByTestId('capability-execute-submit-clause-attestation');
+
+/** On the open audit page, the rows of the cash-flow log: the line table of the process's consolidated statement. */
+export const auditCashflowRows = (page: Page): Locator =>
+    page.locator('[data-testid="document-lines-financial-statements-process"] tbody tr');
 
 /** The audit page of the process `processId`, opened and connected: as `wallet` when one is named, else as the wallet the page is on. */
 export async function openAudit(page: Page, processId: string, wallet?: Hex): Promise<void> {
@@ -969,7 +1015,7 @@ export async function signRatePricedOrder(page: Page, trade: {
     // shown before anything is signed.
     await openCheckout(page, buyer, lead.wallet);
     await waitForConnected(page);
-    await expect(page.getByTestId('cart-contributor-breakdown'), 'checkout shows the two-contributor P&L')
+    await expect(contributorBreakdown(page), 'checkout shows the two-contributor P&L')
         .toBeVisible({ timeout: 30000 });
     await trade.fill();
     const derivation = page.locator('[data-testid^="rate-derivation-"]');

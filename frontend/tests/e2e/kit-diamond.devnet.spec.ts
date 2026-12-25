@@ -71,7 +71,7 @@ import {
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS, ANVIL_MNEMONIC } from '../anvilAccounts';
 import { anchorAgreement, calculateBonds } from '@figaro-protocol/sdk';
-import { acceptOrderAs, committedOrders, placeOrder, sendSealed, tokenBalance, ensureDesignBound, chooseMethod, openSellerPage, cartToCheckout, resolveOpenProcess, openOrderPage, openAuditFinancials, designates } from './devnet-steps';
+import { acceptOrderAs, committedOrders, placeOrder, sendSealed, tokenBalance, ensureDesignBound, chooseMethod, openSellerPage, cartToCheckout, resolveOpenProcess, openOrderPage, openAuditFinancials, designates, contributorBreakdown, auditCashflowRows } from './devnet-steps';
 
 
 const BUYER = ANVIL_ACCOUNTS[4] as Hex;
@@ -252,7 +252,7 @@ test.describe('KIT DIAMOND — a DAG join: one buyer, four orders, two parents o
         await cartToCheckout(page, leadItemId);
         await chooseMethod(page, kitSlug!);
         await expect(
-            page.getByTestId('cart-contributor-breakdown'),
+            contributorBreakdown(page),
             'the P&L renders one row per contributor, each priced from its own catalog',
         ).toBeVisible({ timeout: 30000 });
         // The buyer authors every node's transaction particulars: TWO nodes
@@ -355,7 +355,7 @@ test.describe('KIT DIAMOND — a DAG join: one buyer, four orders, two parents o
             page.locator('[data-testid="document-financial-statements-seller"]'),
             'one financial-statements document per seller (lead + three suppliers)',
         ).toHaveCount(4, { timeout: 30000 });
-        const cashflowRows = page.locator('[data-testid="document-lines-financial-statements-process"] tbody tr');
+        const cashflowRows = auditCashflowRows(page);
         await expect(cashflowRows, 'per order, one cash-flow row per FigaroCore transfer and one for the order fee its commit paid (4 orders × 5)').toHaveCount(20, { timeout: 30000 });
         const evidence = page.getByTestId('audit-clause-evidence');
         await evidence.waitFor({ state: 'visible', timeout: 30000 });

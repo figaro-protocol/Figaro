@@ -31,7 +31,7 @@ vi.mock("@/lib/registries/membersRegistryIndexer", () => ({ getAllMemberRegister
 
 import { getAttestationsByOrder, getAttestationsByProcess } from "@/lib/core/attestationIndexer";
 import { emitsFrom, emitsFromEach } from "../support/historyViewMock";
-import { COORDINATOR as COORD, VERIFIER } from "../support/parties";
+import { COORDINATOR as COORD, VERIFIER, SELLER as ATTESTER } from "../support/parties";
 import { attestationAnchorMatches } from "@/lib/data/handoff/handoffAnchorState";
 import { privateFilingAnchors, type ReceivedPrivateFilings } from "@/lib/data/handoff/privateFilings";
 
@@ -39,7 +39,6 @@ const ORDER = word(0x0d);
 const PROCESS = word(0xab);
 const OTHER_PROCESS = word(0xac);
 const CLAUSE = word(0xc1a);
-const ATTESTER = "0x00000000000000000000000000000000000000a1" as const;
 const DIRECT_REF = word(0xd1);
 const BATCH_REF = word(0xba);
 const BATCH_PLACE = { contentRef: BATCH_REF, clauseId: CLAUSE, stage: 2, attester: ATTESTER };

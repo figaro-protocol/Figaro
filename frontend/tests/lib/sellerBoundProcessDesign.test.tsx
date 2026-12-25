@@ -29,7 +29,7 @@ import {
 } from "@figaro-protocol/sdk";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { generateOrderKeypair } from "@figaro-protocol/sdk/handoff";
-import { keyOf, primeClauseSpecs } from "./primeClauseSpecs";
+import { consentDocuments, keyOf, primeClauseSpecs } from "./primeClauseSpecs";
 import { _setSignPreviewMode_TESTING_ONLY } from "@/lib/checkout/orderPreview";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 import { processDesignBindingsOf } from "../support/memberLandingReads";
@@ -89,7 +89,7 @@ const { useOrderCommitmentFlow } = await import("@/lib/checkout/orderCommitmentF
 let caseId = 0;
 function design() {
     caseId += 1;
-    const documents = [{ documentHash: `0x${"d0".repeat(32)}`, documentVersion: "1.0.0", documentTitle: `Terms ${caseId}` }];
+    const documents = consentDocuments(caseId);
     const registered: RegisteredAgreement = { clauses: { [keyOf("figaro-commerce")]: {}, [keyOf("figaro-consent")]: { documents } } };
     const agreementHash = agreementHashOf(registered);
     const processDesign: ProcessDesign = { agreements: [{ id: "agreement-0", agreementHash, clauses: {} }] };

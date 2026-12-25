@@ -33,7 +33,7 @@ import {
 } from "@figaro-protocol/sdk";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { registeredLog } from "../support/registeredLog";
-import { keyOf, primeClauseSpecs, referenceProcessDesign, authoredSpec, pinSpec } from "./primeClauseSpecs";
+import { consentDocuments, keyOf, primeClauseSpecs, referenceProcessDesign, authoredSpec, pinSpec } from "./primeClauseSpecs";
 import { specSource, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 
@@ -134,7 +134,7 @@ function design(
     processDesignClauses?: (documents: unknown[]) => Record<string, Record<string, unknown>>,
 ) {
     caseId += 1;
-    const documents = [{ documentHash: `0x${"d0".repeat(32)}`, documentVersion: "1.0.0", documentTitle: `Terms ${caseId}` }];
+    const documents = consentDocuments(caseId);
     const registered: RegisteredAgreement = { clauses: { [keyOf("figaro-commerce")]: {}, [keyOf("figaro-consent")]: { documents }, ...extraClauses } };
     const agreementHash = agreementHashOf(registered);
     const processDesign: ProcessDesign = {

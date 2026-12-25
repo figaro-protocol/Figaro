@@ -13,7 +13,7 @@
  * with its hydrated document, when the test releases it, and refuses the other.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { COORDINATOR, CORE, VERIFIER } from "../support/parties";
+import { COORDINATOR, CORE, VERIFIER, BUYER, SELLER } from "../support/parties";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { orderCommittedLog, word } from "./__fixtures__/coreLogs";
 import { loadedDesign } from "../support/processDesignChoice";
@@ -53,8 +53,6 @@ import { useGraphCorpus, type GraphCorpus } from "@/lib/data/graphCorpus";
 const [SERVED, UNSERVED] = PUBLISHED.read.value.map((e) => e.processDesignHash);
 const AGREEMENT = word(0xa6e);
 const PROCESS = word(0xf00);
-const BUYER = "0x00000000000000000000000000000000000000b1" as const;
-const SELLER = "0x00000000000000000000000000000000000000a1" as const;
 const [R, A] = [word(0x01), word(0x02)];
 
 /** The served design's hydrated document: "a" follows "r". */

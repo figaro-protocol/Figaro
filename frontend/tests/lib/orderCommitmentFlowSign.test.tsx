@@ -46,12 +46,12 @@ import { acted as run } from "../support/readStates";
 import { oneItemOrder } from "../support/signedOrder";
 import { chainTimeClient } from "../support/chainTimeMock";
 import { CHAIN_TIME_UNREAD_TEXT, DEADLINE_PASSED_TEXT } from "@/lib/checkout/commitDeadline";
+import { CORE } from "../support/parties";
 
 const BUYER = ANVIL_ACCOUNTS[1] as Hex;
 const SELLER = ANVIL_ACCOUNTS[2] as Hex;
 const TOKEN = `0x${"ab".repeat(20)}` as Hex;
 const INPUT_TOKEN = `0x${"1a".repeat(20)}` as Hex;
-const CORE = "0x00000000000000000000000000000000000000c0" as Hex;
 const SIG = `0x${"11".repeat(65)}` as Hex;
 const BUYER_SIG = `0x${"22".repeat(65)}` as Hex;
 /** A buyer's witness-signed leg relayed with the order. */
@@ -87,7 +87,7 @@ vi.mock("@/lib/registries/profileFetcher", async (importOriginal) =>
     (await import("../support/signedSealingKey")).memberProfileMock(await importOriginal<typeof import("@/lib/registries/profileFetcher")>(),
         () => ({ member: "0x70997970C51812dc3A010C7d01b50e0d17dc79C8", name: "Buyer", key: buyerProfile.key })));
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
-    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x00000000000000000000000000000000000000c0" }));
+    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: (await import("../support/parties")).CORE }));
 // The counterparty's signature and the seller's binding are each pinned by
 // their own tests (sellerBoundProcessDesign, signGateDesignRead); here they pass.
 vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({

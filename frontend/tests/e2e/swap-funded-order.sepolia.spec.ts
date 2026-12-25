@@ -30,8 +30,8 @@ import { calculateBonds, MEMBERS_REGISTRY_ABI } from '@figaro-protocol/sdk';
 import { readFundingLegs } from '@figaro-protocol/sdk/derive';
 import { CORE_ABI, ERC20_ABI } from '@/lib/core/contracts';
 import { E2E_CHAIN, committedThrough, TEST_TOKEN_ABI, readLocalDeploymentConfig, scanContractEvents, swapCoordinatorStated, primeRegisteredClauseSpecs, publishSealingKeys, clearStorageKeepingSealingKeys, localPublicClient, isRegisteredMember, setChainBalance, resolveIpfsURI, fillPosCheckout } from './devnet-helpers';
-import { ITEM_PRICE, SMOKE_TRADE_TIMEOUT, expectSmokeWalletsFunded, openSmokeContext, smokeParties } from './live-order-shared';
-import { tokenBalance, tokenAllowance, sendAs, mintTestTokens, nextCommitted, placeOrder, confirmPreview, sendSealed } from './devnet-steps';
+import { ITEM_PRICE, SMOKE_TRADE_TIMEOUT, expectSmokeWalletsFunded, openSmokeContext, smokeParties, smokeSellerAccepts } from './live-order-shared';
+import { tokenBalance, tokenAllowance, sendAs, mintTestTokens, placeOrder, confirmPreview, sendSealed, cartToCheckout } from './devnet-steps';
 
 // Clause keys are located by the names their specs carry (`keyOf`), over
 // the specs the chain registered — primed once per file.
@@ -159,11 +159,7 @@ test.describe('SWAP-FUNDED ORDER — the on-ramp through the real venue, traded 
             await publishSealingKeys(page, [seller.address], { onlyWhenUnpublished: true });
             await switchTo(buyer.address, `/s/view?seller=${seller.address}&e2e=devnet`);
             await page.getByTestId('member-detail-view').waitFor({ timeout: 120_000 });
-            const addBtn = page.locator('[data-testid^="btn-add-"]').first();
-            await addBtn.waitFor({ state: 'visible', timeout: 60_000 });
-            await addBtn.click();
-            await page.getByTestId('btn-review-order').click();
-            await page.getByTestId('checkout-view').waitFor({ timeout: 60_000 });
+            await cartToCheckout(page, undefined, 60_000);
             // The pos process design's buyer-authored fields, as the smoke fills them
             // (the fields are the clauses' declared inputs, rendered from the spec).
             await fillPosCheckout(page, 'consume-onsite');
@@ -195,15 +191,9 @@ test.describe('SWAP-FUNDED ORDER — the on-ramp through the real venue, traded 
             await sendSealed(page, undefined, { panel: 300_000, answer: 120_000 });
 
             // ═══ 2. SELLER — accept: the coordinator swaps + commits ══════════
-            await switchTo(seller.address, '/orders?e2e=devnet');
-            await page.getByTestId('orders-list').waitFor({ timeout: 60_000 });
-            await page.getByTestId('order-your-turn-card').first().waitFor({ state: 'visible', timeout: 300_000 });
-            await page.getByTestId('btn-accept-order').first().click();
-            await page.getByTestId('agreement-preview-modal').waitFor({ state: 'visible', timeout: 120_000 });
-            await page.getByTestId('preview-confirm').click();
+            const event = await smokeSellerAccepts(page, switchTo, seller.address, queryCommitted, committedBefore, 300_000);
 
             // ── Chain facts ──
-            const event = await nextCommitted(queryCommitted, committedBefore, 'OrderCommitted lands on-chain', { timeout: 600_000, intervals: [5_000] });
             const receipt = await publicClient.getTransactionReceipt({ hash: event.transactionHash });
             expect(receipt.status).toBe('success');
             // The site sends every commit with its order fee, in one Multicall3

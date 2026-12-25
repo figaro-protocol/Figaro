@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fundingAuthorization, fundingBlocksTheAct } from "@/lib/composability/useSwapFunding";
+import { TOKEN } from "../support/parties";
 
-const TOKEN = "0x1111111111111111111111111111111111111111" as const;
 
 // A chosen funding token is pulled through Permit2 at commit. Until its
 // allowance has been READ and is ENOUGH, an accept or a place-order would

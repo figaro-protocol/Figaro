@@ -9,6 +9,12 @@ import { pinSpec } from "../lib/primeClauseSpecs";
 /** The blinding field of a private set, as every spec here declares it. */
 export const BLINDING_FIELD = { name: "blinding", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true } as const;
 
+/** A blinding field under a name of its own: a reader follows the mark, never the name. */
+export const SEAL_FIELD = { name: "seal", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true };
+
+/** A private value a test follows: what no public file and no stranger's message may carry. */
+export const PRIVATE_PLACE = "Back door of 41 Quay Street";
+
 export function privateGradeClause(clauseId: string) {
     return pinSpec({
         clauseId,

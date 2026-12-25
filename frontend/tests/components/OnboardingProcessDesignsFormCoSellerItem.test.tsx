@@ -8,11 +8,10 @@ import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import "../support/mounted";
 import "../support/clauseSpecsLoaded";
-import { WALLET } from "../support/parties";
+import { WALLET, SELLER_2 as COURIER } from "../support/parties";
 import { sellerBinding, wizardDraft } from "../support/onboardingDraft";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
-const COURIER = "0x4444444444444444444444444444444444444444" as const;
 const BOUND = `0x${"ab".repeat(32)}` as const;
 const CLAUSE = `0x${"cd".repeat(32)}` as const;
 

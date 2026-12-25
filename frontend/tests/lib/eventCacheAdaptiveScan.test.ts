@@ -83,6 +83,40 @@ describe("getLogsAdaptive", () => {
         expect(b - a + 1n).toBe(1n);
     });
 
+    /** A node at block 12,013,795 fails its first `failures` asks with
+     *  `error()` and then answers one log. The read from block 11,922,698,
+     *  with no wait between asks, returns that log, having asked the same
+     *  range `failures + 1` times. */
+    async function expectTheLogAfter(failures: number, error: () => Error) {
+        const asks = failures + 1;
+        const calls: Array<[bigint, bigint]> = [];
+        const p = {
+            getBlockNumber: async () => 12_013_795n,
+            getLogs: async ({ fromBlock, toBlock }: { fromBlock: bigint; toBlock: bigint }) => {
+                calls.push([fromBlock, toBlock]);
+                if (failures-- > 0) throw error();
+                return [{ blockNumber: 11_922_700n, transactionHash: "0x01", logIndex: 0, address: ADDRESS }];
+            },
+        };
+        const logs = await getLogsAdaptive(p, { address: ADDRESS, event: undefined, fromBlock: 11_922_698n }, { retryDelayMs: () => 0 });
+        expect(logs.map((l) => l.blockNumber)).toEqual([11_922_700n]);
+        expect(calls).toEqual(Array(asks).fill([11_922_698n, 12_013_795n]));
+    }
+
+    /** A node at block 100 fails every ask with `error()`. The read, with no
+     *  wait between asks, asks more than once and then rejects with an error
+     *  that carries `answer`. */
+    async function expectTheErrorOnceSpent(error: () => Error, answer: Record<string, unknown>) {
+        let calls = 0;
+        const p = {
+            getBlockNumber: async () => 100n,
+            getLogs: async (): Promise<unknown[]> => { calls++; throw error(); },
+        };
+        await expect(getLogsAdaptive(p, { address: ADDRESS, event: undefined, fromBlock: 0n }, { retryDelayMs: () => 0 }))
+            .rejects.toMatchObject(answer);
+        expect(calls).toBeGreaterThan(1);
+    }
+
     // The keyless node under three concurrent readers (probe usp-r7): viem's
     // HttpRequestError with status 429 and the node's "Rate limit exceeded".
     const rateLimited = () => Object.assign(new Error("HTTP request failed.\n\nStatus: 429\nDetails: Rate limit exceeded"), {
@@ -90,30 +124,11 @@ describe("getLogsAdaptive", () => {
     });
 
     it("backs off and asks the same range again on a rate-limit answer", async () => {
-        let failures = 2;
-        const calls: Array<[bigint, bigint]> = [];
-        const p = {
-            getBlockNumber: async () => 12_013_795n,
-            getLogs: async ({ fromBlock, toBlock }: { fromBlock: bigint; toBlock: bigint }) => {
-                calls.push([fromBlock, toBlock]);
-                if (failures-- > 0) throw rateLimited();
-                return [{ blockNumber: 11_922_700n, transactionHash: "0x01", logIndex: 0, address: ADDRESS }];
-            },
-        };
-        const logs = await getLogsAdaptive(p, { address: ADDRESS, event: undefined, fromBlock: 11_922_698n }, { retryDelayMs: () => 0 });
-        expect(logs.map((l) => l.blockNumber)).toEqual([11_922_700n]);
-        expect(calls).toEqual(Array(3).fill([11_922_698n, 12_013_795n]));
+        await expectTheLogAfter(2, rateLimited);
     });
 
     it("propagates the RPC's own rate-limit error once every ask is spent", async () => {
-        let calls = 0;
-        const p = {
-            getBlockNumber: async () => 100n,
-            getLogs: async (): Promise<unknown[]> => { calls++; throw rateLimited(); },
-        };
-        await expect(getLogsAdaptive(p, { address: ADDRESS, event: undefined, fromBlock: 0n }, { retryDelayMs: () => 0 }))
-            .rejects.toMatchObject({ status: 429 });
-        expect(calls).toBeGreaterThan(1);
+        await expectTheErrorOnceSpent(rateLimited, { status: 429 });
     });
 
     // publicnode's keyless Sepolia endpoint, as the live site meets it: the
@@ -125,30 +140,11 @@ describe("getLogsAdaptive", () => {
     });
 
     it("asks the same range again on a pruned-history answer and returns its logs", async () => {
-        let failures = 3;
-        const calls: Array<[bigint, bigint]> = [];
-        const p = {
-            getBlockNumber: async () => 12_013_795n,
-            getLogs: async ({ fromBlock, toBlock }: { fromBlock: bigint; toBlock: bigint }) => {
-                calls.push([fromBlock, toBlock]);
-                if (failures-- > 0) throw prunedHistory();
-                return [{ blockNumber: 11_922_700n, transactionHash: "0x01", logIndex: 0, address: ADDRESS }];
-            },
-        };
-        const logs = await getLogsAdaptive(p, { address: ADDRESS, event: undefined, fromBlock: 11_922_698n }, { retryDelayMs: () => 0 });
-        expect(logs.map((l) => l.blockNumber)).toEqual([11_922_700n]);
-        expect(calls).toEqual(Array(4).fill([11_922_698n, 12_013_795n]));
+        await expectTheLogAfter(3, prunedHistory);
     });
 
     it("propagates the RPC's own pruned-history error once every ask is spent", async () => {
-        let calls = 0;
-        const p = {
-            getBlockNumber: async () => 100n,
-            getLogs: async (): Promise<unknown[]> => { calls++; throw prunedHistory(); },
-        };
-        await expect(getLogsAdaptive(p, { address: ADDRESS, event: undefined, fromBlock: 0n }, { retryDelayMs: () => 0 }))
-            .rejects.toMatchObject({ code: 4444, details: "pruned history unavailable" });
-        expect(calls).toBeGreaterThan(1);
+        await expectTheErrorOnceSpent(prunedHistory, { code: 4444, details: "pruned history unavailable" });
     });
 
     it("keeps a rate limit's budget and pause apart from a run of pruned-history answers before it", async () => {

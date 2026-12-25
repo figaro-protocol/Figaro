@@ -181,7 +181,7 @@ import { sealedLinkSearch } from "../support/sealedLink";
 import { signedKeyRead } from "../support/signedSealingKey";
 import { commitmentOrderHash } from "@/lib/core/signedCommitment";
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from "../anvilAccounts";
-import { BLINDING_FIELD } from "../support/privateGradeClause";
+import { BLINDING_FIELD, PRIVATE_PLACE as SECRET } from "../support/privateGradeClause";
 import { signedOrder } from "../support/signedOrder";
 import { gasPricedClient } from "../support/gasClient";
 
@@ -1131,7 +1131,6 @@ describe("/sign — a race draft in its public form", () => {
         description: "Where the goods are left, known to the counterparty alone.",
         fields: [{ name: "place", type: "string", required: true, disposition: "private" }, BLINDING_FIELD],
     });
-    const SECRET = "Back door of 41 Quay Street";
 
     beforeAll(async () => {
         await loadPinnedBesideFiles({ "mem://sign-drop-off": PRIVATE });

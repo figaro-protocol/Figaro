@@ -11,7 +11,7 @@ import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SELLER } from "../support/parties";
 import { render, screen } from "@testing-library/react";
-import { CO_SELLER } from "../support/checkoutPageMock";
+import { CO_SELLER, ONE_WALLET_LINE as LINE } from "../support/checkoutPageMock";
 
 const STRANGER = "0x00000000000000000000000000000000000000bb";
 
@@ -39,7 +39,6 @@ import "../support/checkoutPageIdle";
 import { CheckoutView } from "@/app/(app)/s/checkout/_components/CheckoutView";
 import { flush } from "../support/readStates";
 
-const LINE = "This frontend does not place an order whose buyer and seller are one wallet; the SDK and the Core do.";
 
 async function renderAs(buyer: string | undefined) {
     m.buyer = buyer;

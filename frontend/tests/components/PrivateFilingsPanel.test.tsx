@@ -108,6 +108,32 @@ function sellerKeeps(order: Hex, ...filings: Array<{ content: Hex; event: Runtim
     for (const f of filings) keepPrivateWitnessContent(AS_SELLER, { orderHash: order, clauseId: f.event.clauseId, stage: f.event.stage, content: f.content });
 }
 
+/** The buyer asks for an order's two filings. The third wallet seals them to
+ *  the key the buyer asked with, signs with its own key, and names `sender`
+ *  as who sends them. The buyer's page still shows its request and nothing
+ *  under `notShown`, and the buyer's browser holds neither filing. */
+async function expectThirdWalletRefused(sender: string, notShown: string) {
+    const { order, one, two, events } = setup();
+    ceremony.chain = [...events];
+    await buyerRequests(order, events);
+
+    const buyerKeyMsg = window.__FIGARO_COORDINATION_MOCK__!.messages.find(
+        (m) => m.type === "ECDH_PUBKEY" && m.orderId === filingsCeremonyId(order),
+    ) as { pubKeyHex: string };
+    await sendPrivateFilings(createMockChannel(THIRD), {
+        myAddress: sender, recipientAddress: BUYER, orderId: order, recipientPubKeyHex: buyerKeyMsg.pubKeyHex,
+        filings: [one, two].map((f) => ({ orderHash: order, clauseId: f.event.clauseId as Hex, stage: f.event.stage, contentRef: f.event.contentRef as Hex, content: f.content })),
+        signAuth: channelSigner(THIRD_ACCOUNT),
+    });
+
+    renderAs(BUYER_ACCOUNT, order, events);
+    await screen.findByTestId("private-filings-request");
+    await new Promise((r) => setTimeout(r, 300));
+    expect(screen.queryByTestId(notShown)).toBeNull();
+    expect(readHeldWitness(AS_BUYER, one.event)).toBeNull();
+    expect(readHeldWitness(AS_BUYER, two.event)).toBeNull();
+}
+
 /** Another device: the seller's kept copies are not in the buyer's browser. */
 function leaveSellerBrowser() {
     for (const key of Object.keys(window.localStorage)) if (key.startsWith(KEPT_WITNESS_STORAGE_KEY)) window.localStorage.removeItem(key);
@@ -195,50 +221,13 @@ describe("the private filings of one order", () => {
     }, 15000);
 
     it("a sender that is not the order's counterparty is refused: nothing it seals is kept", async () => {
-        const { order, one, two, events } = setup();
-        ceremony.chain = [...events];
-        await buyerRequests(order, events);
-
         // A third wallet replays the seller's filings, sealed to the buyer's key.
-        const channel = createMockChannel(THIRD);
-        const buyerKeyMsg = window.__FIGARO_COORDINATION_MOCK__!.messages.find(
-            (m) => m.type === "ECDH_PUBKEY" && m.orderId === filingsCeremonyId(order),
-        ) as { pubKeyHex: string };
-        await sendPrivateFilings(channel, {
-            myAddress: THIRD, recipientAddress: BUYER, orderId: order, recipientPubKeyHex: buyerKeyMsg.pubKeyHex,
-            filings: [one, two].map((f) => ({ orderHash: order, clauseId: f.event.clauseId as Hex, stage: f.event.stage, contentRef: f.event.contentRef as Hex, content: f.content })),
-            signAuth: channelSigner(THIRD_ACCOUNT),
-        });
-
-        renderAs(BUYER_ACCOUNT, order, events);
-        await screen.findByTestId("private-filings-request");
-        await new Promise((r) => setTimeout(r, 300));
-        expect(screen.queryByTestId("private-filings-kept")).toBeNull();
-        expect(readHeldWitness(AS_BUYER, one.event)).toBeNull();
-        expect(readHeldWitness(AS_BUYER, two.event)).toBeNull();
+        await expectThirdWalletRefused(THIRD, "private-filings-kept");
     });
 
     it("a message that names the seller as its sender but is signed by a third wallet is refused", async () => {
-        const { order, one, two, events } = setup();
-        ceremony.chain = [...events];
-        await buyerRequests(order, events);
-
-        const buyerKeyMsg = window.__FIGARO_COORDINATION_MOCK__!.messages.find(
-            (m) => m.type === "ECDH_PUBKEY" && m.orderId === filingsCeremonyId(order),
-        ) as { pubKeyHex: string };
         // The third wallet claims the seller's address and signs with its own key.
-        await sendPrivateFilings(createMockChannel(THIRD), {
-            myAddress: SELLER, recipientAddress: BUYER, orderId: order, recipientPubKeyHex: buyerKeyMsg.pubKeyHex,
-            filings: [one, two].map((f) => ({ orderHash: order, clauseId: f.event.clauseId as Hex, stage: f.event.stage, contentRef: f.event.contentRef as Hex, content: f.content })),
-            signAuth: channelSigner(THIRD_ACCOUNT),
-        });
-
-        renderAs(BUYER_ACCOUNT, order, events);
-        await screen.findByTestId("private-filings-request");
-        await new Promise((r) => setTimeout(r, 300));
-        expect(screen.queryByTestId("private-filings-received")).toBeNull();
-        expect(readHeldWitness(AS_BUYER, one.event)).toBeNull();
-        expect(readHeldWitness(AS_BUYER, two.event)).toBeNull();
+        await expectThirdWalletRefused(SELLER, "private-filings-received");
     });
 
     it("a duplicated tab, whose session storage the browser copied with the temporary key, can send the request again and receives the filings", async () => {

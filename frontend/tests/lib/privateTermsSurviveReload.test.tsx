@@ -25,10 +25,9 @@ import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 import { freshAgreementStores } from "../support/browserState";
 import { privateGradeClause } from "../support/privateGradeClause";
+import { SELLER, SELLER_2 as OTHER } from "../support/parties";
 
 const BUYER = ANVIL_ACCOUNTS[5] as Hex;
-const SELLER = "0x00000000000000000000000000000000000000a1" as Hex;
-const OTHER = "0x00000000000000000000000000000000000000e1";
 const TOKEN = `0x${"ab".repeat(20)}` as Hex;
 const CHAIN_ID = 31337;
 

@@ -9,7 +9,7 @@
  * nothing at all: no figure, no loading line, no stand-in.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { TOKEN } from "../support/parties";
+import { TOKEN, WALLET as OWNER } from "../support/parties";
 import { gasPricedClient } from "../support/gasClient";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { flushReads } from "../support/readStates";
@@ -28,7 +28,6 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ 
 import { GasCostLine } from "@/components/runtime/GasCostLine";
 
 const SPENDER = "0x00000000000000000000000000000000000000c0" as const;
-const OWNER = "0x00000000000000000000000000000000000000aa" as const;
 const CALL: ContractCall = { address: TOKEN, abi: ERC20_ABI as Abi, functionName: "approve", args: [SPENDER, 909n], account: OWNER };
 
 /** 46,000 gas at 3 gwei: 0.000138 tokens of the native token. */

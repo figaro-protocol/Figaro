@@ -26,11 +26,11 @@ import { extractProcessLogs, WITHHELD_FROM_PUBLIC_FILE } from "@/lib/data/audit/
 import { getClauseSpec, type ClauseSpecWithBlock } from "@/lib/shared/clauseSpecSource";
 import type { Order } from "@/lib/core/store";
 import { keyOf, primeClauseSpecs } from "./primeClauseSpecs";
+import { SELLER } from "../support/parties";
 
 const ARTIFACT = new TextEncoder().encode("the freelancer's final cut, version 3");
 const ORDER_ONE = `0x${"1a".repeat(32)}` as Hex;
 const ORDER_TWO = `0x${"2b".repeat(32)}` as Hex;
-const SELLER = "0x2222222222222222222222222222222222222222";
 const BUYER = { address: "0x1111111111111111111111111111111111111111", chainId: 31337 };
 
 let clauseKey: Hex;

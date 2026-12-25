@@ -46,7 +46,7 @@ import { keyOf, primeRegisteredClauseSpecs, publishSealingKeys, onboardSeller, p
 import { makeProbeSpec, makeProbeWitnessSpec, registerProbeClause } from './probeProcessDesign';
 import { ANVIL_KEYS, ANVIL_MNEMONIC } from '../anvilAccounts';
 import { anchorAgreement } from '@figaro-protocol/sdk';
-import { acceptNextOrder, committedOrders, confirmPreview, openCheckout, placeOrder, resolveProcess, sendSealed, tradeBalances, nextCommitted, verifyAgreementOnAudit, openOrders, openOrderPage, witnessCapability, witnessInput, witnessExecute, openAuditEvidence } from './devnet-steps';
+import { committedOrders, confirmPreview, openCheckout, placeOrder, resolveProcess, sendSealed, tradeBalances, verifyAgreementOnAudit, openOrders, openOrderPage, witnessCapability, witnessInput, witnessExecute, openAuditEvidence, acceptCommitted } from './devnet-steps';
 
 // Clause keys are located by the names their specs carry (`keyOf`), over
 // the specs the chain registered — primed once per file.
@@ -204,11 +204,7 @@ test.describe('PERMISSIONLESS CLAUSE — the definition of green (devnet)', () =
         ).toBeVisible({ timeout: 15000 });
 
         // ── ACCEPT: the seller accepts on /orders → counter-sign → commit ──
-        await acceptNextOrder(page, SELLER);
-
-        const queryCommitted = () => committedOrders(BUYER);
-        const event = await nextCommitted(queryCommitted, committedBefore, 'a new OrderCommitted lands on-chain');
-        expect(event.args.seller?.toLowerCase(), 'committed against the novel-process-design seller').toBe(SELLER.toLowerCase());
+        const event = await acceptCommitted(page, BUYER, SELLER, committedBefore, 'committed against the novel-process-design seller');
         const processId = event.args.processId!;
         const payment = event.args.payment!;
         const receipt = await localPublicClient().getTransactionReceipt({ hash: event.transactionHash });
@@ -224,7 +220,7 @@ test.describe('PERMISSIONLESS CLAUSE — the definition of green (devnet)', () =
         //    If the runtime engine is clause-agnostic, a capability for a clause
         //    no code knows surfaces here with NO edit to the order page. ──
         await openOrderPage(page, SELLER, processId);
-        const attest = page.getByTestId('capability-execute-submit-clause-attestation').first();
+        const attest = witnessExecute(page).first();
         await expect(
             attest,
             'the runtime surfaces a generic attest capability for the NEVER-SEEN clause (runtime leg)',

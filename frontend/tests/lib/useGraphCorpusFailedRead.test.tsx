@@ -64,6 +64,7 @@ vi.mock("next/navigation", async () => (await import("../support/navigationMock"
 import { useGraphCorpus } from "@/lib/data/graphCorpus";
 import { DataExplorer } from "@/components/data/DataExplorer";
 import { drawMarkets, venuePosture } from "@/lib/data/explorer";
+import { BUYER, SELLER } from "../support/parties";
 
 /** Words a page may not show in a read's place when the read failed or came back empty. */
 const ERROR_TEXT = /\bfail(s|ed|ure)?\b|\berror\b|could ?n[o'’]t|didn['’]t|can['’]?not|unavailable|unable|unreachable/i;
@@ -81,8 +82,6 @@ describe("useGraphCorpus — a failed clause-spec read", () => {
 describe("/data/explore — each sub-read of the corpus resolved empty", () => {
     const PROCESS = word(0xe1);
     const ORDER = word(0xe2);
-    const BUYER = "0x00000000000000000000000000000000000000b1" as const;
-    const SELLER = "0x00000000000000000000000000000000000000a1" as const;
 
     beforeEach(() => {
         m.SPECS = { version: 0, loaded: true, failed: false };

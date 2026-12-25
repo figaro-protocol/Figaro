@@ -12,7 +12,7 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import { generateOrderKeypair, sealOrder, type SealedCommitmentPayloadMessage } from "@figaro-protocol/sdk/handoff";
-import { OWN_INBOX, controllableStream, signMessage, type XmtpWireMessage as WireMessage } from "../support/xmtpStream";
+import { OWN_INBOX, controllableStream, signMessage, type XmtpWireMessage as WireMessage, OWN_WALLET as WALLET, COUNTERPARTY } from "../support/xmtpStream";
 
 const stream = controllableStream();
 
@@ -20,8 +20,6 @@ vi.mock("@xmtp/browser-sdk", async () => (await import("../support/xmtpStream"))
 
 import { createXmtpChannel } from "@/lib/data/handoff/xmtpChannel";
 
-const WALLET = "0xAaAa000000000000000000000000000000000001";
-const COUNTERPARTY = "0xBbBb000000000000000000000000000000000002";
 
 async function sealedTo(recipient: string): Promise<SealedCommitmentPayloadMessage> {
     return sealOrder({ recipientAddress: recipient, recipientPublicKeyHex: generateOrderKeypair().publicKeyHex, payload: "{}" });

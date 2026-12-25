@@ -25,9 +25,9 @@
  * of this page: the seller is a field of `OrderCommitted`.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { CORE, VERIFIER } from "../support/parties";
+import { CORE, VERIFIER, BUYER, SELLER, TOKEN } from "../support/parties";
 import { walletRecord } from "@figaro-protocol/sdk/derive";
-import { orderCommittedLog, orderResolvedLog, processResolvedLog, word, type FixtureLog } from "./__fixtures__/coreLogs";
+import { resolvedTradeLogs, word, type FixtureLog } from "./__fixtures__/coreLogs";
 import { cachedGetLogsMock } from "../support/graphCorpusNet";
 import { emitsFrom } from "../support/historyViewMock";
 
@@ -45,14 +45,9 @@ import { denominationRows, drawMarkets, processRowsForMarket, walletOrderRows, w
 
 const PROCESS = word(0xba7c);
 const ORDER = word(0x0bd1);
-const BUYER = "0x00000000000000000000000000000000000000b1" as const;
-const SELLER = "0x00000000000000000000000000000000000000a1" as const;
-const TOKEN = "0x00000000000000000000000000000000000000c1";
 const PAYMENT = 7n;
 
-const committed = orderCommittedLog({ address: VERIFIER, blockNumber: 4n, orderHash: ORDER, processId: PROCESS, buyer: BUYER, seller: SELLER, payment: PAYMENT });
-const resolved = orderResolvedLog({ address: VERIFIER, blockNumber: 9n, orderHash: ORDER, processId: PROCESS, sellerPayout: 3n * PAYMENT, buyerPayout: PAYMENT });
-const processClosed = processResolvedLog({ address: VERIFIER, blockNumber: 9n, processId: PROCESS, buyer: BUYER });
+const { committed, resolved, processClosed } = resolvedTradeLogs(VERIFIER, { orderHash: ORDER, processId: PROCESS, buyer: BUYER, seller: SELLER, payment: PAYMENT });
 
 /** The verifier emits `logs`, each under its own event name; the Core emits nothing. */
 function verifierEmits(logs: Record<string, FixtureLog[]>) {

@@ -33,6 +33,7 @@ vi.mock("@/lib/shared/contractWrite", () => ({
 }));
 
 import { filing } from "../support/attestationFiling";
+import { storageRefusesWrites } from "../support/browserState";
 import { caught as caughtOf } from "../support/readStates";
 import { useAttestationCoordinatorActions } from "@/lib/core/useAttestationCoordinatorActions";
 import { KEPT_WITNESS_STORAGE_KEY, readKeptWitnessContent, readKeptWitnessValues } from "@/lib/core/witnessContent";
@@ -104,7 +105,7 @@ describe("the submitter keeps a private set's content before it sends", () => {
         window.localStorage.clear();
         w.write.mockClear();
         const { content } = prepareAttestationContent(getClauseSpec(PRIVATE_DELIVERY.clauseKey)!, { contentHash: ARTIFACT_HASH }, { stage: 1 });
-        const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("quota"); });
+        const setItem = storageRefusesWrites();
         let caught: unknown;
         try {
             caught = await file(PRIVATE_DELIVERY.clauseKey, content);

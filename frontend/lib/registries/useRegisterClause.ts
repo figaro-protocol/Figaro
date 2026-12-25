@@ -10,7 +10,7 @@
 
 import { type Abi } from "viem";
 import { canonicalize, computeClauseKey } from "@figaro-protocol/sdk";
-import { KEY_REGISTRY_NAME, readRegistrationDeposit } from "@/lib/registries/registrationDeposit";
+import { KEY_REGISTRY_NAME, NO_STAKE_CLIENT, readRegistrationDeposit } from "@/lib/registries/registrationDeposit";
 import { useAccount, usePublicClient, useWriteContract } from "wagmi";
 import { CLAUSE_KIND, KEY_REGISTRY_ABI, getKeyRegistry } from "@/lib/registries/contracts";
 import { DEFAULT_IPFS_SERVICE } from "@/lib/shared/ipfsService";
@@ -65,7 +65,7 @@ export function useRegisterClause() {
 
     async function register(rawSpec: Record<string, unknown>): Promise<RegisterClauseOutcome> {
         const registry = requirePresent(getKeyRegistry(), "The list of keys' address is not configured (NEXT_PUBLIC_KEY_REGISTRY).");
-        const reader = requirePresent(client, "No public client available to read the registration stake.");
+        const reader = requirePresent(client, NO_STAKE_CLIENT);
         const account = requirePresent(address, "Connect a wallet before registering a clause.");
 
         const clauseId = rawSpec.clauseId as string;

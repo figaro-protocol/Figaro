@@ -18,6 +18,17 @@
 import { vi } from "vitest";
 import { madeUpCommitment } from "./madeUpCommitment";
 
+/**
+ * The addresses a write-site test configures, as its expectations name them.
+ * The first three are the `NEXT_PUBLIC_*` values the test's `vi.hoisted` block
+ * sets, a literal there because that block runs above this import; the fourth
+ * is what its stand-in for `@/lib/composability/contracts` answers.
+ */
+export const CONFIGURED_CORE = "0x00000000000000000000000000000000000c0e01";
+export const CONFIGURED_KEY_REGISTRY = "0x00000000000000000000000000000000000c1a01";
+export const CONFIGURED_MEMBERS_REGISTRY = "0x00000000000000000000000000000000000e3b01";
+export const CONFIGURED_SWAP_COORDINATOR = "0x00000000000000000000000000000000000c0a01";
+
 /** The hash the wallet answers a sent write with. */
 export const TX = `0x${"77".repeat(32)}` as const;
 

@@ -27,9 +27,9 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ 
 
 import { usePayoutRoutingActions } from "@/lib/composability/usePayoutRoutingActions";
 import { writePayoutRoutingContract } from "@/lib/composability/payoutRoutingSetting";
+import { RECIPIENT } from "../support/parties";
 
 const TOKEN = "0x00000000000000000000000000000000000007ed" as const;
-const RECIPIENT = "0x0000000000000000000000000000000000005e11" as const;
 /** Two different contracts that both take a split the way Disperse does. */
 const FIRST = "0x00000000000000000000000000000000000d1501" as const;
 const SECOND = "0x000000000000000000000000000000000000beef" as const;

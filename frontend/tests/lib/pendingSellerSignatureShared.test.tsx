@@ -9,9 +9,8 @@ import {
     awaitsMyCounterSign,
 } from "@/lib/checkout/orderPendingSellerSignature";
 import type { RuntimeServices } from "@/lib/data/runtimeServices";
+import { BUYER, SELLER } from "../support/parties";
 
-const SELLER = "0x1111111111111111111111111111111111111111";
-const BUYER = "0x2222222222222222222222222222222222222222";
 
 // The pin gate verifies a counterparty signature before pinning;
 // these tests exercise dismiss/resubscription with fixture

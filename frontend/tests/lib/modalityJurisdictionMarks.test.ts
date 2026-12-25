@@ -19,13 +19,12 @@ import { _resetClauseSpecCache_TESTING_ONLY } from "@/lib/shared/clauseSpecSourc
 import { keyOf, primeClauseSpecs } from "./primeClauseSpecs";
 import { madeUpOrder } from "../support/madeUpOrder";
 import { serveSpec } from "../support/pinnedSpec";
+import { BUYER, SELLER } from "../support/parties";
 
 afterEach(() => {
     _resetClauseSpecCache_TESTING_ONLY();
 });
 
-const BUYER = "0x1111111111111111111111111111111111111111";
-const SELLER = "0x2222222222222222222222222222222222222222";
 const PROCESS = `0x${"02".repeat(32)}`;
 const CHECKOUT = `0x${"e0".repeat(32)}`;
 

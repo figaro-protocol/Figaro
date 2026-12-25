@@ -15,9 +15,9 @@ import { normalizeAddressParam } from "@/lib/shared/evm";
 import { useViewedWallet } from "@/lib/shared/viewedWallet";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 import { serveSpec } from "../support/pinnedSpec";
+import { RAW_BLOCK_CID as CID } from "../support/contentAddress";
 
 const WALLET = ANVIL_ACCOUNTS[1];
-const CID = "bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy";
 
 describe("an address in a link", () => {
     it("is read whatever its letter case, and is nothing when it is no address", () => {

@@ -289,6 +289,15 @@ describe("an offer to a seller's agent endpoint", () => {
     const signer = { sign: vi.fn(async () => `0x${"11".repeat(65)}` as `0x${string}`) };
     const holder = { address: BUYER, chainId: 31337 };
 
+    /** What an offer to the seller is sent with when the buyer's profile
+     *  publishes `field` as its sealing key and the seller's profile is absent. */
+    const sendingWhenBuyerPublishes = (field: unknown) => agentOfferSending(SELLER, {
+        readProfile: async (member) => (member === BUYER
+            ? { status: "present", value: { name: "Buyer", handoffSealingKey: field } }
+            : { status: "absent" }) as never,
+        holder, signer,
+    });
+
     it("a failed read of the seller's profile sends nothing", async () => {
         await expect(agentOfferSending(SELLER, { readProfile: async () => ({ status: "failed" }), holder, signer }))
             .rejects.toBeInstanceOf(SealingKeyReadFailedError);
@@ -298,12 +307,7 @@ describe("an offer to a seller's agent endpoint", () => {
         const own = generateOrderKeypair();
         keepSealingKey(holder, { publicKeyHex: own.publicKeyHex, privateKeyHex: own.privateKeyHex });
         const ownField = await signedKeyFor(BUYER, own.publicKeyHex);
-        const options = await agentOfferSending(SELLER, {
-            readProfile: async (member) => (member === BUYER
-                ? { status: "present", value: { name: "Buyer", handoffSealingKey: ownField } }
-                : { status: "absent" }) as never,
-            holder, signer,
-        });
+        const options = await sendingWhenBuyerPublishes(ownField);
         expect(options.sealing?.openingKeyHex).toBe(own.privateKeyHex);
         expect(options.sealing?.signReplyKey).toBeUndefined();
     });
@@ -314,12 +318,7 @@ describe("an offer to a seller's agent endpoint", () => {
         const newer = generateOrderKeypair();
         keepSealingKey(holder, { publicKeyHex: newer.publicKeyHex, privateKeyHex: newer.privateKeyHex });
         const olderField = await signedKeyFor(BUYER, older.publicKeyHex);
-        const options = await agentOfferSending(SELLER, {
-            readProfile: async (member) => (member === BUYER
-                ? { status: "present", value: { name: "Buyer", handoffSealingKey: olderField } }
-                : { status: "absent" }) as never,
-            holder, signer,
-        });
+        const options = await sendingWhenBuyerPublishes(olderField);
         expect(options.sealing?.openingKeyHex).toBe(older.privateKeyHex);
         expect(options.sealing?.signReplyKey).toBeUndefined();
         expect(await signsReplyKey(holder, { status: "present", value: olderField })).toBe(false);

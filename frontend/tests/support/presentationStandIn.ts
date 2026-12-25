@@ -23,6 +23,10 @@ export function registerStandInVerifier(standard: string) {
     });
 }
 
+/** What a verifier asks of the seller under `standard`: the claim `licensed`, by "issuer-a". */
+export const standInRequest = (standard: string): PresentationRequestV1 =>
+    ({ holder: "seller", standard, query: { claim: "licensed" }, issuers: ["issuer-a"] });
+
 /** The presentation the holder's own wallet would make for `commitment` on
  *  the path of `contract`: by "issuer-a", claiming `licensed`. */
 export function standInPresentation(standard: string, commitment: Commitment, chainId: number, contract: `0x${string}`, over: Record<string, unknown> = {}) {

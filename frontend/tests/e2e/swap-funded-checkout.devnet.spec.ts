@@ -172,7 +172,7 @@ test.describe('THE PAYMENT TOKEN — the pick is the denomination; the invariant
      *  figures: the order is denominated in `denomination`, and each bond is
      *  twice what the rule fixes it on. */
     async function committedEvent(before: number, denomination: Hex) {
-        const event = await nextCommitted(queryCommitted, before, 'a new OrderCommitted lands on-chain');
+        const event = await nextCommitted(queryCommitted, before);
         const receipt = await publicClient.getTransactionReceipt({ hash: event.transactionHash });
         expect(receipt.status, 'the commit transaction succeeded').toBe('success');
         const payment = event.args.payment!;

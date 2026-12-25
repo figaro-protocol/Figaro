@@ -16,7 +16,7 @@
  */
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
-import { BUYER, PROCESS, TOKEN } from "../support/parties";
+import { BUYER, PROCESS, TOKEN, SELLER_2 } from "../support/parties";
 import { render, waitFor, within } from "@testing-library/react";
 import { calculateBonds, calculateResolution, OrderState } from "@figaro-protocol/sdk";
 
@@ -38,7 +38,6 @@ import type { RenderedDocument } from "@/lib/data/audit/documentProjection";
 import { shownEntry, shownLine } from "../support/statementRows";
 
 const ROOT_SELLER = "0x00000000000000000000000000000000000000a1" as const;
-const SUB_SELLER = "0x00000000000000000000000000000000000000a2" as const;
 
 /** The two orders of one process, as the event fold builds them. */
 function orders(state: OrderState): Order[] {
@@ -46,7 +45,7 @@ function orders(state: OrderState): Order[] {
         madeUpOrder({ orderHash, processId: PROCESS, buyer: BUYER, seller, token: TOKEN, payment, runningTotal, state, blockNumber });
     return [
         at(`0x${"01".repeat(32)}`, ROOT_SELLER, 3n, 3n, 4),
-        at(`0x${"02".repeat(32)}`, SUB_SELLER, 2n, 5n, 5),
+        at(`0x${"02".repeat(32)}`, SELLER_2, 2n, 5n, 5),
     ];
 }
 
@@ -134,7 +133,7 @@ describe("the evidence file — its financial statements carry the SDK's bonds a
 
     it("open orders: the sub-order's seller statement and the consolidated one", async () => {
         expect(shownEntry(await statement(OrderState.Active, consolidated), "Sellers' claims (Σ2G)")).toBe((ROOT.sellerBond + SUB.sellerBond).toString());
-        const subSeller = await statement(OrderState.Active, (d) => d.genre === "financial-statements-seller" && d.header.some((h) => h.value === SUB_SELLER));
+        const subSeller = await statement(OrderState.Active, (d) => d.genre === "financial-statements-seller" && d.header.some((h) => h.value === SELLER_2));
         expect(shownEntry(subSeller, "Own bonds held by the Core (Σ2G)")).toBe(SUB.sellerBond.toString());
         // The buyer's bond is the buyer's: no seller's statement shows it.
         expect(within(subSeller).queryByText("Buyer's claim (Σ2P)")).toBeNull();

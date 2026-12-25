@@ -25,7 +25,6 @@ const w = vi.hoisted(() => {
         estimated: [] as unknown[],
     };
 });
-const MEMBERS_REGISTRY = "0x00000000000000000000000000000000000e3b01";
 
 // The wallet: its sends are recorded, the hash a send returns is the write's
 // data, and that transaction's receipt reads success.
@@ -77,6 +76,7 @@ vi.mock("@/lib/registries/profileErasure", () => ({ unpinSupersededProfileArtifa
 
 import ManageMembershipPage from "@/app/(app)/members/manage/page";
 import { activeChain } from "@/lib/shared/chains";
+import { CONFIGURED_MEMBERS_REGISTRY as MEMBERS_REGISTRY } from "../support/writeSiteMock";
 
 const OWED = 5n * 10n ** 16n;
 

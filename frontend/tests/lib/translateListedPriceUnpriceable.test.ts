@@ -13,10 +13,10 @@ vi.mock("@/lib/composability/swapVenue", async (importOriginal) => ({
 }));
 
 import { translateListedPrice } from "@/lib/composability/swapFunding";
+import { TOKEN as DENOM } from "../support/parties";
 
 const ROUTER = "0x0000000000000000000000000000000000000011" as `0x${string}`;
 const LISTED = "0x00000000000000000000000000000000000000aa" as `0x${string}`;
-const DENOM = "0x00000000000000000000000000000000000000d2" as `0x${string}`;
 const publicClient = { readContract: async () => 6 } as unknown as PublicClient;
 
 describe("translateListedPrice — an unpriceable listed price", () => {

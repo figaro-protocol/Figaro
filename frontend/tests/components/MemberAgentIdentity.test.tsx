@@ -11,8 +11,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { MemberAgentIdentity } from "@/components/members/MemberAgentIdentity";
+import { SELLER } from "../support/parties";
 
-const SELLER = "0x00000000000000000000000000000000000000a1";
 const DID = "did:web:atelier.example";
 
 const m = vi.hoisted(() => ({

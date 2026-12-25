@@ -65,8 +65,7 @@ let courtField: FieldSpec & { type: "enum" };
 beforeAll(async () => {
     await primeClauseSpecs(["figaro-arbitration-kleros"]);
     kleros = keyOf("figaro-arbitration-kleros");
-    const raw = authoredSpec("figaro-arbitration-kleros") as Record<string, unknown>;
-    const pinned = pinSpec({ ...raw, clauseId: "figaro-arbitration-lookalike", title: "Another court clause" });
+    const pinned = pinSpec({ ...(authoredSpec("figaro-arbitration-kleros") as Record<string, unknown>), clauseId: "figaro-arbitration-lookalike", title: "Another court clause" });
     lookalike = pinned.clauseKey;
     await loadPinnedBesideFiles({ "mem://lookalike": pinned });
     const spec = getClauseSpec(kleros)!;

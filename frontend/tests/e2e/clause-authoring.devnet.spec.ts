@@ -62,7 +62,7 @@ import { waitForConnected, publishSealingKeys, onboardSeller, registryClause, pu
 import { makeProbeSpec } from './probeProcessDesign';
 import { computeClauseKey, CLAUSE_KIND } from '@figaro-protocol/sdk';
 import { ANVIL_MNEMONIC } from '../anvilAccounts';
-import { acceptNextOrder, committedOrders, confirmPreview, openCheckout, placeOrder, resolveProcess, sendSealed, tradeBalances, nextCommitted, stakeBaseline, expectReclaimHeldInFlight, expectForeignInFlightCaveat } from './devnet-steps';
+import { committedOrders, confirmPreview, openCheckout, placeOrder, resolveProcess, sendSealed, tradeBalances, stakeBaseline, expectReclaimHeldInFlight, expectForeignInFlightCaveat, acceptCommitted } from './devnet-steps';
 
 
 
@@ -198,11 +198,7 @@ test.describe('CLAUSE AUTHORING — register on /clauses/register, inventory rea
         await confirmPreview(page);
         await sendSealed(page);
 
-        await acceptNextOrder(page, SELLER);
-
-        const queryCommitted = () => committedOrders(AUTHOR);
-        const event = await nextCommitted(queryCommitted, committedBefore, 'a new OrderCommitted lands on-chain');
-        expect(event.args.seller?.toLowerCase(), 'committed against the bound seller').toBe(SELLER.toLowerCase());
+        const event = await acceptCommitted(page, AUTHOR, SELLER, committedBefore, 'committed against the bound seller');
         const processId = event.args.processId!;
         const payment = event.args.payment!;
 

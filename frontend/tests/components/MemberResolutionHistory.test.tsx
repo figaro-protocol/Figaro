@@ -15,6 +15,7 @@ vi.mock("@/lib/core/contracts", async (importOriginal) =>
 
 import { MemberResolutionHistory } from "@/components/runtime/MemberResolutionHistory";
 import { getSellerResolutionHistory, type MemberResolutionIndicators as ResolutionHistory } from "@/lib/registries/memberResolutionHistory";
+import { SELLER } from "../support/parties";
 
 const WITH_HISTORY: ResolutionHistory = {
     operatingSinceBlock: 100n,
@@ -72,7 +73,6 @@ describe("MemberResolutionHistory", () => {
     });
 
     it("renders a process the batch verifier resolved as completed, read through the real readers", async () => {
-        const SELLER = "0x00000000000000000000000000000000000000a1";
         const ORDER = `0x${"0b".repeat(32)}`;
         const PROCESS = `0x${"02".repeat(32)}`;
         const at = (block: bigint, args: Record<string, unknown>) => ({ args, blockNumber: block, logIndex: 0, transactionHash: `0x${"ee".repeat(32)}` });

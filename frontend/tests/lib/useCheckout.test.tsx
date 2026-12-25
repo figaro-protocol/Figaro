@@ -13,8 +13,8 @@ import { act, renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { CommerceProvider, useCheckout } from "@/lib/checkout";
 import type { OrderPreview } from "@/lib/checkout/orderPreview";
+import { WALLET } from "../support/parties";
 
-const WALLET = "0x00000000000000000000000000000000000000b2";
 const TOKEN = "0x00000000000000000000000000000000000000c3";
 const PATH_CONTRACT = "0x00000000000000000000000000000000000000d4";
 const PAYLOAD = { commitment: { seller: "0x00000000000000000000000000000000000000e5" }, signature: "0xsigned" };

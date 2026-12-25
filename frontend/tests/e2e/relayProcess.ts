@@ -15,7 +15,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import type { Hex } from 'viem';
 import { privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import { batchOrderCost } from '@figaro-protocol/sdk';
@@ -162,6 +162,9 @@ export async function submitRelayCommit(
     }).toBeGreaterThanOrEqual(settledBefore + 1);
     return { quote, payment };
 }
+
+/** On the open checkout, the option that sends the order by the batch path. */
+export const batchPathOption = (page: Page): Locator => page.getByTestId('checkout-path-option-batch');
 
 /** The open order page reads a process a relay's batch resolved: completed, the payment sent, and no resolve offered. */
 export async function expectBatchCompleted(page: Page): Promise<void> {

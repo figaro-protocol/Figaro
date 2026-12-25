@@ -12,6 +12,7 @@ import {
 } from "@/lib/checkout/signedUnsentOrders";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { madeUpCommitment } from "../support/madeUpCommitment";
+import { BUYER } from "../support/parties";
 
 /**
  * A buyer's signed order must survive navigation until it is sent — the beta
@@ -23,7 +24,6 @@ import { madeUpCommitment } from "../support/madeUpCommitment";
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x00000000000000000000000000000000000000c0" }));
 
-const BUYER = "0x2222222222222222222222222222222222222222";
 const OTHER = "0x3333333333333333333333333333333333333333";
 const CHAIN = 31337;
 

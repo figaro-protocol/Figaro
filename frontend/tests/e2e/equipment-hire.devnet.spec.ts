@@ -181,7 +181,7 @@ test.describe('THE UTILITY-TOKEN REFERENCE — equipment hire, denominated by de
         // card, so the accept is this order's (a strict locator).
         await acceptNextOrder(page, SELLER_ADDR, { only: true });
 
-        const event = await nextCommitted(queryCommitted, committedBefore.length, 'a new OrderCommitted lands on-chain');
+        const event = await nextCommitted(queryCommitted, committedBefore.length);
         expect(event.args.seller?.toLowerCase(), 'committed against the equipment-hire seller').toBe(SELLER_ADDR.toLowerCase());
 
         // ── (b) THE COMMITMENT'S TOKEN, read back from chain, is the pin. ──

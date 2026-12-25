@@ -242,25 +242,28 @@ export function useUpdateProfile() {
 }
 
 /**
+ * Internal: one step of leaving, a write that takes no argument and carries
+ * no stake. `send` sends it, and `call` is the exact call `send` sends.
+ */
+function useLeavingWrite(functionName: "requestWithdrawal" | "withdraw", failureMessage: string) {
+    const { isPending, isConfirming, isSuccess, error, hash, run, callOf } = useMembersRegistryWrite();
+
+    async function send() {
+        return run({ functionName, failureMessage });
+    }
+
+    return { send, call: callOf({ functionName }), isPending, isConfirming, isSuccess, error, hash };
+}
+
+/**
  * Step 1 of leaving: de-surface NOW. Clears the dedup guard, so the member
  * disappears from discovery and may re-register immediately — but the ETH stays
  * locked until `withdrawalCooldown` has elapsed. This is the step profile erasure
  * should follow, not the later claim.
  */
 export function useRequestWithdrawal() {
-    const { isPending, isConfirming, isSuccess, error, hash, run, callOf } = useMembersRegistryWrite();
-
-    async function requestWithdrawal() {
-        return run({
-            functionName: "requestWithdrawal",
-            failureMessage: "The withdrawal was not requested.",
-        });
-    }
-
-    /** The exact call `requestWithdrawal` sends. */
-    const requestWithdrawalCall = callOf({ functionName: "requestWithdrawal" });
-
-    return { requestWithdrawal, requestWithdrawalCall, isPending, isConfirming, isSuccess, error, hash };
+    const { send: requestWithdrawal, call: requestWithdrawalCall, ...state } = useLeavingWrite("requestWithdrawal", "The withdrawal was not requested.");
+    return { requestWithdrawal, requestWithdrawalCall, ...state };
 }
 
 /**
@@ -315,19 +318,8 @@ export function useWithdrawalCooldown() {
 
 /** Step 2 of leaving: claim the ETH, once the cooldown has elapsed. */
 export function useWithdrawDeposit() {
-    const { isPending, isConfirming, isSuccess, error, hash, run, callOf } = useMembersRegistryWrite();
-
-    async function withdraw() {
-        return run({
-            functionName: "withdraw",
-            failureMessage: "The stake was not reclaimed.",
-        });
-    }
-
-    /** The exact call `withdraw` sends. */
-    const withdrawCall = callOf({ functionName: "withdraw" });
-
-    return { withdraw, withdrawCall, isPending, isConfirming, isSuccess, error, hash };
+    const { send: withdraw, call: withdrawCall, ...state } = useLeavingWrite("withdraw", "The stake was not reclaimed.");
+    return { withdraw, withdrawCall, ...state };
 }
 
 /** The registration stake the MembersRegistry asks for, as a `NetworkRead`:

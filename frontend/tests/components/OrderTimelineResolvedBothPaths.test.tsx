@@ -35,7 +35,7 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { BUYER, CORE, ORDER, PROCESS, SELLER, TOKEN, VERIFIER } from "../support/parties";
+import { BUYER, CORE, ORDER, PROCESS, SELLER, TOKEN, VERIFIER, RECIPIENT } from "../support/parties";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { emitsFrom } from "../support/historyViewMock";
 import { orderCommittedLog, orderResolvedLog, processResolvedLog, word } from "../lib/__fixtures__/coreLogs";
@@ -73,7 +73,6 @@ import { CONNECT_PROMPT } from "../lib/__fixtures__/noWallet";
 
 const PAYMENT = 7n * 10n ** 18n;
 /** The token `orderCommittedLog` names in every commitment. */
-const RECIPIENT = "0x0000000000000000000000000000000000005e11";
 
 function logsAt(emitter: string) {
     return {

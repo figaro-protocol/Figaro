@@ -31,9 +31,9 @@ import { primeClauseSpecs } from "./primeClauseSpecs";
 import { ANVIL_KEYS } from "../anvilAccounts";
 import { acted as run } from "../support/readStates";
 import { oneItemOrder, signCommitment } from "../support/signedOrder";
+import { CORE } from "../support/parties";
 
 const CHAIN_ID = 31337;
-const CORE = "0x00000000000000000000000000000000000000c0" as Hex;
 const TOKEN = `0x${"ab".repeat(20)}` as Hex;
 
 // Deterministic anvil test keys (devnet-only, publicly known).
@@ -50,7 +50,7 @@ const s = vi.hoisted(() => ({
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).signingWagmiMock<{ primaryType: string; message: { [field: string]: unknown } }>({ address: () => s.address }, (typedData) => { s.walletPrompts.push(typedData); }));
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
-    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x00000000000000000000000000000000000000c0" }));
+    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: (await import("../support/parties")).CORE }));
 // The seller's binding is pinned by its own test (sellerBoundProcessDesign); here it
 // passes. `verifyCommitmentSignature` is the SDK's own, unmocked.
 vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({

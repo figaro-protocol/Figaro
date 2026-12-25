@@ -28,6 +28,10 @@ export function deviceAt(position: { lat: number; lon: number } | null) {
     });
 }
 
+/** localStorage refuses every write, as a browser out of room does. Answers
+ *  the spy; its `mockRestore()` lets writes through again. */
+export const storageRefusesWrites = () => vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("quota"); });
+
 /** Every localStorage entry whose key starts with `prefix`: the key and its bytes. */
 export function storageEntries(prefix: string): Array<[string, string]> {
     const out: Array<[string, string]> = [];

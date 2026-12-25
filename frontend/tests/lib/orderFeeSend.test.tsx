@@ -25,7 +25,7 @@ import {
     type Commitment,
 } from "@figaro-protocol/sdk";
 import { revertOf } from "../support/contractRevert";
-import { TX, WRITE_SITE_COMMITMENT, writeClient } from "../support/writeSiteMock";
+import { TX, WRITE_SITE_COMMITMENT, writeClient, CONFIGURED_CORE as CORE, CONFIGURED_KEY_REGISTRY as KEY_REGISTRY, CONFIGURED_SWAP_COORDINATOR as SWAP_COORDINATOR } from "../support/writeSiteMock";
 import devnet from "../../../deployments/31337.expected.json";
 
 const w = vi.hoisted(() => {
@@ -58,12 +58,9 @@ vi.mock("@/lib/composability/contracts", () => ({
 import { useFigaroActions } from "@/lib/core/useFigaroActions";
 import { useSwapAndCommitActions } from "@/lib/composability/useSwapAndCommitActions";
 import { quoteOrderFee, type FeeRecipientsClient } from "@/lib/fee/orderFee";
+import { QUOTE_DESIGNER as DESIGNER } from "../support/batchPaymentMock";
 
-const CORE = "0x00000000000000000000000000000000000c0e01";
-const KEY_REGISTRY = "0x00000000000000000000000000000000000c1a01";
-const SWAP_COORDINATOR = "0x00000000000000000000000000000000000c0a01";
 const DAO = "0x00000000000000000000000000000000000da001";
-const DESIGNER = "0x00000000000000000000000000000000000de501";
 const FOUNDER = devnet.wallets.founder;
 const DESIGN_HASH = `0x${"ab".repeat(32)}` as `0x${string}`;
 const BASE_FEE = 3n * 10n ** 9n;
@@ -143,43 +140,36 @@ describe("useFigaroActions.commit — the order fee and FigaroCore's commit in o
         expect(simulate().mock.invocationCallOrder.at(-1)).toBeLessThan(w.write.mock.invocationCallOrder[0]);
     });
 
+    /** The bundle sent carries the whole fee, and the designer's share of it goes to the DAO. */
+    function expectDesignerShareSentToDao() {
+        const { config, calls } = sentBundle();
+        expect(config.value).toBe(FEE);
+        expect(sharesOf(calls)).toEqual([
+            [DAO, (FEE * 60n) / 100n],
+            [DAO, (FEE * 30n) / 100n],
+            [FOUNDER.toLowerCase(), FEE - (FEE * 60n) / 100n - (FEE * 30n) / 100n],
+        ]);
+    }
+
     it("the fee is the same without a designer: an order naming no design, or one nobody registered, sends that share to the DAO", async () => {
         for (const [agreement, designer] of [[null, DESIGNER], [AGREEMENT, null]] as const) {
             w.write.mockClear();
             w.designer = designer;
             await commitWith(agreement);
-            const { config, calls } = sentBundle();
-            expect(config.value).toBe(FEE);
-            expect(sharesOf(calls)).toEqual([
-                [DAO, (FEE * 60n) / 100n],
-                [DAO, (FEE * 30n) / 100n],
-                [FOUNDER.toLowerCase(), FEE - (FEE * 60n) / 100n - (FEE * 30n) / 100n],
-            ]);
+            expectDesignerShareSentToDao();
         }
     });
 
     it("a designer who withdrew the process design's deposit is not paid: that share goes to the DAO, and the fee is the same", async () => {
         w.withdrawn = true;
         await commitWith(AGREEMENT);
-        const { config, calls } = sentBundle();
-        expect(config.value).toBe(FEE);
-        expect(sharesOf(calls)).toEqual([
-            [DAO, (FEE * 60n) / 100n],
-            [DAO, (FEE * 30n) / 100n],
-            [FOUNDER.toLowerCase(), FEE - (FEE * 60n) / 100n - (FEE * 30n) / 100n],
-        ]);
+        expectDesignerShareSentToDao();
     });
 
     it("a designer whose address refuses ETH has its share sent to the DAO; the fee is the same", async () => {
         w.refusing.add(DESIGNER);
         await commitWith(AGREEMENT);
-        const { config, calls } = sentBundle();
-        expect(config.value).toBe(FEE);
-        expect(sharesOf(calls)).toEqual([
-            [DAO, (FEE * 60n) / 100n],
-            [DAO, (FEE * 30n) / 100n],
-            [FOUNDER.toLowerCase(), FEE - (FEE * 60n) / 100n - (FEE * 30n) / 100n],
-        ]);
+        expectDesignerShareSentToDao();
     });
 
     it("a DAO that refuses ETH stops the send", async () => {

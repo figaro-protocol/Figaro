@@ -27,11 +27,11 @@ import { test, expect } from './devnet-multi-test';
 import { parseUnits, type Hex } from 'viem';
 import { privateKeyToAccount, mnemonicToAccount } from 'viem/accounts';
 import {
-    confirmAgreementPreviews, fillDeliveryCheckout, readLocalDeploymentConfig, publishSealingKeys, standAtDeliveryDevice,
+    confirmAgreementPreviews, fillDeliveryCheckout, publishSealingKeys, standAtDeliveryDevice,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS, ANVIL_KEYS, ANVIL_MNEMONIC } from '../anvilAccounts';
 import { calculateBonds } from '@figaro-protocol/sdk';
-import { acceptNextOrder, committedOrders, mintTestTokens, openCheckout, placeOrder, resolveProcess, seedCourier, sendSealed, tokenBalance, chooseMethod, ensureDeliveryBound, nextCommitted, openAuditFinancials, raceCandidateRows, answerDraftInTab, closeRace, submitReadyOrder } from './devnet-steps';
+import { acceptNextOrder, committedOrders, mintTestTokens, openCheckout, placeOrder, resolveProcess, seedCourier, sendSealed, chooseMethod, ensureDeliveryBound, nextCommitted, openAuditFinancials, raceCandidateRows, answerDraftInTab, closeRace, submitReadyOrder, coreTokenBalances } from './devnet-steps';
 
 
 const BUYER = ANVIL_ACCOUNTS[14] as Hex;
@@ -47,10 +47,7 @@ test.describe('RFQ AT CHECKOUT — the candidates author the price (devnet)', ()
 
     test('ceiling → two quotes on /sign → reconstruction-verified cheapest commits at the QUOTE → loser nets zero', async ({ page }) => {
 
-        const config = readLocalDeploymentConfig();
-        const core = config.figaroCore as Hex;
-        const token = config.tokenAddress as Hex;
-        const balanceOf = (who: Hex) => tokenBalance(token, who);
+        const { core, balanceOf } = coreTokenBalances();
 
         await standAtDeliveryDevice(page);
 

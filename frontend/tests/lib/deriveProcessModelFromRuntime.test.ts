@@ -10,6 +10,7 @@ import { OrderState, type Order } from "@/lib/core/store";
 import type { RuntimeAttestation } from "@/lib/core/attestationIndexer";
 import type { CapabilityModel } from "@/lib/semantic/models";
 import { truncateHex } from "@/lib/shared/formatHex";
+import { SEAL_FIELD as SEAL } from "../support/privateGradeClause";
 
 // One re-assert card per party per order. The clauses are built from the
 // derivation's own input types — clause keys no spec source has loaded, so
@@ -366,7 +367,6 @@ describe("a process-log clause that marks no ladder offers no ladder step", () =
 // the content is prepared, so no card offers it as an input: neither a
 // private witness stage's form nor a private ladder's companion fields.
 describe("cards offer no input for a blinding field", () => {
-    const SEAL = { name: "seal", type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true };
     const PRIVATE_SPEC = {
         clauseId: "test-private-witness-log",
         version: 1,

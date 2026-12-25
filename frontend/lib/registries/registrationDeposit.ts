@@ -10,6 +10,9 @@ import { extractErrorMessage } from "@/lib/shared/errors";
 export const MEMBERS_REGISTRY_NAME = "MembersRegistry";
 export const KEY_REGISTRY_NAME = "the list of keys";
 
+/** What a registration says when the page has no client to read the stake through. */
+export const NO_STAKE_CLIENT = "No public client available to read the registration stake.";
+
 /** The client the stake read needs. */
 export interface RegistrationDepositReader {
     readContract(args: { address: `0x${string}`; abi: Abi; functionName: string }): Promise<unknown>;

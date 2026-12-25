@@ -26,7 +26,7 @@
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import "../support/noAnalyst";
-import { COORDINATOR, CORE, VERIFIER } from "../support/parties";
+import { COORDINATOR, CORE, VERIFIER, BUYER, SELLER } from "../support/parties";
 import { render, screen } from "@testing-library/react";
 import { orderCommittedLog, word, type FixtureLog } from "./__fixtures__/coreLogs";
 import { processDesignChoice, loadedDesign } from "../support/processDesignChoice";
@@ -51,8 +51,6 @@ import { drawMarkets } from "@/lib/data/explorer";
 const DESIGN = word(0xa55);
 const AGREEMENT = word(0xa6e);
 const PROCESS = word(0xf00);
-const BUYER = "0x00000000000000000000000000000000000000b1" as const;
-const SELLER = "0x00000000000000000000000000000000000000a1" as const;
 const [R, A, B, C] = [word(0x01), word(0x02), word(0x03), word(0x04)];
 
 /** The registry read answers one loaded process design: r; a follows r; b follows r; c follows a. */

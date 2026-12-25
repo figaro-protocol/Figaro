@@ -17,8 +17,7 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock())
 
 import type { OrderFeeConfirmation } from "@/lib/fee/orderFee";
 
-const DESIGNER = "0x00000000000000000000000000000000000de501" as const;
-import { OPERATOR, QUOTE_DAO as DAO, QUOTE_FOUNDER as FOUNDER } from "../support/batchPaymentMock";
+import { OPERATOR, QUOTE_DAO as DAO, QUOTE_DESIGNER as DESIGNER, QUOTE_FOUNDER as FOUNDER } from "../support/batchPaymentMock";
 const FEE_WEI = 10n ** 15n;
 
 function fee(designer: boolean): OrderFeeConfirmation {

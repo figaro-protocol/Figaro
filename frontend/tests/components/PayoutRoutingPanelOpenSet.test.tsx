@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { TOKEN } from "../support/parties";
+import { TOKEN, RECIPIENT, WALLET as OWNER } from "../support/parties";
 import { gasPricedClient } from "../support/gasClient";
 import { fireEvent, render, screen } from "@testing-library/react";
 
@@ -12,8 +12,6 @@ import { fireEvent, render, screen } from "@testing-library/react";
  * A contract no reader answers is offered no split.
  */
 
-const OWNER = "0x00000000000000000000000000000000000000aa" as const;
-const RECIPIENT = "0x0000000000000000000000000000000000005e11" as const;
 /** A contract that answers the second reader, and one that answers none. */
 const STRUCT_SPLITTER = "0x0000000000000000000000000000000000057c75" as const;
 const SILENT = "0x0000000000000000000000000000000000005110" as const;

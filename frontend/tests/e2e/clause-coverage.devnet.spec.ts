@@ -64,7 +64,7 @@ import { ANVIL_KEYS, ANVIL_MNEMONIC } from '../anvilAccounts';
 import { anchorAgreement, ATTESTATION_COORDINATOR_ABI } from '@figaro-protocol/sdk';
 import { clauseIsProcessDesignScoped, getClauseSpec } from '@/lib/shared/clauseSpecSource';
 import type { Page } from '@playwright/test';
-import { acceptNextOrder, committedOrders, openCheckout, placeOrder, sendSealed, tradeBalances, nextCommitted, verifyAgreementOnAudit, attestations, confirmPreview, openOrderPage, witnessCapability, witnessInput, witnessExecute, openAuditEvidence } from './devnet-steps';
+import { committedOrders, openCheckout, placeOrder, sendSealed, tradeBalances, verifyAgreementOnAudit, attestations, confirmPreview, openOrderPage, witnessCapability, witnessInput, witnessExecute, openAuditEvidence, acceptCommitted } from './devnet-steps';
 
 
 
@@ -579,11 +579,7 @@ test.describe('PER-CLAUSE COVERAGE — each seeded clause no other e2e drives fl
             await confirmPreview(page, async () => { await rung.preview?.(page); });
             await sendSealed(page);
 
-            await acceptNextOrder(page, SELLER);
-
-            const queryCommitted = () => committedOrders(BUYER);
-            const event = await nextCommitted(queryCommitted, committedBefore, 'a new OrderCommitted lands on-chain');
-            expect(event.args.seller?.toLowerCase(), 'committed against the coverage seller').toBe(SELLER.toLowerCase());
+            const event = await acceptCommitted(page, BUYER, SELLER, committedBefore, 'committed against the coverage seller');
             const processId = event.args.processId!;
             const receiptTx = await publicClient.getTransactionReceipt({ hash: event.transactionHash });
             expect(receiptTx.status, 'the commit transaction succeeded').toBe('success');
