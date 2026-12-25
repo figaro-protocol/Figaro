@@ -422,7 +422,7 @@ describe("participation — one reading, asked by market and by wallet", () => {
     // BUYER buys under design A, sells under design B (both in TOKEN), buys
     // again under design A in TOKEN2, and sells in a process no design is
     // known for. SELLER2 stands in the first process only.
-    const events = mkEvents({
+    const events = coreEvents({
         orderCommitted: [
             mkCommit({ processId: P(0x21), orderHash: P(0x31), blockNumber: 1 }),
             mkCommit({ processId: P(0x21), orderHash: P(0x32), seller: SELLER2, payment: 50n, runningTotal: 150n, blockNumber: 2 }),
