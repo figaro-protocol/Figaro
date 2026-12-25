@@ -150,14 +150,18 @@ describe("6. a private entry signed before the field tree is read as it was sign
     });
 });
 
-describe("M1. the field tree's frozen vectors, from a second implementation", () => {
-    const fixture = JSON.parse(readFileSync(path.resolve(__dirname, "../../test/fixtures/field-tree-vectors.json"), "utf8")) as {
-        vectors: {
-            label: string; blindingField: string; data: Record<string, unknown>; names: string[]; blindings: Hex[];
-            leaves: Hex[]; fieldRoot: Hex; namesHash: Hex; dataHash: Hex; paths: Hex[][];
-        }[];
-    };
+/** The field tree's frozen vectors (`fieldTreeReference.ts` made them). */
+const fixture = JSON.parse(readFileSync(path.resolve(__dirname, "../../test/fixtures/field-tree-vectors.json"), "utf8")) as {
+    vectors: ({
+        label: string; blindingField: string; data: Record<string, unknown>; names: string[]; blindings: Hex[];
+        leaves: Hex[]; fieldRoot: Hex; namesHash: Hex; dataHash: Hex; paths: Hex[][];
+    } & Record<string, unknown>)[];
+};
 
+/** The order a field tree lays its names out in: by name hash. */
+const byNameHash = (x: string, y: string) => keccak256(toHex(x)).localeCompare(keccak256(toHex(y)));
+
+describe("M1. the field tree's frozen vectors, from a second implementation", () => {
     it("covers one field, two, an odd count, an absent optional field, a boolean, a nested value, non-ASCII names and five leaves", () => {
         expect(fixture.vectors.map((v) => v.leaves.length)).toEqual([2, 3, 3, 4, 2, 4, 4, 5]);
     });
@@ -187,7 +191,7 @@ describe("1. one private field is disclosed with its value, its blinding value, 
         const entry = entryOf(built.agreement, PRIVATE.clauseKey);
         const tree = clauseFieldTree(HELD, "blinding");
         // The order is that of the name hashes.
-        const byHash = Object.keys(HELD).sort((x, y) => keccak256(toHex(x)).localeCompare(keccak256(toHex(y))));
+        const byHash = Object.keys(HELD).sort(byNameHash);
         expect(tree.names).toEqual(byHash);
         const leaves = byHash.map((f) => clauseFieldLeaf(f, HELD[f as keyof typeof HELD], clauseFieldBlinding(SEED, f)));
         expect(tree.leaves).toEqual(leaves);
@@ -285,7 +289,7 @@ describe("B1. a disclosure proves THE value of a field in the entry, to a reader
         // A tree built by hand to hold a name the spec never declares opens
         // for a reader without the spec, and not for one that holds it.
         const fields = [{ name: "ghost", value: "x" }, { name: "grade", value: "b" }, { name: "lot", value: "L-7" }, { name: "blinding", value: SEED }]
-            .sort((x, y) => keccak256(toHex(x.name)).localeCompare(keccak256(toHex(y.name))));
+            .sort((x, y) => byNameHash(x.name, y.name));
         const ghostOpen = handBuilt(fields, fields.findIndex((f) => f.name === "ghost"));
         expect(verifyClauseFieldDisclosure(ghostOpen.d, ghostOpen.dataHash)).toBe(true);
         expect(verifyClauseFieldDisclosure(ghostOpen.d, ghostOpen.dataHash, PRIVATE)).toBe(false);
@@ -330,7 +334,7 @@ describe("B1. a disclosure proves THE value of a field in the entry, to a reader
      *  laid out in name-hash order as the format asks, so it opens for a
      *  reader without the spec. */
     const gradeFrom = (fields: { name: string; value: unknown }[]) => {
-        const ordered = [...fields].sort((x, y) => keccak256(toHex(x.name)).localeCompare(keccak256(toHex(y.name))));
+        const ordered = [...fields].sort((x, y) => byNameHash(x.name, y.name));
         return handBuilt(ordered, ordered.findIndex((f) => f.name === "grade"));
     };
 
@@ -361,10 +365,6 @@ describe("B1. a disclosure proves THE value of a field in the entry, to a reader
 });
 
 describe("m-3. the second implementation reproduces every value of the frozen vectors", () => {
-    const fixture = JSON.parse(readFileSync(path.resolve(__dirname, "../../test/fixtures/field-tree-vectors.json"), "utf8")) as {
-        vectors: ({ label: string; blindingField: string; data: Record<string, unknown> } & Record<string, unknown>)[];
-    };
-
     it.each(fixture.vectors.map((v) => [v.label, v] as const))("%s", (_label, v) => {
         const ref = refFieldTree(v.data, v.blindingField);
         for (const key of ["names", "nameHashes", "blindings", "valueHashes", "leaves", "fieldRoot", "namesHash", "dataHash", "paths"] as const) {
