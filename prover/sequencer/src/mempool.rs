@@ -983,12 +983,8 @@ impl Mempool {
                         kept.push(op);
                     }
                 }
-                if !past.is_empty() {
-                    let mut rest = self.isolate_fresh(&mut inner, kept);
-                    past.append(&mut rest);
-                    return past;
-                }
-                return self.isolate_fresh(&mut inner, kept);
+                past.extend(self.isolate_fresh(&mut inner, kept));
+                return past;
             }
         };
         Self::split(&mut inner, origin, ops)
@@ -1189,35 +1185,33 @@ impl Mempool {
                 clause_id,
                 stage,
                 content_ref,
-                seller_sig,
+                seller_sig: sig,
                 proof,
-            } => signed_attestation_gates(
-                &domain,
-                AttesterRole::Seller,
-                target,
-                clause_id,
-                *stage,
-                content_ref,
-                seller_sig,
-                proof,
-            ),
-            KernelOp::AttestAsBuyer {
+            }
+            | KernelOp::AttestAsBuyer {
                 target,
                 clause_id,
                 stage,
                 content_ref,
-                buyer_sig,
+                buyer_sig: sig,
                 proof,
-            } => signed_attestation_gates(
-                &domain,
-                AttesterRole::Buyer,
-                target,
-                clause_id,
-                *stage,
-                content_ref,
-                buyer_sig,
-                proof,
-            ),
+            } => {
+                let role = if matches!(op, KernelOp::AttestAsSeller { .. }) {
+                    AttesterRole::Seller
+                } else {
+                    AttesterRole::Buyer
+                };
+                signed_attestation_gates(
+                    &domain,
+                    role,
+                    target,
+                    clause_id,
+                    *stage,
+                    content_ref,
+                    sig,
+                    proof,
+                )
+            }
             KernelOp::AttestByWalletCode {
                 target,
                 clause_id,

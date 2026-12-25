@@ -14,6 +14,7 @@ use figaro_kernel::types::{Commitment, KernelOp, Signature};
 use figaro_sequencer::api::{AppState, FailureLog, RelayIdentity};
 use figaro_sequencer::mempool::{Mempool, PendingOp};
 use figaro_sequencer::state::StateMirror;
+use figaro_sequencer::submitter::FundingGate;
 use figaro_test_support::{
     domain, make_signing_key, sign_resolve, zero_signature, BUYER_KEY, CHAIN_ID, CORE,
 };
@@ -104,6 +105,16 @@ pub fn test_gate(rpc_url: String) -> PaymentGate {
     }
 }
 
+/// The funding gate of a test relay, reading `verifier` on the chain at
+/// `rpc_url`.
+pub fn test_funding_gate(rpc_url: String, verifier: Address) -> FundingGate {
+    FundingGate {
+        rpc_url,
+        verifier,
+        chain_id: CHAIN_ID,
+    }
+}
+
 /// `op` as the mempool holds it under `id`: its key is `id`'s low byte, it
 /// was never deferred, and nothing was handed beside it.
 pub fn pending(id: u64, op: KernelOp) -> PendingOp {
@@ -162,6 +173,39 @@ pub fn signed_canonical_commit(change: impl FnOnce(&mut Commitment)) -> KernelOp
     figaro_prove_test::signed_commit_of(&commitment)
 }
 
+/// The order after `previous_total` on `template`'s process: `payment` carried
+/// onto the running total, its salt `salt_offset` past the template's, every
+/// other field the template's.
+pub fn extending(
+    template: &Commitment,
+    previous_total: U256,
+    payment: U256,
+    salt_offset: u64,
+) -> Commitment {
+    Commitment {
+        payment,
+        running_total: previous_total + payment,
+        salt: template.salt + U256::from(salt_offset),
+        ..template.clone()
+    }
+}
+
+/// A resolve of `process_id` at `running_total`, listing `commitments`, with
+/// `buyer_sig` as handed: whether it covers them is the caller's case.
+pub fn resolve_of(
+    process_id: B256,
+    running_total: U256,
+    commitments: Vec<Commitment>,
+    buyer_sig: Signature,
+) -> KernelOp {
+    KernelOp::Resolve {
+        process_id,
+        running_total,
+        commitments,
+        buyer_sig,
+    }
+}
+
 /// The canonical root commitment, and a second order on the same process
 /// (same buyer, same seller, the running total carried forward), with the
 /// buyer's resolve signature over the process holding both: the two commits,
@@ -170,14 +214,11 @@ pub fn two_order_process() -> (KernelOp, KernelOp, Commitment, Commitment, B256,
     let root = figaro_prove_test::canonical_commitment();
     let domain = domain();
     let (_, process_id) = figaro_kernel::kernel::derive_commitment_ids(&domain, &root);
-    let payment = U256::from(7u64);
-    let sub = Commitment {
+    let on_process = Commitment {
         process_id,
-        payment,
-        running_total: root.payment + payment,
-        salt: root.salt + U256::from(1u64),
         ..root.clone()
     };
+    let sub = extending(&on_process, root.payment, U256::from(7u64), 1);
     let buyer_sig = sign_resolve(
         &process_id,
         &sub.running_total,

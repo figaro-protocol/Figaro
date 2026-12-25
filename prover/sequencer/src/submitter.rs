@@ -497,16 +497,12 @@ pub fn wallet_code_question(
 /// and when its code refuses the operation.
 fn wallet_code_terms(op: &KernelOp) -> (&'static str, &'static str, &'static str) {
     match op {
-        KernelOp::AttestByWalletCode {
-            role: figaro_kernel::types::AttesterRole::Seller,
-            ..
-        } => (
-            "seller",
-            "AttesterHasNoCode",
-            "WalletCodeAttestationRefused",
-        ),
-        KernelOp::AttestByWalletCode { .. } => {
-            ("buyer", "AttesterHasNoCode", "WalletCodeAttestationRefused")
+        KernelOp::AttestByWalletCode { role, .. } => {
+            let party = match role {
+                figaro_kernel::types::AttesterRole::Seller => "seller",
+                figaro_kernel::types::AttesterRole::Buyer => "buyer",
+            };
+            (party, "AttesterHasNoCode", "WalletCodeAttestationRefused")
         }
         _ => ("buyer", "BuyerHasNoCode", "WalletCodeAuthorizationRefused"),
     }
@@ -762,13 +758,18 @@ sol! {
     }
 }
 
+/// The relay's key, parsed: the one parse of `SEQUENCER_PRIVATE_KEY` and its
+/// one error text.
+fn relay_signer(private_key: &str) -> Result<PrivateKeySigner, String> {
+    private_key
+        .parse()
+        .map_err(|e| format!("SEQUENCER_PRIVATE_KEY is not a private key: {e}"))
+}
+
 /// The account of the relay's key: what it sends from, and what a party
 /// grants its allowance to.
 pub fn operator_of(private_key: &str) -> Result<Address, String> {
-    private_key
-        .parse::<PrivateKeySigner>()
-        .map(|signer| signer.address())
-        .map_err(|e| format!("SEQUENCER_PRIVATE_KEY is not a private key: {e}"))
+    relay_signer(private_key).map(|signer| signer.address())
 }
 
 /// Configuration for the on-chain submitter.
@@ -892,10 +893,7 @@ pub async fn submit_batch(
     let planned = planned + crate::gas::payments_gas(charges.len() as u64);
     let gas_ceiling = crate::gas::settle_ceiling(planned, result.positions.len(), budget);
     // Build provider with signer
-    let signer: PrivateKeySigner = config
-        .private_key
-        .parse()
-        .map_err(|e| transient(format!("invalid private key: {e}")))?;
+    let signer = relay_signer(&config.private_key).map_err(transient)?;
     let from = signer.address();
     let wallet = EthereumWallet::from(signer);
 
@@ -1108,7 +1106,8 @@ pub async fn read_program_vkey(
 mod tests {
     use super::*;
     use crate::test_support::{
-        commitment_of, never_applying_resolve, pending, unsigned_commit, UNREACHABLE_RPC,
+        commitment_of, never_applying_resolve, pending, test_funding_gate, unsigned_commit,
+        UNREACHABLE_RPC,
     };
     use alloy::primitives::{B256, U256};
     use figaro_kernel::types::Commitment;
@@ -1274,11 +1273,7 @@ mod tests {
     /// and the reason says so; a non-commit op is not a funding question.
     #[tokio::test]
     async fn funding_filter_drops_a_commit_it_cannot_verify() {
-        let gate = FundingGate {
-            rpc_url: UNREACHABLE_RPC.to_string(),
-            verifier: Address::repeat_byte(0x02),
-            chain_id: CHAIN_ID,
-        };
+        let gate = test_funding_gate(UNREACHABLE_RPC.to_string(), Address::repeat_byte(0x02));
         let ops = vec![
             pending(
                 1,
@@ -1490,11 +1485,7 @@ mod tests {
     }
 
     fn gate(rpc_url: String) -> FundingGate {
-        FundingGate {
-            rpc_url,
-            verifier: VERIFIER,
-            chain_id: CHAIN_ID,
-        }
+        test_funding_gate(rpc_url, VERIFIER)
     }
 
     // The relay asks the buyer's code the verifier's question, from the

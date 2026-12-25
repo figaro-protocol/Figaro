@@ -15,7 +15,7 @@ use figaro_kernel::kernel::derive_commitment_ids;
 use figaro_kernel::types::*;
 
 mod common;
-use common::{one_order_process, run_both};
+use common::{one_order_process, refused_with, run_both};
 use figaro_test_support::{
     address_of, batch, batch_on, commitment_digest, domain, make_signing_key, root_order, sign,
     signed_commit, signed_resolve, BUYER, BUYER_KEY, CHAIN_ID, CORE, SELLER1, SELLER1_KEY, SELLER2,
@@ -65,14 +65,7 @@ fn refused_where_the_valid_one_applies(valid: BatchInput, changed: BatchInput, w
     if let Err(e) = run_both(&valid) {
         panic!("the unchanged batch must apply, it was refused with {e:?}");
     }
-    match run_both(&changed) {
-        Err(got) => assert_eq!(
-            format!("{got:?}"),
-            format!("{want:?}"),
-            "the refusal's kind"
-        ),
-        Ok(_) => panic!("expected {want:?}, the changed batch applied"),
-    }
+    refused_with(run_both(&changed), want, "the changed batch");
 }
 
 // ── The stateless gates ───────────────────────────────────────────

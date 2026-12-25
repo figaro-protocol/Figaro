@@ -129,19 +129,22 @@ struct StateStoreInner {
     next: Vec<NextState>,
 }
 
-fn next_journal(path: &Path) -> PathBuf {
+/// `path` with `suffix` appended to its last component.
+fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
     let mut name = path.to_path_buf().into_os_string();
-    name.push(".next.jsonl");
+    name.push(suffix);
     name.into()
+}
+
+fn next_journal(path: &Path) -> PathBuf {
+    with_suffix(path, ".next.jsonl")
 }
 
 /// Write `bytes` to `path` whole or not at all: a sibling file, synced,
 /// renamed over it, and the directory synced so the rename survives a power
 /// loss.
 async fn write_whole(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    let mut tmp = path.to_path_buf().into_os_string();
-    tmp.push(".tmp");
-    let tmp: PathBuf = tmp.into();
+    let tmp = with_suffix(path, ".tmp");
     let mut file = tokio::fs::File::create(&tmp).await?;
     file.write_all(bytes).await?;
     file.sync_all().await?;

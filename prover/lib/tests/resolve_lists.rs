@@ -19,7 +19,7 @@ use figaro_kernel::kernel::{derive_commitment_ids, order_hash_in};
 use figaro_kernel::types::*;
 
 mod common;
-use common::run_both;
+use common::{refused_with, run_both};
 use figaro_test_support::{
     address_of, batch, domain, ether, make_signing_key, root_order, signed_commit, signed_resolve,
     BUYER, BUYER_KEY, SELLER1_KEY, SELLER2_KEY, SELLER3_KEY, TOKEN,
@@ -276,10 +276,11 @@ fn a_resolve_signed_by_a_wallet_that_is_not_the_root_buyer_is_refused() {
     for signer in [SELLER1_KEY, SELLER2_KEY, 0xBAD] {
         let mut ops = p.commits.clone();
         ops.push(resolve_op(p.id, p.value(), p.orders.clone(), signer));
-        match run_both(&batch(ops)) {
-            Err(KernelError::NotProcessBuyer) => {}
-            other => panic!("signer {signer:#x}: expected NotProcessBuyer, got {other:?}"),
-        }
+        refused_with(
+            run_both(&batch(ops)),
+            KernelError::NotProcessBuyer,
+            &format!("signer {signer:#x}"),
+        );
     }
 }
 
@@ -305,10 +306,11 @@ fn a_resolve_signed_by_a_wallet_below_the_root_buyer_is_refused() {
 
     let mut ops = p.commits.clone();
     ops.push(resolve_op(p.id, p.value(), p.orders.clone(), BUYER_KEY));
-    match run_both(&batch(ops)) {
-        Err(KernelError::NotProcessBuyer) => {}
-        other => panic!("expected NotProcessBuyer, got {other:?}"),
-    }
+    refused_with(
+        run_both(&batch(ops)),
+        KernelError::NotProcessBuyer,
+        "a signer below the root buyer",
+    );
 }
 
 #[test]
@@ -317,10 +319,11 @@ fn a_resolve_of_a_resolved_process_is_refused() {
     let mut ops = p.commits.clone();
     ops.push(resolve_op(p.id, p.value(), p.orders.clone(), BUYER_KEY));
     ops.push(resolve_op(p.id, p.value(), p.orders.clone(), BUYER_KEY));
-    match run_both(&batch(ops)) {
-        Err(KernelError::NoActiveOrders) => {}
-        other => panic!("expected NoActiveOrders, got {other:?}"),
-    }
+    refused_with(
+        run_both(&batch(ops)),
+        KernelError::NoActiveOrders,
+        "a resolve of a resolved process",
+    );
 }
 
 /// A resolve of a process no commit created: the process's orders are signed,
@@ -331,8 +334,9 @@ fn a_resolve_of_a_resolved_process_is_refused() {
 fn a_resolve_of_a_process_never_committed_is_refused() {
     let p = process(2, 9);
     let ops = vec![resolve_op(p.id, p.value(), p.orders.clone(), BUYER_KEY)];
-    match run_both(&batch(ops)) {
-        Err(KernelError::UnknownProcess) => {}
-        other => panic!("expected UnknownProcess, got {other:?}"),
-    }
+    refused_with(
+        run_both(&batch(ops)),
+        KernelError::UnknownProcess,
+        "a resolve of a process never committed",
+    );
 }

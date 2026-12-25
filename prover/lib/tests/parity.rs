@@ -15,7 +15,7 @@ use figaro_kernel::kernel::derive_commitment_ids;
 use figaro_kernel::types::*;
 
 mod common;
-use common::{addr, b256, commitment_json, fixture, one_order_process, run_both};
+use common::{addr, b256, commitment_json, fixture, one_order_process, refused_with, run_both};
 use figaro_test_support::{
     batch, domain, empty_snapshot, ether, make_signing_key, sign_digest, signed_attestation,
     signed_commit, signed_resolve, single_clause_agreement, single_clause_witness, BUYER,
@@ -307,10 +307,11 @@ fn attest_as_seller_wrong_signer_fails() {
             keccak256("evidence"),
             &make_signing_key(wrong),
         );
-        match run_attest_batch(&f, op) {
-            Err(KernelError::NotAuthorized) => {}
-            other => panic!("signer {wrong:#x}: expected NotAuthorized, got {other:?}"),
-        }
+        refused_with(
+            run_attest_batch(&f, op),
+            KernelError::NotAuthorized,
+            &format!("signer {wrong:#x}"),
+        );
     }
 }
 
@@ -326,10 +327,11 @@ fn attest_as_buyer_wrong_signer_fails() {
         &seller1_key,
     );
 
-    match run_attest_batch(&f, op) {
-        Err(KernelError::NotAuthorized) => {}
-        other => panic!("expected NotAuthorized, got {other:?}"),
-    }
+    refused_with(
+        run_attest_batch(&f, op),
+        KernelError::NotAuthorized,
+        "a buyer attestation signed by the seller",
+    );
 }
 
 /// The witness is the honest one for the fixture's agreement, but the order
@@ -358,10 +360,11 @@ fn an_attestation_on_an_order_of_another_agreement_is_refused() {
         attestation,
     ]);
 
-    match run_both(&input) {
-        Err(KernelError::InvalidInclusionProof) => {}
-        other => panic!("expected InvalidInclusionProof, got {other:?}"),
-    }
+    refused_with(
+        run_both(&input),
+        KernelError::InvalidInclusionProof,
+        "an order of another agreement",
+    );
 }
 
 /// A clauseData hash the agreement never committed opens no leaf.
@@ -378,10 +381,11 @@ fn an_attestation_with_a_wrong_clause_data_hash_is_refused() {
         &seller1_key,
     );
 
-    match run_attest_batch(&f, op) {
-        Err(KernelError::InvalidInclusionProof) => {}
-        other => panic!("expected InvalidInclusionProof, got {other:?}"),
-    }
+    refused_with(
+        run_attest_batch(&f, op),
+        KernelError::InvalidInclusionProof,
+        "a wrong clauseData hash",
+    );
 }
 
 /// A proof that does not open the committed leaf against the signed
@@ -402,10 +406,11 @@ fn an_attestation_with_a_wrong_inclusion_proof_is_refused() {
         &seller1_key,
     );
 
-    match run_attest_batch(&f, op) {
-        Err(KernelError::InvalidInclusionProof) => {}
-        other => panic!("expected InvalidInclusionProof, got {other:?}"),
-    }
+    refused_with(
+        run_attest_batch(&f, op),
+        KernelError::InvalidInclusionProof,
+        "a wrong inclusion proof",
+    );
 }
 
 #[test]
@@ -431,10 +436,11 @@ fn attest_on_resolved_order_fails() {
         ),
     ]);
 
-    match run_both(&input) {
-        Err(KernelError::OrderAlreadyResolved) => {}
-        other => panic!("expected OrderAlreadyResolved, got {other:?}"),
-    }
+    refused_with(
+        run_both(&input),
+        KernelError::OrderAlreadyResolved,
+        "an attestation on a resolved order",
+    );
 }
 
 // ── The boundaries a mutant crosses unseen ────────────────────────
@@ -459,10 +465,11 @@ fn a_commitment_lives_through_its_deadline_and_not_one_second_past() {
         commit_at(deadline).is_ok(),
         "AT the deadline the commitment is live"
     );
-    match commit_at(deadline + 1) {
-        Err(KernelError::DeadlineExpired) => {}
-        other => panic!("expected DeadlineExpired one second past, got {other:?}"),
-    }
+    refused_with(
+        commit_at(deadline + 1),
+        KernelError::DeadlineExpired,
+        "one second past the deadline",
+    );
 }
 
 #[test]
@@ -477,10 +484,11 @@ fn an_attestation_on_an_order_nobody_committed_is_an_unknown_order() {
         keccak256("evidence"),
         &make_signing_key(SELLER1_KEY),
     );
-    match run_both(&batch(vec![op])) {
-        Err(KernelError::UnknownOrder) => {}
-        other => panic!("expected UnknownOrder, got {other:?}"),
-    }
+    refused_with(
+        run_both(&batch(vec![op])),
+        KernelError::UnknownOrder,
+        "an attestation on an order nobody committed",
+    );
 }
 
 #[test]
@@ -672,10 +680,11 @@ fn a_resolve_whose_signed_value_was_rewritten_is_refused() {
     if let KernelOp::Resolve { running_total, .. } = &mut input.operations[2] {
         *running_total = sub_commitment().running_total;
     }
-    match run_both(&input) {
-        Err(KernelError::NotProcessBuyer) => {}
-        other => panic!("expected NotProcessBuyer, got {other:?}"),
-    }
+    refused_with(
+        run_both(&input),
+        KernelError::NotProcessBuyer,
+        "a resolve whose signed value was rewritten",
+    );
 }
 
 // ── The second form: an authorization the buyer's wallet code validates ──
@@ -866,21 +875,19 @@ fn each_wallet_code_attestation_is_one_0x05_entry_naming_the_role_s_party() {
 fn a_wallet_code_attestation_runs_the_signed_form_s_gates() {
     let f = attest_fixture();
     let (op, _) = wallet_code_attest_op(&f, AttesterRole::Seller, b"guardian-approval");
-    match run_both(&batch(vec![op])) {
-        Err(KernelError::UnknownOrder) => {}
-        other => panic!(
-            "an attestation on an order nobody committed: expected UnknownOrder, got {other:?}"
-        ),
-    }
+    refused_with(
+        run_both(&batch(vec![op])),
+        KernelError::UnknownOrder,
+        "a wallet-code attestation on an order nobody committed",
+    );
 
     let (mut op, _) = wallet_code_attest_op(&f, AttesterRole::Buyer, b"guardian-approval");
     if let KernelOp::AttestByWalletCode { proof, .. } = &mut op {
         *proof = witness(keccak256(b"a clause the agreement does not hold"), vec![]);
     }
-    match run_attest_batch(&f, op) {
-        Err(KernelError::InvalidInclusionProof) => {}
-        other => panic!(
-            "a leaf the agreement does not hold: expected InvalidInclusionProof, got {other:?}"
-        ),
-    }
+    refused_with(
+        run_attest_batch(&f, op),
+        KernelError::InvalidInclusionProof,
+        "a leaf the agreement does not hold",
+    );
 }

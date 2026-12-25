@@ -22,7 +22,7 @@ use figaro_kernel::state::KernelState;
 use figaro_kernel::types::*;
 
 mod common;
-use common::{addr, b256, count, run_both_with_state, s, stream_commitment, u256};
+use common::{addr, b256, count, refused_with, run_both_with_state, s, stream_commitment, u256};
 use figaro_test_support::{
     empty_snapshot, keyring, signed_commit_under, signed_resolve, BUYER_KEY, SELLER1_KEY,
     SELLER2_KEY, SELLER3_KEY,
@@ -125,13 +125,11 @@ fn the_mirror_replays_every_frozen_kernel_transition() {
             // Refused natively, and by the guest with the same error:
             // `FigaroCore.NoActiveOrders`, since the process holds no open
             // order once it is resolved.
-            match run_both_with_state(&replay) {
-                Err(KernelError::NoActiveOrders) => {}
-                Err(other) => {
-                    panic!("{name}: a resolve replayed: expected NoActiveOrders, got {other:?}")
-                }
-                Ok(_) => panic!("{name}: a resolve replayed was accepted"),
-            }
+            refused_with(
+                run_both_with_state(&replay),
+                KernelError::NoActiveOrders,
+                &format!("{name}: a resolve replayed"),
+            );
         }
 
         // ── Every party's deposit and payout, exactly ──

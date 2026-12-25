@@ -13,7 +13,7 @@ use figaro_kernel::state::{KernelState, ORDER_TAG, PROCESS_TAG};
 use figaro_kernel::types::*;
 
 mod common;
-use common::one_order_process;
+use common::{one_order_process, refused_with};
 
 fn a_process() -> ProcessState {
     one_order_process(U256::from(100u64))
@@ -35,14 +35,16 @@ fn a_write_of_a_key_the_witness_does_not_carry_is_refused() {
     let order = keccak256(b"an order the witness leaves out");
     let mut state = KernelState::from_witness(&empty_witness()).expect("an empty witness");
 
-    match state.insert_process(id, a_process()) {
-        Err(KernelError::UnwitnessedKey) => {}
-        other => panic!("insert_process: expected UnwitnessedKey, got {other:?}"),
-    }
-    match state.set_order_status(order, 1) {
-        Err(KernelError::UnwitnessedKey) => {}
-        other => panic!("set_order_status: expected UnwitnessedKey, got {other:?}"),
-    }
+    refused_with(
+        state.insert_process(id, a_process()),
+        KernelError::UnwitnessedKey,
+        "insert_process",
+    );
+    refused_with(
+        state.set_order_status(order, 1),
+        KernelError::UnwitnessedKey,
+        "set_order_status",
+    );
 }
 
 /// The same writes on a witness that carries both keys, as absent, apply.

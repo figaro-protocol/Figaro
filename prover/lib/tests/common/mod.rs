@@ -229,6 +229,22 @@ pub fn one_of_each_operation() -> Vec<KernelOp> {
     ops
 }
 
+// ── Refusals ────────────────────────────────────────────────────────
+
+/// `got` is a refusal of `want`'s kind (`KernelError` has no `PartialEq`, so
+/// the two are compared by their Debug text). `what` names the case.
+#[track_caller]
+pub fn refused_with<T>(got: Result<T, KernelError>, want: KernelError, what: &str) {
+    match got {
+        Err(got) => assert_eq!(
+            format!("{got:?}"),
+            format!("{want:?}"),
+            "{what}: the refusal's kind"
+        ),
+        Ok(_) => panic!("{what}: expected {want:?}, it applied"),
+    }
+}
+
 // ── Both entries of the rules ───────────────────────────────────────
 
 /// What a native run returns: the public values, the positions, the events

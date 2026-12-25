@@ -39,8 +39,8 @@ mod rpc_double;
 #[allow(dead_code)]
 mod support;
 use support::{
-    answer, get, ids_of, json_post, pending, submit, submit_request, test_app_state, test_gate,
-    two_order_process, TEST_VKEY, UNREACHABLE_RPC,
+    answer, extending, get, ids_of, json_post, pending, resolve_of, submit, submit_request,
+    test_app_state, test_funding_gate, test_gate, two_order_process, TEST_VKEY, UNREACHABLE_RPC,
 };
 
 fn mempool() -> Mempool {
@@ -349,11 +349,16 @@ fn pend(ops: Vec<KernelOp>) -> Vec<PendingOp> {
         .collect()
 }
 
+/// The batch filter on a chain where nothing has landed, at time 1000: what
+/// it keeps, and what it drops with the reason.
+fn filter_at_genesis(pending: Vec<PendingOp>) -> (Vec<PendingOp>, Vec<(PendingOp, String)>) {
+    assembler::filter_applicable_ops(CHAIN_ID, CORE, 1000, &empty_snapshot(), pending)
+}
+
 #[test]
 fn filter_keeps_all_valid_ops() {
     let ops = canonical_ops();
-    let (valid, poison) =
-        assembler::filter_applicable_ops(CHAIN_ID, CORE, 1000, &empty_snapshot(), pend(ops));
+    let (valid, poison) = filter_at_genesis(pend(ops));
     assert_eq!(valid.len(), 4);
     assert!(poison.is_empty());
 }
@@ -363,8 +368,7 @@ fn filter_quarantines_a_poison_op() {
     let mut ops = canonical_ops();
     // Without the commit, nothing downstream can ever apply.
     ops.remove(0);
-    let (valid, poison) =
-        assembler::filter_applicable_ops(CHAIN_ID, CORE, 1000, &empty_snapshot(), pend(ops));
+    let (valid, poison) = filter_at_genesis(pend(ops));
     assert!(valid.is_empty());
     assert_eq!(poison.len(), 3);
 }
@@ -375,8 +379,7 @@ fn filter_reorders_to_satisfy_dependencies() {
     // filter must find the working order (commit first, then attest).
     let ops = canonical_ops();
     let shuffled = vec![ops[1].clone(), ops[0].clone()];
-    let (valid, poison) =
-        assembler::filter_applicable_ops(CHAIN_ID, CORE, 1000, &empty_snapshot(), pend(shuffled));
+    let (valid, poison) = filter_at_genesis(pend(shuffled));
     assert_eq!(valid.len(), 2, "poison: {poison:?}");
     assert!(poison.is_empty());
     assert!(matches!(valid[0].op, KernelOp::Commit { .. }));
@@ -393,8 +396,7 @@ fn filter_resolve_closes_the_evidence_window_for_late_attests() {
     // silently batched after the fact.
     let mut ops = canonical_ops();
     ops.reverse(); // [Resolve, AttestAsBuyer, AttestAsSeller, Commit]
-    let (valid, poison) =
-        assembler::filter_applicable_ops(CHAIN_ID, CORE, 1000, &empty_snapshot(), pend(ops));
+    let (valid, poison) = filter_at_genesis(pend(ops));
     assert_eq!(valid.len(), 2, "commit + resolve are both valid");
     assert_eq!(poison.len(), 2, "both attests are dead-lettered");
     assert!(
@@ -420,8 +422,7 @@ fn filter_dead_letters_a_second_commit_of_the_same_bond() {
     // as a process that already exists — one bond, deposited once.
     let ops = canonical_ops();
     let twice = vec![ops[0].clone(), ops[0].clone()];
-    let (valid, poison) =
-        assembler::filter_applicable_ops(CHAIN_ID, CORE, 1000, &empty_snapshot(), pend(twice));
+    let (valid, poison) = filter_at_genesis(pend(twice));
     assert_eq!(valid.len(), 1, "one commit forms the batch");
     assert_eq!(poison.len(), 1, "the second is dead-lettered");
     assert!(
@@ -437,24 +438,10 @@ async fn filter_dead_letters_a_bond_already_committed_in_an_earlier_batch() {
     // advanced state root is refused by the same gate — no second deposit
     // across batches either.
     let ops = canonical_ops();
-    let mirror = StateMirror::genesis();
-    let batch1 = assembler::assemble_batch(
-        CHAIN_ID,
-        CORE,
-        1000,
-        vec![ops[0].clone()],
-        mirror.snapshot().await,
-    );
-    let (_, _, _, post1) = apply_batch_with_state(&batch1).unwrap();
-    mirror.advance(post1).await;
+    let landed = landed_after(vec![ops[0].clone()]);
 
-    let (valid, poison) = assembler::filter_applicable_ops(
-        CHAIN_ID,
-        CORE,
-        1001,
-        &mirror.snapshot().await,
-        pend(vec![ops[0].clone()]),
-    );
+    let (valid, poison) =
+        assembler::filter_applicable_ops(CHAIN_ID, CORE, 1001, &landed, pend(vec![ops[0].clone()]));
     assert!(valid.is_empty(), "nothing to batch");
     assert_eq!(poison.len(), 1);
     assert!(
@@ -472,19 +459,13 @@ fn filter_dead_letters_a_resolve_that_omits_an_order() {
     // list resolves.
     let (root_op, sub_op, root, sub, process_id, resolve_sig) = two_order_process();
 
-    let short = KernelOp::Resolve {
+    let short = resolve_of(
         process_id,
-        running_total: sub.running_total,
-        commitments: vec![root.clone()],
-        buyer_sig: resolve_sig.clone(),
-    };
-    let (valid, poison) = assembler::filter_applicable_ops(
-        CHAIN_ID,
-        CORE,
-        1000,
-        &empty_snapshot(),
-        pend(vec![root_op.clone(), sub_op.clone(), short]),
+        sub.running_total,
+        vec![root.clone()],
+        resolve_sig.clone(),
     );
+    let (valid, poison) = filter_at_genesis(pend(vec![root_op.clone(), sub_op.clone(), short]));
     assert_eq!(valid.len(), 2, "both commits form the batch: {poison:?}");
     assert_eq!(poison.len(), 1, "the short resolve is dead-lettered");
     assert!(
@@ -493,19 +474,13 @@ fn filter_dead_letters_a_resolve_that_omits_an_order() {
         poison[0].1
     );
 
-    let full = KernelOp::Resolve {
+    let full = resolve_of(
         process_id,
-        running_total: sub.running_total,
-        commitments: vec![root.clone(), sub.clone()],
-        buyer_sig: resolve_sig,
-    };
-    let (valid, poison) = assembler::filter_applicable_ops(
-        CHAIN_ID,
-        CORE,
-        1000,
-        &empty_snapshot(),
-        pend(vec![root_op, sub_op, full]),
+        sub.running_total,
+        vec![root.clone(), sub.clone()],
+        resolve_sig,
     );
+    let (valid, poison) = filter_at_genesis(pend(vec![root_op, sub_op, full]));
     assert!(poison.is_empty(), "{poison:?}");
     assert_eq!(valid.len(), 3);
 
@@ -539,8 +514,7 @@ async fn filter_dead_letters_a_resolve_of_an_already_resolved_process() {
 
     let mut replayed = ops.clone();
     replayed.push(resolve.clone());
-    let (valid, poison) =
-        assembler::filter_applicable_ops(CHAIN_ID, CORE, 1000, &empty_snapshot(), pend(replayed));
+    let (valid, poison) = filter_at_genesis(pend(replayed));
     assert_eq!(
         valid.len(),
         4,
@@ -549,18 +523,10 @@ async fn filter_dead_letters_a_resolve_of_an_already_resolved_process() {
     assert_eq!(poison.len(), 1);
     assert!(poison[0].1.contains("NoActiveOrders"), "{}", poison[0].1);
 
-    let mirror = StateMirror::genesis();
-    let batch1 = assembler::assemble_batch(CHAIN_ID, CORE, 1000, ops, mirror.snapshot().await);
-    let (_, _, _, post1) = apply_batch_with_state(&batch1).unwrap();
-    mirror.advance(post1).await;
+    let landed = landed_after(ops);
 
-    let (valid, poison) = assembler::filter_applicable_ops(
-        CHAIN_ID,
-        CORE,
-        1001,
-        &mirror.snapshot().await,
-        pend(vec![resolve]),
-    );
+    let (valid, poison) =
+        assembler::filter_applicable_ops(CHAIN_ID, CORE, 1001, &landed, pend(vec![resolve]));
     assert!(valid.is_empty());
     assert_eq!(poison.len(), 1);
     assert!(poison[0].1.contains("NoActiveOrders"), "{}", poison[0].1);
@@ -755,11 +721,7 @@ async fn status_serves_each_dropped_operation_by_its_id_with_its_reason() {
 #[tokio::test]
 async fn a_relay_nobody_pays_takes_no_commit() {
     let state = AppState {
-        funding: Some(figaro_sequencer::submitter::FundingGate {
-            rpc_url: UNREACHABLE_RPC.to_string(),
-            verifier: CORE,
-            chain_id: CHAIN_ID,
-        }),
+        funding: Some(test_funding_gate(UNREACHABLE_RPC.to_string(), CORE)),
         ..test_app_state()
     };
     let app = api::router(state.clone(), ApiConfig::default());
@@ -1445,8 +1407,7 @@ async fn mempool_resolve_signed_by_a_stranger_does_not_take_the_buyers_slot() {
     assert_eq!(mp.len().await, 3);
 
     // At batch formation the stranger's is dropped and the buyer's resolves.
-    let (valid, poison) =
-        assembler::filter_applicable_ops(CHAIN_ID, CORE, 1000, &empty_snapshot(), mp.drain().await);
+    let (valid, poison) = filter_at_genesis(mp.drain().await);
     assert_eq!(poison.len(), 1);
     assert_eq!(poison[0].0.id, squat.id);
     assert!(
@@ -2482,12 +2443,7 @@ fn what_was_built_on_a_deferred_operation_moves_with_it() {
 async fn a_permanent_kernel_refusal_is_dead_lettered_at_once_and_a_missing_dependency_deferred() {
     let ops = canonical_ops();
     // Landed: the canonical batch committed, attested and resolved.
-    let mirror = StateMirror::genesis();
-    let batch1 =
-        assembler::assemble_batch(CHAIN_ID, CORE, 1000, ops.clone(), mirror.snapshot().await);
-    let (_, _, _, post1) = apply_batch_with_state(&batch1).unwrap();
-    mirror.advance(post1).await;
-    let landed = mirror.snapshot().await;
+    let landed = landed_after(ops.clone());
 
     let (valid, poison) =
         assembler::filter_applicable_ops(CHAIN_ID, CORE, 1001, &landed, pend(ops.clone()));
@@ -2506,13 +2462,7 @@ async fn a_permanent_kernel_refusal_is_dead_lettered_at_once_and_a_missing_depen
 
     // Nothing landed: what follows the commit names a missing dependency
     // and is deferred.
-    let (_, poison) = assembler::filter_applicable_ops(
-        CHAIN_ID,
-        CORE,
-        1000,
-        &empty_snapshot(),
-        pend(ops[1..].to_vec()),
-    );
+    let (_, poison) = filter_at_genesis(pend(ops[1..].to_vec()));
     let (deferrable, refused, _) =
         assembler::split_permanent_refusals(CHAIN_ID, CORE, 1000, &empty_snapshot(), poison);
     assert!(refused.is_empty(), "{refused:?}");
@@ -2523,8 +2473,7 @@ async fn a_permanent_kernel_refusal_is_dead_lettered_at_once_and_a_missing_depen
     // deferred, never refused on what has not landed.
     let mut replayed = ops.clone();
     replayed.push(ops[3].clone());
-    let (_, poison) =
-        assembler::filter_applicable_ops(CHAIN_ID, CORE, 1000, &empty_snapshot(), pend(replayed));
+    let (_, poison) = filter_at_genesis(pend(replayed));
     assert!(poison[0].1.contains("NoActiveOrders"), "{poison:?}");
     let (deferrable, refused, _) =
         assembler::split_permanent_refusals(CHAIN_ID, CORE, 1000, &empty_snapshot(), poison);
@@ -2568,12 +2517,12 @@ fn a_refusal_is_classified_on_the_fields_it_carries() {
     let (root_op, sub_op, root, sub, process_id, resolve_sig) = two_order_process();
     let both = landed_after(vec![root_op.clone(), sub_op.clone()]);
     // An order list shorter than the active orders only grows shorter.
-    let short = KernelOp::Resolve {
+    let short = resolve_of(
         process_id,
-        running_total: sub.running_total,
-        commitments: vec![root.clone()],
-        buyer_sig: resolve_sig.clone(),
-    };
+        sub.running_total,
+        vec![root.clone()],
+        resolve_sig.clone(),
+    );
     let (d, r, _) = split_alone(1001, &both, vec![short]);
     assert!(d.is_empty(), "{d:?}");
     assert!(
@@ -2594,12 +2543,12 @@ fn a_refusal_is_classified_on_the_fields_it_carries() {
         &domain,
         &make_signing_key(BUYER_KEY),
     );
-    let stale = KernelOp::Resolve {
+    let stale = resolve_of(
         process_id,
-        running_total: root.payment,
-        commitments: vec![root.clone(), sub.clone()],
-        buyer_sig: root_sig.clone(),
-    };
+        root.payment,
+        vec![root.clone(), sub.clone()],
+        root_sig.clone(),
+    );
     let (d, r, _) = split_alone(1001, &both, vec![stale]);
     assert!(d.is_empty(), "{d:?}");
     assert!(r[0].contains("StaleResolveAuthorization"), "{r:?}");
@@ -2607,30 +2556,25 @@ fn a_refusal_is_classified_on_the_fields_it_carries() {
     let root_only = landed_after(vec![root_op.clone()]);
     // A resolve authorization signed over a cumulative value not yet
     // reached waits for the order that may bring it.
-    let ahead = KernelOp::Resolve {
+    let ahead = resolve_of(
         process_id,
-        running_total: sub.running_total,
-        commitments: vec![root.clone(), sub.clone()],
-        buyer_sig: resolve_sig.clone(),
-    };
+        sub.running_total,
+        vec![root.clone(), sub.clone()],
+        resolve_sig.clone(),
+    );
     let (d, r, _) = split_alone(1001, &root_only, vec![ahead]);
     assert!(r.is_empty(), "{r:?}");
     assert!(d[0].contains("StaleResolveAuthorization"), "{d:?}");
     // A list longer than the active orders, and a cumulative value not yet
     // reached, wait for the orders that may complete them.
-    let long = KernelOp::Resolve {
+    let long = resolve_of(
         process_id,
-        running_total: root.payment,
-        commitments: vec![root.clone(), sub.clone()],
-        buyer_sig: root_sig.clone(),
-    };
+        root.payment,
+        vec![root.clone(), sub.clone()],
+        root_sig.clone(),
+    );
     let fifth = alloy_primitives::U256::from(5u64);
-    let later = Commitment {
-        payment: fifth,
-        running_total: sub.running_total + fifth,
-        salt: sub.salt + alloy_primitives::U256::from(1u64),
-        ..sub.clone()
-    };
+    let later = extending(&sub, sub.running_total, fifth, 1);
     let (d, r, _) = split_alone(1001, &root_only, vec![long, signed_commit_of(&later)]);
     assert!(r.is_empty(), "{r:?}");
     assert!(
@@ -2646,18 +2590,8 @@ fn a_refusal_is_classified_on_the_fields_it_carries() {
         salt: root.salt + alloy_primitives::U256::from(10u64),
         ..root.clone()
     };
-    let foreign = KernelOp::Resolve {
-        process_id,
-        running_total: root.payment,
-        commitments: vec![elsewhere],
-        buyer_sig: root_sig.clone(),
-    };
-    let own = KernelOp::Resolve {
-        process_id,
-        running_total: root.payment,
-        commitments: vec![sub.clone()],
-        buyer_sig: root_sig,
-    };
+    let foreign = resolve_of(process_id, root.payment, vec![elsewhere], root_sig.clone());
+    let own = resolve_of(process_id, root.payment, vec![sub.clone()], root_sig);
     let (d, r, _) = split_alone(1001, &root_only, vec![foreign, own]);
     assert_eq!(r.len(), 1, "{r:?}");
     assert!(r[0].contains("OrderNotCommitted"), "{r:?}");
@@ -2666,12 +2600,12 @@ fn a_refusal_is_classified_on_the_fields_it_carries() {
 
     // A resolve signed over a value beyond a resolved process's frozen one
     // is refused for good, never deferred as a value still to come.
-    let full = KernelOp::Resolve {
+    let full = resolve_of(
         process_id,
-        running_total: sub.running_total,
-        commitments: vec![root.clone(), sub.clone()],
-        buyer_sig: resolve_sig.clone(),
-    };
+        sub.running_total,
+        vec![root.clone(), sub.clone()],
+        resolve_sig.clone(),
+    );
     let resolved = landed_after(vec![root_op.clone(), sub_op.clone(), full]);
     let beyond_value = sub.running_total + fifth;
     let beyond = signed_resolve(
@@ -2845,12 +2779,12 @@ async fn mempool_refuses_a_resolve_listing_an_order_twice() {
     let (_, _, root, sub, process_id, resolve_sig) = two_order_process();
     let mp = mempool();
     let refused = mp
-        .submit(KernelOp::Resolve {
+        .submit(resolve_of(
             process_id,
-            running_total: sub.running_total,
-            commitments: vec![root.clone(), root],
-            buyer_sig: resolve_sig,
-        })
+            sub.running_total,
+            vec![root.clone(), root],
+            resolve_sig,
+        ))
         .await;
     match refused {
         Err(SubmitError::Invalid(why)) => assert!(why.contains("twice"), "{why}"),
@@ -3247,27 +3181,15 @@ async fn an_operation_that_never_applies_does_not_cut_an_honest_window_short() {
 
 #[tokio::test]
 async fn a_sub_order_filtered_behind_a_deferred_sub_order_is_dead_lettered_with_it() {
-    let (root_op, sub_op, root, sub, process_id, _) = two_order_process();
+    let (root_op, sub_op, root, sub, _, _) = two_order_process();
     let landed = landed_after(vec![root_op]);
     let order = signed_commit_of;
     let payment = alloy_primitives::U256::from(5u64);
     // The third order, after the second.
-    let third = Commitment {
-        process_id,
-        payment,
-        running_total: sub.running_total + payment,
-        salt: sub.salt + alloy_primitives::U256::from(1u64),
-        ..sub.clone()
-    };
+    let third = extending(&sub, sub.running_total, payment, 1);
     // An order of the same process that extends the root directly: it does
     // not need the second.
-    let beside = Commitment {
-        process_id,
-        payment,
-        running_total: root.payment + payment,
-        salt: sub.salt + alloy_primitives::U256::from(2u64),
-        ..sub.clone()
-    };
+    let beside = extending(&sub, root.payment, payment, 2);
     let ops = pend(vec![sub_op, order(&third), order(&beside)]);
     let (second, third_op, beside_op) = (ops[0].clone(), ops[1].clone(), ops[2].clone());
 
@@ -3391,12 +3313,7 @@ fn a_chain_of_99_sub_orders_behind_an_unread_one_is_marked_within_the_cap() {
     let mut chain = Vec::new();
     let mut prev = sub.clone();
     for i in 0..98u64 {
-        let next = Commitment {
-            payment,
-            running_total: prev.running_total + payment,
-            salt: sub.salt + alloy_primitives::U256::from(10 + i),
-            ..sub.clone()
-        };
+        let next = extending(&sub, prev.running_total, payment, 10 + i);
         chain.push(signed_commit_of(&next));
         prev = next;
     }
@@ -4076,12 +3993,12 @@ async fn admission_refuses_an_operation_on_a_process_or_order_the_relay_neither_
     let ops = canonical_ops();
     let root = canonical_commitment();
     let process = derive_commitment_ids(&domain(), &root).1;
-    let sub = Commitment {
+    let template = Commitment {
         process_id: process,
         salt: alloy_primitives::U256::from(77u64),
-        running_total: root.payment + root.payment,
         ..root.clone()
     };
+    let sub = extending(&template, root.payment, root.payment, 0);
     for (op, what) in [
         (ops[3].clone(), "resolve"),
         (ops[1].clone(), "seller attestation"),
@@ -4172,11 +4089,10 @@ async fn admission_refuses_a_commit_whose_bonds_it_cannot_read() {
     // The chain cannot be asked: the bonds are unverified, so the commit is
     // refused (retry), never queued, and the answer carries no URL.
     let state = AppState {
-        funding: Some(figaro_sequencer::submitter::FundingGate {
-            rpc_url: "http://127.0.0.1:1/v2/secret-key".to_string(),
-            verifier: CORE,
-            chain_id: CHAIN_ID,
-        }),
+        funding: Some(test_funding_gate(
+            "http://127.0.0.1:1/v2/secret-key".to_string(),
+            CORE,
+        )),
         payments: Some(test_gate("http://127.0.0.1:1/v2/secret-key".to_string())),
         ..test_app_state()
     };
