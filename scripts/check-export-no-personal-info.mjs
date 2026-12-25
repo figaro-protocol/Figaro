@@ -168,13 +168,14 @@ function selfTest() {
         ['quiet: another author with the given name', 'Acquisti, Jane, Curtis Taylor, and Liad Wagman. 2016.', { tokens: ['jane'] }, false],
     ];
     let failed = 0;
-    for (const [label, text, opts, fires] of cases) {
-        const got = scanText(text, opts).length > 0;
+    // One case: whether the scan fired, against whether it should have.
+    const expect = (label, got, fires) => {
         if (got !== fires) {
             failed++;
             console.log(`  FAIL ${label}`);
         } else console.log(`  ok   ${label}`);
-    }
+    };
+    for (const [label, text, opts, fires] of cases) expect(label, scanText(text, opts).length > 0, fires);
     // A published PDF is read through its text layer: an email in it fires,
     // and a PDF without one is quiet.
     const dir = mkdtempSync(join(tmpdir(), 'personal-info-'));
@@ -184,11 +185,7 @@ function selfTest() {
     ];
     for (const [label, text, fires] of pdfCases) {
         writeFileSync(join(dir, 'paper.pdf'), minimalPdf(text));
-        const got = scanDir(dir, []).length > 0;
-        if (got !== fires) {
-            failed++;
-            console.log(`  FAIL ${label}`);
-        } else console.log(`  ok   ${label}`);
+        expect(label, scanDir(dir, []).length > 0, fires);
     }
     // The two founding papers skip the private-token check only.
     mkdirSync(join(dir, 'papers'));
@@ -201,10 +198,7 @@ function selfTest() {
         writeFileSync(join(dir, rel), minimalPdf(text));
         const got = scanDir(dir, ['jane example']).length > 0;
         rmSync(join(dir, rel));
-        if (got !== fires) {
-            failed++;
-            console.log(`  FAIL ${label}`);
-        } else console.log(`  ok   ${label}`);
+        expect(label, got, fires);
     }
     rmSync(dir, { recursive: true, force: true });
     const total = cases.length + pdfCases.length + foundingCases.length;

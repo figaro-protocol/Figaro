@@ -14,6 +14,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { collectors } from "./check-deployment-collectors.mjs";
 import { checkHeldValues, contentUrl } from "./check-deployment-held-values.mjs";
 
 const HINT = { reader: "some-standard", contracts: { "7": {} }, values: { a: ["A"], b: ["B"] } };
@@ -31,9 +32,7 @@ const specHeldValues = (spec) => {
 };
 
 async function run({ docs, held = { kind: "held", values: ["a", "b"] }, clauses, absent }) {
-    const passed = [];
-    const failed = [];
-    const notes = [];
+    const seen = collectors();
     await checkHeldValues({
         clauses: clauses ?? Object.keys(docs).map((uri, i) => ({ key: docs[uri]?.k ?? `0x${String(i).repeat(64)}`, uri, withdrawn: false })),
         fetchSpec: async (uri) => docs[uri] ?? null,
@@ -42,11 +41,9 @@ async function run({ docs, held = { kind: "held", values: ["a", "b"] }, clauses,
         readOutcome: async () => held,
         chainId: 7,
         absent,
-        ok: (l) => passed.push(l),
-        bad: (l, why) => failed.push(`${l}: ${why}`),
-        note: (n) => notes.push(n),
+        ...seen,
     });
-    return { passed, failed, notes };
+    return seen;
 }
 
 test("every value the hint names is held: passes", async () => {
