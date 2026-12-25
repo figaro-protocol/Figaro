@@ -20,7 +20,7 @@
         },
         {
             "question": "What do I need before my first order?",
-            "answer": "A wallet with a little ETH for gas, and the token this process design is priced in for your bond. The merchant bonds twice the price of the meal. The courier's order follows the merchant's, so the courier bonds twice the running total through its order: the meal and the delivery together."
+            "answer": "A wallet with a little ETH, and the token this process design is priced in for your bond. The ETH pays the gas, and the order fee for whoever sends an order's commit: a third of the order's gas, which the Figaro site and the SDK send with each commit and no contract charges. The merchant bonds twice the price of the meal. The courier's order follows the merchant's, so the courier bonds twice the running total through its order: the meal and the delivery together."
         },
         {
             "question": "How and when am I paid?",

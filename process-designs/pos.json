@@ -9,7 +9,7 @@
         },
         {
             "question": "What does the buyer need?",
-            "answer": "A wallet, a little ETH for gas, and twice the item's price in the token you price in. That is the buyer's bond, and the price is paid to you out of it when they resolve. A buyer without a wallet cannot use this process design."
+            "answer": "A wallet, a little ETH, and twice the item's price in the token you price in. The ETH pays the gas, and the order fee for whichever of you sends the order's commit: a third of the order's gas, which the Figaro site and the SDK send with each commit and no contract charges. The tokens are the buyer's bond, and the price is paid to you out of it when they resolve. A buyer without a wallet cannot use this process design."
         },
         {
             "question": "What do I put up, and when am I paid?",
