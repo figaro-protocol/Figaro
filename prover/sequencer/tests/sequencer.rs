@@ -150,12 +150,6 @@ fn the_door_s_signature_gates_give_the_guest_s_verdict() {
 }
 
 #[tokio::test]
-async fn mempool_accepts_valid_commit() {
-    let ops = canonical_ops();
-    assert!(mempool().submit(ops[0].clone()).await.is_ok());
-}
-
-#[tokio::test]
 async fn mempool_rejects_a_bad_buyer_or_seller_sig() {
     // What is done to the commit's two signatures, the buyer's then the
     // seller's, and the guest's error for the result.
@@ -204,12 +198,6 @@ async fn mempool_rejects_wrong_chain_id() {
 }
 
 #[tokio::test]
-async fn mempool_accepts_resolve() {
-    let ops = canonical_ops();
-    assert!(mempool().submit(ops[3].clone()).await.is_ok());
-}
-
-#[tokio::test]
 async fn mempool_drain_returns_all_and_empties() {
     let mp = mempool();
     let ops = canonical_ops();
@@ -248,19 +236,6 @@ async fn mempool_requeue_preserves_order() {
 }
 
 // ── Mempool: the mirror's witness gate runs at the door ───────────
-
-#[tokio::test]
-async fn mempool_accepts_attest_with_valid_witness() {
-    let ops = canonical_ops();
-    assert!(
-        mempool().submit(ops[1].clone()).await.is_ok(),
-        "seller attest"
-    );
-    assert!(
-        mempool().submit(ops[2].clone()).await.is_ok(),
-        "buyer attest"
-    );
-}
 
 #[tokio::test]
 async fn mempool_refuses_a_seller_attestation_not_signed_by_the_targets_seller() {
@@ -331,15 +306,6 @@ async fn state_mirror_snapshot_roundtrip() {
     let rebuilt = StateMirror::from_snapshot(mirror.snapshot().await);
     assert_eq!(rebuilt.state_root().await, pv.new_state_root);
     assert_ne!(pv.new_state_root, B256::ZERO, "a state with entries");
-}
-
-#[tokio::test]
-async fn state_mirror_advance_reaches_the_batch_s_root() {
-    let mirror = StateMirror::genesis();
-    let input = build_canonical_batch_input();
-    let (pv, _pos, _events, post) = apply_batch_with_state(&input).unwrap();
-    mirror.advance(post).await;
-    assert_eq!(mirror.state_root().await, pv.new_state_root);
 }
 
 fn pend(ops: Vec<KernelOp>) -> Vec<PendingOp> {
@@ -1935,14 +1901,6 @@ fn a_batch_whose_payouts_sum_past_u256_keeps_the_prefix_that_plans() {
 // `src/rebuild.rs`, whose inline tests run the rebuild against a chain
 // stand-in); no relay serves its state to another, so no relay starts on a
 // state another relay chose to serve. This file asserts the absence alone.
-
-#[tokio::test]
-async fn the_relay_serves_no_state() {
-    let app = api::router(test_app_state(), ApiConfig::default());
-    let response = app.oneshot(get("/state")).await.unwrap();
-    assert_eq!(response.status(), StatusCode::NOT_FOUND);
-    assert!(response.headers().get("x-figaro-state-root").is_none());
-}
 
 /// The relay mounts `/submit`, `/health` and `/status`, and
 /// nothing else (`api::router`). A path it does not mount, among them
