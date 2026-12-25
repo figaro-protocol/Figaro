@@ -132,7 +132,7 @@
         },
         {
             "label": "three-entries-a-parent-edge-and-terms",
-            "processDesignHash": "0x95f3d667d08285cf142545428535a7f3c45ed89c1d1eee6beb85b1ba85183ad2",
+            "processDesignHash": "0xa14147b1c15902a365a61a8ee064533f58cafa1e6a4e943de84bbd73b5514e0f",
             "agreements": [
                 {
                     "id": "agreement-0",
@@ -141,16 +141,16 @@
                     "agreementContentHash": "0xbf64352c6d5c79a296c8ed70f1e17c7b4dde0bd4c418775045e069cdc8c74fef",
                     "leaf": "0x3ee2f68511fe9c852d7c6d58813896002f2a05810ad3bc64e85517ab60ca9d03",
                     "membershipProof": [
-                        "0x0e88406344777773d40348866783e22bdb30814db383aed86f1d30878f363508",
-                        "0x7824502a324263860f7f755d80b740bdc1d40dc1c385e00978ab2ca35f5b1d49"
+                        "0xf6e33a9cd795e6d1ec2dd834d712384805d56a983765753cd079910fc922f424",
+                        "0xacafb5b54e9c5c6489aef3e2376f36fa1e4314de48e4777d22efaa5122ab543f"
                     ],
                     "provenance": {
                         "leafKey": "0x26dc18a2251a8f4629ada6df88b7c98553e011c08682d28ce5bb51a441227dc6",
                         "agreementHash": "0xdec26459c3b6f93877ee9dbbacf8852d28a87d8bbf99fa4f32b33953d43d935c",
-                        "processDesignHash": "0x95f3d667d08285cf142545428535a7f3c45ed89c1d1eee6beb85b1ba85183ad2",
-                        "clauseData": "{\"agreementHash\":\"0xdec26459c3b6f93877ee9dbbacf8852d28a87d8bbf99fa4f32b33953d43d935c\",\"processDesignHash\":\"0x95f3d667d08285cf142545428535a7f3c45ed89c1d1eee6beb85b1ba85183ad2\"}",
-                        "clauseDataHash": "0x271aa9362651d0e288a91412ef3759a89bf21823c11d942f5e9f39bd4061c714",
-                        "leaf": "0xcf8e3f250d1c1edc32cf0e4cb317d7c81d2a2d9bcc1ad5436c7f217511c72c2e"
+                        "processDesignHash": "0xa14147b1c15902a365a61a8ee064533f58cafa1e6a4e943de84bbd73b5514e0f",
+                        "clauseData": "{\"agreementHash\":\"0xdec26459c3b6f93877ee9dbbacf8852d28a87d8bbf99fa4f32b33953d43d935c\",\"processDesignHash\":\"0xa14147b1c15902a365a61a8ee064533f58cafa1e6a4e943de84bbd73b5514e0f\"}",
+                        "clauseDataHash": "0x8bc5185f04cdc72493865df8eb400b060a634a292f666df78128c594a68ab3f3",
+                        "leaf": "0xced0d729809fad27a882c5f11c8de5cdcd9190d1283c00bd8c039a31e5ad0f27"
                     }
                 },
                 {
@@ -160,16 +160,16 @@
                     "agreementContentHash": "0x079f15ebca82828ba91735827f630e8084b0a8233023b25097ca867f825e8cb2",
                     "leaf": "0x0e88406344777773d40348866783e22bdb30814db383aed86f1d30878f363508",
                     "membershipProof": [
-                        "0x3ee2f68511fe9c852d7c6d58813896002f2a05810ad3bc64e85517ab60ca9d03",
-                        "0x7824502a324263860f7f755d80b740bdc1d40dc1c385e00978ab2ca35f5b1d49"
+                        "0x24a009030a3b8065e49fbee2eb9807d3aa9d6a7590cfd1d7c808106e61c3dbbe",
+                        "0x00d436292bfbc09676f035e76387eec9b1c2fd2deadd1be9598e1f4d688b4059"
                     ],
                     "provenance": {
                         "leafKey": "0x26dc18a2251a8f4629ada6df88b7c98553e011c08682d28ce5bb51a441227dc6",
                         "agreementHash": "0xdec26459c3b6f93877ee9dbbacf8852d28a87d8bbf99fa4f32b33953d43d935c",
-                        "processDesignHash": "0x95f3d667d08285cf142545428535a7f3c45ed89c1d1eee6beb85b1ba85183ad2",
-                        "clauseData": "{\"agreementHash\":\"0xdec26459c3b6f93877ee9dbbacf8852d28a87d8bbf99fa4f32b33953d43d935c\",\"processDesignHash\":\"0x95f3d667d08285cf142545428535a7f3c45ed89c1d1eee6beb85b1ba85183ad2\"}",
-                        "clauseDataHash": "0x271aa9362651d0e288a91412ef3759a89bf21823c11d942f5e9f39bd4061c714",
-                        "leaf": "0xcf8e3f250d1c1edc32cf0e4cb317d7c81d2a2d9bcc1ad5436c7f217511c72c2e"
+                        "processDesignHash": "0xa14147b1c15902a365a61a8ee064533f58cafa1e6a4e943de84bbd73b5514e0f",
+                        "clauseData": "{\"agreementHash\":\"0xdec26459c3b6f93877ee9dbbacf8852d28a87d8bbf99fa4f32b33953d43d935c\",\"processDesignHash\":\"0xa14147b1c15902a365a61a8ee064533f58cafa1e6a4e943de84bbd73b5514e0f\"}",
+                        "clauseDataHash": "0x8bc5185f04cdc72493865df8eb400b060a634a292f666df78128c594a68ab3f3",
+                        "leaf": "0xced0d729809fad27a882c5f11c8de5cdcd9190d1283c00bd8c039a31e5ad0f27"
                     }
                 },
                 {
@@ -179,24 +179,24 @@
                     "agreementContentHash": "0x431a1a1a2f5e38933b68fa3ff8eb0961d1d9ce0b98b1b8da8d3e44b0a16c4e3c",
                     "leaf": "0xf6e33a9cd795e6d1ec2dd834d712384805d56a983765753cd079910fc922f424",
                     "membershipProof": [
-                        "0xd42d3bdd6a38a0cd8a9b55f6d4f73ee04308b0b3759b7765562af312fe5ed5be",
-                        "0x42a0f5a540cbda89fe2e68c18b17d6f3bd1e1d3b6a3f865289eaa6c5bfd0b2a0"
+                        "0x3ee2f68511fe9c852d7c6d58813896002f2a05810ad3bc64e85517ab60ca9d03",
+                        "0xacafb5b54e9c5c6489aef3e2376f36fa1e4314de48e4777d22efaa5122ab543f"
                     ],
                     "provenance": {
                         "leafKey": "0x26dc18a2251a8f4629ada6df88b7c98553e011c08682d28ce5bb51a441227dc6",
                         "agreementHash": "0x1b809219ed13a40d1de3cad0988b3e477120005995f7e73464778ccb9375cda6",
-                        "processDesignHash": "0x95f3d667d08285cf142545428535a7f3c45ed89c1d1eee6beb85b1ba85183ad2",
-                        "clauseData": "{\"agreementHash\":\"0x1b809219ed13a40d1de3cad0988b3e477120005995f7e73464778ccb9375cda6\",\"processDesignHash\":\"0x95f3d667d08285cf142545428535a7f3c45ed89c1d1eee6beb85b1ba85183ad2\"}",
-                        "clauseDataHash": "0xd71fdc4182bf9c01a996b137daf326c572d212dca3f38f00b41fdf049d2af2f8",
-                        "leaf": "0xf48fe32ca21014f57518d5cc67241febf4977873365f489077076741111c3248"
+                        "processDesignHash": "0xa14147b1c15902a365a61a8ee064533f58cafa1e6a4e943de84bbd73b5514e0f",
+                        "clauseData": "{\"agreementHash\":\"0x1b809219ed13a40d1de3cad0988b3e477120005995f7e73464778ccb9375cda6\",\"processDesignHash\":\"0xa14147b1c15902a365a61a8ee064533f58cafa1e6a4e943de84bbd73b5514e0f\"}",
+                        "clauseDataHash": "0x63830ebc636c17e7e0ebc30a61868c2aa443378b1e07d80a404d3e52b791a407",
+                        "leaf": "0x6f5761a0642e34448b106b3e19169ca44e0166137e5519efae783e9b3c80d6cf"
                     }
                 }
             ],
             "terms": {
-                "leafKey": "0xbdf48ee3d0ff6f6b211316965c6cd277c8ded71e20c15f83f40255b202665bbe",
+                "leafKey": "0xd05f5aca9d522dbbb67ba5df2af9501782c8c19ead8cd644d323f772235c65c0",
                 "termsBytes": "{\"0xaa47b258b14c77b27353f94c8b21089168870ae2cc1c4b50d69ffa273ad117ea\":{\"applicableLaw\":\"ch\",\"forum\":\"Zurich\",\"language\":\"en\"}}",
                 "clauseDataHash": "0x8035854cc0ab69de64df62a548c398f59bdfe9e7c21cb3975e047e49beeac7de",
-                "leaf": "0xd42d3bdd6a38a0cd8a9b55f6d4f73ee04308b0b3759b7765562af312fe5ed5be"
+                "leaf": "0x24a009030a3b8065e49fbee2eb9807d3aa9d6a7590cfd1d7c808106e61c3dbbe"
             }
         }
     ]

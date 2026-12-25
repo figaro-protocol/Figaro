@@ -1,7 +1,7 @@
 {
     "figaro-acceptance-criteria": "0x7ab4be12405c0b1dd7673fdb2dde2f3c1f6e287ebdbddb33e05f8452b76f34dc",
     "figaro-applicable-law": "0xaa47b258b14c77b27353f94c8b21089168870ae2cc1c4b50d69ffa273ad117ea",
-    "figaro-arbitration-kleros-core": "0x4cbbf5be45ed22ca03f1d58c108ad2de903ce4d2dd61e26b9d45960a5a67b09c",
+    "figaro-arbitration-kleros-core": "0x6d5b6e19271f44bd26014d1139e411d2dc2e67dc10c64b73dae14f5826830f7d",
     "figaro-arbitration-kleros": "0x78272bee074aef76a976cd84fbb12015725f75dfddb1786d7644b9f5cac26258",
     "figaro-cargo": "0x8d0a057111f3f1782669938d4cb2c14b8e39418158f89224de27814e5482b0b7",
     "figaro-chain-of-custody": "0xb0392511e781744206f1a0a39c1d085373cdc31af97ab9d886f4b42ca1d2fca1",
@@ -26,5 +26,5 @@
     "figaro-property-transfer": "0xc022231f1a4bbef3e4d95febaa99300b3f4a2843830adf0808efa71ff94c84a4",
     "figaro-proximity-policy": "0x46b78868319525d7b0095e1f75621044f5240cbd6fc4f95a5a0c21ebdb9ef8b9",
     "figaro-schedule": "0x15689ef0e977e846b08883ca88029108d58e1e06706393fb40ee70353f43e4a4",
-    "figaro-utility-token": "0x301ce6500f6ba360025b42f6798d3d0d57251b35402ddc5520e37ff6a64c7f64"
+    "figaro-utility-token": "0x9d0ada60fefd231007f0850ef221958ee3545d7a7d890c9ae053f087ca914be8"
 }
