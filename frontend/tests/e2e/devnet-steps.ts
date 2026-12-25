@@ -720,6 +720,8 @@ export function designates(
 /** `merchant`'s binding of the delivery design names no courier, read from its pinned profile. */
 export async function expectNoCourierDesignated(merchant: Hex, deliveryHash: Hex, message: string): Promise<void> {
     const binding = (await memberProfileBindings(merchant)).find((b) => isBindingOf(b, deliveryHash));
+    // A profile that cannot be read binds nothing, and nothing designates no one: the binding has to be there first.
+    expect(binding, `${message}: the merchant's profile binds the delivery design`).toBeDefined();
     expect(designates(binding, deliveryClauseKeys().courier), message).toBe(false);
 }
 
