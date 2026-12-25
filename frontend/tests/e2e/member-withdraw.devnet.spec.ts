@@ -83,10 +83,11 @@ test.describe('MembersRegistry leave + claim (devnet)', () => {
             address: registry, abi: MEMBERS_REGISTRY_ABI, functionName: 'registrationDeposit',
         }) as bigint;
         const registryBefore = await client.getBalance({ address: registry });
-        const pendingBefore = (await client.readContract({
+        const pendingOf = async () => (await client.readContract({
             address: registry, abi: MEMBERS_REGISTRY_ABI,
             functionName: 'pendingDeposit', args: [SELLER_ADDR as Hex],
         })) as bigint;
+        const pendingBefore = await pendingOf();
 
         expect(await isSurfaced(), 'surfaced before leaving').toBe(true);
 
@@ -109,10 +110,7 @@ test.describe('MembersRegistry leave + claim (devnet)', () => {
         // balance behind (requests accumulate by design), so an absolute assert
         // would fail on a re-used chain for the wrong reason.
         expect(
-            (await client.readContract({
-                address: registry, abi: MEMBERS_REGISTRY_ABI,
-                functionName: 'pendingDeposit', args: [SELLER_ADDR as Hex],
-            })) as bigint - pendingBefore,
+            await pendingOf() - pendingBefore,
             'exactly this registration\'s stake became pending',
         ).toBe(deposit);
 
@@ -147,10 +145,7 @@ test.describe('MembersRegistry leave + claim (devnet)', () => {
             // any a crashed earlier run left unclaimed.
             .toBe((registryBefore - pendingBefore - deposit).toString());
         expect(
-            (await client.readContract({
-                address: registry, abi: MEMBERS_REGISTRY_ABI,
-                functionName: 'pendingDeposit', args: [SELLER_ADDR as Hex],
-            })) as bigint,
+            await pendingOf(),
             'nothing stays pending after the reclaim',
         ).toBe(0n);
 

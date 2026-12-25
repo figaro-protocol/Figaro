@@ -303,6 +303,16 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
             expect(await fetchWitnessBytes(contentRef), 'the published substance resolves from its own fingerprint')
                 .toBe(content);
         };
+        /** The process's attestations carry this clause and this content
+         *  fingerprint. */
+        const expectAttested = async (clauseKey: Hex, contentRef: Hex, message: string) => {
+            expect(
+                (await attestations({ processId })).some((log) =>
+                    (log.args.clauseId as string).toLowerCase() === clauseKey.toLowerCase()
+                    && (log.args.contentRef as string).toLowerCase() === contentRef.toLowerCase()),
+                message,
+            ).toBe(true);
+        };
         const attestClause = async (opts: {
             role: 'buyer' | 'seller';
             who: typeof client;
@@ -318,13 +328,7 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
             const contentRef = keccak256(content);
             if (opts.publish) await publishWitness(content, contentRef);
             await attestDirect(opts.who, opts.role, order, clauseKey, stage, contentRef);
-            const landed = await attestations({ processId });
-            expect(
-                landed.some((log) =>
-                    (log.args.clauseId as string).toLowerCase() === clauseKey.toLowerCase()
-                    && (log.args.contentRef as string).toLowerCase() === contentRef.toLowerCase()),
-                `the ${opts.spec.clauseId} attestation landed with its content fingerprint`,
-            ).toBe(true);
+            await expectAttested(clauseKey, contentRef, `the ${opts.spec.clauseId} attestation landed with its content fingerprint`);
             return { clauseKey, contentRef, content };
         };
         // The buyer's provenance attestation — the public attribution link:
@@ -340,12 +344,7 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
             address: coordinator, abi: ATTESTATION_COORDINATOR_ABI, functionName: 'attestAsBuyer',
             args: [order.commitment, prov.clauseId, prov.stage, prov.clauseDataHash, prov.proof, prov.contentRef],
         });
-        expect(
-            (await attestations({ processId })).some((log) =>
-                (log.args.clauseId as string).toLowerCase() === PROVENANCE_LEAF_KEY.toLowerCase()
-                && (log.args.contentRef as string).toLowerCase() === prov.contentRef.toLowerCase()),
-            'the provenance leaf attestation landed under the reserved key',
-        ).toBe(true);
+        await expectAttested(PROVENANCE_LEAF_KEY, prov.contentRef, 'the provenance leaf attestation landed under the reserved key');
         // The seller's geo attestation — published: the decoded overlay leg.
         const geoAttested = await attestClause({ role: 'seller', who: surveyor, clauseKey: geoKey, spec: geoSpec, publish: true });
         expect(geoAttested.clauseKey).toBe(geoKey);
@@ -705,6 +704,10 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
             // the path its operator reads it from.
             const bearerToken = fs.readFileSync(tokenFile, 'utf-8').trim();
             expect(bearerToken, 'the analyst wrote its bearer token to the configured file').toMatch(/^[0-9a-f]{64}$/);
+            /** One analyst route, asked with the bearer token. */
+            const askAsBearer = (route: string) => fetch(`${ANALYST_URL}${route}`, {
+                headers: { authorization: `Bearer ${bearerToken}` },
+            });
 
             // ── OUT-OF-BAND folds: the same raw event scans a stranger runs.
             //    Nothing below is read back from the analyst it checks. ──
@@ -720,9 +723,7 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
             }
 
             // ── /status: the corpus is exactly the chain's own record. ──
-            const status = await (await fetch(`${ANALYST_URL}/status`, {
-                headers: { authorization: `Bearer ${bearerToken}` },
-            })).json() as AnalystStatusWire;
+            const status = await (await askAsBearer('/status')).json() as AnalystStatusWire;
             expect(status.chainId, 'the corpus is this chain').toBe(LOCAL_ANVIL.id);
             expect(status.orderCommitted, 'commit count equals the event fold').toBe(allCommitted.length);
             expect(status.orderResolved).toBe(allResolved.length);
@@ -766,9 +767,7 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
             expect(recProcess, 'the asked-about process is in the record').toBeTruthy();
             expect(recProcess!.resolved).toBe(resolvedProcessIds.has(pid));
 
-            const story = await (await fetch(`${ANALYST_URL}/queries/trade-story?process=${latest.args.processId}`, {
-                headers: { authorization: `Bearer ${bearerToken}` },
-            })).json() as {
+            const story = await (await askAsBearer(`/queries/trade-story?process=${latest.args.processId}`)).json() as {
                 found: boolean;
                 resolution: { resolved: boolean; orders: Array<{ orderHash: string; payment: string; lockedBuyerBond: string; lockedSellerBond: string }> };
                 overlays: Array<{ universe: string; clauseKey: string }>;
@@ -805,9 +804,7 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
 
             const unauthorizedShape = await fetch(`${ANALYST_URL}/queries/market-shape`);
             expect(unauthorizedShape.status, 'market shape answers no caller without the bearer token').toBe(401);
-            const shape = await (await fetch(`${ANALYST_URL}/queries/market-shape`, {
-                headers: { authorization: `Bearer ${bearerToken}` },
-            })).json() as {
+            const shape = await (await askAsBearer('/queries/market-shape')).json() as {
                 groups: unknown[]; unattributedProcessCount: number;
                 valueFlow: { edges: Array<Record<string, unknown>> };
             };
