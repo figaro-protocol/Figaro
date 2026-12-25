@@ -40,7 +40,7 @@
  */
 import { keccak256, toHex } from "viem";
 import type { HandoffChannel } from "@figaro-protocol/sdk/handoff";
-import { decryptCeremonyBlob, requestCeremonyKey, sendCeremonyBlob, type SignChannelAuth } from "./ceremony";
+import { openCeremonyBlob, requestCeremonyKey, sendCeremonyBlob, type SignChannelAuth } from "./ceremony";
 
 export type { SignChannelAuth };
 
@@ -162,10 +162,5 @@ export async function decryptAddressDetail(params: {
     orderId: string;
     blobB64: string;
 }): Promise<AddresseeBlock | null> {
-    const plain = await decryptCeremonyBlob({
-        myAddress: params.myAddress,
-        ceremonyId: params.orderId,
-        blobB64: params.blobB64,
-    });
-    return plain === null ? null : tryDecodeAddresseeBlock(plain);
+    return openCeremonyBlob(params, params.orderId, tryDecodeAddresseeBlock);
 }
