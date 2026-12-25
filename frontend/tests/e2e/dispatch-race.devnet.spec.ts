@@ -54,24 +54,24 @@
  */
 import { test, expect } from './devnet-multi-test';
 import { parseUnits, type Hex } from 'viem';
-import { privateKeyToAccount, mnemonicToAccount } from 'viem/accounts';
+import { privateKeyToAccount } from 'viem/accounts';
 import {
     confirmAgreementPreviews, fillDeliveryCheckout, readLocalDeploymentConfig, publishSealingKeys, standAtDeliveryDevice, localPublicClient,
 } from './devnet-helpers';
-import { ANVIL_ACCOUNTS, ANVIL_KEYS, ANVIL_MNEMONIC } from '../anvilAccounts';
+import { ANVIL_ACCOUNTS, ANVIL_KEYS } from '../anvilAccounts';
 import { calculateBonds } from '@figaro-protocol/sdk';
-import { TEST_TOKEN_ABI, committedOrders, confirmPreview, mintTestTokens, openCheckout, placeOrder, resolveProcess, seedCourier, sendSealed, tokenBalance, chooseMethod, ensureDeliveryBound, expectNoCourierDesignated, tokenAllowance, sendAs, openOrders, acceptOrderAs, raceCandidateRows, answerDraftInTab, closeRace, submitReadyOrder } from './devnet-steps';
+import { TEST_TOKEN_ABI, committedOrders, confirmPreview, mintTestTokens, openCheckout, placeOrder, resolveProcess, seedCourier, sendSealed, tokenBalance, chooseMethod, ensureDeliveryBound, expectNoCourierDesignated, tokenAllowance, sendAs, openOrders, acceptOrderAs, raceCandidateRows, answerDraftInTab, closeRace, submitReadyOrder, tradeBalances } from './devnet-steps';
 
 const BUYER = ANVIL_ACCOUNTS[14] as Hex; // shared wallet — every assert is a delta
-const MERCHANT = mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 6 }).address as Hex; // Ridgeway Hardware
+const MERCHANT = ANVIL_ACCOUNTS[6] as Hex; // Ridgeway Hardware
 
 // The racing couriers — seeded sellers no spec references, re-seeded here
 // with distinct posted prices (the canonical seeder is idempotent; other
 // specs DISCOVER sellers, never assume their catalogs).
 const COURIER_CHEAP_KEY = ANVIL_KEYS[25];
 const COURIER_DEAR_KEY = ANVIL_KEYS[26];
-const COURIER_CHEAP = privateKeyToAccount(COURIER_CHEAP_KEY).address as Hex; // 2 MOCK
-const COURIER_DEAR = privateKeyToAccount(COURIER_DEAR_KEY).address as Hex;   // 3 MOCK
+const COURIER_CHEAP = ANVIL_ACCOUNTS[25] as Hex; // 2 MOCK
+const COURIER_DEAR = ANVIL_ACCOUNTS[26] as Hex;   // 3 MOCK
 const CHEAP_PRICE = '2';
 const DEAR_PRICE = '3';
 
@@ -114,6 +114,7 @@ test.describe('DISPATCH RACE — countersign-first market formation, zero contra
         const [buyer0, merchant0, cheap0, dear0, core0] = await Promise.all([
             balanceOf(BUYER), balanceOf(MERCHANT), balanceOf(COURIER_CHEAP), balanceOf(COURIER_DEAR), balanceOf(core),
         ]);
+        const rootTrade = await tradeBalances(BUYER, MERCHANT);
 
         // Every order goes sealed to its recipient's published key: each wallet
         // this run sends an order to publishes one first, in this context.
@@ -173,12 +174,7 @@ test.describe('DISPATCH RACE — countersign-first market formation, zero contra
         const rootEvent = await acceptOrderAs(page, MERCHANT, 'the merchant', queryCommitted);
         const processId = rootEvent.args.processId!;
         const rootBonds = calculateBonds(rootEvent.args.runningTotal!, rootEvent.args.payment!);
-        {
-            const [b, m, c] = await Promise.all([balanceOf(BUYER), balanceOf(MERCHANT), balanceOf(core)]);
-            expect(buyer0 - b, 'after root: buyer down by its buyer bond').toBe(rootBonds.buyerBond);
-            expect(merchant0 - m, 'after root: merchant down by its seller bond').toBe(rootBonds.sellerBond);
-            expect(c - core0, 'after root: escrow up by both bonds').toBe(rootBonds.buyerBond + rootBonds.sellerBond);
-        }
+        await rootTrade.expectBonded(rootEvent.args, 'after root: ');
 
         // The winner's allowance to the Core, and its approvals since a block.
         const allowanceOf = () => tokenAllowance(token, COURIER_CHEAP, core);

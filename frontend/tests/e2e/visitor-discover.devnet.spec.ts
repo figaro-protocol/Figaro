@@ -14,10 +14,9 @@
  * Requires Anvil + ./scripts/deploy-local.sh + populate-test-data + Kubo + :3100.
  */
 import { test, expect } from '@playwright/test';
-import { mnemonicToAccount } from 'viem/accounts';
+import type { Hex } from 'viem';
 import { discoverAnchoredProcessDesigns, memberProfileBindings } from './devnet-helpers';
-import { collectConsoleErrors } from './test-helpers';
-import { ANVIL_MNEMONIC } from '../anvilAccounts';
+import { collectConsoleErrors, ANVIL_ACCOUNTS } from './test-helpers';
 
 /** populate-test-data.mjs owns anvil[5..12]; the names are its rows. */
 const POPULATE_SELLERS = [
@@ -30,7 +29,7 @@ test.describe('/discover as a visitor (devnet)', () => {
         const anchored = new Set((await discoverAnchoredProcessDesigns()).map((a) => a.processDesignHash.toLowerCase()));
         expect(anchored.size, 'populate anchored at least one process design').toBeGreaterThan(0);
         for (const [index, name] of POPULATE_SELLERS) {
-            const address = mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: index }).address;
+            const address = ANVIL_ACCOUNTS[index] as Hex;
             const bindings = await memberProfileBindings(address);
             expect(bindings.length, `${name} (anvil[${index}]) binds a process design`).toBeGreaterThan(0);
             expect(

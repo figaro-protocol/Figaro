@@ -29,7 +29,7 @@ import { failed } from '../../scripts/url-host.mjs';
 // identity (processDesignHash). Nothing is re-implemented here.
 import { MEMBERS_REGISTRY_ABI, ERC20_ABI } from '@figaro-protocol/sdk';
 import {
-    AGREEMENTS_DIR, PROCESS_DESIGNS_DIR, LOCAL_ANVIL, anchorBuiltProcessDesign, loadAuthoredSpecs, pinFile, pinJSON,
+    AGREEMENTS_DIR, LOCAL_ANVIL, anchorBuiltProcessDesign, loadAuthoredSpecs, pinJSON,
     deployedProcessDesignHash, loadAuthoredAgreements,
     populateClauses, populateReferenceProcessDesigns, registrarAccount, sendCall,
 } from './populate-clauses.mjs';
@@ -170,21 +170,14 @@ async function main() {
     //  and process design already bound and skips them: processDesignHash and every
     //  agreement hash are content-derived, the registries' `bindings` read is
     //  the already-registered test, and first write wins whoever the
-    //  registrar. It still anchors them on a registry that lacks them. Their
-    //  affixed documents (`process-designs/documents/*`) pin beforehand so every
-    //  in-process-design ipfs:// reference resolves. The two inline process designs are
+    //  registrar. It still anchors them on a registry that lacks them, and
+    //  pins their affixed documents (`process-designs/documents/*`) first so
+    //  every in-process-design ipfs:// reference resolves. The two inline process designs are
     //  devnet TEST SCAFFOLDING, not references; specs recognize them by shape
     //  (`discoverSeedProcessDesigns` in tests/e2e/devnet-helpers.ts), never by
     //  registration order — the references are anchored before them.
     console.log('\nProcess designs:');
     const anchorArgs = { publicClient, walletClient: registrarClient, registry: keyRegistry, agreementRegistry: keyRegistry, ipfsApiUrl };
-    const documentsDir = path.join(PROCESS_DESIGNS_DIR, 'documents');
-    if (fs.existsSync(documentsDir)) {
-        for (const file of fs.readdirSync(documentsDir).sort()) {
-            const cid = await pinFile(ipfsApiUrl, path.join(documentsDir, file));
-            console.log(`  · document ${file} — pinned ipfs://${cid}`);
-        }
-    }
     await anchorBuiltProcessDesign({ ...anchorArgs, built: seedBlank() });
     await anchorBuiltProcessDesign({ ...anchorArgs, built: seedChain() });
     await populateReferenceProcessDesigns({ ...anchorArgs, tokenAddress: mockErc20, record: readDevnetRecord() });

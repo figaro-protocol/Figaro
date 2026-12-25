@@ -29,10 +29,10 @@
 import { test, expect } from '@playwright/test';
 import { createPublicClient, getAddress, http, type Hex } from 'viem';
 import { projectResolutionGraph, walletLedger, type ReadScope } from '@figaro-protocol/sdk/derive';
-import { LOCAL_ANVIL, localPublicClient, orderEmitters, readOrderEvents } from './devnet-helpers';
+import { LOCAL_ANVIL, localPublicClient, orderEmitters, readOrderEvents, newestResolvedProcess } from './devnet-helpers';
 import { formatToken } from '@/lib/shared/utils';
 import { truncateHex } from '@/lib/shared/formatHex';
-import { TEST_TOKEN_ABI } from './devnet-steps';
+import { tokenSymbol, tokenDecimals } from './devnet-steps';
 
 
 /** The other address form of a local node: `127.0.0.1` ⇄ `localhost`. */
@@ -51,9 +51,7 @@ test.describe('THE WALLET LEDGER AND A SECOND ENDPOINT — /data/explore against
         const chain = localPublicClient();
 
         // ── WALLET: the buyer of the newest resolved process ──
-        const resolvedAll = (await readOrderEvents({}, emitters)).processResolved;
-        expect(resolvedAll.length, 'the chain holds a resolved process (run the trading specs first)').toBeGreaterThan(0);
-        const wallet = getAddress(resolvedAll.at(-1)!.buyer);
+        const wallet = getAddress((await newestResolvedProcess(emitters)).buyer);
 
         // ── LEDGER ──
         await page.goto(`/data/explore?view=wallet&wallet=${wallet}&e2e=devnet`, { waitUntil: 'domcontentloaded' });
@@ -79,10 +77,7 @@ test.describe('THE WALLET LEDGER AND A SECOND ENDPOINT — /data/explore against
         // unreadable token shows base units against its address.
         const amountText = async (token: Hex) => {
             try {
-                const [decimals, symbol] = await Promise.all([
-                    chain.readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'decimals' }),
-                    chain.readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'symbol' }),
-                ]);
+                const [decimals, symbol] = await Promise.all([tokenDecimals(token), tokenSymbol(token)]);
                 return (v: bigint) => `${formatToken(v, Number(decimals))} ${symbol}`;
             } catch {
                 return (v: bigint) => `${v.toString()} (base units of ${truncateHex(token)})`;

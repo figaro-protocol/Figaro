@@ -20,12 +20,12 @@
  * `devnet-authoring` gate (members-onboarding). Iterate with `--no-deps`
  * once the gate has seeded the chain.
  */
-import { test, expect, gotoAsWallet } from './devnet-multi-test';
-import { maxUint256, type Hex } from 'viem';
+import { test, expect } from './devnet-multi-test';
+import { type Hex } from 'viem';
 import { calculateBonds } from '@figaro-protocol/sdk';
-import { readLocalDeploymentConfig, waitForConnected, LOCAL_ANVIL, publishSealingKeys, localPublicClient } from './devnet-helpers';
+import { readLocalDeploymentConfig, LOCAL_ANVIL, publishSealingKeys, localPublicClient, spentAllowance } from './devnet-helpers';
 import { ANVIL_ACCOUNTS } from '../anvilAccounts';
-import { openCheckout, sendSealed, tradeBalances, nextCommitted, tokenAllowance, committedOrders, confirmPreview, authorizeIfAsked } from './devnet-steps';
+import { openCheckout, sendSealed, tradeBalances, nextCommitted, tokenAllowance, committedOrders, confirmPreview, authorizeIfAsked, openSign, noteOrderCommitted } from './devnet-steps';
 import { WIZARD_MEMBER } from './test-helpers';
 
 
@@ -77,8 +77,7 @@ test.describe('/sign counter-sign — shared review before commit (devnet)', () 
         await sendSealed(page);
 
         // ── Seller (anvil[13]) → /sign; the page's channel listener receives ──
-        await gotoAsWallet(page, SELLER, '/sign?e2e=devnet');
-        await waitForConnected(page);
+        await openSign(page, SELLER);
         const sellerStrip = page.getByTestId('sign-step-strip');
         await expect(sellerStrip.getByRole('listitem'), 'a buyer-signed order: four acts for the seller').toHaveCount(4, { timeout: 60000 });
 
@@ -121,10 +120,7 @@ test.describe('/sign counter-sign — shared review before commit (devnet)', () 
             .toBe(SELLER.toLowerCase());
         const receipt = await publicClient.getTransactionReceipt({ hash: event.transactionHash });
         expect(receipt.status, 'the commit transaction succeeded').toBe('success');
-        test.info().annotations.push({
-            type: 'OrderCommitted',
-            description: `order=${event.args.orderHash} payment=${event.args.payment} runningTotal=${event.args.runningTotal} tx=${receipt.transactionHash} block=${receipt.blockNumber} gasUsed=${receipt.gasUsed}`,
-        });
+        noteOrderCommitted(event, receipt);
 
         // ── UI reaction on the SAME page: /sign reaches its success state ──
         await expect(page.getByText('Commitment submitted on-chain.'), 'the /sign page confirms the commit')
@@ -147,7 +143,6 @@ test.describe('/sign counter-sign — shared review before commit (devnet)', () 
         // that already covered it was spent down by the bond.
         expect(await allowanceOf(),
             'the allowance after the commit is the allowance before less the seller bond, or zero when the flow approved exactly the bond')
-            .toBe(allowanceBefore === maxUint256 ? maxUint256
-                : allowanceBefore >= sellerBond ? allowanceBefore - sellerBond : 0n);
+            .toBe(spentAllowance(allowanceBefore, sellerBond));
     });
 });

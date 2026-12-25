@@ -44,26 +44,24 @@
  *
  * Requires Anvil + ./scripts/devup.sh (deploy + populate) + Kubo + :3100.
  */
-import { test, expect, gotoAsWallet } from './devnet-multi-test';
+import { test, expect, gotoAsWallet, ANVIL_ACCOUNTS } from './devnet-multi-test';
 import { type Hex } from 'viem';
-import { mnemonicToAccount } from 'viem/accounts';
-import { waitForConnected, publishSealingKeys, onboardSeller, registeredKeys } from './devnet-helpers';
+import { waitForConnected, onboardSeller, registeredKeys } from './devnet-helpers';
 import { publishProbeProcessDesign } from './probeProcessDesign';
 import { PROCESS_DESIGN_KIND, deriveProcessDesignSlug } from '@figaro-protocol/sdk';
-import { ANVIL_MNEMONIC } from '../anvilAccounts';
-import { committedOrders, confirmPreview, openCheckout, placeOrder, resolveProcess, sendSealed, tradeBalances, stakeBaseline, expectReclaimHeldInFlight, expectForeignInFlightCaveat, fundDevnetWallets, acceptCommitted } from './devnet-steps';
+import { committedOrders, resolveProcess, tradeBalances, stakeBaseline, expectReclaimHeldInFlight, expectForeignInFlightCaveat, fundDevnetWallets, acceptCommitted, placeSealedOrder } from './devnet-steps';
 
 
 
 // anvil[18] — the process design's REGISTERED_BY:
 // each run leaves a fresh binding of theirs withdrawn.
-const REGISTERED_BY = mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 18 }).address as Hex;
+const REGISTERED_BY = ANVIL_ACCOUNTS[18] as Hex;
 // The registering wallet is the buyer: the gate verifies only an order its own
 // wallet took part in (the agreement pointer is that wallet's own).
 const BUYER = REGISTERED_BY;
 // anvil[19] — the seller bound to the per-run probe process design, shared with
 // clause-authoring and content-delivery (its profile binding is rewritten every run).
-const SELLER = mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 19 }).address as Hex;
+const SELLER = ANVIL_ACCOUNTS[19] as Hex;
 
 test.describe('The list of keys (process design kind) withdraw — the commits==resolves gate (devnet)', () => {
     test.setTimeout(360_000);
@@ -108,15 +106,10 @@ test.describe('The list of keys (process design kind) withdraw — the commits==
         const committedBefore = (await committedOrders(BUYER)).length;
         const balances = await tradeBalances(BUYER, SELLER);
 
-        // Every order goes sealed to its recipient's published key: each wallet
-        // this run sends an order to publishes one first, in this context.
-        await publishSealingKeys(page, [SELLER]);
-        await openCheckout(page, BUYER, SELLER);
-        // The probe clause's one field names no filler, so the buyer fills it.
-        await page.locator(`[data-testid^="checkout-field-"][data-testid$="-${probeClauseKey}-probeStage-probe-opened"]`).check();
-        await placeOrder(page);
-        await confirmPreview(page);
-        await sendSealed(page);
+        await placeSealedOrder(page, BUYER, SELLER, {
+            // The probe clause's one field names no filler, so the buyer fills it.
+            fill: () => page.locator(`[data-testid^="checkout-field-"][data-testid$="-${probeClauseKey}-probeStage-probe-opened"]`).check(),
+        });
 
         // This browser context relayed one order to this seller: exactly one
         // card, so the accept is this order's (a strict locator).

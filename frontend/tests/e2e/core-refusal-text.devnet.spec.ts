@@ -71,7 +71,7 @@
  *
  * Requires Anvil + ./scripts/devup.sh (deploy + populate) + Kubo + :3100.
  */
-import { test, expect, gotoAsWallet, newWalletPage } from './devnet-multi-test';
+import { test, expect, newWalletPage } from './devnet-multi-test';
 import type { Page } from '@playwright/test';
 import { type Hex } from 'viem';
 import {
@@ -80,12 +80,11 @@ import {
     localPublicClient,
     publishSealingKeys,
     readLocalDeploymentConfig,
-    waitForConnected,
 } from './devnet-helpers';
 import { CORE_ABI } from '@/lib/core/contracts';
 import { FIGARO_ERROR_MESSAGES } from '@/lib/shared/errors';
 import { DEADLINE_PASSED_TEXT } from '@/lib/checkout/commitDeadline';
-import { acceptNextOrder, authorizeIfAsked, confirmPreview, openOrders, placeOrder, sendSealed, seedSingleOrderTrade, openCheckout, specKey, tokenAllowance, tokenBalance } from './devnet-steps';
+import { acceptNextOrder, authorizeIfAsked, confirmPreview, openOrders, placeOrder, sendSealed, seedSingleOrderTrade, openCheckout, specKey, tokenAllowance, tokenBalance, openSign, expectDirectCheckout } from './devnet-steps';
 
 
 const SPEC = 'core-refusal-text.devnet.spec.ts';
@@ -129,8 +128,7 @@ async function sendOneOrder(page: Page, sellerKey: Hex, tag: string) {
 
     await publishSealingKeys(page, [seller.address]);
     await openCheckout(page, buyer.address, seller.address, { itemId: `core-refusal-item-${tag}` });
-    await waitForConnected(page);
-    await expect(page.getByTestId('checkout-path-direct'), 'the order is on the direct path').toBeVisible({ timeout: 30_000 });
+    await expectDirectCheckout(page);
     await placeOrder(page);
     await confirmAgreementPreviews(page, 1);
     await sendSealed(page);
@@ -207,8 +205,7 @@ test.describe('AN ORDER PAST ITS DEADLINE, AND A REFUSAL OF THE CORE AS TEXT (de
 
         // ── FIRST TAB: the seller opens the order on /sign, authorizes its
         //    bond and starts the counter-signature; the preview opens ──
-        await gotoAsWallet(page, order.seller, '/sign?e2e=devnet');
-        await waitForConnected(page);
+        await openSign(page, order.seller);
         const counterSign = page.getByTestId('btn-counter-sign');
         await authorizeIfAsked(page, counterSign, 'the order the buyer sent is on /sign, awaiting the seller');
         await counterSign.click();

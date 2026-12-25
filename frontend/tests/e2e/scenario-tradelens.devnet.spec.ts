@@ -35,9 +35,10 @@ import { parseUnits, type Hex } from 'viem';
 import {
     discoverAnchoredProcessDesigns, expectRelayedOrder, readLocalDeploymentConfig, memberProfileBindings, publishOrAdoptReviewed, primeRegisteredClauseSpecs, isBindingOf, composeCommerceOn,
     openFreshDesigner, reviewDraft, openOrderRegistry, standAtDeliveryDevice,
+    registryClause,
 } from './devnet-helpers';
 import {
-    C, COMMIT_ORDER, PRICES, CARRIER, CUSTOMS, DEVICE, FORWARDER, INLAND, INSPECTOR, SHIPPER, TRADELENS_BUYER as BUYER, findTradelensProcessDesign, seedTradelensSellers, signTradelensChain,
+    C, COMMIT_ORDER, PRICES, CARRIER, CUSTOMS, DEVICE, FORWARDER, INLAND, INSPECTOR, SHIPPER, TRADELENS_BUYER as BUYER, findTradelensProcessDesign, seedTradelensSellers, signTradelensChain, echoPageErrors,
 } from './tradelensScenario';
 import { mintTestTokens } from './devnet-steps';
 
@@ -109,7 +110,7 @@ test.describe('TRADELENS SCENARIO — six bonded value-adders, authored on the c
             for (let i = 0; i < nodePlan().length; i++) {
                 await openOrderRegistry(page, nodeIds[i]);
                 for (const clauseKey of nodePlan()[i].clauses) {
-                    await page.getByTestId(`drawer-registry-clause-${clauseKey}`).check();
+                    await registryClause(page, clauseKey).check();
                 }
                 if (nodePlan()[i].clauses.includes(C.consent)) {
                     // The customs agent's filing terms — affixed through the
@@ -159,10 +160,7 @@ test.describe('TRADELENS SCENARIO — six bonded value-adders, authored on the c
             INSPECTOR.address, FORWARDER.address, CARRIER.address, CUSTOMS.address, INLAND.address,
         ].map((a) => a.toLowerCase()));
 
-        page.on('pageerror', (err) => console.log(`[tradelens][pageerror] ${err.message}`));
-        page.on('console', (msg) => {
-            if (msg.type() === 'error') console.log(`[tradelens][console.error] ${msg.text()}`);
-        });
+        echoPageErrors(page, 'tradelens');
 
         // ── FUND the buyer (solvency gate: payment + bond in MOCK). ──
         await mintTestTokens([BUYER], parseUnits('1000', 18));

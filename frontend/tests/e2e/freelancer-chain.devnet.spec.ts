@@ -44,19 +44,20 @@
  *             receipt through the SDK's `readFundingLegs`, is an edge in the
  *             value-flow graph; one resolve pays every seller in MOCK.
  */
-import { test, expect, gotoAsWallet } from './devnet-multi-test';
+import { test, expect } from './devnet-multi-test';
 import { calculateBonds } from '@figaro-protocol/sdk';
 import { projectResolutionGraph, projectValueFlow, readFundingLegs } from '@figaro-protocol/sdk/derive';
-import { mnemonicToAccount, privateKeyToAccount } from 'viem/accounts';
+import { privateKeyToAccount } from 'viem/accounts';
 import { parseUnits, type Hex } from 'viem';
 import {
-    LOCAL_ANVIL, confirmAgreementPreviews, fillFreelancerChainCheckout, findFreelancerChainProcessDesign, latestMemberProfileURI, readLocalDeploymentConfig, resolveIpfsURI, waitForConnected,
+    LOCAL_ANVIL, confirmAgreementPreviews, fillFreelancerChainCheckout, findFreelancerChainProcessDesign, readLocalDeploymentConfig, resolveIpfsURI, 
     keyOf, primeRegisteredClauseSpecs, anchoredProcessDesignHash, setVenueRate, venueRate, swapCoordinatorStated, publishSealingKeys, committedThrough, localPublicClient, readOrderEvents,
+    latestMemberProfile,
 } from './devnet-helpers';
 import { formatToken } from '@/lib/shared/utils';
 import { truncateHex } from '@/lib/shared/formatHex';
-import { ANVIL_ACCOUNTS, ANVIL_KEYS, ANVIL_MNEMONIC } from '../anvilAccounts';
-import { TEST_TOKEN_ABI, acceptNextOrder, committedOrders, openCheckout, placeOrder, sendSealed, tokenBalance, openOrderPage, resolveOpenProcess, resolveProcess, sendAs, mintTestTokens, attestations, confirmPreview, authorizeIfAsked, fundBondFromToken, nextCommitted, openAuditEvidence, seedOneItemSeller, coreTokenBalances } from './devnet-steps';
+import { ANVIL_ACCOUNTS, ANVIL_KEYS } from '../anvilAccounts';
+import { TEST_TOKEN_ABI, acceptNextOrder, committedOrders, openCheckout, placeOrder, sendSealed, tokenBalance, openOrderPage, resolveOpenProcess, resolveProcess, sendAs, mintTestTokens, attestations, confirmPreview, authorizeIfAsked, fundBondFromToken, nextCommitted, openAuditEvidence, seedOneItemSeller, coreTokenBalances, openSign, readTranslation } from './devnet-steps';
 
 let CONTENT_CLAUSE: Hex;
 test.beforeAll(async () => {
@@ -136,7 +137,7 @@ test.describe('FREELANCE VALUE CHAIN — three bonded deliverables over the encr
         const slug = await findFreelancerChainProcessDesign();
         const sellers = CHAIN_SELLERS.map((s) => ({
             ...s,
-            address: mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: s.index }).address as Hex,
+            address: ANVIL_ACCOUNTS[s.index] as Hex,
         }));
         const lead = sellers[0];
 
@@ -299,7 +300,7 @@ test.describe('FREELANCE VALUE CHAIN — three bonded deliverables over the encr
         const slug = await findFreelancerChainProcessDesign();
         const sellers = CHAIN_SELLERS.map((s) => ({
             ...s,
-            address: mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: s.index }).address as Hex,
+            address: ANVIL_ACCOUNTS[s.index] as Hex,
         }));
         const [lead, c1, c2] = sellers;
 
@@ -311,8 +312,7 @@ test.describe('FREELANCE VALUE CHAIN — three bonded deliverables over the encr
         /** contributor-1's listed price, read out of band from its pinned
          *  profile and catalog (registry events → IPFS). */
         const c1Listing = async () => {
-            const profileURI = await latestMemberProfileURI(c1.address);
-            const profile = await (await fetch(resolveIpfsURI(profileURI!))).json() as { catalogURI: string; defaultTokenAddress: string };
+            const profile = (await latestMemberProfile<{ catalogURI: string; defaultTokenAddress: string }>(c1.address))!;
             const catalog = await (await fetch(resolveIpfsURI(profile.catalogURI))).json() as { items: Array<{ id: string; price: string }> };
             return { catalogURI: profile.catalogURI, defaultToken: profile.defaultTokenAddress, item: catalog.items[0] };
         };
@@ -359,11 +359,9 @@ test.describe('FREELANCE VALUE CHAIN — three bonded deliverables over the encr
             await expect(translation, 'one listed price is in another token: contributor-1\'s').toHaveCount(1, { timeout: 30000 });
             await expect(translation).toHaveText(listedBefore.item.price);
             const key = (await translation.getAttribute('data-testid'))!.slice('payment-translation-listed-'.length);
-            await expect(page.getByTestId(`payment-translation-quote-${key}`), 'the venue quote of the listed price renders')
-                .toBeVisible({ timeout: 30000 });
-            await expect(page.getByTestId(`payment-translation-source-${key}`), 'the quote names its venue').toContainText('devnet-mock');
-            const quote = (await page.getByTestId(`payment-translation-quote-${key}`).innerText()).trim();
-            const signed = (await page.getByTestId(`payment-translation-amount-${key}`).inputValue()).trim();
+            const { quote, signed } = await readTranslation(page, key, {
+                onShown: () => expect(page.getByTestId(`payment-translation-source-${key}`), 'the quote names its venue').toContainText('devnet-mock'),
+            });
             expect(signed, 'the field holds the quote until the buyer changes it').toBe(quote);
             const listedAmount = parseUnits(listedBefore.item.price, 18);
             const translated = (listedAmount * 7n + 3n - 1n) / 3n;
@@ -378,8 +376,7 @@ test.describe('FREELANCE VALUE CHAIN — three bonded deliverables over the encr
             // ── ACCEPTS at /sign in walk order. ──
             const signAs = async (s: ChainSeller, expectListed: { listed: string; signed: string } | null, funded: boolean, bondAtLink = 0n) => {
                 const before = (await queryCommitted()).length;
-                await gotoAsWallet(page, s.address, '/sign?e2e=devnet');
-                await waitForConnected(page);
+                await openSign(page, s.address);
                 await page.getByTestId('agreement-review').waitFor({ state: 'visible', timeout: 60000 });
                 // A seller that lists in another token reads its listed price
                 // beside the signed amount; one that lists in the denomination

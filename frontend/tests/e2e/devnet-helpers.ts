@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { expect } from '@playwright/test';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import {
     createPublicClient,
     createWalletClient,
@@ -15,8 +15,10 @@ import {
     type GetContractEventsParameters,
     type GetContractEventsReturnType,
     type PublicClient,
+    maxUint256,
+    parseEther,
 } from 'viem';
-import { privateKeyToAccount } from 'viem/accounts';
+import { privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import * as appPublishers from '@/lib/shared/contentPublishers';
 import { MULTICALL3_ABI, MULTICALL3_ADDRESS, checkContentAddress, deriveProcessDesignSlug } from '@figaro-protocol/sdk';
@@ -90,6 +92,13 @@ export const LOCAL_ANVIL = defineChain({
         default: { http: [RPC_URL] },
     },
 });
+
+/** The local IPFS node's API, and the gateway content is read back through. */
+export const IPFS_API_URL = process.env.NEXT_PUBLIC_IPFS_API_URL ?? 'http://127.0.0.1:5001';
+export const IPFS_GATEWAY_URL = (process.env.NEXT_PUBLIC_IPFS_GATEWAY_URL ?? 'http://127.0.0.1:8080').replace(/\/$/, '');
+
+/** The local node's `cat` of `cid`: the pinned bytes, as the node's API answers. */
+export const ipfsCat = (cid: string): Promise<Response> => fetch(`${IPFS_API_URL}/api/v0/cat?arg=${cid}`, { method: 'POST' });
 
 /** The key under which a party's browser keeps the address of an agreement
  *  it witnessed (`lib/core/agreementFetch.ts`): the store, the chain, the
@@ -166,8 +175,7 @@ export async function pinnedAgreementText(
     expect(agreementUri, hasLocator).toMatch(/^ipfs:\/\//);
     const agreementCid = agreementUri!.replace(/^ipfs:\/\//, '');
     await assertPinnedInIpfs(agreementCid);
-    const ipfsApi = process.env.NEXT_PUBLIC_IPFS_API_URL ?? 'http://127.0.0.1:5001';
-    return (await fetch(`${ipfsApi}/api/v0/cat?arg=${agreementCid}`, { method: 'POST' })).text();
+    return (await ipfsCat(agreementCid)).text();
 }
 
 // ── Shared devnet preamble ───────────────────────────────────────────────────
@@ -237,8 +245,11 @@ async function sendFromGasWallet(send: (wallet: ReturnType<typeof gasWallet>, no
     }
 }
 
+/** `account`'s wallet client on the local chain. */
+export const walletOf = (account: PrivateKeyAccount) => createWalletClient({ account, chain: LOCAL_ANVIL, transport: http(RPC_URL) });
+
 function gasWallet() {
-    return createWalletClient({ account: privateKeyToAccount(ANVIL_KEYS[4] as `0x${string}`), chain: LOCAL_ANVIL, transport: http(RPC_URL) });
+    return walletOf(privateKeyToAccount(ANVIL_KEYS[4] as `0x${string}`));
 }
 
 /** Scenario pre-population (never the action under test): deploy a fresh
@@ -261,6 +272,25 @@ export async function namePayoutRoutingContract(page: Page, contract: Hex): Prom
     await page.getByTestId('payout-routing-contract-save').click();
     await expect(page.getByTestId('payout-routing-contract-address'), 'the panel shows the named contract in full').toHaveText(contract);
 }
+
+/** On the open payout-routing panel, two legs routed onward: 0.3 to the first
+ *  recipient and 0.25 to the second, executed until the panel confirms it.
+ *  `message` is that confirmation's. */
+export async function routeTwoLegs(page: Page, recipients: readonly [Hex, Hex], message: string): Promise<void> {
+    await page.getByTestId('payout-routing-recipient-0').fill(recipients[0]);
+    await page.getByTestId('payout-routing-amount-0').fill('0.3');
+    await page.getByTestId('payout-routing-add-leg').click();
+    await page.getByTestId('payout-routing-recipient-1').fill(recipients[1]);
+    await page.getByTestId('payout-routing-amount-1').fill('0.25');
+    await page.getByTestId('payout-routing-execute').click();
+    await expect(page.getByTestId('payout-routing-success'), message).toBeVisible({ timeout: 60000 });
+}
+
+/** The allowance left once `total` is spent from the allowance `before`: an
+ *  unlimited one stays, one that covered the total loses it, a short one was
+ *  topped up to exactly the total and is consumed. */
+export const spentAllowance = (before: bigint, total: bigint): bigint =>
+    before === maxUint256 ? maxUint256 : before >= total ? before - total : 0n;
 
 /** A read-only viem client on the local Anvil chain. */
 export function localPublicClient() {
@@ -352,6 +382,13 @@ export async function readOrderEvents(range: { fromBlock?: bigint; toBlock?: big
         orderResolved: parseOrderResolvedLogs(resolved as unknown as SdkLogs),
         processResolved: parseProcessResolvedLogs(processResolved as unknown as SdkLogs),
     };
+}
+
+/** The newest `ProcessResolved` either order emitter logged, up to `toBlock`. */
+export async function newestResolvedProcess(emitters: readonly Hex[], toBlock?: bigint) {
+    const resolved = (await readOrderEvents({ toBlock }, emitters)).processResolved;
+    expect(resolved.length, 'the chain holds a resolved process (run the trading specs first)').toBeGreaterThan(0);
+    return resolved.at(-1)!;
 }
 
 type DeploymentConfig = {
@@ -487,9 +524,7 @@ export async function seedRegisteredMember(opts: {
     walletKey: `0x${string}`;
     profile: SeedMemberProfile;
 }): Promise<SeededSeller> {
-    const localConfig = readLocalDeploymentConfig();
-    const membersRegistry = (process.env.NEXT_PUBLIC_MEMBERS_REGISTRY
-        ?? localConfig.membersRegistry) as `0x${string}` | undefined;
+    const membersRegistry = membersRegistryAddress();
     if (!membersRegistry) {
         throw new Error('NEXT_PUBLIC_MEMBERS_REGISTRY not set — run ./deploy-local.sh');
     }
@@ -506,7 +541,7 @@ export async function seedRegisteredMember(opts: {
     const { cid, uri: profileURI } = await pinJSONToIPFS(profileDoc);
 
     const publicClient = localPublicClient();
-    const sellerClient = createWalletClient({ account: seller, chain: LOCAL_ANVIL, transport: http(RPC_URL) });
+    const sellerClient = walletOf(seller);
     // Idempotent on the PERSISTED devnet: `register` reverts AlreadyRegistered
     // for a wallet that holds a live registration, so a re-run goes through
     // `updateProfile` (profile updates are by design). Whether it does is the
@@ -563,11 +598,10 @@ export async function pinJSONToIPFS(data: unknown): Promise<{ cid: string; uri: 
  * attests `keccak256(content)`.
  */
 export async function pinWitnessBytes(content: Hex): Promise<void> {
-    const ipfsApi = process.env.NEXT_PUBLIC_IPFS_API_URL ?? 'http://127.0.0.1:5001';
     const form = new FormData();
     form.append('file', new Blob([hexToBytes(content) as unknown as BlobPart]));
     const res = await fetch(
-        `${ipfsApi}/api/v0/block/put?cid-codec=raw&mhtype=keccak-256&mhlen=-1&pin=true`,
+        `${IPFS_API_URL}/api/v0/block/put?cid-codec=raw&mhtype=keccak-256&mhlen=-1&pin=true`,
         { method: 'POST', body: form },
     );
     expect(res.ok, `Kubo block/put accepted the witness bytes (${res.status})`).toBe(true);
@@ -586,8 +620,7 @@ export async function pinClauseSpec(spec: unknown): Promise<{ clauseKey: Hex; ci
  *  public network the pinning service its variables name, beside or in
  *  place of the node; on the devnet the local Kubo alone. */
 async function pinTextToIPFS(text: string): Promise<{ cid: string; uri: string }> {
-    const nodeApi = process.env.NEXT_PUBLIC_IPFS_API_URL ?? 'http://127.0.0.1:5001';
-    const target = publishTargetFromEnv(appPublishers, nodeApi, E2E_CHAIN === 'sepolia' ? process.env : {});
+    const target = publishTargetFromEnv(appPublishers, IPFS_API_URL, E2E_CHAIN === 'sepolia' ? process.env : {});
     const cid: string = await publishBytesWith(target, checkContentAddress, new TextEncoder().encode(text));
     return { cid, uri: `ipfs://${cid}` };
 }
@@ -615,8 +648,7 @@ export async function assertPinnedInIpfs(cid: string): Promise<void> {
         }, { timeout: 420_000, intervals: [10_000], message: `CID ${cid} resolves on ${gateway}` }).toBe(true);
         return;
     }
-    const apiUrl = process.env.NEXT_PUBLIC_IPFS_API_URL ?? 'http://127.0.0.1:5001';
-    const res = await fetch(`${apiUrl}/api/v0/pin/ls?arg=${encodeURIComponent(cid)}`, { method: 'POST' });
+    const res = await fetch(`${IPFS_API_URL}/api/v0/pin/ls?arg=${encodeURIComponent(cid)}`, { method: 'POST' });
     if (!res.ok) {
         throw new Error(
             `IPFS pin/ls failed for ${cid}: ${res.status} ${res.statusText} — not pinned in the local Kubo node`,
@@ -822,7 +854,7 @@ export async function publishSealingKeys(
     // counts as none, and the wallet publishes again.
     const signedKeyOf = async (who: Hex): Promise<string | null> => {
         const field = (await readProfile(who))?.handoffSealingKey;
-        const read = await verifyPublishedSealingKey(field, { member: who, chainId: 31337 });
+        const read = await verifyPublishedSealingKey(field, { member: who, chainId: LOCAL_ANVIL.id });
         return read.status === 'present' ? read.publicKeyHex.toLowerCase() : null;
     };
     for (const who of wallets) {
@@ -861,15 +893,27 @@ export async function publishSealingKeys(
     }
 }
 
+/** Where the mock coordination bus keeps every message it carries. */
+const MOCK_BUS_STORAGE_KEY = '__FIGARO_COORDINATION_MOCK_MESSAGES__';
+
 /** The public halves of the sealing keys this browser context keeps, found
  *  by the shape of the stored value (a public and a private half), so the
  *  reader names no storage key of the app's. Lowercase. */
 export async function keptSealingPublicKeys(page: Page): Promise<string[]> {
-    const stored = await page.evaluate(() => Object.keys(window.localStorage).map((k) => window.localStorage.getItem(k) ?? ''));
-    return stored.flatMap((value) => {
+    return (await keptKeyPairs(page)).map((pair) => pair.publicKeyHex.toLowerCase());
+}
+
+/** The sealing key pairs this origin keeps, each under its storage key, found
+ *  by the shape of the stored value. */
+async function keptKeyPairs(page: Page): Promise<Array<{ storageKey: string; publicKeyHex: string; privateKeyHex: string }>> {
+    const stored = await page.evaluate(() => Object.keys(window.localStorage)
+        .map((storageKey) => ({ storageKey, value: window.localStorage.getItem(storageKey) ?? '' })));
+    return stored.flatMap(({ storageKey, value }) => {
         try {
             const v = JSON.parse(value) as { publicKeyHex?: unknown; privateKeyHex?: unknown };
-            return typeof v?.publicKeyHex === 'string' && typeof v?.privateKeyHex === 'string' ? [v.publicKeyHex.toLowerCase()] : [];
+            return typeof v?.publicKeyHex === 'string' && typeof v?.privateKeyHex === 'string'
+                ? [{ storageKey, publicKeyHex: v.publicKeyHex, privateKeyHex: v.privateKeyHex }]
+                : [];
         } catch { return []; }
     });
 }
@@ -879,17 +923,12 @@ export async function keptSealingPublicKeys(page: Page): Promise<string[]> {
  *  an earlier run, and still opens what is sealed to the key its profile
  *  published then. */
 export async function clearStorageKeepingSealingKeys(page: Page): Promise<void> {
-    await page.evaluate(() => {
+    const kept = (await keptKeyPairs(page)).map((pair) => pair.storageKey);
+    await page.evaluate((keep) => {
         for (const key of Object.keys(window.localStorage)) {
-            const value = window.localStorage.getItem(key) ?? '';
-            let isKeyPair = false;
-            try {
-                const v = JSON.parse(value) as { publicKeyHex?: unknown; privateKeyHex?: unknown };
-                isKeyPair = typeof v?.publicKeyHex === 'string' && typeof v?.privateKeyHex === 'string';
-            } catch { isKeyPair = false; }
-            if (!isKeyPair) window.localStorage.removeItem(key);
+            if (!keep.includes(key)) window.localStorage.removeItem(key);
         }
-    });
+    }, kept);
 }
 
 /** The design a payload's provenance names, read from the chain when it is
@@ -1142,14 +1181,13 @@ export function designerPinnedToken(a: DiscoveredProcessDesign): Hex | undefined
  *  the key. */
 async function fetchPinnedBytes(uri: string): Promise<Uint8Array> {
     if (uri.startsWith('ipfs://')) {
-        const ipfsApi = process.env.NEXT_PUBLIC_IPFS_API_URL ?? 'http://127.0.0.1:5001';
-        const res = await fetch(`${ipfsApi}/api/v0/cat?arg=${uri.slice('ipfs://'.length)}`, { method: 'POST' }).catch(() => null);
+        const res = await ipfsCat(uri.slice('ipfs://'.length)).catch(() => null);
         if (res?.ok) return new Uint8Array(await res.arrayBuffer());
     }
     // A public gateway rate-limits a burst (429) and stalls (5xx): back off and
     // read again, then the fallback gateway the same way. The bytes are the
     // bytes whichever gateway serves them; the caller keys them.
-    const gateways = [process.env.NEXT_PUBLIC_IPFS_GATEWAY_URL ?? 'http://127.0.0.1:8080', process.env.NEXT_PUBLIC_IPFS_FALLBACK_GATEWAY_URL]
+    const gateways = [IPFS_GATEWAY_URL, process.env.NEXT_PUBLIC_IPFS_FALLBACK_GATEWAY_URL]
         .filter((g): g is string => !!g);
     let last = 'no gateway configured';
     for (const gateway of gateways) {
@@ -1216,16 +1254,8 @@ export async function expectRelayedOrder(
     page: Page,
     order: { buyer: Hex; seller: Hex; payment: bigint },
 ): Promise<void> {
-    const { raw, stored } = await page.evaluate((key) => ({
-        raw: window.localStorage.getItem(key),
-        stored: Object.keys(window.localStorage).map((k) => window.localStorage.getItem(k) ?? ''),
-    }), '__FIGARO_COORDINATION_MOCK_MESSAGES__');
-    const keptKeys = stored.flatMap((value) => {
-        try {
-            const v = JSON.parse(value) as { publicKeyHex?: unknown; privateKeyHex?: unknown };
-            return typeof v?.privateKeyHex === 'string' && typeof v?.publicKeyHex === 'string' ? [v.privateKeyHex] : [];
-        } catch { return []; }
-    });
+    const raw = await page.evaluate((key) => window.localStorage.getItem(key), MOCK_BUS_STORAGE_KEY);
+    const keptKeys = (await keptKeyPairs(page)).map((pair) => pair.privateKeyHex);
     expect(keptKeys.length, 'this browser keeps a sealing key to open the relayed orders with').toBeGreaterThan(0);
     const core = readLocalDeploymentConfig().figaroCore;
     expect(core, 'the deployment names FigaroCore').toBeTruthy();
@@ -1264,7 +1294,7 @@ export async function expectRelayedOrder(
  *  (`lib/data/handoff/mockChannel.ts`), so this reads what crossed it, out of
  *  band from the page that sent it. */
 export async function mockBusMessageTypes(page: Page): Promise<Array<string | undefined>> {
-    const stored = await page.evaluate((key) => window.localStorage.getItem(key), '__FIGARO_COORDINATION_MOCK_MESSAGES__');
+    const stored = await page.evaluate((key) => window.localStorage.getItem(key), MOCK_BUS_STORAGE_KEY);
     return (JSON.parse(stored ?? '[]') as Array<{ type?: string }>).map((m) => m.type);
 }
 
@@ -1294,9 +1324,8 @@ export async function xmtpInboxOnLocalBroker(address: string): Promise<string | 
 
 /** Resolve an `ipfs://` URI to a Kubo-gateway URL. */
 export function resolveIpfsURI(uri: string): string {
-    const gateway = (process.env.NEXT_PUBLIC_IPFS_GATEWAY_URL ?? 'http://127.0.0.1:8080').replace(/\/$/, '');
     return uri.startsWith('ipfs://')
-        ? `${gateway}/ipfs/${uri.slice('ipfs://'.length)}`
+        ? `${IPFS_GATEWAY_URL}/ipfs/${uri.slice('ipfs://'.length)}`
         : uri;
 }
 
@@ -1376,6 +1405,35 @@ export function checkoutField(page: Page, clauseKey: Hex, fieldPath: string) {
     return page.locator(`[data-testid^="checkout-field-"][data-testid$="-${clauseKey}-${fieldPath}"]`).first();
 }
 
+/** Apply an action to EVERY order's control for a clause-field: several
+ *  orders of one process design compose the same clause. */
+export async function forEachCheckoutField(
+    page: Page,
+    clauseKey: Hex,
+    fieldPath: string,
+    action: (control: Locator) => Promise<void>,
+): Promise<void> {
+    const controls = page.locator(`[data-testid^="checkout-field-"][data-testid$="-${clauseKey}-${fieldPath}"]`);
+    const n = await controls.count();
+    expect(n, `at least one checkout control for ${clauseKey}.${fieldPath}`).toBeGreaterThan(0);
+    for (let i = 0; i < n; i++) await action(controls.nth(i));
+}
+
+/** The checkout values of one aerial-survey order: the flight line, the
+ *  window and the surveyor's credential as given, the route, and data terms
+ *  that permit the buyer's disclosure. */
+export function aerialSurveyFills(window: { windowStart: string; windowEnd: string }, credential: Record<string, unknown>) {
+    return {
+        [keyOf('figaro-commerce')]: {
+            lineItems: [{ itemId: 'survey-flight', name: 'Aerial survey flight', quantity: 1, unitPrice: parseEther('1').toString() }],
+        },
+        [keyOf('figaro-schedule')]: window,
+        [keyOf('figaro-geolocation')]: { geocodeStandard: 'geohash', origin: '9q8yyk', destination: '9q8yys' },
+        [keyOf('figaro-credential')]: credential,
+        [keyOf('figaro-data-terms')]: { buyerDisclosure: 'permit' },
+    };
+}
+
 /** Fill the delivery process design's GENERAL-clause transaction particulars on the
  *  buyer's checkout view. Design time is STRUCTURAL:
  *  process designs arrive value-free by construction; the buyer authors the
@@ -1426,15 +1484,9 @@ export async function findFreelancerChainProcessDesign(): Promise<string> {
  *  deliverable. Call after `checkout-view` renders, before placing the order. */
 export async function fillFreelancerChainCheckout(page: Page): Promise<void> {
     await primeRegisteredClauseSpecs();
-    const everyField = async (fieldPath: string, action: (c: ReturnType<typeof page.locator>) => Promise<void>) => {
-        const controls = page.locator(`[data-testid^="checkout-field-"][data-testid$="-${fieldPath}"]`);
-        const n = await controls.count();
-        expect(n, `at least one control for ${fieldPath}`).toBeGreaterThan(0);
-        for (let i = 0; i < n; i++) await action(controls.nth(i));
-    };
-    await everyField(`${keyOf('figaro-content-handoff')}-contentHandoff-encrypted-transfer`, (c) => c.check());
-    await everyField(`${keyOf('figaro-geolocation')}-origin`, (c) => c.fill('9q8yyk'));
-    await everyField(`${keyOf('figaro-geolocation')}-destination`, (c) => c.fill('u15pk4'));
+    await forEachCheckoutField(page, keyOf('figaro-content-handoff'), 'contentHandoff-encrypted-transfer', (c) => c.check());
+    await forEachCheckoutField(page, keyOf('figaro-geolocation'), 'origin', (c) => c.fill('9q8yyk'));
+    await forEachCheckoutField(page, keyOf('figaro-geolocation'), 'destination', (c) => c.fill('u15pk4'));
 }
 
 /** The designer composes the commerce clause on each canvas order named, as
@@ -1450,6 +1502,14 @@ export async function composeCommerceOn(page: Page, orderIds: readonly string[] 
 /** The checkbox of the clause `clauseKey` on the open drawer's registry tab. */
 export const registryClause = (page: Page, clauseKey: Hex) => page.getByTestId(`drawer-registry-clause-${clauseKey}`);
 
+/** The registry tab's row for `clauseKey`, awaited into existence: the drawer
+ *  lists a clause once its spec is read from the chain and IPFS. */
+export async function drawerClause(page: Page, clauseKey: Hex, message: string) {
+    const box = registryClause(page, clauseKey);
+    await expect(box, message).toHaveCount(1, { timeout: 20000 });
+    return box;
+}
+
 /** The designer composes the clause `clauseKey` on the order `orderId` (or the one the open drawer is on): its registry tab, the clause checked. */
 export async function composeClauseOn(page: Page, clauseKey: Hex, orderId?: string): Promise<void> {
     await openOrderRegistry(page, orderId);
@@ -1459,17 +1519,19 @@ export async function composeClauseOn(page: Page, clauseKey: Hex, orderId?: stri
 /** The open order drawer shows the registry's clauses: of the order `orderId`
  *  when one is named (its tab in the drawer), else of the order it is on. */
 export async function openOrderRegistry(page: Page, orderId?: string): Promise<void> {
-    if (orderId !== undefined) await page.getByTestId(`drawer-node-tab-${orderId}`).click();
-    await page.getByTestId('drawer-tab-registry').click();
-    await page.getByTestId('drawer-section-registry').waitFor({ state: 'visible', timeout: 5000 });
+    await openDrawerTab(page, 'registry', orderId);
 }
 
 /** The open order drawer shows the registered agreements: of the order `orderId`
  *  when one is named (its tab in the drawer), else of the order it is on. */
 export async function openOrderAgreements(page: Page, orderId?: string): Promise<void> {
+    await openDrawerTab(page, 'agreements', orderId);
+}
+
+async function openDrawerTab(page: Page, tab: 'registry' | 'agreements', orderId?: string): Promise<void> {
     if (orderId !== undefined) await page.getByTestId(`drawer-node-tab-${orderId}`).click();
-    await page.getByTestId('drawer-tab-agreements').click();
-    await page.getByTestId('drawer-section-agreements').waitFor({ state: 'visible', timeout: 5000 });
+    await page.getByTestId(`drawer-tab-${tab}`).click();
+    await page.getByTestId(`drawer-section-${tab}`).waitFor({ state: 'visible', timeout: 5000 });
 }
 
 /** The orders on the designer's canvas: their nodes, their ids, and the acts that open and draw them. */
@@ -1805,11 +1867,11 @@ export async function ensureDeliveryProcessDesign(page: Page): Promise<string> {
         // committed delivery request (the modalities clause).
         await canvas.openRoot();
         await openOrderRegistry(page);
-        await page.getByTestId(`drawer-registry-clause-${DELIVERY_CLAUSES.merchant}`).check();
+        await registryClause(page, DELIVERY_CLAUSES.merchant).check();
         // Design time is STRUCTURAL: the designer SELECTS
         // the modalities clause; WHICH modality is the buyer's request — a
         // transaction particular picked at checkout (fillDeliveryCheckout).
-        await page.getByTestId(`drawer-registry-clause-${DELIVERY_CLAUSES.modalities}`).check();
+        await registryClause(page, DELIVERY_CLAUSES.modalities).check();
 
         // The courier order is DRAWN — a second co-equal node under the root
         // (never spawned by a checkbox; the drawn edge IS delivery reality).
@@ -1819,13 +1881,13 @@ export async function ensureDeliveryProcessDesign(page: Page): Promise<string> {
         // Compose the courier's process ladder + the hand-off point + the
         // single-band proximity witness + geolocation on the drawn order.
         await openOrderRegistry(page, subId);
-        await page.getByTestId(`drawer-registry-clause-${DELIVERY_CLAUSES.courier}`).check();
-        await page.getByTestId(`drawer-registry-clause-${DELIVERY_CLAUSES.handoff}`).check();
+        await registryClause(page, DELIVERY_CLAUSES.courier).check();
+        await registryClause(page, DELIVERY_CLAUSES.handoff).check();
         await page
             .getByTestId(`drawer-nested-handoff-${DELIVERY_CLAUSES.proximity}`)
             .getByTestId(`drawer-registry-clause-${DELIVERY_CLAUSES.proximity}`)
             .check();
-        await page.getByTestId(`drawer-registry-clause-${DELIVERY_CLAUSES.geo}`).check();
+        await registryClause(page, DELIVERY_CLAUSES.geo).check();
         // The hand-off mode, proximity band, and geohashes are transaction
         // particulars — authored by the buyer at checkout, never here.
 
@@ -1894,6 +1956,21 @@ export async function publishSingleOrderDesign(
     return publishOrAdoptReviewed(page, await reviewDraft(page, text));
 }
 
+/** Unchecks every box `checked` still finds: a wizard walk in update mode starts from none. */
+export async function uncheckAll(checked: Locator): Promise<void> {
+    while ((await checked.count()) > 0) await checked.first().uncheck();
+}
+
+/** From the wizard's catalog step, through the agents and endpoints steps, to review. */
+export async function advanceToReview(page: Page): Promise<void> {
+    await page.getByRole('button', { name: /^Next/ }).click();
+    await expect(page).toHaveURL(/\/members\/agents/);
+    await page.getByRole('button', { name: /^Next/ }).click();
+    await expect(page).toHaveURL(/\/members\/endpoints/);
+    await page.getByRole('button', { name: /^Next/ }).click();
+    await page.waitForURL(/\/members\/review/, { timeout: 30000 });
+}
+
 /** Walk the registration wizard for a seller wallet: profile, the local token
  *  accepted as default, each process design of `slugs` bound (with a co-seller
  *  designated when `designate` is set), one catalog item, and publish. With
@@ -1928,7 +2005,7 @@ export async function onboardSeller(page: Page, opts: {
     await page.locator('[data-testid^="seller-process-design-row-"]').first().waitFor({ state: 'visible', timeout: 30000 });
     if (opts.only) {
         const bound = page.locator('[data-testid^="seller-process-design-row-"] input[type="checkbox"]:checked');
-        while ((await bound.count()) > 0) await bound.first().uncheck();
+        await uncheckAll(bound);
     }
     for (const slug of opts.slugs) {
         const row = page.getByTestId(`seller-process-design-row-${slug}`);
@@ -1961,12 +2038,7 @@ export async function onboardSeller(page: Page, opts: {
         await page.locator('[data-testid^="item-"][data-testid$="-rate-source"]').selectOption(opts.product.rate.source);
     }
     await opts.onCatalog?.();
-    await page.getByRole('button', { name: /^Next/ }).click();
-    await expect(page).toHaveURL(/\/members\/agents/);
-    await page.getByRole('button', { name: /^Next/ }).click();
-    await expect(page).toHaveURL(/\/members\/endpoints/);
-    await page.getByRole('button', { name: /^Next/ }).click();
-    await page.waitForURL(/\/members\/review/, { timeout: 30000 });
+    await advanceToReview(page);
     await expect(page.getByText(opts.name).first(), 'the review names the member').toBeVisible({ timeout: 30000 });
     await page.getByTestId('review-confirm-publish').click();
     await expect(page.getByRole('heading', { name: /Registered\.|Profile updated/i }))

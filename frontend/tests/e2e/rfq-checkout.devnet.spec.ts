@@ -25,19 +25,18 @@
  */
 import { test, expect } from './devnet-multi-test';
 import { parseUnits, type Hex } from 'viem';
-import { privateKeyToAccount, mnemonicToAccount } from 'viem/accounts';
 import {
     confirmAgreementPreviews, fillDeliveryCheckout, publishSealingKeys, standAtDeliveryDevice,
 } from './devnet-helpers';
-import { ANVIL_ACCOUNTS, ANVIL_KEYS, ANVIL_MNEMONIC } from '../anvilAccounts';
+import { ANVIL_ACCOUNTS, ANVIL_KEYS } from '../anvilAccounts';
 import { calculateBonds } from '@figaro-protocol/sdk';
 import { acceptNextOrder, committedOrders, mintTestTokens, openCheckout, placeOrder, resolveProcess, seedCourier, sendSealed, chooseMethod, ensureDeliveryBound, nextCommitted, openAuditFinancials, raceCandidateRows, answerDraftInTab, closeRace, submitReadyOrder, coreTokenBalances } from './devnet-steps';
 
 
 const BUYER = ANVIL_ACCOUNTS[14] as Hex;
-const MERCHANT = mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 6 }).address as Hex;
-const COURIER_CHEAP = privateKeyToAccount(ANVIL_KEYS[27]).address as Hex; // will QUOTE 2.5
-const COURIER_DEAR = privateKeyToAccount(ANVIL_KEYS[28]).address as Hex;  // will QUOTE 4
+const MERCHANT = ANVIL_ACCOUNTS[6] as Hex;
+const COURIER_CHEAP = ANVIL_ACCOUNTS[27] as Hex; // will QUOTE 2.5
+const COURIER_DEAR = ANVIL_ACCOUNTS[28] as Hex;  // will QUOTE 4
 const CEILING = '5';
 const CHEAP_QUOTE = '2.5';
 const DEAR_QUOTE = '4';

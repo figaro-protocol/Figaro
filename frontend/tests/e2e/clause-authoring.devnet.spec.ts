@@ -55,22 +55,20 @@
  *
  * Requires Anvil + ./scripts/devup.sh (deploy + populate) + Kubo + :3100.
  */
-import { test, expect, gotoAsWallet } from './devnet-multi-test';
+import { test, expect, gotoAsWallet, ANVIL_ACCOUNTS } from './devnet-multi-test';
 import { type Hex } from 'viem';
-import { mnemonicToAccount } from 'viem/accounts';
-import { waitForConnected, publishSealingKeys, onboardSeller, registryClause, publishSingleOrderDesign } from './devnet-helpers';
+import { waitForConnected, onboardSeller, registryClause, publishSingleOrderDesign } from './devnet-helpers';
 import { makeProbeSpec } from './probeProcessDesign';
 import { computeClauseKey, CLAUSE_KIND } from '@figaro-protocol/sdk';
-import { ANVIL_MNEMONIC } from '../anvilAccounts';
-import { committedOrders, confirmPreview, openCheckout, placeOrder, resolveProcess, sendSealed, tradeBalances, stakeBaseline, expectReclaimHeldInFlight, expectForeignInFlightCaveat, acceptCommitted } from './devnet-steps';
+import { committedOrders, resolveProcess, tradeBalances, stakeBaseline, expectReclaimHeldInFlight, expectForeignInFlightCaveat, acceptCommitted, placeSealedOrder } from './devnet-steps';
 
 
 
 // anvil[4] — AUTHOR == BUYER (see header for the reuse rationale).
-const AUTHOR = mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 4 }).address as Hex;
+const AUTHOR = ANVIL_ACCOUNTS[4] as Hex;
 // anvil[19] — the seller bound to the per-run process design (shared only with
 // process-design-withdraw; both unbind-all first).
-const SELLER = mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 19 }).address as Hex;
+const SELLER = ANVIL_ACCOUNTS[19] as Hex;
 
 test.describe('CLAUSE AUTHORING — register on /clauses/register, inventory reaction, the page holds the reclaim back while a trade is in flight (devnet)', () => {
     test.setTimeout(360_000);
@@ -188,15 +186,10 @@ test.describe('CLAUSE AUTHORING — register on /clauses/register, inventory rea
         //    at checkout — the reclaim gate below verifies THROUGH it. ──
         const committedBefore = (await committedOrders(AUTHOR)).length;
         const balances = await tradeBalances(AUTHOR, SELLER);
-        // Every order goes sealed to its recipient's published key: each wallet
-        // this run sends an order to publishes one first, in this context.
-        await publishSealingKeys(page, [SELLER]);
-        await openCheckout(page, AUTHOR, SELLER);
-        // The probe clause's one field names no filler, so the buyer fills it.
-        await page.locator(`[data-testid^="checkout-field-"][data-testid$="-${idHash}-probeStage-probe-opened"]`).check();
-        await placeOrder(page);
-        await confirmPreview(page);
-        await sendSealed(page);
+        await placeSealedOrder(page, AUTHOR, SELLER, {
+            // The probe clause's one field names no filler, so the buyer fills it.
+            fill: () => page.locator(`[data-testid^="checkout-field-"][data-testid$="-${idHash}-probeStage-probe-opened"]`).check(),
+        });
 
         const event = await acceptCommitted(page, AUTHOR, SELLER, committedBefore, 'committed against the bound seller');
         const processId = event.args.processId!;

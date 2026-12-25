@@ -19,16 +19,14 @@
 //
 // Usage: node scripts/check-paper-pdfs.mjs   (cwd = frontend/, after a build)
 
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { JSDOM } from "jsdom";
 import { pdfPages } from "../../scripts/pdf-text.mjs";
-import { katexSource, paperExportDir } from "./paper-latex.mjs";
+import { katexSource, paperExportDir, paperPageSlugs } from "./paper-latex.mjs";
 
 const papersDir = join(paperExportDir(), "papers");
-const slugs = readdirSync(papersDir)
-    .filter((s) => existsSync(join(papersDir, s, "index.html")) && readFileSync(join(papersDir, s, "index.html"), "utf8").includes("paper-header"))
-    .sort();
+const slugs = paperPageSlugs(papersDir);
 
 const missingPdf = slugs.filter((s) => !existsSync(join(papersDir, s, `${s}.pdf`)));
 if (missingPdf.length > 0) {

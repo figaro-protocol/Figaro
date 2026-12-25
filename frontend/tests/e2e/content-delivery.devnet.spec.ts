@@ -48,14 +48,14 @@
  * nothing. Over the mock bus it reads that the bus carried the order and the
  * ceremony.
  */
-import { test, expect } from './devnet-multi-test';
+import { test, expect, ANVIL_ACCOUNTS } from './devnet-multi-test';
 import { keccak256, type Hex } from 'viem';
-import { mnemonicToAccount, privateKeyToAccount } from 'viem/accounts';
 import {
     publishOrAdoptReviewed, keyOf, primeRegisteredClauseSpecs, composeCommerceOn, E2E_HANDOFF_OVER_XMTP, xmtpInboxOnLocalBroker, openFreshDesigner,
     publishSealingKeys, mockBusMessageTypes, reviewDraft, onboardSeller, canvasOrders, openOrderRegistry, pinnedAgreementText, checkoutField,
+    registryClause,
+    drawerClause,
 } from './devnet-helpers';
-import { ANVIL_KEYS, ANVIL_MNEMONIC } from '../anvilAccounts';
 import { decodeContentFromSpec, encodeContentFromSpec } from '@figaro-protocol/sdk/clauses';
 import { getClauseSpec } from '@/lib/shared/clauseSpecSource';
 import type { Page } from '@playwright/test';
@@ -87,13 +87,12 @@ test.beforeAll(async () => {
  *  to every geohash-format field, and the origin the committed agreement must carry. */
 const SELLER_GEOHASH = '9q8yyk';
 
-const BUYER = privateKeyToAccount(ANVIL_KEYS[0] as Hex).address; // anvil[0] — the fixture default buyer
+const BUYER = ANVIL_ACCOUNTS[0] as Hex; // anvil[0] — the fixture default buyer
 // This scenario's seller — anvil[19], SHARED with process-design-withdraw and
 // clause-authoring by design: every sharer's wizard leg self-establishes
 // (uncheck all bindings, bind its own), the tolerance the wizard's
 // profile-update path exists for.
-const seller = mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 19 });
-const SELLER = seller.address;
+const SELLER = ANVIL_ACCOUNTS[19] as Hex;
 
 // The deliverable — TEST INPUT (what a seller would deliver): a small
 // artifact whose bytes the completion evidence hashes.
@@ -120,15 +119,14 @@ test.describe('CONTENT DELIVERY — the digital hand-off ceremony, encrypted to 
         await openOrderRegistry(page);
         // The designer composes the commerce clause, as any clause.
         await composeCommerceOn(page);
-        const checkbox = page.getByTestId(`drawer-registry-clause-${TARGET_CLAUSE}`);
-        await expect(checkbox, `the drawer surfaces ${TARGET_CLAUSE} from the live registry`).toHaveCount(1, { timeout: 20000 });
+        const checkbox = await drawerClause(page, TARGET_CLAUSE, `the drawer surfaces ${TARGET_CLAUSE} from the live registry`);
         await checkbox.check();
         // The composition IS the freelancer reference (process-designs/freelancer.json):
         // content-handoff + geolocation. Identity is the
         // composition, so publishing collapses onto the reference's anchor —
         // this spec is the freelancer reference's named test
         // (process-designs/README.md).
-        await page.getByTestId(`drawer-registry-clause-${keyOf('figaro-geolocation')}`).check();
+        await registryClause(page, keyOf('figaro-geolocation')).check();
         const handle = await reviewDraft(page, {
             name: 'Freelance deliverable',
             summary: 'A single-order digital hand-off: the artifact travels the encrypted channel.',

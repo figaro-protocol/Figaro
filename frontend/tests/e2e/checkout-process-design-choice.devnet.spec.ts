@@ -28,7 +28,7 @@ import { type Hex } from 'viem';
 import { discoverSeedProcessDesigns, waitForConnected, publishSealingKeys, onboardSeller, localPublicClient, memberProfileBindings } from './devnet-helpers';
 import type { Page } from '@playwright/test';
 import { ANVIL_ACCOUNTS } from '../anvilAccounts';
-import { acceptNextOrder, confirmPreview, openCheckout, sendSealed, tradeBalances, nextCommitted, committedOrders, placeOrder } from './devnet-steps';
+import { acceptNextOrder, confirmPreview, openCheckout, sendSealed, tradeBalances, nextCommitted, committedOrders, placeOrder, noteOrderCommitted } from './devnet-steps';
 
 
 // anvil[14] — this spec's own member, the seller of its orders; no other spec registers or orders from it.
@@ -146,10 +146,7 @@ test.describe('checkout process design choice — two bindings force the buyer t
             .toBe(SELLER.address.toLowerCase());
         const receipt = await publicClient.getTransactionReceipt({ hash: event.transactionHash });
         expect(receipt.status, 'the commit transaction succeeded').toBe('success');
-        test.info().annotations.push({
-            type: 'OrderCommitted',
-            description: `order=${event.args.orderHash} payment=${event.args.payment} runningTotal=${event.args.runningTotal} tx=${receipt.transactionHash} block=${receipt.blockNumber} gasUsed=${receipt.gasUsed}`,
-        });
+        noteOrderCommitted(event, receipt);
 
         // ── Value legs (the real test): buyer↓ buyerBond, seller↓ sellerBond,
         //    FigaroCore escrow↑ both. Exact deltas — gas is ETH, so the

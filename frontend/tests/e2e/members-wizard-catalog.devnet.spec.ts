@@ -98,6 +98,16 @@ async function listedProcessDesignSlugs(page: Page): Promise<string[]> {
 
 const next = (page: Page) => page.getByRole('button', { name: /^Next/ });
 
+/** On the open Identity step, the wizard wallet's name and token, then on to the process designs. */
+async function enterIdentity(page: Page): Promise<void> {
+    await expect(page.locator('#profile-name')).toBeVisible({ timeout: 30_000 });
+    await page.locator('#profile-name').fill(WIZARD_NAME);
+    await page.getByRole('button', { name: /\+ MOCK$/ }).click();
+    await page.locator('input[name="defaultTokenAddress"]').first().check();
+    await next(page).click();
+    await expect(page).toHaveURL(/\/members\/processes/, { timeout: 30_000 });
+}
+
 /** Walk the wizard from Identity to the Catalog step as the wizard wallet.
  *  The wizard re-walks every step for a registered wallet (its draft starts
  *  empty; publishing updates the profile in place), so identity and the
@@ -110,12 +120,7 @@ async function walkToCatalog(page: Page, slug: string): Promise<void> {
         null, { timeout: 60_000 },
     );
     await page.goto('/members/identity', { waitUntil: 'domcontentloaded' });
-    await expect(page.locator('#profile-name')).toBeVisible({ timeout: 30_000 });
-    await page.locator('#profile-name').fill(WIZARD_NAME);
-    await page.getByRole('button', { name: /\+ MOCK$/ }).click();
-    await page.locator('input[name="defaultTokenAddress"]').first().check();
-    await next(page).click();
-    await expect(page).toHaveURL(/\/members\/processes/, { timeout: 30_000 });
+    await enterIdentity(page);
 
     const row = page.getByTestId(`seller-process-design-row-${slug}`);
     await row.waitFor({ state: 'visible', timeout: 30_000 });
@@ -223,12 +228,7 @@ test.describe('member wizard — catalog and process designs steps (devnet)', ()
         expect(expected.length, 'process designs are anchored — run populate-test-data').toBeGreaterThan(1);
 
         await gotoAsWallet(page, WIZARD, '/members/identity?e2e=devnet');
-        await expect(page.locator('#profile-name')).toBeVisible({ timeout: 30_000 });
-        await page.locator('#profile-name').fill(WIZARD_NAME);
-        await page.getByRole('button', { name: /\+ MOCK$/ }).click();
-        await page.locator('input[name="defaultTokenAddress"]').first().check();
-        await next(page).click();
-        await expect(page).toHaveURL(/\/members\/processes/, { timeout: 30_000 });
+        await enterIdentity(page);
 
         // Every anchored process design is a row, in the chain's order — never a
         // list that waits on its process designs to settle into place.

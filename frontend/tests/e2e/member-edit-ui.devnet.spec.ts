@@ -57,6 +57,16 @@ function requireEnv(name: string): Hex {
     return v;
 }
 
+/** The token fields of every seeded profile: the devnet's mock token, accepted
+ *  and default. */
+function mockTokenProfile() {
+    const tokenAddress = requireEnv('NEXT_PUBLIC_TOKEN_ADDRESS');
+    return {
+        acceptedTokens: [{ address: tokenAddress, symbol: 'MOCK', chainId: LOCAL_ANVIL.id }],
+        defaultTokenAddress: tokenAddress,
+    };
+}
+
 /**
  * Poll the chain for one MemberProfileUpdated event with a metadataURI
  * different from the seeded one. Decoupled from any UI redirect path —
@@ -144,14 +154,12 @@ test.describe('Seller edit UI surfaces (devnet)', () => {
 
     test('/members/edit/identity — change name, submit, MemberProfileUpdated emits', async ({ page }) => {
         const seller = SELLER;
-        const tokenAddress = requireEnv('NEXT_PUBLIC_TOKEN_ADDRESS');
         const seeded = await seedRegisteredMember({
             walletKey: SELLER_KEY,
             profile: {
                 name: 'Initial Name',
                 description: 'Initial description.',
-                acceptedTokens: [{ address: tokenAddress, symbol: 'MOCK', chainId: LOCAL_ANVIL.id }],
-                defaultTokenAddress: tokenAddress,
+                ...mockTokenProfile(),
             },
         });
         expect(seeded.address.toLowerCase()).toBe(seller.toLowerCase());
@@ -188,7 +196,6 @@ test.describe('Seller edit UI surfaces (devnet)', () => {
 
     test('/members/edit/catalog — Delete-catalog affordance dispatches updateProfile', async ({ page }) => {
         const seller = SELLER;
-        const tokenAddress = requireEnv('NEXT_PUBLIC_TOKEN_ADDRESS');
 
         // Pin a catalog document so `existingProfile.catalogURI` is set.
         // MemberCatalogMetadata shape per `parseMemberCatalogDocument`:
@@ -209,8 +216,7 @@ test.describe('Seller edit UI surfaces (devnet)', () => {
             profile: {
                 name: 'Seller with Catalog',
                 catalogURI,
-                acceptedTokens: [{ address: tokenAddress, symbol: 'MOCK', chainId: LOCAL_ANVIL.id }],
-                defaultTokenAddress: tokenAddress,
+                ...mockTokenProfile(),
             },
         });
 
@@ -241,13 +247,11 @@ test.describe('Seller edit UI surfaces (devnet)', () => {
     test('/members/edit/agents — set MCP endpoint, submit, MemberProfileUpdated emits', async ({ page }) => {
         const consoleErrors = collectConsoleErrors(page);
         const seller = SELLER;
-        const tokenAddress = requireEnv('NEXT_PUBLIC_TOKEN_ADDRESS');
         const seeded = await seedRegisteredMember({
             walletKey: SELLER_KEY,
             profile: {
                 name: 'Agent Seller',
-                acceptedTokens: [{ address: tokenAddress, symbol: 'MOCK', chainId: LOCAL_ANVIL.id }],
-                defaultTokenAddress: tokenAddress,
+                ...mockTokenProfile(),
             },
         });
 
@@ -277,7 +281,6 @@ test.describe('Seller edit UI surfaces (devnet)', () => {
 
     test('/members/edit/processes — toggle published process design on, submit, MemberProfileUpdated emits', async ({ page }) => {
         const seller = SELLER;
-        const tokenAddress = requireEnv('NEXT_PUBLIC_TOKEN_ADDRESS');
 
         // 1. The process design to bind: the point-of-sale reference the deploy
         //    anchors, whose stake is live (read out of band), never the last
@@ -297,8 +300,7 @@ test.describe('Seller edit UI surfaces (devnet)', () => {
             walletKey: SELLER_KEY,
             profile: {
                 name: 'Process designs Seller',
-                acceptedTokens: [{ address: tokenAddress, symbol: 'MOCK', chainId: LOCAL_ANVIL.id }],
-                defaultTokenAddress: tokenAddress,
+                ...mockTokenProfile(),
             },
         });
 

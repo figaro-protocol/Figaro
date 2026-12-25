@@ -84,24 +84,25 @@
  */
 import fs from 'fs';
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
-import { maxUint256, parseEther, type Hex } from 'viem';
-import { mnemonicToAccount } from 'viem/accounts';
+import { parseEther, type Hex } from 'viem';
 import {
     assertPinnedInIpfs, confirmAgreementPreviews, deliveryClauseKeys, keyOf, primeRegisteredClauseSpecs, DELIVERY_DEVICE, ensureDeliveryProcessDesign, fillDeliveryCheckout, ladderLabelsOf,
     memberProfileBindings, anchoredProcessDesignHash, isBindingOf, deployPayoutRoutingStandIn, namePayoutRoutingContract, publishSealingKeys,
-    pinnedAgreementText, standAtDeliveryDevice,
+    pinnedAgreementText, standAtDeliveryDevice, ipfsCat,
+    routeTwoLegs,
+    spentAllowance,
 } from './devnet-helpers';
-import { ANVIL_ACCOUNTS, ANVIL_MNEMONIC } from '../anvilAccounts';
+import { ANVIL_ACCOUNTS } from '../anvilAccounts';
 import { anchorAgreement } from '@figaro-protocol/sdk';
 import { calculateBonds, computeClauseLeaf, type AgreementClause } from '@figaro-protocol/sdk';
 import { encodeGeohash } from '@figaro-protocol/sdk/derive';
 import { getClauseSpec } from '@/lib/shared/clauseSpecSource';
-import { acceptOrderAs, committedOrders, openCheckout, placeOrder, resolveProcess, sendSealed, walkLadderStages, tokenAllowance, attestations, openOrderPage, witnessCapability, witnessInput, witnessExecute, openAudit, expectEvidenceLeaves, verifyAgreementOnAudit, designates, coreTokenBalances, contributorBreakdown, auditCashflowRows } from './devnet-steps';
+import { acceptOrderAs, committedOrders, openCheckout, placeOrder, resolveProcess, sendSealed, walkLadderStages, tokenAllowance, attestations, openOrderPage, witnessCapability, witnessInput, witnessExecute, openAudit, expectEvidenceLeaves, verifyAgreementOnAudit, designates, coreTokenBalances, contributorBreakdown, auditCashflowRows, orderAcceptor, tradeBalances, ensureDesignBound } from './devnet-steps';
 
 
 const BUYER = ANVIL_ACCOUNTS[2] as Hex; // anvil[2] — a buyer no other spec uses
-const MERCHANT = mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 7 }).address as Hex; // Meridian Books
-const COURIER = mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 8 }).address as Hex; // Cardinal Couriers
+const MERCHANT = ANVIL_ACCOUNTS[7] as Hex; // Meridian Books
+const COURIER = ANVIL_ACCOUNTS[8] as Hex; // Cardinal Couriers
 
 // The delivery composition's clause KEYS, located by name over the specs the
 // chain registered (primed before any test reads them).
@@ -209,17 +210,7 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
         await expect.poll(merchantConformant, {
             timeout: 60000, message: "the merchant's re-pinned profile carries the binding + courier designation",
         }).toBe(true);
-        if (!(await memberProfileBindings(COURIER)).some((b) => isBindingOf(b, deliveryHash))) {
-            await gotoAsWallet(page, COURIER, '/members/edit/processes?e2e=devnet');
-            const row = page.getByTestId(`seller-process-design-row-${deliverySlug}`);
-            await row.waitFor({ state: 'visible', timeout: 30000 });
-            await row.locator('input[type="checkbox"]').first().check();
-            await page.getByRole('button', { name: 'Save changes' }).click();
-        }
-        await expect.poll(async () =>
-            (await memberProfileBindings(COURIER)).some((b) => isBindingOf(b, deliveryHash)), {
-            timeout: 60000, message: "the courier's re-pinned profile carries the binding",
-        }).toBe(true);
+        await ensureDesignBound(page, COURIER, deliverySlug, "the courier's re-pinned profile carries the binding");
 
         // ── BASELINES for every party, before any bond moves. ──
         const queryCommitted = () => committedOrders(BUYER);
@@ -227,6 +218,7 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
         const [buyer0, merchant0, courier0, core0] = await Promise.all([
             balanceOf(BUYER), balanceOf(MERCHANT), balanceOf(COURIER), balanceOf(core),
         ]);
+        const rootTrade = await tradeBalances(BUYER, MERCHANT);
 
         // Every order goes sealed to its recipient's published key: each wallet
         // this run sends an order to publishes one first, in this context.
@@ -325,9 +317,7 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
 
         // ── ACCEPTS in walk order (root creates the process, the sub extends
         //    it), exact bond deltas after each. ──
-        // The full accept (`acceptOrderAs`): the commit transaction succeeded and the
-        // order was committed against that seller, both read out of band.
-        const acceptAs = (seller: Hex, label: string) => acceptOrderAs(page, seller, label, queryCommitted);
+        const acceptAs = orderAcceptor(page, BUYER);
 
         // The merchant's commit exists only once it has signed: while its
         // wallet is asked to send it, the card shows that call's gas cost.
@@ -342,12 +332,7 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
         expect(merchantEvent.args.payment, "item payment = the merchant's catalog price").toBe(parseEther('1'));
         expect(merchantEvent.args.runningTotal, 'root cumulative = its own payment').toBe(parseEther('1'));
         const merchantBonds = calculateBonds(merchantEvent.args.runningTotal!, merchantEvent.args.payment!);
-        {
-            const [b, m, c] = await Promise.all([balanceOf(BUYER), balanceOf(MERCHANT), balanceOf(core)]);
-            expect(buyer0 - b, 'after the item commit: buyer down by its buyer bond').toBe(merchantBonds.buyerBond);
-            expect(merchant0 - m, 'after the item commit: merchant down by its seller bond').toBe(merchantBonds.sellerBond);
-            expect(c - core0, 'after the item commit: escrow up by both bonds').toBe(merchantBonds.buyerBond + merchantBonds.sellerBond);
-        }
+        await rootTrade.expectBonded(merchantEvent.args, 'after the item commit: ');
 
         const courierEvent = await acceptAs(COURIER, 'courier');
         expect(courierEvent.args.processId, 'the courier order extends the SAME process').toBe(processId);
@@ -556,7 +541,7 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
         // (the boundary rule, ARCHITECTURE.md § "The other boundary").
         {
             const cid = evidenceUri.replace('ipfs://', '');
-            const res = await fetch(`http://127.0.0.1:5001/api/v0/cat?arg=${encodeURIComponent(cid)}`, { method: 'POST' });
+            const res = await ipfsCat(encodeURIComponent(cid));
             expect(res.ok, 'the evidence artifact is fetchable from Kubo').toBe(true);
             const evidence = await res.json() as { kind: string; lat?: number; lon?: number; geohash?: string; rawCaptureHash?: string };
             expect(evidence.kind, 'the artifact records the capture kind').toBe('geolocation-cross-check');
@@ -803,16 +788,7 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
         const routing = page.getByTestId('payout-routing');
         await expect(routing, 'the routing surface derives for the resolved seller').toBeVisible({ timeout: 30000 });
         await namePayoutRoutingContract(page, payoutRouter);
-        await page.getByTestId('payout-routing-recipient-0').fill(MERCHANT_SUPPLIER);
-        await page.getByTestId('payout-routing-amount-0').fill('0.3');
-        await page.getByTestId('payout-routing-add-leg').click();
-        await page.getByTestId('payout-routing-recipient-1').fill(MERCHANT_LANDLORD);
-        await page.getByTestId('payout-routing-amount-1').fill('0.25');
-        await page.getByTestId('payout-routing-execute').click();
-        await expect(
-            page.getByTestId('payout-routing-success'),
-            'the batch routes (approve + one atomic disperse)',
-        ).toBeVisible({ timeout: 60000 });
+        await routeTwoLegs(page, [MERCHANT_SUPPLIER, MERCHANT_LANDLORD], 'the batch routes (approve + one atomic disperse)');
         expect(await balanceOf(MERCHANT_SUPPLIER) - supplier0, 'the supplier leg arrived exactly').toBe(parseEther('0.3'));
         expect(await balanceOf(MERCHANT_LANDLORD) - landlord0, 'the landlord leg arrived exactly').toBe(parseEther('0.25'));
         expect(merchantSettled - await balanceOf(MERCHANT), 'the merchant paid exactly the batch total').toBe(parseEther('0.55'));
@@ -823,6 +799,6 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
         expect(
             await allowanceToRouter(),
             'the merchant authorized the payout-routing contract for exactly the batch total',
-        ).toBe(allowance0 === maxUint256 ? maxUint256 : allowance0 >= batchTotal ? allowance0 - batchTotal : 0n);
+        ).toBe(spentAllowance(allowance0, batchTotal));
     });
 });

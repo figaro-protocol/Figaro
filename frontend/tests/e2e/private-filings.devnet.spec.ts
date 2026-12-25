@@ -49,7 +49,7 @@ import {
 } from './devnet-helpers';
 import { registerProbeClause } from './probeProcessDesign';
 import { ANVIL_KEYS } from '../anvilAccounts';
-import { commitRootOrder, rootOrderFrom, resolveRootOrder, attestations, openOrderPage, witnessCapability, witnessInput, witnessExecute } from './devnet-steps';
+import { commitRootOrder, rootOrderFrom, resolveRootOrder, openOrderPage, witnessCapability, witnessInput, witnessExecute, landedAttestation } from './devnet-steps';
 
 const BUYER = privateKeyToAccount(ANVIL_KEYS[0] as Hex);
 const SELLER = privateKeyToAccount(ANVIL_KEYS[14] as Hex);
@@ -115,13 +115,8 @@ test.describe('PRIVATE FILINGS — the counterparty asks, the attester sends sea
         await expect(witnessInput(page, PRIVATE, 'blinding'), 'no form offers an input for the blinding value').toHaveCount(0);
         await witnessExecute(witnessCap).click();
 
-        const attestationOf = async () => (await attestations({ processId })).find((e) => Number(e.args.stage) === STAGE
-            && (e.args.clauseId as string).toLowerCase() === PRIVATE.toLowerCase()
-            && (e.args.attester as string).toLowerCase() === SELLER.address.toLowerCase());
-        await expect.poll(async () => !!(await attestationOf()), {
-            timeout: 60000, message: "the seller's private stage-1 attestation lands on the chain",
-        }).toBe(true);
-        const contentRef = ((await attestationOf())!.args.contentRef as string).toLowerCase();
+        const landed = await landedAttestation(processId, PRIVATE, STAGE, SELLER.address, "the seller's private stage-1 attestation lands on the chain");
+        const contentRef = (landed.args.contentRef as string).toLowerCase();
 
         // The seller's browser kept the content; move it aside (another device).
         const sellerKept = await moveKeptWitnessesAside(page);

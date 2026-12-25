@@ -37,16 +37,14 @@
  *
  * Requires Anvil + ./scripts/deploy-local.sh + Kubo + the dev server (:3100).
  */
-import { test, expect } from './devnet-multi-test';
+import { test, expect, ANVIL_ACCOUNTS } from './devnet-multi-test';
 import {
     type Hex,
 } from 'viem';
-import { privateKeyToAccount, mnemonicToAccount } from 'viem/accounts';
-import { keyOf, primeRegisteredClauseSpecs, publishSealingKeys, onboardSeller, pinnedAgreementText, localPublicClient, checkoutField, registryClause, publishSingleOrderDesign } from './devnet-helpers';
+import { keyOf, primeRegisteredClauseSpecs, onboardSeller, pinnedAgreementText, localPublicClient, checkoutField, registryClause, publishSingleOrderDesign } from './devnet-helpers';
 import { makeProbeSpec, makeProbeWitnessSpec, registerProbeClause } from './probeProcessDesign';
-import { ANVIL_KEYS, ANVIL_MNEMONIC } from '../anvilAccounts';
 import { anchorAgreement } from '@figaro-protocol/sdk';
-import { committedOrders, confirmPreview, openCheckout, placeOrder, resolveProcess, sendSealed, tradeBalances, verifyAgreementOnAudit, openOrders, openOrderPage, witnessCapability, witnessInput, witnessExecute, openAuditEvidence, acceptCommitted } from './devnet-steps';
+import { committedOrders, resolveProcess, tradeBalances, verifyAgreementOnAudit, openOrders, openOrderPage, witnessCapability, witnessInput, witnessExecute, openAuditEvidence, acceptCommitted, expectWitnessLanded, placeSealedOrder } from './devnet-steps';
 
 // Clause keys are located by the names their specs carry (`keyOf`), over
 // the specs the chain registered — primed once per file.
@@ -74,9 +72,8 @@ const NOVEL_FIRST_STAGE_LABEL = 'Probe opened';
 // runtime-attestability is DERIVED from its enum ladder, not declared.
 
 
-const BUYER = privateKeyToAccount(ANVIL_KEYS[0] as Hex).address; // anvil[0] — buyer + author + registeredBy
-const seller = mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 14 }); // anvil[14] — shared only with rate-pricing (both self-establish idempotently)
-const SELLER = seller.address;
+const BUYER = ANVIL_ACCOUNTS[0] as Hex; // anvil[0] — buyer + author + registeredBy
+const SELLER = ANVIL_ACCOUNTS[14] as Hex; // anvil[14] — shared only with rate-pricing (both self-establish idempotently)
 
 
 test.describe('PERMISSIONLESS CLAUSE — the definition of green (devnet)', () => {
@@ -163,27 +160,24 @@ test.describe('PERMISSIONLESS CLAUSE — the definition of green (devnet)', () =
         // bonds. The deltas (not absolutes) are asserted, so this is robust to any
         // residue a prior run left on the persistent devnet.
         const balances = await tradeBalances(BUYER, SELLER);
-        // Every order goes sealed to its recipient's published key: each wallet
-        // this run sends an order to publishes one first, in this context.
-        await publishSealingKeys(page, [SELLER]);
         // Switch the active wallet BACK to the buyer. The member onboarding above
         // left a persistent `__FIGARO_SWITCH_ACCOUNT__(SELLER)` init script (gotoAsWallet
         // registers one that re-fires on EVERY navigation) — a plain goto here would
         // place the order as anvil[14] (a self-trade), so the buyer's approval never runs
         // for anvil[0] and `OrderCommitted{buyer: anvil[0]}` never lands. gotoAsWallet(BUYER)
         // registers a later switch-script that wins, mounting wagmi as the buyer.
-        await openCheckout(page, BUYER, SELLER);
-        // The NEVER-SEEN witness clause's required committed policy is filled
-        // on the generic checkout fill surface — spec-routed, zero per-clause
-        // code (process designs arrive value-free by construction).
-        await checkoutField(page, WITNESS_KEY, 'probePolicy').fill('probe-policy-token');
-        // The never-seen lifecycle clause's one field names no filler, so the buyer fills it.
-        await page.locator(`[data-testid^="checkout-field-"][data-testid$="-${NOVEL_KEY}-probeStage-probe-opened"]`).check();
-        await placeOrder(page);
         // The buyer confirms the agreement in the SAME pre-sign gate the seller's
         // accept uses — there is no checkout-only bypass.
-        await confirmPreview(page);
-        await sendSealed(page);
+        await placeSealedOrder(page, BUYER, SELLER, {
+            fill: async () => {
+                // The NEVER-SEEN witness clause's required committed policy is filled
+                // on the generic checkout fill surface — spec-routed, zero per-clause
+                // code (process designs arrive value-free by construction).
+                await checkoutField(page, WITNESS_KEY, 'probePolicy').fill('probe-policy-token');
+                // The never-seen lifecycle clause's one field names no filler, so the buyer fills it.
+                await page.locator(`[data-testid^="checkout-field-"][data-testid$="-${NOVEL_KEY}-probeStage-probe-opened"]`).check();
+            },
+        });
 
         // ── BUYER ORDERS LIST — AWAITING ACCEPTANCE: the commitment is relayed over
         //    the coordination channel but NOT yet on-chain, so the buyer's /orders
@@ -249,17 +243,7 @@ test.describe('PERMISSIONLESS CLAUSE — the definition of green (devnet)', () =
         ).toBeVisible({ timeout: 30000 });
         await witnessInput(page, WITNESS_KEY, 'probeReading').fill('42');
         await witnessExecute(witnessCap).click();
-        const witnessRow = page.getByTestId('timeline-event-stage-1').first();
-        await expect(
-            witnessRow,
-            'the witness attestation lands on the timeline',
-        ).toBeVisible({ timeout: 60000 });
-        await expect(witnessRow, 'the row is labeled by the never-seen spec title')
-            .toContainText(WITNESS_TITLE);
-        await expect(
-            witnessCap,
-            'the witness capability remains offered (repeatable while the order is active)',
-        ).toBeVisible({ timeout: 15000 });
+        await expectWitnessLanded(page, witnessCap, 1, WITNESS_TITLE);
 
         // ── BUYER ORDERS LIST — IN PROGRESS: before resolving, the buyer reads the
         //    actor-neutral /orders list. It is event-driven: useWalletProcessRows

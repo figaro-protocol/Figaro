@@ -24,9 +24,9 @@
 import { test, expect } from './devnet-multi-test';
 import { type Hex } from 'viem';
 import {
-    readLocalDeploymentConfig, waitForConnected,
+    readLocalDeploymentConfig, 
 } from './devnet-helpers';
-import { seedSingleOrderTrade, openSellerPage, cartToCheckout, specKey, tokenAllowance, tokenDecimals, resetAllowance, checkoutLockedTotal } from './devnet-steps';
+import { seedSingleOrderTrade, openSellerPage, cartToCheckout, specKey, tokenAllowance, tokenDecimals, resetAllowance, checkoutLockedTotal, expectDirectCheckout } from './devnet-steps';
 
 
 const BUYER_KEY = specKey('checkout-first-buyer.devnet.spec.ts', 'buyer');
@@ -55,8 +55,7 @@ test.describe('CHECKOUT, FIRST BUYER — a gas line before each act, and no quot
         // A first-time buyer's browser names no quote token.
         expect(await page.evaluate(() => window.localStorage.getItem('figaro.quote-token'))).toBeNull();
         await cartToCheckout(page);
-        await waitForConnected(page);
-        await expect(page.getByTestId('checkout-path-direct'), 'the order is on the direct path').toBeVisible({ timeout: 30_000 });
+        await expectDirectCheckout(page);
 
         const lockedTotal = await checkoutLockedTotal(page, decimals);
         expect(lockedTotal, 'the checkout locks a bond').toBeGreaterThan(0n);

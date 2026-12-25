@@ -27,7 +27,7 @@ import {
     discoverAnchoredProcessDesigns, discoverMembers, isBindingOf, primeRegisteredClauseSpecs, readLocalDeploymentConfig,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from '../anvilAccounts';
-import { committedOrders, tokenAllowance, outOfBandRootOrder, signedOrderPayload, pasteOnSign, tradeBalances } from './devnet-steps';
+import { committedOrders, tokenAllowance, outOfBandRootOrder, signedOrderPayload, pasteOnSign, tradeBalances, expectNoSellerAct } from './devnet-steps';
 
 // anvil[0] signs as the buyer out of band.
 const BUYER = privateKeyToAccount(ANVIL_KEYS[0] as Hex);
@@ -85,8 +85,7 @@ test.describe('a seller refuses an order under a process design it has not bound
         await expect(refusal, 'the review refuses the order').toContainText('has not bound process design', { timeout: 60000 });
         await expect(refusal).toContainText(deriveProcessDesignSlug(notBound.processDesignHash));
         await expect(refusal).toContainText(notBound.processDesignHash);
-        await expect(page.getByRole('button', { name: /Authorize Payment/ }), 'no bond approval is asked for').toHaveCount(0);
-        await expect(page.getByTestId('btn-counter-sign'), 'no counter-signature is offered').toHaveCount(0);
+        await expectNoSellerAct(page);
         await expect(page.getByTestId('agreement-preview-modal'), 'no confirm opens: nothing reaches a signature').toHaveCount(0);
 
         // ── Out of band: no order committed, no token moved. ──

@@ -25,10 +25,9 @@
  */
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
 import { type Hex } from 'viem';
-import { calculateBonds } from '@figaro-protocol/sdk';
 import { waitForConnected, publishSealingKeys, mockBusMessageTypes } from './devnet-helpers';
 import { ANVIL_ACCOUNTS } from '../anvilAccounts';
-import { committedOrders, confirmPreview, placeOrder, nextCommitted, resolvedProcesses, openCheckout, resolveProcess, authorizeIfAsked, coreTokenBalances } from './devnet-steps';
+import { committedOrders, confirmPreview, placeOrder, nextCommitted, resolvedProcesses, openCheckout, resolveProcess, authorizeIfAsked, tradeBalances } from './devnet-steps';
 import { WIZARD_MEMBER } from './test-helpers';
 
 // anvil[13] — the wizard-registered seller, bound to the seed process design.
@@ -42,10 +41,9 @@ test.describe('a trade over the links-only channel, with no messaging network (d
     test.setTimeout(240_000);
 
     test('the order travels as a copied link, commits, and the buyer closes the process', async ({ page }) => {
-        const { core, balanceOf } = coreTokenBalances();
         const committedEvents = () => committedOrders(BUYER);
         const committedBefore = await committedEvents();
-        const [buyer0, seller0, core0] = await Promise.all([balanceOf(BUYER), balanceOf(SELLER), balanceOf(core)]);
+        const trade = await tradeBalances(BUYER, SELLER);
 
         // The copied order is read back from the clipboard, as the buyer would paste it.
         await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
@@ -91,11 +89,7 @@ test.describe('a trade over the links-only channel, with no messaging network (d
         expect(committed.args.seller?.toLowerCase()).toBe(SELLER.toLowerCase());
         await expect(page.getByText('Commitment submitted on-chain.')).toBeVisible({ timeout: 30000 });
         const payment = committed.args.payment!;
-        const { buyerBond, sellerBond } = calculateBonds(committed.args.runningTotal!, payment);
-        const [buyer1, seller1, core1] = await Promise.all([balanceOf(BUYER), balanceOf(SELLER), balanceOf(core)]);
-        expect(buyer0 - buyer1, 'the buyer bond is pulled').toBe(buyerBond);
-        expect(seller0 - seller1, 'the seller bond is pulled').toBe(sellerBond);
-        expect(core1 - core0, 'FigaroCore holds both bonds').toBe(buyerBond + sellerBond);
+        await trade.expectBonded(committed.args);
 
         // ── Buyer: closes the process on its order page ──
         const processId = committed.args.processId as Hex;
@@ -103,10 +97,7 @@ test.describe('a trade over the links-only channel, with no messaging network (d
         expect((await resolvedProcesses(BUYER)).at(-1)!.args.processId).toBe(processId);
 
         // ── The closing: the seller is paid, every bond refunded ──
-        const [buyer2, seller2, core2] = await Promise.all([balanceOf(BUYER), balanceOf(SELLER), balanceOf(core)]);
-        expect(buyer0 - buyer2, 'the buyer paid the payment and nothing more').toBe(payment);
-        expect(seller2 - seller0, 'the seller earned the payment').toBe(payment);
-        expect(core2, 'FigaroCore returns to its balance before the trade').toBe(core0);
+        await trade.expectSettled(payment);
 
         // ── No messaging network carried the order ──
         const busTypes = await mockBusMessageTypes(page);

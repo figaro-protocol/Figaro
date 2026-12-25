@@ -60,7 +60,7 @@ import {
 } from '@figaro-protocol/sdk';
 import { prepareAttestationContent } from '@figaro-protocol/sdk/agent';
 import { getClauseSpec, specSource } from '@/lib/shared/clauseSpecSource';
-import { chainProfileReader, discoverAnchoredProcessDesigns, localPublicClient, pinJSONToIPFS, readLocalDeploymentConfig, keyOf, primeRegisteredClauseSpecs, type DiscoveredProcessDesign } from './devnet-helpers';
+import { chainProfileReader, discoverAnchoredProcessDesigns, localPublicClient, pinJSONToIPFS, readLocalDeploymentConfig, keyOf, primeRegisteredClauseSpecs, type DiscoveredProcessDesign, aerialSurveyFills } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
 import { sendAs, attestDirect, commitDesignOrder, attestations, fundDevnetWallets } from './devnet-steps';
@@ -255,15 +255,9 @@ test.describe('DATA MARKET — dual-posture value legs over the anchored data pr
             specSource(),
         )[CREDENTIAL];
         expect(credentialLeaf, "the credential leaf is A's declaration, folded from its profile").toEqual(declaredCredential);
-        const flight = await commitDesignOrder(aerialSurvey!, memberB, memberA, parseEther('1'), {
-            [keyOf('figaro-commerce')]: {
-                lineItems: [{ itemId: 'survey-flight', name: 'Aerial survey flight', quantity: 1, unitPrice: parseEther('1').toString() }],
-            },
-            [keyOf('figaro-schedule')]: { windowStart: '2026-08-15T09:00:00Z', windowEnd: '2026-08-15T13:00:00Z' },
-            [keyOf('figaro-geolocation')]: { geocodeStandard: 'geohash', origin: '9q8yyk', destination: '9q8yys' },
-            [CREDENTIAL]: credentialLeaf,
-            [DATA_TERMS]: { buyerDisclosure: 'permit' },
-        }, 'flight');
+        const flight = await commitDesignOrder(aerialSurvey!, memberB, memberA, parseEther('1'), aerialSurveyFills(
+            { windowStart: '2026-08-15T09:00:00Z', windowEnd: '2026-08-15T13:00:00Z' }, credentialLeaf,
+        ), 'flight');
         // The committed credential leaf proves against the chain's root and
         // carries the seller's declaration, nothing the buyer entered.
         const committedCredential = await assertSelfAuthenticatingLeaf(flight, CREDENTIAL, 'flight');

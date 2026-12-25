@@ -5,7 +5,7 @@
  * a figure, a refusal) stays in the test, between the steps.
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { createWalletClient, formatEther, http, keccak256, parseEther, parseUnits, stringToHex, type Hex } from 'viem';
+import { formatEther, keccak256, parseEther, parseUnits, stringToHex, type Hex } from 'viem';
 import { privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import { buildCommitment, buildDomain, buildOrderAgreement, buildSignedClauseInclusionProof, calculateBonds, generateSalt, hashClauseData } from '@figaro-protocol/sdk';
 import { ATTESTATION_COORDINATOR_ABI, KEY_REGISTRY_ABI } from '@figaro-protocol/sdk';
@@ -18,7 +18,7 @@ import { specSource } from '@/lib/shared/clauseSpecSource';
 import { CORE_ABI } from '@/lib/core/contracts';
 import {
     anchoredProcessDesignHash, deliveryClauseKeys, discoverAnchoredProcessDesigns, discoverSeedProcessDesigns, ensureDeliveryProcessDesign, holdWalletSend, isBindingOf, LOCAL_ANVIL, localPublicClient,
-    memberProfileBindings, pinJSONToIPFS, readLocalDeploymentConfig, RPC_URL, seedRegisteredMember, waitForConnected, authorizeFundingToken, type DiscoveredProcessDesign,
+    memberProfileBindings, pinJSONToIPFS, walletOf, readLocalDeploymentConfig, RPC_URL, seedRegisteredMember, waitForConnected, authorizeFundingToken, type DiscoveredProcessDesign,
     type SeedMemberProfile, confirmAgreementPreviews, drawTwoOrderDesign, onboardSeller, publishOrAdoptReviewed, publishSealingKeys, registryClause, reviewDraft, TEST_TOKEN_ABI,
     keyRegistryAddress, registeredKeys,
 } from './devnet-helpers';
@@ -56,8 +56,6 @@ export const tokenDecimals = (token: Hex): Promise<number> =>
 /** The symbol `token` states, read from the token contract. */
 export const tokenSymbol = (token: Hex): Promise<string> =>
     localPublicClient().readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'symbol' });
-
-const walletOf = (account: PrivateKeyAccount) => createWalletClient({ account, chain: LOCAL_ANVIL, transport: http(RPC_URL) });
 
 /** `who` sends one contract call, with `value` of the chain's own token when the call takes a payment, and it succeeds on the chain. */
 export async function sendAs(who: PrivateKeyAccount, call: Parameters<ReturnType<typeof walletOf>['writeContract']>[0], value?: bigint) {
@@ -272,10 +270,15 @@ export async function signedOrderPayload(
     return { commitment: order.commitment, agreement: order.agreement, buyerSig, ...(seller ? { sellerSig: await sign(seller) } : {}) };
 }
 
-/** `wallet` opens `/sign` and pastes the order `payload` for review. */
-export async function pasteOnSign(page: Page, wallet: Hex, payload: CommitmentPayload): Promise<void> {
+/** `wallet`'s `/sign` page, opened and connected. */
+export async function openSign(page: Page, wallet: Hex): Promise<void> {
     await gotoAsWallet(page, wallet, '/sign?e2e=devnet');
     await waitForConnected(page);
+}
+
+/** `wallet` opens `/sign` and pastes the order `payload` for review. */
+export async function pasteOnSign(page: Page, wallet: Hex, payload: CommitmentPayload): Promise<void> {
+    await openSign(page, wallet);
     await page.getByTestId('input-commitment-payload').fill(serializeCommitmentPayload(payload));
     await page.getByTestId('btn-parse-payload').click();
 }
@@ -300,6 +303,15 @@ export const attestations = (
 ) => localPublicClient().getContractEvents({
     address: emitter, abi: ATTESTATION_COORDINATOR_ABI, eventName: 'Attestation', args, fromBlock: 0n,
 });
+
+/** The attestation `attester` filed on the process for the clause's stage `stage`, once the chain holds it. */
+export async function landedAttestation(processId: Hex, clauseKey: Hex, stage: number, attester: Hex, message: string) {
+    const find = async () => (await attestations({ processId })).find((e) => Number(e.args.stage) === stage
+        && (e.args.clauseId as string).toLowerCase() === clauseKey.toLowerCase()
+        && (e.args.attester as string).toLowerCase() === attester.toLowerCase());
+    await expect.poll(async () => !!(await find()), { timeout: 60000, message }).toBe(true);
+    return (await find())!;
+}
 
 /** How many orders committed on the Core stand in a process no buyer has resolved, whoever's they are. */
 export async function inFlightOrders(): Promise<number> {
@@ -421,6 +433,12 @@ export async function openCheckout(page: Page, buyer: Hex, seller: Hex, { itemId
     return cartToCheckout(page, itemId);
 }
 
+/** The open checkout is connected and states that the order takes the direct path. */
+export async function expectDirectCheckout(page: Page): Promise<void> {
+    await waitForConnected(page);
+    await expect(page.getByTestId('checkout-path-direct'), 'the order is on the direct path').toBeVisible({ timeout: 30_000 });
+}
+
 /** The total the open checkout states the buyer locks, in the token's own units of `decimals` decimals. */
 export async function checkoutLockedTotal(page: Page, decimals: number): Promise<bigint> {
     return parseUnits((await page.getByTestId('checkout-locked-total').textContent({ timeout: 30000 }))?.trim() ?? '', decimals);
@@ -445,10 +463,15 @@ export async function registerAgreementFromDrawer(page: Page): Promise<Hex> {
 }
 
 /** The buyer clicks "Place order" once the checkout is ready for it. `ready` is the message of that check, where a spec has its own;
- *  `patience` is how long the check waits, which a public chain's run lengthens. */
-export async function placeOrder(page: Page, ready = 'the buyer is connected and the order is ready → "Place order"', patience = 20000): Promise<void> {
+ *  `patience` is how long the check waits, which a public chain's run lengthens. With `enabled`, the button is also
+ *  awaited into being enabled before the click. */
+export async function placeOrder(
+    page: Page, ready = 'the buyer is connected and the order is ready → "Place order"', patience = 20000,
+    enabled?: { within: number; message?: string },
+): Promise<void> {
     const place = page.getByTestId('btn-place-order');
     await expect(place, ready).toHaveText(/Place order/, { timeout: patience });
+    if (enabled) await expect(place, enabled.message).toBeEnabled({ timeout: enabled.within });
     await place.click();
 }
 
@@ -470,6 +493,31 @@ export async function sendSealed(page: Page, sent?: string, patience: { panel?: 
 }
 
 /**
+ * The buyer's direct order to `seller`, up to the sealed send: the seller
+ * publishes a sealing key (every order goes sealed to its recipient's
+ * published key), then the buyer opens the checkout, places the order,
+ * confirms the preview and sends. `fill` authors the checkout's particulars
+ * before the order is placed; `onPreview` reads the preview before the confirm.
+ */
+export async function placeSealedOrder(page: Page, buyer: Hex, seller: Hex, { fill, onPreview }: {
+    fill?: () => Promise<void>;
+    onPreview?: (modal: Locator) => Promise<void>;
+} = {}): Promise<void> {
+    await publishSealingKeys(page, [seller]);
+    await openCheckout(page, buyer, seller);
+    await fill?.();
+    await placeOrder(page);
+    await confirmPreview(page, onPreview);
+    await sendSealed(page);
+}
+
+/** The open `/sign` page offers the seller neither a bond approval nor a counter-signature. `refused` names, in each message, the terms the page refuses. */
+export async function expectNoSellerAct(page: Page, why = ''): Promise<void> {
+    await expect(page.getByRole('button', { name: /Authorize Payment/ }), `no bond approval is asked for${why}`).toHaveCount(0);
+    await expect(page.getByTestId('btn-counter-sign'), `no counter-signature is offered${why && ` for${why}`}`).toHaveCount(0);
+}
+
+/**
  * On the open `/sign` page, the page offers the seller its act (`next`: the
  * counter-sign, the return, the quote) or first asks it to authorize its
  * bond, which the seller then does. Leaves `next` visible.
@@ -479,6 +527,27 @@ export async function authorizeIfAsked(page: Page, next: Locator, message?: stri
     await expect(next.or(authorize), message).toBeVisible({ timeout: 60000 });
     if (await authorize.isVisible().catch(() => false)) await authorize.click();
     await next.waitFor({ state: 'visible', timeout: 60000 });
+}
+
+/** The checkout's translation of the listed price under `key` into the picked
+ *  token: the venue quote shown, and the amount in the field the buyer signs.
+ *  `rendered` is the message of the wait for the quote; `onShown` reads beside
+ *  the quote, before the two values. */
+export async function readTranslation(page: Page, key: string, { rendered = 'the venue quote of the listed price renders', onShown }: {
+    rendered?: string;
+    onShown?: () => Promise<void>;
+} = {}): Promise<{ quote: string; signed: string }> {
+    await expect(page.getByTestId(`payment-translation-quote-${key}`), rendered).toBeVisible({ timeout: 30000 });
+    await onShown?.();
+    const quote = (await page.getByTestId(`payment-translation-quote-${key}`).innerText()).trim();
+    const signed = (await page.getByTestId(`payment-translation-amount-${key}`).inputValue()).trim();
+    return { quote, signed };
+}
+
+/** In the open funding panel, the party picks `token` and authorizes it. */
+export async function pickFundingToken(page: Page, token: Hex): Promise<void> {
+    await page.getByTestId(`funding-token-option-${token.toLowerCase()}`).click();
+    await authorizeFundingToken(page);
 }
 
 /**
@@ -497,8 +566,7 @@ export async function fundBondFromToken(page: Page, fundingToken: Hex, short: bo
     await beforeOpen?.();
     if (!short) await toggle.click();
     await page.getByTestId('swap-funding-panel').waitFor({ state: 'visible', timeout: 30000 });
-    await page.getByTestId(`funding-token-option-${fundingToken.toLowerCase()}`).click();
-    await authorizeFundingToken(page);
+    await pickFundingToken(page, fundingToken);
 }
 
 /** `wallet`'s orders page, opened and connected. */
@@ -512,15 +580,22 @@ export async function openOrders(page: Page, wallet: Hex): Promise<void> {
  * The seller accepts the next order waiting on it. With `only`, exactly one
  * order waits: the locators are strict, so a second one fails the step.
  * `onPreview` reads the agreement preview before the seller confirms it.
+ * `patience` is how long the card may take to show, `onShown` reads the card
+ * once it shows, and `enabled` awaits the accept into being enabled.
  */
-export async function acceptNextOrder(page: Page, seller: Hex, { only = false, onPreview }: {
+export async function acceptNextOrder(page: Page, seller: Hex, { only = false, patience = 30000, onShown, enabled, onPreview }: {
     only?: boolean;
+    patience?: number;
+    onShown?: () => Promise<void>;
+    enabled?: { within: number; message?: string };
     onPreview?: (modal: Locator) => Promise<void>;
 } = {}): Promise<void> {
     await openOrders(page, seller);
     const card = page.getByTestId('order-your-turn-card');
     const accept = page.getByTestId('btn-accept-order');
-    await (only ? card : card.first()).waitFor({ state: 'visible', timeout: 30000 });
+    await (only ? card : card.first()).waitFor({ state: 'visible', timeout: patience });
+    await onShown?.();
+    if (enabled) await expect(only ? accept : accept.first(), enabled.message).toBeEnabled({ timeout: enabled.within });
     await (only ? accept : accept.first()).click();
     await confirmPreview(page, onPreview);
 }
@@ -539,6 +614,17 @@ export async function nextCommitted<E>(
     await expect.poll(async () => (await queryCommitted()).length, { timeout: 60000, ...patience, message }).toBe(before + 1);
     const events = await queryCommitted();
     return events[events.length - 1];
+}
+
+/** Note on the test the order a commit landed, with its transaction's receipt. */
+export function noteOrderCommitted(
+    event: { args: { orderHash?: string; payment?: bigint; runningTotal?: bigint } },
+    receipt: { transactionHash: Hex; blockNumber: bigint; gasUsed: bigint },
+): void {
+    test.info().annotations.push({
+        type: 'OrderCommitted',
+        description: `order=${event.args.orderHash} payment=${event.args.payment} runningTotal=${event.args.runningTotal} tx=${receipt.transactionHash} block=${receipt.blockNumber} gasUsed=${receipt.gasUsed}`,
+    });
 }
 
 /**
@@ -589,6 +675,15 @@ export async function acceptOrderAs<E extends {
         description: `${label}: order=${event.args.orderHash} payment=${event.args.payment} runningTotal=${event.args.runningTotal} tx=${event.transactionHash}`,
     });
     return event;
+}
+
+/**
+ * A scenario's accept by label: `acceptOrderAs` over the orders `buyer` committed,
+ * so each commit transaction succeeded and the order was committed against that
+ * seller, both read out of band.
+ */
+export function orderAcceptor(page: Page, buyer: Hex) {
+    return (seller: Hex, label: string) => acceptOrderAs(page, seller, label, () => committedOrders(buyer));
 }
 
 /** The order page of the process `processId`, opened as `wallet` and connected. The page has `timeout` to render the order. */
@@ -675,6 +770,19 @@ export const witnessInput = (page: Page, clauseKey: Hex, field: string): Locator
 export const witnessExecute = (capability: Locator | Page): Locator =>
     capability.getByTestId('capability-execute-submit-clause-attestation');
 
+/**
+ * A witness filed through `capability` lands on the timeline: the row of its
+ * `stage` appears, labeled by the clause spec's `title`, and the capability
+ * stays offered, since a witness is repeatable while the order is unresolved.
+ */
+export async function expectWitnessLanded(page: Page, capability: Locator, stage: number, title: string): Promise<void> {
+    const row = page.getByTestId(`timeline-event-stage-${stage}`).first();
+    await expect(row, 'the witness attestation lands on the timeline').toBeVisible({ timeout: 60000 });
+    await expect(row, 'the row is labeled by the spec title').toContainText(title);
+    await expect(capability, 'the witness capability remains offered after filing (repeatable while unresolved)')
+        .toBeVisible({ timeout: 15000 });
+}
+
 /** On the open audit page, the rows of the cash-flow log: the line table of the process's consolidated statement. */
 export const auditCashflowRows = (page: Page): Locator =>
     page.locator('[data-testid="document-lines-financial-statements-process"] tbody tr');
@@ -735,7 +843,7 @@ export async function verifyAgreementOnAudit(
 }
 
 /** `member`'s published profile binds the design `slug`: its editor adds the binding when it is not there. */
-export async function ensureDesignBound(page: Page, member: Hex, slug: string): Promise<Hex> {
+export async function ensureDesignBound(page: Page, member: Hex, slug: string, lands = "the member's binding lands"): Promise<Hex> {
     const hash = await anchoredProcessDesignHash(slug);
     const bound = async () => (await memberProfileBindings(member)).some((b) => isBindingOf(b, hash));
     if (!(await bound())) {
@@ -745,7 +853,7 @@ export async function ensureDesignBound(page: Page, member: Hex, slug: string): 
         await row.locator('input[type="checkbox"]').first().check();
         await page.getByRole('button', { name: 'Save changes' }).click();
     }
-    await expect.poll(bound, { timeout: 60000, message: "the member's binding lands" }).toBe(true);
+    await expect.poll(bound, { timeout: 60000, message: lands }).toBe(true);
     return hash;
 }
 
@@ -791,8 +899,7 @@ export async function answerDraftInTab(page: Page, candidate: Hex, actTestId: st
     beforeAct?: (tab: Page) => Promise<void>;
 } = {}): Promise<Page> {
     const tab = await newWalletPage(page.context());
-    await gotoAsWallet(tab, candidate, '/sign?e2e=devnet');
-    await waitForConnected(tab);
+    await openSign(tab, candidate);
     // The wallet-wide listener replays the bus; the party filter surfaces
     // exactly this candidate's draft.
     await tab.getByTestId('agreement-review').waitFor({ state: 'visible', timeout: 60000 });
@@ -883,6 +990,21 @@ export async function seedOneItemSeller(walletKey: Hex, listing: {
         },
     });
     return catalogURI;
+}
+
+/**
+ * The wallet of `walletKey` is a seller bound to the listing's design: when its
+ * pinned profile does not bind it yet, the listing is seeded and the binding
+ * polled for, with `message` naming the seller. Returns the wallet's address.
+ */
+export async function ensureBoundSeller(walletKey: Hex, listing: Parameters<typeof seedOneItemSeller>[1], message: string): Promise<Hex> {
+    const { address } = privateKeyToAccount(walletKey);
+    const bound = async () => (await memberProfileBindings(address)).some((b) => isBindingOf(b, listing.processDesignHash));
+    if (!(await bound())) {
+        await seedOneItemSeller(walletKey, listing);
+        await expect.poll(bound, { timeout: 60000, message }).toBe(true);
+    }
+    return address;
 }
 
 /** A courier registered with one delivery item at `price`, bound to the design `processDesignHash`. */
@@ -1042,20 +1164,20 @@ export async function tradeBalances(buyer: Hex, seller: Hex, token = readLocalDe
     const read = () => Promise.all([tokenBalance(token, buyer), tokenBalance(token, seller), tokenBalance(token, core)]);
     const [buyer0, seller0, core0] = await read();
     return {
-        /** The order's commit locked both bonds in the Core. */
-        async expectBonded(order: { runningTotal?: bigint; payment?: bigint }): Promise<void> {
+        /** The order's commit locked both bonds in the Core. `when` opens each message. */
+        async expectBonded(order: { runningTotal?: bigint; payment?: bigint }, when = ''): Promise<void> {
             const { buyerBond, sellerBond } = calculateBonds(order.runningTotal!, order.payment!);
             const [buyer1, seller1, core1] = await read();
-            expect(buyer0 - buyer1, 'buyer balance decreased by the buyer bond').toBe(buyerBond);
-            expect(seller0 - seller1, 'seller balance decreased by the seller bond').toBe(sellerBond);
-            expect(core1 - core0, 'FigaroCore escrow increased by both bonds').toBe(buyerBond + sellerBond);
+            expect(buyer0 - buyer1, `${when}buyer balance decreased by the buyer bond`).toBe(buyerBond);
+            expect(seller0 - seller1, `${when}seller balance decreased by the seller bond`).toBe(sellerBond);
+            expect(core1 - core0, `${when}FigaroCore escrow increased by both bonds`).toBe(buyerBond + sellerBond);
         },
-        /** The resolve returned the bonds and paid the seller. */
-        async expectSettled(payment: bigint): Promise<void> {
+        /** The resolve returned the bonds and paid the seller. `when` opens each message. */
+        async expectSettled(payment: bigint, when = ''): Promise<void> {
             const [buyer1, seller1, core1] = await read();
-            expect(buyer0 - buyer1, 'buyer net paid exactly the payment').toBe(payment);
-            expect(seller1 - seller0, 'seller net earned exactly the payment').toBe(payment);
-            expect(core1, 'FigaroCore escrow returned to its baseline').toBe(core0);
+            expect(buyer0 - buyer1, `${when}buyer net paid exactly the payment`).toBe(payment);
+            expect(seller1 - seller0, `${when}seller net earned exactly the payment`).toBe(payment);
+            expect(core1, `${when}FigaroCore escrow returned to its baseline`).toBe(core0);
         },
         /** Nothing was committed: no balance moved. */
         async expectUnmoved(): Promise<void> {

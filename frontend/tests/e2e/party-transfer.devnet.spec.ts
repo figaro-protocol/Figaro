@@ -56,7 +56,7 @@ import { encodeContentFromSpec } from '@figaro-protocol/sdk/clauses';
 import { getClauseSpec, specSource } from '@/lib/shared/clauseSpecSource';
 import { keyOf, localPublicClient, pinJSONToIPFS, primeRegisteredClauseSpecs, readLocalDeploymentConfig, seedAgreementLocator, propertyTransferClauseKey } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
-import { commitRootOrder, tokenBalance, mintTestTokens, rootOrderFrom, resolveRootOrder, attestations, openOrderPage } from './devnet-steps';
+import { commitRootOrder, tokenBalance, mintTestTokens, rootOrderFrom, resolveRootOrder, attestations, openOrderPage, tokenDecimals } from './devnet-steps';
 
 const BUYER = privateKeyToAccount(ANVIL_KEYS[0] as Hex);
 const SELLER = privateKeyToAccount(ANVIL_KEYS[14] as Hex);
@@ -73,7 +73,7 @@ test.describe('PARTY TRANSFER — a party sends tokens to another party of an op
         const token = config.tokenAddress as Hex;
         const publicClient = localPublicClient();
         const balanceOf = (who: Hex) => tokenBalance(token, who);
-        const decimals = Number(await publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'decimals' }));
+        const decimals = await tokenDecimals(token);
 
         // ── The clauses, located by name over what the chain registered. ──
         await primeRegisteredClauseSpecs();

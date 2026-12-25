@@ -183,17 +183,16 @@ import { privateKeyToAccount } from 'viem/accounts';
 import {
     BATCH_VERIFIER_ABI, DELEGATION_FRAMEWORK, ERC20_ABI, batchOrderCost, signOrderAllowance,
     buildCommitment, buildDomain, calculateBonds, computeOrderHash,
-    computeCheckoutHash, computeClauseKey, canonicalize, hashResolveProcess,
+    computeCheckoutHash, canonicalize, hashResolveProcess,
     buildSignedClauseInclusionProof,
     RESOLVE_PROCESS_TYPES, computeCommitmentProcessId, hashClauseData,
     computeDeadline, generateSalt, readChainTimestamp,
 } from '@figaro-protocol/sdk';
-import { parseClauseSpec } from '@figaro-protocol/sdk/clauses';
 import { SequencerClient, batchAttestationTypedData, batchPayment } from '@figaro-protocol/sdk/agent';
 import { proveAndSettle } from '@figaro-protocol/sdk/relay';
 import { mined } from '../../scripts/mined.mjs';
 import { preflightFindings } from './drive-live-batch-preflight.mjs';
-import { resolveChain } from './populate-clauses.mjs';
+import { loadAuthoredSpecs, resolveChain } from './populate-clauses.mjs';
 import { execSync } from 'node:child_process';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -272,11 +271,12 @@ const ERC1271_MAGIC = '0x1626ba7e';
 
 const chain = await resolveChain();
 const chainId = chain.id;
-const publicClient = createPublicClient({ chain, transport: http(RPC_URL, { retryCount: 6, retryDelay: 2000 }) });
+const rpc = http(RPC_URL, { retryCount: 6, retryDelay: 2000 });
+const publicClient = createPublicClient({ chain, transport: rpc });
 const buyerAccount = privateKeyToAccount(BUYER_KEY);
 const sellerAccount = privateKeyToAccount(SELLER_KEY);
-const buyerWallet = createWalletClient({ account: buyerAccount, chain, transport: http(RPC_URL, { retryCount: 6, retryDelay: 2000 }) });
-const sellerWallet = createWalletClient({ account: sellerAccount, chain, transport: http(RPC_URL, { retryCount: 6, retryDelay: 2000 }) });
+const buyerWallet = createWalletClient({ account: buyerAccount, chain, transport: rpc });
+const sellerWallet = createWalletClient({ account: sellerAccount, chain, transport: rpc });
 const sequencer = new SequencerClient({ url: SEQUENCER_URL });
 
 // An anvil node answers its own methods; a public chain's RPC refuses them.
@@ -287,17 +287,13 @@ const bonds = calculateBonds(PAYMENT, PAYMENT);
 
 // ── The order's clause ──────────────────────────────────────────────────────
 
-const specObject = JSON.parse(fs.readFileSync(
-    path.resolve(__dirname, `../../clauses/${WITNESS_CLAUSE}.json`), 'utf-8'));
-const parseResult = parseClauseSpec(specObject);
-if (!parseResult.ok) {
-    console.error(`spec parse failed: ${JSON.stringify(parseResult.errors)}`);
+const witness = loadAuthoredSpecs().specs.find((s) => s.file === `${WITNESS_CLAUSE}.json`);
+if (!witness) {
+    console.error(`clauses/${WITNESS_CLAUSE}.json does not exist`);
     process.exit(1);
 }
-const spec = parseResult.spec;
-// Over the raw document, `block` dropped, as the seeding registers it.
-const clauseKey = computeClauseKey(specObject);
-
+// Keyed over the raw document, `block` dropped, as the seeding registers it.
+const { clauseKey } = witness;
 const clauseObject = { modality: 'delivery' };
 const clauseData = canonicalize(clauseObject);
 // The clause's merkle leaf hash, as the SDK computes it for the checkoutHash.
@@ -414,7 +410,7 @@ console.log(`record:            ${RECORD_PATH}`);
 console.log(`verifier:          ${verifier}`);
 console.log(`state root:        ${stateRoot}  (batchCount ${batchCount})`);
 console.log(`sequencer:         ${SEQUENCER_URL}  (mirror ${status.state_root}, resolved ${status.batches_settled}, pending ${status.pending_ops})`);
-console.log(`clause:            ${spec.clauseId} v${spec.version}  key ${clauseKey}`);
+console.log(`clause:            ${witness.clauseId} v${witness.version}  key ${clauseKey}`);
 console.log(`process design:    ${PROCESS_DESIGN ?? '(none: no provenance leaf)'}`);
 console.log(`buyer:             ${buyerAccount.address}  ${fmt(buyerToken)}`);
 console.log(`seller:            ${sellerAccount.address}  ${fmt(sellerToken)}`);

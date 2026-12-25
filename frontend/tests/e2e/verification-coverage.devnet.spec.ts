@@ -25,13 +25,11 @@
  *
  * Requires Anvil + ./scripts/deploy-local.sh + populate-test-data + Kubo + :3100.
  */
-import { test, expect, gotoAsWallet } from './devnet-multi-test';
+import { test, expect, gotoAsWallet, ANVIL_ACCOUNTS } from './devnet-multi-test';
 import { type Hex } from 'viem';
-import { privateKeyToAccount } from 'viem/accounts';
-import { readLocalDeploymentConfig, keyOf, primeRegisteredClauseSpecs, waitForConnected, RPC_URL, publishSealingKeys, LOCAL_ANVIL } from './devnet-helpers';
-import { ANVIL_KEYS } from '../anvilAccounts';
+import { readLocalDeploymentConfig, keyOf, primeRegisteredClauseSpecs, waitForConnected, RPC_URL, LOCAL_ANVIL } from './devnet-helpers';
 import { calculateBonds, computeClauseLeaf } from '@figaro-protocol/sdk';
-import { acceptNextOrder, committedOrders, confirmPreview, openCheckout, placeOrder, sendSealed, nextCommitted, tokenBalance, openAudit } from './devnet-steps';
+import { acceptNextOrder, committedOrders, nextCommitted, tokenBalance, openAudit, placeSealedOrder, openSign } from './devnet-steps';
 import { WIZARD_MEMBER } from './test-helpers';
 
 // Clause keys are located by the names their specs carry (`keyOf`), over
@@ -41,7 +39,7 @@ test.beforeAll(async () => {
 });
 
 
-const BUYER = privateKeyToAccount(ANVIL_KEYS[0] as Hex).address; // anvil[0] — the fixture default buyer
+const BUYER = ANVIL_ACCOUNTS[0] as Hex; // anvil[0] — the fixture default buyer
 // The wizard seller the devnet-authoring gate registers (anvil[13]), bound
 // to the seed process design — the same producing pair the payment-token specs use.
 const SELLER = WIZARD_MEMBER;
@@ -59,13 +57,7 @@ test.describe('VERIFICATION COVERAGE — a committed order on /sign, evidence re
         const queryCommitted = () => committedOrders(BUYER);
         const committedBefore = (await queryCommitted()).length;
 
-        // Every order goes sealed to its recipient's published key: each wallet
-        // this run sends an order to publishes one first, in this context.
-        await publishSealingKeys(page, [SELLER]);
-        await openCheckout(page, BUYER, SELLER);
-        await placeOrder(page);
-        await confirmPreview(page);
-        await sendSealed(page);
+        await placeSealedOrder(page, BUYER, SELLER);
 
         await acceptNextOrder(page, SELLER);
 
@@ -93,8 +85,7 @@ test.describe('VERIFICATION COVERAGE — a committed order on /sign, evidence re
         //    page reads which received orders the chain already holds, so it
         //    offers this one for no counter-signature, and no second
         //    OrderCommitted lands. ──
-        await gotoAsWallet(page, SELLER, '/sign?e2e=devnet');
-        await waitForConnected(page);
+        await openSign(page, SELLER);
         await expect(page.getByTestId('commitment-channel-status'), 'the page listens on the channel that carries the offer')
             .toBeVisible({ timeout: 60000 });
         await expect(page.getByTestId('sign-received-reading'), 'the read of the received orders against the chain ends')

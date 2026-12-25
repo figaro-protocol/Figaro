@@ -30,7 +30,7 @@ import { parseEventLogs, type Hex } from 'viem';
 import { batchOrderFeesPaidIn, hexEqual, orderFeePaidIn, Topology, type OrderFeePaid } from '@figaro-protocol/sdk';
 import { projectAllFinancialStatements, type FinancialStatements } from '@figaro-protocol/sdk/derive';
 import { CORE_ABI } from '@/lib/core/contracts';
-import { localPublicClient, orderEmitters, readLocalDeploymentConfig, readOrderEvents } from './devnet-helpers';
+import { localPublicClient, orderEmitters, readLocalDeploymentConfig, readOrderEvents, newestResolvedProcess } from './devnet-helpers';
 
 /**
  * The order fee each order's commit paid, by order hash, read from the
@@ -84,9 +84,7 @@ test.describe('THE FINANCIAL STATEMENTS OF A RESOLVED PROCESS — /audit/view ag
         const toBlock = await localPublicClient().getBlockNumber({ cacheTime: 0 });
 
         // ── PROCESS: the newest resolved one ──
-        const resolvedAll = (await readOrderEvents({ toBlock }, emitters)).processResolved;
-        expect(resolvedAll.length, 'the chain holds a resolved process (run the trading specs first)').toBeGreaterThan(0);
-        const processId = resolvedAll.at(-1)!.processId;
+        const { processId } = await newestResolvedProcess(emitters, toBlock);
 
         // ── THE SDK's PROJECTION, over each emitter's own events ──
         const topology = new Topology();

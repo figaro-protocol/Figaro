@@ -109,9 +109,9 @@ import {
     type VenueEvent,
 } from '@figaro-protocol/sdk/derive';
 import { formatToken } from '@/lib/shared/utils';
-import { LOCAL_ANVIL, RPC_URL, discoverAnchoredProcessDesigns, localPublicClient, pinWitnessBytes, readAgreementBinding, readLocalDeploymentConfig, keyOf, primeRegisteredClauseSpecs } from './devnet-helpers';
+import { LOCAL_ANVIL, RPC_URL, discoverAnchoredProcessDesigns, localPublicClient, pinWitnessBytes, readAgreementBinding, readLocalDeploymentConfig, keyOf, primeRegisteredClauseSpecs, IPFS_GATEWAY_URL, aerialSurveyFills } from './devnet-helpers';
 import { CORE_ABI } from '@/lib/core/contracts';
-import { TEST_TOKEN_ABI, sendAs, attestDirect, commitDesignOrder, attestations, fundDevnetWallets } from './devnet-steps';
+import { sendAs, attestDirect, commitDesignOrder, attestations, fundDevnetWallets, tokenSymbol, tokenDecimals } from './devnet-steps';
 
 
 // ── This spec's DEDICATED wallets: keys derived from the spec's own label
@@ -183,10 +183,9 @@ async function expectedLegEdges(
 // ── The out-of-band substance seam, shared by all three tests: pin
 //    (`pinWitnessBytes`, devnet-helpers) / recover witness bytes the way any
 //    stranger derives them from the event alone. ──
-const GATEWAY = (process.env.NEXT_PUBLIC_IPFS_GATEWAY_URL ?? 'http://127.0.0.1:8080').replace(/\/$/, '');
 const fetchWitnessBytes = async (contentRef: string): Promise<Hex | null> => {
     try {
-        const res = await fetch(`${GATEWAY}/ipfs/${witnessCid(contentRef)}`);
+        const res = await fetch(`${IPFS_GATEWAY_URL}/ipfs/${witnessCid(contentRef)}`);
         if (!res.ok) return null;
         const hex = bytesToHex(new Uint8Array(await res.arrayBuffer()));
         return keccak256(hex).toLowerCase() === contentRef.toLowerCase() ? hex : null;
@@ -273,23 +272,18 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
         // ── ONE bonded process through the SDK's ONE process design walk: the
         //    client (buyer) books the surveyor (seller); value legs asserted
         //    from the token contract (the e2e value-legs rule). ──
-        const seeded = await commitDesignOrder(aerial!, client, surveyor, parseEther('1'), {
-            [keyOf('figaro-commerce')]: {
-                lineItems: [{ itemId: 'survey-flight', name: 'Aerial survey flight', quantity: 1, unitPrice: parseEther('1').toString() }],
-            },
-            [keyOf('figaro-schedule')]: { windowStart: '2026-09-15T09:00:00Z', windowEnd: '2026-09-15T13:00:00Z' },
-            [GEO]: { geocodeStandard: 'geohash', origin: '9q8yyk', destination: '9q8yys' },
+        const seeded = await commitDesignOrder(aerial!, client, surveyor, parseEther('1'), aerialSurveyFills(
+            { windowStart: '2026-09-15T09:00:00Z', windowEnd: '2026-09-15T13:00:00Z' },
             // The surveyor's own credential declaration (its issuing
             // institution's register, the credential's name, its
             // identifier): the app's checkout folds it from the
             // seller's profile; no agreement names the institution.
-            [CREDENTIAL]: {
+            {
                 credentialRegisterUri: 'https://uav-register.example/registrations?entry={id}',
                 credentialTitle: 'Remote pilot certificate',
                 credentialId: 'RPC-107-0077',
             },
-            [DATA_TERMS]: { buyerDisclosure: 'permit' },
-        }, undefined, 'the aerial-survey reference');
+        ), undefined, 'the aerial-survey reference');
         const { order } = seeded;
         const processId = seeded.event.args.processId as Hex;
 
@@ -302,6 +296,16 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
             await pinWitnessBytes(content);
             expect(await fetchWitnessBytes(contentRef), 'the published substance resolves from its own fingerprint')
                 .toBe(content);
+        };
+        /** The process's attestations carry this clause and this content
+         *  fingerprint. */
+        const expectAttested = async (clauseKey: Hex, contentRef: Hex, message: string) => {
+            expect(
+                (await attestations({ processId })).some((log) =>
+                    (log.args.clauseId as string).toLowerCase() === clauseKey.toLowerCase()
+                    && (log.args.contentRef as string).toLowerCase() === contentRef.toLowerCase()),
+                message,
+            ).toBe(true);
         };
         const attestClause = async (opts: {
             role: 'buyer' | 'seller';
@@ -318,13 +322,7 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
             const contentRef = keccak256(content);
             if (opts.publish) await publishWitness(content, contentRef);
             await attestDirect(opts.who, opts.role, order, clauseKey, stage, contentRef);
-            const landed = await attestations({ processId });
-            expect(
-                landed.some((log) =>
-                    (log.args.clauseId as string).toLowerCase() === clauseKey.toLowerCase()
-                    && (log.args.contentRef as string).toLowerCase() === contentRef.toLowerCase()),
-                `the ${opts.spec.clauseId} attestation landed with its content fingerprint`,
-            ).toBe(true);
+            await expectAttested(clauseKey, contentRef, `the ${opts.spec.clauseId} attestation landed with its content fingerprint`);
             return { clauseKey, contentRef, content };
         };
         // The buyer's provenance attestation — the public attribution link:
@@ -340,12 +338,7 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
             address: coordinator, abi: ATTESTATION_COORDINATOR_ABI, functionName: 'attestAsBuyer',
             args: [order.commitment, prov.clauseId, prov.stage, prov.clauseDataHash, prov.proof, prov.contentRef],
         });
-        expect(
-            (await attestations({ processId })).some((log) =>
-                (log.args.clauseId as string).toLowerCase() === PROVENANCE_LEAF_KEY.toLowerCase()
-                && (log.args.contentRef as string).toLowerCase() === prov.contentRef.toLowerCase()),
-            'the provenance leaf attestation landed under the reserved key',
-        ).toBe(true);
+        await expectAttested(PROVENANCE_LEAF_KEY, prov.contentRef, 'the provenance leaf attestation landed under the reserved key');
         // The seller's geo attestation — published: the decoded overlay leg.
         const geoAttested = await attestClause({ role: 'seller', who: surveyor, clauseKey: geoKey, spec: geoSpec, publish: true });
         expect(geoAttested.clauseKey).toBe(geoKey);
@@ -398,10 +391,7 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
         }
 
         // The denomination's own metadata + event-folded node counts.
-        const [symbol, decimals] = await Promise.all([
-            publicClient.readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'symbol' }),
-            publicClient.readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'decimals' }),
-        ]);
+        const [symbol, decimals] = await Promise.all([tokenSymbol(token), tokenDecimals(token)]);
         const tokenOrders = allCommitted.filter((e) => (e.args.token as string).toLowerCase() === token.toLowerCase());
         const tokenProcessCount = new Set(tokenOrders.map((e) => (e.args.processId as string).toLowerCase())).size;
         const tokenSettledOrders = tokenOrders.filter((e) => resolvedOrderHashes.has((e.args.orderHash as string).toLowerCase())).length;
@@ -574,10 +564,8 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
             const row = page.getByTestId(`value-flow-leg-${edge.tokenIn.toLowerCase()}-${edge.tokenOut.toLowerCase()}`);
             await expect(row, 'the leg is an edge between its two denominations').toBeVisible();
             const [inSymbol, inDecimals, outSymbol, outDecimals] = await Promise.all([
-                publicClient.readContract({ address: edge.tokenIn, abi: TEST_TOKEN_ABI, functionName: 'symbol' }),
-                publicClient.readContract({ address: edge.tokenIn, abi: TEST_TOKEN_ABI, functionName: 'decimals' }),
-                publicClient.readContract({ address: edge.tokenOut, abi: TEST_TOKEN_ABI, functionName: 'symbol' }),
-                publicClient.readContract({ address: edge.tokenOut, abi: TEST_TOKEN_ABI, functionName: 'decimals' }),
+                tokenSymbol(edge.tokenIn), tokenDecimals(edge.tokenIn),
+                tokenSymbol(edge.tokenOut), tokenDecimals(edge.tokenOut),
             ]);
             await expect(row).toContainText(`${inSymbol} → ${outSymbol}`);
             await expect(row).toContainText(plural(edge.legCount, 'leg', 'legs'));
@@ -675,8 +663,8 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
             ...process.env,
             RPC_URL,
             DEPLOYMENT_RECORD: DEPLOYMENT_RECORD_PATH,
-            IPFS_GATEWAY_URL: GATEWAY,
-            IPFS_FALLBACK_GATEWAY_URL: GATEWAY,
+            IPFS_GATEWAY_URL,
+            IPFS_FALLBACK_GATEWAY_URL: IPFS_GATEWAY_URL,
             FIGARO_ANALYST_PORT: String(ANALYST_PORT),
             FIGARO_ANALYST_BEARER_FILE: tokenFile,
             FIGARO_ANALYST_CORS_ORIGINS: siteOrigin,
@@ -705,6 +693,10 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
             // the path its operator reads it from.
             const bearerToken = fs.readFileSync(tokenFile, 'utf-8').trim();
             expect(bearerToken, 'the analyst wrote its bearer token to the configured file').toMatch(/^[0-9a-f]{64}$/);
+            /** One analyst route, asked with the bearer token. */
+            const askAsBearer = (route: string) => fetch(`${ANALYST_URL}${route}`, {
+                headers: { authorization: `Bearer ${bearerToken}` },
+            });
 
             // ── OUT-OF-BAND folds: the same raw event scans a stranger runs.
             //    Nothing below is read back from the analyst it checks. ──
@@ -720,9 +712,7 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
             }
 
             // ── /status: the corpus is exactly the chain's own record. ──
-            const status = await (await fetch(`${ANALYST_URL}/status`, {
-                headers: { authorization: `Bearer ${bearerToken}` },
-            })).json() as AnalystStatusWire;
+            const status = await (await askAsBearer('/status')).json() as AnalystStatusWire;
             expect(status.chainId, 'the corpus is this chain').toBe(LOCAL_ANVIL.id);
             expect(status.orderCommitted, 'commit count equals the event fold').toBe(allCommitted.length);
             expect(status.orderResolved).toBe(allResolved.length);
@@ -766,9 +756,7 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
             expect(recProcess, 'the asked-about process is in the record').toBeTruthy();
             expect(recProcess!.resolved).toBe(resolvedProcessIds.has(pid));
 
-            const story = await (await fetch(`${ANALYST_URL}/queries/trade-story?process=${latest.args.processId}`, {
-                headers: { authorization: `Bearer ${bearerToken}` },
-            })).json() as {
+            const story = await (await askAsBearer(`/queries/trade-story?process=${latest.args.processId}`)).json() as {
                 found: boolean;
                 resolution: { resolved: boolean; orders: Array<{ orderHash: string; payment: string; lockedBuyerBond: string; lockedSellerBond: string }> };
                 overlays: Array<{ universe: string; clauseKey: string }>;
@@ -805,9 +793,7 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
 
             const unauthorizedShape = await fetch(`${ANALYST_URL}/queries/market-shape`);
             expect(unauthorizedShape.status, 'market shape answers no caller without the bearer token').toBe(401);
-            const shape = await (await fetch(`${ANALYST_URL}/queries/market-shape`, {
-                headers: { authorization: `Bearer ${bearerToken}` },
-            })).json() as {
+            const shape = await (await askAsBearer('/queries/market-shape')).json() as {
                 groups: unknown[]; unattributedProcessCount: number;
                 valueFlow: { edges: Array<Record<string, unknown>> };
             };

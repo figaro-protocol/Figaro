@@ -11,12 +11,13 @@
  * [inspector, forwarder, customs] and courier-process → [carrier, inland].
  */
 import { expect } from '@playwright/test';
-import type { Page, Locator } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { mnemonicToAccount } from 'viem/accounts';
 import { type Hex } from 'viem';
 import {
     discoverAnchoredProcessDesigns, designerPinnedToken, memberProfileBindings, keyOf, anchoredProcessDesignHash, isBindingOf, publishSealingKeys, pinnedCatalogOf, confirmAgreementPreviews,
     checkoutField,
+    forEachCheckoutField,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS, ANVIL_KEYS, ANVIL_MNEMONIC } from '../anvilAccounts';
 import { openCheckout, placeOrder, sendSealed, seedOneItemSeller } from './devnet-steps';
@@ -97,18 +98,12 @@ export async function findTradelensProcessDesign(): Promise<string | undefined> 
     )?.slug;
 }
 
-/** Apply an action to EVERY order's control for a clause-field — several
- *  Tradelens orders share handoff/proximity/geolocation. */
-async function forEachCheckoutField(
-    page: Page,
-    clauseKey: Hex,
-    fieldPath: string,
-    action: (control: Locator) => Promise<void>,
-) {
-    const controls = page.locator(`[data-testid^="checkout-field-"][data-testid$="-${clauseKey}-${fieldPath}"]`);
-    const n = await controls.count();
-    expect(n, `at least one checkout control for ${clauseKey}.${fieldPath}`).toBeGreaterThan(0);
-    for (let i = 0; i < n; i++) await action(controls.nth(i));
+/** Print the page's errors and its console errors, tagged with the spec. */
+export function echoPageErrors(page: Page, tag: string): void {
+    page.on('pageerror', (err) => console.log(`[${tag}][pageerror] ${err.message}`));
+    page.on('console', (msg) => {
+        if (msg.type() === 'error') console.log(`[${tag}][console.error] ${msg.text()}`);
+    });
 }
 
 /** The buyer's transaction particulars — every general-clause fill the

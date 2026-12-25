@@ -22,12 +22,11 @@
  * process-design-chain and local-commerce already certify.
  */
 import { test } from './devnet-multi-test';
-import { mnemonicToAccount } from 'viem/accounts';
 import { formatEther, parseEther, type Hex } from 'viem';
 import {
     keyOf, primeRegisteredClauseSpecs, DELIVERY_DEVICE, checkoutField, expectRelayedOrder,
 } from './devnet-helpers';
-import { ANVIL_ACCOUNTS, ANVIL_MNEMONIC } from '../anvilAccounts';
+import { ANVIL_ACCOUNTS } from '../anvilAccounts';
 import { geohashCentroidDistanceKm } from '@figaro-protocol/sdk/derive';
 import { signRatePricedOrder } from './devnet-steps';
 
@@ -38,8 +37,8 @@ const BUYER = ANVIL_ACCOUNTS[3] as Hex;
 // anvil[39] and anvil[40] — the two sellers, dedicated to this spec: each holds
 // a member profile this spec writes, and a wallet another spec also registered
 // would have its profile replaced by whichever spec ran last.
-const LEAD = mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 39 }).address as Hex;
-const HAULER = mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 40 }).address as Hex;
+const LEAD = ANVIL_ACCOUNTS[39] as Hex;
+const HAULER = ANVIL_ACCOUNTS[40] as Hex;
 
 let PROCESS_CLAUSE: Hex; // the transfer-ladder the binding keys on
 let GEO_CLAUSE: Hex;

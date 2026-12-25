@@ -42,13 +42,13 @@
 import { createServer, type Server } from 'node:http';
 import { test, expect } from './devnet-multi-test';
 import { createWalletClient, http, parseUnits, type Hex } from 'viem';
-import { privateKeyToAccount, mnemonicToAccount } from 'viem/accounts';
+import { privateKeyToAccount } from 'viem/accounts';
 import {
     confirmAgreementPreviews, fillDeliveryCheckout, readLocalDeploymentConfig, chainProfileReader, publishSealingKeys, chainDesignReader, RPC_URL, LOCAL_ANVIL, standAtDeliveryDevice,
     localPublicClient,
 } from './devnet-helpers';
 import { specSource } from '@/lib/shared/clauseSpecSource';
-import { ANVIL_ACCOUNTS, ANVIL_KEYS, ANVIL_MNEMONIC } from '../anvilAccounts';
+import { ANVIL_ACCOUNTS, ANVIL_KEYS } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
 import { calculateBonds } from '@figaro-protocol/sdk';
 import { generateOrderKeypair, openSealedOrder, parseSealedOrderMessage, signedSealingKey } from '@figaro-protocol/sdk/handoff';
@@ -63,8 +63,8 @@ import { TEST_TOKEN_ABI, acceptNextOrder, committedOrders, mintTestTokens, openC
 
 
 const BUYER = ANVIL_ACCOUNTS[14] as Hex;
-const MERCHANT = mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: 6 }).address as Hex;
-const HUMAN_COURIER = privateKeyToAccount(ANVIL_KEYS[29]).address as Hex;  // posted 2, countersigns in a tab
+const MERCHANT = ANVIL_ACCOUNTS[6] as Hex;
+const HUMAN_COURIER = ANVIL_ACCOUNTS[29] as Hex;  // posted 2, countersigns in a tab
 const AGENT_ACCOUNT = privateKeyToAccount(ANVIL_KEYS[30]);                 // posted 1.5, answers over HTTP
 const AGENT_COURIER = AGENT_ACCOUNT.address as Hex;
 /** The sealing key the agent's service opens drafts with; its profile publishes the public half. */

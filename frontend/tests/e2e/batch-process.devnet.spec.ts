@@ -33,9 +33,9 @@ import {
 } from './devnet-helpers';
 import { attachLocalSigner } from './local-signer';
 import { publishProbeProcessDesign } from './probeProcessDesign';
-import { expectBatchCompleted, requireRelayBinary, withRelay, batchPathOption } from './relayProcess';
-import { BATCH_VERIFIER_ABI, ERC20_ABI, calculateBonds } from '@figaro-protocol/sdk';
-import { confirmPreview, openCheckout, sendSealed, tokenBalance, attestations, specKey, openOrders, openOrderPage, witnessCapability, witnessExecute, seedOneItemSeller, fundDevnetWallets, mintTestTokens, clickResolve } from './devnet-steps';
+import { expectBatchCompleted, requireRelayBinary, withRelay, appOriginOf, takeBatchPath } from './relayProcess';
+import { BATCH_VERIFIER_ABI, calculateBonds } from '@figaro-protocol/sdk';
+import { openCheckout, sendSealed, tokenBalance, attestations, specKey, openOrderPage, witnessCapability, witnessExecute, seedOneItemSeller, fundDevnetWallets, mintTestTokens, clickResolve, placeOrder, acceptNextOrder, tokenDecimals } from './devnet-steps';
 
 const RELAY_PORT = 3013;
 
@@ -70,7 +70,7 @@ test.describe('BATCH PROCESS — two orders on the batch path through the UI (de
         });
 
         const balanceOf = (who: Hex) => tokenBalance(token, who);
-        const decimals = await publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'decimals' }) as number;
+        const decimals = await tokenDecimals(token);
         // Each seller's one catalog item is priced at 1 token: the root order
         // carries 1, the sub-order 1, and the running totals are 1 and 2.
         const payment = 10n ** BigInt(decimals);
@@ -78,8 +78,7 @@ test.describe('BATCH PROCESS — two orders on the batch path through the UI (de
         const subBonds = calculateBonds(2n * payment, payment);
         await mintTestTokens([buyer.address, lead.address, coSeller.address], subBonds.sellerBond * 4n, token);
 
-        expect(baseURL, 'the devnet project names the app\'s base URL').toBeTruthy();
-        const appOrigin = new URL(baseURL!).origin;
+        const appOrigin = appOriginOf(baseURL);
         await withRelay({ port: RELAY_PORT, signerKey: RELAY_SIGNER_KEY, scratchPrefix: 'figaro-batch-process-', browserOrigins: [appOrigin] }, async (relay) => {
             // ── DESIGN: a two-order process design, through the canvas. ──
             await gotoAsWallet(page, designer.address, '/?e2e=devnet');
@@ -127,28 +126,20 @@ test.describe('BATCH PROCESS — two orders on the batch path through the UI (de
             await publishSealingKeys(page, [lead.address, coSeller.address]);
             // ── CHECKOUT: the batch path, two orders signed. ──
             await openCheckout(page, buyer.address, lead.address);
-            const batchOption = batchPathOption(page);
-            await expect(batchOption, 'the batch path is offered: both sellers accept it and the relay passes the check').toBeEnabled({ timeout: 60000 });
-            await batchOption.check();
-            await expect(page.getByTestId('checkout-path-batch'), 'the orders are signed for the verifier').toContainText(verifier, { ignoreCase: true });
+            await takeBatchPath(page, verifier, {
+                offered: 'the batch path is offered: both sellers accept it and the relay passes the check',
+                signed: 'the orders are signed for the verifier',
+            });
             const probeFields = page.locator(`[data-testid^="checkout-field-"][data-testid$="-${probeClauseKey}-probeStage-probe-opened"]`);
             await expect(probeFields, 'each order asks for its probe stage').toHaveCount(2, { timeout: 30000 });
             for (const field of await probeFields.all()) await field.check();
-            const place = page.getByTestId('btn-place-order');
-            await expect(place).toHaveText(/Place order/, { timeout: 20000 });
-            await expect(place).toBeEnabled({ timeout: 60000 });
-            await place.click();
+            await placeOrder(page, undefined, 20000, { within: 60000 });
             await confirmAgreementPreviews(page, 2);
             await sendSealed(page);
 
             // ── ACCEPT: the root first, then the sub-order. ──
             const acceptOn = async (seller: Hex, expected: number) => {
-                await openOrders(page, seller);
-                await page.getByTestId('order-your-turn-card').first().waitFor({ state: 'visible', timeout: 60000 });
-                const accept = page.getByTestId('btn-accept-order').first();
-                await expect(accept).toBeEnabled({ timeout: 60000 });
-                await accept.click();
-                await confirmPreview(page);
+                await acceptNextOrder(page, seller, { patience: 60000, enabled: { within: 60000 } });
                 await expect.poll(async () => (await committed()).length, {
                     timeout: 180_000, message: `the relay lands the batch that commits ${seller}'s order`,
                 }).toBe(committedBefore + expected);

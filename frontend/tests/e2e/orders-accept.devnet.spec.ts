@@ -25,14 +25,15 @@
  * `--no-deps` once the gate has seeded the chain.
  */
 import { test, expect, ANVIL_ACCOUNTS } from './devnet-multi-test';
-import { parseEther, maxUint256, type Hex, type PublicClient } from 'viem';
+import { parseEther, type Hex, type PublicClient } from 'viem';
 import { calculateBonds, founderOf, orderFee, orderFeePaidIn, orderFeeShares, readProcessDesigner, type ProcessDesignerReader } from '@figaro-protocol/sdk';
 import {
-    discoverAnchoredProcessDesigns, expectOrderFeeSharesReceived, referenceProcessDesignSlug, readLocalDeploymentConfig, memberProfileBindings, holdIpfsApi, primeRegisteredClauseSpecs,
-    anchoredProcessDesignHash, isBindingOf, LOCAL_ANVIL, publishSealingKeys, localPublicClient, fillPosCheckout,
+    discoverAnchoredProcessDesigns, expectOrderFeeSharesReceived, referenceProcessDesignSlug, readLocalDeploymentConfig, holdIpfsApi, primeRegisteredClauseSpecs,
+    anchoredProcessDesignHash, LOCAL_ANVIL, publishSealingKeys, localPublicClient, fillPosCheckout,
+    spentAllowance,
 } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
-import { confirmPreview, mintTestTokens, openCheckout, resolveProcess, tradeBalances, nextCommitted, openAuditFinancials, tokenAllowance, committedOrders, acceptNextOrder, seedOneItemSeller, auditCashflowRows } from './devnet-steps';
+import { confirmPreview, mintTestTokens, openCheckout, resolveProcess, tradeBalances, nextCommitted, openAuditFinancials, tokenAllowance, committedOrders, acceptNextOrder, auditCashflowRows, ensureBoundSeller, placeOrder, noteOrderCommitted } from './devnet-steps';
 
 // Clause keys are located by the names their specs carry (`keyOf`), over
 // the specs the chain registered — primed once per file.
@@ -68,29 +69,21 @@ async function findPosProcessDesign(): Promise<string> {
 async function ensurePosSeller(): Promise<Hex> {
     const slug = await findPosProcessDesign();
     const processDesignHash = await anchoredProcessDesignHash(slug);
-    const bound = (await memberProfileBindings(POS_SELLER)).some((b) => isBindingOf(b, processDesignHash));
-    if (!bound) {
-        await seedOneItemSeller(ANVIL_KEYS[31] as Hex, {
-            name: 'Corner Counter',
-            description: 'POS reference seller — seeded by orders-accept.devnet.spec.ts',
-            item: {
-                id: 'pos-counter-sale',
-                name: 'Counter sale',
-                description: 'One item, sold at the counter — the pos reference scenario.',
-                price: '1',
-                category: 'retail',
-                image: '🧾',
-            },
-            symbol: 'MOCK',
-            bindingId: 'pos-reference',
-            processDesignHash,
-        });
-        await expect.poll(async () =>
-            (await memberProfileBindings(POS_SELLER)).some((b) => isBindingOf(b, processDesignHash)), {
-            timeout: 60000, message: "the POS seller's pinned profile carries the pos binding",
-        }).toBe(true);
-    }
-    return POS_SELLER;
+    return ensureBoundSeller(ANVIL_KEYS[31] as Hex, {
+        name: 'Corner Counter',
+        description: 'POS reference seller — seeded by orders-accept.devnet.spec.ts',
+        item: {
+            id: 'pos-counter-sale',
+            name: 'Counter sale',
+            description: 'One item, sold at the counter — the pos reference scenario.',
+            price: '1',
+            category: 'retail',
+            image: '🧾',
+        },
+        symbol: 'MOCK',
+        bindingId: 'pos-reference',
+        processDesignHash,
+    }, "the POS seller's pinned profile carries the pos binding");
 }
 
 test.describe('Orders consolidation — buyer orders → seller accepts on /orders (devnet)', () => {
@@ -128,14 +121,11 @@ test.describe('Orders consolidation — buyer orders → seller accepts on /orde
         // The pos reference's transaction particulars: the buyer takes the
         // goods at the counter — consume-onsite, origin = destination.
         await fillPosCheckout(page, 'consume-onsite');
-        const place = page.getByTestId('btn-place-order');
-        await place.waitFor({ state: 'visible', timeout: 20000 });
+        await page.getByTestId('btn-place-order').waitFor({ state: 'visible', timeout: 20000 });
         // The label tells the truth: "Connect wallet to order" (not connected) /
         // "Select an option to order" (!orderReady) / "Place order" (ready). Assert
         // the ready state so a connect or method gap fails loudly, not as a no-op.
-        await expect(place, 'buyer connected + order ready → "Place order"')
-            .toHaveText(/Place order/, { timeout: 20000 });
-        await place.click();
+        await placeOrder(page, 'buyer connected + order ready → "Place order"');
         // The buyer confirms the agreement in the SAME pre-sign gate the seller's
         // accept uses — there is no checkout-only bypass.
         await confirmPreview(page);
@@ -217,10 +207,7 @@ test.describe('Orders consolidation — buyer orders → seller accepts on /orde
             .toEqual(shares.map((share) => [share.to.toLowerCase(), share.value]));
         await expectOrderFeeSharesReceived(publicClient as PublicClient, event.transactionHash, shares);
         // Surface the event + receipt as the proof artifact (not just a UI pass).
-        test.info().annotations.push({
-            type: 'OrderCommitted',
-            description: `order=${event.args.orderHash} payment=${event.args.payment} runningTotal=${event.args.runningTotal} tx=${receipt.transactionHash} block=${receipt.blockNumber} gasUsed=${receipt.gasUsed}`,
-        });
+        noteOrderCommitted(event, receipt);
 
         // ── Funds actually moved (the real test): buyer↓ buyerBond, seller↓
         //    sellerBond, FigaroCore escrow↑ both. Exact deltas — gas is paid in ETH,
@@ -233,8 +220,7 @@ test.describe('Orders consolidation — buyer orders → seller accepts on /orde
         // spent all of it.
         expect(await allowanceOf(),
             'the allowance after the commit is the allowance before less the seller bond, or zero when the flow approved exactly the bond')
-            .toBe(allowanceBefore === maxUint256 ? maxUint256 // an unlimited allowance is never spent down (ERC-20 convention)
-                : allowanceBefore >= sellerBond ? allowanceBefore - sellerBond : 0n);
+            .toBe(spentAllowance(allowanceBefore, sellerBond)); // an unlimited allowance is never spent down (ERC-20 convention)
         await balances.expectBonded(event.args);
 
         const payment = event.args.payment!;

@@ -14,7 +14,7 @@
 // `paperExportDir` is the one helper that reads the disk, shared by the build
 // and by check-paper-pdfs.mjs.
 
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 /** The SVG figures of a paper body, in document order. The build renders
@@ -34,6 +34,17 @@ export function paperExportDir(cwd = process.cwd(), distDir = process.env.NEXT_D
     const inPlace = join(cwd, distDir);
     if (existsSync(join(inPlace, "index.html"))) return inPlace;
     throw new Error(`${detail} not found (run next build first)`);
+}
+
+/** The slugs of the exported paper pages under `papersDir`, sorted: each
+ *  `<slug>/index.html` carrying the paper shell. */
+export function paperPageSlugs(papersDir) {
+    return readdirSync(papersDir)
+        .filter((slug) => {
+            const file = join(papersDir, slug, "index.html");
+            return existsSync(file) && readFileSync(file, "utf8").includes("paper-header");
+        })
+        .sort();
 }
 
 /** The file name the build writes figure `index` (0-based) to. */

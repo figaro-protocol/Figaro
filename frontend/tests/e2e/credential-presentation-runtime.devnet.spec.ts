@@ -61,7 +61,7 @@ import {
     keptWitnessEntries, moveKeptWitnessesAside,
 } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
-import { commitRootOrder, rootOrderFrom, pasteOnSign, committedOrders, attestations, openOrderPage, witnessCapability, witnessInput, witnessExecute, openAudit } from './devnet-steps';
+import { commitRootOrder, rootOrderFrom, pasteOnSign, committedOrders, openOrderPage, witnessCapability, witnessInput, witnessExecute, openAudit, landedAttestation } from './devnet-steps';
 
 const BUYER = privateKeyToAccount(ANVIL_KEYS[40] as Hex);
 const SELLER = privateKeyToAccount(ANVIL_KEYS[41] as Hex);
@@ -192,15 +192,10 @@ test.describe('A credential presentation, checked before signing and again on th
         await expect(offer, 'the rail offers the presentation the seller attached, naming the standard it declares').toContainText(OTHER_STANDARD, { timeout: 60000 });
         await offer.click();
         await witnessExecute(witnessCap).click();
-        const attestationOf = async () => (await attestations({ processId })).find((e) => Number(e.args.stage) === CLAUSE.stage
-            && (e.args.clauseId as string).toLowerCase() === CLAUSE.key.toLowerCase()
-            && (e.args.attester as string).toLowerCase() === SELLER.address.toLowerCase());
-        await expect.poll(async () => !!(await attestationOf()), {
-            timeout: 60000, message: 'the seller\'s stage attestation lands on the chain',
-        }).toBe(true);
+        const landed = await landedAttestation(processId, CLAUSE.key, CLAUSE.stage, SELLER.address, 'the seller\'s stage attestation lands on the chain');
         // The chain's fingerprint is that of the bytes the browser kept for
         // the filing, and they decode to exactly the presentation attached.
-        const contentRef = ((await attestationOf())!.args.contentRef as Hex).toLowerCase();
+        const contentRef = (landed.args.contentRef as Hex).toLowerCase();
         const keptWitness = (await keptWitnessEntries(page))[
             `${KEPT_WITNESS_PREFIX}:${LOCAL_ANVIL.id}:${SELLER.address.toLowerCase()}:${[orderHash, CLAUSE.key, CLAUSE.stage, contentRef].join(':').toLowerCase()}`];
         expect(keptWitness, 'the filing\'s bytes are kept under the attestation\'s place').toBeTruthy();
