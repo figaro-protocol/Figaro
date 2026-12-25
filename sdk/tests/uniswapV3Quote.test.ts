@@ -56,7 +56,8 @@ const mainnet = revive(fixture.mainnet) as Recording;
 const caseOf = (r: Recording, id: string) => r.cases.find((c) => c.id === id)!;
 
 /** Serves the captured reads. A read that names another block, or that was
- *  not captured, fails as a read of the chain fails. */
+ *  not captured, fails as a read of the chain fails. `served` counts a read
+ *  when it is asked, answered or not, so "was not read" can fail. */
 function replay(r: Recording) {
     const answers = new Map(r.reads.map((x) => [`${x.address}|${x.functionName}|${JSON.stringify(x.args)}`, x.result]));
     const served: string[] = [];
@@ -66,8 +67,8 @@ function replay(r: Recording) {
         readContract: async (p: { address: string; functionName: string; args?: unknown[]; blockNumber?: bigint }) => {
             if (p.blockNumber !== r.blockNumber) throw new Error(`${p.functionName} read at block ${p.blockNumber}, not ${r.blockNumber}`);
             const key = `${p.address.toLowerCase()}|${p.functionName}|${JSON.stringify(p.args ?? [])}`;
-            if (!answers.has(key)) throw new Error(`uncaptured read ${key}`);
             served.push(p.functionName);
+            if (!answers.has(key)) throw new Error(`uncaptured read ${key}`);
             return answers.get(key);
         },
     } as unknown as UniswapV3ReadClient;
