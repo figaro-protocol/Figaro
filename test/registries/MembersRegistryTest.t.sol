@@ -395,21 +395,6 @@ contract MembersRegistryTest is Test {
         assertEq(alice.balance, balBefore + REG_DEPOSIT);
     }
 
-    function test_zeroDeposit_withdrawalSucceedsWithNoTransfer() public {
-        MembersRegistry freeReg = new MembersRegistry(0, COOLDOWN);
-
-        vm.prank(alice);
-        freeReg.register("ipfs://f");
-
-        vm.prank(alice);
-        freeReg.requestWithdrawal();
-
-        vm.warp(freeReg.releaseAt(alice));
-        vm.prank(alice);
-        freeReg.withdraw(); // no ETH to transfer, should still succeed
-        assertEq(freeReg.releaseAt(alice), 0);
-    }
-
     /// The `amount > 0` guard in `withdraw` is load-bearing, and only a member
     /// that REJECTS ETH shows it: on a zero-deposit deployment there is nothing
     /// to send, and sending zero anyway would revert against a contract member
