@@ -13,6 +13,7 @@ import { render, screen, within } from "@testing-library/react";
 import { ProcessDesignFaqs } from "@/components/process-designs/ProcessDesignFaqs";
 import type { ProcessDesignChoice } from "@/lib/registries/processDesignChoices";
 import { processDesignChoice } from "../support/processDesignChoice";
+import { present } from "@/lib/shared/networkRead";
 
 type Read = { status: "pending" } | { status: "failed"; error: string } | { status: "present"; value: ProcessDesignChoice[] };
 
@@ -34,8 +35,6 @@ const ROWS = [
     // Listed and still being read: named by its slug, no document yet.
     processDesignChoice({ slug: "loading-d4", name: "loading-d4", state: "loading", hydratedProcessDesign: null }),
 ];
-
-const present = (value: ProcessDesignChoice[]): Read => ({ status: "present", value });
 
 describe("ProcessDesignFaqs", () => {
     it.each([

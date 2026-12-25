@@ -1,7 +1,7 @@
 /**
  * The designer view page (`/processes/designer/view`) with everything around the
  * read under test stood in: the route, the key registry address, the publish
- * hook, and the three panels the view never needs. The process registry, the
+ * hook, and the panels the view never needs. The process registry, the
  * withdrawal and the withdraw gate answer from `view`, which a test sets:
  * one live registration by `AUTHOR` of the pinned "Point of sale" document,
  * an open gate and a withdrawal spy unless it says otherwise. A test file
@@ -10,6 +10,7 @@
 import { vi } from "vitest";
 import { deriveProcessDesignSlug } from "@figaro-protocol/sdk";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
+import "./designerCanvasNoSurfaces";
 
 vi.mock("next/navigation", async () => (await import("./navigationMock")).navigationMock("/processes/designer/view"));
 vi.mock("@/lib/registries/contracts", async (importOriginal) =>
@@ -17,8 +18,6 @@ vi.mock("@/lib/registries/contracts", async (importOriginal) =>
 vi.mock("@/lib/designer/processDesignToDraft", () => ({ processDesignToOrders: () => [] }));
 vi.mock("@/lib/designer/publishProcessDesign", () => ({ usePublishProcessDesign: () => ({ publish: vi.fn() }) }));
 vi.mock("@/app/(tools)/processes/designer/_components/ProcessDesignIdentity", () => ({ ProcessDesignIdentity: () => null }));
-vi.mock("@/app/(tools)/processes/designer/_components/AgreementDrawer", () => ({ AgreementDrawer: () => null }));
-vi.mock("@/app/(tools)/processes/designer/_components/ProcessDesignClausesPanel", () => ({ ProcessDesignClausesPanel: () => null }));
 
 /** The published process design the page opens, and the slug its hash derives. */
 export const HASH = `0x${"ab".repeat(32)}` as const;
