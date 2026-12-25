@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.24;
+pragma solidity 0.8.39;
 
 import "forge-std/Script.sol";
 import {AnvilAccounts} from "./AnvilAccounts.sol";

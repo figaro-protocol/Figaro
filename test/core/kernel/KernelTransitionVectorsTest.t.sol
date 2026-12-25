@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.24;
+pragma solidity 0.8.39;
 
 import "forge-std/Test.sol";
 import "src/core/kernel/FigaroCore.sol";
 import "src/core/kernel/CommitmentTypes.sol";
 import "src/mocks/MockPermitToken.sol";
+import {FigaroCoreFixture} from "test/helpers/FigaroCoreFixture.sol";
 import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
 
 /// @title KernelTransitionVectorsTest — the state-transition lock between the
@@ -30,25 +31,12 @@ import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
 ///         parity vectors pin (the domain separator binds the FigaroCore address),
 ///         and the keys are the parity keys, so the fixture's ids are
 ///         comparable across the two languages without translation.
-contract KernelTransitionVectorsTest is Test {
+contract KernelTransitionVectorsTest is FigaroCoreFixture {
     using CommitmentTypes for CommitmentTypes.Commitment;
 
     string internal constant FIXTURE = "test/fixtures/kernel-transition-vectors.json";
-    address internal constant PINNED_TOKEN = 0x5615dEB798BB3E4dFa0139dFa1b3D433Cc23b72f;
-    address internal constant PINNED_CORE = 0x2e234DAe75C793f67A35089C9d99245E1C58470b;
 
-    uint256 internal constant BUYER_KEY = 0xB0B;
-    uint256 internal constant SELLER1_KEY = 0x5E11;
-    uint256 internal constant SELLER2_KEY = 0x5E12;
-    uint256 internal constant SELLER3_KEY = 0x5E13;
     uint256 internal constant DEADLINE = 2000;
-
-    FigaroCore internal core;
-    MockPermitToken internal token;
-    address internal buyer;
-    address internal seller1;
-    address internal seller2;
-    address internal seller3;
 
     /// One order of a scenario: its seller (and key), its payment, and the
     /// index of the order that roots its process (itself for a root).
@@ -60,22 +48,7 @@ contract KernelTransitionVectorsTest is Test {
     }
 
     function setUp() public {
-        buyer = vm.addr(BUYER_KEY);
-        seller1 = vm.addr(SELLER1_KEY);
-        seller2 = vm.addr(SELLER2_KEY);
-        seller3 = vm.addr(SELLER3_KEY);
-
-        token = new MockPermitToken();
-        core = new FigaroCore();
-        assertEq(address(token), PINNED_TOKEN, "the token deploys at the parity address");
-        assertEq(address(core), PINNED_CORE, "FigaroCore deploys at the parity address");
-
-        address[4] memory parties = [buyer, seller1, seller2, seller3];
-        for (uint256 i = 0; i < parties.length; i++) {
-            token.mint(parties[i], 100_000 ether);
-            vm.prank(parties[i]);
-            token.approve(address(core), type(uint256).max);
-        }
+        _deployAtTheParityAddresses();
     }
 
     // ── The scenarios ────────────────────────────────────────────
@@ -125,15 +98,7 @@ contract KernelTransitionVectorsTest is Test {
         o[2] = Order(seller3, SELLER3_KEY, 2 ether, 1);
         string memory json = vm.serializeString(top, "s5", _run(5, "two-processes", o, true));
 
-        if (vm.envOr("HARVEST_KERNEL_VECTORS", false)) {
-            vm.writeFile(FIXTURE, json);
-            return;
-        }
-        assertEq(
-            keccak256(bytes(json)),
-            keccak256(bytes(vm.readFile(FIXTURE))),
-            "FigaroCore reproduces the frozen fixture; re-harvest deliberately with HARVEST_KERNEL_VECTORS=true"
-        );
+        _harvestOrCompare(FIXTURE, json, "HARVEST_KERNEL_VECTORS", "FigaroCore");
     }
 
     // ── The runner ───────────────────────────────────────────────
@@ -208,11 +173,7 @@ contract KernelTransitionVectorsTest is Test {
                 salt: i + 1,
                 commitDeadline: DEADLINE
             });
-            (r.processIds[i], r.orderHashes[i]) = core.commit(
-                r.cs[i],
-                SigningTestHelper.signCommitment(address(core), r.cs[i], BUYER_KEY),
-                SigningTestHelper.signCommitment(address(core), r.cs[i], ord.sellerKey)
-            );
+            (r.processIds[i], r.orderHashes[i]) = _commitSigned(r.cs[i], ord.sellerKey);
         }
     }
 
@@ -237,18 +198,9 @@ contract KernelTransitionVectorsTest is Test {
         vm.serializeString(r.key, "orderCount", vm.toString(r.orders.length));
         for (uint256 i = 0; i < r.orders.length; i++) {
             string memory ok = string.concat(r.key, ".o", vm.toString(i));
-            CommitmentTypes.Commitment memory c = r.cs[i];
             vm.serializeBytes32(ok, "processId", r.processIds[i]);
             vm.serializeBytes32(ok, "orderHash", r.orderHashes[i]);
-            vm.serializeBytes32(ok, "commitmentProcessId", c.processId);
-            vm.serializeAddress(ok, "buyer", c.buyer);
-            vm.serializeAddress(ok, "seller", c.seller);
-            vm.serializeAddress(ok, "token", c.token);
-            vm.serializeString(ok, "payment", vm.toString(c.payment));
-            vm.serializeString(ok, "runningTotal", vm.toString(c.runningTotal));
-            vm.serializeBytes32(ok, "checkoutHash", c.checkoutHash);
-            vm.serializeString(ok, "salt", vm.toString(c.salt));
-            string memory oj = vm.serializeString(ok, "commitDeadline", vm.toString(c.commitDeadline));
+            string memory oj = SigningTestHelper.serializeCommitment(ok, r.cs[i]);
             vm.serializeString(r.key, string.concat("o", vm.toString(i)), oj);
         }
     }

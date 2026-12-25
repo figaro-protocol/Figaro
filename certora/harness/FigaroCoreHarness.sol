@@ -11,6 +11,6 @@ contract FigaroCoreHarness is FigaroCore {
     using CommitmentTypes for CommitmentTypes.Commitment;
 
     function orderHashOf(bytes32 processId, CommitmentTypes.Commitment calldata c) external pure returns (bytes32) {
-        return keccak256(abi.encodePacked(processId, c.hashStruct()));
+        return CommitmentTypes.orderHashOf(processId, c.hashStruct());
     }
 }

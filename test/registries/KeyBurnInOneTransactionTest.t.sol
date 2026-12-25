@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.24;
+pragma solidity 0.8.39;
 
 import "forge-std/Test.sol";
 import {KeyRegistry} from "src/registries/KeyRegistry.sol";
@@ -28,7 +28,7 @@ contract KeyBurnInOneTransactionTest is Test {
         vm.deal(attacker, 1 ether);
     }
 
-    function test_registerAndWithdrawInOneTransaction_returnsTheStakeAndClosesTheKeyForGood() public {
+    function test_aKeyRegisteredAndWithdrawnInOneTransactionIsBurnedForEveryone() public {
         vm.prank(attacker);
         burner.burn{value: DEPOSIT}(registry, KIND, KEY);
 
@@ -43,6 +43,11 @@ contract KeyBurnInOneTransactionTest is Test {
         vm.expectRevert(abi.encodeWithSelector(KeyRegistry.AlreadyRegistered.selector, KIND, KEY));
         registry.register{value: DEPOSIT}(KIND, KEY, "ipfs://the-author");
 
+        // The stake came back once: the helper cannot withdraw it again.
+        vm.prank(address(burner));
+        vm.expectRevert(KeyRegistry.AlreadyWithdrawn.selector);
+        registry.withdrawDeposit(KIND, KEY);
+
         // The author's way out: a key of changed content registers.
         bytes32 changed = keccak256("the author's content, one byte changed");
         vm.prank(author);
@@ -50,6 +55,7 @@ contract KeyBurnInOneTransactionTest is Test {
         (address by,, bool withdrawn) = registry.standing(KIND, changed);
         assertEq(by, author);
         assertFalse(withdrawn);
+        assertEq(address(registry).balance, DEPOSIT, "the author's stake for the changed bytes is held");
     }
 
     function test_aKeyAlreadyRegistered_cannotBeBurnt() public {

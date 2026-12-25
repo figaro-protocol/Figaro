@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.24;
+pragma solidity 0.8.39;
 
 import "forge-std/Test.sol";
 import "src/core/kernel/FigaroCore.sol";
@@ -11,6 +11,7 @@ import {FigaroBatchVerifier} from "src/core/verifier/FigaroBatchVerifier.sol";
 import {MockSP1Verifier} from "src/mocks/MockSP1Verifier.sol";
 import {MockERC1271Wallet} from "src/mocks/MockERC1271Wallet.sol";
 import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
+import {VerifierSteps} from "test/helpers/VerifierSteps.sol";
 import {AgreementTestHelper} from "test/helpers/AgreementTestHelper.sol";
 
 /// @title KernelDifferentialFuzzTest — the seeded operation stream FigaroCore
@@ -81,7 +82,7 @@ contract KernelDifferentialFuzzTest is Test {
     AttestationCoordinator internal coordinator;
     MockPermitToken internal tokenA;
     MockPermitToken internal tokenB;
-    StreamReader internal reader;
+    VerifierSteps internal reader;
 
     uint256[KEY_COUNT] internal keys = [uint256(0xB0B), 0x5E11, 0x5E12, 0x5E13, 0xB0B2];
     address[KEY_COUNT] internal wallets;
@@ -112,7 +113,7 @@ contract KernelDifferentialFuzzTest is Test {
         tokenB = new MockPermitToken();
         core = new FigaroCore();
         coordinator = new AttestationCoordinator(address(core));
-        reader = new StreamReader(address(new MockSP1Verifier()));
+        reader = new VerifierSteps(address(new MockSP1Verifier()), bytes32(uint256(1)));
         for (uint256 i = 0; i < KEY_COUNT; i++) {
             wallets[i] = vm.addr(keys[i]);
             tokenA.mint(wallets[i], 1 << 200);
@@ -270,21 +271,19 @@ contract KernelDifferentialFuzzTest is Test {
         }
     }
 
-    function _commitStep(uint256 i, uint256 timestamp, Draft memory d) internal returns (string memory, bool) {
-        string memory key = string.concat("step", vm.toString(i));
+    /// @dev Open step `i`'s JSON object with the four fields every step
+    ///      starts with, and return its key.
+    function _stepHeader(uint256 i, string memory kind, uint256 timestamp) internal returns (string memory key) {
+        key = string.concat("step", vm.toString(i));
         vm.serializeString(key, "type", "step");
         vm.serializeString(key, "index", vm.toString(i));
-        vm.serializeString(key, "kind", "commit");
+        vm.serializeString(key, "kind", kind);
         vm.serializeString(key, "timestamp", vm.toString(timestamp));
-        vm.serializeBytes32(key, "commitmentProcessId", d.c.processId);
-        vm.serializeAddress(key, "buyer", d.c.buyer);
-        vm.serializeAddress(key, "seller", d.c.seller);
-        vm.serializeAddress(key, "token", d.c.token);
-        vm.serializeString(key, "payment", vm.toString(d.c.payment));
-        vm.serializeString(key, "runningTotal", vm.toString(d.c.runningTotal));
-        vm.serializeBytes32(key, "checkoutHash", d.c.checkoutHash);
-        vm.serializeString(key, "salt", vm.toString(d.c.salt));
-        vm.serializeString(key, "commitDeadline", vm.toString(d.c.commitDeadline));
+    }
+
+    function _commitStep(uint256 i, uint256 timestamp, Draft memory d) internal returns (string memory, bool) {
+        string memory key = _stepHeader(i, "commit", timestamp);
+        SigningTestHelper.serializeCommitment(key, d.c);
         bytes memory buyerSig =
             _reform(SigningTestHelper.signCommitment(address(core), d.c, d.buyerSignerKey), d.sigForm);
         bytes memory sellerSig = SigningTestHelper.signCommitment(address(core), d.c, d.sellerSignerKey);
@@ -343,11 +342,7 @@ contract KernelDifferentialFuzzTest is Test {
         if (!found) return _commitStep(i, timestamp, _validRoot(timestamp));
         Resolution memory r = _draftResolution(pi, variant);
 
-        string memory key = string.concat("step", vm.toString(i));
-        vm.serializeString(key, "type", "step");
-        vm.serializeString(key, "index", vm.toString(i));
-        vm.serializeString(key, "kind", "resolve");
-        vm.serializeString(key, "timestamp", vm.toString(timestamp));
+        string memory key = _stepHeader(i, "resolve", timestamp);
         vm.serializeBytes32(key, "processId", r.processId);
         vm.serializeAddress(key, "caller", r.caller);
         vm.serializeString(key, "orderCount", vm.toString(r.refs.length));
@@ -390,35 +385,6 @@ contract KernelDifferentialFuzzTest is Test {
         }
     }
 
-    /// The guest's `0x04` entry (`prover/lib/src/operation_stream.rs`):
-    /// processId, len(2), authorization, count(2), the packed orders.
-    function _walletCodeEntry(bytes32 processId, bytes memory authorization, CommitmentTypes.Commitment[] memory list)
-        internal
-        pure
-        returns (bytes memory entry)
-    {
-        entry = bytes.concat(
-            hex"04", processId, bytes2(uint16(authorization.length)), authorization, bytes2(uint16(list.length))
-        );
-        for (uint256 k = 0; k < list.length; k++) {
-            CommitmentTypes.Commitment memory c = list[k];
-            entry = bytes.concat(
-                entry,
-                abi.encodePacked(
-                    c.processId,
-                    c.buyer,
-                    c.seller,
-                    c.token,
-                    c.payment,
-                    c.runningTotal,
-                    c.checkoutHash,
-                    c.salt,
-                    c.commitDeadline
-                )
-            );
-        }
-    }
-
     /// Read the step's wallet-code entry with the verifier's own reader, on a
     /// state snapshot reverted after (the buyer's code exists for the read
     /// alone), and record what it read. Every draw from `rng` happens before
@@ -433,11 +399,10 @@ contract KernelDifferentialFuzzTest is Test {
             sum += list[k].payment;
         }
         bytes memory stream = bytes.concat(
-            _walletCodeEntry(r.processId, authorization, list),
-            hex"02",
-            SENTINEL_PROCESS_ID,
-            new bytes(65),
-            bytes2(uint16(0))
+            SigningTestHelper.walletResolveEntry(
+                r.processId, authorization, list.length, SigningTestHelper.packCommitments(list)
+            ),
+            SigningTestHelper.signedResolveEntry(SENTINEL_PROCESS_ID, new bytes(65), 0, "")
         );
         vm.serializeString(key, "form", "walletCode");
         vm.serializeBytes32(key, "authorizationSeed", fillSeed);
@@ -450,7 +415,11 @@ contract KernelDifferentialFuzzTest is Test {
         if (asked != address(0)) {
             vm.etch(asked, type(MockERC1271Wallet).runtimeCode);
             if (r.caller == asked) {
-                MockERC1271Wallet(asked).approve(reader.resolveDigest(r.processId, sum), authorization);
+                MockERC1271Wallet(asked)
+                    .approve(
+                        SigningTestHelper.resolveDigest(SigningTestHelper.domainOf(address(reader)), r.processId, sum),
+                        authorization
+                    );
             }
         }
         try reader.walk(stream, false) {
@@ -491,38 +460,6 @@ contract KernelDifferentialFuzzTest is Test {
     address internal constant SENTINEL_PARTY = address(0x5E57);
     bytes32 internal constant SENTINEL_CLAUSE = keccak256("figaro-fuzz-sentinel-clause");
 
-    /// The guest's `0x05` entry (`prover/lib/src/operation_stream.rs`):
-    /// role(1), the target, clauseId, stage, contentRef, len(2), authorization.
-    function _attestEntry(
-        bool asSeller,
-        CommitmentTypes.Commitment memory c,
-        bytes32 clauseId,
-        uint8 stage,
-        bytes32 contentRef,
-        bytes memory authorization
-    ) internal pure returns (bytes memory) {
-        return bytes.concat(
-            hex"05",
-            asSeller ? bytes1(0x00) : bytes1(0x01),
-            abi.encodePacked(
-                c.processId,
-                c.buyer,
-                c.seller,
-                c.token,
-                c.payment,
-                c.runningTotal,
-                c.checkoutHash,
-                c.salt,
-                c.commitDeadline
-            ),
-            clauseId,
-            bytes1(stage),
-            contentRef,
-            bytes2(uint16(authorization.length)),
-            authorization
-        );
-    }
-
     /// The sentinel: a seller's `0x05` entry on a fixed order, with no
     /// authorization, whose seller's code validates it.
     function _sentinelTarget() internal pure returns (CommitmentTypes.Commitment memory c) {
@@ -541,8 +478,10 @@ contract KernelDifferentialFuzzTest is Test {
     ) internal {
         CommitmentTypes.Commitment memory sentinel = _sentinelTarget();
         bytes memory stream = bytes.concat(
-            _attestEntry(a.asSeller, a.target, a.clauseId, a.stage, a.contentRef, authorization),
-            _attestEntry(true, sentinel, SENTINEL_CLAUSE, 0, bytes32(0), "")
+            SigningTestHelper.walletAttestEntry(
+                a.asSeller ? 0 : 1, a.target, a.clauseId, a.stage, a.contentRef, authorization
+            ),
+            SigningTestHelper.walletAttestEntry(0, sentinel, SENTINEL_CLAUSE, 0, bytes32(0), "")
         );
         vm.serializeString(key, "form", "walletCode");
         vm.serializeBytes32(key, "authorizationSeed", fillSeed);
@@ -554,11 +493,26 @@ contract KernelDifferentialFuzzTest is Test {
         vm.etch(party, type(MockERC1271Wallet).runtimeCode);
         if (a.caller == party) {
             MockERC1271Wallet(party)
-                .approve(reader.attestDigest(a.asSeller, a.target, a.clauseId, a.stage, a.contentRef), authorization);
+                .approve(
+                    SigningTestHelper.attestDigest(
+                        SigningTestHelper.domainOf(address(reader)),
+                        a.asSeller,
+                        a.target,
+                        a.clauseId,
+                        a.stage,
+                        a.contentRef
+                    ),
+                    authorization
+                );
         }
         vm.etch(SENTINEL_PARTY, type(MockERC1271Wallet).runtimeCode);
         MockERC1271Wallet(SENTINEL_PARTY)
-            .approve(reader.attestDigest(true, sentinel, SENTINEL_CLAUSE, 0, bytes32(0)), "");
+            .approve(
+                SigningTestHelper.attestDigest(
+                    SigningTestHelper.domainOf(address(reader)), true, sentinel, SENTINEL_CLAUSE, 0, bytes32(0)
+                ),
+                ""
+            );
         vm.recordLogs();
         try reader.walk(stream, false) {
             Vm.Log[] memory logs = vm.getRecordedLogs();
@@ -704,20 +658,8 @@ contract KernelDifferentialFuzzTest is Test {
             a.clauseDataHash = _clauseDataHash(a.target.salt, 1 - leaf);
         }
 
-        string memory key = string.concat("step", vm.toString(i));
-        vm.serializeString(key, "type", "step");
-        vm.serializeString(key, "index", vm.toString(i));
-        vm.serializeString(key, "kind", a.asSeller ? "attestAsSeller" : "attestAsBuyer");
-        vm.serializeString(key, "timestamp", vm.toString(timestamp));
-        vm.serializeBytes32(key, "commitmentProcessId", a.target.processId);
-        vm.serializeAddress(key, "buyer", a.target.buyer);
-        vm.serializeAddress(key, "seller", a.target.seller);
-        vm.serializeAddress(key, "token", a.target.token);
-        vm.serializeString(key, "payment", vm.toString(a.target.payment));
-        vm.serializeString(key, "runningTotal", vm.toString(a.target.runningTotal));
-        vm.serializeBytes32(key, "checkoutHash", a.target.checkoutHash);
-        vm.serializeString(key, "salt", vm.toString(a.target.salt));
-        vm.serializeString(key, "commitDeadline", vm.toString(a.target.commitDeadline));
+        string memory key = _stepHeader(i, a.asSeller ? "attestAsSeller" : "attestAsBuyer", timestamp);
+        SigningTestHelper.serializeCommitment(key, a.target);
         vm.serializeAddress(key, "caller", a.caller);
         vm.serializeBytes32(key, "clauseId", a.clauseId);
         vm.serializeString(key, "stage", vm.toString(a.stage));
@@ -898,67 +840,5 @@ contract KernelDifferentialFuzzTest is Test {
             return abi.encodePacked(r, bytes32(n - uint256(s)), v == 27 ? uint8(28) : uint8(27));
         }
         return abi.encodePacked(r, s, v - 27);
-    }
-}
-
-/// @dev `FigaroBatchVerifier`'s stream reader, called directly: the walk
-///      `settleBatch` runs at its steps 4 (`publish` false, the buyer's code
-///      asked about every `0x04` entry and the attesting party's code about
-///      every `0x05` entry) and 6 (`publish` true, the Core's events), and the
-///      `ResolveProcess` and attestation digests under this verifier's domain.
-contract StreamReader is FigaroBatchVerifier {
-    constructor(address sp1) FigaroBatchVerifier(sp1, bytes32(uint256(1))) {}
-
-    function walk(bytes calldata s, bool publish) external {
-        _walkOperations(s, publish);
-    }
-
-    /// The role's attestation digest under this reader's domain, derived as
-    /// `_attestByWalletCode` derives it, written apart from it.
-    function attestDigest(
-        bool asSeller,
-        CommitmentTypes.Commitment memory c,
-        bytes32 clauseId,
-        uint8 stage,
-        bytes32 contentRef
-    ) external view returns (bytes32) {
-        bytes32 structHash = CommitmentTypes.hashStruct(c);
-        bytes32 processId = c.processId == bytes32(0) ? _hashTypedDataV4(structHash) : c.processId;
-        bytes32 orderHash = keccak256(abi.encodePacked(processId, structHash));
-        if (asSeller) {
-            return _hashTypedDataV4(
-                keccak256(
-                    abi.encode(
-                        keccak256("AttestSeller(bytes32 orderHash,bytes32 clauseId,uint8 stage,bytes32 contentRef)"),
-                        orderHash,
-                        clauseId,
-                        stage,
-                        contentRef
-                    )
-                )
-            );
-        }
-        return _hashTypedDataV4(
-            keccak256(
-                abi.encode(
-                    keccak256(
-                        "AttestBuyer(bytes32 processId,bytes32 orderHash,bytes32 clauseId,uint8 stage,bytes32 contentRef)"
-                    ),
-                    processId,
-                    orderHash,
-                    clauseId,
-                    stage,
-                    contentRef
-                )
-            )
-        );
-    }
-
-    function resolveDigest(bytes32 processId, uint256 runningTotal) external view returns (bytes32) {
-        return _hashTypedDataV4(
-            keccak256(
-                abi.encode(keccak256("ResolveProcess(bytes32 processId,uint256 runningTotal)"), processId, runningTotal)
-            )
-        );
     }
 }

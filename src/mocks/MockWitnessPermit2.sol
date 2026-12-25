@@ -3,6 +3,7 @@ pragma solidity 0.8.39;
 
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {ECDSA} from "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
+import {IPermit2WitnessTransfer} from "src/composability/WitnessSwapAndCommitCoordinator.sol";
 
 /// @title MockWitnessPermit2 — devnet/test mock of Uniswap Permit2's
 ///        `permitWitnessTransferFrom`, WITH signature verification.
@@ -20,7 +21,7 @@ import {ECDSA} from "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
 ///         covers the swaps' signed maximum inputs together. Digest parity with the canonical
 ///         Permit2 deployment is proven by the mainnet-fork round-trip test,
 ///         not assumed from this mock.
-contract MockWitnessPermit2 {
+contract MockWitnessPermit2 is IPermit2WitnessTransfer {
     error PermitExpired();
     error AmountExceedsPermitted();
     error InvalidSigner();
@@ -39,21 +40,8 @@ contract MockWitnessPermit2 {
         );
     }
 
-    struct TokenPermissions {
-        address token;
-        uint256 amount;
-    }
-
-    struct PermitTransferFrom {
-        TokenPermissions permitted;
-        uint256 nonce;
-        uint256 deadline;
-    }
-
-    struct SignatureTransferDetails {
-        address to;
-        uint256 requestedAmount;
-    }
+    // The permit's structs are the coordinator's own: the interface it calls
+    // Permit2 through.
 
     bytes32 internal constant TOKEN_PERMISSIONS_TYPEHASH = keccak256("TokenPermissions(address token,uint256 amount)");
     string internal constant PERMIT_WITNESS_STUB =

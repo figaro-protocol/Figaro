@@ -258,6 +258,22 @@ Tests only; no page changed.
 - **The corpus** (`frontend/lib/data/graphCorpus.ts`) no longer stores a market shape; it carries the
   tokens each loaded process design pins (`pinsByDesign`, `readDesignUtilityTokenPins`).
 - Tests: `frontend/tests/lib/dataExplorer.test.ts`, `frontend/tests/components/DataExplorer.test.tsx`.
+### Contract tests and formal harnesses: each helper stands once
+
+A third search for repeated code in the contract tests, the mocks, the Echidna harness and the Certora
+harnesses. No deployed contract changed. The verifier's stream walk refuses an undefined tag in two
+passes, and one mutant of that refusal survived two mutation runs because the test's entry was too short
+for the attestation branch to accept: `OperationStreamVectorsTest` now sends a whole attestation under an
+unknown tag, which fails against the mutant (`docs/VERIFICATION_MAP.md` § 14). The Certora harnesses call
+the contracts' own code for the order hash (`CommitmentTypes.orderHashOf`) and for the verifier's steps
+(`VerifierSteps`), in place of copies of both. The Echidna harness's `echidna_` declarations are the one
+list of its properties. In the tests, the empty batch and the mock
+program key stand in `test/helpers/BatchHashes.sol`; one-order and two-order lists, the commitment's JSON
+and the harvest step in `SigningTestHelper` and `FigaroCoreFixture`; the swap coordinator's order and
+signed leg in the new `test/helpers/WitnessSwapLegs.sol`; the reentering receiver and the ether rejecter
+of the registry tests in `src/mocks/`. `MockWitnessPermit2` takes Permit2's structs from the
+coordinator's interface. Four tests that scanned recorded logs for an event now state all its fields
+with `vm.expectEmit`.
 ### Scripts, workflows and the prover's tests: each repeated step stands once; three checks that did not run now run
 
 - **The seeding refuses a wrong signer.** `scripts/seed/seed.sh` compared the signer's address with the

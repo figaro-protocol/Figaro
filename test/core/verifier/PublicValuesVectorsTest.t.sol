@@ -4,16 +4,8 @@ pragma solidity 0.8.39;
 import "forge-std/Test.sol";
 import "src/core/verifier/FigaroBatchVerifier.sol";
 import "src/mocks/MockSP1Verifier.sol";
-
-/// @dev The verifier with its public-values reader exposed, so a vector's
-///      eight words are read by the contract's own `_decodePV`.
-contract PublicValuesReader is FigaroBatchVerifier {
-    constructor(address sp1, bytes32 vkey) FigaroBatchVerifier(sp1, vkey) {}
-
-    function decode(bytes calldata publicValues) external pure returns (DecodedPV memory) {
-        return _decodePV(publicValues);
-    }
-}
+import {VerifierSteps} from "test/helpers/VerifierSteps.sol";
+import {BatchHashes, VKEY} from "test/helpers/BatchHashes.sol";
 
 /// @title The public values' cross-language lock, chain side
 /// @notice `test/fixtures/public-values-vectors.json` is written by the
@@ -31,19 +23,14 @@ contract PublicValuesReader is FigaroBatchVerifier {
 ///         either reader fail here or in the Rust test.
 contract PublicValuesVectorsTest is Test {
     string constant FIXTURE = "test/fixtures/public-values-vectors.json";
-    bytes32 constant VKEY = bytes32(uint256(0xF16A20));
 
     string json;
     MockSP1Verifier sp1;
 
     function setUp() public {
         json = vm.readFile(FIXTURE);
-        assertEq(block.chainid, _uint(".chainId"), "the vectors' chain is the test's");
+        assertEq(block.chainid, vm.parseJsonUint(json, ".chainId"), "the vectors' chain is the test's");
         sp1 = new MockSP1Verifier();
-    }
-
-    function _uint(string memory at) internal view returns (uint256) {
-        return vm.parseUint(vm.parseJsonString(json, at));
     }
 
     function _at(uint256 i, string memory field) internal pure returns (string memory) {
@@ -65,7 +52,7 @@ contract PublicValuesVectorsTest is Test {
     }
 
     function _vector(string memory name) internal view returns (uint256) {
-        uint256 count = _uint(".vectorCount");
+        uint256 count = vm.parseJsonUint(json, ".vectorCount");
         for (uint256 i = 0; i < count; i++) {
             if (_named(i, name)) return i;
         }
@@ -74,7 +61,7 @@ contract PublicValuesVectorsTest is Test {
 
     /// The eight words, each read where the contract reads it.
     function test_theDistinctWordsLandInTheirFields() public {
-        PublicValuesReader reader = new PublicValuesReader(address(sp1), VKEY);
+        VerifierSteps reader = new VerifierSteps(address(sp1), VKEY);
         uint256 i = _vector("distinctWords");
         bytes memory pv = vm.parseJsonBytes(json, _at(i, "publicValues"));
         assertEq(pv.length, 256, "eight words");
@@ -82,7 +69,7 @@ contract PublicValuesVectorsTest is Test {
         FigaroBatchVerifier.DecodedPV memory d = reader.decode(pv);
         assertEq(d.prevRoot, vm.parseJsonBytes32(json, _at(i, "prevStateRoot")), "word 0: the previous root");
         assertEq(d.newRoot, vm.parseJsonBytes32(json, _at(i, "newStateRoot")), "word 1: the new root");
-        assertEq(d.chainId, _uint(_at(i, "chainId")), "word 2: the chain id");
+        assertEq(d.chainId, vm.parseJsonUint(json, _at(i, "chainId")), "word 2: the chain id");
         assertEq(
             d.verifyingContract,
             vm.parseJsonAddress(json, _at(i, "verifyingContract")),
@@ -92,23 +79,20 @@ contract PublicValuesVectorsTest is Test {
         assertEq(
             d.attEventsHash, vm.parseJsonBytes32(json, _at(i, "attestationEventsHash")), "word 5: the attestations hash"
         );
-        assertEq(d.blockTimestamp, _uint(_at(i, "blockTimestamp")), "word 6: the block time");
+        assertEq(d.blockTimestamp, vm.parseJsonUint(json, _at(i, "blockTimestamp")), "word 6: the block time");
         assertEq(d.operationsHash, vm.parseJsonBytes32(json, _at(i, "operationsHash")), "word 7: the operations hash");
     }
 
     /// The batch the settlement vectors describe: no position, no
     /// attestation, no operation.
     function _settle(FigaroBatchVerifier verifier, bytes memory pv) internal {
-        FigaroBatchVerifier.NetPosition[] memory positions = new FigaroBatchVerifier.NetPosition[](0);
-        FigaroBatchVerifier.BatchEventData memory events =
-            FigaroBatchVerifier.BatchEventData(new FigaroBatchVerifier.AttestationData[](0));
-        verifier.settleBatch(hex"", pv, positions, events, hex"");
+        verifier.settleBatch(hex"", pv, BatchHashes.noPositions(), BatchHashes.noEvents(), hex"");
     }
 
     /// Feed vector `name` to a fresh verifier at the fixture's address and
     /// time, expecting `revertData` (empty: the batch lands).
     function _feed(string memory name, bytes memory revertData) internal {
-        vm.warp(_uint(".blockTimestamp"));
+        vm.warp(vm.parseJsonUint(json, ".blockTimestamp"));
         FigaroBatchVerifier verifier = _verifierAtTheFixturesAddress();
         uint256 i = _vector(name);
         bytes memory pv = vm.parseJsonBytes(json, _at(i, "publicValues"));
@@ -147,7 +131,9 @@ contract PublicValuesVectorsTest is Test {
         _feed(
             "chainIdIsNotTheChain",
             abi.encodeWithSelector(
-                FigaroBatchVerifier.ChainIdMismatch.selector, uint64(block.chainid), uint64(_uint(_at(i, "chainId")))
+                FigaroBatchVerifier.ChainIdMismatch.selector,
+                uint64(block.chainid),
+                uint64(vm.parseJsonUint(json, _at(i, "chainId")))
             )
         );
     }
@@ -170,8 +156,8 @@ contract PublicValuesVectorsTest is Test {
             "timestampIsAheadOfTheBlock",
             abi.encodeWithSelector(
                 FigaroBatchVerifier.BatchTimestampOutOfRange.selector,
-                uint64(_uint(_at(i, "blockTimestamp"))),
-                uint64(_uint(".blockTimestamp"))
+                uint64(vm.parseJsonUint(json, _at(i, "blockTimestamp"))),
+                uint64(vm.parseJsonUint(json, ".blockTimestamp"))
             )
         );
     }
@@ -215,6 +201,6 @@ contract PublicValuesVectorsTest is Test {
             assertTrue(_named(i, names[i]), string.concat("vector ", vm.toString(i), " is ", names[i]));
         }
         assertFalse(vm.keyExistsJson(json, ".vectors[9]"), "no tenth vector");
-        assertEq(_uint(".vectorCount"), names.length, "the fixture's count is its array's");
+        assertEq(vm.parseJsonUint(json, ".vectorCount"), names.length, "the fixture's count is its array's");
     }
 }

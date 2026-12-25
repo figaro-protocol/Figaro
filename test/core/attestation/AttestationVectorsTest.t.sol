@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.24;
+pragma solidity 0.8.39;
 
 import "forge-std/Test.sol";
 import "src/core/kernel/FigaroCore.sol";
 import "src/core/kernel/CommitmentTypes.sol";
 import "src/core/attestation/AttestationCoordinator.sol";
 import "src/mocks/MockPermitToken.sol";
-import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
+import {FigaroCoreFixture} from "test/helpers/FigaroCoreFixture.sol";
 import {AgreementTestHelper} from "test/helpers/AgreementTestHelper.sol";
 
 /// @title AttestationVectorsTest — the attestation lock between the
@@ -31,42 +31,20 @@ import {AgreementTestHelper} from "test/helpers/AgreementTestHelper.sol";
 ///         The token and FigaroCore deploy at the addresses the Rust
 ///         mirror's parity vectors pin (the domain separator binds the
 ///         FigaroCore address), and the keys are the parity keys.
-contract AttestationVectorsTest is Test {
+contract AttestationVectorsTest is FigaroCoreFixture {
     using CommitmentTypes for CommitmentTypes.Commitment;
 
     string internal constant FIXTURE = "test/fixtures/attestation-vectors.json";
-    address internal constant PINNED_TOKEN = 0x5615dEB798BB3E4dFa0139dFa1b3D433Cc23b72f;
-    address internal constant PINNED_CORE = 0x2e234DAe75C793f67A35089C9d99245E1C58470b;
 
-    uint256 internal constant BUYER_KEY = 0xB0B;
-    uint256 internal constant SELLER1_KEY = 0x5E11;
-
-    FigaroCore internal core;
     AttestationCoordinator internal coordinator;
-    MockPermitToken internal token;
-    address internal buyer;
-    address internal seller;
 
-    /// The agreement's three leaves: two clauses and the provenance leaf.
     bytes32[3] internal keys;
     bytes32[3] internal dataHashes;
     bytes32[3] internal leaves;
 
     function setUp() public {
-        buyer = vm.addr(BUYER_KEY);
-        seller = vm.addr(SELLER1_KEY);
-        token = new MockPermitToken();
-        core = new FigaroCore();
+        _deployAtTheParityAddresses();
         coordinator = new AttestationCoordinator(address(core));
-        assertEq(address(token), PINNED_TOKEN, "the token deploys at the parity address");
-        assertEq(address(core), PINNED_CORE, "FigaroCore deploys at the parity address");
-
-        token.mint(buyer, 1_000 ether);
-        token.mint(seller, 1_000 ether);
-        vm.prank(buyer);
-        token.approve(address(core), type(uint256).max);
-        vm.prank(seller);
-        token.approve(address(core), type(uint256).max);
 
         keys[0] = keccak256('{"clauseId":"vector-clause-a","version":1}');
         keys[1] = keccak256('{"clauseId":"vector-clause-b","version":1}');
@@ -83,29 +61,17 @@ contract AttestationVectorsTest is Test {
         bytes32 pair = AgreementTestHelper.hashPair(leaves[0], leaves[1]);
         bytes32 root = AgreementTestHelper.hashPair(pair, leaves[2]);
 
-        CommitmentTypes.Commitment memory c = CommitmentTypes.Commitment({
-            processId: bytes32(0),
-            buyer: buyer,
-            seller: seller,
-            token: address(token),
-            payment: 10 ether,
-            runningTotal: 10 ether,
-            checkoutHash: root,
-            salt: 7,
-            commitDeadline: 2000
-        });
+        CommitmentTypes.Commitment memory c = _rootCommitment(10 ether, 7);
+        c.checkoutHash = root;
+        c.commitDeadline = 2000;
         vm.warp(1000);
-        core.commit(
-            c,
-            SigningTestHelper.signCommitment(address(core), c, BUYER_KEY),
-            SigningTestHelper.signCommitment(address(core), c, SELLER1_KEY)
-        );
+        _commitSigned(c, SELLER1_KEY);
 
         string memory top = "top";
         vm.serializeString(top, "chainId", vm.toString(block.chainid));
         vm.serializeAddress(top, "verifyingContract", address(core));
         vm.serializeAddress(top, "buyer", buyer);
-        vm.serializeAddress(top, "seller", seller);
+        vm.serializeAddress(top, "seller", seller1);
         vm.serializeAddress(top, "token", address(token));
         vm.serializeString(top, "payment", vm.toString(c.payment));
         vm.serializeBytes32(top, "checkoutHash", root);
@@ -128,15 +94,7 @@ contract AttestationVectorsTest is Test {
         string memory json =
             vm.serializeString(top, "v2", _attest(c, "buyer", 2, 0, proof2, keccak256("the provenance evidence")));
 
-        if (vm.envOr("HARVEST_ATTESTATION_VECTORS", false)) {
-            vm.writeFile(FIXTURE, json);
-            return;
-        }
-        assertEq(
-            keccak256(bytes(json)),
-            keccak256(bytes(vm.readFile(FIXTURE))),
-            "the coordinator reproduces the frozen fixture; re-harvest deliberately with HARVEST_ATTESTATION_VECTORS=true"
-        );
+        _harvestOrCompare(FIXTURE, json, "HARVEST_ATTESTATION_VECTORS", "the coordinator");
     }
 
     /// One direct attestation: its arguments and the one log it emitted.
@@ -150,7 +108,7 @@ contract AttestationVectorsTest is Test {
     ) internal returns (string memory) {
         vm.recordLogs();
         if (keccak256(bytes(role)) == keccak256("seller")) {
-            vm.prank(seller);
+            vm.prank(seller1);
             coordinator.attestAsSeller(c, keys[leaf], stage, dataHashes[leaf], proof, contentRef);
         } else {
             vm.prank(buyer);

@@ -25,8 +25,9 @@
 // equals pre-transfer + amount exactly — matching a well-behaved ERC20.
 //
 // Complements:
-//   - Halmos (test/core/kernel/HalmosFigaroCore.t.sol): 4 symbolic properties on root
-//     orders only. These rules generalize to arbitrary sub-orders.
+//   - Halmos (test/core/kernel/HalmosFigaroCore.t.sol): symbolic checks of the
+//     bonds and payouts on root orders. These rules generalize to arbitrary
+//     sub-orders.
 //   - FigaroCore.spec: state-machine invariants (status, running total, buyer
 //     dominance). No balance-flow coverage there.
 //
