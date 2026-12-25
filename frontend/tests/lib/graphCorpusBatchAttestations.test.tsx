@@ -24,27 +24,20 @@
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import "../support/noAnalyst";
-import { COORDINATOR, CORE, VERIFIER, BUYER, SELLER } from "../support/parties";
+import { params } from "../support/explorerPage";
+import { COORDINATOR, VERIFIER, BUYER, SELLER } from "../support/parties";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { orderCommittedLog, word, type FixtureLog } from "./__fixtures__/coreLogs";
 import { CONNECT_PROMPT } from "./__fixtures__/noWallet";
-import { processDesignChoice, loadedDesign } from "../support/processDesignChoice";
-import { ATTESTED_CLAUSE as CLAUSE, batchedAttestation as batched, cachedGetLogsMock, CLIENT, directAttestation as direct, provenanceAttestation } from "../support/graphCorpusNet";
+import { loadedChoices, loadedDesign } from "../support/processDesignChoice";
+import { ATTESTED_CLAUSE as CLAUSE, batchedAttestation as batched, cachedGetLogsMock, directAttestation as direct, provenanceAttestation } from "../support/graphCorpusNet";
 
-const { NO_PROCESS_DESIGNS, PROCESS_DESIGNS, params } = vi.hoisted(() => ({
+const { NO_PROCESS_DESIGNS, PROCESS_DESIGNS } = vi.hoisted(() => ({
     NO_PROCESS_DESIGNS: { read: { status: "present" as const, value: [] as unknown[] }, refetch: () => undefined },
     PROCESS_DESIGNS: { current: null as unknown },
-    params: { current: new URLSearchParams("view=overlays") },
 }));
 
-vi.mock("@/lib/core/contracts", async (importOriginal) =>
-    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: VERIFIER }, coordinator: () => COORDINATOR, batchVerifier: () => VERIFIER }));
-// The gateway serves no content: every row stays a fingerprint, and the count
-// is the count of events.
-vi.mock("@/lib/core/witnessContent", () => ({ fetchWitnessContent: async () => null }));
 vi.mock("@/lib/registries/processDesignChoices", () => ({ useProcessDesignChoices: () => PROCESS_DESIGNS.current ?? NO_PROCESS_DESIGNS }));
-vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/data/explore", () => params.current));
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => CLIENT }));
 
 import { readCorpus } from "../support/readCorpus";
 import { drawMarkets, overlayRows, processRowsForMarket } from "@/lib/data/explorer";
@@ -142,13 +135,7 @@ const batchedProvenance = provenanceAttestation({
 
 /** The registry read answers one loaded process design whose one agreement is AGREEMENT. */
 function oneLoadedProcessDesign() {
-    PROCESS_DESIGNS.current = {
-        read: {
-            status: "present" as const,
-            value: [processDesignChoice({ processDesignHash: MARKET, name: MARKET_NAME, hydratedProcessDesign: loadedDesign(AGREEMENT, [{ id: "agreement-0" }]) })],
-        },
-        refetch: () => undefined,
-    };
+    PROCESS_DESIGNS.current = loadedChoices({ processDesignHash: MARKET, name: MARKET_NAME, hydratedProcessDesign: loadedDesign(AGREEMENT, [{ id: "agreement-0" }]) });
 }
 
 /** The verifier answers the batched commit and the batched provenance attestation; nothing else answers. */

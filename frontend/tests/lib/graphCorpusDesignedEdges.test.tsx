@@ -26,23 +26,16 @@
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import "../support/noAnalyst";
+import { params } from "../support/explorerPage";
 import { COORDINATOR, CORE, VERIFIER, BUYER, SELLER } from "../support/parties";
 import { render, screen } from "@testing-library/react";
 import { orderCommittedLog, word, type FixtureLog } from "./__fixtures__/coreLogs";
-import { processDesignChoice, loadedDesign } from "../support/processDesignChoice";
-import { cachedGetLogsMock, CLIENT, provenanceAttestation } from "../support/graphCorpusNet";
+import { loadedChoices, loadedDesign } from "../support/processDesignChoice";
+import { cachedGetLogsMock, provenanceAttestation } from "../support/graphCorpusNet";
 
-const { CHOICES, params } = vi.hoisted(() => ({
-    CHOICES: { current: null as unknown },
-    params: { current: new URLSearchParams("view=market") },
-}));
+const { CHOICES } = vi.hoisted(() => ({ CHOICES: { current: null as unknown } }));
 
-vi.mock("@/lib/core/contracts", async (importOriginal) =>
-    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: VERIFIER }, coordinator: () => COORDINATOR, batchVerifier: () => VERIFIER }));
-vi.mock("@/lib/core/witnessContent", () => ({ fetchWitnessContent: async () => null }));
 vi.mock("@/lib/registries/processDesignChoices", () => ({ useProcessDesignChoices: () => CHOICES.current }));
-vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/data/explore", () => params.current));
-vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => CLIENT }));
 
 import { readCorpus } from "../support/readCorpus";
 import { DataExplorer } from "@/components/data/DataExplorer";
@@ -55,13 +48,7 @@ const [R, A, B, C] = [word(0x01), word(0x02), word(0x03), word(0x04)];
 
 /** The registry read answers one loaded process design: r; a follows r; b follows r; c follows a. */
 function designLoaded() {
-    CHOICES.current = {
-        read: {
-            status: "present" as const,
-            value: [processDesignChoice({ processDesignHash: DESIGN, name: "Fan-out", hydratedProcessDesign: loadedDesign(AGREEMENT, designEntries) })],
-        },
-        refetch: () => undefined,
-    };
+    CHOICES.current = loadedChoices({ processDesignHash: DESIGN, name: "Fan-out", hydratedProcessDesign: loadedDesign(AGREEMENT, designEntries) });
 }
 
 /** The four commits of the process at `address`, landing R, A, C, B: the
