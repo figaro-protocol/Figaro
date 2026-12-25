@@ -219,9 +219,9 @@ export function OnboardingCatalogForm({
     // designs ask for: the step says so and saves nothing.
     const { choices: processDesignChoices, readFailed: choicesReadFailed } = useListedProcessDesignChoices();
     const catalogClauses = useMemo(
-        () => catalogClausesForBindings(state.processDesigns ?? [], processDesignChoices),
+        () => catalogClausesForBindings(state.processBindings ?? [], processDesignChoices),
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        [clauseSpecsVersion, state.processDesigns, processDesignChoices],
+        [clauseSpecsVersion, state.processBindings, processDesignChoices],
     );
 
     // Hydrate once the wallet-keyed state has actually been read from

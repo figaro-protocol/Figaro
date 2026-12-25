@@ -290,7 +290,7 @@ export function AgreementReview({ commitment, agreement }: Props) {
             )}
 
             {/* Provenance — the registered agreement this order instantiates and
-                the process design's process design hash, both committed under the
+                the process design's hash, both committed under the
                 checkoutHash as the provenance leaf. */}
             {agreement?.provenance && (
                 <ReviewSection title="Provenance" testId="preview-provenance">

@@ -54,7 +54,7 @@ describe("corpusInputsLoaded — the read waits for both off-chain inputs to fin
         expect(corpusInputsLoaded(null, false, true)).toBe(false);
     });
 
-    it("is not loaded while any process design's process design or agreements are still hydrating", () => {
+    it("is not loaded while any process design's document or agreements are still hydrating", () => {
         expect(corpusInputsLoaded([loaded, loading], false, true)).toBe(false);
     });
 

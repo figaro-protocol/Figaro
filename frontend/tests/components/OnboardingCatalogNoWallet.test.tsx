@@ -35,7 +35,7 @@ vi.mock("@/lib/registries/processDesignChoices", async (importOriginal) => ({
 }));
 vi.mock("@/lib/registries/onboardingState", async (importOriginal) =>
     (await import("../support/onboardingDraft")).onboardingStateMock(await importOriginal<typeof import("@/lib/registries/onboardingState")>(), () =>
-        wizardDraft({ profile: MEMBER_DRAFT_PROFILE, processDesigns: [{ processDesignHash: m.design }] }, "anonymous")));
+        wizardDraft({ profile: MEMBER_DRAFT_PROFILE, processBindings: [{ processDesignHash: m.design }] }, "anonymous")));
 
 import OnboardingCatalogPage from "@/app/(app)/members/catalog/page";
 import { CONNECT_PROMPT } from "../lib/__fixtures__/noWallet";

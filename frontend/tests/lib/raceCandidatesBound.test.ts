@@ -47,7 +47,7 @@ function bound(designated: Hex[]): BoundProcessDesign {
     };
 }
 
-/** The courier node — the sub-order carrying the courier-process design clause. */
+/** The courier node — the sub-order carrying the courier-process clause. */
 function courierNodeId(): string {
     const courierKey = keyOf("figaro-courier-process").toLowerCase();
     const node = hydrated.processDesign.agreements.find((a) =>

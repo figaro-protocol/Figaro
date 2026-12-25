@@ -273,7 +273,7 @@ test.describe('DATA MARKET — dual-posture value legs over the anchored data pr
         // clause (the regime is the DESIGNER's term, not this spec's input).
         const dataTermsClause = await assertSelfAuthenticatingLeaf(flight, DATA_TERMS, 'flight');
         const committedTerms = (dataTermsClause.data ?? {}) as { disclosure?: string; buyerDisclosure?: string };
-        expect(committedTerms.disclosure, 'the each-own regime rode in from the process design design fill')
+        expect(committedTerms.disclosure, 'the each-own regime rode in from the process design's design fill')
             .toBe('each-own');
         expect(committedTerms.buyerDisclosure, "the buyer's per-order consent is committed, never inferred")
             .toBe('permit');

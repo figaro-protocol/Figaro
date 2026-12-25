@@ -29,7 +29,7 @@
  *
  * WHAT IT SHOWS IS WHAT IT PUBLISHES. Every composed term on this page —
  * the per-node clauses, the drawer's ticks, the process-design-scoped terms — is
- * read out of the process design PROCESS DESIGN: for a draft, the one built by the same
+ * read out of the PROCESS DESIGN: for a draft, the one built by the same
  * `draftToProcessDesign` walk publish anchors; for a published process design,
  * the pinned bytes. And in review mode publish is reachable only while that
  * process design builds and the stored draft still hashes to the composition on

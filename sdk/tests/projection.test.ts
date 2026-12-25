@@ -340,7 +340,7 @@ describe("projection — golden-vector byte-exactness", () => {
         const law = viewOf(raw);
         const stale: ProjectionSpecView = { ...law, hints: { ...law.hints, scope: "process-design" } };
         const specs = specSourceOf([viewOf(rawSpecOf("figaro-commerce")), stale]);
-        const refused = /declares design\.scope "process design" — a scope is "agreement" or "process"/;
+        const refused = /declares design\.scope "process-design" — a scope is "agreement" or "process"/;
         expect(() => buildProcessDesign({
             orders: [{ orderHash: "synthetic-root", follows: [] }],
             clausesByOrderId: { "synthetic-root": { ...COMMERCE, [stale.clauseKey]: {} } },
@@ -983,7 +983,7 @@ describe("the sign gate's design check — the designer's values against the des
         expect(() => assertAgreementSignable(anchored, computeCheckoutHash(anchored), commerceOnly, COMMITMENT, logDesign)).toThrow(/spec is not loaded/);
         const dropped = { ...anchored, clauses: anchored.clauses.filter((s) => s.clause !== keyOf("figaro-merchant-process")) };
         expect(() => assertAgreementSignable(dropped, computeCheckoutHash(dropped), LOG_SPECS, COMMITMENT, logDesign))
-            .toThrow(/figaro-merchant-process design clause: the order does not carry this clause/);
+            .toThrow(/figaro-merchant-process clause: the order does not carry this clause/);
     });
 
     it("refuses an order missing the commerce clause its agreement composes, as for any composed clause", () => {

@@ -2,7 +2,7 @@
  * hashAppendix.test.ts — the appendix lists every leaf under the agreement
  * root, so a reader rebuilds the root from the listed leaves alone: the
  * clauses and, when the agreement names its provenance (its
- * registered agreement and its process design's process design hash), the agreement
+ * registered agreement and its process design's hash), the agreement
  * format's provenance leaf, and, when it carries the orders it follows, the
  * format's topology leaf.
  *

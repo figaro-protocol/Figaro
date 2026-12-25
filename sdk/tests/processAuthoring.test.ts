@@ -89,10 +89,9 @@ describe("authoring resolver — documents", () => {
         expect(resolved({ name: "x" })).toStrictEqual({ name: "x" });
     });
 
-    it("refuses either version map, each alone", () => {
+    it("refuses a version map", () => {
         const refusal = "the document carries a version map";
         expect(() => resolved({ clauseVersions: {} })).toThrow(refusal);
-        expect(() => resolved({ processDesignClauseVersions: {} })).toThrow(refusal);
     });
 
     it("copies a list entry that is no record unchanged", () => {

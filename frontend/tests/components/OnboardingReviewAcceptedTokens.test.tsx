@@ -63,7 +63,7 @@ describe("/members/review — the accepted tokens", () => {
         review.deposit = { status: "pending" };
         review.state = {
             profile: { name: "Seller", defaultTokenAddress: TOKEN_A, acceptedTokens: [{ address: TOKEN_A, symbol: "AAA" }] },
-            processDesigns: [{ processDesignHash: BOUND, bindingId: "b" }],
+            processBindings: [{ processDesignHash: BOUND, bindingId: "b" }],
         };
     });
 

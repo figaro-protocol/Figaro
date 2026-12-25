@@ -310,8 +310,6 @@ Before anything is registered on a public chain:
   that were there before the check, which
   `node scripts/check-no-new-copies.mjs --count` counts, and logic written twice
   in different words, which no tool sees and a reader has to find.
-- **One name.** *Process design* is the old word for a process design. It still stands in
-  about 400 files of the site, the SDK and the documents.
 - **Test gaps:** the address and content
   panels offering no send on a batched order; the swap coordinator against the real
   Permit2 and router for the seller's side; a row for a failed, an empty and a

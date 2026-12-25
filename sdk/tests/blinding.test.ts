@@ -243,7 +243,7 @@ describe("a blinding value that comes from the design is never kept and never si
         agreements: [{ id: "agreement-0", clauses: { [COMMERCE]: {}, [PRIVATE_KEY]: { blinding: DESIGNED } }, follows: [] }],
     });
     /** The same, with the value in the process design's own clause data. */
-    const processDesignDesign = hydrateAuthored({
+    const processDesignClauseDesign = hydrateAuthored({
         processClauses: { [PRIVATE_KEY]: { blinding: DESIGNED } },
         agreements: [{ id: "agreement-0", clauses: { [COMMERCE]: {} }, follows: [] }],
     });
@@ -261,7 +261,7 @@ describe("a blinding value that comes from the design is never kept and never si
         return { agreement, checkoutHash, commitment };
     };
 
-    it.each([["registered agreement", design], ["process design clause data", processDesignDesign]])(
+    it.each([["registered agreement", design], ["process design clause data", processDesignClauseDesign]])(
         "the buyer's fill draws its own value over the one the %s carries",
         (_where, hydrated) => {
             const instantiated = instantiateRootAgreement(hydrated, { buyer: BUYER.address, seller: SELLER.address, overrides });
@@ -307,7 +307,7 @@ describe("a blinding value that comes from the design is never kept and never si
         })).rejects.toThrow(/blinding field/);
     });
 
-    it.each([["registered agreement", design], ["process design clause data", processDesignDesign]])(
+    it.each([["registered agreement", design], ["process design clause data", processDesignClauseDesign]])(
         "the sign gate refuses an agreement hand-built with the value the %s carries, and says why",
         (_where, hydrated) => {
             const { agreement, checkoutHash, commitment } = signedWith(hydrated, DESIGNED);

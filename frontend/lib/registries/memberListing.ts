@@ -60,7 +60,7 @@ export function memberPictureUri(uri: string | undefined): string | undefined {
  * Project an on-chain-registered member's profile into a `Listing`.
  *
  * `processBindings` from the profile JSON drives the `bindings` field —
- * the wizard writes these from `OnboardingState.processDesigns`, so a
+ * the wizard writes these from `OnboardingState.processBindings`, so a
  * freshly-registered member appears in the process-design-filter chips. Role
  * attribution within a process design is event-derived, not declared on the
  * profile (see `feedback_state_from_events`).

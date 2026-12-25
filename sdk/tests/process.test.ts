@@ -423,11 +423,6 @@ describe("resolveAuthoredClauseKeys (seed-time authoring resolver)", () => {
             .toThrow(/version map/);
     });
 
-    it("refuses a process design that writes its whole-design clauses under processDesignClauses", () => {
-        const written = { processDesignClauses: { "figaro-applicable-law": { law: "x" } }, agreements: [{ id: "agreement-0", clauses: { "figaro-commerce": {} } }] };
-        expect(() => resolveAuthoredClauseKeys(written, specs)).toThrow(/carries processDesignClauses — write the clauses composed for the whole process design under processClauses/);
-    });
-
     it("resolves every authored agreement in agreements/ and every reference process design's process-design-scoped clauses against clauses/", () => {
         const clausesDir = path.resolve(__dirname, "../../clauses");
         const all = specSourceOf(readdirSync(clausesDir).filter((f) => f.endsWith(".json"))

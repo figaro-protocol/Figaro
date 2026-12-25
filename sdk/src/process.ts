@@ -424,9 +424,7 @@ export interface AuthoredSpecSet {
  * chain read by name: on chain a clause is only its key.
  *
  * Rewritten in an authored agreement: the top-level `clauses` keys. In a
- * process design: every `agreements[].clauses` and `processClauses` key; a
- * process design that carries `processDesignClauses` is refused, so a clause composed
- * for the whole process design is never dropped under a name no reader reads. In a
+ * process design: every `agreements[].clauses` and `processClauses` key. In a
  * member profile: `processBindings[].coSellerBindings[].clauseId` (becomes
  * `clauseKey`), and the `profileClauseValues` keys. In a catalog: every
  * `items[].clauseValues` key.
@@ -474,11 +472,8 @@ export function resolveAuthoredClauseKeys<T extends object>(doc: T, specs: Autho
 
     if (!isPlainRecord(doc)) return doc;
     const src = doc as Record<string, unknown>;
-    if ("clauseVersions" in src || "processDesignClauseVersions" in src) {
+    if ("clauseVersions" in src) {
         throw new Error("the document carries a version map — write a clause as name@version instead");
-    }
-    if ("processDesignClauses" in src) {
-        throw new Error("the document carries processDesignClauses — write the clauses composed for the whole process design under processClauses");
     }
     const out: Record<string, unknown> = { ...src };
     if ("clauses" in src) out.clauses = rekey(src.clauses, "clauses");

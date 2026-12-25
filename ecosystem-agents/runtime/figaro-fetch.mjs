@@ -8,7 +8,7 @@
  *
  *   figaro-fetch clause <clauseKey>              spec via the list of keys (clause kind) → IPFS
  *   figaro-fetch agreement <agreementHash>        registered agreement via the list of keys (agreement kind) → IPFS
- *   figaro-fetch process design <processDesignHash>      process design via the list of keys (process design kind) → IPFS
+ *   figaro-fetch process-design <processDesignHash>      process design via the list of keys (process design kind) → IPFS
  *   figaro-fetch profile <address>               profile via MembersRegistry → IPFS
  *   figaro-fetch ipfs <cid>                      raw content by CID
  *   figaro-fetch witness <contentRef>            an attestation's substance —
@@ -38,7 +38,7 @@ function fail(message) {
 
 
 const [, , mode, ...args] = process.argv;
-if (!mode) fail("usage: figaro-fetch <clause|agreement|process design|profile|ipfs|witness> <ref>");
+if (!mode) fail("usage: figaro-fetch <clause|agreement|process-design|profile|ipfs|witness> <ref>");
 
 /** A content URI's provenance handle: its CID when it names one, else the URI. */
 function provenanceRef(uri) {
@@ -125,7 +125,7 @@ async function main() {
     }
 
     if (mode === "process-design") {
-        const processDesignHash = args[0] ?? fail("usage: figaro-fetch process design <processDesignHash>");
+        const processDesignHash = args[0] ?? fail("usage: figaro-fetch process-design <processDesignHash>");
         const graph = await discovery();
         const processDesign = graph.getProcessDesign(processDesignHash);
         if (!processDesign) fail(`process design ${processDesignHash} is not live on the registry`);

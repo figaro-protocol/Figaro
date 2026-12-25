@@ -1,7 +1,7 @@
 /**
  * OnboardingProcessDesignsForm — a failed the list of keys (process design kind) read is never "nothing
  * to bind": the autosave does not run on it, so the seller's bindings in the
- * draft are never overwritten with `processDesigns: []`.
+ * draft are never overwritten with `processBindings: []`.
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";

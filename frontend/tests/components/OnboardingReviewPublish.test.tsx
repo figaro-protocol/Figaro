@@ -93,7 +93,7 @@ beforeEach(() => {
     w.state = {
         profile: { name: "Seller", defaultTokenAddress: TOKEN, acceptedTokens: [{ address: TOKEN, symbol: "TKN" }] },
         // A binding drafted before the wallet connected carries a placeholder subject.
-        processDesigns: [{ processDesignHash: DESIGN, bindingId: "draft", subjectAddress: ZERO_ADDRESS }],
+        processBindings: [{ processDesignHash: DESIGN, bindingId: "draft", subjectAddress: ZERO_ADDRESS }],
         catalog: { items: [ITEM] },
     };
 });
@@ -128,7 +128,7 @@ describe("/members/review — Publish & register sends what the member reviewed"
     });
 
     it("a profile with only a buyer side registers, with no seller side pinned", async () => {
-        w.state = { ...w.state, processDesigns: [], buyerProcessDesigns: [{ processDesignHash: DESIGN }] };
+        w.state = { ...w.state, processBindings: [], buyerProcessDesigns: [{ processDesignHash: DESIGN }] };
         render(<OnboardingReviewPage />);
         expect(screen.queryByRole("alert")).toBeNull();
         fireEvent.click(await screen.findByRole("button", { name: "Publish & register" }));
@@ -140,7 +140,7 @@ describe("/members/review — Publish & register sends what the member reviewed"
     });
 
     it("a profile with neither side is refused, and nothing is pinned or sent", () => {
-        w.state = { ...w.state, processDesigns: [], buyerProcessDesigns: [] };
+        w.state = { ...w.state, processBindings: [], buyerProcessDesigns: [] };
         render(<OnboardingReviewPage />);
         expect(screen.getByRole("alert").textContent).toMatch(/both empty: pick at least one published process design/);
         expect(screen.queryByRole("button", { name: "Publish & register" })).toBeNull();

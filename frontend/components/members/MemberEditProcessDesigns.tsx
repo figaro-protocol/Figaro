@@ -24,7 +24,7 @@ export function MemberEditProcessDesigns() {
         // The buyer side is seeded too: the form reads it to tell whether an
         // empty seller side would leave the profile with no side.
         <MemberEditStep seed={(existingProfile, update) => update({
-            processDesigns: existingProfile.processBindings ?? [],
+            processBindings: existingProfile.processBindings ?? [],
             buyerProcessDesigns: existingProfile.buyerProcessDesigns ?? [],
         })}>
             {(editor, chrome) => (

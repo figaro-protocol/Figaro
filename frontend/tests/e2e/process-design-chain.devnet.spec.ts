@@ -115,7 +115,7 @@ test.describe('VALUE-ADDED CHAIN — one buyer binds three sellers; one resolve 
         const balanceOfPermit = (who: Hex) => tokenBalance(permitToken, who);
 
         // ── DISCOVER from chain + IPFS (never a roster): resolve every anchored
-        //    process design's process design and pick the two seeds by SHAPE — the
+        //    process design and pick the two seeds by SHAPE — the
         //    multi-order chain (a sub-order carrying the courier process
         //    clause) and the blank single-order composition. ──
         const { chain, blank: single } = await discoverSeedProcessDesigns();

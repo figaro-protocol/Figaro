@@ -28,7 +28,7 @@ vi.mock("@/lib/registries/processDesignChoices", async (importOriginal) => ({
 /** The published designs the step reads, and the member's bindings to them: none unless a test adds one. */
 const CHOICES: { processDesignHash: string; clauses: string[] }[] = [];
 const BINDINGS: { processDesignHash: string }[] = [];
-const STATE = { profile: MEMBER_DRAFT_PROFILE, processDesigns: BINDINGS };
+const STATE = { profile: MEMBER_DRAFT_PROFILE, processBindings: BINDINGS };
 vi.mock("@/lib/registries/onboardingState", async (importOriginal) =>
     (await import("../support/onboardingDraft")).onboardingStateMock(await importOriginal<typeof import("@/lib/registries/onboardingState")>(), () => wizardDraft(STATE)));
 

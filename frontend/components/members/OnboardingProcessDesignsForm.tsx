@@ -30,7 +30,7 @@ import { OnboardingLoadingCard, OnboardingStepFooter, PUBLISHED_DESIGNS_READ, fi
 /**
  * The process designs step of the onboarding wizard. The member picks which published
  * process designs they participate in. Each selected process design becomes an
- * `ProcessDesignBindingRecord` on `state.processDesigns`.
+ * `ProcessDesignBindingRecord` on `state.processBindings`.
  *
  * Per-binding co-seller editing: process designs whose hydrated process design contains
  * a non-root order with a per-role process design clause (e.g. a courier
@@ -125,7 +125,7 @@ export function OnboardingProcessDesignsForm({
     const { mounted, address, state, loaded, update, hydrated, markHydrated, advance } = useOnboardingStepState("process-designs");
 
     // The published process designs as a read: no choices and no autosave until
-    // it is present. A failed read never writes `processDesigns: []` over the
+    // it is present. A failed read never writes `processBindings: []` over the
     // draft: the step says the network could not be read and saves nothing.
     const { choicesLoaded, choices, readFailed } = useListedProcessDesignChoices();
 
@@ -142,7 +142,7 @@ export function OnboardingProcessDesignsForm({
     // Hydrate during render, once: the draft is React state already read
     // (`loaded`), so the persistence effect below first runs with it.
     if (!hydrated && loaded) {
-        const existing = state.processDesigns ?? [];
+        const existing = state.processBindings ?? [];
         setSelected(new Set(existing.map(processDesignKey)));
         const cps = new Map<string, CoSellerBinding[]>();
         for (const b of existing) {
@@ -158,7 +158,7 @@ export function OnboardingProcessDesignsForm({
     useEffect(() => {
         if (!hydrated || !choicesLoaded) return;
         update({
-            processDesigns: buildBindings(address ?? DRAFT_SUBJECT, selected, coSellersByProcessDesign, pathsByProcessDesign),
+            processBindings: buildBindings(address ?? DRAFT_SUBJECT, selected, coSellersByProcessDesign, pathsByProcessDesign),
         });
     }, [selected, coSellersByProcessDesign, pathsByProcessDesign, hydrated, address, choicesLoaded, update]);
 

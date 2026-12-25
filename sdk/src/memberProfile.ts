@@ -129,7 +129,7 @@ interface MemberLocation {
  * this process design's other orders, keyed by that order's process design clause.
  *
  * Example: a member bound to `local-commerce-merchant-delivery` has
- * a `coSellerBindings[{ clauseKey: <the courier-process design clause's key>,
+ * a `coSellerBindings[{ clauseKey: <the courier-process clause's key>,
  * addresses: [0xA, 0xB] }]` entry. At checkout, the cart fills the
  * courier sub-order's seller field from this list. Without this field
  * the cart has nowhere to read the co-seller's wallet from — the
@@ -138,7 +138,7 @@ interface MemberLocation {
  */
 export interface CoSellerBinding {
     /** Key of the process design clause anchored on the sub-order this binding
-     *  targets (e.g. a courier-process design clause) — the structural marker for
+     *  targets (e.g. a courier-process clause) — the structural marker for
      *  what kind of off-chain seller the sub-order needs. */
     clauseKey: `0x${string}`;
     /** Wallets the member is willing to designate. Order is

@@ -229,8 +229,8 @@ for (const [agreementHash, composed] of Object.entries(agreements)) {
 }
 const { json, processDesignHash } = serializeProcessDesign(processDesign);
 const processDesignStake = await pub.readContract({ address: addresses.keyRegistry, abi: KEY_REGISTRY_ABI, functionName: "registrationDeposit" });
-const uri = await pin(json, "processDesign.json");
-console.log("processDesign", processDesignHash, await send(addresses.keyRegistry, KEY_REGISTRY_ABI, "register", [PROCESS_DESIGN_KIND, processDesignHash, uri], processDesignStake));
+const uri = await pin(json, "process-design.json");
+console.log("process design", processDesignHash, await send(addresses.keyRegistry, KEY_REGISTRY_ABI, "register", [PROCESS_DESIGN_KIND, processDesignHash, uri], processDesignStake));
 
 // Read it back as any seller or buyer will: chain → IPFS, verified against its hash.
 await ctx.sync();
@@ -243,7 +243,7 @@ console.log("hydrates:", Boolean(hydrated), `${hydrated?.processDesign.agreement
 node compose.mjs
 ```
 
-Seven `agreement … success` lines, one `processDesign … success` line and `hydrates: true 10 agreements`. Ten orders bind seven registrations because the four orders whose only term is the schedule compose identical agreements, and an agreement's key is its content: two orders composing the same clauses bind one registration. The `processDesignHash` is content-derived too, so the same design composed by anyone collapses onto the same binding.
+Seven `agreement … success` lines, one `process design … success` line and `hydrates: true 10 agreements`. Ten orders bind seven registrations because the four orders whose only term is the schedule compose identical agreements, and an agreement's key is its content: two orders composing the same clauses bind one registration. The `processDesignHash` is content-derived too, so the same design composed by anyone collapses onto the same binding.
 
 ## 6. Bind sellers and run it
 
