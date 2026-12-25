@@ -8,7 +8,7 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import { unpinSupersededProfileArtifacts } from "@/lib/registries/profileErasure";
-import type { MemberProfileMetadata } from "@/lib/registries/memberProfileMetadata";
+import type { MemberProfileMetadata } from "@figaro-protocol/sdk";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 
 function profile(overrides: Partial<MemberProfileMetadata>): MemberProfileMetadata {

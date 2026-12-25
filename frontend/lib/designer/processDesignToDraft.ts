@@ -25,9 +25,10 @@ import {
     type RegisteredAgreement,
     type Hex,
     type HydratedProcessDesign,
+    processDesignHashOf,
+    type ProcessDesign,
 } from "@figaro-protocol/sdk";
 import { ZERO_ADDRESS } from "@/lib/shared/evm";
-import { processDesignHashOf, type ProcessDesign } from "@/lib/shared/processDesign";
 import { fetchRegisteredAgreement, getProcessDesignRefusal, hydrateOrReject } from "@/lib/registries/useAgreementRegistry";
 import { safeJsonParse } from "@/lib/shared/safeJson";
 import type { ClauseFields } from "@/lib/shared/clauseFields";

@@ -15,7 +15,7 @@
  * root → sub-order, then the drawer's clause map), never hand-written.
  */
 import { beforeAll, describe, expect, it } from "vitest";
-import { serializeProcessDesign } from "@figaro-protocol/sdk";
+import { serializeProcessDesign, deriveProcessDesignSlug } from "@figaro-protocol/sdk";
 import { _primeRegisteredAgreement_TESTING_ONLY } from "@/lib/registries/useAgreementRegistry";
 import { keyOf, pinSpec, primeClauseSpecs, authoredSpec } from "./primeClauseSpecs";
 import { loadPinnedBesideFiles } from "../support/pinnedSpec";
@@ -29,7 +29,6 @@ import {
     processDesignClauseDefaults,
 } from "@/lib/designer/draftToProcessDesign";
 import { drawCanvas, snapshotOf, type DrawnCanvas } from "../support/designSnapshot";
-import { deriveProcessDesignSlug } from "@/lib/shared/processDesign";
 import type { DesignSnapshot } from "@/lib/designer/syntheticDesignStore";
 
 /** The clauses the beta tester composed, by scope — the files the cache is

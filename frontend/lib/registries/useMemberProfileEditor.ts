@@ -43,7 +43,7 @@ import {
 } from "@/lib/registries/useUpdateMemberProfile";
 import { useMemberProfileDocument } from "@/lib/registries/useMemberProfileDocument";
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
-import type { MemberProfileMetadata } from "@/lib/registries/memberProfileMetadata";
+import type { MemberProfileMetadata } from "@figaro-protocol/sdk";
 
 /** What `MemberEditGate` renders while the editor isn't ready: a wait while
  *  a read is in flight; the line that says the network could not be read when

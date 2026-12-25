@@ -6,7 +6,7 @@
  * factory, reached by `await import`.
  */
 import React from "react";
-import type { CatalogItemMetadata, UnitSystem } from "@/lib/registries/memberCatalogMetadata";
+import type { CatalogItemMetadata, UnitSystem } from "@figaro-protocol/sdk";
 
 /** `swallowRefusal` is for a test whose save is refused on purpose: the
  *  rejection is the page's to show, and is not left unhandled here. */

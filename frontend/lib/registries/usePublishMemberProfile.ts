@@ -43,19 +43,18 @@ import { useTrackedWrite } from "@/lib/shared/useTrackedWrite";
 import { membersRegistryCall } from "@/lib/registries/useMembersRegistry";
 import { MEMBERS_REGISTRY_NAME, NO_STAKE_CLIENT, readRegistrationDeposit } from "@/lib/registries/registrationDeposit";
 import { DEFAULT_IPFS_SERVICE } from "@/lib/shared/ipfsService";
-import {
-    parseMemberProfileDocument,
-    type MemberProfileMetadata,
-} from "@/lib/registries/memberProfileMetadata";
 import { publishMemberCatalog } from "@/lib/registries/catalogPublisher";
-import type {
-    CatalogItemMetadata,
-    MemberCatalogMetadata,
-    UnitSystem,
-} from "@/lib/registries/memberCatalogMetadata";
 import { getMembersRegistry } from "@/lib/registries/contracts";
 import type { Abi } from "viem";
-import { MEMBERS_REGISTRY_ABI, assertPublicClauseValues } from "@figaro-protocol/sdk";
+import {
+    MEMBERS_REGISTRY_ABI,
+    assertPublicClauseValues,
+    parseMemberProfileDocument,
+    type MemberProfileMetadata,
+    type CatalogItemMetadata,
+    type MemberCatalogMetadata,
+    type UnitSystem,
+} from "@figaro-protocol/sdk";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 
 export interface PublishMemberInput {

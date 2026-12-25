@@ -1,6 +1,6 @@
 "use client";
 
-import type { MemberProfileMetadata } from "@/lib/registries/memberProfileMetadata";
+import type { MemberProfileMetadata } from "@figaro-protocol/sdk";
 import { fetchMemberProfile } from "@/lib/registries/profileFetcher";
 import { readNetworkDocument, type NetworkRead } from "@/lib/shared/networkRead";
 import { useNetworkRead } from "@/lib/shared/useNetworkRead";

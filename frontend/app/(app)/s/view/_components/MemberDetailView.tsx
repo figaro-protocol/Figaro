@@ -37,7 +37,7 @@ import { hexEqual, normalizeAddressParam } from "@/lib/shared/evm";
 import { formatMass, formatVolume } from "@/lib/registries/unitConversion";
 import { getClauseSpec } from "@/lib/shared/clauseSpecSource";
 
-import type { CatalogItemMetadata } from "@/lib/registries/memberCatalogMetadata";
+import type { CatalogItemMetadata } from "@figaro-protocol/sdk";
 import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
 import { useSellerAcceptedTokens } from "@/lib/registries/sellerAcceptedTokens";
 import { AcceptedTokenList } from "@/components/members/AcceptedTokenList";

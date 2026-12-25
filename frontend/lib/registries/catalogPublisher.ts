@@ -12,13 +12,16 @@
  * the caller orchestrates the on-chain call.
  */
 
-import type { MemberCatalogMetadata } from "@/lib/registries/memberCatalogMetadata";
-import { parseMemberCatalogDocument } from "@/lib/registries/memberCatalogMetadataParser";
 import { DEFAULT_IPFS_SERVICE, type IpfsService } from "@/lib/shared/ipfsService";
 import { invalidateCatalogCache } from "@/lib/registries/catalogFetcher";
 import { clearBrandingCache } from "@/lib/registries/memberBranding";
 import { specSource } from "@/lib/shared/clauseSpecSource";
-import { assertPublicClauseValues, type SpecSource } from "@figaro-protocol/sdk";
+import {
+    assertPublicClauseValues,
+    type SpecSource,
+    type MemberCatalogMetadata,
+    parseMemberCatalogDocument,
+} from "@figaro-protocol/sdk";
 
 export interface PublishResult {
     /** The IPFS CID of the pinned document */

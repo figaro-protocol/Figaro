@@ -18,7 +18,7 @@ import { sellerPageHref } from "@/lib/registries/memberListing";
 import type {
     OnboardingProfileDraft,
 } from "@/lib/registries/onboardingState";
-import type { AcceptedTokenMetadata } from "@/lib/registries/acceptedTokenMetadata";
+import type { AcceptedTokenMetadata } from "@figaro-protocol/sdk";
 import { encodeGeohash } from "@figaro-protocol/sdk/derive";
 import { clampPublicGeohash, PUBLIC_GEOHASH_MAX_PRECISION } from "@figaro-protocol/sdk/clauses";
 import { geocodeAddress, type GeocodeFailureReason } from "@/lib/registries/geocode";

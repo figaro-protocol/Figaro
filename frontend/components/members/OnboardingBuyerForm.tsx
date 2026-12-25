@@ -6,7 +6,7 @@ import { Card } from "@/components/ui/Card";
 import { onboardingPrevHref } from "@/lib/registries/onboardingState";
 import type {
     BuyerProcessDesignSubscription,
-} from "@/lib/registries/memberProfileMetadata";
+} from "@figaro-protocol/sdk";
 import { ProcessDesignChoiceRow } from "@/components/members/ProcessDesignChoiceRow";
 import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
 import { OnboardingLoadingCard, OnboardingStepFooter, PUBLISHED_DESIGNS_READ, finishStep, type OnboardingStepChromeProps, toggledSet, useListedProcessDesignChoices, useOnboardingStepState } from "@/components/members/OnboardingStepChrome";

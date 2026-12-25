@@ -49,8 +49,7 @@ import { type Hex } from 'viem';
 import { mnemonicToAccount } from 'viem/accounts';
 import { waitForConnected, publishSealingKeys, onboardSeller, registeredKeys } from './devnet-helpers';
 import { publishProbeProcessDesign } from './probeProcessDesign';
-import { PROCESS_DESIGN_KIND } from '@figaro-protocol/sdk';
-import { deriveProcessDesignSlug } from '@/lib/shared/processDesign';
+import { PROCESS_DESIGN_KIND, deriveProcessDesignSlug } from '@figaro-protocol/sdk';
 import { ANVIL_MNEMONIC } from '../anvilAccounts';
 import { committedOrders, confirmPreview, openCheckout, placeOrder, resolveProcess, sendSealed, tradeBalances, stakeBaseline, expectReclaimHeldInFlight, expectForeignInFlightCaveat, fundDevnetWallets, acceptCommitted } from './devnet-steps';
 

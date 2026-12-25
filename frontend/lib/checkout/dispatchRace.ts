@@ -63,6 +63,8 @@ import {
     resolveSubOrderPricing,
     agreementClauses,
     type SubOrderPricing,
+    type MemberAgentServices,
+    type MemberProfileMetadata,
 } from "@figaro-protocol/sdk";
 import {
     candidateForm,
@@ -74,7 +76,6 @@ import {
     type RaceOutcome,
     type RaceRun,
 } from "@figaro-protocol/sdk/agent";
-import type { MemberAgentServices } from "@/lib/registries/memberProfileMetadata";
 import { generateSalt } from "@figaro-protocol/sdk";
 import { planProcessOrders, type ProcessDesignCheckoutParams } from "@/lib/checkout/processDesignCheckout";
 import { redrawNodeBlinding } from "@/lib/checkout/checkoutBlinding";
@@ -96,7 +97,6 @@ import {
 import type { WitnessHolder } from "@/lib/shared/holderStorage";
 import { useHandoffMessageSigner } from "@/lib/data/handoff/useCeremonyChannel";
 import type { SealedReplyKey } from "@figaro-protocol/sdk/handoff";
-import type { MemberProfileMetadata } from "@/lib/registries/memberProfileMetadata";
 import type { NetworkRead } from "@/lib/shared/networkRead";
 import { NO_PUSH_CHANNEL_LINE } from "@/lib/data/handoff/nullChannel";
 import { CONTRACTS } from "@/lib/core/contracts";

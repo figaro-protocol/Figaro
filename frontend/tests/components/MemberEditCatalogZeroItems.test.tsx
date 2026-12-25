@@ -8,7 +8,7 @@ import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { WALLET } from "../support/parties";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import type { CatalogItemMetadata, MemberCatalogMetadata } from "@/lib/registries/memberCatalogMetadata";
+import type { CatalogItemMetadata, MemberCatalogMetadata } from "@figaro-protocol/sdk";
 
 const ITEM: CatalogItemMetadata = { id: "i1", name: "Bread", description: "", price: "2", available: true };
 

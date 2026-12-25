@@ -19,7 +19,7 @@ import {
 import { privateKeyToAccount } from 'viem/accounts';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import * as appPublishers from '@/lib/shared/contentPublishers';
-import { MULTICALL3_ABI, MULTICALL3_ADDRESS, checkContentAddress } from '@figaro-protocol/sdk';
+import { MULTICALL3_ABI, MULTICALL3_ADDRESS, checkContentAddress, deriveProcessDesignSlug } from '@figaro-protocol/sdk';
 import { publishBytesWith, publishTargetFromEnv } from '../../scripts/contentPublishTarget';
 import {
     KEY_REGISTRY_ABI, CLAUSE_KIND, AGREEMENT_KIND, PROCESS_DESIGN_KIND, anchorProcessDesign, canonicalize, computeClauseKey, hydrateProcessDesign, parseProjectionHints,
@@ -34,7 +34,6 @@ import { openSealedOrder, verifyPublishedSealingKey, type SealedCommitmentPayloa
 import type { MemberSealingKey } from '@figaro-protocol/sdk';
 import { parseClauseSpec } from '@figaro-protocol/sdk/clauses';
 import { encodeGeohash } from '@figaro-protocol/sdk/derive';
-import { deriveProcessDesignSlug } from '@/lib/shared/processDesign';
 import { DRAFT_INDEX_KEY, NEW_DESIGN_AUTOSAVE_KEY } from '@/lib/designer/syntheticDesignStore';
 import { clauseLadderField, labelEnumValue, loadClauseSpec, setClauseSpecFetcher, specSource } from '@/lib/shared/clauseSpecSource';
 import { keyOf } from '../lib/primeClauseSpecs';

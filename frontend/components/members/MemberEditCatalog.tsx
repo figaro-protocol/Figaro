@@ -36,7 +36,7 @@ import type {
     MemberCatalogMetadata,
     UnitSystem,
     CatalogItemMetadata,
-} from "@/lib/registries/memberCatalogMetadata";
+} from "@figaro-protocol/sdk";
 import { publishMemberCatalog } from "@/lib/registries/catalogPublisher";
 import { OnboardingCatalogForm } from "@/components/members/OnboardingCatalogForm";
 import { profileDraftOf } from "@/lib/registries/onboardingState";

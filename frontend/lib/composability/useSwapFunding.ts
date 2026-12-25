@@ -21,7 +21,7 @@ import useTokenApproval from "@/lib/core/useTokenApproval";
 import { hexEqual } from "@/lib/shared/evm";
 import { presentValue } from "@/lib/shared/networkRead";
 import { useSwapComposition } from "@/lib/composability/useSwapComposition";
-import type { AcceptedTokenMetadata } from "@/lib/registries/acceptedTokenMetadata";
+import type { AcceptedTokenMetadata } from "@figaro-protocol/sdk";
 
 /**
  * Where a chosen funding token stands with Permit2 — derived once, read by the

@@ -22,7 +22,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
 import { useNetworkRead } from "@/lib/shared/useNetworkRead";
 import { useChainId, usePublicClient } from "wagmi";
-import { maxOrdersResolvablePerProcess } from "@/lib/shared/chainGasCeilings";
 import { DEVNET_CHAIN_ID } from "@/lib/shared/chains";
 import { deploymentFingerprint } from "@/lib/shared/deploymentFingerprint";
 import { useConnectInjected } from "@/hooks/useConnectInjected";
@@ -37,7 +36,19 @@ import { PaymentQuoteLine } from "@/app/(app)/s/checkout/_components/PaymentQuot
 import { useCommerce, useCheckout } from "@/lib/checkout";
 import { useCartStore } from "@/lib/checkout/cartStore";
 import { useRegisteredCatalogs } from "@/lib/registries/useRegisteredCatalogs";
-import { processDesignHashOf, planSubOrderSellers, rootAgreementOf, readUtilityTokenPin, resolveSubOrderPricing, agreementClauses, acceptedPaths, isDecimalAmountString, listedPriceInSmallestUnit, type ResolutionUniverse } from "@figaro-protocol/sdk";
+import {
+    processDesignHashOf,
+    planSubOrderSellers,
+    rootAgreementOf,
+    readUtilityTokenPin,
+    resolveSubOrderPricing,
+    agreementClauses,
+    acceptedPaths,
+    isDecimalAmountString,
+    listedPriceInSmallestUnit,
+    type ResolutionUniverse,
+    maxOrdersResolvablePerProcess,
+} from "@figaro-protocol/sdk";
 import { CONTRACTS, getBatchVerifier } from "@/lib/core/contracts";
 import { namedPathContract } from "@/lib/core/signedCommitment";
 import { useCheckedRelay } from "@/lib/registries/useCheckedRelay";

@@ -7,8 +7,7 @@ import { FormField } from "@/components/ui/FormField";
 import { Input } from "@/components/ui/Input";
 import { HintedFieldList, type HintedFieldDef } from "@/components/ui/HintedFieldList";
 import { onboardingPrevHref } from "@/lib/registries/onboardingState";
-import type { MemberAgentServices } from "@/lib/registries/memberProfileMetadata";
-import { RELAY_SERVICE_KEY } from "@figaro-protocol/sdk";
+import { RELAY_SERVICE_KEY, type MemberAgentServices } from "@figaro-protocol/sdk";
 import { OnboardingLoadingCard, OnboardingStepFooter, finishStep, type OnboardingStepChromeProps, useOnboardingStepState } from "@/components/members/OnboardingStepChrome";
 
 /**

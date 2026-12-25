@@ -16,7 +16,7 @@ import { MemberEditStep } from "@/components/members/MemberEditGate";
 import type { UseMemberProfileEditorResult } from "@/lib/registries/useMemberProfileEditor";
 import type {
     BuyerProcessDesignSubscription,
-} from "@/lib/registries/memberProfileMetadata";
+} from "@figaro-protocol/sdk";
 import { OnboardingBuyerForm } from "@/components/members/OnboardingBuyerForm";
 
 async function saveSubscriptions(editor: UseMemberProfileEditorResult, subscriptions: BuyerProcessDesignSubscription[]): Promise<void> {

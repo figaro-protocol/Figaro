@@ -75,7 +75,7 @@ import {
 } from "@/lib/designer/draftToProcessDesign";
 import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
 import type { HydratedProcessDesign } from "@figaro-protocol/sdk";
-import { deriveProcessDesignSlug } from "@/lib/shared/processDesign";
+import { deriveProcessDesignSlug } from "@figaro-protocol/sdk";
 import { truncateHex } from "@/lib/shared/formatHex";
 import { useRegisteredAgreementsVersion, warmRegisteredAgreement } from "@/lib/registries/useAgreementRegistry";
 import { designerEditHref, forkPublishedProcessDesign } from "@/lib/designer/forkProcessDesign";

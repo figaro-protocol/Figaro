@@ -26,7 +26,7 @@
 
 import { MemberEditStep } from "@/components/members/MemberEditGate";
 import type { UseMemberProfileEditorResult } from "@/lib/registries/useMemberProfileEditor";
-import type { MemberAgentServices } from "@/lib/registries/memberProfileMetadata";
+import type { MemberAgentServices } from "@figaro-protocol/sdk";
 import { OnboardingAgentsForm } from "@/components/members/OnboardingAgentsForm";
 import { MemberSealingKeyPanel } from "@/components/members/MemberSealingKeyPanel";
 

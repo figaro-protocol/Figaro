@@ -17,7 +17,7 @@ import { simulateWriteVerify, type ContractCall } from "@/lib/shared/contractWri
 import { extractErrorMessage, type RevertMessage } from "@/lib/shared/errors";
 import { useAccount, useWriteContract, useWaitForTransactionReceipt, usePublicClient, useChainId, useReadContract } from "wagmi";
 import { getMembersRegistry } from "@/lib/registries/contracts";
-import { MEMBERS_REGISTRY_ABI } from "@figaro-protocol/sdk";
+import { MEMBERS_REGISTRY_ABI, type AgentServiceInfo, projectAgentServices } from "@figaro-protocol/sdk";
 import { MEMBERS_REGISTRY_NAME, readRegistrationDeposit } from "@/lib/registries/registrationDeposit";
 import { getMemberState } from "@/lib/registries/membersRegistryIndexer";
 import { fetchMemberProfile } from "@/lib/registries/profileFetcher";
@@ -26,10 +26,6 @@ import { useRefetchGeneration } from "@/lib/shared/useRefetchGeneration";
 import { PENDING, present, queryRead, readNetwork, type NetworkRead } from "@/lib/shared/networkRead";
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
 import { useHistoryDisagreements } from "@/lib/core/useHistoryDisagreements";
-import {
-    AgentServiceInfo,
-    projectAgentServices,
-} from "@/lib/registries/memberProfileMetadata";
 
 const registry = getMembersRegistry();
 

@@ -29,7 +29,7 @@
  * chain. Depends on populate-test-data (clauses + reference process designs
  * anchored).
  */
-import { deriveProcessDesignSlug } from '@/lib/shared/processDesign';
+import { deriveProcessDesignSlug } from '@figaro-protocol/sdk';
 import type { Page } from '@playwright/test';
 import { test, expect, gotoAsWallet, ANVIL_ACCOUNTS } from './devnet-multi-test';
 import { parseEther, type Hex } from 'viem';

@@ -1,5 +1,5 @@
 import type { OnboardingProfileDraft } from "@/lib/registries/onboardingState";
-import type { MemberProfileMetadata } from "@/lib/registries/memberProfileMetadata";
+import type { MemberProfileMetadata } from "@figaro-protocol/sdk";
 
 /**
  * A draft's location as the published profile carries it. The draft marks

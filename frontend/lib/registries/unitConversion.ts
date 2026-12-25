@@ -13,7 +13,7 @@
  * Conversion is purely a UX edge.
  */
 
-import type { UnitSystem } from "@/lib/registries/memberCatalogMetadata";
+import type { UnitSystem } from "@figaro-protocol/sdk";
 
 // ── Conversion constants ─────────────────────────────────────────────────────
 

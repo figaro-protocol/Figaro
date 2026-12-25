@@ -25,7 +25,7 @@ import { test, expect, ANVIL_ACCOUNTS } from './devnet-multi-test';
 import { composedClauseChip, publishProbeProcessDesign } from './probeProcessDesign';
 import { discoverAnchoredProcessDesigns, readKeyBinding, reviewDraft, reviewedProcessDesignHash } from './devnet-helpers';
 import { PROCESS_DESIGN_KIND } from '@/lib/registries/contracts';
-import { deriveProcessDesignSlug } from '@/lib/shared/processDesign';
+import { deriveProcessDesignSlug } from '@figaro-protocol/sdk';
 
 
 test.describe('Process design read-only inspector — /view?slug= (devnet)', () => {

@@ -16,7 +16,7 @@
  */
 
 import { MemberEditStep } from "@/components/members/MemberEditGate";
-import type { ProcessDesignBindingRecord } from "@/lib/registries/memberProfileMetadata";
+import type { ProcessDesignBindingRecord } from "@figaro-protocol/sdk";
 import { OnboardingProcessDesignsForm } from "@/components/members/OnboardingProcessDesignsForm";
 
 export function MemberEditProcessDesigns() {

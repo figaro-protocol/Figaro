@@ -3,7 +3,7 @@
  * limit, bounds the orders the canvas lets a designer add.
  *
  * The join under test: the node's block gas limit → the real SDK ceilings
- * (`maxOrdersResolvablePerProcess`, through `lib/shared/chainGasCeilings`)
+ * (`maxOrdersResolvablePerProcess`, from `@figaro-protocol/sdk`)
  * → the real `DesignerCanvas`'s count line and its refusal to add an order.
  * The ceilings are not doubled: the one stand-in is the node's `getBlock`.
  *

@@ -16,7 +16,7 @@
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { FormField } from "@/components/ui/FormField";
-import type { AcceptedTokenMetadata } from "@/lib/registries/acceptedTokenMetadata";
+import type { AcceptedTokenMetadata } from "@figaro-protocol/sdk";
 import { tokenFigure, tokenFigureWithSymbol } from "@/lib/shared/utils";
 import useTokenDecimals from "@/lib/core/useTokenDecimals";
 import useTokenBalance from "@/lib/core/useTokenBalance";

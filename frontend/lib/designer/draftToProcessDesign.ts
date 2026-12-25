@@ -32,11 +32,12 @@ import {
     type RegisteredAgreement,
     type Hex,
     type HydratedProcessDesign,
+    deriveProcessDesignSlug,
+    type ProcessDesign,
 } from "@figaro-protocol/sdk";
 import { getRegisteredAgreement } from "@/lib/registries/useAgreementRegistry";
 import { clauseDesignFills, entriesWithLoadedSpec, getClauseSpec, specSource } from "@/lib/shared/clauseSpecSource";
 import { isFilledValue } from "@/lib/checkout/checkoutDerivations";
-import { deriveProcessDesignSlug, type ProcessDesign } from "@/lib/shared/processDesign";
 import { extractErrorMessage } from "@/lib/shared/errors";
 import { truncateHex } from "@/lib/shared/formatHex";
 import type { DesignSnapshot } from "@/lib/designer/syntheticDesignStore";

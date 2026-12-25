@@ -34,10 +34,7 @@
  * partial-import vs. block.
  */
 
-import { isDecimalAmountString } from "@figaro-protocol/sdk";
-import type {
-    CatalogItemMetadata,
-} from "@/lib/registries/memberCatalogMetadata";
+import { isDecimalAmountString, type CatalogItemMetadata } from "@figaro-protocol/sdk";
 
 /** Why a price string is refused, for the import's and the form's messages:
  *  the amount grammar of `isDecimalAmountString`. */
