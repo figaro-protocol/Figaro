@@ -41,6 +41,12 @@ export function recordAddress(value: string | undefined): `0x${string}` {
     return (value || "") as `0x${string}`;
 }
 
+/** A log's place on the chain: its block, its transaction and its index there,
+ *  the key two readings of one log are deduplicated by. */
+export function logPlace(log: { blockNumber?: unknown; transactionHash?: unknown; logIndex?: unknown }): string {
+    return `${log.blockNumber}:${log.transactionHash}:${log.logIndex}`;
+}
+
 /** `addr` when it is a well-formed address, else null: an absent or malformed
  *  entry is "not on this network", never an address handed to a call. */
 export function validAddressOrNull(addr: `0x${string}`): `0x${string}` | null {

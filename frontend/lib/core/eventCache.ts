@@ -61,7 +61,7 @@
 
 import { checkEndpointLogAgreement, fetchLogsChunked, logReadRetry, type EndpointLogAgreementReport } from "@figaro-protocol/sdk";
 import { getAbiItem, keccak256, stringToHex, type Abi, type Hex, type PublicClient } from "viem";
-import { hexEqual } from "@/lib/shared/evm";
+import { hexEqual, logPlace } from "@/lib/shared/evm";
 import { pageRecord } from "@/lib/shared/chains";
 import { hostOf } from "@/lib/shared/userEndpoints";
 import { publicClient } from "@/lib/shared/publicClient";
@@ -218,23 +218,16 @@ function openDB(): Promise<IDBDatabase> {
     return dbPromise;
 }
 
-async function idbRead(key: string): Promise<CacheEntry | null> {
+/** What the store holds under `key`, read with `parse`. Null where there is no
+ *  store, the read fails or `parse` throws: the cache is only ever a copy. */
+async function idbGet<T>(key: string, parse: (val: any) => T | null): Promise<T | null> {
     try {
         const db = await openDB();
         return new Promise((resolve) => {
-            const tx = db.transaction(STORE, "readonly");
-            const req = tx.objectStore(STORE).get(key);
+            const req = db.transaction(STORE, "readonly").objectStore(STORE).get(key);
             req.onsuccess = () => {
-                const val = req.result;
-                if (!val) {
-                    resolve(null);
-                    return;
-                }
                 try {
-                    resolve({
-                        logs: JSON.parse(val.logs, reviver),
-                        cursor: BigInt(val.cursor),
-                    });
+                    resolve(parse(req.result));
                 } catch {
                     resolve(null);
                 }
@@ -246,22 +239,26 @@ async function idbRead(key: string): Promise<CacheEntry | null> {
     }
 }
 
-async function idbWrite(key: string, logs: CachedLog[], cursor: bigint): Promise<void> {
+/** Run one write on the store. A failure is silent: a cache miss is fine. */
+async function idbTx(op: (store: IDBObjectStore) => void): Promise<void> {
     try {
         const db = await openDB();
         await new Promise<void>((resolve) => {
             const tx = db.transaction(STORE, "readwrite");
-            tx.objectStore(STORE).put(
-                { logs: JSON.stringify(logs, replacer), cursor: cursor.toString() },
-                key,
-            );
+            op(tx.objectStore(STORE));
             tx.oncomplete = () => resolve();
             tx.onerror = () => resolve();
         });
     } catch {
-        // silent — cache miss is fine
+        // silent
     }
 }
+
+const idbRead = (key: string) =>
+    idbGet<CacheEntry>(key, (val) => (val ? { logs: JSON.parse(val.logs, reviver), cursor: BigInt(val.cursor) } : null));
+
+const idbWrite = (key: string, logs: CachedLog[], cursor: bigint) =>
+    idbTx((store) => store.put({ logs: JSON.stringify(logs, replacer), cursor: cursor.toString() }, key));
 
 // ---------------------------------------------------------------------------
 // Adaptive range scan
@@ -548,12 +545,8 @@ async function _fetchAndCache(
     const existing = entry?.logs ?? [];
     let merged: CachedLog[];
     if (existing.length > 0 && fresh.length > 0) {
-        const seen = new Set<string>(
-            existing.map((l) => `${l.blockNumber}:${l.transactionHash}:${l.logIndex}`),
-        );
-        const uniqueFresh = fresh.filter(
-            (l) => !seen.has(`${l.blockNumber}:${l.transactionHash}:${l.logIndex}`),
-        );
+        const seen = new Set<string>(existing.map(logPlace));
+        const uniqueFresh = fresh.filter((l) => !seen.has(logPlace(l)));
         merged = [...existing, ...uniqueFresh];
     } else {
         merged = [...existing, ...fresh];
@@ -691,19 +684,8 @@ async function servesChain(client: SecondHistoryReaderClient, chainId: number): 
     }
 }
 
-async function idbDelete(key: string): Promise<void> {
-    try {
-        const db = await openDB();
-        await new Promise<void>((resolve) => {
-            const tx = db.transaction(STORE, "readwrite");
-            tx.objectStore(STORE).delete(key);
-            tx.oncomplete = () => resolve();
-            tx.onerror = () => resolve();
-        });
-    } catch {
-        // silent: the stored copy is read again and compared again
-    }
-}
+// A delete that fails leaves the stored copy to be read and compared again.
+const idbDelete = (key: string) => idbTx((store) => store.delete(key));
 
 /** The block `client` calls finalized; null when it names none or cannot answer. */
 async function finalizedBlock(client: unknown): Promise<bigint | null> {
@@ -718,38 +700,12 @@ async function finalizedBlock(client: unknown): Promise<bigint | null> {
  *  agreement, kept beside the entry so a later visit compares only the blocks
  *  after it. A disagreement never moves it, so every visit finds the
  *  disagreement again. */
-async function idbReadComparedTo(key: string): Promise<bigint | null> {
-    try {
-        const db = await openDB();
-        return new Promise((resolve) => {
-            const req = db.transaction(STORE, "readonly").objectStore(STORE).get(key);
-            req.onsuccess = () => {
-                try {
-                    resolve(req.result?.comparedTo !== undefined ? BigInt(req.result.comparedTo) : null);
-                } catch {
-                    resolve(null);
-                }
-            };
-            req.onerror = () => resolve(null);
-        });
-    } catch {
-        return null;
-    }
-}
+const idbReadComparedTo = (key: string) =>
+    idbGet(key, (val) => (val?.comparedTo !== undefined ? BigInt(val.comparedTo) : null));
 
-async function idbWriteComparedTo(key: string, block: bigint): Promise<void> {
-    try {
-        const db = await openDB();
-        await new Promise<void>((resolve) => {
-            const tx = db.transaction(STORE, "readwrite");
-            tx.objectStore(STORE).put({ comparedTo: block.toString() }, key);
-            tx.oncomplete = () => resolve();
-            tx.onerror = () => resolve();
-        });
-    } catch {
-        // silent: the range is compared again on the next visit
-    }
-}
+// A write that fails leaves the range to be compared again on the next visit.
+const idbWriteComparedTo = (key: string, block: bigint) =>
+    idbTx((store) => store.put({ comparedTo: block.toString() }, key));
 
 /**
  * Compare one entry's rows with the second reading's, over the blocks not yet
@@ -856,44 +812,13 @@ function receiptKey(chainId: number, transactionHash: Hex): string {
     return `${chainId}:receipt:${transactionHash.toLowerCase()}`;
 }
 
-async function idbReadReceipt(key: string): Promise<ReceiptEntry | null> {
-    try {
-        const db = await openDB();
-        return new Promise((resolve) => {
-            const tx = db.transaction(STORE, "readonly");
-            const req = tx.objectStore(STORE).get(key);
-            req.onsuccess = () => {
-                const val = req.result;
-                if (!val) {
-                    resolve(null);
-                    return;
-                }
-                try {
-                    resolve({ blockHash: (val.blockHash ?? null) as Hex | null, logs: JSON.parse(val.logs, reviver) });
-                } catch {
-                    resolve(null);
-                }
-            };
-            req.onerror = () => resolve(null);
-        });
-    } catch {
-        return null;
-    }
-}
+const idbReadReceipt = (key: string) =>
+    idbGet<ReceiptEntry>(key, (val) => (val
+        ? { blockHash: (val.blockHash ?? null) as Hex | null, logs: JSON.parse(val.logs, reviver) }
+        : null));
 
-async function idbWriteReceipt(key: string, entry: ReceiptEntry): Promise<void> {
-    try {
-        const db = await openDB();
-        await new Promise<void>((resolve) => {
-            const tx = db.transaction(STORE, "readwrite");
-            tx.objectStore(STORE).put({ logs: JSON.stringify(entry.logs, replacer), blockHash: entry.blockHash }, key);
-            tx.oncomplete = () => resolve();
-            tx.onerror = () => resolve();
-        });
-    } catch {
-        // silent — cache miss is fine
-    }
-}
+const idbWriteReceipt = (key: string, entry: ReceiptEntry) =>
+    idbTx((store) => store.put({ logs: JSON.stringify(entry.logs, replacer), blockHash: entry.blockHash }, key));
 
 /**
  * The logs of one transaction's receipt, read once per transaction hash and

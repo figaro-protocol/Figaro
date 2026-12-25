@@ -20,10 +20,7 @@ import { FAILED, PENDING, present, type NetworkRead } from "@/lib/shared/network
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
 import { watchScanHead, type HistoryReadOptions } from "./eventCache";
 import { ORDER_EMITTERS, getCoreLogs, parseCoreLogsByPath, type IndexedLog } from "./indexer";
-
-/** A log's place on the chain: its block, its transaction and its index there,
- *  the key the event cache dedupes by. */
-const logKey = (log: IndexedLog): string => `${log.blockNumber}:${log.transactionHash}:${log.logIndex}`;
+import { logPlace } from "@/lib/shared/evm";
 
 /**
  * Live order and process events from every order emitter, parsed, delivered
@@ -81,7 +78,7 @@ export function useWatchOrderEvents(
                 const { committed, resolved, processResolved } = await getCoreLogs(chainId, { ownAct });
                 if (stopped) return;
                 const fresh = (rows: IndexedLog[]) => rows.filter((log) => {
-                    const key = logKey(log);
+                    const key = logPlace(log);
                     if (delivered.has(key)) return false;
                     delivered.add(key);
                     return true;
