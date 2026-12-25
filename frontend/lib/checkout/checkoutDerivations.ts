@@ -246,7 +246,7 @@ export function deriveAgreementGroups(args: {
     const sellerOf = new Map(plan.map(({ node, seller }) => [node.nodeId, seller]));
     let rootId: string | undefined;
     try { rootId = rootAgreementOf(hydrated.processDesign).id; } catch { rootId = undefined; }
-    // PROCESS DESIGN TERMS first — the process design's process-design-scoped clauses (a
+    // PROCESS DESIGN CLAUSES first — its process-design-scoped clauses (a
     // denomination pin, a dispute forum), reviewed and buyer-filled ONCE;
     // the checkout walk folds them into every agreement, so every party
     // signs them. Same fillable rules as per-order clauses; keyed by the

@@ -68,7 +68,7 @@ vi.mock("@/lib/registries/onboardingState", async (importOriginal) => ({
     useOnboardingState: () => ({ state: {}, loaded: true, subject: WALLET, update: () => undefined }),
 }));
 
-import { ProcessDesignClauseEvidence } from "@/app/(app)/audit/_components/ProcessDesignClauseEvidence";
+import { ProcessClauseEvidence } from "@/app/(app)/audit/_components/ProcessClauseEvidence";
 import { MemberEditProfile } from "@/components/members/MemberEditProfile";
 import { loadPinned } from "../support/pinnedSpec";
 
@@ -77,7 +77,7 @@ describe("/audit/view — the attestation read and the signature read both fail"
     it("names each failed read once, in the list of what the evidence file lacks, and nowhere else", async () => {
         vi.spyOn(console, "warn").mockImplementation(() => undefined);
         m.orders = present([{ orderHash: ORDER, checkoutHash: `0x${"c0".repeat(32)}`, processId: ORDER }]);
-        render(<ProcessDesignClauseEvidence read={m.orders as never} />);
+        render(<ProcessClauseEvidence read={m.orders as never} />);
         await flush();
         const text = screen.getByTestId("audit-clause-evidence").textContent ?? "";
         const listed = screen.getByTestId("audit-missing-parts").textContent ?? "";
@@ -97,7 +97,7 @@ describe("/audit/view — the signature read of an order fails", () => {
         m.agreementReads = new Map([[checkoutHash, present(AGREEMENT)]]);
         m.attestations = async () => [];
         m.verdicts = async () => { throw new Error("fetch failed: RPC unreachable"); };
-        render(<ProcessDesignClauseEvidence read={m.orders as never} />);
+        render(<ProcessClauseEvidence read={m.orders as never} />);
         await flush();
         expect(screen.queryByTestId(`audit-signatures-${ORDER}`)).toBeNull();
         const text = screen.getByTestId("audit-clause-evidence").textContent ?? "";
@@ -118,7 +118,7 @@ describe("/audit/view — the commit-calldata read of an order resolves empty", 
         m.agreementReads = new Map([[checkoutHash, present(AGREEMENT)]]);
         m.attestations = async () => [];
         m.verdicts = async () => ({ buyer: "unavailable", seller: "unavailable", transactionHash: null, batch: null });
-        render(<ProcessDesignClauseEvidence read={m.orders as never} />);
+        render(<ProcessClauseEvidence read={m.orders as never} />);
         await flush();
         expect(screen.queryByTestId(`audit-signatures-${ORDER}`)).toBeNull();
         const text = screen.getByTestId("audit-clause-evidence").textContent ?? "";
@@ -138,7 +138,7 @@ describe("/audit/view — the agreement read of an order", () => {
         m.agreementReads = new Map([[checkoutHash, read]]);
         m.attestations = async () => [];
         m.verdicts = async () => ({ buyer: "valid", seller: "valid", transactionHash: null, batch: null });
-        render(<ProcessDesignClauseEvidence read={m.orders as never} />);
+        render(<ProcessClauseEvidence read={m.orders as never} />);
         await flush();
         const text = screen.getByTestId("audit-clause-evidence").textContent ?? "";
         expect(text.match(/Agreement and clauses of order/g) ?? []).toHaveLength(1);
@@ -153,7 +153,7 @@ describe("/audit/view — the agreement read of an order", () => {
         m.agreementReads = new Map([[checkoutHash, PENDING]]);
         m.attestations = async () => [];
         m.verdicts = async () => ({ buyer: "valid", seller: "valid", transactionHash: null, batch: null });
-        render(<ProcessDesignClauseEvidence read={m.orders as never} />);
+        render(<ProcessClauseEvidence read={m.orders as never} />);
         await flush();
         const text = screen.getByTestId("audit-clause-evidence").textContent ?? "";
         expect(text).toMatch(/Loading…/);
@@ -171,7 +171,7 @@ describe("/audit/view — the agreement read of an order", () => {
         m.agreementReads = new Map([[checkoutHash, PENDING], [otherHash, present(AGREEMENT)]]);
         m.attestations = async () => [];
         m.verdicts = async () => ({ buyer: "valid", seller: "valid", transactionHash: null, batch: null });
-        render(<ProcessDesignClauseEvidence read={m.orders as never} />);
+        render(<ProcessClauseEvidence read={m.orders as never} />);
         await flush();
         expect(screen.getByTestId(`audit-order-loading-${ORDER}`).textContent).toBe("Loading…");
         expect(screen.queryByTestId(`audit-order-loading-${OTHER}`)).toBeNull();

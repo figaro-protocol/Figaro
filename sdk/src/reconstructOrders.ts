@@ -79,8 +79,8 @@ export function planProcessOrders(hydrated: HydratedProcessDesign): PlannedProce
         (id) => [...processDesignFollows(byId.get(id) as ProcessDesignAgreement)],
         "throw",
     );
-    // THE PROCESS-DESIGN-SCOPE FOLD: the process design's
-    // process-design-scoped clauses — terms of the composition itself (a
+    // THE PROCESS-DESIGN-SCOPE FOLD: the
+    // process design clauses — terms of the composition itself (a
     // denomination pin, a dispute forum) — fold into EVERY node's clause bag,
     // so every agreement carries them and every party signs them. Mechanical:
     // neither the designer nor any party repeats anything.
@@ -203,7 +203,7 @@ export async function reconstructOrdersFromProcessDesign(
     const realHash = new Map<string, Hex>();
     let rootProcessId: Hex | null = null;
     let cumulative = 0n;
-    // The process design's OWN process design hash — every realized order carries it,
+    // The process design's OWN hash — every realized order carries it,
     // beside its agreement's agreement hash, as the agreement's provenance
     // leaf (see fillWalkProvenance).
     const processDesignHash = processDesignHashOf(hydrated.processDesign);
@@ -314,7 +314,7 @@ export function fillWalkTopology(agreement: Agreement, follows: readonly Hex[], 
 }
 
 /** Write the order's provenance — the registered agreement its agreement
- *  binds and the instantiated process design's OWN process design hash — into the
+ *  binds and the instantiated process design's OWN hash — into the
  *  agreement's provenance leaf (`Agreement.provenance`) BEFORE hashing: the
  *  agreement format's own field, never a clause; neither hash can
  *  appear inside the composition it hashes, so it fills at instantiation,

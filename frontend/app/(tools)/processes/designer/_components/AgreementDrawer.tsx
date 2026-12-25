@@ -77,7 +77,7 @@ interface Props {
     /** Bind a registered agreement to this agreement, or unbind (`null`). */
     onBindAgreement?: (agreementHash: `0x${string}` | null) => void;
     /** Register this order's agreement on its own — pin, stake and
-     *  register it on the list of keys under the agreement kind now, without publishing an
+     *  register it on the list of keys under the agreement kind now, without publishing a
      *  process design — and bind the agreement to the registered key. Resolves to
      *  the key; rejects with the reason the registration did not happen. */
     onRegisterAgreement?: () => Promise<`0x${string}`>;
@@ -528,7 +528,7 @@ function RegisteredAgreementsPanel({
 /**
  * One registered clause on the registry tab: a checkbox to compose it onto the
  * order, plus — for fields named in design.fills only — its field editors when
- * selected (general clauses fill at checkout; runtime process design clauses
+ * selected (general clauses fill at checkout; runtime process clauses
  * toggle whole — no fields). Under any field, renders the clauses that declare
  * `block.design.nestsUnder === <that field's name>` (read from the spec, never
  * hardcoded) — e.g. proximity-policy nested under the modality clause's
@@ -595,7 +595,7 @@ function ClauseRegistryPanel({
                             <p className="text-xs text-ink-muted mb-3">
                                 Compose this order&rsquo;s terms. Check a clause to add it &mdash;
                                 the list is read live from the on-chain{" "}
-                                the list of keys (clause kind). Process design clauses
+                                the list of keys (clause kind). Process clauses
                                 (like, Merchant, Courier) activate as a whole; their events are
                                 attested at runtime as the work happens for coordination.
                             </p>

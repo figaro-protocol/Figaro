@@ -78,7 +78,7 @@ src/                        Solidity contracts (0.8.39, Foundry)
   mocks/  echidna/          test contracts, never deployed to a public network
 
 clauses/                    canonical clause specs
-process-designs/                 reference processDesigns
+process-designs/                 reference process designs
 sdk/                        @figaro-protocol/sdk (TypeScript)
 prover/                     Rust proof apparatus
 frontend/                   the site (Next.js, static export)

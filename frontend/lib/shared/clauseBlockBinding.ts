@@ -8,7 +8,7 @@
  * `block` is the UI half: instructions to frontends, organized into PHASE
  * SECTIONS, each named for the phase whose actor it instructs —
  *
- *   - `design`   — the designer, composing clauses into agreements and assemblies,
+ *   - `design`   — the designer, composing clauses into agreements and process designs,
  *   - `checkout` — the seller binding and the buyer filling and signing,
  *   - `runtime`  — the parties while the process runs, after commit.
  *
@@ -63,7 +63,7 @@ interface ClauseBlockDesign {
      *  Invoking an on-network contract is per-standard-interface integration
      *  code (a handler + the standard's ABI); there is no per-clause
      *  ABI/choreography artifact — the CALL-SHAPE is the interface standard,
-     *  and the trade-level coordination is the assembly. Null for clauses
+     *  and the trade-level coordination is the process design. Null for clauses
      *  that compose with nothing. */
     composes: {
         interface: string;

@@ -1022,7 +1022,7 @@ export function referenceProcessDesignBuilt(name: string): BuiltProcessDesign {
 
 /** The slug of a REFERENCE process design identified by its IDENTITY — the
  *  processDesignHash over its canonical composition, the same one
- *  populate-test-data anchors it under (names resolved to keys first). An
+ *  populate-test-data anchors it under (names resolved to keys first). A
  *  process design IS its composition; it is never a "kind" inferred from which
  *  clauses it happens to carry, so a spec that wants a SPECIFIC process design must
  *  name it by identity, never select it with a clause-shape heuristic.
@@ -1338,7 +1338,7 @@ export function deliveryClauseKeys(): Record<keyof typeof DELIVERY_CLAUSE_NAMES,
  *  (the deploy anchors the reference process designs before the seeds):
  *  - `blank` — the one-order composition with the fewest clauses: nothing beyond
  *    what every agreement folds (the earliest such, on a tie);
- *  - `chain` — three orders, a sub-order carrying the courier process design clause. */
+ *  - `chain` — three orders, a sub-order carrying the courier process clause. */
 export async function discoverSeedProcessDesigns(): Promise<{
     anchored: DiscoveredProcessDesign[]; blank?: DiscoveredProcessDesign; chain?: DiscoveredProcessDesign;
 }> {
@@ -1761,7 +1761,7 @@ export async function authorizeFundingToken(page: Page): Promise<void> {
 
 /** The delivery process design's SHAPE — how every consumer recognizes it on-chain
  *  without a hardcoded slug: exactly two orders, the sub-order carrying the
- *  courier process design clause, the hand-off clause (the QR-interaction declarer),
+ *  courier process clause, the hand-off clause (the QR-interaction declarer),
  *  geolocation, AND the proximity policy (the hand-off witness) — and no
  *  token pinned by its designer (`designerPinnedToken`). Internal —
  *  consumers go through `ensureDeliveryProcessDesign`. */

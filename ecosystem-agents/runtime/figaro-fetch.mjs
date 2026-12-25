@@ -111,7 +111,7 @@ async function main() {
         const agreementHash = args[0] ?? fail("usage: figaro-fetch agreement <agreementHash>");
         if (!isBytes32Hex(agreementHash)) fail(`a registered agreement is read by its 32-byte key: ${agreementHash}`);
         const graph = await discovery();
-        // The binding whatever its stake: a binding is never cleared, so an
+        // The binding whatever its stake: a binding is never cleared, so a
         // process design composed from a withdrawn agreement still reads it.
         const agreement = graph.getAgreementBinding(agreementHash);
         if (!agreement) fail(`agreement ${agreementHash} is not registered`);

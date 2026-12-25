@@ -134,7 +134,7 @@ async function buildWork() {
     await act(async () => { canvas().onSelectNode(c); });
     await act(async () => { drawer().onBindAgreement(BOUND); });
     await act(async () => { canvas().onSelectNode(null); });
-    // The process design's terms.
+    // The process design's clauses.
     await act(async () => { terms().onToggleClause(TERM, true); });
     await act(async () => { terms().onSetClauseField(TERM, "forum", "kleros"); });
     // The editorial identity, the description left half typed.

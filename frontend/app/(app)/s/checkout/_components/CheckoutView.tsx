@@ -7,7 +7,7 @@
  * clause and knows no modality: it reads the process design from the seller's
  * profile, walks the process design's own topology + clauses, computes the bond,
  * validates the off-chain spec, runs the bilateral / multi-order commit, and redirects to
- * `/orders/view?process=<processId>`. Every order's clauses come straight from the process design
+ * `/orders/view?process=<processId>`. Every order's clauses come straight from the
  * process design; every sub-order's seller is resolved generically from the process design's
  * `coSellerBindings`. No courier picker, no modality taxonomy, no
  * buyer-set pricing — those are the process design's concerns, not the checkout's.

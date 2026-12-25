@@ -126,7 +126,7 @@ interface MemberLocation {
 
 /**
  * Designates the wallets the member entrusts as co-sellers on
- * this process design's other orders, keyed by that order's process design clause.
+ * this process design's other orders, keyed by a clause of that order's agreement.
  *
  * Example: a member bound to `local-commerce-merchant-delivery` has
  * a `coSellerBindings[{ clauseKey: <the courier-process clause's key>,
@@ -137,7 +137,7 @@ interface MemberLocation {
  * to concrete wallets.
  */
 export interface CoSellerBinding {
-    /** Key of the process design clause anchored on the sub-order this binding
+    /** Key of a clause the agreement of the sub-order this binding
      *  targets (e.g. a courier-process clause) — the structural marker for
      *  what kind of off-chain seller the sub-order needs. */
     clauseKey: `0x${string}`;

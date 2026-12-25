@@ -76,7 +76,7 @@ describe("deriveAgreementGroups — two entries that follow nothing", () => {
         ]);
     });
 
-    it("asks a co-seller for the second entry's process design clauses, never for the root's", () => {
+    it("asks a co-seller for the second entry's process clauses, never for the root's", () => {
         expect(requiredCoSellerClauses(hydrated)).toEqual([CLAUSE_B]);
     });
 });

@@ -5,8 +5,8 @@
  * otherwise render the gated children" pattern.
  *
  * This is the one place the "if (!address) { hint + <ConnectWallet /> }
- * else { ... }" pattern lives — do not reimplement it inline in an
- * process-design-runtime view or a member-wizard form.
+ * else { ... }" pattern lives — do not reimplement it inline in a
+ * process runtime view or a member-wizard form.
  *
  * Usage:
  *

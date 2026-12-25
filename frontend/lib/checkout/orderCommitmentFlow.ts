@@ -15,7 +15,7 @@
  *
  * Every seller accept path — `acceptOrder`, `counterSignAndReturn`,
  * `quoteAndReturn`, `answerAndReturn` — first reads the seller's OWN profile (MembersRegistry →
- * metadataURI → IPFS, at accept time) and refuses an order under an
+ * metadataURI → IPFS, at accept time) and refuses an order under a
  * process design that profile does not bind, or one naming no process design
  * (`checkSellerBindsProcessDesign`).
  *

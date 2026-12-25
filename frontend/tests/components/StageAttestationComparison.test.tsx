@@ -1,5 +1,5 @@
 /**
- * Attestations compared — whether the parties' filings under one stage of an
+ * Attestations compared — whether the parties' filings under one stage of a
  * process-design-scoped clause agree, derived at read time.
  *
  * The clause here is made up: a process-design-scoped spec with a declared witness

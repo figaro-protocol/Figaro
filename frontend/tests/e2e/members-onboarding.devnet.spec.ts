@@ -213,7 +213,7 @@ async function onboardViaWizard(
     await page.locator('[id^="item-"][id$="-price"]').first().fill(SELLER.product.price);
 
     // The items survive a reload too. The restored values also mean the step
-    // has hydrated, so the clauses below are read after the process design
+    // has hydrated, so the clauses below are read after the
     // process designs have had their chance to resolve.
     await draftCarries(page, SELLER.product.name);
     await page.reload({ waitUntil: "domcontentloaded" });

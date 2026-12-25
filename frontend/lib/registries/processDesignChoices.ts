@@ -34,7 +34,7 @@ function chainIdToNetworkTarget(chainId: number): string {
 }
 
 
-/** Process design clauses the seller may bind co-seller wallets to when they
+/** Process clauses the seller may bind co-seller wallets to when they
  *  adopt this process design. Emitted for every non-root order that carries a
  *  process-log clause — whatever the seller binds in their catalog is
  *  seller-assigned; whatever they leave unbound becomes the buyer's
@@ -42,7 +42,7 @@ function chainIdToNetworkTarget(chainId: number): string {
  *  is DERIVED (bound vs unbound in the catalog), never read from a
  *  stored field.
  *
- *  The sub-order's process design clause is identified from its SPEC, never by
+ *  The sub-order's process clause is identified from its SPEC, never by
  *  name: a runtime clause with an enum ladder that is not a companion
  *  (the runtime event-log a sub-order's seller advances). Whatever such
  *  clause the registry defines marks which kind of off-chain seller the
@@ -83,7 +83,7 @@ export function formatProcessDesignClauseList(clauses: readonly string[]): strin
  * agreement (`fetchHydratedProcessDesign`); `state` tracks the lifecycle. While
  * `state === "loading"`, `name` falls back to `slug` so the UI can
  * render the row immediately. When `state === "loaded"`, all
- * process-design-derived fields are populated. A process design whose process design or any
+ * process-design-derived fields are populated. A process design whose document or any
  * agreement's agreement is absent stays in `"error"` — not offered, and not
  * listed: `useProcessDesignChoices` surfaces a row only while it loads or once it
  * has loaded, never a row whose document failed.

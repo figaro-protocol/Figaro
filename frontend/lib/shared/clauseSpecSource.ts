@@ -256,7 +256,7 @@ export function clauseIsProcessDesignScoped(clauseKey: string): boolean {
     return spec !== undefined && specIsProcessDesignScoped(spec);
 }
 
-/** The content fields (by name) the DESIGNER fills into the process design
+/** The content fields (by name) the DESIGNER fills into the
  *  process design, read from the clause's own `block.design.fills` — the tailoring
  *  that adapts a generic clause to a specific application (a pinned consent
  *  document, a pinned denomination). The drawer exposes field editors

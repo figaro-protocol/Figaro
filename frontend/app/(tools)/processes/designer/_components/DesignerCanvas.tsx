@@ -236,7 +236,7 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
     const [session] = useState<SyntheticProcessSession>(() => initial.session);
     const [orders, setOrders] = useState<Order[]>(() => initial.orders);
     // Per-order clause selection (the Registry checkboxes). Keyed by order id;
-    // values are the clause keys picked on that order. Feeds the process design
+    // values are the clause keys picked on that order. Feeds the
     // process design's per-order `clauses`, and persists into the draft snapshot.
     const [clausesByOrderId, setClausesByOrderId] = useState<
         Record<string, Record<string, Record<string, unknown>>>

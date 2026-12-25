@@ -3,7 +3,7 @@
  *
  * Five kinds of document live off chain and are anchored on it by a digest:
  * a clause spec (its clause key, the digest of the spec without `block`), a
- * registered agreement (the list of keys' `agreementHash`), a process design
+ * registered agreement (the list of keys' `agreementHash`), a
  * process design (the list of keys' `processDesignHash`), an agreement (the commitment's
  * `checkoutHash`) and attestation content (the `contentRef` an
  * `Attestation` event carries). A gateway can serve any bytes, so a reader
@@ -118,7 +118,7 @@ export function anchorRegisteredAgreement(
  * caller resolves the key to the registry binding's `contentURI`, whatever
  * its stake, and fetches it; null when it cannot) and verify every document
  * against its key (`anchorRegisteredAgreement`). Any agreement whose agreement
- * is unread or does not verify makes the whole process design ABSENT (null): an
+ * is unread or does not verify makes the whole process design ABSENT (null): a
  * process design is offered only when every agreement can be read.
  *
  * Throws when the design is read whole and is refused: a clause key of its

@@ -139,7 +139,7 @@ const checkoutFill = (name: string, field: string, value: string) =>
 const checkoutPick = (name: string, field: string, option: string) =>
     async (page: Page) =>
         checkoutField(page, keyOf(name), `${field}-${option}`).check();
-/** Process-design-clauses panel checkbox (`process-design-clauses-clause-<clauseKey>`): compose an
+/** Process-design-clauses panel checkbox (`process-design-clauses-clause-<clauseKey>`): compose a
  *  PROCESS-DESIGN-SCOPED clause with no design fills — its values are the buyer's at
  *  checkout, once for every agreement of the process. */
 const processDesignClausesCompose = (name: string) =>

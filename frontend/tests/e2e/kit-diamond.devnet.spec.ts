@@ -25,7 +25,7 @@
  *              by SHAPE (4 orders, one with two committed parents, a
  *              courier-process leg, an emissions leg) on re-runs.
  *   bind     → the LEAD registers through the real wizard, binds the diamond,
- *              and designates seeded sellers per PROCESS DESIGN clause:
+ *              and designates seeded sellers per PROCESS clause:
  *              merchant-process → [Cardinal, Sterling] (the per-clause cursor
  *              hands B the first, C the second, by commit order),
  *              courier-process → [Harbor]. Each co-seller pins the
@@ -206,7 +206,7 @@ test.describe('KIT DIAMOND — a DAG join: one buyer, four orders, two parents o
             slugs: [kitSlug!],
             product: LEAD.product,
             onProcesses: async () => {
-                // The co-seller editor keys on the sub-orders' PROCESS DESIGN clauses
+                // The co-seller editor keys on the sub-orders' PROCESS clauses
                 // (the sovereign-log clause marks which KIND of off-chain seller a
                 // node needs): TWO merchant-process nodes (B, C — the per-clause
                 // cursor hands them out by commit order) and ONE courier-process

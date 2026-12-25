@@ -16,7 +16,7 @@
  * an entry whose stake has been withdrawn is de-surfaced. The families
  * withdraw differently, and the reducer honors each:
  *   - clauses/agreements/process-designs — binding permanent, withdraw terminal ⇒
- *     set-difference (a withdrawn agreement stays readable by key, so an
+ *     set-difference (a withdrawn agreement stays readable by key, so a
  *     process design composed from it keeps hydrating: `getAgreementBinding`).
  *   - members — requesting withdrawal clears the guard and allows re-registration
  *     ⇒ the live state is order-dependent; the most-recent lifecycle event per

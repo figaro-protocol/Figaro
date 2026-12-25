@@ -176,7 +176,7 @@ async function main() {
     //  devnet TEST SCAFFOLDING, not references; specs recognize them by shape
     //  (`discoverSeedProcessDesigns` in tests/e2e/devnet-helpers.ts), never by
     //  registration order — the references are anchored before them.
-    console.log('\nProcessDesigns:');
+    console.log('\nProcess designs:');
     const anchorArgs = { publicClient, walletClient: registrarClient, registry: keyRegistry, agreementRegistry: keyRegistry, ipfsApiUrl };
     const documentsDir = path.join(PROCESS_DESIGNS_DIR, 'documents');
     if (fs.existsSync(documentsDir)) {

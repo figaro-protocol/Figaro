@@ -35,7 +35,7 @@ export interface BoundProcessDesign {
      *  agreement's registered agreement verified against its key. */
     hydratedProcessDesign: HydratedProcessDesign;
     /** The member's designated co-seller wallets for this process design,
-     *  keyed by sub-order process design clause (the runtime ladder clause the
+     *  keyed by sub-order process clause (the runtime ladder clause the
      *  sub-order carries). Sourced from the member profile's
      *  ProcessDesignBindingRecord — checkout reads it to fill a delegated
      *  order's seller. */

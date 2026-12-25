@@ -308,7 +308,7 @@ describe("the process-design-scope fold at root instantiation (audit hole (a), c
         expect(a.clauses.find((s) => s.clause === keyOf("figaro-utility-token"))?.data?.currency).toBe(PIN);
     });
 
-    it("the instantiated agreement carries the process design's own process design hash as agreement.provenance", () => {
+    it("the instantiated agreement carries the process design's own hash as agreement.provenance", () => {
         const a = instantiateRootAgreement(pinned, { buyer: BUYER.address, seller: SELLER.address, overrides });
         expect(a.provenance).toEqual({
             agreementHash: pinned.processDesign.agreements[0].agreementHash,
