@@ -351,7 +351,7 @@ function parseCoSellerItemIds(
     return out;
 }
 
-function parseProcessBindingDocument(value: unknown, sourceLabel = "institution binding"): ProcessDesignBindingRecord {
+function parseProcessDesignBindingDocument(value: unknown, sourceLabel = "institution binding"): ProcessDesignBindingRecord {
     const record = asRecord(value, sourceLabel);
     const paths = parseBindingPaths(record.paths, `${sourceLabel}.paths`);
     return {
@@ -485,11 +485,11 @@ function parseAssetsField(value: unknown, path: string): MemberAssetReferences |
 }
 
 /** The process designs the member binds as a seller, each a binding record
- *  (`parseProcessBindingDocument`). Absent is no binding; the registry, not
+ *  (`parseProcessDesignBindingDocument`). Absent is no binding; the registry, not
  *  this list, decides which bindings are anchored. */
 function parseProcessBindings(value: unknown, path: string): ProcessDesignBindingRecord[] | undefined {
     if (value === undefined) return undefined;
-    return asArrayOf(value, path, parseProcessBindingDocument);
+    return asArrayOf(value, path, parseProcessDesignBindingDocument);
 }
 
 /** The process designs the member buys through, each named by its hash: the
@@ -670,7 +670,7 @@ export function profileSealingKey(
 export type MemberProfileReader = (member: Address) => Promise<MemberProfileMetadata | null>;
 
 /** The bound-process-design check's verdict; `reason` names a refusal. */
-export interface ProcessBindingCheck {
+export interface ProcessDesignBindingCheck {
     ok: boolean;
     reason?: string;
 }
@@ -694,7 +694,7 @@ export async function checkSellerBindsProcessDesign(
     seller: Address,
     readProfile?: MemberProfileReader,
     path?: ResolutionUniverse,
-): Promise<ProcessBindingCheck> {
+): Promise<ProcessDesignBindingCheck> {
     const processDesignHash = agreement.provenance?.processDesignHash;
     if (!processDesignHash) {
         return { ok: false, reason: "the order names no process design: its agreement carries no provenance leaf, and every process instantiates a process design" };

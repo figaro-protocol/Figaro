@@ -166,13 +166,13 @@ export function parseMembersRegistryLogs(logs: Log[]): MembersRegistryEvents {
     };
 }
 
-export interface ProcessRegistryEvents {
+export interface ProcessDesignRegistryEvents {
     registered: ProcessDesignRegisteredEvent[];
     withdrawn: ProcessDesignWithdrawnEvent[];
 }
 
 /** The list of keys' entries of `PROCESS_DESIGN_KIND`: the process designs, by `processDesignHash`. */
-export function parseProcessDesignRegistryLogs(logs: Log[]): ProcessRegistryEvents {
+export function parseProcessDesignRegistryLogs(logs: Log[]): ProcessDesignRegistryEvents {
     const { registered, withdrawn } = parseKeyRegistryLogs(logs, PROCESS_DESIGN_KIND);
     return {
         registered: registered.map(({ key, ...rest }) => ({ processDesignHash: key, ...rest })),

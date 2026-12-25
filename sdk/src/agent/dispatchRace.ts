@@ -350,7 +350,7 @@ function setAtPath(node: unknown, path: readonly string[], value: string): Recor
 
 export interface BuildQuoteRequestParams {
     /** The process design, each agreement's registered agreement hydrated beside
-     *  its process design. */
+     *  it. */
     processDesign: HydratedProcessDesign;
     buyer: Address;
     /** The candidate this request drafts against — one request per candidate,
