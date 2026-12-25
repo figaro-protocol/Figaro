@@ -51,7 +51,8 @@ scripts, the agent prompts, the documents, the contracts' comments and the forma
 - A clause spec's `block.design.scope` is `"agreement"` or `"process-design"` (was `"process"`). Five reference
   clauses declare it. The scope stands in a spec's `block`, which a clause key does not cover, so only two keys
   change: `figaro-arbitration-kleros-core`, whose description names the scope, and `figaro-utility-token`, whose
-  field `currency` is `token`. The four fixtures that freeze these values are regenerated.
+  field `currency` is `token` and whose description no longer says the commerce clause carries the token (the
+  commitment does). The four fixtures that freeze these values are regenerated.
 - A member profile's field `processBindings` is `processDesignBindings` (`parseProcessDesignBindings`).
 - A published process design's slug is `process-design-<first 8 bytes>` (was `asm-…`), and a draft's handle
   `process-design-draft-<random>`.
