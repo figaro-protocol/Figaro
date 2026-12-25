@@ -725,6 +725,8 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
 
     return (
         <div className="flex-1 min-h-0 bg-canvas flex flex-col overflow-hidden">
+            {/* The canvas of a saved draft is the edit page: its one top heading. */}
+            {seed.kind === "draft" && <h1 className="sr-only">Edit process design</h1>}
             <div
                 data-testid="designer-canvas-toolbar"
                 className="h-[48px] shrink-0 px-6 border-b border-default bg-paper flex items-center gap-3 overflow-hidden"

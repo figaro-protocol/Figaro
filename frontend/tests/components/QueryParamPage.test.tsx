@@ -11,9 +11,14 @@ import { PROCESS, SELLER } from "../support/parties";
 import { render, screen } from "@testing-library/react";
 
 
-const mocks = vi.hoisted(() => ({ params: new URLSearchParams() }));
+const mocks = vi.hoisted(() => ({ params: new URLSearchParams(), suspended: false }));
 
-vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/", () => mocks.params));
+vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/", () => {
+    // A read that never settles keeps the page on its Suspense fallback, the
+    // HTML the static export writes.
+    if (mocks.suspended) throw new Promise<never>(() => {});
+    return mocks.params;
+}));
 vi.mock("@/app/(app)/orders/_components/OrderTimelineView", () => ({
     OrderTimelineView: ({ processId }: { processId: string }) => <div data-testid="record">{processId}</div>,
 }));
@@ -59,6 +64,7 @@ const PAGES = [
 describe("query-parameter pages through QueryParamPage", () => {
     beforeEach(() => {
         mocks.params = new URLSearchParams();
+        mocks.suspended = false;
     });
 
     /** The one line a visit that names no subject reads: what the page shows, and the parameter that names it. */
@@ -91,6 +97,13 @@ describe("query-parameter pages through QueryParamPage", () => {
             expect(topHeadings()).toEqual([title]);
         },
     );
+
+    it.each(PAGES)("$name has its own title, $title, as its one top heading above the loading line", ({ Page, title }) => {
+        mocks.suspended = true;
+        render(<Page />);
+        expect(screen.getByTestId("query-param-loading").textContent).toBe("Loading…");
+        expect(topHeadings()).toEqual([title]);
+    });
 
     // The views are stand-ins with no heading, but for the audit page's, which
     // is its own and carries the page's heading itself.

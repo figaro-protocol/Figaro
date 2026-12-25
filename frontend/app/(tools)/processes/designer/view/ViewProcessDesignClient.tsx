@@ -656,6 +656,7 @@ export function ViewProcessDesignClient({ slug }: { slug: string }) {
 
     return (
         <div className="h-screen bg-canvas flex flex-col" data-testid="process-design-view-page">
+            <h1 className="sr-only">Process design</h1>
             {inReviewMode && (
                 <div
                     className="px-8 py-3 border-b border-warning/30 bg-warning/10 shrink-0"

@@ -306,9 +306,7 @@ function EvidenceDisplayContent() {
             <article className="max-w-2xl mx-auto">
                 {/* Header */}
                 <header className="mb-6">
-                    <h1 className="text-lg font-bold text-ink-primary">
-                        Figaro Process Timeline
-                    </h1>
+                    <TimelineHeading />
                     <p className="text-xs text-ink-muted mt-1">
                         On-chain lifecycle evidence for dispute{disputeID ? ` #${disputeID}` : ""}
                     </p>
@@ -387,11 +385,17 @@ function EvidenceDisplayContent() {
     );
 }
 
+/** The page's one top heading, on the timeline and on the prerendered loading line. */
+function TimelineHeading() {
+    return <h1 className="text-lg font-bold text-ink-primary">Figaro Process Timeline</h1>;
+}
+
 export default function EvidenceDisplayPage() {
     return (
         <Suspense
             fallback={
-                <div className="min-h-screen flex items-center justify-center">
+                <div className="min-h-screen flex flex-col items-center justify-center gap-2">
+                    <TimelineHeading />
                     <p className="text-sm text-ink-muted">Loading…</p>
                 </div>
             }

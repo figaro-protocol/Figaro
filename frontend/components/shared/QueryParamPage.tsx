@@ -9,7 +9,8 @@
  *
  * `useSearchParams` needs a Suspense boundary for the static-export prerender;
  * `SearchParamsBoundary` is that boundary, with the loading line as its
- * fallback, for a page that reads optional parameters itself.
+ * fallback (under the page's `title` when the caller gives one), for a page
+ * that reads optional parameters itself.
  *
  * A missing parameter, or one whose shape `validate` refuses, names no
  * subject: the subject's view never mounts on it, and the page's place says in
@@ -21,9 +22,10 @@
  *
  * The page has one top heading either way. With a subject, the subject's view
  * carries it. With none, the shell carries the page's own `title` above its
- * line. The loading line carries none: a visit that names a subject is past
- * its loading line only when the subject's own heading stands
- * (`tests/e2e/crawl.stranger.spec.ts`).
+ * line. The loading line stands under that same `title`, so the exported HTML
+ * has a top heading; it is marked `query-param-loading`, and a visit that
+ * names a subject is past it only when the line is gone and the subject's own
+ * heading stands (`tests/e2e/crawl.stranger.spec.ts`).
  */
 
 import { Suspense, type ReactNode } from "react";
@@ -31,13 +33,13 @@ import { useSearchParams } from "next/navigation";
 import { isAddress, type Address, type Hex } from "viem";
 import { isBytes32Hex } from "@/lib/shared/evm";
 
-export function SearchParamsBoundary({ children }: { children: ReactNode }) {
+export function SearchParamsBoundary({ title, children }: { title?: string; children: ReactNode }) {
     return (
         <Suspense
             fallback={
-                <div className="container mx-auto px-6 py-12">
-                    <p className="text-sm text-ink-muted">Loading…</p>
-                </div>
+                <QueryParamFrame title={title}>
+                    <p className="text-sm text-ink-muted" data-testid="query-param-loading">Loading…</p>
+                </QueryParamFrame>
             }
         >
             {children}
@@ -67,7 +69,7 @@ export interface QueryParamPageProps<Value extends string> {
 
 export function QueryParamPage<Value extends string>(props: QueryParamPageProps<Value>) {
     return (
-        <SearchParamsBoundary>
+        <SearchParamsBoundary title={props.title}>
             <QueryParamRecord {...props} />
         </SearchParamsBoundary>
     );
@@ -91,9 +93,18 @@ function QueryParamRecord<Value extends string>({ param, validate, shows, title,
  *  and has its heading elsewhere gives none). */
 export function QueryParamNone({ title, children }: { title?: string; children: ReactNode }) {
     return (
+        <QueryParamFrame title={title}>
+            <p className="text-sm text-ink-muted" data-testid="query-param-none">{children}</p>
+        </QueryParamFrame>
+    );
+}
+
+/** The frame of the page's own lines: its `title`, when given, above them. */
+function QueryParamFrame({ title, children }: { title?: string; children: ReactNode }) {
+    return (
         <div className="container mx-auto px-6 py-12">
             {title && <h1 className="text-heading-h2 text-ink-heading mb-4">{title}</h1>}
-            <p className="text-sm text-ink-muted" data-testid="query-param-none">{children}</p>
+            {children}
         </div>
     );
 }

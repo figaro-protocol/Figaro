@@ -440,7 +440,8 @@ async function makeWorker(context: BrowserContext, findings: Finding[]): Promise
                     const main = document.querySelector('main');
                     const heading = main?.querySelector('h1')?.textContent?.trim() ?? '';
                     const body = main?.textContent?.trim() ?? '';
-                    return heading !== '' && heading !== 'Loading…' && body.length > heading.length;
+                    const loading = main?.querySelector('[data-testid="query-param-loading"]');
+                    return !loading && heading !== '' && heading !== 'Loading…' && body.length > heading.length;
                 }, undefined, { timeout: NAV_TIMEOUT })
                 .then(() => true, () => false);
             if (!hasSubject) {
