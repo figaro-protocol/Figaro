@@ -42,6 +42,9 @@ const m = vi.hoisted(() => ({
     prompts: [] as unknown[],
     /** Each broadcast the flow started. */
     broadcasts: [] as unknown[],
+    /** The connected wallet, and the order relayed back to it to submit, if any. */
+    address: undefined as string | undefined,
+    ready: null as unknown,
 }));
 
 vi.mock("wagmi", async () => {
@@ -49,15 +52,23 @@ vi.mock("wagmi", async () => {
     const { gasPricedClient } = await import("../support/gasClient");
     const { WALLET_SIGNATURE } = await import("../support/wagmiMock");
     const client = gasPricedClient({ gas: 46_000n, gasPrice: 1n, simulateContract: async () => ({}), ...chainTimeClient(() => m.block) });
-    return (await import("../support/ordersListQuiet")).ordersListWagmiMock({ address: () => BUYER.address, client: () => client }, {
+    return (await import("../support/ordersListQuiet")).ordersListWagmiMock({ address: () => m.address ?? BUYER.address, client: () => client }, {
         ...chainTimeMock(() => m.block),
         useWriteContract: () => ({ writeContract: (args: unknown) => m.approveSend(args), data: undefined, isPending: false, isError: false }),
         useWaitForTransactionReceipt: () => ({ data: undefined, isLoading: false, isSuccess: false, isError: false }),
         useSignTypedData: () => ({ signTypedDataAsync: async (typedData: unknown) => { m.prompts.push(typedData); return WALLET_SIGNATURE; } }),
     });
 });
-vi.mock("@/lib/checkout/orderPendingSellerSignature", async (importOriginal) =>
-    (await import("../support/ordersListQuiet")).nothingPendingMock(await importOriginal<typeof import("@/lib/checkout/orderPendingSellerSignature")>()));
+vi.mock("@/lib/checkout/orderPendingSellerSignature", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("@/lib/checkout/orderPendingSellerSignature")>();
+    const quiet = (await import("../support/ordersListQuiet")).nothingPendingMock(actual);
+    return {
+        ...quiet,
+        usePendingSellerSignature: (awaits: unknown) => (awaits === actual.awaitsMyBroadcast && m.ready
+            ? { pending: [m.ready], dismiss: () => undefined }
+            : quiet.usePendingSellerSignature()),
+    };
+});
 vi.mock("@/lib/checkout/orderPreview", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/checkout/orderPreview")>()),
     requestCommitConfirmation: async () => { m.confirms += 1; m.onConfirm(); return true; },
@@ -92,6 +103,8 @@ beforeEach(() => {
     m.approveSend = vi.fn();
     m.prompts = [];
     m.broadcasts = [];
+    m.address = undefined;
+    m.ready = null;
     keepSentOrder({ address: BUYER.address, chainId: CHAIN_ID, payload });
 });
 
@@ -128,13 +141,34 @@ describe("/orders — the deadline is read against the chain again when the part
     it("the chain's time cannot be read at the confirm: nothing is requested or broadcast, and the row says the time is unread", async () => {
         m.onConfirm = () => { m.block = null; };
         await openTheSend();
-        const refusal = await screen.findByTestId("order-signed-both-error", undefined, { timeout: 5000 });
-        expect(refusal.textContent).toBe(CHAIN_TIME_UNREAD_TEXT);
-        expect(screen.getByTestId("order-signed-both-time-unread").textContent).toBe(CHAIN_TIME_UNREAD_TEXT);
+        const held = await screen.findByTestId("order-signed-both-time-unread", undefined, { timeout: 5000 });
+        expect(held.textContent).toBe(CHAIN_TIME_UNREAD_TEXT);
+        // Once: the row's hold says it, and the row's failure line does not repeat it.
+        await waitFor(() => expect(screen.getAllByText(CHAIN_TIME_UNREAD_TEXT)).toHaveLength(1));
         expect(m.confirms).toBe(1);
         expect(m.approveSend).not.toHaveBeenCalled();
         expect(m.prompts).toEqual([]);
         expect(m.broadcasts).toEqual([]);
         expect(sendButton()).toBeNull();
+    });
+
+    it.each([
+        ["the deadline passes", { timestamp: DEADLINE + 1n }, DEADLINE_PASSED_TEXT],
+        ["the chain's time cannot be read", null, CHAIN_TIME_UNREAD_TEXT],
+    ] as const)("Ready to submit, %s at the confirm: the card says it once and the section adds no second line", async (_case, atConfirm, text) => {
+        sessionStorage.removeItem(SIGNED_SENT_STORAGE_KEY);
+        m.address = SELLER.address;
+        m.ready = payload;
+        m.onConfirm = () => { m.block = atConfirm; };
+        render(<OrdersList />);
+        const submit = () => screen.getByTestId("btn-submit-ready-order") as HTMLButtonElement;
+        await waitFor(() => expect(submit().disabled).toBe(false), { timeout: 5000 });
+        fireEvent.click(submit());
+        await waitFor(() => expect(m.confirms).toBe(1), { timeout: 5000 });
+        await waitFor(() => expect(screen.queryByTestId("btn-submit-ready-order")).toBeNull(), { timeout: 5000 });
+        await new Promise((r) => setTimeout(r, 200));
+        expect(screen.getAllByText(text)).toHaveLength(1);
+        expect(screen.queryByTestId("orders-ready-error")).toBeNull();
+        expect(m.approveSend).not.toHaveBeenCalled();
     });
 });
