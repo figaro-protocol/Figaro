@@ -83,28 +83,20 @@ env:
     KONTROL_IMAGE: runtimeverificationinc/kontrol:ubuntu-jammy-1.0.255@sha256:858f004144d61b005997f56bb8b7cd15673850286c96e0e5ec0502d9c9a9e204
 
 jobs:
+    commit:
+        name: Validate the commit input
+        uses: ./.github/workflows/commit-gate.yml
+        with:
+            commit: ${{ inputs.commit }}
+
     preflight:
         name: Validate inputs
         runs-on: ubuntu-24.04
         timeout-minutes: 5
         outputs:
-            sha: ${{ steps.commit.outputs.sha }}
             match: ${{ steps.v.outputs.match }}
             runner: ${{ steps.v.outputs.runner }}
         steps:
-            # Only the shared actions, from the ref the workflow was started from.
-            - name: Checkout the shared actions
-              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-              with:
-                  persist-credentials: false
-                  sparse-checkout: .github/actions
-
-            - name: Validate the commit input
-              id: commit
-              uses: ./.github/actions/validate-commit
-              with:
-                  commit: ${{ inputs.commit }}
-
             - name: Validate inputs
               id: v
               env:
@@ -118,11 +110,11 @@ jobs:
 
     kontrol:
         name: kontrol prove ${{ needs.preflight.outputs.match }}
-        needs: preflight
+        needs: [commit, preflight]
         runs-on: ${{ needs.preflight.outputs.runner }}
         timeout-minutes: 355
         env:
-            COMMIT: ${{ needs.preflight.outputs.sha }}
+            COMMIT: ${{ needs.commit.outputs.sha }}
             MATCH: ${{ needs.preflight.outputs.match }}
             WORKERS: ${{ inputs.workers }}
             MEMORY_GB: ${{ inputs.memory_gb }}
@@ -214,7 +206,7 @@ jobs:
               if: always()
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
-                  name: kontrol-${{ needs.preflight.outputs.sha }}-${{ github.run_id }}
+                  name: kontrol-${{ needs.commit.outputs.sha }}-${{ github.run_id }}
                   path: ${{ runner.temp }}/kontrol
                   retention-days: 90
                   if-no-files-found: warn

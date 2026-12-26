@@ -35,33 +35,19 @@ concurrency:
     cancel-in-progress: false
 
 jobs:
-    preflight:
-        name: Validate inputs
-        runs-on: ubuntu-24.04
-        timeout-minutes: 5
-        outputs:
-            sha: ${{ steps.v.outputs.sha }}
-        steps:
-            # Only the shared actions, from the ref the workflow was started from.
-            - name: Checkout the shared actions
-              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-              with:
-                  persist-credentials: false
-                  sparse-checkout: .github/actions
-
-            - name: Validate the commit input
-              id: v
-              uses: ./.github/actions/validate-commit
-              with:
-                  commit: ${{ inputs.commit }}
+    commit:
+        name: Validate the commit input
+        uses: ./.github/workflows/commit-gate.yml
+        with:
+            commit: ${{ inputs.commit }}
 
     key:
         name: Build the guest, print its key
-        needs: preflight
+        needs: commit
         runs-on: ubuntu-24.04
         timeout-minutes: 150
         env:
-            COMMIT: ${{ needs.preflight.outputs.sha }}
+            COMMIT: ${{ needs.commit.outputs.sha }}
         steps:
             - name: Checkout the commit
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -121,7 +107,7 @@ jobs:
               if: always()
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
-                  name: guest-key-${{ needs.preflight.outputs.sha }}
+                  name: guest-key-${{ needs.commit.outputs.sha }}
                   path: |
                       ${{ runner.temp }}/key/guest-key.txt
                       ${{ runner.temp }}/build-guest.log

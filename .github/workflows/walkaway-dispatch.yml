@@ -124,30 +124,22 @@ concurrency:
     cancel-in-progress: false
 
 jobs:
+    commit:
+        name: Validate the commit input
+        uses: ./.github/workflows/commit-gate.yml
+        with:
+            commit: ${{ inputs.commit }}
+
     preflight:
         name: Validate inputs
         runs-on: ubuntu-24.04
         timeout-minutes: 5
         outputs:
-            sha: ${{ steps.commit.outputs.sha }}
             verifier: ${{ steps.v.outputs.verifier }}
             record: ${{ steps.v.outputs.record }}
             runner: ${{ steps.v.outputs.runner }}
             swap_gb: ${{ steps.v.outputs.swap_gb }}
         steps:
-            # Only the shared actions, from the ref the workflow was started from.
-            - name: Checkout the shared actions
-              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-              with:
-                  persist-credentials: false
-                  sparse-checkout: .github/actions
-
-            - name: Validate the commit input
-              id: commit
-              uses: ./.github/actions/validate-commit
-              with:
-                  commit: ${{ inputs.commit }}
-
             - name: Validate inputs
               id: v
               env:
@@ -170,12 +162,12 @@ jobs:
 
     walkaway:
         name: Open a process, walk away, a stranger resolves it
-        needs: preflight
+        needs: [commit, preflight]
         runs-on: ${{ needs.preflight.outputs.runner }}
         # A hosted job stops at 360 minutes.
         timeout-minutes: 355
         env:
-            COMMIT: ${{ needs.preflight.outputs.sha }}
+            COMMIT: ${{ needs.commit.outputs.sha }}
             VERIFIER: ${{ needs.preflight.outputs.verifier }}
             RECORD_INPUT: ${{ needs.preflight.outputs.record }}
             SWAP_GB: ${{ needs.preflight.outputs.swap_gb }}
@@ -398,7 +390,7 @@ jobs:
               if: always()
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
-                  name: walkaway-${{ needs.preflight.outputs.sha }}-${{ github.run_id }}
+                  name: walkaway-${{ needs.commit.outputs.sha }}-${{ github.run_id }}
                   path: |
                       ${{ runner.temp }}/build-guest.log
                       ${{ runner.temp }}/opening-relay.log

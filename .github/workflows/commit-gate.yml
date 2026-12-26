@@ -1,0 +1,48 @@
+name: Commit gate (called)
+
+# The first job of the dispatch workflows that are given a commit: it refuses an
+# input that is not a full sha, and a run whose head is another commit, and
+# gives the sha to the jobs after it as needs.commit.outputs.sha. A called
+# workflow and no composite action: an action of this repository is loaded from
+# a checkout, so each caller would still hold the checkout before its call.
+
+on:
+    workflow_call:
+        inputs:
+            commit:
+                description: The commit input of the run.
+                required: true
+                type: string
+        outputs:
+            sha:
+                description: The commit, once checked.
+                value: ${{ jobs.commit.outputs.sha }}
+
+permissions:
+    contents: read
+
+jobs:
+    commit:
+        name: Check the commit
+        runs-on: ubuntu-24.04
+        timeout-minutes: 5
+        outputs:
+            sha: ${{ steps.v.outputs.sha }}
+        steps:
+            # Only the shared actions, from the ref the workflow was started from.
+            - name: Checkout the shared actions
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+                  sparse-checkout: .github/actions
+
+            - name: Validate the commit input
+              id: v
+              uses: ./.github/actions/validate-commit
+              with:
+                  commit: ${{ inputs.commit }}
+
+            - name: Check that HEAD is the commit
+              uses: ./.github/actions/check-head
+              with:
+                  commit: ${{ steps.v.outputs.sha }}

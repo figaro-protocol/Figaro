@@ -61,29 +61,15 @@ env:
     TEST_CMD: "forge test --fuzz-seed 0x1 --no-match-test test_Gas_ --no-match-path test/composability/WitnessSwapAndCommitCoordinatorForkTest.t.sol"
 
 jobs:
-    preflight:
-        name: Validate the input
-        runs-on: ubuntu-24.04
-        timeout-minutes: 5
-        outputs:
-            sha: ${{ steps.v.outputs.sha }}
-        steps:
-            # Only the shared actions, from the ref the workflow was started from.
-            - name: Checkout the shared actions
-              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-              with:
-                  persist-credentials: false
-                  sparse-checkout: .github/actions
-
-            - name: Validate the commit input
-              id: v
-              uses: ./.github/actions/validate-commit
-              with:
-                  commit: ${{ inputs.commit }}
+    commit:
+        name: Validate the commit input
+        uses: ./.github/workflows/commit-gate.yml
+        with:
+            commit: ${{ inputs.commit }}
 
     mewt:
         name: mewt ${{ matrix.contract }} (${{ matrix.group }})
-        needs: preflight
+        needs: commit
         runs-on: ubuntu-24.04
         timeout-minutes: 355
         strategy:
@@ -100,7 +86,7 @@ jobs:
                     - src/composability/WitnessSwapAndCommitCoordinator.sol
                 group: ["ER", "CR", "IF,IT,NR,RCI,RDV"]
         env:
-            COMMIT: ${{ needs.preflight.outputs.sha }}
+            COMMIT: ${{ needs.commit.outputs.sha }}
             CONTRACT: ${{ matrix.contract }}
             GROUP: ${{ matrix.group }}
         steps:
@@ -137,7 +123,7 @@ jobs:
                   test-cmd: ${{ env.TEST_CMD }}
                   test-timeout: 900
                   tree-paths: src test
-                  artifact: mewt-${{ needs.preflight.outputs.sha }}-${{ strategy.job-index }}
+                  artifact: mewt-${{ needs.commit.outputs.sha }}-${{ strategy.job-index }}
 
             - name: Fail on an uncaught or timed-out mutant, or a failed run
               env:

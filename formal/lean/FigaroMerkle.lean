@@ -10,7 +10,7 @@ names the colliding inputs among a finite list the lemma's statement gives.
 THE MODEL, and the code each definition stands for:
 
 * `hashPair`: the sorted-pair node, `keccak256(min(a,b) ‖ max(a,b))`, 64
-  bytes — `sdk/src/agreement.ts:349` (`hashPair`), OpenZeppelin
+  bytes — `sdk/src/agreement.ts:669` (`hashPair`), OpenZeppelin
   `Hashes.commutativeKeccak256` (`lib/openzeppelin-contracts/contracts/
   utils/cryptography/Hashes.sol:17`), `prover/lib/src/merkle.rs:24`
   (`hash_pair_sorted`). Its input is `pairInput`. The comparator is a
@@ -29,13 +29,13 @@ THE MODEL, and the code each definition stands for:
   `prover/lib/src/merkle.rs:14` (`verify_inclusion`). `foldInputs` lists
   the input of every `hashPair` the check computes.
 * `clauseLeaf`: `keccak256(keccak256(key ‖ dataHash))` —
-  `src/core/kernel/CommitmentTypes.sol:48`, `sdk/src/agreement.ts:342`
+  `src/core/kernel/CommitmentTypes.sol:48`, `sdk/src/agreement.ts:662`
   (`computeClauseLeaf`). The agreement format's provenance leaf has the same
-  shape, its key `PROVENANCE_LEAF_KEY` (`sdk/src/agreement.ts:139`). The
+  shape, its key `PROVENANCE_LEAF_KEY` (`sdk/src/agreement.ts:134`). The
   topology leaf, `keccak256(keccak256(domain ‖ n ‖ dataHash))`, hashes a
-  96-byte inner input (`sdk/src/agreement.ts:219`).
+  96-byte inner input (`sdk/src/agreement.ts:235`).
   `processDesignLeaf`: `keccak256(keccak256(domain ‖ key ‖ dataHash))` —
-  `sdk/src/process.ts:302` (`computeProcessLeaf`).
+  `sdk/src/process.ts:312` (`computeProcessLeaf`).
 
 WHAT IS NOT PROVED. No lemma here proves completeness: that an honest proof
 verifies. A `verify` that refused every proof would satisfy both binding

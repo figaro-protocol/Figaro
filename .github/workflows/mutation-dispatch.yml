@@ -88,27 +88,19 @@ env:
     CRATE: ${{ inputs.crate }}
 
 jobs:
+    commit:
+        name: Validate the commit input
+        uses: ./.github/workflows/commit-gate.yml
+        with:
+            commit: ${{ inputs.commit }}
+
     preflight:
         name: Validate inputs, build the shard matrix
         runs-on: ubuntu-24.04
         timeout-minutes: 5
         outputs:
-            sha: ${{ steps.commit.outputs.sha }}
             matrix: ${{ steps.v.outputs.matrix }}
         steps:
-            # Only the shared actions, from the ref the workflow was started from.
-            - name: Checkout the shared actions
-              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-              with:
-                  persist-credentials: false
-                  sparse-checkout: .github/actions
-
-            - name: Validate the commit input
-              id: commit
-              uses: ./.github/actions/validate-commit
-              with:
-                  commit: ${{ inputs.commit }}
-
             - name: Validate inputs
               id: v
               env:
@@ -129,14 +121,14 @@ jobs:
 
     cargo-mutants:
         name: cargo-mutants ${{ inputs.crate }} ${{ matrix.shard }}/${{ matrix.of }}
-        needs: preflight
+        needs: [commit, preflight]
         runs-on: ubuntu-24.04
         timeout-minutes: 355
         strategy:
             fail-fast: false
             matrix: ${{ fromJSON(needs.preflight.outputs.matrix) }}
         env:
-            COMMIT: ${{ needs.preflight.outputs.sha }}
+            COMMIT: ${{ needs.commit.outputs.sha }}
             SHARD: ${{ matrix.shard }}
             OF: ${{ matrix.of }}
         steps:
@@ -237,7 +229,7 @@ jobs:
               if: always()
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
-                  name: mutants-${{ inputs.crate }}-${{ needs.preflight.outputs.sha }}-shard-${{ matrix.shard }}-of-${{ matrix.of }}
+                  name: mutants-${{ inputs.crate }}-${{ needs.commit.outputs.sha }}-shard-${{ matrix.shard }}-of-${{ matrix.of }}
                   path: ${{ runner.temp }}/mutants
                   retention-days: 90
                   if-no-files-found: warn
