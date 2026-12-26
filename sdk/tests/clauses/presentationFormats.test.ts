@@ -16,7 +16,7 @@ import {
 import requestSchema from "../../src/clauses/presentation-request.schema.json" with { type: "json" };
 import presentationSchema from "../../src/clauses/presentation.schema.json" with { type: "json" };
 import { canonicalize } from "../../src/agreement.js";
-import { narrow } from "../narrow.js";
+import { narrow } from "../../../test/fixtures/narrow.js";
 
 const ajv = new Ajv2020({ allErrors: true, strict: false });
 const requestBySchema = ajv.compile(requestSchema);

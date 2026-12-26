@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { validateContent, validateSignedContent } from "../../src/clauses/validate.js";
-import { narrow } from "../narrow.js";
+import { narrow } from "../../../test/fixtures/narrow.js";
 import { BLINDING_FIELD, parsedSpecWith } from "../specFixtures.js";
 
 /** The blinding field a private set declares (`parseClauseSpec`), and a value for it. */

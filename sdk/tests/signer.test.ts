@@ -33,7 +33,7 @@ import {
 } from "../src/signer/index.js";
 import { ERC20_ABI, buildCommitment, buildDomain } from "../src/index.js";
 import { batchAttestationTypedData } from "../src/agent/index.js";
-import { narrow } from "./narrow.js";
+import { narrow } from "../../test/fixtures/narrow.js";
 import { word } from "./hex.js";
 import { COMMIT_SELECTOR, CORE, KEY, NATIVE_CEILINGS, NOTHING_SPENT, OTHER, RAW_POLICY, SIGNER_CHAIN_ID, TOKEN, VERIFIER, WALLET, commitmentTypedData, COMMIT_TX, converse, freshSignerDir, policy, sealScrypt } from "./signerFixtures.js";
 

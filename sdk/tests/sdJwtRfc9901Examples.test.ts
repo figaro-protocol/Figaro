@@ -20,7 +20,7 @@ import type { Hex } from "viem";
 import { b64UrlDecode } from "../src/handoff/ecdh.js";
 import { jwsVerifies, processedSdJwtPayload, readCompactJws, sdJwtDigest, sdJwtVcVerifier, verifySdJwtVcPresentation } from "../src/sdJwtVc.js";
 import type { PresentationCheckInput } from "../src/index.js";
-import { narrow } from "./narrow.js";
+import { narrow } from "../../test/fixtures/narrow.js";
 
 interface Fixture {
     issuerKey: { cites: string; jwk: Record<string, unknown> };

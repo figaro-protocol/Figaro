@@ -29,7 +29,7 @@ import {
 } from "../src/index.js";
 import { b64UrlEncode } from "../src/handoff/ecdh.js";
 import type { PresentationRequestV1 } from "../src/clauses/index.js";
-import { narrow } from "./narrow.js";
+import { narrow } from "../../test/fixtures/narrow.js";
 import { CHAIN_ID } from "./parties.js";
 import {
     CONTRACT, D_CLASS, digest, HOLDER_JWK, HOLDER_SK, ISS, jwsEdDsa, jwsEs256, METADATA_URL, order, p256Jwk, refusal, serve, uncheckedReason, VCT,

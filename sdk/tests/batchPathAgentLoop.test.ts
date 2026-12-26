@@ -24,7 +24,7 @@ import {
 import type { Address, Commitment, FigaroAddresses, Hex } from "../src/types.js";
 import { logClient, orderCommittedLog } from "./coreLogs.js";
 import { word } from "./hex.js";
-import { narrow } from "./narrow.js";
+import { narrow } from "../../test/fixtures/narrow.js";
 import { BUYER, CHAIN_ID, CORE, SELLER, TOKEN, VERIFIER, COORDINATOR } from "./parties.js";
 
 const SIG = `0x${"ab".repeat(64)}1b` as Hex;

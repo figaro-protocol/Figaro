@@ -38,7 +38,7 @@ import {
     validateContent,
     validateSignedContent,
 } from "../../src/clauses/index.js";
-import { narrow } from "../narrow.js";
+import { narrow } from "../../../test/fixtures/narrow.js";
 import { blindingField, rawSpecWith } from "../specFixtures.js";
 
 type Field = Record<string, unknown>;

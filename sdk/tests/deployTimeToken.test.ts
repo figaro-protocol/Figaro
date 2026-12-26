@@ -20,7 +20,7 @@ import {
 import type { Hex } from "../src/types.js";
 import { validateContent } from "../src/clauses/index.js";
 import { jsonFilesIn, keyOf, rawSpecOf, readAuthored, referenceDesign, specSourceOfEveryClause, specSourceWithRegistrations, viewOf } from "./specFixtures.js";
-import { narrow } from "./narrow.js";
+import { narrow } from "../../test/fixtures/narrow.js";
 
 const SPECS = specSourceOfEveryClause();
 const built: (file: string) => BuiltProcessDesign = referenceDesign;

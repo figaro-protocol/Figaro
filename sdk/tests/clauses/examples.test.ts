@@ -30,7 +30,7 @@ import courierSpecRaw from "../../../clauses/figaro-courier-process.json" with {
 import dimweightSpecRaw from "../../../clauses/figaro-dimweight.json" with { type: "json" };
 import handoffSpecRaw from "../../../clauses/figaro-handoff.json" with { type: "json" };
 import scheduleSpecRaw from "../../../clauses/figaro-schedule.json" with { type: "json" };
-import { narrow } from "../narrow.js";
+import { narrow } from "../../../test/fixtures/narrow.js";
 import { parsedSpec, BLINDING_FIELD } from "../specFixtures.js";
 
 /** Every refusal of a content the clause refuses, path and message. A
