@@ -23,6 +23,7 @@ import { ANVIL_KEYS } from '../anvilAccounts';
 import * as appPublishers from '@/lib/shared/contentPublishers';
 import { MULTICALL3_ABI, MULTICALL3_ADDRESS, checkContentAddress, deriveProcessDesignSlug } from '@figaro-protocol/sdk';
 import { publishBytesWith, publishTargetFromEnv } from '../../scripts/contentPublishTarget';
+import { readEnvLines } from '../../scripts/env-lines.mjs';
 import {
     KEY_REGISTRY_ABI, CLAUSE_KIND, AGREEMENT_KIND, PROCESS_DESIGN_KIND, anchorProcessDesign, canonicalize, computeClauseKey, hydrateProcessDesign, parseProjectionHints,
     agreementClauses, processDesignFollows, composeAuthoredProcessDesign, fillDeployTimeToken, deployTimeTokenOf, composeAuthoredAgreements, processDesignHashOf,
@@ -417,29 +418,19 @@ export function readLocalDeploymentConfig(): DeploymentConfig {
     }
     const envPath = path.resolve(__dirname, '../../.env.local');
     const deploymentPath = path.resolve(__dirname, '../../../.deployments/local.json');
-    const config: DeploymentConfig = {};
-
-    if (fs.existsSync(envPath)) {
-        const contents = fs.readFileSync(envPath, 'utf8');
-        for (const line of contents.split('\n')) {
-            const trimmed = line.trim();
-            if (!trimmed || trimmed.startsWith('#')) continue;
-            const eq = trimmed.indexOf('=');
-            if (eq === -1) continue;
-            const key = trimmed.slice(0, eq).trim();
-            const value = trimmed.slice(eq + 1).trim() as `0x${string}`;
-            if (key === 'NEXT_PUBLIC_FIGARO_CORE') config.figaroCore = value;
-            if (key === 'NEXT_PUBLIC_TOKEN_ADDRESS') config.tokenAddress = value;
-            if (key === 'NEXT_PUBLIC_PERMIT_TOKEN_ADDRESS') config.permitTokenAddress = value;
-            if (key === 'NEXT_PUBLIC_ATTESTATION_COORDINATOR') config.attestationCoordinator = value;
-            if (key === 'NEXT_PUBLIC_WITNESS_SWAP_AND_COMMIT_COORDINATOR') config.witnessSwapAndCommitCoordinator = value;
-            if (key === 'NEXT_PUBLIC_KEY_REGISTRY') config.keyRegistry = value;
-            if (key === 'NEXT_PUBLIC_CLAUSE_REGISTRATION_HELPER') config.clauseRegistrationHelper = value;
-            if (key === 'NEXT_PUBLIC_MEMBERS_REGISTRY') config.membersRegistry = value;
-            if (key === 'NEXT_PUBLIC_BATCH_VERIFIER') config.batchVerifier = value;
-            if (key === 'NEXT_PUBLIC_DAO_TREASURY') config.daoTreasury = value;
-        }
-    }
+    const env = readEnvLines(envPath);
+    const config: DeploymentConfig = {
+        figaroCore: env.NEXT_PUBLIC_FIGARO_CORE as Hex | undefined,
+        tokenAddress: env.NEXT_PUBLIC_TOKEN_ADDRESS as Hex | undefined,
+        permitTokenAddress: env.NEXT_PUBLIC_PERMIT_TOKEN_ADDRESS as Hex | undefined,
+        attestationCoordinator: env.NEXT_PUBLIC_ATTESTATION_COORDINATOR as Hex | undefined,
+        witnessSwapAndCommitCoordinator: env.NEXT_PUBLIC_WITNESS_SWAP_AND_COMMIT_COORDINATOR as Hex | undefined,
+        keyRegistry: env.NEXT_PUBLIC_KEY_REGISTRY as Hex | undefined,
+        clauseRegistrationHelper: env.NEXT_PUBLIC_CLAUSE_REGISTRATION_HELPER as Hex | undefined,
+        membersRegistry: env.NEXT_PUBLIC_MEMBERS_REGISTRY as Hex | undefined,
+        batchVerifier: env.NEXT_PUBLIC_BATCH_VERIFIER as Hex | undefined,
+        daoTreasury: env.NEXT_PUBLIC_DAO_TREASURY as Hex | undefined,
+    };
 
     if (fs.existsSync(deploymentPath)) {
         const contents = JSON.parse(fs.readFileSync(deploymentPath, 'utf8')) as DeploymentConfig;
