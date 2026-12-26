@@ -23,6 +23,7 @@ import { useAccount, useChainId } from "wagmi";
 import { OrderState, calculateBonds, isProcessRoot, type Address, type Order } from "@figaro-protocol/sdk";
 import { projectProcessGraph, walletRecord } from "@figaro-protocol/sdk/derive";
 import { getCoreEvents } from "@/lib/core/indexer";
+import type { Order as StoreOrder } from "@/lib/core/store";
 import { useWatchOrderEvents } from "@/lib/core/useWatchOrderEvents";
 import { CONTRACTS } from "@/lib/core/contracts";
 import { FAILED, PENDING, readNetwork, applyUntilCleanup, type NetworkRead } from "@/lib/shared/networkRead";
@@ -77,6 +78,29 @@ export interface ProcessSummary {
     hasActive: boolean;
     createdAt: number;
     orders: OrderStub[];
+}
+
+/** One summary per process of `orders`, the newest first, each with its orders
+ *  by hash. */
+export function summarizeProcesses(orders: StoreOrder[]): ProcessSummary[] {
+    const map = new Map<string, StoreOrder[]>();
+    for (const o of orders) {
+        const arr = map.get(o.processId) ?? [];
+        arr.push(o);
+        map.set(o.processId, arr);
+    }
+    const summaries: ProcessSummary[] = [];
+    map.forEach((ords, processId) => {
+        const sorted = ords.slice().sort((a, b) => (a.orderHash < b.orderHash ? -1 : a.orderHash > b.orderHash ? 1 : 0));
+        summaries.push({
+            processId,
+            orderCount: ords.length,
+            hasActive: ords.some((o) => o.state === OrderState.Active),
+            createdAt: Math.min(...ords.map((o) => o.blockNumber ?? Number.MAX_SAFE_INTEGER)),
+            orders: sorted.map((o) => ({ id: o.orderHash, state: o.state })),
+        });
+    });
+    return summaries.sort((a, b) => b.createdAt - a.createdAt);
 }
 
 export interface WalletCommitmentRow {

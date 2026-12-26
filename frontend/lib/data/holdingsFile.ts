@@ -20,6 +20,7 @@ import { hexToBytes, toHex, type Hex } from "viem";
 import { unwrapWithSharedSecret, wrapWithSharedSecret } from "@figaro-protocol/sdk/handoff";
 import type { WitnessHolder } from "@/lib/shared/holderStorage";
 import { hexEqual } from "@/lib/shared/evm";
+import { EXPORTED_BY_ANOTHER_HOLDER, isSameHolder } from "@/lib/shared/holderStorage";
 
 /** The format an encrypted holdings file names. */
 export const HOLDINGS_FILE_FORMAT = "figaro-holdings/2";
@@ -102,8 +103,8 @@ export async function openHoldings(text: string, key: Hex, holder: WitnessHolder
     if (!file || file.format !== HOLDINGS_FILE_FORMAT || typeof file.ciphertext !== "string") {
         return { refusal: "This file is not an encrypted export of private entries." };
     }
-    if (file.chainId !== holder.chainId || typeof file.address !== "string" || !hexEqual(file.address, holder.address)) {
-        return { refusal: "This file was exported by another wallet or on another chain." };
+    if (!isSameHolder(file, holder)) {
+        return { refusal: EXPORTED_BY_ANOTHER_HOLDER };
     }
     try {
         return { plaintext: await unwrapWithSharedSecret(file.ciphertext, key) };

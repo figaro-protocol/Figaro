@@ -35,6 +35,11 @@ whole suite: with the file made to throw when loaded, every test file that faile
 No production code, test or coverage floor changed. No run of the workflow is recorded yet:
 `docs/VERIFICATION_MAP.md` still reads the site's tests as not mutation-checked.
 
+### The SDK exports `payloadOverLimit`
+
+`@figaro-protocol/sdk/agent` exports `payloadOverLimit(text)`: whether a commitment payload's text is over the
+256 KiB a channel carries, counted in UTF-8 bytes. The site's three channels used to restate the limit; they call it.
+
 ### Onboarding, page headings, loading lines and two FAQs
 
 Each member onboarding page but `/members/review` writes its description once, for its metadata and its lead.

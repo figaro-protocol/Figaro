@@ -128,6 +128,12 @@ function isInstallationCapError(err: unknown): boolean {
     );
 }
 
+/** A wallet as XMTP names it. `kinds` is the SDK's `IdentifierKind`, which
+ *  arrives with the dynamic import. */
+function ethereumId<K>(address: string, kinds: { Ethereum: K }) {
+    return { identifier: address.toLowerCase(), identifierKind: kinds.Ethereum };
+}
+
 /**
  * Does this wallet already have an XMTP inbox? A static, signature-free
  * network read (`Client.canMessage`) — THE derived fact that replaces the
@@ -140,7 +146,7 @@ export async function walletHasXmtpInbox(address: string): Promise<boolean> {
     try {
         const { Client, IdentifierKind } = await import("@xmtp/browser-sdk");
         const result = await Client.canMessage(
-            [{ identifier: address.toLowerCase(), identifierKind: IdentifierKind.Ethereum }],
+            [ethereumId(address, IdentifierKind)],
             await xmtpBackend(xmtpNetwork()),
         );
         return result.get(address.toLowerCase()) === true;
@@ -159,10 +165,7 @@ export async function createXmtpChannel(
 
     const signer = {
         type: "EOA" as const,
-        getIdentifier: () => ({
-            identifier: address.toLowerCase(),
-            identifierKind: IdentifierKind.Ethereum,
-        }),
+        getIdentifier: () => ethereumId(address, IdentifierKind),
         signMessage: async (message: string) => hexToBytes(await signMessage(message)),
     };
 
@@ -390,14 +393,15 @@ export async function createXmtpChannel(
         return unsubscribe;
     }
 
+    async function sendDm(recipientAddress: string, payload: unknown): Promise<void> {
+        const dm = await client.conversations.createDmWithIdentifier(ethereumId(recipientAddress, IdentifierKind));
+        await dm.sendText(JSON.stringify(payload));
+    }
+
     return {
         // ── ECDH pubkey exchange via XMTP DM ──
 
         async sendEcdhPubkey({ recipientAddress, orderId, pubKeyHex, senderAddress, sig, ts }) {
-            const dm = await client.conversations.createDmWithIdentifier({
-                identifier: recipientAddress.toLowerCase(),
-                identifierKind: IdentifierKind.Ethereum,
-            });
             const payload: EcdhPubkeyMessage = {
                 type: "ECDH_PUBKEY",
                 orderId,
@@ -406,7 +410,7 @@ export async function createXmtpChannel(
                 sig,
                 ts,
             };
-            await dm.sendText(JSON.stringify(payload));
+            await sendDm(recipientAddress, payload);
         },
 
         onEcdhPubkey(orderId, callback) {
@@ -421,10 +425,6 @@ export async function createXmtpChannel(
         // ── ECDH wrapped key via XMTP DM ──
 
         async sendWrappedKey({ recipientAddress, orderId, wrappedKeyB64, senderAddress, sig, ts }) {
-            const dm = await client.conversations.createDmWithIdentifier({
-                identifier: recipientAddress.toLowerCase(),
-                identifierKind: IdentifierKind.Ethereum,
-            });
             const payload: EcdhWrappedKeyMessage = {
                 type: "ECDH_WRAPPED_KEY",
                 orderId,
@@ -433,7 +433,7 @@ export async function createXmtpChannel(
                 sig,
                 ts,
             };
-            await dm.sendText(JSON.stringify(payload));
+            await sendDm(recipientAddress, payload);
         },
 
         onWrappedKey(orderId, callback) {
@@ -476,12 +476,8 @@ export async function createXmtpChannel(
         // ── Sealed order via XMTP DM ──
 
         async sendSealedOrder({ recipientAddress, message }) {
-            const dm = await client.conversations.createDmWithIdentifier({
-                identifier: recipientAddress.toLowerCase(),
-                identifierKind: IdentifierKind.Ethereum,
-            });
             const wire: SealedOrderWireMessage = { ...message, ts: Date.now() };
-            await dm.sendText(JSON.stringify(wire));
+            await sendDm(recipientAddress, wire);
         },
 
         onAnySealedOrder(callback) {

@@ -35,7 +35,7 @@ import { createRegistryEventScan, useDesurfaced } from "@/lib/registries/registr
 import { fetchMemberProfile } from "@/lib/registries/profileFetcher";
 import { fetchMemberCatalog } from "@/lib/registries/catalogFetcher";
 import { scheduleContentRetry } from "@/lib/shared/ipfsService";
-import { ABSENT, FAILED, PENDING, mapRead, present, unreadOf, type NetworkRead } from "@/lib/shared/networkRead";
+import { ABSENT, FAILED, PENDING, mapRead, present, unreadOf, type NetworkRead, presentValue } from "@/lib/shared/networkRead";
 
 export interface RegisteredMemberRow extends MemberRegistration {
     /** The pinned profile, once read; null while its first read is in flight,
@@ -165,7 +165,7 @@ export function useRegisteredMembers(options: UseRegisteredMembersOptions = {}):
     const read = useMemo(
         () => mapRead(scan.read, (rows) => rows.map((r): RegisteredMemberRow => {
             const profileRead = profiles[r.metadataURI] ?? PENDING;
-            const profile = profileRead.status === "present" ? profileRead.value : null;
+            const profile = presentValue(profileRead);
             let catalog: NetworkRead<MemberCatalogMetadata | null> = ABSENT;
             if (catalogs) {
                 if (!profile) catalog = PENDING;

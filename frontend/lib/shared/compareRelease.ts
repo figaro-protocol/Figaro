@@ -24,7 +24,7 @@
 import { DEPLOYMENT_LINKS, STATED_CONSTANTS, isAddressHex, isBytes32Hex, isPlainRecord } from "@figaro-protocol/sdk";
 import { domainSeparator, getAddress, keccak256, numberToHex, stringToHex, type Address, type Hex } from "viem";
 import type { NetworkRead } from "./networkRead";
-import type { ReleaseCodeFile, ReleaseContract } from "./releaseCodeFile";
+import { SHA, type ReleaseCodeFile, type ReleaseContract } from "./releaseCodeFile";
 import { codeDigests, immutableWords, shortString, type CodeDigests } from "./runtimeCode";
 import type { Eip712DomainRead, ProxyLocations } from "./readDeployedCode";
 
@@ -39,7 +39,6 @@ export interface DeploymentInput {
     releaseCommit: string | null;
 }
 
-const SHA = /^[0-9a-f]{40}$/;
 const UINT = /^\d+$/;
 
 type Obj = Record<string, unknown>;
@@ -151,6 +150,12 @@ export type CodeVerdict =
     | ({ state: "match"; digests: CodeDigests } & ReleaseEntry)
     | ({ state: "metadata-only"; digests: CodeDigests } & ReleaseEntry)
     | { state: "differs"; against: Difference[] };
+
+/** Whether the code is the release's, its metadata aside or not: the verdicts
+ *  that name the entry they matched. */
+export function isCodeMatch(verdict: CodeVerdict): verdict is Extract<CodeVerdict, { state: "match" | "metadata-only" }> {
+    return verdict.state === "match" || verdict.state === "metadata-only";
+}
 
 /** Compare the code read at an address with each entry: the first entry whose
  *  full hash matches, else the first whose hash without the metadata tail
@@ -405,7 +410,7 @@ export function constantLines(args: {
  *  code after a match, else the getters' answers. The getters' reads are
  *  given by name. */
 export function constantWords(verdict: CodeVerdict, code: Hex | null, entry: ReleaseContract, getters: Readonly<Record<string, NetworkRead<Hex>>>): ConstantWord[] {
-    if ((verdict.state === "match" || verdict.state === "metadata-only") && code) return wordsFromCode(code, verdict.entry);
+    if (isCodeMatch(verdict) && code) return wordsFromCode(code, verdict.entry);
     return gettersOf(entry).map((name) => ({
         name,
         declaredIn: entry.immutables.find((im) => im.name === name)?.declaredIn ?? null,

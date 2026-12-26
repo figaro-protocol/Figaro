@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { QueryParamPage, processIdParam } from "@/components/shared/QueryParamPage";
 import { ProcessFinancialsView } from "../_components/ProcessFinancialsView";
 import { ProcessClauseEvidence } from "../_components/ProcessClauseEvidence";
-import { orderCheckoutHashes } from "../_components/orderCheckoutHashes";
+import { orderCheckoutHashes } from "@/lib/core/orderCheckoutHashes";
 import { HashVerifier } from "../_components/HashVerifier";
 import { RecoursePanel } from "@/components/runtime/RecoursePanel";
 import { AgreementPinErasure } from "@/components/runtime/AgreementPinErasure";

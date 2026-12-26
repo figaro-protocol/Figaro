@@ -21,6 +21,7 @@ import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import type { PresentationOutcome } from "@figaro-protocol/sdk";
 import { presentationRequestsHeldBy, usePresentationOutcomes, type PresentationHolder } from "@/lib/checkout/presentationCheck";
 import { truncateHex } from "@/lib/shared/formatHex";
+import { isoBlockTimestamp } from "@/lib/shared/formatTimestamp";
 
 /** What a presentation that verifies against its request does not show, as
  *  the SDK's module comment states it (`sdk/src/presentation.ts`). */
@@ -44,7 +45,7 @@ export function PresentationOutcomeLine({ outcome }: { outcome: PresentationOutc
                 </p>
                 {outcome.statusAt !== undefined && (
                     <p className="text-ink-body">
-                        Status shown as of {new Date(outcome.statusAt * 1000).toISOString()}.
+                        Status shown as of {isoBlockTimestamp(outcome.statusAt)}.
                     </p>
                 )}
                 <details>

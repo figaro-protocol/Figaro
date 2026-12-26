@@ -5,8 +5,8 @@
  * and balance.
  */
 
-import { fundingBlocksTheAct, type FundingAuthorization } from "@/lib/composability/useSwapFunding";
-import { marginBlocksTheAct, type FundingMarginState } from "@/lib/composability/useFundingMargin";
+import { fundingBlocksTheAct, type FundingAuthorization, type useSwapFunding } from "@/lib/composability/useSwapFunding";
+import { marginBlocksTheAct, type FundingMarginField, type FundingMarginState } from "@/lib/composability/useFundingMargin";
 import { hexEqual } from "@/lib/shared/evm";
 
 /** The symbol of the chosen funding token among the candidates; empty with none chosen. */
@@ -51,6 +51,21 @@ export function bondShortfall(
 ): { amount: bigint; decimals: number } | null {
     if (balance === undefined || balance === null || bond === null || decimals === undefined || balance >= bond) return null;
     return { amount: bond - balance, decimals };
+}
+
+/** What `SwapFundingPanel` is handed from the page's funding and its margin:
+ *  the candidates and the chosen one, and where it stands with Permit2
+ *  against the swap's maximum input, with the act that authorizes it. */
+export function fundingPanelProps(swapFunding: ReturnType<typeof useSwapFunding>, margin: FundingMarginField) {
+    return {
+        candidates: swapFunding.candidates,
+        fundingToken: swapFunding.fundingToken,
+        onSelect: swapFunding.setFundingToken,
+        authorization: swapFunding.authorizationFor(margin.maxInput),
+        onAuthorize: () => swapFunding.authorize(margin.maxInput),
+        authorizeCall: swapFunding.authorizeCall(margin.maxInput),
+        margin,
+    };
 }
 
 /** The act button's label while the funding gate holds it, in the gate's

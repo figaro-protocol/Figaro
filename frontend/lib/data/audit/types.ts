@@ -16,6 +16,8 @@
  * entries from chain.
  */
 
+import type { Order } from "@/lib/core/store";
+
 export interface ExtractedDocument {
     /** Display title at the top of the rendered clause. */
     title: string;
@@ -31,5 +33,17 @@ export interface ExtractedDocument {
     buyer: string;
     /** Seller address from the order — same load-bearing rationale. */
     seller: string;
+}
+
+/** A document's title, and the order fields every extracted document carries. */
+export function documentHeader(order: Order, title: string): ExtractedDocument {
+    return {
+        title,
+        orderHash: order.orderHash,
+        processId: order.processId,
+        checkoutHash: order.checkoutHash ?? "0x",
+        buyer: order.buyer,
+        seller: order.seller,
+    };
 }
 

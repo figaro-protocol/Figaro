@@ -20,7 +20,7 @@ import { committedJurisdiction, committedModality, getClauseSpec } from "@/lib/s
 import type { Order } from "@/lib/core/store";
 import { ZERO_ADDRESS } from "@/lib/shared/evm";
 import { committedFollows } from "@/lib/semantic/processTopology";
-import type { ExtractedDocument } from "./types";
+import { documentHeader, type ExtractedDocument } from "./types";
 
 /** Human-readable display label for a clause — the registered spec's title
  *  (the network-defined SSoT), falling back to the clause key while the
@@ -118,12 +118,7 @@ export function extractContract(
     // A clause's copy of the token is never read here: a clause that names
     // another token than the commitment would show a token the chain did not move.
     return {
-        title: "Bonded commitment",
-        orderHash: order.orderHash,
-        processId: order.processId,
-        checkoutHash: order.checkoutHash ?? "0x",
-        buyer: order.buyer,
-        seller: order.seller,
+        ...documentHeader(order, "Bonded commitment"),
         parties: { buyer: order.buyer, seller: order.seller },
         token: order.token ?? ZERO_ADDRESS,
         payment: order.payment,

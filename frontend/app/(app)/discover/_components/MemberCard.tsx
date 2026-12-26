@@ -56,16 +56,12 @@ export function MemberCard({
                 href={href}
                 className="flex items-start gap-3 mb-3 group"
             >
-                {listing.logoURI ? (
-                    <ContentImage
-                        src={listing.logoURI}
-                        alt={`${listing.name} logo`}
-                        className="w-10 h-10 rounded object-cover shrink-0"
-                        fallback={<InitialsAvatar name={listing.name} className="shrink-0" />}
-                    />
-                ) : (
-                    <InitialsAvatar name={listing.name} className="shrink-0" />
-                )}
+                <ContentImage
+                    src={listing.logoURI ?? ""}
+                    alt={`${listing.name} logo`}
+                    className="w-10 h-10 rounded object-cover shrink-0"
+                    fallback={<InitialsAvatar name={listing.name} className="shrink-0" />}
+                />
                 <div className="min-w-0 flex-1">
                     <h3 className="text-base font-semibold text-ink-primary truncate group-hover:underline">
                         {listing.name}

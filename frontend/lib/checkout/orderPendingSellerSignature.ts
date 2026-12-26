@@ -48,7 +48,7 @@ import { contentRetryDelayMs } from "@/lib/shared/ipfsService";
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
 import type { RuntimeServices } from "@/lib/data/runtimeServices";
 import type { SealedUnopenedReason, WalletMessageSigner } from "@/lib/data/handoff/handoffMessagingService";
-import { MAX_COMMITMENT_PAYLOAD_BYTES } from "@figaro-protocol/sdk/agent";
+import { payloadOverLimit } from "@figaro-protocol/sdk/agent";
 import type { Hex } from "viem";
 
 /**
@@ -337,7 +337,7 @@ function open(address: string, walletClient: WalletMessageSigner | null, service
                     // read one), not IPFS — no fetch. Cap its size
                     // defensively: a counterparty's inbox can deliver an
                     // oversize message; oversize → ignored.
-                    if (new TextEncoder().encode(payloadJson).length > MAX_COMMITMENT_PAYLOAD_BYTES) return;
+                    if (payloadOverLimit(payloadJson)) return;
                     const payload = deserializeCommitmentPayload(payloadJson);
                     // The subscription is wallet-wide and the transport may not
                     // be addressed (the mock bus broadcasts): keep only payloads
