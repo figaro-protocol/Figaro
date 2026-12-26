@@ -2,7 +2,7 @@
 
 import { useCallback, useState } from "react";
 import { useAccount, useChainId, usePublicClient, useWaitForTransactionReceipt, useWriteContract } from "wagmi";
-import type { Abi, Hex } from "viem";
+import type { Abi, Hex, Log } from "viem";
 import { simulateWriteVerify, type ContractCall } from "@/lib/shared/contractWrite";
 import { ATTESTATION_COORDINATOR_ABI } from "@figaro-protocol/sdk";
 import { getAttestationCoordinator, getBatchVerifier } from "@/lib/core/contracts";
@@ -18,6 +18,8 @@ import {
     buildSignedClauseInclusionProof,
     provenanceLeafAttestation,
     hashClauseData,
+    orderToCommitment,
+    parseOrderCommittedLogs,
     type Agreement,
     type Commitment,
 } from "@figaro-protocol/sdk";
@@ -140,30 +142,21 @@ export function useAttestationCoordinatorActions({ attestOnBatchPath }: Attestat
         // (`HistoryReadOptions`).
         const log = (await getAllOrderCommitted(chainId, { ownAct: true }))
             .find((l) => hexEqual(getStringArg(l, "orderHash"), orderHash));
-        if (!log) {
+        // The commitment is decoded from the row's own bytes by the SDK's
+        // parser; a row it cannot decode carries none.
+        const [committed] = log ? parseOrderCommittedLogs([log as unknown as Log]) : [];
+        if (!log || !committed) {
             const message = `Unable to reconstruct commitment for ${shortHash(orderHash)}`;
             setError(message);
             throw new Error(message);
         }
-        const args = (log as { args?: Record<string, unknown> }).args ?? {};
-        const c: Commitment = {
-            processId: String(args.processId) as Hex,
-            buyer: String(args.buyer) as Hex,
-            seller: String(args.seller) as Hex,
-            token: String(args.token) as Hex,
-            payment: BigInt((args.payment as bigint | string | number) ?? 0),
-            runningTotal: BigInt((args.runningTotal as bigint | string | number) ?? 0),
-            checkoutHash: String(args.checkoutHash) as Hex,
-            salt: BigInt((args.salt as bigint | string | number) ?? 0),
-            commitDeadline: BigInt((args.commitDeadline as bigint | string | number) ?? 0),
-        };
         // The coordinator, and on the batch path the proof, recompute the
         // orderHash from hashStruct(commitment), so they need the SIGNED
         // commitment: the root's processId 0, restored under its path's
         // domain. A row whose fields do not hash to its own order hash is not
         // the commitment the chain holds, and nothing is built on it.
         const path: ResolutionUniverse = hexEqual((log as { address?: string }).address, getBatchVerifier() ?? undefined) ? "batch" : "direct";
-        const target = committedRowCommitment({ ...c, orderHash }, chainId, path);
+        const target = committedRowCommitment({ ...orderToCommitment(committed), orderHash }, chainId, path);
         if (!target) {
             const message = `The order ${shortHash(orderHash)} that this page's endpoint returned does not hash to its own order hash, so no attestation is built on it.`;
             setError(message);

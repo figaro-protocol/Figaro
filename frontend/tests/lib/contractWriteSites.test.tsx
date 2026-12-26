@@ -88,7 +88,7 @@ vi.mock("@/lib/core/eventCache", async () => ({
     },
 }));
 vi.mock("@/lib/core/indexer", () => ({
-    getAllOrderCommitted: async () => [{ args: { orderHash: w.orderHash, ...WRITE_SITE_COMMITMENT } }],
+    getAllOrderCommitted: async () => [(await import("./__fixtures__/coreLogs")).commitmentRow(w.orderHash, WRITE_SITE_COMMITMENT)],
     getStringArg: (log: { args: Record<string, unknown> }, key: string) => String(log.args[key]),
 }));
 vi.mock("@/lib/core/signedCommitment", () => ({
