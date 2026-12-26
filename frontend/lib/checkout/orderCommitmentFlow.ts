@@ -69,7 +69,7 @@ import { getProcessDesignRefusal, processDesignRefusedText } from "@/lib/registr
 import { coreCommitCall, useFigaroActions } from "@/lib/core/useFigaroActions";
 import { useRuntimeServices } from "@/lib/data/runtimeServicesContext";
 import { hexEqual, isValidAddress, ZERO_ADDRESS } from "@/lib/shared/evm";
-import { extractErrorMessage, ZERO_PAYMENT_MESSAGE, BOTH_SIGNATURES_REQUIRED } from "@/lib/shared/errors";
+import { extractErrorMessage, ZERO_PAYMENT_MESSAGE, BOTH_SIGNATURES_REQUIRED, ORDER_COMMITTED_TEXT } from "@/lib/shared/errors";
 import { bondOfRole, counterpartyOf, partyRoleOf, type PartyRole } from "@/lib/core/walletProcessQueries";
 import {
     requestSignConfirmation,
@@ -86,7 +86,7 @@ import { keepSentOrder, rememberSignedUnsent } from "@/lib/checkout/signedUnsent
 import { keepCommittedPrivateClauses, keepOwnPresentations } from "@/lib/core/witnessContent";
 import { availabilityAnswer, buildCounterDraft, validateDraft, validatePublicDraft, type CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { commitSignedOrder } from "@/lib/core/orderCommitted";
-import { committedRowCommitment, commitmentOrderHash, pathContract } from "@/lib/core/signedCommitment";
+import { committedRowCommitment, commitmentOrderHash, commitmentOrderHashes, pathContract } from "@/lib/core/signedCommitment";
 import { signedPath } from "@/lib/core/relayTransport";
 import { payloadPath } from "@/lib/checkout/pathChoice";
 import { commitThroughRelay, type KnownRelay, type RelayReceipt } from "@/lib/core/useRelayActions";
@@ -357,6 +357,24 @@ export async function readFollowedOrders(
         reads.push({ orderHash: event.orderHash, processId: event.processId, agreement });
     }
     return reads;
+}
+
+/** Refuses an order the chain already holds committed, before a bond approval
+ *  leaves: the Core would refuse its commit, and the approval would be gas
+ *  paid for nothing. The read is `useIsUncommitted`'s (every order emitter,
+ *  each one's order id). A read that fails decides nothing here: the path's
+ *  contract refuses. */
+async function assertNotCommitted(commitment: Commitment, chainId: number): Promise<void> {
+    let committed: Set<string>;
+    try {
+        const { events } = await getCoreEvents(chainId, { ownAct: true });
+        committed = new Set(events.orderCommitted.map((e) => e.orderHash.toLowerCase()));
+    } catch {
+        return;
+    }
+    if (commitmentOrderHashes(commitment, chainId).some((h) => committed.has(h.toLowerCase()))) {
+        throw new Error(ORDER_COMMITTED_TEXT);
+    }
 }
 
 /** What the sign gate reads before it judges an agreement: its clause specs,
@@ -859,6 +877,7 @@ export function useOrderCommitmentFlow() {
 
         const sellerFunding: SwapFundingLeg | undefined = sellerQuote ? await signLeg(sellerQuote, incoming.commitment, "seller") : undefined;
 
+        await assertNotCommitted(incoming.commitment, chainId);
         await opts?.beforeBroadcast?.();
 
         setStep("committing");
@@ -1105,6 +1124,7 @@ export function useOrderCommitmentFlow() {
         // As at the sign step: the deadline is held against the chain's time
         // once more, before the bond approval and the broadcast.
         await assertDeadlineStands(publicClient, payload.commitment);
+        await assertNotCommitted(payload.commitment, chainId);
         await opts?.beforeBroadcast?.();
         setStep("committing");
         if (path === "batch") {

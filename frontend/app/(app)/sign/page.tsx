@@ -44,7 +44,7 @@ import {
 } from "@figaro-protocol/sdk/agent";
 import { hexEqual } from "@/lib/shared/evm";
 import { useTokenSymbol } from "@/hooks/useTokenSymbol";
-import { extractErrorMessage } from "@/lib/shared/errors";
+import { extractErrorMessage, ORDER_COMMITTED_TEXT } from "@/lib/shared/errors";
 import { followedOrderIssues, validateCommitmentAgreement, validatePublicFormAgreement, type FollowedOrderRead, type HydratedProcessDesign, type ResolutionUniverse } from "@figaro-protocol/sdk";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import { TokenApprovalFlow } from "@/components/runtime/TokenApprovalFlow";
@@ -922,7 +922,7 @@ function SignPageContent() {
                     )}
                     {parsedOnChain && (
                         <p className="text-xs text-warning-fg" data-testid="sign-order-committed">
-                            This order is already committed on the chain, so there is nothing to sign or submit.
+                            {ORDER_COMMITTED_TEXT}
                         </p>
                     )}
 

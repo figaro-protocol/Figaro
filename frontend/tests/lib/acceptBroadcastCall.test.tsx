@@ -57,6 +57,8 @@ vi.mock("@/lib/core/orderCommitted", () => ({
     commitSignedOrder: async ({ payload, commit }: { payload: CommitmentPayload; commit: (c: Commitment, b: Hex, s: Hex) => Promise<Hex> }) =>
         commit(payload.commitment, payload.buyerSig as Hex, payload.sellerSig as Hex),
 }));
+// The accept reads which orders are committed before the bond approval: none here.
+vi.mock("@/lib/core/indexer", async () => (await import("../support/withdrawGateNet")).quietOrderScanMock());
 vi.mock("@/lib/fee/orderFee", async () => (await import("../support/orderFeeMock")).orderFeeMock());
 vi.mock("@/lib/core/useFigaroActions", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/core/useFigaroActions")>()),

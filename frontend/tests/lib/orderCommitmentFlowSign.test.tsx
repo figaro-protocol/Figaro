@@ -71,6 +71,15 @@ const s = vi.hoisted(() => ({
     block: { timestamp: 1_000_000_000n } as { timestamp: bigint } | null,
     /** Runs when the party confirms: what the chain does while the preview is open. */
     onConfirm: null as null | (() => void),
+    /** The order ids the chain holds committed; null is a read that fails. */
+    committed: [] as string[] | null,
+}));
+vi.mock("@/lib/core/indexer", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/core/indexer")>()),
+    getCoreEvents: async () => {
+        if (s.committed === null) throw new Error("the history could not be read");
+        return { events: { orderCommitted: s.committed.map((orderHash) => ({ orderHash })) }, byPath: [] };
+    },
 }));
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).signingWagmiMock<{ primaryType: string; domain: unknown; message: Record<string, unknown> }>({ address: () => s.address, client: () => s.client }, (typedData) => {
@@ -154,6 +163,7 @@ beforeEach(() => {
     s.address = BUYER;
     s.block = { timestamp: 1_000_000_000n };
     s.onConfirm = null;
+    s.committed = [];
     s.client = { chain: { id: 31337 }, ...chainTimeClient(() => s.block) };
     s.acts = [];
     s.typedData = [];
@@ -749,6 +759,25 @@ describe("the order's deadline, read against the chain once the party has confir
         expect(s.acts).toEqual(["confirm", "sign:Commitment", "approve"]);
         expect(commitSignedOrder).toHaveBeenCalledTimes(1);
         expect(result.current.step).toBe("done");
+    });
+
+    it.each(ACTS.slice(0, 2))("%s: an order the chain already holds committed sends no bond approval and no commit", async (_name, wallet, _confirm, act) => {
+        s.address = wallet;
+        s.committed = [commitmentOrderHash(preview().commitment, 31337)];
+        const { result } = renderHook(() => useOrderCommitmentFlow());
+        const { caught } = await run(() => act(result.current));
+        expect((caught as Error).message).toBe("This order is already committed on the chain, so there is nothing to sign or submit.");
+        expect(approveBond).not.toHaveBeenCalled();
+        expect(commitSignedOrder).not.toHaveBeenCalled();
+    });
+
+    it("a commit history that cannot be read decides nothing: the send goes on, and the Core judges", async () => {
+        s.address = SELLER;
+        s.committed = null;
+        const { result } = renderHook(() => useOrderCommitmentFlow());
+        const { caught } = await run(() => ACTS[1][3](result.current));
+        expect(caught).toBeUndefined();
+        expect(commitSignedOrder).toHaveBeenCalledTimes(1);
     });
 
     it("the two refusals are the words the act cards hold an order with", () => {
