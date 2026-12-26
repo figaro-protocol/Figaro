@@ -40,7 +40,6 @@ import {
 import * as sdk from "../src/index.js";
 import { namedPrivateFieldIssues, withSpecDefaults } from "../src/projection.js";
 import { DESIGNER_DOCUMENTS, DESIGNER_EVENTS, keyOf, rawSpecOf, specSourceFromFixtures, specSourceOf, specSourceWithRegistrations, viewOf, BLINDING_FIELD } from "./specFixtures.js";
-import { writeHarvestedFixture } from "./harvest.js";
 import { madeUpCommitment } from "./madeUpCommitment.js";
 import { BUYER, SELLER2 as SELLER, TOKEN } from "./parties.js";
 
@@ -263,30 +262,9 @@ describe("projection — golden-vector byte-exactness", () => {
         processDesignClauses: { [keyOf("figaro-applicable-law")]: {} },
         specs: SPECS,
     });
-    // The one harvest path, as the sibling vector suites have: a clause spec
-    // edit moves its key and every frozen agreement that carries it, so the
-    // three cases below are rewritten from the builders on
-    // `HARVEST_PROJECTION_VECTORS=1`; the commitmentPayload section carries no
-    // clause key and is kept as it is.
-    if (process.env.HARVEST_PROJECTION_VECTORS === "1") {
-        it("regenerates fixtures/promotion-golden-vectors.json", () => {
-            const current = JSON.parse(readFileSync(FIXTURE, "utf8")) as Record<string, unknown>;
-            const defaults = goldenDefaults();
-            const processLog = goldenLog();
-            const built = goldenVectorChain();
-            const processDesign = serializeProcessDesign(built.processDesign);
-            current.agreementProjection = {
-                defaults: { canonicalAgreement: canonicalize(defaults.agreement), checkoutHash: defaults.checkoutHash },
-                processLog: { canonicalAgreement: canonicalize(processLog.agreement), checkoutHash: processLog.checkoutHash },
-            };
-            current.processDesign = {
-                canonicalJson: processDesign.json,
-                processDesignHash: processDesign.processDesignHash,
-                agreements: Object.fromEntries(Object.entries(built.agreements).map(([k, v]) => [k, canonicalize(v)])),
-            };
-            writeHarvestedFixture(FIXTURE, JSON.stringify(current, null, 2) + "\n");
-        });
-    }
+    // The fixture has one producer, `frontend/tests/lib/promotionGoldenVectors.test.ts`
+    // (`HARVEST_GOLDEN_VECTORS=1`), from these same parties and inputs; this
+    // suite only holds the SDK's source to it.
     const vectors = JSON.parse(readFileSync(FIXTURE, "utf8")) as {
         agreementProjection: {
             defaults: { canonicalAgreement: string; checkoutHash: string };
