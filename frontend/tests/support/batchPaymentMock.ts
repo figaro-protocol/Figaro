@@ -5,11 +5,11 @@
  * ERC-7715 methods this site calls (https://eips.ethereum.org/EIPS/eip-7715).
  */
 import { vi } from "vitest";
-import type { WalletRpc } from "@figaro-protocol/sdk";
+import { DELEGATION_FRAMEWORK, type WalletRpc } from "@figaro-protocol/sdk";
 import { CHAIN_ID } from "./parties";
 
 export const OPERATOR = "0x00000000000000000000000000000000000000e1";
-export const DELEGATION_MANAGER = "0xdb9B1e94B5b69Df7e401DDbedE43491141047dB3";
+export const DELEGATION_MANAGER = DELEGATION_FRAMEWORK.delegationManager;
 export const QUOTE_DAO = "0x00000000000000000000000000000000000da001";
 /** The founder `deployments/31337.expected.json` states. */
 export const QUOTE_FOUNDER = "0x00000000000000000000000000000000000f0de5";
