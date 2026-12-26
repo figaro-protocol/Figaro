@@ -19,7 +19,7 @@ import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import "../support/mounted";
 import "../support/plainLinks";
-import { KEY, ROWS, lists } from "../support/designerListsPage";
+import { ROWS, lists } from "../support/designerListsPage";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 import { WALLET } from "../support/parties";
 import { render, screen } from "@testing-library/react";
@@ -46,18 +46,7 @@ lists.read = (row, subject) => {
 vi.mock("@/lib/registries/useRegisterClause", () => ({ useRegisteredClausesByWallet: (subject: string | undefined) => lists.read(ROWS.clause, subject) }));
 vi.mock("@/lib/registries/registryWrites", () => ({ useRegistryWriteVersion: () => 0 }));
 
-import { ClausesList } from "@/app/(tools)/processes/designer/_components/ClausesList";
-import { PublishedList } from "@/app/(tools)/processes/designer/_components/PublishedList";
-import { RegisteredAgreementsReclaim } from "@/app/(tools)/processes/designer/_components/RegisteredAgreementsReclaim";
-import { RegisteredClausesReclaim } from "@/app/(tools)/clauses/register/_components/RegisteredClausesReclaim";
-
-/** Each list: its component, its test-id prefix, its row's test id, its reclaim control's test id, its public list. */
-const LISTS = [
-    ["ClausesList", ClausesList, "clauses", `clause-row-${KEY}`, null, "/registries?family=clauses"],
-    ["PublishedList", PublishedList, "published", "published-row-point-of-sale", null, "/registries?family=process-designs"],
-    ["RegisteredAgreementsReclaim", RegisteredAgreementsReclaim, "agreements-reclaim", `agreement-reclaim-row-${KEY}`, "agreement-withdraw-button", "/registries?family=agreements"],
-    ["RegisteredClausesReclaim", RegisteredClausesReclaim, "clauses-reclaim", `clause-reclaim-row-${KEY}`, "clause-withdraw-button", "/registries?family=clauses"],
-] as const;
+import { LISTS } from "../support/registrationLists";
 
 beforeEach(() => {
     m.connected = undefined;

@@ -13,6 +13,7 @@
  * `useRegisteredClausesByWallet: (subject) => lists.read(ROWS.clause, subject)`.
  */
 import { vi } from "vitest";
+import { REGISTRATION_KEY } from "./parties";
 
 vi.mock("@/lib/registries/useWithdrawStake", async () => (await import("./designerRegistriesMock")).idleWithdrawalsMock());
 vi.mock("@/lib/registries/withdrawGate", async (importOriginal) =>
@@ -21,7 +22,7 @@ vi.mock("@/lib/registries/useClauseSpecs", () => ({ useClauseSpecs: () => ({}) }
 vi.mock("@/components/process-designs/ProcessDesignShapeLine", () => ({ ProcessDesignShapeLine: () => null }));
 
 /** The key each row registers under. */
-export const KEY = `0x${"a1".repeat(32)}` as const;
+export const KEY = REGISTRATION_KEY;
 const TX = `0x${"ab".repeat(32)}`;
 
 export const ROWS = {
