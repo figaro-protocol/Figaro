@@ -3,6 +3,7 @@ import { poolQuote, swapRouter02Client } from "../support/uniswapVenue";
 import { decodeFunctionData, encodeFunctionData, getAddress } from "viem";
 import { SWAP_ROUTER_02_ABI } from "@figaro-protocol/sdk/uniswap-v3";
 import { mockSwapVenueSwapAbi, rateVenueClient } from "../support/mockSwapVenueAbi";
+import GOLDEN from "../../../test/fixtures/swap-router-vectors.json";
 
 // The pool arithmetic is the SDK's, tested against QuoterV2 there
 // (sdk/tests/uniswapV3Quote.test.ts); here the venue's use of it.
@@ -41,19 +42,9 @@ describe("swapVenue — the venue is DERIVED from the router; two siblings behin
             functionName: "exactOutputSingle",
             args: [{ tokenIn: WETH, tokenOut: USDC, fee: 100, recipient: COORD, amountOut: 3_000_000n, amountInMaximum: 1_255n, sqrtPriceLimitX96: 0n }],
         }));
-        // The golden vector frozen in sdk/tests/permit2RouterAbis.test.ts, same
-        // parameters — regenerate both from a fresh encode if the ABI ever
-        // legitimately changes, never by editing one side's hex.
-        expect(calldata).toBe(
-            "0x5023b4df" +
-            "0000000000000000000000001111111111111111111111111111111111111111" +
-            "0000000000000000000000002222222222222222222222222222222222222222" +
-            "0000000000000000000000000000000000000000000000000000000000000064" +
-            "000000000000000000000000c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0" +
-            "00000000000000000000000000000000000000000000000000000000002dc6c0" +
-            "00000000000000000000000000000000000000000000000000000000000004e7" +
-            "0000000000000000000000000000000000000000000000000000000000000000",
-        );
+        // The golden vector sdk/tests/permit2RouterAbis.test.ts holds the SDK's
+        // ABI to, same parameters.
+        expect(calldata).toBe(GOLDEN.exactOutputSingle.calldata);
     });
 
     it("Uniswap v3 needs no quoter: the venue is found from the router alone", async () => {

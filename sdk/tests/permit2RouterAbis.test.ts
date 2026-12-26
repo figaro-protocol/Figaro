@@ -66,8 +66,8 @@ describe("SWAP_ROUTER_02_ABI", () => {
     });
 
     // The golden vector, frozen in test/fixtures/swap-router-vectors.json:
-    // frontend/tests/lib/swapVenue.test.ts encodes these exact parameters,
-    // where the venue's route() must produce this same byte string.
+    // this test encodes these parameters, and frontend/tests/lib/swapVenue.test.ts
+    // has the venue's route() produce the same byte string from the same ones.
     // Regenerate the fixture from a fresh encode if the ABI ever legitimately
     // changes, never by editing its hex.
     it("encodes exactOutputSingle calldata under the canonical SwapRouter02 selector 0x5023b4df (golden vector)", () => {
