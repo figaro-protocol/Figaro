@@ -11,13 +11,12 @@ import "../support/mounted";
 import { review } from "../support/onboardingReviewQuiet";
 import { render, screen } from "@testing-library/react";
 import { ERROR_TEXT } from "../support/readStates";
+import { TOKEN_A, TOKEN_B } from "../support/parties";
 import type { HydratedProcessDesign } from "@figaro-protocol/sdk";
 import {
     _resetClauseSpecCache_TESTING_ONLY,
 } from "@/lib/shared/clauseSpecSource";
 
-const TOKEN_A = "0x1111111111111111111111111111111111111111";
-const TOKEN_B = "0x2222222222222222222222222222222222222222";
 const TOKEN_C = "0x3333333333333333333333333333333333333333";
 const BOUND = "0x" + "aa".repeat(32);
 const UNBOUND = "0x" + "bb".repeat(32);

@@ -29,8 +29,8 @@ import { formatUnits, parseAbi, parseUnits, type Hex } from 'viem';
 import { calculateBonds, MEMBERS_REGISTRY_ABI } from '@figaro-protocol/sdk';
 import { readFundingLegs } from '@figaro-protocol/sdk/derive';
 import { CORE_ABI, ERC20_ABI } from '@/lib/core/contracts';
-import { E2E_CHAIN, committedThrough, TEST_TOKEN_ABI, readLocalDeploymentConfig, scanContractEvents, swapCoordinatorStated, primeRegisteredClauseSpecs, publishSealingKeys, clearStorageKeepingSealingKeys, localPublicClient, isRegisteredMember, setChainBalance, resolveIpfsURI, fillPosCheckout } from './devnet-helpers';
-import { ITEM_PRICE, SMOKE_TRADE_TIMEOUT, expectSmokeWalletsFunded, openSmokeContext, smokeParties, smokeSellerAccepts } from './live-order-shared';
+import { E2E_CHAIN, committedThrough, TEST_TOKEN_ABI, readLocalDeploymentConfig, scanContractEvents, swapCoordinatorStated, primeRegisteredClauseSpecs, publishSealingKeys, clearStorageKeepingSealingKeys, localPublicClient, isRegisteredMember, resolveIpfsURI, fillPosCheckout } from './devnet-helpers';
+import { ITEM_PRICE, SMOKE_TRADE_TIMEOUT, expectSmokeWalletsFunded, openSmokeContext, selfFundSmokeGas, smokeParties, smokeSellerAccepts } from './live-order-shared';
 import { tokenBalance, tokenAllowance, sendAs, mintTestTokens, placeOrder, confirmPreview, sendSealed, cartToCheckout } from './devnet-steps';
 
 // Clause keys are located by the names their specs carry (`keyOf`), over
@@ -88,11 +88,7 @@ test.describe('SWAP-FUNDED ORDER — the on-ramp through the real venue, traded 
         };
 
         // ── Scenario set-up (NOT the action under test) ──
-        // Devnet self-funds ETH; Sepolia wallets are the maintainer's, preflighted below.
-        if (E2E_CHAIN === 'devnet') {
-            await setChainBalance(seller.address, parseUnits('1', 18));
-            await setChainBalance(buyer.address, parseUnits('1', 18));
-        }
+        await selfFundSmokeGas(seller.address, buyer.address);
         // The buyer must hold NONE of the denomination worth a bond, or the
         // on-ramp is never offered: move it to the seller (real tokens, real
         // moves — on Sepolia the seller simply ends up with more USDC).

@@ -498,11 +498,7 @@ export async function fundBonds(
     bonds: ReadonlyArray<readonly [WalletClient<Transport, Chain, Account>, bigint]>,
 ): Promise<void> {
     for (const [wallet, amount] of bonds) {
-        await publicClient.waitForTransactionReceipt({ hash: await minter.writeContract({
-            address: token, abi: MOCK_ERC20_ABI, functionName: "mint", args: [wallet.account.address, amount],
-        }) });
-        await publicClient.waitForTransactionReceipt({ hash: await wallet.writeContract({
-            address: token, abi: MOCK_ERC20_ABI, functionName: "approve", args: [spender, amount],
-        }) });
+        await sendCall(publicClient, minter, token, MOCK_ERC20_ABI, "mint", [wallet.account.address, amount]);
+        await sendCall(publicClient, wallet, token, MOCK_ERC20_ABI, "approve", [spender, amount]);
     }
 }

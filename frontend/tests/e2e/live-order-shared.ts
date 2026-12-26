@@ -10,9 +10,9 @@
 import fs from 'fs';
 import path from 'path';
 import { chromium, expect, type BrowserContext, type Page, type TestInfo } from '@playwright/test';
-import { formatUnits, type Hex } from 'viem';
+import { formatUnits, parseUnits, type Hex } from 'viem';
 import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
-import { E2E_CHAIN, LOCAL_ANVIL, RPC_URL, localPublicClient, waitForConnected } from './devnet-helpers';
+import { E2E_CHAIN, LOCAL_ANVIL, RPC_URL, localPublicClient, setChainBalance, waitForConnected } from './devnet-helpers';
 import { confirmPreview, nextCommitted, tokenBalance } from './devnet-steps';
 import { attachLocalSigner } from './local-signer';
 import { acceptDialogs, gotoAsWallet } from './devnet-multi-test';
@@ -48,6 +48,13 @@ export function smokeProfileDir(sellerAddress: Hex): string {
 export function smokeParties(): { keys: { seller: Hex; buyer: Hex }; seller: PrivateKeyAccount; buyer: PrivateKeyAccount } {
     const keys = smokeKeys();
     return { keys, seller: privateKeyToAccount(keys.seller), buyer: privateKeyToAccount(keys.buyer) };
+}
+
+/** The devnet funds both smoke wallets' gas itself; Sepolia's wallets are the maintainer's, and the preflight names their gaps. */
+export async function selfFundSmokeGas(seller: Hex, buyer: Hex): Promise<void> {
+    if (E2E_CHAIN !== 'devnet') return;
+    await setChainBalance(seller, parseUnits('1', 18));
+    await setChainBalance(buyer, parseUnits('1', 18));
 }
 
 /** What one smoke wallet must hold before a run spends anything: `needs` of `token`, or of ETH where no token is named. */

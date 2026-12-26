@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseClauseSpec } from "../../src/clauses/spec.js";
-import { narrow } from "../narrow.js";
+import { narrow } from "../../../test/fixtures/narrow.js";
 import { BLINDING_FIELD, rawSpecWith } from "../specFixtures.js";
 
 describe("parseClauseSpec — meta-clause validation", () => {

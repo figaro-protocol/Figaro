@@ -12,7 +12,7 @@ import { utf8ToBytes } from "@noble/hashes/utils";
 import type { Hex } from "viem";
 import { checkPresentation, type Commitment, type PresentationCheckInput } from "../src/index.js";
 import { b64UrlEncode } from "../src/handoff/ecdh.js";
-import { narrow } from "./narrow.js";
+import { narrow } from "../../test/fixtures/narrow.js";
 import { VECTOR_BUYER, VECTOR_SELLER } from "./parties.js";
 
 export const enc = (value: unknown) => b64UrlEncode(utf8ToBytes(JSON.stringify(value)));
