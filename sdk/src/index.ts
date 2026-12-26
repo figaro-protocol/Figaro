@@ -374,6 +374,8 @@ export type { Agreement, AgreementProvenance, AgreementClause, ClauseFieldDisclo
 export { strippingReviver } from "./safeJson.js";
 // Whether fetched bytes are the content an IPFS URI names
 export { checkContentAddress, cidOfUri, parseIpfsUri, type ContentAddressCheck } from "./contentAddress.js";
+// The protobuf encoders and the varint reader the content address is computed with
+export { lengthDelimited, readVarint, varint } from "./contentAddress.js";
 // The one size-capped read of a response body
 export { readCappedBytes } from "./cappedRead.js";
 // The one bounded-concurrency walk over a list of reads
