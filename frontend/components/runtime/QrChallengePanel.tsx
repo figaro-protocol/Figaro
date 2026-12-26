@@ -24,6 +24,7 @@ import { useQrCode } from "@/lib/shared/useQrCode";
 import { CeremonyPanelFrame } from "@/components/runtime/CeremonyPanelFrame";
 import { Textarea } from "@/components/ui/Textarea";
 import type { InteractionSurfaceProps } from "@/components/runtime/interactionSurfaces";
+import { BODY_LINK } from "@/components/shared/proseLink";
 
 interface QrOrderIdentity {
     processId: string;
@@ -101,7 +102,7 @@ export function QrChallengePanel({ processId, orderHash, clauseKey }: Interactio
                             Identifies a different order —{" "}
                             <Link
                                 href={`/orders/view?process=${decoded.processId}`}
-                                className="underline text-ink-primary hover:text-ink-body"
+                                className={BODY_LINK}
                                 data-testid="interaction-qr-goto"
                             >
                                 open {truncateHex(decoded.orderHash)}

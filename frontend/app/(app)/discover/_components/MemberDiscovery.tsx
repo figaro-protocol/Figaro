@@ -14,6 +14,7 @@ import {
 } from "@/lib/registries/memberListing";
 import { useMemberListings } from "@/lib/registries/useMemberListings";
 import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
+import { presentValue } from "@/lib/shared/networkRead";
 
 /** One pill of the process-design filter: filled while it is the filter in force. */
 function FilterPill({ active, onClick, children }: { active: boolean; onClick: () => void; children: string }) {
@@ -42,7 +43,7 @@ export function MemberDiscovery() {
     const isLoading = !mounted || read.status === "pending";
     const failed = read.status === "failed";
     const unanswered = failed || read.status === "absent";
-    const allListings = useMemo(() => (read.status === "present" ? read.value : []), [read]);
+    const allListings = useMemo(() => presentValue(read) ?? [], [read]);
 
     const [searchQuery, setSearchQuery] = useState("");
     const [processDesignFilter, setProcessDesignFilter] = useState<string | null>(null);

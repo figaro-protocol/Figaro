@@ -6,18 +6,23 @@ import type { ChangeEventHandler, ReactNode } from "react";
  * the Input primitive models neither kind. `testId` lands on the input;
  * `children` are the option's words.
  */
-export function ChoiceRow({ type, name, checked, onChange, testId, children }: {
+export function ChoiceRow({ type, name, value, checked, onChange, testId, className = "flex items-center gap-2 text-xs text-ink-body cursor-pointer", plain = false, children }: {
     type: "radio" | "checkbox";
     /** The group a radio belongs to. */
     name?: string;
+    value?: string;
     checked: boolean;
     onChange: ChangeEventHandler<HTMLInputElement>;
     testId?: string;
+    /** The row's classes, where it is laid out unlike the others. */
+    className?: string;
+    /** The input keeps the browser's own colour. */
+    plain?: boolean;
     children: ReactNode;
 }) {
     return (
-        <label className="flex items-center gap-2 text-xs text-ink-body cursor-pointer">
-            <input type={type} name={name} checked={checked} onChange={onChange} data-testid={testId} className="accent-accent" />
+        <label className={className}>
+            <input type={type} name={name} value={value} checked={checked} onChange={onChange} data-testid={testId} className={plain ? undefined : "accent-accent"} />
             {children}
         </label>
     );

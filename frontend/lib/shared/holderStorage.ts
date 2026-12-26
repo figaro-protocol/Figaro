@@ -13,7 +13,7 @@
  * (`holderPrefix`), and reads and writes nothing for a holder this module does
  * not accept (`usableHolder`).
  */
-import { isAddressHex } from "@figaro-protocol/sdk";
+import { hexEqual, isAddressHex } from "@figaro-protocol/sdk";
 import { listStorageKeys, removeStorage } from "@/lib/shared/storage";
 
 /** Whose entries a read or a write touches: the wallet connected, on the
@@ -28,6 +28,17 @@ export interface WitnessHolder {
 export function usableHolder(holder: WitnessHolder | null | undefined): WitnessHolder | null {
     if (!holder || !isAddressHex(holder.address)) return null;
     return Number.isSafeInteger(holder.chainId) && holder.chainId > 0 ? holder : null;
+}
+
+/** The refusal of a file that is no export of private filings. */
+export const NOT_A_FILINGS_EXPORT = "This file is not an export of private filings.";
+
+/** The refusal of a file that names another wallet or chain than the holder's. */
+export const EXPORTED_BY_ANOTHER_HOLDER = "This file was exported by another wallet or on another chain.";
+
+/** Whether the chain and wallet a file names are the holder's. */
+export function isSameHolder(file: { chainId?: unknown; address?: unknown }, holder: WitnessHolder): boolean {
+    return file.chainId === holder.chainId && typeof file.address === "string" && hexEqual(file.address, holder.address);
 }
 
 /** The holder's part of a storage key in `store`: the store's name, the

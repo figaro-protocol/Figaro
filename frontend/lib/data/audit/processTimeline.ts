@@ -19,6 +19,7 @@
 
 import { type Abi, type PublicClient } from "viem";
 import { tokenFigure } from "@/lib/shared/utils";
+import { isoBlockTimestamp } from "@/lib/shared/formatTimestamp";
 import { CORE_ABI, CONTRACTS, getAttestationCoordinator, getBatchVerifier } from "@/lib/core/contracts";
 import { ATTESTATION_COORDINATOR_ABI } from "@figaro-protocol/sdk";
 import type { ResolutionUniverse } from "@figaro-protocol/sdk";
@@ -170,6 +171,14 @@ export async function buildProcessTimeline(
     };
     const blockCache = new Map<string, number>();
     const events: TimelineEvent[] = [];
+    /** Where and when the chain logged an event, for one order. */
+    const eventBase = (log: { blockNumber: bigint; transactionHash?: `0x${string}` }, ts: number, orderHash: string | undefined) => ({
+        blockNumber: log.blockNumber,
+        timestamp: ts,
+        iso: isoBlockTimestamp(ts),
+        txHash: log.transactionHash!,
+        orderHash: orderHash ?? "",
+    });
     const participantSet = new Set<string>();
 
     // Summary accumulators
@@ -259,11 +268,7 @@ export async function buildProcessTimeline(
 
         events.push({
             label: "Order Committed",
-            blockNumber: log.blockNumber!,
-            timestamp: ts,
-            iso: new Date(ts * 1000).toISOString(),
-            txHash: log.transactionHash!,
-            orderHash: a.orderHash ?? "",
+            ...eventBase(log, ts, a.orderHash),
             eventName: "OrderCommitted",
             universe: log.universe,
             details: {
@@ -297,11 +302,7 @@ export async function buildProcessTimeline(
 
         events.push({
             label: "Order Resolved",
-            blockNumber: log.blockNumber!,
-            timestamp: ts,
-            iso: new Date(ts * 1000).toISOString(),
-            txHash: log.transactionHash!,
-            orderHash: a.orderHash ?? "",
+            ...eventBase(log, ts, a.orderHash),
             eventName: "OrderResolved",
             universe: log.universe,
             details: {
@@ -342,11 +343,7 @@ export async function buildProcessTimeline(
         const { clauseTitle, eventLabel } = describeAttestation(a.clauseId, stage);
         events.push({
             label: `${clauseTitle} — ${eventLabel}`,
-            blockNumber: log.blockNumber!,
-            timestamp: ts,
-            iso: new Date(ts * 1000).toISOString(),
-            txHash: log.transactionHash!,
-            orderHash: a.orderHash ?? "",
+            ...eventBase(log, ts, a.orderHash),
             eventName: "Attestation",
             universe: log.universe,
             details: {

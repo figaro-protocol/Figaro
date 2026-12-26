@@ -103,10 +103,8 @@ export function ContentDeliveryPanel({ orderHash, clauseKey, buyer, seller, path
             const evidence = prepareCompletionEvidence(spec, contentHashOfBytes(bytes));
             if (!evidence) throw new Error("The clause's spec marks no field for the delivered content's hash.");
             const { contentHash } = await sendContentDelivery(ctx.channel, {
-                myAddress: ctx.address, recipientAddress: ctx.counterparty, orderId: orderHash,
-                recipientPubKeyHex: ctx.peerPubKey,
+                ...ctx.envelope,
                 artifact: { name: file.name, mediaType: file.type || "application/octet-stream", bytes },
-                signAuth: ctx.signAuth,
                 blinding: evidence.blinding,
             });
             return {

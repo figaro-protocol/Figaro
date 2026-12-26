@@ -55,7 +55,7 @@ import { CommitActButton, CommitDeadlineHold, useCommitActReads } from "@/compon
 import { namedPathContract } from "@/lib/core/signedCommitment";
 import { OneWalletBothSidesNote } from "@/components/runtime/OneWalletBothSidesNote";
 import { SwapFundingPanel } from "@/app/(app)/s/checkout/_components/SwapFundingPanel";
-import { FundingAuthorizeFailedLine, bondShortfall, fundingActLabel, fundingRequestOf, fundingSymbolOf, marginHolds, shortOfBond } from "@/app/(app)/s/checkout/_components/swapFundingAct";
+import { FundingAuthorizeFailedLine, bondShortfall, fundingActLabel, fundingRequestOf, fundingSymbolOf, marginHolds, shortOfBond, fundingPanelProps } from "@/app/(app)/s/checkout/_components/swapFundingAct";
 import { useSwapFunding, fundingBlocksTheAct } from "@/lib/composability/useSwapFunding";
 import { useFundingMargin } from "@/lib/composability/useFundingMargin";
 import useTokenBalance from "@/lib/core/useTokenBalance";
@@ -75,7 +75,7 @@ import { tokenFigure, tokenFigureWithSymbol } from "@/lib/shared/utils";
 import { useCommitmentPayloadInbox, useIsUncommitted, type InboxEntry } from "@/lib/checkout/orderPendingSellerSignature";
 import { CONTRACTS } from "@/lib/core/contracts";
 import { isE2EMockSession } from "@/lib/shared/e2e";
-import { truncateHex } from "@/lib/shared/formatHex";
+import { truncateHex, shortHash } from "@/lib/shared/formatHex";
 import { nearResolveCeiling } from "@/lib/shared/resolveCeiling";
 import { StepIndicator } from "@/components/shared/StepIndicator";
 import { TransactionExplorerLink } from "@/components/shared/TransactionExplorerLink";
@@ -97,6 +97,9 @@ import { PresentationCheck } from "@/components/runtime/PresentationCheck";
 import { PresentationAttachPanel } from "@/components/runtime/PresentationAttachPanel";
 import { SignatureStatusLine } from "@/components/runtime/SignatureStatusLine";
 import { presentationRequestsHeldBy, withPresentations } from "@/lib/checkout/presentationCheck";
+
+/** The box a refusal of the order stands in. */
+const REFUSAL_BOX = "rounded border border-error/30 bg-error/10 px-3 py-2 text-xs text-error-fg";
 
 /** The reasons a sealed order that reached the wallet was not opened, in
  *  the order /sign states them. */
@@ -593,7 +596,7 @@ function SignPageContent() {
         bindingReadable && parsed && commitment ? [parsed, commitment, chainId, bindingPath] : null,
         async () => present(await readSellerBinding((parsed as CommitmentPayload).agreement, (commitment as CommitmentPayload["commitment"]).seller as `0x${string}`, chainId, bindingPath)),
     );
-    const sellerBinding = bindingRead.status === "present" ? bindingRead.value : null;
+    const sellerBinding = presentValue(bindingRead);
     // What the approval waits on: the terms check, and for a seller its binding.
     // A credential presentation the agreement asks for: checked once the terms
     // check has read the specs, for the contract the order is signed for. The
@@ -616,8 +619,8 @@ function SignPageContent() {
     // each signed line item matched to its listed item by id. The seller
     // signs the amount or declines; nothing here changes it.
     const { read: catalogsRead } = useRegisteredCatalogs();
-    const sellerCatalog = isSeller && commitment && catalogsRead.status === "present"
-        ? findListingByAddress(catalogsRead.value, commitment.seller) ?? null
+    const sellerCatalog = isSeller && commitment
+        ? findListingByAddress(presentValue(catalogsRead) ?? [], commitment.seller) ?? null
         : null;
     const listedToken = sellerCatalog?.defaultTokenAddress as `0x${string}` | undefined;
     const listedInAnotherToken = !!listedToken && !!approvalToken && !hexEqual(listedToken, approvalToken);
@@ -734,7 +737,7 @@ function SignPageContent() {
                     </h2>
 
                     {agreementCheck && !agreementCheck.ok && (
-                        <div className="rounded border border-error/30 bg-error/10 px-3 py-2 text-xs text-error-fg" data-testid="sign-agreement-invalid">
+                        <div className={REFUSAL_BOX} data-testid="sign-agreement-invalid">
                             {agreementCheck.unreadDesign !== null && (agreementCheck.refusedDesign ? (
                                 <p className="font-semibold mb-1 break-all" data-testid="sign-agreement-design-refused">
                                     {processDesignRefusedText(agreementCheck.unreadDesign, agreementCheck.refusedDesign)} Do not proceed.
@@ -851,7 +854,7 @@ function SignPageContent() {
                             <div className="flex justify-between">
                                 <span>Process</span>
                                 <span className="font-mono">
-                                    {truncateHex(commitment.processId, { head: 10, tail: 0 })}
+                                    {shortHash(commitment.processId)}
                                 </span>
                             </div>
                         )}
@@ -935,7 +938,7 @@ function SignPageContent() {
 
                     {/* Payment authorization before counter-signing */}
                     {needsMySignature && sellerBinding && !sellerBinding.ok && (
-                        <p className="rounded border border-error/30 bg-error/10 px-3 py-2 text-xs text-error-fg break-all" data-testid="sign-binding-refused">
+                        <p className={`${REFUSAL_BOX} break-all`} data-testid="sign-binding-refused">
                             {sellerBinding.reason}
                         </p>
                     )}
@@ -986,15 +989,9 @@ function SignPageContent() {
                             </Button>
                             {fundingOpen && (
                                 <SwapFundingPanel
-                                    candidates={sellerFundingCandidates}
+                                    {...fundingPanelProps(swapFunding, sellerMargin)}
                                     party={address as `0x${string}`}
                                     tokenSymbol={tokenSymbol ?? ""}
-                                    fundingToken={sellerFundingToken}
-                                    onSelect={setSellerFundingToken}
-                                    authorization={sellerFunding}
-                                    onAuthorize={() => swapFunding.authorize(sellerMargin.maxInput)}
-                                    authorizeCall={swapFunding.authorizeCall(sellerMargin.maxInput)}
-                                    margin={sellerMargin}
                                     shortfall={sellerShortfall}
                                 />
                             )}

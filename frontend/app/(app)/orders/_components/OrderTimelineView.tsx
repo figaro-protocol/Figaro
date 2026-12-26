@@ -56,7 +56,7 @@ import useProcessResolveCapacity from "@/hooks/useProcessResolveCapacity";
 import { useMemberListings } from "@/lib/registries/useMemberListings";
 import { displayNameForAddress } from "@/lib/registries/memberListing";
 import { describeAttestation } from "@/lib/shared/clauseSpecSource";
-import { truncateHex } from "@/lib/shared/formatHex";
+import { truncateHex, shortHash } from "@/lib/shared/formatHex";
 import { hexEqual } from "@/lib/shared/evm";
 import { nearResolveCeiling } from "@/lib/shared/resolveCeiling";
 import { counterpartyOf, partyRoleOf } from "@/lib/core/walletProcessQueries";
@@ -64,6 +64,7 @@ import { StatusPill, processTone } from "./StatusPill";
 import { PAGE_UNREAD_FRAME, PageEyebrow, PageUnread } from "@/components/shared/PageUnread";
 import { HistoryDisagreementNotice } from "@/components/runtime/HistoryDisagreementNotice";
 import { getAttestationCoordinator, getBatchVerifier } from "@/lib/core/contracts";
+import { presentValue } from "@/lib/shared/networkRead";
 
 /** One row of the timeline: its dot, title, the line under it and what backs the row. */
 function TimelineRow({ title, boundary, source, children, ...li }: {
@@ -95,7 +96,7 @@ export function OrderTimelineView({ processId }: Props) {
     const { read: listingsRead } = useMemberListings();
     // Names come only from listings the registry returned; an absent read
     // names no one (the address itself is shown).
-    const listings = listingsRead.status === "present" ? listingsRead.value : [];
+    const listings = presentValue(listingsRead) ?? [];
     const resolveCapacity = useProcessResolveCapacity(processId as `0x${string}`);
     const [filingsKeptRound, setFilingsKeptRound] = useState(0);
     const onFilingsKept = useCallback(() => setFilingsKeptRound((n) => n + 1), []);
@@ -135,7 +136,7 @@ export function OrderTimelineView({ processId }: Props) {
             <div className={PAGE_UNREAD_FRAME}>
                 <PageEyebrow>Order</PageEyebrow>
                 <p className="text-sm text-ink-body">
-                    No order is committed under process <code className="font-mono text-xs">{truncateHex(processId, { head: 10, tail: 0 })}</code>.
+                    No order is committed under process <code className="font-mono text-xs">{shortHash(processId)}</code>.
                 </p>
             </div>
         );

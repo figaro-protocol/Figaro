@@ -28,7 +28,7 @@ import { RowBoundary } from "@/components/data/RowBoundary";
 import type { Unread } from "@figaro-protocol/sdk/derive";
 import { readNetwork, type NetworkRead } from "@/lib/shared/networkRead";
 import type { Order } from "@/lib/core/store";
-import { orderCheckoutHashes } from "./orderCheckoutHashes";
+import { orderCheckoutHashes } from "@/lib/core/orderCheckoutHashes";
 
 /**
  * Clause evidence — the on-page rendering of the same `clauseData` +

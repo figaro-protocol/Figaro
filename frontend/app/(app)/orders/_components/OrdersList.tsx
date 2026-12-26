@@ -96,7 +96,7 @@ import { GasCostLine } from "@/components/runtime/GasCostLine";
 import { StatusPill, processTone } from "./StatusPill";
 import { CommitActButton, CommitDeadlineHold, useCommitActReads } from "@/components/runtime/CommitAct";
 import type { ContractCall } from "@/lib/shared/contractWrite";
-import { present, unreadOf, type NetworkRead } from "@/lib/shared/networkRead";
+import { present, unreadOf, type NetworkRead, presentValue } from "@/lib/shared/networkRead";
 import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
 
 
@@ -551,7 +551,7 @@ export function OrdersList() {
     const { read: listingsRead } = useMemberListings();
     // Names come only from listings the registry returned; an absent read
     // names no one (the address itself is shown).
-    const listings = useMemo(() => (listingsRead.status === "present" ? listingsRead.value : []), [listingsRead]);
+    const listings = useMemo(() => presentValue(listingsRead) ?? [], [listingsRead]);
     const isMock = isE2EMockSession();
 
     // Merge buyer + seller rows — the wallet sees every order it's on, deduped
@@ -567,7 +567,7 @@ export function OrdersList() {
         }
         return present([...byHash.values()].sort((a, b) => b.blockNumber - a.blockNumber));
     }, [buyer.read, seller.read]);
-    const rows = ordersRead.status === "present" ? ordersRead.value : [];
+    const rows = presentValue(ordersRead) ?? [];
 
     // YOUR TURN — relayed commitments awaiting my counter-signature (accept).
     const { pending: incoming, dismiss: dismissIncoming } = usePendingSellerSignature(awaitsMyCounterSign);

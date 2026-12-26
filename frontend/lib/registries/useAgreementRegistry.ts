@@ -37,7 +37,7 @@ import { AGREEMENT_KIND, getKeyRegistry } from "@/lib/registries/contracts";
 import { publicClient } from "@/lib/shared/publicClient";
 import { keyRegisterRevertMessage } from "@/lib/registries/registryRevertMessages";
 import type { RevertMessage } from "@/lib/shared/errors";
-import { createRegistryEventScan, keyRegistryRows, useDesurfaced } from "@/lib/registries/registryEventScan";
+import { createKeyRegistryScan, useDesurfaced } from "@/lib/registries/registryEventScan";
 import { fetchPinnedDocument, readRegistryBinding } from "@/lib/registries/registryDocument";
 
 
@@ -60,16 +60,11 @@ export function agreementRegisterRevertMessage(agreementHash: string): RevertMes
     );
 }
 
-const useAgreementRegistryScan = createRegistryEventScan<PublishedAgreement>({
-    getRegistry: getKeyRegistry,
-    kind: AGREEMENT_KIND,
-    abi: KEY_REGISTRY_ABI,
-    registeredEventName: "Registered",
-    withdrawnEventName: "DepositWithdrawn",
-    label: "usePublishedAgreements",
-    toRows: (registeredLogs, withdrawnLogs) =>
-        keyRegistryRows(registeredLogs, withdrawnLogs, AGREEMENT_KIND).map(({ key, ...row }): PublishedAgreement => ({ agreementHash: key, ...row })),
-});
+const useAgreementRegistryScan = createKeyRegistryScan(
+    AGREEMENT_KIND,
+    "usePublishedAgreements",
+    ({ key, ...row }): PublishedAgreement => ({ agreementHash: key, ...row }),
+);
 
 /** Every registered agreement, most recent first. The network-wide read drops
  *  withdrawn stakes (withdraw = de-surface: the drawer offers only LIVE

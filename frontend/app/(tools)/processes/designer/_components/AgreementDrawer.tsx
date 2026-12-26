@@ -46,7 +46,7 @@ import { hexEqual } from "@/lib/shared/evm";
 import { ClausesByArticle } from "@/components/runtime/ClausesByArticle";
 import { FieldControl } from "@/components/runtime/FieldControl";
 import { RegistryListState } from "@/components/shared/RegistryListState";
-import { mapRead } from "@/lib/shared/networkRead";
+import { mapRead, presentValue } from "@/lib/shared/networkRead";
 
 interface Props {
     /** Currently-selected order. May be null in `embedded` mode (renders an
@@ -399,7 +399,7 @@ function RegisteredAgreementsPanel({
 }) {
     const { busy: registering, error: registerError, run: runRegister } = useBusyAction();
     const { read: agreementsRead, refetch: refetchAgreements } = usePublishedAgreements(undefined);
-    const liveAgreements = agreementsRead.status === "present" ? agreementsRead.value : null;
+    const liveAgreements = presentValue(agreementsRead);
     // Re-renders as each document is read and verified (the labels read the
     // session cache).
     useRegisteredAgreementsVersion();
@@ -560,7 +560,7 @@ function ClauseRegistryPanel({
     // unfiltered by design).
     const { read: clausesRead } = useAllRegisteredClauses();
     const registeredClauses = useMemo(
-        () => (clausesRead.status === "present" ? clausesRead.value.filter(isLiveRegistration) : null),
+        () => presentValue(clausesRead)?.filter(isLiveRegistration) ?? null,
         [clausesRead],
     );
     const { version: clauseSpecsVersion } = useClauseSpecs();

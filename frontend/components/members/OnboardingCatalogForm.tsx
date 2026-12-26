@@ -47,6 +47,7 @@ import {
     catalogFieldsOfClause,
     validateCatalogClauseValues,
 } from "@/lib/registries/catalogClauseValues";
+import { ChoiceRow } from "@/components/ui/ChoiceRow";
 
 /**
  * The catalog step of the onboarding wizard. Collects the catalog items —
@@ -368,30 +369,21 @@ export function OnboardingCatalogForm({
                     <span className="text-xs font-semibold text-ink-heading">
                         Unit system
                     </span>
-                    <label className="flex items-center gap-1.5 text-sm cursor-pointer">
-                        {/* Raw: a radio, which the Input primitive does not model. */}
-                        <input
+                    {([["metric", "Metric (g, ml)"], ["imperial", "Imperial (oz, fl oz)"]] as const).map(([system, words]) => (
+                        <ChoiceRow
+                            key={system}
                             type="radio"
                             name="unit-system"
-                            value="metric"
-                            checked={unitSystem === "metric"}
-                            onChange={() => setUnitSystem("metric")}
-                            data-testid="unit-system-metric"
-                        />
-                        Metric (g, ml)
-                    </label>
-                    <label className="flex items-center gap-1.5 text-sm cursor-pointer">
-                        {/* Raw: a radio, which the Input primitive does not model. */}
-                        <input
-                            type="radio"
-                            name="unit-system"
-                            value="imperial"
-                            checked={unitSystem === "imperial"}
-                            onChange={() => setUnitSystem("imperial")}
-                            data-testid="unit-system-imperial"
-                        />
-                        Imperial (oz, fl oz)
-                    </label>
+                            value={system}
+                            checked={unitSystem === system}
+                            onChange={() => setUnitSystem(system)}
+                            testId={`unit-system-${system}`}
+                            className="flex items-center gap-1.5 text-sm cursor-pointer"
+                            plain
+                        >
+                            {words}
+                        </ChoiceRow>
+                    ))}
                     <p className="text-xs text-ink-muted">
                         Stored as metric; the editor + buyer-facing display use this preference.
                     </p>
@@ -661,15 +653,15 @@ function ItemRow({ item, index, priceSymbol, unitSystem, catalogClauses, onChang
                 lead="Item properties the process designs you bound ask for (all optional)"
             />
 
-            <label className="flex items-center gap-2 text-sm text-ink-body cursor-pointer">
-                {/* Raw: a checkbox, which the Input primitive does not model. */}
-                <input
-                    type="checkbox"
-                    checked={item.available}
-                    onChange={(e) => onChange("available", e.target.checked)}
-                />
+            <ChoiceRow
+                type="checkbox"
+                checked={item.available}
+                onChange={(e) => onChange("available", e.target.checked)}
+                className="flex items-center gap-2 text-sm text-ink-body cursor-pointer"
+                plain
+            >
                 Available now
-            </label>
+            </ChoiceRow>
         </Card>
     );
 }

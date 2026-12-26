@@ -25,7 +25,7 @@ import type { HeldWitnessReader } from "@/lib/core/witnessContent";
 import type { AttestationRecord } from "@/lib/core/attestationIndexer";
 import type { Unread } from "@figaro-protocol/sdk/derive";
 import { hexEqual } from "@/lib/shared/evm";
-import type { ExtractedDocument } from "./types";
+import { documentHeader, type ExtractedDocument } from "./types";
 import { attestationContentFields, attestationIsWitness, clauseIsProcessLog, getClauseSpec } from "@/lib/shared/clauseSpecSource";
 
 interface ProcessLogEntry {
@@ -147,12 +147,7 @@ export function extractProcessLogs(
     }
 
     return {
-        title: "Sovereign process logs",
-        orderHash: order.orderHash,
-        processId: order.processId,
-        checkoutHash: order.checkoutHash ?? "0x",
-        buyer: order.buyer,
-        seller: order.seller,
+        ...documentHeader(order, "Sovereign process logs"),
         logs: Array.from(groups.values()),
         missing,
     };

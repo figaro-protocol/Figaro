@@ -1,6 +1,6 @@
 import type { Chain } from "viem";
 import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
-import { proxyEmpty, type ConstantLine } from "@/lib/shared/compareRelease";
+import { proxyEmpty, type ConstantLine, isCodeMatch } from "@/lib/shared/compareRelease";
 import { AddressSecondLooks } from "./AddressSecondLooks";
 import type { ContractRow, OutsideRow } from "./useReleaseCheck";
 
@@ -107,7 +107,7 @@ export function ContractCodeRow({ row, context }: { row: ContractRow; context: R
             </li>
         );
     }
-    const matched = row.verdict.state === "match" || row.verdict.state === "metadata-only";
+    const matched = isCodeMatch(row.verdict);
     return (
         <li className="space-y-2 border-t border-default pt-4" data-testid={`contracts-row-${row.key}`}>
             <h3 className="text-sm font-semibold text-ink-heading">
