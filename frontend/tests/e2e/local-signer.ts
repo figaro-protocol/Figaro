@@ -80,9 +80,15 @@ export async function attachLocalSigner(
         chain: Chain;
         rpcUrl: string;
         defaultAccount?: `0x${string}`;
+        /** Told each request the bridge is asked, before it answers it. */
+        onRequest?: (method: string, params: unknown[]) => void;
     },
 ): Promise<void> {
-    await ctx.exposeFunction('__FIGARO_LOCAL_SIGN__', makeLocalSignHandler(opts.accounts, opts.chain, opts.rpcUrl));
+    const sign = makeLocalSignHandler(opts.accounts, opts.chain, opts.rpcUrl);
+    await ctx.exposeFunction('__FIGARO_LOCAL_SIGN__', (method: string, params: unknown[]) => {
+        opts.onRequest?.(method, params);
+        return sign(method, params);
+    });
     const cfg = {
         addrs: opts.accounts.map((a) => a.address.toLowerCase()),
         chain: {
