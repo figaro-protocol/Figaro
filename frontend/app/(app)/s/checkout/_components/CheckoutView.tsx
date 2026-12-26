@@ -41,7 +41,6 @@ import {
     planSubOrderSellers,
     rootAgreementOf,
     readUtilityTokenPin,
-    resolveSubOrderPricing,
     agreementClauses,
     acceptedPaths,
     isDecimalAmountString,

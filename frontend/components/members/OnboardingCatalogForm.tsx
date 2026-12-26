@@ -36,7 +36,6 @@ import {
     volumeUnitLabel,
 } from "@/lib/registries/unitConversion";
 import { hexEqual } from "@/lib/shared/evm";
-import { truncateHex } from "@/lib/shared/formatHex";
 import { plural } from "@/lib/shared/utils";
 import { ClauseValuesEditor } from "@/components/members/ClauseValuesEditor";
 import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
