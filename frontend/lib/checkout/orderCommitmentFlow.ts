@@ -86,6 +86,7 @@ import { keepSentOrder, rememberSignedUnsent } from "@/lib/checkout/signedUnsent
 import { keepCommittedPrivateClauses, keepOwnPresentations } from "@/lib/core/witnessContent";
 import { availabilityAnswer, buildCounterDraft, validateDraft, validatePublicDraft, type CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { commitSignedOrder } from "@/lib/core/orderCommitted";
+import { sealingKeyHoldOf } from "@/lib/shared/sealingKeyHoldLine";
 import { committedRowCommitment, commitmentOrderHash, commitmentOrderHashes, pathContract } from "@/lib/core/signedCommitment";
 import { signedPath } from "@/lib/core/relayTransport";
 import { payloadPath } from "@/lib/checkout/pathChoice";
@@ -105,7 +106,7 @@ import { profileReaderForChain } from "@/lib/registries/profileFetcher";
  *  `onNotSent`): no push channel is open for this wallet, its seller publishes
  *  no sealing key, or its
  *  seller's member profile could not be read. */
-export type NotSentReason = "no-push-channel" | "no-sealing-key" | "key-read-failed";
+export type NotSentReason = "no-push-channel" | "no-sealing-key" | "unbound-sealing-key" | "key-read-failed";
 
 export interface BuyerFundingRequest {
     inputToken: Hex;
@@ -723,9 +724,11 @@ export function useOrderCommitmentFlow() {
                 keepSentOrder({ address, chainId, payload });
             } catch (cause: unknown) {
                 rememberSignedUnsent({ address, chainId, payload });
+                const hold = sealingKeyHoldOf(cause);
                 const reason: NotSentReason | null = cause instanceof NoPushChannelError ? "no-push-channel"
-                    : cause instanceof NoSealingKeyError ? "no-sealing-key"
-                    : cause instanceof SealingKeyReadFailedError ? "key-read-failed"
+                    : hold === "no-key" ? "no-sealing-key"
+                    : hold === "unbound-key" ? "unbound-sealing-key"
+                    : hold === "read-failed" ? "key-read-failed"
                     : null;
                 if (!reason) throw cause;
                 opts?.onNotSent?.(payload, reason);

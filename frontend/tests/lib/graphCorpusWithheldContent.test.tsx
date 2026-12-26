@@ -85,7 +85,7 @@ describe("/data/explore draws the chain's graphs before the gateway answers for 
 
     it("holds at most eight content reads open at once, and still asks for every one", async () => {
         const many = Array.from({ length: 20 }, (_, i) => attestationLog({
-            ...withheldA.args, address: COORDINATOR, blockNumber: BigInt(10 + i), contentRef: word(0x500 + i),
+            ...(withheldA.args as Parameters<typeof attestationLog>[0]), address: COORDINATOR, blockNumber: BigInt(10 + i), contentRef: word(0x500 + i),
         }));
         cachedGetLogsMock.mockImplementation(async (_id: number, opts: { address: string; eventName: string }) =>
             (opts.eventName === "Attestation" && opts.address.toLowerCase() === COORDINATOR ? many : []));

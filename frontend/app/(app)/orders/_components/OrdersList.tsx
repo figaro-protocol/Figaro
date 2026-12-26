@@ -60,9 +60,6 @@ import {
 import { useRuntimeServices } from "@/lib/data/runtimeServicesContext";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import {
-    NoSealingKeyError,
-    SealingKeyReadFailedError,
-    UnboundSealingKeyError,
     orderLinkText,
     prepareOrder,
     sealingKeyReaderFor,
@@ -89,7 +86,7 @@ import useTokenDecimals from "@/lib/core/useTokenDecimals";
 import type { KnownRelay } from "@/lib/core/useRelayActions";
 import { RelayPanel } from "@/components/runtime/RelayPanel";
 import { SealingKeyHoldNotice } from "@/components/runtime/SealingKeyHoldNotice";
-import type { SealingKeyHold } from "@/lib/shared/sealingKeyHoldLine";
+import { sealingKeyHoldOf, type SealingKeyHold } from "@/lib/shared/sealingKeyHoldLine";
 import { TokenContractPanel } from "@/components/runtime/TokenContractPanel";
 import { GasCostLine } from "@/components/runtime/GasCostLine";
 import { StatusPill, processTone } from "./StatusPill";
@@ -262,14 +259,6 @@ export function YourTurnCard({ act, payload, onAct, onDismiss, isActing, sending
     );
 }
 
-/** The hold a send or a copy ran into, or null for any other failure. */
-export function unsentHoldOf(error: unknown): SealingKeyHold | null {
-    if (error instanceof UnboundSealingKeyError) return "unbound-key";
-    if (error instanceof NoSealingKeyError) return "no-key";
-    if (error instanceof SealingKeyReadFailedError) return "read-failed";
-    return null;
-}
-
 /** The row's test id for each hold. */
 const UNSENT_HOLD_TEST_ID: Record<SealingKeyHold, string> = {
     "read-failed": "order-unsent-key-read-failed",
@@ -315,7 +304,7 @@ export function SignedUnsentRow({
                 orderId: entry.orderId,
             }));
         } catch (cause) {
-            onHold(unsentHoldOf(cause));
+            onHold(sealingKeyHoldOf(cause));
             return;
         }
         onHold(null);
@@ -641,7 +630,7 @@ export function OrdersList() {
             keepSentOrder({ address, chainId, payload: entry.payload });
         }, (error) => {
             // A hold is told by its own line, not as a failure.
-            const hold = unsentHoldOf(error);
+            const hold = sealingKeyHoldOf(error);
             if (hold) holdUnsent(entry.orderId, hold);
             return hold ? null : extractErrorMessage(error, "Failed to send the order.");
         });

@@ -784,4 +784,14 @@ describe("the order's deadline, read against the chain once the party has confir
         expect(DEADLINE_PASSED_TEXT).toBe("Its deadline has passed on the chain, so this order can no longer be sent.");
         expect(CHAIN_TIME_UNREAD_TEXT).toBe("The chain\u2019s time could not be read, so it is not known whether the deadline has passed; nothing is offered until it is read.");
     });
+
+    it("a share held for a seller whose key its wallet did not sign tells onNotSent that case, not a missing key", async () => {
+        sessionStorage.clear();
+        const { UnboundSealingKeyError } = await import("@/lib/data/handoff/sealedOrders");
+        shareSignedOrder.mockImplementationOnce(async () => { throw new UnboundSealingKeyError(SELLER, "unsigned"); });
+        const onNotSent = vi.fn();
+        const { result } = renderHook(() => useOrderCommitmentFlow());
+        const { value } = await run(() => (result.current.signAndShare as (...a: unknown[]) => Promise<CommitmentPayload>)(preview(), undefined, { onNotSent }));
+        expect(onNotSent).toHaveBeenCalledWith(value, "unbound-sealing-key");
+    });
 });

@@ -5,9 +5,26 @@
  * that shows the hold takes its words from here.
  */
 
+import { NoSealingKeyError, SealingKeyReadFailedError, UnboundSealingKeyError } from "@/lib/data/handoff/sealedOrders";
+
 /** Why nothing leaves: the profile could not be read, it publishes no sealing
  *  key, or it publishes one its wallet did not sign. */
 export type SealingKeyHold = "read-failed" | "no-key" | "unbound-key";
+
+/** The hold a send or a copy ran into, or null for any other failure. The
+ *  unsigned key's error extends the missing key's, so it is asked first. */
+export function sealingKeyHoldOf(error: unknown): SealingKeyHold | null {
+    if (error instanceof UnboundSealingKeyError) return "unbound-key";
+    if (error instanceof NoSealingKeyError) return "no-key";
+    if (error instanceof SealingKeyReadFailedError) return "read-failed";
+    return null;
+}
+
+/** What a line about a seller that got nothing says of its key, by case. */
+export const SELLER_KEY_LACK: Record<Exclude<SealingKeyHold, "read-failed">, string> = {
+    "no-key": "the seller publishes no sealing key, and must publish one first",
+    "unbound-key": "the seller publishes a sealing key its wallet did not sign, and must publish it again, signed by its wallet",
+};
 
 /** What is held back: a seller's answer before it signs (`answer`), a signed
  *  order waiting to go (`order`), or a send or copy that was just tried

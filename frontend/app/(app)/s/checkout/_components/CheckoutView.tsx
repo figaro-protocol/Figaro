@@ -80,6 +80,7 @@ import {
     translateListedPrice,
     type ListedPriceTranslation,
 } from "@/lib/composability/swapFunding";
+import { SELLER_KEY_LACK } from "@/lib/shared/sealingKeyHoldLine";
 import { SwapFundingPanel } from "./SwapFundingPanel";
 import { assertDeadlineStands } from "@/lib/checkout/commitDeadline";
 import { FundingAuthorizeFailedLine, bondShortfall, fundingActLabel, fundingRequestOf, fundingSymbolOf, marginHolds, shortOfBond, fundingPanelProps } from "./swapFundingAct";
@@ -147,8 +148,13 @@ const NOT_SENT_LINES: Record<NotSentReason, { testId: string; why: string; next:
     },
     "no-sealing-key": {
         testId: "checkout-sub-orders-no-sealing-key",
-        why: "its seller publishes no sealing key signed by its wallet, and an order goes only sealed.",
-        next: "send each one from there once its seller publishes its sealing key from its wallet.",
+        why: `${SELLER_KEY_LACK["no-key"]}; an order goes only sealed.`,
+        next: "send each one from there once its seller has published one.",
+    },
+    "unbound-sealing-key": {
+        testId: "checkout-sub-orders-unbound-key",
+        why: `${SELLER_KEY_LACK["unbound-key"]}; an order goes only sealed.`,
+        next: "send each one from there once its seller has published it again.",
     },
     "key-read-failed": {
         testId: "checkout-sub-orders-key-read-failed",
