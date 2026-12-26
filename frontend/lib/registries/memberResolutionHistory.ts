@@ -57,9 +57,9 @@ function getBigIntArg(log: IndexedLog, key: string): bigint {
 }
 
 /**
- * Reconstruct a seller's full public-graph resolution history from the OrderCommitted
- * / OrderResolved process graph and the disclosure graph — all keyed to one
- * address. Every figure folds BOTH resolution paths: the order and process
+ * Reconstruct a wallet's full public-graph resolution history, as buyer or
+ * seller, from the OrderCommitted / OrderResolved process graph and the
+ * disclosure graph — all keyed to one address. Every figure folds BOTH resolution paths: the order and process
  * readers (`lib/core/indexer`) read FigaroCore and FigaroBatchVerifier, which
  * emits the same `OrderCommitted` / `OrderResolved` events for every batched
  * order, each stream address-filtered; the attestation tallies read the
@@ -68,7 +68,7 @@ function getBigIntArg(log: IndexedLog, key: string): bigint {
  * the other; the fold is the reader's. Every scan and the block read go
  * through one view (`openHistoryView`), so the history is one endpoint's.
  */
-export async function getSellerResolutionHistory(
+export async function getBuyerOrSellerResolutionHistory(
     chainId: number,
     seller: string,
 ): Promise<MemberResolutionIndicators> {

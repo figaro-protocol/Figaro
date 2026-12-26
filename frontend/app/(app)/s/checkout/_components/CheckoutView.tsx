@@ -41,7 +41,6 @@ import {
     planSubOrderSellers,
     rootAgreementOf,
     readUtilityTokenPin,
-    resolveSubOrderPricing,
     agreementClauses,
     acceptedPaths,
     isDecimalAmountString,
@@ -284,7 +283,7 @@ export function CheckoutView({ sellerAddress }: Props) {
     );
     const batchPossible = verifierNamed && batchShared(sellersPaths);
     const checkoutRelays = useCheckedRelay(relayParties, batchPossible);
-    const checkoutRelay = checkoutRelays.read.status === "present" ? checkoutRelays.read.value.relay : null;
+    const checkoutRelay = checkoutRelays.relay;
     const batchPayable = useBatchPayable(checkoutRelay, buyer as `0x${string}` | undefined);
     const pathsOffered = offeredPaths(sellersPaths, {
         verifier: verifierNamed,

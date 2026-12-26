@@ -101,7 +101,7 @@ import type { NetworkRead } from "@/lib/shared/networkRead";
 import { NO_PUSH_CHANNEL_LINE } from "@/lib/data/handoff/nullChannel";
 import { useRuntimeServices } from "@/lib/data/runtimeServicesContext";
 import { specSource } from "@/lib/shared/clauseSpecSource";
-import { tokenFigure } from "@/lib/shared/utils";
+import { plural, tokenFigure } from "@/lib/shared/utils";
 import { hexEqual } from "@/lib/shared/evm";
 import { getE2EModeSession } from "@/lib/shared/e2e";
 import { bindsProcessDesign } from "@/lib/registries/memberListing";
@@ -421,7 +421,7 @@ export async function countReplySignatures<D extends { address: string; endpoint
     return { count, channelKeyed };
 }
 
-const signatures = (n: number) => `${n} signature${n === 1 ? "" : "s"}`;
+const signatures = (n: number) => plural(n, "signature", "signatures");
 
 /** The line that states every reply-key signature a race may ask, before
  *  the first is asked; empty when it asks none. */

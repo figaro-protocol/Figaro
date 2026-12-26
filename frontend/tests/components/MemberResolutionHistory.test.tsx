@@ -14,7 +14,7 @@ vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: VERIFIER }, coordinator: () => undefined, batchVerifier: () => VERIFIER }));
 
 import { MemberResolutionHistory } from "@/components/runtime/MemberResolutionHistory";
-import { getSellerResolutionHistory, type MemberResolutionIndicators as ResolutionHistory } from "@/lib/registries/memberResolutionHistory";
+import { getBuyerOrSellerResolutionHistory, type MemberResolutionIndicators as ResolutionHistory } from "@/lib/registries/memberResolutionHistory";
 import { SELLER } from "../support/parties";
 
 const WITH_HISTORY: ResolutionHistory = {
@@ -84,7 +84,7 @@ describe("MemberResolutionHistory", () => {
         };
         cachedGetLogsMock.mockImplementation(async (_id: number, opts: { address: string; eventName: string }) =>
             opts.address === VERIFIER ? verifierRows[opts.eventName] ?? [] : []);
-        const record = await getSellerResolutionHistory(31337, SELLER);
+        const record = await getBuyerOrSellerResolutionHistory(31337, SELLER);
         render(<MemberResolutionHistory record={record} isLoading={false} />);
         expect(screen.queryByTestId("track-record-empty")).toBeNull();
         expect(screen.getByTestId("track-stat-completed")).toHaveTextContent("1");

@@ -229,21 +229,27 @@ export function DesignerCanvas({ seed }: { seed: DesignerSeed }) {
     const [everLoaded, setEverLoaded] = useState(false);
     if (loaded && !everLoaded) setEverLoaded(true);
     const latched = everLoaded || loaded;
+    // The page's one top heading: a saved draft is the edit page, any other
+    // canvas the new design's.
+    const heading = <h1 className="sr-only">{seed.kind === "draft" ? "Edit process design" : "New process design"}</h1>;
     // A registry read that ended with no clauses shows no canvas and no
     // loading line for a read that is not in flight; when the read failed,
     // the one line that says the network could not be read.
     if (failed && !latched) return readFailed ? <NetworkReadFailedNotice what="the registered clauses" testId="designer-specs-read-failed" /> : null;
     if (!latched) {
         return (
-            <p className="text-sm text-ink-muted" data-testid="designer-specs-loading">
-                Loading registered clauses…
-            </p>
+            <>
+                {heading}
+                <p className="text-sm text-ink-muted" data-testid="designer-specs-loading">
+                    Loading registered clauses…
+                </p>
+            </>
         );
     }
-    return <DesignerCanvasInner seed={seed} />;
+    return <DesignerCanvasInner seed={seed} heading={heading} />;
 }
 
-function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
+function DesignerCanvasInner({ seed, heading }: { seed: DesignerSeed; heading: ReactNode }) {
     const router = useRouter();
     const searchParams = useSearchParams();
 
@@ -739,8 +745,7 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
 
     return (
         <div className="flex-1 min-h-0 bg-canvas flex flex-col overflow-hidden">
-            {/* The canvas of a saved draft is the edit page: its one top heading. */}
-            {seed.kind === "draft" && <h1 className="sr-only">Edit process design</h1>}
+            {heading}
             <div
                 data-testid="designer-canvas-toolbar"
                 className="h-[48px] shrink-0 px-6 border-b border-default bg-paper flex items-center gap-3 overflow-hidden"
