@@ -186,6 +186,12 @@ jobs:
             # allocation, its test fails, and it is written down as caught.
             # The limit is the test binaries' alone (cargo's runner for the
             # target), never the compiler's.
+            # One relay test cannot run under that limit: SP1's executor maps
+            # the guest's whole address range as shared memory, far past
+            # 4 GiB, and fails to allocate it (run 51861092697, where every
+            # shard's unmutated baseline failed on it). The relay's shards
+            # skip that test, so a mutant it alone catches is counted as
+            # missed and read by hand, as the header says of the dependents.
             - name: cargo mutants --shard
               id: run
               working-directory: ./prover
@@ -197,7 +203,9 @@ jobs:
                   set +e -uo pipefail
                   out="$RUNNER_TEMP/mutants"
                   mkdir -p "$out"
-                  cargo mutants --in-place -p "$CRATE" --sharding round-robin --shard "$SHARD/$OF" -o "$out" > "$out/console.log" 2>&1
+                  skip=()
+                  if [ "$CRATE" = "figaro-sequencer" ]; then skip=(-- -- --skip the_relay_s_prover_runs_the_guest_on_the_canonical_batch); fi
+                  cargo mutants --in-place -p "$CRATE" --sharding round-robin --shard "$SHARD/$OF" -o "$out" "${skip[@]}" > "$out/console.log" 2>&1
                   code=$?
                   tail -40 "$out/console.log"
                   echo "code=$code" >> "$GITHUB_OUTPUT"
