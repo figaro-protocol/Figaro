@@ -31,7 +31,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { useConnection } from "wagmi";
 import {
     activeChain,
-    chainById,
+    chainName,
     deploymentOn,
     hrefNaming,
     listedDeployments,
@@ -108,7 +108,7 @@ export function PageDeploymentNotice() {
     );
     // Two deployments on one chain are told apart by the head of their Core.
     const label = (record: (typeof others)[number]) => {
-        const name = chainById(record.chainId)?.name ?? `chain ${record.chainId}`;
+        const name = chainName(record.chainId);
         const shared = listedDeployments().filter((r) => r.chainId === record.chainId).length > 1;
         return shared ? `${name} (Core ${shortHash(record.figaroCore)})` : name;
     };

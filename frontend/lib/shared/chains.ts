@@ -194,6 +194,12 @@ export function chainById(id: number): Chain | undefined {
     return undefined;
 }
 
+/** What a chain id is called: the name in viem's definition, else the id
+ *  itself for a chain the registry does not know. */
+export function chainName(id: number): string {
+    return chainById(id)?.name ?? `chain ${id}`;
+}
+
 /** The page a chain's own explorer (viem's `blockExplorers.default`) serves
  *  for a transaction or an address. */
 export function explorerUrl(explorer: { url: string }, kind: "tx" | "address", id: string): string {
