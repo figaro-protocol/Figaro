@@ -18,6 +18,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import "../support/noAnalyst";
 import { COORDINATOR, CORE, VERIFIER } from "../support/parties";
 import { act, render, screen, waitFor } from "@testing-library/react";
+import { attestationLog, word } from "./__fixtures__/coreLogs";
 import { ATTESTED_CLAUSE as CLAUSE, batchedAttestation as withheldB, cachedGetLogsMock, CLIENT, directAttestation as withheldA } from "../support/graphCorpusNet";
 
 const { gateway, NO_PROCESS_DESIGNS, params } = vi.hoisted(() => ({
@@ -80,5 +81,25 @@ describe("/data/explore draws the chain's graphs before the gateway answers for 
         });
         await waitFor(() => expect(screen.getByTestId("corpus-line").textContent).toMatch(/substance recovered for 0 of the 2 most recent\./));
         expect(screen.getByTestId("corpus-line").textContent).toMatch(/2 attestations across 1 clause family/);
+    });
+
+    it("holds at most eight content reads open at once, and still asks for every one", async () => {
+        const many = Array.from({ length: 20 }, (_, i) => attestationLog({
+            ...withheldA.args, address: COORDINATOR, blockNumber: BigInt(10 + i), contentRef: word(0x500 + i),
+        }));
+        cachedGetLogsMock.mockImplementation(async (_id: number, opts: { address: string; eventName: string }) =>
+            (opts.eventName === "Attestation" && opts.address.toLowerCase() === COORDINATOR ? many : []));
+
+        render(<DataExplorer />);
+
+        await waitFor(() => expect(gateway.asked).toBe(8));
+        await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+        expect(gateway.asked).toBe(8);
+        for (const asked of [16, 20]) {
+            await act(async () => { gateway.release?.(); await new Promise((r) => setTimeout(r, 0)); });
+            await waitFor(() => expect(gateway.asked).toBe(asked));
+        }
+        await act(async () => { gateway.release?.(); await new Promise((r) => setTimeout(r, 0)); });
+        await waitFor(() => expect(screen.getByTestId("corpus-line").textContent).toMatch(/substance recovered for 0 of the 20 most recent\./));
     });
 });
