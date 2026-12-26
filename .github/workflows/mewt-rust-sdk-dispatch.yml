@@ -108,32 +108,24 @@ env:
     SITE_TEST_CMD: "npm --prefix frontend test -- related --run --silent=true"
 
 jobs:
+    commit:
+        name: Validate the commit input
+        uses: ./.github/workflows/commit-gate.yml
+        with:
+            commit: ${{ inputs.commit }}
+
     preflight:
         name: Validate the input, list the source files
+        needs: commit
         runs-on: ubuntu-24.04
         timeout-minutes: 5
         outputs:
-            sha: ${{ steps.v.outputs.sha }}
             matrix: ${{ steps.files.outputs.matrix }}
         steps:
             - name: Checkout the commit
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
-
-            - name: Validate the commit input
-              id: v
-              uses: ./.github/actions/validate-commit
-              with:
-                  commit: ${{ inputs.commit }}
-
-            # The checkout is the ref the workflow was started from, never a
-            # commit an input names. The input states which commit the result
-            # is for, and the job refuses another.
-            - name: Check that HEAD is the commit
-              uses: ./.github/actions/check-head
-              with:
-                  commit: ${{ steps.v.outputs.sha }}
 
             # A git pathspec's `*` matches across `/`, so each pattern takes
             # the files at every depth.
@@ -175,14 +167,14 @@ jobs:
 
     mewt:
         name: mewt ${{ matrix.target }} ${{ matrix.group }}
-        needs: preflight
+        needs: [commit, preflight]
         runs-on: ubuntu-24.04
         timeout-minutes: 355
         strategy:
             fail-fast: false
             matrix: ${{ fromJSON(needs.preflight.outputs.matrix) }}
         env:
-            COMMIT: ${{ needs.preflight.outputs.sha }}
+            COMMIT: ${{ needs.commit.outputs.sha }}
             SUITE: ${{ matrix.suite }}
             TARGET: ${{ matrix.target }}
             GROUP: ${{ matrix.group }}
@@ -251,7 +243,7 @@ jobs:
                   test-cmd: ${{ matrix.suite == 'rust' && env.RUST_TEST_CMD || matrix.suite == 'sdk' && env.SDK_TEST_CMD || steps.select.outputs.cmd }}
                   test-timeout: ${{ matrix.suite == 'rust' && 1800 || 600 }}
                   tree-paths: prover/lib sdk/src frontend/app frontend/components frontend/hooks frontend/lib
-                  artifact: mewt-rust-sdk-${{ needs.preflight.outputs.sha }}-${{ strategy.job-index }}
+                  artifact: mewt-rust-sdk-${{ needs.commit.outputs.sha }}-${{ strategy.job-index }}
 
             # The verdict mewt-dispatch.yml reads, with no list of read survivors
             # yet: every uncaught mutant fails the job until
