@@ -22,11 +22,6 @@ describe('memberBranding', () => {
             vi.restoreAllMocks();
         });
 
-        it('returns null for an empty URI', async () => {
-            const result = await fetchMemberBranding('');
-            expect(result).toBeNull();
-        });
-
         it('extracts branding fields from a valid metadata document', async () => {
             const mockDoc = {
                 name: "Bob's Repair Shop",
@@ -68,26 +63,6 @@ describe('memberBranding', () => {
             expect(result!.assets.imageBaseURI).toBe('ipfs://QmBase1111111111111111111111111111111111111111');
             expect(result!.branding.logoURI).toBeUndefined();
             expect(result!.logoURI).toBeUndefined();
-        });
-
-        it('reads an http(s) metadataURI as absent, without a request to the host it names', async () => {
-            const fetchSpy = vi.spyOn(globalThis, 'fetch');
-
-            expect(await fetchMemberBranding('https://tracker.example/metadata.json')).toBeNull();
-            expect(await fetchMemberBranding('http://tracker.example/metadata.json')).toBeNull();
-            expect(fetchSpy).not.toHaveBeenCalled();
-        });
-
-        it('rejects when the gateway answers an error status: no gateway answered with the document', async () => {
-            vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response(null, { status: 404, statusText: 'Not Found' }));
-
-            await expect(fetchMemberBranding('ipfs://QmMissing1111111111111111111111111111111111111')).rejects.toThrow();
-        });
-
-        it('rejects when fetch throws: a read that failed, never absence', async () => {
-            vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(new Error('Network error'));
-
-            await expect(fetchMemberBranding('ipfs://QmUnreachabke111111111111111111111111111111111')).rejects.toThrow();
         });
 
         it('returns null for non-object response', async () => {

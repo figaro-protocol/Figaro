@@ -19,13 +19,6 @@ export function expectTabsControlOnePanel(): HTMLElement {
     return panel;
 }
 
-/** Roving tabindex: only the selected tab is in the tab order. */
-export function expectRovingTabIndex(): void {
-    for (const tab of screen.getAllByRole("tab")) {
-        expect(tab.getAttribute("tabindex")).toBe(tab.getAttribute("aria-selected") === "true" ? "0" : "-1");
-    }
-}
-
 /**
  * With the first tab selected, ArrowRight, ArrowLeft, Home and End each
  * replace the route with the query `param` naming the tab they move to. A

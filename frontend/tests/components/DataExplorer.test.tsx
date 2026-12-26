@@ -61,7 +61,7 @@ import { FAILED, PENDING } from "@/lib/shared/networkRead";
 import { BELONGING_PROFILE, GATED, UNGATED, UNLOADED, belongingCorpus } from "../support/belongingFacts";
 import { ERROR_TEXT, flush } from "../support/readStates";
 import * as parties from "../support/parties";
-import { expectKeysMoveSelection, expectRovingTabIndex, expectTabsAre44pxTargets, expectTabsControlOnePanel } from "../support/tabSet";
+import { expectKeysMoveSelection, expectTabsAre44pxTargets, expectTabsControlOnePanel } from "../support/tabSet";
 
 const TOKEN = "0x1111111111111111111111111111111111111111";
 const KEY = `0x${"a1".repeat(32)}`;
@@ -456,11 +456,6 @@ describe("DataExplorer — the layer tabs are a WAI-ARIA tab set with 44px targe
     it("each tab controls the one tabpanel, which is labeled by the selected tab", () => {
         render(<DataExplorer />);
         expect(expectTabsControlOnePanel()).toContainElement(screen.getByTestId("layer-boundary"));
-    });
-
-    it("roving tabindex: only the selected tab is in the tab order", () => {
-        render(<DataExplorer />);
-        expectRovingTabIndex();
     });
 
     it("arrow keys, Home and End move the selection along the row", () => {

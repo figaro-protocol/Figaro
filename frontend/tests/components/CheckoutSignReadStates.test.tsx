@@ -14,7 +14,7 @@
  *
  * /s/checkout reads the registered catalogs, the seller's bound process designs,
  * and the denomination's decimals and symbol (`CheckoutView`). Its failed
- * catalog read is held by `CheckoutViewFailedRead.test.tsx`.
+ * reads are held by `CheckoutViewFailedRead.test.tsx`.
  *
  * /sign reads the counter-signing seller's profile (its registration, then
  * its document), whose accepted tokens are the funding candidates, and the
@@ -180,13 +180,6 @@ describe("/s/checkout — a failed or in-flight read", () => {
         m.cart = [CART_LINE];
         m.decimals = 18;
         m.symbol = "DNM";
-    });
-
-    it("the seller's bound process designs fail alone, the catalogs present: the one line, and nothing else", async () => {
-        m.bound = FAILED;
-        const { container } = render(<CheckoutView sellerAddress={SELLER} />);
-        await flush();
-        expect(container.textContent).toBe("The network could not be read for the seller and its process designs, so nothing is shown here.");
     });
 
     it("the catalog read is in flight: the loading line, no absence stated, no error text", async () => {

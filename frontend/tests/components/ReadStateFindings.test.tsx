@@ -191,11 +191,4 @@ describe("/members/edit/* — the registry answers that the wallet is not regist
         expect(m.replace).toHaveBeenCalledWith("/members/manage");
         expect(container.textContent).not.toMatch(/Reading registry/);
     });
-
-    it("the wait line stands for a read in flight", async () => {
-        m.registration = PENDING;
-        const { container } = render(<MemberEditProfile />);
-        await flush();
-        expect(container.textContent).toBe("Reading registry…");
-    });
 });

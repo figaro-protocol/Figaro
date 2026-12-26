@@ -6,13 +6,14 @@
  * the coordinator and the first block. A link can name a node that answers
  * anything, so the page names the RPC's origin on every render, and warns
  * whenever the RPC, the chain or the core is not the site's own. A link that
- * names one chain while its RPC answers for another is refused with both ids.
+ * names one chain while its RPC answers for another is refused with both ids
+ * (`EvidenceDisplayFromRpc.test.tsx`, over the node's own chain id).
  * The read itself never enters the site's shared event cache
  * (`tests/lib/processTimelineOutsideRpc.test.ts`).
  *
  * Proves: the warning shows for an outside RPC, an outside core and an
  * outside chain, and not for the site's own triple; the RPC origin is printed;
- * a chain mismatch shows no timeline; each row names the chain and the
+ * each row names the chain and the
  * contract whose log it is, on both paths. Does not prove: that the RPC the link
  * names answers truly, which nothing on the page can check.
  */
