@@ -221,7 +221,11 @@ describe("x5c: what does not verify", () => {
     it("a chain out of order, an entry that is not base64 or not DER", async () => {
         expect(await refusal(input(X509, viaX509([INT, LEAF], { key: INT_KEY })))).toMatch(/not certified by the one that follows/);
         const bad = (entries: unknown) => present(A, { key: LEAF_KEY, header: { x5c: entries } });
-        expect(await refusal(input(X509, bad([b64UrlEncode(LEAF)])))).toMatch(/not base64/);
+        // A random key's base64url can hold no `-` or `_` and need no padding, and is then base64
+        // too. This name's "??????" always encodes to a `_`, whatever the keys.
+        const url = b64UrlEncode(cert(leafSpec({ exts: [sanExt({ dns: ["??????"] })] })));
+        expect(url).toContain("_");
+        expect(await refusal(input(X509, bad([url])))).toMatch(/not base64/);
         expect(await refusal(input(X509, bad([Buffer.from("not a certificate").toString("base64")])))).toMatch(/certificate/);
         expect(await refusal(input(X509, bad([])))).toMatch(/non-empty array/);
         expect(await refusal(input(X509, bad([b64(cat(LEAF, Uint8Array.from([0])))])))).toMatch(/bytes after/);

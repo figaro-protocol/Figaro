@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { createWalletClient, http } from "viem";
 import {
     instantiateRootAgreement,
@@ -539,6 +539,15 @@ describe("signCommitmentAs — the one signature over a commitment the seller le
         expect(sig).toBe(direct);
         await expect(signCommitmentAs(noAccount, CTX, offer.commitment, "test")).rejects.toThrow(/test: wallet has no account/);
     });
+
+    it("hands the wallet the typed fields alone, never an extra key a counterparty's payload carried", async () => {
+        const offer = await buildBuyerOffer(buyerW, offerParams());
+        const signTypedData = vi.fn(sellerW.signTypedData);
+        const wallet = { account: SELLER, signTypedData } as unknown as typeof sellerW;
+        const sig = await signCommitmentAs(wallet, CTX, { ...offer.commitment, note: "click yes" } as typeof offer.commitment, "test");
+        expect(Object.keys(signTypedData.mock.calls[0][0].message).sort()).toEqual(COMMITMENT_TYPES.Commitment.map((f) => f.name).sort());
+        expect(sig).toBe(await signCommitmentAs(sellerW, CTX, offer.commitment, "test"));
+    });
 });
 
 describe("countersignUnderFloors — the two opt-in floors, then the seller's signature, shared by the seller legs", () => {
@@ -612,6 +621,13 @@ describe("the seller's deadline cap — the latest deadline it will counter-sign
         expect(await at(DEADLINE - 601n)).toBeNull();
         expect((await at(DEADLINE - 600n))?.sellerSig).toBeDefined();
         expect(await at(undefined)).toBeNull();
+    });
+
+    it("makeSellerOfferHandler refuses a design its readDesign built with a clause key at two levels", async () => {
+        const twice = { ...processDesign, processDesign: { ...processDesign.processDesign, processDesignClauses: { [keyOf("figaro-commerce")]: {} } } };
+        const offer = await buildBuyerOffer(buyerW, { ...offerParams(), processDesign: twice });
+        const handler = makeSellerOfferHandler(sellerW, pubAt(DEADLINE - 600n), addresses, { accept: () => true, policy, approveBond: false, specs: SPECS, readDesign: async () => twice, readProfile: profileBinding(twice) });
+        await expect(handler(offer)).rejects.toThrow(/a clause key stands at one level only/);
     });
 
     it("makeSellerOfferHandler bounds the deadline by the chain's own clock, read at each offer", async () => {
