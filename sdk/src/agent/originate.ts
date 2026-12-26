@@ -20,7 +20,7 @@
 
 import { hexEqual, errorMessage } from "../types.js";
 import type { WalletClient, PublicClient } from "viem";
-import { buildCommitment, buildDomain, hashCommitmentStruct, verifyCommitmentSignature, readChainTimestamp, isNewProcessId, ZERO_PROCESS_ID, commitmentTypedData, type CommitmentParams } from "../commitments.js";
+import { buildCommitment, buildDomain, hashCommitmentStruct, verifyCommitmentSignature, readChainTimestamp, isNewProcessId, ZERO_PROCESS_ID, commitmentTypedData, orderToCommitment, type CommitmentParams } from "../commitments.js";
 import { computeCheckoutHash, type Agreement, type AgreementProvenance } from "../agreement.js";
 import { assertAgreementSignable, assertPublicFormAnswerable, withClauseBlinding, withPrivateFieldTree, type SpecSource } from "../projection.js";
 import { ERC20_ABI } from "../abis.js";
@@ -353,7 +353,8 @@ export async function signCommitmentAs(
 ): Promise<Hex> {
     const account = wallet.account;
     if (!account) throw new Error(`${who}: wallet has no account`);
-    return wallet.signTypedData({ account, ...commitmentTypedData(buildDomain(ctx.chainId, ctx.core), commitment) });
+    // The typed fields alone: a payload's commitment keeps whatever else the counterparty put there.
+    return wallet.signTypedData({ account, ...commitmentTypedData(buildDomain(ctx.chainId, ctx.core), orderToCommitment(commitment)) });
 }
 
 /** The spec floor every signing path shares: no signature leaves the SDK without the clause,

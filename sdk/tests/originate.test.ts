@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { createWalletClient, http } from "viem";
 import {
     instantiateRootAgreement,
@@ -538,6 +538,15 @@ describe("signCommitmentAs — the one signature over a commitment the seller le
         });
         expect(sig).toBe(direct);
         await expect(signCommitmentAs(noAccount, CTX, offer.commitment, "test")).rejects.toThrow(/test: wallet has no account/);
+    });
+
+    it("hands the wallet the typed fields alone, never an extra key a counterparty's payload carried", async () => {
+        const offer = await buildBuyerOffer(buyerW, offerParams());
+        const signTypedData = vi.fn(sellerW.signTypedData);
+        const wallet = { account: SELLER, signTypedData } as unknown as typeof sellerW;
+        const sig = await signCommitmentAs(wallet, CTX, { ...offer.commitment, note: "click yes" } as typeof offer.commitment, "test");
+        expect(Object.keys(signTypedData.mock.calls[0][0].message).sort()).toEqual(COMMITMENT_TYPES.Commitment.map((f) => f.name).sort());
+        expect(sig).toBe(await signCommitmentAs(sellerW, CTX, offer.commitment, "test"));
     });
 });
 
