@@ -69,6 +69,7 @@ const m = vi.hoisted(() => ({
     // The latest block the chain answers; null while the read fails.
     block: { timestamp: 1_000_000_000n } as { timestamp: bigint } | null,
     // The sender's own bond allowance, and each approval it was asked for.
+    designRefusal: undefined as string | undefined,
     allowanceCovers: true,
     // What the page hands the approval flow to run before the approval leaves.
     beforeApprove: undefined as undefined | (() => Promise<void>),
@@ -125,6 +126,11 @@ vi.mock("@/lib/checkout/orderCommitmentFlow", async (importOriginal) => ({
         commitOrder: async (payload: unknown, opts: { beforeBroadcast?: () => Promise<void>; relay?: unknown }) => { m.commits.push({ payload, opts }); return "0x01"; },
         answerAndReturn: (...a: unknown[]) => m.answer(...a),
     }),
+}));
+// Why the SDK refused the design the review read, as the reader keeps it.
+vi.mock("@/lib/registries/useAgreementRegistry", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/registries/useAgreementRegistry")>()),
+    getProcessDesignRefusal: () => m.designRefusal,
 }));
 vi.mock("@/lib/registries/useProcessDesignRegistry", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/useProcessDesignRegistry")>()),
@@ -186,6 +192,7 @@ import { signedOrder, OTHER_SIGNATURE } from "../support/signedOrder";
 import { gasPricedClient } from "../support/gasClient";
 import { chainTimeClient } from "../support/chainTimeMock";
 import { DEADLINE_PASSED_TEXT } from "@/lib/checkout/commitDeadline";
+import { processDesignRefusedText } from "@/lib/registries/useAgreementRegistry";
 
 // The act reads the chain's time again from the public client before an
 // approval leaves (`assertDeadlineStands`).
@@ -251,6 +258,7 @@ beforeEach(() => {
     m.path = { status: "present", value: "direct" };
     m.binding = { ok: true };
     m.bindingReads = [];
+    m.designRefusal = undefined;
     m.counterSign = vi.fn(async (p: unknown) => p);
     m.answer = vi.fn(async (p: unknown) => p);
     m.buyerProfile = "absent";
@@ -466,6 +474,21 @@ describe("/sign — the terms check", () => {
         expect(block).not.toMatch(/do NOT match/);
         // The heading names the unread design once; no item repeats it.
         expect(block.match(/was not read/g) ?? []).toHaveLength(1);
+        expect(screen.queryByTestId("sign-agreement-verified")).toBeNull();
+    });
+
+    it("an agreement naming a design the SDK refuses says it is refused, with its reason, and never that it was not read", async () => {
+        m.designRefusal = "one clause key is composed twice";
+        const p = payload();
+        const processDesignHash = `0x${"a5".repeat(32)}` as Hex;
+        const agreement = { ...p.agreement, follows: [], provenance: { agreementHash: `0x${"a1".repeat(32)}` as Hex, processDesignHash } };
+        m.search = await sealedLink({ ...p, agreement, commitment: { ...p.commitment, checkoutHash: computeCheckoutHash(agreement) } });
+        render(<SignPage />);
+        await flush();
+        expect(screen.getByTestId("sign-agreement-design-refused").textContent).toBe(
+            `${processDesignRefusedText(processDesignHash, "one clause key is composed twice")} Do not proceed.`,
+        );
+        expect(screen.queryByTestId("sign-agreement-unread")).toBeNull();
         expect(screen.queryByTestId("sign-agreement-verified")).toBeNull();
     });
 
