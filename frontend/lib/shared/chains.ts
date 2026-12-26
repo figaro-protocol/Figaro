@@ -193,3 +193,9 @@ export function chainById(id: number): Chain | undefined {
     }
     return undefined;
 }
+
+/** The page a chain's own explorer (viem's `blockExplorers.default`) serves
+ *  for a transaction or an address. */
+export function explorerUrl(explorer: { url: string }, kind: "tx" | "address", id: string): string {
+    return `${explorer.url.replace(/\/+$/, "")}/${kind}/${id}`;
+}
