@@ -146,13 +146,24 @@ export function useAttestationCoordinatorActions({ attestOnBatchPath }: Attestat
             throw new Error(message);
         }
         const args = (log as { args?: Record<string, unknown> }).args ?? {};
+        const c: Commitment = {
+            processId: String(args.processId) as Hex,
+            buyer: String(args.buyer) as Hex,
+            seller: String(args.seller) as Hex,
+            token: String(args.token) as Hex,
+            payment: BigInt((args.payment as bigint | string | number) ?? 0),
+            runningTotal: BigInt((args.runningTotal as bigint | string | number) ?? 0),
+            checkoutHash: String(args.checkoutHash) as Hex,
+            salt: BigInt((args.salt as bigint | string | number) ?? 0),
+            commitDeadline: BigInt((args.commitDeadline as bigint | string | number) ?? 0),
+        };
         // The coordinator, and on the batch path the proof, recompute the
         // orderHash from hashStruct(commitment), so they need the SIGNED
         // commitment: the root's processId 0, restored under its path's
         // domain. A row whose fields do not hash to its own order hash is not
         // the commitment the chain holds, and nothing is built on it.
         const path: ResolutionUniverse = hexEqual((log as { address?: string }).address, getBatchVerifier() ?? undefined) ? "batch" : "direct";
-        const target = committedRowCommitment({ ...(args as unknown as Commitment), orderHash }, chainId, path);
+        const target = committedRowCommitment({ ...c, orderHash }, chainId, path);
         if (!target) {
             const message = `The order ${shortHash(orderHash)} that this page's endpoint returned does not hash to its own order hash, so no attestation is built on it.`;
             setError(message);
