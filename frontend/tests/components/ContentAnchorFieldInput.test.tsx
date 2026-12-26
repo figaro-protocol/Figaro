@@ -7,7 +7,7 @@
  * the anchor derives from the artifact. Pin failure fills nothing (anchor +
  * pin are one act).
  */
-import { useState } from "react";
+import { useState, type ComponentProps } from "react";
 import { describe, expect, it, vi, afterEach } from "vitest";
 import { render, screen, waitFor, cleanup } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -63,6 +63,18 @@ function renderDocs(itemFields: unknown[], arrayDisposition?: "private") {
     return () => latest;
 }
 
+/** Renders the anchor input, empty unless `props` says otherwise, with its two
+ *  callbacks spied. */
+function mountAffix(props: Partial<ComponentProps<typeof ContentAnchorFieldInput>> = {}) {
+    const onChange = vi.fn();
+    const onCompanion = vi.fn();
+    render(<ContentAnchorFieldInput value="" onChange={onChange} onCompanion={onCompanion} testId="f-anchor" {...props} />);
+    return { onChange, onCompanion };
+}
+
+/** Chooses the document in the affix's file picker. */
+const affixDocument = () => userEvent.upload(screen.getByTestId("f-anchor-affix"), docFile());
+
 afterEach(() => {
     cleanup();
     uploadFile.mockReset();
@@ -71,12 +83,8 @@ afterEach(() => {
 describe("ContentAnchorFieldInput", () => {
     it("affixing a file pins it, fills keccak256 of the bytes, and emits the locator companion", async () => {
         pinsDocument();
-        const onChange = vi.fn();
-        const onCompanion = vi.fn();
-        render(
-            <ContentAnchorFieldInput value="" onChange={onChange} onCompanion={onCompanion} testId="f-anchor" />,
-        );
-        await userEvent.upload(screen.getByTestId("f-anchor-affix"), docFile());
+        const { onChange, onCompanion } = mountAffix();
+        await affixDocument();
         await waitFor(() => expect(onChange).toHaveBeenCalledWith(DOC_ANCHOR));
         expect(onCompanion).toHaveBeenCalledWith("uri", "ipfs://bafydoc");
         expect(uploadFile).toHaveBeenCalledOnce();
@@ -95,12 +103,8 @@ describe("ContentAnchorFieldInput", () => {
 
     it("a pin failure fills nothing — anchor + pin are one act", async () => {
         uploadFile.mockRejectedValue(new Error("node unreachable"));
-        const onChange = vi.fn();
-        const onCompanion = vi.fn();
-        render(
-            <ContentAnchorFieldInput value="" onChange={onChange} onCompanion={onCompanion} testId="f-anchor" />,
-        );
-        await userEvent.upload(screen.getByTestId("f-anchor-affix"), docFile());
+        const { onChange, onCompanion } = mountAffix();
+        await affixDocument();
         await waitFor(() => expect(screen.getByTestId("f-anchor-affix-error").textContent).toMatch(/node unreachable/));
         expect(onChange).not.toHaveBeenCalled();
         expect(onCompanion).not.toHaveBeenCalled();
@@ -133,11 +137,7 @@ describe("ContentAnchorFieldInput", () => {
     });
 
     it("clear empties the field and retracts the companion", async () => {
-        const onChange = vi.fn();
-        const onCompanion = vi.fn();
-        render(
-            <ContentAnchorFieldInput value={DOC_ANCHOR} onChange={onChange} onCompanion={onCompanion} testId="f-anchor" />,
-        );
+        const { onChange, onCompanion } = mountAffix({ value: DOC_ANCHOR });
         await userEvent.click(screen.getByTestId("f-anchor-clear"));
         expect(onChange).toHaveBeenCalledWith(undefined);
         expect(onCompanion).toHaveBeenCalledWith("uri", undefined);
@@ -155,18 +155,14 @@ describe("ContentAnchorFieldInput — disposition decides publication", () => {
 
     /** Affixes the document: its fingerprint fills the field and nothing is uploaded. */
     async function expectWithheld(onChange: ReturnType<typeof vi.fn>) {
-        await userEvent.upload(screen.getByTestId("f-anchor-affix"), docFile());
+        await affixDocument();
         await waitFor(() => expect(onChange).toHaveBeenCalledWith(DOC_ANCHOR));
         expect(uploadFile).not.toHaveBeenCalled();
     }
 
     it("a private field uploads nothing, fills the fingerprint and emits no locator", async () => {
         failIfUploaded();
-        const onChange = vi.fn();
-        const onCompanion = vi.fn();
-        render(
-            <ContentAnchorFieldInput value="" onChange={onChange} onCompanion={onCompanion} disposition="private" testId="f-anchor" />,
-        );
+        const { onChange, onCompanion } = mountAffix({ disposition: "private" });
         expect(screen.getByTestId("f-anchor-withheld").textContent).toMatch(/stays with you and is not published/);
         await expectWithheld(onChange);
         expect(onCompanion).not.toHaveBeenCalled();
@@ -175,52 +171,29 @@ describe("ContentAnchorFieldInput — disposition decides publication", () => {
 
     it("an unreadable disposition is withheld like a private one", async () => {
         failIfUploaded();
-        const onChange = vi.fn();
-        const onCompanion = vi.fn();
-        render(
-            <ContentAnchorFieldInput
-                value=""
-                onChange={onChange}
-                onCompanion={onCompanion}
-                disposition={"secret" as unknown as "private"}
-                testId="f-anchor"
-            />,
-        );
+        const { onChange, onCompanion } = mountAffix({ disposition: "secret" as unknown as "private" });
         await expectWithheld(onChange);
         expect(onCompanion).not.toHaveBeenCalled();
     });
 
     it("a field inside a private field is withheld", async () => {
         failIfUploaded();
-        const onChange = vi.fn();
-        render(<ContentAnchorFieldInput value="" onChange={onChange} enclosingPrivate testId="f-anchor" />);
+        const { onChange } = mountAffix({ onCompanion: undefined, enclosingPrivate: true });
         await expectWithheld(onChange);
     });
 
     it("a public field whose uri sibling is private uploads nothing", async () => {
         failIfUploaded();
-        const onChange = vi.fn();
-        const onCompanion = vi.fn();
-        render(
-            <ContentAnchorFieldInput
-                value=""
-                onChange={onChange}
-                onCompanion={onCompanion}
-                companionWithheld={(format) => format === "uri"}
-                testId="f-anchor"
-            />,
-        );
+        const { onChange, onCompanion } = mountAffix({ companionWithheld: (format) => format === "uri" });
         await expectWithheld(onChange);
         expect(onCompanion).not.toHaveBeenCalled();
     });
 
     it("an absent disposition is public and publishes as before", async () => {
         pinsDocument();
-        const onChange = vi.fn();
-        const onCompanion = vi.fn();
-        render(<ContentAnchorFieldInput value="" onChange={onChange} onCompanion={onCompanion} testId="f-anchor" />);
+        const { onChange, onCompanion } = mountAffix();
         expect(screen.queryByTestId("f-anchor-withheld")).toBeNull();
-        await userEvent.upload(screen.getByTestId("f-anchor-affix"), docFile());
+        await affixDocument();
         await waitFor(() => expect(onCompanion).toHaveBeenCalledWith("uri", "ipfs://bafydoc"));
         expect(onChange).toHaveBeenCalledWith(DOC_ANCHOR);
         expect(uploadFile).toHaveBeenCalledOnce();
@@ -228,19 +201,14 @@ describe("ContentAnchorFieldInput — disposition decides publication", () => {
 
     it("an explicitly public field publishes as before", async () => {
         pinsDocument();
-        const onCompanion = vi.fn();
-        render(<ContentAnchorFieldInput value="" onChange={() => {}} onCompanion={onCompanion} disposition="public" testId="f-anchor" />);
-        await userEvent.upload(screen.getByTestId("f-anchor-affix"), docFile());
+        const { onCompanion } = mountAffix({ disposition: "public" });
+        await affixDocument();
         await waitFor(() => expect(onCompanion).toHaveBeenCalledWith("uri", "ipfs://bafydoc"));
         expect(uploadFile).toHaveBeenCalledOnce();
     });
 
     it("clear on a withheld fill retracts no locator", async () => {
-        const onChange = vi.fn();
-        const onCompanion = vi.fn();
-        render(
-            <ContentAnchorFieldInput value={DOC_ANCHOR} onChange={onChange} onCompanion={onCompanion} disposition="private" testId="f-anchor" />,
-        );
+        const { onChange, onCompanion } = mountAffix({ value: DOC_ANCHOR, disposition: "private" });
         await userEvent.click(screen.getByTestId("f-anchor-clear"));
         expect(onChange).toHaveBeenCalledWith(undefined);
         expect(onCompanion).not.toHaveBeenCalled();
