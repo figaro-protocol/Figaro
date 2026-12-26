@@ -8,8 +8,9 @@
  * real `useMemberProfileEditor` from the members registry's logs and the
  * pinned documents. The stand-ins are the node's log read, the IPFS pin,
  * unpin and fetch, and the wallet's write with its simulation and receipt.
- * The form child hands its items to `onSave`, as in
- * `MemberEditCatalogZeroItems.test.tsx`; its own validation is its tests'.
+ * The form child hands its items to `onSave`; its own validation is its tests'.
+ * A member need not sell anything: saving with no item clears the catalog
+ * link from the profile and pins no catalog.
  *
  * What differs on a network differs here: the profile, the old catalog and
  * the new catalog are three documents under three CIDs, and the profile

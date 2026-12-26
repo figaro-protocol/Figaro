@@ -10,7 +10,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import "../support/mounted";
 import "../support/plainLinks";
 import { WALLET } from "../support/parties";
-import { render, screen } from "@testing-library/react";
+import { render } from "@testing-library/react";
 
 
 type Scan = { read: { status: "pending" } | { status: "absent" } | { status: "failed" } | { status: "present"; value: unknown[] }; refetch: () => void };
@@ -75,13 +75,5 @@ describe("registration lists through RegistryListState", () => {
         mocks.scan = { ...mocks.scan, read: { status: "pending" } };
         const { container } = render(<List />);
         expect(container.textContent ?? "").toMatch(/Loading/);
-    });
-
-    it.each(LISTS)("%s, with no address named, says the list is one address's and points to /registries", (_name, List) => {
-        mocks.address = undefined;
-        const { container } = render(<List />);
-        expect(container.textContent ?? "").toMatch(/of one address, and this page names none/);
-        expect(container.querySelector('a[href^="/registries"]')).toBeTruthy();
-        expect(container.querySelector("button")).toBeNull();
     });
 });

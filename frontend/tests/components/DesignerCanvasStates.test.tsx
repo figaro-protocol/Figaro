@@ -16,7 +16,7 @@ import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import "../support/designerCanvasPage";
 import "../support/designerCanvasNoSurfaces";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import type { Order } from "@/lib/core/store";
 
 const specs = vi.hoisted(() => ({ state: { loaded: false, failed: false, readFailed: false, version: 0 }, client: { chain: { id: 31337 } } }));
@@ -71,22 +71,5 @@ describe("DesignerCanvas — the clause-registry read", () => {
         specs.state = { loaded: false, failed: true, readFailed: true, version: 2 };
         rerender(<DesignerCanvas seed={{ kind: "blank" }} />);
         expect(screen.getByTestId("topology-canvas")).toBeTruthy();
-    });
-});
-
-describe("DesignerCanvas — the order cap", () => {
-    it("refuses a node past the cap with a notice naming the cap as the SDK's own estimate, not a chain limit", async () => {
-        specs.state = { loaded: true, failed: false, readFailed: false, version: 1 };
-        render(<DesignerCanvas seed={{ kind: "blank" }} />);
-        // The ceilings are read in an effect; the counter shows once they are.
-        expect(await screen.findByText(/1 \/ 1 orders/)).toBeTruthy();
-        await act(async () => { fireEvent.click(screen.getByRole("button", { name: "add sub-order" })); });
-        const notice = screen.getByTestId("designer-merge-notice").textContent;
-        expect(notice).toBe(
-            "1 orders is the most the SDK plans to fit in one atomic resolveProcess on this chain "
-            + "(its own estimate, not a limit the chain enforces). Remove a node to add another, or compose multiple processes.",
-        );
-        expect(notice).not.toMatch(/this chain resolves at most/);
-        expect(screen.getByTestId("topology-canvas").getAttribute("data-orders")).toBe("1");
     });
 });

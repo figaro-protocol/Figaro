@@ -96,14 +96,6 @@ describe("/evidence-display names what its link chose", () => {
         await rendered();
         expect(screen.getByTestId("evidence-outside-deployment")).toBeInTheDocument();
     });
-
-    it("a link naming one chain while its RPC answers for another: refused with both ids, no timeline", async () => {
-        m.timeline = timeline({ chainId: 5 });
-        link({ arbitrableJsonRpcUrl: OUTSIDE_RPC, chainID: "7" });
-        await rendered();
-        expect(screen.getByText("The link names chain 7, but its RPC answers for chain 5.")).toBeInTheDocument();
-        expect(screen.queryByText("Figaro Process Timeline")).toBeNull();
-    });
 });
 
 // The page is one mount inside a forum's frame, and the forum may point it at

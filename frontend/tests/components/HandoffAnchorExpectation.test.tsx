@@ -8,12 +8,11 @@
  * Proves: `ContentDeliveryPanel` and `AddressDetailPanel` hand the ceremony
  * an expectation bound to the sender, their clause and the stage their own
  * send files at (the stage the spec marks for the content digest, and stage 0
- * for the address detail),
- * and `attestationAnchorMatches` refuses a row carrying the same reference
- * from another wallet.
+ * for the address detail). What the ceremony does with that place
+ * (`attestationAnchorMatches`) is `tests/lib/handoffAnchorPlace.test.ts`.
  */
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { BUYER, ORDER, SELLER, SELLER_2 as THIRD } from "../support/parties";
+import { BUYER, ORDER, SELLER } from "../support/parties";
 import { render } from "@testing-library/react";
 import { completionEvidenceAnchor, contentDigestOf } from "@/lib/data/handoff/contentDelivery";
 import { addressDetailAnchorRef } from "@/lib/data/handoff/addressDetail";
@@ -21,7 +20,6 @@ import { getClauseSpec } from "@/lib/shared/clauseSpecSource";
 import { keyOf, primeClauseSpecs } from "../lib/primeClauseSpecs";
 
 const captured = vi.hoisted(() => ({ options: [] as Array<{ expectedAnchor: (d: unknown, blob: string, sender: string) => unknown }> }));
-const chain = vi.hoisted(() => ({ rows: [] as Array<Record<string, unknown>> }));
 
 vi.mock("@/lib/data/handoff/useCeremonyChannel", () => ({
     useCeremonyPanel: (options: { expectedAnchor: (d: unknown, blob: string, sender: string) => unknown }) => {
@@ -29,12 +27,10 @@ vi.mock("@/lib/data/handoff/useCeremonyChannel", () => ({
         return { role: null };
     },
 }));
-vi.mock("@/lib/core/attestationIndexer", () => ({ getAttestationsByOrder: async () => chain.rows }));
 vi.mock("@/lib/core/useWitnessHolder", () => ({ useWitnessHolder: () => null }));
 
 import { ContentDeliveryPanel } from "@/components/runtime/ContentDeliveryPanel";
 import { AddressDetailPanel } from "@/components/runtime/AddressDetailPanel";
-import { attestationAnchorMatches } from "@/lib/data/handoff/handoffAnchorState";
 
 const CONTENT_HASH = `0x${"de".repeat(32)}` as const;
 const BLINDING = `0x${"5b".repeat(32)}` as const;
@@ -64,15 +60,5 @@ describe("a hand-off ceremony waits for the sender's anchor at its clause and st
     it("the address detail expects the sender's attestation under its clause at stage 0, where it files", () => {
         render(<AddressDetailPanel processId="0xab" orderHash={ORDER} clauseKey={clauseKey} buyer={BUYER} seller={SELLER} />);
         expect(lastExpectation({})).toEqual({ contentRef: addressDetailAnchorRef(BLOB), clauseId: clauseKey, stage: 0, attester: SELLER });
-    });
-
-    it("a row with the same reference filed by another wallet is no anchor; the sender's own is", async () => {
-        render(<AddressDetailPanel processId="0xab" orderHash={ORDER} clauseKey={clauseKey} buyer={BUYER} seller={SELLER} />);
-        const expected = lastExpectation({}) as Parameters<typeof attestationAnchorMatches>[2];
-        const row = { orderHash: ORDER, clauseId: clauseKey, stage: 0, contentRef: addressDetailAnchorRef(BLOB), attester: THIRD };
-        chain.rows = [row];
-        expect(await attestationAnchorMatches(31337, ORDER, expected)).toBe(false);
-        chain.rows = [{ ...row, attester: SELLER }];
-        expect(await attestationAnchorMatches(31337, ORDER, expected)).toBe(true);
     });
 });
