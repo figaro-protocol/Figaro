@@ -9,7 +9,7 @@
  * own act of binding a process design: pin a profile that binds it and point
  * `MembersRegistry` at it (register, or update a profile already registered).
  */
-import { MEMBERS_REGISTRY_ABI, bindingIdOf, parseMemberProfileDocument, profileSealingKey } from "@figaro-protocol/sdk";
+import { MEMBERS_REGISTRY_ABI, bindingIdOf, hexEqual, parseMemberProfileDocument, profileSealingKey } from "@figaro-protocol/sdk";
 import { signedSealingKey } from "@figaro-protocol/sdk/handoff";
 
 /** The seller's OWN profile, read at acceptance time: MembersRegistry's
@@ -19,7 +19,7 @@ import { signedSealingKey } from "@figaro-protocol/sdk/handoff";
 export function memberProfileReader(ctx, readDocument) {
     return async (member) => {
         await ctx.sync();
-        const entry = ctx.getMembers().find((m) => m.member.toLowerCase() === member.toLowerCase());
+        const entry = ctx.getMembers().find((m) => hexEqual(m.member, member));
         if (!entry?.metadataURI) return null;
         const document = await readDocument(entry.metadataURI);
         if (document === null || document === undefined) throw new Error(`The profile at ${entry.metadataURI} could not be fetched.`);
@@ -35,7 +35,7 @@ export function designReader(ctx, hydrate) {
     return async (provenance) => {
         await ctx.sync();
         const registered = ctx.getProcessDesigns()
-            .find((a) => a.processDesignHash.toLowerCase() === provenance.processDesignHash.toLowerCase());
+            .find((a) => hexEqual(a.processDesignHash, provenance.processDesignHash));
         return registered ? hydrate(registered) : null;
     };
 }
@@ -62,7 +62,7 @@ async function pinJson(ipfsApiUrl, doc) {
 export async function bindProcessDesignAsSeller({ pub, wallet, membersRegistry, processDesignHash, ipfsApiUrl, readProfile, name, sealingPublicKeyHex }) {
     const seller = wallet.account.address;
     const current = await readProfile(seller);
-    const bound = (current?.processDesignBindings ?? []).some((b) => b.processDesignHash.toLowerCase() === processDesignHash.toLowerCase());
+    const bound = (current?.processDesignBindings ?? []).some((b) => hexEqual(b.processDesignHash, processDesignHash));
     const chainId = await pub.getChainId();
     // Keyed only when the profile publishes this key under the seller's own
     // signature: a buyer refuses a key the wallet did not sign.
