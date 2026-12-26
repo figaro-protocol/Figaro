@@ -1959,14 +1959,15 @@ export async function uncheckAll(checked: Locator): Promise<void> {
     while ((await checked.count()) > 0) await checked.first().uncheck();
 }
 
-/** From the wizard's catalog step, through the agents and endpoints steps, to review. */
-export async function advanceToReview(page: Page): Promise<void> {
+/** From the wizard's catalog step, through the agents and endpoints steps, to
+ *  review; `timeout` is how long the review page is waited for. */
+export async function advanceToReview(page: Page, timeout = 30000): Promise<void> {
     await page.getByRole('button', { name: /^Next/ }).click();
     await expect(page).toHaveURL(/\/members\/agents/);
     await page.getByRole('button', { name: /^Next/ }).click();
     await expect(page).toHaveURL(/\/members\/endpoints/);
     await page.getByRole('button', { name: /^Next/ }).click();
-    await page.waitForURL(/\/members\/review/, { timeout: 30000 });
+    await page.waitForURL(/\/members\/review/, { timeout });
 }
 
 /** Walk the registration wizard for a seller wallet: profile, the local token
