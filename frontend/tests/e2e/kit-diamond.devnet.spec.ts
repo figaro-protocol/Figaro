@@ -67,7 +67,7 @@ import {
     confirmAgreementPreviews, deliveryClauseKeys, keyOf, primeRegisteredClauseSpecs, discoverAnchoredProcessDesigns, readLocalDeploymentConfig, memberProfileBindings,
     publishOrAdoptReviewed, anchoredProcessDesignHash, isBindingOf, composeCommerceOn, openFreshDesigner, publishSealingKeys, reviewDraft, onboardSeller, canvasOrders,
     openOrderRegistry, pinnedAgreementText, localPublicClient, pinnedCatalogOf,
-    registryClause,
+    registryClause, composeHandoffProximity,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS } from '../anvilAccounts';
 import { anchorAgreement, calculateBonds } from '@figaro-protocol/sdk';
@@ -149,13 +149,6 @@ test.describe('KIT DIAMOND — a DAG join: one buyer, four orders, two parents o
             };
             // Design time is STRUCTURAL: select the clauses
             // and the nesting; the mode/band CHOICES are the buyer's, at checkout.
-            const composeHandoffProximity = async () => {
-                await registryClause(page, DELIVERY_CLAUSES.handoff).check();
-                await page
-                    .getByTestId(`drawer-nested-handoff-${DELIVERY_CLAUSES.proximity}`)
-                    .getByTestId(`drawer-registry-clause-${DELIVERY_CLAUSES.proximity}`)
-                    .check();
-            };
             await page.getByTestId(`order-node-${rootId}`).click();
             await page.getByTestId('agreement-drawer').waitFor({ state: 'visible', timeout: 10000 });
             // Each order composes the commerce clause, as any clause.
@@ -164,7 +157,7 @@ test.describe('KIT DIAMOND — a DAG join: one buyer, four orders, two parents o
             // key) + hand-off + the proximity witness.
             await openNode(bId);
             await registryClause(page, DELIVERY_CLAUSES.merchant).check();
-            await composeHandoffProximity();
+            await composeHandoffProximity(page);
             // C — component supplier: merchant PROCESS ladder + emissions.
             await openNode(cId);
             await registryClause(page, DELIVERY_CLAUSES.merchant).check();
@@ -172,7 +165,7 @@ test.describe('KIT DIAMOND — a DAG join: one buyer, four orders, two parents o
             // D — the final leg: courier PROCESS ladder + hand-off + proximity.
             await openNode(dId);
             await registryClause(page, DELIVERY_CLAUSES.courier).check();
-            await composeHandoffProximity();
+            await composeHandoffProximity(page);
 
             // Editorial identity + publish.
             const handle = await reviewDraft(page, {

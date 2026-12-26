@@ -1815,6 +1815,17 @@ export async function authorizeFundingToken(page: Page): Promise<void> {
         .toHaveAttribute('data-authorization', 'ready', { timeout: 60000 });
 }
 
+/** On the open registry tab, checks the hand-off clause and, nested under it,
+ *  the proximity policy (the hand-off witness). */
+export async function composeHandoffProximity(page: Page): Promise<void> {
+    const { handoff, proximity } = deliveryClauseKeys();
+    await registryClause(page, handoff).check();
+    await page
+        .getByTestId(`drawer-nested-handoff-${proximity}`)
+        .getByTestId(`drawer-registry-clause-${proximity}`)
+        .check();
+}
+
 /** The delivery process design's SHAPE — how every consumer recognizes it on-chain
  *  without a hardcoded slug: exactly two orders, the sub-order carrying the
  *  courier process clause, the hand-off clause (the QR-interaction declarer),
@@ -1873,11 +1884,7 @@ export async function ensureDeliveryProcessDesign(page: Page): Promise<string> {
         // single-band proximity witness + geolocation on the drawn order.
         await openOrderRegistry(page, subId);
         await registryClause(page, DELIVERY_CLAUSES.courier).check();
-        await registryClause(page, DELIVERY_CLAUSES.handoff).check();
-        await page
-            .getByTestId(`drawer-nested-handoff-${DELIVERY_CLAUSES.proximity}`)
-            .getByTestId(`drawer-registry-clause-${DELIVERY_CLAUSES.proximity}`)
-            .check();
+        await composeHandoffProximity(page);
         await registryClause(page, DELIVERY_CLAUSES.geo).check();
         // The hand-off mode, proximity band, and geohashes are transaction
         // particulars — authored by the buyer at checkout, never here.
