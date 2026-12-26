@@ -64,14 +64,14 @@
 import { test, expect } from './devnet-multi-test';
 import { type Hex } from 'viem';
 import {
-    confirmAgreementPreviews, deliveryClauseKeys, keyOf, primeRegisteredClauseSpecs, discoverAnchoredProcessDesigns, readLocalDeploymentConfig, memberProfileBindings,
+    confirmAgreementPreviews, deliveryClauseKeys, keyOf, primeRegisteredClauseSpecs, discoverAnchoredProcessDesigns, memberProfileBindings,
     publishOrAdoptReviewed, anchoredProcessDesignHash, isBindingOf, composeCommerceOn, openFreshDesigner, publishSealingKeys, reviewDraft, onboardSeller, canvasOrders,
     openOrderRegistry, pinnedAgreementText, localPublicClient, pinnedCatalogOf,
     registryClause, composeHandoffProximity,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS } from '../anvilAccounts';
 import { anchorAgreement, calculateBonds } from '@figaro-protocol/sdk';
-import { committedOrders, placeOrder, sendSealed, tokenBalance, ensureDesignBound, chooseMethod, openSellerPage, cartToCheckout, resolveOpenProcess, openOrderPage, openAuditFinancials, designates, contributorBreakdown, auditCashflowRows, orderAcceptor, tradeBalances } from './devnet-steps';
+import { committedOrders, placeOrder, sendSealed, ensureDesignBound, chooseMethod, openSellerPage, cartToCheckout, resolveOpenProcess, openOrderPage, openAuditFinancials, designates, contributorBreakdown, auditCashflowRows, orderAcceptor, tradeBalances, coreTokenBalances } from './devnet-steps';
 
 
 const BUYER = ANVIL_ACCOUNTS[4] as Hex;
@@ -116,11 +116,8 @@ test.describe('KIT DIAMOND — a DAG join: one buyer, four orders, two parents o
 
     test('canvas diamond (select-add-parent) → 4-order checkout → walk-order accepts (exact cumulative bonds) → atomic resolve → full audit', async ({ page }) => {
 
-        const config = readLocalDeploymentConfig();
-        const core = config.figaroCore as Hex;
-        const token = config.tokenAddress as Hex;
+        const { core, token, balanceOf } = coreTokenBalances();
         const publicClient = localPublicClient();
-        const balanceOf = (who: Hex) => tokenBalance(token, who);
 
         // ── AUTHOR (idempotent): draw the diamond on the real canvas. ──
         let kitSlug = await findDiamondProcessDesign();

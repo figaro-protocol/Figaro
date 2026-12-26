@@ -56,11 +56,11 @@ import { test, expect } from './devnet-multi-test';
 import { parseUnits, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
-    confirmAgreementPreviews, fillDeliveryCheckout, readLocalDeploymentConfig, publishSealingKeys, standAtDeliveryDevice, localPublicClient,
+    confirmAgreementPreviews, fillDeliveryCheckout, publishSealingKeys, standAtDeliveryDevice, localPublicClient,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from '../anvilAccounts';
 import { calculateBonds } from '@figaro-protocol/sdk';
-import { TEST_TOKEN_ABI, committedOrders, confirmPreview, mintTestTokens, openCheckout, placeOrder, resolveProcess, seedCourier, sendSealed, tokenBalance, chooseMethod, ensureDeliveryBound, expectNoCourierDesignated, tokenAllowance, sendAs, openOrders, acceptOrderAs, raceCandidateRows, answerDraftInTab, closeRace, submitReadyOrder, tradeBalances } from './devnet-steps';
+import { TEST_TOKEN_ABI, committedOrders, confirmPreview, mintTestTokens, openCheckout, placeOrder, resolveProcess, seedCourier, sendSealed, chooseMethod, ensureDeliveryBound, expectNoCourierDesignated, tokenAllowance, sendAs, openOrders, acceptOrderAs, raceCandidateRows, answerDraftInTab, closeRace, submitReadyOrder, tradeBalances, coreTokenBalances } from './devnet-steps';
 
 const BUYER = ANVIL_ACCOUNTS[14] as Hex; // shared wallet — every assert is a delta
 const MERCHANT = ANVIL_ACCOUNTS[6] as Hex; // Ridgeway Hardware
@@ -85,11 +85,8 @@ test.describe('DISPATCH RACE — countersign-first market formation, zero contra
         ? 'race → cheapest countersigner wins → commit-ready relay → winner submits → one resolve; the loser nets zero'
         : 'race → cheapest countersigner wins → the buyer sends the order signed by both from /orders → one resolve; the loser nets zero', async ({ page }) => {
 
-        const config = readLocalDeploymentConfig();
-        const core = config.figaroCore as Hex;
-        const token = config.tokenAddress as Hex;
+        const { core, token, balanceOf } = coreTokenBalances();
         const publicClient = localPublicClient();
-        const balanceOf = (who: Hex) => tokenBalance(token, who);
 
         await standAtDeliveryDevice(page);
 
