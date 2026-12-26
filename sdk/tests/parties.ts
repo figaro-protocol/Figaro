@@ -13,6 +13,8 @@
  */
 import { ANVIL_ACCOUNTS } from "../../test/fixtures/anvilAccounts.js";
 
+export { PERMIT2 } from "../../test/fixtures/tradeAddresses.js";
+
 type Address = `0x${string}`;
 type Hex = `0x${string}`;
 
@@ -28,8 +30,6 @@ export const BAD_TOKEN: Address = "0xdddddddddddddddddddddddddddddddddddddddd";
 export const VERIFIER: Address = "0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0";
 /** The attestation coordinator's address: no contract stands there. */
 export const COORDINATOR: Address = "0x000000000000000000000000000000000000a77e";
-/** Permit2, at the address it has on every chain. */
-export const PERMIT2: Address = "0x000000000022D473030F116dDEE9F6B43aC78BA3";
 /** The deployment a sealed order and a published sealing key are bound to. */
 export const DEPLOYMENT = { chainId: CHAIN_ID, contract: CORE };
 

@@ -39,6 +39,7 @@ vi.mock("@/lib/core/eventCache", () => ({ openHistoryView: async () => ({ client
 
 import { batchLandings, orderFeeDetails, readOrderFeePaid, readOrderFeesPaid, withOrderFees, type TransactionReader } from "@/lib/data/audit/orderFeesPaid";
 import { DESIGNER } from "../support/parties";
+import { FEE_ENFORCER as ENFORCER, FEE_FOUNDER, FEE_SELLER as SELLER } from "../../../test/fixtures/tradeAddresses";
 
 const SENDER = "0x000000000000000000000000000000000000005e" as const;
 const DAO = "0x00000000000000000000000000000000000000da" as const;
@@ -112,9 +113,7 @@ describe("orderFeeDetails", () => {
  * last.
  */
 const OPERATOR = "0x0000000000000000000000000000000000000f0f" as const;
-const FOUNDER = getAddress("0x00000000000000000000000000000000000000f0");
-const SELLER = "0x00000000000000000000000000000000000005e1" as const;
-const ENFORCER = "0xbD7B277507723490Cd50b12EaaFe87C616be6880" as const;
+const FOUNDER = getAddress(FEE_FOUNDER);
 const MODE_BATCH = `0x01${"00".repeat(31)}` as const;
 const MODE_SINGLE = `0x${"00".repeat(32)}` as const;
 const BASE_FEE = 1_000_000_007n;

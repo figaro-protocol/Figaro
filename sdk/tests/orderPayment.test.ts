@@ -18,6 +18,7 @@ import {
 } from "../src/orderPayment.js";
 import type { Address, Hex } from "../src/types.js";
 import { CHAIN_ID } from "./parties.js";
+import { FEE_ENFORCER as ENFORCER, FEE_FOUNDER, FEE_SELLER as SELLER } from "../../test/fixtures/tradeAddresses.js";
 
 const OPERATOR: Address = "0x1111111111111111111111111111111111111111";
 const MANAGER: Address = "0x2222222222222222222222222222222222222222";
@@ -173,11 +174,9 @@ describe("the allowance a program signs with its own key", () => {
  */
 describe("batchOrderFeesPaidIn: the fee read back from the transaction that landed the batch", () => {
     const VERIFIER: Address = "0x00000000000000000000000000000000000000b7";
-    const ENFORCER: Address = "0xbD7B277507723490Cd50b12EaaFe87C616be6880";
     const DESIGNER = getAddress("0x00000000000000000000000000000000000000d1");
     const DAO = getAddress("0x00000000000000000000000000000000000000da");
-    const FOUNDER = getAddress("0x00000000000000000000000000000000000000f0");
-    const SELLER: Address = "0x00000000000000000000000000000000000005e1";
+    const FOUNDER = getAddress(FEE_FOUNDER);
     const buyerA = privateKeyToAccount(`0x${"a1".repeat(32)}`);
     const buyerB = privateKeyToAccount(`0x${"b2".repeat(32)}`);
     const MODE_BATCH: Hex = `0x01${"00".repeat(31)}`;
