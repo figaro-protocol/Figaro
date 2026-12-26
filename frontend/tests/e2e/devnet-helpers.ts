@@ -276,15 +276,15 @@ export async function namePayoutRoutingContract(page: Page, contract: Hex): Prom
 
 /** On the open payout-routing panel, two legs routed onward: 0.3 to the first
  *  recipient and 0.25 to the second, executed until the panel confirms it.
- *  `message` is that confirmation's. */
-export async function routeTwoLegs(page: Page, recipients: readonly [Hex, Hex], message: string): Promise<void> {
+ *  `message` is that confirmation's, `timeout` how long it is waited for. */
+export async function routeTwoLegs(page: Page, recipients: readonly [Hex, Hex], message: string, timeout = 60000): Promise<void> {
     await page.getByTestId('payout-routing-recipient-0').fill(recipients[0]);
     await page.getByTestId('payout-routing-amount-0').fill('0.3');
     await page.getByTestId('payout-routing-add-leg').click();
     await page.getByTestId('payout-routing-recipient-1').fill(recipients[1]);
     await page.getByTestId('payout-routing-amount-1').fill('0.25');
     await page.getByTestId('payout-routing-execute').click();
-    await expect(page.getByTestId('payout-routing-success'), message).toBeVisible({ timeout: 60000 });
+    await expect(page.getByTestId('payout-routing-success'), message).toBeVisible({ timeout });
 }
 
 /** The allowance left once `total` is spent from the allowance `before`: an
