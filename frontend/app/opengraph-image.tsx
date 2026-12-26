@@ -3,6 +3,7 @@ import { ImageResponse } from "next/og";
 // not Tailwind classes — so the card reads the palette module directly rather
 // than duplicating its hexes.
 import { colorTokens } from "@/lib/shared/designTokenValues";
+import { OG_IMAGE } from "@/lib/shared/pageMetadata";
 
 // No `runtime = "edge"` here: edge runtime disables static generation, so the
 // static export would emit the <meta og:image> URL but never the image itself
@@ -17,8 +18,8 @@ import { colorTokens } from "@/lib/shared/designTokenValues";
 // Static export: the card is rendered once at build time (Next 15 and later
 // no longer treat a metadata route as static unless it says so).
 export const dynamic = "force-static";
-export const alt = "My word is my bond";
-export const size = { width: 1200, height: 630 };
+export const alt = OG_IMAGE.alt;
+export const size = { width: OG_IMAGE.width, height: OG_IMAGE.height };
 export const contentType = "image/png";
 
 export default async function Image() {

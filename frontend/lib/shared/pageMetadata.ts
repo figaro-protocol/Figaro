@@ -18,7 +18,9 @@ const SITE_SUFFIX = " — Figaro";
  * so every caller points at the emitted `/opengraph-image` card here;
  * `metadataBase` makes the URL absolute.
  */
-const OG_IMAGE = {
+/** The card `app/opengraph-image.tsx` renders, which takes its size and alt
+ *  text from here. */
+export const OG_IMAGE = {
     url: "/opengraph-image",
     width: 1200,
     height: 630,
