@@ -81,6 +81,7 @@ import {
     type ListedPriceTranslation,
 } from "@/lib/composability/swapFunding";
 import { SwapFundingPanel } from "./SwapFundingPanel";
+import { assertDeadlineStands } from "@/lib/checkout/commitDeadline";
 import { FundingAuthorizeFailedLine, bondShortfall, fundingActLabel, fundingRequestOf, fundingSymbolOf, marginHolds, shortOfBond, fundingPanelProps } from "./swapFundingAct";
 import { StepIndicator } from "@/components/shared/StepIndicator";
 import { buyerCheckoutStrip } from "@/lib/checkout/checkoutSteps";
@@ -434,6 +435,12 @@ export function CheckoutView({ sellerAddress }: Props) {
     // it lands: a reset made while the attempt signed has cleared it, and the
     // outcome the attempt's render captured is then stale.
     const raceOutcomeNow = useRef(raceOutcome);
+    // A won race fixed its orders' deadline, so it is read against the chain
+    // before an approval leaves; any other order draws its deadline at signing.
+    const readingDeadline = useRef(false);
+    const raceDeadlineStands = async () => {
+        if (raceOutcome) await assertDeadlineStands(publicClient, { commitDeadline: raceOutcome.deadline });
+    };
     useEffect(() => {
         raceOutcomeNow.current = raceOutcome;
     }, [raceOutcome]);
@@ -1089,11 +1096,22 @@ export function CheckoutView({ sellerAddress }: Props) {
             return;
         }
         setCheckoutError(null);
-        try {
-            runWithApproval(lockedTotal, () => void executeCheckout());
-        } catch {
-            setCheckoutError("Payment authorization failed. Please try again.");
+        const approveAndPlace = () => {
+            try {
+                runWithApproval(lockedTotal, () => void executeCheckout());
+            } catch {
+                setCheckoutError("Payment authorization failed. Please try again.");
+            }
+        };
+        if (!raceOutcome || !needsApproval(lockedTotal)) {
+            approveAndPlace();
+            return;
         }
+        if (readingDeadline.current) return;
+        readingDeadline.current = true;
+        void raceDeadlineStands()
+            .then(approveAndPlace, (cause: unknown) => setCheckoutError(extractErrorMessage(cause, "Signing failed")))
+            .finally(() => { readingDeadline.current = false; });
     };
 
     // Place-order accepts a NEW order only from a clean slate. Every
@@ -1533,13 +1551,13 @@ export function CheckoutView({ sellerAddress }: Props) {
                             can swap from. */}
                         {hasInsufficientBalance && fundingCandidates.length > 0 && buyer && (
                             <SwapFundingPanel
-                                {...fundingPanelProps(swapFunding, buyerMargin)}
+                                {...fundingPanelProps(swapFunding, buyerMargin, raceDeadlineStands)}
                                 party={buyer}
                                 tokenSymbol={tokenSymbol}
                                 shortfall={buyerShortfall}
                             />
                         )}
-                        {swapFunding.authorizeFailed && <FundingAuthorizeFailedLine />}
+                        {swapFunding.authorizeFailed && <FundingAuthorizeFailedLine refusal={swapFunding.authorizeRefusal} />}
 
                         {/* A declared composition this frontend does not
                             perform: one line per clause, and no input. */}
