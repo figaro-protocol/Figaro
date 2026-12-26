@@ -28,7 +28,7 @@ import { type TxResult } from "./autonomous.js";
 import { commitWithOrderFee } from "../orderFee.js";
 import type { Hex, Address, Commitment, FigaroAddresses } from "../types.js";
 import type { CommitmentPayload, CoordinationChannel, OfferHandler } from "./coordination.js";
-import { agreementClauses, processDesignHashOf, rootAgreementOf } from "../process.js";
+import { agreementClauses, assertClauseKeysAtOneLevel, processDesignHashOf, rootAgreementOf } from "../process.js";
 import type { ProcessDesign, HydratedProcessDesign, ProcessDesignAgreement } from "../process.js";
 import { reconstructOrdersFromProcessDesign, agreementFromClauses, mergeOverrides, fillWalkProvenance, fillWalkTopology } from "../reconstructOrders.js";
 import { calculateBonds, calculateRootApproval } from "../bonds.js";
@@ -329,6 +329,8 @@ export async function checkPayloadTerms(
     if (!bound.ok) return bound;
     if (specs) {
         try {
+            // A caller's `readDesign` may build its design by hand, never through a hydration.
+            if (design) assertClauseKeysAtOneLevel(design);
             if (form === "whole") assertAgreementSignable(payload.agreement, c.checkoutHash, specs, c, design, `This ${noun}`);
             else assertPublicFormAnswerable(payload.agreement, c.checkoutHash, specs, c, design, `This ${noun}`);
         } catch (cause) {

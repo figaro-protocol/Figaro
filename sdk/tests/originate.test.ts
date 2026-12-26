@@ -623,6 +623,13 @@ describe("the seller's deadline cap — the latest deadline it will counter-sign
         expect(await at(undefined)).toBeNull();
     });
 
+    it("makeSellerOfferHandler refuses a design its readDesign built with a clause key at two levels", async () => {
+        const twice = { ...processDesign, processDesign: { ...processDesign.processDesign, processDesignClauses: { [keyOf("figaro-commerce")]: {} } } };
+        const offer = await buildBuyerOffer(buyerW, { ...offerParams(), processDesign: twice });
+        const handler = makeSellerOfferHandler(sellerW, pubAt(DEADLINE - 600n), addresses, { accept: () => true, policy, approveBond: false, specs: SPECS, readDesign: async () => twice, readProfile: profileBinding(twice) });
+        await expect(handler(offer)).rejects.toThrow(/a clause key stands at one level only/);
+    });
+
     it("makeSellerOfferHandler bounds the deadline by the chain's own clock, read at each offer", async () => {
         const offer = await buildBuyerOffer(buyerW, offerParams());
         const opts = { accept: () => true, policy: { ...policy, maxDeadlineSeconds: 600n }, approveBond: false, specs: SPECS, readDesign: async () => processDesign, readProfile: BOUND };
