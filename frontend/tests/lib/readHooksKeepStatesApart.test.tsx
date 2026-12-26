@@ -29,7 +29,7 @@ vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({
     readProcessResolveCapacity: (...args: unknown[]) => reads.capacity(...args),
 }));
 vi.mock("@/lib/registries/memberResolutionHistory", () => ({
-    getSellerResolutionHistory: (...args: unknown[]) => reads.history(...args),
+    getBuyerOrSellerResolutionHistory: (...args: unknown[]) => reads.history(...args),
 }));
 
 import { useWalletProcessIds } from "@/hooks/useWalletProcessIds";

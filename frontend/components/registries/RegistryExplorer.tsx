@@ -35,7 +35,7 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { Tabs } from "@/components/ui/Tabs";
-import { REGISTRY_FAMILY_NAMES } from "@/components/registries/registryFamilyNames";
+import { REGISTRY_FAMILY_NAMES } from "@/lib/registries/registryFamilyNames";
 import { StoredDocument } from "@/components/registries/StoredDocument";
 import { sellerPageHref } from "@/lib/registries/memberListing";
 import { designerViewHref } from "@/lib/shared/designerViewHref";

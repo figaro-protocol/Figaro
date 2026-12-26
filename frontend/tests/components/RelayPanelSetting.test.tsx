@@ -14,7 +14,7 @@ const NO_RELAYS = present({ relay: null, passing: [], checks: [] });
 
 function saveSetting(kept: boolean) {
     const onSetting = vi.fn(() => kept);
-    render(<RelayPanel relays={{ read: NO_RELAYS, setting: null, setSetting: onSetting, choose: () => {} }} testIdPrefix="order" />);
+    render(<RelayPanel relays={{ read: NO_RELAYS, relay: null, setting: null, setSetting: onSetting, choose: () => {} }} testIdPrefix="order" />);
     fireEvent.change(screen.getByTestId("order-relay-setting-input"), { target: { value: "https://relay.example" } });
     fireEvent.click(screen.getByTestId("order-relay-setting-save"));
     return onSetting;

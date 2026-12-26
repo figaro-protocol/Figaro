@@ -45,7 +45,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { WalletGate } from "@/components/runtime/WalletGate";
 import { OneWalletBothSidesNote } from "@/components/runtime/OneWalletBothSidesNote";
-import { awaitsOwnSellerSignature, chainStanding } from "@/lib/checkout/signState";
+import { awaitsOwnSellerSignature, chainStanding, pageReadsChain } from "@/lib/checkout/signState";
 import { counterpartyOf, ownBond, partyRoleOf, useWalletProcessRows, type WalletCommitmentRow } from "@/lib/core/walletProcessQueries";
 import { useOrderCommitmentFlow } from "@/lib/checkout/orderCommitmentFlow";
 import { shareSignedOrder } from "@/lib/checkout/orderSignedAndShared";
@@ -71,7 +71,6 @@ import {
 import { useCopied } from "@/lib/shared/clipboard";
 import { extractErrorMessage } from "@/lib/shared/errors";
 import { useKeyedBusyAction } from "@/lib/shared/useBusyAction";
-import { CONTRACTS } from "@/lib/core/contracts";
 import { commitmentOrderHash } from "@/lib/core/signedCommitment";
 import {
     usePendingSellerSignature,
@@ -681,7 +680,7 @@ export function OrdersList() {
     // (a race winner's countersigned draft, under the same order hash) leaves
     // it. A page that reads nothing from the chain (a mock session, or no
     // Core named for the chain) forgets no copy for being committed.
-    const readsChain = !isMock && !!CONTRACTS.core;
+    const readsChain = pageReadsChain();
     useEffect(() => {
         if (!address || !chainId) return;
         for (const copy of sent) {
