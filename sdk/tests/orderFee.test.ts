@@ -147,6 +147,11 @@ describe("the bundle", () => {
         expect(value).toBe(0n);
         expect(calls.map((c) => c.target)).toEqual([CORE]);
     });
+
+    it("hands the commit each signature in its own place", () => {
+        const commit = decodeFunctionData({ abi: CORE_ABI, data: orderFeeCalls(CORE, ROOT, "0x01", "0x02", []).calls[0].callData });
+        expect(commit.args?.slice(1)).toEqual(["0x01", "0x02"]);
+    });
 });
 
 describe("the designer of record", () => {
@@ -251,6 +256,14 @@ describe("commitWithOrderFee", () => {
         expect(sent).toEqual([]);
     });
 
+    it("charges a sub-order the fee of an order that opens no process", async () => {
+        const { publicClient, walletClient, sent } = stubs(GWEI, [], "0x6000", [SENDER, 0n, false, 1n] as never);
+        const sub: Commitment = { ...ROOT, processId: `0x${"aa".repeat(32)}` as Hex };
+        const out = await commitWithOrderFee(walletClient, publicClient, ADDRESSES, sub, SIG, SIG);
+        expect(out.fee).toBe(orderFee(false, GWEI));
+        expect(sent[0].value).toBe(out.fee);
+    });
+
     it("sends nothing when the DAO's transfer fails", async () => {
         const { publicClient, walletClient, sent } = stubs(GWEI, [DAO]);
         await expect(commitWithOrderFee(walletClient, publicClient, ADDRESSES, ROOT, SIG, SIG, DESIGN))
@@ -267,6 +280,12 @@ describe("commitWithOrderFee", () => {
         await expect(commitWithOrderFee(noMulticall.walletClient, noMulticall.publicClient, ADDRESSES, ROOT, SIG, SIG, DESIGN))
             .rejects.toThrow(/Multicall3 has no code/);
         expect(noMulticall.sent).toEqual([]);
+        // viem answers `undefined`, not "0x", for an address with no code.
+        const noCode = stubs(GWEI);
+        noCode.publicClient.getCode = vi.fn(async () => undefined) as never;
+        await expect(commitWithOrderFee(noCode.walletClient, noCode.publicClient, ADDRESSES, ROOT, SIG, SIG, DESIGN))
+            .rejects.toThrow(/Multicall3 has no code/);
+        expect(noCode.sent).toEqual([]);
     });
 
     it("takes no recipient from its caller: the designer from the list of keys, the DAO from the record, the founder from this release", async () => {
@@ -304,6 +323,11 @@ describe("commitWithOrderFee", () => {
     it("reads the base fee of the latest block", async () => {
         await expect(readBaseFee({ getBlock: async () => ({ baseFeePerGas: 5n }) })).resolves.toBe(5n);
     });
+
+    it("reads a base fee of zero as zero, and refuses a block that states none", async () => {
+        await expect(readBaseFee({ getBlock: async () => ({ baseFeePerGas: 0n }) })).resolves.toBe(0n);
+        await expect(readBaseFee({ getBlock: async () => ({}) })).rejects.toThrow(/no base fee/);
+    });
 });
 
 describe("planOrderFee", () => {
@@ -339,6 +363,12 @@ describe("planOrderFee", () => {
         expect(plan.shares.map((sh) => [sh.role, sh.to])).toEqual([["designer", DESIGNER], ["dao", DAO], ["founder", DAO]]);
         expect(plan.value).toBe(plan.fee);
         await expect(planOrderFee(client([DAO]), SENDER, true, SWAP_AND_COMMIT, CHAIN_ID, { dao: DAO })).rejects.toThrow(/DAO's address/);
+    });
+
+    it("reads a transfer the simulation gives no result for as refused, never as paid", async () => {
+        const none = client();
+        none.simulateContract = vi.fn(async () => ({ result: [] }));
+        await expect(planOrderFee(none, SENDER, true, SWAP_AND_COMMIT, CHAIN_ID, { dao: DAO })).rejects.toThrow(/DAO's address/);
     });
 });
 
