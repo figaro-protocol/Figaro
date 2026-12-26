@@ -15,6 +15,26 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### The site's source can be mutation-tested, by file
+
+`mewt-rust-sdk-dispatch.yml`, the workflow that runs `mewt` over the Rust library and the SDK, takes a
+third suite, `site`: the source under `frontend/app`, `frontend/components`, `frontend/hooks` and
+`frontend/lib`, without `frontend/app/(marketing)/papers`. It is started by hand, one job for each file
+the input `files` names; the list holds several hundred files, more than one matrix takes, so the site has no run of
+every file. The tool, its pinned revision, its install and the verdict (`scripts/mewt-verdict.sh`) are
+the ones the other suites use.
+
+A mutant of a site file does not run the whole suite. Its test command is
+`npm --prefix frontend test -- related --run --silent=true '<the file>'`: Vitest runs the test files
+whose imports reach the file. The limit: a test that reads the file as text, or loads it by a path
+built while it runs, is not selected, so a mutant only such a test fails is counted uncaught. A caught
+mutant is caught; an uncaught one is read against the whole suite before it is called a gap. A file no
+test reaches fails its job before `mewt` starts. For four files the selection was checked against the
+whole suite: with the file made to throw when loaded, every test file that failed was in the selection.
+
+No production code, test or coverage floor changed. No run of the workflow is recorded yet:
+`docs/VERIFICATION_MAP.md` still reads the site's tests as not mutation-checked.
+
 ### The SDK exports `payloadOverLimit`
 
 `@figaro-protocol/sdk/agent` exports `payloadOverLimit(text)`: whether a commitment payload's text is over the
