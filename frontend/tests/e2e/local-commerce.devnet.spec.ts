@@ -97,7 +97,7 @@ import { anchorAgreement } from '@figaro-protocol/sdk';
 import { calculateBonds, computeClauseLeaf, type AgreementClause } from '@figaro-protocol/sdk';
 import { encodeGeohash } from '@figaro-protocol/sdk/derive';
 import { getClauseSpec } from '@/lib/shared/clauseSpecSource';
-import { acceptOrderAs, committedOrders, openCheckout, placeOrder, resolveProcess, sendSealed, walkLadderStages, tokenAllowance, attestations, openOrderPage, witnessCapability, witnessInput, witnessExecute, openAudit, expectEvidenceLeaves, verifyAgreementOnAudit, designates, coreTokenBalances, contributorBreakdown, auditCashflowRows, orderAcceptor, tradeBalances, ensureDesignBound } from './devnet-steps';
+import { acceptOrderAs, committedOrders, openCheckout, placeOrder, resolveProcess, sendSealed, walkLadderStages, tokenAllowance, attestations, openOrderPage, witnessCapability, witnessInput, witnessExecute, openAuditFinancials, expectEvidenceLeaves, verifyAgreementOnAudit, designates, coreTokenBalances, contributorBreakdown, auditCashflowRows, orderAcceptor, tradeBalances, ensureDesignBound } from './devnet-steps';
 
 
 const BUYER = ANVIL_ACCOUNTS[2] as Hex; // anvil[2] — a buyer no other spec uses
@@ -597,8 +597,7 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
         //    its own order's (the pointer is the witnessing wallet's own,
         //    `agreementFetch.ts`), and its audit names the other order's
         //    agreement as not loaded. ──
-        await openAudit(page, processId, BUYER);
-        await expect(page.getByTestId('financials-view')).toBeVisible({ timeout: 30000 });
+        await openAuditFinancials(page, processId, BUYER);
         // One individual statement per seller (merchant + courier) …
         await expect(
             page.locator('[data-testid="document-financial-statements-seller"]'),
@@ -608,7 +607,6 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
         // statement: the Core earns nothing, so what it holds is the parties' claims. Each
         // seller's own statement carries the income statement.
         const consolidated = page.getByTestId('document-financial-statements-process');
-        await expect(consolidated, 'the consolidated statement renders').toBeVisible({ timeout: 30000 });
         await expect(consolidated.getByText(/^Balance sheet ·/).first()).toBeVisible();
         await expect(consolidated.getByText(/^Income statement ·/)).toHaveCount(0);
         await expect(
