@@ -52,6 +52,7 @@ import {
     type SwapFundingLeg,
     type FollowedOrderRead,
 } from "@figaro-protocol/sdk";
+import { formatValidationErrors } from "@figaro-protocol/sdk/clauses";
 import { CONTRACTS } from "@/lib/core/contracts";
 import { REGISTRY_CONTRACTS } from "@/lib/registries/contracts";
 import { cachedGetContractEvents, historyDisagreements, historyRead } from "@/lib/core/eventCache";
@@ -820,7 +821,7 @@ export function useOrderCommitmentFlow() {
                 await readFollowedOrders(incoming, chainId, address ? { address, chainId } : null),
             );
             if (followedIssues.length > 0) {
-                throw new Error(`Refusing this order — the orders it follows do not match its design: ${followedIssues.map((i) => `${i.path}: ${i.message}`).join("; ")}`);
+                throw new Error(`Refusing this order — the orders it follows do not match its design: ${formatValidationErrors(followedIssues)}`);
             }
         }
 

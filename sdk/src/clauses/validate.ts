@@ -53,6 +53,12 @@ export type ValidationResult =
     | { ok: true }
     | { ok: false; errors: ValidationError[] };
 
+/** The errors as one line, each named by its path: the wording every refusal
+ *  that lists validation or parse errors ends in. */
+export function formatValidationErrors(errors: readonly ValidationError[]): string {
+    return errors.map((e) => `${e.path}: ${e.message}`).join("; ");
+}
+
 export interface ValidateOptions {
     /** If set and the spec has a matching `stages[stage]`, use those fields. */
     stage?: number;

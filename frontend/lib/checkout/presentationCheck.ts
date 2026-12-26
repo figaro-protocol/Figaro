@@ -58,7 +58,7 @@ import {
     type PresentationAttachment,
     type PresentationOutcome,
 } from "@figaro-protocol/sdk";
-import { PRESENTATION_FORMAT, encodePresentation, parsePresentation, type FieldSpec, type PresentationV1 } from "@figaro-protocol/sdk/clauses";
+import { PRESENTATION_FORMAT, encodePresentation, formatValidationErrors, parsePresentation, type FieldSpec, type PresentationV1 } from "@figaro-protocol/sdk/clauses";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { committedRow, type Order } from "@/lib/core/store";
 import { committedRowCommitment, namedPathContract } from "@/lib/core/signedCommitment";
@@ -131,7 +131,7 @@ export function readPresentationText(text: string): PresentationTextRead {
         return { ok: false, reason: extractErrorMessage(err, "The text is not a presentation.") };
     }
     const reread = parsePresentation(encoded);
-    if (!reread.ok) return { ok: false, reason: reread.errors.map((e) => `${e.path}: ${e.message}`).join("; ") };
+    if (!reread.ok) return { ok: false, reason: formatValidationErrors(reread.errors) };
     return { ok: true, presentation: reread.value, encoded };
 }
 

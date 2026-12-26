@@ -57,7 +57,7 @@ import {
     type ProcessDesignAgreement,
     type HydratedProcessDesign,
 } from "./process.js";
-import { fieldCarriesPrivate, fieldSetRuleErrors, validateSignedContent, type ClauseSpec, type FieldSpec, type SpecParseError } from "./clauses/index.js";
+import { fieldCarriesPrivate, fieldSetRuleErrors, formatValidationErrors, validateSignedContent, type ClauseSpec, type FieldSpec, type SpecParseError } from "./clauses/index.js";
 import { generateSalt, isNewProcessId } from "./commitments.js";
 import { hexEqual, errorMessage, isPlainRecord, isAddressHex, isBytes32Hex, type Address, type Commitment, type Hex } from "./types.js";
 
@@ -227,7 +227,7 @@ export function readProjectionHints(rawSpec: unknown): BlockHintsReading {
 export function parseProjectionHints(rawSpec: unknown): ProjectionHints {
     const read = readProjectionHints(rawSpec);
     if (!read.ok) {
-        throw new Error(`clause spec block is malformed: ${read.errors.map((e) => `${e.path}: ${e.message}`).join("; ")}`);
+        throw new Error(`clause spec block is malformed: ${formatValidationErrors(read.errors)}`);
     }
     return read.hints;
 }
