@@ -40,11 +40,11 @@ import {
 import { CORE_ABI, ERC20_ABI } from '@/lib/core/contracts';
 import {
     E2E_CHAIN, assertPinnedInIpfs, readAgreementBinding, readLocalDeploymentConfig, referenceProcessDesignSlug, referenceProcessDesignHash, isBindingOf, resolveIpfsURI, scanContractEvents,
-    primeRegisteredClauseSpecs, witnessedAgreementLocator, publishSealingKeys, clearStorageKeepingSealingKeys, localPublicClient, isRegisteredMember, readKeyBinding, setChainBalance,
+    primeRegisteredClauseSpecs, witnessedAgreementLocator, publishSealingKeys, clearStorageKeepingSealingKeys, localPublicClient, isRegisteredMember, readKeyBinding,
     latestMemberProfileURI, DELIVERY_DEVICE, fillPosCheckout,
     sellerProcessDesignRows,
 } from './devnet-helpers';
-import { ITEM_PRICE, SMOKE_TRADE_TIMEOUT, expectSmokeWalletsFunded, openSmokeContext, smokeParties, smokeSellerAccepts } from './live-order-shared';
+import { ITEM_PRICE, SMOKE_TRADE_TIMEOUT, expectSmokeWalletsFunded, openSmokeContext, selfFundSmokeGas, smokeParties, smokeSellerAccepts } from './live-order-shared';
 import { tokenBalance, mintTestTokens, placeOrder, confirmPreview, sendSealed, addToCartButton, cartToCheckout, clickResolve, auditCashflowRows } from './devnet-steps';
 
 // Clause keys are located by the names their specs carry (`keyOf`), over
@@ -81,9 +81,8 @@ test.describe('LIVE ORDER — a public deployment traded through the real UI', (
             sellerToken: sellerBond,
             buyerToken: price + buyerBond,
         };
+        await selfFundSmokeGas(seller.address, buyer.address);
         if (E2E_CHAIN === 'devnet') {
-            await setChainBalance(seller.address, parseUnits('1', 18));
-            await setChainBalance(buyer.address, parseUnits('1', 18));
             await mintTestTokens([seller.address], need.sellerToken * 10n, token);
             await mintTestTokens([buyer.address], need.buyerToken * 10n, token);
         }
