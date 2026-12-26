@@ -11,19 +11,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createPublicClient, custom, type Hex } from "viem";
 import { readGetterWord } from "@/lib/shared/readDeployedCode";
 import { CORE as AT } from "../support/parties";
+import { ethCallNode, type EthCallAnswer } from "../../../sdk/tests/ethCallNode";
 
 const WORD = `0x${"00".repeat(31)}2a` as Hex;
 
-function clientAnswering(answer: Hex | { code: number; message: string; data?: string }) {
-    return createPublicClient({
-        transport: custom({
-            async request({ method }: { method: string }) {
-                if (method !== "eth_call") throw new Error(`unexpected ${method}`);
-                if (typeof answer === "string") return answer;
-                throw Object.assign(new Error(answer.message), answer);
-            },
-        }, { retryCount: 0 }),
-    });
+function clientAnswering(answer: EthCallAnswer) {
+    return createPublicClient({ transport: custom(ethCallNode(answer), { retryCount: 0 }) });
 }
 
 describe("readGetterWord", () => {
