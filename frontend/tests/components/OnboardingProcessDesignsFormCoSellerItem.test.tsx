@@ -76,17 +76,11 @@ describe("OnboardingProcessDesignsForm — naming a co-seller's item", () => {
         expect(lastBinding()?.addresses).toEqual([COURIER]);
     });
 
-    it("a read with nothing to read shows no list, and the binding names no item", async () => {
-        mocks.catalogs = { read: { status: "absent" } };
-        render(<OnboardingProcessDesignsForm />);
-        await screen.findByTestId(`co-seller-${CLAUSE}-input-0`);
-        expect(screen.queryByTestId(`co-seller-${CLAUSE}-item-${COURIER}`)).toBeNull();
-        await waitFor(() => expect(lastBinding()).toBeDefined());
-        expect(lastBinding()?.itemIds).toBeUndefined();
-    });
-
-    it("a read that resolves with no item for the co-seller shows no list, and the binding names no item", async () => {
-        mocks.catalogs = { read: { status: "present", value: [{ ...COURIER_CATALOG, items: [] }] } };
+    it.each([
+        ["a read with nothing to read", { status: "absent" }],
+        ["a read that resolves with no item for the co-seller", { status: "present", value: [{ ...COURIER_CATALOG, items: [] }] }],
+    ])("%s shows no list, and the binding names no item", async (_case, read) => {
+        mocks.catalogs = { read };
         render(<OnboardingProcessDesignsForm />);
         await screen.findByTestId(`co-seller-${CLAUSE}-input-0`);
         expect(screen.queryByTestId(`co-seller-${CLAUSE}-item-${COURIER}`)).toBeNull();
