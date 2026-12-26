@@ -365,6 +365,23 @@ describe("planOrderFee", () => {
         await expect(planOrderFee(client([DAO]), SENDER, true, SWAP_AND_COMMIT, CHAIN_ID, { dao: DAO })).rejects.toThrow(/DAO's address/);
     });
 
+    it("simulates the bundle it rebuilt, and refuses one a transfer still fails in", async () => {
+        /** A simulation in which the transfers to `to` fail. */
+        const failing = (to: Address) => async (args: { args: readonly [readonly Call3Value[]] }) =>
+            ({ result: args.args[0].map((c) => ({ success: c.target !== to, returnData: "0x" as Hex })) });
+        const recipients = { designer: DESIGNER, dao: DAO };
+        const c = client();
+        c.simulateContract.mockImplementationOnce(failing(FOUNDER)).mockImplementationOnce(failing(DAO));
+        await expect(planOrderFee(c, SENDER, true, SWAP_AND_COMMIT, CHAIN_ID, recipients)).rejects.toThrow(/DAO's address .* nothing was sent/);
+        // A second recipient that fails only in the rebuilt bundle goes to the DAO as the first did.
+        const d = client();
+        d.simulateContract.mockImplementationOnce(failing(FOUNDER)).mockImplementationOnce(failing(DESIGNER));
+        const plan = await planOrderFee(d, SENDER, true, SWAP_AND_COMMIT, CHAIN_ID, recipients);
+        expect(plan.refused).toEqual(["founder", "designer"]);
+        expect(plan.shares.map((sh) => sh.to)).toEqual([DAO, DAO, DAO]);
+        expect(d.simulateContract).toHaveBeenCalledTimes(3);
+    });
+
     it("reads a transfer the simulation gives no result for as refused, never as paid", async () => {
         const none = client();
         none.simulateContract = vi.fn(async () => ({ result: [] }));
