@@ -182,3 +182,17 @@ export const boundProfile = (member: Hex, name: string, design: Hex, decimals: n
 export function registerKitchen(member: Hex, design: Hex, decimals: number, more: Record<string, unknown> = {}) {
     memberRegistered(member, pin(boundProfile(member, "Kitchen", design, decimals, { ...more, catalogURI: pinMealCatalog(member) })), 50n);
 }
+
+/** The module with each URI its own fetch URL, and the capped content read
+ *  answering the text `read` gives for a URL. `read` throws for a gateway that
+ *  did not answer. */
+export function servedContent(actual: IpfsService, read: (url: string) => string) {
+    return {
+        ...actual,
+        DEFAULT_IPFS_SERVICE: { ...actual.DEFAULT_IPFS_SERVICE, resolveFetchUrl: (uri: string) => uri },
+        fetchCappedContent: async (url: string) => {
+            const body = read(url);
+            return { ok: true, status: 200, statusText: "OK", text: async () => body };
+        },
+    };
+}
