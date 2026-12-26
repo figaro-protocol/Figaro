@@ -30,7 +30,17 @@ vi.mock("@/lib/registries/registryWrites", () => ({ useRegistryWriteVersion: () 
 vi.mock("@/lib/registries/processDesignChoices", () => ({ useProcessDesignChoices: () => mocks.scan }));
 vi.mock("@/lib/registries/useAgreementRegistry", async () => (await import("../support/designerRegistriesMock")).listedAgreementsMock(() => mocks.scan, () => undefined));
 
-import { LISTS } from "../support/registrationLists";
+import { ClausesList } from "@/app/(tools)/processes/designer/_components/ClausesList";
+import { PublishedList } from "@/app/(tools)/processes/designer/_components/PublishedList";
+import { RegisteredAgreementsReclaim } from "@/app/(tools)/processes/designer/_components/RegisteredAgreementsReclaim";
+import { RegisteredClausesReclaim } from "@/app/(tools)/clauses/register/_components/RegisteredClausesReclaim";
+
+const LISTS = [
+    ["ClausesList", ClausesList],
+    ["PublishedList", PublishedList],
+    ["RegisteredAgreementsReclaim", RegisteredAgreementsReclaim],
+    ["RegisteredClausesReclaim", RegisteredClausesReclaim],
+] as const;
 
 describe("registration lists through RegistryListState", () => {
     beforeEach(() => {

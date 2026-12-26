@@ -42,9 +42,6 @@ export const CHECKOUT = "0x00000000000000000000000000000000000000000000000000000
 export const COMPOSITION = `0x${"9a".repeat(32)}` as Hex;
 export const AGREEMENT_HASH = `0x${"8b".repeat(32)}` as Hex;
 
-/** The key a designer's list row registers under: a clause, an agreement or a process design. */
-export const REGISTRATION_KEY = `0x${"a1".repeat(32)}` as const;
-
 export const PROCESS = `0x${"ba".repeat(32)}` as Hex;
 export const ORDER = `0x${"0b".repeat(32)}` as Hex;
 
