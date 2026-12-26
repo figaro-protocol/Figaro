@@ -400,7 +400,7 @@ contract MembersRegistryTest is Test {
     /// to send, and sending zero anyway would revert against a contract member
     /// whose receive reverts — stranding its de-listing behind a transfer it
     /// never asked for. An EOA member cannot show this: a zero-value call to an
-    /// EOA succeeds, so the test above passes with or without the guard.
+    /// EOA succeeds, so such a test passes with or without the guard.
     function test_zeroDeposit_contractThatRejectsEtherStillWithdraws() public {
         MembersRegistry freeReg = new MembersRegistry(0, COOLDOWN);
         address member = address(new MockEtherRejecter());

@@ -29,11 +29,6 @@ contract AttestationCoordinatorTest is FigaroCoreFixture {
     function setUp() public {
         _deployCoreAndFundParties();
         coordinator = new AttestationCoordinator(address(core));
-
-        // There is no on-chain clause-content validation: the coordinator
-        // merkle-binds each attestation to its signed agreement and content-hash-
-        // binds the evidence. Any registered clause is attestable with no
-        // per-clause on-chain code.
     }
 
     // ── Helpers ──────────────────────────────────────────────────────
@@ -283,11 +278,11 @@ contract AttestationCoordinatorTest is FigaroCoreFixture {
     }
 
     // ═══════════════════════════════════════════════════════════════
-    // TEST 20: Full local-commerce lifecycle with the list of keys' clause entries
+    // TEST 20: Full local-commerce lifecycle over a two-clause agreement
     //
-    // Verifies that all 5 delivery lifecycle stages can be attested
-    // with properly registered clause IDs, and that the AttestationCoordinator
-    // has been wired as the declaring mechanism for each attestation clause.
+    // All 5 delivery lifecycle stages are attested, each bound by its
+    // inclusion proof to the agreement both parties signed. The coordinator
+    // reads no list of keys: a clause is attestable with no per-clause code.
     //
     // Roles:
     //   seller1 = restaurant (stages 0–1, root order)
