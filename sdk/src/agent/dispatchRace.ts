@@ -59,6 +59,33 @@ function draftShapeRefusal(payload: CommitmentPayload): string | null {
     return null;
 }
 
+/** What both draft checks take, `validateDraft` and `validatePublicDraft`. */
+type DraftCheckArgs = [
+    draft: CommitmentPayload,
+    expectedSeller: Address,
+    policy?: OfferPolicy,
+    specs?: SpecSource,
+    design?: HydratedProcessDesign | null,
+    readProfile?: MemberProfileReader,
+];
+
+/** The one path of both draft checks: the draft's shape, the public form's own
+ *  refusals, then the payload's terms in that form. */
+async function checkDraft(
+    form: "whole" | "public",
+    [draft, expectedSeller, policy, specs, design = null, readProfile]: DraftCheckArgs,
+): Promise<OfferCheck> {
+    const notADraft = draftShapeRefusal(draft);
+    if (notADraft) return { ok: false, reason: notADraft };
+    if (form === "public") {
+        if (!withholdsContent(draft.agreement)) {
+            return { ok: false, reason: "the draft withholds no clause — a whole draft is countersigned (validateDraft)" };
+        }
+        if (!specs) return { ok: false, reason: "no clause specs given — a draft's clauses cannot be checked" };
+    }
+    return checkPayloadTerms(draft, expectedSeller, "draft", policy, specs, design, readProfile, form);
+}
+
 /**
  * Structural validation a candidate MUST run before countersigning a race
  * draft — the draft-shaped sibling of `validateOffer`. A draft is UNSIGNED by
@@ -84,17 +111,8 @@ function draftShapeRefusal(payload: CommitmentPayload): string | null {
  * allowlist, magnitude cap) — the same floor `validateOffer` applies, reached
  * here through it.
  */
-export async function validateDraft(
-    draft: CommitmentPayload,
-    expectedSeller: Address,
-    policy?: OfferPolicy,
-    specs?: SpecSource,
-    design: HydratedProcessDesign | null = null,
-    readProfile?: MemberProfileReader,
-): Promise<OfferCheck> {
-    const notADraft = draftShapeRefusal(draft);
-    if (notADraft) return { ok: false, reason: notADraft };
-    return checkPayloadTerms(draft, expectedSeller, "draft", policy, specs, design, readProfile);
+export function validateDraft(...args: DraftCheckArgs): Promise<OfferCheck> {
+    return checkDraft("whole", args);
 }
 
 /**
@@ -183,21 +201,8 @@ export function candidateForm(draft: CommitmentPayload, specs: SpecSource): Comm
  * (`validatePublicFormAgreement`). With a `policy`, the economic floor too.
  * It signs nothing and stands in for no gate.
  */
-export async function validatePublicDraft(
-    draft: CommitmentPayload,
-    expectedSeller: Address,
-    policy?: OfferPolicy,
-    specs?: SpecSource,
-    design: HydratedProcessDesign | null = null,
-    readProfile?: MemberProfileReader,
-): Promise<OfferCheck> {
-    const notADraft = draftShapeRefusal(draft);
-    if (notADraft) return { ok: false, reason: notADraft };
-    if (!withholdsContent(draft.agreement)) {
-        return { ok: false, reason: "the draft withholds no clause — a whole draft is countersigned (validateDraft)" };
-    }
-    if (!specs) return { ok: false, reason: "no clause specs given — a draft's clauses cannot be checked" };
-    return checkPayloadTerms(draft, expectedSeller, "draft", policy, specs, design, readProfile, "public");
+export function validatePublicDraft(...args: DraftCheckArgs): Promise<OfferCheck> {
+    return checkDraft("public", args);
 }
 
 /** A candidate's unsigned answer to `draft` in its public form: available at
