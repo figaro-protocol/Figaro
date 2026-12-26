@@ -23,7 +23,7 @@ import { canonicalize } from "../agreement.js";
 import { strippingReviver } from "../safeJson.js";
 import { isBytes32Hex, isPlainRecord } from "../types.js";
 import { stageOfKey, type ClauseSpec, type FieldSpec } from "./spec.js";
-import type { ValidationError } from "./validate.js";
+import { formatValidationErrors, type ValidationError } from "./validate.js";
 
 /** The `format` of a string field whose value is a presentation request. */
 export const PRESENTATION_REQUEST_FORMAT = "presentation-request-v1";
@@ -164,7 +164,7 @@ function encodeWith(value: unknown, rules: (value: Record<string, unknown>) => V
     if (!isPlainRecord(value)) throw new Error(`${noun}: $: the value is a JSON object`);
     const text = canonicalize(value);
     const reread = parseWith<unknown>(text, rules);
-    if (!reread.ok) throw new Error(`${noun}: ${reread.errors.map((e) => `${e.path}: ${e.message}`).join("; ")}`);
+    if (!reread.ok) throw new Error(`${noun}: ${formatValidationErrors(reread.errors)}`);
     return text;
 }
 

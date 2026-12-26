@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import { FigaroContext, originateProcess, makeSellerOfferHandler } from "@figaro-protocol/sdk/agent";
 import {
-    anchorProcessDesign, computeDeadline, hydrateProcessDesign, readProjectionHints, readChainTimestamp, agreementClauses,
+    anchorProcessDesign, computeDeadline, hexEqual, hydrateProcessDesign, readProjectionHints, readChainTimestamp, agreementClauses,
 } from "@figaro-protocol/sdk";
 import { parseClauseSpec } from "@figaro-protocol/sdk/clauses";
 import { generateOrderKeypair } from "@figaro-protocol/sdk/handoff";
@@ -48,8 +48,6 @@ export const chainId = await pub.getChainId();
 // CHAIN time, never the machine clock — FigaroCore's DeadlineExpired guard
 // compares against block.timestamp.
 export const deadline = computeDeadline(await readChainTimestamp(pub));
-
-export const sameHex = (a, b) => a?.toLowerCase() === b?.toLowerCase();
 
 let failed = 0;
 export const check = (name, held) => { console.log(`${held ? "✓" : "✗ FAIL"} ${name}`); if (!held) failed++; };
@@ -85,7 +83,7 @@ export async function discover() {
         const block = readProjectionHints(raw);
         if (parsed.ok && block.ok) specViews.push({ ...parsed.spec, clauseKey: c.clauseKey, hints: block.hints });
     }
-    const specs = { get: (clauseKey) => specViews.find((v) => sameHex(v.clauseKey, clauseKey)), list: () => specViews };
+    const specs = { get: (clauseKey) => specViews.find((v) => hexEqual(v.clauseKey, clauseKey)), list: () => specViews };
     // A process design is offered only when its document hashes to its composition
     // hash and every one of its registered agreements hydrates and verifies
     // against its key — read from the binding whatever its stake.
@@ -130,7 +128,7 @@ export async function bindDesign({ readProfile }, wallet, processDesignHash, { n
         pub, wallet, membersRegistry: addresses.membersRegistry, processDesignHash, ipfsApiUrl: IPFS_API, readProfile, name, sealingPublicKeyHex,
     });
     check(`${name}: its own profile binds the process design`, (await readProfile(wallet.account.address))?.processDesignBindings
-        ?.some((b) => sameHex(b.processDesignHash, processDesignHash)) === true);
+        ?.some((b) => hexEqual(b.processDesignHash, processDesignHash)) === true);
 }
 
 /** Refuse-all floor: the proof script IS the operator — explicit accept +
@@ -151,7 +149,7 @@ export const originateOne = ({ specs }, { processDesign, commerceClauseId }, cha
 
 /** The buyer's processes that hold the order `originateOne` placed with `seller`. */
 export const originatedWith = (ctx, seller) => ctx.getProcessesAsBuyer(BUYER.address)
-    .filter((p) => [...p.orders.values()].some((o) => sameHex(o.seller, seller) && o.payment === PAYMENT));
+    .filter((p) => [...p.orders.values()].some((o) => hexEqual(o.seller, seller) && o.payment === PAYMENT));
 
 /** The commit landed, and a reader of the chain alone finds the process. */
 export async function checkOriginated(ctx, result, seller) {

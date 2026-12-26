@@ -18,8 +18,7 @@ import { TransactionReceipt } from "@/components/shared/TransactionReceipt";
 import { useMounted } from "@/lib/shared/useMounted";
 import { onboardingStepLabel, useOnboardingState } from "@/lib/registries/onboardingState";
 import { sellerPageHref } from "@/lib/registries/memberListing";
-import { deriveProcessDesignSlug, type MemberProfileMetadata } from "@figaro-protocol/sdk";
-import { bindingIdOf } from "@/lib/shared/bindingId";
+import { bindingIdOf, deriveProcessDesignSlug, type MemberProfileMetadata } from "@figaro-protocol/sdk";
 import {
     useMemberProfile,
     useRegistrationDeposit,
