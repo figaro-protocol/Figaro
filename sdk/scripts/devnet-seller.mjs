@@ -9,7 +9,7 @@
  * own act of binding a process design: pin a profile that binds it and point
  * `MembersRegistry` at it (register, or update a profile already registered).
  */
-import { MEMBERS_REGISTRY_ABI, parseMemberProfileDocument, profileSealingKey } from "@figaro-protocol/sdk";
+import { MEMBERS_REGISTRY_ABI, bindingIdOf, parseMemberProfileDocument, profileSealingKey } from "@figaro-protocol/sdk";
 import { signedSealingKey } from "@figaro-protocol/sdk/handoff";
 
 /** The seller's OWN profile, read at acceptance time: MembersRegistry's
@@ -81,7 +81,7 @@ export async function bindProcessDesignAsSeller({ pub, wallet, membersRegistry, 
         ...(handoffSealingKey ? { handoffSealingKey } : {}),
         processDesignBindings: [
             ...(current?.processDesignBindings ?? []),
-            ...(bound ? [] : [{ bindingId: `binding:${seller.toLowerCase()}:${processDesignHash}`, subjectAddress: seller, processDesignHash }]),
+            ...(bound ? [] : [{ bindingId: bindingIdOf(seller, processDesignHash), subjectAddress: seller, processDesignHash }]),
         ],
     };
     const metadataURI = await pinJson(ipfsApiUrl, profile);

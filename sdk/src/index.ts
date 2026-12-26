@@ -556,6 +556,7 @@ export {
     projectAgentServices,
     checkSellerBindsProcessDesign,
     acceptedPaths,
+    bindingIdOf,
     profileRelayUrl,
     profileSealingKey,
     RELAY_SERVICE_KEY,
