@@ -12,7 +12,7 @@
  * No contract charges it. `FigaroCore.commit` takes no ETH and never reads its
  * sender, so a client sends the three transfers and the `commit` in one
  * transaction through Multicall3's `aggregate3Value`, all or nothing
- * (`docs/DESIGN_DECISIONS.md` § 53). A party that calls `commit` itself pays
+ * (`docs/DESIGN_DECISIONS.md` § 62). A party that calls `commit` itself pays
  * no fee, and the Core treats its order the same.
  *
  * On the batch path a relay pays the same fee, by the same rule
