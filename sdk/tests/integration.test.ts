@@ -21,15 +21,25 @@
  *   3. Build commitment via SDK, sign, commit
  *   4. Fetch events via SDK, reconstruct state
  *   5. Resolve process from the reconstruction, reconstruct again
+ *
+ * One case sends an agent's commit through `executeAction`, the order fee's
+ * three transfers and the commit in one Multicall3 transaction, and reads each
+ * recipient's balance (docs/DESIGN_DECISIONS.md § 62).
  */
 
 import { describe, it, expect, beforeAll } from "vitest";
 import { createPublicClient, createWalletClient, http, type Hex, type Address } from "viem";
-import { privateKeyToAccount } from "viem/accounts";
+import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { foundry } from "viem/chains";
 
 import {
     CORE_ABI,
+    KEY_REGISTRY_ABI,
+    MULTICALL3_ADDRESS,
+    PROCESS_DESIGN_KIND,
+    computeOrderHash,
+    founderOf,
+    orderFee,
     fetchCoreEvents,
     Topology,
     buildCommitment,
@@ -40,6 +50,7 @@ import {
     parseOrderCommittedLogs,
 } from "../src/index.js";
 import {
+    executeAction,
     resolveProcess,
     buildQuoteRequest,
     requestQuotes,
@@ -49,7 +60,11 @@ import {
 } from "../src/agent/index.js";
 import { jobLine } from "./offerHandshake.js";
 import type { FigaroAddresses } from "../src/types.js";
-import { ANVIL_URL, MOCK_ERC20_ABI, deployContract, fundBonds, loadBytecode, requireAnvil, tokenBalances } from "./batchHarness.js";
+import { labelHash } from "./hex.js";
+import {
+    ANVIL_URL, MOCK_ERC20_ABI, REGISTRATION_DEPOSIT, deployContract, deployKeyRegistry, fundBonds, installMulticall3, loadBytecode, requireAnvil,
+    signRootOrder, tokenBalances,
+} from "./batchHarness.js";
 import { commitDirect } from "./commitDirect.js";
 import { buildFundingLegReceipts } from "./fundingLegReceipts.js";
 import { readFundingLegs } from "../src/derive/fundingLegs.js";
@@ -286,5 +301,66 @@ describe("SDK Integration (Anvil)", () => {
         expect(winnerF - winner0, "winner net earned exactly their quote").toBe(WINNING_QUOTE);
         expect(loserF - loser0, "the losing quoter is untouched — signature-only exposure").toBe(0n);
         expect(coreF - core0, "the Core's balance is back where it started").toBe(0n);
+    }, 90_000);
+
+    it("an agent's executeAction commits with the order fee: the three shares and the commit land in one transaction", async () => {
+        await installMulticall3(publicClient);
+        const keyRegistry = await deployKeyRegistry(publicClient, buyerWallet);
+
+        // The design's designer: an account that receives nothing but its share.
+        const designerWallet = createWalletClient({ chain: foundry, transport, account: privateKeyToAccount(generatePrivateKey()) });
+        const design = labelHash("integration-fee-process-design");
+        await publicClient.waitForTransactionReceipt({
+            hash: await buyerWallet.sendTransaction({ to: designerWallet.account.address, value: 2n * REGISTRATION_DEPOSIT }),
+        });
+        await publicClient.waitForTransactionReceipt({
+            hash: await designerWallet.writeContract({
+                address: keyRegistry, abi: KEY_REGISTRY_ABI, functionName: "register",
+                args: [PROCESS_DESIGN_KIND, design, "ipfs://integration-fee-process-design"], value: REGISTRATION_DEPOSIT,
+            }),
+        });
+
+        const PAYMENT = 100n * 10n ** 18n;
+        const bonds = calculateBonds(PAYMENT, PAYMENT);
+        await fundBonds(publicClient, buyerWallet, tokenAddress, coreAddress, [[buyerWallet, bonds.buyerBond], [sellerWallet, bonds.sellerBond]]);
+        const { commitment, buyerSig, sellerSig } = await signRootOrder(publicClient, buyerWallet, sellerWallet, {
+            verifier: coreAddress, token: tokenAddress, payment: PAYMENT, checkoutHash: labelHash("integration-fee-order"), salt: 1n,
+        });
+
+        // A DAO of this test's own: the batch files read theirs as a whole balance.
+        const dao = privateKeyToAccount(generatePrivateKey()).address;
+        const recipients = [designerWallet.account.address, dao, founderOf(CHAIN_ID)];
+        const ethOfRecipients = () => Promise.all(recipients.map((address) => publicClient.getBalance({ address })));
+        const before = await ethOfRecipients();
+
+        const sent = await executeAction(
+            buyerWallet, publicClient, { ...addresses, keyRegistry, daoTreasury: dao },
+            {
+                type: "initiate-process", description: "", processId: commitment.processId, buyer: buyerAccount.address,
+                processDesignHash: design, contentURI: "ipfs://integration-fee-process-design", registeredBy: designerWallet.account.address,
+            },
+            { commitment, buyerSig, sellerSig },
+        );
+        if (sent.sent !== "transaction") throw new Error("an initiation is sent as a transaction");
+        const receipt = await publicClient.waitForTransactionReceipt({ hash: sent.hash });
+        expect(receipt.status).toBe("success");
+        expect(receipt.to?.toLowerCase()).toBe(MULTICALL3_ADDRESS.toLowerCase());
+
+        // The order is committed, by that transaction.
+        const orderHash = computeOrderHash(commitment, CHAIN_ID, coreAddress);
+        const committed = await publicClient.getContractEvents({
+            address: coreAddress, abi: CORE_ABI, eventName: "OrderCommitted", args: { orderHash }, fromBlock: 0n,
+        });
+        expect(committed.map((log) => log.transactionHash)).toEqual([sent.hash]);
+
+        // Each recipient rose by its share of the fee at the base fee the
+        // bundle was planned at: 60% the designer's, 30% the DAO's, the rest
+        // the founder's.
+        const planned = await publicClient.getBlock({ blockNumber: receipt.blockNumber - 1n });
+        const fee = orderFee(true, planned.baseFeePerGas!);
+        expect(fee).toBeGreaterThan(0n);
+        const [designerShare, daoShare] = [(fee * 60n) / 100n, (fee * 30n) / 100n];
+        const after = await ethOfRecipients();
+        expect(after.map((balance, i) => balance - before[i])).toEqual([designerShare, daoShare, fee - designerShare - daoShare]);
     }, 90_000);
 });

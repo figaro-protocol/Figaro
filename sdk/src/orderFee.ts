@@ -335,11 +335,11 @@ export interface OrderFeePlanClient {
  * (`root`) or joins one, divided among `recipients` and the founder this
  * release states for `chainId` (`founderOf`), then `committing`.
  *
- * The bundle is simulated first with every transfer allowed to fail. The
- * share of a designer or a founder whose transfer fails there goes to the
- * DAO, reported in `refused`, so the fee stays the same and a recipient that
- * refuses ETH never blocks the commit. When the DAO's transfer fails, it
- * throws. A committing call that would fail fails the simulation. Refuses a
+ * The bundle is simulated with every transfer allowed to fail. The share of a
+ * designer or a founder whose transfer fails there goes to the DAO, reported
+ * in `refused`, and the rebuilt bundle is simulated in turn, so the fee stays
+ * the same and a recipient that refuses ETH never blocks the commit. When a
+ * transfer to the DAO fails, it throws. A committing call that would fail fails the simulation. Refuses a
  * chain where Multicall3 has no code at `multicall3`. The bundle returned
  * allows no call to fail.
  */
@@ -358,24 +358,27 @@ export async function planOrderFee(
 
     const baseFeePerGas = await readBaseFee(client);
     const fee = orderFee(root, baseFeePerGas);
-    const offered = orderFeeShares(fee, recipients);
 
-    const trial = orderFeeBundle(offered, committing);
-    const { result } = await client.simulateContract({
-        account,
-        address: multicall3,
-        abi: MULTICALL3_ABI,
-        functionName: "aggregate3Value",
-        args: [trial.calls.map((c, i) => ({ ...c, allowFailure: i < offered.length }))],
-        value: trial.value,
-    });
-    const failed = offered.filter((_, i) => result[i]?.success !== true);
-    if (failed.some((s) => hexEqual(s.to, recipients.dao))) {
-        throw new Error(`the DAO's address ${recipients.dao} refused its share of the order fee: nothing was sent`);
+    // Every bundle is simulated before it is returned, one rebuilt for a refusal included.
+    let refused: Exclude<OrderFeeRole, "dao">[] = [];
+    for (;;) {
+        const shares = orderFeeShares(fee, recipients, refused);
+        const trial = orderFeeBundle(shares, committing);
+        const { result } = await client.simulateContract({
+            account,
+            address: multicall3,
+            abi: MULTICALL3_ABI,
+            functionName: "aggregate3Value",
+            args: [trial.calls.map((c, i) => ({ ...c, allowFailure: i < shares.length }))],
+            value: trial.value,
+        });
+        const failed = shares.filter((_, i) => result[i]?.success !== true);
+        if (failed.length === 0) return { ...trial, baseFeePerGas, fee, shares, refused };
+        if (failed.some((s) => hexEqual(s.to, recipients.dao))) {
+            throw new Error(`the DAO's address ${recipients.dao} refused its share of the order fee: nothing was sent`);
+        }
+        refused = [...refused, ...failed.map((s) => s.role as Exclude<OrderFeeRole, "dao">)];
     }
-    const refused = failed.map((s) => s.role).filter((role): role is Exclude<OrderFeeRole, "dao"> => role !== "dao");
-    const shares = orderFeeShares(fee, recipients, refused);
-    return { ...orderFeeBundle(shares, committing), baseFeePerGas, fee, shares, refused };
 }
 
 /**

@@ -11,7 +11,8 @@
 # "Outcomes: N caught, N uncaught, N timeout, N skipped". The `ids` format of `mewt results`
 # lists every mutant, caught or not, so it gives no verdict.
 #
-# --empty-is-clean: a target mewt finds no mutant in ends with another line, and passes.
+# --empty-is-clean: a target mewt finds no mutant in ends with another line, and passes. So
+# does a shard that holds none of its file's mutants.
 #
 # <target> and <read list>: an uncaught mutant passes when the read list names it, one a
 # line, as `<target> | '<original text>' -> '<mutation>'` (never by line, so the list
@@ -29,8 +30,13 @@ target=${2:-}
 read_list=${3:-}
 
 [ "${CODE:-1}" = "0" ] || { echo "::error::mewt exited ${CODE:-none}: the unmutated suite failed or the campaign did not end"; exit 4; }
-if [ "$empty_is_clean" = "1" ] && grep -q "No mutants were tested" "$out/console.log" && grep -q "Mutation campaign completed" "$out/console.log"; then echo "no mutant in this file"; exit 0; fi
-grep -q "Mutation testing campaign completed successfully" "$out/console.log" || { echo "::error::the campaign did not report its end"; exit 4; }
+# mewt counts a timed-out mutant as not tested, so a run of only such mutants says
+# "No mutants were tested" too: it is read as ended, for its count of timeouts below.
+timed_out=0
+if grep -qE '[1-9][0-9]* timeout' "$out/status.txt" && grep -q "Mutation campaign completed" "$out/console.log"; then timed_out=1; fi
+if [ "$empty_is_clean" = "1" ] && grep -q "No mutants were tested" "$out/console.log" && grep -q "Mutation campaign completed" "$out/console.log" && [ "$timed_out" = "0" ]; then echo "no mutant in this file"; exit 0; fi
+if [ "$empty_is_clean" = "1" ] && grep -q "No mutants to test found in database" "$out/console.log"; then echo "no mutant in this shard"; exit 0; fi
+[ "$timed_out" = "1" ] || grep -q "Mutation testing campaign completed successfully" "$out/console.log" || { echo "::error::the campaign did not report its end"; exit 4; }
 line=$(grep 'Outcomes:' "$out/status.txt" | tail -1)
 [[ "$line" =~ ([0-9]+)\ caught,\ ([0-9]+)\ uncaught,\ ([0-9]+)\ timeout,\ ([0-9]+)\ skipped ]] || { echo "::error::no count of outcomes in mewt's status"; exit 4; }
 uncaught=${BASH_REMATCH[2]} timeout=${BASH_REMATCH[3]} skipped=${BASH_REMATCH[4]}
