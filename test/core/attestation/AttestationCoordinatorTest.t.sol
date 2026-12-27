@@ -415,10 +415,10 @@ contract AttestationCoordinatorTest is FigaroCoreFixture {
     }
 
     // Fuzz companion to test_theAttestationEchoesTheContentRefItIsGiven — universal coverage
-    // over content bytes. Complements the Certora rule 7 / 8 / 9 proofs
-    // (see certora/AttestationCoordinator.spec) for the invariants that
-    // can't be expressed as pure AC-level CVL rules without a mock-validator
-    // scene.
+    // over content bytes. The rules in certora/AttestationCoordinator.spec (1, 2,
+    // 2a, 2b, 3, 4, 5) cover who may attest and what an attestation leaves
+    // untouched; none states what the event echoes, which the spec's header
+    // leaves to the Foundry tests.
     function testFuzz_theAttestationEchoesAnyContentRefItIsGiven(bytes calldata content) public {
         (bytes32 processId, bytes32 orderHash, CommitmentTypes.Commitment memory c) =
             _commitRootSingle(1 ether, 4, LIFECYCLE_CLAUSE, "");
