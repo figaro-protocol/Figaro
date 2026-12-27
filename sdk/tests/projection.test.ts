@@ -612,6 +612,8 @@ describe("readBlockHints — the hints, or the errors and no hints", () => {
         ["profile fills holding a number", { ...FULL, checkout: { profileFills: [1] } }, "$.block.checkout.profileFills"],
         ["a measure naming no from", { ...FULL, checkout: { catalogueMeasures: { m: { combine: "sum" } } } }, "$.block.checkout.catalogueMeasures.m"],
         ["a measure with an empty combine", { ...FULL, checkout: { catalogueMeasures: { m: { from: "w", combine: "" } } } }, "$.block.checkout.catalogueMeasures.m.combine"],
+        // The schema types each mark `["object", "null"]` and `derives` "object" alone.
+        ["a null derives, which the spec schema forbids", { ...FULL, checkout: { derives: null } }, "$.block.checkout.derives"],
         ["priced lines naming no unit price", { ...FULL, checkout: { pricedLines: { field: "lines", quantity: "qty" } } }, "$.block.checkout.pricedLines"],
         ["a derivation naming no rule", { ...FULL, checkout: { derives: { d: { inputs: {} } } } }, "$.block.checkout.derives"],
         ["a derivation under an empty key", { ...FULL, checkout: { derives: { "": { rule: "r", inputs: {} } } } }, "$.block.checkout.derives"],
