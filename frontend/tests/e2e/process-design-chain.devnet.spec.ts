@@ -63,7 +63,7 @@ import {
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS } from '../anvilAccounts';
 import { calculateBonds } from '@figaro-protocol/sdk';
-import { committedOrders, confirmPreview, placeOrder, resolveProcess, sendSealed, tokenBalance, ensureDesignBound, openAudit, openSellerPage, cartToCheckout, tokenAllowance, authorizeIfAsked, fundBondFromToken, nextCommitted, openOrderPage, expectEvidenceLeaves, designates, mintTestTokens, contributorBreakdown, auditCashflowRows, witnessExecute, orderAcceptor, tradeBalances, openSign } from './devnet-steps';
+import { committedOrders, confirmPreview, placeOrder, resolveProcess, sendSealed, tokenBalance, ensureDesignBound, openAuditFinancials, openSellerPage, cartToCheckout, tokenAllowance, authorizeIfAsked, fundBondFromToken, nextCommitted, openOrderPage, expectEvidenceLeaves, designates, mintTestTokens, contributorBreakdown, auditCashflowRows, witnessExecute, orderAcceptor, tradeBalances, openSign } from './devnet-steps';
 
 
 const BUYER = ANVIL_ACCOUNTS[0] as Hex; // anvil[0] — the fixture's default buyer
@@ -399,17 +399,11 @@ test.describe('VALUE-ADDED CHAIN — one buyer binds three sellers; one resolve 
         // ── AUDIT: the package renders the FULL process — a financial statement
         //    per seller (all THREE), the consolidation, the cash-flow log, and the
         //    evidence documents (the committed clause leaves of the chain). ──
-        await openAudit(page, processId);
-        await expect(page.getByTestId('financials-view'), 'the audit renders the process financials')
-            .toBeVisible({ timeout: 30000 });
+        await openAuditFinancials(page, processId);
         await expect(
             page.locator('[data-testid="document-financial-statements-seller"]'),
             'one financial-statements document per seller (lead, courier, supplier)',
         ).toHaveCount(3, { timeout: 30000 });
-        await expect(
-            page.getByTestId('document-financial-statements-process'),
-            'the consolidated statement renders',
-        ).toBeVisible({ timeout: 30000 });
         await expect(
             auditCashflowRows(page),
             'per order, one cash-flow row per FigaroCore transfer (two bonds in, payout and refund out) and one for the order fee its commit paid: 3 orders × 5',

@@ -42,6 +42,7 @@ import { extractProcessLogs } from "@/lib/data/audit/processLogsExtract";
 import type { Order } from "@/lib/core/store";
 import { keyOf, pinSpec, primeClauseSpecs } from "./primeClauseSpecs";
 import { storageEntries, storageRefusesWrites } from "../support/browserState";
+import golden from "../../../test/fixtures/witness-content-golden.json";
 import { loadPinned, loadPinnedSpecs } from "../support/pinnedSpec";
 import { AGREEMENT_HASH, COMPOSITION } from "../support/parties";
 import { clauseBlock, termClause } from "../support/termClause";
@@ -52,7 +53,7 @@ const H = { address: "0x00000000000000000000000000000000000000a1", chainId: 3133
 
 // Kubo 0.42 golden vector: these exact bytes block/put to this exact Key.
 const GOLDEN_BYTES = new Uint8Array([0, 0, 0, 1, ...new TextEncoder().encode("hello-witness-content")]);
-const GOLDEN_REF = "0xf79b5d7502f9be068188a0f4a287418d11bd6e8aaa42c3ba28777e707571b7d6";
+const GOLDEN_REF = golden.ref as `0x${string}`;
 const GOLDEN_KUBO_KEY = "bafkrwihxtnoxkaxzxydidcfa6srioqmncg6w5cvkilb3ukdxpzyhk4nx2y";
 /** A witness content address written out here, not through the SDK: the
  *  multibase prefix `f`, CIDv1, the raw codec and keccak-256 at 32 bytes, then
@@ -419,6 +420,16 @@ const placeIn = (order: Hex) => (content: Hex) => ({ orderHash: order, clauseId:
 /** Every stored value under the kept prefix, by storage key. */
 const keptEntries = () => storageEntries(KEPT_WITNESS_STORAGE_KEY);
 
+/** Empties the browser's storage, then `H` keeps two private contents of `order`, in turn. */
+function keepTwoContents(order: Hex) {
+    window.localStorage.clear();
+    const a = contentOf("1");
+    const b = contentOf("2");
+    keepPrivateWitnessContent(H, { orderHash: order, clauseId: PRIVATE.clauseKey, stage: 1, content: a });
+    keepPrivateWitnessContent(H, { orderHash: order, clauseId: PRIVATE.clauseKey, stage: 1, content: b });
+    return { a, b };
+}
+
 describe("the kept values are read from the checked bytes", () => {
     const ORDER = `0x${"2d".repeat(32)}` as Hex;
     const values = { secretReading: "41.2", blinding: BLINDING };
@@ -462,11 +473,7 @@ describe("each kept witness is an entry of its own", () => {
     });
 
     it("one unreadable entry does not hide another, and the next keep does not overwrite it", () => {
-        window.localStorage.clear();
-        const a = contentOf("1");
-        const b = contentOf("2");
-        keepPrivateWitnessContent(H, { orderHash: ORDER, clauseId: PRIVATE.clauseKey, stage: 1, content: a });
-        keepPrivateWitnessContent(H, { orderHash: ORDER, clauseId: PRIVATE.clauseKey, stage: 1, content: b });
+        const { a, b } = keepTwoContents(ORDER);
         // Break the stored text that holds `a`.
         for (const [key, text] of keptEntries()) if (text.includes(a.slice(2))) window.localStorage.setItem(key, "{not json");
         expect(readKeptWitnessContent(H, placeOf(a))).toBeNull();
@@ -533,11 +540,7 @@ describe("a kept copy belongs to its wallet on its chain", () => {
     });
 
     it("an imported entry whose bytes do not hash to its reference is dropped, and the others are kept", () => {
-        window.localStorage.clear();
-        const a = contentOf("1");
-        const b = contentOf("2");
-        keepPrivateWitnessContent(H, { orderHash: ORDER, clauseId: PRIVATE.clauseKey, stage: 1, content: a });
-        keepPrivateWitnessContent(H, { orderHash: ORDER, clauseId: PRIVATE.clauseKey, stage: 1, content: b });
+        const { a, b } = keepTwoContents(ORDER);
         const parsed = JSON.parse(exportKeptWitnessContent(H)!) as { entries: Array<{ content: string; contentRef: string }> };
         const tampered = parsed.entries.find((e) => e.contentRef === keccak256(a))!;
         tampered.content = b;

@@ -72,6 +72,13 @@ export function orderCommittedLog(args: {
     };
 }
 
+/** A whole commitment's `OrderCommitted` under `orderHash` as the event cache
+ *  returns it: the node's bytes, and the args beside them. */
+export function commitmentRow(orderHash: Hex, commitment: object) {
+    const args = { orderHash, ...commitment };
+    return { args, ...coreEvent("OrderCommitted", args) };
+}
+
 /** A row as the event cache returns it: the node's log with the arguments its
  *  bytes decode to under `event`, so the args cannot differ from the bytes. */
 export function withArgs<L extends { topics: readonly Hex[]; data: Hex }>(log: L, event: unknown) {

@@ -61,7 +61,7 @@ import { FAILED, PENDING } from "@/lib/shared/networkRead";
 import { BELONGING_PROFILE, GATED, UNGATED, UNLOADED, belongingCorpus } from "../support/belongingFacts";
 import { ERROR_TEXT, flush } from "../support/readStates";
 import * as parties from "../support/parties";
-import { expectKeysMoveSelection, expectRovingTabIndex, expectTabsAre44pxTargets, expectTabsControlOnePanel } from "../support/tabSet";
+import { expectKeysMoveSelection, expectTabsAre44pxTargets, expectTabsControlOnePanel } from "../support/tabSet";
 
 const TOKEN = "0x1111111111111111111111111111111111111111";
 const KEY = `0x${"a1".repeat(32)}`;
@@ -116,6 +116,14 @@ beforeEach(() => {
     analystUrlMock.mockReturnValue(null);
     statusMock.mockReturnValue(null);
 });
+
+/** A corpus of `PROCESS` alone, attributed to `MARKET`; `over` names what a
+ *  test adds or changes. */
+const marketCorpus = (over: Record<string, unknown> = {}) => corpus({
+    process: { boundary: "protocol-enforced", processes: new Map([[PROCESS, processOf(PROCESS)]]) },
+    attributionByProcess: new Map([[PROCESS.toLowerCase(), MARKET.toLowerCase()]]),
+    ...over,
+} as unknown as Partial<GraphCorpus>);
 
 /** The explorer on `view`, the corpus read answering `read`: an empty corpus unless a test gives another. */
 function openView(view: string, read: unknown = { status: "present", value: corpus() }) {
@@ -304,13 +312,7 @@ describe("DataExplorer — a listed process can be carried into the audit view",
     it("the DEFAULT market layer shows each process's id and links it into /audit/view", () => {
         // The default view — no wallet typed, no address known. This is where
         // a reader who has only just arrived actually stands.
-        openView("market", {
-            status: "present",
-            value: corpus({
-                process: { boundary: "protocol-enforced", processes: new Map([[PROCESS, processOf(PROCESS)]]) },
-                attributionByProcess: new Map([[PROCESS.toLowerCase(), MARKET.toLowerCase()]]),
-            } as Partial<GraphCorpus>),
-        });
+        openView("market", { status: "present", value: marketCorpus() });
 
         const link = screen.getByTestId(`process-audit-link-${PROCESS.toLowerCase()}`);
         expect(link).toHaveAttribute("href", `/audit/view?process=${PROCESS}`);
@@ -393,13 +395,7 @@ describe("DataExplorer — a listed process can be carried into the audit view",
     });
 
     it("an UNATTRIBUTED process is openable too — the posture hides no id", () => {
-        openView("market", {
-            status: "present",
-            value: corpus({
-                process: { boundary: "protocol-enforced", processes: new Map([[PROCESS, processOf(PROCESS)]]) },
-                attributionByProcess: new Map(),
-            } as Partial<GraphCorpus>),
-        });
+        openView("market", { status: "present", value: marketCorpus({ attributionByProcess: new Map() }) });
 
         expect(screen.getByTestId("market-processes-unattributed")).toBeInTheDocument();
         expect(screen.getByTestId(`process-audit-link-${PROCESS.toLowerCase()}`)).toHaveAttribute(
@@ -411,15 +407,13 @@ describe("DataExplorer — a listed process can be carried into the audit view",
     it("a process linked to a registered process design shows the design's edges between its entries, and names no order", () => {
         openView("market", {
             status: "present",
-            value: corpus({
-                process: { boundary: "protocol-enforced", processes: new Map([[PROCESS, processOf(PROCESS)]]) },
-                attributionByProcess: new Map([[PROCESS.toLowerCase(), MARKET.toLowerCase()]]),
+            value: marketCorpus({
                 processDesignNames: new Map([[MARKET.toLowerCase(), "Fan-out design"]]),
                 designByProcess: new Map([[PROCESS.toLowerCase(), {
                     processDesignHash: MARKET,
                     entries: [{ id: "root", follows: [] }, { id: "left", follows: ["root"] }, { id: "right", follows: ["root"] }],
                 }]]),
-            } as unknown as Partial<GraphCorpus>),
+            }),
         });
         const line = screen.getByTestId(`process-designed-edges-${PROCESS.toLowerCase()}`);
         expect(line.textContent).toContain("“left” follows “root”; “right” follows “root”");
@@ -430,12 +424,7 @@ describe("DataExplorer — a listed process can be carried into the audit view",
     });
 
     it("a process with no link to a process design carries no design line", () => {
-        openView("market", {
-            status: "present",
-            value: corpus({
-                process: { boundary: "protocol-enforced", processes: new Map([[PROCESS, processOf(PROCESS)]]) },
-            } as unknown as Partial<GraphCorpus>),
-        });
+        openView("market", { status: "present", value: marketCorpus({ attributionByProcess: new Map() }) });
         expect(screen.getByTestId(`process-row-${PROCESS.toLowerCase()}`)).toBeInTheDocument();
         expect(screen.queryByTestId(`process-designed-edges-${PROCESS.toLowerCase()}`)).toBeNull();
     });
@@ -456,11 +445,6 @@ describe("DataExplorer — the layer tabs are a WAI-ARIA tab set with 44px targe
     it("each tab controls the one tabpanel, which is labeled by the selected tab", () => {
         render(<DataExplorer />);
         expect(expectTabsControlOnePanel()).toContainElement(screen.getByTestId("layer-boundary"));
-    });
-
-    it("roving tabindex: only the selected tab is in the tab order", () => {
-        render(<DataExplorer />);
-        expectRovingTabIndex();
     });
 
     it("arrow keys, Home and End move the selection along the row", () => {

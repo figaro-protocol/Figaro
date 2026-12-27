@@ -265,7 +265,7 @@ describe("the race panel over the real useDispatchRace and the sellers' endpoint
         fireEvent.click(screen.getByTestId("race-start"));
         await waitFor(() => {
             expect(screen.getByTestId("race-error").textContent).toBe(
-                "No candidate countersigned within the race window — try again, or pick a seller directly. 2 drafts were not sent: the seller publishes no sealing key signed by its wallet, and must publish one before it can be sent a draft.",
+                "No candidate countersigned within the race window — try again, or pick a seller directly. 2 drafts were not sent: the seller publishes no sealing key, and must publish one first.",
             );
         }, { timeout: 5000 });
         expect(received).toEqual({});

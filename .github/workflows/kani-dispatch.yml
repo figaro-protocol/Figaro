@@ -53,27 +53,19 @@ env:
     KANI_VERSION: 0.68.0
 
 jobs:
+    commit:
+        name: Validate the commit input
+        uses: ./.github/workflows/commit-gate.yml
+        with:
+            commit: ${{ inputs.commit }}
+
     preflight:
         name: Validate inputs
         runs-on: ubuntu-24.04
         timeout-minutes: 5
         outputs:
-            sha: ${{ steps.commit.outputs.sha }}
             runner: ${{ steps.v.outputs.runner }}
         steps:
-            # Only the shared actions, from the ref the workflow was started from.
-            - name: Checkout the shared actions
-              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-              with:
-                  persist-credentials: false
-                  sparse-checkout: .github/actions
-
-            - name: Validate the commit input
-              id: commit
-              uses: ./.github/actions/validate-commit
-              with:
-                  commit: ${{ inputs.commit }}
-
             - name: Validate inputs
               id: v
               env:
@@ -85,11 +77,11 @@ jobs:
 
     kani:
         name: cargo kani (${{ inputs.harness }})
-        needs: preflight
+        needs: [commit, preflight]
         runs-on: ${{ needs.preflight.outputs.runner }}
         timeout-minutes: 300
         env:
-            COMMIT: ${{ needs.preflight.outputs.sha }}
+            COMMIT: ${{ needs.commit.outputs.sha }}
             HARNESS: ${{ inputs.harness }}
         steps:
             - name: Checkout the commit
@@ -159,7 +151,7 @@ jobs:
               if: always()
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
-                  name: kani-${{ needs.preflight.outputs.sha }}-${{ inputs.harness }}-${{ github.run_id }}
+                  name: kani-${{ needs.commit.outputs.sha }}-${{ inputs.harness }}-${{ github.run_id }}
                   path: ${{ runner.temp }}/kani.log
                   retention-days: 90
                   if-no-files-found: warn

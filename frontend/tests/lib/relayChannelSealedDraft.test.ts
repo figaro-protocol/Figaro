@@ -66,11 +66,16 @@ function channel(wire: ReturnType<typeof recordingWire>, readKey: SealingKeyRead
     });
 }
 
+/** A new channel over a new wire, with no sealed route kept from an earlier one. */
+function freshChannel(readKey: SealingKeyReader) {
+    resetSealedOrderRoutes();
+    const wire = recordingWire();
+    return { wire, relay: channel(wire, readKey) };
+}
+
 describe("the relay adapter's answer to a draft", () => {
     it("for a sealed draft, never takes an unsealed answer", async () => {
-        resetSealedOrderRoutes();
-        const wire = recordingWire();
-        const relay = channel(wire, KEY_PUBLISHED);
+        const { wire, relay } = freshChannel(KEY_PUBLISHED);
         const reply = relay.sendOffer(SELLER, DRAFT);
         await vi.waitFor(() => expect(wire.sent).toEqual(["sealed"]));
         wire.deliver(serializeCommitmentPayload(ANSWER), "seller-inbox");
@@ -79,9 +84,7 @@ describe("the relay adapter's answer to a draft", () => {
     });
 
     it("for a sealed draft, takes the sealed answer", async () => {
-        resetSealedOrderRoutes();
-        const wire = recordingWire();
-        const relay = channel(wire, KEY_PUBLISHED);
+        const { wire, relay } = freshChannel(KEY_PUBLISHED);
         const reply = relay.sendOffer(SELLER, DRAFT);
         await vi.waitFor(() => expect(wire.sent).toEqual(["sealed"]));
         wire.deliver(serializeCommitmentPayload(ANSWER), SEALED_SENDER_IDENTITY);
@@ -90,12 +93,22 @@ describe("the relay adapter's answer to a draft", () => {
     });
 
     it("to a seller that publishes no sealing key, sends nothing and records why", async () => {
-        resetSealedOrderRoutes();
-        const wire = recordingWire();
-        const relay = channel(wire, NO_KEY);
+        const { wire, relay } = freshChannel(NO_KEY);
         await expect(relay.sendOffer(SELLER, DRAFT)).resolves.toBeNull();
         expect(wire.sent).toEqual([]);
         expect(relay.notSent().noSealingKey).toBe(1);
+        expect(relay.notSent().unboundKey).toBe(0);
+        relay.close();
+    });
+
+    it("to a seller whose published key its wallet did not sign, sends nothing and records that case", async () => {
+        resetSealedOrderRoutes();
+        const wire = recordingWire();
+        // Another wallet's signature over the key: it does not recover to the seller.
+        const relay = channel(wire, async () => signedKeyRead(BUYER, sellerKey.publicKeyHex, CHAIN_ID));
+        await expect(relay.sendOffer(SELLER, DRAFT)).resolves.toBeNull();
+        expect(wire.sent).toEqual([]);
+        expect(relay.notSent()).toMatchObject({ noSealingKey: 0, unboundKey: 1 });
         relay.close();
     });
 });

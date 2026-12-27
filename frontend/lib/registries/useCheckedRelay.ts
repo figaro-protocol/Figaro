@@ -81,6 +81,8 @@ export function relayInUse(passing: readonly KnownRelay[], setting: string | nul
  */
 export function useCheckedRelay(parties: readonly `0x${string}`[], enabled = true): {
     read: NetworkRead<CheckedRelays>;
+    /** The one the acts go to; null until `read` is present and names one. */
+    relay: KnownRelay | null;
     setting: string | null;
     setSetting: (url: string) => boolean;
     choose: (url: string) => void;
@@ -139,5 +141,7 @@ export function useCheckedRelay(parties: readonly `0x${string}`[], enabled = tru
         return kept;
     }, []);
 
-    return { read, setting, setSetting, choose: setChosen };
+    const relay = read.status === "present" ? read.value.relay : null;
+
+    return { read, relay, setting, setSetting, choose: setChosen };
 }

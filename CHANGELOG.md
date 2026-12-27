@@ -15,6 +15,167 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### Six leftovers in comments, documents and one test file
+
+No behaviour changes. The funding-leg receipts generator takes Permit2's address from the tests' one
+declaration. One SDK comment says a private value is never pinned, the README's `stage` comment says
+when a stage-0 attestation is read as a re-assertion, the analyst agent's document drops a kind of
+attestation that nothing makes, and two line pointers land again.
+
+### Site and test leftovers of the duplicate removals
+
+No token is lost. No contract, hash or signing rule changes.
+
+- **`CommitAct` takes the relay from `useCheckedRelay`**, and **`StoredDocument` reads its gateway
+  answer through `gatewayAnswer`**.
+- **Tests:** Permit2, the Sepolia swap router and the golden witness reference are each written once,
+  in `test/fixtures/`.
+
+### Comments and documents about attestations brought to the code
+
+No behaviour changes. In the SDK, the site, the documents, the manual and two test files, statements
+about an attestation's content, its clause data hash, its filing through a relay and two line pointers
+now say what the code does. The header of `HalmosKeyRegistry.t.sol` states P2 to P4 as its tests
+hold them.
+
+### SDK: the order fold refuses a clause key at two levels
+
+No token is lost. No hash, EIP-712 type, signing rule or output of a valid design changes.
+
+- **`instantiateRootAgreement`, `blindedRootAgreement`, `planProcessOrders`,
+  `reconstructOrdersFromProcessDesign` and `planSubOrderSellers` accepted a hand-built process design with
+  a clause key at two levels.** The check stands in `foldedOrderClauses`, which all of them pass through,
+  and covers the whole design. A direct caller of `instantiateRootAgreement` with another entry's
+  agreement missing from the map is refused too ("not hydrated").
+- The sign-gate functions called directly with a hand-built design do not apply the refusal.
+
+### SDK: two more builders refuse a clause key at two levels; the site imports ABIs through one module
+
+- **`buildChainOffers`, and so `originateChain`, and `buildQuoteRequest` accepted a hand-built process
+  design with a clause key at two levels.** Each now refuses it before any signature or draft, as
+  `buildBuyerOffer` does. No token is lost. No hash, EIP-712 type or signing rule changes.
+- **Six files of the site imported ABIs from the SDK** that `lib/core/contracts` re-exports. They import
+  them from there. A one-line comment in `orderCommitmentFlow.ts` puts seven line citations in the
+  documents back on their symbols.
+
+### The mutation workflow names the kernel's read mutant at its present line
+
+`mutation-dispatch.yml` names the mutant read as equivalent at `lib/src/operation_stream.rs:125:66`.
+
+### Site: the Core's and the registries' contracts are reached through one module
+
+No behaviour changes. `frontend/lib/core/contracts.ts` holds the ABIs, the registry kinds, the addresses
+and the address getters of both, and `frontend/lib/registries/contracts.ts` is deleted.
+
+### Documents: changelog entries, counts and two comments brought to the code
+
+Changelog entries, the verification map's line of the kernel's missed mutant, the EthTrust counts in ship
+readiness, the three order-fee tests of #756 in the verification map with what Task 19 names, the lines
+and files in the auditor handover's scope, where `loop_iter` is set, and two comments (the `KeyRegistry`
+solvency property and the grain check in `validate.ts`).
+
+### The site: three approvals read the deadline again, and a committed order is not approved for a second time
+
+- **Three approvals skipped the deadline re-check.** "Authorize Payment" on `/sign`, the Permit2
+  authorizations and a won race's bond approval at checkout were sent without reading the chain's time
+  again. Each now calls `assertDeadlineStands` first and stops with its sentence. Fixed. No token was
+  lost.
+- **A second send of a committed order from `/orders` sent a bond approval first.** Before a bond approval,
+  the accept and the send now read the committed orders and refuse in the words `/sign` shows. With the
+  bond already authorized nothing is read and the Core's own refusal shows. A read that fails decides
+  nothing. Fixed. No token was lost.
+- **Other defects, fixed.** The deadline sentence showed twice on `/orders`; the order's card states it. The
+  graph corpus read up to 250 attestation contents at once; it reads eight at a time, so many withheld
+  contents take longer to recover. A sealing key the wallet did not sign was reported as missing on unsent
+  sub-orders, on a race with no winner and on an undelivered order to an agent winner. The accessibility
+  sweep audited a page before its content had loaded.
+- **Repeated code stands once.** One `pageReadsChain()`, one `explorerUrl` and one `chainName`, the relay
+  from `useCheckedRelay`, the registry family table in `lib/registries`, and the committed row decoded by
+  the SDK's `parseOrderCommittedLogs`. The designer's new-process page has a top heading,
+  `getSellerResolutionHistory` is `getBuyerOrSellerResolutionHistory`, and the metadata description of
+  `/members/review` and the wallet line are reworded.
+
+### SDK: five small defects, and two more inputs are refused
+
+No token is lost through any of these. All are fixed.
+
+- **A seller's wallet was handed the counterparty's extra keys.** `signCommitmentAs` passed the whole
+  commitment object as the typed-data message. The message is the nine typed fields
+  (`orderToCommitment`); no signature changes.
+- **A design built by a caller's `readDesign` passed the one-level rule by.** `checkPayloadTerms` applies
+  `assertClauseKeysAtOneLevel`, and `buildBuyerOffer` refuses a hand-built design with a clause key at two
+  levels, as the seller legs do.
+- **A rebuilt order-fee bundle was not simulated.** `planOrderFee` could return a plan that reverts when a
+  recipient refused ETH. The rebuilt bundle is simulated too.
+- **`prepareForCarrier` sealed an order over `MAX_COMMITMENT_PAYLOAD_BYTES`,** which the receiver refuses.
+  It refuses it with the error `sealOrder` gives.
+- **One test failed now and then.** The certificate `sdJwtVcX509Status.test.ts` gives as not base64 always
+  encodes to text that is not.
+- A missing Web Crypto in `newThreadId` fails as a `TypeError`. The refusal of `derives: null` in a clause
+  spec is held by a test.
+
+### SDK source: each repeated formatter, export and check stands once
+
+The SDK and the site call one `formatValidationErrors` and one `bindingIdOf`; the SDK also exports `varint`,
+`readVarint` and `lengthDelimited`. One function each folds a design's clauses (`foldedOrderClauses`), ranks
+the cheapest reply, writes canonical bytes (`canonicalBytes`) and draws a salt or thread id. Hex comparison
+is `hexEqual`, false where either value is missing, and max uint256 is viem's `maxUint256`. The devnet seller
+script lower-cases the design hash in the binding id it writes. `validateDraft` and `validatePublicDraft`
+take their arguments as a rest tuple and are not declared `async`. No hash changes.
+
+### The order fee: guards, a failing batch, the allowance request and an agent's bundle have tests
+
+Tests only; no source file changes. `sdk/tests/orderFee.test.ts` holds five guards a mutation run over
+`sdk/src/orderFee.ts` found unheld. `sdk/tests/batch-revoke-e2e.test.ts` holds that a batch whose fee shares
+fail does not land: no order is committed and nothing is paid.
+`frontend/tests/e2e/relay-transport.devnet.spec.ts` holds that the seller's wallet alone is asked, once and
+after the confirm, for the ETH allowance the confirmation showed. `sdk/tests/integration.test.ts` holds that
+an agent's `executeAction` with its fee bundle commits the order and pays the designer, the DAO and the
+founder.
+
+### Tests: repeated steps and redundant cases are removed
+
+The site's, the SDK's, the contracts' tests and the browser specs hold each repeated step, table and value
+once. Three contract test cases whose behaviour another case asserts, and the `KeyRegistry` registrations in
+the attestation suite's setup, are removed: `mewt` over every contract gave the same verdict for each of 604
+mutants before and after. The SDK suite's harvest switch for the projection vectors is removed; the site suite
+writes them. No product source changes.
+
+### Mutation workflows: shards, a memory guard, and the relay's baseline passes
+
+`mewt-rust-sdk-dispatch.yml` takes a `shards` input that splits one file's mutants across jobs.
+`scripts/mewt-memory-guard.sh` runs each test command and records a timeout for a mutant that leaves less
+than 3 GiB available. The concurrency group is the run id. `scripts/mewt-verdict.sh` fails a run whose every
+mutant timed out. The relay's shards in `mutation-dispatch.yml` skip
+`the_relay_s_prover_runs_the_guest_on_the_canonical_batch`, which cannot run under their 4 GiB address-space
+limit; a mutant only that test catches is counted as missed.
+
+### Scripts and dispatch workflows: one commit check, and stale statements corrected
+
+The eight dispatch workflows call `commit-gate.yml` for the commit and HEAD checks. `seed.sh` reads a clause
+key through `plan.mjs --get clause-key`, which exits 1 for an unknown reference. `docs/SHIP_READINESS.md`,
+`docs/VERIFICATION_MAP.md` and three comments are corrected to what the repository holds.
+
+### The site's source can be mutation-tested, by file
+
+`mewt-rust-sdk-dispatch.yml`, the workflow that runs `mewt` over the Rust library and the SDK, takes a
+third suite, `site`: the source under `frontend/app`, `frontend/components`, `frontend/hooks` and
+`frontend/lib`, without `frontend/app/(marketing)/papers`. It is started by hand, one job for each file
+the input `files` names; the list holds several hundred files, more than one matrix takes, so the site has no run of
+every file. The tool, its pinned revision, its install and the verdict (`scripts/mewt-verdict.sh`) are
+the ones the other suites use.
+
+A mutant of a site file does not run the whole suite. Its test command is
+`npm --prefix frontend test -- related --run --silent=true '<the file>'`: Vitest runs the test files
+whose imports reach the file. The limit: a test that reads the file as text, or loads it by a path
+built while it runs, is not selected, so a mutant only such a test fails is counted uncaught. A caught
+mutant is caught; an uncaught one is read against the whole suite before it is called a gap. A file no
+test reaches fails its job before `mewt` starts. For four files the selection was checked against the
+whole suite: with the file made to throw when loaded, every test file that failed was in the selection.
+
+No production code, test or coverage floor changed. No run of the workflow is recorded yet:
+`docs/VERIFICATION_MAP.md` still reads the site's tests as not mutation-checked.
+
 ### The SDK exports `payloadOverLimit`
 
 `@figaro-protocol/sdk/agent` exports `payloadOverLimit(text)`: whether a commitment payload's text is over the

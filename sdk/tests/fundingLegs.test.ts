@@ -53,6 +53,16 @@ function commitOf(receipt: FixtureReceipt) {
 
 const lower = (a: string) => a.toLowerCase();
 
+/** The receipt's commit and the one funding leg read from it, paid at the fixture's venue. */
+function oneLegOf(receipt: FixtureReceipt) {
+    const commit = commitOf(receipt);
+    const legs = readFundingLegs(receipt.logs, commit, COORDINATOR);
+    expect(legs).toHaveLength(1);
+    const [leg] = legs;
+    expect(lower(leg.venue)).toBe(lower(fixture.venue));
+    return { commit, leg };
+}
+
 describe("readFundingLegs — the generated receipts", () => {
     it("a plain commit carries no leg", () => {
         const receipt = fixture.receipts.plainCommit;
@@ -61,11 +71,7 @@ describe("readFundingLegs — the generated receipts", () => {
 
     it("the buyer's funding leg: its token out, the denomination in, the venue the coordinator paid", () => {
         const receipt = fixture.receipts.buyerFunded;
-        const commit = commitOf(receipt);
-        const legs = readFundingLegs(receipt.logs, commit, COORDINATOR);
-        expect(legs).toHaveLength(1);
-        const [leg] = legs;
-        expect(lower(leg.venue)).toBe(lower(fixture.venue));
+        const { commit, leg } = oneLegOf(receipt);
         expect(leg.blockNumber).toBe(receipt.blockNumber);
         expect(leg.transactionHash).toBe(receipt.transactionHash);
         expect(lower(leg.payload.party)).toBe(lower(commit.buyer));
@@ -78,11 +84,7 @@ describe("readFundingLegs — the generated receipts", () => {
 
     it("the seller's funding leg: the party is the seller, the output covers 2× the cumulative value", () => {
         const receipt = fixture.receipts.sellerFunded;
-        const commit = commitOf(receipt);
-        const legs = readFundingLegs(receipt.logs, commit, COORDINATOR);
-        expect(legs).toHaveLength(1);
-        const [leg] = legs;
-        expect(lower(leg.venue)).toBe(lower(fixture.venue));
+        const { commit, leg } = oneLegOf(receipt);
         expect(lower(leg.payload.party)).toBe(lower(commit.seller));
         expect(lower(leg.payload.tokenOut)).toBe(lower(commit.token));
         expect(leg.payload.amountOut).toBe(commit.runningTotal * 2n);

@@ -39,6 +39,7 @@ import {
     type PresentationRequestV1,
     type PresentationV1,
 } from "./clauses/presentationFormats.js";
+import { formatValidationErrors } from "./clauses/validate.js";
 import type { SpecSource } from "./projection.js";
 import type { Address, Commitment, Hex } from "./types.js";
 
@@ -238,7 +239,7 @@ export async function checkAgreementPresentations(
     const out: AgreementPresentationOutcome[] = [];
     for (const req of requests) {
         if (!req.request.ok) {
-            const reason = `the committed request does not parse: ${req.request.errors.map((e) => `${e.path}: ${e.message}`).join("; ")}`;
+            const reason = `the committed request does not parse: ${formatValidationErrors(req.request.errors)}`;
             if (ctx.holder === undefined) out.push({ clause: req.clause, outcome: { kind: "unchecked", standard: "", reason } });
             continue;
         }
@@ -255,7 +256,7 @@ export async function checkAgreementPresentations(
             const text = Object.prototype.hasOwnProperty.call(content, req.presentationField) ? content[req.presentationField] : undefined;
             const presentation = parsePresentation(text);
             if (!presentation.ok) {
-                return { kind: "does-not-verify", standard: request.standard, reason: `the presentation does not parse: ${presentation.errors.map((e) => `${e.path}: ${e.message}`).join("; ")}` };
+                return { kind: "does-not-verify", standard: request.standard, reason: `the presentation does not parse: ${formatValidationErrors(presentation.errors)}` };
             }
             return checkPresentation({
                 request, presentation: presentation.value, challenge, audience, fetchJson: ctx.fetchJson,

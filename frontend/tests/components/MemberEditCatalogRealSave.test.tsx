@@ -8,8 +8,9 @@
  * real `useMemberProfileEditor` from the members registry's logs and the
  * pinned documents. The stand-ins are the node's log read, the IPFS pin,
  * unpin and fetch, and the wallet's write with its simulation and receipt.
- * The form child hands its items to `onSave`, as in
- * `MemberEditCatalogZeroItems.test.tsx`; its own validation is its tests'.
+ * The form child hands its items to `onSave`; its own validation is its tests'.
+ * A member need not sell anything: saving with no item clears the catalog
+ * link from the profile and pins no catalog.
  *
  * What differs on a network differs here: the profile, the old catalog and
  * the new catalog are three documents under three CIDs, and the profile
@@ -61,8 +62,8 @@ vi.mock("@/lib/core/eventCache", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/core/eventCache")>()),
     ...(await import("../support/registryNet")).logReads(),
 }));
-vi.mock("@/lib/registries/contracts", async (importOriginal) =>
-    (await import("../support/registryNet")).registryContracts(await importOriginal<typeof import("@/lib/registries/contracts")>()));
+vi.mock("@/lib/core/contracts", async (importOriginal) =>
+    (await import("../support/registryNet")).registryContracts(await importOriginal<typeof import("@/lib/core/contracts")>()));
 vi.mock("@/lib/shared/ipfsService", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@/lib/shared/ipfsService")>();
     const { net, pin, pinnedDocuments } = await import("../support/registryNet");

@@ -1,5 +1,5 @@
 /**
- * getSellerResolutionHistory — a party attests for itself, so the member's
+ * getBuyerOrSellerResolutionHistory — a party attests for itself, so the member's
  * attestation tally counts the attestations the member filed: never its
  * buyer's, never a co-seller's. And every figure folds both paths: an order
  * the batch verifier committed and resolved, and an attestation it
@@ -27,7 +27,7 @@ vi.mock("@/lib/registries/membersRegistryIndexer", () => ({ getAllMemberRegister
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: VERIFIER }, coordinator: () => COORDINATOR, batchVerifier: () => VERIFIER }));
 
-import { getSellerResolutionHistory } from "@/lib/registries/memberResolutionHistory";
+import { getBuyerOrSellerResolutionHistory } from "@/lib/registries/memberResolutionHistory";
 import { BUYER } from "../support/parties";
 
 const MEMBER = "0x00000000000000000000000000000000000000a1";
@@ -60,7 +60,7 @@ function chain(rows: Record<string, Record<string, Row[]>>) {
 const DIRECT_ORDER = `0x${"0a".repeat(32)}`;
 const DIRECT_PROCESS = `0x${"01".repeat(32)}`;
 
-describe("getSellerResolutionHistory attestation tally", () => {
+describe("getBuyerOrSellerResolutionHistory attestation tally", () => {
     beforeEach(() => {
         const direct = sale(DIRECT_ORDER, DIRECT_PROCESS, 1n);
         chain({
@@ -76,13 +76,13 @@ describe("getSellerResolutionHistory attestation tally", () => {
     });
 
     it("counts the member's own attestation, never the buyer's or a co-seller's", async () => {
-        const history = await getSellerResolutionHistory(31337, MEMBER);
+        const history = await getBuyerOrSellerResolutionHistory(31337, MEMBER);
         expect(history.attestationsEmitted).toBe(1);
         expect(history.attestationsByClause).toEqual([{ clauseId: CLAUSE, count: 1 }]);
     });
 });
 
-describe("getSellerResolutionHistory folds the batch path", () => {
+describe("getBuyerOrSellerResolutionHistory folds the batch path", () => {
     const BATCH_ORDER = `0x${"0b".repeat(32)}`;
     const BATCH_PROCESS = `0x${"02".repeat(32)}`;
 
@@ -107,7 +107,7 @@ describe("getSellerResolutionHistory folds the batch path", () => {
     });
 
     it("counts the batched order as sold and its process as completed", async () => {
-        const history = await getSellerResolutionHistory(31337, MEMBER);
+        const history = await getBuyerOrSellerResolutionHistory(31337, MEMBER);
         expect(history.ordersSold).toBe(2);
         expect(history.completedProcesses).toBe(1);
         expect(history.activeProcesses).toBe(1);
@@ -115,7 +115,7 @@ describe("getSellerResolutionHistory folds the batch path", () => {
     });
 
     it("counts the member's batch attestation beside its direct one", async () => {
-        const history = await getSellerResolutionHistory(31337, MEMBER);
+        const history = await getBuyerOrSellerResolutionHistory(31337, MEMBER);
         expect(history.attestationsEmitted).toBe(2);
         expect([...history.attestationsByClause].sort((a, b) => a.clauseId.localeCompare(b.clauseId)))
             .toEqual([{ clauseId: CLAUSE, count: 1 }, { clauseId: BATCH_CLAUSE, count: 1 }]);

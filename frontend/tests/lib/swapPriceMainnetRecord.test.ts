@@ -14,11 +14,11 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { reviveBigints } from "../../../test/fixtures/reviveBigints";
+import { PERMIT2 } from "../../../test/fixtures/tradeAddresses";
 
-const { COORDINATOR, MAINNET_ROUTER, PERMIT2, MAINNET_SHAPED_RECORD } = vi.hoisted(() => {
+const { COORDINATOR, MAINNET_ROUTER, MAINNET_SHAPED_RECORD } = vi.hoisted(() => {
 const COORDINATOR = ("0x" + "c0".repeat(20)) as `0x${string}`;
 const MAINNET_ROUTER = "0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45" as `0x${string}`;
-const PERMIT2 = "0x000000000022D473030F116dDEE9F6B43aC78BA3";
 
 // The record the mainnet deploy script writes: Figaro's own contracts, and no
 // outside contract.
@@ -35,7 +35,7 @@ const MAINNET_SHAPED_RECORD = {
     deploymentBlock: 1,
     releaseCommit: "0".repeat(40),
 };
-return { COORDINATOR, MAINNET_ROUTER, PERMIT2, MAINNET_SHAPED_RECORD };
+return { COORDINATOR, MAINNET_ROUTER, MAINNET_SHAPED_RECORD };
 });
 vi.mock("@/lib/shared/chains", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/shared/chains")>()), pageRecord: () => MAINNET_SHAPED_RECORD }));
 

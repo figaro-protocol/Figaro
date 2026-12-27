@@ -23,6 +23,9 @@ import { present } from "@/lib/shared/networkRead";
 
 const SELLER = ANVIL_ACCOUNTS[2] as Hex;
 
+vi.mock("@/lib/core/contracts", async (importOriginal) =>
+    (await import("../support/registryNet")).registryContracts(await importOriginal<typeof import("@/lib/core/contracts")>()));
+
 const page = vi.hoisted(() => ({ client: { chain: { id: 31337 } }, cart: [] as unknown[] }));
 
 // No wallet client: the order flow's HandoffMessage signer is then null.

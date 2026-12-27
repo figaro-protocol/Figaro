@@ -18,24 +18,24 @@ import {KeyRegistry} from "src/registries/KeyRegistry.sol";
 ///         over every key and every stake:
 ///
 ///           P1  stake solvency             — the registry holds at least
-///                                            what it owes, under arbitrary
-///                                            register/withdraw interleavings
-///                                            by two symbolic actors, and a
+///                                            what it owes after two actors
+///                                            each register a symbolic key
+///                                            and each withdraws or not, and a
 ///                                            live stake is withdrawable in
 ///                                            full (no cooldown, no residue).
-///           P2  first-write-wins           — once a key is bound, no SECOND
-///               permanence                   registration for it ever
-///                                            succeeds, for ANY caller and in
-///                                            ANY withdrawn state, and the
-///                                            stored registrant and URI never
-///                                            change.
-///           P3  withdrawal is one-shot     — a second withdraw for an
-///                                            already-withdrawn key cannot
-///                                            move ETH, for any caller.
+///           P2  first-write-wins           — once a key is bound, a second
+///               permanence                   registration of it fails, from
+///                                            the registrant or one other
+///                                            wallet, withdrawn or not, and the
+///                                            stored registrant and URI stay
+///                                            unchanged.
+///           P3  withdrawal is one-shot     — a second withdraw by the
+///                                            registrant for a withdrawn key
+///                                            fails and moves no ETH.
 ///           P4  withdrawal ends            — the bit a reader takes as live
-///               standing, permanently        flips at withdraw and no
-///                                            reachable call sequence ever
-///                                            restores it.
+///               standing, permanently        flips at withdraw and stays so
+///                                            through another wallet's register
+///                                            and a second withdraw.
 ///           P5  cross-key isolation        — registering, withdrawing, or
 ///                                            attempting to hijack key A
 ///                                            never touches key B's binding.

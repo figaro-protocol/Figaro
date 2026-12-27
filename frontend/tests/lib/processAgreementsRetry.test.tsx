@@ -10,8 +10,8 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ABSENT, present } from "@/lib/shared/networkRead";
+import { CHECKOUT } from "../support/parties";
 
-const CHECKOUT = "0x00000000000000000000000000000000000000000000000000000000000000a1";
 const AGREEMENT = { clauses: [{ clause: "0xc1" }] };
 
 const fetchAgreement = vi.fn();

@@ -147,4 +147,15 @@ describe("the race with no push channel open for the buyer's wallet", () => {
         expect(message!({ noPushChannel: true, anyEndpoint: true })).toMatch(/^No candidate countersigned\. The sellers with no agent endpoint could not be reached: No push channel is open between this wallet and the counterparty/);
         expect(message!({ noPushChannel: false, anyEndpoint: false })).toBe("No candidate countersigned within the race window — try again, or pick a seller directly.");
     });
+
+    it("says whether a held draft's seller publishes no sealing key or one its wallet did not sign", async () => {
+        const { UnboundSealingKeyError, NoSealingKeyError } = await import("@/lib/data/handoff/sealedOrders");
+        const missing = "the seller publishes no sealing key, and must publish one first";
+        const unbound = "the seller publishes a sealing key its wallet did not sign, and must publish it again, signed by its wallet";
+        const end = "No candidate countersigned within the race window — try again, or pick a seller directly.";
+        expect(race.raceNoWinnerMessage({ noPushChannel: false, anyEndpoint: true, noSealingKey: 1 })).toBe(`${end} 1 draft was not sent: ${missing}.`);
+        expect(race.raceNoWinnerMessage({ noPushChannel: false, anyEndpoint: true, unboundKey: 2 })).toBe(`${end} 2 drafts were not sent: ${unbound}.`);
+        expect(race.agentDeliveryFailureLine(new NoSealingKeyError("0x1111111111111111111111111111111111111111"))).toContain(missing);
+        expect(race.agentDeliveryFailureLine(new UnboundSealingKeyError("0x1111111111111111111111111111111111111111", "unsigned"))).toContain(unbound);
+    });
 });

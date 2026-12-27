@@ -19,6 +19,7 @@ import { safeJsonParse, strippingReviver } from "@/lib/shared/safeJson";
 import { pick, queryParam } from "@/lib/shared/urlQuery";
 import { isLiveRegistration } from "@/lib/shared/clauseSpecSource";
 import { hexEqual } from "@/lib/shared/evm";
+import { REGISTRY_FAMILY_NAMES } from "@/lib/registries/registryFamilyNames";
 
 export const REGISTRY_FAMILIES = ["clauses", "agreements", "process-designs", "members"] as const;
 export type RegistryFamily = (typeof REGISTRY_FAMILIES)[number];
@@ -325,7 +326,7 @@ export function facetValues(rows: readonly ExplorerRow[], family: RegistryFamily
 /** The breadcrumb trail a deep-linked arrival sees — derived from the
  *  active state, never a stored taxonomy. The last item is hrefless. */
 export function explorerBreadcrumb(state: ExplorerQuery): BreadcrumbItem[] {
-    const familyLabel = { clauses: "Clauses", agreements: "Agreements", "process-designs": "Process designs", members: "Members" }[state.family];
+    const familyLabel = REGISTRY_FAMILY_NAMES[state.family].title;
     const trail: BreadcrumbItem[] = [
         { label: "Terms", href: "/terms" },
         { label: "Registries", href: "/registries" },

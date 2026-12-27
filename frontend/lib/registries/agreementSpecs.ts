@@ -6,7 +6,7 @@
 import type { Agreement } from "@figaro-protocol/sdk";
 import { parseClauseRegistryLogs } from "@figaro-protocol/sdk";
 import { cachedGetContractEvents, historyRead } from "@/lib/core/eventCache";
-import { KEY_REGISTRY_ABI, getKeyRegistry } from "@/lib/registries/contracts";
+import { KEY_REGISTRY_ABI, getKeyRegistry } from "@/lib/core/contracts";
 import { getClauseSpec, loadClauseSpec } from "@/lib/shared/clauseSpecSource";
 import { hexEqual } from "@/lib/shared/evm";
 

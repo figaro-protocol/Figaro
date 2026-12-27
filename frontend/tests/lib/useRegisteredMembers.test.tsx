@@ -14,10 +14,10 @@ vi.mock("@/lib/core/eventCache", async () => ({
     ...(await import("../support/historyViewMock")).historyViewMock(),
     ...(await import("../support/registryNet")).logReads(),
 }));
-vi.mock("@/lib/registries/contracts", async (importOriginal) => {
+vi.mock("@/lib/core/contracts", async (importOriginal) => {
     const { MEMBERS_REGISTRY, registryContracts } = await import("../support/registryNet");
     return {
-        ...registryContracts(await importOriginal<typeof import("@/lib/registries/contracts")>()),
+        ...registryContracts(await importOriginal<typeof import("@/lib/core/contracts")>()),
         getMembersRegistry: () => (deployment.members ? MEMBERS_REGISTRY : null),
     };
 });

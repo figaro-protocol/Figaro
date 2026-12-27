@@ -138,10 +138,16 @@ beforeEach(() => {
     commitSignedOrder.mockClear();
 });
 
+/** A root order the buyer signed for the verifier. */
+async function signedForVerifier() {
+    const { agreement, commitment } = order(ZERO_PROCESS_ID as Hex);
+    const payload: CommitmentPayload = { agreement, commitment, buyerSig: await buyerSignsFor(VERIFIER, commitment) };
+    return { commitment, payload };
+}
+
 describe("acceptOrder follows the path the buyer signed for", () => {
     it("a buyer signature for the verifier: the seller signs for the verifier, the binding is checked for the batch path, and the order goes to the relay", async () => {
-        const { agreement, commitment } = order(ZERO_PROCESS_ID as Hex);
-        const payload: CommitmentPayload = { agreement, commitment, buyerSig: await buyerSignsFor(VERIFIER, commitment) };
+        const { commitment, payload } = await signedForVerifier();
         const r = relay();
         const { result } = renderHook(() => useOrderCommitmentFlow());
         const out = await run(() => result.current.acceptOrder(payload, undefined, { relay: r.known }));
@@ -180,8 +186,7 @@ describe("acceptOrder follows the path the buyer signed for", () => {
         ["a relay that pays another founder", () => {}, quoteBody({ founder: OPERATOR }), /another DAO or founder than this site states/],
     ])("%s: nothing is signed or sent", async (_name, arrange, quote, message) => {
         arrange();
-        const { agreement, commitment } = order(ZERO_PROCESS_ID as Hex);
-        const payload: CommitmentPayload = { agreement, commitment, buyerSig: await buyerSignsFor(VERIFIER, commitment) };
+        const { payload } = await signedForVerifier();
         const r = relay(quote);
         const { result } = renderHook(() => useOrderCommitmentFlow());
         const out = await run(() => result.current.acceptOrder(payload, undefined, { relay: r.known }));
@@ -195,8 +200,7 @@ describe("acceptOrder follows the path the buyer signed for", () => {
             if (call.method === "wallet_requestExecutionPermissions") throw new Error("User rejected the request.");
             return wallet.wallet.request(call);
         } };
-        const { agreement, commitment } = order(ZERO_PROCESS_ID as Hex);
-        const payload: CommitmentPayload = { agreement, commitment, buyerSig: await buyerSignsFor(VERIFIER, commitment) };
+        const { payload } = await signedForVerifier();
         const r = relay();
         const { result } = renderHook(() => useOrderCommitmentFlow());
         const out = await run(() => result.current.acceptOrder(payload, undefined, { relay: r.known }));
@@ -206,8 +210,7 @@ describe("acceptOrder follows the path the buyer signed for", () => {
 
     it("the relay's own operator sends an order: it is asked for no allowance", async () => {
         s.wallet = null;
-        const { agreement, commitment } = order(ZERO_PROCESS_ID as Hex);
-        const payload: CommitmentPayload = { agreement, commitment, buyerSig: await buyerSignsFor(VERIFIER, commitment) };
+        const { payload } = await signedForVerifier();
         const r = relay(quoteBody({ operator: ANVIL_ACCOUNTS[5] }));
         const { result } = renderHook(() => useOrderCommitmentFlow());
         const out = await run(() => result.current.acceptOrder(payload, undefined, { relay: r.known }));
@@ -219,8 +222,7 @@ describe("acceptOrder follows the path the buyer signed for", () => {
     it("the relay's operator is the order's other party: it pays from its own account, and this wallet is asked for no allowance", async () => {
         // A wallet that could grant none: none is needed.
         s.wallet = null;
-        const { agreement, commitment } = order(ZERO_PROCESS_ID as Hex);
-        const payload: CommitmentPayload = { agreement, commitment, buyerSig: await buyerSignsFor(VERIFIER, commitment) };
+        const { commitment, payload } = await signedForVerifier();
         const r = relay(quoteBody({ operator: commitment.buyer }));
         const { result } = renderHook(() => useOrderCommitmentFlow());
         const out = await run(() => result.current.acceptOrder(payload, undefined, { relay: r.known }));
@@ -231,8 +233,7 @@ describe("acceptOrder follows the path the buyer signed for", () => {
     });
 
     it("a buyer signature for the verifier with no checked relay: nothing is signed or sent", async () => {
-        const { agreement, commitment } = order(ZERO_PROCESS_ID as Hex);
-        const payload: CommitmentPayload = { agreement, commitment, buyerSig: await buyerSignsFor(VERIFIER, commitment) };
+        const { payload } = await signedForVerifier();
         const { result } = renderHook(() => useOrderCommitmentFlow());
         const out = await run(() => result.current.acceptOrder(payload, undefined, { relay: null }));
         expect(String((out.caught as Error).message)).toMatch(/no relay that passes the check/);

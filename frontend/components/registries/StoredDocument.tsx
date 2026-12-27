@@ -32,7 +32,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useDepsChanged } from "@/lib/shared/useDepsChanged";
 import { Disclosure } from "@/components/ui/Disclosure";
-import { DEFAULT_IPFS_SERVICE, fetchCappedBinary } from "@/lib/shared/ipfsService";
+import { DEFAULT_IPFS_SERVICE, fetchCappedBinary, gatewayAnswer } from "@/lib/shared/ipfsService";
 import {
     STORED_DOCUMENT_NOTE,
     verifyStoredDocument,
@@ -84,9 +84,9 @@ export function StoredDocument({ id, contentURI, anchoredHash, anchor }: StoredD
             try {
                 // The verdict is computed over what was served: a clause key
                 // is the hash of the parsed spec without its `block`.
-                const response = await fetchCappedBinary(url);
+                const response = await gatewayAnswer(contentURI, () => fetchCappedBinary(url));
                 if (canceled) return;
-                if (!response.ok || response.bytes === null) {
+                if (response === null || response.bytes === null) {
                     setRead({ state: "unreachable" });
                     return;
                 }

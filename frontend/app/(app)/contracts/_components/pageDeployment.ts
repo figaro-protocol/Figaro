@@ -1,7 +1,6 @@
 /**
  * The page's own deployment, as the comparison reads it: each contract's
- * address from the getter its layer keeps (`lib/core/contracts.ts`,
- * `lib/registries/contracts.ts`,
+ * address from the getter its module keeps (`lib/core/contracts.ts`,
  * `lib/composability/contracts.ts`), and every other address the page's
  * deployment record names (Permit2, the swap venue, the treasury) as the
  * deployment record gives it, since no layer keeps a getter for them.
@@ -10,8 +9,7 @@ import type { Address } from "viem";
 import { pageRecord } from "@/lib/shared/chains";
 import { isValidAddress } from "@/lib/shared/evm";
 import { deploymentInputOf, type DeploymentInput } from "@/lib/shared/compareRelease";
-import { CONTRACTS, getAttestationCoordinator, getBatchVerifier } from "@/lib/core/contracts";
-import { getKeyRegistry, getMembersRegistry } from "@/lib/registries/contracts";
+import { CONTRACTS, getAttestationCoordinator, getBatchVerifier, getKeyRegistry, getMembersRegistry } from "@/lib/core/contracts";
 import { getWitnessSwapAndCommitCoordinator } from "@/lib/composability/contracts";
 
 /** The page's deployment, or null when the page's address names a deployment

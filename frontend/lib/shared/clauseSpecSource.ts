@@ -19,7 +19,7 @@
  * nesting) live here so there is one source and no parallel taxonomy module.
  */
 
-import { contentFieldsFor, declaredStageFields, fieldCarriesPrivate, parseClauseSpec, stageOfKey, type ClauseSpec, type FieldSpec, type EnumFieldSpec, type SpecParseError } from "@figaro-protocol/sdk/clauses";
+import { contentFieldsFor, declaredStageFields, fieldCarriesPrivate, formatValidationErrors, parseClauseSpec, stageOfKey, type ClauseSpec, type FieldSpec, type EnumFieldSpec, type SpecParseError } from "@figaro-protocol/sdk/clauses";
 import { parseBlockBinding, type ClauseBlockBinding, type JurisdictionMark, type ParsedBlock, type RegisterLinkMark } from "@/lib/shared/clauseBlockBinding";
 import { PROVENANCE_LEAF_KEY, anchorClauseSpec, deriveAnchored, specCatalogFills, specDesignFills, specEndpoints, specIsProcessLog, specIsProcessDesignScoped, specMarkedFields, specProfileFills, type Anchored, type EndpointsMark, type Hex, type ProjectionHints, type ProjectionSpecView, type SpecSource } from "@figaro-protocol/sdk";
 import { DEFAULT_IPFS_SERVICE, fetchCappedBinary } from "@/lib/shared/ipfsService";
@@ -154,7 +154,7 @@ export async function loadClauseSpec(clauseKey: Hex, uri: string): Promise<Ancho
 function specFromAnchoredDocument(raw: unknown, clauseKey: Hex, uri: string): ClauseSpecWithBlock {
     const parsed = parseClauseSpec(raw);
     if (!parsed.ok) {
-        const detail = parsed.errors.map((e) => `${e.path}: ${e.message}`).join("; ");
+        const detail = formatValidationErrors(parsed.errors);
         SPEC_LOAD_ERRORS.set(norm(clauseKey), `spec at ${uri} failed to parse: ${detail}`);
         throw new Error(`Clause spec at ${uri} failed to parse: ${detail}`);
     }
@@ -168,7 +168,7 @@ function specFromAnchoredDocument(raw: unknown, clauseKey: Hex, uri: string): Cl
         const blockErrors: SpecParseError[] = [];
         const parsedBlock = parseBlockBinding(rawBlock, "$.block", blockErrors);
         if (parsedBlock === null) {
-            const detail = blockErrors.map((e) => `${e.path}: ${e.message}`).join("; ");
+            const detail = formatValidationErrors(blockErrors);
             SPEC_LOAD_ERRORS.set(norm(clauseKey), `spec at ${uri} block binding failed to parse: ${detail}`);
             throw new Error(`Clause spec at ${uri} block binding failed to parse: ${detail}`);
         }
@@ -474,7 +474,7 @@ export function clauseLadderField(clauseKey: string): { name: string; values: re
  * The field set an attestation's content at `stage` is encoded from, read
  * by the clause key it names: `stages[stage]` where the spec declares it,
  * else the top-level fields. This is the SDK's `contentFieldsFor(spec, {
- * stage })`, the rule the proof program applies too, and it holds for every
+ * stage })`; the proof program reads no spec. The rule holds for every
  * attestation, a process-log clause's ladder events included. The encoder,
  * keep, publish, the evidence file and every decode read this one rule.
  * Null while the spec is not loaded.

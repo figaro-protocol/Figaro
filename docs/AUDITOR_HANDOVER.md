@@ -14,8 +14,8 @@ the patterns that look like vulnerabilities and are intended: read it first.
 | Repository | https://github.com/figaro-protocol/Figaro |
 | Baseline commit | none: no audit is engaged (§ "The baseline commit") |
 | Languages in scope | Solidity (`src/`, four deploy scripts) and Rust (`prover/`, three crates) |
-| Solidity in scope | 9 contract files, 962 lines of code (2,252 physical); 4 deploy scripts, 260 lines of code (607 physical) |
-| Rust in scope | 3 crates, 20 files under `src/`, 6,013 lines of code (8,615 physical) net of their inline test modules |
+| Solidity in scope | 10 contract files, 950 lines of code (2,212 physical); 4 deploy scripts, 232 lines of code (576 physical) |
+| Rust in scope | 3 crates, 22 files under `src/`, 6,834 lines of code (9,846 physical) net of their inline test modules |
 | Configuration in scope | `foundry.toml`, the `Cargo.toml` files and `Cargo.lock`, the Rust toolchain pin (§ "In scope — configuration") |
 | Trusted, not reviewed | SP1 (the zkVM, its crates, the routed on-chain verifier), OpenZeppelin Contracts, Permit2, Uniswap SwapRouter02 |
 | Out of scope | mocks, fuzz harnesses, tests and formal specs, the proving harness crate, the testnet scripts, `frontend/`, `sdk/` |
@@ -61,10 +61,10 @@ processes under one SP1 proof, in four parts:
 | `src/core/kernel/` | `FigaroCore.sol`, `CommitmentTypes.sol`, `ExactPull.sol`, `OrderEvents.sol` | 137 (246), 43 (89), 14 (34), 20 (60) |
 | `src/core/attestation/` | `AttestationCoordinator.sol` | 76 (215) |
 | `src/core/verifier/` | `FigaroBatchVerifier.sol`, `ISP1Verifier.sol` | 405 (805), 7 (24) |
-| `src/registries/` | `KeyRegistry.sol`, `MembersRegistry.sol` | 57 (188), 60 (246) |
+| `src/registries/` | `KeyRegistry.sol`, `MembersRegistry.sol` | 57 (188), 60 (236) |
 | `src/composability/` | `WitnessSwapAndCommitCoordinator.sol` | 131 (315) |
-| `script/DeployBase.s.sol` | The deployment every chain's script runs: `DeployBase`, and `DeployPublicStack`, the deployment mainnet and Sepolia share | 132 (308) |
-| `script/Deploy.s.sol` | The devnet deploy | 101 (228) |
+| `script/DeployBase.s.sol` | The deployment every chain's script runs: `DeployBase`, and `DeployPublicStack`, the deployment mainnet and Sepolia share | 123 (295) |
+| `script/Deploy.s.sol` | The devnet deploy | 82 (210) |
 | `script/DeployMainnet.s.sol` | The mainnet deploy: `DeployPublicStack` with nothing added, the audited mainnet surface | 3 (17) |
 | `script/DeploySwapCoordinator.s.sol` | The swap coordinator alone, onto a live stack | 24 (54) |
 
@@ -77,7 +77,7 @@ in scope.
 |---|---|---|---|---|
 | `prover/program/` | `figaro-prover` | 1, 9 (13) | The guest's entry point: reads the batch and the witness of the entries it touches, runs the mirror, commits the public values | A batch the chain resolves wrongly |
 | `prover/lib/` | `figaro-kernel` | 8, 1,741 (2,513) | The mirror of `FigaroCore`'s commit and resolve, the attestation's inclusion gate, the operation stream, the public values, the state tree and the witness the guest reads | A batch the chain resolves wrongly |
-| `prover/sequencer/` | `figaro-sequencer` | 11, 4,263 (6,089) | The relay: admits signed operations, forms batches, proves them, calls `settleBatch`, rebuilds its state from the chain | Liveness and griefing |
+| `prover/sequencer/` | `figaro-sequencer` | 13, 5,084 (7,320) | The relay: admits signed operations, forms batches, proves them, calls `settleBatch`, rebuilds its state from the chain | Liveness and griefing |
 
 The figures count the files under each crate's `src/`, net of their inline
 test modules.

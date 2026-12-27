@@ -47,6 +47,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { Hex, PublicClient } from "viem";
 import {
     designClauseSets,
+    forEachConcurrently,
     readUtilityTokenPins,
     type Address,
     type OrderCommittedEvent,
@@ -163,8 +164,9 @@ interface CorpusProcessDesign {
     clauseSets: readonly Record<string, Record<string, unknown>>[];
 }
 
-/** How many commit receipts one pass reads at a time. */
-const RECEIPT_READ_BATCH = 8;
+/** How many commit receipts, and how many attestations' contents, one pass
+ *  reads at a time. */
+const READ_BATCH = 8;
 
 /**
  * The funding legs beside the commits, derived from each commit transaction
@@ -197,7 +199,7 @@ async function readCommitFundingLegs(
         },
         orderCommitted,
         emitters: ORDER_EMITTERS(),
-        concurrency: RECEIPT_READ_BATCH,
+        concurrency: READ_BATCH,
     });
     // In the order the legs ran on the chain.
     const legs = [...read.legs].sort((a, b) => a.blockNumber - b.blockNumber);
@@ -280,20 +282,15 @@ async function readGraphCorpus(
     onChainProjection?.(projectWith(new Map(), true));
 
     // 3. RECOVER — substance at the edge, newest first and capped.
-    const recoveredContent = await Promise.all(
-        ordered.slice(0, attempted).map(async (event) => {
-            try {
-                return await fetchWitnessContent(event.contentRef);
-            } catch {
-                // A gateway outage is absence for THIS pass, never a
-                // fabricated payload and never a failed read.
-                return null;
-            }
-        }),
-    );
     const contentByRef = new Map<string, Hex>();
-    recoveredContent.forEach((content, i) => {
-        if (content) contentByRef.set(ordered[i].contentRef.toLowerCase(), content as Hex);
+    await forEachConcurrently(ordered.slice(0, attempted), READ_BATCH, async (event) => {
+        try {
+            const content = await fetchWitnessContent(event.contentRef);
+            if (content) contentByRef.set(event.contentRef.toLowerCase(), content as Hex);
+        } catch {
+            // A gateway outage is absence for THIS pass, never a
+            // fabricated payload and never a failed read.
+        }
     });
     return projectWith(contentByRef, false);
 }

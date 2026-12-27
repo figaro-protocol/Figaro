@@ -795,9 +795,9 @@ export async function openAudit(page: Page, processId: string, wallet?: Hex): Pr
     await waitForConnected(page);
 }
 
-/** The audit page of the process `processId` renders its financials and the consolidated statement. */
-export async function openAuditFinancials(page: Page, processId: string): Promise<void> {
-    await openAudit(page, processId);
+/** The audit page of the process `processId` renders its financials and the consolidated statement; `wallet` as `openAudit` takes it. */
+export async function openAuditFinancials(page: Page, processId: string, wallet?: Hex): Promise<void> {
+    await openAudit(page, processId, wallet);
     await expect(
         page.getByTestId('financials-view'),
         'the audit package renders the process financials',

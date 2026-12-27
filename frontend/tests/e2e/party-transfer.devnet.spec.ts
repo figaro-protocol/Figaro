@@ -54,9 +54,9 @@ import {
 } from '@figaro-protocol/sdk';
 import { encodeContentFromSpec } from '@figaro-protocol/sdk/clauses';
 import { getClauseSpec, specSource } from '@/lib/shared/clauseSpecSource';
-import { keyOf, localPublicClient, pinJSONToIPFS, primeRegisteredClauseSpecs, readLocalDeploymentConfig, seedAgreementLocator, propertyTransferClauseKey } from './devnet-helpers';
+import { keyOf, localPublicClient, pinJSONToIPFS, primeRegisteredClauseSpecs, seedAgreementLocator, propertyTransferClauseKey } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
-import { commitRootOrder, tokenBalance, mintTestTokens, rootOrderFrom, resolveRootOrder, attestations, openOrderPage, tokenDecimals } from './devnet-steps';
+import { commitRootOrder, mintTestTokens, rootOrderFrom, resolveRootOrder, attestations, openOrderPage, tokenDecimals, coreTokenBalances } from './devnet-steps';
 
 const BUYER = privateKeyToAccount(ANVIL_KEYS[0] as Hex);
 const SELLER = privateKeyToAccount(ANVIL_KEYS[14] as Hex);
@@ -68,11 +68,8 @@ test.describe('PARTY TRANSFER — a party sends tokens to another party of an op
     test.setTimeout(300_000);
 
     test('the seller sends the buyer tokens of the process\'s token; no bond moves; the seller attests the transfer on the stage card; the buyer then resolves', async ({ page }) => {
-        const config = readLocalDeploymentConfig();
-        const core = config.figaroCore as Hex;
-        const token = config.tokenAddress as Hex;
+        const { core, token, balanceOf } = coreTokenBalances();
         const publicClient = localPublicClient();
-        const balanceOf = (who: Hex) => tokenBalance(token, who);
         const decimals = await tokenDecimals(token);
 
         // ── The clauses, located by name over what the chain registered. ──

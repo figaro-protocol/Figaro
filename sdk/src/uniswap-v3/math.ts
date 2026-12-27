@@ -32,6 +32,8 @@
  *   SOFTWARE.
  */
 
+import { maxUint256 } from "viem";
+
 /** The pool's arithmetic refused a step (a price out of range, a liquidity
  *  too small for the amount). The reader turns it into no answer. */
 export class PoolArithmeticRefused extends Error {}
@@ -42,7 +44,6 @@ function refuseUnless(condition: boolean, what: string): void {
 
 const Q32 = 1n << 32n;
 const Q96 = 1n << 96n;
-const MAX_UINT256 = (1n << 256n) - 1n;
 const MAX_FEE = 1_000_000n;
 
 export const MIN_TICK = -887272;
@@ -52,7 +53,7 @@ export const MAX_SQRT_RATIO = 1461446703485210103287273052203988822378723970342n
 
 /** v3-sdk `mostSignificantBit`. */
 export function mostSignificantBit(x: bigint): number {
-    refuseUnless(x > 0n && x <= MAX_UINT256, "MSB");
+    refuseUnless(x > 0n && x <= maxUint256, "MSB");
     let msb = 0;
     for (const power of [128, 64, 32, 16, 8, 4, 2, 1]) {
         if (x >= 1n << BigInt(power)) {
@@ -93,7 +94,7 @@ export function getSqrtRatioAtTick(tick: number): bigint {
     const absTick = tick < 0 ? -tick : tick;
     let ratio = (absTick & 0x1) !== 0 ? 0xfffcb933bd6fad37aa2d162d1a594001n : 0x100000000000000000000000000000000n;
     for (const [bit, mulBy] of TICK_RATIOS) if ((absTick & bit) !== 0) ratio = mulShift(ratio, mulBy);
-    if (tick > 0) ratio = MAX_UINT256 / ratio;
+    if (tick > 0) ratio = maxUint256 / ratio;
     return ratio % Q32 > 0n ? ratio / Q32 + 1n : ratio / Q32;
 }
 
@@ -157,7 +158,7 @@ function getNextSqrtPriceFromOutput(sqrtPX96: bigint, liquidity: bigint, amountO
     // getNextSqrtPriceFromAmount0RoundingUp, add = false
     if (amountOut === 0n) return sqrtPX96;
     const numerator1 = liquidity << 96n;
-    const product = (amountOut * sqrtPX96) & MAX_UINT256;
+    const product = (amountOut * sqrtPX96) & maxUint256;
     refuseUnless(product / amountOut === sqrtPX96, "PRODUCT_OVERFLOW");
     refuseUnless(numerator1 > product, "PRICE_OVERFLOW");
     return mulDivRoundingUp(numerator1, sqrtPX96, numerator1 - product);

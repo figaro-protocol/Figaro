@@ -212,3 +212,7 @@ export function resolveCapSentence(cap: number): string {
 
 /** The refusal of a commit whose payload lacks a signature. */
 export const BOTH_SIGNATURES_REQUIRED = "Both signatures are required before an order can be committed.";
+
+/** An order the chain already holds committed: what `/sign` shows in place of
+ *  its acts, and what the order flow refuses a second send with. */
+export const ORDER_COMMITTED_TEXT = "This order is already committed on the chain, so there is nothing to sign or submit.";

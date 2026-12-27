@@ -24,7 +24,7 @@ import {
     distinctClauseKeys,
     buildLeafInclusionProof,
     buildMerkleRoot,
-    canonicalize,
+    canonicalBytes,
     canonicalContentHash,
     computeClauseLeaf,
     PROVENANCE_LEAF_KEY,
@@ -209,16 +209,25 @@ export function agreementClauses(hydrated: HydratedProcessDesign, entry: Process
     return out;
 }
 
+/** THE PROCESS-DESIGN-SCOPE FOLD: the clause bag of an entry's order. The
+ *  design's clauses (a denomination pin, a dispute forum) fold into the entry's
+ *  (`agreementClauses`), so every party signs them. Refuses a design with a key
+ *  at two levels, in any entry (`assertClauseKeysAtOneLevel`). */
+export function foldedOrderClauses(hydrated: HydratedProcessDesign, entry: ProcessDesignAgreement): Record<string, Record<string, unknown>> {
+    assertClauseKeysAtOneLevel(hydrated);
+    return { ...(hydrated.processDesign.processDesignClauses ?? {}), ...agreementClauses(hydrated, entry) };
+}
+
 /** Clauses are assembled into an agreement, and agreements into a process
  *  design: a clause key stands at one level only. Throws when a key of the
  *  design's `processDesignClauses` also stands among the clauses of an agreement
  *  the design binds (`agreementClauses`: the registered agreement's and the
  *  entry's own fills), keys compared without regard to letter case; the
  *  error names the key and the agreement. No reader then chooses between two
- *  sets of values for one clause. The one refusal: every hydration
- *  (`hydrateProcessDesign`) and every build that binds a registered
- *  agreement as is (`buildProcessDesign`, `composeAuthoredProcessDesign`)
- *  calls it. */
+ *  sets of values for one clause. The one refusal: the order fold above,
+ *  every hydration (`hydrateProcessDesign`) and every build that binds a
+ *  registered agreement as is (`buildProcessDesign`,
+ *  `composeAuthoredProcessDesign`) call it. */
 export function assertClauseKeysAtOneLevel(hydrated: HydratedProcessDesign): void {
     const designLevel = new Map(Object.keys(hydrated.processDesign.processDesignClauses ?? {}).map((key) => [key.toLowerCase(), key]));
     for (const entry of hydrated.processDesign.agreements) {
@@ -333,7 +342,7 @@ export function agreementLeafBytes(entry: Pick<ProcessDesignAgreement, "clauses"
         if (seen.has(label)) throw new Error(`entry ${i} follows names entry ${label} twice`);
         seen.add(label);
     }
-    return toHex(new TextEncoder().encode(canonicalize({ agreement: i, clauses: entry.clauses ?? {}, follows })));
+    return canonicalBytes({ agreement: i, clauses: entry.clauses ?? {}, follows });
 }
 
 /** The two format keys an agreement hash may never be: the provenance leaf's

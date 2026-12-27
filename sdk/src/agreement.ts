@@ -3,8 +3,8 @@
  *
  * An Agreement is the off-chain semantic layer whose merkle root becomes the
  * on-chain `checkoutHash` in the signed Commitment struct. Each clause (clause
- * clause) is a leaf; inclusion proofs let runtime attestations prove their
- * content was committed to at contract-signing time.
+ * clause) is a leaf; an inclusion proof shows that the clause an attestation
+ * names, with its committed data, was signed; it says nothing of `contentRef`.
  *
  * Leaf format: `keccak256(keccak256(clauseKey || hashClauseData))` (double-hashed
  * for leaf/node domain separation) where
@@ -145,10 +145,10 @@ export function provenanceLeafBytes(agreementHash: Hex, processDesignHash: Hex):
     if (!isBytes32Hex(processDesignHash)) {
         throw new Error(`provenance processDesignHash is not a 32-byte hex hash: ${processDesignHash}`);
     }
-    return toHex(new TextEncoder().encode(canonicalize({
+    return canonicalBytes({
         agreementHash: agreementHash.toLowerCase(),
         processDesignHash: processDesignHash.toLowerCase(),
-    })));
+    });
 }
 
 /** The provenance leaf: the clause-leaf convention over the reserved key. */
@@ -218,7 +218,7 @@ export function topologyLeafBytes(follows: readonly Hex[]): Hex {
         seen.add(lower);
         return lower;
     });
-    return toHex(new TextEncoder().encode(canonicalize({ follows: edges })));
+    return canonicalBytes({ follows: edges });
 }
 
 /** The topology leaf's data hash — `keccak256(topologyLeafBytes(follows))`. */
@@ -303,8 +303,8 @@ export function getClauseDataBytes(clauseEntry: AgreementClause): Hex {
 }
 
 /** The UTF-8 bytes of `canonicalize(value)`: the byte form a clause's data,
- *  and each value of a field tree, is hashed in. */
-function canonicalBytes(value: unknown): Hex {
+ *  each value of a field tree, and the format's own leaves are hashed in. */
+export function canonicalBytes(value: unknown): Hex {
     return toHex(new TextEncoder().encode(canonicalize(value)));
 }
 

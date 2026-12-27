@@ -111,6 +111,13 @@ describe("planSubOrderSellers", () => {
         const unbound: BoundProcessDesignPlanInput = { ...processDesign, coSellerBindings: [] };
         expect(planSubOrderSellers(unbound).every((p) => p.seller === null)).toBe(true);
     });
+
+    it("refuses a hand-built design with a clause key at two levels", () => {
+        const hydrated = processDesign.hydratedProcessDesign;
+        const twice = { ...hydrated, processDesign: { ...hydrated.processDesign, processDesignClauses: { [PROX]: {} } } };
+        expect(() => planSubOrderSellers({ ...processDesign, hydratedProcessDesign: twice }))
+            .toThrow(/a clause key stands at one level only/);
+    });
 });
 
 describe("a co-seller binding that names an item in the co-seller's catalog", () => {

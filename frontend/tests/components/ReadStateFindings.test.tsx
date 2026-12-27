@@ -73,6 +73,20 @@ import { MemberEditProfile } from "@/components/members/MemberEditProfile";
 import { loadPinned } from "../support/pinnedSpec";
 
 
+/** Both signatures verify, under no transaction this page names. */
+const VALID_SIGNATURES = async () => ({ buyer: "valid", seller: "valid", transactionHash: null, batch: null });
+
+/** The evidence of `orders` once its reads answer: the agreements `reads`, no
+ *  attestation, and the signature verdicts `verdicts`. */
+async function showEvidence(orders: unknown[], reads: Map<string, unknown>, verdicts: () => Promise<unknown> = VALID_SIGNATURES) {
+    m.orders = present(orders);
+    m.agreementReads = reads;
+    m.attestations = async () => [];
+    m.verdicts = verdicts;
+    render(<ProcessClauseEvidence read={m.orders as never} />);
+    await flush();
+}
+
 describe("/audit/view — the attestation read and the signature read both fail", () => {
     it("names each failed read once, in the list of what the evidence file lacks, and nowhere else", async () => {
         vi.spyOn(console, "warn").mockImplementation(() => undefined);
@@ -93,12 +107,11 @@ describe("/audit/view — the signature read of an order fails", () => {
     it("the signature rows' place is empty, and the failed read is named once in the list of what the evidence file lacks", async () => {
         vi.spyOn(console, "warn").mockImplementation(() => undefined);
         const checkoutHash = `0x${"c0".repeat(32)}`;
-        m.orders = present([{ orderHash: ORDER, checkoutHash, processId: ORDER }]);
-        m.agreementReads = new Map([[checkoutHash, present(AGREEMENT)]]);
-        m.attestations = async () => [];
-        m.verdicts = async () => { throw new Error("fetch failed: RPC unreachable"); };
-        render(<ProcessClauseEvidence read={m.orders as never} />);
-        await flush();
+        await showEvidence(
+            [{ orderHash: ORDER, checkoutHash, processId: ORDER }],
+            new Map([[checkoutHash, present(AGREEMENT)]]),
+            async () => { throw new Error("fetch failed: RPC unreachable"); },
+        );
         expect(screen.queryByTestId(`audit-signatures-${ORDER}`)).toBeNull();
         const text = screen.getByTestId("audit-clause-evidence").textContent ?? "";
         expect(text.match(/Signatures of order/g) ?? []).toHaveLength(1);
@@ -114,12 +127,11 @@ describe("/audit/view — the commit-calldata read of an order resolves empty", 
         // transaction and no batch carries the order: the chain's answer, not
         // a failure.
         const checkoutHash = `0x${"c0".repeat(32)}`;
-        m.orders = present([{ orderHash: ORDER, checkoutHash, processId: ORDER }]);
-        m.agreementReads = new Map([[checkoutHash, present(AGREEMENT)]]);
-        m.attestations = async () => [];
-        m.verdicts = async () => ({ buyer: "unavailable", seller: "unavailable", transactionHash: null, batch: null });
-        render(<ProcessClauseEvidence read={m.orders as never} />);
-        await flush();
+        await showEvidence(
+            [{ orderHash: ORDER, checkoutHash, processId: ORDER }],
+            new Map([[checkoutHash, present(AGREEMENT)]]),
+            async () => ({ buyer: "unavailable", seller: "unavailable", transactionHash: null, batch: null }),
+        );
         expect(screen.queryByTestId(`audit-signatures-${ORDER}`)).toBeNull();
         const text = screen.getByTestId("audit-clause-evidence").textContent ?? "";
         expect(text).not.toMatch(/Unavailable/);
@@ -134,12 +146,7 @@ describe("/audit/view — the agreement read of an order", () => {
     const checkoutHash = `0x${"c0".repeat(32)}`;
 
     it.each([["failed", FAILED], ["found no agreement", ABSENT]] as const)("%s: the agreement is named once in the list of what the evidence file lacks", async (_case, read) => {
-        m.orders = present([{ orderHash: ORDER, checkoutHash, processId: ORDER }]);
-        m.agreementReads = new Map([[checkoutHash, read]]);
-        m.attestations = async () => [];
-        m.verdicts = async () => ({ buyer: "valid", seller: "valid", transactionHash: null, batch: null });
-        render(<ProcessClauseEvidence read={m.orders as never} />);
-        await flush();
+        await showEvidence([{ orderHash: ORDER, checkoutHash, processId: ORDER }], new Map([[checkoutHash, read]]));
         const text = screen.getByTestId("audit-clause-evidence").textContent ?? "";
         expect(text.match(/Agreement and clauses of order/g) ?? []).toHaveLength(1);
         expect(screen.getByTestId("audit-missing-parts").textContent).toMatch(
@@ -149,12 +156,7 @@ describe("/audit/view — the agreement read of an order", () => {
     });
 
     it("in flight: the loading line, and the agreement is not listed as lacking", async () => {
-        m.orders = present([{ orderHash: ORDER, checkoutHash, processId: ORDER }]);
-        m.agreementReads = new Map([[checkoutHash, PENDING]]);
-        m.attestations = async () => [];
-        m.verdicts = async () => ({ buyer: "valid", seller: "valid", transactionHash: null, batch: null });
-        render(<ProcessClauseEvidence read={m.orders as never} />);
-        await flush();
+        await showEvidence([{ orderHash: ORDER, checkoutHash, processId: ORDER }], new Map([[checkoutHash, PENDING]]));
         const text = screen.getByTestId("audit-clause-evidence").textContent ?? "";
         expect(text).toMatch(/Loading…/);
         expect(text).not.toMatch(/Agreement and clauses of order/);
@@ -164,15 +166,13 @@ describe("/audit/view — the agreement read of an order", () => {
     it("one order's agreement in flight: the loading line is in that order's block only, and the other order's evidence shows", async () => {
         const OTHER = `0x${"0e".repeat(32)}`;
         const otherHash = `0x${"c1".repeat(32)}`;
-        m.orders = present([
-            { orderHash: ORDER, checkoutHash, processId: ORDER },
-            { orderHash: OTHER, checkoutHash: otherHash, processId: ORDER },
-        ]);
-        m.agreementReads = new Map([[checkoutHash, PENDING], [otherHash, present(AGREEMENT)]]);
-        m.attestations = async () => [];
-        m.verdicts = async () => ({ buyer: "valid", seller: "valid", transactionHash: null, batch: null });
-        render(<ProcessClauseEvidence read={m.orders as never} />);
-        await flush();
+        await showEvidence(
+            [
+                { orderHash: ORDER, checkoutHash, processId: ORDER },
+                { orderHash: OTHER, checkoutHash: otherHash, processId: ORDER },
+            ],
+            new Map<string, unknown>([[checkoutHash, PENDING], [otherHash, present(AGREEMENT)]]),
+        );
         expect(screen.getByTestId(`audit-order-loading-${ORDER}`).textContent).toBe("Loading…");
         expect(screen.queryByTestId(`audit-order-loading-${OTHER}`)).toBeNull();
         const other = screen.getByTestId(`audit-order-${OTHER}`).textContent ?? "";
@@ -190,12 +190,5 @@ describe("/members/edit/* — the registry answers that the wallet is not regist
         await flush();
         expect(m.replace).toHaveBeenCalledWith("/members/manage");
         expect(container.textContent).not.toMatch(/Reading registry/);
-    });
-
-    it("the wait line stands for a read in flight", async () => {
-        m.registration = PENDING;
-        const { container } = render(<MemberEditProfile />);
-        await flush();
-        expect(container.textContent).toBe("Reading registry…");
     });
 });

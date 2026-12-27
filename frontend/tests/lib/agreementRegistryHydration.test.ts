@@ -26,8 +26,8 @@ const reads = vi.hoisted(() => ({
     agreementKind: "0xc316111140126ef4372b3f81e5d0bcf437f6a46be59dee11adcd6c7602a0d2ba",
 }));
 
-vi.mock("@/lib/registries/contracts", async (importOriginal) =>
-    (await import("../support/registryNet")).keyRegistryAt(await importOriginal<typeof import("@/lib/registries/contracts")>(), "0x00000000000000000000000000000000000a9e01"));
+vi.mock("@/lib/core/contracts", async (importOriginal) =>
+    (await import("../support/registryNet")).keyRegistryAt(await importOriginal<typeof import("@/lib/core/contracts")>(), "0x00000000000000000000000000000000000a9e01"));
 vi.mock("@/lib/shared/publicClient", () => ({
     publicClient: {
         // Every key here is listed under the agreement kind; any other kind reads unbound.
@@ -35,18 +35,12 @@ vi.mock("@/lib/shared/publicClient", () => ({
             (args[0] === reads.agreementKind ? reads.bindings.get(args[1].toLowerCase()) : undefined) ?? [ZERO_ADDRESS, 0n, false, ""],
     },
 }));
-vi.mock("@/lib/shared/ipfsService", async (importOriginal) => {
-    const actual = await importOriginal<typeof import("@/lib/shared/ipfsService")>();
-    return {
-        ...actual,
-        DEFAULT_IPFS_SERVICE: { ...actual.DEFAULT_IPFS_SERVICE, resolveFetchUrl: (uri: string) => uri },
-        fetchCappedContent: async (url: string) => {
-            const body = reads.documents.get(url);
-            if (body === null || body === undefined) throw new Error("unreachable");
-            return { ok: true, status: 200, statusText: "OK", text: async () => body };
-        },
-    };
-});
+vi.mock("@/lib/shared/ipfsService", async (importOriginal) =>
+    (await import("../support/registryNet")).servedContent(await importOriginal<typeof import("@/lib/shared/ipfsService")>(), (url) => {
+        const body = reads.documents.get(url);
+        if (body === null || body === undefined) throw new Error("unreachable");
+        return body;
+    }));
 
 import { fetchRegisteredAgreement, getRegisteredAgreement, getRegisteredAgreementLoadError, hydrateAnchoredProcessDesign } from "@/lib/registries/useAgreementRegistry";
 import { projectSnapshotForReview } from "@/lib/designer/draftToProcessDesign";

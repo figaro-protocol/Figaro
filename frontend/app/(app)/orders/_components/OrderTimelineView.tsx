@@ -158,8 +158,7 @@ export function OrderTimelineView({ processId }: Props) {
     const myOrder = isSeller && sellerOrder ? sellerOrder : rootOrder;
     // A batched process's acts are offered only through a relay that passed
     // the check against the chain.
-    const batchRelayKnown = processModel.onBatchPath
-        && workspace.relays.read.status === "present" && workspace.relays.read.value.relay !== null;
+    const batchRelayKnown = processModel.onBatchPath && !!workspace.relays.relay;
 
     return (
         <div data-testid="order-timeline-view" className="container mx-auto px-6 py-10 max-w-3xl space-y-8">

@@ -44,8 +44,10 @@ const wallet = vi.hoisted(() => ({
 // `TokenContractPanel.test.tsx` and `TokenContractPanelOnPages.test.tsx`.
 vi.mock("@/components/runtime/TokenContractPanel", () => ({ TokenContractPanel: () => null }));
 // The relay check and its panel are held by their own tests; here the check's verdict is the input.
-vi.mock("@/lib/registries/useCheckedRelay", () => ({
+vi.mock("@/lib/registries/useCheckedRelay", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/registries/useCheckedRelay")>()),
     useCheckedRelay: () => ({
+        relay: wallet.relay,
         read: { status: "present", value: { relay: wallet.relay, passing: [], checks: [] } },
         setting: null, setSetting: () => true, choose: () => {},
     }),
@@ -198,13 +200,31 @@ describe("YourTurnCard accept on the batch path: the bond goes to the verifier a
             spender: "0x3333333333333333333333333333333333333333",
         });
     });
+});
 
-    it("holds the accept while no relay passes its check", () => {
-        wallet.relay = null;
+describe("YourTurnCard — the flow's check runs only when an approval is about to be sent", () => {
+    beforeEach(() => {
+        wallet.address = SELLER;
+        approval.covered = false;
+        approval.approve = vi.fn();
+    });
+
+    const step = () => {
         const onAccept = renderCard();
-        expect((screen.getByTestId("btn-accept-order") as HTMLButtonElement).disabled).toBe(true);
         fireEvent.click(screen.getByTestId("btn-accept-order"));
-        expect(onAccept).not.toHaveBeenCalled();
+        return onAccept.mock.calls[0][0] as (beforeApproval: () => Promise<void>) => Promise<void>;
+    };
+
+    it("sends no approval when the check refuses", async () => {
+        await expect(step()(async () => { throw new Error("refused"); })).rejects.toThrow("refused");
+        expect(approval.approve).not.toHaveBeenCalled();
+    });
+
+    it("asks nothing when the allowance already covers the bond", async () => {
+        approval.covered = true;
+        const check = vi.fn(async () => { throw new Error("refused"); });
+        await expect(step()(check)).resolves.toBeUndefined();
+        expect(check).not.toHaveBeenCalled();
     });
 });
 

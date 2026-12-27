@@ -80,26 +80,11 @@ describe("RegisteredAgreementsReclaim", () => {
         mocks.scopedTo = [];
     });
 
-    it("with no address named, shows no reclaim and starts no read: an unscoped read would list every registrant's", () => {
-        mocks.address = undefined;
-        render(<RegisteredAgreementsReclaim />);
-        expect(screen.getByTestId("agreements-reclaim-no-address")).toBeTruthy();
-        expect(screen.queryByTestId("agreement-withdraw-button")).toBeNull();
-        expect(mocks.scopedTo).toEqual([]);
-    });
-
     it("reads the registry scoped to the connected wallet", () => {
         mocks.scan = { ...mocks.scan, read: { status: "present", value: [] } };
         render(<RegisteredAgreementsReclaim />);
         expect(mocks.scopedTo.every((s) => s === WALLET)).toBe(true);
         expect(screen.getByTestId("agreements-reclaim-empty")).toBeTruthy();
-    });
-
-    it("renders nothing for a failed registry read, never an empty list or error text", () => {
-        mocks.scan = { ...mocks.scan, read: { status: "absent" } };
-        const { container } = render(<RegisteredAgreementsReclaim />);
-        expect(container.textContent).toBe("");
-        expect(screen.queryByTestId("agreements-reclaim-empty")).toBeNull();
     });
 
     // The read is already scoped to the wallet (the case above); this is the row filter

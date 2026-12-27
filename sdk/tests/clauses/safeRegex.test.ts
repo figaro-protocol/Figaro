@@ -12,7 +12,7 @@ import {
     MAX_CONTENT_PATTERN_WORK,
 } from "../../src/clauses/safeRegex.js";
 import { parseClauseSpec, validateContent } from "../../src/clauses/index.js";
-import { narrow } from "../narrow.js";
+import { narrow } from "../../../test/fixtures/narrow.js";
 import { jsonFilesIn, parsedSpecWith, readAuthored } from "../specFixtures.js";
 
 /**

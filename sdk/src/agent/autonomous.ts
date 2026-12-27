@@ -16,7 +16,7 @@
 import type { WalletClient, PublicClient } from "viem";
 import { keccak256 } from "viem";
 import { CORE_ABI, ATTESTATION_COORDINATOR_ABI } from "../abis.js";
-import { validateContent, encodeContentFromSpec, contentFieldsFor, fieldSetRuleErrors, type ClauseSpec } from "../clauses/index.js";
+import { validateContent, encodeContentFromSpec, contentFieldsFor, fieldSetRuleErrors, formatValidationErrors, type ClauseSpec } from "../clauses/index.js";
 import { isZeroBlindingValue, withFreshBlinding } from "../projection.js";
 import { commitWithOrderFee } from "../orderFee.js";
 import {
@@ -106,12 +106,12 @@ export function prepareAttestationContent(
     // refused, never encoded unblinded.
     const setErrors = fieldSetRuleErrors(fields, opts?.stage !== undefined ? `$.stages.${opts.stage}` : "$.fields");
     if (setErrors.length > 0) {
-        throw new Error(setErrors.map((e) => `${e.path}: ${e.message}`).join("; "));
+        throw new Error(formatValidationErrors(setErrors));
     }
     const filled = withFreshBlinding(fields, values);
     const validation = validateContent(filled, spec, options);
     if (!validation.ok) {
-        throw new Error(validation.errors.map((e) => `${e.path}: ${e.message}`).join("; "));
+        throw new Error(formatValidationErrors(validation.errors));
     }
     const committed = opts?.committed;
     const committedBlinding = committed === undefined ? [] : spec.fields
@@ -158,8 +158,8 @@ export type AttestationArgs = [
  *               derived-id root would miss.
  * @param clauseId The clause key (`clauseEntry.clause`) — the same
  *               bytes32 `buildSignedClauseInclusionProof` takes and the merkle leaf id.
- * @param clauseDataHash The clause FINGERPRINT — `hashClauseData(clause)` =
- *               `keccak256` of the committed canonical bytes, NEVER the preimage.
+ * @param clauseDataHash The clause FINGERPRINT — `hashClauseData(clause)`, by the
+ *               entry's `dataHashFormat`, NEVER the preimage.
  *               The coordinator takes only the hash, so a `private`-disposition
  *               clause's plaintext never touches public calldata.
  * @param proof  Merkle inclusion proof produced by `buildSignedClauseInclusionProof`.
@@ -234,8 +234,8 @@ export interface ActionExecutionInputs {
          *  `buildSignedClauseInclusionProof` takes. */
         clauseId: Hex;
         stage: number;
-        /** The clause FINGERPRINT — `hashClauseData(clause)` (keccak256 of the
-         *  committed bytes), never the preimage. */
+        /** The clause FINGERPRINT — `hashClauseData(clause)`, by the entry's
+         *  `dataHashFormat`, never the preimage. */
         clauseDataHash: Hex;
         proof: readonly Hex[];
         /** The content FINGERPRINT — `keccak256(content)` (content lives

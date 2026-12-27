@@ -14,20 +14,14 @@ const net = vi.hoisted(() => ({
     served: new Map<string, string | "unanswered">(),
 }));
 
-vi.mock("@/lib/shared/ipfsService", async (importOriginal) => {
-    const actual = await importOriginal<typeof import("@/lib/shared/ipfsService")>();
-    return {
-        ...actual,
-        DEFAULT_IPFS_SERVICE: { ...actual.DEFAULT_IPFS_SERVICE, resolveFetchUrl: (uri: string) => uri },
-        fetchCappedContent: async (url: string) => {
-            const body = net.served.get(url);
-            if (body === undefined || body === "unanswered") throw new TypeError("fetch failed");
-            return { ok: true, status: 200, statusText: "", text: async () => body };
-        },
-    };
-});
-vi.mock("@/lib/registries/contracts", async (importOriginal) =>
-    (await import("../support/registryNet")).keyRegistryAt(await importOriginal<typeof import("@/lib/registries/contracts")>(), "0x3333333333333333333333333333333333333333"));
+vi.mock("@/lib/shared/ipfsService", async (importOriginal) =>
+    (await import("../support/registryNet")).servedContent(await importOriginal<typeof import("@/lib/shared/ipfsService")>(), (url) => {
+        const body = net.served.get(url);
+        if (body === undefined || body === "unanswered") throw new TypeError("fetch failed");
+        return body;
+    }));
+vi.mock("@/lib/core/contracts", async (importOriginal) =>
+    (await import("../support/registryNet")).keyRegistryAt(await importOriginal<typeof import("@/lib/core/contracts")>(), "0x3333333333333333333333333333333333333333"));
 // The list of keys binds every agreement key to the URI this test pins it under.
 vi.mock("@/lib/shared/publicClient", () => ({
     publicClient: {
