@@ -26,8 +26,8 @@ const reads = vi.hoisted(() => ({
     agreementKind: "0xc316111140126ef4372b3f81e5d0bcf437f6a46be59dee11adcd6c7602a0d2ba",
 }));
 
-vi.mock("@/lib/registries/contracts", async (importOriginal) =>
-    (await import("../support/registryNet")).keyRegistryAt(await importOriginal<typeof import("@/lib/registries/contracts")>(), "0x00000000000000000000000000000000000a9e01"));
+vi.mock("@/lib/core/contracts", async (importOriginal) =>
+    (await import("../support/registryNet")).keyRegistryAt(await importOriginal<typeof import("@/lib/core/contracts")>(), "0x00000000000000000000000000000000000a9e01"));
 vi.mock("@/lib/shared/publicClient", () => ({
     publicClient: {
         // Every key here is listed under the agreement kind; any other kind reads unbound.

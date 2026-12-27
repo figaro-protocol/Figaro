@@ -13,6 +13,8 @@ import { render, renderHook, screen, waitFor } from "@testing-library/react";
 // kind.
 
 const client = {};
+vi.mock("@/lib/core/contracts", async (importOriginal) =>
+    (await import("../support/registryNet")).registryContracts(await importOriginal<typeof import("@/lib/core/contracts")>()));
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => client }));
 
 vi.mock("@/lib/core/eventCache", async () => ({

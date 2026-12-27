@@ -29,7 +29,7 @@ import { ABSENT, PENDING, mapRead, readNetwork, applyUntilCleanup, type NetworkR
 import { useRefetchGeneration } from "@/lib/shared/useRefetchGeneration";
 import { useHistoryDisagreements } from "@/lib/core/useHistoryDisagreements";
 import { hexEqual } from "@/lib/shared/evm";
-import { KEY_REGISTRY_ABI, getKeyRegistry } from "@/lib/registries/contracts";
+import { KEY_REGISTRY_ABI, getKeyRegistry } from "@/lib/core/contracts";
 import { parseKeyRegistryLogs } from "@figaro-protocol/sdk";
 
 export interface RegistryEventScanConfig<Row> {

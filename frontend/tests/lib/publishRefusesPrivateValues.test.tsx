@@ -71,8 +71,8 @@ vi.mock("wagmi", async () => {
     const { wagmiMock, writeHooks } = await import("../support/wagmiMock");
     return wagmiMock({ address: () => "0x70997970c51812dc3a010c7d01b50e0d17dc79c8", client: () => s.client }, writeHooks(() => s.write));
 });
-vi.mock("@/lib/registries/contracts", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/registries/contracts")>()),
+vi.mock("@/lib/core/contracts", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/core/contracts")>()),
     getKeyRegistry: () => "0x00000000000000000000000000000000000a5501",
     getMembersRegistry: () => "0x00000000000000000000000000000000000e3b01",
 }));

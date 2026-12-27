@@ -10,8 +10,8 @@ import { describe, expect, it, vi } from "vitest";
 import { AGREEMENT_KIND, KEY_REGISTRY_ABI, agreementHashOf, type RegisteredAgreement } from "@figaro-protocol/sdk";
 import { revertOf } from "../support/contractRevert";
 
-vi.mock("@/lib/registries/contracts", async (importOriginal) =>
-    (await import("../support/registryNet")).keyRegistryAt(await importOriginal<typeof import("@/lib/registries/contracts")>(), "0x00000000000000000000000000000000000a9e01"));
+vi.mock("@/lib/core/contracts", async (importOriginal) =>
+    (await import("../support/registryNet")).keyRegistryAt(await importOriginal<typeof import("@/lib/core/contracts")>(), "0x00000000000000000000000000000000000a9e01"));
 vi.mock("@/lib/shared/publicClient", () => ({
     publicClient: {},
 }));

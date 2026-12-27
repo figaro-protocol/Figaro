@@ -28,7 +28,7 @@ import {
     type MembersRegistryEvents,
     type MemberRegisteredEvent,
 } from "@figaro-protocol/sdk";
-import { MEMBERS_REGISTRY_ABI, REGISTRY_CONTRACTS } from "@/lib/registries/contracts";
+import { MEMBERS_REGISTRY_ABI, REGISTRY_CONTRACTS } from "@/lib/core/contracts";
 import { cachedGetLogsMulti } from "@/lib/core/indexer";
 import { historyRead, type HistoryReadOptions } from "@/lib/core/eventCache";
 

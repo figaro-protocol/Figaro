@@ -50,7 +50,7 @@ const UNHASHED_ORDER = `0x${"01".repeat(32)}` as Hex;
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).signingWagmiMock({ address: () => SELLER }));
 
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
-    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: (await import("../support/parties")).CORE }));
+    (await import("../support/contractsMock")).contractsMock((await import("../support/registryNet")).registryContracts(await importOriginal<typeof import("@/lib/core/contracts")>()), { core: (await import("../support/parties")).CORE }));
 
 vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({ ...(await importOriginal<typeof import("@figaro-protocol/sdk")>()), verifyCommitmentSignature: async () => true }));
 

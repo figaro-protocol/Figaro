@@ -17,7 +17,7 @@
 
 import { useAccount, usePublicClient, useWriteContract } from "wagmi";
 import type { Abi } from "viem";
-import { AGREEMENT_KIND, CLAUSE_KIND, KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, getKeyRegistry } from "@/lib/registries/contracts";
+import { AGREEMENT_KIND, CLAUSE_KIND, KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, getKeyRegistry } from "@/lib/core/contracts";
 import { requirePresent, simulateWriteVerify } from "@/lib/shared/contractWrite";
 import { withdrawRevertMessage } from "@/lib/registries/registryRevertMessages";
 import { clauseWithdrawRevertMessage } from "@/lib/registries/useClauseRegistry";
