@@ -209,6 +209,15 @@ export function agreementClauses(hydrated: HydratedProcessDesign, entry: Process
     return out;
 }
 
+/** THE PROCESS-DESIGN-SCOPE FOLD: the clause bag of the order an entry
+ *  instantiates. The process design clauses — terms of the composition itself
+ *  (a denomination pin, a dispute forum) — fold into the entry's clauses
+ *  (`agreementClauses`), so every agreement carries them and every party signs
+ *  them. Mechanical: neither the designer nor any party repeats anything. */
+export function foldedOrderClauses(hydrated: HydratedProcessDesign, entry: ProcessDesignAgreement): Record<string, Record<string, unknown>> {
+    return { ...(hydrated.processDesign.processDesignClauses ?? {}), ...agreementClauses(hydrated, entry) };
+}
+
 /** Clauses are assembled into an agreement, and agreements into a process
  *  design: a clause key stands at one level only. Throws when a key of the
  *  design's `processDesignClauses` also stands among the clauses of an agreement
