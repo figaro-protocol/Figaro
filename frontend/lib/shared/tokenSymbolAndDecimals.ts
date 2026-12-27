@@ -7,7 +7,7 @@
  * not answer means on its own surface, and nothing stands in for the answer.
  */
 import type { Address, PublicClient } from "viem";
-import { ERC20_ABI } from "@figaro-protocol/sdk";
+import { ERC20_ABI } from "@/lib/core/contracts";
 
 /** What a token's contract answered to `symbol()` and `decimals()`. */
 export interface TokenSymbolAndDecimals {
