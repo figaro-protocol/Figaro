@@ -24,7 +24,7 @@
  * that the message is sealed to this wallet's key and that the reply key, if
  * any is answered to, is the counterparty's.
  */
-import { MAX_COMMITMENT_PAYLOAD_BYTES, deserializeCommitmentPayload, payloadOverLimit, type CommitmentPayload } from "../agent/coordination.js";
+import { assertOrderWithinLimit, deserializeCommitmentPayload, payloadOverLimit, type CommitmentPayload } from "../agent/coordination.js";
 import { computeOrderHash, random32Bytes } from "../commitments.js";
 import { isPlainRecord, isAddressHex, type Address } from "../types.js";
 import {
@@ -138,9 +138,7 @@ export async function sealOrder(params: {
     /** The exchange's thread id; an answer passes the order's. */
     threadId?: string;
 }): Promise<SealedCommitmentPayloadMessage> {
-    if (payloadOverLimit(params.payload)) {
-        throw new Error(`The order is longer than MAX_COMMITMENT_PAYLOAD_BYTES (${MAX_COMMITMENT_PAYLOAD_BYTES}).`);
-    }
+    assertOrderWithinLimit(params.payload);
     const threadId = params.threadId ?? newThreadId();
     if (!THREAD_ID_RE.test(threadId)) throw new Error("A thread id is 0x and 64 lowercase hex characters.");
     const sealed = await sealToKey({

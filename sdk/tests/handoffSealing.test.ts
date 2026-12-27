@@ -37,6 +37,7 @@ import { privateKeyToAccount } from "viem/accounts";
 import { PRIVATE_ADDRESS, goldenOrderWithPrivateClause, refusalOf, signedKeyField } from "./sealingKeyFixtures.js";
 import {
     deserializeCommitmentPayload,
+    MAX_COMMITMENT_PAYLOAD_BYTES,
 } from "../src/agent/coordination.js";
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
 import { CHAIN_ID } from "./parties.js";
@@ -205,6 +206,17 @@ describe("handoff sealing — refusals", () => {
             }).then(carrier.send),
         ).rejects.toThrow();
         expect(carrier.recorded).toEqual([]);
+    });
+});
+
+describe("handoff sealing — the order's size", () => {
+    it("an order over MAX_COMMITMENT_PAYLOAD_BYTES is not sealed, and one at the cap is", async () => {
+        const recipient = generateOrderKeypair();
+        const recipientKey = await signedKeyField(SELLER_ACCOUNT, recipient.publicKeyHex);
+        const prepare = (length: number) =>
+            prepareForCarrier({ threadId: THREAD, recipientAddress: SELLER, recipientKey, chainId: CHAIN_ID, payload: "a".repeat(length) });
+        await expect(prepare(MAX_COMMITMENT_PAYLOAD_BYTES + 1)).rejects.toThrow(/longer than MAX_COMMITMENT_PAYLOAD_BYTES/);
+        expect((await prepare(MAX_COMMITMENT_PAYLOAD_BYTES)).form).toBe("sealed");
     });
 });
 
