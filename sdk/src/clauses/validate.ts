@@ -292,10 +292,10 @@ function validateObject(
  * `grain.ts` knows: geohash, H3, S2 and Open Location Code. The caller passes
  * the field's resolved format (`resolveInputFormat`: the static `format`, or
  * the value of the sibling `formatFromField` names, then that sibling's
- * default, then `format`) and the disposition that governs the value. When
- * the resolved format is one of those standards, a string that is no code of
- * it, or whose grade is finer than that disposition's cap, is refused;
- * `maxLength` stays the structural ceiling. It keys on the spec's own
+ * default, then `format`) and the disposition that governs the value. A string
+ * whose grade is finer than that disposition's cap is refused, as is one that
+ * is no H3, S2 or Open Location Code under that standard; a geohash's grade is
+ * its length, its characters unchecked here. It keys on the spec's own
  * attributes, never on a clause id or a field name. A standard this reader
  * carries no grain knowledge of is bounded by `maxLength` only.
  */
