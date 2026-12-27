@@ -15,7 +15,7 @@
  * could not be read (`present`, with `hydrated` null for the second).
  */
 import type { HydratedProcessDesign } from "@figaro-protocol/sdk";
-import { KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, getKeyRegistry } from "@/lib/registries/contracts";
+import { KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, getKeyRegistry } from "@/lib/core/contracts";
 import { readRegistryBinding } from "@/lib/registries/registryDocument";
 import { fetchHydratedProcessDesign } from "@/lib/registries/useProcessDesignRegistry";
 import { publicClient } from "@/lib/shared/publicClient";

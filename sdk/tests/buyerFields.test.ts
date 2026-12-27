@@ -148,6 +148,7 @@ describe("fillBuyerFields", () => {
         } catch (e) {
             error = e;
         }
+        expect(error).toBeInstanceOf(BuyerFieldsError);
         expect((error as BuyerFieldsError).refused).toEqual([
             { nodeId: "agreement-0", field: "vehicle" },
             { nodeId: "agreement-9", field: "note" },
@@ -162,6 +163,7 @@ describe("fillBuyerFields", () => {
         } catch (e) {
             error = e;
         }
+        expect(error).toBeInstanceOf(BuyerFieldsError);
         expect((error as BuyerFieldsError).unread).toEqual([{ nodeId: "agreement-0", clauseKey: unknownKey }]);
     });
 });

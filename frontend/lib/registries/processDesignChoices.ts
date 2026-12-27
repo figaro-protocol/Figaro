@@ -12,27 +12,15 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { activeChain } from "@/lib/shared/chains";
+import { activeChain, chainName } from "@/lib/shared/chains";
 import { clauseIsProcessLog } from "@/lib/shared/clauseSpecSource";
 import { agreementClauses, processDesignComposedClauseKeys, rootAgreementOf, type HydratedProcessDesign } from "@figaro-protocol/sdk";
-import { chainById } from "@/lib/shared/chains";
 import { resolveMemberDocumentUri, scheduleContentRetry } from "@/lib/shared/ipfsService";
 import {
     usePublishedProcessDesigns,
     fetchHydratedProcessDesign, getProcessDesignLoadError } from "@/lib/registries/useProcessDesignRegistry";
 import { mapRead, presentValue, type NetworkRead } from "@/lib/shared/networkRead";
 import { clauseTitleOrKey } from "@/lib/shared/clauseTitleOrKey";
-
-/**
- * The `networkTargets` value of an on-chain-registered process design: the name of
- * the chain its registry lives on, from viem's registry of EVM networks
- * (`chainById`), never a list this build keeps. Derived rather than stored —
- * the list of keys (process design kind) is per-deployment, so its chain IS the network target.
- */
-function chainIdToNetworkTarget(chainId: number): string {
-    return chainById(chainId)?.name ?? `chain ${chainId}`;
-}
-
 
 /** Process clauses the seller may bind co-seller wallets to when they
  *  adopt this process design. Emitted for every non-root order that carries a
@@ -244,7 +232,10 @@ export function useProcessDesignChoices(
     // refire on every render, call update(), trigger another render, and
     // freeze the UI in an infinite loop.
     const read = useMemo<NetworkRead<ProcessDesignChoice[]>>(() => mapRead(eventsRead, (events) => {
-        const networkTarget = chainIdToNetworkTarget(chainId);
+        // A registered design's `networkTargets` value: the name of the chain
+        // its registry lives on. The list of keys (process design kind) is
+        // per-deployment, so its chain IS the network target.
+        const networkTarget = chainName(chainId);
         return events.flatMap((event): ProcessDesignChoice[] => {
             const entry = hydratedState.get(event.processDesignHash);
             const state = entry?.state ?? "loading";

@@ -9,6 +9,8 @@
 import { withholdsContent, type CommitmentPayload, type QuoteRequestTerms } from "@figaro-protocol/sdk/agent";
 import { isNewProcessId } from "@figaro-protocol/sdk";
 import { hexEqual } from "@/lib/shared/evm";
+import { CONTRACTS } from "@/lib/core/contracts";
+import { isE2EMockSession } from "@/lib/shared/e2e";
 import { ownBond } from "@/lib/core/walletProcessQueries";
 
 export interface SignState {
@@ -114,6 +116,9 @@ export function receivedOrderKey(orderId: string, payload: Pick<CommitmentPayloa
  *  nothing from the chain (a mock session, or no Core named for the chain)
  *  holds every order uncommitted. */
 export type ChainStanding = "uncommitted" | "committed" | "unknown";
+
+/** Whether this page reads order commits from the chain (`chainStanding`). */
+export const pageReadsChain = (): boolean => !isE2EMockSession() && !!CONTRACTS.core;
 
 export function chainStanding(
     payload: CommitmentPayload,

@@ -22,8 +22,8 @@ vi.mock("@/lib/core/eventCache", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/core/eventCache")>()),
     ...(await import("../support/registryNet")).logReads(),
 }));
-vi.mock("@/lib/registries/contracts", async (importOriginal) =>
-    (await import("../support/registryNet")).registryContracts(await importOriginal<typeof import("@/lib/registries/contracts")>()));
+vi.mock("@/lib/core/contracts", async (importOriginal) =>
+    (await import("../support/registryNet")).registryContracts(await importOriginal<typeof import("@/lib/core/contracts")>()));
 vi.mock("@/lib/shared/publicClient", () => ({ publicClient: CLIENT }));
 vi.mock("@/lib/registries/useAgreementRegistry", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/useAgreementRegistry")>()),

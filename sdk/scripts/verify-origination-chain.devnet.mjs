@@ -13,9 +13,9 @@
  *   cd sdk && npm run build && node scripts/verify-origination-chain.devnet.mjs
  */
 import { originateChain, InProcessChannel } from "@figaro-protocol/sdk/agent";
-import { agreementClauses, processDesignFollows } from "@figaro-protocol/sdk";
+import { agreementClauses, hexEqual, processDesignFollows } from "@figaro-protocol/sdk";
 import {
-    BUYER, TOKEN, addresses, bindDesign, buyerW, chainId, check, deadline, discover, finish, pickDesign, pub, sameHex, sellerHandler, walletOf,
+    BUYER, TOKEN, addresses, bindDesign, buyerW, chainId, check, deadline, discover, finish, pickDesign, pub, sellerHandler, walletOf,
 } from "./devnet-origination.mjs";
 
 const PAYMENTS = [1000n, 500n, 300n]; // root + two subs → cumulative 1800
@@ -84,7 +84,7 @@ check("originateChain committed all three orders (3 tx hashes)", result?.hashes?
 await ctx.sync();
 const proc = ctx.getProcessesAsBuyer(BUYER.address).find((p) => {
     if (p.runningTotal !== 1800n || p.orders.size < 3) return false;
-    const held = (seller) => [...p.orders.values()].filter((o) => sameHex(o.seller, seller)).length;
+    const held = (seller) => [...p.orders.values()].filter((o) => hexEqual(o.seller, seller)).length;
     return held(NODE_SELLERS[0]) > 0 && held(NODE_SELLERS[1]) === 2;
 });
 check("a process holds all three orders: root seller + one seller on BOTH subs (additive bond)", !!proc);

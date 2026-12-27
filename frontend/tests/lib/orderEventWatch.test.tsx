@@ -108,6 +108,13 @@ function renderConsumers() {
     }));
 }
 
+/** Waits until the consumers' reads answered, none of them holding an order. */
+const readsAnswerEmpty = (result: ReturnType<typeof renderConsumers>["result"]) => waitFor(() => {
+    expect(result.current.rows).toEqual(present([]));
+    expect(result.current.orders).toEqual(present([]));
+    expect(result.current.pending.known).toBe(true);
+});
+
 const FILTER_METHODS = ["eth_newFilter", "eth_newBlockFilter", "eth_getFilterChanges", "eth_getFilterLogs", "eth_uninstallFilter"];
 
 describe("the order watcher runs on the scan service, driven by blocks", () => {
@@ -138,11 +145,7 @@ describe("the order watcher runs on the scan service, driven by blocks", () => {
     for (const [path, emitter] of [["direct", CORE], ["batch", VERIFIER]] as const) {
         it(`a ${path}-path commit on the scan service reaches every consumer, with no filter on any leg`, async () => {
             const { result } = renderConsumers();
-            await waitFor(() => {
-                expect(result.current.rows).toEqual(present([]));
-                expect(result.current.orders).toEqual(present([]));
-                expect(result.current.pending.known).toBe(true);
-            });
+            await readsAnswerEmpty(result);
             expect(result.current.pending.isUncommitted(PAYLOAD)).toBe(true);
 
             land(emitter, 11n);
@@ -177,11 +180,7 @@ describe("the order watcher runs on the scan service, driven by blocks", () => {
 
     it("while the scan service refuses, the consumers read failed; once it answers, they read again", async () => {
         const { result } = renderConsumers();
-        await waitFor(() => {
-            expect(result.current.rows).toEqual(present([]));
-            expect(result.current.orders).toEqual(present([]));
-            expect(result.current.pending.known).toBe(true);
-        });
+        await readsAnswerEmpty(result);
 
         node.refuseLogs = true;
         node.head = 11n;

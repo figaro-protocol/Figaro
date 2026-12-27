@@ -117,7 +117,7 @@ export function useSemanticProcessWorkspace({ processId }: Options) {
         : "";
     const parties = useMemo(() => (partiesKey ? partiesKey.split(",") : []) as `0x${string}`[], [partiesKey]);
     const relays = useCheckedRelay(parties, onBatchPath);
-    const knownRelay = relays.read.status === "present" ? relays.read.value.relay : null;
+    const knownRelay = relays.relay;
     const relayActions = useRelayActions(knownRelay);
     // What the last act sent to a relay answered: with the relay, not yet on
     // the chain, until its batch lands and the readers show it.

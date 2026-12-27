@@ -21,7 +21,7 @@ import {
     deriveProcessDesignSlug,
     type ProcessDesign,
 } from "@figaro-protocol/sdk";
-import { KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, getKeyRegistry } from "@/lib/registries/contracts";
+import { KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, getKeyRegistry } from "@/lib/core/contracts";
 import { safeJsonParse } from "@/lib/shared/safeJson";
 import { keyRegisterRevertMessage } from "@/lib/registries/registryRevertMessages";
 import type { RevertMessage } from "@/lib/shared/errors";

@@ -24,7 +24,7 @@
  * leaf, `Agreement.follows`, written from the process design entry's `follows`).
  */
 
-import { agreementClauses, processDesignFollows, processDesignHashOf } from "./process.js";
+import { foldedOrderClauses, processDesignFollows, processDesignHashOf } from "./process.js";
 import type { HydratedProcessDesign, ProcessDesignAgreement } from "./process.js";
 import {
     computeCheckoutHash,
@@ -79,18 +79,12 @@ export function planProcessOrders(hydrated: HydratedProcessDesign): PlannedProce
         (id) => [...processDesignFollows(byId.get(id) as ProcessDesignAgreement)],
         "throw",
     );
-    // THE PROCESS-DESIGN-SCOPE FOLD: the
-    // process design clauses — terms of the composition itself (a
-    // denomination pin, a dispute forum) — fold into EVERY node's clause bag,
-    // so every agreement carries them and every party signs them. Mechanical:
-    // neither the designer nor any party repeats anything.
-    const processDesignClauses = processDesign.processDesignClauses ?? {};
     return orderedIds.map((id, index) => {
         const entry = byId.get(id) as ProcessDesignAgreement;
         return {
             nodeId: id,
             agreementHash: entry.agreementHash,
-            clauses: { ...processDesignClauses, ...agreementClauses(hydrated, entry) },
+            clauses: foldedOrderClauses(hydrated, entry),
             parentLocalIds: [...processDesignFollows(entry)],
             index,
         };

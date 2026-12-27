@@ -11,7 +11,7 @@ import {
     type ClauseSpec,
 } from "../../src/clauses/index.js";
 import { blindingField, rawSpecOf } from "../specFixtures.js";
-import { narrow } from "../narrow.js";
+import { narrow } from "../../../test/fixtures/narrow.js";
 
 const BLINDING = blindingField("salt");
 

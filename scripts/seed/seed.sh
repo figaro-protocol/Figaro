@@ -186,7 +186,7 @@ case "$STEP" in
     # The vault's clauses come first: populate-clauses.mjs leaves them out of a
     # founder run by the same plan, and this refuses to start before they stand.
     for ref in $(plan --get clauses-for daoVault | tr ',' ' '); do
-      KEY=$(node -e "import('$REPO_ROOT/sdk/dist/discovery.js').then(({computeClauseKey})=>{const fs=require('fs');const d='$REPO_ROOT/clauses';for(const f of fs.readdirSync(d)){const s=JSON.parse(fs.readFileSync(d+'/'+f,'utf8'));if(s.clauseId+'@'+s.version==='$ref')console.log(computeClauseKey(s))}})")
+      KEY=$(plan --get clause-key "$ref")
       # bindings(kind, key): (registeredBy, registeredAt, depositWithdrawn, contentURI); a time of 0 is
       # unregistered. The clause kind is keccak256("figaro:clause") (CLAUSE_KIND, sdk/src/abis.ts).
       if [ "$(cast call "$(rec keyRegistry)" 'bindings(bytes32,bytes32)(address,uint64,bool,string)' "$(cast keccak figaro:clause)" "$KEY" --rpc-url "$RPC_URL" | sed -n 2p | awk '{print $1}')" = "0" ]; then

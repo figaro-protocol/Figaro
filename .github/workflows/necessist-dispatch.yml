@@ -86,32 +86,24 @@ env:
     NECESSIST_RUST: 1.98.0
 
 jobs:
+    commit:
+        name: Validate the commit input
+        uses: ./.github/workflows/commit-gate.yml
+        with:
+            commit: ${{ inputs.commit }}
+
     preflight:
         name: Validate the input, list the test files
+        needs: commit
         runs-on: ubuntu-24.04
         timeout-minutes: 5
         outputs:
-            sha: ${{ steps.v.outputs.sha }}
             matrix: ${{ steps.files.outputs.matrix }}
         steps:
             - name: Checkout the commit
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
-
-            - name: Validate the commit input
-              id: v
-              uses: ./.github/actions/validate-commit
-              with:
-                  commit: ${{ inputs.commit }}
-
-            # The checkout is the ref the workflow was started from, never a
-            # commit an input names. The input states which commit the result
-            # is for, and the job refuses another.
-            - name: Check that HEAD is the commit
-              uses: ./.github/actions/check-head
-              with:
-                  commit: ${{ steps.v.outputs.sha }}
 
             # A git pathspec's `*` matches across `/`, so 'test/*.t.sol'
             # takes the files at every depth, those directly under test/
@@ -154,14 +146,14 @@ jobs:
 
     necessist:
         name: necessist ${{ matrix.suite }} ${{ matrix.file }}
-        needs: preflight
+        needs: [commit, preflight]
         runs-on: ubuntu-24.04
         timeout-minutes: 355
         strategy:
             fail-fast: false
             matrix: ${{ fromJSON(needs.preflight.outputs.matrix) }}
         env:
-            COMMIT: ${{ needs.preflight.outputs.sha }}
+            COMMIT: ${{ needs.commit.outputs.sha }}
             SUITE: ${{ matrix.suite }}
             FILE: ${{ matrix.file }}
         steps:
@@ -262,7 +254,7 @@ jobs:
               if: always()
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
-                  name: necessist-${{ needs.preflight.outputs.sha }}-${{ matrix.suite }}-${{ strategy.job-index }}
+                  name: necessist-${{ needs.commit.outputs.sha }}-${{ matrix.suite }}-${{ strategy.job-index }}
                   path: ${{ runner.temp }}/necessist
                   retention-days: 90
                   if-no-files-found: warn

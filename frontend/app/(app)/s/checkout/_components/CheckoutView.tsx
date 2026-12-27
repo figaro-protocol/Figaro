@@ -41,7 +41,6 @@ import {
     planSubOrderSellers,
     rootAgreementOf,
     readUtilityTokenPin,
-    resolveSubOrderPricing,
     agreementClauses,
     acceptedPaths,
     isDecimalAmountString,
@@ -81,7 +80,9 @@ import {
     translateListedPrice,
     type ListedPriceTranslation,
 } from "@/lib/composability/swapFunding";
+import { SELLER_KEY_LACK } from "@/lib/shared/sealingKeyHoldLine";
 import { SwapFundingPanel } from "./SwapFundingPanel";
+import { assertDeadlineStands } from "@/lib/checkout/commitDeadline";
 import { FundingAuthorizeFailedLine, bondShortfall, fundingActLabel, fundingRequestOf, fundingSymbolOf, marginHolds, shortOfBond, fundingPanelProps } from "./swapFundingAct";
 import { StepIndicator } from "@/components/shared/StepIndicator";
 import { buyerCheckoutStrip } from "@/lib/checkout/checkoutSteps";
@@ -147,8 +148,13 @@ const NOT_SENT_LINES: Record<NotSentReason, { testId: string; why: string; next:
     },
     "no-sealing-key": {
         testId: "checkout-sub-orders-no-sealing-key",
-        why: "its seller publishes no sealing key signed by its wallet, and an order goes only sealed.",
-        next: "send each one from there once its seller publishes its sealing key from its wallet.",
+        why: `${SELLER_KEY_LACK["no-key"]}; an order goes only sealed.`,
+        next: "send each one from there once its seller has published one.",
+    },
+    "unbound-sealing-key": {
+        testId: "checkout-sub-orders-unbound-key",
+        why: `${SELLER_KEY_LACK["unbound-key"]}; an order goes only sealed.`,
+        next: "send each one from there once its seller has published it again.",
     },
     "key-read-failed": {
         testId: "checkout-sub-orders-key-read-failed",
@@ -284,7 +290,7 @@ export function CheckoutView({ sellerAddress }: Props) {
     );
     const batchPossible = verifierNamed && batchShared(sellersPaths);
     const checkoutRelays = useCheckedRelay(relayParties, batchPossible);
-    const checkoutRelay = checkoutRelays.read.status === "present" ? checkoutRelays.read.value.relay : null;
+    const checkoutRelay = checkoutRelays.relay;
     const batchPayable = useBatchPayable(checkoutRelay, buyer as `0x${string}` | undefined);
     const pathsOffered = offeredPaths(sellersPaths, {
         verifier: verifierNamed,
@@ -435,6 +441,12 @@ export function CheckoutView({ sellerAddress }: Props) {
     // it lands: a reset made while the attempt signed has cleared it, and the
     // outcome the attempt's render captured is then stale.
     const raceOutcomeNow = useRef(raceOutcome);
+    // A won race fixed its orders' deadline, so it is read against the chain
+    // before an approval leaves; any other order draws its deadline at signing.
+    const readingDeadline = useRef(false);
+    const raceDeadlineStands = async () => {
+        if (raceOutcome) await assertDeadlineStands(publicClient, { commitDeadline: raceOutcome.deadline });
+    };
     useEffect(() => {
         raceOutcomeNow.current = raceOutcome;
     }, [raceOutcome]);
@@ -1090,11 +1102,22 @@ export function CheckoutView({ sellerAddress }: Props) {
             return;
         }
         setCheckoutError(null);
-        try {
-            runWithApproval(lockedTotal, () => void executeCheckout());
-        } catch {
-            setCheckoutError("Payment authorization failed. Please try again.");
+        const approveAndPlace = () => {
+            try {
+                runWithApproval(lockedTotal, () => void executeCheckout());
+            } catch {
+                setCheckoutError("Payment authorization failed. Please try again.");
+            }
+        };
+        if (!raceOutcome || !needsApproval(lockedTotal)) {
+            approveAndPlace();
+            return;
         }
+        if (readingDeadline.current) return;
+        readingDeadline.current = true;
+        void raceDeadlineStands()
+            .then(approveAndPlace, (cause: unknown) => setCheckoutError(extractErrorMessage(cause, "Signing failed")))
+            .finally(() => { readingDeadline.current = false; });
     };
 
     // Place-order accepts a NEW order only from a clean slate. Every
@@ -1534,13 +1557,13 @@ export function CheckoutView({ sellerAddress }: Props) {
                             can swap from. */}
                         {hasInsufficientBalance && fundingCandidates.length > 0 && buyer && (
                             <SwapFundingPanel
-                                {...fundingPanelProps(swapFunding, buyerMargin)}
+                                {...fundingPanelProps(swapFunding, buyerMargin, raceDeadlineStands)}
                                 party={buyer}
                                 tokenSymbol={tokenSymbol}
                                 shortfall={buyerShortfall}
                             />
                         )}
-                        {swapFunding.authorizeFailed && <FundingAuthorizeFailedLine />}
+                        {swapFunding.authorizeFailed && <FundingAuthorizeFailedLine refusal={swapFunding.authorizeRefusal} />}
 
                         {/* A declared composition this frontend does not
                             perform: one line per clause, and no input. */}

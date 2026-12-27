@@ -20,7 +20,7 @@ export const metadata: Metadata = withOg({
 
 export default function Page() {
     return (
-        <SearchParamsBoundary>
+        <SearchParamsBoundary title="New process design">
             <NewProcessDesignClient />
         </SearchParamsBoundary>
     );

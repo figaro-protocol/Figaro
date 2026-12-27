@@ -21,7 +21,7 @@
  * `@/lib/registries/useWithdrawStake`.
  */
 
-import { CLAUSE_KIND } from "@/lib/registries/contracts";
+import { CLAUSE_KIND } from "@/lib/core/contracts";
 import { isValidAddress } from "@/lib/shared/evm";
 import { keyRegisterRevertMessage, withdrawRevertMessage } from "@/lib/registries/registryRevertMessages";
 import { createKeyRegistryScan } from "@/lib/registries/registryEventScan";

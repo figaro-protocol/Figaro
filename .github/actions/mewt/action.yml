@@ -30,6 +30,12 @@ inputs:
     artifact:
         description: The name of the uploaded artifact.
         required: true
+    shard:
+        description: Which share of the file's mutants this job tests, from 1.
+        default: "1"
+    shards:
+        description: How many jobs share the file's mutants of the group. 1 tests every one.
+        default: "1"
 outputs:
     code:
         description: mewt's exit code, or timeout's when the run was ended.
@@ -54,6 +60,8 @@ runs:
               GROUP: ${{ inputs.group }}
               TEST_CMD: ${{ inputs.test-cmd }}
               TEST_TIMEOUT: ${{ inputs.test-timeout }}
+              SHARD: ${{ inputs.shard }}
+              SHARDS: ${{ inputs.shards }}
           run: |
               # A step's shell is bash -e: without +e a non-zero exit ends the step
               # before `code` records it, and every step that reads `code` is lost.
@@ -62,11 +70,25 @@ runs:
               mkdir -p "$out"
               types=()
               if [ -n "$GROUP" ]; then types=(--mutations "$GROUP"); fi
+              # With shards, the file's mutants are stored first and cut down to this
+              # job's share; mewt run with no target then tests the stored ones.
+              targets=("$TARGET")
+              if [ "$SHARDS" != "1" ]; then
+                  targets=()
+                  if ! mewt mutate --db "$out/mewt.sqlite" "$TARGET" > "$out/mutate.log" 2>&1 \
+                      || grep -q 'Failed to generate' "$out/mutate.log" \
+                      || ! bash "$GITHUB_WORKSPACE/scripts/mewt-shard.sh" "$out/mewt.sqlite" "$GROUP" "$SHARD" "$SHARDS"; then
+                      tail -40 "$out/mutate.log"
+                      echo "::error::the mutants of this shard were not stored"
+                      echo "code=1" >> "$GITHUB_OUTPUT"
+                      exit 0
+                  fi
+              fi
               # 330 minutes: the step ends before the 355 minutes of the job, and the
               # steps below still write and upload what the run reached.
               timeout --signal=INT --kill-after=120 330m \
                   mewt run --db "$out/mewt.sqlite" --comprehensive "${types[@]}" \
-                  --test.timeout "$TEST_TIMEOUT" --test.cmd "$TEST_CMD" "$TARGET" > "$out/console.log" 2>&1
+                  --test.timeout "$TEST_TIMEOUT" --test.cmd "$TEST_CMD" "${targets[@]}" > "$out/console.log" 2>&1
               code=$?
               tail -40 "$out/console.log"
               mewt status --db "$out/mewt.sqlite" > "$out/status.txt" 2>&1 || true
@@ -93,12 +115,14 @@ runs:
               COMMIT: ${{ inputs.commit }}
               TARGET: ${{ inputs.target }}
               GROUP: ${{ inputs.group }}
+              SHARD: ${{ inputs.shard }}
+              SHARDS: ${{ inputs.shards }}
               TEST_CMD: ${{ inputs.test-cmd }}
               CODE: ${{ steps.run.outputs.code }}
           run: |
               out="$RUNNER_TEMP/mewt"
               {
-                  echo "## mewt $TARGET${GROUP:+, types $GROUP}"
+                  echo "## mewt $TARGET${GROUP:+, types $GROUP}, shard $SHARD of $SHARDS"
                   echo ""
                   echo "- Commit: \`$COMMIT\`"
                   echo "- mewt at \`${MEWT_REV:-no revision read}\`, exit ${CODE:-none}"

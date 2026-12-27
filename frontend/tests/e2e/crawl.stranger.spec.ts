@@ -54,10 +54,11 @@
  *         address) — kept working for saved links, deliberately unlinked;
  *       - routes under `app/(app)` and `app/(tools)` are the wallet's and
  *         designer's runtime surfaces: the `(marketing)`/`(app)` split is
- *         wallet-scope, and the desktop header deliberately carries no
- *         second nav row (the rule `Header.tsx` states) — their links attach to object pages, connected
- *         chrome, and runtime state a cold disconnected visitor does not
- *         have. Unreached ones are reported as annotations, never failures;
+ *         wallet-scope, and on desktop the header's one row holds the
+ *         wallet's pages in its "Your wallet" menu (`Header.tsx`); other
+ *         links attach to object pages, connected chrome, and runtime state
+ *         a cold disconnected visitor does not have. Unreached ones are
+ *         reported as annotations, never failures;
  *       - every OTHER exported route (the marketing tier — the publication
  *         a stranger is invited to walk) MUST be reachable by clicking:
  *         one unreached is a failure.

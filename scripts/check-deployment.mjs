@@ -95,7 +95,7 @@ import { DEPLOYMENT_LINKS, STATED_CONSTANTS, maskImmutables } from "../sdk/src/r
 import { CONTRACTS } from "./release-code-lib.mjs";
 import { treasurySafe } from "./safe-treasury.mjs";
 import { same } from "./same-hex.mjs";
-import { clauseRegistrant } from "./seed/plan.mjs";
+import { clausePlan } from "./seed/plan.mjs";
 import { failed } from "./url-host.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -381,12 +381,7 @@ async function main() {
         // for some, by the spec's own clauseId (the maintainer's authored
         // name), and a default for the rest. The key read on chain is derived
         // from the spec's canonical bytes without `block`, never from the name.
-        const specs = fs.readdirSync(path.join(root, "clauses")).filter((f) => f.endsWith(".json"))
-            .map((f) => JSON.parse(fs.readFileSync(path.join(root, "clauses", f), "utf8")));
-        for (const spec of specs) {
-            const ref = `${spec.clauseId}@${spec.version}`;
-            const owner = clauseRegistrant(plan, spec.clauseId);
-            const key = clauseKey(spec);
+        for (const { ref, key, wallet: owner } of clausePlan(e)) {
             const [registeredBy, registeredAt, withdrawn] = await read("keyRegistry", "bindings", [CLAUSE_KIND, key]);
             if (registeredAt === 0n) { bad(`${ref} registered`, `not registered (key ${key})`); continue; }
             if (withdrawn) { bad(`${ref} registered`, "its deposit is withdrawn"); continue; }

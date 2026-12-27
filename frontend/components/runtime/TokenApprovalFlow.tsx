@@ -24,6 +24,9 @@ interface TokenApprovalProps {
      *  batch verifier on the batch path (`pathContract`). Required: it is
      *  never defaulted, so the caller renders this flow once the path is known. */
     spender: `0x${string}`;
+    /** Runs when the party asks to authorize, before the approval is sent; a
+     *  throw sends none and is shown (the order's deadline, `/sign`). */
+    beforeApprove?: () => Promise<void>;
 }
 
 export function TokenApprovalFlow({
@@ -33,6 +36,7 @@ export function TokenApprovalFlow({
     onCancel,
     fundedAtCommit = false,
     spender,
+    beforeApprove,
 }: TokenApprovalProps) {
     const { address } = useAccount();
     const {
@@ -49,13 +53,14 @@ export function TokenApprovalFlow({
 
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
     const [completionSent, setCompletionSent] = useState(false);
+    const [isHolding, setHolding] = useState(false);
 
     const balance = tokenBalance ?? 0n;
     const currentAllowance = allowance ?? 0n;
     const isChecking = !!address && (tokenBalance === undefined || allowance === undefined);
     const hasInsufficientBalance = !isChecking && !fundedAtCommit && balance < requiredAmount;
     const approved = !!address && !isChecking && !hasInsufficientBalance && !needsApproval(requiredAmount);
-    const isApproving = isApprovePending || isApproveConfirming;
+    const isApproving = isHolding || isApprovePending || isApproveConfirming;
 
     // `completionSent` follows `approved` during render; the parent is told
     // from an effect, once each time it turns true.
@@ -82,6 +87,8 @@ export function TokenApprovalFlow({
     const handleApprove = async () => {
         try {
             setErrorMessage(null);
+            setHolding(true);
+            await beforeApprove?.();
             await approve(requiredAmount);
         } catch (error: unknown) {
             handleOrderSurfaceFailure(error, {
@@ -89,6 +96,8 @@ export function TokenApprovalFlow({
                 logLabel: "Approval error:",
                 onError: (message) => setErrorMessage(message),
             });
+        } finally {
+            setHolding(false);
         }
     };
 

@@ -10,6 +10,7 @@
 //
 // <what> is one of:
 //   clauses-for <wallet>   the clauses the plan gives <wallet>, as name@version, comma-separated
+//   clause-key <ref>       the registry key of the clause name@version
 //   wallet <wallet>        the wallet's address (a literal, or the record's address it names)
 //   member-wallet <file>   the wallet the plan registers members/<file>.json from
 //   process-design-token   the token the reference process designs' denomination pin is filled with
@@ -96,6 +97,12 @@ function main() {
         case "clauses-for":
             console.log(clausePlan(expected).filter((c) => c.wallet === arg).map((c) => c.ref).join(","));
             break;
+        case "clause-key": {
+            const c = clausePlan(expected).find((x) => x.ref === arg);
+            if (!c) die(`no spec in clauses/ is ${arg}`);
+            console.log(c.key);
+            break;
+        }
         case "wallet": {
             const a = walletAddress(expected, record, arg);
             if (a.error) die(a.error);

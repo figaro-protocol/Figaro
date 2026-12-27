@@ -200,6 +200,32 @@ describe("YourTurnCard accept on the batch path: the bond goes to the verifier a
     });
 });
 
+describe("YourTurnCard — the flow's check runs only when an approval is about to be sent", () => {
+    beforeEach(() => {
+        wallet.address = SELLER;
+        approval.covered = false;
+        approval.approve = vi.fn();
+    });
+
+    const step = () => {
+        const onAccept = renderCard();
+        fireEvent.click(screen.getByTestId("btn-accept-order"));
+        return onAccept.mock.calls[0][0] as (beforeApproval: () => Promise<void>) => Promise<void>;
+    };
+
+    it("sends no approval when the check refuses", async () => {
+        await expect(step()(async () => { throw new Error("refused"); })).rejects.toThrow("refused");
+        expect(approval.approve).not.toHaveBeenCalled();
+    });
+
+    it("asks nothing when the allowance already covers the bond", async () => {
+        approval.covered = true;
+        const check = vi.fn(async () => { throw new Error("refused"); });
+        await expect(step()(check)).resolves.toBeUndefined();
+        expect(check).not.toHaveBeenCalled();
+    });
+});
+
 describe("YourTurnCard accept as the buyer — a seller-initiated order pulls the buyer's own bond", () => {
     // The seller originated and signed; the buyer counter-signs. The Core
     // pulls 2 × payment from the buyer, never 2 × cumulative value.

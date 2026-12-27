@@ -36,7 +36,7 @@ import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Textarea } from "@/components/ui/Textarea";
-import { chainStanding, chooseReceivedOrder, deriveSignState, receivedOrderKey, type ReceivedCandidate, type ReceivedOpening } from "@/lib/checkout/signState";
+import { chainStanding, chooseReceivedOrder, deriveSignState, pageReadsChain, receivedOrderKey, type ReceivedCandidate, type ReceivedOpening } from "@/lib/checkout/signState";
 import { readFollowedOrders, readSellerBinding, readSigningInputs, useOrderCommitmentFlow } from "@/lib/checkout/orderCommitmentFlow";
 import {
     deserializeCommitmentPayload,
@@ -44,10 +44,11 @@ import {
 } from "@figaro-protocol/sdk/agent";
 import { hexEqual } from "@/lib/shared/evm";
 import { useTokenSymbol } from "@/hooks/useTokenSymbol";
-import { extractErrorMessage } from "@/lib/shared/errors";
+import { extractErrorMessage, ORDER_COMMITTED_TEXT } from "@/lib/shared/errors";
 import { followedOrderIssues, validateCommitmentAgreement, validatePublicFormAgreement, type FollowedOrderRead, type HydratedProcessDesign, type ResolutionUniverse } from "@figaro-protocol/sdk";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import { TokenApprovalFlow } from "@/components/runtime/TokenApprovalFlow";
+import { assertDeadlineStands } from "@/lib/checkout/commitDeadline";
 import { TokenContractPanel } from "@/components/runtime/TokenContractPanel";
 import { GasCostLine } from "@/components/runtime/GasCostLine";
 import { RelayPanel, relayReceiptLine } from "@/components/runtime/RelayPanel";
@@ -73,8 +74,6 @@ import useProcessResolveCapacity from "@/hooks/useProcessResolveCapacity";
 import { parseSendableToken, typedAmountRefusal } from "@/lib/shared/typedAmount";
 import { tokenFigure, tokenFigureWithSymbol } from "@/lib/shared/utils";
 import { useCommitmentPayloadInbox, useIsUncommitted, type InboxEntry } from "@/lib/checkout/orderPendingSellerSignature";
-import { CONTRACTS } from "@/lib/core/contracts";
-import { isE2EMockSession } from "@/lib/shared/e2e";
 import { truncateHex, shortHash } from "@/lib/shared/formatHex";
 import { nearResolveCeiling } from "@/lib/shared/resolveCeiling";
 import { StepIndicator } from "@/components/shared/StepIndicator";
@@ -284,7 +283,7 @@ function SignPageContent() {
     // counter-signature, and while the read is in flight or has failed no
     // received order is chosen.
     const { isUncommitted, known: uncommittedKnown } = useIsUncommitted();
-    const readsChain = !isE2EMockSession() && !!CONTRACTS.core;
+    const readsChain = pageReadsChain();
     const standingOf = useCallback(
         (p: CommitmentPayload) => chainStanding(p, { readsChain, known: uncommittedKnown, isUncommitted }),
         [readsChain, uncommittedKnown, isUncommitted],
@@ -923,7 +922,7 @@ function SignPageContent() {
                     )}
                     {parsedOnChain && (
                         <p className="text-xs text-warning-fg" data-testid="sign-order-committed">
-                            This order is already committed on the chain, so there is nothing to sign or submit.
+                            {ORDER_COMMITTED_TEXT}
                         </p>
                     )}
 
@@ -960,6 +959,7 @@ function SignPageContent() {
                                 onApprovalComplete={() => setApprovalDone(true)}
                                 fundedAtCommit={sellerFundingToken !== null}
                                 spender={namedPathContract(orderPath)!}
+                                beforeApprove={() => assertDeadlineStands(publicClient, commitment)}
                             />
                         </div>
                     )}
@@ -989,13 +989,13 @@ function SignPageContent() {
                             </Button>
                             {fundingOpen && (
                                 <SwapFundingPanel
-                                    {...fundingPanelProps(swapFunding, sellerMargin)}
+                                    {...fundingPanelProps(swapFunding, sellerMargin, () => assertDeadlineStands(publicClient, commitment))}
                                     party={address as `0x${string}`}
                                     tokenSymbol={tokenSymbol ?? ""}
                                     shortfall={sellerShortfall}
                                 />
                             )}
-                            {fundingOpen && swapFunding.authorizeFailed && <FundingAuthorizeFailedLine />}
+                            {fundingOpen && swapFunding.authorizeFailed && <FundingAuthorizeFailedLine refusal={swapFunding.authorizeRefusal} />}
                         </div>
                     )}
 

@@ -89,6 +89,12 @@ describe("buildChainOffers — the value-added chain walk", () => {
         expect(offers.every((o) => !!o.offer.buyerSig)).toBe(true);
     });
 
+    it("refuses a hand-built design with a clause key at two levels", async () => {
+        const twice = { ...processDesign, processDesign: { ...processDesign.processDesign, processDesignClauses: { [keyOf("figaro-commerce")]: {} } } };
+        await expect(buildChainOffers(buyerW, { ...params, processDesign: twice }))
+            .rejects.toThrow(/a clause key stands at one level only/);
+    });
+
     it("throws when a process design node has no seller/payment spec", async () => {
         await expect(buildChainOffers(buyerW, { ...params, nodes: nodes.slice(0, 2) })).rejects.toThrow(/no seller\/payment spec/i);
     });

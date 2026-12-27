@@ -179,6 +179,13 @@ export interface ProcessDesignBindingRecord {
     paths?: ResolutionUniverse[];
 }
 
+/** The id of a member's binding to a process design
+ *  (`ProcessDesignBindingRecord.bindingId`): the member's wallet and the
+ *  design's hash, both lower case. */
+export function bindingIdOf(wallet: string, processDesignHash: string): string {
+    return `binding:${wallet.toLowerCase()}:${processDesignHash.toLowerCase()}`;
+}
+
 /**
  * One buyer-side process design SUBSCRIPTION — the process design this
  * member buys through and sells the data of. Subscribing is the buyer's verb;

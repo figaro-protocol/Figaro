@@ -40,11 +40,10 @@ import {
     walletOrderRows,
     walletRecordSummary,
 } from "@/lib/data/explorer";
+import { TOKEN_A, TOKEN_B } from "../support/parties";
 
 const KEY_A = `0x${"a1".repeat(32)}` as const;
 const KEY_B = `0x${"b2".repeat(32)}` as const;
-const TOKEN_A = "0x1111111111111111111111111111111111111111" as const;
-const TOKEN_B = "0x2222222222222222222222222222222222222222" as const;
 const WALLET = "0x3333333333333333333333333333333333333333" as const;
 const OTHER = "0x4444444444444444444444444444444444444444" as const;
 

@@ -35,7 +35,7 @@
 
 import { useMemo } from "react";
 import type { Address, PublicClient } from "viem";
-import { ERC20_ABI } from "@figaro-protocol/sdk";
+import { ERC20_ABI } from "@/lib/core/contracts";
 import { participation, participationOfWallet, type ParticipationCounts, type WalletParticipation } from "@figaro-protocol/sdk/derive";
 import type { GraphCorpus } from "@/lib/data/graphCorpus";
 import { serializeDataExplorerQuery } from "@/lib/data/explorer";

@@ -126,6 +126,14 @@ export function payloadOverLimit(payload: string): boolean {
     return new TextEncoder().encode(payload).byteLength > MAX_COMMITMENT_PAYLOAD_BYTES;
 }
 
+/** Throws for a serialized order no receiver opens (`payloadOverLimit`),
+ *  before it is sealed. */
+export function assertOrderWithinLimit(payload: string): void {
+    if (payloadOverLimit(payload)) {
+        throw new Error(`The order is longer than MAX_COMMITMENT_PAYLOAD_BYTES (${MAX_COMMITMENT_PAYLOAD_BYTES}).`);
+    }
+}
+
 export function serializeCommitmentPayload(p: CommitmentPayload): string {
     return JSON.stringify(p, (_k, v) => (typeof v === "bigint" ? `0x${v.toString(16)}` : v));
 }

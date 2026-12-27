@@ -25,10 +25,9 @@ vi.mock("@/lib/core/indexer", () => ({
     walletOrders: () => [],
 }));
 vi.mock("@/lib/core/useWatchOrderEvents", () => ({ useWatchOrderEvents: () => ({ status: "pending" }) }));
-vi.mock("@/lib/core/contracts", async (importOriginal) =>
-    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x2222222222222222222222222222222222222222" }));
-vi.mock("@/lib/registries/contracts", async (importOriginal) => {
-    const actual = await importOriginal<typeof import("@/lib/registries/contracts")>();
+vi.mock("@/lib/core/contracts", async (importOriginal) => {
+    const { contractsMock } = await import("../support/contractsMock");
+    const actual = contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x2222222222222222222222222222222222222222" });
     return {
         ...actual,
         REGISTRY_CONTRACTS: { ...actual.REGISTRY_CONTRACTS, membersRegistry: "0x1111111111111111111111111111111111111111" },

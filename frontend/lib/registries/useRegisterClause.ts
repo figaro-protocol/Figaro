@@ -12,7 +12,7 @@ import { type Abi } from "viem";
 import { canonicalize, computeClauseKey } from "@figaro-protocol/sdk";
 import { KEY_REGISTRY_NAME, NO_STAKE_CLIENT, readRegistrationDeposit } from "@/lib/registries/registrationDeposit";
 import { useAccount, usePublicClient, useWriteContract } from "wagmi";
-import { CLAUSE_KIND, KEY_REGISTRY_ABI, getKeyRegistry } from "@/lib/registries/contracts";
+import { CLAUSE_KIND, KEY_REGISTRY_ABI, getKeyRegistry } from "@/lib/core/contracts";
 import { DEFAULT_IPFS_SERVICE } from "@/lib/shared/ipfsService";
 import { requirePresent, simulateWriteVerify } from "@/lib/shared/contractWrite";
 import {

@@ -56,13 +56,17 @@ export function bondShortfall(
 /** What `SwapFundingPanel` is handed from the page's funding and its margin:
  *  the candidates and the chosen one, and where it stands with Permit2
  *  against the swap's maximum input, with the act that authorizes it. */
-export function fundingPanelProps(swapFunding: ReturnType<typeof useSwapFunding>, margin: FundingMarginField) {
+export function fundingPanelProps(
+    swapFunding: ReturnType<typeof useSwapFunding>,
+    margin: FundingMarginField,
+    beforeAuthorize: () => Promise<void>,
+) {
     return {
         candidates: swapFunding.candidates,
         fundingToken: swapFunding.fundingToken,
         onSelect: swapFunding.setFundingToken,
         authorization: swapFunding.authorizationFor(margin.maxInput),
-        onAuthorize: () => swapFunding.authorize(margin.maxInput),
+        onAuthorize: () => void swapFunding.authorize(margin.maxInput, beforeAuthorize),
         authorizeCall: swapFunding.authorizeCall(margin.maxInput),
         margin,
     };
@@ -76,11 +80,12 @@ export function fundingActLabel(authorization: FundingAuthorization, marginHeld:
     return marginHeld ? "Fix the slippage margin first" : null;
 }
 
-/** The line a failed Permit2 authorization leaves. */
-export function FundingAuthorizeFailedLine() {
+/** The line a failed Permit2 authorization leaves: `refusal` where it was
+ *  not sent, else what the wallet or the chain did. */
+export function FundingAuthorizeFailedLine({ refusal }: { refusal?: string | null }) {
     return (
         <p className="text-error-fg text-xs" data-testid="funding-authorize-error">
-            The funding token was not authorized: the wallet refused it or the transaction reverted.
+            {refusal ?? "The funding token was not authorized: the wallet refused it or the transaction reverted."}
         </p>
     );
 }

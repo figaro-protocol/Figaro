@@ -20,6 +20,7 @@ import { useMemo, useState } from "react";
 import useTokenApproval from "@/lib/core/useTokenApproval";
 import { hexEqual } from "@/lib/shared/evm";
 import { presentValue } from "@/lib/shared/networkRead";
+import { extractErrorMessage } from "@/lib/shared/errors";
 import { useSwapComposition } from "@/lib/composability/useSwapComposition";
 import type { AcceptedTokenMetadata } from "@figaro-protocol/sdk";
 
@@ -88,6 +89,8 @@ export function useSwapFunding({
         [configured, token, party, acceptedTokens],
     );
     const [fundingToken, setFundingToken] = useState<`0x${string}` | null>(null);
+    // Why the last authorization was not sent: what its `before` threw.
+    const [refusal, setRefusal] = useState<string | null>(null);
     const permit2 = useTokenApproval({
         tokenAddress: fundingToken ?? undefined,
         owner: party,
@@ -112,17 +115,31 @@ export function useSwapFunding({
         contractsRead,
         candidates,
         fundingToken,
-        setFundingToken,
+        setFundingToken: (chosen: `0x${string}` | null) => { setRefusal(null); setFundingToken(chosen); },
         authorizationFor,
         /** The allowance the party gave Permit2 on the chosen token, in that token's units. */
         allowance: permit2.allowance as bigint | undefined,
         /** Send the chosen token's Permit2 approval for exactly `cap`, the
-         *  signed maximum input of this swap; nothing for a cap not yet known. */
-        authorize: (cap: bigint | null) => (cap ? permit2.approve(cap) : undefined),
+         *  signed maximum input of this swap; nothing for a cap not yet known.
+         *  `before` runs first: where it throws, nothing is sent and
+         *  `authorizeRefusal` holds its words. */
+        authorize: async (cap: bigint | null, before?: () => Promise<void>) => {
+            if (!cap) return;
+            setRefusal(null);
+            try {
+                await before?.();
+            } catch (cause) {
+                setRefusal(extractErrorMessage(cause, "The funding token was not authorized."));
+                return;
+            }
+            await permit2.approve(cap);
+        },
         /** The Permit2 approval `authorize` sends for `cap`, whose gas cost
          *  the panel shows before the act; null for a cap not yet known. */
         authorizeCall: (cap: bigint | null) => (cap ? permit2.approveCall(cap) : null),
-        /** The approval was refused by the wallet or reverted. */
-        authorizeFailed: permit2.isApproveError,
+        /** The approval was refused by the wallet or reverted, or not sent
+         *  (`authorizeRefusal`). */
+        authorizeFailed: permit2.isApproveError || refusal !== null,
+        authorizeRefusal: refusal,
     };
 }
