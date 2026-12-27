@@ -62,16 +62,35 @@ name: Rust, SDK and Site Mutation, mewt (dispatch)
 # first run: a Rust mutant rebuilds the crate and its tests, and an SDK
 # mutant runs the whole unit selection, about half a minute.
 #
-# The split. mewt has no shard option. In the first whole run (49343598302)
-# seven SDK files did not finish in the 355 minutes of one job. The input
-# `files` names the files of a run, and `split` runs each of them once for
-# each of four groups of mutation types, as mewt-dispatch.yml splits its
-# contracts. The groups name every type that run made in Rust or in
-# TypeScript; a type mewt makes that no group names is not run in a split
-# job, so a file is split only after a whole run of its suite has listed the
-# types. The mewt step ends itself after 330 minutes, before the job's own
-# limit, so a file still too large keeps its partial results: its job fails
-# with the count of mutants left untested.
+# The inputs.
+#   - commit: the full sha the run is at; the run refuses any other head.
+#   - suite: which files are run: rust, sdk, both (rust and sdk) or site.
+#   - files: names the files to run, separated by spaces; empty runs every
+#     file of the suite (site requires it).
+#   - split: runs each file once for each of four groups of mutation types,
+#     as mewt-dispatch.yml splits its contracts. The groups name every type
+#     the first whole run (49343598302) made in Rust or in TypeScript; a
+#     type mewt makes that no group names is not run in a split job, so a
+#     file is split only after a whole run of its suite has listed the types.
+#   - shards: how many jobs share the mutants of each file (of each file and
+#     group, with `split`). Each job tests every shards-th mutant, so the
+#     jobs together test each mutant once. 1, the default, is one job.
+#
+# Choosing shards. mewt has no shard option, so the mewt action stores the
+# file's mutants and cuts them down to the job's share
+# (scripts/mewt-shard.sh). The mewt step ends itself after 330 minutes,
+# before the job's own limit; a job still too large keeps its partial
+# results and fails; its status.txt counts the mutants left untested. In the runs of
+# 2026-12-25 an SDK mutant took up to 78 seconds, about 250 mutants a job:
+# give shards so that the largest group, divided by it, is under 200. The
+# matrix takes 256 jobs, files times groups times shards. Each job's artifact
+# is named for its file, group and shard; the last number is the job's index.
+#
+# Memory. A mutant that loops and allocates used to take the runner with it
+# (exit 143, no results). scripts/mewt-memory-guard.sh runs each test command
+# and, when the runner is nearly out of memory, kills it and waits out
+# mewt's per-mutant timeout, so the mutant is counted as timed out. A mutant
+# that loops without allocating reaches the same timeout by itself.
 
 on:
     workflow_dispatch:
@@ -93,12 +112,17 @@ on:
                 description: "Run each file once for each group of mutation types (for a file one job does not finish)"
                 type: boolean
                 default: false
+            shards:
+                description: "Jobs that share the mutants of each file (and group): 1 to 99"
+                type: string
+                default: "1"
 
 permissions:
     contents: read
 
 concurrency:
-    group: mewt-rust-sdk-${{ inputs.commit }}-${{ inputs.suite }}-${{ inputs.split }}-${{ inputs.files }}
+    # One group a run: a list of files in the name made it longer than GitHub takes.
+    group: mewt-rust-sdk-${{ github.run_id }}
     cancel-in-progress: false
 
 env:
@@ -135,8 +159,10 @@ jobs:
                   SUITE: ${{ inputs.suite }}
                   FILES: ${{ inputs.files }}
                   SPLIT: ${{ inputs.split }}
+                  SHARDS: ${{ inputs.shards }}
               run: |
                   set -euo pipefail
+                  [[ "$SHARDS" =~ ^[1-9][0-9]?$ ]] || { echo "::error::shards must be a number from 1 to 99"; exit 1; }
                   rust=$(git ls-files 'prover/lib/src/*.rs' \
                       | jq -R '{suite: "rust", target: .}' | jq -cs .)
                   sdk=$(git ls-files 'sdk/src/*.ts' | grep -v '\.d\.ts$' \
@@ -156,17 +182,23 @@ jobs:
                   esac
                   # The files the input names, each of which must be a file of the suite.
                   include=$(bash scripts/matrix-of-files.sh keep target "$FILES" <<< "$include")
-                  # One job for each file, or with `split` one for each file and group of types.
+                  # One job for each file, or with `split` one for each file and group of types,
+                  # and each of those once for each shard. `name` is the file, group and shard
+                  # as an artifact's name takes them.
                   if [ "$SPLIT" = "true" ]; then
                       groups='["COS","CR,ER","AOS,AS,AAOS,BAOS","IF,IT,LOS,NR,NCR,BL,AWR,LC,SOS,BOS,WF,RBR"]'
                   else
                       groups='[""]'
                   fi
-                  include=$(jq -cn --argjson all "$include" --argjson groups "$groups" '[$all[] as $f | $groups[] | $f + {group: .}]')
+                  include=$(jq -cn --argjson all "$include" --argjson groups "$groups" --argjson shards "$SHARDS" '
+                      [$all[] as $f | $groups[] as $g | range(1; $shards + 1) as $s
+                       | $f + {group: $g, shard: $s, shards: $shards,
+                               name: (($f.target | gsub("/"; "_")) + "-" + (if $g == "" then "all" else $g end)
+                                      + "-" + ($s | tostring) + "of" + ($shards | tostring))}]')
                   bash scripts/matrix-of-files.sh write <<< "$include"
 
     mewt:
-        name: mewt ${{ matrix.target }} ${{ matrix.group }}
+        name: mewt ${{ matrix.target }} ${{ matrix.group }} ${{ matrix.shard }}/${{ matrix.shards }}
         needs: [commit, preflight]
         runs-on: ubuntu-24.04
         timeout-minutes: 355
@@ -240,10 +272,12 @@ jobs:
                   commit: ${{ env.COMMIT }}
                   target: ${{ matrix.target }}
                   group: ${{ matrix.group }}
-                  test-cmd: ${{ matrix.suite == 'rust' && env.RUST_TEST_CMD || matrix.suite == 'sdk' && env.SDK_TEST_CMD || steps.select.outputs.cmd }}
+                  shard: ${{ matrix.shard }}
+                  shards: ${{ matrix.shards }}
+                  test-cmd: bash scripts/mewt-memory-guard.sh ${{ matrix.suite == 'rust' && env.RUST_TEST_CMD || matrix.suite == 'sdk' && env.SDK_TEST_CMD || steps.select.outputs.cmd }}
                   test-timeout: ${{ matrix.suite == 'rust' && 1800 || 600 }}
                   tree-paths: prover/lib sdk/src frontend/app frontend/components frontend/hooks frontend/lib
-                  artifact: mewt-rust-sdk-${{ needs.commit.outputs.sha }}-${{ strategy.job-index }}
+                  artifact: mewt-rust-sdk-${{ needs.commit.outputs.sha }}-${{ matrix.name }}-${{ strategy.job-index }}
 
             # The verdict mewt-dispatch.yml reads, with no list of read survivors
             # yet: every uncaught mutant fails the job until
