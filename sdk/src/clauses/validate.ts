@@ -19,6 +19,7 @@
  * permanently.
  */
 
+import { maxUint256 } from "viem";
 import type {
     ClauseSpec,
     FieldSpec,
@@ -166,9 +167,6 @@ function validateString(
     }
 }
 
-/** The largest value a `bigint` field carries: its ABI word is uint256. */
-const UINT256_MAX = (1n << 256n) - 1n;
-
 function validateInteger(value: unknown, spec: IntegerFieldSpec, path: string, errors: ValidationError[]): void {
     if (typeof value !== "number" || !Number.isInteger(value)) {
         errors.push({ path, message: `expected integer, got ${typeof value}` });
@@ -204,7 +202,7 @@ function validateBigint(value: unknown, spec: BigintFieldSpec, path: string, err
     // The field's ABI word is uint256: a signed value or one past the word
     // validates nowhere, because it encodes nowhere. The published format
     // states the same range (`clause-spec.schema.json`, a field's `type`).
-    if (value.startsWith("-") || parsed > UINT256_MAX) {
+    if (value.startsWith("-") || parsed > maxUint256) {
         errors.push({ path, message: `value ${value} is outside the uint256 range` });
         return;
     }
