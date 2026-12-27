@@ -13,9 +13,9 @@
  * derived at read time (`lib/core/stageAttestationComparison`) from
  * the process's attestation log and the content each fingerprint resolves to
  * — the same read path the audit's clause evidence uses: `resolveHeldWitnessContent`
- * reads the copy this browser kept of a private filing made from it (the copy
- * belongs to the browser profile, so it shows with any wallet connected or
- * none), else derives the keccak-CID from the event's `contentRef`; either way
+ * reads the copy this browser kept of a private filing (the copy is read for
+ * the connected wallet on this chain, so none is read with no wallet
+ * connected), else derives the keccak-CID from the event's `contentRef`; either way
  * it verifies the bytes hash back to it, and `decodeContentFromSpec` decodes
  * them through the stage's declared fields (`{ stage }`, the SDK's one rule). Content that does not resolve (another party's
  * private filing, withheld, erased) compares nothing. Nothing is stored.

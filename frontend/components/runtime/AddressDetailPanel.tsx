@@ -84,8 +84,8 @@ export function AddressDetailPanel({ orderHash, clauseKey, buyer, seller, path }
             });
             // Anchor keccak256(blob) on-chain AS the attestation content —
             // hash-only, so the ciphertext never reaches calldata and stays
-            // deletable on the channel; the coordinator merkle-binds the
-            // clause and hash-binds the content.
+            // deletable on the channel; the coordinator proves the clause
+            // leaf and emits the content's hash as given.
             return {
                 attestation: {
                     clauseId: clauseKey,

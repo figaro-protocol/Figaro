@@ -158,8 +158,8 @@ export type AttestationArgs = [
  *               derived-id root would miss.
  * @param clauseId The clause key (`clauseEntry.clause`) — the same
  *               bytes32 `buildSignedClauseInclusionProof` takes and the merkle leaf id.
- * @param clauseDataHash The clause FINGERPRINT — `hashClauseData(clause)` =
- *               `keccak256` of the committed canonical bytes, NEVER the preimage.
+ * @param clauseDataHash The clause FINGERPRINT — `hashClauseData(clause)`, by the
+ *               entry's `dataHashFormat`, NEVER the preimage.
  *               The coordinator takes only the hash, so a `private`-disposition
  *               clause's plaintext never touches public calldata.
  * @param proof  Merkle inclusion proof produced by `buildSignedClauseInclusionProof`.
@@ -234,8 +234,8 @@ export interface ActionExecutionInputs {
          *  `buildSignedClauseInclusionProof` takes. */
         clauseId: Hex;
         stage: number;
-        /** The clause FINGERPRINT — `hashClauseData(clause)` (keccak256 of the
-         *  committed bytes), never the preimage. */
+        /** The clause FINGERPRINT — `hashClauseData(clause)`, by the entry's
+         *  `dataHashFormat`, never the preimage. */
         clauseDataHash: Hex;
         proof: readonly Hex[];
         /** The content FINGERPRINT — `keccak256(content)` (content lives
