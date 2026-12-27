@@ -22,6 +22,17 @@ about an attestation's content, its clause data hash, its filing through a relay
 now say what the code does. The header of `HalmosKeyRegistry.t.sol` states P2 to P4 as its tests
 hold them.
 
+### SDK: the order fold refuses a clause key at two levels
+
+No token is lost. No hash, EIP-712 type, signing rule or output of a valid design changes.
+
+- **`instantiateRootAgreement`, `blindedRootAgreement`, `planProcessOrders`,
+  `reconstructOrdersFromProcessDesign` and `planSubOrderSellers` accepted a hand-built process design with
+  a clause key at two levels.** The check stands in `foldedOrderClauses`, which all of them pass through,
+  and covers the whole design. A direct caller of `instantiateRootAgreement` with another entry's
+  agreement missing from the map is refused too ("not hydrated").
+- The sign-gate functions called directly with a hand-built design do not apply the refusal.
+
 ### SDK: two more builders refuse a clause key at two levels; the site imports ABIs through one module
 
 - **`buildChainOffers`, and so `originateChain`, and `buildQuoteRequest` accepted a hand-built process
