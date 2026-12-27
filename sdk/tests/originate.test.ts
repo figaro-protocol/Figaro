@@ -623,9 +623,17 @@ describe("the seller's deadline cap — the latest deadline it will counter-sign
         expect(await at(undefined)).toBeNull();
     });
 
+    /** The design, hand-built with a clause key at both levels, as no
+     *  hydration would return it. */
+    const twice = { ...processDesign, processDesign: { ...processDesign.processDesign, processDesignClauses: { [keyOf("figaro-commerce")]: {} } } };
+
+    it("buildBuyerOffer refuses a hand-built design with a clause key at two levels", async () => {
+        await expect(buildBuyerOffer(buyerW, { ...offerParams(), processDesign: twice }))
+            .rejects.toThrow(/a clause key stands at one level only/);
+    });
+
     it("makeSellerOfferHandler refuses a design its readDesign built with a clause key at two levels", async () => {
-        const twice = { ...processDesign, processDesign: { ...processDesign.processDesign, processDesignClauses: { [keyOf("figaro-commerce")]: {} } } };
-        const offer = await buildBuyerOffer(buyerW, { ...offerParams(), processDesign: twice });
+        const offer = await forgeBuyerOffer(buyerW, { ...offerParams(), processDesign: twice });
         const handler = makeSellerOfferHandler(sellerW, pubAt(DEADLINE - 600n), addresses, { accept: () => true, policy, approveBond: false, specs: SPECS, readDesign: async () => twice, readProfile: profileBinding(twice) });
         await expect(handler(offer)).rejects.toThrow(/a clause key stands at one level only/);
     });

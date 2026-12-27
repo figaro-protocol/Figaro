@@ -172,6 +172,8 @@ export async function buildBuyerOffer(wallet: WalletClient, params: BuildOfferPa
     if (!account) throw new Error("buildBuyerOffer: wallet has no account");
     const buyer = signingBuyer(account.address, params.buyer);
     const specs = requireSpecs(params.specs, "buildBuyerOffer");
+    // A caller may build its design by hand, never through a hydration.
+    assertClauseKeysAtOneLevel(params.processDesign);
     const agreement = blindedRootAgreement(params.processDesign, {
         buyer, seller: params.seller, overrides: params.overrides,
     }, specs);
