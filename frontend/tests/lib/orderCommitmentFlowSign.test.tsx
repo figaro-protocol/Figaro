@@ -150,6 +150,12 @@ vi.mock("@/lib/composability/useSwapAndCommitActions", async (importOriginal) =>
 const services = { handoffMessaging: { tag: "handoff" }, evidenceTransport: { tag: "evidence" } };
 vi.mock("@/lib/data/runtimeServicesContext", () => ({ useRuntimeServices: () => services }));
 
+/** The buyer's relayed leg as a confirm shows it. */
+const SHOWN_BUYER_LEG = { inputToken: INPUT_TOKEN, token: TOKEN, maxInput: 211n, party: BUYER };
+
+/** Broadcasts `commitment` through what the flow handed `commitSignedOrder`. */
+const broadcastSigned = (commitment: Commitment) => commitSignedOrder.mock.calls[0][0].commit(commitment, BUYER_SIG, SIG);
+
 const { useOrderCommitmentFlow } = await import("@/lib/checkout/orderCommitmentFlow");
 
 /** A sub-order's preview: runningTotal (300) ≠ payment (100), so a
@@ -414,6 +420,15 @@ describe("signAndShare — the signed order relayed to the seller", () => {
     const keptOrders = (): Record<string, string> =>
         (JSON.parse(sessionStorage.getItem(SIGNED_UNSENT_STORAGE_KEY) ?? "{}") as Record<string, Record<string, string>>)[`31337:${BUYER.toLowerCase()}`] ?? {};
 
+    /** Signs and shares a sub-order's preview: what the act answered and what `onNotSent` was told. */
+    async function sharePreview() {
+        const p = preview();
+        const onNotSent = vi.fn();
+        const { result } = renderHook(() => useOrderCommitmentFlow());
+        const out = await run(() => (result.current.signAndShare as (...a: unknown[]) => Promise<CommitmentPayload>)(p, undefined, { onNotSent }));
+        return { ...out, p, onNotSent, result };
+    }
+
     it("any share failure keeps the signed sub-order for the tab before the error propagates", async () => {
         sessionStorage.clear();
         shareSignedOrder.mockRejectedValueOnce(new Error("relay unreachable"));
@@ -433,10 +448,7 @@ describe("signAndShare — the signed order relayed to the seller", () => {
             await createNullChannel().sendSealedOrder({ recipientAddress: SELLER, message: {} as never });
             return "ipfs://shared";
         });
-        const p = preview();
-        const onNotSent = vi.fn();
-        const { result } = renderHook(() => useOrderCommitmentFlow());
-        const { value, caught } = await run(() => (result.current.signAndShare as (...a: unknown[]) => Promise<CommitmentPayload>)(p, undefined, { onNotSent }));
+        const { value, caught, p, onNotSent, result } = await sharePreview();
         expect(caught).toBeUndefined();
         expect(value).toEqual({ commitment: p.commitment, agreement: p.agreement, buyerSig: SIG });
         expect(onNotSent).toHaveBeenCalledWith(value, "no-push-channel");
@@ -448,10 +460,7 @@ describe("signAndShare — the signed order relayed to the seller", () => {
         sessionStorage.clear();
         const { NoSealingKeyError } = await import("@/lib/data/handoff/sealedOrders");
         shareSignedOrder.mockImplementationOnce(async () => { throw new NoSealingKeyError(SELLER); });
-        const p = preview();
-        const onNotSent = vi.fn();
-        const { result } = renderHook(() => useOrderCommitmentFlow());
-        const { value, caught } = await run(() => (result.current.signAndShare as (...a: unknown[]) => Promise<CommitmentPayload>)(p, undefined, { onNotSent }));
+        const { value, caught, onNotSent } = await sharePreview();
         expect(caught).toBeUndefined();
         expect(onNotSent).toHaveBeenCalledWith(value, "no-sealing-key");
         expect(Object.keys(keptOrders())).toHaveLength(1);
@@ -574,9 +583,9 @@ describe("acceptOrder — the seller's funded counter-signature", () => {
         });
         // The broadcast the flow hands to commitSignedOrder routes the funded
         // order through the coordinator, with the seller's witness-signed leg.
-        const { payload, commit: broadcast } = commitSignedOrder.mock.calls[0][0];
+        const { payload } = commitSignedOrder.mock.calls[0][0];
         expect(payload).toEqual({ ...incoming, sellerSig: SIG });
-        await broadcast(p.commitment, BUYER_SIG, SIG);
+        await broadcastSigned(p.commitment);
         expect(commit).not.toHaveBeenCalled();
         expect(swapAndCommit).toHaveBeenCalledWith(p.commitment, BUYER_SIG, SIG, p.agreement, undefined, expect.objectContaining({ enabled: true, inputToken: INPUT_TOKEN, maxInput: 607n }));
         expect(result.current.step).toBe("done");
@@ -589,7 +598,7 @@ describe("acceptOrder — the seller's funded counter-signature", () => {
         await run(() => result.current.acceptOrder({ commitment: p.commitment, agreement: p.agreement, buyerSig: BUYER_SIG }));
         expect(quoteFundingLeg).not.toHaveBeenCalled();
         expect(confirm).toHaveBeenCalledWith(p.commitment, p.agreement, null, [], FEE_CONFIRMATION);
-        await commitSignedOrder.mock.calls[0][0].commit(p.commitment, BUYER_SIG, SIG);
+        await broadcastSigned(p.commitment);
         expect(commit).toHaveBeenCalledWith(p.commitment, BUYER_SIG, SIG, p.agreement);
     });
 
@@ -600,10 +609,9 @@ describe("acceptOrder — the seller's funded counter-signature", () => {
         const { result } = renderHook(() => useOrderCommitmentFlow());
         await run(() => result.current.acceptOrder(incoming));
         expect(confirm).toHaveBeenCalledWith(p.commitment, p.agreement, null, [
-            { inputToken: INPUT_TOKEN, token: TOKEN, maxInput: 211n, party: BUYER },
+            SHOWN_BUYER_LEG,
         ], FEE_CONFIRMATION);
-        const { commit: broadcast } = commitSignedOrder.mock.calls[0][0];
-        await broadcast(p.commitment, BUYER_SIG, SIG);
+        await broadcastSigned(p.commitment);
         expect(swapAndCommit).toHaveBeenCalledWith(p.commitment, BUYER_SIG, SIG, p.agreement, BUYER_LEG, undefined);
     });
 
@@ -616,11 +624,10 @@ describe("acceptOrder — the seller's funded counter-signature", () => {
         expect(confirm).toHaveBeenCalledWith(
             p.commitment, p.agreement,
             { inputToken: INPUT_TOKEN, token: TOKEN, maxInput: 607n, slippageBps: 50, party: SELLER },
-            [{ inputToken: INPUT_TOKEN, token: TOKEN, maxInput: 211n, party: BUYER }],
+            [SHOWN_BUYER_LEG],
             FEE_CONFIRMATION,
         );
-        const { commit: broadcast } = commitSignedOrder.mock.calls[0][0];
-        await broadcast(p.commitment, BUYER_SIG, SIG);
+        await broadcastSigned(p.commitment);
         expect(swapAndCommit).toHaveBeenCalledWith(p.commitment, BUYER_SIG, SIG, p.agreement, BUYER_LEG, expect.objectContaining({ maxInput: 607n }));
     });
 });
@@ -662,10 +669,9 @@ describe("commitOrder — the broadcast of a fully-signed order", () => {
         const { caught } = await run(() => result.current.commitOrder(payload));
         expect(caught).toBeUndefined();
         expect(commitConfirm).toHaveBeenCalledWith(p.commitment, p.agreement, [
-            { inputToken: INPUT_TOKEN, token: TOKEN, maxInput: 211n, party: BUYER },
+            SHOWN_BUYER_LEG,
         ], FEE_CONFIRMATION);
-        const { commit: broadcast } = commitSignedOrder.mock.calls[0][0];
-        await broadcast(p.commitment, BUYER_SIG, SIG);
+        await broadcastSigned(p.commitment);
         expect(swapAndCommit).toHaveBeenCalledWith(p.commitment, BUYER_SIG, SIG, p.agreement, BUYER_LEG, undefined);
     });
 
@@ -674,7 +680,7 @@ describe("commitOrder — the broadcast of a fully-signed order", () => {
         const { result } = renderHook(() => useOrderCommitmentFlow());
         await run(() => result.current.commitOrder({ commitment: p.commitment, agreement: p.agreement, buyerSig: BUYER_SIG, sellerSig: SIG }));
         expect(commitConfirm).toHaveBeenCalledWith(p.commitment, p.agreement, [], FEE_CONFIRMATION);
-        await commitSignedOrder.mock.calls[0][0].commit(p.commitment, BUYER_SIG, SIG);
+        await broadcastSigned(p.commitment);
         expect(commit).toHaveBeenCalledWith(p.commitment, BUYER_SIG, SIG, p.agreement);
     });
 

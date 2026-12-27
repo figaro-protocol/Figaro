@@ -273,6 +273,16 @@ export function verifyAvailabilityAnswer(answer: CommitmentPayload, sent: Commit
     return { ok: true };
 }
 
+/** The entries cheapest reply first, ties in arrival order (the sort is
+ *  stable). */
+function cheapestFirst(entries: readonly RaceReply[]): RaceReply[] {
+    return [...entries].sort((a, b) => {
+        const pa = a.reply.commitment.payment;
+        const pb = b.reply.commitment.payment;
+        return pa < pb ? -1 : pa > pb ? 1 : 0;
+    });
+}
+
 /**
  * Cheapest countersigner wins — the default selection rule (buyer override is
  * a surface concern, not this function's). Ties break by arrival order (array
@@ -282,13 +292,7 @@ export function verifyAvailabilityAnswer(answer: CommitmentPayload, sent: Commit
  * re-verify.
  */
 export function selectRaceWinner(replies: readonly RaceReply[]): RaceReply | null {
-    let winner: RaceReply | null = null;
-    for (const r of replies) {
-        if (winner === null || r.reply.commitment.payment < winner.reply.commitment.payment) {
-            winner = r;
-        }
-    }
-    return winner;
+    return cheapestFirst(replies)[0] ?? null;
 }
 
 // ── RFQ — the quote leg: the CANDIDATE authors the price ─────────────────────
@@ -599,14 +603,7 @@ export interface RaceContext {
  *  it names one, else every entry cheapest first, ties in arrival order. */
 function rankForConfirmation(entries: readonly RaceReply[], pick: Address | undefined): RaceReply[] {
     if (pick) return entries.filter((e) => hexEqual(e.draft.commitment.seller, pick)).slice(0, 1);
-    return entries
-        .map((entry, arrival) => ({ entry, arrival }))
-        .sort((a, b) => {
-            const pa = a.entry.reply.commitment.payment;
-            const pb = b.entry.reply.commitment.payment;
-            return pa < pb ? -1 : pa > pb ? 1 : a.arrival - b.arrival;
-        })
-        .map(({ entry }) => entry);
+    return cheapestFirst(entries);
 }
 
 /**

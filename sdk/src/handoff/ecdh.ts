@@ -15,6 +15,7 @@ import { sha256 } from "@noble/hashes/sha2";
 import { bytesToHex, concatBytes, hexToBytes } from "@noble/hashes/utils";
 import { ml_kem768_x25519 as xwing } from "@noble/post-quantum/hybrid.js";
 import { isAddressHex, isPlainRecord } from "../types.js";
+import { assertOrderWithinLimit } from "../agent/coordination.js";
 import { isCanonicalPublicKey, SEALING_KEY_SCHEME, sealingPublicKey } from "./sealingKey.js";
 import {
     verifyPublishedSealingKey,
@@ -459,7 +460,8 @@ export function publicKeyOrThrow(read: PublishedSealingKey, recipientAddress: st
  * publishes none is sent nothing (`NoSealingKeyError`); one whose key its
  * wallet did not sign is sent nothing either (`UnboundSealingKeyError`). No
  * option sends the order unsealed, since it carries the private sets and
- * their blinding values.
+ * their blinding values. An order over `MAX_COMMITMENT_PAYLOAD_BYTES` is not
+ * sealed: the recipient refuses it (`openSealedOrder`).
  */
 export async function prepareForCarrier(params: {
     recipientAddress: string;
@@ -476,6 +478,7 @@ export async function prepareForCarrier(params: {
 }): Promise<CarrierForm> {
     const key = await verifyPublishedSealingKey(params.recipientKey, { member: params.recipientAddress, chainId: params.chainId });
     const publicKeyHex = publicKeyOrThrow(key, params.recipientAddress);
+    assertOrderWithinLimit(params.payload);
     return {
         form: "sealed",
         sealed: await sealToKey({

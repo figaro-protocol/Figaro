@@ -10,23 +10,16 @@
  * shapes do.
  */
 import { describe, expect, it } from "vitest";
-import { createPublicClient, custom, parseAbi, type Hex } from "viem";
+import { createPublicClient, custom, parseAbi } from "viem";
 import { contractRefusal } from "../src/index.js";
+import { ethCallNode, type EthCallAnswer } from "./ethCallNode.js";
 
 const ABI = parseAbi(["function value() view returns (uint256)"]);
 const AT = "0x00000000000000000000000000000000000000a1" as const;
 
 /** What viem's `readContract` throws when the node answers `eth_call` so. */
-async function thrownBy(answer: Hex | { code: number; message: string; data?: string }): Promise<unknown> {
-    const client = createPublicClient({
-        transport: custom({
-            async request({ method }: { method: string }) {
-                if (method !== "eth_call") throw new Error(`unexpected ${method}`);
-                if (typeof answer === "string") return answer;
-                throw Object.assign(new Error(answer.message), answer);
-            },
-        }, { retryCount: 0 }),
-    });
+async function thrownBy(answer: EthCallAnswer): Promise<unknown> {
+    const client = createPublicClient({ transport: custom(ethCallNode(answer), { retryCount: 0 }) });
     return client.readContract({ address: AT, abi: ABI, functionName: "value" }).then(() => null, (e: unknown) => e);
 }
 

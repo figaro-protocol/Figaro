@@ -348,6 +348,11 @@ export function restoreSignedProcessId(c: Commitment, chainId: number, coreAddre
 
 // ── Salt generation ─────────────────────────────────────────────────────────
 
+/** 32 random bytes from Web Crypto, as `0x` and 64 lowercase hex characters. */
+export function random32Bytes(): Hex {
+    return bytesToHex(globalThis.crypto.getRandomValues(new Uint8Array(32)));
+}
+
 /**
  * Generate a salt: 32 bytes from Web Crypto, read as a uint256.
  * Throws where Web Crypto is absent, since a guessable salt is never returned.
@@ -356,9 +361,7 @@ export function generateSalt(): bigint {
     if (typeof globalThis.crypto?.getRandomValues !== "function") {
         throw new Error("generateSalt: Web Crypto (globalThis.crypto.getRandomValues) is required");
     }
-    const buf = new Uint8Array(32);
-    globalThis.crypto.getRandomValues(buf);
-    return BigInt(bytesToHex(buf));
+    return BigInt(random32Bytes());
 }
 
 // ── Deadline computation ────────────────────────────────────────────────────

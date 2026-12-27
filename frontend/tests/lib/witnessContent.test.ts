@@ -419,6 +419,16 @@ const placeIn = (order: Hex) => (content: Hex) => ({ orderHash: order, clauseId:
 /** Every stored value under the kept prefix, by storage key. */
 const keptEntries = () => storageEntries(KEPT_WITNESS_STORAGE_KEY);
 
+/** Empties the browser's storage, then `H` keeps two private contents of `order`, in turn. */
+function keepTwoContents(order: Hex) {
+    window.localStorage.clear();
+    const a = contentOf("1");
+    const b = contentOf("2");
+    keepPrivateWitnessContent(H, { orderHash: order, clauseId: PRIVATE.clauseKey, stage: 1, content: a });
+    keepPrivateWitnessContent(H, { orderHash: order, clauseId: PRIVATE.clauseKey, stage: 1, content: b });
+    return { a, b };
+}
+
 describe("the kept values are read from the checked bytes", () => {
     const ORDER = `0x${"2d".repeat(32)}` as Hex;
     const values = { secretReading: "41.2", blinding: BLINDING };
@@ -462,11 +472,7 @@ describe("each kept witness is an entry of its own", () => {
     });
 
     it("one unreadable entry does not hide another, and the next keep does not overwrite it", () => {
-        window.localStorage.clear();
-        const a = contentOf("1");
-        const b = contentOf("2");
-        keepPrivateWitnessContent(H, { orderHash: ORDER, clauseId: PRIVATE.clauseKey, stage: 1, content: a });
-        keepPrivateWitnessContent(H, { orderHash: ORDER, clauseId: PRIVATE.clauseKey, stage: 1, content: b });
+        const { a, b } = keepTwoContents(ORDER);
         // Break the stored text that holds `a`.
         for (const [key, text] of keptEntries()) if (text.includes(a.slice(2))) window.localStorage.setItem(key, "{not json");
         expect(readKeptWitnessContent(H, placeOf(a))).toBeNull();
@@ -533,11 +539,7 @@ describe("a kept copy belongs to its wallet on its chain", () => {
     });
 
     it("an imported entry whose bytes do not hash to its reference is dropped, and the others are kept", () => {
-        window.localStorage.clear();
-        const a = contentOf("1");
-        const b = contentOf("2");
-        keepPrivateWitnessContent(H, { orderHash: ORDER, clauseId: PRIVATE.clauseKey, stage: 1, content: a });
-        keepPrivateWitnessContent(H, { orderHash: ORDER, clauseId: PRIVATE.clauseKey, stage: 1, content: b });
+        const { a, b } = keepTwoContents(ORDER);
         const parsed = JSON.parse(exportKeptWitnessContent(H)!) as { entries: Array<{ content: string; contentRef: string }> };
         const tampered = parsed.entries.find((e) => e.contentRef === keccak256(a))!;
         tampered.content = b;

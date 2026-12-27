@@ -92,6 +92,16 @@ beforeAll(async () => {
 const rootBlinding = (params: { clauseFills?: Record<string, Record<string, Record<string, unknown>>> }) =>
     params.clauseFills?.["agreement-0"]?.[PRIVATE.clauseKey]?.blinding;
 
+/** Renders the page, fills the private term of each order, then the race wins with `result`. */
+async function fillThenWin(result: Record<string, unknown> = WON_RACE) {
+    const view = render(<CheckoutView sellerAddress={SELLER} />);
+    await screen.findByTestId("race-start");
+    for (const node of ["agreement-0", "agreement-1"]) fireEvent.click(screen.getByTestId(`checkout-field-${node}-${PRIVATE.clauseKey}-grade-a`));
+    RACE.result = result;
+    view.rerender(<CheckoutView sellerAddress={SELLER} />);
+    return view;
+}
+
 describe("CheckoutView — the blinding store across a race reset", () => {
     it("after Race again the root's blinding value is drawn anew", async () => {
         RACE.result = null;
@@ -117,12 +127,7 @@ describe("CheckoutView — the blinding store across a race reset", () => {
     it("after a failed attempt with a race outcome the root's blinding value is the same", async () => {
         RACE.result = null;
         RACE.walks = [];
-        const view = render(<CheckoutView sellerAddress={SELLER} />);
-        // The buyer fills the private term of each order, then the race wins.
-        await screen.findByTestId("race-start");
-        for (const node of ["agreement-0", "agreement-1"]) fireEvent.click(screen.getByTestId(`checkout-field-${node}-${PRIVATE.clauseKey}-grade-a`));
-        RACE.result = WON_RACE;
-        view.rerender(<CheckoutView sellerAddress={SELLER} />);
+        const view = await fillThenWin();
         const place = await screen.findByTestId("btn-place-order");
         fireEvent.click(place);
         await waitFor(() => expect(RACE.walks).toHaveLength(1));
@@ -141,11 +146,7 @@ describe("CheckoutView — the blinding store across a race reset", () => {
         RACE.starts = [];
         let fail!: () => void;
         RACE.hold = new Promise<void>((r) => { fail = r; });
-        const view = render(<CheckoutView sellerAddress={SELLER} />);
-        await screen.findByTestId("race-start");
-        for (const node of ["agreement-0", "agreement-1"]) fireEvent.click(screen.getByTestId(`checkout-field-${node}-${PRIVATE.clauseKey}-grade-a`));
-        RACE.result = { ...WON_RACE, blinding: { [PRIVATE.clauseKey]: { blinding: WINNER } } };
-        view.rerender(<CheckoutView sellerAddress={SELLER} />);
+        const view = await fillThenWin({ ...WON_RACE, blinding: { [PRIVATE.clauseKey]: { blinding: WINNER } } });
         const place = await screen.findByTestId("btn-place-order");
         fireEvent.click(place);
         await waitFor(() => expect(RACE.walks).toHaveLength(1));
@@ -171,11 +172,7 @@ describe("CheckoutView — the blinding store across a race reset", () => {
         RACE.result = null;
         RACE.walks = [];
         RACE.starts = [];
-        const view = render(<CheckoutView sellerAddress={SELLER} />);
-        await screen.findByTestId("race-start");
-        for (const node of ["agreement-0", "agreement-1"]) fireEvent.click(screen.getByTestId(`checkout-field-${node}-${PRIVATE.clauseKey}-grade-a`));
-        RACE.result = WON_RACE;
-        view.rerender(<CheckoutView sellerAddress={SELLER} />);
+        const view = await fillThenWin();
         // An attempt signs the root under its seed, then fails.
         fireEvent.click(await screen.findByTestId("btn-place-order"));
         await waitFor(() => expect(RACE.walks).toHaveLength(1));

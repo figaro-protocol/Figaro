@@ -23,12 +23,9 @@ contract BatchVerifierStepsWriteNoStorageTest is OperationStreamVectorsFixture {
 
     function test_theStreamWalkWritesNoVerifierStorage() public {
         _deploySteps();
-        string memory json = vm.readFile(FIXTURE);
-        uint256 streams = vm.parseJsonUint(json, ".streamCount");
-        assertGt(streams, 0, "the fixture carries streams");
+        (string memory json, uint256 streams) = _readStreams();
         for (uint256 s = 0; s < streams; s++) {
-            string memory sb = string.concat(".streams[", vm.toString(s), "]");
-            bytes memory stream = vm.parseJsonBytes(json, string.concat(sb, ".stream"));
+            (string memory sb, bytes memory stream) = _streamAt(json, s);
             _approveFixtureWalletCode(json, sb);
             string memory name = vm.parseJsonString(json, string.concat(sb, ".name"));
             // Step 4's walk (the wallet-code questions), then step 6's (the events).

@@ -595,6 +595,18 @@ describe("/sign — the review reads the clause specs the sign action reads", ()
     });
 });
 
+/** Renders /sign on the link in `m.search` and approves the bond, when the
+ *  page offers that. */
+async function openSealed() {
+    const view = render(<SignPage />);
+    // The sealed link is opened, then its terms and binding are read.
+    await flush();
+    await flush();
+    await flush();
+    if (screen.queryByRole("button", { name: "approve the bond" })) fireEvent.click(screen.getByRole("button", { name: "approve the bond" }));
+    return view;
+}
+
 describe("/sign — the path of the commitment, before the counter-signature", () => {
     async function open() {
         m.search = await sealedLink(payload());
@@ -680,13 +692,7 @@ describe("/sign — the seller's counter-signature and the flow's step", () => {
     async function reviewing(step: Step = "idle", error: string | null = null) {
         m.flow = { ...m.flow, step, error };
         m.search = await sealedLink(payload());
-        const view = render(<SignPage />);
-        // The sealed link is opened, then its terms and binding are read.
-        await flush();
-        await flush();
-        await flush();
-        if (screen.queryByRole("button", { name: "approve the bond" })) fireEvent.click(screen.getByRole("button", { name: "approve the bond" }));
-        return view;
+        return openSealed();
     }
 
     it("shows the seller the token, the payment and its own bond (twice the running total) before the wallet opens", async () => {
@@ -1076,12 +1082,7 @@ describe("/sign — where the answer to a draft goes", () => {
     const draft = () => { const { buyerSig: _b, ...d } = payload(); return d as CommitmentPayload; };
     async function answering(search: string) {
         m.search = search;
-        const view = render(<SignPage />);
-        // The sealed link is opened, then its terms and binding are read.
-        await flush();
-        await flush();
-        await flush();
-        if (screen.queryByRole("button", { name: "approve the bond" })) fireEvent.click(screen.getByRole("button", { name: "approve the bond" }));
+        const view = await openSealed();
         await flush();
         return view;
     }

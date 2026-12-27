@@ -80,9 +80,11 @@ beforeEach(() => {
     qrMocks.drawn = [];
 });
 
-/** Clicks "Connect Wallet" once the button is enabled. */
-async function clickConnect() {
+/** Clicks "Connect Wallet" once the button is enabled; `ready`, when given,
+ *  is awaited between finding the button and reading its state. */
+async function clickConnect(ready?: () => void) {
     const button = await screen.findByRole("button", { name: "Connect Wallet" });
+    if (ready) await waitFor(ready);
     await waitFor(() => expect(button).not.toBeDisabled());
     fireEvent.click(button);
 }
@@ -218,10 +220,7 @@ describe("ConnectWallet — a wallet on another device, by QR code", () => {
         const a = connector({ uid: "u-a", id: "io.example.a", name: "Wallet A", provider: {} });
         mocks.connectors = [a];
         renderAffordance();
-        const button = await screen.findByRole("button", { name: "Connect Wallet" });
-        await waitFor(() => expect(qrMocks.loaded).toContain(PROJECT_ID));
-        await waitFor(() => expect(button).not.toBeDisabled());
-        fireEvent.click(button);
+        await clickConnect(() => expect(qrMocks.loaded).toContain(PROJECT_ID));
         const qr = await screen.findByTestId("wallet-picker-qr");
         expect(qr.textContent).toBe("A wallet on another device, by QR code");
         expect(screen.getAllByTestId("wallet-picker-option").map((o) => o.textContent)).toEqual(["Wallet A"]);
@@ -242,10 +241,7 @@ describe("ConnectWallet — a wallet on another device, by QR code", () => {
         act(() => useWalletConnectProjectId.setState({ projectId: PROJECT_ID }));
         mocks.connectors = [bare(undefined)];
         renderAffordance();
-        const button = await screen.findByRole("button", { name: "Connect Wallet" });
-        await waitFor(() => expect(qrMocks.loaded).toContain(PROJECT_ID));
-        await waitFor(() => expect(button).not.toBeDisabled());
-        fireEvent.click(button);
+        await clickConnect(() => expect(qrMocks.loaded).toContain(PROJECT_ID));
         expect(mocks.connect).not.toHaveBeenCalled();
         fireEvent.click(await screen.findByTestId("wallet-picker-qr"));
         expect(screen.getByTestId("qr-pairing-waiting")).toBeInTheDocument();

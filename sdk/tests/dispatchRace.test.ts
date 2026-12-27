@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { recoverTypedDataAddress } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { buildBuyerOffer, type OfferPolicy } from "../src/agent/originate.js";
+import { type OfferPolicy } from "../src/agent/originate.js";
 import {
     validateDraft, counterSignDraft, verifyRaceReply, selectRaceWinner,
     substitutePricedValue, buildQuoteRequest, quoteDraft, verifyQuoteReply,
@@ -486,12 +486,7 @@ describe("the merkle-leaf seam on the race + quote legs (sdk/README.md § 'Proje
     });
 
     it("a clean draft still countersigns with the gate on (specs via the mountable handler too)", async () => {
-        const offer = await buildBuyerOffer(buyerW, {
-            processDesign: processDesign, seller: COURIER_A.address, token: TOKEN, payment: 1000n,
-            chainId: CHAIN_ID, core: CORE, deadline: DEADLINE,
-            overrides: fullCommerce("1000"), specs: SPECS,
-        });
-        const { buyerSig: _stripped, ...draft } = offer;
+        const draft = await draftFor(COURIER_A.address, 1000n);
         // The gate reads the design the draft names: without it the
         // candidate refuses, with it the clean draft countersigns.
         await expect(counterSignDraft(courierAW, draft, CTX, SPECS, () => true, policy, null, BOUND))
@@ -527,12 +522,7 @@ describe("the merkle-leaf seam on the race + quote legs (sdk/README.md § 'Proje
     const missing = new RegExp(`figaro-commerce clause: the order does not carry this clause, which process design ${deriveProcessDesignSlug(draftHash)} \\(${draftHash}\\) composes`);
 
     it("validateDraft, counterSignDraft and quoteDraft refuse a draft missing a clause of the registered agreement it names", async () => {
-        const offer = await buildBuyerOffer(buyerW, {
-            processDesign: processDesign, seller: COURIER_A.address, token: TOKEN, payment: 1000n,
-            chainId: CHAIN_ID, core: CORE, deadline: DEADLINE,
-            overrides: fullCommerce("1000"), specs: SPECS,
-        });
-        const { buyerSig: _stripped, ...draft } = offer;
+        const draft = await draftFor(COURIER_A.address, 1000n);
         const short = withoutCommerce(draft);
         expect((await validateDraft(short, COURIER_A.address, undefined, SPECS, processDesign, BOUND)).reason).toMatch(missing);
         await expect(counterSignDraft(courierAW, short, CTX, SPECS, () => true, policy, processDesign, BOUND)).rejects.toThrow(missing);
