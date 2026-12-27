@@ -41,6 +41,9 @@ const processDesign = hydrateAuthored({
     ],
 });
 
+/** The design with a clause key at both levels, as no hydration would return it. */
+const TWICE = { ...processDesign, processDesign: { ...processDesign.processDesign, processDesignClauses: { [keyOf("figaro-commerce")]: {} } } };
+
 describe("planProcessOrders — pure structure", () => {
     it("orders nodes root-first with local parents and the process design's clause bags", () => {
         const planned = planProcessOrders(processDesign);
@@ -61,6 +64,10 @@ describe("planProcessOrders — pure structure", () => {
         });
         expect(() => planProcessOrders(cyclic)).toThrow(/cycle/);
     });
+
+    it("refuses a hand-built design with a clause key at two levels", () => {
+        expect(() => planProcessOrders(TWICE)).toThrow(/a clause key stands at one level only/);
+    });
 });
 
 /** What realizes the two-order chain: the merchant paid 100, the courier 40. */
@@ -75,6 +82,13 @@ const OPTS = {
 };
 
 describe("reconstructOrdersFromProcessDesign — realization", () => {
+    it("refuses a hand-built design with a clause key at two levels before any order is realized", async () => {
+        const seen: string[] = [];
+        await expect(reconstructOrdersFromProcessDesign(TWICE, { ...OPTS, onOrder: (o) => { seen.push(o.nodeId); } }))
+            .rejects.toThrow(/a clause key stands at one level only/);
+        expect(seen).toEqual([]);
+    });
+
     it("realizes the chain: real parent hashes, running cumulative, root-derived processId", async () => {
         const seen: string[] = [];
         const orders = await reconstructOrdersFromProcessDesign(processDesign, {
