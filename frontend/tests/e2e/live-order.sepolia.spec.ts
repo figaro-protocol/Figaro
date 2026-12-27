@@ -42,7 +42,7 @@ import {
     E2E_CHAIN, assertPinnedInIpfs, readAgreementBinding, readLocalDeploymentConfig, referenceProcessDesignSlug, referenceProcessDesignHash, isBindingOf, resolveIpfsURI, scanContractEvents,
     primeRegisteredClauseSpecs, witnessedAgreementLocator, publishSealingKeys, clearStorageKeepingSealingKeys, localPublicClient, isRegisteredMember, readKeyBinding,
     latestMemberProfileURI, DELIVERY_DEVICE, fillPosCheckout,
-    sellerProcessDesignRows,
+    sellerProcessDesignRows, advanceToReview,
 } from './devnet-helpers';
 import { ITEM_PRICE, SMOKE_TRADE_TIMEOUT, expectSmokeWalletsFunded, openSmokeContext, selfFundSmokeGas, smokeParties, smokeSellerAccepts } from './live-order-shared';
 import { tokenBalance, mintTestTokens, placeOrder, confirmPreview, sendSealed, addToCartButton, cartToCheckout, clickResolve, auditCashflowRows } from './devnet-steps';
@@ -154,12 +154,7 @@ test.describe('LIVE ORDER — a public deployment traded through the real UI', (
             await expect(page).toHaveURL(/\/members\/catalog/);
             await page.locator('[id^="item-"][id$="-name"]').first().fill('Smoke espresso');
             await page.locator('[id^="item-"][id$="-price"]').first().fill(ITEM_PRICE);
-            await page.getByRole('button', { name: /^Next/ }).click();
-            await expect(page).toHaveURL(/\/members\/agents/);
-            await page.getByRole('button', { name: /^Next/ }).click();
-            await expect(page).toHaveURL(/\/members\/endpoints/);
-            await page.getByRole('button', { name: /^Next/ }).click();
-            await page.waitForURL(/\/members\/review/, { timeout: 60_000 });
+            await advanceToReview(page, 60_000);
             await expect(page.getByText(sellerName)).toBeVisible();
             await page.getByTestId('review-confirm-publish').click();
             await expect(page.getByRole('heading', { name: /Registered\.|Profile updated/i })).toBeVisible({ timeout: 300_000 });

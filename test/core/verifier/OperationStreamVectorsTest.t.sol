@@ -58,6 +58,19 @@ abstract contract OperationStreamVectorsFixture is Test {
 
     // ── The ids FigaroCore derives, under the verifier's domain ──────
 
+    /// @dev The fixture's text and how many streams it carries: at least one.
+    function _readStreams() internal view returns (string memory json, uint256 streams) {
+        json = vm.readFile(FIXTURE);
+        streams = vm.parseJsonUint(json, ".streamCount");
+        assertGt(streams, 0, "the fixture carries streams");
+    }
+
+    /// @dev The fixture's key of stream `s` and its bytes.
+    function _streamAt(string memory json, uint256 s) internal pure returns (string memory sb, bytes memory stream) {
+        sb = string.concat(".streams[", vm.toString(s), "]");
+        stream = vm.parseJsonBytes(json, string.concat(sb, ".stream"));
+    }
+
     function _domain() internal view returns (bytes32) {
         return SigningTestHelper.domainOf(address(verifier));
     }
@@ -356,12 +369,9 @@ abstract contract OperationStreamVectorsFixture is Test {
 
 contract OperationStreamVectorsTest is OperationStreamVectorsFixture {
     function test_everyStreamEmitsTheCoreEventsForItsEntries() public {
-        string memory json = vm.readFile(FIXTURE);
-        uint256 streams = vm.parseJsonUint(json, ".streamCount");
-        assertGt(streams, 0, "the fixture carries streams");
+        (string memory json, uint256 streams) = _readStreams();
         for (uint256 s = 0; s < streams; s++) {
-            string memory sb = string.concat(".streams[", vm.toString(s), "]");
-            bytes memory stream = vm.parseJsonBytes(json, string.concat(sb, ".stream"));
+            (string memory sb, bytes memory stream) = _streamAt(json, s);
             uint256 entries = _approveFixtureWalletCode(json, sb);
             // Step 4 emits each wallet-code attestation's `Attestation` before
             // step 6 emits the Core's events, so those are expected first.

@@ -184,6 +184,14 @@ function payloadFor(
 
 const signed = (p: CommitmentPayload): CommitmentPayload => ({ ...p, sellerSig: `0x${"33".repeat(65)}` as Hex });
 
+/** Both the accept and the commit of `d`'s order are refused as not read, and nothing is sent. */
+async function expectNotRead(d: ReturnType<typeof design>) {
+    const { result } = renderHook(() => useOrderCommitmentFlow());
+    await expect(result.current.acceptOrder(payloadFor(d))).rejects.toThrow(/was not read/);
+    await expect(result.current.commitOrder(signed(payloadFor(d)))).rejects.toThrow(/was not read/);
+    expect(commitSignedOrder).not.toHaveBeenCalled();
+}
+
 describe("both sign flows read and verify the design the agreement names", () => {
     beforeAll(async () => { await primeClauseSpecs(["figaro-commerce", "figaro-consent"]); });
     beforeEach(() => { commitSignedOrder.mockClear(); fetched.length = 0; });
@@ -199,10 +207,7 @@ describe("both sign flows read and verify the design the agreement names", () =>
 
     it("refuses an agreement whose design cannot be fetched", async () => {
         const d = design(); // never anchored: no binding, nothing pinned
-        const { result } = renderHook(() => useOrderCommitmentFlow());
-        await expect(result.current.acceptOrder(payloadFor(d))).rejects.toThrow(/was not read/);
-        await expect(result.current.commitOrder(signed(payloadFor(d)))).rejects.toThrow(/was not read/);
-        expect(commitSignedOrder).not.toHaveBeenCalled();
+        await expectNotRead(d);
         // Nothing is bound in the list of keys, so nothing was fetched.
         expect(fetched).toEqual([]);
     });
@@ -222,10 +227,7 @@ describe("both sign flows read and verify the design the agreement names", () =>
         const d = design();
         d.anchor();
         pinned.set(`ipfs://process-design-${d.id}`, JSON.stringify({ ...d.processDesign, processDesignClauses: { [keyOf("figaro-consent")]: {} } }));
-        const { result } = renderHook(() => useOrderCommitmentFlow());
-        await expect(result.current.acceptOrder(payloadFor(d))).rejects.toThrow(/was not read/);
-        await expect(result.current.commitOrder(signed(payloadFor(d)))).rejects.toThrow(/was not read/);
-        expect(commitSignedOrder).not.toHaveBeenCalled();
+        await expectNotRead(d);
         // The gate fetched the pinned design, found it unverified, and read no agreement under it.
         expect(fetched).toContain(`ipfs://process-design-${d.id}`);
         expect(fetched).not.toContain(`ipfs://agreement-${d.id}`);
@@ -235,10 +237,7 @@ describe("both sign flows read and verify the design the agreement names", () =>
         const d = design();
         d.anchor();
         pinned.set(`ipfs://agreement-${d.id}`, JSON.stringify({ clauses: { [keyOf("figaro-commerce")]: {} } }));
-        const { result } = renderHook(() => useOrderCommitmentFlow());
-        await expect(result.current.acceptOrder(payloadFor(d))).rejects.toThrow(/was not read/);
-        await expect(result.current.commitOrder(signed(payloadFor(d)))).rejects.toThrow(/was not read/);
-        expect(commitSignedOrder).not.toHaveBeenCalled();
+        await expectNotRead(d);
         // Both pinned documents were fetched; the agreement's content failed its key.
         expect(fetched).toContain(`ipfs://process-design-${d.id}`);
         expect(fetched).toContain(`ipfs://agreement-${d.id}`);

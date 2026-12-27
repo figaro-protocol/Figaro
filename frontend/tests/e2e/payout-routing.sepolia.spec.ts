@@ -29,7 +29,7 @@ import { expect, test } from '@playwright/test';
 import { formatUnits, keccak256, parseUnits, stringToHex, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { CORE_ABI, ERC20_ABI } from '@/lib/core/contracts';
-import { E2E_CHAIN, deployPayoutRoutingStandIn, namePayoutRoutingContract, readLocalDeploymentConfig, scanContractEvents, localPublicClient, clearStorageKeepingSealingKeys } from './devnet-helpers';
+import { E2E_CHAIN, deployPayoutRoutingStandIn, namePayoutRoutingContract, readLocalDeploymentConfig, scanContractEvents, localPublicClient, clearStorageKeepingSealingKeys, routeTwoLegs } from './devnet-helpers';
 import { tokenBalance } from './devnet-steps';
 import { openSmokeContext, smokeParties } from './live-order-shared';
 
@@ -98,13 +98,7 @@ test.describe('PAYOUT ROUTING — a resolved seller routes receipts through the 
             const routing = page.getByTestId('payout-routing');
             await expect(routing, 'the routing surface derives for the resolved seller').toBeVisible({ timeout: 120_000 });
             await namePayoutRoutingContract(page, payoutRouter);
-            await page.getByTestId('payout-routing-recipient-0').fill(recipients[0]);
-            await page.getByTestId('payout-routing-amount-0').fill('0.3');
-            await page.getByTestId('payout-routing-add-leg').click();
-            await page.getByTestId('payout-routing-recipient-1').fill(recipients[1]);
-            await page.getByTestId('payout-routing-amount-1').fill('0.25');
-            await page.getByTestId('payout-routing-execute').click();
-            await expect(page.getByTestId('payout-routing-success'), 'the batch routes (approve + one atomic disperse)').toBeVisible({ timeout: 600_000 });
+            await routeTwoLegs(page, recipients, 'the batch routes (approve + one atomic disperse)', 600_000);
 
             // ── Chain facts ──
             const [sellerAfter, r0After, r1After, msAfter] = await Promise.all([balanceOf(seller.address), balanceOf(recipients[0]), balanceOf(recipients[1]), balanceOf(payoutRouter)]);
