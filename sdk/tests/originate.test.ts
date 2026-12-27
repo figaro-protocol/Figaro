@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { createWalletClient, http } from "viem";
 import {
     instantiateRootAgreement,
+    blindedRootAgreement,
     buildBuyerOffer,
     validateOffer,
     checkPayloadTerms,
@@ -77,6 +78,20 @@ describe("instantiateRootAgreement", () => {
             .toThrow(/no root agreement/);
     });
 
+    it("refuses a clause key at two levels, in the root's agreement or another's, with its blinding drawn or not", () => {
+        const multi = hydrateAuthored({
+            agreements: [
+                { id: "agreement-0", clauses: { [keyOf("figaro-commerce")]: {} }, follows: [] },
+                { id: "agreement-1", clauses: { [keyOf("figaro-modalities")]: {} }, follows: ["agreement-0"] },
+            ],
+        });
+        const params = { buyer: BUYER.address, seller: SELLER.address };
+        for (const clause of ["figaro-commerce", "figaro-modalities"]) {
+            const twice = { ...multi, processDesign: { ...multi.processDesign, processDesignClauses: { [keyOf(clause)]: {} } } };
+            expect(() => instantiateRootAgreement(twice, params)).toThrow(/a clause key stands at one level only/);
+            expect(() => blindedRootAgreement(twice, params, SPECS)).toThrow(/a clause key stands at one level only/);
+        }
+    });
 });
 
 describe("origination handshake (real signatures, no chain)", () => {
@@ -633,8 +648,10 @@ describe("the seller's deadline cap — the latest deadline it will counter-sign
     });
 
     it("makeSellerOfferHandler refuses a design its readDesign built with a clause key at two levels", async () => {
-        const offer = await forgeBuyerOffer(buyerW, { ...offerParams(), processDesign: twice });
-        const handler = makeSellerOfferHandler(sellerW, pubAt(DEADLINE - 600n), addresses, { accept: () => true, policy, approveBond: false, specs: SPECS, readDesign: async () => twice, readProfile: profileBinding(twice) });
+        // No SDK builder instantiates `twice`: the offer is over the design as it
+        // was, and the reader hands back the two-level one.
+        const offer = await forgeBuyerOffer(buyerW, offerParams());
+        const handler = makeSellerOfferHandler(sellerW, pubAt(DEADLINE - 600n), addresses, { accept: () => true, policy, approveBond: false, specs: SPECS, readDesign: async () => twice, readProfile: profileBinding(processDesign, twice) });
         await expect(handler(offer)).rejects.toThrow(/a clause key stands at one level only/);
     });
 
