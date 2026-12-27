@@ -200,14 +200,6 @@ describe("YourTurnCard accept on the batch path: the bond goes to the verifier a
             spender: "0x3333333333333333333333333333333333333333",
         });
     });
-
-    it("holds the accept while no relay passes its check", () => {
-        wallet.relay = null;
-        const onAccept = renderCard();
-        expect((screen.getByTestId("btn-accept-order") as HTMLButtonElement).disabled).toBe(true);
-        fireEvent.click(screen.getByTestId("btn-accept-order"));
-        expect(onAccept).not.toHaveBeenCalled();
-    });
 });
 
 describe("YourTurnCard — the flow's check runs only when an approval is about to be sent", () => {

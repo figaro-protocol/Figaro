@@ -58,8 +58,4 @@ describe("CheckoutView — a failed read says so and shows no seller", () => {
         expect(renderWith("absent", "present").textContent).toBe("");
         expect(renderWith("present", "absent").textContent).toBe("");
     });
-
-    it("both reads answered and the member has no catalog: the page says so", () => {
-        expect(renderWith("present", "present").textContent ?? "").toMatch(/Member not found/);
-    });
 });

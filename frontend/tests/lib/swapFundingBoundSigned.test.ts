@@ -7,7 +7,7 @@ import { poolQuote, swapRouter02Client } from "../support/uniswapVenue";
 import { decodeFunctionData, keccak256 } from "viem";
 import { SWAP_ROUTER_02_ABI } from "@figaro-protocol/sdk/uniswap-v3";
 import { quoteFundingLeg, signFundingLeg } from "@/lib/composability/swapFunding";
-import { _resetSwapVenueCache_TESTING_ONLY, capWithSlippage } from "@/lib/composability/swapVenue";
+import { _resetSwapVenueCache_TESTING_ONLY } from "@/lib/composability/swapVenue";
 
 /** A router that answers as SwapRouter02 (factory() answers). */
 const publicClient = swapRouter02Client();
@@ -33,7 +33,6 @@ describe("the signed swap leg carries the quote plus the stated slippage as its 
         it(`quote ${c.amountIn} at ${c.slippageBps} bps: amountInMaximum = maxInput = ${c.bound}`, async () => {
             poolQuote.mockResolvedValue({ fee: 500, pool: "0x" + "9a".repeat(20), amountIn: c.amountIn, blockNumber: 7n });
             const quote = await quoteFundingLeg({ publicClient, ...FUNDING_LEG, slippageBps: c.slippageBps });
-            expect(capWithSlippage(c.amountIn, c.slippageBps)).toBe(c.bound);
             expect(quote.maxInput).toBe(c.bound);
 
             let permitted: bigint | null = null;

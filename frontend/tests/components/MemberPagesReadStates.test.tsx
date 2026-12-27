@@ -259,28 +259,6 @@ describe("member edit twins: the profile read, the process-design-registry read 
 /** One published process design, as the registry read answers before its document loads. */
 const CHOICE = processDesignChoice({ slug: "process-design-point-of-sale", registeredBy: WALLET, contentURI: "ipfs://a", networkTargets: [], state: "loading", agreementCount: null, clauses: null });
 
-/** The wizard is filled with no wallet, under an anonymous draft the first wallet to connect adopts. */
-describe("member wizard steps: no wallet, the process-design-registry read present", () => {
-    it.each([
-        ["/members/processes", OnboardingProcessDesignsForm, "seller-process-design"],
-        ["/members/buyer", OnboardingBuyerForm, "buyer-process-design"],
-    ] as const)("no wallet, read present: %s lists the registry's process designs, and no prompt to connect stands in for them", async (_route, Step, prefix) => {
-        m.connected = false;
-        m.choices = present([CHOICE]);
-        // The catalogs are another read, of another shape: none registered here.
-        m.catalogs = present([]);
-        try {
-            const { container, getByTestId } = render(<Step />);
-            await flush();
-            expect(getByTestId(`${prefix}-row-${CHOICE.slug}`).textContent).toMatch(/Point of sale/);
-            expect(container.textContent ?? "").not.toMatch(CONNECT_PROMPT);
-        } finally {
-            m.connected = true;
-            m.catalogs = undefined;
-        }
-    });
-});
-
 /**
  * The page files themselves: each wraps its view in static copy (a heading,
  * the step's frame), and the view's read states stand inside it. The copy

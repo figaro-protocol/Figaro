@@ -25,7 +25,6 @@ const VITEST_ASSERTIONS = [
     "expectOwnLabel",
     "expectPrivateAndUnreadRefused",
     "expectRefused",
-    "expectRovingTabIndex",
     "expectSellerBondApprovedToCore",
     "expectTabsAre44pxTargets",
     "expectTheErrorOnceSpent",

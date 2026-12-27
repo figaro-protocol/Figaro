@@ -2,7 +2,8 @@
  * useWithdrawGate — a gateway failure on an order this wallet WITNESSED is
  * unknown state: the gate is failed (no reclaim affordance), never an
  * "unverified" trade that leaves the reclaim enabled. An order the wallet never
- * witnessed is still the SDK gate's unverified caveat, and never blocks.
+ * witnessed is still the SDK gate's unverified caveat, and never blocks
+ * (`withdrawGateWitnessingWallet.test.tsx`).
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderHook, waitFor } from "@testing-library/react";
@@ -39,15 +40,5 @@ describe("useWithdrawGate — a failed read of a witnessed body never enables th
         mocks.fetchAgreement.mockResolvedValue({ status: "failed" });
         const { result } = renderHook(() => useWithdrawGate(TARGET));
         await waitFor(() => expect((result.current.gate as { status?: string }).status).toBe("failed"));
-    });
-
-    it("un-witnessed order: no read is made, and the gate is present with the trade unverified", async () => {
-        mocks.witnessed.mockReturnValue(null);
-        const { result } = renderHook(() => useWithdrawGate(TARGET));
-        await waitFor(() => expect((result.current.gate as { status?: string }).status).toBe("present"));
-        const gate = result.current.gate;
-        expect(gate.status === "present" && gate.value.unverifiedCount).toBe(1);
-        expect(gate.status === "present" && gate.value.canWithdraw).toBe(true);
-        expect(mocks.fetchAgreement).not.toHaveBeenCalled();
     });
 });

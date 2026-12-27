@@ -8,9 +8,9 @@
  * and the SDK's own verifier judges them.
  *
  * Proves: a third wallet's message, signed by its own key and naming itself,
- * sets nothing; the counterparty's signed message sets the peer key and the
- * blob. A message naming the counterparty but signed by another key, and one
- * signed for another recipient or deployment, are held by
+ * sets nothing. The counterparty's signed message setting the peer key and
+ * the blob, a message naming the counterparty but signed by another key, and
+ * one signed for another recipient or deployment, are held by
  * `ceremonySignedMessages.test.tsx`. Does not prove: the secrecy of the
  * sealing itself, which is the SDK's (`sdk/tests/handoff.test.ts`, golden
  * vectors).
@@ -89,12 +89,5 @@ describe("useCeremonyChannel accepts the counterparty's signed messages only", (
         expect(await refusals()).toEqual(["wrong-sender", "wrong-sender"]);
         expect(result.current.peerPubKey).toBeNull();
         expect(result.current.received).toBeNull();
-    });
-
-    it("the counterparty's signed message sets the peer key and the blob", async () => {
-        const { result } = await mounted();
-        await emit(PEER_ACCOUNT, PEER, "peer");
-        await waitFor(() => expect(result.current.received).toBe("decrypted:blob-peer"));
-        expect(result.current.peerPubKey).toBe("0xpeer");
     });
 });
