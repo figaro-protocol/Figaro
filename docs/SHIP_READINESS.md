@@ -400,8 +400,6 @@ the batch's gas, from an allowance the party's wallet grants its operator, and
 lands both with the batch (`docs/DESIGN_DECISIONS.md` § 62,
 `prover/sequencer/README.md` § "What an order pays"). Left:
 
-- **The check below, in a browser.** The devnet specs of the `devnet-relay`
-  project send paid orders through a stand-in wallet; run them in CI.
 - **A real wallet.** One order paid through MetaMask on Sepolia. Its
   documentation lists the kind the site asks for, `native-token-allowance`, from
   version 13.32.1
@@ -422,6 +420,10 @@ order. A control for the reader to sort them by a column is not built.
 
 Check: on the local chain, a batch the relay lands carries each committed order's
 three shares in the same transaction, and a batch whose shares fail does not land.
+CI runs both: `frontend/tests/e2e/batch-events.devnet.spec.ts` reads the three
+shares, and `sdk/tests/batch-revoke-e2e.test.ts` the batch that does not land.
+`frontend/tests/e2e/relay-transport.devnet.spec.ts` reads the allowance request,
+made of a stand-in wallet.
 
 ## Deployment verification, on every chain
 
