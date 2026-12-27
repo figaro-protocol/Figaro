@@ -247,7 +247,7 @@ jobs:
                   # job until § 14 reads it again.
                   m="$RUNNER_TEMP/mutants/mutants.out"
                   cat > "$RUNNER_TEMP/read.txt" <<'READ'
-                  lib/src/operation_stream.rs:142:66: replace + with *
+                  lib/src/operation_stream.rs:125:66: replace + with *
                   READ
                   sed -i 's/^ *//' "$RUNNER_TEMP/read.txt"
                   [ -s "$m/missed.txt" ] || { echo "::error::cargo-mutants exited 2 and listed no missed mutant"; exit 1; }
