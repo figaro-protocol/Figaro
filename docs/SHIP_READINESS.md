@@ -530,7 +530,7 @@ SEAL Certifications is scored as an internal self-assessment of the project's ow
 
 **The level adopted.** [M]. Every requirement at [S], [M] and [Q], and every Recommended Good Practice [GP], has a row: 22 at [S], 24 at [M], 24 at [Q] and 11 [GP], 81 in all. A requirement of an earlier version is scored only where version 3 names it as an Overriding Requirement. The set of called contracts is open by design: the Core calls any ERC-20 token. So [M] Protect External Calls is N/A by design, and [M] is reached through the [Q] override set for external calls: Verify External Calls, Document Contract Logic, Document System Architecture, Implement as Documented. That set also stands in for [S] Use Check-Effects-Interaction.
 
-**Counts by status.** Holds 47. Not proven 11. Open 5. N/A by design 7. N/A 7. Accepted limit 4. Total 81.
+**Counts by status.** Holds 48. Not proven 11. Open 4. N/A by design 7. N/A 7. Accepted limit 4. Total 81.
 
 **At [M] the code does not yet conform.** The row "Pass Security Level [S]" is Open: one [S] row is Open and one is Not proven. Two other [M] rows are Not proven.
 
