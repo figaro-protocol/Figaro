@@ -24,9 +24,8 @@
  * that the message is sealed to this wallet's key and that the reply key, if
  * any is answered to, is the counterparty's.
  */
-import { bytesToHex } from "viem";
 import { MAX_COMMITMENT_PAYLOAD_BYTES, deserializeCommitmentPayload, payloadOverLimit, type CommitmentPayload } from "../agent/coordination.js";
-import { computeOrderHash } from "../commitments.js";
+import { computeOrderHash, random32Bytes } from "../commitments.js";
 import { isPlainRecord, isAddressHex, type Address } from "../types.js";
 import {
     isEncapsulatedKey,
@@ -62,8 +61,7 @@ const BASE64URL_RE = /^[A-Za-z0-9_-]+$/;
 
 /** 32 random bytes as `0x` and 64 lowercase hex characters. */
 export function newThreadId(): string {
-    const bytes = crypto.getRandomValues(new Uint8Array(32));
-    return bytesToHex(bytes);
+    return random32Bytes();
 }
 
 /** The message's fields in their one spelling, or a `malformed` or
