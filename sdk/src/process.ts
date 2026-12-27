@@ -24,7 +24,7 @@ import {
     distinctClauseKeys,
     buildLeafInclusionProof,
     buildMerkleRoot,
-    canonicalize,
+    canonicalBytes,
     canonicalContentHash,
     computeClauseLeaf,
     PROVENANCE_LEAF_KEY,
@@ -342,7 +342,7 @@ export function agreementLeafBytes(entry: Pick<ProcessDesignAgreement, "clauses"
         if (seen.has(label)) throw new Error(`entry ${i} follows names entry ${label} twice`);
         seen.add(label);
     }
-    return toHex(new TextEncoder().encode(canonicalize({ agreement: i, clauses: entry.clauses ?? {}, follows })));
+    return canonicalBytes({ agreement: i, clauses: entry.clauses ?? {}, follows });
 }
 
 /** The two format keys an agreement hash may never be: the provenance leaf's
