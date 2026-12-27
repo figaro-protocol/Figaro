@@ -42,6 +42,7 @@ import { extractProcessLogs } from "@/lib/data/audit/processLogsExtract";
 import type { Order } from "@/lib/core/store";
 import { keyOf, pinSpec, primeClauseSpecs } from "./primeClauseSpecs";
 import { storageEntries, storageRefusesWrites } from "../support/browserState";
+import golden from "../../../test/fixtures/witness-content-golden.json";
 import { loadPinned, loadPinnedSpecs } from "../support/pinnedSpec";
 import { AGREEMENT_HASH, COMPOSITION } from "../support/parties";
 import { clauseBlock, termClause } from "../support/termClause";
@@ -52,7 +53,7 @@ const H = { address: "0x00000000000000000000000000000000000000a1", chainId: 3133
 
 // Kubo 0.42 golden vector: these exact bytes block/put to this exact Key.
 const GOLDEN_BYTES = new Uint8Array([0, 0, 0, 1, ...new TextEncoder().encode("hello-witness-content")]);
-const GOLDEN_REF = "0xf79b5d7502f9be068188a0f4a287418d11bd6e8aaa42c3ba28777e707571b7d6";
+const GOLDEN_REF = golden.ref as `0x${string}`;
 const GOLDEN_KUBO_KEY = "bafkrwihxtnoxkaxzxydidcfa6srioqmncg6w5cvkilb3ukdxpzyhk4nx2y";
 /** A witness content address written out here, not through the SDK: the
  *  multibase prefix `f`, CIDv1, the raw codec and keccak-256 at 32 bytes, then

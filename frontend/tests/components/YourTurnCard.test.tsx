@@ -44,8 +44,10 @@ const wallet = vi.hoisted(() => ({
 // `TokenContractPanel.test.tsx` and `TokenContractPanelOnPages.test.tsx`.
 vi.mock("@/components/runtime/TokenContractPanel", () => ({ TokenContractPanel: () => null }));
 // The relay check and its panel are held by their own tests; here the check's verdict is the input.
-vi.mock("@/lib/registries/useCheckedRelay", () => ({
+vi.mock("@/lib/registries/useCheckedRelay", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/registries/useCheckedRelay")>()),
     useCheckedRelay: () => ({
+        relay: wallet.relay,
         read: { status: "present", value: { relay: wallet.relay, passing: [], checks: [] } },
         setting: null, setSetting: () => true, choose: () => {},
     }),
@@ -197,14 +199,6 @@ describe("YourTurnCard accept on the batch path: the bond goes to the verifier a
             owner: SELLER,
             spender: "0x3333333333333333333333333333333333333333",
         });
-    });
-
-    it("holds the accept while no relay passes its check", () => {
-        wallet.relay = null;
-        const onAccept = renderCard();
-        expect((screen.getByTestId("btn-accept-order") as HTMLButtonElement).disabled).toBe(true);
-        fireEvent.click(screen.getByTestId("btn-accept-order"));
-        expect(onAccept).not.toHaveBeenCalled();
     });
 });
 

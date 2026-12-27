@@ -208,8 +208,8 @@ export function createCapabilityExecutors(deps: CapabilityExecutorDeps) {
         const isLadder = action.ladderField !== undefined && action.eventCode !== undefined;
         // Every attestation's content is encoded over the set its stage
         // selects (`attestationContentFields`: `stages[stage]` where the spec
-        // declares it, else the top-level fields), the rule the SDK and the
-        // proof program apply; a ladder event is no exception.
+        // declares it, else the top-level fields), the SDK's rule
+        // (`contentFieldsFor`); a ladder event is no exception.
         const encodeAt = { stage: action.stage };
         let content: Hex | undefined;
         if (action.reasserts) {

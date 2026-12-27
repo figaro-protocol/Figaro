@@ -3,8 +3,9 @@
  * fetcher. A gateway that did not answer with the document is a read that
  * failed: the fetch rejects, and `readNetwork` reads it `failed`. A document
  * that the network did answer for, and that is no document here (an http(s)
- * URI, bytes that do not hash to the URI's CID, bytes that do not parse, a
- * shape the parser refuses, a body over the size cap), is null: absence.
+ * URI, bytes that do not parse, a shape the parser refuses, a body over the
+ * size cap), is null: absence. Bytes that do not hash to the URI's CID are
+ * held by `memberDocumentContentAddress.test.ts`.
  * A failure is never cached, so the next read asks the gateway again.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -41,11 +42,6 @@ describe("a member document: a gateway that did not answer is failed, a document
         await expect(f.fetch(uriOfText(DOC))).rejects.toThrow();
         vi.stubGlobal("fetch", vi.fn(async () => new Response(DOC, { status: 200 })));
         expect(await f.fetch(uriOfText(DOC))).toEqual({ name: "the member's own words" });
-    });
-
-    it("bytes that do not hash to the URI's CID: null, never a rejection", async () => {
-        vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ name: "words the gateway chose" }), { status: 200 })));
-        expect(await fetcher().fetch(uriOfText(DOC))).toBeNull();
     });
 
     it("bytes that hash to the CID and do not parse, or parse to a shape the parser refuses: null", async () => {

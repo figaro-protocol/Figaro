@@ -76,7 +76,7 @@ export function useCommitActReads(
     const seller = commitment?.seller;
     const relayParties = useMemo(() => (buyer && seller ? [buyer, seller] as `0x${string}`[] : []), [buyer, seller]);
     const relays = useCheckedRelay(relayParties, onBatchPath);
-    const relay = relays.read.status === "present" ? relays.read.value.relay : null;
+    const relay = relays.relay;
     // No act while the path is read, or on the batch path with no relay in use.
     const pathReady = orderPath === "direct" || (onBatchPath && relay !== null);
 

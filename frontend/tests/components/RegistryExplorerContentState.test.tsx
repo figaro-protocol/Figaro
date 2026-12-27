@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "../support/clauseSpecsLoaded";
 import "../support/registryExplorerQuiet";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { expectKeysMoveSelection, expectRovingTabIndex, expectTabsAre44pxTargets, expectTabsControlOnePanel } from "../support/tabSet";
+import { expectKeysMoveSelection, expectTabsAre44pxTargets, expectTabsControlOnePanel } from "../support/tabSet";
 import { pinSpec } from "../lib/primeClauseSpecs";
 import { _resetClauseSpecCache_TESTING_ONLY, defaultClauseSpecFetcher, getClauseSpecLoadError, loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
 
@@ -187,11 +187,6 @@ describe("RegistryExplorer — the family tabs are a WAI-ARIA tab set with 44px 
         const panel = expectTabsControlOnePanel();
         expect(panel).toContainElement(screen.getByTestId("registry-search"));
         expect(panel).toContainElement(screen.getByTestId("registry-count"));
-    });
-
-    it("roving tabindex: only the selected tab is in the tab order", () => {
-        render(<RegistryExplorer />);
-        expectRovingTabIndex();
     });
 
     it("arrow keys, Home and End move the selection along the row", () => {

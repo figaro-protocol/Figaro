@@ -95,8 +95,8 @@ export function ContentDeliveryPanel({ orderHash, clauseKey, buyer, seller, path
             const bytes = new Uint8Array(await file.arrayBuffer());
             // The completion evidence the spec marks, prepared before the
             // send so a private set's blinding value travels sealed in the
-            // envelope; the coordinator merkle-binds the content, and the
-            // submitter keeps a private set's content before sending, as
+            // envelope; the coordinator proves the clause leaf, not the content.
+            // The submitter keeps a private set's content before sending, as
             // for every filing.
             const spec = getClauseSpec(clauseKey);
             if (!spec) throw new Error(`Clause spec not loaded: ${clauseKey}`);

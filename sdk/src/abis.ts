@@ -124,11 +124,11 @@ export const ATTESTATION_COORDINATOR_ABI = parseAbi([
     "function core() view returns (address)",
     // Both paths take the full Commitment(s) so the coordinator can
     // recover `checkoutHash` without new FigaroCore state, and carry the clause
-    // FINGERPRINT `clauseDataHash` (`keccak256(clauseData)`) + merkle `proof` so
+    // FINGERPRINT `clauseDataHash` (`hashClauseData`) + merkle `proof` so
     // the clause is provably part of the signed agreement. The content
     // FINGERPRINT `contentRef` (`keccak256(content)`) is supplied too — never the
     // preimage, so a `private` clause's plaintext never touches public calldata;
-    // it lives off-chain (encrypted IPFS) bound to this hash. There is no on-chain
+    // it stays off-chain, bound to this hash. There is no on-chain
     // clause-content validator. Matches the batched path's bytes32 convention.
     `function attestAsSeller(${COMMITMENT_TUPLE} target, bytes32 clauseId, uint8 stage, bytes32 clauseDataHash, bytes32[] proof, bytes32 contentRef) external`,
     `function attestAsBuyer(${COMMITMENT_TUPLE} target, bytes32 clauseId, uint8 stage, bytes32 clauseDataHash, bytes32[] proof, bytes32 contentRef) external`,

@@ -89,11 +89,11 @@ export interface AttestAction extends BaseAction {
      * inclusion-proof gate reject the call.
      */
     clauseId?: Hex;
-    /** Optional stage; executor default is 1. */
+    /** Optional stage; the executor reads `inputs.attestation.stage`. */
     stage?: number;
-    /** Optional ABI-encoded content the executor fingerprints into `contentRef`
-     *  (`keccak256`). Omit to RE-ASSERT the committed clause — the executor then
-     *  defaults `contentRef` to the clause's own fingerprint. */
+    /** Optional content. The executor does not read it and has no default: the
+     *  caller passes `contentRef` in `inputs.attestation` — `keccak256(content)`,
+     *  or the clause's own fingerprint to RE-ASSERT the committed clause. */
     content?: Hex;
 }
 

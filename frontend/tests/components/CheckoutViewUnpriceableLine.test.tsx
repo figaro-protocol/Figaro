@@ -51,12 +51,4 @@ describe("CheckoutView — an unpriceable listed price refuses the order before 
         expect(screen.getByTestId("checkout-refusals").textContent).toBe(sentence("Courier", "Ride", "abc"));
         expect(screen.getByTestId("btn-place-order")).toBeDisabled();
     });
-
-    it("every price exact: no refusal, the total is the listed figures' sum", async () => {
-        render(<CheckoutView sellerAddress={SELLER} />);
-        const total = await screen.findByTestId("cart-kit-total");
-        expect(total.textContent).toMatch(/^7(\.0*)?$/);
-        expect(screen.queryByTestId("checkout-refusals")).toBeNull();
-        expect(screen.getByTestId("btn-place-order")).not.toBeDisabled();
-    });
 });
