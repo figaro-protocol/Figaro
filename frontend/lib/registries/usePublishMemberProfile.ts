@@ -44,7 +44,7 @@ import { membersRegistryCall } from "@/lib/registries/useMembersRegistry";
 import { MEMBERS_REGISTRY_NAME, NO_STAKE_CLIENT, readRegistrationDeposit } from "@/lib/registries/registrationDeposit";
 import { DEFAULT_IPFS_SERVICE } from "@/lib/shared/ipfsService";
 import { publishMemberCatalog } from "@/lib/registries/catalogPublisher";
-import { getMembersRegistry } from "@/lib/registries/contracts";
+import { getMembersRegistry } from "@/lib/core/contracts";
 import type { Abi } from "viem";
 import {
     MEMBERS_REGISTRY_ABI,

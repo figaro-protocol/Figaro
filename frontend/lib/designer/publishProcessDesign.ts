@@ -52,7 +52,7 @@ import {
 import { snapshotToProcessDesign } from "@/lib/designer/draftToProcessDesign";
 import { specSource } from "@/lib/shared/clauseSpecSource";
 import { hexEqual } from "@/lib/shared/evm";
-import { AGREEMENT_KIND, KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, getKeyRegistry } from "@/lib/registries/contracts";
+import { AGREEMENT_KIND, KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, getKeyRegistry } from "@/lib/core/contracts";
 import {
     readAgreementBinding,
     agreementRegisterRevertMessage,

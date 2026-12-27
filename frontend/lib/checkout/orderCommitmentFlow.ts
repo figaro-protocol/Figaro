@@ -53,8 +53,7 @@ import {
     type FollowedOrderRead,
 } from "@figaro-protocol/sdk";
 import { formatValidationErrors } from "@figaro-protocol/sdk/clauses";
-import { CONTRACTS } from "@/lib/core/contracts";
-import { REGISTRY_CONTRACTS } from "@/lib/registries/contracts";
+import { CONTRACTS, REGISTRY_CONTRACTS } from "@/lib/core/contracts";
 import { cachedGetContractEvents, historyDisagreements, historyRead } from "@/lib/core/eventCache";
 import { disagreementsAmong } from "@/lib/core/useHistoryDisagreements";
 import { historyDisagreementSentence } from "@/lib/shared/historyDisagreementText";
