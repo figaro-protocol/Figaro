@@ -18,7 +18,7 @@ entry may have undone it. What holds now is in the documents and the code.
 ### Comments and documents about attestations brought to the code
 
 No behaviour changes. In the SDK, the site, the documents, the manual and two test files, statements
-about an attestation's content, its clause data hash, its filing through a relay and one line pointer
+about an attestation's content, its clause data hash, its filing through a relay and two line pointers
 now say what the code does. The header of `HalmosKeyRegistry.t.sol` states P2 to P4 as its tests
 hold them.
 
