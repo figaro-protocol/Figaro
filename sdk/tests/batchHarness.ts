@@ -194,6 +194,10 @@ export async function sendCall(
     return receipt;
 }
 
+/** Deploy a list of keys from `wallet`, its deposit `REGISTRATION_DEPOSIT`. */
+export const deployKeyRegistry = (publicClient: PublicClient, wallet: Wallet): Promise<Address> =>
+    deployContract(publicClient, wallet, parseAbi(["constructor(uint256 _registrationDeposit)"]), loadBytecode("KeyRegistry.sol/KeyRegistry.json"), [REGISTRATION_DEPOSIT]);
+
 /** Deploy the batch-path stack from `deployerWallet`. */
 export async function deployBatchStack(
     publicClient: PublicClient,
@@ -211,11 +215,7 @@ export async function deployBatchStack(
         [mockVerifierAddress, embeddedVkey()],
     );
 
-    const keyRegistryAddress = await deploy(
-        parseAbi(["constructor(uint256 _registrationDeposit)"]),
-        loadBytecode("KeyRegistry.sol/KeyRegistry.json"),
-        [REGISTRATION_DEPOSIT],
-    );
+    const keyRegistryAddress = await deployKeyRegistry(publicClient, deployerWallet);
     // The accounts and the contracts the orders pay through.
     await installDelegationFramework(publicClient);
 
@@ -249,13 +249,21 @@ const FRAMEWORK = (
     ) as DelegationFramework
 ).contracts;
 
-/** Set the framework's code at its own addresses on a local Anvil, where a
+/** Set a fixture's runtime code at its own address on a local Anvil, where a
  *  public chain already holds it. */
+async function installCode(publicClient: PublicClient, { address, code, codeHash }: { address: Address; codeHash: Hex; code: Hex }): Promise<void> {
+    expect(keccak256(code)).toBe(codeHash);
+    await publicClient.request({ method: "anvil_setCode" as never, params: [address, code] as never });
+}
+
 async function installDelegationFramework(publicClient: PublicClient): Promise<void> {
-    for (const { address, code, codeHash } of Object.values(FRAMEWORK)) {
-        expect(keccak256(code)).toBe(codeHash);
-        await publicClient.request({ method: "anvil_setCode" as never, params: [address, code] as never });
-    }
+    for (const contract of Object.values(FRAMEWORK)) await installCode(publicClient, contract);
+}
+
+/** Multicall3, which carries the order fee beside a direct-path commit. */
+export async function installMulticall3(publicClient: PublicClient): Promise<void> {
+    const fixture = fs.readFileSync(path.join(REPO_ROOT, "scripts/fixtures/multicall3-runtime-code.json"), "utf-8");
+    await installCode(publicClient, JSON.parse(fixture));
 }
 
 /** Give each wallet's account the framework's EIP-7702 code, by an

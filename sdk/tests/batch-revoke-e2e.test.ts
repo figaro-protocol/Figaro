@@ -1,5 +1,6 @@
 /**
- * E2E integration test: the relay's deterministic-revert arm.
+ * E2E integration test: what fails while a batch is in flight. The relay's
+ * deterministic-revert arm first:
  *
  * A seller whose bond passed the relay's funding check revokes its allowance
  * while the batch is being proved. The batch's settleBatch is refused by the
@@ -29,9 +30,14 @@
  *      alone; seller B's bond never moved
  *   5. Assert from /status: dead_lettered_ops rose by exactly one, the last
  *      error names seller B's revocation; nothing is left pending
+ *
+ * Then the order fee (docs/DESIGN_DECISIONS.md § 62): the founder refuses its
+ * share after the relay has sent a batch and before it is mined. The
+ * transaction that carries the shares and `settleBatch` reverts whole, so no
+ * order of the batch is committed and nothing is paid.
  */
 
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import {
     createPublicClient,
     createTestClient,
@@ -65,6 +71,8 @@ import {
     grantAllowance,
     installAccountCode,
     MOCK_ERC20_ABI,
+    ORDER_FEE_DAO,
+    ORDER_FEE_FOUNDER,
     removeRelayState,
     signRootOrder,
     tokenBalances,
@@ -98,7 +106,7 @@ const ASSEMBLING = /Assembling batch.*?ops\W*=\W*(\d+)/;
 // eslint-disable-next-line no-control-regex
 const stripAnsi = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
 
-describe("Batch E2E: a revocation mid-flight dead-letters the revoker alone", () => {
+describe("Batch E2E: what fails while a batch is in flight", () => {
     const transport = http(ANVIL_URL);
     const publicClient = createPublicClient({ chain: foundry, transport });
     const testClient = createTestClient({ chain: foundry, transport, mode: "anvil" });
@@ -301,5 +309,63 @@ describe("Batch E2E: a revocation mid-flight dead-letters the revoker alone", ()
         expect(lastError).toContain("revoked after the funding check");
         expect(lastError.toLowerCase()).toContain(`seller ${sellerBAccount.address.toLowerCase()}`);
         expect(lastError).toContain("allows 0 to the verifier");
+    }, 15 * 60_000);
+
+    it("a batch whose fee shares fail does not land: no order of it is committed and nothing is paid", async () => {
+        await fundBonds(publicClient, deployerWallet, tokenAddress, batchVerifierAddress, [
+            [buyerWallet, bonds.buyerBond],
+            [sellerAWallet, bonds.sellerBond],
+        ]);
+        const quote = await sequencerClient.quote();
+        const allowance = await grantAllowance(publicClient, buyerWallet, quote.operator, batchOrderCost(quote, true).allowance, 1n);
+        const { commitment, buyerSig, sellerSig } = await signRootOrder(publicClient, buyerWallet, sellerAWallet, {
+            verifier: batchVerifierAddress, token: tokenAddress, payment: PAYMENT, checkoutHash: keccak256(word(3n)), salt: 3n,
+        });
+        const orderHash = computeOrderHash(commitment, CHAIN_ID, batchVerifierAddress);
+        const chainFacts = async () => ({
+            verifier: await verifierState(publicClient, batchVerifierAddress),
+            tokens: await tokenBalances(publicClient, tokenAddress, buyerAccount.address, sellerAAccount.address, batchVerifierAddress),
+            eth: await Promise.all([buyerAccount.address, ORDER_FEE_DAO, ORDER_FEE_FOUNDER].map((address) => publicClient.getBalance({ address }))),
+        });
+        const before = await chainFacts();
+
+        // Nothing is mined until the test says so: the relay's transaction,
+        // which the node accepted at its estimate, waits in the pool.
+        await testClient.setAutomine(false);
+        try {
+            await sequencerClient.submitCommit(commitment, buyerSig, sellerSig, batchPayment(undefined, allowance));
+            const sent = await vi.waitFor(async () => {
+                const pending = await publicClient.getBlock({ blockTag: "pending", includeTransactions: true });
+                const found = pending.transactions.find((tx) => tx.from.toLowerCase() === quote.operator.toLowerCase());
+                expect(found, "the relay sent the batch").toBeDefined();
+                return found!;
+            }, { timeout: 3 * 60_000, interval: 500 });
+            expect(sent.to?.toLowerCase(), "the batch goes through the operator's own account, which pays the shares")
+                .toBe(quote.operator.toLowerCase());
+
+            // The founder's account now refuses ETH: its share is the last of
+            // the three, after the allowance is drawn and before settleBatch.
+            await testClient.setCode({ address: ORDER_FEE_FOUNDER, bytecode: "0xfe" });
+            await testClient.mine({ blocks: 1 });
+            const receipt = await publicClient.waitForTransactionReceipt({ hash: sent.hash });
+            // Stopped before it can plan the batch again, without the founder.
+            await stopSequencer(sequencerProcess!);
+            sequencerProcess = null;
+
+            expect(receipt.status, "the batch transaction reverts").toBe("reverted");
+            expect(
+                await publicClient.getContractEvents({
+                    address: batchVerifierAddress, abi: CORE_ABI, eventName: "OrderCommitted", args: { orderHash }, fromBlock: 0n,
+                }),
+                "no order of the batch is committed",
+            ).toHaveLength(0);
+            expect(await chainFacts(), "no bond is pulled, no allowance drawn, no share paid, the verifier's root unmoved")
+                .toEqual(before);
+        } finally {
+            // A batch the relay sent again before it stopped is not left to be mined.
+            await publicClient.request({ method: "anvil_dropAllTransactions" as never });
+            await testClient.setCode({ address: ORDER_FEE_FOUNDER, bytecode: "0x" });
+            await testClient.setAutomine(true);
+        }
     }, 15 * 60_000);
 });
