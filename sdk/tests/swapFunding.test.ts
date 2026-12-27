@@ -35,6 +35,7 @@ import {
 } from "../src/agent/coordination.js";
 import type { Commitment } from "../src/types.js";
 import { CHAIN_ID, PERMIT2 } from "./parties.js";
+import { SEPOLIA_SWAP_ROUTER } from "../../test/fixtures/tradeAddresses.js";
 
 /** A string constant of a Solidity source, read from the file itself: the
  *  first string literal after `<name> =`, so every type string below is the
@@ -243,7 +244,7 @@ describe("CommitmentPayload — buyerFunding wire format", () => {
 
 describe("readSwapCoordinatorContracts — the coordinator states its Permit2 and router", () => {
     const COORDINATOR = "0x00000000000000000000000000000000000000c0";
-    const ROUTER = "0x3bfa4769fb09eefc5a80d6e87c3b9c650f7ae48e";
+    const ROUTER = SEPOLIA_SWAP_ROUTER.toLowerCase() as `0x${string}`;
 
     it("asks the coordinator for each, and returns what it answers", async () => {
         const asked: { address: string; functionName: string }[] = [];

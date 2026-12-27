@@ -168,8 +168,7 @@ const guard = (coordinator, env) => {
     fs.rmSync(dir, { recursive: true, force: true });
     return { status: r.status, out: r.stdout + r.stderr };
 };
-const ROUTER = "0x3bFA4769FB09eefC5a80d6E87c3B9C650f7Ae48E";
-const PERMIT2 = "0x000000000022D473030F116dDEE9F6B43aC78BA3";
+const { permit2: PERMIT2, sepoliaSwapRouter: ROUTER } = JSON.parse(fs.readFileSync(path.join(root, "test/fixtures/trade-addresses.json"), "utf8"));
 const OTHER = "0x1111111111111111111111111111111111111111";
 
 test("before any broadcast, SWAP_ROUTER and PERMIT2 are the router and the Permit2 the expectations file states", () => {
