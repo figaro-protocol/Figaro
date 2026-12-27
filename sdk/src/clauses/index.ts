@@ -64,7 +64,7 @@ export type {
     ValidateOptions,
 } from "./validate.js";
 
-export { validateContent, validateSignedContent } from "./validate.js";
+export { formatValidationErrors, validateContent, validateSignedContent } from "./validate.js";
 
 // Linear-time matching of an untrusted field `pattern`: the one matcher both
 // off-chain validation and the frontend field inputs use.

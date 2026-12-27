@@ -40,6 +40,7 @@ import type {
 import { publishMemberCatalog } from "@/lib/registries/catalogPublisher";
 import { OnboardingCatalogForm } from "@/components/members/OnboardingCatalogForm";
 import { profileDraftOf } from "@/lib/registries/onboardingState";
+import { DEFAULT_CATALOG_VERSION } from "@/lib/registries/defaultCatalogVersion";
 
 export function MemberEditCatalog() {
     const [existingCatalog, setExistingCatalog] = useState<MemberCatalogMetadata | null>(null);
@@ -72,6 +73,9 @@ export function MemberEditCatalog() {
     });
     const { existingProfile, markReadAbsent, markReadFailed, address } = editor;
 
+    // Whose catalog this is: the profile's own subject, else the wallet.
+    const subjectAddress = (existingProfile?.subjectAddress ?? address) as `0x${string}`;
+
     // Fetch the catalog JSON the profile references via
     // `catalogURI`, once the shared scaffold has the profile.
     useEffect(() => {
@@ -83,9 +87,9 @@ export function MemberEditCatalog() {
                     // Edge: a profile without a catalog. Treat as
                     // an empty starting point for editing.
                     setExistingCatalog({
-                        subjectAddress: existingProfile.subjectAddress ?? (address as `0x${string}`),
+                        subjectAddress,
                         items: [],
-                        version: "1.0.0",
+                        version: DEFAULT_CATALOG_VERSION,
                     });
                     return;
                 }
@@ -106,7 +110,7 @@ export function MemberEditCatalog() {
         return () => {
             canceled = true;
         };
-    }, [existingProfile, address, markReadAbsent, markReadFailed]);
+    }, [existingProfile, subjectAddress, markReadAbsent, markReadFailed]);
 
     async function handleSave(items: CatalogItemMetadata[], unitSystem: UnitSystem): Promise<void> {
         setSaveError(null);
@@ -127,11 +131,10 @@ export function MemberEditCatalog() {
         setPinningCatalog(true);
         let newCatalogURI: string;
         try {
-            const subjectAddress = (existingProfile?.subjectAddress ?? address) as `0x${string}`;
             const newCatalog: MemberCatalogMetadata = {
                 subjectAddress,
                 items: items,
-                version: existingCatalog?.version ?? "1.0.0",
+                version: existingCatalog?.version ?? DEFAULT_CATALOG_VERSION,
                 unitSystem,
             };
             const result = await publishMemberCatalog(newCatalog);

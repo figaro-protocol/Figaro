@@ -17,6 +17,9 @@ export const BUYER = "0x00000000000000000000000000000000000000b1" as const;
 export const SELLER = "0x00000000000000000000000000000000000000a1" as const;
 export const SELLER_2 = "0x00000000000000000000000000000000000000a2" as const;
 export const TOKEN = "0x00000000000000000000000000000000000000c1" as const;
+/** Two more tokens, where a test names a pair. */
+export const TOKEN_A = "0x1111111111111111111111111111111111111111" as const;
+export const TOKEN_B = "0x2222222222222222222222222222222222222222" as const;
 /** A token's address in checksum case, as a design's clause pins one. */
 export const PINNED_TOKEN = "0x6Bb43E3C52dd24CEeD652B9069A97cc9E21c99EB" as const;
 /** The registrant of a process design. */
@@ -31,6 +34,9 @@ export const WALLET = ANVIL_ACCOUNTS[1].toLowerCase() as Hex;
 export const CORE = "0x1111111111111111111111111111111111111111" as const;
 export const VERIFIER = "0x2222222222222222222222222222222222222222" as const;
 export const COORDINATOR = "0x3333333333333333333333333333333333333333" as const;
+
+/** An order's `checkoutHash`, where nothing recomputes it. */
+export const CHECKOUT = "0x00000000000000000000000000000000000000000000000000000000000000a1" as const;
 
 /** The two hashes an agreement's provenance leaf holds. */
 export const COMPOSITION = `0x${"9a".repeat(32)}` as Hex;

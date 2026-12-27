@@ -51,6 +51,33 @@ async function withCeremonyKeypair<R>(
  *  holds — the sender's identity on an untrusted transport. */
 export type SignChannelAuth = (fields: HandoffMessageFields) => Promise<`0x${string}`>;
 
+/** Send this ceremony's own public key to the counterparty, wallet-signed. */
+async function sendOwnPubkey(
+    channel: HandoffChannel,
+    params: {
+        myAddress: string;
+        recipientAddress: string;
+        ceremonyId: string;
+        signAuth: SignChannelAuth;
+    },
+    publicKeyHex: string,
+): Promise<void> {
+    const ts = Date.now();
+    const sig = await params.signAuth({
+        kind: "ECDH_PUBKEY", ceremony: params.ceremonyId,
+        sender: params.myAddress as `0x${string}`, recipient: params.recipientAddress as `0x${string}`,
+        ts, body: publicKeyHex,
+    });
+    await channel.sendEcdhPubkey({
+        recipientAddress: params.recipientAddress,
+        orderId: params.ceremonyId,
+        pubKeyHex: publicKeyHex,
+        senderAddress: params.myAddress,
+        sig,
+        ts,
+    });
+}
+
 /** Step 1 — request: per-ceremony ephemeral keypair created (idempotent,
  *  sessionStorage) and its public key sent, wallet-signed. Returns the
  *  public key sent. */
@@ -64,20 +91,7 @@ export async function requestCeremonyKey(
     },
 ): Promise<string> {
     return withCeremonyKeypair(params.myAddress, params.ceremonyId, async (keypair) => {
-        const ts = Date.now();
-        const sig = await params.signAuth({
-            kind: "ECDH_PUBKEY", ceremony: params.ceremonyId,
-            sender: params.myAddress as `0x${string}`, recipient: params.recipientAddress as `0x${string}`,
-            ts, body: keypair.publicKeyHex,
-        });
-        await channel.sendEcdhPubkey({
-            recipientAddress: params.recipientAddress,
-            orderId: params.ceremonyId,
-            pubKeyHex: keypair.publicKeyHex,
-            senderAddress: params.myAddress,
-            sig,
-            ts,
-        });
+        await sendOwnPubkey(channel, params, keypair.publicKeyHex);
         return keypair.publicKeyHex;
     });
 }
@@ -100,21 +114,9 @@ export async function sendCeremonyBlob(
         const blobB64 = await answerExchange(params.plain, params.recipientPubKeyHex);
         // Our own key travels with the answer, so the counterparty can send
         // content back.
+        await sendOwnPubkey(channel, params, keypair.publicKeyHex);
         const sender = params.myAddress as `0x${string}`;
         const recipient = params.recipientAddress as `0x${string}`;
-        const pubkeyTs = Date.now();
-        const pubkeySig = await params.signAuth({
-            kind: "ECDH_PUBKEY", ceremony: params.ceremonyId, sender, recipient,
-            ts: pubkeyTs, body: keypair.publicKeyHex,
-        });
-        await channel.sendEcdhPubkey({
-            recipientAddress: params.recipientAddress,
-            orderId: params.ceremonyId,
-            pubKeyHex: keypair.publicKeyHex,
-            senderAddress: params.myAddress,
-            sig: pubkeySig,
-            ts: pubkeyTs,
-        });
         const blobTs = Date.now();
         const blobSig = await params.signAuth({
             kind: "ECDH_WRAPPED_KEY", ceremony: params.ceremonyId, sender, recipient,

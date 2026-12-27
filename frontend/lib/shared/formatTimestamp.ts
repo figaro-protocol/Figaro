@@ -18,6 +18,12 @@ export function formatBlockTimestamp(
     return new Date(Number(unixSeconds) * 1000).toLocaleString(undefined, options);
 }
 
+/** A unix-SECONDS timestamp (chain domain) as ISO 8601 UTC text, the form a
+ *  record states a moment in. */
+export function isoBlockTimestamp(unixSeconds: number): string {
+    return new Date(unixSeconds * 1000).toISOString();
+}
+
 /** Render a wall-clock MILLISECONDS timestamp (Date.now() domain) as a
  *  relative age — "just now", "42s ago", "5m ago", "3h ago" — falling back
  *  to the locale's full date-time past a day. The single copy that replaces

@@ -397,15 +397,26 @@ export function useCeremonyPanel<T>(options: UseCeremonyPanelOptions<T>) {
         build: (ctx: {
             channel: HandoffChannel;
             address: `0x${string}`;
-            peerPubKey: string;
-            counterparty: string;
-            signAuth: SignAuth;
+            /** Who sends to whom on this order, and under which signature:
+             *  what every codec's send takes beside its payload. */
+            envelope: {
+                myAddress: `0x${string}`;
+                recipientAddress: string;
+                orderId: string;
+                recipientPubKeyHex: string;
+                signAuth: SignAuth;
+            };
         }) => Promise<CeremonyDelivery<R>>,
     ): Promise<R | undefined> => {
         if (!channel || !address || !peerPubKey || !signAuth || !role) return undefined;
         return run(failureMessage, async () => {
             const { attestation, result } = await build({
-                channel, address, peerPubKey, counterparty, signAuth,
+                channel,
+                address,
+                envelope: {
+                    myAddress: address, recipientAddress: counterparty, orderId: orderHash,
+                    recipientPubKeyHex: peerPubKey, signAuth,
+                },
             });
             if (attestation) {
                 await attestationActions.submitAttestation(role, {

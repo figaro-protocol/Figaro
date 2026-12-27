@@ -13,10 +13,12 @@
  *   checkout → the buyer, in the UI, is offered both paths, picks the batch
  *              path, approves its bond to the batch verifier and signs for
  *              the verifier's domain; the order is relayed to the seller
- *   accept   → the seller, in the UI, approves its bond to the verifier,
- *              counter-signs, and the app sends the order to the relay, which
- *              the page reads from the seller's profile and checks against
- *              the chain
+ *   accept   → the seller, in the UI, approves its bond to the verifier and
+ *              reads the confirmation that states the ETH allowance, then
+ *              counter-signs; its wallet is asked for that allowance to the
+ *              relay's operator (ERC-7715), and the app sends the order to the
+ *              relay, which the page reads from the seller's profile and
+ *              checks against the chain
  *   attest   → the seller advances the probe ladder on the order page; the
  *              app signs under the verifier's domain and sends it to the relay
  *   resolve  → the buyer resolves on the order page, the same way
@@ -35,7 +37,7 @@
  * ./scripts/devup.sh (deploy + populate) + Kubo + :3100.
  */
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
-import { type Hex } from 'viem';
+import { formatEther, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
     LOCAL_ANVIL, RPC_URL, confirmAgreementPreviews, discoverAnchoredProcessDesigns, isBindingOf, localPublicClient, memberProfileBindings, readLocalDeploymentConfig,
@@ -44,7 +46,7 @@ import {
 import { attachLocalSigner } from './local-signer';
 import { publishProbeProcessDesign } from './probeProcessDesign';
 import { expectBatchCompleted, requireRelayBinary, withRelay, appOriginOf, takeBatchPath } from './relayProcess';
-import { BATCH_VERIFIER_ABI, CORE_ABI, calculateBonds } from '@figaro-protocol/sdk';
+import { BATCH_VERIFIER_ABI, CORE_ABI, calculateBonds, type ExecutionPermissionRequest } from '@figaro-protocol/sdk';
 import { SequencerClient } from '@figaro-protocol/sdk/agent';
 import { openCheckout, sendSealed, tokenBalance, specKey, tokenAllowance, attestations, openOrderPage, witnessCapability, witnessExecute, seedOneItemSeller, fundDevnetWallets, mintTestTokens, clickResolve, placeOrder, acceptNextOrder, tokenDecimals } from './devnet-steps';
 
@@ -77,8 +79,13 @@ test.describe('RELAY TRANSPORT — a trade on the batch path, every act in the U
         const buyer = privateKeyToAccount(BUYER_KEY);
         const relaySigner = privateKeyToAccount(RELAY_SIGNER_KEY);
         await fundDevnetWallets([designer.address, seller.address, buyer.address, relaySigner.address]);
+        // Every allowance request (ERC-7715) the app makes of a wallet.
+        const allowanceRequests: ExecutionPermissionRequest[] = [];
         await attachLocalSigner(page.context(), {
             accounts: [designer, seller, buyer], chain: LOCAL_ANVIL, rpcUrl: RPC_URL, defaultAccount: designer.address,
+            onRequest: (method, params) => {
+                if (method === 'wallet_requestExecutionPermissions') allowanceRequests.push(params[0] as ExecutionPermissionRequest);
+            },
         });
 
         const balanceOf = (who: Hex) => tokenBalance(token, who);
@@ -155,9 +162,17 @@ test.describe('RELAY TRANSPORT — a trade on the batch path, every act in the U
 
             // ── ACCEPT: the seller counter-signs; the app sends the order to the relay. ──
             const committedBefore = (await committedAt(verifier)).length;
+            let allowanceShown = '';
             await acceptNextOrder(page, seller.address, {
                 onShown: () => expect(page.getByTestId('orders-relay-in-use').first(), 'the card sends through the relay the profile names').toContainText(relay.url, { timeout: 60000 }),
                 enabled: { within: 60000, message: 'the accept opens once the order\'s path and the relay are read' },
+                onPreview: async (modal) => {
+                    await expect(modal.getByTestId('preview-order-fee-batch'), 'the confirmation states the allowance the wallet is asked for next').toContainText(
+                        new RegExp(`your wallet asks you to allow the operator ${relaySigner.address} to draw up to [0-9.]+ ETH for the next \\d+ minutes`, 'i'),
+                    );
+                    allowanceShown = await modal.getByTestId('preview-order-allowance').innerText();
+                    expect(allowanceRequests, 'no wallet is asked before the confirmation').toHaveLength(0);
+                },
             });
             await expect.poll(async () => (await committedAt(verifier)).length, {
                 timeout: 180_000, message: 'the relay lands the batch that carries the commit',
@@ -165,6 +180,10 @@ test.describe('RELAY TRANSPORT — a trade on the batch path, every act in the U
             expect(await committedAt(core), 'FigaroCore emitted no OrderCommitted for this buyer: the order is batch-only').toHaveLength(0);
             const committed = (await committedAt(verifier)).at(-1)!;
             expect(committed.args.seller?.toLowerCase(), 'committed against the bound seller').toBe(seller.address.toLowerCase());
+            expect(
+                allowanceRequests.map((r) => [r.permission.type, r.from.toLowerCase(), r.to.toLowerCase(), `${formatEther(BigInt(r.permission.data.allowanceAmount))} ETH`]),
+                'the seller\'s wallet alone was asked, once, for an ETH allowance to the operator of the amount the confirmation showed',
+            ).toEqual([['native-token-allowance', seller.address.toLowerCase(), relaySigner.address.toLowerCase(), allowanceShown]]);
             const processId = committed.args.processId as Hex;
             const orderHash = committed.args.orderHash as Hex;
             expect(await balanceOf(buyer.address), 'the verifier pulled the buyer bond').toBe(buyerBefore - bonds.buyerBond);

@@ -31,7 +31,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { useConnection } from "wagmi";
 import {
     activeChain,
-    chainById,
+    chainName,
     deploymentOn,
     hrefNaming,
     listedDeployments,
@@ -41,7 +41,7 @@ import {
     showDeployment,
 } from "@/lib/shared/chains";
 import { hexEqual, isValidAddress } from "@/lib/shared/evm";
-import { truncateHex } from "@/lib/shared/formatHex";
+import { shortHash } from "@/lib/shared/formatHex";
 import { useMounted } from "@/lib/shared/useMounted";
 import { isEvidenceDisplayPath } from "@/lib/shared/evidenceDisplayPath";
 import { SHELL_NOTE_CLASS, WARNING_STRIP_CLASS } from "@/components/runtime/shellStripClasses";
@@ -108,9 +108,9 @@ export function PageDeploymentNotice() {
     );
     // Two deployments on one chain are told apart by the head of their Core.
     const label = (record: (typeof others)[number]) => {
-        const name = chainById(record.chainId)?.name ?? `chain ${record.chainId}`;
+        const name = chainName(record.chainId);
         const shared = listedDeployments().filter((r) => r.chainId === record.chainId).length > 1;
-        return shared ? `${name} (Core ${truncateHex(record.figaroCore, { head: 10, tail: 0 })})` : name;
+        return shared ? `${name} (Core ${shortHash(record.figaroCore)})` : name;
     };
     const links = others.map((record) => (
         <a

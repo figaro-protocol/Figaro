@@ -80,8 +80,7 @@ export function AddressDetailPanel({ orderHash, clauseKey, buyer, seller, path }
                 ...(form.handling?.trim() ? { handling: form.handling.trim() } : {}),
             };
             const { blobB64 } = await sendAddressDetail(ctx.channel, {
-                myAddress: ctx.address, recipientAddress: ctx.counterparty, orderId: orderHash,
-                recipientPubKeyHex: ctx.peerPubKey, block, signAuth: ctx.signAuth,
+                ...ctx.envelope, block,
             });
             // Anchor keccak256(blob) on-chain AS the attestation content —
             // hash-only, so the ciphertext never reaches calldata and stays

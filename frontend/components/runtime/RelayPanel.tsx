@@ -19,6 +19,7 @@ import { Input } from "@/components/ui/Input";
 import type { useCheckedRelay } from "@/lib/registries/useCheckedRelay";
 import type { RelayReceipt } from "@/lib/core/useRelayActions";
 import { STORAGE_REFUSED_SETTING } from "@/lib/shared/storage";
+import { isoBlockTimestamp } from "@/lib/shared/formatTimestamp";
 
 /** What the check compared, said once wherever a relay is named. */
 const COMPARED =
@@ -45,7 +46,7 @@ const NO_RELAY_LINE =
 export function relayReceiptLine(receipt: RelayReceipt): string {
     const held = `The relay ${receipt.relayUrl} answered this ${receipt.act} with operation ${receipt.operationId}. It is not on the chain yet; this page shows it once a batch carries it.`;
     if (receipt.act === "commit" && receipt.commitDeadline !== undefined) {
-        const deadline = new Date(Number(receipt.commitDeadline) * 1000).toISOString();
+        const deadline = isoBlockTimestamp(Number(receipt.commitDeadline));
         return `${held} A batch can carry it until the order's commit deadline, ${deadline}; after that the order cannot be committed, and no bond moves.`;
     }
     return `${held} If the relay does not land it, nothing changes on the chain: sign the act again here and send it through another relay.`;

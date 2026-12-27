@@ -6,9 +6,8 @@ import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Select";
-import { bindingIdOf } from "@/lib/shared/bindingId";
 import { ZERO_ADDRESS, hexEqual } from "@/lib/shared/evm";
-import type { ResolutionUniverse, ProcessDesignBindingRecord, CoSellerBinding } from "@figaro-protocol/sdk";
+import { bindingIdOf, type ResolutionUniverse, type ProcessDesignBindingRecord, type CoSellerBinding } from "@figaro-protocol/sdk";
 import { getClauseSpec } from "@/lib/shared/clauseSpecSource";
 import { useRegisteredCatalogs } from "@/lib/registries/useRegisteredCatalogs";
 import { findListingByAddress } from "@/lib/registries/memberListing";
@@ -22,6 +21,7 @@ import { PinnedTokenNote } from "@/components/members/PinnedTokenNote";
 import { ProfileClauseValues } from "@/components/members/ProfileClauseValues";
 import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
 import { OnboardingLoadingCard, OnboardingStepFooter, PUBLISHED_DESIGNS_READ, finishStep, type OnboardingStepChromeProps, toggledSet, useListedProcessDesignChoices, useOnboardingStepState } from "@/components/members/OnboardingStepChrome";
+import { ChoiceRow } from "@/components/ui/ChoiceRow";
 
 /**
  * The process designs step of the onboarding wizard. The member picks which published
@@ -262,17 +262,19 @@ export function OnboardingProcessDesignsForm({
                                 const key = processDesignKey(choice);
                                 const accepts = declaredPaths(pathsByProcessDesign.get(key)).includes(path);
                                 return (
-                                    <label key={path} className="mt-3 mr-4 inline-flex items-center gap-2 text-xs text-ink-body">
-                                        <input
-                                            type="checkbox"
-                                            checked={accepts}
-                                            onChange={() => setPathsByProcessDesign((prev) => new Map(prev).set(key, toggledPath(prev.get(key), path)))}
-                                            data-testid={`seller-process-design-path-${path}-${choice.slug}`}
-                                        />
+                                    <ChoiceRow
+                                        key={path}
+                                        type="checkbox"
+                                        checked={accepts}
+                                        onChange={() => setPathsByProcessDesign((prev) => new Map(prev).set(key, toggledPath(prev.get(key), path)))}
+                                        testId={`seller-process-design-path-${path}-${choice.slug}`}
+                                        className="mt-3 mr-4 inline-flex items-center gap-2 text-xs text-ink-body"
+                                        plain
+                                    >
                                         {path === "direct"
                                             ? "Accept orders on the direct path (FigaroCore)"
                                             : "Accept orders on the batch path (signed for the batch verifier, sent through a relay)"}
-                                    </label>
+                                    </ChoiceRow>
                                 );
                             })}
                             {isSelected && requiredClauses.length > 0 && (

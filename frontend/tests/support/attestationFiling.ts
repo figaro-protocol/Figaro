@@ -16,7 +16,8 @@ export const filing = { clauseKeys: [] as string[] };
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
     (await import("./contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { coordinator: () => "0x00000000000000000000000000000000000a7701" }));
 vi.mock("@/lib/core/indexer", () => ({
-    getAllOrderCommitted: async () => [{ args: { orderHash: `0x${"0d".repeat(32)}`, checkoutHash: `0x${"cc".repeat(32)}` } }],
+    getAllOrderCommitted: async () => [(await import("../lib/__fixtures__/coreLogs")).commitmentRow(`0x${"0d".repeat(32)}`,
+        (await import("./madeUpCommitment")).madeUpCommitment({ checkoutHash: `0x${"cc".repeat(32)}` }))],
     getStringArg: (log: { args: Record<string, unknown> }, key: string) => String(log.args[key]),
 }));
 vi.mock("@/lib/core/signedCommitment", () => ({ committedRowCommitment: ({ orderHash: _orderHash, ...c }: { orderHash: string } & Record<string, unknown>) => c }));

@@ -31,7 +31,7 @@ import { Card } from "@/components/ui/Card";
 import { useAgreementsOfOrders } from "@/hooks/useProcessAgreements";
 import { deriveOrderTopology } from "@/lib/semantic/processTopology";
 import { deriveOrderDepths } from "@/lib/shared/orderTopology";
-import { truncateHex } from "@/lib/shared/formatHex";
+import { shortHash } from "@/lib/shared/formatHex";
 import { plural } from "@/lib/shared/utils";
 import { OrderNode, type OrderNodeData } from "./topology/OrderNode";
 // React Flow paints edges, arrowheads and the minimap through SVG `stroke` /
@@ -254,7 +254,7 @@ export function TopologyCanvas({
                             <p className="text-sm text-ink-body">
                                 {orders.length === 0
                                     ? emptySubtitle
-                                    : `${plural(orders.length, "order", "orders")}${viewedProcessId ? ` · ${truncateHex(viewedProcessId, { head: 10, tail: 0 })}` : ""}`
+                                    : `${plural(orders.length, "order", "orders")}${viewedProcessId ? ` · ${shortHash(viewedProcessId)}` : ""}`
                                 }
                             </p>
                         </div>

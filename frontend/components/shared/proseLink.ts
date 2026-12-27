@@ -4,3 +4,6 @@
  * component passes it as the link's `className`.
  */
 export const PROSE_LINK = "text-ink-heading font-medium hover:underline";
+
+/** The underlined link of a sentence: the primary ink, the body ink on hover. */
+export const BODY_LINK = "underline text-ink-primary hover:text-ink-body";

@@ -19,6 +19,7 @@
  * permanently.
  */
 
+import { maxUint256 } from "viem";
 import type {
     ClauseSpec,
     FieldSpec,
@@ -52,6 +53,12 @@ export interface ValidationError {
 export type ValidationResult =
     | { ok: true }
     | { ok: false; errors: ValidationError[] };
+
+/** The errors as one line, each named by its path: the wording every refusal
+ *  that lists validation or parse errors ends in. */
+export function formatValidationErrors(errors: readonly ValidationError[]): string {
+    return errors.map((e) => `${e.path}: ${e.message}`).join("; ");
+}
 
 export interface ValidateOptions {
     /** If set and the spec has a matching `stages[stage]`, use those fields. */
@@ -160,9 +167,6 @@ function validateString(
     }
 }
 
-/** The largest value a `bigint` field carries: its ABI word is uint256. */
-const UINT256_MAX = (1n << 256n) - 1n;
-
 function validateInteger(value: unknown, spec: IntegerFieldSpec, path: string, errors: ValidationError[]): void {
     if (typeof value !== "number" || !Number.isInteger(value)) {
         errors.push({ path, message: `expected integer, got ${typeof value}` });
@@ -198,7 +202,7 @@ function validateBigint(value: unknown, spec: BigintFieldSpec, path: string, err
     // The field's ABI word is uint256: a signed value or one past the word
     // validates nowhere, because it encodes nowhere. The published format
     // states the same range (`clause-spec.schema.json`, a field's `type`).
-    if (value.startsWith("-") || parsed > UINT256_MAX) {
+    if (value.startsWith("-") || parsed > maxUint256) {
         errors.push({ path, message: `value ${value} is outside the uint256 range` });
         return;
     }

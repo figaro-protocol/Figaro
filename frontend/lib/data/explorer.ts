@@ -42,7 +42,7 @@ import { OrderState, type Process, type ResolutionUniverse } from "@figaro-proto
 import type { PartyRole } from "@/lib/core/walletProcessQueries";
 import type { BreadcrumbItem } from "@/lib/shared/breadcrumb";
 import { filterRows, pick, queryParam } from "@/lib/shared/urlQuery";
-import { truncateHex } from "@/lib/shared/formatHex";
+import { shortHash } from "@/lib/shared/formatHex";
 import { memberPictureUri } from "@/lib/registries/memberListing";
 import type { ResolvedMemberBranding } from "@/lib/registries/memberBranding";
 import { plural } from "@/lib/shared/utils";
@@ -540,7 +540,7 @@ export function overlayRows(graphs: readonly OverlayGraph[]): OverlayRow[] {
             boundary: g.boundary,
             clauseKey: g.clauseKey,
             clauseId,
-            title: g.spec?.title ?? (g.provenanceLeaf ? "Process design provenance" : truncateHex(g.clauseKey, { head: 10, tail: 0 })),
+            title: g.spec?.title ?? (g.provenanceLeaf ? "Process design provenance" : shortHash(g.clauseKey)),
             specResolved: g.spec !== null || g.provenanceLeaf,
             provenanceLeaf: g.provenanceLeaf,
             entryCount: g.entries.length,

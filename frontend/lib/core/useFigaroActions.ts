@@ -47,6 +47,13 @@ export const useFigaroActions = () => {
     const chainId = useChainId();
     const publicClient = usePublicClient();
 
+    /** What a write is sent with, or the refusal where either is missing. */
+    const requireSender = () => {
+        if (!publicClient) throw new Error("No public client available to send the transaction.");
+        if (!account) throw new Error("Wallet not connected.");
+        return { client: publicClient, account };
+    };
+
     /** One write through the shared simulate → send → verify: the dry-run
      *  catches a wrong contract address, a short ERC-20 allowance, an invalid
      *  signature or any FigaroCore revert BEFORE the wallet prompt opens, and
@@ -55,9 +62,8 @@ export const useFigaroActions = () => {
         call: { address: `0x${string}`; abi: Abi; functionName: string; args: readonly unknown[] },
         failureMessage: string,
     ): Promise<`0x${string}`> => {
-        if (!publicClient) throw new Error("No public client available to send the transaction.");
-        if (!account) throw new Error("Wallet not connected.");
-        return simulateWriteVerify({ ...call, account, client: publicClient, writeContractAsync, failureMessage });
+        const sender = requireSender();
+        return simulateWriteVerify({ ...call, ...sender, writeContractAsync, failureMessage });
     };
 
     // Unified commit: root and sub-orders use the same function.
@@ -72,10 +78,9 @@ export const useFigaroActions = () => {
         sellerSig: `0x${string}`,
         agreement: Agreement | null,
     ): Promise<`0x${string}`> => {
-        if (!publicClient) throw new Error("No public client available to send the transaction.");
-        if (!account) throw new Error("Wallet not connected.");
+        const { client, account } = requireSender();
         const { hash } = await sendWithOrderFee({
-            client: publicClient as unknown as OrderFeeSendClient,
+            client: client as unknown as OrderFeeSendClient,
             writeContractAsync,
             chainId,
             account,

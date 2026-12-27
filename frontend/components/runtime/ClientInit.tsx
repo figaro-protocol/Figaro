@@ -3,7 +3,7 @@
 import { useCallback, useEffect } from "react";
 import { useConnect, useAccount, useChainId } from "wagmi";
 import { findInjectedConnector } from "@/lib/shared/connectors";
-import { TEST_HELPERS_ENABLED, windowSafe } from "@/lib/shared/testHelpers";
+import { TEST_HELPERS_ENABLED, isDevnetFamilyMode, windowSafe } from "@/lib/shared/testHelpers";
 import { useOrderStore } from "@/lib/core/store";
 import { calculateBonds } from "@figaro-protocol/sdk";
 import { textToBytes32 } from "@/lib/shared/evm";
@@ -141,16 +141,12 @@ export default function ClientInit() {
 
     // Raw `?e2e=` param — deliberately NOT getE2EModeFromSearchParams, which
     // collapses any non-exact value (e.g. `devnet-share`) to null.
-    // `isDevnetMode` below recognizes the whole `devnet-` family, so it needs
+    // `isDevnetFamilyMode` recognizes the whole `devnet-` family, so it needs
     // the raw value; otherwise `?e2e=devnet-share` (commitment-share) never
     // auto-connects and `window.__FIGARO_WALLET__` is never published.
     const getE2EMode = useCallback(() => {
         if (typeof window === 'undefined') return null;
         return new URLSearchParams(window.location.search).get('e2e');
-    }, []);
-
-    const isDevnetMode = useCallback((mode: string | null) => {
-        return mode === 'devnet' || (typeof mode === 'string' && mode.startsWith('devnet-'));
     }, []);
 
     useEffect(() => {
@@ -241,7 +237,7 @@ export default function ClientInit() {
         if (typeof window === 'undefined') return;
         if (isConnected) return; // already have an address — nothing to do
         const e2eMode = getE2EMode();
-        if (!isDevnetMode(e2eMode)) return;
+        if (!isDevnetFamilyMode(e2eMode)) return;
 
         try {
             window.dispatchEvent(new Event('eip6963:requestProvider'));
@@ -266,12 +262,12 @@ export default function ClientInit() {
             connect({ connector: injectedConnector });
         }
         // Re-run whenever connectors changes so we catch late EIP-6963 discovery
-    }, [connectors, isConnected, connect, getE2EMode, isDevnetMode]);
+    }, [connectors, isConnected, connect, getE2EMode]);
 
     useEffect(() => {
         if (typeof window === 'undefined') return;
         const e2eMode = getE2EMode();
-        if (!isDevnetMode(e2eMode)) return;
+        if (!isDevnetFamilyMode(e2eMode)) return;
 
         const devnetWindow = window as typeof window & {
             __FIGARO_DEVNET_CONNECT__?: () => void;
@@ -295,7 +291,7 @@ export default function ClientInit() {
             delete devnetWindow.__FIGARO_DEVNET_CONNECT__;
             delete devnetWindow.__FIGARO_SET_VIEWED_PROCESS_ID__;
         };
-    }, [connect, connectors, getE2EMode, isDevnetMode]);
+    }, [connect, connectors, getE2EMode]);
 
     // Devnet: mirror wagmi's connection state onto `window.__FIGARO_WALLET__`
     // so Playwright waits on the wallet via a DOM-free, page-agnostic signal
@@ -303,13 +299,13 @@ export default function ClientInit() {
     // "wallet ready" in devnet specs (see test-helpers `waitForWalletConnected`).
     useEffect(() => {
         if (typeof window === 'undefined') return;
-        if (!isDevnetMode(getE2EMode())) return;
+        if (!isDevnetFamilyMode(getE2EMode())) return;
         window.__FIGARO_WALLET__ = {
             isConnected,
             address: address ?? null,
             chainId,
         };
-    }, [isConnected, address, chainId, getE2EMode, isDevnetMode]);
+    }, [isConnected, address, chainId, getE2EMode]);
 
     return null;
 }

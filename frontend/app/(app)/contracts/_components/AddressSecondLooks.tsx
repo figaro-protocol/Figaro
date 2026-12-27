@@ -1,4 +1,6 @@
 import type { Address, Chain } from "viem";
+import { BODY_LINK } from "@/components/shared/proseLink";
+import { explorerUrl } from "@/lib/shared/chains";
 
 /**
  * Two places outside this site that show an address's code: the block
@@ -16,10 +18,10 @@ export function AddressSecondLooks({ address, chain, testId }: { address: Addres
     return (
         <span className="space-x-3 text-xs" data-testid={testId}>
             <a
-                href={`${explorer.url.replace(/\/+$/, "")}/address/${address}`}
+                href={explorerUrl(explorer, "address", address)}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="underline text-ink-primary hover:text-ink-body"
+                className={BODY_LINK}
             >
                 {explorer.name}
             </a>
@@ -27,7 +29,7 @@ export function AddressSecondLooks({ address, chain, testId }: { address: Addres
                 href={`https://repo.sourcify.dev/${chain.id}/${address}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="underline text-ink-primary hover:text-ink-body"
+                className={BODY_LINK}
             >
                 Sourcify
             </a>

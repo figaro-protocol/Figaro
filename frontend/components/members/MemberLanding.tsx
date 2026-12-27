@@ -44,6 +44,8 @@ import { formatBlockTimestamp } from "@/lib/shared/formatTimestamp";
 import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
 import { ConfirmInline } from "@/components/shared/ConfirmInline";
 import { PROSE_LINK } from "@/components/shared/proseLink";
+import { OWN_ENDPOINTS_HREF } from "@/lib/shared/userEndpoints";
+import { RECLAIM_FAILED } from "@/components/registries/ReclaimStake";
 
 
 export function MemberLanding() {
@@ -247,7 +249,7 @@ function ManageList({
         { label: "Buy through", description: "Process designs you buy through; the data you sell from those trades.", href: "/members/edit/buyer" },
         { label: "Catalog", description: "Items.", href: "/members/edit/catalog" },
         { label: "Agents", description: "Service endpoints.", href: "/members/edit/agents" },
-        { label: "Endpoints", description: "Your own IPFS node or pinning service, RPC, gateway, analyst — this browser only.", href: "/endpoints" },
+        { label: "Endpoints", description: "Your own IPFS node or pinning service, RPC, gateway, analyst — this browser only.", href: OWN_ENDPOINTS_HREF },
     ];
     return (
         <ul className="border-t border-default text-sm">
@@ -289,8 +291,6 @@ function ManageList({
     );
 }
 
-/** The failure line of a stake claim whose cause carries no message of its own. */
-const RECLAIM_FAILED = "Reclaiming the stake failed.";
 /** The same for the request to leave, and for the unpin that follows it. */
 const LEAVE_FAILED = "Leaving the registry failed.";
 const UNPIN_FAILED = "Unpinning the profile files failed.";

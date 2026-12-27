@@ -30,6 +30,7 @@ import {
     findPayoutSplitReader, payoutTotal, validatePayoutLegs,
     type PayoutLeg, type PayoutSplitContext, type PayoutSplitReader,
 } from "@/lib/composability/payoutRouting";
+import { isEmptyHex } from "@/lib/shared/evm";
 
 /** Which split interface the named contract answers. */
 export type PayoutSplitInterface =
@@ -86,7 +87,7 @@ export function usePayoutRoutingActions() {
         setIsRouting(true);
         try {
             const code = await publicClient.getCode({ address: router });
-            if (!code || code === "0x") {
+            if (isEmptyHex(code)) {
                 throw new Error(`No contract is deployed at ${router} on this chain. Nothing was approved.`);
             }
             const reader = (await findPayoutSplitReader(splitClient(publicClient), router))?.reader;

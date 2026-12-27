@@ -35,10 +35,8 @@ import type { ClauseFields } from "@/lib/shared/clauseFields";
 import { extractErrorMessage } from "@/lib/shared/errors";
 import type { DesignSnapshot } from "./syntheticDesignStore";
 import { Order } from "@/lib/core/store";
-import { buildSyntheticOrder, syntheticAddress } from "./syntheticProcess";
+import { DISPLAY_PAYMENT, buildSyntheticOrder, syntheticAddress } from "./syntheticProcess";
 
-/** 1.0 — display-only payment; the process design itself carries none. */
-const DISPLAY_PAYMENT = 1_000_000_000_000_000_000n;
 const SYNTHETIC_PROCESS_ID = `0x${"00".repeat(32)}` as `0x${string}`;
 
 /**

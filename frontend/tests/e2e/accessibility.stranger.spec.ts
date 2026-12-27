@@ -3,7 +3,8 @@
  *
  * The stranger project's second sweep: the same prod-mode static export the
  * crawl visits, the same census (`exportCensus.ts`), the same walletless
- * browser context. Each route is loaded, hydration awaited, and axe-core run
+ * browser context. Each route is loaded, hydration and then the page's reads
+ * awaited (`waitForReads`), and axe-core run
  * with the WCAG 2.0 and 2.1 A and AA rule tags; any violation on any route
  * fails the sweep, named by route, rule and the first offending node. A route
  * that answers no page (no response, or a status of 400 or above) or whose
@@ -40,6 +41,22 @@ interface Unaudited {
     reason: string;
 }
 
+/**
+ * Wait for the page's own settled signal, so that what a client read renders is
+ * audited too: content in <main> or an <h1>, and no line saying a read is still
+ * in flight (the site marks each with a test id holding `-loading` or
+ * `-reading`). A page still reading at the end of the budget is audited as it
+ * stands.
+ */
+async function waitForReads(page: Page): Promise<void> {
+    await page
+        .waitForFunction(() => {
+            const content = document.querySelector('main')?.textContent?.trim() || document.querySelector('h1')?.textContent?.trim();
+            return Boolean(content) && !document.querySelector('[data-testid*="-loading"], [data-testid*="-reading"]');
+        }, undefined, { timeout: 15_000 })
+        .catch(() => undefined);
+}
+
 async function auditRoute(page: Page, route: string, unaudited: Unaudited[]): Promise<Violation[]> {
     const res = await page.goto(route, { waitUntil: 'domcontentloaded', timeout: 30_000 });
     if (!res || res.status() >= 400) {
@@ -52,6 +69,7 @@ async function auditRoute(page: Page, route: string, unaudited: Unaudited[]): Pr
         unaudited.push({ route, reason: `did not hydrate: ${err instanceof Error ? err.message.split('\n')[0] : String(err)}` });
         return [];
     }
+    await waitForReads(page);
     await page.evaluate(AXE_SOURCE);
     const result: Omit<Violation, 'route'>[] = await page.evaluate(async (tags) => {
         // @ts-expect-error axe is the global the evaluated source defines

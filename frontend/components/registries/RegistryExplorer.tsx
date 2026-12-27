@@ -35,7 +35,7 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { Tabs } from "@/components/ui/Tabs";
-import { REGISTRY_FAMILY_NAMES } from "@/components/registries/registryFamilyNames";
+import { REGISTRY_FAMILY_NAMES } from "@/lib/registries/registryFamilyNames";
 import { StoredDocument } from "@/components/registries/StoredDocument";
 import { sellerPageHref } from "@/lib/registries/memberListing";
 import { designerViewHref } from "@/lib/shared/designerViewHref";
@@ -46,6 +46,17 @@ import {
     anchorForFamily, explorerBreadcrumb, facetValues, parseExplorerQuery, selectRows, serializeExplorerQuery, stakeViewTotal,
     type ExplorerQuery, type ExplorerRow, type RegistryFamily,
 } from "@/lib/registries/explorer";
+
+/** What a row says of a pinned document: its summary, else its description. */
+function descriptionOf(doc: { summary?: string; description?: string }): string {
+    return doc.summary ?? doc.description ?? "";
+}
+
+/** What the search reads of a row that composes clauses: `words`, then the
+ *  clause keys, then each loaded clause's own id. */
+function searchText(words: readonly string[], clauses: readonly string[]): string {
+    return [...words, ...clauses, ...clauses.map((k) => getClauseSpec(k)?.clauseId ?? "")].join(" ");
+}
 
 // ONE role, plainly phrased: the wallet that registered the row — both
 // contracts spell it `registeredBy` (the list of keys (clause kind) and the list of keys (process design kind),
@@ -124,24 +135,22 @@ export function RegistryExplorer() {
             if (!doc) continue;
             const clauses = Object.keys(doc.clauses);
             const name = doc.name ?? "";
-            const description = doc.summary ?? doc.description ?? "";
+            const description = descriptionOf(doc);
             out.push({
                 family: "agreements", key: `agreement-${a.agreementHash}`, id: a.agreementHash, name, article: "", description,
                 registeredBy: a.registeredBy, blockNumber: a.blockNumber, stakeWithdrawn: a.stakeWithdrawn, clauses,
                 contentURI: a.contentURI, anchoredHash: a.agreementHash,
-                text: [a.agreementHash, name, description, a.registeredBy, ...clauses,
-                    ...clauses.map((k) => getClauseSpec(k)?.clauseId ?? "")].join(" "),
+                text: searchText([a.agreementHash, name, description, a.registeredBy], clauses),
             });
         }
         for (const a of processDesigns ?? []) {
             if (a.state !== "loaded" || !a.hydratedProcessDesign) continue;
-            const description = a.hydratedProcessDesign.processDesign.summary ?? a.hydratedProcessDesign.processDesign.description ?? "";
+            const description = descriptionOf(a.hydratedProcessDesign.processDesign);
             out.push({
                 family: "process-designs", key: `process-design-${a.slug}`, id: a.slug, name: a.name, article: "", description,
                 registeredBy: a.registeredBy, blockNumber: a.blockNumber, stakeWithdrawn: a.stakeWithdrawn, clauses: a.clauses ?? [],
                 contentURI: a.contentURI, anchoredHash: a.processDesignHash,
-                text: [a.slug, a.name, description, a.registeredBy, ...(a.clauses ?? []),
-                    ...(a.clauses ?? []).map((k) => getClauseSpec(k)?.clauseId ?? "")].join(" "),
+                text: searchText([a.slug, a.name, description, a.registeredBy], a.clauses ?? []),
             });
         }
         for (const m of members ?? []) {

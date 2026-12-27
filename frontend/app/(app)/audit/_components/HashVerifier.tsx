@@ -50,6 +50,7 @@ import { orderHashSourceLocation, processIdSourceLocation } from "@/lib/data/aud
 import { Input } from "@/components/ui/Input";
 import { Textarea } from "@/components/ui/Textarea";
 import { Tabs } from "@/components/ui/Tabs";
+import { presentValue } from "@/lib/shared/networkRead";
 
 type Mode = "agreement" | "clause" | "search";
 
@@ -338,7 +339,7 @@ function WalletSearchMode() {
  *  nothing and says no "no match" (see below). */
 function SearchMode({ ordersRead, scope }: { ordersRead: NetworkRead<Order[]>; scope: "process" | "wallet" }) {
     const [hash, setHash] = useState("");
-    const orders = useMemo(() => (ordersRead.status === "present" ? ordersRead.value : []), [ordersRead]);
+    const orders = useMemo(() => presentValue(ordersRead) ?? [], [ordersRead]);
     const agreements = useAgreementsOfOrders(orders);
 
     const hits = useMemo<HashHit[]>(() => {

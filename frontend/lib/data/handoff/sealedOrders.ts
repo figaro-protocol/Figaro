@@ -48,7 +48,7 @@
  * what an opened order is answered to) live in this tab's memory only.
  */
 import {
-    MAX_COMMITMENT_PAYLOAD_BYTES,
+    payloadOverLimit,
     serializeCommitmentPayload,
     type CommitmentPayload,
     type OfferSendOptions,
@@ -513,7 +513,7 @@ export interface PrepareOrderParams {
  */
 export async function prepareOrder(params: PrepareOrderParams): Promise<OrderForm> {
     const serialized = serializeCommitmentPayload(params.payload);
-    if (new TextEncoder().encode(serialized).length > MAX_COMMITMENT_PAYLOAD_BYTES) {
+    if (payloadOverLimit(serialized)) {
         throw new Error("The order is too large to send: large content belongs behind a content-handoff clause, not inline in the agreement.");
     }
     const owed = answerRoutes.get(params.orderId.toLowerCase());

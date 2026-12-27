@@ -24,7 +24,7 @@ import {
     distinctClauseKeys,
     buildLeafInclusionProof,
     buildMerkleRoot,
-    canonicalize,
+    canonicalBytes,
     canonicalContentHash,
     computeClauseLeaf,
     PROVENANCE_LEAF_KEY,
@@ -209,6 +209,15 @@ export function agreementClauses(hydrated: HydratedProcessDesign, entry: Process
     return out;
 }
 
+/** THE PROCESS-DESIGN-SCOPE FOLD: the clause bag of the order an entry
+ *  instantiates. The process design clauses — terms of the composition itself
+ *  (a denomination pin, a dispute forum) — fold into the entry's clauses
+ *  (`agreementClauses`), so every agreement carries them and every party signs
+ *  them. Mechanical: neither the designer nor any party repeats anything. */
+export function foldedOrderClauses(hydrated: HydratedProcessDesign, entry: ProcessDesignAgreement): Record<string, Record<string, unknown>> {
+    return { ...(hydrated.processDesign.processDesignClauses ?? {}), ...agreementClauses(hydrated, entry) };
+}
+
 /** Clauses are assembled into an agreement, and agreements into a process
  *  design: a clause key stands at one level only. Throws when a key of the
  *  design's `processDesignClauses` also stands among the clauses of an agreement
@@ -333,7 +342,7 @@ export function agreementLeafBytes(entry: Pick<ProcessDesignAgreement, "clauses"
         if (seen.has(label)) throw new Error(`entry ${i} follows names entry ${label} twice`);
         seen.add(label);
     }
-    return toHex(new TextEncoder().encode(canonicalize({ agreement: i, clauses: entry.clauses ?? {}, follows })));
+    return canonicalBytes({ agreement: i, clauses: entry.clauses ?? {}, follows });
 }
 
 /** The two format keys an agreement hash may never be: the provenance leaf's

@@ -9,6 +9,7 @@ import { useMounted } from "@/lib/shared/useMounted";
 import { STORAGE_REFUSED_SETTING } from "@/lib/shared/storage";
 import { loadQrWalletConnector } from "@/lib/shared/qrWalletConnector";
 import { parseWalletConnectProjectId, useWalletConnectProjectId, writeWalletConnectProjectId } from "@/lib/shared/walletConnectSetting";
+import { BeforeList, SettingButtons } from "@/components/runtime/ContractSettingCard";
 
 /** What the visitor is told before an id is accepted, in this order. Each
  *  line is read from this site's code or wagmi's connector. */
@@ -91,22 +92,17 @@ export function WalletConnectSetting() {
                 </p>
             )}
             {!editing && (
-                <div className="flex flex-wrap gap-2">
-                    <Button type="button" size="sm" variant="outline" onClick={() => { setDraft(projectId ?? ""); setEditing(true); }} data-testid="walletconnect-change">
-                        {projectId ? "Change" : "Enter a project id"}
-                    </Button>
-                    {projectId && (
-                        <Button type="button" size="sm" variant="outline" onClick={() => writeWalletConnectProjectId(null)} data-testid="walletconnect-clear">
-                            Clear
-                        </Button>
-                    )}
-                </div>
+                <SettingButtons
+                    testId="walletconnect"
+                    held={!!projectId}
+                    addLabel="Enter a project id"
+                    onChange={() => { setDraft(projectId ?? ""); setEditing(true); }}
+                    onClear={() => writeWalletConnectProjectId(null)}
+                />
             )}
             {editing && (
                 <div className="space-y-2" data-testid="walletconnect-form">
-                    <ol className="list-decimal pl-5 space-y-1 text-xs text-ink-body" data-testid="walletconnect-before">
-                        {BEFORE_SETTING.map((line) => <li key={line}>{line}</li>)}
-                    </ol>
+                    <BeforeList testId="walletconnect" lines={BEFORE_SETTING} />
                     <div className="flex items-center gap-2">
                         <Input
                             type="text"

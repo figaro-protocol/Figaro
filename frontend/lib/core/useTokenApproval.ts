@@ -7,10 +7,15 @@ import { ERC20_ABI } from "@/lib/core/contracts";
 import { simulateWrite, type ContractCall } from "@/lib/shared/contractWrite";
 import { activeChain } from "@/lib/shared/chains";
 
+/** The ERC-20 `approve(spender, amount)` request, apart from who sends it. */
+function approveRequest(token: `0x${string}`, spender: `0x${string}`, amount: bigint) {
+    return { address: token, abi: ERC20_ABI as Abi, functionName: "approve", args: [spender, amount] };
+}
+
 /** The one ERC-20 `approve(spender, amount)` call from `owner`: what an
  *  approval simulates and sends, and what its gas cost is read for. */
 export function erc20ApproveCall(token: `0x${string}`, spender: `0x${string}`, amount: bigint, owner: `0x${string}`): ContractCall {
-    return { address: token, abi: ERC20_ABI as Abi, functionName: "approve", args: [spender, amount], account: owner };
+    return { ...approveRequest(token, spender, amount), account: owner };
 }
 
 /** `spender` is the contract that will pull the tokens. Undefined while the
@@ -93,13 +98,7 @@ function useTokenApproval({ tokenAddress, owner, spender }: { tokenAddress?: `0x
             setSimulateError(true);
             return;
         }
-        return writeApprove({
-            address: tokenAddress,
-            abi: ERC20_ABI,
-            functionName: "approve",
-            args: [spender, amount],
-            chainId: activeChain.id,
-        });
+        return writeApprove({ ...approveRequest(tokenAddress, spender, amount), chainId: activeChain.id });
     }, [tokenAddress, spender, writeApprove, client, approveCall]);
 
     return {

@@ -16,7 +16,7 @@ import { fieldCarriesPrivate } from "@figaro-protocol/sdk/clauses";
 import { describeClause, getClauseSpec, type ClauseDescription } from "@/lib/shared/clauseSpecSource";
 import type { Order } from "@/lib/core/store";
 import type { Unread } from "@figaro-protocol/sdk/derive";
-import type { ExtractedDocument } from "./types";
+import { documentHeader, type ExtractedDocument } from "./types";
 
 export interface ClauseDataDocument extends ExtractedDocument {
     /** One description per committed clause — its spec title + each declared
@@ -88,12 +88,7 @@ export function extractClauseData(
         }
     }
     return {
-        title: "Clause data",
-        orderHash: order.orderHash,
-        processId: order.processId,
-        checkoutHash: order.checkoutHash ?? "0x",
-        buyer: order.buyer,
-        seller: order.seller,
+        ...documentHeader(order, "Clause data"),
         clauses,
         blindingValues,
         missing,

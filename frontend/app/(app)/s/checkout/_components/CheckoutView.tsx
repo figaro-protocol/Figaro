@@ -41,7 +41,6 @@ import {
     planSubOrderSellers,
     rootAgreementOf,
     readUtilityTokenPin,
-    resolveSubOrderPricing,
     agreementClauses,
     acceptedPaths,
     isDecimalAmountString,
@@ -54,7 +53,7 @@ import { namedPathContract } from "@/lib/core/signedCommitment";
 import { useCheckedRelay } from "@/lib/registries/useCheckedRelay";
 import { batchShared, offeredPaths, useBatchPayable } from "@/lib/checkout/pathChoice";
 import { RelayPanel } from "@/components/runtime/RelayPanel";
-import { PENDING, mapRead, present, unreadOf, type NetworkRead } from "@/lib/shared/networkRead";
+import { PENDING, mapRead, present, unreadOf, type NetworkRead, presentValue } from "@/lib/shared/networkRead";
 import { PageUnread } from "@/components/shared/PageUnread";
 import { ProcessDesignRefusedNotice } from "@/components/shared/ProcessDesignRefusedNotice";
 import { getProcessDesignRefusal } from "@/lib/registries/useAgreementRegistry";
@@ -81,8 +80,10 @@ import {
     translateListedPrice,
     type ListedPriceTranslation,
 } from "@/lib/composability/swapFunding";
+import { SELLER_KEY_LACK } from "@/lib/shared/sealingKeyHoldLine";
 import { SwapFundingPanel } from "./SwapFundingPanel";
-import { FundingAuthorizeFailedLine, bondShortfall, fundingActLabel, fundingRequestOf, fundingSymbolOf, marginHolds, shortOfBond } from "./swapFundingAct";
+import { assertDeadlineStands } from "@/lib/checkout/commitDeadline";
+import { FundingAuthorizeFailedLine, bondShortfall, fundingActLabel, fundingRequestOf, fundingSymbolOf, marginHolds, shortOfBond, fundingPanelProps } from "./swapFundingAct";
 import { StepIndicator } from "@/components/shared/StepIndicator";
 import { buyerCheckoutStrip } from "@/lib/checkout/checkoutSteps";
 import { useSwapFunding, fundingBlocksTheAct } from "@/lib/composability/useSwapFunding";
@@ -107,6 +108,9 @@ import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
 import { CredentialVerifyButton } from "@/components/runtime/CredentialVerifyButton";
 import { resolveInputFormat } from "@figaro-protocol/sdk/clauses";
 import { sleep } from "@figaro-protocol/sdk";
+import { ChoiceRow } from "@/components/ui/ChoiceRow";
+import { linesOfSeller } from "@/lib/checkout/cartLines";
+import { BODY_LINK } from "@/components/shared/proseLink";
 
 interface Props {
     sellerAddress: string;
@@ -144,8 +148,13 @@ const NOT_SENT_LINES: Record<NotSentReason, { testId: string; why: string; next:
     },
     "no-sealing-key": {
         testId: "checkout-sub-orders-no-sealing-key",
-        why: "its seller publishes no sealing key signed by its wallet, and an order goes only sealed.",
-        next: "send each one from there once its seller publishes its sealing key from its wallet.",
+        why: `${SELLER_KEY_LACK["no-key"]}; an order goes only sealed.`,
+        next: "send each one from there once its seller has published one.",
+    },
+    "unbound-sealing-key": {
+        testId: "checkout-sub-orders-unbound-key",
+        why: `${SELLER_KEY_LACK["unbound-key"]}; an order goes only sealed.`,
+        next: "send each one from there once its seller has published it again.",
     },
     "key-read-failed": {
         testId: "checkout-sub-orders-key-read-failed",
@@ -153,6 +162,13 @@ const NOT_SENT_LINES: Record<NotSentReason, { testId: string; why: string; next:
         next: "send each one from there once the profile reads.",
     },
 };
+
+const NO_SHARED_PATH = "The sellers of this process design share no path this page can serve, so no order can be placed.";
+
+/** The hash of a process design choice's design. */
+function designHashOf(choice: { hydratedProcessDesign: { processDesign: Parameters<typeof processDesignHashOf>[0] } }) {
+    return processDesignHashOf(choice.hydratedProcessDesign.processDesign);
+}
 
 export function CheckoutView({ sellerAddress }: Props) {
     const { lower: sellerAddressLower, typed: sellerAddressTyped } = normalizeAddressParam(sellerAddress);
@@ -174,7 +190,7 @@ export function CheckoutView({ sellerAddress }: Props) {
     // The discovered catalogs, read only once present: the page renders
     // nothing below until then (see the early returns).
     const sellerCatalogs = useMemo(
-        () => (catalogsRead.status === "present" ? catalogsRead.value : []),
+        () => presentValue(catalogsRead) ?? [],
         [catalogsRead],
     );
 
@@ -189,7 +205,7 @@ export function CheckoutView({ sellerAddress }: Props) {
 
     const boundRead = useMemberBoundProcessDesigns(sellerAddressTyped, { ownAct: true });
     const sellerBoundProcessDesigns = useMemo(
-        () => (boundRead.status === "present" ? boundRead.value : []),
+        () => presentValue(boundRead) ?? [],
         [boundRead],
     );
     // Every seller in a process must have bound the order's process design: a
@@ -256,7 +272,7 @@ export function CheckoutView({ sellerAddress }: Props) {
         const lead = present<ResolutionUniverse[]>(pickedProcessDesign.paths ?? ["direct"]);
         if (namedCoSellers.length === 0) return [lead];
         if (catalogsRead.status !== "present") return [lead, catalogsRead];
-        const processDesignHash = processDesignHashOf(pickedProcessDesign.hydratedProcessDesign.processDesign);
+        const processDesignHash = designHashOf(pickedProcessDesign);
         return [
             lead,
             ...namedCoSellers.map((a): NetworkRead<ResolutionUniverse[]> => {
@@ -274,7 +290,7 @@ export function CheckoutView({ sellerAddress }: Props) {
     );
     const batchPossible = verifierNamed && batchShared(sellersPaths);
     const checkoutRelays = useCheckedRelay(relayParties, batchPossible);
-    const checkoutRelay = checkoutRelays.read.status === "present" ? checkoutRelays.read.value.relay : null;
+    const checkoutRelay = checkoutRelays.relay;
     const batchPayable = useBatchPayable(checkoutRelay, buyer as `0x${string}` | undefined);
     const pathsOffered = offeredPaths(sellersPaths, {
         verifier: verifierNamed,
@@ -425,6 +441,12 @@ export function CheckoutView({ sellerAddress }: Props) {
     // it lands: a reset made while the attempt signed has cleared it, and the
     // outcome the attempt's render captured is then stale.
     const raceOutcomeNow = useRef(raceOutcome);
+    // A won race fixed its orders' deadline, so it is read against the chain
+    // before an approval leaves; any other order draws its deadline at signing.
+    const readingDeadline = useRef(false);
+    const raceDeadlineStands = async () => {
+        if (raceOutcome) await assertDeadlineStands(publicClient, { commitDeadline: raceOutcome.deadline });
+    };
     useEffect(() => {
         raceOutcomeNow.current = raceOutcome;
     }, [raceOutcome]);
@@ -447,7 +469,7 @@ export function CheckoutView({ sellerAddress }: Props) {
 
     // Filter cart to items from THIS merchant only — the buyer's line-item input,
     // read-only here (edited on the browse page).
-    const cartItems = items.filter((it) => it.sellerId === sellerAddressLower);
+    const cartItems = linesOfSeller(items, sellerAddressLower);
     // Process-design-level fills (the "process design" review group) apply to EVERY
     // node: expand them under each process design order id, the designer's values
     // the floor and the buyer's entries filling only the buyer's fields
@@ -469,7 +491,10 @@ export function CheckoutView({ sellerAddress }: Props) {
     );
     // A race winner's order keeps the values its draft was built with, so the
     // commit walk rebuilds the struct the winner countersigned.
-    if (raceOutcome) Object.assign((blindingKept.current[raceOutcome.nodeId] ??= {}), raceOutcome.blinding);
+    const keepRaceBlinding = (won: NonNullable<typeof raceOutcome>) => {
+        Object.assign((blindingKept.current[won.nodeId] ??= {}), won.blinding);
+    };
+    if (raceOutcome) keepRaceBlinding(raceOutcome);
     // Where a value cannot be drawn (no Web Crypto), the page says so among
     // the refusals below and nothing is signed.
     const blindingRefusals: string[] = [];
@@ -872,7 +897,7 @@ export function CheckoutView({ sellerAddress }: Props) {
         blindingKept.current = bound.fills;
         blindingFor.current = bound.signedInputs;
         const outcome = bound.changed ? null : raceOutcome;
-        if (outcome) Object.assign((blindingKept.current[outcome.nodeId] ??= {}), outcome.blinding);
+        if (outcome) keepRaceBlinding(outcome);
         const fills = withCheckoutBlinding(pickedProcessDesign.hydratedProcessDesign, mergedClauseFills, specSource(), blindingKept.current);
         const inputs = walkInputsFrom(fills, outcome);
         return inputs ? { params: { ...inputs, buyer, path: orderPath }, race: outcome } : null;
@@ -1069,7 +1094,7 @@ export function CheckoutView({ sellerAddress }: Props) {
         }
         if (marginHeld) return;
         if (!orderPath) {
-            setCheckoutError("The sellers of this process design share no path this page can serve, so no order can be placed.");
+            setCheckoutError(NO_SHARED_PATH);
             return;
         }
         if (orderPath === "batch" && fundingToken) {
@@ -1077,11 +1102,22 @@ export function CheckoutView({ sellerAddress }: Props) {
             return;
         }
         setCheckoutError(null);
-        try {
-            runWithApproval(lockedTotal, () => void executeCheckout());
-        } catch {
-            setCheckoutError("Payment authorization failed. Please try again.");
+        const approveAndPlace = () => {
+            try {
+                runWithApproval(lockedTotal, () => void executeCheckout());
+            } catch {
+                setCheckoutError("Payment authorization failed. Please try again.");
+            }
+        };
+        if (!raceOutcome || !needsApproval(lockedTotal)) {
+            approveAndPlace();
+            return;
         }
+        if (readingDeadline.current) return;
+        readingDeadline.current = true;
+        void raceDeadlineStands()
+            .then(approveAndPlace, (cause: unknown) => setCheckoutError(extractErrorMessage(cause, "Signing failed")))
+            .finally(() => { readingDeadline.current = false; });
     };
 
     // Place-order accepts a NEW order only from a clean slate. Every
@@ -1114,7 +1150,7 @@ export function CheckoutView({ sellerAddress }: Props) {
                 {cartItems.length === 0 ? (
                     <p className="text-sm text-ink-muted">
                         Your cart is empty.{" "}
-                        <Link href={sellerPageHref(sellerAddressLower)} className="underline text-ink-primary hover:text-ink-body">
+                        <Link href={sellerPageHref(sellerAddressLower)} className={BODY_LINK}>
                             Browse {memberCatalog.name}&apos;s catalog
                         </Link>{" "}
                         to add items.
@@ -1501,7 +1537,7 @@ export function CheckoutView({ sellerAddress }: Props) {
                             <>
                                 {!raceOutcome && pickedProcessDesign && (
                                     <SellerCatalogPicker
-                                        processDesignHash={processDesignHashOf(pickedProcessDesign.hydratedProcessDesign.processDesign)}
+                                        processDesignHash={designHashOf(pickedProcessDesign)}
                                         onSelect={setSellerSelection}
                                     />
                                 )}
@@ -1521,19 +1557,13 @@ export function CheckoutView({ sellerAddress }: Props) {
                             can swap from. */}
                         {hasInsufficientBalance && fundingCandidates.length > 0 && buyer && (
                             <SwapFundingPanel
-                                candidates={fundingCandidates}
+                                {...fundingPanelProps(swapFunding, buyerMargin, raceDeadlineStands)}
                                 party={buyer}
                                 tokenSymbol={tokenSymbol}
-                                fundingToken={fundingToken}
-                                onSelect={swapFunding.setFundingToken}
-                                authorization={buyerFunding}
-                                onAuthorize={() => swapFunding.authorize(buyerMargin.maxInput)}
-                                authorizeCall={swapFunding.authorizeCall(buyerMargin.maxInput)}
-                                margin={buyerMargin}
                                 shortfall={buyerShortfall}
                             />
                         )}
-                        {swapFunding.authorizeFailed && <FundingAuthorizeFailedLine />}
+                        {swapFunding.authorizeFailed && <FundingAuthorizeFailedLine refusal={swapFunding.authorizeRefusal} />}
 
                         {/* A declared composition this frontend does not
                             perform: one line per clause, and no input. */}
@@ -1558,19 +1588,21 @@ export function CheckoutView({ sellerAddress }: Props) {
                                     <p className="text-ink-muted" data-testid="checkout-path-reading">Reading the paths the sellers accept…</p>
                                 )}
                                 {pathsOffered.status === "present" && pathsOffered.value.length === 0 && (
-                                    <p data-testid="checkout-path-none">The sellers of this process design share no path this page can serve, so no order can be placed.</p>
+                                    <p data-testid="checkout-path-none">{NO_SHARED_PATH}</p>
                                 )}
                                 {pathsOffered.status === "present" && pathsOffered.value.length > 1 && pathsOffered.value.map((p) => (
-                                    <label key={p} className="mr-4 inline-flex items-center gap-1">
-                                        <input
-                                            type="radio"
-                                            name="checkout-path"
-                                            checked={orderPath === p}
-                                            onChange={() => setPathPick(p)}
-                                            data-testid={`checkout-path-option-${p}`}
-                                        />
+                                    <ChoiceRow
+                                        key={p}
+                                        type="radio"
+                                        name="checkout-path"
+                                        checked={orderPath === p}
+                                        onChange={() => setPathPick(p)}
+                                        testId={`checkout-path-option-${p}`}
+                                        className="mr-4 inline-flex items-center gap-1"
+                                        plain
+                                    >
                                         {p === "direct" ? "Direct path (FigaroCore)" : "Batch path (through a relay)"}
-                                    </label>
+                                    </ChoiceRow>
                                 ))}
                                 {batchPossible && checkoutRelay && (batchPayable.status === "failed" || (batchPayable.status === "present" && !batchPayable.value)) && (
                                     <p data-testid="checkout-path-batch-unpayable">
@@ -1623,7 +1655,7 @@ export function CheckoutView({ sellerAddress }: Props) {
                         {chainId !== DEVNET_CHAIN_ID && deploymentFp && (
                             <p className="text-xs text-ink-muted" data-testid="checkout-deployment-fingerprint">
                                 You can also check the contract addresses this site was built with before you send it: they fingerprint to <span className="font-mono break-all">sha256:{deploymentFp}</span>, which must match the canonical deployment record.{" "}
-                                <a href="/docs/protocol/contracts/#canonical-deployments" className="underline text-ink-primary hover:text-ink-body">
+                                <a href="/docs/protocol/contracts/#canonical-deployments" className={BODY_LINK}>
                                     How &rarr;
                                 </a>
                             </p>

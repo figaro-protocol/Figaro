@@ -2,7 +2,7 @@
 
 import { useCallback, useState } from "react";
 import { useAccount, useChainId, usePublicClient, useWaitForTransactionReceipt, useWriteContract } from "wagmi";
-import type { Abi, Hex } from "viem";
+import type { Abi, Hex, Log } from "viem";
 import { simulateWriteVerify, type ContractCall } from "@/lib/shared/contractWrite";
 import { ATTESTATION_COORDINATOR_ABI } from "@figaro-protocol/sdk";
 import { getAttestationCoordinator, getBatchVerifier } from "@/lib/core/contracts";
@@ -12,12 +12,14 @@ import { getAllOrderCommitted, getStringArg } from "@/lib/core/indexer";
 import { committedRowCommitment } from "@/lib/core/signedCommitment";
 import { keccak256 } from "viem";
 import { hexEqual } from "@/lib/shared/evm";
-import { truncateHex } from "@/lib/shared/formatHex";
+import { shortHash } from "@/lib/shared/formatHex";
 import {
     PROVENANCE_LEAF_KEY,
     buildSignedClauseInclusionProof,
     provenanceLeafAttestation,
     hashClauseData,
+    orderToCommitment,
+    parseOrderCommittedLogs,
     type Agreement,
     type Commitment,
 } from "@figaro-protocol/sdk";
@@ -49,7 +51,7 @@ export function attestationReceipt(
     // The clauseId here is a runtime value (the clause being attested), not a
     // hardcoded literal — find its clause by matching the on-chain id.
     const clauseEntry = agreement.clauses.find((s) => hexEqual(s.clause, clauseId));
-    if (!clauseEntry) return { problem: `Clause ${truncateHex(clauseId, { head: 10, tail: 0 })} not committed in the signed agreement` };
+    if (!clauseEntry) return { problem: `Clause ${shortHash(clauseId)} not committed in the signed agreement` };
     return { clauseDataHash: hashClauseData(clauseEntry), proof: buildSignedClauseInclusionProof(agreement, clauseEntry.clause).proof };
 }
 
@@ -140,32 +142,23 @@ export function useAttestationCoordinatorActions({ attestOnBatchPath }: Attestat
         // (`HistoryReadOptions`).
         const log = (await getAllOrderCommitted(chainId, { ownAct: true }))
             .find((l) => hexEqual(getStringArg(l, "orderHash"), orderHash));
-        if (!log) {
-            const message = `Unable to reconstruct commitment for ${truncateHex(orderHash, { head: 10, tail: 0 })}`;
+        // The commitment is decoded from the row's own bytes by the SDK's
+        // parser; a row it cannot decode carries none.
+        const [committed] = log ? parseOrderCommittedLogs([log as unknown as Log]) : [];
+        if (!log || !committed) {
+            const message = `Unable to reconstruct commitment for ${shortHash(orderHash)}`;
             setError(message);
             throw new Error(message);
         }
-        const args = (log as { args?: Record<string, unknown> }).args ?? {};
-        const c: Commitment = {
-            processId: String(args.processId) as Hex,
-            buyer: String(args.buyer) as Hex,
-            seller: String(args.seller) as Hex,
-            token: String(args.token) as Hex,
-            payment: BigInt((args.payment as bigint | string | number) ?? 0),
-            runningTotal: BigInt((args.runningTotal as bigint | string | number) ?? 0),
-            checkoutHash: String(args.checkoutHash) as Hex,
-            salt: BigInt((args.salt as bigint | string | number) ?? 0),
-            commitDeadline: BigInt((args.commitDeadline as bigint | string | number) ?? 0),
-        };
         // The coordinator, and on the batch path the proof, recompute the
         // orderHash from hashStruct(commitment), so they need the SIGNED
         // commitment: the root's processId 0, restored under its path's
         // domain. A row whose fields do not hash to its own order hash is not
         // the commitment the chain holds, and nothing is built on it.
         const path: ResolutionUniverse = hexEqual((log as { address?: string }).address, getBatchVerifier() ?? undefined) ? "batch" : "direct";
-        const target = committedRowCommitment({ ...c, orderHash }, chainId, path);
+        const target = committedRowCommitment({ ...orderToCommitment(committed), orderHash }, chainId, path);
         if (!target) {
-            const message = `The order ${truncateHex(orderHash, { head: 10, tail: 0 })} that this page's endpoint returned does not hash to its own order hash, so no attestation is built on it.`;
+            const message = `The order ${shortHash(orderHash)} that this page's endpoint returned does not hash to its own order hash, so no attestation is built on it.`;
             setError(message);
             throw new Error(message);
         }
@@ -188,7 +181,7 @@ export function useAttestationCoordinatorActions({ attestOnBatchPath }: Attestat
         const holder = address && publicClient?.chain ? { address, chainId: publicClient.chain.id } : null;
         const read = await fetchAgreement(targetCheckoutHash, null, { holder });
         if (read.status !== "present") {
-            const message = `Agreement unavailable for ${truncateHex(targetCheckoutHash, { head: 10, tail: 0 })} — `
+            const message = `Agreement unavailable for ${shortHash(targetCheckoutHash)} — `
                 + `cannot generate inclusion proof`;
             setError(message);
             throw new Error(message);

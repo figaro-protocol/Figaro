@@ -20,7 +20,7 @@
 
 import { hexEqual, errorMessage } from "../types.js";
 import type { WalletClient, PublicClient } from "viem";
-import { buildCommitment, buildDomain, hashCommitmentStruct, verifyCommitmentSignature, readChainTimestamp, isNewProcessId, ZERO_PROCESS_ID, commitmentTypedData, type CommitmentParams } from "../commitments.js";
+import { buildCommitment, buildDomain, hashCommitmentStruct, verifyCommitmentSignature, readChainTimestamp, isNewProcessId, ZERO_PROCESS_ID, commitmentTypedData, orderToCommitment, type CommitmentParams } from "../commitments.js";
 import { computeCheckoutHash, type Agreement, type AgreementProvenance } from "../agreement.js";
 import { assertAgreementSignable, assertPublicFormAnswerable, withClauseBlinding, withPrivateFieldTree, type SpecSource } from "../projection.js";
 import { ERC20_ABI } from "../abis.js";
@@ -28,7 +28,7 @@ import { type TxResult } from "./autonomous.js";
 import { commitWithOrderFee } from "../orderFee.js";
 import type { Hex, Address, Commitment, FigaroAddresses } from "../types.js";
 import type { CommitmentPayload, CoordinationChannel, OfferHandler } from "./coordination.js";
-import { agreementClauses, processDesignHashOf, rootAgreementOf } from "../process.js";
+import { assertClauseKeysAtOneLevel, foldedOrderClauses, processDesignHashOf, rootAgreementOf } from "../process.js";
 import type { ProcessDesign, HydratedProcessDesign, ProcessDesignAgreement } from "../process.js";
 import { reconstructOrdersFromProcessDesign, agreementFromClauses, mergeOverrides, fillWalkProvenance, fillWalkTopology } from "../reconstructOrders.js";
 import { calculateBonds, calculateRootApproval } from "../bonds.js";
@@ -76,15 +76,9 @@ export function instantiateRootAgreement(hydrated: HydratedProcessDesign, params
     // never stated, so it is refused.
     const root = rootAgreementOf(processDesign);
 
-    // THE PROCESS-DESIGN-SCOPE FOLD, exactly as the walk performs
-    // it: the process design clauses — terms of the composition
-    // itself (a denomination pin, a dispute forum) — fold into the root
-    // clause bag, so the agreement carries them and every party signs them.
-    // Skipping the fold was the audit-confirmed parity hole: the pin escaped
-    // the sign gate.
-    const processDesignClauses = processDesign.processDesignClauses ?? {};
-    const folded = { ...processDesignClauses, ...agreementClauses(hydrated, root) };
-    const merged = mergeOverrides(folded, params.overrides);
+    // The walk's own fold (`foldedOrderClauses`): without it the design's pin
+    // would escape the sign gate.
+    const merged = mergeOverrides(foldedOrderClauses(hydrated, root), params.overrides);
     // The one clause-bag → Agreement builder (root and multi-order alike)
     // lives with the process design walk: ../reconstructOrders.js. The agreement
     // names the registered agreement and the design it instantiates in its
@@ -178,6 +172,8 @@ export async function buildBuyerOffer(wallet: WalletClient, params: BuildOfferPa
     if (!account) throw new Error("buildBuyerOffer: wallet has no account");
     const buyer = signingBuyer(account.address, params.buyer);
     const specs = requireSpecs(params.specs, "buildBuyerOffer");
+    // A caller may build its design by hand, never through a hydration.
+    assertClauseKeysAtOneLevel(params.processDesign);
     const agreement = blindedRootAgreement(params.processDesign, {
         buyer, seller: params.seller, overrides: params.overrides,
     }, specs);
@@ -329,6 +325,8 @@ export async function checkPayloadTerms(
     if (!bound.ok) return bound;
     if (specs) {
         try {
+            // A caller's `readDesign` may build its design by hand, never through a hydration.
+            if (design) assertClauseKeysAtOneLevel(design);
             if (form === "whole") assertAgreementSignable(payload.agreement, c.checkoutHash, specs, c, design, `This ${noun}`);
             else assertPublicFormAnswerable(payload.agreement, c.checkoutHash, specs, c, design, `This ${noun}`);
         } catch (cause) {
@@ -353,7 +351,8 @@ export async function signCommitmentAs(
 ): Promise<Hex> {
     const account = wallet.account;
     if (!account) throw new Error(`${who}: wallet has no account`);
-    return wallet.signTypedData({ account, ...commitmentTypedData(buildDomain(ctx.chainId, ctx.core), commitment) });
+    // The typed fields alone: a payload's commitment keeps whatever else the counterparty put there.
+    return wallet.signTypedData({ account, ...commitmentTypedData(buildDomain(ctx.chainId, ctx.core), orderToCommitment(commitment)) });
 }
 
 /** The spec floor every signing path shares: no signature leaves the SDK without the clause,

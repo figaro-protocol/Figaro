@@ -32,7 +32,7 @@
  */
 import { toFunctionSelector, type Abi, type Hex } from "viem";
 import { codePushes } from "@figaro-protocol/sdk";
-import { isValidAddress } from "@/lib/shared/evm";
+import { isValidAddress, isEmptyHex } from "@/lib/shared/evm";
 
 /** What a reader is handed to decide whether a contract answers its
  *  interface: the address, the runtime code the chain returned for it, and a
@@ -105,8 +105,8 @@ export async function findPayoutSplitReader(
     client: { getCode: (args: { address: `0x${string}` }) => Promise<Hex | undefined>; readContract: PayoutSplitContext["readContract"] },
     address: `0x${string}`,
 ): Promise<{ role: string; reader: PayoutSplitReader } | null> {
-    const code = (await client.getCode({ address })) ?? "0x";
-    if (code === "0x") return null;
+    const code = await client.getCode({ address });
+    if (isEmptyHex(code)) return null;
     for (const [role, reader] of READERS) {
         let answered = false;
         try {

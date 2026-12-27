@@ -45,7 +45,7 @@ import {
 } from "@figaro-protocol/sdk";
 import { pageRecord } from "@/lib/shared/chains";
 import { getKeyRegistry } from "@/lib/registries/contracts";
-import { isValidAddress } from "@/lib/shared/evm";
+import { isValidAddress, isEmptyHex } from "@/lib/shared/evm";
 import { simulateWrite, simulateWriteVerify, type ContractCall, type WriteContractAsync } from "@/lib/shared/contractWrite";
 
 type Address = `0x${string}`;
@@ -77,7 +77,7 @@ export async function readOrderFeeRecipients(
         throw new Error(`The deployment record names no DAO treasury on chain ${chainId}, so the order fee cannot be paid. Nothing was sent.`);
     }
     const code = await client.getCode({ address: dao });
-    if (!code || code === "0x") {
+    if (isEmptyHex(code)) {
         throw new Error(`The DAO treasury ${dao} that the deployment record names holds no code on chain ${chainId}. Nothing was sent.`);
     }
 

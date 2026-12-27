@@ -7,7 +7,7 @@
  */
 
 import { useChainId } from "wagmi";
-import { getSellerResolutionHistory, type MemberResolutionIndicators } from "@/lib/registries/memberResolutionHistory";
+import { getBuyerOrSellerResolutionHistory, type MemberResolutionIndicators } from "@/lib/registries/memberResolutionHistory";
 import { presentValue, readNetwork } from "@/lib/shared/networkRead";
 import { useNetworkRead } from "@/lib/shared/useNetworkRead";
 import { useHistoryDisagreements } from "@/lib/core/useHistoryDisagreements";
@@ -26,7 +26,7 @@ export function useMemberResolutionHistory(seller: string | undefined): UseSelle
     // another member's is read, and none when the read failed.
     const read = useNetworkRead(
         seller ? [chainId, seller] : null,
-        () => readNetwork("useMemberResolutionHistory", () => getSellerResolutionHistory(chainId, seller as string)),
+        () => readNetwork("useMemberResolutionHistory", () => getBuyerOrSellerResolutionHistory(chainId, seller as string)),
         disagreed,
     );
     return { resolutionHistory: presentValue(read), isLoading: !!seller && read.status === "pending" };

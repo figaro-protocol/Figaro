@@ -18,8 +18,7 @@ import { TransactionReceipt } from "@/components/shared/TransactionReceipt";
 import { useMounted } from "@/lib/shared/useMounted";
 import { onboardingStepLabel, useOnboardingState } from "@/lib/registries/onboardingState";
 import { sellerPageHref } from "@/lib/registries/memberListing";
-import { deriveProcessDesignSlug, type MemberProfileMetadata } from "@figaro-protocol/sdk";
-import { bindingIdOf } from "@/lib/shared/bindingId";
+import { bindingIdOf, deriveProcessDesignSlug, type MemberProfileMetadata } from "@figaro-protocol/sdk";
 import {
     useMemberProfile,
     useRegistrationDeposit,
@@ -100,6 +99,11 @@ function buildDraft(state: ReturnType<typeof useOnboardingState>["state"], walle
 
 type DraftState = ReturnType<typeof useOnboardingState>["state"];
 
+/** Whether the draft declares any service endpoint. */
+function hasDeclaredServices(state: DraftState): boolean {
+    return !!state.services && Object.values(state.services).some(Boolean);
+}
+
 /** Whether the draft holds anything the review shows. A visitor with no wallet
  *  reads the anonymous draft, which is empty once a wallet has adopted it:
  *  an empty draft is an empty place, never an "incomplete" error. */
@@ -111,7 +115,7 @@ function draftShowsNothing(state: DraftState): boolean {
         && (state.catalog?.items ?? []).length === 0
         && (state.processDesignBindings ?? []).length === 0
         && (state.buyerProcessDesigns ?? []).length === 0
-        && !(state.services && Object.values(state.services).some(Boolean));
+        && !hasDeclaredServices(state);
 }
 
 export function OnboardingReview() {
@@ -257,7 +261,7 @@ export function OnboardingReview() {
     const items = state.catalog?.items ?? [];
     const bindings = state.processDesignBindings ?? [];
     const subscriptions = state.buyerProcessDesigns ?? [];
-    const hasServices = state.services && Object.values(state.services).some(Boolean);
+    const hasServices = hasDeclaredServices(state);
     const showDraft = !!signer || !draftShowsNothing(state);
 
     return (

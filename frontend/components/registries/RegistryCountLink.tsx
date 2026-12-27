@@ -24,7 +24,7 @@ import { useAllRegisteredClauses } from "@/lib/registries/useClauseRegistry";
 import { usePublishedProcessDesigns } from "@/lib/registries/useProcessDesignRegistry";
 import { usePublishedAgreements } from "@/lib/registries/useAgreementRegistry";
 import { useRegisteredMembers } from "@/lib/registries/useRegisteredMembers";
-import { REGISTRY_FAMILY_NAMES } from "@/components/registries/registryFamilyNames";
+import { REGISTRY_FAMILY_NAMES } from "@/lib/registries/registryFamilyNames";
 import type { RegistryFamily } from "@/lib/registries/explorer";
 import { isLiveRegistration } from "@/lib/shared/clauseSpecSource";
 import { mapRead, type NetworkRead } from "@/lib/shared/networkRead";

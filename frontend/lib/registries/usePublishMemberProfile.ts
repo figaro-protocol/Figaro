@@ -56,6 +56,7 @@ import {
     type UnitSystem,
 } from "@figaro-protocol/sdk";
 import { specSource } from "@/lib/shared/clauseSpecSource";
+import { DEFAULT_CATALOG_VERSION } from "@/lib/registries/defaultCatalogVersion";
 
 export interface PublishMemberInput {
     /** Profile fields collected by the wizard, MINUS the catalogURI
@@ -100,7 +101,7 @@ export function usePublishMemberProfile() {
             const catalog: MemberCatalogMetadata = {
                 subjectAddress: input.wallet,
                 items: input.items,
-                version: "1.0.0",
+                version: DEFAULT_CATALOG_VERSION,
                 unitSystem: input.unitSystem,
             };
             catalogURI = (await publishMemberCatalog(catalog)).uri;

@@ -1,7 +1,8 @@
-name: Rust and SDK Mutation, mewt (dispatch)
+name: Rust, SDK and Site Mutation, mewt (dispatch)
 
 # Runs mewt (Trail of Bits) over the Rust of the proof program's host crate
-# (prover/lib/src, figaro-kernel) and over the SDK's TypeScript (sdk/src),
+# (prover/lib/src, figaro-kernel), over the SDK's TypeScript (sdk/src) and
+# over the site's source (frontend/app, components, hooks and lib),
 # at the commit given as input: one job per source file. Started by hand
 # only. mewt-dispatch.yml runs the same tool over the contracts; both call
 # the mewt action (.github/actions/mewt) for the install, the pin and the
@@ -24,6 +25,36 @@ name: Rust and SDK Mutation, mewt (dispatch)
 #   - sdk: `npm --prefix sdk test -- --run`, the command of sdk-ci.yml's
 #     "Run tests": Vitest's unit selection; the chain files need Anvil and
 #     are left out by the SDK's own configuration.
+#   - site: `npm --prefix frontend test -- related --run --silent=true
+#     '<the file>'`: frontend-ci.yml's "Run unit tests" with Vitest's
+#     `related` in front, so a mutant runs the test files whose imports
+#     reach the mutated file and no other. `--silent` drops what the tests
+#     write to the console and keeps each failure: mewt stores every
+#     mutant's output in the database the job uploads, and one mutant's
+#     console output was 113 MB. The install is frontend-ci.yml's, the SDK's build
+#     included, since the site runs the SDK's built output.
+#
+# The site's selection and its limit. Vitest follows each test file's
+# imports, static and dynamic with a literal path, through every module
+# they reach, and keeps the test files that reach the target. A test that
+# replaces the target with `vi.mock` is kept too, though it runs none of
+# the target's code. A test that reads the target as text (the guards that
+# scan the source tree), or loads it by a path built while it runs, is not
+# kept: a mutant only such a test fails is counted uncaught here, and the
+# whole suite would catch it. So a caught mutant is caught, and an uncaught
+# one is read against the whole suite before it is called a gap. A file no
+# test reaches fails its job before mewt starts: Vitest ends such a run
+# with success, and every mutant would pass. The step before mewt writes
+# the selection to selected.txt, in the run's artifact.
+#
+# The site's files. frontend/app/(marketing)/papers is left out. When the
+# site was added the list held 533 files, more than one matrix takes, so
+# the site suite runs only the files `files` names, and `both` stays the
+# Rust and the SDK. In the trial runs, on a 16-core machine shared with
+# other work, a mutant took 7 to 80 seconds, for selections of 2 to 80
+# test files. One mutant's verdict changed from run to run, on a test that
+# waits for an element and now and then gives up: a mutant caught in one
+# run and not in the next names such a test.
 #
 # The size. When this header was written prover/lib/src held 8 files and
 # sdk/src 93 (no declaration files), so `both` makes 101 jobs, queued under
@@ -31,16 +62,35 @@ name: Rust and SDK Mutation, mewt (dispatch)
 # first run: a Rust mutant rebuilds the crate and its tests, and an SDK
 # mutant runs the whole unit selection, about half a minute.
 #
-# The split. mewt has no shard option. In the first whole run (49343598302)
-# seven SDK files did not finish in the 355 minutes of one job. The input
-# `files` names the files of a run, and `split` runs each of them once for
-# each of four groups of mutation types, as mewt-dispatch.yml splits its
-# contracts. The groups name every type that run made in Rust or in
-# TypeScript; a type mewt makes that no group names is not run in a split
-# job, so a file is split only after a whole run of its suite has listed the
-# types. The mewt step ends itself after 330 minutes, before the job's own
-# limit, so a file still too large keeps its partial results: its job fails
-# with the count of mutants left untested.
+# The inputs.
+#   - commit: the full sha the run is at; the run refuses any other head.
+#   - suite: which files are run: rust, sdk, both (rust and sdk) or site.
+#   - files: names the files to run, separated by spaces; empty runs every
+#     file of the suite (site requires it).
+#   - split: runs each file once for each of four groups of mutation types,
+#     as mewt-dispatch.yml splits its contracts. The groups name every type
+#     the first whole run (49343598302) made in Rust or in TypeScript; a
+#     type mewt makes that no group names is not run in a split job, so a
+#     file is split only after a whole run of its suite has listed the types.
+#   - shards: how many jobs share the mutants of each file (of each file and
+#     group, with `split`). Each job tests every shards-th mutant, so the
+#     jobs together test each mutant once. 1, the default, is one job.
+#
+# Choosing shards. mewt has no shard option, so the mewt action stores the
+# file's mutants and cuts them down to the job's share
+# (scripts/mewt-shard.sh). The mewt step ends itself after 330 minutes,
+# before the job's own limit; a job still too large keeps its partial
+# results and fails; its status.txt counts the mutants left untested. In the runs of
+# 2026-12-25 an SDK mutant took up to 78 seconds, about 250 mutants a job:
+# give shards so that the largest group, divided by it, is under 200. The
+# matrix takes 256 jobs, files times groups times shards. Each job's artifact
+# is named for its file, group and shard; the last number is the job's index.
+#
+# Memory. A mutant that loops and allocates used to take the runner with it
+# (exit 143, no results). scripts/mewt-memory-guard.sh runs each test command
+# and, when the runner is nearly out of memory, kills it and waits out
+# mewt's per-mutant timeout, so the mutant is counted as timed out. A mutant
+# that loops without allocating reaches the same timeout by itself.
 
 on:
     workflow_dispatch:
@@ -50,57 +100,56 @@ on:
                 required: true
                 type: string
             suite:
-                description: "rust, sdk or both"
+                description: "rust, sdk, both (rust and sdk), or site (only the files named in `files`)"
                 type: choice
-                options: [both, rust, sdk]
+                options: [both, rust, sdk, site]
                 default: both
             files:
-                description: "Optional: the source files to run, separated by spaces, each a file of the suite. Empty runs every file of the suite"
+                description: "Optional, required for site: the source files to run, separated by spaces, each a file of the suite. Empty runs every file of the suite"
                 type: string
                 default: ""
             split:
                 description: "Run each file once for each group of mutation types (for a file one job does not finish)"
                 type: boolean
                 default: false
+            shards:
+                description: "Jobs that share the mutants of each file (and group): 1 to 99"
+                type: string
+                default: "1"
 
 permissions:
     contents: read
 
 concurrency:
-    group: mewt-rust-sdk-${{ inputs.commit }}-${{ inputs.suite }}-${{ inputs.split }}-${{ inputs.files }}
+    # One group a run: a list of files in the name made it longer than GitHub takes.
+    group: mewt-rust-sdk-${{ github.run_id }}
     cancel-in-progress: false
 
 env:
     RUST_TEST_CMD: "cargo test --locked --manifest-path prover/Cargo.toml -p figaro-kernel"
     SDK_TEST_CMD: "npm --prefix sdk test -- --run"
+    # The site file's path from frontend/ follows, in single quotes.
+    SITE_TEST_CMD: "npm --prefix frontend test -- related --run --silent=true"
 
 jobs:
+    commit:
+        name: Validate the commit input
+        uses: ./.github/workflows/commit-gate.yml
+        with:
+            commit: ${{ inputs.commit }}
+
     preflight:
         name: Validate the input, list the source files
+        needs: commit
         runs-on: ubuntu-24.04
         timeout-minutes: 5
         outputs:
-            sha: ${{ steps.v.outputs.sha }}
             matrix: ${{ steps.files.outputs.matrix }}
         steps:
             - name: Checkout the commit
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
-
-            - name: Validate the commit input
-              id: v
-              uses: ./.github/actions/validate-commit
-              with:
-                  commit: ${{ inputs.commit }}
-
-            # The checkout is the ref the workflow was started from, never a
-            # commit an input names. The input states which commit the result
-            # is for, and the job refuses another.
-            - name: Check that HEAD is the commit
-              uses: ./.github/actions/check-head
-              with:
-                  commit: ${{ steps.v.outputs.sha }}
 
             # A git pathspec's `*` matches across `/`, so each pattern takes
             # the files at every depth.
@@ -110,39 +159,54 @@ jobs:
                   SUITE: ${{ inputs.suite }}
                   FILES: ${{ inputs.files }}
                   SPLIT: ${{ inputs.split }}
+                  SHARDS: ${{ inputs.shards }}
               run: |
                   set -euo pipefail
+                  [[ "$SHARDS" =~ ^[1-9][0-9]?$ ]] || { echo "::error::shards must be a number from 1 to 99"; exit 1; }
                   rust=$(git ls-files 'prover/lib/src/*.rs' \
                       | jq -R '{suite: "rust", target: .}' | jq -cs .)
                   sdk=$(git ls-files 'sdk/src/*.ts' | grep -v '\.d\.ts$' \
                       | jq -R '{suite: "sdk", target: .}' | jq -cs .)
+                  site=$(git ls-files 'frontend/app/*.ts' 'frontend/app/*.tsx' 'frontend/components/*.ts' 'frontend/components/*.tsx' \
+                      'frontend/hooks/*.ts' 'frontend/hooks/*.tsx' 'frontend/lib/*.ts' 'frontend/lib/*.tsx' \
+                      ':(exclude)frontend/app/(marketing)/papers' | grep -v '\.d\.ts$' \
+                      | jq -R '{suite: "site", target: .}' | jq -cs .)
                   case "$SUITE" in
                       rust) include="$rust" ;;
                       sdk) include="$sdk" ;;
                       both) include=$(jq -cn --argjson a "$rust" --argjson b "$sdk" '$a + $b') ;;
-                      *) echo "::error::suite must be rust, sdk or both"; exit 1 ;;
+                      site)
+                          [ -n "${FILES// /}" ] || { echo "::error::suite site runs the files that the input files names"; exit 1; }
+                          include="$site" ;;
+                      *) echo "::error::suite must be rust, sdk, both or site"; exit 1 ;;
                   esac
                   # The files the input names, each of which must be a file of the suite.
                   include=$(bash scripts/matrix-of-files.sh keep target "$FILES" <<< "$include")
-                  # One job for each file, or with `split` one for each file and group of types.
+                  # One job for each file, or with `split` one for each file and group of types,
+                  # and each of those once for each shard. `name` is the file, group and shard
+                  # as an artifact's name takes them.
                   if [ "$SPLIT" = "true" ]; then
                       groups='["COS","CR,ER","AOS,AS,AAOS,BAOS","IF,IT,LOS,NR,NCR,BL,AWR,LC,SOS,BOS,WF,RBR"]'
                   else
                       groups='[""]'
                   fi
-                  include=$(jq -cn --argjson all "$include" --argjson groups "$groups" '[$all[] as $f | $groups[] | $f + {group: .}]')
+                  include=$(jq -cn --argjson all "$include" --argjson groups "$groups" --argjson shards "$SHARDS" '
+                      [$all[] as $f | $groups[] as $g | range(1; $shards + 1) as $s
+                       | $f + {group: $g, shard: $s, shards: $shards,
+                               name: (($f.target | gsub("/"; "_")) + "-" + (if $g == "" then "all" else $g end)
+                                      + "-" + ($s | tostring) + "of" + ($shards | tostring))}]')
                   bash scripts/matrix-of-files.sh write <<< "$include"
 
     mewt:
-        name: mewt ${{ matrix.target }} ${{ matrix.group }}
-        needs: preflight
+        name: mewt ${{ matrix.target }} ${{ matrix.group }} ${{ matrix.shard }}/${{ matrix.shards }}
+        needs: [commit, preflight]
         runs-on: ubuntu-24.04
         timeout-minutes: 355
         strategy:
             fail-fast: false
             matrix: ${{ fromJSON(needs.preflight.outputs.matrix) }}
         env:
-            COMMIT: ${{ needs.preflight.outputs.sha }}
+            COMMIT: ${{ needs.commit.outputs.sha }}
             SUITE: ${{ matrix.suite }}
             TARGET: ${{ matrix.target }}
             GROUP: ${{ matrix.group }}
@@ -167,7 +231,7 @@ jobs:
               uses: ./.github/actions/rust-toolchain
 
             - name: Setup Node.js
-              if: matrix.suite == 'sdk'
+              if: matrix.suite != 'rust'
               uses: ./.github/actions/node
 
             # sdk/ is a workspace of the root package.json with no lockfile of
@@ -175,6 +239,29 @@ jobs:
             - name: Install the SDK's dependencies
               if: matrix.suite == 'sdk'
               run: npm ci --workspace sdk
+
+            # The SDK built and the frontend installed over it, as frontend-ci.yml
+            # does: the site runs the SDK's built output.
+            - name: Build SDK and install frontend dependencies
+              if: matrix.suite == 'site'
+              uses: ./.github/actions/sdk-frontend-install
+
+            # The unmutated run of the site file's selection, which names the
+            # test files every mutant of the file will run.
+            - name: List the test files the site file's mutants run
+              id: select
+              if: matrix.suite == 'site'
+              run: |
+                  set -euo pipefail
+                  case "$TARGET" in *\'*) echo "::error::a path with a single quote cannot be passed to the test command"; exit 1 ;; esac
+                  out="$RUNNER_TEMP/mewt"
+                  mkdir -p "$out"
+                  sh -c "$SITE_TEST_CMD '${TARGET#frontend/}' --reporter=json --outputFile='$out/selection.json'" > "$out/selection.log" 2>&1 \
+                      || { tail -40 "$out/selection.log"; echo "::error::the unmutated selection failed"; exit 1; }
+                  jq -r '.testResults[].name' "$out/selection.json" | sed "s#^$GITHUB_WORKSPACE/##" | sort > "$out/selected.txt"
+                  [ -s "$out/selected.txt" ] || { echo "::error::no test file reaches $TARGET: every mutant of it would pass"; exit 1; }
+                  echo "test files selected: $(wc -l < "$out/selected.txt")"
+                  echo "cmd=$SITE_TEST_CMD '${TARGET#frontend/}'" >> "$GITHUB_OUTPUT"
 
             # The install at the pinned revision, the run, the check that the
             # checkout is as it was, the summary and the upload.
@@ -185,10 +272,12 @@ jobs:
                   commit: ${{ env.COMMIT }}
                   target: ${{ matrix.target }}
                   group: ${{ matrix.group }}
-                  test-cmd: ${{ matrix.suite == 'rust' && env.RUST_TEST_CMD || env.SDK_TEST_CMD }}
+                  shard: ${{ matrix.shard }}
+                  shards: ${{ matrix.shards }}
+                  test-cmd: bash scripts/mewt-memory-guard.sh ${{ matrix.suite == 'rust' && env.RUST_TEST_CMD || matrix.suite == 'sdk' && env.SDK_TEST_CMD || steps.select.outputs.cmd }}
                   test-timeout: ${{ matrix.suite == 'rust' && 1800 || 600 }}
-                  tree-paths: prover/lib sdk/src
-                  artifact: mewt-rust-sdk-${{ needs.preflight.outputs.sha }}-${{ strategy.job-index }}
+                  tree-paths: prover/lib sdk/src frontend/app frontend/components frontend/hooks frontend/lib
+                  artifact: mewt-rust-sdk-${{ needs.commit.outputs.sha }}-${{ matrix.name }}-${{ strategy.job-index }}
 
             # The verdict mewt-dispatch.yml reads, with no list of read survivors
             # yet: every uncaught mutant fails the job until

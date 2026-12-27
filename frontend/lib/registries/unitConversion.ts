@@ -24,6 +24,31 @@ const ML_PER_FLOZ = 29.5735295625;
 /** 1 inch = 25.4 millimeters (international inch). */
 const MM_PER_INCH = 25.4;
 
+// ── The one conversion, both ways ──────────────────────────────────────────
+// `factor` is how many metric units one imperial unit holds.
+
+function parseIn(input: string, factor: number, system: UnitSystem): number | undefined {
+    const value = parseFloat(input.trim());
+    if (!Number.isFinite(value) || value <= 0) return undefined;
+    return system === "imperial" ? value * factor : value;
+}
+
+function toInput(metric: number | undefined, factor: number, system: UnitSystem): string {
+    if (metric === undefined || metric <= 0) return "";
+    return system === "imperial" ? (metric / factor).toFixed(2) : String(metric);
+}
+
+function format(
+    metric: number | undefined,
+    factor: number,
+    system: UnitSystem,
+    imperialSuffix: string,
+    metricSuffix: string,
+): string {
+    if (metric === undefined || metric <= 0) return "";
+    return system === "imperial" ? `${toInput(metric, factor, system)} ${imperialSuffix}` : `${metric} ${metricSuffix}`;
+}
+
 // ── Editor input parsing (member-typed string → metric number) ─────────────
 
 /**
@@ -33,9 +58,7 @@ const MM_PER_INCH = 25.4;
  * number; the caller treats undefined as "no mass on this item".
  */
 export function parseInputToGrams(input: string, system: UnitSystem): number | undefined {
-    const value = parseFloat(input.trim());
-    if (!Number.isFinite(value) || value <= 0) return undefined;
-    return system === "imperial" ? value * GRAMS_PER_OUNCE : value;
+    return parseIn(input, GRAMS_PER_OUNCE, system);
 }
 
 /**
@@ -44,9 +67,7 @@ export function parseInputToGrams(input: string, system: UnitSystem): number | u
  * as US fluid ounces. Returns `undefined` per `parseInputToGrams`.
  */
 export function parseInputToMl(input: string, system: UnitSystem): number | undefined {
-    const value = parseFloat(input.trim());
-    if (!Number.isFinite(value) || value <= 0) return undefined;
-    return system === "imperial" ? value * ML_PER_FLOZ : value;
+    return parseIn(input, ML_PER_FLOZ, system);
 }
 
 /**
@@ -56,9 +77,7 @@ export function parseInputToMl(input: string, system: UnitSystem): number | unde
  * Returns `undefined` per `parseInputToGrams`.
  */
 export function parseInputToMm(input: string, system: UnitSystem): number | undefined {
-    const value = parseFloat(input.trim());
-    if (!Number.isFinite(value) || value <= 0) return undefined;
-    return system === "imperial" ? value * MM_PER_INCH : value;
+    return parseIn(input, MM_PER_INCH, system);
 }
 
 // ── Stored value → editor input (metric → member's unit) ──────────────────
@@ -69,11 +88,7 @@ export function parseInputToMm(input: string, system: UnitSystem): number | unde
  * For imperial, returns ounces formatted to two decimals.
  */
 export function gramsToInput(grams: number | undefined, system: UnitSystem): string {
-    if (grams === undefined || grams <= 0) return "";
-    if (system === "imperial") {
-        return (grams / GRAMS_PER_OUNCE).toFixed(2);
-    }
-    return String(grams);
+    return toInput(grams, GRAMS_PER_OUNCE, system);
 }
 
 /**
@@ -82,11 +97,7 @@ export function gramsToInput(grams: number | undefined, system: UnitSystem): str
  * fluid ounces formatted to two decimals.
  */
 export function mlToInput(ml: number | undefined, system: UnitSystem): string {
-    if (ml === undefined || ml <= 0) return "";
-    if (system === "imperial") {
-        return (ml / ML_PER_FLOZ).toFixed(2);
-    }
-    return String(ml);
+    return toInput(ml, ML_PER_FLOZ, system);
 }
 
 /**
@@ -95,11 +106,7 @@ export function mlToInput(ml: number | undefined, system: UnitSystem): string {
  * returns inches formatted to two decimals.
  */
 export function mmToInput(mm: number | undefined, system: UnitSystem): string {
-    if (mm === undefined || mm <= 0) return "";
-    if (system === "imperial") {
-        return (mm / MM_PER_INCH).toFixed(2);
-    }
-    return String(mm);
+    return toInput(mm, MM_PER_INCH, system);
 }
 
 // ── Display formatting (metric → human-readable string) ─────────────────────
@@ -123,12 +130,7 @@ export function lengthUnitLabel(system: UnitSystem): string {
  * the unit suffix.
  */
 export function formatMass(grams: number | undefined, system: UnitSystem): string {
-    if (grams === undefined || grams <= 0) return "";
-    if (system === "imperial") {
-        const oz = grams / GRAMS_PER_OUNCE;
-        return `${oz.toFixed(2)} oz`;
-    }
-    return `${grams} g`;
+    return format(grams, GRAMS_PER_OUNCE, system, "oz", "g");
 }
 
 /**
@@ -137,10 +139,5 @@ export function formatMass(grams: number | undefined, system: UnitSystem): strin
  * unit suffix.
  */
 export function formatVolume(ml: number | undefined, system: UnitSystem): string {
-    if (ml === undefined || ml <= 0) return "";
-    if (system === "imperial") {
-        const floz = ml / ML_PER_FLOZ;
-        return `${floz.toFixed(2)} fl oz`;
-    }
-    return `${ml} ml`;
+    return format(ml, ML_PER_FLOZ, system, "fl oz", "ml");
 }

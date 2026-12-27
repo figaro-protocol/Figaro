@@ -11,7 +11,9 @@
  *     (`assertDeadlineStands`, called by the order flow's sign step and its
  *     commit step, `orderCommitmentFlow.ts`): a deadline that passed while
  *     the agreement preview stood open stops the act there, before a bond
- *     approval, a signature or a commit.
+ *     approval, a signature or a commit. The approvals sent outside a confirm
+ *     call it too, before they leave: `/sign`'s "Authorize Payment", a won
+ *     race's bond approval at checkout, and the Permit2 authorizations.
  *
  * Both say it in the same words, which stand here once.
  */

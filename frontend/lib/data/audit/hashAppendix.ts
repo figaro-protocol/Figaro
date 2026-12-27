@@ -35,7 +35,7 @@ import { type Agreement, type AgreementClause, type ResolutionUniverse, computeP
 import type { Order } from "@/lib/core/store";
 import type { AttestationRecord } from "@/lib/core/attestationIndexer";
 import { hexEqual } from "@/lib/shared/evm";
-import type { ExtractedDocument } from "./types";
+import { documentHeader, type ExtractedDocument } from "./types";
 import { truncateHex } from "@/lib/shared/formatHex";
 
 type HashAnchorKind =
@@ -198,12 +198,7 @@ export function buildHashAppendix(
     }
 
     return {
-        title: "Hash appendix — verification anchors",
-        orderHash: order.orderHash,
-        processId: order.processId,
-        checkoutHash: order.checkoutHash ?? "0x",
-        buyer: order.buyer,
-        seller: order.seller,
+        ...documentHeader(order, "Hash appendix — verification anchors"),
         anchors,
     };
 }

@@ -21,12 +21,10 @@
  * `@/lib/registries/useWithdrawStake`.
  */
 
-import { CLAUSE_KIND, KEY_REGISTRY_ABI, getKeyRegistry } from "@/lib/registries/contracts";
+import { CLAUSE_KIND } from "@/lib/registries/contracts";
 import { isValidAddress } from "@/lib/shared/evm";
 import { keyRegisterRevertMessage, withdrawRevertMessage } from "@/lib/registries/registryRevertMessages";
-import { createRegistryEventScan, keyRegistryRows } from "@/lib/registries/registryEventScan";
-
-
+import { createKeyRegistryScan } from "@/lib/registries/registryEventScan";
 
 export interface RegisteredClauseEvent {
     /** The clause key — `keccak256` of the canonical bytes of the spec pinned
@@ -51,22 +49,17 @@ export interface RegisteredClauseEvent {
 /** The one paired (Registered + DepositWithdrawn) cached scan behind
  *  both readers, `useAllRegisteredClauses` here and the wallet-scoped
  *  `useRegisteredClausesByWallet` — the shared factory shape
- *  (`createRegistryEventScan`), so the fetch, the registeredBy narrowing, the
+ *  (`createKeyRegistryScan`), so the fetch, the registeredBy narrowing, the
  *  `failed` contract and the row projection can't drift between them. */
-export const useClauseRegistryScan = createRegistryEventScan<RegisteredClauseEvent>({
-    getRegistry: getKeyRegistry,
-    kind: CLAUSE_KIND,
-    abi: KEY_REGISTRY_ABI,
-    registeredEventName: "Registered",
-    withdrawnEventName: "DepositWithdrawn",
-    label: "useClauseRegistry",
+export const useClauseRegistryScan = createKeyRegistryScan(
+    CLAUSE_KIND,
+    "useClauseRegistry",
     // The row's key is lower-cased: every reader of a clause row keys on it.
-    toRows: (registeredLogs, withdrawnLogs) =>
-        keyRegistryRows(registeredLogs, withdrawnLogs, CLAUSE_KIND).map(({ key, ...row }): RegisteredClauseEvent => ({
-            clauseKey: key.toLowerCase() as `0x${string}`,
-            ...row,
-        })),
-});
+    ({ key, ...row }): RegisteredClauseEvent => ({
+        clauseKey: key.toLowerCase() as `0x${string}`,
+        ...row,
+    }),
+);
 
 /**
  * Read every `Registered` event in the registry — the whole on-chain

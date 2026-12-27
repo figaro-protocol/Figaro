@@ -62,7 +62,8 @@ export interface ReleaseCodeFile {
 /** The parse: the file, or every reason it was refused. */
 export type ReleaseCodeParse = { ok: true; file: ReleaseCodeFile } | { ok: false; problems: string[] };
 
-const SHA = /^[0-9a-f]{40}$/;
+/** A release's commit: forty lowercase hex digits. */
+export const SHA = /^[0-9a-f]{40}$/;
 const BYTES32 = /^0x[0-9a-f]{64}$/;
 const SELECTOR = /^0x[0-9a-f]{8}$/;
 const MULTIHASH = /^0x1220[0-9a-f]{64}$/;

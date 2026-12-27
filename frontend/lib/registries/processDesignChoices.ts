@@ -12,27 +12,15 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { activeChain } from "@/lib/shared/chains";
-import { clauseIsProcessLog, getClauseSpec } from "@/lib/shared/clauseSpecSource";
-import { truncateHex } from "@/lib/shared/formatHex";
+import { activeChain, chainName } from "@/lib/shared/chains";
+import { clauseIsProcessLog } from "@/lib/shared/clauseSpecSource";
 import { agreementClauses, processDesignComposedClauseKeys, rootAgreementOf, type HydratedProcessDesign } from "@figaro-protocol/sdk";
-import { chainById } from "@/lib/shared/chains";
 import { resolveMemberDocumentUri, scheduleContentRetry } from "@/lib/shared/ipfsService";
 import {
     usePublishedProcessDesigns,
     fetchHydratedProcessDesign, getProcessDesignLoadError } from "@/lib/registries/useProcessDesignRegistry";
 import { mapRead, presentValue, type NetworkRead } from "@/lib/shared/networkRead";
-
-/**
- * The `networkTargets` value of an on-chain-registered process design: the name of
- * the chain its registry lives on, from viem's registry of EVM networks
- * (`chainById`), never a list this build keeps. Derived rather than stored —
- * the list of keys (process design kind) is per-deployment, so its chain IS the network target.
- */
-function chainIdToNetworkTarget(chainId: number): string {
-    return chainById(chainId)?.name ?? `chain ${chainId}`;
-}
-
+import { clauseTitleOrKey } from "@/lib/shared/clauseTitleOrKey";
 
 /** Process clauses the seller may bind co-seller wallets to when they
  *  adopt this process design. Emitted for every non-root order that carries a
@@ -70,7 +58,7 @@ export function requiredCoSellerClauses(hydrated: HydratedProcessDesign): string
  *  the first three inline, summarizes the rest as `+N more`. Callers
  *  typically place the full set in the row's `title` tooltip. */
 export function formatProcessDesignClauseList(clauses: readonly string[]): string {
-    const trimmed = clauses.map((key) => getClauseSpec(key)?.title ?? truncateHex(key, { head: 10, tail: 0 }));
+    const trimmed = clauses.map(clauseTitleOrKey);
     if (trimmed.length <= 3) return trimmed.join(", ");
     return `${trimmed.slice(0, 3).join(", ")}, +${trimmed.length - 3} more`;
 }
@@ -244,7 +232,10 @@ export function useProcessDesignChoices(
     // refire on every render, call update(), trigger another render, and
     // freeze the UI in an infinite loop.
     const read = useMemo<NetworkRead<ProcessDesignChoice[]>>(() => mapRead(eventsRead, (events) => {
-        const networkTarget = chainIdToNetworkTarget(chainId);
+        // A registered design's `networkTargets` value: the name of the chain
+        // its registry lives on. The list of keys (process design kind) is
+        // per-deployment, so its chain IS the network target.
+        const networkTarget = chainName(chainId);
         return events.flatMap((event): ProcessDesignChoice[] => {
             const entry = hydratedState.get(event.processDesignHash);
             const state = entry?.state ?? "loading";

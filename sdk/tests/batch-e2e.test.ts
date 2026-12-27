@@ -297,6 +297,10 @@ describe("Batch E2E: SDK → Sequencer → BatchVerifier", () => {
         const ethOf = (who: Address) => publicClient.getBalance({ address: who });
         const buyerEthBefore = await ethOf(buyerAccount.address);
         const designerEthBefore = await ethOf(designerWallet.account.address);
+        // The DAO's and the founder's addresses are shared by every file on
+        // the chain: each share is the rise from here.
+        const daoEthBefore = await ethOf(ORDER_FEE_DAO);
+        const founderEthBefore = await ethOf(ORDER_FEE_FOUNDER);
         const commitResult = await sequencerClient.submitCommit(
             commitment,
             buyerSig,
@@ -371,8 +375,8 @@ describe("Batch E2E: SDK → Sequencer → BatchVerifier", () => {
         const fee = orderFee(true, planned.baseFeePerGas!);
         const shares = orderFeeShares(fee, { designer: designerWallet.account.address, dao: ORDER_FEE_DAO, founder: ORDER_FEE_FOUNDER });
         expect(await ethOf(designerWallet.account.address) - designerEthBefore).toBe(shares[0].value);
-        expect(await ethOf(ORDER_FEE_DAO)).toBe(shares[1].value);
-        expect(await ethOf(ORDER_FEE_FOUNDER)).toBe(shares[2].value);
+        expect(await ethOf(ORDER_FEE_DAO) - daoEthBefore).toBe(shares[1].value);
+        expect(await ethOf(ORDER_FEE_FOUNDER) - founderEthBefore).toBe(shares[2].value);
         const receipt = await publicClient.getTransactionReceipt({ hash: landing.hash });
         const gasShare = buyerEthBefore - (await ethOf(buyerAccount.address)) - fee;
         console.log(`[payment] gas used ${receipt.gasUsed}, charged ${gasShare / planned.baseFeePerGas!}, fee ${fee / planned.baseFeePerGas!} gas`);

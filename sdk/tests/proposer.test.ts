@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { proposeActions, proposeInitiations, filterActions } from "../src/agent/proposer.js";
 import type { Process, Order, RegisteredProcessDesign } from "../src/types.js";
 import { OrderState } from "../src/types.js";
-import { narrow } from "./narrow.js";
+import { narrow } from "../../test/fixtures/narrow.js";
 import type { Hex, Address } from "../src/types.js";
 import { BUYER, SELLER, SELLER2, TOKEN, PROCESS_ID, ORDER_HASH } from "./parties.js";
 

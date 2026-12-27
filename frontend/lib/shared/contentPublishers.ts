@@ -99,6 +99,13 @@ async function answerText(res: Response): Promise<string> {
     return (await res.text().catch(() => "")).trim().slice(0, 300);
 }
 
+/** What is thrown for a request a service refused: what was refused, the
+ *  status, the service's own answer when it gave one, and `tail`. */
+async function pinRefusal(what: string, res: Response, tail = ""): Promise<Error> {
+    const answer = await answerText(res);
+    return new Error(`${what}: ${res.status} ${res.statusText}${answer ? ` — ${answer}` : ""}${tail}`);
+}
+
 /** A file to a multipart form under the field `file`. */
 function fileForm(body: Blob): FormData {
     const form = new FormData();
@@ -191,10 +198,7 @@ const FILE_UPLOAD: PinServiceInterface = {
             // 404: already absent. Any other answer, 403 included (a token
             // scoped to pinning), leaves the content pinned.
             if (res.ok || res.status === 404) return;
-            const answer = await answerText(res);
-            throw new Error(
-                `The pin service refused to unpin ${cid}: ${res.status} ${res.statusText}${answer ? ` — ${answer}` : ""}. The content stays pinned.`,
-            );
+            throw await pinRefusal(`The pin service refused to unpin ${cid}`, res, ". The content stays pinned.");
         },
         async origins() {
             return [];
@@ -219,10 +223,7 @@ const PINNING_SERVICE_API: PinServiceInterface = {
                     },
                     REQUEST_TIMEOUT_MS,
                 );
-                if (!res.ok) {
-                    const answer = await answerText(res);
-                    throw new Error(`The pinning service refused to pin ${cid}: ${res.status} ${res.statusText}${answer ? ` — ${answer}` : ""}`);
-                }
+                if (!res.ok) throw await pinRefusal(`The pinning service refused to pin ${cid}`, res);
                 type PinStatus = { requestid?: unknown; status?: unknown; info?: { status_details?: unknown } };
                 let answer = await safeJsonFromResponse<PinStatus>(res);
                 const requestid = typeof answer?.requestid === "string" ? answer.requestid : "";
@@ -246,10 +247,7 @@ const PINNING_SERVICE_API: PinServiceInterface = {
                     }
                     if (read > 0) await sleep(PIN_STATUS_INTERVAL_MS);
                     const next = await fetchWithin(`${api}/pins/${encodeURIComponent(requestid)}`, { method: "GET", headers: auth }, REQUEST_TIMEOUT_MS);
-                    if (!next.ok) {
-                        const text = await answerText(next);
-                        throw new Error(`The pinning service did not answer for the pin of ${cid}: ${next.status} ${next.statusText}${text ? ` — ${text}` : ""}. Nothing is published until it reads "pinned".`);
-                    }
+                    if (!next.ok) throw await pinRefusal(`The pinning service did not answer for the pin of ${cid}`, next, '. Nothing is published until it reads "pinned".');
                     answer = await safeJsonFromResponse<PinStatus>(next);
                 }
             },
@@ -259,10 +257,7 @@ const PINNING_SERVICE_API: PinServiceInterface = {
                     { method: "GET", headers: auth },
                     REQUEST_TIMEOUT_MS,
                 );
-                if (!list.ok) {
-                    const answer = await answerText(list);
-                    throw new Error(`The pinning service did not list the pins of ${cid}: ${list.status} ${list.statusText}${answer ? ` — ${answer}` : ""}. The content stays pinned.`);
-                }
+                if (!list.ok) throw await pinRefusal(`The pinning service did not list the pins of ${cid}`, list, ". The content stays pinned.");
                 const body = await safeJsonFromResponse<{ results?: unknown }>(list);
                 const results = Array.isArray(body?.results) ? body.results : [];
                 for (const result of results) {
@@ -270,8 +265,7 @@ const PINNING_SERVICE_API: PinServiceInterface = {
                     if (typeof requestid !== "string" || !requestid) continue;
                     const res = await fetchWithin(`${api}/pins/${encodeURIComponent(requestid)}`, { method: "DELETE", headers: auth }, REQUEST_TIMEOUT_MS);
                     if (res.ok || res.status === 404) continue;
-                    const answer = await answerText(res);
-                    throw new Error(`The pinning service refused to unpin ${cid}: ${res.status} ${res.statusText}${answer ? ` — ${answer}` : ""}. The content stays pinned.`);
+                    throw await pinRefusal(`The pinning service refused to unpin ${cid}`, res, ". The content stays pinned.");
                 }
             },
         };

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "@/components/shared/Link";
 import { PAGE_UNREAD_FRAME, PageEyebrow } from "@/components/shared/PageUnread";
-import { truncateHex } from "@/lib/shared/formatHex";
+import { shortHash } from "@/lib/shared/formatHex";
 
 /**
  * MemberNotFound — what a seller's page (`/s/view`, `/s/checkout`) shows when
@@ -18,7 +18,7 @@ export function MemberNotFound({ address, children, action }: { address: string;
     return (
         <div className={`${PAGE_UNREAD_FRAME} space-y-4`}>
             <PageEyebrow>Member not found</PageEyebrow>
-            <h1 className="text-3xl font-bold text-ink-primary">No member page for {truncateHex(address, { head: 10, tail: 0 })}</h1>
+            <h1 className="text-3xl font-bold text-ink-primary">No member page for {shortHash(address)}</h1>
             {children}
             {action ? <div className="flex items-center gap-3 pt-2">{action}{back}</div> : back}
         </div>

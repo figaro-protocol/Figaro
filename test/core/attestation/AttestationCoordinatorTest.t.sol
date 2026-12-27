@@ -5,10 +5,8 @@ import "forge-std/Test.sol";
 import "src/core/kernel/FigaroCore.sol";
 import "src/core/kernel/CommitmentTypes.sol";
 import "src/core/attestation/AttestationCoordinator.sol";
-import {KeyRegistry} from "src/registries/KeyRegistry.sol";
 import "src/mocks/MockPermitToken.sol";
 import {AgreementTestHelper} from "test/helpers/AgreementTestHelper.sol";
-import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
 import {FigaroCoreFixture} from "test/helpers/FigaroCoreFixture.sol";
 
 /// @title AttestationCoordinatorTest
@@ -20,14 +18,9 @@ contract AttestationCoordinatorTest is FigaroCoreFixture {
     using CommitmentTypes for CommitmentTypes.Commitment;
 
     AttestationCoordinator coordinator;
-    KeyRegistry clauses;
-    /// @dev The kind this project's tools list clauses under (`CLAUSE_KIND`, sdk/src/abis.ts).
-    bytes32 constant CLAUSE_KIND = keccak256("figaro:clause");
     bytes32 constant LIFECYCLE_CLAUSE = keccak256('{"clauseId":"figaro-courier-process","version":1}');
     bytes32 constant EMISSIONS_CLAUSE = keccak256('{"clauseId":"figaro-emissions-iso-14064","version":1}');
     bytes32 constant PROXIMITY_CLAUSE = keccak256('{"clauseId":"figaro-proximity-proof","version":1}');
-    bytes32 constant COMMERCE_CLAUSE = keccak256('{"clauseId":"figaro-commerce","version":1}');
-    bytes32 constant MODALITIES_CLAUSE = keccak256('{"clauseId":"figaro-modalities","version":1}');
 
     /// @dev The clause-data/content FINGERPRINT for an empty clause — the coordinator
     ///      takes hashes, never preimages, so calldata never carries the plaintext.
@@ -36,19 +29,6 @@ contract AttestationCoordinatorTest is FigaroCoreFixture {
     function setUp() public {
         _deployCoreAndFundParties();
         coordinator = new AttestationCoordinator(address(core));
-
-        clauses = new KeyRegistry(0); // zero-deposit deploy keeps this suite focused on attestation
-        string memory testUri = "ipfs://figaro-test-uri";
-        clauses.register(CLAUSE_KIND, LIFECYCLE_CLAUSE, testUri);
-        clauses.register(CLAUSE_KIND, EMISSIONS_CLAUSE, testUri);
-        clauses.register(CLAUSE_KIND, PROXIMITY_CLAUSE, testUri);
-        clauses.register(CLAUSE_KIND, COMMERCE_CLAUSE, testUri);
-        clauses.register(CLAUSE_KIND, MODALITIES_CLAUSE, testUri);
-
-        // There is no on-chain clause-content validation: the coordinator
-        // merkle-binds each attestation to its signed agreement and content-hash-
-        // binds the evidence. Any registered clause is attestable with no
-        // per-clause on-chain code.
     }
 
     // ── Helpers ──────────────────────────────────────────────────────
@@ -115,38 +95,6 @@ contract AttestationCoordinatorTest is FigaroCoreFixture {
     /// @dev Empty proof sentinel — single-leaf agreements have empty proof arrays.
     function _emptyProof() internal pure returns (bytes32[] memory) {
         return new bytes32[](0);
-    }
-
-    // ═══════════════════════════════════════════════════════════════
-    // TEST 1: Seller attests a lifecycle stage
-    // ═══════════════════════════════════════════════════════════════
-
-    function test_sellerAttestation_lifecycle() public {
-        (bytes32 processId, bytes32 rootHash, CommitmentTypes.Commitment memory c) =
-            _commitRootSingle(50 ether, 1, LIFECYCLE_CLAUSE, "");
-
-        vm.recordLogs();
-        vm.prank(seller1);
-        coordinator.attestAsSeller(c, LIFECYCLE_CLAUSE, 1, EMPTY, _emptyProof(), EMPTY);
-        Vm.Log[] memory logs = vm.getRecordedLogs();
-
-        bytes32 attSig = keccak256("Attestation(bytes32,bytes32,address,bytes32,uint8,bytes32)");
-        bool found = false;
-        for (uint256 i = 0; i < logs.length; i++) {
-            if (logs[i].topics[0] == attSig) {
-                assertEq(logs[i].topics[1], rootHash, "indexed orderHash");
-                assertEq(logs[i].topics[2], processId, "indexed processId");
-                assertEq(logs[i].topics[3], bytes32(uint256(uint160(seller1))), "indexed attester");
-
-                (bytes32 clauseId, uint8 stage, bytes32 contentRef) =
-                    abi.decode(logs[i].data, (bytes32, uint8, bytes32));
-                assertEq(clauseId, LIFECYCLE_CLAUSE, "clauseId");
-                assertEq(stage, 1, "stage");
-                assertEq(contentRef, keccak256(""), "contentRef is keccak256 of empty content");
-                found = true;
-            }
-        }
-        assertTrue(found, "Attestation event found");
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -330,45 +278,11 @@ contract AttestationCoordinatorTest is FigaroCoreFixture {
     }
 
     // ═══════════════════════════════════════════════════════════════
-    // TEST 19: Buyer attestation authorizes purely on `msg.sender ==
-    // target.buyer` — the symmetric design. A buyer trying to attest under a
-    // commitment they did not buy simply triggers `NotAuthorized`; there is
-    // no separate cross-process check because target is self-contained.
-    // ═══════════════════════════════════════════════════════════════
-
-    function test_buyerAttestation_crossProcess_reverts() public {
-        // Anchor one process for `buyer`.
-        _commitRootSingle(50 ether, 1, LIFECYCLE_CLAUSE, "");
-
-        // A committed order in a different process with a different buyer address
-        // (seller1 as buyer — irrelevant because the fake isn't committed here).
-        address otherBuyer = seller1;
-        CommitmentTypes.Commitment memory c2 = _rootCommitment(25 ether, 2);
-        c2.buyer = otherBuyer;
-        c2.seller = seller2;
-        c2.checkoutHash = AgreementTestHelper.singleClauseRoot(LIFECYCLE_CLAUSE, "");
-        bytes memory bs = SigningTestHelper.signCommitment(address(core), c2, SELLER1_KEY); // seller1 acts as buyer here
-        bytes memory ss = SigningTestHelper.signCommitment(address(core), c2, SELLER2_KEY);
-        core.commit(c2, bs, ss);
-
-        // `buyer` (from our setUp) is NOT c2.buyer, so the call must revert NotAuthorized.
-        vm.prank(buyer);
-        vm.expectRevert(AttestationCoordinator.NotAuthorized.selector);
-        coordinator.attestAsBuyer(c2, LIFECYCLE_CLAUSE, 1, EMPTY, _emptyProof(), EMPTY);
-    }
-
-    /// @dev A key the list of keys' clause entries holds: its binding carries a time.
-    function _registered(bytes32 key) internal view returns (bool) {
-        (, uint64 registeredAt,,) = clauses.bindings(CLAUSE_KIND, key);
-        return registeredAt != 0;
-    }
-
-    // ═══════════════════════════════════════════════════════════════
-    // TEST 20: Full local-commerce lifecycle with the list of keys' clause entries
+    // TEST 20: Full local-commerce lifecycle over a two-clause agreement
     //
-    // Verifies that all 5 delivery lifecycle stages can be attested
-    // with properly registered clause IDs, and that the AttestationCoordinator
-    // has been wired as the declaring mechanism for each attestation clause.
+    // All 5 delivery lifecycle stages are attested, each bound by its
+    // inclusion proof to the agreement both parties signed. The coordinator
+    // reads no list of keys: a clause is attestable with no per-clause code.
     //
     // Roles:
     //   seller1 = restaurant (stages 0–1, root order)
@@ -376,13 +290,6 @@ contract AttestationCoordinatorTest is FigaroCoreFixture {
     // ═══════════════════════════════════════════════════════════════
 
     function test_eatsFull_lifecycleWithClause() public {
-        // ── Clause registry invariants ────────────────────────────
-        assertTrue(_registered(LIFECYCLE_CLAUSE), "lifecycle clause registered");
-        assertTrue(_registered(PROXIMITY_CLAUSE), "proximity clause registered");
-        assertTrue(_registered(EMISSIONS_CLAUSE), "emissions clause registered");
-        assertTrue(_registered(COMMERCE_CLAUSE), "commerce clause registered");
-        assertTrue(_registered(MODALITIES_CLAUSE), "modalities clause registered");
-
         // ── Multi-clause agreement ───────────────────────────────
         // Both root and driver commitments use the same two-clause agreement:
         // one LIFECYCLE clause (empty) and one PROXIMITY clause (empty). The

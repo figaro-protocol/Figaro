@@ -582,7 +582,7 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
         const summary = page.getByTestId('wallet-summary');
         await expect(summary).toBeVisible({ timeout: 30_000 });
         await expect(summary).toContainText(
-            `${plural(clientProcesses.size, 'process', 'processes')} as root buyer (${clientSettledProcesses} resolved) · `
+            `${plural(clientProcesses.size, 'process', 'processes')} started as buyer (${clientSettledProcesses} resolved) · `
             + `${plural(clientBuyerOrders.length, 'order', 'orders')} as buyer · `
             + `${plural(clientSellerOrders.length, 'order', 'orders')} as seller · `
             + `${plural(clientDenominations, 'denomination', 'denominations')}`,

@@ -27,6 +27,7 @@ import { clauseDocumentPart, clauseEndpoints, specSource } from "@/lib/shared/cl
 import { hexEqual } from "@/lib/shared/evm";
 import { committedFollows } from "@/lib/semantic/processTopology";
 import type { PartyRole } from "@/lib/core/walletProcessQueries";
+import { isoBlockTimestamp } from "@/lib/shared/formatTimestamp";
 
 // ── Layout DSL (declared data) ───────────────────────────────────────────────
 
@@ -151,7 +152,7 @@ function resolve(ref: ValueRef, order: Order, unit: Unit): string {
     if ("token" in ref) return order.token ?? "";
     if ("resolvedDate" in ref) {
         return order.state === OrderState.Resolved && order.resolvedAt !== undefined
-            ? new Date(order.resolvedAt * 1000).toISOString().slice(0, 10)
+            ? isoBlockTimestamp(order.resolvedAt).slice(0, 10)
             : "—";
     }
     if ("routeEnd" in ref) return routeEnd(agreementOf(order, unit.agreements), ref.routeEnd);

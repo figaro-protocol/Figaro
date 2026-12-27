@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Checks that neither compiler bug listed for solc 0.8.39 is triggered by the
-# deployed contracts.
+# Checks the compiler bugs listed for solc 0.8.39 against the deployed
+# contracts.
 #
 # The bug list is argotorg/solidity, branch develop, docs/bugs_by_version.json,
-# entry "0.8.39". It names two bugs:
+# entry "0.8.39". It names three bugs:
 #
 #   SOL-2026-9  ABIDecodeStaticArrayMemoryAliasing. It affects only the legacy
 #               code generator with ABI coder v1. The contracts compile through
@@ -12,6 +12,9 @@
 #   SOL-2026-10 UnusedStoreEliminatorStaleOverlap. The optimizer step S
 #               (UnusedStoreEliminator) may remove a write that depends on a
 #               reassigned variable or a variable declared inside a loop.
+#   SOL-2026-11 NestedSubassemblyOffsetTruncation. It needs
+#               type(C).runtimeCode, which the contracts and their libraries do
+#               not use; the script does not check it.
 #
 # For SOL-2026-10 the script compiles the contracts under the deploy settings
 # (via-IR, optimizer on, with foundry.toml's runs and EVM version) twice: with the default optimizer

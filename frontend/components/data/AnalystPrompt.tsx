@@ -33,6 +33,7 @@ import {
 } from "@/lib/data/analystEndpoint";
 import { applyUntilCleanup } from "@/lib/shared/networkRead";
 import { plural } from "@/lib/shared/utils";
+import { OWN_ENDPOINTS_HREF } from "@/lib/shared/userEndpoints";
 
 export function AnalystPrompt() {
     // The endpoint may come from THIS BROWSER's own overrides (localStorage),
@@ -73,7 +74,7 @@ export function AnalystPrompt() {
                     {status?.prompt?.model ? `, model ${status.prompt.model}` : ""}. It reads the
                     same public data this page does, holds no key, signs nothing and writes
                     nothing. Point this at{" "}
-                    <Link href="/endpoints" className="underline hover:text-ink-heading">
+                    <Link href={OWN_ENDPOINTS_HREF} className="underline hover:text-ink-heading">
                         your own analyst
                     </Link>{" "}
                     to include the substance your wallet owns or bought.
@@ -142,7 +143,7 @@ function Outcome({ outcome }: { outcome: AnalystOutcome }) {
                 This endpoint asks for its token &mdash; the one the analyst wrote when it started.{" "}
                 {outcome.tokenSent ? "The token stored for it was refused; " : "No token is stored for it; "}
                 set it beside the endpoint in{" "}
-                <Link href="/endpoints" className="underline hover:text-ink-heading">
+                <Link href={OWN_ENDPOINTS_HREF} className="underline hover:text-ink-heading">
                     your endpoints
                 </Link>
                 .

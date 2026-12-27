@@ -148,6 +148,27 @@ function CountedField({ label, length, max, children }: { label: string; length?
     );
 }
 
+/** Show a notice for `ms`, then clear it. */
+function flashNotice(setNotice: (notice: string | null) => void, text: string, ms: number) {
+    setNotice(text);
+    setTimeout(() => setNotice(null), ms);
+}
+
+/** What both capacity notices say of the most orders a process may hold. */
+function capacityLead(maxOrders: number | null): string {
+    return `${maxOrders} orders is the most the SDK plans to fit in one atomic resolveProcess on this chain`;
+}
+
+/** A design's editorial words and image, each blank where `source` states none. */
+function editorialOf(source: { summary?: string; description?: string; imageURI?: string; imageAlt?: string }) {
+    return {
+        summary: source.summary ?? "",
+        description: source.description ?? "",
+        imageURI: source.imageURI ?? "",
+        imageAlt: source.imageAlt ?? "",
+    };
+}
+
 function snapshotToInitial(snap: DesignSnapshot): InitialState {
     return {
         session: {
@@ -158,10 +179,7 @@ function snapshotToInitial(snap: DesignSnapshot): InitialState {
         },
         orders: snap.orders,
         name: snap.name,
-        summary: snap.summary ?? "",
-        description: snap.description ?? "",
-        imageURI: snap.imageURI ?? "",
-        imageAlt: snap.imageAlt ?? "",
+        ...editorialOf(snap),
         slug: snap.slug || null,
         clausesByOrderId: snap.clausesByOrderId ?? {},
         registeredByOrderId: snap.registeredByOrderId ?? {},
@@ -211,21 +229,27 @@ export function DesignerCanvas({ seed }: { seed: DesignerSeed }) {
     const [everLoaded, setEverLoaded] = useState(false);
     if (loaded && !everLoaded) setEverLoaded(true);
     const latched = everLoaded || loaded;
+    // The page's one top heading: a saved draft is the edit page, any other
+    // canvas the new design's.
+    const heading = <h1 className="sr-only">{seed.kind === "draft" ? "Edit process design" : "New process design"}</h1>;
     // A registry read that ended with no clauses shows no canvas and no
     // loading line for a read that is not in flight; when the read failed,
     // the one line that says the network could not be read.
     if (failed && !latched) return readFailed ? <NetworkReadFailedNotice what="the registered clauses" testId="designer-specs-read-failed" /> : null;
     if (!latched) {
         return (
-            <p className="text-sm text-ink-muted" data-testid="designer-specs-loading">
-                Loading registered clauses…
-            </p>
+            <>
+                {heading}
+                <p className="text-sm text-ink-muted" data-testid="designer-specs-loading">
+                    Loading registered clauses…
+                </p>
+            </>
         );
     }
-    return <DesignerCanvasInner seed={seed} />;
+    return <DesignerCanvasInner seed={seed} heading={heading} />;
 }
 
-function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
+function DesignerCanvasInner({ seed, heading }: { seed: DesignerSeed; heading: ReactNode }) {
     const router = useRouter();
     const searchParams = useSearchParams();
 
@@ -455,10 +479,11 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
     const handleAddSubOrder = useCallback(
         (parentOrderId: string) => {
             if (atOrderCapacity) {
-                setMergeNotice(
-                    `${maxOrders} orders is the most the SDK plans to fit in one atomic resolveProcess on this chain (its own estimate, not a limit the chain enforces). Remove a node to add another, or compose multiple processes.`,
+                flashNotice(
+                    setMergeNotice,
+                    `${capacityLead(maxOrders)} (its own estimate, not a limit the chain enforces). Remove a node to add another, or compose multiple processes.`,
+                    5000,
                 );
-                setTimeout(() => setMergeNotice(null), 5000);
                 return;
             }
             const parent = orders.find((o) => o.orderHash === parentOrderId);
@@ -475,8 +500,7 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
                 const target = prev.find((o) => o.orderHash === orderId);
                 if (!target) return prev;
                 if (isRootOrder(orderId, prev)) {
-                    setMergeNotice("Root orders can't be deleted from the canvas. Use \"Reset\" to clear the design.");
-                    setTimeout(() => setMergeNotice(null), 4000);
+                    flashNotice(setMergeNotice, "Root orders can't be deleted from the canvas. Use \"Reset\" to clear the design.", 4000);
                     return prev;
                 }
                 const toRemove = collectDescendants(orderId, prev);
@@ -509,8 +533,7 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
                     "duplicate-parent": "That node is already a parent.",
                     "would-create-cycle": "That would create a cycle.",
                 };
-                setMergeNotice(messages[result.reason]);
-                setTimeout(() => setMergeNotice(null), 3000);
+                flashNotice(setMergeNotice, messages[result.reason], 3000);
                 return prev;
             }
             setMergeNotice(null);
@@ -556,10 +579,7 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
             // The agent fills the editorial identity per the process design shape —
             // carry it; blanks fall back exactly like a hand-typed draft.
             name: processDesign.name ?? "",
-            summary: processDesign.summary ?? "",
-            description: processDesign.description ?? "",
-            imageURI: processDesign.imageURI ?? "",
-            imageAlt: processDesign.imageAlt ?? "",
+            ...editorialOf(processDesign),
             slug: null,
         });
         setSelectedOrderId(null);
@@ -725,8 +745,7 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
 
     return (
         <div className="flex-1 min-h-0 bg-canvas flex flex-col overflow-hidden">
-            {/* The canvas of a saved draft is the edit page: its one top heading. */}
-            {seed.kind === "draft" && <h1 className="sr-only">Edit process design</h1>}
+            {heading}
             <div
                 data-testid="designer-canvas-toolbar"
                 className="h-[48px] shrink-0 px-6 border-b border-default bg-paper flex items-center gap-3 overflow-hidden"
@@ -884,7 +903,7 @@ function DesignerCanvasInner({ seed }: { seed: DesignerSeed }) {
                             <p
                                 data-testid="designer-node-capacity"
                                 className={`text-[11px] tabular-nums ${atOrderCapacity ? "text-error-fg font-semibold" : "text-ink-muted"}`}
-                                title={orderCaps ? `${maxOrders} orders is the most the SDK plans to fit in one atomic resolveProcess on this chain (its own estimate from the block's gas limit, not a limit the chain enforces). Committing them lands ~${orderCaps.commit}/block ≈ ${commitBlocks} block(s) at checkout.` : undefined}
+                                title={orderCaps ? `${capacityLead(maxOrders)} (its own estimate from the block's gas limit, not a limit the chain enforces). Committing them lands ~${orderCaps.commit}/block ≈ ${commitBlocks} block(s) at checkout.` : undefined}
                             >
                                 {orders.length} / {maxOrders} orders{commitBlocks && commitBlocks > 1 ? ` · ~${commitBlocks} blocks to commit` : ""}
                             </p>

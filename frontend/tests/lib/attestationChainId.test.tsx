@@ -24,7 +24,8 @@ vi.mock("@/lib/core/contracts", async (importOriginal) =>
 vi.mock("@/lib/core/indexer", () => ({
     getAllOrderCommitted: async (chainId: number) => {
         w.orderReads.push(chainId);
-        return [{ args: { orderHash: `0x${"0d".repeat(32)}`, checkoutHash: `0x${"cc".repeat(32)}` } }];
+        return [(await import("./__fixtures__/coreLogs")).commitmentRow(`0x${"0d".repeat(32)}`,
+            (await import("../support/madeUpCommitment")).madeUpCommitment({ checkoutHash: `0x${"cc".repeat(32)}` }))];
     },
     getStringArg: (log: { args: Record<string, unknown> }, key: string) => String(log.args[key]),
 }));

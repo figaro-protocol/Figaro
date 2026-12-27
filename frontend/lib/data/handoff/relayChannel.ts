@@ -31,7 +31,7 @@
 import {
     deserializeCommitmentPayload,
     withholdsContent,
-    MAX_COMMITMENT_PAYLOAD_BYTES,
+    payloadOverLimit,
     type CommitmentPayload,
     type CoordinationChannel,
 } from "@figaro-protocol/sdk/agent";
@@ -40,12 +40,11 @@ import { commitmentOrderHash } from "@/lib/core/signedCommitment";
 import { SEALED_SENDER_IDENTITY, type HandoffMessagingService, type WalletMessageSigner } from "./handoffMessagingService";
 import { NoPushChannelError } from "./nullChannel";
 import {
-    NoSealingKeyError,
-    SealingKeyReadFailedError,
     sendOrder,
     type OrderForm,
     type SealingKeyReader,
 } from "./sealedOrders";
+import { sealingKeyHoldOf } from "@/lib/shared/sealingKeyHoldLine";
 
 /** The two relay capabilities the pre-commit cell uses — structural, so the
  *  adapter names no concrete transport. */
@@ -116,12 +115,22 @@ export interface RelayChannelDeps {
 }
 
 /** Why a draft was never sent: no push channel open for this wallet, a
- *  candidate that publishes no sealing key, or a
- *  candidate whose profile could not be read. */
+ *  candidate that publishes no sealing key or one its wallet did not sign,
+ *  or a candidate whose profile could not be read. */
 export interface RelayNotSent {
     noPushChannel: boolean;
     noSealingKey: number;
+    unboundKey: number;
     keyReadFailed: number;
+}
+
+/** Count a draft that was held for its seller's key under its case; any
+ *  other failure is not counted. */
+export function countUnsent(into: Omit<RelayNotSent, "noPushChannel">, cause: unknown): void {
+    const hold = sealingKeyHoldOf(cause);
+    if (hold === "no-key") into.noSealingKey += 1;
+    else if (hold === "unbound-key") into.unboundKey += 1;
+    else if (hold === "read-failed") into.keyReadFailed += 1;
 }
 
 /** A `CoordinationChannel` whose lifetime the caller owns: `close()` releases
@@ -137,7 +146,7 @@ export function createRelayCoordinationChannel(deps: RelayChannelDeps): RelayCoo
     const unsubs: Array<() => void> = [];
     const settles: Array<(p: CommitmentPayload | null) => void> = [];
     let closed = false;
-    const notSent: RelayNotSent = { noPushChannel: false, noSealingKey: 0, keyReadFailed: 0 };
+    const notSent: RelayNotSent = { noPushChannel: false, noSealingKey: 0, unboundKey: 0, keyReadFailed: 0 };
 
     return {
         async sendOffer(seller, draft) {
@@ -165,7 +174,7 @@ export function createRelayCoordinationChannel(deps: RelayChannelDeps): RelayCoo
                                 // answer, opened here, is read.
                                 if (senderIdentity !== SEALED_SENDER_IDENTITY) return;
                                 try {
-                                    if (new TextEncoder().encode(payloadJson).length > MAX_COMMITMENT_PAYLOAD_BYTES) return;
+                                    if (payloadOverLimit(payloadJson)) return;
                                     const payload = deserializeCommitmentPayload(payloadJson);
                                     // The buyer's own relayed draft can echo on
                                     // the same key, and an answer the winner
@@ -194,8 +203,7 @@ export function createRelayCoordinationChannel(deps: RelayChannelDeps): RelayCoo
                         });
                     } catch (cause: unknown) {
                         if (cause instanceof NoPushChannelError) notSent.noPushChannel = true;
-                        else if (cause instanceof NoSealingKeyError) notSent.noSealingKey += 1;
-                        else if (cause instanceof SealingKeyReadFailedError) notSent.keyReadFailed += 1;
+                        else countUnsent(notSent, cause);
                         settle(null);
                     }
                 })();

@@ -29,6 +29,7 @@ import { ABSENT, PENDING, mapRead, readNetwork, applyUntilCleanup, type NetworkR
 import { useRefetchGeneration } from "@/lib/shared/useRefetchGeneration";
 import { useHistoryDisagreements } from "@/lib/core/useHistoryDisagreements";
 import { hexEqual } from "@/lib/shared/evm";
+import { KEY_REGISTRY_ABI, getKeyRegistry } from "@/lib/registries/contracts";
 import { parseKeyRegistryLogs } from "@figaro-protocol/sdk";
 
 export interface RegistryEventScanConfig<Row> {
@@ -150,6 +151,20 @@ export function createRegistryEventScan<Row>(config: RegistryEventScanConfig<Row
 
         return useMemo(() => ({ read, refetch }), [read, refetch]);
     };
+}
+
+/** The scan of one family of the list of keys: its kind, the reader's tag
+ *  and what one folded entry becomes. */
+export function createKeyRegistryScan<Row>(kind: Hex, label: string, toRow: (row: KeyRegistryRow) => Row) {
+    return createRegistryEventScan<Row>({
+        getRegistry: getKeyRegistry,
+        kind,
+        abi: KEY_REGISTRY_ABI,
+        registeredEventName: "Registered",
+        withdrawnEventName: "DepositWithdrawn",
+        label,
+        toRows: (registeredLogs, withdrawnLogs) => keyRegistryRows(registeredLogs, withdrawnLogs, kind).map((row) => toRow(row)),
+    });
 }
 
 /**

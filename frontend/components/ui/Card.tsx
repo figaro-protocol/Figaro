@@ -6,11 +6,8 @@ interface CardProps extends HTMLAttributes<HTMLDivElement> {
     className?: string;
 }
 
-// The section-card surface, tokens per lib/shared/designTokenValues.ts —
-// the same three values globals.css `.card` / `.section-card` @apply, so the
-// component and the class name cannot render two different cards. Padding
-// and shadow stay caller-owned: call sites run p-4 through p-8 and none of
-// them wants the class's fixed `shadow-section p-xl`.
+// The section-card surface, tokens per lib/shared/designTokenValues.ts.
+// Padding and shadow stay caller-owned: call sites run p-4 through p-8.
 export function Card({ children, className, ...rest }: CardProps) {
     return (
         <div

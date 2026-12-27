@@ -1,5 +1,6 @@
 import type { Chain } from "viem";
-import { activeChain } from "@/lib/shared/chains";
+import { activeChain, explorerUrl } from "@/lib/shared/chains";
+import { BODY_LINK } from "@/components/shared/proseLink";
 
 /**
  * A landed act's transaction, linked to the block explorer that the chain's
@@ -27,10 +28,10 @@ export function TransactionExplorerLink({
     if (!explorer) return null;
     return (
         <a
-            href={`${explorer.url.replace(/\/+$/, "")}/tx/${hash}`}
+            href={explorerUrl(explorer, "tx", hash)}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-xs underline text-ink-primary hover:text-ink-body"
+            className={`text-xs ${BODY_LINK}`}
             data-testid={testId}
         >
             {explorer.name} transaction

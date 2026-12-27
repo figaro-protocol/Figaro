@@ -9,9 +9,9 @@
 import { act, render, screen } from "@testing-library/react";
 import { useSyncExternalStore } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { CHECKOUT } from "../support/parties";
 
 const CLAUSE = "0x00000000000000000000000000000000000000000000000000000000000000c1";
-const CHECKOUT = "0x00000000000000000000000000000000000000000000000000000000000000a1" as const;
 
 const specs = new Map<string, unknown>();
 let version = 0;

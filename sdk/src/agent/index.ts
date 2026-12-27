@@ -68,6 +68,7 @@ export {
     serializeCommitmentPayload,
     deserializeCommitmentPayload,
     MAX_COMMITMENT_PAYLOAD_BYTES,
+    payloadOverLimit,
     InProcessChannel,
 } from "./coordination.js";
 export type { CommitmentPayload, CoordinationChannel, OfferHandler, PricedField, QuoteRequestTerms } from "./coordination.js";

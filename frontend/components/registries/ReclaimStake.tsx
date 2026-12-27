@@ -35,6 +35,9 @@ import {
 import { HistoryDisagreementNotice } from "@/components/runtime/HistoryDisagreementNotice";
 import { CONTRACTS, getBatchVerifier } from "@/lib/core/contracts";
 
+/** The failure line of a stake claim whose cause carries no message of its own. */
+export const RECLAIM_FAILED = "Reclaiming the stake failed.";
+
 /** The key a target is registered under, in its family's kind. */
 function registrationKeyOf(target: WithdrawClauseOrProcessDesign): `0x${string}` {
     switch (target.kind) {
@@ -74,7 +77,7 @@ export function useReclaimStake({
 
     const reclaim = () => {
         if (!key) return;
-        void run("Reclaiming the stake failed.", async () => {
+        void run(RECLAIM_FAILED, async () => {
             await withdraw(key);
             setReclaimedKey(key);
             onReclaimed?.();

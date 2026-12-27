@@ -18,21 +18,17 @@ import {
     type Commitment,
     type ResolutionUniverse,
 } from "@figaro-protocol/sdk";
-import { CONTRACTS, getBatchVerifier } from "@/lib/core/contracts";
+import { configuredCore } from "@/lib/core/configuredCore";
+import { getBatchVerifier } from "@/lib/core/contracts";
 import { hexEqual } from "@/lib/shared/evm";
 
-function configuredCore(): `0x${string}` {
-    if (!CONTRACTS.core) {
-        throw new Error("Core contract address is not configured, so commitment hashes cannot be derived.");
-    }
-    return CONTRACTS.core as `0x${string}`;
-}
+const NO_HASHES = ", so commitment hashes cannot be derived";
 
 /** A commitment's order hash on the direct path, under FigaroCore's domain —
  *  the hash a write to FigaroCore or the attestation coordinator recomputes.
  *  Throws when the Core address is unconfigured. */
 export function commitmentOrderHash(c: Commitment, chainId: number): `0x${string}` {
-    return computeOrderHash(c, chainId, configuredCore());
+    return computeOrderHash(c, chainId, configuredCore(NO_HASHES));
 }
 
 /** A commitment's order hash under every order emitter's domain: FigaroCore's,
@@ -42,7 +38,7 @@ export function commitmentOrderHash(c: Commitment, chainId: number): `0x${string
  *  each. Throws when the Core address is unconfigured. */
 export function commitmentOrderHashes(c: Commitment, chainId: number): `0x${string}`[] {
     const verifier = getBatchVerifier();
-    const hashes = [computeOrderHash(c, chainId, configuredCore())];
+    const hashes = [computeOrderHash(c, chainId, configuredCore(NO_HASHES))];
     if (verifier) hashes.push(computeOrderHash(c, chainId, verifier));
     return hashes;
 }
@@ -52,7 +48,7 @@ export function commitmentOrderHashes(c: Commitment, chainId: number): `0x${stri
  *  address is the `verifyingContract` of the path's EIP-712 domain. Throws
  *  when the path's contract is not configured on this deployment. */
 export function pathContract(path: ResolutionUniverse): `0x${string}` {
-    if (path === "direct") return configuredCore();
+    if (path === "direct") return configuredCore(NO_HASHES);
     const verifier = getBatchVerifier();
     if (!verifier) {
         throw new Error("This deployment names no batch verifier, so nothing can be signed for the batch path.");

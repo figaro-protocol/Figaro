@@ -5,6 +5,7 @@ import { RegisterClauseForm } from "./_components/RegisterClauseForm";
 import { RegisteredClausesReclaim } from "./_components/RegisteredClausesReclaim";
 import { Breadcrumb } from "@/components/shared/Breadcrumb";
 import { PublishTargetNotice } from "@/components/shared/PublishTargetNotice";
+import { ToolSection } from "@/app/(tools)/_components/ToolSection";
 
 export const metadata: Metadata = withOg({
     title: "Register a clause — Figaro",
@@ -61,10 +62,7 @@ export default function ClauseAuthoring() {
                 </div>
             </section>
 
-            <section className="container mx-auto px-6 pb-16 max-w-3xl border-t border-default pt-12">
-                <h2 className="text-heading-h2 text-ink-heading mb-6">
-                    Write the spec.
-                </h2>
+            <ToolSection title="Write the spec." bottom="pb-16">
                 <p className="text-sm text-ink-body leading-relaxed mb-5">
                     A clause is a free-form <strong>content shape</strong>: <code>fields</code> declares any named attributes &mdash; string, enum, array, object &mdash; and <em>that</em> is what gets validated off-chain and merkle-bound on-chain when attested. Five required keys &mdash; <code>clauseId</code>, <code>version</code>, <code>title</code>, a one-line <code>description</code>, and <code>fields</code> &mdash; already make a whole, valid clause:
                 </p>
@@ -87,12 +85,9 @@ export default function ClauseAuthoring() {
                 <p className="text-sm text-ink-body leading-relaxed mt-5">
                     Written a spec? The form above validates it against this same off-chain check and anchors it on the list of keys under the clause kind: permissionless, first-write-wins, permanent per spec. Registering posts a reclaimable stake in the chain&apos;s native token &mdash; staked intent, no time lock, reclaimed in full &mdash; not a charge. The amount is set per deployment; read the live value with the list of keys (clause kind)&apos;s <code>registrationDeposit()</code> before you submit &mdash; do not assume a number.
                 </p>
-            </section>
+            </ToolSection>
 
-            <section className="container mx-auto px-6 pb-16 max-w-3xl border-t border-default pt-12">
-                <h2 className="text-heading-h2 text-ink-heading mb-6">
-                    The checklist.
-                </h2>
+            <ToolSection title="The checklist." bottom="pb-16">
                 <p className="text-sm text-ink-body leading-relaxed mb-6">
                     No permission, no pull request, no repository access. Four steps take a spec from your editor to an anchored, attestable clause &mdash; the form above runs all four from the browser if you would rather not touch code.
                 </p>
@@ -105,19 +100,16 @@ export default function ClauseAuthoring() {
                 <p className="mt-6 text-sm text-ink-muted leading-relaxed">
                     The one lockstep that matters: the registered clause key must match the pinned spec without its <code>block</code>, and the document must stay pinned. If they drift, the clause won&apos;t surface.
                 </p>
-            </section>
+            </ToolSection>
 
-            <section className="container mx-auto px-6 pb-16 max-w-3xl border-t border-default pt-12">
-                <h2 className="text-heading-h2 text-ink-heading mb-6">
-                    Your registered clauses
-                </h2>
+            <ToolSection title="Your registered clauses" bottom="pb-16">
                 <p className="text-sm text-ink-muted mb-6 max-w-2xl">
                     Clauses registered by the connected wallet, or by the address a link names with{" "}
                     <code>?wallet=0x…</code>, reconstructed from{" "}
                     <code>Registered</code> events. Only the wallet that registered a clause reclaims its stake. Reclaiming a stake returns it and de-surfaces the clause for new compositions — the binding stays anchored and committed trades keep resolving it.
                 </p>
                 <RegisteredClausesReclaim />
-            </section>
+            </ToolSection>
         </div>
     );
 }

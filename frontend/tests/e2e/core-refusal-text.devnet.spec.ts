@@ -187,9 +187,8 @@ test.describe('AN ORDER PAST ITS DEADLINE, AND A REFUSAL OF THE CORE AS TEXT (de
         //    the chain's time again before it asks the wallet for anything ──
         await acceptNextOrder(page, order.seller, { onPreview: order.passDeadline });
 
-        await expect(page.getByTestId('orders-your-turn-error'), 'the page says the deadline has passed on the chain')
-            .toHaveText(DEADLINE_PASSED_TEXT, { timeout: 60_000 });
-        await expect(page.getByTestId('orders-act-expired').first(), 'and the card holds the order in the same words').toHaveText(DEADLINE_PASSED_TEXT, { timeout: 60_000 });
+        await expect(page.getByTestId('orders-act-expired').first(), 'the card says the deadline has passed on the chain').toHaveText(DEADLINE_PASSED_TEXT, { timeout: 60_000 });
+        await expect(page.getByTestId('orders-your-turn-error'), 'the card says it once: the section repeats nothing').toHaveCount(0);
         await expect(page.getByTestId('btn-accept-order'), 'no accept is offered any more').toHaveCount(0);
 
         // ── CHAIN FACTS, out of band ──

@@ -23,6 +23,7 @@ import { ANVIL_KEYS } from '../anvilAccounts';
 import * as appPublishers from '@/lib/shared/contentPublishers';
 import { MULTICALL3_ABI, MULTICALL3_ADDRESS, checkContentAddress, deriveProcessDesignSlug } from '@figaro-protocol/sdk';
 import { publishBytesWith, publishTargetFromEnv } from '../../scripts/contentPublishTarget';
+import { readEnvLines } from '../../scripts/env-lines.mjs';
 import {
     KEY_REGISTRY_ABI, CLAUSE_KIND, AGREEMENT_KIND, PROCESS_DESIGN_KIND, anchorProcessDesign, canonicalize, computeClauseKey, hydrateProcessDesign, parseProjectionHints,
     agreementClauses, processDesignFollows, composeAuthoredProcessDesign, fillDeployTimeToken, deployTimeTokenOf, composeAuthoredAgreements, processDesignHashOf,
@@ -275,15 +276,15 @@ export async function namePayoutRoutingContract(page: Page, contract: Hex): Prom
 
 /** On the open payout-routing panel, two legs routed onward: 0.3 to the first
  *  recipient and 0.25 to the second, executed until the panel confirms it.
- *  `message` is that confirmation's. */
-export async function routeTwoLegs(page: Page, recipients: readonly [Hex, Hex], message: string): Promise<void> {
+ *  `message` is that confirmation's, `timeout` how long it is waited for. */
+export async function routeTwoLegs(page: Page, recipients: readonly [Hex, Hex], message: string, timeout = 60000): Promise<void> {
     await page.getByTestId('payout-routing-recipient-0').fill(recipients[0]);
     await page.getByTestId('payout-routing-amount-0').fill('0.3');
     await page.getByTestId('payout-routing-add-leg').click();
     await page.getByTestId('payout-routing-recipient-1').fill(recipients[1]);
     await page.getByTestId('payout-routing-amount-1').fill('0.25');
     await page.getByTestId('payout-routing-execute').click();
-    await expect(page.getByTestId('payout-routing-success'), message).toBeVisible({ timeout: 60000 });
+    await expect(page.getByTestId('payout-routing-success'), message).toBeVisible({ timeout });
 }
 
 /** The allowance left once `total` is spent from the allowance `before`: an
@@ -417,29 +418,19 @@ export function readLocalDeploymentConfig(): DeploymentConfig {
     }
     const envPath = path.resolve(__dirname, '../../.env.local');
     const deploymentPath = path.resolve(__dirname, '../../../.deployments/local.json');
-    const config: DeploymentConfig = {};
-
-    if (fs.existsSync(envPath)) {
-        const contents = fs.readFileSync(envPath, 'utf8');
-        for (const line of contents.split('\n')) {
-            const trimmed = line.trim();
-            if (!trimmed || trimmed.startsWith('#')) continue;
-            const eq = trimmed.indexOf('=');
-            if (eq === -1) continue;
-            const key = trimmed.slice(0, eq).trim();
-            const value = trimmed.slice(eq + 1).trim() as `0x${string}`;
-            if (key === 'NEXT_PUBLIC_FIGARO_CORE') config.figaroCore = value;
-            if (key === 'NEXT_PUBLIC_TOKEN_ADDRESS') config.tokenAddress = value;
-            if (key === 'NEXT_PUBLIC_PERMIT_TOKEN_ADDRESS') config.permitTokenAddress = value;
-            if (key === 'NEXT_PUBLIC_ATTESTATION_COORDINATOR') config.attestationCoordinator = value;
-            if (key === 'NEXT_PUBLIC_WITNESS_SWAP_AND_COMMIT_COORDINATOR') config.witnessSwapAndCommitCoordinator = value;
-            if (key === 'NEXT_PUBLIC_KEY_REGISTRY') config.keyRegistry = value;
-            if (key === 'NEXT_PUBLIC_CLAUSE_REGISTRATION_HELPER') config.clauseRegistrationHelper = value;
-            if (key === 'NEXT_PUBLIC_MEMBERS_REGISTRY') config.membersRegistry = value;
-            if (key === 'NEXT_PUBLIC_BATCH_VERIFIER') config.batchVerifier = value;
-            if (key === 'NEXT_PUBLIC_DAO_TREASURY') config.daoTreasury = value;
-        }
-    }
+    const env = readEnvLines(envPath);
+    const config: DeploymentConfig = {
+        figaroCore: env.NEXT_PUBLIC_FIGARO_CORE as Hex | undefined,
+        tokenAddress: env.NEXT_PUBLIC_TOKEN_ADDRESS as Hex | undefined,
+        permitTokenAddress: env.NEXT_PUBLIC_PERMIT_TOKEN_ADDRESS as Hex | undefined,
+        attestationCoordinator: env.NEXT_PUBLIC_ATTESTATION_COORDINATOR as Hex | undefined,
+        witnessSwapAndCommitCoordinator: env.NEXT_PUBLIC_WITNESS_SWAP_AND_COMMIT_COORDINATOR as Hex | undefined,
+        keyRegistry: env.NEXT_PUBLIC_KEY_REGISTRY as Hex | undefined,
+        clauseRegistrationHelper: env.NEXT_PUBLIC_CLAUSE_REGISTRATION_HELPER as Hex | undefined,
+        membersRegistry: env.NEXT_PUBLIC_MEMBERS_REGISTRY as Hex | undefined,
+        batchVerifier: env.NEXT_PUBLIC_BATCH_VERIFIER as Hex | undefined,
+        daoTreasury: env.NEXT_PUBLIC_DAO_TREASURY as Hex | undefined,
+    };
 
     if (fs.existsSync(deploymentPath)) {
         const contents = JSON.parse(fs.readFileSync(deploymentPath, 'utf8')) as DeploymentConfig;
@@ -1824,6 +1815,17 @@ export async function authorizeFundingToken(page: Page): Promise<void> {
         .toHaveAttribute('data-authorization', 'ready', { timeout: 60000 });
 }
 
+/** On the open registry tab, checks the hand-off clause and, nested under it,
+ *  the proximity policy (the hand-off witness). */
+export async function composeHandoffProximity(page: Page): Promise<void> {
+    const { handoff, proximity } = deliveryClauseKeys();
+    await registryClause(page, handoff).check();
+    await page
+        .getByTestId(`drawer-nested-handoff-${proximity}`)
+        .getByTestId(`drawer-registry-clause-${proximity}`)
+        .check();
+}
+
 /** The delivery process design's SHAPE — how every consumer recognizes it on-chain
  *  without a hardcoded slug: exactly two orders, the sub-order carrying the
  *  courier process clause, the hand-off clause (the QR-interaction declarer),
@@ -1882,11 +1884,7 @@ export async function ensureDeliveryProcessDesign(page: Page): Promise<string> {
         // single-band proximity witness + geolocation on the drawn order.
         await openOrderRegistry(page, subId);
         await registryClause(page, DELIVERY_CLAUSES.courier).check();
-        await registryClause(page, DELIVERY_CLAUSES.handoff).check();
-        await page
-            .getByTestId(`drawer-nested-handoff-${DELIVERY_CLAUSES.proximity}`)
-            .getByTestId(`drawer-registry-clause-${DELIVERY_CLAUSES.proximity}`)
-            .check();
+        await composeHandoffProximity(page);
         await registryClause(page, DELIVERY_CLAUSES.geo).check();
         // The hand-off mode, proximity band, and geohashes are transaction
         // particulars — authored by the buyer at checkout, never here.
@@ -1961,14 +1959,15 @@ export async function uncheckAll(checked: Locator): Promise<void> {
     while ((await checked.count()) > 0) await checked.first().uncheck();
 }
 
-/** From the wizard's catalog step, through the agents and endpoints steps, to review. */
-export async function advanceToReview(page: Page): Promise<void> {
+/** From the wizard's catalog step, through the agents and endpoints steps, to
+ *  review; `timeout` is how long the review page is waited for. */
+export async function advanceToReview(page: Page, timeout = 30000): Promise<void> {
     await page.getByRole('button', { name: /^Next/ }).click();
     await expect(page).toHaveURL(/\/members\/agents/);
     await page.getByRole('button', { name: /^Next/ }).click();
     await expect(page).toHaveURL(/\/members\/endpoints/);
     await page.getByRole('button', { name: /^Next/ }).click();
-    await page.waitForURL(/\/members\/review/, { timeout: 30000 });
+    await page.waitForURL(/\/members\/review/, { timeout });
 }
 
 /** Walk the registration wizard for a seller wallet: profile, the local token

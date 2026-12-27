@@ -18,6 +18,7 @@ import { pageRpcUrl, publicClient, userRpcOverride } from "@/lib/shared/publicCl
 import { safeJsonFromResponse, safeJsonParse } from "@/lib/shared/safeJson";
 import {
     ABSENT, FAILED, PENDING, applyUntilCleanup, present, readNetworkDocument, type NetworkRead,
+    presentValue,
 } from "@/lib/shared/networkRead";
 import { parseReleaseCodeFile, type ReleaseContract } from "@/lib/shared/releaseCodeFile";
 import {
@@ -25,6 +26,7 @@ import {
     entriesNamed, expectedValuesOf, gettersOf, keysOutsideRelease, noAddressOf, releaseKeys,
     type CodeVerdict, type ConstantLine, type ConstantReads, type DeploymentInput, type ExpectedValues,
     type NoAddress, type ReleaseCandidate,
+    isCodeMatch,
 } from "@/lib/shared/compareRelease";
 import {
     readDeployedCode, readEip712Domain, readGatewayRoute, readGetterWord, type CodeReader, type ProxyLocations,
@@ -128,11 +130,12 @@ async function readReleaseSource(origin: ReleaseOrigin, named: string | null, gi
     // is asked only for a file its index lists, so a page load requests nothing
     // the site does not carry.
     if (named && origin !== "site") return readReleaseFiles([raw(named, `deployments/code/${named}.json`)]);
-    const list = await fetchJson(origin === "site" ? "/release-code/releases.json" : raw("main", "deployments/code/releases.json"));
+    const listUrl = origin === "site" ? "/release-code/releases.json" : raw("main", "deployments/code/releases.json");
+    const list = await fetchJson(listUrl);
     if (list.status !== "present") return { read: list.status === "absent" ? ABSENT : list.status === "failed" ? FAILED : PENDING, refused: [] };
     const files = Array.isArray((list.value as { files?: unknown }).files) ? (list.value as { files: unknown[] }).files : null;
     if (!files || !files.every((f): f is string => typeof f === "string" && RELEASE_FILE.test(f))) {
-        return { read: present([]), refused: [{ url: origin === "site" ? "/release-code/releases.json" : raw("main", "deployments/code/releases.json"), problems: ["files: not a list of <commit>.json names"] }] };
+        return { read: present([]), refused: [{ url: listUrl, problems: ["files: not a list of <commit>.json names"] }] };
     }
     const wanted = named ? files.filter((f) => f === `${named}.json`) : files;
     return readReleaseFiles(wanted.map((f) => (origin === "site" ? `/release-code/${f}` : raw(f.slice(0, 40), `deployments/code/${f}`))));
@@ -152,10 +155,10 @@ async function checkContract(args: {
     const entries = entriesFor(key, candidates);
     const { code, proxy } = await readDeployedCode(client, address);
     const verdict = compareCode(code, entries);
-    const entry = verdict.state === "match" || verdict.state === "metadata-only" ? verdict.entry : entries[0]?.entry ?? null;
+    const entry = isCodeMatch(verdict) ? verdict.entry : entries[0]?.entry ?? null;
     if (code.status !== "present" || code.value === "0x" || !entry) return { verdict, proxy, constants: null, entry };
 
-    const matched = verdict.state === "match" || verdict.state === "metadata-only";
+    const matched = isCodeMatch(verdict);
     const getters: Record<string, NetworkRead<Hex>> = {};
     if (!matched) {
         await Promise.all(gettersOf(entry).map(async (name) => { getters[name] = await readGetterWord(client, address, name); }));
@@ -163,7 +166,7 @@ async function checkContract(args: {
     const words = constantWords(verdict, code.value, entry, getters);
     const wordOf = (name: string): Hex | null => {
         const w = words.find((c) => c.name === name)?.word;
-        return w?.status === "present" ? w.value : null;
+        return w ? presentValue(w) : null;
     };
 
     const reads: ConstantReads = { ...NO_CONSTANT_READS };
@@ -215,7 +218,7 @@ export function useReleaseCheck(client: CodeReader = publicClient): ReleaseCheck
         return fetchedDeployment?.url === fetchedDeploymentUrl ? fetchedDeployment.read : PENDING;
     }, [givenDeployment, fetchedDeploymentUrl, fetchedDeployment, pageDeployment]);
 
-    const named = deployment.status === "present" ? deployment.value.releaseCommit : null;
+    const named = presentValue(deployment)?.releaseCommit ?? null;
     const releaseInputs = `${origin} ${named ?? ""} ${given.release ?? ""}`;
     const [releaseResult, setReleaseResult] = useState<{ inputs: string } & Pick<ReleaseSourceRead, "read" | "refused"> | null>(null);
     useEffect(() => applyUntilCleanup(
@@ -226,7 +229,7 @@ export function useReleaseCheck(client: CodeReader = publicClient): ReleaseCheck
         ? { origin, named, read: releaseResult.read, refused: releaseResult.refused }
         : { origin, named, read: PENDING, refused: [] }), [releaseResult, releaseInputs, origin, named]);
 
-    const chainId = deployment.status === "present" ? deployment.value.chainId ?? activeChain.id : activeChain.id;
+    const chainId = presentValue(deployment)?.chainId ?? activeChain.id;
     const expectedUrl = given.expected ?? `/expected/${chainId}.expected.json`;
     const [expectedResult, setExpectedResult] = useState<{ url: string; read: NetworkRead<ExpectedValues> } | null>(null);
     useEffect(() => applyUntilCleanup(fetchJson(expectedUrl), (read) => {
@@ -240,7 +243,7 @@ export function useReleaseCheck(client: CodeReader = publicClient): ReleaseCheck
 
     const otherChain = deployment.status === "present" && deployment.value.chainId !== null && deployment.value.chainId !== activeChain.id
         ? deployment.value.chainId : null;
-    const candidates = useMemo(() => (release.read.status === "present" ? release.read.value : []), [release.read]);
+    const candidates = useMemo(() => presentValue(release.read) ?? [], [release.read]);
 
     type Checked = Pick<ContractRow, "verdict" | "proxy" | "constants" | "entry">;
     const checkInputs = useMemo(() => ({ deployment, expected, read: release.read }), [deployment, expected, release.read]);
@@ -249,7 +252,7 @@ export function useReleaseCheck(client: CodeReader = publicClient): ReleaseCheck
         if (deployment.status !== "present" || otherChain !== null) return;
         if (expected.status === "pending" || release.read.status === "pending") return;
         const d = deployment.value;
-        const e = expected.status === "present" ? expected.value : null;
+        const e = presentValue(expected);
         const inputs = checkInputs;
         const add = (part: "rows" | "outside", key: string, value: Checked | NetworkRead<Hex>) => setResults((prev) => {
             const base = prev?.inputs === inputs ? prev : { inputs, rows: {}, outside: {} };
@@ -280,7 +283,7 @@ export function useReleaseCheck(client: CodeReader = publicClient): ReleaseCheck
                 key,
                 name: contractNameOf(key, candidates),
                 address,
-                noAddress: address ? null : noAddressOf(key, expected.status === "present" ? expected.value : null),
+                noAddress: address ? null : noAddressOf(key, presentValue(expected)),
                 verdict: done?.verdict ?? { state: "reading" },
                 proxy: done?.proxy ?? PENDING,
                 constants: done?.constants ?? null,

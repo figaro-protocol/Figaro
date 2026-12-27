@@ -31,6 +31,7 @@ import { ZERO_BYTES32 } from "@/lib/shared/evm";
 import { scheduleContentRetry } from "@/lib/shared/ipfsService";
 import { ABSENT, PENDING, present, type NetworkRead, type UnreadState } from "@/lib/shared/networkRead";
 import type { Agreement } from "@figaro-protocol/sdk";
+import { orderCheckoutHashes } from "@/lib/core/orderCheckoutHashes";
 
 // One cache per holder, shared by every consumer for that holder. This Map
 // gives React a reactive in-memory view of the agreements read. Anchored on
@@ -225,11 +226,6 @@ export function useProcessAgreements(checkoutHashes: string[]): Map<string, Agre
     // keyed on it would skip the recompute after hydration.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     return useMemo(() => new Map(store.cache), [store, version]);
-}
-
-/** The checkoutHashes `orders` carry, in order, the empty ones left out. */
-function orderCheckoutHashes(orders: readonly { checkoutHash?: string | null }[]): string[] {
-    return orders.map((o) => o.checkoutHash).filter((h): h is string => Boolean(h));
 }
 
 /** `useProcessAgreements` over the checkoutHashes of `orders`. */
