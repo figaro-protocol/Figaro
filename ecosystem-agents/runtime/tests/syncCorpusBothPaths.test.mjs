@@ -22,7 +22,9 @@
 
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
+import * as fs from "node:fs";
 import * as http from "node:http";
+import * as path from "node:path";
 import { decodeFunctionData, encodeAbiParameters, encodeEventTopics, toHex } from "viem";
 import { ATTESTATION_COORDINATOR_ABI, CORE_ABI, ERC20_ABI, WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI } from "@figaro-protocol/sdk";
 import { corpusStatus, corroborateEndpoints, marketShapeAnswer, syncCorpus, tradeStory, walletRecordAnswer } from "../analyst.mjs";
@@ -87,7 +89,9 @@ const LOGS = [
 const SWAPPER = "0x0000000000000000000000000000000000005a7e";
 const VENUE = "0x00000000000000000000000000000000000000e1";
 const OTHER_TOKEN = "0x5555555555555555555555555555555555555555";
-const PERMIT2 = "0x000000000022d473030f116ddee9f6b43ac78ba3";
+const PERMIT2 = JSON.parse(fs.readFileSync(
+    path.resolve(import.meta.dirname, "../../../test/fixtures/trade-addresses.json"), "utf-8",
+)).permit2.toLowerCase();
 const ROUTER = "0x00000000000000000000000000000000000000a9";
 const DIRECT_COMMIT_TX = word(0xf000 + 10);
 const transfer = (token, from, to, value) => ({

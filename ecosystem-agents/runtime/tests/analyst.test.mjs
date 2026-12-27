@@ -85,7 +85,9 @@ test("the derivation agrees with the vector a real Kubo produced", () => {
     // derivation (the SDK export) must agree with what a real node pinned, or
     // a reader deriving from the event resolves nothing.
     const GOLDEN_BYTES = new Uint8Array([0, 0, 0, 1, ...new TextEncoder().encode("hello-witness-content")]);
-    const GOLDEN_REF = "0xf79b5d7502f9be068188a0f4a287418d11bd6e8aaa42c3ba28777e707571b7d6";
+    const { ref: GOLDEN_REF } = JSON.parse(fs.readFileSync(
+        path.resolve(import.meta.dirname, "../../../test/fixtures/witness-content-golden.json"), "utf-8",
+    ));
     assert.equal(keccak256(GOLDEN_BYTES), GOLDEN_REF, "the fixture's own hash still holds");
     assert.equal(witnessContentCid(GOLDEN_REF), `f01551b20${GOLDEN_REF.slice(2)}`);
 });
@@ -805,6 +807,9 @@ test("the loop surfaces a provider error instead of inventing an answer", async 
 const RECEIPTS = JSON.parse(fs.readFileSync(
     path.resolve(import.meta.dirname, "../../../sdk/tests/fixtures/funding-leg-receipts.json"), "utf-8",
 ));
+const { permit2: PERMIT2 } = JSON.parse(fs.readFileSync(
+    path.resolve(import.meta.dirname, "../../../test/fixtures/trade-addresses.json"), "utf-8",
+));
 
 function receiptClient(receipts, calls) {
     return {
@@ -819,7 +824,7 @@ function receiptClient(receipts, calls) {
         readContract: async ({ address, functionName }) => {
             if (address.toLowerCase() !== RECEIPTS.coordinator.toLowerCase()) throw new Error("execution reverted");
             return functionName === "permit2"
-                ? "0x000000000022D473030F116dDEE9F6B43aC78BA3"
+                ? PERMIT2
                 : "0x00000000000000000000000000000000000000a9";
         },
     };
