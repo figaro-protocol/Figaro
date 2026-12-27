@@ -3,8 +3,8 @@
  *
  * An Agreement is the off-chain semantic layer whose merkle root becomes the
  * on-chain `checkoutHash` in the signed Commitment struct. Each clause (clause
- * clause) is a leaf; inclusion proofs let runtime attestations prove their
- * content was committed to at contract-signing time.
+ * clause) is a leaf; an inclusion proof shows that the clause an attestation
+ * names, with its committed data, was signed; it says nothing of `contentRef`.
  *
  * Leaf format: `keccak256(keccak256(clauseKey || hashClauseData))` (double-hashed
  * for leaf/node domain separation) where

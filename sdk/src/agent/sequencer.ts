@@ -5,9 +5,9 @@
  * for proof-based resolution via FigaroBatchVerifier.
  *
  * The sequencer is a coordination convenience, not a trust assumption.
- * All operations require valid EIP-712 signatures — the sequencer
- * cannot fabricate, censor selectively, or violate FigaroCore invariants.
- * Participants can always fall back to direct FigaroCore submission.
+ * Each operation carries an EIP-712 signature or bytes the party's wallet code
+ * validates: the sequencer cannot fabricate one or break FigaroCore invariants.
+ * It can leave one out; anyone may run a relay and land a batch.
  *
  * The batched surface is FigaroCore + attestation ops only. Registry
  * mutations (clause/seller/process-design registration) are once-per-registration
