@@ -15,6 +15,14 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### Tests: the site's and the SDK's removals that the mutation runs cleared
+
+No source file changes. Tests and assertions that restate what another test already checks are removed:
+26 site test files lose 379 lines (three files go whole, and the helper `expectRovingTabIndex` goes with
+its two callers), and 7 SDK test files lose 215 lines. Each source file a removed test reaches was
+mutated on both sides, before and after the removals. A removal stands only where every mutant was
+tested on both sides and none caught before is uncaught after; that held for every file.
+
 ### Six leftovers in comments, documents and one test file
 
 No behaviour changes. The funding-leg receipts generator takes Permit2's address from the tests' one
