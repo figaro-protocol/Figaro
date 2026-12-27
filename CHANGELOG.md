@@ -15,6 +15,22 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### Six leftovers in comments, documents and one test file
+
+No behaviour changes. The funding-leg receipts generator takes Permit2's address from the tests' one
+declaration. One SDK comment says a private value is never pinned, the README's `stage` comment says
+when a stage-0 attestation is read as a re-assertion, the analyst agent's document drops a kind of
+attestation that nothing makes, and two line pointers land again.
+
+### Site and test leftovers of the duplicate removals
+
+No token is lost. No contract, hash or signing rule changes.
+
+- **`CommitAct` takes the relay from `useCheckedRelay`**, and **`StoredDocument` reads its gateway
+  answer through `gatewayAnswer`**.
+- **Tests:** Permit2, the Sepolia swap router and the golden witness reference are each written once,
+  in `test/fixtures/`.
+
 ### Comments and documents about attestations brought to the code
 
 No behaviour changes. In the SDK, the site, the documents, the manual and two test files, statements

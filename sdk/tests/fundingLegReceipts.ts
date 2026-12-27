@@ -25,13 +25,13 @@ import { ERC20_ABI } from "../src/abis.js";
 import { computeCommitmentProcessId, computeOrderHash } from "../src/commitments.js";
 import type { Address, Commitment } from "../src/types.js";
 import { encodeCoreEvent } from "./coreLogs.js";
-import { CHAIN_ID } from "./parties.js";
+import { CHAIN_ID, PERMIT2 } from "./parties.js";
 
 export const FUNDING_FIXTURE_ADDRESSES = {
     coordinator: "0x9d602bc9293c151ce254f8853f023a490f4b7750",
     venue: "0x6f9f21a19d3bf99862f0573998a667c4c22d2e5d",
     core: "0x0e252ae05bc14e57d5d521aca9293a6fc88168e9",
-    permit2: "0x000000000022d473030f116ddee9f6b43ac78ba3",
+    permit2: PERMIT2.toLowerCase() as Address,
     /** The denomination the commitments name. */
     token: "0x1aeb541c7b9a3d5eaa7b0d0e1a3f3b8e3c2d1e0f",
     /** The input token the funded parties hold. */

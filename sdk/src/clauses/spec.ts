@@ -48,7 +48,7 @@ export type StringFormat =
  *     coordination possible — topology, denominations, standards, localities.
  *     Published in the open (plaintext IPFS), indexable.
  *   - "private": the scarce edge an agent PAYS to learn from. Published only
- *     behind the fingerprint (encrypted IPFS, or a content-withheld clause);
+ *     behind the fingerprint (a content-withheld clause; never pinned);
  *     the merkle leaf still binds it, but the plaintext is never public.
  * The chain carries only the clause data hash either way (calldata never holds a
  * preimage — enforced at the contract tier). Disposition governs HOW a
