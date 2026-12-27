@@ -230,6 +230,6 @@ export interface ProcessModel {
     /** True when an order of the process was committed on the batch path.
      *  The two paths share no state, so the whole process is then on the
      *  batch path: FigaroCore and the attestation coordinator do not know
-     *  it, and this frontend derives no capability for it. */
+     *  it, and its attestations and its resolve go to a relay. */
     onBatchPath: boolean;
 }

@@ -65,7 +65,9 @@ export interface InstantiateParams {
  * Instantiate a hydrated process design's ROOT agreement into a signable
  * Agreement. Merges the buyer's overrides onto the agreement's clause bag
  * (its registered agreement's clauses and its own fills); the resulting
- * merkle root becomes the commitment's `checkoutHash`.
+ * merkle root becomes the commitment's `checkoutHash`. Refuses a design with
+ * a clause key at two levels (`foldedOrderClauses`), as every buyer path that
+ * instantiates through here then does.
  */
 export function instantiateRootAgreement(hydrated: HydratedProcessDesign, params: InstantiateParams): Agreement {
     const { processDesign } = hydrated;
@@ -172,8 +174,6 @@ export async function buildBuyerOffer(wallet: WalletClient, params: BuildOfferPa
     if (!account) throw new Error("buildBuyerOffer: wallet has no account");
     const buyer = signingBuyer(account.address, params.buyer);
     const specs = requireSpecs(params.specs, "buildBuyerOffer");
-    // A caller may build its design by hand, never through a hydration.
-    assertClauseKeysAtOneLevel(params.processDesign);
     const agreement = blindedRootAgreement(params.processDesign, {
         buyer, seller: params.seller, overrides: params.overrides,
     }, specs);
@@ -839,8 +839,6 @@ export async function buildChainOffers(wallet: WalletClient, params: BuildChainP
     if (!account) throw new Error("buildChainOffers: wallet has no account");
     const buyer = account.address;
     const specs = requireSpecs(params.specs, "buildChainOffers");
-    // A caller may build its design by hand, never through a hydration.
-    assertClauseKeysAtOneLevel(params.processDesign);
     const specByNode = new Map(params.nodes.map((n) => [n.nodeId, n]));
     const out: ChainOffer[] = [];
     await reconstructOrdersFromProcessDesign(params.processDesign, {

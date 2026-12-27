@@ -474,7 +474,7 @@ export function clauseLadderField(clauseKey: string): { name: string; values: re
  * The field set an attestation's content at `stage` is encoded from, read
  * by the clause key it names: `stages[stage]` where the spec declares it,
  * else the top-level fields. This is the SDK's `contentFieldsFor(spec, {
- * stage })`, the rule the proof program applies too, and it holds for every
+ * stage })`; the proof program reads no spec. The rule holds for every
  * attestation, a process-log clause's ladder events included. The encoder,
  * keep, publish, the evidence file and every decode read this one rule.
  * Null while the spec is not loaded.

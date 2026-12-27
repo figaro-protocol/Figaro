@@ -24,7 +24,8 @@ import { stringToBytes } from "viem";
 
 const fetchCappedContentMock = vi.fn();
 const resolveFetchUrlMock = vi.fn();
-vi.mock("@/lib/shared/ipfsService", () => ({
+vi.mock("@/lib/shared/ipfsService", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/shared/ipfsService")>()),
     DEFAULT_IPFS_SERVICE: { resolveFetchUrl: (uri: string) => resolveFetchUrlMock(uri) },
     fetchCappedBinary: (url: string) => fetchCappedContentMock(url),
 }));

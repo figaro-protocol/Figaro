@@ -1315,7 +1315,7 @@ nothing on the chain ties stage 0 to the signed bytes; only the leaf's data
 hash does. A `"0"` stage key is the decimal of a `uint8` like any other
 (`stageOfKey`, `sdk/src/clauses/spec.ts`), so refusing it would make one stage unlike
 the rest for no rule of the mechanism. The re-assertion's own form already
-names the signed bytes: its `contentRef` is `keccak256(clauseData)`, the
+names the signed bytes: its `contentRef` is `hashClauseData(clause)`, the
 leaf's data hash, on both paths. A reader that compares the two is right for
 every spec, a spec with a `"0"` key and a party that files other content at
 stage 0 included. A reader that does not would take a party's stage-0

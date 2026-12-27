@@ -243,8 +243,8 @@ export interface AttestationEvent {
     blockNumber: number;
     /** The log's index in its block, when the source log carries it. */
     logIndex?: number;
-    /** Set when the source log carries it; calldata recovery
-     *  (`getAttestationContent`) starts from this. */
+    /** The transaction that emitted the log; set when the source log
+     *  carries it, else null. */
     transactionHash: Hex | null;
 }
 
