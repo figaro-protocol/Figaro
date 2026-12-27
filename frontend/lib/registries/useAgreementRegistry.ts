@@ -20,7 +20,6 @@
 
 import { createVersionStore } from "@/lib/shared/versionStore";
 import {
-    KEY_REGISTRY_ABI,
     agreementHashOf,
     anchorRegisteredAgreement,
     canonicalize,
@@ -33,7 +32,7 @@ import {
     type HydratedProcessDesign,
 } from "@figaro-protocol/sdk";
 import { isValidAddress } from "@/lib/shared/evm";
-import { AGREEMENT_KIND, getKeyRegistry } from "@/lib/core/contracts";
+import { AGREEMENT_KIND, KEY_REGISTRY_ABI, getKeyRegistry } from "@/lib/core/contracts";
 import { publicClient } from "@/lib/shared/publicClient";
 import { keyRegisterRevertMessage } from "@/lib/registries/registryRevertMessages";
 import type { RevertMessage } from "@/lib/shared/errors";

@@ -220,6 +220,15 @@ describe("buildQuoteRequest + substitutePricedValue", () => {
         expect((await validateDraft(req, COURIER_A.address, undefined, undefined, null, BOUND)).ok).toBe(true);
     });
 
+    it("refuses a hand-built design with a clause key at two levels", () => {
+        const twice = { ...processDesign, processDesign: { ...processDesign.processDesign, processDesignClauses: { [keyOf("figaro-commerce")]: {} } } };
+        expect(() => buildQuoteRequest({
+            processDesign: twice, buyer: BUYER.address, seller: COURIER_A.address, token: TOKEN,
+            ceiling: CEILING, chainId: CHAIN_ID, core: CORE, pricedFields: PRICED, deadline: DEADLINE, specs: SPECS,
+            overrides: { [keyOf("figaro-commerce")]: jobLine("0") },
+        })).toThrow(/a clause key stands at one level only/);
+    });
+
     it("refuses a request whose pricedFields leaves out a priced line the spec marks, under the stranger's own field names", () => {
         // A stranger's clause: lines under `rows`, each `count` × `each`, marked
         // as priced lines in its spec's block.

@@ -79,14 +79,14 @@
 import { decodeFunctionData, type Hex } from "viem";
 import {
     BATCH_VERIFIER_ABI,
-    CORE_ABI,
     WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI,
     computeOrderHash,
     orderFeeBundleIn,
     verifyCommitmentSignature,
     type Commitment,
 } from "@figaro-protocol/sdk";
-import { CONTRACTS, getBatchVerifier } from "@/lib/core/contracts";
+// The batch verifier's and the swap coordinator's ABIs have no re-export there.
+import { CONTRACTS, CORE_ABI, getBatchVerifier } from "@/lib/core/contracts";
 import { committedOrderLog, getAllOrderCommitted } from "@/lib/core/indexer";
 import { openHistoryView, type HistoryView } from "@/lib/core/eventCache";
 import { getAllBatchSettled, getBatchAttestationsByOrder } from "@/lib/core/attestationIndexer";

@@ -47,7 +47,7 @@ import { checkDeadlineCap, checkOfferPolicy, withinOfferPolicy, checkPayloadTerm
 export { verifyRaceReply };
 import { assertAgreementSignable, publicForm, type SpecSource } from "../projection.js";
 import { derivePricedFields } from "../checkoutPlan.js";
-import type { HydratedProcessDesign } from "../process.js";
+import { assertClauseKeysAtOneLevel, type HydratedProcessDesign } from "../process.js";
 import type { MemberProfileReader } from "../memberProfile.js";
 
 /** Why a payload is not a race draft, or null when it is one: a draft carries
@@ -415,6 +415,8 @@ function unpricedLineFields(
  */
 export function buildQuoteRequest(params: BuildQuoteRequestParams): CommitmentPayload {
     const specs = requireSpecs(params.specs, "buildQuoteRequest");
+    // A caller may build its design by hand, never through a hydration.
+    assertClauseKeysAtOneLevel(params.processDesign);
     const instantiated = blindedRootAgreement(params.processDesign, {
         buyer: params.buyer, seller: params.seller, overrides: params.overrides,
     }, specs);

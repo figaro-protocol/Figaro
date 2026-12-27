@@ -839,6 +839,8 @@ export async function buildChainOffers(wallet: WalletClient, params: BuildChainP
     if (!account) throw new Error("buildChainOffers: wallet has no account");
     const buyer = account.address;
     const specs = requireSpecs(params.specs, "buildChainOffers");
+    // A caller may build its design by hand, never through a hydration.
+    assertClauseKeysAtOneLevel(params.processDesign);
     const specByNode = new Map(params.nodes.map((n) => [n.nodeId, n]));
     const out: ChainOffer[] = [];
     await reconstructOrdersFromProcessDesign(params.processDesign, {
