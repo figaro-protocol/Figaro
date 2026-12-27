@@ -1125,8 +1125,9 @@ const contentRef = keccak256(content);
 //    `content` and `values` before it sends the attestation, because a private
 //    set's content is never published and that copy is the only one.
 // 4. Attest. The coordinator's `clauseId` argument is that clause's key.
-// `stage` vocabulary: 0 = the clause's COMMITTED content (encode with no
-// stage option); N ≥ 1 = a runtime witness whose field shape is the spec's
+// `stage` vocabulary: 0 is read as a re-assertion of the COMMITTED clause only
+// when `contentRef` is `clauseDataHash`, not step 3's ABI hash (a spec's own
+// `stages["0"]` set encodes with `{ stage: 0 }`); N ≥ 1 = a runtime witness whose field shape is the spec's
 // own `stages[N]` declaration (encode with `{ stage: N }`); a process-log
 // ladder attests its enum's index as the stage. A ladder that declares no
 // stage sets encodes with `{ stage }` to the same bytes as with none; one that
