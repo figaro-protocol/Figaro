@@ -637,7 +637,7 @@ Foundry-covered companions:
 | `aResolutionNamesEveryOpenOrderOnce` | K-3 | A successful resolve lists every open order of its process once |
 | `resolvePaysEachAccountItsShare` | A-9, A-1 | Payouts and conservation for a process of several orders |
 
-`commit` has no loop, so every assertion about a commit holds for every input. Every rule that calls `resolveProcess`, and the preservation of each invariant through it, holds for lists of at most `loop_iter` orders: three in `certora/FigaroCoreSums.conf`, and six in one run whose `loop_iter` alone is 6 (§ 14). The per-process reading of the open-order count, that the status writes of a call addressing p are to `keccak256(p, ·)`, is a reading of the code the spec's header states, not one of its rules.
+`commit` has no loop, so every assertion about a commit holds for every input. Every rule that calls `resolveProcess`, and the preservation of each invariant through it, holds for lists of at most `loop_iter` orders: three, set in `certora/shared/base.conf`, which `certora/FigaroCoreSums.conf` takes, and six in one run whose `loop_iter` alone is 6 (§ 14). The per-process reading of the open-order count, that the status writes of a call addressing p are to `keccak256(p, ·)`, is a reading of the code the spec's header states, not one of its rules.
 
 **BatchVerifierStateRoot** (read through `certora/harness/FigaroBatchVerifierHarness.sol`)
 
