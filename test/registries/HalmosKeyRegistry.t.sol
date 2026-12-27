@@ -18,9 +18,9 @@ import {KeyRegistry} from "src/registries/KeyRegistry.sol";
 ///         over every key and every stake:
 ///
 ///           P1  stake solvency             — the registry holds at least
-///                                            what it owes, under arbitrary
-///                                            register/withdraw interleavings
-///                                            by two symbolic actors, and a
+///                                            what it owes after two actors
+///                                            each register a symbolic key
+///                                            and each withdraws or not, and a
 ///                                            live stake is withdrawable in
 ///                                            full (no cooldown, no residue).
 ///           P2  first-write-wins           — once a key is bound, no SECOND
