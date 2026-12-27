@@ -15,6 +15,38 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### Comments and documents about attestations brought to the code
+
+No behaviour changes. In the SDK, the site, the documents, the manual and two test files, statements
+about an attestation's content, its clause data hash, its filing through a relay and one line pointer
+now say what the code does. The header of `HalmosKeyRegistry.t.sol` states P2 to P4 as its tests
+hold them.
+
+### SDK: two more builders refuse a clause key at two levels; the site imports ABIs through one module
+
+- **`buildChainOffers`, and so `originateChain`, and `buildQuoteRequest` accepted a hand-built process
+  design with a clause key at two levels.** Each now refuses it before any signature or draft, as
+  `buildBuyerOffer` does. No token is lost. No hash, EIP-712 type or signing rule changes.
+- **Six files of the site imported ABIs from the SDK** that `lib/core/contracts` re-exports. They import
+  them from there. A one-line comment in `orderCommitmentFlow.ts` puts seven line citations in the
+  documents back on their symbols.
+
+### The mutation workflow names the kernel's read mutant at its present line
+
+`mutation-dispatch.yml` names the mutant read as equivalent at `lib/src/operation_stream.rs:125:66`.
+
+### Site: the Core's and the registries' contracts are reached through one module
+
+No behaviour changes. `frontend/lib/core/contracts.ts` holds the ABIs, the registry kinds, the addresses
+and the address getters of both, and `frontend/lib/registries/contracts.ts` is deleted.
+
+### Documents: changelog entries, counts and two comments brought to the code
+
+Changelog entries, the verification map's line of the kernel's missed mutant, the EthTrust counts in ship
+readiness, the three order-fee tests of #756 in the verification map with what Task 19 names, the lines
+and files in the auditor handover's scope, where `loop_iter` is set, and two comments (the `KeyRegistry`
+solvency property and the grain check in `validate.ts`).
+
 ### The site: three approvals read the deadline again, and a committed order is not approved for a second time
 
 - **Three approvals skipped the deadline re-check.** "Authorize Payment" on `/sign`, the Permit2
