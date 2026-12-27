@@ -33,7 +33,7 @@ import {
     type HydratedProcessDesign,
 } from "@figaro-protocol/sdk";
 import { isValidAddress } from "@/lib/shared/evm";
-import { AGREEMENT_KIND, getKeyRegistry } from "@/lib/registries/contracts";
+import { AGREEMENT_KIND, getKeyRegistry } from "@/lib/core/contracts";
 import { publicClient } from "@/lib/shared/publicClient";
 import { keyRegisterRevertMessage } from "@/lib/registries/registryRevertMessages";
 import type { RevertMessage } from "@/lib/shared/errors";

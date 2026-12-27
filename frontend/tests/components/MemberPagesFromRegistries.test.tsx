@@ -46,7 +46,7 @@ vi.mock("@/lib/core/eventCache", async (importOriginal) => ({
     ...(await import("../support/registryNet")).logReads(),
 }));
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
-    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), {
+    (await import("../support/contractsMock")).contractsMock((await import("../support/registryNet")).registryContracts(await importOriginal<typeof import("@/lib/core/contracts")>()), {
         contracts: { core: CORE, batchVerifier: "" },
         batchVerifier: () => null,
         coordinator: () => "0x3333333333333333333333333333333333333333",

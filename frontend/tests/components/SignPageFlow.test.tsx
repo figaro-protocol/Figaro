@@ -94,8 +94,11 @@ vi.mock("@/lib/checkout/pathChoice", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/checkout/pathChoice")>()),
     usePayloadPath: () => m.path,
 }));
-vi.mock("@/lib/core/contracts", async (importOriginal) =>
-    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: "0x1111111111111111111111111111111111111111", batchVerifier: "0x2222222222222222222222222222222222222222" }, batchVerifier: () => "0x2222222222222222222222222222222222222222" }));
+vi.mock("@/lib/core/contracts", async (importOriginal) => {
+    const { keyRegistryAt } = await import("../support/registryNet");
+    const actual = keyRegistryAt(await importOriginal<typeof import("@/lib/core/contracts")>(), "0x00000000000000000000000000000000000000c1");
+    return (await import("../support/contractsMock")).contractsMock(actual, { contracts: { core: "0x1111111111111111111111111111111111111111", batchVerifier: "0x2222222222222222222222222222222222222222" }, batchVerifier: () => "0x2222222222222222222222222222222222222222" });
+});
 // No relay is named: the batch path's acts wait on one.
 vi.mock("@/lib/registries/profileFetcher", async (importOriginal) =>
     (await import("../support/signedSealingKey")).memberProfileMock(await importOriginal<typeof import("@/lib/registries/profileFetcher")>(),
@@ -136,8 +139,6 @@ vi.mock("@/lib/registries/useProcessDesignRegistry", async (importOriginal) => (
     ...(await importOriginal<typeof import("@/lib/registries/useProcessDesignRegistry")>()),
     fetchHydratedProcessDesignByHash: async () => null,
 }));
-vi.mock("@/lib/registries/contracts", async (importOriginal) =>
-    (await import("../support/registryNet")).keyRegistryAt(await importOriginal<typeof import("@/lib/registries/contracts")>(), "0x00000000000000000000000000000000000000c1"));
 vi.mock("@/lib/core/eventCache", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/core/eventCache")>()),
     cachedGetContractEvents: async () => m.registryRows,

@@ -54,7 +54,7 @@ import {
     discardPublishedDraft,
     loadNamedDraft,
 } from "@/lib/designer/syntheticDesignStore";
-import { KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, getKeyRegistry } from "@/lib/registries/contracts";
+import { KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, getKeyRegistry } from "@/lib/core/contracts";
 import {
     fetchHydratedProcessDesign,
     usePublishedProcessDesigns,

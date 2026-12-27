@@ -14,8 +14,8 @@ vi.mock("@/lib/core/eventCache", async () => ({
     ...(await import("../support/registryNet")).logReads(),
 }));
 
-vi.mock("@/lib/registries/contracts", async (importOriginal) =>
-    (await import("../support/registryNet")).registryContracts(await importOriginal<typeof import("@/lib/registries/contracts")>()));
+vi.mock("@/lib/core/contracts", async (importOriginal) =>
+    (await import("../support/registryNet")).registryContracts(await importOriginal<typeof import("@/lib/core/contracts")>()));
 
 const ANCHORED_HASH = `0x${"a1".repeat(32)}`;
 const UNANCHORED_HASH = `0x${"b2".repeat(32)}`;

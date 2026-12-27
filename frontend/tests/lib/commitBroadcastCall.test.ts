@@ -11,7 +11,11 @@ import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 
 const K = vi.hoisted(() => ({ coordinator: "0x00000000000000000000000000000000000000c0" as `0x${string}` | null }));
 vi.mock("@/lib/composability/contracts", () => ({ getWitnessSwapAndCommitCoordinator: () => K.coordinator }));
-vi.mock("@/lib/core/contracts", () => ({ CONTRACTS: { core: "0x00000000000000000000000000000000000000e1" }, CORE_ABI: [] }));
+vi.mock("@/lib/core/contracts", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/core/contracts")>()),
+    CONTRACTS: { core: "0x00000000000000000000000000000000000000e1" },
+    CORE_ABI: [],
+}));
 
 import { broadcastFundingLegs, commitBroadcastCall } from "@/lib/checkout/orderCommitmentFlow";
 

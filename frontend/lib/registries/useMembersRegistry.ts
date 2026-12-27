@@ -16,7 +16,7 @@ import type { Abi } from "viem";
 import { simulateWriteVerify, type ContractCall } from "@/lib/shared/contractWrite";
 import { extractErrorMessage, type RevertMessage } from "@/lib/shared/errors";
 import { useAccount, useWriteContract, useWaitForTransactionReceipt, usePublicClient, useChainId, useReadContract } from "wagmi";
-import { getMembersRegistry } from "@/lib/registries/contracts";
+import { getMembersRegistry } from "@/lib/core/contracts";
 import { MEMBERS_REGISTRY_ABI, type AgentServiceInfo, projectAgentServices } from "@figaro-protocol/sdk";
 import { MEMBERS_REGISTRY_NAME, readRegistrationDeposit } from "@/lib/registries/registrationDeposit";
 import { getMemberState } from "@/lib/registries/membersRegistryIndexer";

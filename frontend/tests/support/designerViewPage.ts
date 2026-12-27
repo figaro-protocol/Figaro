@@ -13,8 +13,8 @@ import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 import "./designerCanvasNoSurfaces";
 
 vi.mock("next/navigation", async () => (await import("./navigationMock")).navigationMock("/processes/designer/view"));
-vi.mock("@/lib/registries/contracts", async (importOriginal) =>
-    (await import("./registryNet")).keyRegistryAt(await importOriginal<typeof import("@/lib/registries/contracts")>(), "0x3333333333333333333333333333333333333333"));
+vi.mock("@/lib/core/contracts", async (importOriginal) =>
+    (await import("./registryNet")).keyRegistryAt(await importOriginal<typeof import("@/lib/core/contracts")>(), "0x3333333333333333333333333333333333333333"));
 vi.mock("@/lib/designer/processDesignToDraft", () => ({ processDesignToOrders: () => [] }));
 vi.mock("@/lib/designer/publishProcessDesign", () => ({ usePublishProcessDesign: () => ({ publish: vi.fn() }) }));
 vi.mock("@/app/(tools)/processes/designer/_components/ProcessDesignIdentity", () => ({ ProcessDesignIdentity: () => null }));

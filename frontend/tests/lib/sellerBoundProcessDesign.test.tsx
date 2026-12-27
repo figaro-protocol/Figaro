@@ -47,7 +47,7 @@ const callOrder: string[] = [];
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).signingWagmiMock({ address: () => SELLER }, () => { callOrder.push("sign"); }));
 
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
-    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x00000000000000000000000000000000000000c0" }));
+    (await import("../support/contractsMock")).contractsMock((await import("../support/registryNet")).registryContracts(await importOriginal<typeof import("@/lib/core/contracts")>()), { core: "0x00000000000000000000000000000000000000c0" }));
 
 vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({ ...(await importOriginal<typeof import("@figaro-protocol/sdk")>()), verifyCommitmentSignature: async () => true }));
 
