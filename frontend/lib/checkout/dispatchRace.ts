@@ -81,12 +81,10 @@ import { planProcessOrders, type ProcessDesignCheckoutParams } from "@/lib/check
 import { redrawNodeBlinding } from "@/lib/checkout/checkoutBlinding";
 import { chainDeadline } from "@/lib/checkout/orderPreview";
 import { commitmentOrderHash } from "@/lib/core/signedCommitment";
-import { createRelayCoordinationChannel, type RelayCoordinationChannel, type RelayNotSent } from "@/lib/data/handoff/relayChannel";
+import { countUnsent, createRelayCoordinationChannel, type RelayCoordinationChannel, type RelayNotSent } from "@/lib/data/handoff/relayChannel";
 import {
     agentOfferSending,
-    NoSealingKeyError,
     readCheckedMemberProfile,
-    SealingKeyReadFailedError,
     signsReplyKey,
     checkedSealingKey,
     sealingKeyOf,
@@ -94,6 +92,7 @@ import {
     type AgentOfferSending,
     type SealingKeyReader,
 } from "@/lib/data/handoff/sealedOrders";
+import { sealingKeyHoldOf, SELLER_KEY_LACK } from "@/lib/shared/sealingKeyHoldLine";
 import type { WitnessHolder } from "@/lib/shared/holderStorage";
 import { useHandoffMessageSigner } from "@/lib/data/handoff/useCeremonyChannel";
 import type { SealedReplyKey } from "@figaro-protocol/sdk/handoff";
@@ -360,10 +359,12 @@ const DEFAULT_RACE_WINDOW_MS = 30_000;
  * race says that, never that the seller did not answer. `anyEndpoint`: some
  * candidate was raced at its agent endpoint, which needs no push channel.
  */
-export function raceNoWinnerMessage(args: { noPushChannel: boolean; anyEndpoint: boolean; noSealingKey?: number; keyReadFailed?: number }): string {
+export function raceNoWinnerMessage(args: { noPushChannel: boolean; anyEndpoint: boolean; noSealingKey?: number; unboundKey?: number; keyReadFailed?: number }): string {
+    const held = (n: number | undefined, why: string) => (n ? `${n === 1 ? "1 draft was" : `${n} drafts were`} not sent: ${why}.` : "");
     const unsent = [
-        args.noSealingKey ? `${args.noSealingKey === 1 ? "1 draft was" : `${args.noSealingKey} drafts were`} not sent: the seller publishes no sealing key signed by its wallet, and must publish one before it can be sent a draft.` : "",
-        args.keyReadFailed ? `${args.keyReadFailed === 1 ? "1 draft was" : `${args.keyReadFailed} drafts were`} not sent: the seller's member profile could not be read.` : "",
+        held(args.noSealingKey, SELLER_KEY_LACK["no-key"]),
+        held(args.unboundKey, SELLER_KEY_LACK["unbound-key"]),
+        held(args.keyReadFailed, "the seller's member profile could not be read"),
     ].filter(Boolean).join(" ");
     const tail = unsent ? ` ${unsent}` : "";
     if (!args.noPushChannel) return `No candidate countersigned within the race window — try again, or pick a seller directly.${tail}`;
@@ -452,11 +453,12 @@ export const AGENT_DELIVERY_SIGNATURE_LINE =
 /** Why the signed order did not reach an agent winner's endpoint, as the
  *  checkout states it: nothing was sent to the endpoint in any of these. */
 export function agentDeliveryFailureLine(cause: unknown): string {
-    if (cause instanceof SealingKeyReadFailedError) {
+    const hold = sealingKeyHoldOf(cause);
+    if (hold === "read-failed") {
         return "The signed order was not delivered to the winning agent's endpoint: the seller's member profile could not be read, so it is not known whether it publishes a sealing key. Nothing was sent to the endpoint.";
     }
-    if (cause instanceof NoSealingKeyError) {
-        return "The signed order was not delivered to the winning agent's endpoint: the seller's member profile publishes no sealing key, and the seller must publish one first. Nothing was sent to the endpoint.";
+    if (hold) {
+        return `The signed order was not delivered to the winning agent's endpoint: ${SELLER_KEY_LACK[hold]}. Nothing was sent to the endpoint.`;
     }
     return `The signed order did not reach the winning agent's endpoint: ${extractErrorMessage(cause, "the delivery failed")}.`;
 }
@@ -486,7 +488,7 @@ export function useDispatchRace() {
     const relayRef = useRef<RelayCoordinationChannel | null>(null);
     /** The agent endpoints' drafts this run held back: no sealing key, or a
      *  profile that could not be read. */
-    const agentNotSentRef = useRef({ noSealingKey: 0, keyReadFailed: 0 });
+    const agentNotSentRef = useRef({ noSealingKey: 0, unboundKey: 0, keyReadFailed: 0 });
     const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     // The wait for a winner's countersignature over the draft whole (a draft
     // that went out in its public form): one window, then the next answer.
@@ -519,11 +521,12 @@ export function useDispatchRace() {
         finishedRef.current = true;
         // Read before cleanup releases the adapter: whether a draft was never
         // sent because no push channel is open for this wallet.
-        const relayNotSent: RelayNotSent = relayRef.current?.notSent() ?? { noPushChannel: false, noSealingKey: 0, keyReadFailed: 0 };
-        // The agent endpoints' drafts held back for the same two reasons.
+        const relayNotSent: RelayNotSent = relayRef.current?.notSent() ?? { noPushChannel: false, noSealingKey: 0, unboundKey: 0, keyReadFailed: 0 };
+        // The agent endpoints' drafts held back for the same reasons.
         const notSent: RelayNotSent = {
             noPushChannel: relayNotSent.noPushChannel,
             noSealingKey: relayNotSent.noSealingKey + agentNotSentRef.current.noSealingKey,
+            unboundKey: relayNotSent.unboundKey + agentNotSentRef.current.unboundKey,
             keyReadFailed: relayNotSent.keyReadFailed + agentNotSentRef.current.keyReadFailed,
         };
         const noPushChannel = notSent.noPushChannel;
@@ -536,6 +539,7 @@ export function useDispatchRace() {
                 noPushChannel,
                 anyEndpoint: draftsRef.current.some((d) => d.endpoint),
                 noSealingKey: notSent.noSealingKey,
+                unboundKey: notSent.unboundKey,
                 keyReadFailed: notSent.keyReadFailed,
             }));
             setStep("error");
@@ -641,7 +645,7 @@ export function useDispatchRace() {
             // Each member's profile is read once for the run: the sealing key
             // each draft is sealed to, and the buyer's own.
             const holder = { address: checkout.buyer, chainId };
-            agentNotSentRef.current = { noSealingKey: 0, keyReadFailed: 0 };
+            agentNotSentRef.current = { noSealingKey: 0, unboundKey: 0, keyReadFailed: 0 };
             const profiles = new Map<string, Promise<NetworkRead<MemberProfileMetadata>>>();
             const readProfile = (member: string) => {
                 const key = member.toLowerCase();
@@ -714,8 +718,7 @@ export function useDispatchRace() {
                             } catch (cause) {
                                 // Nothing left the page: counted, so the
                                 // race's end says why this seller had no draft.
-                                if (cause instanceof NoSealingKeyError) agentNotSentRef.current.noSealingKey += 1;
-                                else if (cause instanceof SealingKeyReadFailedError) agentNotSentRef.current.keyReadFailed += 1;
+                                countUnsent(agentNotSentRef.current, cause);
                                 throw cause;
                             }
                         },

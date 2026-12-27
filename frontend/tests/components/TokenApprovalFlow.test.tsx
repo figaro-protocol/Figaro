@@ -48,7 +48,7 @@ vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tok
 import { TokenApprovalFlow } from "@/components/runtime/TokenApprovalFlow";
 
 /** The flow for a bond of 100 units, with what a case adds to it. */
-function renderFlow(added: { onCancel?: () => void; fundedAtCommit?: boolean } = {}) {
+function renderFlow(added: { onCancel?: () => void; fundedAtCommit?: boolean; beforeApprove?: () => Promise<void> } = {}) {
     return render(
         <TokenApprovalFlow
             tokenAddress="0x2222222222222222222222222222222222222222"
@@ -206,5 +206,17 @@ describe("TokenApprovalFlow", () => {
             args: ["0x1111111111111111111111111111111111111111", 100n],
             account: "0x1234567890123456789012345678901234567890",
         })]);
+    });
+
+    it("runs beforeApprove first, and a refusal there sends no approval and is shown", async () => {
+        const user = userEvent.setup();
+        mocks.balance = 500n;
+        mocks.needsApproval.mockReturnValue(true);
+        renderFlow({ beforeApprove: async () => { throw new Error("Its deadline has passed."); } });
+
+        await user.click(screen.getByRole("button", { name: "Authorize Payment" }));
+
+        expect(await screen.findByText("Its deadline has passed.")).toBeInTheDocument();
+        expect(mocks.approve).not.toHaveBeenCalled();
     });
 });

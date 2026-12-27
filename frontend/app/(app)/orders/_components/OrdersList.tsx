@@ -60,9 +60,6 @@ import {
 import { useRuntimeServices } from "@/lib/data/runtimeServicesContext";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import {
-    NoSealingKeyError,
-    SealingKeyReadFailedError,
-    UnboundSealingKeyError,
     orderLinkText,
     prepareOrder,
     sealingKeyReaderFor,
@@ -89,11 +86,11 @@ import useTokenDecimals from "@/lib/core/useTokenDecimals";
 import type { KnownRelay } from "@/lib/core/useRelayActions";
 import { RelayPanel } from "@/components/runtime/RelayPanel";
 import { SealingKeyHoldNotice } from "@/components/runtime/SealingKeyHoldNotice";
-import type { SealingKeyHold } from "@/lib/shared/sealingKeyHoldLine";
+import { sealingKeyHoldOf, type SealingKeyHold } from "@/lib/shared/sealingKeyHoldLine";
 import { TokenContractPanel } from "@/components/runtime/TokenContractPanel";
 import { GasCostLine } from "@/components/runtime/GasCostLine";
 import { StatusPill, processTone } from "./StatusPill";
-import { CommitActButton, CommitDeadlineHold, useCommitActReads } from "@/components/runtime/CommitAct";
+import { CommitActButton, CommitActError, CommitDeadlineHold, deadlineHoldText, useCommitActReads } from "@/components/runtime/CommitAct";
 import type { ContractCall } from "@/lib/shared/contractWrite";
 import { present, unreadOf, type NetworkRead, presentValue } from "@/lib/shared/networkRead";
 import { NetworkReadFailedNotice } from "@/components/shared/NetworkReadFailedNotice";
@@ -262,14 +259,6 @@ export function YourTurnCard({ act, payload, onAct, onDismiss, isActing, sending
     );
 }
 
-/** The hold a send or a copy ran into, or null for any other failure. */
-export function unsentHoldOf(error: unknown): SealingKeyHold | null {
-    if (error instanceof UnboundSealingKeyError) return "unbound-key";
-    if (error instanceof NoSealingKeyError) return "no-key";
-    if (error instanceof SealingKeyReadFailedError) return "read-failed";
-    return null;
-}
-
 /** The row's test id for each hold. */
 const UNSENT_HOLD_TEST_ID: Record<SealingKeyHold, string> = {
     "read-failed": "order-unsent-key-read-failed",
@@ -315,7 +304,7 @@ export function SignedUnsentRow({
                 orderId: entry.orderId,
             }));
         } catch (cause) {
-            onHold(unsentHoldOf(cause));
+            onHold(sealingKeyHoldOf(cause));
             return;
         }
         onHold(null);
@@ -420,7 +409,7 @@ function SignedByBothSend({ payload, address, send }: { payload: CommitmentPaylo
                     The relay holds the order. It is not on the chain until a batch carries it, and the relay&rsquo;s timing can carry it past its deadline, so this row stays until the chain read shows the commit.
                 </p>
             )}
-            {send.error && <p className="text-xs text-error-fg" data-testid="order-signed-both-error">{send.error}</p>}
+            {send.error && send.error !== deadlineHoldText(reads) && <p className="text-xs text-error-fg" data-testid="order-signed-both-error">{send.error}</p>}
             {reads.offered && (
                 <div className="flex justify-end">
                     <CommitActButton
@@ -641,7 +630,7 @@ export function OrdersList() {
             keepSentOrder({ address, chainId, payload: entry.payload });
         }, (error) => {
             // A hold is told by its own line, not as a failure.
-            const hold = unsentHoldOf(error);
+            const hold = sealingKeyHoldOf(error);
             if (hold) holdUnsent(entry.orderId, hold);
             return hold ? null : extractErrorMessage(error, "Failed to send the order.");
         });
@@ -741,6 +730,9 @@ export function OrdersList() {
     const relayedIds = new Set(awaiting.map((row) => row.id));
     const visibleUnsent = unsent.filter((e) => isUncommitted(e.payload) && !relayedIds.has(e.orderId.toLowerCase()));
 
+    // Every order on this page with a card or row that can hold its deadline:
+    // one flow serves their acts, so a failure's line can stand in either section.
+    const actPayloads = [...incoming, ...readyToSubmit, ...signedByBoth.map((copy) => copy.payload)];
     const activeRows = rows.filter((r) => !r.isResolved);
     const completedRows = rows.filter((r) => r.isResolved);
 // The empty state needs every read it rests on to have answered: the orders and the
@@ -789,9 +781,7 @@ export function OrdersList() {
                                     />
                                 ))}
                             </div>
-                            {(acceptError ?? flowError) && (
-                                <p className="text-sm text-error-fg" data-testid="orders-your-turn-error">{acceptError ?? flowError}</p>
-                            )}
+                            <CommitActError error={acceptError ?? flowError} payloads={actPayloads} testId="orders-your-turn-error" />
                         </OrdersSection>
                     )}
 
@@ -810,9 +800,7 @@ export function OrdersList() {
                                     />
                                 ))}
                             </div>
-                            {submitError && (
-                                <p className="text-sm text-error-fg" data-testid="orders-ready-error">{submitError}</p>
-                            )}
+                            <CommitActError error={submitError} payloads={actPayloads} testId="orders-ready-error" />
                         </OrdersSection>
                     )}
 

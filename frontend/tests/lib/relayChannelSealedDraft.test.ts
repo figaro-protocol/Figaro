@@ -97,6 +97,18 @@ describe("the relay adapter's answer to a draft", () => {
         await expect(relay.sendOffer(SELLER, DRAFT)).resolves.toBeNull();
         expect(wire.sent).toEqual([]);
         expect(relay.notSent().noSealingKey).toBe(1);
+        expect(relay.notSent().unboundKey).toBe(0);
+        relay.close();
+    });
+
+    it("to a seller whose published key its wallet did not sign, sends nothing and records that case", async () => {
+        resetSealedOrderRoutes();
+        const wire = recordingWire();
+        // Another wallet's signature over the key: it does not recover to the seller.
+        const relay = channel(wire, async () => signedKeyRead(BUYER, sellerKey.publicKeyHex, CHAIN_ID));
+        await expect(relay.sendOffer(SELLER, DRAFT)).resolves.toBeNull();
+        expect(wire.sent).toEqual([]);
+        expect(relay.notSent()).toMatchObject({ noSealingKey: 0, unboundKey: 1 });
         relay.close();
     });
 });

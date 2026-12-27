@@ -20,13 +20,14 @@
  * the locked total or beside the bond.
  */
 import React from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SELLER } from "../support/parties";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ERC20_ABI } from "@/lib/core/contracts";
 import { activeChain } from "@/lib/shared/chains";
 import { parseEther } from "viem";
-import { FUNDING_TOKEN, type SwapRecord } from "../support/checkoutPageMock";
+import { FUNDING_TOKEN, WON_RACE, type SwapRecord } from "../support/checkoutPageMock";
+import { DEADLINE_PASSED_TEXT } from "@/lib/checkout/commitDeadline";
 
 const H = vi.hoisted(() => ({ attempts: [], quoted: [], marginAsked: [], floor: false, bondApprovalOwed: false }) as SwapRecord & {
     /** Whether the bond's allowance is short of the locked total. */
@@ -42,6 +43,8 @@ const W = vi.hoisted(() => ({
 // 3 gwei for any call, each call it was asked to estimate recorded.
 const CLIENT = vi.hoisted(() => ({
     estimated: [] as Array<{ address: string; functionName: string; args: readonly unknown[] }>,
+    /** The time of the chain's latest block, held against a won race's deadline. */
+    time: 1_000_000_000n,
 }));
 vi.mock("wagmi", async () => {
     const { gasPricedClient } = await import("../support/gasClient");
@@ -51,6 +54,8 @@ vi.mock("wagmi", async () => {
         estimated: (config: { address: string; functionName: string; args: readonly unknown[] }) => { CLIENT.estimated.push(config); },
         simulateContract: async () => ({}),
     });
+    const { chainTimeClient } = await import("../support/chainTimeMock");
+    Object.assign(client, chainTimeClient(() => ({ timestamp: CLIENT.time })));
     return (await import("../support/wagmiMock")).wagmiMock({ client: () => client }, {
         useReadContract: (config: { args?: readonly string[]; query?: { enabled?: boolean } }) => ({
             data: config.query?.enabled === false || !config.args ? undefined : W.allowanceFor(config.args[1]),
@@ -179,6 +184,43 @@ describe("CheckoutView — authorizing the funding token", () => {
             view.unmount();
         } finally {
             W.allowanceFor = before;
+        }
+    });
+});
+
+describe("CheckoutView — a won race whose deadline has passed on the chain", () => {
+    beforeEach(() => {
+        W.writeContract = vi.fn();
+        H.bondApprovalOwed = false;
+        H.attempts = [];
+        CLIENT.time = WON_RACE.deadline + 1n;
+    });
+    afterEach(() => { CLIENT.time = 1_000_000_000n; });
+
+    it("sends no Permit2 authorization and says the order can no longer be sent", async () => {
+        const view = render(<CheckoutView sellerAddress={SELLER} />);
+        fireEvent.click(await screen.findByTestId(`funding-token-option-${FUNDING_TOKEN}`));
+        fireEvent.click(await screen.findByTestId("funding-authorize"));
+        expect((await screen.findByTestId("funding-authorize-error")).textContent).toBe(DEADLINE_PASSED_TEXT);
+        expect(W.writeContract).not.toHaveBeenCalled();
+        view.unmount();
+    });
+
+    it("sends no bond approval and signs nothing", async () => {
+        const before = W.allowanceFor;
+        W.allowanceFor = (spender) => (spender.toLowerCase() === PERMIT2 ? 909n : 0n);
+        H.bondApprovalOwed = true;
+        try {
+            const view = render(<CheckoutView sellerAddress={SELLER} />);
+            fireEvent.click(await screen.findByTestId(`funding-token-option-${FUNDING_TOKEN}`));
+            await screen.findByTestId("funding-authorization-status");
+            fireEvent.click(await screen.findByTestId("btn-place-order"));
+            expect((await screen.findByTestId("seller-checkout-error")).textContent).toBe(DEADLINE_PASSED_TEXT);
+            expect(H.attempts).toEqual([]);
+            view.unmount();
+        } finally {
+            W.allowanceFor = before;
+            H.bondApprovalOwed = false;
         }
     });
 });

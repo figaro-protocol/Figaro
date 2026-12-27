@@ -26,6 +26,10 @@
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook } from "@testing-library/react";
+import { BaseError } from "viem";
+import { CORE_ABI } from "@figaro-protocol/sdk";
+import { revertOf } from "../support/contractRevert";
+import { FIGARO_ERROR_MESSAGES } from "@/lib/shared/errors";
 import {
     COMMITMENT_TYPES,
     buildDomain,
@@ -71,6 +75,15 @@ const s = vi.hoisted(() => ({
     block: { timestamp: 1_000_000_000n } as { timestamp: bigint } | null,
     /** Runs when the party confirms: what the chain does while the preview is open. */
     onConfirm: null as null | (() => void),
+    /** The order ids the chain holds committed; null is a read that fails. */
+    committed: [] as string[] | null,
+}));
+vi.mock("@/lib/core/indexer", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/core/indexer")>()),
+    getCoreEvents: async () => {
+        if (s.committed === null) throw new Error("the history could not be read");
+        return { events: { orderCommitted: s.committed.map((orderHash) => ({ orderHash })) }, byPath: [] };
+    },
 }));
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).signingWagmiMock<{ primaryType: string; domain: unknown; message: Record<string, unknown> }>({ address: () => s.address, client: () => s.client }, (typedData) => {
@@ -160,6 +173,7 @@ beforeEach(() => {
     s.address = BUYER;
     s.block = { timestamp: 1_000_000_000n };
     s.onConfirm = null;
+    s.committed = [];
     s.client = { chain: { id: 31337 }, ...chainTimeClient(() => s.block) };
     s.acts = [];
     s.typedData = [];
@@ -698,7 +712,7 @@ describe("the order's deadline, read against the chain once the party has confir
     /** The deadline of every order `preview` builds (`oneItemOrder`). */
     const DEADLINE = 9_999_999_999n;
     /** The seller's bond approval, as an act card hands it to the flow (`beforeBroadcast`). */
-    const approveBond = vi.fn(async () => { s.acts.push("approve"); });
+    const approveBond = vi.fn(async (beforeApproval: () => Promise<void>) => { await beforeApproval(); s.acts.push("approve"); });
     beforeEach(() => { approveBond.mockClear(); });
 
     type Flow = ReturnType<typeof useOrderCommitmentFlow>;
@@ -757,8 +771,52 @@ describe("the order's deadline, read against the chain once the party has confir
         expect(result.current.step).toBe("done");
     });
 
+    it.each(ACTS.slice(0, 2))("%s: an order the chain already holds committed sends no bond approval and no commit", async (_name, wallet, _confirm, act) => {
+        s.address = wallet;
+        s.committed = [commitmentOrderHash(preview().commitment, 31337)];
+        const { result } = renderHook(() => useOrderCommitmentFlow());
+        const { caught } = await run(() => act(result.current));
+        expect((caught as Error).message).toBe("This order is already committed on the chain, so there is nothing to sign or submit.");
+        expect(s.acts).not.toContain("approve");
+        expect(commitSignedOrder).not.toHaveBeenCalled();
+    });
+
+    it("with the bond already authorized, a committed order goes on to the simulation, and the page shows the Core's refusal", async () => {
+        s.address = SELLER;
+        s.committed = [commitmentOrderHash(preview().commitment, 31337)];
+        // What an act card hands the flow when the allowance covers the bond: no approval, so nothing is asked first.
+        const covered = vi.fn(async () => undefined);
+        commit.mockRejectedValueOnce(new BaseError("reverted", { cause: revertOf(CORE_ABI, "ProcessAlreadyExists") }));
+        commitSignedOrder.mockImplementationOnce(async ({ payload, commit: broadcast }) =>
+            broadcast(payload.commitment, payload.buyerSig as Hex, payload.sellerSig as Hex));
+        const { result } = renderHook(() => useOrderCommitmentFlow());
+        const p = preview();
+        await run(() => result.current.commitOrder({ commitment: p.commitment, agreement: p.agreement, buyerSig: BUYER_SIG, sellerSig: SIG }, { beforeBroadcast: covered }));
+        expect(commit).toHaveBeenCalledTimes(1);
+        expect(result.current.error).toBe(FIGARO_ERROR_MESSAGES.ProcessAlreadyExists);
+    });
+
+    it("a commit history that cannot be read decides nothing: the send goes on, and the Core judges", async () => {
+        s.address = SELLER;
+        s.committed = null;
+        const { result } = renderHook(() => useOrderCommitmentFlow());
+        const { caught } = await run(() => ACTS[1][3](result.current));
+        expect(caught).toBeUndefined();
+        expect(commitSignedOrder).toHaveBeenCalledTimes(1);
+    });
+
     it("the two refusals are the words the act cards hold an order with", () => {
         expect(DEADLINE_PASSED_TEXT).toBe("Its deadline has passed on the chain, so this order can no longer be sent.");
         expect(CHAIN_TIME_UNREAD_TEXT).toBe("The chain\u2019s time could not be read, so it is not known whether the deadline has passed; nothing is offered until it is read.");
+    });
+
+    it("a share held for a seller whose key its wallet did not sign tells onNotSent that case, not a missing key", async () => {
+        sessionStorage.clear();
+        const { UnboundSealingKeyError } = await import("@/lib/data/handoff/sealedOrders");
+        shareSignedOrder.mockImplementationOnce(async () => { throw new UnboundSealingKeyError(SELLER, "unsigned"); });
+        const onNotSent = vi.fn();
+        const { result } = renderHook(() => useOrderCommitmentFlow());
+        const { value } = await run(() => (result.current.signAndShare as (...a: unknown[]) => Promise<CommitmentPayload>)(preview(), undefined, { onNotSent }));
+        expect(onNotSent).toHaveBeenCalledWith(value, "unbound-sealing-key");
     });
 });

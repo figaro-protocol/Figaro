@@ -34,6 +34,13 @@ import { useApproveThenAct } from "@/hooks/useApproveThenAct";
 import type { ContractCall } from "@/lib/shared/contractWrite";
 import { FAILED, PENDING, present, type NetworkRead, presentValue } from "@/lib/shared/networkRead";
 
+/** The time of the chain's latest block, watched; unread while `watch` is false. */
+function useChainTime(watch: boolean): NetworkRead<bigint> {
+    const latest = useBlock({ watch, query: { enabled: watch } });
+    if (!watch) return PENDING;
+    return latest.data ? present(latest.data.timestamp) : latest.isError ? FAILED : PENDING;
+}
+
 /** What an act that commits a signed order reads before any wallet prompt:
  *
  *  - the path the order was signed for, read from its signature (the bond is
@@ -84,12 +91,13 @@ export function useCommitActReads(
     const { ensureApproval } = useApproveThenAct({ needsApproval, approve, isApproveSuccess, isApproveError });
     const isApproving = isApprovePending || isApproveConfirming;
     const approvalOwed = bond !== null && orderPath !== null && needsApproval(bond);
-    const beforeBroadcast = (): Promise<void> => (bond === null ? Promise.resolve() : ensureApproval(bond));
+    const beforeBroadcast = (beforeApproval?: () => Promise<void>): Promise<void> => {
+        if (bond === null) return Promise.resolve();
+        if (!beforeApproval || !needsApproval(bond)) return ensureApproval(bond);
+        return beforeApproval().then(() => ensureApproval(bond));
+    };
 
-    const latest = useBlock({ watch: watchDeadline, query: { enabled: watchDeadline } });
-    const chainTime: NetworkRead<bigint> = !watchDeadline
-        ? PENDING
-        : latest.data ? present(latest.data.timestamp) : latest.isError ? FAILED : PENDING;
+    const chainTime = useChainTime(watchDeadline);
     const expired = !!commitment && chainTime.status === "present" && deadlinePassed(commitment, chainTime.value);
     const offered = chainTime.status === "present" && !expired;
 
@@ -163,4 +171,23 @@ export function CommitDeadlineHold({ reads, testIdPrefix, className = "" }: { re
         );
     }
     return null;
+}
+
+/** The deadline sentence an order's own card is showing (`CommitDeadlineHold`), or null. */
+export function deadlineHoldText(reads: Pick<CommitActReads, "expired" | "chainTime">): string | null {
+    if (reads.expired) return DEADLINE_PASSED_TEXT;
+    return reads.chainTime.status === "failed" ? CHAIN_TIME_UNREAD_TEXT : null;
+}
+
+/** The line a section of `/orders` shows for its last failed act. A deadline
+ *  sentence belongs to the order's own card, which holds the order for as long
+ *  as it is true, so the line is left out while a card of `payloads` says it. */
+export function CommitActError({ error, payloads, testId }: { error: string | null; payloads: readonly CommitmentPayload[]; testId: string }) {
+    const chainTime = useChainTime(true);
+    const onACard = payloads.some(({ commitment }) => error === deadlineHoldText({
+        chainTime,
+        expired: chainTime.status === "present" && deadlinePassed(commitment, chainTime.value),
+    }));
+    if (!error || onACard) return null;
+    return <p className="text-sm text-error-fg" data-testid={testId}>{error}</p>;
 }

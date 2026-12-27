@@ -69,7 +69,10 @@ const m = vi.hoisted(() => ({
     // The latest block the chain answers; null while the read fails.
     block: { timestamp: 1_000_000_000n } as { timestamp: bigint } | null,
     // The sender's own bond allowance, and each approval it was asked for.
+    designRefusal: undefined as string | undefined,
     allowanceCovers: true,
+    // What the page hands the approval flow to run before the approval leaves.
+    beforeApprove: undefined as undefined | (() => Promise<void>),
     approved: [] as Array<{ amount: bigint; owner?: string; spender?: string }>,
     // The flow's send of a fully signed order, recorded.
     commits: [] as Array<{ payload: unknown; opts: { beforeBroadcast?: () => Promise<void>; relay?: unknown } }>,
@@ -124,6 +127,11 @@ vi.mock("@/lib/checkout/orderCommitmentFlow", async (importOriginal) => ({
         answerAndReturn: (...a: unknown[]) => m.answer(...a),
     }),
 }));
+// Why the SDK refused the design the review read, as the reader keeps it.
+vi.mock("@/lib/registries/useAgreementRegistry", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/registries/useAgreementRegistry")>()),
+    getProcessDesignRefusal: () => m.designRefusal,
+}));
 vi.mock("@/lib/registries/useProcessDesignRegistry", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/useProcessDesignRegistry")>()),
     fetchHydratedProcessDesignByHash: async () => null,
@@ -164,9 +172,10 @@ vi.mock("@/lib/registries/useMembersRegistry", () => ({ useMemberProfile: () => 
 vi.mock("@/lib/registries/useRegisteredCatalogs", () => ({ useRegisteredCatalogs: () => ({ read: { status: "absent" } }) }));
 vi.mock("@/components/runtime/AgreementReview", () => ({ AgreementReview: () => null, pricedLineItems: () => ({ lines: [], sum: null }) }));
 vi.mock("@/components/runtime/TokenApprovalFlow", () => ({
-    TokenApprovalFlow: ({ onApprovalComplete }: { onApprovalComplete: () => void }) => (
-        <button type="button" onClick={onApprovalComplete}>approve the bond</button>
-    ),
+    TokenApprovalFlow: ({ onApprovalComplete, beforeApprove }: { onApprovalComplete: () => void; beforeApprove?: () => Promise<void> }) => {
+        m.beforeApprove = beforeApprove;
+        return <button type="button" onClick={onApprovalComplete}>approve the bond</button>;
+    },
 }));
 
 import SignPage from "@/app/(app)/sign/page";
@@ -181,7 +190,13 @@ import { ANVIL_ACCOUNTS, ANVIL_KEYS } from "../anvilAccounts";
 import { PRIVATE_PLACE as SECRET, dropOffClause } from "../support/privateGradeClause";
 import { signedOrder, OTHER_SIGNATURE } from "../support/signedOrder";
 import { gasPricedClient } from "../support/gasClient";
+import { chainTimeClient } from "../support/chainTimeMock";
+import { DEADLINE_PASSED_TEXT } from "@/lib/checkout/commitDeadline";
+import { processDesignRefusedText } from "@/lib/registries/useAgreementRegistry";
 
+// The act reads the chain's time again from the public client before an
+// approval leaves (`assertDeadlineStands`).
+Object.assign(m.client, chainTimeClient(() => m.block));
 const PLAIN_CLIENT = m.client;
 afterEach(() => { m.client = PLAIN_CLIENT; });
 
@@ -243,6 +258,7 @@ beforeEach(() => {
     m.path = { status: "present", value: "direct" };
     m.binding = { ok: true };
     m.bindingReads = [];
+    m.designRefusal = undefined;
     m.counterSign = vi.fn(async (p: unknown) => p);
     m.answer = vi.fn(async (p: unknown) => p);
     m.buyerProfile = "absent";
@@ -461,6 +477,21 @@ describe("/sign — the terms check", () => {
         expect(screen.queryByTestId("sign-agreement-verified")).toBeNull();
     });
 
+    it("an agreement naming a design the SDK refuses says it is refused, with its reason, and never that it was not read", async () => {
+        m.designRefusal = "one clause key is composed twice";
+        const p = payload();
+        const processDesignHash = `0x${"a5".repeat(32)}` as Hex;
+        const agreement = { ...p.agreement, follows: [], provenance: { agreementHash: `0x${"a1".repeat(32)}` as Hex, processDesignHash } };
+        m.search = await sealedLink({ ...p, agreement, commitment: { ...p.commitment, checkoutHash: computeCheckoutHash(agreement) } });
+        render(<SignPage />);
+        await flush();
+        expect(screen.getByTestId("sign-agreement-design-refused").textContent).toBe(
+            `${processDesignRefusedText(processDesignHash, "one clause key is composed twice")} Do not proceed.`,
+        );
+        expect(screen.queryByTestId("sign-agreement-unread")).toBeNull();
+        expect(screen.queryByTestId("sign-agreement-verified")).toBeNull();
+    });
+
     it("an agreement naming an unread design whose clause also breaks its spec names the design and refuses the terms, without saying they do not match", async () => {
         const p = payload();
         const processDesignHash = `0x${"a5".repeat(32)}` as Hex;
@@ -611,6 +642,22 @@ describe("/sign — the path of the commitment, before the counter-signature", (
 });
 
 describe("/sign — the refusals that need no signature come before the bond's approval", () => {
+    it("the approval reads the chain's time again and is refused once the deadline has passed", async () => {
+        m.beforeApprove = undefined;
+        m.search = await sealedLink(payload());
+        render(<SignPage />);
+        await flush();
+        expect(screen.getByRole("button", { name: "approve the bond" })).toBeTruthy();
+        await expect(m.beforeApprove!()).resolves.toBeUndefined();
+        m.block = { timestamp: 10_000_000_000n };
+        try {
+            await expect(m.beforeApprove!()).rejects.toThrow(DEADLINE_PASSED_TEXT);
+        } finally {
+            m.block = { timestamp: 1_000_000_000n };
+        }
+    });
+
+
     it("a seller whose profile does not bind the order's process design reads the refusal and is offered no approval and no counter-sign", async () => {
         m.binding = { ok: false, reason: "Refusing this order — the seller has not bound this process design in its member profile" };
         m.search = await sealedLink(payload());
