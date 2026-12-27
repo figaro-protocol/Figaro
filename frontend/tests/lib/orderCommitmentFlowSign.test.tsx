@@ -26,6 +26,10 @@
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook } from "@testing-library/react";
+import { BaseError } from "viem";
+import { CORE_ABI } from "@figaro-protocol/sdk";
+import { revertOf } from "../support/contractRevert";
+import { FIGARO_ERROR_MESSAGES } from "@/lib/shared/errors";
 import {
     COMMITMENT_TYPES,
     buildDomain,
@@ -702,7 +706,7 @@ describe("the order's deadline, read against the chain once the party has confir
     /** The deadline of every order `preview` builds (`oneItemOrder`). */
     const DEADLINE = 9_999_999_999n;
     /** The seller's bond approval, as an act card hands it to the flow (`beforeBroadcast`). */
-    const approveBond = vi.fn(async () => { s.acts.push("approve"); });
+    const approveBond = vi.fn(async (beforeApproval: () => Promise<void>) => { await beforeApproval(); s.acts.push("approve"); });
     beforeEach(() => { approveBond.mockClear(); });
 
     type Flow = ReturnType<typeof useOrderCommitmentFlow>;
@@ -767,8 +771,23 @@ describe("the order's deadline, read against the chain once the party has confir
         const { result } = renderHook(() => useOrderCommitmentFlow());
         const { caught } = await run(() => act(result.current));
         expect((caught as Error).message).toBe("This order is already committed on the chain, so there is nothing to sign or submit.");
-        expect(approveBond).not.toHaveBeenCalled();
+        expect(s.acts).not.toContain("approve");
         expect(commitSignedOrder).not.toHaveBeenCalled();
+    });
+
+    it("with the bond already authorized, a committed order goes on to the simulation, and the page shows the Core's refusal", async () => {
+        s.address = SELLER;
+        s.committed = [commitmentOrderHash(preview().commitment, 31337)];
+        // What an act card hands the flow when the allowance covers the bond: no approval, so nothing is asked first.
+        const covered = vi.fn(async () => undefined);
+        commit.mockRejectedValueOnce(new BaseError("reverted", { cause: revertOf(CORE_ABI, "ProcessAlreadyExists") }));
+        commitSignedOrder.mockImplementationOnce(async ({ payload, commit: broadcast }) =>
+            broadcast(payload.commitment, payload.buyerSig as Hex, payload.sellerSig as Hex));
+        const { result } = renderHook(() => useOrderCommitmentFlow());
+        const p = preview();
+        await run(() => result.current.commitOrder({ commitment: p.commitment, agreement: p.agreement, buyerSig: BUYER_SIG, sellerSig: SIG }, { beforeBroadcast: covered }));
+        expect(commit).toHaveBeenCalledTimes(1);
+        expect(result.current.error).toBe(FIGARO_ERROR_MESSAGES.ProcessAlreadyExists);
     });
 
     it("a commit history that cannot be read decides nothing: the send goes on, and the Core judges", async () => {

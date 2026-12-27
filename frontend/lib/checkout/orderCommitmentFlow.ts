@@ -360,9 +360,15 @@ export async function readFollowedOrders(
     return reads;
 }
 
-/** Refuses an order the chain already holds committed, before a bond approval
- *  leaves: the Core would refuse its commit, and the approval would be gas
- *  paid for nothing. The read is `useIsUncommitted`'s (every order emitter,
+/** The bond-approval step a caller hands the flow. It runs `beforeApproval`
+ *  when, and only when, it is about to send an approval; a throw there sends
+ *  none. */
+export type BeforeBroadcast = (beforeApproval: () => Promise<void>) => Promise<void>;
+
+/** Refuses an order the chain already holds committed, when a bond approval is
+ *  about to be sent: the Core would refuse its commit, and the approval would
+ *  be gas paid for nothing. With no approval to send it is not asked, and the
+ *  Core's own refusal reaches the page from the simulation. The read is `useIsUncommitted`'s (every order emitter,
  *  each one's order id). A read that fails decides nothing here: the path's
  *  contract refuses. */
 async function assertNotCommitted(commitment: Commitment, chainId: number): Promise<void> {
@@ -799,7 +805,7 @@ export function useOrderCommitmentFlow() {
         incoming: CommitmentPayload,
         funding?: SellerFundingRequest,
         opts?: {
-            beforeBroadcast?: () => Promise<void>;
+            beforeBroadcast?: BeforeBroadcast;
             relay?: KnownRelay | null;
             /** This wallet's own credential presentations for the order, kept
              *  for its later attestation (`keepOwnPresentations`) before it
@@ -880,8 +886,7 @@ export function useOrderCommitmentFlow() {
 
         const sellerFunding: SwapFundingLeg | undefined = sellerQuote ? await signLeg(sellerQuote, incoming.commitment, "seller") : undefined;
 
-        await assertNotCommitted(incoming.commitment, chainId);
-        await opts?.beforeBroadcast?.();
+        await opts?.beforeBroadcast?.(() => assertNotCommitted(incoming.commitment, chainId));
 
         setStep("committing");
         if (path === "batch") {
@@ -1098,7 +1103,7 @@ export function useOrderCommitmentFlow() {
      */
     const commitOrder = useCallback(async (
         payload: CommitmentPayload,
-        opts?: { beforeBroadcast?: () => Promise<void>; relay?: KnownRelay | null },
+        opts?: { beforeBroadcast?: BeforeBroadcast; relay?: KnownRelay | null },
     ): Promise<Hex | RelayReceipt> => runStep("Commit failed", async () => {
         assertAgreementSignable(
             payload.agreement,
@@ -1127,8 +1132,7 @@ export function useOrderCommitmentFlow() {
         // As at the sign step: the deadline is held against the chain's time
         // once more, before the bond approval and the broadcast.
         await assertDeadlineStands(publicClient, payload.commitment);
-        await assertNotCommitted(payload.commitment, chainId);
-        await opts?.beforeBroadcast?.();
+        await opts?.beforeBroadcast?.(() => assertNotCommitted(payload.commitment, chainId));
         setStep("committing");
         if (path === "batch") {
             if (!payload.buyerSig || !payload.sellerSig) throw new Error(BOTH_SIGNATURES_REQUIRED);

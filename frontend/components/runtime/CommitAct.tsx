@@ -91,7 +91,11 @@ export function useCommitActReads(
     const { ensureApproval } = useApproveThenAct({ needsApproval, approve, isApproveSuccess, isApproveError });
     const isApproving = isApprovePending || isApproveConfirming;
     const approvalOwed = bond !== null && orderPath !== null && needsApproval(bond);
-    const beforeBroadcast = (): Promise<void> => (bond === null ? Promise.resolve() : ensureApproval(bond));
+    const beforeBroadcast = (beforeApproval?: () => Promise<void>): Promise<void> => {
+        if (bond === null) return Promise.resolve();
+        if (!beforeApproval || !needsApproval(bond)) return ensureApproval(bond);
+        return beforeApproval().then(() => ensureApproval(bond));
+    };
 
     const chainTime = useChainTime(watchDeadline);
     const expired = !!commitment && chainTime.status === "present" && deadlinePassed(commitment, chainTime.value);
