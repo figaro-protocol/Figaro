@@ -5,10 +5,10 @@
  * `FigaroCore` treats every ERC-20 token alike. It pulls an exact amount at
  * commit (`_pullExact`, which refuses a token that delivers less) and pays by
  * direct transfer at the closing, so a token that can block a payee, pause,
- * be upgraded or keep a part of a transfer bears on every bond of a process
- * in it (docs/DESIGN_DECISIONS.md § 9). The Core adds no switch over a trade
- * and removes none the token carries. This reader is one builder's tool for a
- * party that wants to see those switches first.
+ * be upgraded, keep a part of a transfer or call an account's code on one
+ * bears on every bond of a process in it (docs/DESIGN_DECISIONS.md § 9). The
+ * Core adds no switch over a trade and removes none the token carries. This
+ * reader is one builder's tool for a party that wants to see those first.
  *
  * It holds no list of tokens: any address is read the same way, registered
  * nowhere. Every read is pinned to one block, named in the report. Each
