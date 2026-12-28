@@ -17,7 +17,8 @@
  * Each standard writes its grain in the code in its own way, and this module
  * reads it there:
  *
- * - `geohash`: the code's length in characters (UTF-16 units).
+ * - `geohash`: the code's length in characters, of a code written in the
+ *   geohash alphabet (`isGeohash`).
  * - `h3`: the resolution, bits 52 to 55 of the 64-bit cell index written in
  *   hex.
  * - `s2`: the cell level, read from the lowest set bit of the 64-bit cell id
@@ -42,6 +43,7 @@
  * truncates to it. Both read these functions, so the rule has one home.
  */
 
+import { isGeohash } from "../derive/geo.js";
 import type { FieldDisposition } from "./spec.js";
 
 /** The format keys whose grain this module caps. */
@@ -110,7 +112,7 @@ export function capGeohashGrain(disposition: FieldDisposition | undefined, geoha
  */
 export function grainOf(format: string, value: string): number | null | undefined {
     switch (format) {
-        case GEOHASH_FORMAT: return value.length;
+        case GEOHASH_FORMAT: return isGeohash(value) ? value.length : null;
         case H3_FORMAT: return h3Resolution(value);
         case S2_FORMAT: return s2Level(value);
         case OLC_FORMAT: return olcCodeLength(value);

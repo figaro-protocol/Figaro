@@ -1341,9 +1341,9 @@ resolved format is one of the four standards whose grain the validator reads
 (`sdk/src/clauses/grain.ts`): `geohash` (6
 characters for a public value, 12 for a private one), `h3` (resolution 8 and
 15), `s2` (level 13 and 30) and `olc`, the Open Location Code (length 6 and
-15). Under `h3`, `s2` and `olc`, a value that is no code of the standard is
-refused too, because no grain can be read from it. A geohash's grain is its
-length alone, so its characters are not checked. When the sibling carries
+15). Under each of the four, a value that is no code of the standard is
+refused too, because no grain can be read from it: a geohash is written in its
+lowercase base32 alphabet. When the sibling carries
 any other standard's name, the cap is lifted and the field's `maxLength`
 bounds the value. The reference clause
 `figaro-geolocation` declares its `geocodeStandard` sibling as an `enum` of

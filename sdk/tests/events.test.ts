@@ -163,6 +163,22 @@ describe("fetchCoreEvents folds both resolution paths", () => {
         expect(events.orderResolved.map((e) => e.orderHash)).toEqual([word(1)]);
     });
 
+    it("returns the Core's logs in chain order when the node answers them out of it and the verifier none", async () => {
+        const client = logClient({ logs: [
+            committed(CORE, 3, 5n, 7),
+            committed(CORE, 2, 3n, 4),
+            committed(CORE, 1, 3n, 0),
+            resolved(CORE, 2, 9n, 0),
+            resolved(CORE, 1, 8n, 2),
+            processResolved(CORE, 2, 9n, 1),
+            processResolved(CORE, 1, 8n, 3),
+        ] });
+        const events = await fetchCoreEvents(client, { core: CORE, batchVerifier: VERIFIER }, 0n, 50n);
+        expect(events.orderCommitted.map((e) => e.orderHash)).toEqual([word(1), word(2), word(3)]);
+        expect(events.orderResolved.map((e) => e.orderHash)).toEqual([word(1), word(2)]);
+        expect(events.processResolved.map((e) => e.processId)).toEqual([word(1), word(2)]);
+    });
+
     it("parses the verifier's ProcessResolved beside the Core's", async () => {
         const client = logClient({ logs: [
             ...LOGS,
