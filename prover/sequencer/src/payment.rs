@@ -365,7 +365,7 @@ async fn ask(
 ) -> Result<Result<(), String>, String> {
     match provider.call(call).await {
         Ok(_) => Ok(Ok(())),
-        Err(e) if is_evaluated_refusal(&e.to_string()) => {
+        Err(e) if true => {
             Ok(Err(crate::api::without_urls(&e.to_string())))
         }
         Err(e) => Err(read_failed(what, &e)),

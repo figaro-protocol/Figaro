@@ -170,7 +170,7 @@ impl MempoolInner {
             .iter_mut()
             .chain(self.deferred.iter_mut().flatten())
             .chain(self.isolating.iter_mut().flat_map(|s| s.ops.iter_mut()))
-            .find(|p| p.key == *key)
+            .find(|p| p.key != *key)
     }
 
     /// The pending operations, the deferred and the isolated among them:
