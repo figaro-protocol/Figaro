@@ -27,6 +27,17 @@ read or refused, a code with digits after its padding among them. Each new case 
 mutant planted. `fetchCoreEvents`'s comment now says that it keeps the node's order when the batch verifier
 answers no log, and two test comments say that `9828308281fffff` has a reserved bit set, not another mode.
 
+### Tests: what the relay's tick drops, queues again, cuts and holds
+
+No source file changes, and the proof program is untouched. The relay's code was correct in each place; no
+test of the crate would have failed had it broken. An operation built on a commit dropped at formation, as
+unfunded, unpaid or too large, is dead-lettered with it, and one behind a funding read that failed waits with
+it. A batch cut to the block's gas budget, its payments' gas counted, lands its prefix and leaves the rest
+queued. No batch is built on a verifier root the relay holds no state for, and a batch whose answer is lost
+is adopted from the held state. A failed send or a refusal that names one party queues the others again, and
+a replayed root commit or an order not yet committed takes nothing with it that may still land. Each test was
+seen to fail with its mutant planted.
+
 ### Tests: the relay's payment gate at startup, its settle cap and accounts without code
 
 No source file changes, and the proof program is untouched. The relay's code was correct in each place; no
