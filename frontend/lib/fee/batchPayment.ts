@@ -116,12 +116,13 @@ export async function priceBatchOrder(
             if (operatorPays || payer.wallet === null) return batchPayment(agreement);
             const request = orderAllowanceRequest({
                 quote,
-                cost,
+                cost: { ...cost, allowance: cost.allowance + 1n },
                 chainId: payer.chainId,
                 from: payer.account,
                 now: Number(await readChainTimestamp(payer.client)),
                 justification: "This order's fee and its share of the batch's gas, drawn by the relay's operator when the batch lands.",
             });
+            await requestOrderAllowance(payer.wallet, request, quote.delegation_manager);
             return batchPayment(agreement, await requestOrderAllowance(payer.wallet, request, quote.delegation_manager));
         },
     };
