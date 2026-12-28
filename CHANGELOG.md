@@ -15,6 +15,18 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### Tests: places in the SDK's log reads and grain cap that no test watched
+
+No executable source line changes, and the code was correct in every place listed. No test would have failed
+had it broken: a log from another contract whose address sorts above the one asked for is refused; the
+running total of a batched process is the largest one, whatever order the node answers in; a `chunkSize` of
+0 or less is refused before any query; which node errors are asked again, and after what pause, with the
+jitter's draw fixed so a run's verdict does not depend on chance; `fetchProcessesResolved` reads no log past
+its `toBlock` and resolves `"latest"` once; and which H3 indices, S2 tokens and Open Location Codes are
+read or refused, a code with digits after its padding among them. Each new case was seen to fail with a
+mutant planted. `fetchCoreEvents`'s comment now says that it keeps the node's order when the batch verifier
+answers no log, and two test comments say that `9828308281fffff` has a reserved bit set, not another mode.
+
 ### The token report reads a token that calls an account's code on a transfer
 
 `readTokenReport` has a fifth property, `holder-call`. A token that calls the code of the account that
