@@ -11,7 +11,7 @@
  * option sends the order unsealed.
  */
 import { createHash } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { x25519 } from "@noble/curves/ed25519";
 import { hkdf } from "@noble/hashes/hkdf";
 import { sha256 } from "@noble/hashes/sha2";
@@ -25,6 +25,7 @@ import {
     openSealed,
     prepareForCarrier,
     sealToKey,
+    SealedOpenError,
     type CarrierForm,
     type SealedMessage,
     SEALING_KEY_SCHEME,
@@ -33,6 +34,7 @@ import {
     unwrapWithSharedSecret,
     wrapWithSharedSecret,
 } from "../src/handoff/index.js";
+import { b64UrlDecode, b64UrlEncode } from "../src/handoff/ecdh.js";
 import { privateKeyToAccount } from "viem/accounts";
 import { PRIVATE_ADDRESS, goldenOrderWithPrivateClause, refusalOf, signedKeyField } from "./sealingKeyFixtures.js";
 import {
@@ -62,6 +64,22 @@ const seal = (recipientPublicKeyHex: string, payload: string, over: Partial<Para
 /** `sealed` opened as the seller on that thread, `over` naming what a test opens otherwise. */
 const open = (sealed: SealedMessage, recipientPrivateKeyHex: string, over: Partial<Parameters<typeof openSealed>[0]> = {}) =>
     openSealed({ threadId: THREAD, sealed, recipientAddress: SELLER, recipientPrivateKeyHex, ...over });
+
+/** The byte length of the sealed bytes: 12-byte IV, padded plaintext, 16-byte GCM tag. */
+const sealedLength = async (recipientPublicKeyHex: string, payload: string) =>
+    Buffer.from((await seal(recipientPublicKeyHex, payload)).sealedB64, "base64url").byteLength;
+
+/** The inner text `sealToKey` seals for the seller's key and `payload`. */
+const innerFor = (recipientPublicKeyHex: string, payload = "order") =>
+    ({ v: 2, recipient: SELLER.toLowerCase(), recipientKey: recipientPublicKeyHex, thread: THREAD, payload });
+
+/** A raw inner text, `over` naming what differs from the honest one, sealed to
+ *  a fresh key and opened with it. A field given as `undefined` is left out. */
+async function openInner(over: Record<string, unknown>) {
+    const recipient = generateOrderKeypair();
+    const inner = JSON.stringify({ ...innerFor(recipient.publicKeyHex), ...over });
+    return open(await sealRaw(recipient.publicKeyHex, inner), recipient.privateKeyHex);
+}
 
 /** A carrier that keeps a copy of every message it is handed. */
 function recordingCarrier() {
@@ -149,15 +167,15 @@ describe("handoff sealing — the order travels sealed whoever carries it", () =
 
     it("pads the plaintext to a power-of-two length", async () => {
         const recipient = generateOrderKeypair();
-        const sealedLength = async (payload: string) =>
-            Buffer.from(
-                (await seal(recipient.publicKeyHex, payload)).sealedB64,
-                "base64url",
-            ).byteLength;
-        // 12-byte IV + padded plaintext + 16-byte GCM tag. The recipient's
-        // key, 2,432 characters, is sealed inside.
-        expect(await sealedLength("a")).toBe(12 + 4096 + 16);
-        expect(await sealedLength("a".repeat(3000))).toBe(12 + 8192 + 16);
+        // The recipient's key, 2,432 characters, is sealed inside.
+        expect(await sealedLength(recipient.publicKeyHex, "a")).toBe(12 + 4096 + 16);
+        expect(await sealedLength(recipient.publicKeyHex, "a".repeat(3000))).toBe(12 + 8192 + 16);
+    });
+
+    it.each([4096, 8192])("an inner text of exactly %i bytes is padded no further", async (length) => {
+        const recipient = generateOrderKeypair();
+        const around = JSON.stringify(innerFor(recipient.publicKeyHex, "")).length;
+        expect(await sealedLength(recipient.publicKeyHex, "a".repeat(length - around))).toBe(12 + length + 16);
     });
 });
 
@@ -322,7 +340,7 @@ describe("handoff sealing — the construction", () => {
 
     it("a sealing secret is never the secret of the per-order exchange", async () => {
         const recipient = generateOrderKeypair();
-        const inner = JSON.stringify({ v: 2, recipient: SELLER.toLowerCase(), recipientKey: recipient.publicKeyHex, thread: THREAD, payload: "order" });
+        const inner = JSON.stringify(innerFor(recipient.publicKeyHex));
         const answer = Buffer.from(await answerExchange(inner, recipient.publicKeyHex), "base64url");
         const sealed = { encapsulatedKeyHex: answer.subarray(0, 1120).toString("hex"), sealedB64: answer.subarray(1120).toString("base64url") };
         expect(await refusalOf(open(sealed, recipient.privateKeyHex))).toBe("cannot-open");
@@ -347,13 +365,16 @@ describe("handoff sealing — the construction", () => {
     });
 
     it("each inner refusal: another key named, another version, not the format", async () => {
-        const recipient = generateOrderKeypair();
-        const other = generateOrderKeypair();
-        const base = { v: 2, recipient: SELLER.toLowerCase(), recipientKey: recipient.publicKeyHex, thread: THREAD, payload: "order" };
+        // In sorted order, so that which key is above the other is no matter of chance.
+        const [recipient, other] = [generateOrderKeypair(), generateOrderKeypair()]
+            .sort((a, b) => (a.publicKeyHex < b.publicKeyHex ? -1 : 1));
+        const base = innerFor(recipient.publicKeyHex);
         const openRaw = async (innerText: string) =>
             refusalOf(open(await sealRaw(recipient.publicKeyHex, innerText), recipient.privateKeyHex));
 
         expect(await openRaw(JSON.stringify({ ...base, recipientKey: other.publicKeyHex }))).toBe("wrong-key");
+        // The lower key named to the holder of the higher one.
+        expect(await refusalOf(open(await sealRaw(other.publicKeyHex, JSON.stringify(base)), other.privateKeyHex))).toBe("wrong-key");
         expect(await openRaw(JSON.stringify({ ...base, v: 1 }))).toBe("wrong-version");
         expect(await openRaw(JSON.stringify({ ...base, thread: "0x" + "2b".repeat(32) }))).toBe("wrong-thread");
         expect(await openRaw(JSON.stringify({ ...base, thread: 7 }))).toBe("malformed");
@@ -372,5 +393,129 @@ describe("handoff sealing — the construction", () => {
         // The same raw sealer with the honest inner opens, so each refusal above is the field's.
         const opened = await open(await sealRaw(recipient.publicKeyHex, JSON.stringify(base)), recipient.privateKeyHex);
         expect(opened.payload).toBe("order");
+    });
+});
+
+describe("handoff sealing — what an opened message must hold", () => {
+    it.each([
+        ["a later version", 3],
+        ["the version as a text", "2"],
+        ["no version", undefined],
+    ])("%s is wrong-version", async (_what, v) => {
+        expect(await refusalOf(openInner({ v }))).toBe("wrong-version");
+    });
+
+    it.each([
+        ["no recipient", { recipient: undefined }],
+        ["a recipient that is no text", { recipient: 7 }],
+        ["no recipient key", { recipientKey: undefined }],
+        ["a recipient key that is no text", { recipientKey: 7 }],
+        ["no payload", { payload: undefined }],
+        ["a reply key of null", { reply: null }],
+    ])("%s is malformed", async (_what, over) => {
+        expect(await refusalOf(openInner(over))).toBe("malformed");
+    });
+
+    it("a ciphertext inside a list is malformed", async () => {
+        const recipient = generateOrderKeypair();
+        const sealed = await seal(recipient.publicKeyHex, "order");
+        const listed = { ...sealed, encapsulatedKeyHex: [sealed.encapsulatedKeyHex] as unknown as string };
+        expect(await refusalOf(open(listed, recipient.privateKeyHex))).toBe("malformed");
+    });
+});
+
+describe("handoff sealing — what a sender is stopped from sending", () => {
+    const { publicKeyHex } = generateOrderKeypair();
+    const noThread = "A sealed message needs the thread id it travels on.";
+
+    it.each([
+        ["a recipient that is a name", { recipientAddress: "seller.eth" }, "Not an address: seller.eth"],
+        ["a recipient too short for an address", { recipientAddress: "0x12" }, "Not an address: 0x12"],
+        ["the recipient's key in capitals", { recipientPublicKeyHex: publicKeyHex.toUpperCase() }, "not a public key this SDK can seal to"],
+        ["an empty thread id", { threadId: "" }, noThread],
+        ["a thread id that is a number", { threadId: 5 as unknown as string }, noThread],
+        ["no thread id", { threadId: undefined }, noThread],
+    ])("%s is not sealed", async (_what, over, message) => {
+        await expect(seal(publicKeyHex, "order", over)).rejects.toThrow(message);
+    });
+});
+
+describe("handoff sealing — a reply key's time and signature", () => {
+    const signature = "0x" + "ab".repeat(65);
+    const replyKey = generateOrderKeypair().publicKeyHex;
+    /** The reply as `sealToKey` takes it, `over` naming its time or signature. */
+    const sealWithReply = (over: Record<string, unknown>) =>
+        seal(generateOrderKeypair().publicKeyHex, "order", {
+            reply: { publicKeyHex: replyKey, senderAddress: OTHER, ts: 1, sig: signature, ...over },
+        });
+    /** The same reply as the sealed bytes carry it, opened. */
+    const openWithReply = (over: Record<string, unknown>) =>
+        openInner({ reply: { key: replyKey, sender: OTHER, ts: 1, sig: signature, ...over } });
+
+    it.each([
+        ["a time that is no whole number", { ts: 1.5 }],
+        ["a signature that is no hex", { sig: "zz" }],
+        ["a signature inside a list", { sig: [signature] }],
+    ])("%s is neither sealed nor opened", async (_what, over) => {
+        await expect(sealWithReply(over)).rejects.toThrow("The reply key is not a canonical public key");
+        expect(await refusalOf(openWithReply(over))).toBe("malformed");
+    });
+
+    it("a time of 0 is sealed and opened", async () => {
+        await expect(sealWithReply({ ts: 0 })).resolves.toHaveProperty("sealedB64");
+        expect((await openWithReply({ ts: 0 })).reply?.ts).toBe(0);
+    });
+});
+
+describe("handoff sealing — the name and words of each error", () => {
+    it("a refusal to open names itself and its reason", async () => {
+        const refusal = await openInner({ v: 3 }).catch((e: unknown) => e);
+        expect(refusal).toBeInstanceOf(SealedOpenError);
+        expect(refusal).toMatchObject({ name: "SealedOpenError", message: "The sealed message was refused: wrong-version." });
+    });
+
+    it("a recipient with no key, and one with an unsigned key, are each told what to publish", async () => {
+        const send = (recipientKey: Parameters<typeof prepareForCarrier>[0]["recipientKey"]) =>
+            prepareForCarrier({ threadId: THREAD, recipientAddress: SELLER, recipientKey, chainId: CHAIN_ID, payload: "order" });
+        await expect(send(null)).rejects.toMatchObject({
+            name: "NoSealingKeyError",
+            message: `${SELLER} publishes no sealing key, so the order was not sent: ` +
+                "it must publish its sealing key in its member profile first.",
+        });
+        const unsigned = { scheme: SEALING_KEY_SCHEME, publicKeyHex: generateOrderKeypair().publicKeyHex };
+        await expect(send(unsigned)).rejects.toMatchObject({
+            message: `${SELLER} publishes a sealing key its wallet did not sign (unsigned), so the order was not sent: ` +
+                "it must publish its sealing key again, signed by its wallet.",
+        });
+    });
+});
+
+describe("handoff sealing — base64url in a browser", () => {
+    /** `run` as a browser runs it: a `window`, and no `Buffer`. */
+    function inBrowser<T>(run: () => T): T {
+        vi.stubGlobal("window", {});
+        vi.stubGlobal("Buffer", undefined);
+        try {
+            return run();
+        } finally {
+            vi.unstubAllGlobals();
+        }
+    }
+    /** Every length from 0 to 12, and bytes whose base64 holds "+" and "/".
+     *  Each expected text is Node's own, taken outside the browser. */
+    const cases = [
+        ...Array.from({ length: 13 }, (_, n) => Uint8Array.from({ length: n }, (_byte, i) => 255 - 19 * i)),
+        Uint8Array.of(0xfb, 0xef, 0xff),
+    ].map((bytes) => ({ bytes, text: Buffer.from(bytes).toString("base64url") }));
+
+    it.each(cases)("writes and reads '$text' as Node does", ({ bytes, text }) => {
+        expect(inBrowser(() => b64UrlEncode(bytes))).toBe(text);
+        expect(inBrowser(() => b64UrlDecode(text))).toEqual(bytes);
+    });
+
+    it.each(["-_-_", "abcd", "abcdefgh"])("reads '%s' as Node does, and writes it back", (text) => {
+        const bytes = Uint8Array.from(Buffer.from(text, "base64url"));
+        expect(inBrowser(() => b64UrlDecode(text))).toEqual(bytes);
+        expect(inBrowser(() => b64UrlEncode(bytes))).toBe(text);
     });
 });

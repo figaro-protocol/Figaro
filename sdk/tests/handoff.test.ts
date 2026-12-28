@@ -3,6 +3,7 @@
  * the public key the other sent, and what opens it.
  */
 import { describe, expect, it } from "vitest";
+import { bytesToHex, randomBytes } from "@noble/hashes/utils";
 import {
     answerExchange,
     generateOrderKeypair,
@@ -10,6 +11,7 @@ import {
     unwrapWithSharedSecret,
     wrapWithSharedSecret,
 } from "../src/handoff/index.js";
+import { b64UrlDecode } from "../src/handoff/ecdh.js";
 
 describe("handoff — wrapping under a secret", () => {
     it("round-trips any text, under a secret with or without its 0x", async () => {
@@ -18,6 +20,12 @@ describe("handoff — wrapping under a secret", () => {
         expect(await unwrapWithSharedSecret(blob, secret)).toBe("Via Roma 12 — città");
         expect(await unwrapWithSharedSecret(blob, `0x${secret}`)).toBe("Via Roma 12 — città");
         await expect(unwrapWithSharedSecret(blob, "5b".repeat(32))).rejects.toThrow();
+    });
+
+    it("the same text under the same secret is wrapped with a fresh IV each time", async () => {
+        const secret = bytesToHex(randomBytes(32));
+        const iv = async () => b64UrlDecode(await wrapWithSharedSecret("door 4B", secret)).slice(0, 12);
+        expect(await iv()).not.toEqual(await iv());
     });
 });
 

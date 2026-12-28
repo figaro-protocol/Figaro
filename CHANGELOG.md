@@ -15,6 +15,15 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### Tests: places in the SDK's sealing of content that no test watched
+
+No executable source line changes. No test would have failed had the code broken in these places: base64url as
+a browser writes and reads it (the SDK's tests ran only Node's half); content that names another key, or
+another version than the SDK's; a recipient, a recipient key or a thread id that `sealToKey` refuses; a reply
+key's time and signature; an opened message with a missing field, or a reply key of null; the padded length at
+an exact power of two; the names and texts of the three errors; and a fresh IV for each encryption. One test
+drew both its keys at random, so that what it caught depended on chance; it now sorts them.
+
 ### Site tests: three tests the SDK's own tests also hold are removed
 
 The site's copies of the member catalog parser's two cases, of `readBlockHints` given an unknown `combine`,
