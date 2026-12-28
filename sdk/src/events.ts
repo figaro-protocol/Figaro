@@ -382,10 +382,10 @@ export async function fetchLogsChunked(
  * (the batched path), which emits the Core's own `OrderCommitted`,
  * `OrderResolved` and `ProcessResolved` — same fields, same topics — for
  * every commit and resolution a batch carries. Each address is fetched
- * address-filtered and chunked, and the two streams are merged in chain order
- * (block number, then log index) before parsing, so every returned list is in
- * chain order across both paths. A batched order's id is derived under the
- * verifier's EIP-712 domain, so the two paths' ids never coincide.
+ * address-filtered and chunked. When the verifier answers any log, the two
+ * streams are sorted into chain order (block number, then log index) before
+ * parsing; otherwise the Core's logs keep the order the node gave them. A
+ * batched order's id is derived under the verifier's EIP-712 domain, so the two paths' ids never coincide.
  * This is the primary entry point for agents bootstrapping state.
  *
  * `chunkSize` overrides `DEFAULT_LOG_CHUNK_SIZE` for providers with a

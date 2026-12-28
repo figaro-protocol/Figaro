@@ -105,10 +105,21 @@ describe("grainOf and grainCapOf (the grade each capped standard writes in its c
         expect(grainOf(H3_FORMAT, "8f28308280db6db")).toBe(15);
     });
 
-    it("refuses an H3 value that is no cell index: another mode, a digit past the resolution that is not 7, no hex", () => {
+    it("refuses an H3 value that is no cell index: a reserved bit set, a digit past the resolution that is not 7, no hex", () => {
         for (const v of ["9828308281fffff", "8828308281ffffe", "g828308281fffff", "", "8f28308280db6db0"]) {
             expect(grainOf(H3_FORMAT, v), v).toBeNull();
         }
+    });
+
+    it.each([
+        ["bit 63 set", "88828308281fffff"],
+        ["mode 2, a directed edge", "10828308281fffff"],
+        ["mode 0", "828308281fffff"],
+        ["base cell 122", "88f4308281fffff"],
+        ["base cell 123", "88f6308281fffff"],
+        ["a digit 7 within the resolution", "882830828ffffff"],
+    ])("refuses an H3 index with %s", (_why, index) => {
+        expect(grainOf(H3_FORMAT, index)).toBeNull();
     });
 
     it("reads an S2 token's level from its lowest set bit", () => {
@@ -121,6 +132,34 @@ describe("grainOf and grainCapOf (the grade each capped standard writes in its c
 
     it("refuses an S2 value that is no cell token: an odd lowest bit, a lowest bit above bit 60, face 6, the none token", () => {
         for (const v of ["89c259b2", "4", "40", "c", "X", "", "89c259b1e3d47a4b0"]) expect(grainOf(S2_FORMAT, v), v).toBeNull();
+    });
+
+    it("reads a cell of S2's face 5, and refuses the faces S2 does not have", () => {
+        expect(grainOf(S2_FORMAT, "b")).toBe(0);
+        expect(grainOf(S2_FORMAT, "d")).toBeNull();
+    });
+
+    it("refuses the all-zero S2 token, which has no lowest set bit", () => {
+        expect(grainOf(S2_FORMAT, "0")).toBeNull();
+    });
+
+    it("reads a short Open Location Code of two characters before its separator, whatever they are", () => {
+        expect(grainOf(OLC_FORMAT, "9G+6X")).toBe(10);
+        expect(grainOf(OLC_FORMAT, "FG+VX")).toBe(10);
+    });
+
+    it.each([
+        ["a character outside the alphabet", ["8FVA9G00+"]],
+        ["no separator", ["8FVC9G"]],
+        ["a separator with nothing before it", ["+6X"]],
+        ["a separator at an odd place", ["2+22", "222+22"]],
+        ["a separator past the eighth character", ["2222222222+22"]],
+        ["padding before an early separator, or nothing but padding", ["8F00+", "00000000+"]],
+        ["digits after the padding", ["8F0C9G8F+"]],
+        ["a first digit past the latitude range", ["GFVC9G00+"]],
+        ["a second digit past the longitude range", ["8WVC9G00+", "8XVC9G00+"]],
+    ])("refuses an Open Location Code with %s", (_why, codes) => {
+        for (const code of codes) expect(grainOf(OLC_FORMAT, code), code).toBeNull();
     });
 
     it("reads an Open Location Code's length: padded, full and short codes", () => {

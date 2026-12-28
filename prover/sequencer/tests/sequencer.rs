@@ -2470,6 +2470,20 @@ fn split_alone(
     (reasons(deferrable), reasons(refused), reasons(built_on))
 }
 
+// A landed root commit sent again is refused for good, and takes nothing
+// that names its process with it: the process is there.
+#[test]
+fn a_replayed_root_commit_of_a_landed_process_takes_no_waiting_order_with_it() {
+    let (root_op, _, _, sub, ..) = two_order_process();
+    let root_only = landed_after(vec![root_op.clone()]);
+    let fifth = alloy_primitives::U256::from(5u64);
+    let later = signed_commit_of(&extending(&sub, sub.running_total, fifth, 1));
+    let (d, r, built_on) = split_alone(1001, &root_only, vec![root_op, later]);
+    assert_eq!(r.len(), 1, "{r:?}");
+    assert!(built_on.is_empty(), "{built_on:?}");
+    assert_eq!(d.len(), 1, "{d:?}");
+}
+
 #[test]
 fn a_refusal_is_classified_on_the_fields_it_carries() {
     let (root_op, sub_op, root, sub, process_id, resolve_sig) = two_order_process();
@@ -2550,10 +2564,11 @@ fn a_refusal_is_classified_on_the_fields_it_carries() {
     };
     let foreign = resolve_of(process_id, root.payment, vec![elsewhere], root_sig.clone());
     let own = resolve_of(process_id, root.payment, vec![sub.clone()], root_sig);
-    let (d, r, _) = split_alone(1001, &root_only, vec![foreign, own]);
-    assert_eq!(r.len(), 1, "{r:?}");
+    let (d, r, _) = split_alone(1001, &root_only, vec![foreign]);
+    assert!(d.is_empty(), "{d:?}");
     assert!(r[0].contains("OrderNotCommitted"), "{r:?}");
-    assert_eq!(d.len(), 1, "{d:?}");
+    let (d, r, _) = split_alone(1001, &root_only, vec![own]);
+    assert!(r.is_empty(), "{r:?}");
     assert!(d[0].contains("OrderNotCommitted"), "{d:?}");
 
     // A resolve signed over a value beyond a resolved process's frozen one
@@ -4028,6 +4043,12 @@ async fn admission_knows_a_process_in_flight_and_one_the_relay_holds() {
         StatusCode::OK,
         "an attestation on an order in flight: {json}"
     );
+    let (status, json) = submit(&app, &two_order_process().1).await;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "a sub-order of a process in flight: {json}"
+    );
     // Held: the process behind the verifier's root, nothing queued.
     let state = AppState {
         state_mirror: StateMirror::from_snapshot(landed_after(vec![ops[0].clone()])),
@@ -4228,4 +4249,128 @@ fn an_unnamed_refusal_dead_letters_a_wallet_code_attestation_and_names_its_party
         (80, Some(seller)),
         "the attesting party is named"
     );
+}
+
+// ── Startup: what `main` wires, read from the relay binary itself ──
+
+/// A node the relay starts against: its verifier pins `TEST_VKEY` and holds the
+/// genesis root, and the accounts in `codeless` hold no code.
+async fn startup_node(codeless: Vec<Address>) -> rpc_double::RpcDouble {
+    rpc_double::serve(move |method, params| match method {
+        "eth_chainId" => rpc_double::chain_id_answer(CHAIN_ID),
+        "eth_getBlockByNumber" => Ok(rpc_double::block_at(1)),
+        "eth_getCode" => rpc_double::code_answer(params, &codeless),
+        "eth_call" => {
+            let (_, input) = rpc_double::call_of(params);
+            let word = if input[..4] == keccak256("programVKey()")[..4] {
+                TEST_VKEY
+            } else if input[..4] == keccak256("stateRoot()")[..4] {
+                KernelState::default().compute_root()
+            } else {
+                return rpc_double::reverted();
+            };
+            Ok(rpc_double::hex_value(word.as_slice()))
+        }
+        other => rpc_double::unserved(other),
+    })
+    .await
+}
+
+/// The three settings that configure the order payment, as `test_gate` holds
+/// them.
+fn recipient_settings() -> [(&'static str, String); 3] {
+    let gate = test_gate(String::new());
+    [
+        ("DAO_ADDRESS", gate.dao.to_string()),
+        ("FOUNDER_ADDRESS", gate.founder.to_string()),
+        ("KEY_REGISTRY_ADDRESS", gate.key_registry.to_string()),
+    ]
+}
+
+/// The key a started relay signs with.
+fn relay_key() -> String {
+    format!("0x{BUYER_KEY:064x}")
+}
+
+/// The relay binary started with a verifier on `node` and with `settings`, its
+/// output read until it serves (`None`) or stops (its exit code). The guest's
+/// fingerprint is laid in its cache: a test build takes most of an hour to
+/// derive it.
+async fn start_relay(node: &str, settings: &[(&str, String)]) -> (String, Option<i32>) {
+    use tokio::io::{AsyncBufReadExt, BufReader};
+
+    let cache = support::temp_path("vkey-cache");
+    let dir = cache.join("figaro-sequencer");
+    std::fs::create_dir_all(&dir).unwrap();
+    let elf = figaro_prove_test::guest_elf();
+    let name = format!(
+        "figaro-sequencer-vkey-{:x}-{}",
+        keccak256(&elf[..]),
+        env!("CARGO_PKG_VERSION")
+    );
+    std::fs::write(dir.join(name), format!("{TEST_VKEY:?}\n")).unwrap();
+
+    let mut child = tokio::process::Command::new(env!("CARGO_BIN_EXE_sequencer"))
+        .env_clear()
+        .env("XDG_CACHE_HOME", &cache)
+        .env("RPC_URL", node)
+        .env("BATCH_VERIFIER_ADDRESS", CORE.to_string())
+        .env("FIGARO_CORE_ADDRESS", CORE.to_string())
+        .env("SEQUENCER_PRIVATE_KEY", relay_key())
+        .env("STATE_PATH", "")
+        .env("LISTEN_ADDR", "127.0.0.1:0")
+        .envs(settings.iter().map(|(name, value)| (name, value)))
+        .stdout(std::process::Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap();
+    let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+    let mut wrote = String::new();
+    let stopped = tokio::time::timeout(std::time::Duration::from_secs(120), async {
+        while let Some(line) = lines.next_line().await.unwrap() {
+            wrote.push_str(&line);
+            wrote.push('\n');
+            if line.contains("HTTP server listening") {
+                return None;
+            }
+        }
+        child.wait().await.unwrap().code()
+    })
+    .await
+    .expect("the relay serves or stops");
+    drop(child);
+    let _ = std::fs::remove_dir_all(&cache);
+    (wrote, stopped)
+}
+
+/// With a verifier and the three recipients set, the relay is one its orders
+/// pay.
+#[tokio::test]
+async fn a_relay_started_with_every_recipient_is_paid_by_its_orders() {
+    let node = startup_node(vec![Address::ZERO]).await;
+    let (wrote, stopped) = start_relay(&node.url, &recipient_settings()).await;
+    assert_eq!(stopped, None, "{wrote}");
+    assert!(wrote.contains("Orders pay their fee"), "{wrote}");
+}
+
+/// With no recipient set the relay serves, builds no payment gate and asks no
+/// account's code.
+#[tokio::test]
+async fn a_relay_started_with_no_recipient_serves_without_a_payment_gate() {
+    let node = startup_node(vec![Address::ZERO]).await;
+    let (wrote, stopped) = start_relay(&node.url, &[]).await;
+    assert_eq!(stopped, None, "{wrote}");
+    assert!(wrote.contains("No order payment configured"), "{wrote}");
+    assert!(node.calls_to("eth_getCode").is_empty(), "{wrote}");
+}
+
+/// An operator account with no code would land nothing while the call
+/// succeeds: the relay refuses to start.
+#[tokio::test]
+async fn a_relay_whose_operator_account_holds_no_code_refuses_to_start() {
+    let operator = figaro_sequencer::submitter::operator_of(&relay_key()).unwrap();
+    let node = startup_node(vec![operator]).await;
+    let (wrote, stopped) = start_relay(&node.url, &recipient_settings()).await;
+    assert_eq!(stopped, Some(2), "{wrote}");
+    assert!(wrote.contains("hold no code"), "{wrote}");
 }

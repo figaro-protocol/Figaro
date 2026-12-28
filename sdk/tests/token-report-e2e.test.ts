@@ -14,7 +14,13 @@
  * - `MockERC20Rebasing`: no property, since a rebase is not seen in one read;
  * - a plain token whose EIP-1967 implementation slot Anvil sets to the
  *   blocklist token: the slot as a fact, and the blocklist's selectors found
- *   in the implementation's code.
+ *   in the implementation's code;
+ * - `MockReentrantToken`, armed to call the account the report sends to:
+ *   the probe code ran at the recipient on both legs, as facts;
+ * - `MockERC20AsksItsSender`, which moves tokens out of an
+ *   account with code only on that code's answer: the `transferFrom` leg
+ *   reverts with the probe code at the holder and goes through with none, as
+ *   a fact.
  *
  * It fails at collection when the `anvil` binary or an artifact is missing,
  * and never skips. It is one of the SDK's chain files
@@ -23,7 +29,7 @@
 import type { ChildProcess } from "node:child_process";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
-    createPublicClient, createTestClient, createWalletClient, getAddress, http, parseAbi,
+    createPublicClient, createTestClient, createWalletClient, getAddress, http, keccak256, parseAbi, stringToHex,
     type Address,
 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
@@ -39,7 +45,11 @@ const BYTECODE = {
     fee: loadBytecode("MockERC20FeeOnTransfer.sol/MockERC20FeeOnTransfer.json"),
     blocklist: loadBytecode("MockERC20Blocklist.sol/MockERC20Blocklist.json"),
     rebasing: loadBytecode("MockERC20Rebasing.sol/MockERC20Rebasing.json"),
+    reentrant: loadBytecode("MockReentrantToken.sol/MockReentrantToken.json"),
+    asksSender: loadBytecode("MockERC20AsksItsSender.sol/MockERC20AsksItsSender.json"),
 };
+/** The tokens whose constructor takes no name and symbol. */
+const NO_ARGS: ReadonlySet<keyof typeof BYTECODE> = new Set(["rebasing", "reentrant", "asksSender"]);
 
 const ANVIL_PORT = 18575;
 const RPC_URL = `http://127.0.0.1:${ANVIL_PORT}`;
@@ -59,8 +69,8 @@ describe("the token report, read from mock tokens on a chain", () => {
     const tokens = {} as Record<keyof typeof BYTECODE, Address>;
 
     async function deploy(name: keyof typeof BYTECODE): Promise<Address> {
-        const args = name === "rebasing" ? [] : ["Token", "TKN"];
-        const abi = name === "rebasing" ? parseAbi(["constructor()"]) : MOCK_ERC20_ABI;
+        const args = NO_ARGS.has(name) ? [] : ["Token", "TKN"];
+        const abi = NO_ARGS.has(name) ? parseAbi(["constructor()"]) : MOCK_ERC20_ABI;
         return getAddress(await deployContract(publicClient, wallet, abi, BYTECODE[name], args));
     }
 
@@ -119,6 +129,24 @@ describe("the token report, read from mock tokens on a chain", () => {
     it("names no property for a rebasing token, which one read does not show", async () => {
         const report = await readTokenReport(publicClient, tokens.rebasing, probe);
         expect(report.findings).toEqual([]);
+    });
+
+    it("names the recipient's code run by a token that calls the account it is sent to, on both legs", async () => {
+        // The address the report's simulated transfers name as recipient.
+        const recipient = getAddress(`0x${keccak256(stringToHex("figaro:token-report:recipient")).slice(26)}`);
+        await send(tokens.reentrant, parseAbi(["function arm(address target, bytes data) external"]), "arm", [recipient, "0x"]);
+        const report = await readTokenReport(publicClient, tokens.reentrant, probe);
+        expect(report.findings).toEqual([
+            expect.objectContaining({ property: "holder-call", certainty: "fact", how: "code-ran", leg: "transferFrom", party: "recipient" }),
+            expect.objectContaining({ property: "holder-call", certainty: "fact", how: "code-ran", leg: "transfer", party: "recipient" }),
+        ]);
+    });
+
+    it("names a pull that reverts with code at the holder and goes through with none, as a fact", async () => {
+        const report = await readTokenReport(publicClient, tokens.asksSender, probe);
+        expect(report.findings).toEqual([
+            expect.objectContaining({ property: "holder-call", certainty: "fact", how: "depends-on-code", leg: "transferFrom" }),
+        ]);
     });
 
     it("names a non-zero EIP-1967 implementation slot as a fact, and searches the implementation's code", async () => {

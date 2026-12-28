@@ -16,7 +16,8 @@
  *
  *   - `fact`: a read of the chain says it. A non-zero upgrade slot; a
  *     `paused()` view that answers a boolean; a simulated transfer whose
- *     recipient received less than the amount.
+ *     recipient received less than the amount, or that ran code set at an
+ *     account.
  *   - `guess`: the contract's functions suggest it. A blocklist is never a
  *     fact here: a selector found in the code, or a view that answers, names
  *     a function and not what the function does.
@@ -54,6 +55,32 @@
  *     address, and an answer of 0 or 1 is kept. A blocklist under another
  *     name is not seen, and a selector can match a constant that is no
  *     function.
+ *   - **A call to an account's code.** A token that calls the code of the
+ *     account sending or receiving it lets that account's own code refuse a
+ *     transfer or act inside one, and an account with a private key can
+ *     carry code (EIP-7702). Two reads. The ERC-1820 registry, at the one
+ *     address its standard fixes, is asked with `eth_call` for the
+ *     implementer the token registered under `ERC777Token`; an address is a
+ *     fact that the token declares ERC-777, whose transfers call the hooks a
+ *     holder registers. And two transfers simulated by `eth_simulateV1` with
+ *     probe code set at an account by a state override
+ *     (`HOLDER_CALL_PROBE_CODE`, which logs one marker and stops), for the
+ *     holder and amount `probe` names: the spender pulls `amount` from the
+ *     probe's holder while the probe code stands at the holder and at the
+ *     recipient, and the holder transfers `amount` to a recipient that
+ *     carries it. The marker in a step's logs is a fact that the token ran
+ *     that account's code. A step that reverts with the probe code is run
+ *     again with no code at either account: when it then goes through, that
+ *     the transfer depends on the account's code is a fact. Nothing is sent
+ *     from an account while it carries the probe code. Not seen: a token
+ *     that calls an account only by a static call whose failure it ignores
+ *     (the probe's log fails there), only after the account answers a query
+ *     the probe does not answer, only for some amounts, parties or times, or
+ *     only once its code is replaced; an ERC-777 token outside the registry;
+ *     and the sender's code on a plain `transfer`, where the Core is the
+ *     sender. ERC-1363 and ERC-677 are not read: they call the recipient in
+ *     `transferAndCall`, never in the `transfer` and `transferFrom` the Core
+ *     makes.
  *   - **Rebasing.** Not reported. A token that changes balances by itself
  *     does so at its own events, not inside one transfer, so no single read
  *     or simulated transfer shows it; the report says nothing for it either
@@ -70,7 +97,7 @@ import {
 } from "viem";
 import { ERC20_ABI } from "./abis.js";
 import { isBytes32Hex } from "./types.js";
-import { rpcFailureLine, traceBalanceDelta, type BalanceTraceClient } from "./balanceTrace.js";
+import { isMethodUnserved, rpcFailureLine, traceBalanceDelta, type BalanceTraceClient } from "./balanceTrace.js";
 import { contractRefusal } from "./contractRefusal.js";
 import type { TruthBoundary } from "./derive/truth.js";
 
@@ -81,7 +108,7 @@ export type TokenReportClient = BalanceTraceClient;
 
 /** The properties the report reads. Rebasing is not among them: see the
  *  module's documentation. */
-export type TokenProperty = "upgrade" | "pause" | "fee-on-transfer" | "blocklist";
+export type TokenProperty = "upgrade" | "pause" | "fee-on-transfer" | "blocklist" | "holder-call";
 
 /** The storage slots a proxy standard fixes. */
 export type UpgradeStorageName = "eip1967-implementation" | "eip1967-admin" | "eip1967-beacon" | "eip1822-proxiable";
@@ -166,6 +193,24 @@ export type TokenFinding =
         /** The view's answer for `answeredFor`, when it answered 0 or 1. */
         answer?: boolean;
         answeredFor?: Address;
+        backedBy: string;
+    }
+    | {
+        property: "holder-call";
+        certainty: "fact";
+        /** `erc777`: the ERC-1820 registry names an `ERC777Token` implementer
+         *  for the token. `code-ran`: a simulated transfer ran the probe code
+         *  at `party`. `depends-on-code`: a simulated transfer went through
+         *  with no code at the sender and the recipient, and reverted with
+         *  the probe code at them. */
+        how: "erc777" | "code-ran" | "depends-on-code";
+        /** The simulated leg; absent for `erc777`. */
+        leg?: "transferFrom" | "transfer";
+        /** Whose code ran, for `code-ran`: the account the tokens left or
+         *  the account they reached. */
+        party?: "sender" | "recipient";
+        /** The registered implementer, for `erc777`. */
+        implementer?: Address;
         backedBy: string;
     }
     | {
@@ -413,7 +458,178 @@ async function readBlocklist(
     return findings;
 }
 
-const ALL_PROPERTIES: readonly TokenProperty[] = ["upgrade", "pause", "fee-on-transfer", "blocklist"];
+/** The ERC-1820 registry: one address on every chain, fixed by the standard
+ *  (its deployment transaction is signed by a key nobody holds). */
+export const ERC1820_REGISTRY: Address = "0x1820a4B7618BdE71Dce8cdc73aAB6C95905faD24";
+
+/** The name an ERC-777 token registers itself under in the registry. */
+const ERC777_TOKEN_HASH = keccak256(stringToHex("ERC777Token"));
+
+const ERC1820_ABI = parseAbi(["function getInterfaceImplementer(address account, bytes32 interfaceHash) view returns (address)"]);
+
+/** The topic the probe code logs: from a label, so a reader can recompute it. */
+export const HOLDER_CALL_PROBE_TOPIC = keccak256(stringToHex("figaro:token-report:holder-call"));
+
+/** The probe code a state override sets at an account: `PUSH32 topic,
+ *  PUSH1 0, PUSH1 0, LOG1, STOP`. Whatever it is called with, it logs the
+ *  marker with no data and returns nothing. In a static call the log fails. */
+export const HOLDER_CALL_PROBE_CODE = `0x7f${HOLDER_CALL_PROBE_TOPIC.slice(2)}60006000a100` as Hex;
+
+/** One call's result in an `eth_simulateV1` block, with its logs. */
+interface ProbedCall { status?: unknown; error?: { message?: unknown }; logs?: unknown }
+
+type ProbeRun =
+    | { kind: "unserved" }
+    | { kind: "failed"; reason: string }
+    /** The transfer step's result. */
+    | { kind: "ran"; call: ProbedCall };
+
+/** One simulated leg with `code` set at the holder and at the recipient.
+ *  `transferFrom`: the holder approves in a first block, with its own code,
+ *  and the spender pulls in a second, where the override sets `code` at both
+ *  accounts. `transfer`: the holder sends to a recipient that carries `code`.
+ *  No account sends a call while the override sets its code. */
+async function runProbedLeg(
+    client: TokenReportClient,
+    token: Address,
+    leg: "transferFrom" | "transfer",
+    probe: TokenReportProbe,
+    code: Hex,
+    block: bigint,
+): Promise<ProbeRun> {
+    const { holder, amount } = probe;
+    const blockStateCalls = leg === "transferFrom"
+        ? [
+            { calls: [{ from: holder, to: token, data: encodeFunctionData({ abi: ERC20_ABI, functionName: "approve", args: [PROBE_SPENDER, amount] }) }] },
+            {
+                stateOverrides: { [holder]: { code }, [PROBE_RECIPIENT]: { code } },
+                calls: [{
+                    from: PROBE_SPENDER, to: token,
+                    data: encodeFunctionData({
+                        abi: parseAbi(["function transferFrom(address from, address to, uint256 amount) returns (bool)"]),
+                        functionName: "transferFrom", args: [holder, PROBE_RECIPIENT, amount],
+                    }),
+                }],
+            },
+        ]
+        : [{
+            stateOverrides: { [PROBE_RECIPIENT]: { code } },
+            calls: [{
+                from: holder, to: token,
+                data: encodeFunctionData({
+                    abi: parseAbi(["function transfer(address to, uint256 amount) returns (bool)"]),
+                    functionName: "transfer", args: [PROBE_RECIPIENT, amount],
+                }),
+            }],
+        }];
+    let result: unknown;
+    try {
+        result = await client.request({ method: "eth_simulateV1", params: [{ blockStateCalls }, numberToHex(block)] } as never);
+    } catch (e) {
+        if (isMethodUnserved(e)) return { kind: "unserved" };
+        return { kind: "failed", reason: `eth_simulateV1 failed: ${rpcFailureLine(e)}` };
+    }
+    const blocks = Array.isArray(result) ? result as { calls?: unknown }[] : [];
+    const calls = blocks.map((b) => (Array.isArray(b?.calls) && b.calls.length === 1 ? b.calls[0] as ProbedCall : undefined));
+    if (blocks.length !== blockStateCalls.length || calls.some((c) => c === undefined)) {
+        return { kind: "failed", reason: `eth_simulateV1 answered with a shape other than ${blockStateCalls.length} block(s) of one call` };
+    }
+    if (leg === "transferFrom" && calls[0]!.status !== "0x1") {
+        const why = typeof calls[0]!.error?.message === "string" ? `: ${calls[0]!.error.message}` : "";
+        return { kind: "failed", reason: `the holder's approve reverted in eth_simulateV1${why}` };
+    }
+    return { kind: "ran", call: calls[calls.length - 1]! };
+}
+
+/** The accounts whose probe code logged the marker in one call's logs. */
+function probeLoggers(call: ProbedCall): Set<string> {
+    const found = new Set<string>();
+    if (!Array.isArray(call.logs)) return found;
+    for (const log of call.logs as { address?: unknown; topics?: unknown }[]) {
+        if (typeof log?.address !== "string" || !Array.isArray(log.topics)) continue;
+        if (typeof log.topics[0] === "string" && log.topics[0].toLowerCase() === HOLDER_CALL_PROBE_TOPIC) {
+            found.add(log.address.toLowerCase());
+        }
+    }
+    return found;
+}
+
+async function readHolderCall(
+    client: TokenReportClient,
+    token: Address,
+    block: bigint,
+    probe: TokenReportProbe | undefined,
+): Promise<TokenFinding[]> {
+    const findings: TokenFinding[] = [];
+    const undetermined = (reason: string) => { findings.push({ property: "holder-call", certainty: "not-determined", reason }); };
+
+    // What the token declares: an ERC-777 token registers itself. A chain
+    // with no registry, and a token it does not name, answer nothing.
+    const declared = await ethCall(client, ERC1820_REGISTRY, encodeFunctionData({
+        abi: ERC1820_ABI, functionName: "getInterfaceImplementer", args: [token, ERC777_TOKEN_HASH],
+    }), numberToHex(block));
+    if (declared.kind === "failed") {
+        undetermined(`the ERC-1820 registry could not be called: ${declared.reason}`);
+    } else if (declared.kind === "answered" && isBytes32Hex(declared.data) && BigInt(declared.data) !== 0n) {
+        const implementer = wordAddress(declared.data);
+        findings.push({
+            property: "holder-call", certainty: "fact", how: "erc777", implementer,
+            backedBy: `eth_call getInterfaceImplementer(${token}, keccak256("ERC777Token")) on the ERC-1820 registry ${ERC1820_REGISTRY} at block ${block} answered ${implementer}`,
+        });
+    }
+
+    // What the token does: a transfer simulated with probe code at the accounts.
+    if (probe === undefined) {
+        undetermined("no holder and amount were named to simulate a transfer with");
+        return findings;
+    }
+    if (probe.amount <= 0n) {
+        undetermined("the amount to simulate is not above zero");
+        return findings;
+    }
+    const parties = [
+        { party: "sender" as const, address: probe.holder.toLowerCase() },
+        { party: "recipient" as const, address: PROBE_RECIPIENT.toLowerCase() },
+    ];
+    for (const leg of ["transferFrom", "transfer"] as const) {
+        const probed = await runProbedLeg(client, token, leg, probe, HOLDER_CALL_PROBE_CODE, block);
+        if (probed.kind === "unserved") {
+            undetermined(`the ${leg} leg could not be simulated: the node does not serve eth_simulateV1`);
+            continue;
+        }
+        if (probed.kind === "failed") {
+            undetermined(`the ${leg} leg could not be simulated: ${probed.reason}`);
+            continue;
+        }
+        if (probed.call.status === "0x1") {
+            const loggers = probeLoggers(probed.call);
+            for (const { party, address } of parties) {
+                if (!loggers.has(address)) continue;
+                findings.push({
+                    property: "holder-call", certainty: "fact", how: "code-ran", leg, party,
+                    backedBy: `eth_simulateV1 at block ${block}: ${leg} of ${probe.amount} from ${probe.holder} ran the probe code set at the ${party}`,
+                });
+            }
+            continue;
+        }
+        // The step reverted with the probe code: run it with none.
+        const bare = await runProbedLeg(client, token, leg, probe, "0x", block);
+        if (bare.kind === "ran" && bare.call.status === "0x1") {
+            findings.push({
+                property: "holder-call", certainty: "fact", how: "depends-on-code", leg,
+                backedBy: `eth_simulateV1 at block ${block}: ${leg} of ${probe.amount} from ${probe.holder} went through with no code at the sender and the recipient, and reverted with the probe code at them`,
+            });
+        } else {
+            const why = bare.kind === "unserved" ? "the node does not serve eth_simulateV1"
+                : bare.kind === "failed" ? bare.reason
+                    : `the ${leg} reverted in eth_simulateV1${typeof bare.call.error?.message === "string" ? `: ${bare.call.error.message}` : ""}`;
+            undetermined(`the ${leg} leg could not be simulated: ${why}`);
+        }
+    }
+    return findings;
+}
+
+const ALL_PROPERTIES: readonly TokenProperty[] = ["upgrade", "pause", "fee-on-transfer", "blocklist", "holder-call"];
 
 /**
  * Read what `token`'s own contract can do to a bond, at the chain's latest
@@ -447,11 +663,12 @@ export async function readTokenReport(
     if (code.code === "0x") return { ...base, block, findings: undetermined(`no code at ${token} at block ${block}`) };
 
     const upgrade = await readUpgrade(client, token, blockHex);
-    const [pause, fee, blocklist] = await Promise.all([
+    const [pause, fee, blocklist, holderCall] = await Promise.all([
         readPause(client, token, blockHex),
         readFee(client, token, block, probe),
         readBlocklist(client, token, code.code, upgrade.implementations, blockHex,
             probe?.holder ?? zeroAddress),
+        readHolderCall(client, token, block, probe),
     ]);
-    return { ...base, block, findings: [...upgrade.findings, ...pause, ...fee, ...blocklist] };
+    return { ...base, block, findings: [...upgrade.findings, ...pause, ...fee, ...blocklist, ...holderCall] };
 }

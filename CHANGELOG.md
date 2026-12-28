@@ -15,6 +15,52 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### Tests: places in the SDK's log reads and grain cap that no test watched
+
+No executable source line changes, and the code was correct in every place listed. No test would have failed
+had it broken: a log from another contract whose address sorts above the one asked for is refused; the
+running total of a batched process is the largest one, whatever order the node answers in; a `chunkSize` of
+0 or less is refused before any query; which node errors are asked again, and after what pause, with the
+jitter's draw fixed so a run's verdict does not depend on chance; `fetchProcessesResolved` reads no log past
+its `toBlock` and resolves `"latest"` once; and which H3 indices, S2 tokens and Open Location Codes are
+read or refused, a code with digits after its padding among them. Each new case was seen to fail with a
+mutant planted. `fetchCoreEvents`'s comment now says that it keeps the node's order when the batch verifier
+answers no log, and two test comments say that `9828308281fffff` has a reserved bit set, not another mode.
+
+### Tests: what the relay's tick drops, queues again, cuts and holds
+
+No source file changes, and the proof program is untouched. The relay's code was correct in each place; no
+test of the crate would have failed had it broken. An operation built on a commit dropped at formation, as
+unfunded, unpaid or too large, is dead-lettered with it, and one behind a funding read that failed waits with
+it. A batch cut to the block's gas budget, its payments' gas counted, lands its prefix and leaves the rest
+queued. No batch is built on a verifier root the relay holds no state for, and a batch whose answer is lost
+is adopted from the held state. A failed send or a refusal that names one party queues the others again, and
+a replayed root commit or an order not yet committed takes nothing with it that may still land. Each test was
+seen to fail with its mutant planted.
+
+### Tests: the relay's payment gate at startup, its settle cap and accounts without code
+
+No source file changes, and the proof program is untouched. The relay's code was correct in each place; no
+test of the crate would have failed had it broken. The relay program is now started against a stand-in node:
+with every recipient set its orders pay, with none set it serves and builds no payment gate, and with an
+operator account that holds no code it refuses to start. The contracts the landing calls that hold no code
+are named by role. A settle cap past the block's headroom is refused, at startup's check and on the first
+tick that reads the block, and an operation planned at exactly the cap is not dead-lettered. Each test was
+seen to fail in Prover CI with its mutant planted.
+
+### The token report reads a token that calls an account's code on a transfer
+
+`readTokenReport` has a fifth property, `holder-call`. A token that calls the code of the account that
+sends or receives it lets that code refuse a transfer, and an account with a private key can carry code
+(EIP-7702). The report asks the ERC-1820 registry for the token's `ERC777Token` implementer, and simulates
+a `transferFrom` and a `transfer` with probe code set at the accounts by a state override: the probe code
+ran, or the transfer goes through only without it. A node that does not serve the simulation leaves the
+property not determined. The module's documentation states what the two reads do not see. The site's token
+panel shows each finding, and `ERC1820_REGISTRY`, `HOLDER_CALL_PROBE_CODE` and `HOLDER_CALL_PROBE_TOPIC`
+are exported at the root. The report only reads: no contract of the protocol changes. The chain test reads
+`MockReentrantToken` and a new mock, `MockERC20AsksItsSender`, which moves tokens out of an account with
+code only on that code's answer.
+
 ### Tests: two places on the relay's order-fee path that no test watched
 
 No source file changes, and the proof program is untouched. The relay's code was correct in both places;
