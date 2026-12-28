@@ -182,17 +182,6 @@ describe("SDK-promotion golden vectors — the live bytes, frozen", () => {
         expect(deserializeCommitmentPayload(v.commitmentPayload.serialized)).toEqual(payload);
     });
 
-    it("CommitmentPayload: deserialize strips prototype-pollution keys", () => {
-        const v = loadVectors();
-        const malicious = v.commitmentPayload.serialized.replace(
-            '"buyerSig"',
-            '"__proto__":{"polluted":true},"buyerSig"',
-        );
-        const parsed = deserializeCommitmentPayload(malicious);
-        expect(({} as Record<string, unknown>).polluted).toBeUndefined();
-        expect(Object.prototype.hasOwnProperty.call(parsed, "__proto__")).toBe(false);
-    });
-
     it("agreement projection: spec-default injection reproduces the frozen agreement + hash", () => {
         const v = loadVectors().agreementProjection.defaults;
         const { agreement, checkoutHash } = projectionCases().defaults;

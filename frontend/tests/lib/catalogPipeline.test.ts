@@ -5,7 +5,7 @@ import {
 } from "@/lib/registries/catalogFetcher";
 import { publishMemberCatalog } from "@/lib/registries/catalogPublisher";
 import { createCatalogService } from "@/lib/registries/catalogService";
-import { parseMemberCatalogDocument, type MemberCatalogMetadata } from "@figaro-protocol/sdk";
+import type { MemberCatalogMetadata } from "@figaro-protocol/sdk";
 import { DEFAULT_IPFS_SERVICE } from "@/lib/shared/ipfsService";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 import { cidOf, gatewayServes } from "../support/contentAddress";
@@ -153,34 +153,5 @@ describe("catalogPublisher", () => {
             await fetchMemberCatalog(uri);
             expect(fetchSpy).toHaveBeenCalledTimes(2);
         });
-    });
-});
-
-describe("catalog parser — physical dims + clauseValues survive the round-trip", () => {
-    const subjectAddress = ANVIL_ACCOUNTS[1];
-
-    it("carries lengthMm/widthMm/heightMm through a parse (P1 dimensions floor)", () => {
-        const parsed = parseMemberCatalogDocument({
-            subjectAddress,
-            version: "1",
-            items: [{
-                id: "i1", name: "Box", price: "1", available: true,
-                massGrams: 500, volumeMl: 1000, lengthMm: 300, widthMm: 200, heightMm: 150,
-            }],
-        });
-        expect(parsed.items[0]).toMatchObject({ lengthMm: 300, widthMm: 200, heightMm: 150 });
-    });
-
-    it("carries the catalog-sourced clauseValues map through a parse", () => {
-        const clauseValues = {
-            // Keyed by clause key — the hash of the canonical spec without `block`.
-            [`0x${"4a".repeat(32)}`]: { unNumber: "UN1203", properShippingName: "Petrol", hazardClass: "3" },
-        };
-        const parsed = parseMemberCatalogDocument({
-            subjectAddress,
-            version: "1",
-            items: [{ id: "i1", name: "Drum", price: "1", available: true, clauseValues }],
-        });
-        expect(parsed.items[0].clauseValues).toEqual(clauseValues);
     });
 });

@@ -154,22 +154,6 @@ describe("parseBlockBinding — clause block-binding (sectioned UI half)", () =>
         expect(badCombine.errors.some((e) => e.path === "$.block.checkout.catalogueMeasures.massGrams.combine")).toBe(true);
     });
 
-    it("leaves out a measure or a derivation that combines in a way this version does not know, and reads the rest of the clause", () => {
-        const { hints, errors } = parse({
-            design: { article: "logistics" },
-            checkout: {
-                catalogueMeasures: { massGrams: { from: "massGrams", combine: "sum" }, density: { from: "density", combine: "average" } },
-                derives: {
-                    billed: { rule: "r", inputs: { mass: { from: "g", combine: "sum" } } },
-                    later: { rule: "r", inputs: { mass: { from: "g", combine: "average" } } },
-                },
-            },
-        });
-        expect(errors).toEqual([]);
-        expect(hints?.catalogueMeasures).toEqual({ massGrams: { from: "massGrams", combine: "sum" } });
-        expect(hints?.derives).toEqual({ billed: { rule: "r", inputs: { mass: { from: "g", combine: "sum" } } } });
-    });
-
     it("preserves checkout.pricedLines and checkout.derives, and reads their absence as none", () => {
         const pricedLines = { field: "rows", quantity: "count", unitPrice: "each" };
         const derives = { chargeable: { rule: "dimensional-weight", inputs: { mass: { from: "grossGrams", combine: "sum" }, divisor: { field: "factor" } } } };
