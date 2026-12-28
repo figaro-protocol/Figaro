@@ -3,8 +3,8 @@
  * through the SDK build this frontend imports and the frontend's own spec
  * source (`specSource()` over the repository's clause specs):
  *
- *   1. the `CommitmentPayload` envelope (bigint to hex, and the keys a
- *      deserialize strips),
+ *   1. the `CommitmentPayload` envelope (bigint to hex, and back through
+ *      a deserialize),
  *   2. an agreement's projection to its `checkoutHash` (a spec's default
  *      written in, the empty process log, the clause order),
  *   3. a process design's composition to its `processDesignHash`.
@@ -180,17 +180,6 @@ describe("SDK-promotion golden vectors — the live bytes, frozen", () => {
         const payload = payloadCase(defaults.agreement, defaults.checkoutHash);
         expect(serializeCommitmentPayload(payload)).toBe(v.commitmentPayload.serialized);
         expect(deserializeCommitmentPayload(v.commitmentPayload.serialized)).toEqual(payload);
-    });
-
-    it("CommitmentPayload: deserialize strips prototype-pollution keys", () => {
-        const v = loadVectors();
-        const malicious = v.commitmentPayload.serialized.replace(
-            '"buyerSig"',
-            '"__proto__":{"polluted":true},"buyerSig"',
-        );
-        const parsed = deserializeCommitmentPayload(malicious);
-        expect(({} as Record<string, unknown>).polluted).toBeUndefined();
-        expect(Object.prototype.hasOwnProperty.call(parsed, "__proto__")).toBe(false);
     });
 
     it("agreement projection: spec-default injection reproduces the frozen agreement + hash", () => {

@@ -15,6 +15,13 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### Site tests: three tests the SDK's own tests also hold are removed
+
+The site's copies of the member catalog parser's two cases, of `readBlockHints` given an unknown `combine`,
+and of the commitment payload's deserialize stripping prototype-pollution keys are removed; the SDK's tests
+hold each. No source file changes. Mutation runs on both sides judged them: every mutant of the files the
+three reach was tested before and after, and none caught before is uncaught after.
+
 ### Tests: places in the SDK's log reads and grain cap that no test watched
 
 No executable source line changes, and the code was correct in every place listed. No test would have failed
