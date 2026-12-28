@@ -94,8 +94,8 @@ hostile spec cannot make the sign gate's work large.
   averages 0.74 km², S2 level 13 1.27 km², and an Open Location Code of length
   6 is 0.05 degrees a side. Each private cap is the standard's finest grade,
   except geohash's, which stops at 12 characters (`docs/DESIGN_DECISIONS.md`
-  § 37). A geohash's grain is its length alone, so its characters are not
-  checked: a cell is no finer than its length.
+  § 37). A geohash's grain is its length. A value that is no code of its
+  standard is refused: a geohash is written in its lowercase base32 alphabet.
 - **`emptyAnchor` is never declared beside a top-level `default`.** A default
   fills the signed content, and the empty anchor has none.
 - **`version` is an integer, never semver.** Semver is a promise of

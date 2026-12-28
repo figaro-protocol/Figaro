@@ -48,7 +48,7 @@ type Field = Record<string, unknown>;
 const str = (extra: Field = {}): Field => ({ name: "v", type: "string", required: true, ...extra });
 const H = (n: number, c = "a") => `0x${c.repeat(n * 2)}`;
 
-/** Geohash values across the public cap, in UTF-16 units. */
+/** Geohash values across the public cap, and values outside its alphabet. */
 const GEOHASHES: unknown[] = ["", "d", "dr5re", "dr5reg", "dr5regw", "dr5regw3pg6s", "dr5regw3pg6st", "dr5reé", "dr5regé", "🚚🚚🚚", "🚚🚚🚚a", 7];
 
 /** A set's blinding field, in its one shape. */
@@ -493,7 +493,7 @@ const VALUE_CASES: { group: string; field: Field; values: unknown[] }[] = [
         values: [1, null, "x"],
     },
     // The geohash grain cap: a public (or absent) disposition carries at most
-    // 6 characters, in UTF-16 units; `maxLength` stays the structural ceiling.
+    // 6 characters of the geohash alphabet; `maxLength` stays the structural ceiling.
     {
         group: "geohash, no disposition",
         field: str({ format: "geohash", maxLength: 12 }),
@@ -1275,8 +1275,8 @@ const VALUE_VERDICTS: Readonly<Record<string, string>> = {
     "array": "FTTFFFFFF",
     "object": "TTFFFFFFFF",
     "optional": "TFF",
-    "geohash, no disposition": "TTTTFFFTFTFF",
-    "geohash, public": "TTTTFFFTFTFF",
+    "geohash, no disposition": "FTTTFFFFFFFF",
+    "geohash, public": "FTTTFFFFFFFF",
     "h3, public": "TTTFFFFFF",
     "s2, public": "TTTFFFFFFF",
     "olc, public": "TTTFFFFFFF",

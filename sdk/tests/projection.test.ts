@@ -15,6 +15,7 @@ import {
     agreementHashOf,
     processDesignHashOf,
     assertAgreementSignable,
+    assertPublicFormAnswerable,
     buildProcessDesign,
     composeOrderAgreement,
     deriveProcessDesignSlug,
@@ -29,6 +30,7 @@ import {
     serializeProcessDesign,
     specHasPrivateField,
     validateCommitmentAgreement,
+    validatePublicFormAgreement,
     warnProcessLogFillsTrap,
     withClauseBlinding,
     type Agreement,
@@ -116,6 +118,25 @@ describe("assertAgreementSignable — the shared sign gate", () => {
         const malformed = { ...agreement, follows: [], provenance: { agreementHash: `0x${"6f".repeat(32)}`, processDesignHash: "0x5e" } as const };
         expect(() => assertAgreementSignable(malformed, computeCheckoutHash(agreement), SPECS, COMMITMENT, null))
             .toThrow(/32-byte/);
+    });
+
+    it("refuses a hand-built design with a clause key at two levels, in all four validators", () => {
+        const { agreement } = buildOrderAgreement(BUYER, SELLER, { [keyOf("figaro-commerce")]: commerceData() }, SPECS);
+        const registered = { clauses: COMMERCE };
+        const agreementHash = agreementHashOf(registered);
+        const twice: HydratedProcessDesign = {
+            processDesign: { agreements: [{ id: "agreement-0", agreementHash, clauses: {} }], processDesignClauses: COMMERCE },
+            agreements: { [agreementHash.toLowerCase() as `0x${string}`]: registered },
+        };
+        const named = { ...agreement, follows: [], provenance: { agreementHash, processDesignHash: processDesignHashOf(twice.processDesign) } };
+        const args = [named, computeCheckoutHash(named), SPECS, COMMITMENT, twice] as const;
+        const refused = /a clause key stands at one level only/;
+        for (const check of [validateCommitmentAgreement(...args), validatePublicFormAgreement(...args)]) {
+            expect(check.ok).toBe(false);
+            expect(check.issues.map((i) => i.message)).toEqual([expect.stringMatching(refused)]);
+        }
+        expect(() => assertAgreementSignable(...args)).toThrow(refused);
+        expect(() => assertPublicFormAnswerable(...args)).toThrow(refused);
     });
 
     it("throws on a clause violating its clause spec, naming clause + path", () => {

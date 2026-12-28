@@ -23,6 +23,17 @@ say what the code does with private content: none of it is pinned, a public plac
 fingerprint, and the content stays with the parties. `sdk/src/tokenReport.ts` declares its `transfer` and
 `transferFrom` ABI once. No behaviour, hash or contract changes.
 
+### SDK: a geohash's alphabet is checked, four validators refuse a key at two levels, logs are always in chain order
+
+`validateContent` refuses a value under the geohash format that is not written in the lowercase base32 geohash
+alphabet (`isGeohash`), the empty string and upper case included; before, only its length was checked.
+The site's geohash field lowercases what is typed.
+`validateCommitmentAgreement`, `validatePublicFormAgreement`, `assertAgreementSignable` and
+`assertPublicFormAnswerable` refuse a design with a clause key at two levels, as the order fold does; before,
+the registered agreement's values silently won. `fetchCoreEvents` returns every list in chain order; before,
+it kept the node's order when the batch verifier answered no log. The published clause format's description of
+`format` and `docs/DESIGN_DECISIONS.md` § 37 state the geohash rule.
+
 ### Site tests: three tests the SDK's own tests also hold are removed
 
 The site's copies of the member catalog parser's two cases, of `readBlockHints` given an unknown `combine`,

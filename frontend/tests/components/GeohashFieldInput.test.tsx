@@ -1,5 +1,5 @@
 /**
- * GeohashFieldInput — the device fill. The device's reading becomes the
+ * GeohashFieldInput — a typed value lands in lowercase. The device's reading becomes the
  * field's value; a device that gives no position says so; and a read that
  * throws leaves its failure on screen and the button usable again, never a
  * silent nothing.
@@ -22,6 +22,14 @@ function renderInput() {
     render(<GeohashFieldInput value="" onChange={onChange} testId="f-geo" />);
     return onChange;
 }
+
+describe("GeohashFieldInput — typing", () => {
+    it("hands on a geohash typed in capitals in lowercase", () => {
+        const onChange = renderInput();
+        fireEvent.change(screen.getByTestId("f-geo"), { target: { value: "DR5REG" } });
+        expect(onChange).toHaveBeenLastCalledWith("dr5reg");
+    });
+});
 
 describe("GeohashFieldInput — Use device location", () => {
     beforeEach(() => { readDeviceGeohash.mockReset(); });

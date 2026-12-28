@@ -179,6 +179,13 @@ describe("grainOf and grainCapOf (the grade each capped standard writes in its c
         }
     });
 
+    it("reads a geohash's length, and refuses a value outside its alphabet", () => {
+        expect(grainOf(GEOHASH_FORMAT, "dr5reg")).toBe(6);
+        for (const v of ["dr5rea", "dr5rei", "dr5rel", "dr5reo", "DR5REG", "dr5-eg", "dr5reé", ""]) {
+            expect(grainOf(GEOHASH_FORMAT, v), v).toBeNull();
+        }
+    });
+
     it("carries the public and private cap of each standard, and none of a standard it does not know", () => {
         expect(grainCapOf(GEOHASH_FORMAT)).toMatchObject({ public: 6, private: 12 });
         expect(grainCapOf(H3_FORMAT)).toMatchObject({ public: 8, private: 15 });

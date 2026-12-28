@@ -294,10 +294,10 @@ function validateObject(
  * the value of the sibling `formatFromField` names, then that sibling's
  * default, then `format`) and the disposition that governs the value. A string
  * whose grade is finer than that disposition's cap is refused, as is one that
- * is no H3, S2 or Open Location Code under that standard; a geohash's grade is
- * its length, its characters unchecked here. It keys on the spec's own
- * attributes, never on a clause id or a field name. A standard this reader
- * carries no grain knowledge of is bounded by `maxLength` only.
+ * is no code of that standard, a geohash outside its alphabet among them. It
+ * keys on the spec's own attributes, never on a clause id or a field name. A
+ * standard this reader carries no grain knowledge of is bounded by
+ * `maxLength` only.
  */
 function validateGrain(
     value: unknown,

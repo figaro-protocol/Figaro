@@ -145,7 +145,7 @@ describe("example clause specs — parse + validate sample content", () => {
         const spec = parsedSpec(privateRaw);
         expect(refusals(validateContent({
             geocodeStandard: "geohash",
-            origin: "u4pruydqqvj8pr4h4kjkjfa4knvokjhpq",
+            origin: "u4pruydqqvj8pr4h4kjkjfb4knvbkjhpq",
             destination: "9q8yyk",
             blinding: `0x${"5a".repeat(32)}`,
         }, spec))).toEqual([{ path: "$.origin", message: "string longer than maxLength 32" }, { path: "$.origin", message: "a private geohash carries at most 12 characters; give the cell's first 12 characters" }]);
