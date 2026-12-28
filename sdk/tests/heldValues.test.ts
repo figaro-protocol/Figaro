@@ -178,7 +178,7 @@ describe("readHeldValuesOutcome — kleros-liquid-policy-courts over a real clie
         // A node that fails is not a revert: the court list is not read to its end.
         expect((await readHeldValuesOutcome(hint, SEPOLIA.chainId, clientHolding(SEPOLIA, SEPOLIA.courts, true))).kind).toBe("unread");
         const unknown = await readHeldValuesOutcome({ ...hint, reader: "no-such-standard" }, SEPOLIA.chainId, clientHolding(SEPOLIA));
-        expect(unknown.kind).toBe("unread");
+        expect(unknown).toEqual({ kind: "unread", reason: expect.stringContaining('"no-such-standard"') });
         expect(await readHeldValues({ ...hint, reader: "no-such-standard" }, SEPOLIA.chainId, clientHolding(SEPOLIA))).toEqual([]);
     });
 
@@ -232,5 +232,138 @@ describe("readHeldValuesOutcome — kleros-core-policy-courts over a real client
 
     it("a chain the hint gives no contracts for is unhinted, and a checkout offers every value there", async () => {
         expect(await readHeldValues(coreHint, SEPOLIA.chainId, coreClient(ONE))).toBe("all");
+    });
+});
+
+describe("readHeldValuesOutcome — courts made up to try one rule each", () => {
+    /** Courts numbered from 0, each given as its parent and its name. */
+    const courtsOf = (...rows: readonly (readonly [number, string])[]): Court[] =>
+        rows.map(([parent, name], id) => ({ id, parent, name, policy: `/${id}` }));
+    const contracts = hint.contracts[String(SEPOLIA.chainId)]!;
+    const read = (hintRead: HeldValuesHint, io: ReturnType<typeof clientHolding>) =>
+        readHeldValuesOutcome(hintRead, SEPOLIA.chainId, io);
+    const valuesHint = (values: HeldValuesHint["values"], reader = hint.reader): HeldValuesHint =>
+        ({ ...hint, reader, values });
+    /** `io` with every call of `functionName` for court 0 answered `answer`, as
+     *  an agent's own `readContract` may. */
+    const answering = (io: ReturnType<typeof clientHolding>, functionName: string, answer: unknown) => ({
+        ...io,
+        readContract: (async (call) =>
+            call.functionName === functionName && call.args[0] === 0n ? answer : io.readContract(call)) as HeldValuesContractRead,
+    });
+
+    it("a value whose names two courts carry is not held", async () => {
+        const io = clientHolding(SEPOLIA, courtsOf([0, "G"], [0, "A"], [0, "A"]));
+        expect(await read(valuesHint({ g: ["G"], a: ["A"] }), io)).toEqual({ kind: "held", values: ["g"] });
+    });
+
+    it.each([
+        ["no arbitrator", { policyRegistry: contracts.policyRegistry! }],
+        ["no policy registry", { arbitrator: contracts.arbitrator! }],
+        ["neither", {}],
+    ])("a hint that names %s for the chain is unread, never held as empty", async (_what, roles) => {
+        const partial = { ...hint, contracts: { [String(SEPOLIA.chainId)]: roles } };
+        expect(await read(partial, clientHolding(SEPOLIA)))
+            .toEqual({ kind: "unread", reason: expect.stringContaining("no arbitrator or no policy registry") });
+    });
+
+    it("asks the arbitrator for no court after the first number it refuses", async () => {
+        const io = clientHolding(SEPOLIA, courtsOf([0, "G"], [0, "A"], [0, "B"]));
+        await read(hint, io);
+        expect(io.calls.filter((to) => to === SEPOLIA.arbitrator.toLowerCase())).toHaveLength(4);
+    });
+
+    it("under KlerosCore, a court whose parents end at court 0 and not at the root is no value's court", async () => {
+        const io = clientHolding(SEPOLIA, courtsOf([0, "F"], [0, "G"], [0, "A"]), false, CORE_ABI);
+        const core = valuesHint({ g: ["G"], a: ["A"] }, "kleros-core-policy-courts");
+        expect(await read(core, io)).toEqual({ kind: "held", values: ["g"] });
+    });
+
+    it.each([
+        ["an object", { parent: 0n }],
+        ["nothing", null],
+        ["a list whose parent is a boolean", [true]],
+    ])("a court answered as %s is unread: no parent was returned", async (_what, answer) => {
+        const io = answering(clientHolding(SEPOLIA, courtsOf([0, "G"])), "courts", answer);
+        expect(await read(valuesHint({ g: ["G"] }), io))
+            .toEqual({ kind: "unread", reason: "a court read returned no parent" });
+    });
+
+    it("a parent answered as a number is read as one answered as a bigint", async () => {
+        const io = answering(clientHolding(SEPOLIA, courtsOf([0, "G"])), "courts", [0]);
+        expect(await read(valuesHint({ g: ["G"] }), io)).toEqual({ kind: "held", values: ["g"] });
+    });
+
+    it.each([
+        ["an empty text", ""],
+        ["nothing", undefined],
+        ["null", null],
+    ])("no document is asked for when a court's policy is answered as %s", async (_what, answer) => {
+        const io = answering(clientHolding(SEPOLIA, courtsOf([0, "G"])), "policies", answer);
+        const asked: string[] = [];
+        await read(hint, { ...io, fetchJson: async (uri) => { asked.push(uri); return { name: uri }; } });
+        expect(asked).toEqual([]);
+    });
+
+    it.each(["7", "0", "-5"])("a court named %s is held like any other", async (name) => {
+        const io = clientHolding(SEPOLIA, courtsOf([0, "G"], [0, name]));
+        expect(await read(valuesHint({ numbered: [name] }), io)).toEqual({ kind: "held", values: ["numbered"] });
+    });
+
+    it("a court whose document names it with an empty text has no name, so no value finds it", async () => {
+        const io = clientHolding(SEPOLIA, courtsOf([0, ""]));
+        expect(await read(valuesHint({ blank: [""] }), io)).toEqual({ kind: "held", values: [] });
+    });
+});
+
+describe("specHeldValues — what is not a well-formed entry", () => {
+    const sound = { reader: "r", contracts: {}, values: {} };
+    const address = hint.contracts[String(SEPOLIA.chainId)]!.arbitrator!;
+    const ofMap = (heldValues: unknown) => specHeldValues({ block: { checkout: { heldValues } } });
+    const onChain = (chainId: string, a: string) => ({ ...sound, contracts: { [chainId]: { arbitrator: a } } });
+    const listing = (names: unknown) => ({ ...sound, values: { x: names } });
+
+    it("the entry each case below breaks in one place is well formed", () => {
+        expect(ofMap({ a: onChain("1", address) }).malformed).toEqual([]);
+        expect(ofMap({ a: listing(["X"]) }).malformed).toEqual([]);
+    });
+
+    it.each<[string, unknown]>([
+        ["is null", null],
+        ["names no reader", { contracts: {}, values: {} }],
+        ["names a number as its reader", { ...sound, reader: 5 }],
+        ["gives no contracts", { reader: "r", values: {} }],
+        ["gives null as its contracts", { ...sound, contracts: null }],
+        ["gives a list as its contracts", { ...sound, contracts: [] }],
+        ["gives a number as its contracts", { ...sound, contracts: 5 }],
+        ["names a chain by a word", onChain("mainnet", address)],
+        ["names chain 0", onChain("0", address)],
+        ["writes a chain id with a leading zero", onChain("01", address)],
+        ["gives a short address", onChain("1", "0x12")],
+        ["gives no values", { reader: "r", contracts: {} }],
+        ["gives null as its values", { ...sound, values: null }],
+        ["gives a list as its values", { ...sound, values: [] }],
+        ["gives a number as its values", { ...sound, values: 5 }],
+        ["gives a value an empty list", listing([])],
+        ["gives a value a text", listing("X")],
+        ["gives a value null", listing(null)],
+        ["gives a value a number", listing(5)],
+        ["lists an empty name", listing([""])],
+        ["lists a number", listing([5])],
+        ["lists a boolean", listing([true])],
+        ["lists an object", listing([{}])],
+        ["lists null", listing([null])],
+        ["lists undefined", listing([undefined])],
+    ])("names an entry that %s", (_what, entry) => {
+        expect(ofMap({ a: entry })).toEqual({ hints: {}, malformed: ["a"] });
+    });
+
+    it.each<[string, unknown]>([
+        ["null", null],
+        ["a list", []],
+        ["a number", 5],
+        ["an empty text", ""],
+    ])("names the map itself when it is %s", (_what, map) => {
+        expect(ofMap(map)).toEqual({ hints: {}, malformed: ["(the map itself)"] });
     });
 });

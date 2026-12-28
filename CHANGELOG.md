@@ -15,6 +15,16 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### Tests: places in heldValues.ts that no test watched
+
+No executable source line changes. Cases are added for the reader of which enum values a chain holds, each a
+place where the code was correct and no SDK test would have failed had it broken: a value two courts carry is
+not held; a hint that names no arbitrator or no policy registry is unread; no court is asked for after the
+list's end; a KlerosCore court whose parents end at the forking court is no value's court; a court read with
+no parent is unread; no document is asked for where a court has no policy; courts named like numbers are
+held; the reason for an unknown standard names it; and `specHeldValues` names the malformed entries and maps.
+Each new case was seen to fail against a mutant of the file.
+
 ### Site tests: three tests the SDK's own tests also hold are removed
 
 The site's copies of the member catalog parser's two cases, of `readBlockHints` given an unknown `combine`,
