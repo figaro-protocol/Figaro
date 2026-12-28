@@ -3,8 +3,8 @@
  * through the SDK build this frontend imports and the frontend's own spec
  * source (`specSource()` over the repository's clause specs):
  *
- *   1. the `CommitmentPayload` envelope (bigint to hex, and the keys a
- *      deserialize strips),
+ *   1. the `CommitmentPayload` envelope (bigint to hex, and back through
+ *      a deserialize),
  *   2. an agreement's projection to its `checkoutHash` (a spec's default
  *      written in, the empty process log, the clause order),
  *   3. a process design's composition to its `processDesignHash`.
