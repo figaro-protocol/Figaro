@@ -2689,7 +2689,7 @@ mod tests {
                 .then(|| Err((-32000, "connection reset by peer".to_string())))
         })
         .await;
-        let mempool = queued([1, 2]).await;
+        let mempool = queued(1..=2).await;
         let relay = relay_on(&mempool, double.url.clone()).await;
         one_tick(&relay).await;
         assert_eq!(mempool.len().await, 2);
@@ -2706,7 +2706,7 @@ mod tests {
         let chain = tick_chain(1_000, vec![], 0);
         chain.lock().unwrap().lose_next_answer = true;
         let double = tick_double(chain.clone()).await;
-        let mempool = queued([1]).await;
+        let mempool = queued(1..=1).await;
         let relay = relay_on(&mempool, double.url.clone()).await;
         one_tick(&relay).await;
         assert_eq!(*relay.batch_count.read().await, 1);
@@ -2722,7 +2722,7 @@ mod tests {
         let chain = tick_chain(1_000, vec![], 0);
         chain.lock().unwrap().root = B256::repeat_byte(0x77);
         let double = tick_double(chain).await;
-        let mempool = queued([1]).await;
+        let mempool = queued(1..=1).await;
         let relay = relay_on(&mempool, double.url.clone()).await;
         one_tick(&relay).await;
         assert!(double.calls_to("eth_estimateGas").is_empty());
@@ -2798,7 +2798,7 @@ mod tests {
     #[test]
     fn a_refusal_that_names_anyone_leaves_the_rest_queued_and_the_named_recorded() {
         let attestation = || pending(1, wallet_code_attestation(Address::repeat_byte(0xA1)));
-        let commit = || pending(2, signed_root_commit(1));
+        let commit = || pending(2, crate::test_support::signed_canonical_commit(|_| {}));
         let order = [attestation().key, commit().key];
 
         assert!(!RevertVerdict::default().named());
