@@ -60,6 +60,11 @@ describe("fetchRunningTotal reads a process on either path", () => {
         await expect(fetchRunningTotal(client, CORE, BATCHED, READ)).resolves.toBe(165n);
     });
 
+    it("returns the largest running total of a node that answers its logs out of chain order", async () => {
+        const client = mockClient(STATE, [...LOGS].reverse());
+        await expect(fetchRunningTotal(client, CORE, BATCHED, READ)).resolves.toBe(165n);
+    });
+
     it("answers a direct process from the Core's getter, never the verifier's logs", async () => {
         const client = mockClient(STATE, LOGS);
         await expect(fetchRunningTotal(client, CORE, DIRECT, READ)).resolves.toBe(700n);

@@ -12,20 +12,22 @@ import { OrderState } from "../src/types.js";
 import type { Address, FigaroAddresses } from "../src/types.js";
 import { logClient, noDiscoveryEvents, orderCommittedLog, orderResolvedLog, processResolvedLog } from "./coreLogs.js";
 import { word } from "./hex.js";
-import { BUYER, CORE, SELLER, VERIFIER, COORDINATOR } from "./parties.js";
+import { BUYER, CORE, SELLER, VERIFIER, COORDINATOR, HIGH_ADDRESS } from "./parties.js";
 
 function fakeLog(blockNumber: bigint, address: string = CORE): Log {
     return { blockNumber, address } as unknown as Log;
 }
 
 describe("fetchLogsChunked", () => {
-    it("refuses a node that answers with another contract's log", async () => {
+    it.each([
+        ["below", "0x000000000000000000000000000000000000beef"],
+        ["above", HIGH_ADDRESS],
+    ])("refuses a node that answers with a log of a contract whose address sorts %s the one asked for", async (_side, foreign) => {
         // The parsers decode by topic: another contract's event with the same
         // signature would read as this one's.
-        const foreign = "0x000000000000000000000000000000000000beef";
         const client = logClient({ logs: [fakeLog(1n), fakeLog(2n, foreign)], anyAddress: true });
         await expect(fetchLogsChunked(client, { address: CORE, fromBlock: 0n, toBlock: 5n }))
-            .rejects.toThrow(/answered a log query for .* with a log from 0x0+beef/i);
+            .rejects.toThrow(`answered a log query for ${CORE} with a log from ${foreign}`);
     });
 
     it("accepts the queried address in any letter case", async () => {
@@ -258,6 +260,49 @@ const failingThenServing = (logs: Log[], failures: number, error: () => unknown)
 /** No pause between two asks of one sub-range. */
 const noDelay = () => 0;
 
+describe("fetchLogsChunked with a chunkSize that covers no block", () => {
+    it.each([0n, -1n])("refuses chunkSize %s before it asks the node", async (chunkSize) => {
+        // A node that fails on any query, so a chunkSize let through ends here
+        // instead of looping.
+        const client = failingThenServing([], Number.MAX_SAFE_INTEGER, () => new Error("the node was asked"));
+        await expect(fetchLogsChunked(client, { address: CORE, fromBlock: 0n, toBlock: 5n, chunkSize }))
+            .rejects.toThrow(/chunkSize must be positive/);
+        expect(client.getLogs).not.toHaveBeenCalled();
+    });
+});
+
+describe("the pause between two asks of one sub-range", () => {
+    afterEach(() => {
+        vi.useRealTimers();
+        vi.restoreAllMocks();
+    });
+    const pausesOf = (error: object, attempts: number[]) =>
+        attempts.map(logReadRetry(Object.assign(new Error("RPC Request failed."), error))!.delayMs);
+
+    it("after pruned history is 100 ms times the attempt, up to one second", () => {
+        expect(pausesOf({ code: 4444 }, [1, 2, 3, 11])).toEqual([100, 200, 300, 1_000]);
+    });
+
+    it.each([
+        [0, [250, 500, 1_000, 2_000, 4_000, 4_000, 4_000]],
+        [0.5, [375, 750, 1_500, 3_000, 6_000, 6_000, 6_000]],
+    ])("after a rate limit doubles from half a second to eight, with a draw of %s as its jitter", (draw, pauses) => {
+        vi.spyOn(Math, "random").mockReturnValue(draw);
+        expect(pausesOf({ status: 429 }, [1, 2, 3, 4, 5, 6, 7])).toEqual(pauses);
+    });
+
+    it("is waited out before the node is asked again", async () => {
+        vi.useFakeTimers();
+        const client = failingThenServing([fakeLog(1n)], 1, () => Object.assign(new Error("RPC Request failed."), { code: 429 }));
+        const read = fetchLogsChunked(client, { address: CORE, fromBlock: 0n, toBlock: 5n, retryDelayMs: () => 1_000 });
+        await vi.advanceTimersByTimeAsync(999);
+        expect(client.getLogs).toHaveBeenCalledTimes(1);
+        await vi.advanceTimersByTimeAsync(1);
+        await expect(read).resolves.toHaveLength(1);
+        expect(client.getLogs).toHaveBeenCalledTimes(2);
+    });
+});
+
 describe("fetchLogsChunked on a pruned-history answer (publicnode's keyless Sepolia, code 4444)", () => {
     /** viem's wrapping of the node's JSON-RPC error: the code on the error and
      *  the node's message in `details`. */
@@ -380,7 +425,17 @@ describe("logReadRetry", () => {
         const wrapped = Object.assign(new Error("An unknown RPC error occurred."), { cause: Object.assign(new Error("HTTP request failed."), { status: 429 }) });
         expect(logReadRetry(wrapped)?.attempts).toBe(RATE_LIMIT_ATTEMPTS);
     });
+    it("names a rate limit by the JSON-RPC code 429 alone", () => {
+        expect(logReadRetry(Object.assign(new Error("RPC Request failed."), { code: 429 }))?.attempts).toBe(RATE_LIMIT_ATTEMPTS);
+    });
+    it.each([
+        { code: 3 }, { code: -32000 }, { code: 4900 },
+        { status: 400 }, { status: 401 }, { status: 404 }, { status: 500 }, { status: 503 },
+    ])("names no retry for %o, whose text says neither", (answer) => {
+        expect(logReadRetry(Object.assign(new Error("RPC Request failed."), answer))).toBeNull();
+    });
     it("backs a rate limit off further than pruned history, and never past its ceiling", () => {
+        vi.spyOn(Math, "random").mockReturnValue(0.5);
         const pruned = logReadRetry(Object.assign(new Error("x"), { code: 4444 }))!;
         const limited = logReadRetry(Object.assign(new Error("x"), { status: 429 }))!;
         expect(limited.delayMs(1)).toBeGreaterThanOrEqual(pruned.delayMs(1));
@@ -388,6 +443,7 @@ describe("logReadRetry", () => {
             expect(limited.delayMs(a + 1)).toBeGreaterThan(0);
             expect(limited.delayMs(a)).toBeLessThanOrEqual(8_000);
         }
+        vi.restoreAllMocks();
     });
     it("names no retry for a range cap, a revert or a malformed answer", () => {
         expect(logReadRetry(new Error("exceed maximum block range: 50000"))).toBeNull();
