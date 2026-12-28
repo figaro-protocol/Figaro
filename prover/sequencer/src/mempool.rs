@@ -1355,6 +1355,7 @@ fn commit_precedes(domain: &B256, c: &KernelOp, f: &KernelOp, touched: &HashSet<
 #[cfg(test)]
 mod tests {
     use super::*;
+    use alloy_primitives::U256;
     use figaro_prove_test::build_canonical_batch_input;
     use figaro_test_support::{CHAIN_ID, CORE};
 
@@ -1378,5 +1379,57 @@ mod tests {
             0,
             "the landed op's count is gone"
         );
+    }
+
+    /// An order submitted again while it waits takes the new payment itself,
+    /// and no other waiting order does: queued, deferred and isolated.
+    #[tokio::test]
+    async fn a_renewed_payment_lands_on_the_order_submitted_again_and_no_other() {
+        let order =
+            |salt: u64| crate::test_support::signed_canonical_commit(|c| c.salt = U256::from(salt));
+        let payment = |mark: u8| {
+            Some(OrderPayment {
+                provenance: Some(crate::fee::ProvenanceProof {
+                    agreement_hash: B256::repeat_byte(mark),
+                    process_design_hash: B256::repeat_byte(mark),
+                    inclusion_proof: Vec::new(),
+                }),
+                delegation: Some(vec![mark].into()),
+            })
+        };
+        for waits in ["queued", "deferred", "isolated"] {
+            let mp = Mempool::new(CHAIN_ID, CORE);
+            let first = mp.submit_with(order(1), payment(1)).await.unwrap().id;
+            let second = mp.submit_with(order(2), payment(2)).await.unwrap().id;
+            match waits {
+                "deferred" => {
+                    let drained = mp.drain().await;
+                    assert!(mp.defer(drained, Instant::now()).await.is_empty());
+                }
+                "isolated" => {
+                    let drained = mp.drain().await;
+                    assert!(mp.isolate(drained).await.is_empty());
+                }
+                _ => {}
+            }
+            // The second in line, so the other order stands ahead of it.
+            let again = mp.submit_with(order(2), payment(3)).await.unwrap();
+            assert!(again.duplicate, "{waits}");
+
+            let mut held = Vec::new();
+            loop {
+                let drained = mp.drain().await;
+                if drained.is_empty() {
+                    break;
+                }
+                held.extend(drained.into_iter().map(|p| (p.id, p.payment)));
+            }
+            held.sort_by_key(|(id, _)| *id);
+            assert_eq!(
+                held,
+                vec![(first, payment(1)), (second, payment(3))],
+                "{waits}"
+            );
+        }
     }
 }
