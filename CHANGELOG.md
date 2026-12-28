@@ -15,6 +15,16 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### Tests: two places on the relay's order-fee path that no test watched
+
+No source file changes, and the proof program is untouched. The relay's code was correct in both places;
+no test would have failed had it broken. A node that fails while a share's recipient is asked is a failed
+read, not that recipient's refusal, so the share does not go to the DAO
+(`a_recipient_the_node_could_not_ask_is_not_one_that_refused`). An order submitted again while it waits,
+queued, deferred or isolated, takes the new payment itself, and no other waiting order does
+(`a_renewed_payment_lands_on_the_order_submitted_again_and_no_other`). Each test was seen to fail in
+Prover CI with its mutant planted.
+
 ### Tests: the kernel's and the relay's removals that the mutation runs cleared
 
 No source file changes, and the proof program is untouched. Tests that restate what another test already
