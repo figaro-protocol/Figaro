@@ -32,6 +32,18 @@ describe("fetchProcessesResolved", () => {
         expect(client.readContract).toHaveBeenCalledWith(expect.objectContaining({ address: CORE, functionName: "processes", args: [word(1)] }));
     });
 
+    it("reads no log past the toBlock given", async () => {
+        const client = logClient({ processes: STATE, logs: LOGS });
+        const [r] = await fetchProcessesResolved(client, { core: CORE, batchVerifier: VERIFIER }, [word(3)], 0n, 8n);
+        expect(r).toEqual({ processId: word(3), resolved: false, resolvedBlock: null });
+    });
+
+    it('resolves toBlock "latest" once for both emitters', async () => {
+        const client = logClient({ processes: STATE, logs: LOGS });
+        await fetchProcessesResolved(client, { core: CORE, batchVerifier: VERIFIER }, [word(3)]);
+        expect(client.getBlockNumber).toHaveBeenCalledTimes(1);
+    });
+
     it("a process the getter shows open is not resolved, whatever a log says", async () => {
         // A node that answers with a ProcessResolved for an open process is
         // outvoted by the Core's own state.

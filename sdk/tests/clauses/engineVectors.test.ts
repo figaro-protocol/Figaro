@@ -516,7 +516,7 @@ const VALUE_CASES: { group: string; field: Field; values: unknown[] }[] = [
             "8828308281FFFFF", // resolution 8, upper case
             "8928308280fffff", // resolution 9, one past
             "8f28308280db6db", // resolution 15
-            "9828308281fffff", // mode 3, no cell
+            "9828308281fffff", // a reserved bit set, no cell
             "8828308281ffffe", // a digit past the resolution is not 7
             "g828308281fffff",
             "",
