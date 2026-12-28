@@ -2307,6 +2307,24 @@ mod tests {
         assert!(dropped[1].1.contains("payment fails"), "{}", dropped[1].1);
     }
 
+    /// A cap that startup could not hold to the block's limit is held to it on
+    /// the first tick that reads the block: past the headroom the relay stops,
+    /// with nothing sent.
+    #[tokio::test]
+    async fn the_first_tick_stops_a_relay_whose_cap_startup_could_not_check() {
+        let double = tick_double(tick_chain(1_000, vec![], 0)).await;
+        let mempool = queued([1]).await;
+        let mut relay = relay_on(&mempool, double.url.clone()).await;
+        // Past 95 percent of the double's 30,000,000.
+        relay.config.settle_gas_cap = 29_000_000;
+        let mut memory = crate::batch_loop::TickMemory::new(&relay.config);
+        let why = crate::batch_loop::tick(&relay, &mut memory)
+            .await
+            .expect_err("the relay stops");
+        assert!(why.contains("SETTLE_GAS_CAP"), "{why}");
+        assert!(landed_salts(&double).is_empty(), "nothing is sent");
+    }
+
     // Every operation reverts alone: each is dead-lettered alone, with the
     // reason that it reverted alone, none by the split budget, which a batch
     // of four never exhausts.

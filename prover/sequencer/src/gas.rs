@@ -561,6 +561,30 @@ mod tests {
     }
 
     #[test]
+    fn a_settle_cap_is_refused_past_the_blocks_headroom_and_not_at_it() {
+        let most = settle_gas_budget(30_000_000, u64::MAX);
+        assert_eq!(
+            refuse_settle_cap(most, 30_000_000),
+            Ok(()),
+            "a cap at the headroom runs"
+        );
+        assert!(
+            refuse_settle_cap(most + 1, 30_000_000).is_err(),
+            "a cap past the headroom is refused"
+        );
+    }
+
+    #[test]
+    fn an_operation_planned_at_the_cap_is_fit_and_one_gas_past_it_is_not() {
+        let cap = DEFAULT_SETTLE_GAS_CAP;
+        for (planned, unfit) in [(cap, false), (cap + 1, true)] {
+            let batch = figaro_prove_test::build_canonical_batch_input();
+            let trimmed = trim_ops_to_budget(batch, cap, cap, |_| Ok(planned)).unwrap();
+            assert_eq!(trimmed.unfit.is_some(), unfit, "planned at {planned}");
+        }
+    }
+
+    #[test]
     fn the_resolve_capacity_is_one_position_an_order_and_one_for_the_buyer_over_the_framing() {
         // A resolve of n orders nets n + 1 positions and publishes n
         // commitments in its stream; the bound is the largest n whose
