@@ -86,6 +86,22 @@ pub fn hex_value(bytes: &[u8]) -> Value {
     Value::String(format!("0x{}", hex::encode(bytes)))
 }
 
+/// The answer to an `eth_getCode`: no code for an account in `codeless`, some
+/// for any other.
+pub fn code_answer(params: &Value, codeless: &[Address]) -> Answer {
+    let asked: Address = params[0]
+        .as_str()
+        .expect("an eth_getCode names its account")
+        .parse()
+        .unwrap();
+    let code = if codeless.contains(&asked) {
+        "0x"
+    } else {
+        "0x60"
+    };
+    Ok(Value::String(code.to_string()))
+}
+
 /// An `eth_call`'s target: all there is to read of a transfer that carries
 /// no input.
 pub fn callee_of(params: &Value) -> Address {
