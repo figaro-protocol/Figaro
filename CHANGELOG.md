@@ -15,6 +15,16 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### Tests: the relay's payment gate at startup, its settle cap and accounts without code
+
+No source file changes, and the proof program is untouched. The relay's code was correct in each place; no
+test of the crate would have failed had it broken. The relay program is now started against a stand-in node:
+with every recipient set its orders pay, with none set it serves and builds no payment gate, and with an
+operator account that holds no code it refuses to start. The contracts the landing calls that hold no code
+are named by role. A settle cap past the block's headroom is refused, at startup's check and on the first
+tick that reads the block, and an operation planned at exactly the cap is not dead-lettered. Each test was
+seen to fail in Prover CI with its mutant planted.
+
 ### Tests: two places on the relay's order-fee path that no test watched
 
 No source file changes, and the proof program is untouched. The relay's code was correct in both places;
