@@ -15,6 +15,16 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### Tests: places in the SDK's Uniswap v3 arithmetic that no test watched
+
+A mutation run left changes to `sdk/src/uniswap-v3/math.ts` that no test failed under. The code was
+correct; the tests were silent. Some of those changes would have priced a swap's input wrong by a large
+factor. `sdk/tests/uniswapV3Quote.test.ts` now holds the arithmetic on pools whose positions are wide
+apart or full-range, on very cheap tokens and very deep pools, on an empty stretch, a full bitmap word,
+the exact edge of a range and both ends of the price range, on a walk that runs out of liquidity, and on
+the exported functions called directly. The expected figures for made-up pools come from the
+constant-liquidity formulas of a single range, not from a recorded pool or the code's own answers.
+
 ### Site tests: three tests the SDK's own tests also hold are removed
 
 The site's copies of the member catalog parser's two cases, of `readBlockHints` given an unknown `combine`,
