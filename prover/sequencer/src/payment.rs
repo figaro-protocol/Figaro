@@ -742,7 +742,8 @@ pub(crate) fn test_delegation(delegate: Address, delegator: Address, mark: u8) -
 mod tests {
     use super::*;
     use crate::rpc_double::{
-        block_at, call_of, callee_of, hex_value, reverted, serve, unserved, RpcDouble, BASE_FEE,
+        block_at, call_of, callee_of, code_answer, hex_value, reverted, serve, unserved, RpcDouble,
+        BASE_FEE,
     };
     use crate::test_support::{
         commitment_of, ids_of, signed_canonical_commit, test_gate, MULTICALL3, UNREACHABLE_RPC,
@@ -1153,6 +1154,26 @@ mod tests {
                 "{why}"
             );
         }
+    }
+
+    /// Each contract the landing calls that holds no code is named by its
+    /// role, and one that holds code is not.
+    #[tokio::test]
+    async fn the_landings_contracts_without_code_are_named_by_role() {
+        let gate = test_gate(String::new());
+        let codeless = [gate.operator, gate.key_registry];
+        let double = serve(move |method, params| match method {
+            "eth_getCode" => code_answer(params, &codeless),
+            other => unserved(other),
+        })
+        .await;
+        assert_eq!(
+            missing_code(&test_gate(double.url.clone())).await,
+            Ok(vec![
+                ("operator", gate.operator),
+                ("KeyRegistry", gate.key_registry)
+            ])
+        );
     }
 
     /// The bundle draws each delegation for exactly its order's charge,
