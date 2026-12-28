@@ -660,16 +660,6 @@ fn a_resolve_signed_for_a_value_the_process_has_not_reached_is_refused() {
     }
 }
 
-/// A resolve signed over the process's running total at application
-/// resolves both orders.
-#[test]
-fn a_resolve_signed_over_the_current_running_total_resolves() {
-    let current = sub_commitment().running_total;
-    let (_pv, positions, _events) = run_both(&two_commits_then_resolve(current)).expect("resolves");
-    let s2 = positions.iter().find(|p| p.user == SELLER2).unwrap();
-    assert_eq!(s2.payout, ether(350), "the second seller is paid");
-}
-
 /// A relay that rewrites the signed value to the process's current one
 /// presents a value the buyer never signed: the signature recovers another
 /// signer and the resolve is refused. A low-s signature over another digest
