@@ -1113,6 +1113,48 @@ mod tests {
         }
     }
 
+    /// A node that fails while a share's recipient is asked has refused
+    /// nothing: the plan is a failed read, on which nothing is sent, and the
+    /// share does not go to the DAO.
+    #[tokio::test]
+    async fn a_recipient_the_node_could_not_ask_is_not_one_that_refused() {
+        let (proof, root) = provenance(B256::repeat_byte(0x01));
+        let gate = test_gate(String::new());
+        for unanswered in [DESIGNER, gate.founder] {
+            let registry = gate.key_registry;
+            let double = serve(move |method, params| match method {
+                "eth_getBlockByNumber" => Ok(block_at(1)),
+                "eth_call" if callee_of(params) == registry => {
+                    Ok(hex_value(&(DESIGNER, 7u64, false).abi_encode()))
+                }
+                "eth_call" if callee_of(params) == unanswered => {
+                    Err((-32000, "header not found".to_string()))
+                }
+                "eth_call" => Ok(serde_json::json!("0x")),
+                other => unserved(other),
+            })
+            .await;
+            let named = OrderPayment {
+                provenance: Some(proof.clone()),
+                delegation: None,
+            };
+            let planned = plan_charges(
+                &test_gate(double.url.clone()),
+                &[pending(
+                    1,
+                    signed_canonical_commit(|c| c.checkout_hash = root),
+                    Some(named),
+                )],
+            )
+            .await;
+            let why = planned.expect_err("a recipient nobody could ask is a failed read");
+            assert!(
+                why.starts_with("a share's simulation read failed: "),
+                "{why}"
+            );
+        }
+    }
+
     /// The bundle draws each delegation for exactly its order's charge,
     /// between the two hooks that hold the operator's balance to their sum,
     /// pays three transfers for every order, the designer's, the DAO's and
