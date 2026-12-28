@@ -141,10 +141,10 @@ Compute the root from the *raw* process design, before any buyer, catalog, or pr
 
 ## Document anchoring — the public/withheld seam
 
-The chain holds fingerprints, never preimages, so each clause is anchored by its `hashClauseData` while its content lives off-chain on IPFS. A clause takes one of two forms, and the merkle leaf is identical either way:
+The chain holds fingerprints, never preimages, so each clause is anchored by its `hashClauseData` while its content lives off-chain. A clause takes one of two forms, and the merkle leaf is identical either way:
 
 - **Public** — the clause carries plaintext `data`, pinned as plaintext, and `hashClauseData` is computed from it. A reader fetches the bytes, hashes them back, and decodes against the spec.
-- **Withheld** — the clause carries a `dataHash` fingerprint in place of `data` (paid-edge or private content), pinned encrypted. It contributes the exact same leaf, so the agreement root is unchanged — a party can publish or verify the agreement's structure while keeping the plaintext off every public surface.
+- **Withheld** — the clause carries a `dataHash` fingerprint in place of `data` (paid-edge or private content). The content is not pinned: it stays with the parties, to seal, disclose in part or sell. The clause contributes the exact same leaf, so the agreement root is unchanged — a party can publish or verify the agreement's structure while keeping the plaintext off every public surface.
 
 **A clause carries `data` XOR `dataHash`, never both.** The hashing function refuses a clause with both, at the hashing locus, so no consumer — leaf, root, or the sign gate — can pass a clause that signs one thing and shows another (`hashClauseData` `sdk/src/agreement.ts:326`). Per-field disposition (`"public"` default, or `"private"`) is declared in the spec and governs publication and grain policy; the chain carries only the clause data hash either way. Withholding is fail-closed: an unknown spec, or any private field in the encoded set, publishes nothing, and a lookup that resolves empty reads as absence.
 

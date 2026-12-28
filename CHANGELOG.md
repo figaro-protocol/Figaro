@@ -15,6 +15,14 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### The token report's fifth property in the design decisions, and what happens to withheld content
+
+`docs/DESIGN_DECISIONS.md` § 9 names a call to an account's code on a transfer among what a party reads
+about a token before it signs. The clause format's `disposition` description and the manual's clauses page
+say what the code does with private content: none of it is pinned, a public place carries only the
+fingerprint, and the content stays with the parties. `sdk/src/tokenReport.ts` declares its `transfer` and
+`transferFrom` ABI once. No behaviour, hash or contract changes.
+
 ### Site tests: three tests the SDK's own tests also hold are removed
 
 The site's copies of the member catalog parser's two cases, of `readBlockHints` given an unknown `combine`,

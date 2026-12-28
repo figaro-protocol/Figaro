@@ -327,9 +327,10 @@ two Nash equilibria do not need. Paying a share pro rata when a token shrinks
 balances would break the exact refund they rest on. So the closing
 pays every party in one transaction or reverts whole, and the token's issuer
 stays a term the parties accepted. A party's guard is to read what the token's
-contract can do, a blocklist, a pause, an upgrade or a fee-on-transfer, before
-it signs; the SDK's `readTokenReport` (`sdk/src/tokenReport.ts`) is one
-builder's tool for that read.
+contract can do, a blocklist, a pause, an upgrade, a fee-on-transfer or a call
+to an account's code on a transfer, before it signs; the SDK's
+`readTokenReport` (`sdk/src/tokenReport.ts`) is one builder's tool for that
+read.
 
 ---
 
