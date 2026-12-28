@@ -276,7 +276,32 @@ jobs:
 
             - name: cargo test (figaro-sequencer, figaro-prove-test)
               working-directory: ./prover
-              run: cargo test --locked -p figaro-sequencer -p figaro-prove-test
+              run: |
+                  # DO NOT MERGE: each mutant planted alone, then the relay's tests.
+                  s=sequencer/src
+                  plant() {
+                    name="$1"; file="$2"; expr="$3"
+                    echo "=================== PLANTED $name"
+                    sed -i "$expr" "$file"
+                    if git diff --quiet -- "$file"; then echo "NOT PLANTED $name"; exit 1; fi
+                    git diff -U0 -- "$file"
+                    cargo test --locked --no-fail-fast -p figaro-sequencer > /tmp/planted.log 2>&1 || true
+                    grep -E "^test .* FAILED|panicked at|^error(\[|:)|assertion|the relay stops|test result: FAILED" -A3 /tmp/planted.log | cut -c1-600 || echo "NOTHING FAILED under $name"
+                    git checkout -- "$file"
+                  }
+                  echo "=================== BASELINE"
+                  cargo test --locked -p figaro-sequencer -p figaro-prove-test
+                  plant main.rs:337:34 $s/main.rs 's/let funding = (verifier_addr != Address::ZERO)/let funding = (verifier_addr == Address::ZERO)/'
+                  plant main.rs:355:41 $s/main.rs 's/\.filter(|(_, address)| \*address != Address::ZERO)/.filter(|(_, address)| *address == Address::ZERO)/'
+                  plant main.rs:370:39 $s/main.rs 's/(funding.is_some() \&\& set == recipients.len())/(funding.is_some() || set == recipients.len())/'
+                  plant main.rs:370:46 $s/main.rs 's/(funding.is_some() \&\& set == recipients.len())/(funding.is_some() \&\& set != recipients.len())/'
+                  plant main.rs:388:28 $s/main.rs 's/Ok(missing) if missing.is_empty() =>/Ok(missing) if true =>/'
+                  plant payment.rs:393:5 $s/payment.rs '/^pub async fn missing_code(/a return Ok(vec![]);'
+                  plant gas.rs:354:5 $s/gas.rs '/^pub fn refuse_settle_cap(/a return Ok(());'
+                  plant 'gas.rs:354:23==' $s/gas.rs 's/if settle_gas_cap > settle_gas_budget(/if settle_gas_cap == settle_gas_budget(/'
+                  plant 'gas.rs:354:23>=' $s/gas.rs 's/if settle_gas_cap > settle_gas_budget(/if settle_gas_cap >= settle_gas_budget(/'
+                  plant gas.rs:469:24 $s/gas.rs 's/if first_alone > cap {/if first_alone >= cap {/'
+                  plant batch_loop.rs:312:16 $s/batch_loop.rs 's/if !\*cap_checked {/if *cap_checked {/'
 
             - name: Install Foundry
               uses: ./.github/actions/foundry
