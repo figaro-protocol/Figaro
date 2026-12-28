@@ -4281,7 +4281,7 @@ async fn start_relay(node: &str, settings: &[(&str, String)]) -> (String, Option
     let cache = support::temp_path("vkey-cache");
     let dir = cache.join("figaro-sequencer");
     std::fs::create_dir_all(&dir).unwrap();
-    let elf = sp1_sdk::include_elf!("figaro-prover");
+    let elf = figaro_prove_test::guest_elf();
     let name = format!(
         "figaro-sequencer-vkey-{:x}-{}",
         keccak256(&elf[..]),

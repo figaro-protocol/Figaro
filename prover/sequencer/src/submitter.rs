@@ -2313,7 +2313,11 @@ mod tests {
     #[tokio::test]
     async fn the_first_tick_stops_a_relay_whose_cap_startup_could_not_check() {
         let double = tick_double(tick_chain(1_000, vec![], 0)).await;
-        let mempool = queued([1]).await;
+        let mempool = queued([]).await;
+        mempool
+            .submit(crate::test_support::signed_canonical_commit(|_| {}))
+            .await
+            .expect("admitted");
         let mut relay = relay_on(&mempool, double.url.clone()).await;
         // Past 95 percent of the double's 30,000,000.
         relay.config.settle_gas_cap = 29_000_000;
