@@ -41,6 +41,12 @@ jobs:
                   if ! gh issue view "$NUMBER" -R "$REPO" --json labels --jq '.labels[].name' | grep -qxE 'monitor|ci|digest|triage'; then
                       echo "no routine label"; exit 0
                   fi
+                  # A mutation run ends in failure whenever a mutant is uncaught: that is
+                  # its report, read against its pair, not an alert. Its setup failures
+                  # are found when the run is read.
+                  case "$TITLE" in
+                      "CI: "*"Mutation"*"(dispatch) failed"*) echo "a mutation run's report"; exit 0 ;;
+                  esac
                   if gh issue view "$NUMBER" -R "$REPO" --json comments --jq '.comments[].body' | grep -qF "$marker"; then
                       echo "already notified"; exit 0
                   fi
