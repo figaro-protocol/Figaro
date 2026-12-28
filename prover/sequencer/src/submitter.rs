@@ -1947,6 +1947,8 @@ mod tests {
         timestamp: u64,
         offenders: Vec<u64>,
         refuse_next: usize,
+        /// The next send lands and its answer is lost on the way back.
+        lose_next_answer: bool,
     }
 
     fn relay_account() -> Address {
@@ -1990,9 +1992,21 @@ mod tests {
     async fn tick_double(
         chain: std::sync::Arc<std::sync::Mutex<TickChain>>,
     ) -> crate::rpc_double::RpcDouble {
+        tick_double_with(chain, |_, _| None).await
+    }
+
+    /// `tick_double`, with `first` answering ahead of it whatever it answers
+    /// at all.
+    async fn tick_double_with(
+        chain: std::sync::Arc<std::sync::Mutex<TickChain>>,
+        first: impl Fn(&str, &serde_json::Value) -> Option<crate::rpc_double::Answer>
+            + Send
+            + Sync
+            + 'static,
+    ) -> crate::rpc_double::RpcDouble {
         use crate::rpc_double::{call_of, hex_value, reverted, serve, unserved};
         use alloy::sol_types::{SolCall, SolValue};
-        serve(move |method, params| match method {
+        let usual = move |method: &str, params: &serde_json::Value| match method {
             "eth_call" => {
                 let to = crate::rpc_double::callee_of(params);
                 if to == relay_account() {
@@ -2043,13 +2057,19 @@ mod tests {
                 let call = settle_of(tx.input());
                 let pv = figaro_kernel::types::PublicValues::abi_decode(&call.publicValues)
                     .expect("public values");
-                chain.lock().unwrap().root = pv.new_state_root;
-                Ok(serde_json::json!(alloy::primitives::keccak256(&raw)))
+                let mut chain = chain.lock().unwrap();
+                chain.root = pv.new_state_root;
+                if std::mem::take(&mut chain.lose_next_answer) {
+                    Err((-32000, "connection reset by peer".to_string()))
+                } else {
+                    Ok(serde_json::json!(alloy::primitives::keccak256(&raw)))
+                }
             }
             "eth_getTransactionReceipt" => Ok(landed_receipt(&params[0], true)),
             other => send_answers(other, params).unwrap_or_else(|| unserved(other)),
-        })
-        .await
+        };
+        serve(move |method, params| first(method, params).unwrap_or_else(|| usual(method, params)))
+            .await
     }
 
     /// The prover a test's tick runs: `executed_batch`.
@@ -2100,6 +2120,7 @@ mod tests {
             timestamp,
             offenders,
             refuse_next,
+            lose_next_answer: false,
         }))
     }
 
@@ -2437,6 +2458,368 @@ mod tests {
         assert_eq!(named, ids, "every operation, each once: {dropped:?}");
         for (id, why) in &dropped {
             assert!(why.contains("alone"), "operation {id}: {why}");
+        }
+    }
+
+    // ── What a tick does with what it does not send ───────────────────
+
+    /// The canonical order's commit and the seller's attestation on it, in a
+    /// mempool, the commit with `payment` beside it: the two ids.
+    async fn commit_and_attestation(
+        payment: Option<payment::OrderPayment>,
+    ) -> (crate::mempool::Mempool, u64, u64) {
+        let ops = figaro_prove_test::build_canonical_batch_input().operations;
+        let mempool = queued([]).await;
+        let commit = mempool.submit_with(ops[0].clone(), payment).await.unwrap();
+        let attestation = mempool.submit(ops[1].clone()).await.unwrap();
+        (mempool, commit.id, attestation.id)
+    }
+
+    /// One tick of `relay`, with nothing carried in from an earlier one.
+    async fn one_tick(relay: &crate::batch_loop::Relay) {
+        let mut memory = crate::batch_loop::TickMemory::new(&relay.config);
+        crate::batch_loop::tick(relay, &mut memory)
+            .await
+            .expect("the relay runs");
+    }
+
+    /// The answer to a bond's funding read, `balanceOf` or `allowance`:
+    /// what `held` gives for the token, a failed read for `None`.
+    fn funding_read(
+        method: &str,
+        params: &serde_json::Value,
+        held: impl Fn(Address) -> Option<U256>,
+    ) -> Option<crate::rpc_double::Answer> {
+        use alloy::sol_types::{SolCall, SolValue};
+        if method != "eth_call" {
+            return None;
+        }
+        let (token, input) = crate::rpc_double::call_of(params);
+        let reads = [
+            IERC20Funding::balanceOfCall::SELECTOR,
+            IERC20Funding::allowanceCall::SELECTOR,
+        ];
+        if !reads.iter().any(|selector| input.starts_with(selector)) {
+            return None;
+        }
+        Some(match held(token) {
+            Some(amount) => Ok(crate::rpc_double::hex_value(&amount.abi_encode())),
+            None => crate::rpc_double::reverted(),
+        })
+    }
+
+    /// The failure log's entry for operation `id`.
+    async fn reason_of(relay: &crate::batch_loop::Relay, id: u64) -> String {
+        let dropped = relay.failures.dropped_ops().await;
+        let found = dropped.iter().find(|(named, _)| *named == id);
+        found
+            .unwrap_or_else(|| panic!("{id} is not on the log: {dropped:?}"))
+            .1
+            .clone()
+    }
+
+    // A commit dropped at formation, unfunded or unpaid, each the only kind
+    // of drop in its tick: the attestation on its order is dead-lettered
+    // with it, and says what it was built on.
+    #[tokio::test]
+    async fn an_attestation_on_a_commit_dropped_unfunded_or_unpaid_is_dead_lettered_with_it() {
+        for (dropped_as, said) in [("unfunded", "unfunded"), ("unpaid", "payment fails")] {
+            let double = tick_double_with(tick_chain(1_000, vec![], 0), |method, params| {
+                funding_read(method, params, |_| Some(U256::ZERO))
+            })
+            .await;
+            let delegation = (dropped_as == "unpaid").then(unpaying_delegation);
+            let (mempool, commit, attestation) =
+                commit_and_attestation(Some(payment::OrderPayment {
+                    provenance: None,
+                    delegation,
+                }))
+                .await;
+            let mut relay = relay_on(&mempool, double.url.clone()).await;
+            if dropped_as == "unpaid" {
+                relay.payments = Some(paid_gate(double.url.clone()));
+            } else {
+                relay.funding = Some(gate(double.url.clone()));
+            }
+            one_tick(&relay).await;
+            let why = reason_of(&relay, commit).await;
+            assert!(why.contains(said), "{dropped_as}: {why}");
+            let why = reason_of(&relay, attestation).await;
+            assert!(
+                why.starts_with("built on an operation dropped at batch formation"),
+                "{dropped_as}: {why}"
+            );
+            assert_eq!(mempool.len().await, 0, "{dropped_as}");
+        }
+    }
+
+    // A funding read that fails is the only thing set aside in the tick: the
+    // commit and the attestation on its order both wait, and nothing is
+    // recorded against either.
+    #[tokio::test]
+    async fn a_commit_whose_funding_cannot_be_read_waits_with_what_is_built_on_it() {
+        let double = tick_double_with(tick_chain(1_000, vec![], 0), |method, params| {
+            funding_read(method, params, |_| None)
+        })
+        .await;
+        let (mempool, ..) = commit_and_attestation(None).await;
+        let mut relay = relay_on(&mempool, double.url.clone()).await;
+        relay.funding = Some(gate(double.url.clone()));
+        one_tick(&relay).await;
+        assert_eq!(mempool.len().await, 2, "both are deferred");
+        assert_eq!(relay.failures.snapshot().await.0, 0);
+        assert!(landed_salts(&double).is_empty());
+    }
+
+    // Under a cap no resolve fits, the commit is set aside as too large and
+    // the attestation on its order goes with it.
+    #[tokio::test]
+    async fn an_attestation_on_a_commit_past_the_resolve_capacity_is_dead_lettered_with_it() {
+        let double = tick_double(tick_chain(1_000, vec![], 0)).await;
+        let (mempool, commit, attestation) = commit_and_attestation(None).await;
+        let mut relay = relay_on(&mempool, double.url.clone()).await;
+        relay.config.settle_gas_cap = 100_000;
+        one_tick(&relay).await;
+        assert!(reason_of(&relay, commit).await.contains("would grow"));
+        let why = reason_of(&relay, attestation).await;
+        assert!(
+            why.starts_with("built on a commit that would grow"),
+            "{why}"
+        );
+        assert_eq!(mempool.len().await, 0);
+    }
+
+    /// The gas one tick plans the settle of the first `n` root commits at,
+    /// their payments apart.
+    fn planned_commits(n: u64) -> u64 {
+        let input = crate::assembler::assemble_batch(
+            figaro_test_support::CHAIN_ID,
+            figaro_test_support::CORE,
+            1_000,
+            (1..=n).map(signed_root_commit).collect(),
+            figaro_kernel::state::KernelState::default().to_snapshot(),
+        );
+        let run = crate::prover::execute(&input).expect("the commits apply");
+        settle_plan(
+            &run.positions,
+            &run.events,
+            &run.public_values_bytes,
+            crate::prover::proof_calldata_len(),
+            &run.operations_bytes,
+        )
+        .expect("a plan")
+    }
+
+    /// Commits `1..=waiting` in a relay whose chain's block leaves a tick the
+    /// budget `budget`, after one tick: the salts it landed, and the relay.
+    async fn ticked_under(
+        budget: u64,
+        waiting: u64,
+        paid: bool,
+    ) -> (Vec<u64>, crate::batch_loop::Relay) {
+        // A tick plans under 95 percent of the block's limit.
+        let limit = (budget / 95 + 1) * 100;
+        let double = tick_double_with(
+            tick_chain(1_000, vec![], 0),
+            move |method, _| match method {
+                "eth_getBlockByNumber" => {
+                    let mut block = block_at(1_000);
+                    block["gasLimit"] = serde_json::json!(format!("0x{limit:x}"));
+                    Some(Ok(block))
+                }
+                // Under the batch's ceiling, however small the budget.
+                "eth_estimateGas" => Some(Ok(serde_json::json!("0x186a0"))),
+                _ => None,
+            },
+        )
+        .await;
+        let mempool = queued([]).await;
+        let delegation = payment::test_delegation(relay_account(), payer(), 0x01);
+        for salt in 1..=waiting {
+            let beside = paid.then(|| payment::OrderPayment {
+                provenance: None,
+                delegation: Some(delegation.clone()),
+            });
+            mempool
+                .submit_with(signed_root_commit(salt), beside)
+                .await
+                .unwrap();
+        }
+        let mut relay = relay_on(&mempool, double.url.clone()).await;
+        relay.config.settle_gas_cap_checked = true;
+        relay.payments = paid.then(|| paid_gate(double.url.clone()));
+        one_tick(&relay).await;
+        (landed_salts(&double), relay)
+    }
+
+    // A budget that holds two of three commits: the two land, the third goes
+    // back to the queue, nothing is recorded against it, and the next tick's
+    // drain holds it.
+    #[tokio::test]
+    async fn a_batch_cut_to_the_budget_lands_its_prefix_and_the_rest_wait() {
+        let (landed, relay) = ticked_under(planned_commits(2), 3, false).await;
+        assert_eq!(landed, vec![1, 2]);
+        assert_eq!(relay.failures.snapshot().await.0, 0);
+        let waiting = relay.mempool.drain().await;
+        assert_eq!(
+            waiting.iter().map(|p| salt_of(&p.op)).collect::<Vec<_>>(),
+            vec![3]
+        );
+    }
+
+    // A budget that holds one paid commit, though it would hold both commits'
+    // settle without their payments: one lands and one waits.
+    #[tokio::test]
+    async fn a_paid_batch_is_cut_to_the_budget_with_its_payments_gas_counted() {
+        let budget = planned_commits(1) + crate::gas::payments_gas(1);
+        assert!(planned_commits(2) < budget, "the settle alone fits");
+        let (landed, relay) = ticked_under(budget, 2, true).await;
+        assert_eq!(landed, vec![1]);
+        assert_eq!(relay.mempool.len().await, 1);
+    }
+
+    // A send that never reached the chain is the node's trouble, not the
+    // chain's refusal: the batch is queued again whole, nothing is recorded,
+    // and the next tick sends it whole.
+    #[tokio::test]
+    async fn a_batch_whose_send_fails_in_transport_is_queued_again_and_lands_whole() {
+        let failed = std::sync::atomic::AtomicBool::new(false);
+        let double = tick_double_with(tick_chain(1_000, vec![], 0), move |method, _| {
+            (method == "eth_estimateGas" && !failed.swap(true, std::sync::atomic::Ordering::SeqCst))
+                .then(|| Err((-32000, "connection reset by peer".to_string())))
+        })
+        .await;
+        let mempool = queued(1..=2).await;
+        let relay = relay_on(&mempool, double.url.clone()).await;
+        one_tick(&relay).await;
+        assert_eq!(mempool.len().await, 2);
+        assert_eq!(relay.failures.snapshot().await.0, 0);
+        one_tick(&relay).await;
+        assert_eq!(landed_salts(&double), vec![1, 2]);
+        assert_eq!(double.calls_to("eth_sendRawTransaction").len(), 1);
+    }
+
+    // The batch's state is held before it is sent: a send that lands with its
+    // answer lost is recognised by the verifier's root and adopted.
+    #[tokio::test]
+    async fn a_batch_that_lands_with_its_answer_lost_is_adopted_from_the_held_state() {
+        let chain = tick_chain(1_000, vec![], 0);
+        chain.lock().unwrap().lose_next_answer = true;
+        let double = tick_double(chain.clone()).await;
+        let mempool = queued(1..=1).await;
+        let relay = relay_on(&mempool, double.url.clone()).await;
+        one_tick(&relay).await;
+        assert_eq!(*relay.batch_count.read().await, 1);
+        assert_eq!(mempool.len().await, 0, "nothing is queued again");
+        let root = chain.lock().unwrap().root;
+        assert_eq!(relay.state_mirror.state_root().await, root);
+    }
+
+    // The verifier's root is read before anything is built: on a root the
+    // relay holds no state for, nothing is sent and the queue is left alone.
+    #[tokio::test]
+    async fn no_batch_is_built_on_a_verifier_root_the_relay_does_not_hold() {
+        let chain = tick_chain(1_000, vec![], 0);
+        chain.lock().unwrap().root = B256::repeat_byte(0x77);
+        let double = tick_double(chain).await;
+        let mempool = queued(1..=1).await;
+        let relay = relay_on(&mempool, double.url.clone()).await;
+        one_tick(&relay).await;
+        assert!(double.calls_to("eth_estimateGas").is_empty());
+        assert!(landed_salts(&double).is_empty());
+        assert_eq!(mempool.len().await, 1);
+        let why = relay.failures.snapshot().await.1.unwrap();
+        assert!(why.contains("not a state this relay holds"), "{why}");
+    }
+
+    // A refusal that names one operation of two: the named one is recorded
+    // and the other is queued again, and lands.
+    #[tokio::test]
+    async fn after_a_refusal_that_names_one_operation_the_other_is_queued_again_and_lands() {
+        let double = tick_double(tick_chain(1_000, vec![], 1)).await;
+        let mempool = queued([]).await;
+        let ops = figaro_prove_test::build_canonical_batch_input().operations;
+        mempool.submit(ops[0].clone()).await.unwrap();
+        let named = mempool
+            .submit(figaro_prove_test::wallet_code_attestation_of(
+                figaro_kernel::types::AttesterRole::Seller,
+                b"approval",
+            ))
+            .await
+            .unwrap();
+        let relay = relay_on(&mempool, double.url.clone()).await;
+        one_tick(&relay).await;
+        assert!(reason_of(&relay, named.id).await.contains("wallet-code"));
+        assert_eq!(mempool.len().await, 1, "the commit is queued again");
+        one_tick(&relay).await;
+        assert_eq!(double.calls_to("eth_sendRawTransaction").len(), 1);
+        assert_eq!(relay.state_mirror.snapshot().await.processes.len(), 1);
+    }
+
+    // The re-read after a refusal finds one commit's funding withdrawn and
+    // cannot read the other's: the first is the revoker's and dead-lettered,
+    // the second is queued again.
+    #[tokio::test]
+    async fn after_a_refusal_the_wallet_that_revoked_is_dropped_and_the_unread_one_queued_again() {
+        use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+        let (revokes, unread) = (Address::repeat_byte(0x71), Address::repeat_byte(0x72));
+        let refused = AtomicBool::new(false);
+        let double = tick_double_with(tick_chain(1_000, vec![], 0), move |method, params| {
+            if method == "eth_estimateGas" && !refused.swap(true, SeqCst) {
+                return Some(crate::rpc_double::reverted());
+            }
+            funding_read(method, params, |token| {
+                if !refused.load(SeqCst) {
+                    Some(U256::MAX)
+                } else {
+                    (token != unread).then_some(U256::ZERO)
+                }
+            })
+        })
+        .await;
+        let mempool = queued([]).await;
+        let mut ids = Vec::new();
+        for token in [revokes, unread] {
+            let op = crate::test_support::signed_canonical_commit(|c| c.token = token);
+            ids.push(mempool.submit(op).await.unwrap().id);
+        }
+        let mut relay = relay_on(&mempool, double.url.clone()).await;
+        relay.funding = Some(gate(double.url.clone()));
+        one_tick(&relay).await;
+        let why = reason_of(&relay, ids[0]).await;
+        assert!(why.starts_with("revoked after the funding check"), "{why}");
+        assert_eq!(relay.failures.snapshot().await.0, 1);
+        assert_eq!(mempool.len().await, 1, "the unread wallet's waits");
+    }
+
+    // A verdict is named when it dead-letters anyone or queues anyone again,
+    // either alone, and a revoker or a refusing wallet's code is named with
+    // no other kind beside it.
+    #[test]
+    fn a_refusal_that_names_anyone_leaves_the_rest_queued_and_the_named_recorded() {
+        let attestation = || pending(1, wallet_code_attestation(Address::repeat_byte(0xA1)));
+        let commit = || pending(2, crate::test_support::signed_canonical_commit(|_| {}));
+        let order = [attestation().key, commit().key];
+
+        assert!(!RevertVerdict::default().named());
+        let only_queued = RevertVerdict {
+            requeue: vec![commit()],
+            ..Default::default()
+        };
+        assert!(only_queued.named());
+        let only_dead =
+            classify_deterministic_revert(&order, vec![attestation()], vec![], vec![], vec![]);
+        assert!(only_dead.requeue.is_empty() && only_dead.named());
+
+        let revoked = (attestation(), "short".to_string(), payer());
+        let code = (attestation(), "no magic value".to_string());
+        for (revoked, code) in [(vec![revoked], vec![]), (vec![], vec![code])] {
+            let verdict =
+                classify_deterministic_revert(&order, vec![commit()], revoked, vec![], code);
+            let dead: Vec<u64> = verdict.dead.iter().map(|(p, ..)| p.id).collect();
+            assert_eq!(dead, vec![1]);
+            assert_eq!(crate::test_support::ids_of(&verdict.requeue), vec![2]);
+            assert!(verdict.isolate.is_empty());
         }
     }
 

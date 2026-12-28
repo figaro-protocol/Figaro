@@ -2470,6 +2470,20 @@ fn split_alone(
     (reasons(deferrable), reasons(refused), reasons(built_on))
 }
 
+// A landed root commit sent again is refused for good, and takes nothing
+// that names its process with it: the process is there.
+#[test]
+fn a_replayed_root_commit_of_a_landed_process_takes_no_waiting_order_with_it() {
+    let (root_op, _, _, sub, ..) = two_order_process();
+    let root_only = landed_after(vec![root_op.clone()]);
+    let fifth = alloy_primitives::U256::from(5u64);
+    let later = signed_commit_of(&extending(&sub, sub.running_total, fifth, 1));
+    let (d, r, built_on) = split_alone(1001, &root_only, vec![root_op, later]);
+    assert_eq!(r.len(), 1, "{r:?}");
+    assert!(built_on.is_empty(), "{built_on:?}");
+    assert_eq!(d.len(), 1, "{d:?}");
+}
+
 #[test]
 fn a_refusal_is_classified_on_the_fields_it_carries() {
     let (root_op, sub_op, root, sub, process_id, resolve_sig) = two_order_process();
@@ -2550,10 +2564,11 @@ fn a_refusal_is_classified_on_the_fields_it_carries() {
     };
     let foreign = resolve_of(process_id, root.payment, vec![elsewhere], root_sig.clone());
     let own = resolve_of(process_id, root.payment, vec![sub.clone()], root_sig);
-    let (d, r, _) = split_alone(1001, &root_only, vec![foreign, own]);
-    assert_eq!(r.len(), 1, "{r:?}");
+    let (d, r, _) = split_alone(1001, &root_only, vec![foreign]);
+    assert!(d.is_empty(), "{d:?}");
     assert!(r[0].contains("OrderNotCommitted"), "{r:?}");
-    assert_eq!(d.len(), 1, "{d:?}");
+    let (d, r, _) = split_alone(1001, &root_only, vec![own]);
+    assert!(r.is_empty(), "{r:?}");
     assert!(d[0].contains("OrderNotCommitted"), "{d:?}");
 
     // A resolve signed over a value beyond a resolved process's frozen one
@@ -4027,6 +4042,12 @@ async fn admission_knows_a_process_in_flight_and_one_the_relay_holds() {
         status,
         StatusCode::OK,
         "an attestation on an order in flight: {json}"
+    );
+    let (status, json) = submit(&app, &two_order_process().1).await;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "a sub-order of a process in flight: {json}"
     );
     // Held: the process behind the verifier's root, nothing queued.
     let state = AppState {
