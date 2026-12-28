@@ -17,12 +17,13 @@
  * The read's ladder is `RegistryListState`'s: no token named renders nothing
  * (absent), a read in flight the loading line, a read that reached no block
  * the one line of `NetworkReadFailedNotice`, no finding the empty sentence,
- * which lists the four properties read and says that a rebase is not read.
+ * which lists the five properties read and says that a rebase is not read.
  * A `not-determined` finding shows the SDK's reason; only a reason that is
  * an RPC failure is said to be the network not read.
  *
- * The fee-on-transfer probe simulates a transfer from the signing party's own
- * wallet of the amount its one order pulls. It runs only once the wallet's
+ * The fee-on-transfer probe and the probe for a call to an account's code
+ * each simulate a transfer from the signing party's own
+ * wallet of the amount its one order pulls. They run only once the wallet's
  * balance is read and holds that amount: the simulation sets no balance, so
  * a wallet that does not yet hold the token (a bond funded by a swap) would
  * only make the transfer revert, and the panel says so instead.
@@ -61,6 +62,7 @@ const PROPERTY: Record<TokenFinding["property"], string> = {
     pause: "Pause",
     "fee-on-transfer": "Takes a part of a transfer",
     blocklist: "Blocklist",
+    "holder-call": "Calls an account's code on a transfer",
 };
 
 /** A reason the SDK gives when a request to the node failed, as opposed to
@@ -114,8 +116,9 @@ export function TokenContractPanel({ token, holder, amount, path, testId }: Toke
                 loading="Reading this token's contract…"
                 empty={
                     <>
-                        The reads found none of these four: an upgrade storage location set, a <code>paused()</code> function, a part
-                        kept from a transfer, a blocklist function. That is not a statement that the token has none.
+                        The reads found none of these five: an upgrade storage location set, a <code>paused()</code> function, a part
+                        kept from a transfer, a blocklist function, a call to an account&apos;s code on a transfer. That is not a
+                        statement that the token has none.
                         A rebase is not read.
                     </>
                 }
@@ -157,7 +160,7 @@ function findingLine(
         ? "the closing cannot pay, so the whole process stays open with every bond locked, and a batch that carries the transfer reverts whole."
         : "the closing cannot pay, so the whole process stays open with every bond locked.";
     if (f.certainty === "not-determined") {
-        if (f.property === "fee-on-transfer" && ctx.withheld === "short" && ctx.amount !== undefined) {
+        if ((f.property === "fee-on-transfer" || f.property === "holder-call") && ctx.withheld === "short" && ctx.amount !== undefined) {
             return `not measured, because your wallet does not yet hold ${ctx.figure(ctx.amount)} of this token, and the simulation moves only what the wallet holds.`;
         }
         return isRpcFailure(f.reason) ? `the network could not be read: ${f.reason}.` : `${f.reason}.`;
@@ -176,6 +179,14 @@ function findingLine(
         case "blocklist": {
             const answered = f.answer === undefined ? "" : ` It answered ${f.answer} for ${f.answeredFor}.`;
             return `the contract names ${f.signature}.${answered} A function's name is not what it does. If the issuer blocks a party of the process, ${staysOpen}`;
+        }
+        case "holder-call": {
+            const read = f.how === "erc777"
+                ? `the ERC-1820 registry names ${f.implementer} as this token's ERC-777 implementer, and an ERC-777 transfer calls the hooks its sender and its recipient registered.`
+                : f.how === "code-ran"
+                    ? `a simulated ${f.leg} ran code set at the ${f.party === "sender" ? "account the tokens left" : "account they reached"}.`
+                    : `a simulated ${f.leg} went through with no code at the sender and the recipient, and reverted with code set at them.`;
+            return `${read} An account with a private key can carry code (EIP-7702), so a party's own code can refuse a transfer of this token. A commit it refuses is not made, and while a payee's code refuses its payment, ${staysOpen}`;
         }
     }
 }

@@ -25,6 +25,19 @@ are named by role. A settle cap past the block's headroom is refused, at startup
 tick that reads the block, and an operation planned at exactly the cap is not dead-lettered. Each test was
 seen to fail in Prover CI with its mutant planted.
 
+### The token report reads a token that calls an account's code on a transfer
+
+`readTokenReport` has a fifth property, `holder-call`. A token that calls the code of the account that
+sends or receives it lets that code refuse a transfer, and an account with a private key can carry code
+(EIP-7702). The report asks the ERC-1820 registry for the token's `ERC777Token` implementer, and simulates
+a `transferFrom` and a `transfer` with probe code set at the accounts by a state override: the probe code
+ran, or the transfer goes through only without it. A node that does not serve the simulation leaves the
+property not determined. The module's documentation states what the two reads do not see. The site's token
+panel shows each finding, and `ERC1820_REGISTRY`, `HOLDER_CALL_PROBE_CODE` and `HOLDER_CALL_PROBE_TOPIC`
+are exported at the root. The report only reads: no contract of the protocol changes. The chain test reads
+`MockReentrantToken` and a new mock, `MockERC20AsksItsSender`, which moves tokens out of an account with
+code only on that code's answer.
+
 ### Tests: two places on the relay's order-fee path that no test watched
 
 No source file changes, and the proof program is untouched. The relay's code was correct in both places;

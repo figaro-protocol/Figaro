@@ -44,7 +44,7 @@ export type BalanceTrace =
 const METHOD_UNSERVED_CODES = new Set([-32601, -32004]);
 
 /** Whether a request failed because the node does not serve its method. */
-function isMethodUnserved(e: unknown): boolean {
+export function isMethodUnserved(e: unknown): boolean {
     if (!(e instanceof BaseError)) return false;
     return e.walk((err) => METHOD_UNSERVED_CODES.has((err as { code?: unknown }).code as number)) !== null;
 }

@@ -10,7 +10,7 @@
  *   network could not be read; any other reason is shown as the SDK gives it;
  * - a read that reached no block: the one failed-read line;
  * - a read in flight: the loading line;
- * - no finding: the sentence that lists the four properties read and says
+ * - no finding: the sentence that lists the five properties read and says
  *   that this is no statement that the token has none;
  * - no token picked: nothing.
  *
@@ -101,6 +101,25 @@ describe("TokenContractPanel — each degree of a finding", () => {
         expect(line).toContain("a commit in this token is refused");
     });
 
+    it("fact: a call to an account's code on a transfer, by each way the SDK read it", () => {
+        m.read = report([
+            { property: "holder-call", certainty: "fact", how: "erc777", implementer: TOKEN, backedBy: "eth_call getInterfaceImplementer" },
+            { property: "holder-call", certainty: "fact", how: "code-ran", leg: "transfer", party: "recipient", backedBy: "eth_simulateV1 at block 1234" },
+            { property: "holder-call", certainty: "fact", how: "depends-on-code", leg: "transferFrom", backedBy: "eth_simulateV1 at block 1234" },
+        ]);
+        const { container } = renderPanel();
+        const [declared, ran, depends] = screen.getAllByTestId("tc-finding-holder-call-fact").map((e) => e.textContent ?? "");
+        expect(declared).toContain("Calls an account's code on a transfer (fact)");
+        expect(declared).toContain(`the ERC-1820 registry names ${TOKEN} as this token's ERC-777 implementer`);
+        expect(ran).toContain("a simulated transfer ran code set at the account they reached.");
+        expect(depends).toContain("a simulated transferFrom went through with no code at the sender and the recipient, and reverted with code set at them.");
+        for (const line of [declared, ran, depends]) {
+            expect(line).toContain("a party's own code can refuse a transfer of this token");
+            expect(line).toContain("the whole process stays open with every bond locked");
+        }
+        expect(container.textContent).not.toMatch(NEVER);
+    });
+
     it("guess: a blocklist function, named as a name and not as what it does", () => {
         m.read = report([{
             property: "blocklist", certainty: "guess", signature: "isBlacklisted(address)", selector: "0xfe575a87",
@@ -151,11 +170,11 @@ describe("TokenContractPanel — the read's states", () => {
         expect(screen.queryByTestId("tc-empty")).toBeNull();
     });
 
-    it("no finding: the four properties read, no statement that the token has none, and the rebase not read", () => {
+    it("no finding: the five properties read, no statement that the token has none, and the rebase not read", () => {
         m.read = report([]);
         const { container } = renderPanel();
         const empty = screen.getByTestId("tc-empty").textContent ?? "";
-        expect(empty).toContain("The reads found none of these four: an upgrade storage location set, a paused() function, a part kept from a transfer, a blocklist function.");
+        expect(empty).toContain("The reads found none of these five: an upgrade storage location set, a paused() function, a part kept from a transfer, a blocklist function, a call to an account's code on a transfer.");
         expect(empty).toContain("That is not a statement that the token has none.");
         expect(empty).toContain("A rebase is not read.");
         expect(screen.getByTestId("tc-block").textContent).toContain("Read at block 1234.");

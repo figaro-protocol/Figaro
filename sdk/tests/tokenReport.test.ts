@@ -6,11 +6,12 @@
  */
 import { describe, expect, it } from "vitest";
 import {
-    createPublicClient, custom, keccak256, numberToHex, stringToHex,
+    createPublicClient, custom, getAddress, keccak256, numberToHex, stringToHex,
     toFunctionSelector, type Address, type Hex,
 } from "viem";
 import {
-    BLOCKLIST_SIGNATURES, UPGRADE_STORAGE_KEYS, codePushes, readTokenReport, type TokenFinding,
+    BLOCKLIST_SIGNATURES, ERC1820_REGISTRY, HOLDER_CALL_PROBE_CODE, HOLDER_CALL_PROBE_TOPIC, UPGRADE_STORAGE_KEYS,
+    codePushes, readTokenReport, type TokenFinding,
 } from "../src/index.js";
 import { word } from "./hex.js";
 import { ZERO_ADDRESS } from "./parties.js";
@@ -42,7 +43,15 @@ interface Stub {
     /** eth_simulateV1: per leg, the recipient's balances before and after,
      *  a step that reverts, or an error for the whole method. */
     simulate?: RpcError | { transferFrom: [bigint, bigint] | "reverts"; transfer: [bigint, bigint] | "reverts" };
+    /** eth_simulateV1 with a state override (the holder-call probe), where
+     *  `simulate` is served: the transfer step of a leg, given the code the
+     *  override sets. Absent: the step goes through and logs nothing. */
+    probed?: (leg: "transferFrom" | "transfer", code: Hex) => ProbedStep;
 }
+
+/** A probed transfer step: it goes through with the logs of the accounts
+ *  named, it reverts, or the node fails the request. */
+type ProbedStep = { logsFrom: Address[] } | "reverts" | RpcError;
 
 function stubClient(stub: Stub) {
     const asked: string[] = [];
@@ -75,9 +84,21 @@ function stubClient(stub: Stub) {
                 const sim = stub.simulate;
                 if (sim === undefined) throw fail({ code: -32601, message: "the method eth_simulateV1 does not exist" });
                 if ("code" in sim) throw fail(sim);
-                const calls = (p[0] as { blockStateCalls: { calls: { data: string }[] }[] }).blockStateCalls[0]!.calls;
-                const leg = calls.length === 4 ? sim.transferFrom : sim.transfer;
                 const ok = (returnData: Hex) => ({ status: "0x1", returnData, gasUsed: "0x1", logs: [] });
+                const asked = (p[0] as { blockStateCalls: { stateOverrides?: Record<string, { code: Hex }>; calls: { data: string }[] }[] }).blockStateCalls;
+                const overridden = asked[asked.length - 1]!.stateOverrides;
+                if (overridden !== undefined) {
+                    // The holder-call probe: one call a block, the override in the last.
+                    const probedLeg = asked.length === 2 ? "transferFrom" : "transfer";
+                    const step = stub.probed?.(probedLeg, Object.values(overridden)[0]!.code) ?? { logsFrom: [] };
+                    if (step !== "reverts" && "code" in step) throw fail(step);
+                    const last = step === "reverts"
+                        ? { status: "0x0", returnData: "0x", gasUsed: "0x1", logs: [], error: { code: 3, message: "Refused" } }
+                        : { ...ok(word(1n)), logs: step.logsFrom.map((address) => ({ address: address.toLowerCase(), topics: [HOLDER_CALL_PROBE_TOPIC], data: "0x" })) };
+                    return [...asked.slice(0, -1).map(() => ({ calls: [ok(word(1n))] })), { calls: [last] }];
+                }
+                const calls = asked[0]!.calls;
+                const leg = calls.length === 4 ? sim.transferFrom : sim.transfer;
                 if (leg === "reverts") {
                     const steps = calls.slice(1, -1).map((_, i, all) => i === all.length - 1
                         ? { status: "0x0", returnData: "0x", gasUsed: "0x1", logs: [], error: { code: 3, message: "Blocked" } }
@@ -281,7 +302,9 @@ describe("readTokenReport — fee on transfer", () => {
         const sent: unknown[] = [];
         const { client } = stubClient({ code: tokenCode(PLAIN_CODE), simulate: EXACT });
         const spy = { request: async (args: { method: string; params?: unknown[] }) => {
-            if (args.method === "eth_simulateV1") sent.push(args.params);
+            const overridden = args.method === "eth_simulateV1"
+                && (args.params![0] as { blockStateCalls: { stateOverrides?: unknown }[] }).blockStateCalls.some((b) => b.stateOverrides !== undefined);
+            if (args.method === "eth_simulateV1" && !overridden) sent.push(args.params);
             return client.request(args as never);
         } };
         await readTokenReport(spy as never, TOKEN, probe);
@@ -355,9 +378,105 @@ describe("readTokenReport — blocklist", () => {
     });
 });
 
+describe("readTokenReport — a call to an account's code", () => {
+    const RECIPIENT = getAddress(`0x${keccak256(stringToHex("figaro:token-report:recipient")).slice(26)}`);
+    const registryKey = `${ERC1820_REGISTRY.toLowerCase()}:${toFunctionSelector("function getInterfaceImplementer(address,bytes32)")}`;
+    const holderCall = async (stub: Stub) =>
+        by((await readTokenReport(stubClient({ code: tokenCode(PLAIN_CODE), simulate: EXACT, ...stub }).client, TOKEN, probe)).findings, "holder-call");
+
+    it("the probe code logs the marker and stops, and the marker is the label's hash", () => {
+        expect(HOLDER_CALL_PROBE_TOPIC).toBe(keccak256(stringToHex("figaro:token-report:holder-call")));
+        expect(HOLDER_CALL_PROBE_CODE).toBe(`0x7f${HOLDER_CALL_PROBE_TOPIC.slice(2)}60006000a100`);
+        expect(ERC1820_REGISTRY).toBe("0x1820a4B7618BdE71Dce8cdc73aAB6C95905faD24");
+    });
+
+    it("names an ERC777Token implementer the ERC-1820 registry holds for the token, as a fact", async () => {
+        expect(await holderCall({ calls: { [registryKey]: addrWord(TOKEN) } })).toEqual([
+            { property: "holder-call", certainty: "fact", how: "erc777", implementer: TOKEN, backedBy: expect.stringContaining("ERC-1820 registry") },
+        ]);
+    });
+
+    it("names nothing when the registry holds none, has no code, or reverts", async () => {
+        for (const answered of [addrWord(ZERO_ADDRESS), "0x" as Hex, undefined]) {
+            expect(await holderCall({ calls: answered === undefined ? {} : { [registryKey]: answered } })).toEqual([]);
+        }
+    });
+
+    it("is not determined when the node fails the registry call", async () => {
+        expect(await holderCall({ calls: { [registryKey]: { code: -32603, message: "upstream timeout" } } })).toEqual([
+            expect.objectContaining({ certainty: "not-determined", reason: expect.stringMatching(/ERC-1820 registry could not be called: .*upstream timeout/) }),
+        ]);
+    });
+
+    it("names the account whose probe code ran in a simulated transfer, as a fact, by leg", async () => {
+        const found = await holderCall({ probed: (leg) => ({ logsFrom: leg === "transferFrom" ? [HOLDER, RECIPIENT] : [RECIPIENT] }) });
+        expect(found).toEqual([
+            expect.objectContaining({ certainty: "fact", how: "code-ran", leg: "transferFrom", party: "sender" }),
+            expect.objectContaining({ certainty: "fact", how: "code-ran", leg: "transferFrom", party: "recipient" }),
+            expect.objectContaining({ certainty: "fact", how: "code-ran", leg: "transfer", party: "recipient", backedBy: expect.stringContaining("ran the probe code set at the recipient") }),
+        ]);
+    });
+
+    it("reads a log of another account, or of another topic, as nothing", async () => {
+        expect(await holderCall({ probed: () => ({ logsFrom: [TOKEN] }) })).toEqual([]);
+    });
+
+    it("names a transfer that reverts with the probe code and goes through with none, as a fact", async () => {
+        const found = await holderCall({ probed: (leg, code) => (leg === "transfer" && code !== "0x" ? "reverts" : { logsFrom: [] }) });
+        expect(found).toEqual([
+            expect.objectContaining({ certainty: "fact", how: "depends-on-code", leg: "transfer", backedBy: expect.stringContaining("went through with no code") }),
+        ]);
+    });
+
+    it("is not determined when the transfer reverts with and without the probe code", async () => {
+        expect(await holderCall({ probed: (leg) => (leg === "transferFrom" ? "reverts" : { logsFrom: [] }) })).toEqual([
+            expect.objectContaining({ certainty: "not-determined", reason: expect.stringMatching(/transferFrom leg could not be simulated: the transferFrom reverted in eth_simulateV1: Refused/) }),
+        ]);
+    });
+
+    it("is not determined, never absent, when the node does not serve the simulation or fails it", async () => {
+        expect(await holderCall({ simulate: undefined })).toEqual([
+            expect.objectContaining({ certainty: "not-determined", reason: expect.stringMatching(/transferFrom leg .*does not serve eth_simulateV1/) }),
+            expect.objectContaining({ certainty: "not-determined", reason: expect.stringMatching(/transfer leg .*does not serve eth_simulateV1/) }),
+        ]);
+        expect((await holderCall({ probed: () => ({ code: -32602, message: "state overrides not supported" }) })).map((f) => f.certainty))
+            .toEqual(["not-determined", "not-determined"]);
+    });
+
+    it("is not determined with no probe, or an amount not above zero, and still reads the registry", async () => {
+        for (const p of [undefined, { holder: HOLDER, amount: 0n }]) {
+            const { client } = stubClient({ code: tokenCode(PLAIN_CODE), simulate: EXACT, calls: { [registryKey]: addrWord(TOKEN) } });
+            expect(by((await readTokenReport(client, TOKEN, p)).findings, "holder-call")).toEqual([
+                expect.objectContaining({ certainty: "fact", how: "erc777" }),
+                expect.objectContaining({ certainty: "not-determined" }),
+            ]);
+        }
+    });
+
+    it("sets the probe code at the holder and the recipient for the pull, at the recipient for the payment, and sends from neither while it stands", async () => {
+        const sent: { blockStateCalls: { stateOverrides?: Record<string, { code: Hex }>; calls: { from: string; data: string }[] }[] }[] = [];
+        const { client } = stubClient({ code: tokenCode(PLAIN_CODE), simulate: EXACT });
+        const spy = { request: async (args: { method: string; params?: unknown[] }) => {
+            const asked = args.params?.[0] as (typeof sent)[number];
+            if (args.method === "eth_simulateV1" && asked.blockStateCalls.some((b) => b.stateOverrides !== undefined)) sent.push(asked);
+            return client.request(args as never);
+        } };
+        await readTokenReport(spy as never, TOKEN, probe);
+        const pull = sent.find((s) => s.blockStateCalls.length === 2)!.blockStateCalls;
+        const pay = sent.find((s) => s.blockStateCalls.length === 1)!.blockStateCalls;
+        expect(pull[0]!.stateOverrides).toBeUndefined();
+        expect(pull[0]!.calls.map((c) => [c.from.toLowerCase(), c.data.slice(0, 10)])).toEqual([[HOLDER.toLowerCase(), toFunctionSelector("function approve(address,uint256)")]]);
+        expect(pull[1]!.stateOverrides).toEqual({ [HOLDER]: { code: HOLDER_CALL_PROBE_CODE }, [RECIPIENT]: { code: HOLDER_CALL_PROBE_CODE } });
+        expect(pull[1]!.calls[0]!.data.slice(0, 10)).toBe(toFunctionSelector("function transferFrom(address,address,uint256)"));
+        expect(Object.keys(pull[1]!.stateOverrides!).map((a) => a.toLowerCase())).not.toContain(pull[1]!.calls[0]!.from.toLowerCase());
+        expect(pay[0]!.stateOverrides).toEqual({ [RECIPIENT]: { code: HOLDER_CALL_PROBE_CODE } });
+        expect(pay[0]!.calls.map((c) => [c.from.toLowerCase(), c.data.slice(0, 10)])).toEqual([[HOLDER.toLowerCase(), toFunctionSelector("function transfer(address,uint256)")]]);
+    });
+});
+
 describe("readTokenReport — reads that fail before any property", () => {
     /** Every property once, each not determined for the reason given. */
-    const allUndetermined = (reason: RegExp) => ["upgrade", "pause", "fee-on-transfer", "blocklist"].map((property) =>
+    const allUndetermined = (reason: RegExp) => ["upgrade", "pause", "fee-on-transfer", "blocklist", "holder-call"].map((property) =>
         expect.objectContaining({ property, certainty: "not-determined", reason: expect.stringMatching(reason) }));
 
     it("leaves every property not determined when the block number cannot be read", async () => {
