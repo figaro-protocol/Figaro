@@ -15,6 +15,14 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### Tests: the kernel's and the relay's removals that the mutation runs cleared
+
+No source file changes, and the proof program is untouched. Tests that restate what another test already
+checks are removed from three files: two in the kernel's tests (`parity.rs`, `state_tree.rs`) and five in
+the relay's (`sequencer.rs`), 64 lines in all. Each crate was mutated with cargo-mutants before and after
+the removals: 273 mutants a side for the kernel and 933 for the relay, every one tested on both sides,
+and none caught before is missed after.
+
 ### Tests: the site's and the SDK's removals that the mutation runs cleared
 
 No source file changes. Tests and assertions that restate what another test already checks are removed:
