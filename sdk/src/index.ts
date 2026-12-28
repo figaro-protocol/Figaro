@@ -312,10 +312,14 @@ export { SD_JWT_VC_FORMAT, SD_JWT_VC_STANDARD, sdJwtVcVerifier, verifySdJwtVcPre
 export type { SdJwtVcVerifierOptions } from "./sdJwtVc.js";
 
 // The token report — what a token's own contract can do to a bond (an upgrade
-// storage key, a pause, a fee on transfer, a guessed blocklist), read from
-// that contract on the chain with no list of tokens.
+// storage key, a pause, a fee on transfer, a guessed blocklist, a call to an
+// account's code on a transfer), read from that contract on the chain with no
+// list of tokens.
 export {
     BLOCKLIST_SIGNATURES,
+    ERC1820_REGISTRY,
+    HOLDER_CALL_PROBE_CODE,
+    HOLDER_CALL_PROBE_TOPIC,
     UPGRADE_STORAGE_KEYS,
     codePushes,
     readTokenReport,
