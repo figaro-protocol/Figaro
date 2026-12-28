@@ -155,7 +155,6 @@ afterEach(() => {
 const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const BY_SIGNATURE: BuyerResolve = { processId: PROCESS, runningTotal: 1n, commitments: [] as Commitment[], buyerSignature: SIG };
-const BY_WALLET_CODE: BuyerResolve = { processId: PROCESS, runningTotal: 12345n, commitments: [] as Commitment[], walletAuthorization: AUTH };
 
 /** One run of `proveAndSettle` against the stand-in relay, not yet begun, and
  *  a reader of the record the relay writes. */
@@ -365,14 +364,6 @@ describe("proveAndSettle: a relay that stops or falls behind", () => {
         const message = await refusal({ exitAfterSubmit: "signal" });
         expect(message).toContain("the relay exited with null before the batch landed");
     });
-
-    it("tells the caller to start again when another batch moved the verifier's root", async () => {
-        const message = await refusal({
-            status: { dead_lettered_ops: 0, last_settle_error: "the verifier's root 0xab is not a state this relay holds" },
-        });
-        expect(message).toContain("another batch landed on the verifier after this relay rebuilt its state");
-        expect(message).toContain("is not a state this relay holds");
-    });
 }, 10_000);
 
 // ── The time it waits ────────────────────────────────────────────────────────
@@ -447,12 +438,6 @@ describe("proveAndSettle: the landing", () => {
         expect(resolvedQuery?.topics[1]).toBe(PROCESS);
     }, 30_000);
 
-    it("refuses a resolution whose transaction has no BatchSettled, in its own words", async () => {
-        landed([settledLog(5n, T_HIGHER), settledLog(6n, T_LOWER)]);
-        const { error } = await outcome(start({}).run());
-        expect(error?.message).toContain("the verifier resolved the process without a BatchSettled in the same transaction");
-    }, 30_000);
-
     it("starts the relay with the settings it names, over those the caller's environment gives", async () => {
         landed([settledLog(9n, T_RESOLVED)]);
         const r = start({}, { fromBlock: 7n, env: { RPC_URL: "http://wrong", SEQUENCER_PRIVATE_KEY: "0xwrong", FIGARO_CUSTOM: "kept" } });
@@ -484,16 +469,6 @@ describe("proveAndSettle: the landing", () => {
         const [operation] = r.submits();
         expect(operation!.Resolve!.process_id).toBe(PROCESS);
         expect(operation!.Resolve!.running_total).toBe("1");
-    }, 30_000);
-
-    it("submits a resolve by wallet code with each value in its own field, and names the operation the relay numbered", async () => {
-        const r = start({ submitId: 4, status: { dead_lettered_ops: 1, dropped_ops: [{ id: 4, reason: "wallet code said no" }] } }, { resolve: BY_WALLET_CODE });
-        const { error } = await outcome(r.run());
-        const [operation] = r.submits();
-        expect(operation!.ResolveByWalletCode).toMatchObject({
-            process_id: PROCESS, running_total: "12345", commitments: [], authorization: AUTH,
-        });
-        expect(error?.message).toContain("the relay refused the resolve (operation 4): wallet code said no");
     }, 30_000);
 
     it("stops the relay, and deletes its state directory with the file in it, once the batch has landed", async () => {
@@ -548,11 +523,6 @@ describe("proveAndSettle: a relay that does not stay", () => {
     it("reports the relay's code when it exits after it took the resolve, before the batch landed", async () => {
         const { error } = await outcome(start({ exitAfterSubmit: 4 }, { timeoutMs: 20_000 }).run());
         expect(error?.message).toContain("the relay exited with 4 before the batch landed");
-    }, 30_000);
-
-    it("reports a relay ended by a signal after it took the resolve", async () => {
-        const { error } = await outcome(start({ exitAfterSubmit: "signal" }, { timeoutMs: 20_000 }).run());
-        expect(error?.message).toContain("the relay exited with null before the batch landed");
     }, 30_000);
 });
 

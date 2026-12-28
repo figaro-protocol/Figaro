@@ -8,7 +8,7 @@ import { createWalletClient, http, verifyTypedData } from "viem";
 import { expect } from "vitest";
 import { privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts";
 import { buildBuyerOffer, counterSignOffer, type OfferPolicy } from "../src/agent/originate.js";
-import type { CommitmentPayload, CoordinationChannel, OfferHandler } from "../src/agent/coordination.js";
+import type { CommitmentPayload, OfferHandler } from "../src/agent/coordination.js";
 import { COMMITMENT_TYPES, buildDomain } from "../src/commitments.js";
 import type { DIDDocument } from "../src/agent/did.js";
 import type { OfferResponderOptions } from "../src/agent/sealedOffer.js";
@@ -201,14 +201,6 @@ export async function withSellerServer<T>(responder: Responder, body: (url: stri
         await stop();
     }
 }
-
-/** Runs `body` with a buyer's channel of the class `Channel`, sealing, its
- *  endpoint a seller's server that answers with `responder`. */
-export const withSellerChannel = <T>(
-    Channel: new (config: { resolveEndpoint: () => Promise<string> } & typeof SEALED_SEND) => CoordinationChannel,
-    responder: Responder,
-    body: (channel: CoordinationChannel) => Promise<T>,
-): Promise<T> => withSellerServer(responder, (url) => body(new Channel({ resolveEndpoint: async () => url, ...SEALED_SEND })));
 
 /** The seller's did:web document, naming one service. */
 export const sellerDidDocument = (fragment: string, type: string, serviceEndpoint: string): DIDDocument => ({
