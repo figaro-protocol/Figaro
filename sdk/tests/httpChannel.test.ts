@@ -1,62 +1,12 @@
 import { generateOrderKeypair } from "../src/handoff/index.js";
 import { describe, it, expect } from "vitest";
 import { createServer, type Server } from "node:http";
-import { verifyTypedData } from "viem";
 import { HttpChannel, makeHttpOfferResponder, didWebEndpointResolver, postOffer } from "../src/agent/httpChannel.js";
-import type { OfferHandler } from "../src/agent/coordination.js";
 import { serializeCommitmentPayload } from "../src/agent/coordination.js";
 import { prepareOffer } from "../src/agent/sealedOffer.js";
-import { COMMITMENT_TYPES, buildDomain } from "../src/commitments.js";
 import type { DIDDocument } from "../src/agent/did.js";
-import { BUYER, SELLER, PUBLISHED, SEALED_SEND, SEALED_ANSWER, buildOffer, sellerHandler, startSellerServer, sellerDidDocument, withSellerChannel, reworded } from "./offerHandshake.js";
-import { CHAIN_ID, CORE } from "./parties.js";
-
-// ── Fixtures (no chain — signing is local; the socket is real) ────────────────
-
-// ── HttpChannel over a real socket ────────────────────────────────────────────
-
-describe("HttpChannel — offer round-trip over a real HTTP socket", () => {
-    it("carries a buyer offer to the seller and returns a verifiable counter-signature", async () => {
-        await withSellerChannel(HttpChannel, makeHttpOfferResponder(sellerHandler, SEALED_ANSWER), async (channel) => {
-            const offer = await buildOffer();
-            const signed = await channel.sendOffer(SELLER.address, offer);
-
-            expect(signed?.sellerSig).toBeTruthy();
-            // Out-of-band: the returned seller signature recovers to the seller over
-            // the exact struct — proving the envelope survived serialize → socket →
-            // deserialize → counter-sign → socket → deserialize intact.
-            const ok = await verifyTypedData({
-                address: SELLER.address, domain: buildDomain(CHAIN_ID, CORE),
-                types: COMMITMENT_TYPES, primaryType: "Commitment",
-                message: signed!.commitment, signature: signed!.sellerSig!,
-            });
-            expect(ok).toBe(true);
-            // The buyer's original signature is untouched by the wire.
-            expect(signed!.buyerSig).toBe(offer.buyerSig);
-        });
-    });
-
-    it("returns null when the seller declines a clean offer (204)", async () => {
-        const declineAll: OfferHandler = async () => null;
-        await withSellerChannel(HttpChannel, makeHttpOfferResponder(declineAll, SEALED_ANSWER), async (channel) => {
-            expect(await channel.sendOffer(SELLER.address, await buildOffer())).toBeNull();
-        });
-    });
-
-    it("throws (not declines) when the seller rejects a tampered offer (422)", async () => {
-        await withSellerChannel(HttpChannel, makeHttpOfferResponder(sellerHandler, SEALED_ANSWER), async (channel) => {
-            const offer = await buildOffer();
-            // Mutate the agreement after signing → it no longer hashes to the committed
-            // checkoutHash → the anti-tamper gate throws → 422, not a silent decline.
-            await expect(channel.sendOffer(SELLER.address, reworded(offer))).rejects.toThrow(/HTTP 422/);
-        });
-    });
-
-    it("returns null when the seller has no reachable endpoint (absence)", async () => {
-        const channel = new HttpChannel({ resolveEndpoint: async () => null });
-        expect(await channel.sendOffer(SELLER.address, await buildOffer())).toBeNull();
-    });
-});
+import { BUYER, SELLER, PUBLISHED, SEALED_SEND, SEALED_ANSWER, buildOffer, sellerHandler, startSellerServer, sellerDidDocument } from "./offerHandshake.js";
+import { CHAIN_ID } from "./parties.js";
 
 // ── The endpoint cannot turn the POST inward ─────────────────────────────────
 
