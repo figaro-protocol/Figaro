@@ -19,6 +19,7 @@ entry may have undone it. What holds now is in the documents and the code.
 
 `validateContent` refuses a value under the geohash format that is not written in the lowercase base32 geohash
 alphabet (`isGeohash`), the empty string and upper case included; before, only its length was checked.
+The site's geohash field lowercases what is typed.
 `validateCommitmentAgreement`, `validatePublicFormAgreement`, `assertAgreementSignable` and
 `assertPublicFormAnswerable` refuse a design with a clause key at two levels, as the order fold does; before,
 the registered agreement's values silently won. `fetchCoreEvents` returns every list in chain order; before,
