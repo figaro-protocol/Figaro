@@ -1140,7 +1140,11 @@ mod tests {
             };
             let planned = plan_charges(
                 &test_gate(double.url.clone()),
-                &[pending(1, commit(1, root), Some(named))],
+                &[pending(
+                    1,
+                    signed_canonical_commit(|c| c.checkout_hash = root),
+                    Some(named),
+                )],
             )
             .await;
             let why = planned.expect_err("a recipient nobody could ask is a failed read");
