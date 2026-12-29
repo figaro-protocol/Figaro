@@ -38,7 +38,7 @@ contract MemberWithdrawalReentrancyTest is Test {
         if (reenterRegister) {
             member.arm(address(registry), STAKE, abi.encodeCall(MembersRegistry.register, ("ipfs://member-again")));
         }
-        member.arm(address(registry), 0, abi.encodeCall(MembersRegistry.withdraw, ()));
+        member.arm(address(registry), 0, abi.encodeCall(MembersRegistry.withdraw, (address(member))));
         vm.deal(address(member), STAKE);
         vm.startPrank(address(member));
         registry.register{value: STAKE}("ipfs://member");
@@ -55,7 +55,7 @@ contract MemberWithdrawalReentrancyTest is Test {
         MockReenteringReceiver member = _pendingMember(false);
 
         vm.prank(address(member));
-        registry.withdraw();
+        registry.withdraw(address(member));
 
         assertEq(member.innerCalls(), 1, "the receive hook ran once");
         assertFalse(member.succeeded(0), "the withdraw from inside the transfer is refused");
@@ -71,7 +71,7 @@ contract MemberWithdrawalReentrancyTest is Test {
 
         vm.prank(address(member));
         vm.expectRevert(MembersRegistry.NothingPending.selector);
-        registry.withdraw();
+        registry.withdraw(address(member));
     }
 
     /// A `register` from inside the transfer is a fresh registration paid
@@ -84,7 +84,7 @@ contract MemberWithdrawalReentrancyTest is Test {
         MockReenteringReceiver member = _pendingMember(true);
 
         vm.prank(address(member));
-        registry.withdraw();
+        registry.withdraw(address(member));
 
         assertEq(member.innerCalls(), 1, "the receive hook ran once");
         assertTrue(member.succeeded(0), "the registration from inside the transfer is taken");
@@ -108,6 +108,6 @@ contract MemberWithdrawalReentrancyTest is Test {
         vm.expectRevert(
             abi.encodeWithSelector(MembersRegistry.CooldownActive.selector, vm.getBlockTimestamp() + COOLDOWN)
         );
-        registry.withdraw();
+        registry.withdraw(address(member));
     }
 }

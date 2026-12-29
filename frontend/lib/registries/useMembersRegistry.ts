@@ -128,6 +128,8 @@ export const membersRegistryRevertMessage: RevertMessage = (errorName) => {
             return "No withdrawal is pending for this wallet.";
         case "CooldownActive":
             return "The stake is still locked: the withdrawal cooldown has not elapsed.";
+        case "ZeroRecipient":
+            return "The stake cannot be paid to the zero address.";
         case "TransferFailed":
             return "The stake refund transfer failed. No state changed — retry.";
         default:
@@ -202,7 +204,7 @@ function useMembersRegistryWrite() {
         return membersRegistryCall(registry, account, config.functionName, config.args ?? [], undefined);
     }
 
-    return { isPending, isConfirming, isSuccess, error, hash, run, callOf, sending };
+    return { isPending, isConfirming, isSuccess, error, hash, run, callOf, sending, account };
 }
 
 export function useRegisterMember() {
@@ -238,17 +240,19 @@ export function useUpdateProfile() {
 }
 
 /**
- * Internal: one step of leaving, a write that takes no argument and carries
- * no stake. `send` sends it, and `call` is the exact call `send` sends.
+ * Internal: one step of leaving, a write that carries no stake. The request
+ * takes no argument; the claim names the member's own address as recipient. `send` sends it, and `call` is the exact call `send` sends.
  */
 function useLeavingWrite(functionName: "requestWithdrawal" | "withdraw", failureMessage: string) {
-    const { isPending, isConfirming, isSuccess, error, hash, run, callOf } = useMembersRegistryWrite();
+    const { isPending, isConfirming, isSuccess, error, hash, run, callOf, account } = useMembersRegistryWrite();
+    // The claim names the address the stake is paid to: the member's own.
+    const args = functionName === "withdraw" && account ? [account] : [];
 
     async function send() {
-        return run({ functionName, failureMessage });
+        return run({ functionName, args, failureMessage });
     }
 
-    return { send, call: callOf({ functionName }), isPending, isConfirming, isSuccess, error, hash };
+    return { send, call: callOf({ functionName, args }), isPending, isConfirming, isSuccess, error, hash };
 }
 
 /**

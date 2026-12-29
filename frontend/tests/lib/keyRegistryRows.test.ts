@@ -1,5 +1,5 @@
 /**
- * The one fold of the list of keys' `Registered` and `DepositWithdrawn`
+ * The one fold of the list of keys' `Registered` and `WithdrawalRequested`
  * streams (`keyRegistryRows`): the clauses, the registered agreements and the
  * process designs each take their rows from it and only rename the key.
  */
@@ -17,7 +17,7 @@ const TX: Hex = `0x${"77".repeat(32)}`;
 const registered = (kind: Hex, key: Hex, blockNumber: bigint, transactionHash: Hex | null = TX) =>
     ({ ...registeredLog({ kind, key, contentURI: `ipfs://${key.slice(2, 6)}`, registeredBy: OWNER }), blockNumber, logIndex: 0, transactionHash }) as unknown as Log;
 const withdrawn = (kind: Hex, key: Hex, blockNumber: bigint) =>
-    keyRegistryLog("DepositWithdrawn", { kind, key, registeredBy: OWNER, amount: 1n }, blockNumber) as unknown as Log;
+    keyRegistryLog("WithdrawalRequested", { kind, key, registeredBy: OWNER, amount: 1n, releaseAt: 1n }, blockNumber) as unknown as Log;
 
 describe("keyRegistryRows", () => {
     it("gives each registration of the kind, the most recent block first, flagged when its stake was withdrawn", () => {

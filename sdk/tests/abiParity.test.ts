@@ -215,8 +215,8 @@ describe("a composed contract changes state only by its one act", () => {
 describe("the registries change state only by registering, updating a profile and returning a stake", () => {
     // Each registry's state-changing functions, whole: an added or a removed
     // one, an owner, a pause or a sweep among them, fails the exact set.
-    it("KeyRegistry (the list of keys) changes state only through register and withdrawDeposit", () => {
-        expect(stateChanging(compiled("KeyRegistry"))).toEqual(["register", "withdrawDeposit"]);
+    it("KeyRegistry (the list of keys) changes state only through register, requestWithdrawal and withdraw", () => {
+        expect(stateChanging(compiled("KeyRegistry"))).toEqual(["register", "requestWithdrawal", "withdraw"]);
     });
 
     it("MembersRegistry changes state only through register, updateProfile, requestWithdrawal and withdraw", () => {

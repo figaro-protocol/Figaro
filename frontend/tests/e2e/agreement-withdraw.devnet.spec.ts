@@ -7,7 +7,7 @@
  * the deposit.
  *
  * ONE spec, registeredBy-driven, in the shape of process-design-withdraw: publish
- * (staked intent) → reclaim + exact refund. The list of keys' `withdrawDeposit`
+ * (staked intent) → reclaim + exact refund. The list of keys' `requestWithdrawal`
  * is once-only per PERMANENT binding, so nothing survives for a runtime spec.
  *
  * Fresh binding per run — the probeProcessDesign nonce. An agreement's identity is
@@ -163,18 +163,22 @@ test.describe('The list of keys (agreement kind) withdraw — the designer recla
         await reclaimBtn.waitFor({ state: 'visible', timeout: 30000 });
         await expect(reclaimBtn, 'no composed trade in flight → the reclaim is enabled').toBeEnabled({ timeout: 60000 });
         await expect(reclaimBtn).toHaveText('Reclaim stake');
-        await expect(reclaimBtn).toHaveAttribute('title', /^Reclaim your registration stake\./);
+        await expect(reclaimBtn).toHaveAttribute('title', /^Withdraw this agreement and ask for your registration stake back\./);
 
         // Foreign in-flight orders (an active order of an unresolved process)
         // are never witnessed by this fresh context → the caveat strip renders
         // iff any exist. Determined out of band from the same chain state.
         await expectForeignInFlightCaveat(row.getByTestId('agreement-withdraw-caveat'));
 
-        // ── RECLAIM + VALUE LEG: click; DepositWithdrawn lands; the registry
+        // ── RECLAIM + VALUE LEG: click twice; WithdrawalRequested, then DepositWithdrawn, land; the registry
         //    escrow drops by exactly the deposit and the designer's ETH rises by
         //    exactly deposit − gas (both read from the chain). ──
         const reclaimStake = await stakeBaseline(DESIGNER);
 
+        await reclaimBtn.click();
+        // Two steps: the request withdraws the entry at once, and on the local
+        // chain, whose wait is zero, the claim is open as soon as it is read.
+        await expect(reclaimBtn, 'the request landed: the stake is claimable').toHaveText('Claim stake', { timeout: 60000 });
         await reclaimBtn.click();
         await expect(reclaimBtn, 'the affordance reflects the reclaim').toHaveText('Stake reclaimed', { timeout: 60000 });
         await expect(reclaimBtn).toBeDisabled();
@@ -182,8 +186,8 @@ test.describe('The list of keys (agreement kind) withdraw — the designer recla
 
         // The event, from strictly after the pre-click head (pattern 17), keyed
         // by THIS run's agreementHash; the registry escrow, exact and gas-free;
-        // the designer wallet, exact and gas-accounted (the withdraw is its
-        // only transaction between the two reads).
+        // the designer wallet, exact and gas-accounted (the request and the claim are
+        // its only transactions between the two reads).
         const { gas: withdrawGas, receipt: withdrawReceipt } = await reclaimStake.expectReclaimed(
             AGREEMENT_KIND, agreementHash, 'designer received exactly the deposit minus gas',
         );
@@ -198,7 +202,7 @@ test.describe('The list of keys (agreement kind) withdraw — the designer recla
         });
 
         // ── CHAIN-DERIVED REFLECTION: a fresh read of the landing folds
-        //    DepositWithdrawn into the row (the wallet-scoped read keeps
+        //    WithdrawalRequested into the row (the wallet-scoped read keeps
         //    withdrawn rows, flagged) — "stake reclaimed", the button disabled. ──
         await page.reload({ waitUntil: 'domcontentloaded' });
         await page.getByTestId('agreements-reclaim-list').waitFor({ timeout: 30000 });
@@ -299,7 +303,7 @@ test.describe('The list of keys (agreement kind) withdraw — the designer recla
         // ── GATE, OPEN: the same row, read again, offers the reclaim. ──
         const openBtn = await designerRowButton();
         await expect(openBtn, 'every composed trade resolved → the reclaim is enabled').toBeEnabled({ timeout: 60000 });
-        await expect(openBtn).toHaveAttribute('title', /^Reclaim your registration stake\./);
+        await expect(openBtn).toHaveAttribute('title', /^Withdraw this agreement and ask for your registration stake back\./);
         await expect(openBtn).toHaveText('Reclaim stake');
     });
 });

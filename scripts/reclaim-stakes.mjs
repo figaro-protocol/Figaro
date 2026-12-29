@@ -13,7 +13,12 @@
 //   the list of keys      bindings(bytes32 kind, bytes32 key) → (registeredBy,
 //                         registeredAt, depositWithdrawn, contentURI); the
 //                         entries from Registered(kind, key, registeredBy, …);
-//                         withdrawDeposit(kind, key), one call
+//                         requestWithdrawal(kind, key) and then, once the
+//                         chain's clock passes releaseAt(kind, key),
+//                         withdraw(kind, key, to): two calls, the wait
+//                         between them, the stake paid to the wallet
+//   an earlier list of    the same getter and event; withdrawDeposit(kind,
+//   keys                  key), one call
 //   a registry of one     bindings(bytes32 key) → (registeredBy, registeredAt,
 //   family                depositWithdrawn, contentURI); the entries from its
 //                         <Family>Registered(key, registeredBy, …) event;
@@ -23,16 +28,19 @@
 //                         registeredBy); withdrawDeposit(key), one call
 //   the members registry  registered(address), pendingDeposit(address),
 //                         releaseAt(address); requestWithdrawal() and then,
-//                         once the chain's clock passes releaseAt, withdraw():
-//                         two calls, the wait between them
+//                         once the chain's clock passes releaseAt,
+//                         withdraw(to): two calls, the wait between them, the
+//                         stake paid to the wallet
+//   an earlier members    the same getters and request; withdraw(), which
+//   registry              pays the caller
 //
 // A registry that matches none of these is reported as not read, with its
 // address; nothing is sent to it.
 //
 // By default the plan is printed and nothing is sent. With --send, each step
 // the contracts allow now is sent, one transaction at a time, each awaited:
-// a stake withdrawal, a members withdrawal request, and a members withdrawal
-// whose wait has passed. A members withdrawal still waiting is printed with
+// a withdrawal request, a withdrawal whose wait has passed, and an earlier
+// registry's one-call withdrawal. A withdrawal still waiting is printed with
 // the time it opens; run the script again after it.
 //
 // A withdrawal ends what the stake stood for: the list of keys stops
@@ -92,7 +100,16 @@ export const SHAPES = [
         name: "the list of keys",
         kind: "keys",
         read: keys("bindings"),
-        withdraw: keys("withdrawDeposit"),
+        request: keys("requestWithdrawal"),
+        pending: keys("releaseAt"),
+        withdraw: keys("withdraw"),
+        event: keys("Registered"),
+    },
+    {
+        name: "an earlier list of keys (withdrawDeposit, one call)",
+        kind: "keys",
+        read: keys("bindings"),
+        withdraw: fn("withdrawDeposit(bytes32 kind, bytes32 key)"),
         event: keys("Registered"),
     },
     ...["Process", "Assembly", "Agreement"].map((family) => ({
@@ -116,13 +133,28 @@ export const SHAPES = [
         request: members("requestWithdrawal"),
         withdraw: members("withdraw"),
     },
+    {
+        name: "an earlier members registry (withdraw pays the caller)",
+        kind: "members",
+        reads: [members("registered"), members("pendingDeposit"), members("releaseAt")],
+        request: members("requestWithdrawal"),
+        withdraw: fn("withdraw()"),
+    },
 ];
+
+/** Every function whose selector identifies a shape. */
+export const identifying = (shape) => [...(shape.reads ?? [shape.read]), ...(shape.request ? [shape.request] : []), shape.withdraw];
+
+/** Whether a wait that ends at `releaseAt` is over at chain time `now`, and why not when it is not. */
+const waitOf = (releaseAt, now) => (releaseAt <= now
+    ? { now: true }
+    : { now: false, why: `the wait ends at ${new Date(Number(releaseAt) * 1000).toISOString()} (chain time ${releaseAt})` });
 
 /** The shape whose every identifying member the code holds, or null. */
 export function shapeOf(code) {
     if (!code || code === "0x") return null;
     for (const shape of SHAPES) {
-        const fns = shape.kind === "members" ? [...shape.reads, shape.request, shape.withdraw] : [shape.read, shape.withdraw];
+        const fns = identifying(shape);
         if (!fns.every((f) => codePushes(code, toFunctionSelector(f)))) continue;
         if (shape.event && !codePushes(code, toEventSelector(shape.event))) continue;
         return shape;
@@ -152,11 +184,11 @@ export async function planReclaim({ record, wallet, getCode, getLogs, readContra
             const [registered, pending, releaseAt] = await Promise.all(shape.reads.map((f) =>
                 readContract({ address, abi: [f], functionName: f.name, args: [wallet] })));
             if (pending > 0n) {
-                const open = releaseAt <= now;
+                // The current registry's claim names the address it pays: the wallet's own.
+                const to = shape.withdraw.inputs.length ? [wallet] : [];
                 steps.push({
-                    label: `withdraw() — ${pending} wei pending`,
-                    abi: [shape.withdraw], functionName: "withdraw", args: [], now: open,
-                    ...(open ? {} : { why: `the wait ends at ${new Date(Number(releaseAt) * 1000).toISOString()} (chain time ${releaseAt})` }),
+                    label: `withdraw(${to.join("")}) — ${pending} wei pending`,
+                    abi: [shape.withdraw], functionName: "withdraw", args: to, ...waitOf(releaseAt, now),
                 });
             }
             if (registered) {
@@ -182,7 +214,27 @@ export async function planReclaim({ record, wallet, getCode, getLogs, readContra
             const state = await readContract({ address, abi: [shape.read], functionName: shape.read.name, args: keyArgs });
             const registeredBy = state[0];
             const withdrawn = shape.kind === "clause" ? state[1] : state[2];
-            if (!same(registeredBy, wallet) || withdrawn) continue;
+            if (!same(registeredBy, wallet)) continue;
+            if (shape.request) {
+                // Two calls: the request now, and the claim once its wait has passed.
+                if (!withdrawn) {
+                    steps.push({
+                        label: `requestWithdrawal(${keyArgs.join(", ")}) — the entry's stake, then withdraw after the wait`,
+                        abi: [shape.request], functionName: "requestWithdrawal", args: keyArgs, now: true,
+                    });
+                    continue;
+                }
+                const releaseAt = await readContract({ address, abi: [shape.pending], functionName: shape.pending.name, args: keyArgs });
+                if (releaseAt === 0n) continue;
+                steps.push({
+                    label: `withdraw(${[...keyArgs, wallet].join(", ")})`,
+                    abi: [shape.withdraw], functionName: "withdraw", args: [...keyArgs, wallet], ...waitOf(releaseAt, now),
+                    // The entry's key, apart from its request's.
+                    nonce: BigInt(keyArgs.at(-1)) + 1n,
+                });
+                continue;
+            }
+            if (withdrawn) continue;
             steps.push({
                 label: `withdrawDeposit(${keyArgs.join(", ")})`,
                 abi: [shape.withdraw], functionName: "withdrawDeposit", args: keyArgs, now: true,
@@ -280,11 +332,11 @@ async function main() {
         await sendCall({
             ...actor, publicClient, address: step.address, abi: step.abi, functionName: step.functionName, args: step.args,
             // The mock multisig's nonce: the entry's key, or the registry for a step that names none.
-            nonce: BigInt(step.args.at(-1) ?? step.address), what: step.label,
+            nonce: step.nonce ?? BigInt(step.args.at(-1) ?? step.address), what: step.label,
         });
         console.log("  ✓ done");
     }
-    console.log(`\n${due.length} sent. Run again for a members withdrawal whose wait has not ended.`);
+    console.log(`\n${due.length} sent. Run again for a withdrawal whose wait has not ended.`);
 }
 
 if (isProgram(import.meta.url)) {

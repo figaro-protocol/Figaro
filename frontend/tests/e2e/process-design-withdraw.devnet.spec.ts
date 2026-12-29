@@ -8,7 +8,7 @@
  * ONE spec, registeredBy-driven (not a scenario/runtime pair): the subject is the
  * REGISTERED_BY's registration lifecycle — publish (staked intent) → verified
  * in-flight trade blocks → atomic resolve unblocks → reclaim + exact refund.
- * The list of keys' `withdrawDeposit` is once-only per PERMANENT binding, so
+ * The list of keys' `requestWithdrawal` is once-only per PERMANENT binding, so
  * nothing survives for a runtime spec to consume (the process design ends
  * de-surfaced), and the buyer/seller commit+resolve legs are supporting
  * participants already covered by orders-accept — splitting would duplicate
@@ -27,7 +27,7 @@
  * IPFS). Nothing about the network is hardcoded.
  *
  * The gate is OFF-CHAIN and advisory (the chain carries no composition
- * provenance — the list of keys' withdrawDeposit's own NatSpec): VERIFIED
+ * provenance — the list of keys' requestWithdrawal's own NatSpec): VERIFIED
  * in-flight trades disable the button with the count; agreements this
  * browser context never witnessed are party-private → surfaced as the
  * caveat strip, never blocking. The registering wallet itself buys: one
@@ -160,11 +160,15 @@ test.describe('The list of keys (process design kind) withdraw — the commits==
         // remaining in-flight order is foreign to this context.
         await expectForeignInFlightCaveat(page.getByTestId('withdraw-caveat'));
 
-        // ── RECLAIM + VALUE LEG: click; DepositWithdrawn lands; the registry
+        // ── RECLAIM + VALUE LEG: click twice; WithdrawalRequested, then DepositWithdrawn, land; the registry
         //    escrow drops by exactly the deposit and the registeredBy's ETH rises by
         //    exactly deposit − gas (both read from the chain). ──
         const stake = await stakeBaseline(REGISTERED_BY);
 
+        await reclaimBtn.click();
+        // Two steps: the request withdraws the entry at once, and on the local
+        // chain, whose wait is zero, the claim is open as soon as it is read.
+        await expect(reclaimBtn, 'the request landed: the stake is claimable').toHaveText('Claim stake', { timeout: 60000 });
         await reclaimBtn.click();
         await expect(
             reclaimBtn,

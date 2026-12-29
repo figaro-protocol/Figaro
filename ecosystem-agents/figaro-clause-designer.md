@@ -217,8 +217,9 @@ A tool in another language applies the limits the published format states
    deployment. The parameter types are the function's identity —
    `register(bytes32,bytes32,string)` — so a mistyped one fails as an opaque selector
    mismatch, not a friendly error. The stake is reclaimable, not a charge:
-   `withdrawDeposit(CLAUSE_KIND, key)` returns it in one call, de-surfacing the clause for new
-   compositions while the binding stays permanent. A clause is paid nothing of
+   `requestWithdrawal(CLAUSE_KIND, key)` de-surfaces the clause for new compositions at once,
+   and `withdraw(CLAUSE_KIND, key, to)` pays the stake to the address you name once the
+   registry's `withdrawalCooldown` has passed, while the binding stays permanent. A clause is paid nothing of
    its own, so its stake is its listing price alone. First-write-wins: the key binds
    permanently. A behavior change is a NEW spec — bump its `version` label so readers can
    tell the revisions apart — and therefore a new key and a new registration; a registered

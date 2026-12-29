@@ -75,12 +75,12 @@ export interface KeyRegistryRow {
     contentURI: string;
     blockNumber: bigint;
     transactionHash: `0x${string}`;
-    /** True when a `DepositWithdrawn` of the same key was read. */
+    /** True when a `WithdrawalRequested` of the same key was read. */
     stakeWithdrawn: boolean;
 }
 
 /** The one fold of the list of keys' two streams for one kind: each
- *  `Registered` entry (the SDK's parse), flagged when a `DepositWithdrawn`
+ *  `Registered` entry (the SDK's parse), flagged when a `WithdrawalRequested`
  *  names its key, the most recent block first. Each family's `toRows` names
  *  the key its own way and adds what only it shows. */
 export function keyRegistryRows(registeredLogs: Log[], withdrawnLogs: Log[], kind: Hex): KeyRegistryRow[] {
@@ -161,7 +161,7 @@ export function createKeyRegistryScan<Row>(kind: Hex, label: string, toRow: (row
         kind,
         abi: KEY_REGISTRY_ABI,
         registeredEventName: "Registered",
-        withdrawnEventName: "DepositWithdrawn",
+        withdrawnEventName: "WithdrawalRequested",
         label,
         toRows: (registeredLogs, withdrawnLogs) => keyRegistryRows(registeredLogs, withdrawnLogs, kind).map((row) => toRow(row)),
     });

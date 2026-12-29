@@ -120,7 +120,7 @@ import { usePayoutRoutingActions } from "@/lib/composability/usePayoutRoutingAct
 import { useFigaroActions } from "@/lib/core/useFigaroActions";
 import { useAttestationCoordinatorActions } from "@/lib/core/useAttestationCoordinatorActions";
 import { useRequestWithdrawal, useWithdrawDeposit } from "@/lib/registries/useMembersRegistry";
-import { useWithdrawAgreement, useWithdrawProcessDesign, useWithdrawClause } from "@/lib/registries/useWithdrawStake";
+import { useStakeClaim, useWithdrawAgreement, useWithdrawProcessDesign, useWithdrawClause } from "@/lib/registries/useWithdrawStake";
 import { createCapabilityExecutors, type CapabilityExecutorDeps } from "@/lib/semantic/createCapabilityExecutors";
 
 // The configured addresses each write is sent to (set in the hoisted block
@@ -245,7 +245,7 @@ const SITES: Array<{
     {
         site: "useWithdrawDeposit",
         prepare: async () => { const h = rendered(() => useWithdrawDeposit()); return () => h.current.withdraw(); },
-        writes: () => [{ address: MEMBERS_REGISTRY, functionName: "withdraw", args: [] }],
+        writes: () => [{ address: MEMBERS_REGISTRY, functionName: "withdraw", args: [w.address] }],
         errorName: "CooldownActive",
         errorArgs: [1_700_000_000n],
         message: "The stake is still locked: the withdrawal cooldown has not elapsed.",
@@ -253,23 +253,31 @@ const SITES: Array<{
     {
         site: "useWithdrawClause",
         prepare: async () => { const h = rendered(() => useWithdrawClause()); return () => h.current.withdraw(KEY); },
-        writes: () => [{ address: KEY_REGISTRY, functionName: "withdrawDeposit", args: [CLAUSE_KIND, KEY] }],
+        writes: () => [{ address: KEY_REGISTRY, functionName: "requestWithdrawal", args: [CLAUSE_KIND, KEY] }],
         errorName: "AlreadyWithdrawn",
-        message: "This clause's registration stake has already been reclaimed.",
+        message: "This clause has already been withdrawn.",
+    },
+    {
+        site: "useStakeClaim",
+        prepare: async () => { const h = rendered(() => useStakeClaim({ kind: "clause", clauseKey: KEY }, true)); return () => h.current.claim(); },
+        writes: () => [{ address: KEY_REGISTRY, functionName: "withdraw", args: [CLAUSE_KIND, KEY, w.address] }],
+        errorName: "CooldownActive",
+        errorArgs: [1_700_000_000n],
+        message: "The stake is still locked: the withdrawal cooldown has not elapsed.",
     },
     {
         site: "useWithdrawProcessDesign",
         prepare: async () => { const h = rendered(() => useWithdrawProcessDesign()); return () => h.current.withdraw(KEY); },
-        writes: () => [{ address: KEY_REGISTRY, functionName: "withdrawDeposit", args: [PROCESS_DESIGN_KIND, KEY] }],
+        writes: () => [{ address: KEY_REGISTRY, functionName: "requestWithdrawal", args: [PROCESS_DESIGN_KIND, KEY] }],
         errorName: "AlreadyWithdrawn",
-        message: "This process design's registration stake has already been reclaimed.",
+        message: "This process design has already been withdrawn.",
     },
     {
         site: "useWithdrawAgreement",
         prepare: async () => { const h = rendered(() => useWithdrawAgreement()); return () => h.current.withdraw(KEY); },
-        writes: () => [{ address: KEY_REGISTRY, functionName: "withdrawDeposit", args: [AGREEMENT_KIND, KEY] }],
+        writes: () => [{ address: KEY_REGISTRY, functionName: "requestWithdrawal", args: [AGREEMENT_KIND, KEY] }],
         errorName: "AlreadyWithdrawn",
-        message: "This agreement's registration stake has already been reclaimed.",
+        message: "This agreement has already been withdrawn.",
     },
     {
         site: "useRegisterClause",
@@ -413,7 +421,7 @@ const CENSUS: Census = {
     "lib/registries/useMembersRegistry.ts": { tokens: { useWriteContract: 1, simulateWriteVerify: 1 }, sites: ["useRegisterMember", "useUpdateProfile", "useRequestWithdrawal", "useWithdrawDeposit"], pinnedBy: THIS_FILE },
     "lib/registries/usePublishMemberProfile.ts": { tokens: { simulateWriteVerify: 1 }, sites: ["register", "updateProfile"], pinnedBy: "tests/lib/publishMemberProfileNoCatalog.test.tsx" },
         "lib/registries/useRegisterClause.ts": { tokens: { useWriteContract: 1, simulateWriteVerify: 1 }, sites: ["useRegisterClause"], pinnedBy: THIS_FILE },
-    "lib/registries/useWithdrawStake.ts": { tokens: { useWriteContract: 1, simulateWriteVerify: 1 }, sites: ["useWithdrawClause", "useWithdrawProcessDesign", "useWithdrawAgreement"], pinnedBy: THIS_FILE },
+    "lib/registries/useWithdrawStake.ts": { tokens: { useWriteContract: 2, simulateWriteVerify: 2 }, sites: ["useWithdrawClause", "useWithdrawProcessDesign", "useWithdrawAgreement", "useStakeClaim"], pinnedBy: THIS_FILE },
     "lib/shared/contractWrite.ts": { tokens: { simulateWrite: 2, simulateWriteVerify: 1 }, notASite: "the shared helper itself: its two definitions and simulateWriteVerify's own simulate" },
     "lib/shared/devShims.ts": { tokens: { sendTransaction: 1 }, notASite: "the dev signer's EIP-1193 transport, which forwards a write the wallet was asked for" },
     "lib/shared/useTrackedWrite.ts": { tokens: { useWriteContract: 1 }, notASite: "the shared write-state hook: it opens wagmi's write for the publish hooks that send through it, each listed above" },

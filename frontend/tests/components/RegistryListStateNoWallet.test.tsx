@@ -8,7 +8,7 @@
  * - A named address with no wallet connected: the rows are that address's
  *   registrations, read-only; no "Reclaim stake" control is offered.
  * - A connected wallet that is not the address shown: no reclaim either; only
- *   the registrant signs `withdrawDeposit`.
+ *   the registrant signs the withdrawal.
  * - No address at all: the list is by definition one address's and has
  *   nothing to show. Its place carries one line saying so, with a link to
  *   `/registries`; the per-address read is never started with no address

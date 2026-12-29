@@ -187,12 +187,17 @@ export const WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI = parseAbi([
 // reads an entry without copying a string.
 export const KEY_REGISTRY_ABI = parseAbi([
     "function register(bytes32 kind, bytes32 key, string contentURI) external payable",
-    "function withdrawDeposit(bytes32 kind, bytes32 key) external",
+    "function requestWithdrawal(bytes32 kind, bytes32 key) external",
+    "function withdraw(bytes32 kind, bytes32 key, address to) external",
     "function bindings(bytes32 kind, bytes32 key) view returns (address registeredBy, uint64 registeredAt, bool depositWithdrawn, string contentURI)",
     "function standing(bytes32 kind, bytes32 key) view returns (address registeredBy, uint64 registeredAt, bool depositWithdrawn)",
     "function registrationDeposit() view returns (uint256)",
+    "function withdrawalCooldown() view returns (uint256)",
+    "function releaseAt(bytes32 kind, bytes32 key) view returns (uint256)",
+    "function withdrawable(bytes32 kind, bytes32 key) view returns (bool)",
     "event Registered(bytes32 indexed kind, bytes32 indexed key, address indexed registeredBy, string contentURI)",
-    "event DepositWithdrawn(bytes32 indexed kind, bytes32 indexed key, address indexed registeredBy, uint256 amount)",
+    "event WithdrawalRequested(bytes32 indexed kind, bytes32 indexed key, address indexed registeredBy, uint256 amount, uint256 releaseAt)",
+    "event DepositWithdrawn(bytes32 indexed kind, bytes32 indexed key, address indexed registeredBy, address to, uint256 amount)",
     "error WrongDeposit(uint256 provided, uint256 required)",
     "error ZeroKind()",
     "error ZeroKey()",
@@ -201,6 +206,9 @@ export const KEY_REGISTRY_ABI = parseAbi([
     "error NotRegistered(bytes32 kind, bytes32 key)",
     "error NotRegisteredBy(address caller, address registeredBy)",
     "error AlreadyWithdrawn()",
+    "error NothingPending()",
+    "error CooldownActive(uint256 releaseAt)",
+    "error ZeroRecipient()",
     "error TransferFailed()",
 ]);
 
@@ -250,7 +258,7 @@ export const MEMBERS_REGISTRY_ABI = parseAbi([
     "function register(string metadataURI) external payable",
     "function updateProfile(string metadataURI) external",
     "function requestWithdrawal() external",
-    "function withdraw() external",
+    "function withdraw(address to) external",
     "function registered(address member) view returns (bool)",
     "function liveSince(address member) view returns (uint64)",
     "function registrationDeposit() view returns (uint256)",
@@ -264,12 +272,13 @@ export const MEMBERS_REGISTRY_ABI = parseAbi([
     "event MemberRegistered(address indexed member, string metadataURI)",
     "event MemberProfileUpdated(address indexed member, string metadataURI)",
     "event MemberWithdrawalRequested(address indexed member, uint256 amount, uint256 releaseAt)",
-    "event MemberWithdrawn(address indexed member, uint256 amount)",
+    "event MemberWithdrawn(address indexed member, address to, uint256 amount)",
     "error AlreadyRegistered()",
     "error NotRegistered()",
     "error WrongStake()",
     "error NothingPending()",
     "error CooldownActive(uint256 releaseAt)",
+    "error ZeroRecipient()",
     "error TransferFailed()",
 ]);
 

@@ -117,7 +117,7 @@ export function parseKeyRegistryLogs(logs: Log[], kind: Hex): KeyRegistryEvents 
             contentURI: d.args.contentURI as string,
             ...d.at,
         })),
-        withdrawn: ofKind.filter((d) => d.eventName === "DepositWithdrawn").map((d) => ({
+        withdrawn: ofKind.filter((d) => d.eventName === "WithdrawalRequested").map((d) => ({
             key: d.args.key as Hex,
             registeredBy: d.args.registeredBy as Address,
             blockNumber: d.at.blockNumber,

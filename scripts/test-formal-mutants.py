@@ -124,10 +124,10 @@ MUTANTS = {
 
     # ── KeyRegistry ─────────────────────────────────────────────────────
     "key-withdraw-pays-all": (KEYS, [(
-        "msg.sender.call{value: registrationDeposit}(\"\");", "msg.sender.call{value: address(this).balance}(\"\");")], {
+        "to.call{value: registrationDeposit}(\"\");", "to.call{value: address(this).balance}(\"\");")], {
         "HalmosKeyRegistry": ["check_solvency_holdsWhateverTwoActorsDo"]}),
     "key-withdraw-pays-half": (KEYS, [(
-        "msg.sender.call{value: registrationDeposit}(\"\");", "msg.sender.call{value: registrationDeposit / 2}(\"\");")], {
+        "to.call{value: registrationDeposit}(\"\");", "to.call{value: registrationDeposit / 2}(\"\");")], {
         "HalmosKeyRegistry": ["check_liveStakeIsAlwaysWithdrawableInFull",
                               "check_reach_aRegistrationAndItsWithdrawalSucceed"]}),
     "key-second-registration": (KEYS, [drop(
@@ -135,6 +135,13 @@ MUTANTS = {
         "HalmosKeyRegistry": ["check_firstWriteWins_noSecondRegistrationEverSucceeds"]}),
     "key-second-withdrawal": (KEYS, [drop("        if (binding.depositWithdrawn) revert AlreadyWithdrawn();\n")], {
         "HalmosKeyRegistry": ["check_withdrawalIsOneShot_secondWithdrawCannotMoveEth"]}),
+    "key-claim-keeps-waiting-word": (KEYS, [drop("        delete releaseAt[kind][key];\n")], {
+        "HalmosKeyRegistry": ["check_withdrawalIsOneShot_secondWithdrawCannotMoveEth"]}),
+    "key-cooldown-skipped": (KEYS, [drop("        if (block.timestamp < unlockAt) revert CooldownActive(unlockAt);\n")], {
+        "HalmosKeyRegistry": ["check_aRequestedStakeIsNeverPaidBeforeTheWaitIsOver"]}),
+    "key-pays-the-caller": (KEYS, [(
+        "to.call{value: registrationDeposit}(\"\");", "msg.sender.call{value: registrationDeposit}(\"\");")], {
+        "HalmosKeyRegistry": ["check_theStakeIsPaidToTheNamedAddressAndNoOther"]}),
     "key-withdrawn-flag-unset": (KEYS, [drop("        binding.depositWithdrawn = true;\n")], {
         "HalmosKeyRegistry": ["check_withdrawalEndsEligibility_andNothingRestoresIt"]}),
     "key-touches-another-key": (KEYS, [(
@@ -151,7 +158,7 @@ MUTANTS = {
         "pendingDeposit[msg.sender] += amount;", "pendingDeposit[msg.sender] += amount * 2;")], {
         "HalmosMembersRegistry": ["check_solvency_holdsWhateverTwoMembersDo"]}),
     "members-withdraw-pays-half": (MEMBERS, [(
-        "msg.sender.call{value: amount}(\"\");", "msg.sender.call{value: amount / 2}(\"\");")], {
+        "to.call{value: amount}(\"\");", "to.call{value: amount / 2}(\"\");")], {
         "HalmosMembersRegistry": ["check_pendingIsAlwaysClaimableInFull",
                                   "check_reach_aWithdrawalSucceedsOnceItsCooldownElapses"]}),
     "members-reregister-wipes-pending": (MEMBERS, [(
@@ -167,6 +174,9 @@ MUTANTS = {
     "members-live-since-late": (MEMBERS, [(
         "liveSince[msg.sender] = uint64(block.timestamp);", "liveSince[msg.sender] = uint64(block.timestamp + 1);")], {
         "HalmosMembersRegistry": ["check_liveSinceIsTheStakesOwnStart"]}),
+    "members-pays-the-caller": (MEMBERS, [(
+        "to.call{value: amount}(\"\");", "msg.sender.call{value: amount}(\"\");")], {
+        "HalmosMembersRegistry": ["check_theStakeIsPaidToTheNamedAddressAndNoOther"]}),
     "members-cooldown-skipped": (MEMBERS, [drop("        if (block.timestamp < unlockAt) revert CooldownActive(unlockAt);\n")], {
         "HalmosMembersRegistry": ["check_theCooldownCannotBeSkipped"]}),
 

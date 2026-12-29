@@ -78,7 +78,7 @@ async function expectedProcessDesignOrder(): Promise<string[]> {
     const [registered, withdrawn] = await Promise.all([
         registeredKeys(PROCESS_DESIGN_KIND),
         localPublicClient().getContractEvents({
-            address: keyRegistryAddress(), abi: KEY_REGISTRY_ABI, eventName: 'DepositWithdrawn', args: { kind: PROCESS_DESIGN_KIND }, fromBlock: 0n,
+            address: keyRegistryAddress(), abi: KEY_REGISTRY_ABI, eventName: 'WithdrawalRequested', args: { kind: PROCESS_DESIGN_KIND }, fromBlock: 0n,
         }),
     ]);
     const gone = new Set(withdrawn.map((e) => String(e.args.key).toLowerCase()));

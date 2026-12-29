@@ -107,13 +107,13 @@ describe("/members/manage — the member's acts reach the members registry", () 
         expect(w.simulate.mock.invocationCallOrder[0]).toBeLessThan(w.send.mock.invocationCallOrder[0]);
     });
 
-    it("reclaiming the owed stake sends withdraw() to the members registry, and the receipt carries its transaction", async () => {
+    it("reclaiming the owed stake sends withdraw(the member's own address) to the members registry, and the receipt carries its transaction", async () => {
         w.withdrawal = withdrawalStatus({ pending: { status: "present", value: OWED }, withdrawable: { status: "present", value: true } });
         render(<ManageMembershipPage />);
         fireEvent.click(await screen.findByRole("button", { name: "Reclaim stake" }));
         const receipt = await screen.findByTestId("stake-reclaim-receipt");
 
-        const call = { address: MEMBERS_REGISTRY, abi: MEMBERS_REGISTRY_ABI, functionName: "withdraw", args: [] };
+        const call = { address: MEMBERS_REGISTRY, abi: MEMBERS_REGISTRY_ABI, functionName: "withdraw", args: [w.address] };
         expect(w.simulate).toHaveBeenCalledWith(expect.objectContaining({ ...call, account: w.address }));
         expect(sent()).toEqual([{ ...call, value: undefined, chainId: activeChain.id }]);
         expect(receipt.textContent).toContain("Your stake is back in your wallet: 0.05 tokens.");

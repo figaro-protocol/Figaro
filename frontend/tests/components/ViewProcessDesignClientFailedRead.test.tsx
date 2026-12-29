@@ -191,16 +191,42 @@ describe("ViewProcessDesignClient — the reclaim follows the binding the list o
         }
     });
 
-    it("a standing stake: the click withdraws this process design's hash, and the reclaim then reads as done", async () => {
+    it("a standing stake: the click requests the withdrawal of this process design's hash, and the stake then reads as locked for the wait", async () => {
         mocks.readContract.mockReset().mockResolvedValue([AUTHOR, 1n, false, "ipfs://a"]);
         view.withdraw.mockReset().mockResolvedValue(undefined);
-        render(<ViewProcessDesignClient slug={SLUG} />);
-        const button = await screen.findByTestId("view-withdraw-button");
-        expect(button.textContent).toBe("Reclaim stake");
-        fireEvent.click(button);
-        await waitFor(() => expect(screen.getByTestId("view-withdraw-button").textContent).toBe("Stake reclaimed"));
-        expect(view.withdraw.mock.calls).toEqual([[HASH]]);
-        expect(screen.getByTestId("view-withdraw-button")).toBeDisabled();
+        view.claim.mockReset();
+        const before = view.release;
+        view.release = { status: "present", value: { releaseAt: 1_800_000_000n, due: false } };
+        try {
+            render(<ViewProcessDesignClient slug={SLUG} />);
+            const button = await screen.findByTestId("view-withdraw-button");
+            expect(button.textContent).toBe("Reclaim stake");
+            fireEvent.click(button);
+            await waitFor(() => expect(screen.getByTestId("view-withdraw-button").textContent).toBe("Stake locked"));
+            expect(view.withdraw.mock.calls).toEqual([[HASH]]);
+            expect(view.claim).not.toHaveBeenCalled();
+            expect(screen.getByTestId("view-withdraw-button")).toBeDisabled();
+        } finally {
+            view.release = before;
+        }
+    });
+
+    it("a requested stake past its wait: the click claims it and sends no second request", async () => {
+        mocks.readContract.mockReset().mockResolvedValue([AUTHOR, 1n, true, "ipfs://a"]);
+        view.withdraw.mockReset();
+        view.claim.mockReset().mockResolvedValue(undefined);
+        const before = view.release;
+        view.release = { status: "present", value: { releaseAt: 1_800_000_000n, due: true } };
+        try {
+            render(<ViewProcessDesignClient slug={SLUG} />);
+            const button = await screen.findByTestId("view-withdraw-button");
+            expect(button.textContent).toBe("Claim stake");
+            fireEvent.click(button);
+            await waitFor(() => expect(view.claim).toHaveBeenCalledTimes(1));
+            expect(view.withdraw).not.toHaveBeenCalled();
+        } finally {
+            view.release = before;
+        }
     });
 
     // The view's reclaim is the registries' one reclaim (`ReclaimStake`): the
@@ -209,7 +235,7 @@ describe("ViewProcessDesignClient — the reclaim follows the binding the list o
         mocks.readContract.mockReset().mockResolvedValue([AUTHOR, 1n, false, "ipfs://a"]);
         render(<ViewProcessDesignClient slug={SLUG} />);
         const button = await screen.findByTestId("view-withdraw-button");
-        expect(button.title).toBe("Reclaim your registration stake. The binding stays anchored; the process design de-surfaces for new compositions.");
+        expect(button.title).toBe("Withdraw this process design and ask for your registration stake back. The binding stays anchored and the process design de-surfaces for new compositions at once; the stake is paid to you in a second step, after the withdrawal cooldown.");
     });
 
     it("a reclaim that throws something with no message: the failure line says the reclaim failed, in a page strip", async () => {

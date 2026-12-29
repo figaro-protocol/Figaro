@@ -20,6 +20,7 @@
     "registries": {
         "membersRegistrationDeposit": "50000000000000000",
         "membersWithdrawalCooldown": "2419200",
+        "keyWithdrawalCooldown": "2419200",
         "keyRegistrationDeposit": "50000000000000000"
     },
     "registrations": {

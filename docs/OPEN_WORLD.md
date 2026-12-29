@@ -172,7 +172,7 @@ every composition.
   outside `block` makes a distinct clause, and `version` is a lineage counter a human reads
   (`sdk/src/clauses/clause-spec.schema.json`). Nothing deletes an entry of the list of keys: its
   registrant may withdraw the stake, which takes the entry out of the network-wide reads, and a
-  withdrawn key is never registered again under its kind (`withdrawDeposit`, `register`,
+  withdrawn key is never registered again under its kind (`requestWithdrawal`, `register`,
   `src/registries/KeyRegistry.sol`). The network only grows: new specs, never mutation, never
   unbounding.
 

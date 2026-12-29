@@ -47,10 +47,11 @@ contract BatchVerifierNeverRegistersTest is FigaroBatchVerifierFixture {
 
     /// Every write function of the two registries, the list of keys and the
     /// members registry: the signature of each.
-    function _writes() internal pure returns (bytes4[6] memory sels) {
+    function _writes() internal pure returns (bytes4[7] memory sels) {
         sels = [
             KeyRegistry.register.selector,
-            KeyRegistry.withdrawDeposit.selector,
+            KeyRegistry.requestWithdrawal.selector,
+            KeyRegistry.withdraw.selector,
             MembersRegistry.register.selector,
             MembersRegistry.updateProfile.selector,
             MembersRegistry.requestWithdrawal.selector,
@@ -86,7 +87,7 @@ contract BatchVerifierNeverRegistersTest is FigaroBatchVerifierFixture {
         pure
         returns (uint256 n)
     {
-        bytes4[6] memory sels = _writes();
+        bytes4[7] memory sels = _writes();
         for (uint256 r = 0; r < regs.length; r++) {
             for (uint256 s = 0; s < sels.length; s++) {
                 n += _count(log, address(0), regs[r], sels[s]);

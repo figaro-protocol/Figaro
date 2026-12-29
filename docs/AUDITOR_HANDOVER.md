@@ -61,9 +61,9 @@ processes under one SP1 proof, in four parts:
 | `src/core/kernel/` | `FigaroCore.sol`, `CommitmentTypes.sol`, `ExactPull.sol`, `OrderEvents.sol` | 137 (246), 43 (89), 14 (34), 20 (60) |
 | `src/core/attestation/` | `AttestationCoordinator.sol` | 76 (215) |
 | `src/core/verifier/` | `FigaroBatchVerifier.sol`, `ISP1Verifier.sol` | 405 (805), 7 (24) |
-| `src/registries/` | `KeyRegistry.sol`, `MembersRegistry.sol` | 57 (188), 60 (236) |
+| `src/registries/` | `KeyRegistry.sol`, `MembersRegistry.sol` | 85 (264), 62 (244) |
 | `src/composability/` | `WitnessSwapAndCommitCoordinator.sol` | 131 (315) |
-| `script/DeployBase.s.sol` | The deployment every chain's script runs: `DeployBase`, and `DeployPublicStack`, the deployment mainnet and Sepolia share | 123 (295) |
+| `script/DeployBase.s.sol` | The deployment every chain's script runs: `DeployBase`, and `DeployPublicStack`, the deployment mainnet and Sepolia share | 123 (303) |
 | `script/Deploy.s.sol` | The devnet deploy | 82 (210) |
 | `script/DeployMainnet.s.sol` | The mainnet deploy: `DeployPublicStack` with nothing added, the audited mainnet surface | 3 (17) |
 | `script/DeploySwapCoordinator.s.sol` | The swap coordinator alone, onto a live stack | 24 (54) |
@@ -163,7 +163,7 @@ under `test/`, `formal/`, `fuzz/`, `prover/`, `sdk/tests/` and `frontend/tests/`
 | Command | Expected |
 |---|---|
 | `MAINNET_RPC_URL=<rpc> SEPOLIA_RPC_URL=<rpc> forge test --via-ir` | 0 failed, 0 skipped. Without the URLs the three fork tests, against mainnet's Permit2 and Sepolia's SwapRouter02, fail, each naming the variable it lacks |
-| `./scripts/test-halmos.sh` | `✅ All 26 Halmos properties proved (10 FigaroCore + 8 MembersRegistry + 8 KeyRegistry).` |
+| `./scripts/test-halmos.sh` | `✅ All 29 Halmos properties proved (10 FigaroCore + 9 MembersRegistry + 10 KeyRegistry).` |
 | `CERTORAKEY=<key> CERTORA_WAIT=1 ./scripts/test-certora.sh` | all 7 specs green, each `.conf` taking `rule_sanity: basic` and the compiler settings from `certora/shared/base.conf`; the results table is the authority (`Failed on rule_not_vacuous` alone is the vacuity heuristic). The script first checks `certora/token-ops.inventory` against every token-moving call site, and refuses a named spec with no `.conf` before it dispatches any |
 | `./scripts/test-echidna.sh` | every property of `EchidnaFuzzer`, the Core's harness, holds |
 | `./scripts/test-tla.sh` | all four models verify every invariant in their eight configurations, TLC exit 0, and the witness `RelayStateIsolateCap.cfg` is reported violated (`ResolutionUniverses.cfg`'s named assumption set FALSE is an experiment expected to fail) |
@@ -214,7 +214,8 @@ Every state-changing external function in scope, and who may call it:
 | `AttestationCoordinator` | `attestAsSeller`, `attestAsBuyer` | the order's seller, the order's buyer |
 | `FigaroBatchVerifier` | `settleBatch` | anyone, with a valid proof over the current state root |
 | `KeyRegistry` | `register` | anyone, with the exact stake; first write wins per (kind, key); the zero kind and the zero key refused |
-| `KeyRegistry` | `withdrawDeposit` | the registrant, once |
+| `KeyRegistry` | `requestWithdrawal` | the registrant, once |
+| `KeyRegistry` | `withdraw` | the registrant, once, after the wait, to the address it names |
 | `MembersRegistry` | `register`; `updateProfile`, `requestWithdrawal`, `withdraw` | anyone, with the stake; the member itself |
 | `WitnessSwapAndCommitCoordinator` | `swapAndCommit` | anyone holding both commitment signatures and the Permit2 witness signatures |
 
@@ -340,7 +341,7 @@ the per-component matrix these rows summarize, with every run's id and job.
 | Bench | What it covers | Result | Revision |
 |---|---|---|---|
 | Foundry, `forge test --via-ir` | every contract's behaviour, the deploy wiring, the cross-language vectors | every test passed, none skipped (Foundry CI run 49324144050); the three fork tests pass against live nodes in their own job | `78b87a85d` |
-| Halmos | `FigaroCore`, `MembersRegistry`, `KeyRegistry` | 10, 8 and 8 properties proved | `78b87a85d` |
+| Halmos | `FigaroCore`, `MembersRegistry`, `KeyRegistry` | 10, 9 and 10 properties proved | `f16233743` |
 | Certora | the seven specs: `FigaroCore`, `FigaroCoreSums`, `TokenOpsVerification`, `AttestationCoordinator`, `SwapCoordinatorTokenOps`, and `BatchVerifierTokenOps` and `BatchVerifierStateRoot`, each narrowed to the step it is about | every rule verified with its vacuity check; `FigaroCoreSums` also at six unrollings | `78b87a85d` |
 | Certora, mutation checks | `BatchVerifierTokenOps`, `BatchVerifierStateRoot` | each rule fails on a mutant; a mutant inside the summarized steps is caught by Foundry (`VERIFICATION_MAP.md` § 10) | `78b87a85d` |
 | Echidna | `FigaroCore` (`EchidnaFuzzer`) | 8 of 8 properties hold | `78b87a85d` |

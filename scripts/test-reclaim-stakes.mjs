@@ -6,16 +6,18 @@
 //
 //   node --test scripts/test-reclaim-stakes.mjs
 //
-// Cases: each shape is told from its code; the list of keys, a registry of one
-// family and an earlier clause registry each plan one withdrawal per live
-// stake of the wallet, none for another wallet's or a withdrawn one; the
-// members registry plans the request, then the withdrawal only once its wait
-// has passed; a registry of unknown code is reported as not read.
+// Cases: each shape is told from its code; the list of keys plans the request
+// for a live stake and the claim to the wallet only once its wait has passed;
+// an earlier list of keys, a registry of one family and an earlier clause
+// registry each plan one withdrawal per live stake of the wallet, none for
+// another wallet's or a withdrawn one; the members registry plans the
+// request, then the withdrawal only once its wait has passed; a registry of
+// unknown code is reported as not read.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { encodeAbiParameters, encodeEventTopics, toEventSelector, toFunctionSelector } from "viem";
-import { SHAPES, describePlan, planReclaim, shapeOf } from "./reclaim-stakes.mjs";
+import { SHAPES, describePlan, identifying, planReclaim, shapeOf } from "./reclaim-stakes.mjs";
 import { codePushes } from "../sdk/dist/index.js";
 import { ANVIL_ACCOUNTS } from "../test/fixtures/anvilAccounts.ts";
 
@@ -25,8 +27,7 @@ const KIND = k(0xc1);
 
 /** Runtime code that pushes each constant, as a dispatcher does. */
 const codeOf = (shape) => {
-    const fns = shape.kind === "members" ? [...shape.reads, shape.request, shape.withdraw] : [shape.read, shape.withdraw];
-    const parts = fns.map((f) => `63${toFunctionSelector(f).slice(2)}`);
+    const parts = identifying(shape).map((f) => `63${toFunctionSelector(f).slice(2)}`);
     if (shape.event) parts.push(`7f${toEventSelector(shape.event).slice(2)}`);
     return `0x6080${parts.join("5b")}00`;
 };
@@ -59,7 +60,7 @@ test("codePushes reads a constant whatever its leading zero bytes", () => {
 
 test("a shape is not told from bytes that sit inside another push's data", () => {
     const shape = SHAPES[0];
-    const fns = shape.kind === "members" ? [...shape.reads, shape.request, shape.withdraw] : [shape.read, shape.withdraw];
+    const fns = identifying(shape);
     // Every identifying constant, opcode and all, inside the data of one PUSH32 each.
     const hidden = [...fns.map((f) => `63${toFunctionSelector(f).slice(2)}`), ...(shape.event ? [`7f${toEventSelector(shape.event).slice(2)}`] : [])]
         .map((part) => `7f${part.padEnd(64, "0").slice(0, 64)}`);
@@ -73,8 +74,27 @@ test("each shape is told from its code, and an unknown code from none", () => {
     assert.equal(shapeOf("0x"), null);
 });
 
-test("the list of keys: one withdrawal per live stake of the wallet", async () => {
+test("the list of keys: the request for a live stake, the claim to the wallet only after the wait, nothing for a paid one", async () => {
     const shape = shapeNamed("keys");
+    const reg = "0x00000000000000000000000000000000000000a2";
+    const logs = [1, 2, 3, 4, 5].map((n) => logOf(shape.event, { kind: KIND, key: k(n), registeredBy: n === 5 ? OTHER : WALLET, contentURI: `ipfs://${n}` }));
+    // 1 is live; 2 is requested and still waiting; 3 is requested and due; 4 is paid; 5 is another wallet's.
+    const releaseAt = { [k(2)]: 2_000n, [k(3)]: 900n, [k(4)]: 0n };
+    const state = (fnName, [, key]) => (fnName === "releaseAt" ? releaseAt[key] : [key === k(5) ? OTHER : WALLET, 5n, key !== k(1) && key !== k(5), ""]);
+    const plan = await planReclaim({ record: { keyRegistry: reg }, wallet: WALLET, ...chain({ [reg]: { code: codeOf(shape), logs, state } }) });
+    assert.equal(plan[0].shape, shape.name);
+    assert.deepEqual(plan[0].steps.map((s) => [s.functionName, s.args, s.now]), [
+        ["requestWithdrawal", [KIND, k(1)], true],
+        ["withdraw", [KIND, k(2), WALLET], false],
+        ["withdraw", [KIND, k(3), WALLET], true],
+    ]);
+    assert.match(plan[0].steps[1].why, /chain time 2000/);
+    // Two claims of one wallet carry different nonces, and neither its request's.
+    assert.deepEqual(plan[0].steps.map((s) => s.nonce), [undefined, BigInt(k(2)) + 1n, BigInt(k(3)) + 1n]);
+});
+
+test("an earlier list of keys: one withdrawal per live stake of the wallet", async () => {
+    const shape = SHAPES.find((s) => s.kind === "keys" && !s.request);
     const reg = "0x00000000000000000000000000000000000000a1";
     const logs = [
         logOf(shape.event, { kind: KIND, key: k(1), registeredBy: WALLET, contentURI: "ipfs://a" }),
@@ -127,7 +147,15 @@ test("the members registry: the request now, the withdrawal only after the wait"
     assert.deepEqual(waiting[0].steps.map((s) => [s.functionName, s.now]), [["withdraw", false]]);
     assert.match(waiting[0].steps[0].why, /chain time 2000/);
     const open = await at(false, 5n, 2_000n, 2_000n);
-    assert.deepEqual(open[0].steps.map((s) => [s.functionName, s.now]), [["withdraw", true]]);
+    assert.deepEqual(open[0].steps.map((s) => [s.functionName, s.args, s.now]), [["withdraw", [WALLET], true]]);
+    // An earlier members registry's claim names no address: it pays the caller.
+    const earlier = SHAPES.find((s) => s.kind === "members" && s.withdraw.inputs.length === 0);
+    const before = await planReclaim({
+        record: { membersRegistry: m }, wallet: WALLET,
+        ...chain({ [m]: { code: codeOf(earlier), state: (fn) => ({ registered: false, pendingDeposit: 5n, releaseAt: 2_000n })[fn] } }, 2_000n),
+    });
+    assert.equal(before[0].shape, earlier.name);
+    assert.deepEqual(before[0].steps.map((s) => [s.functionName, s.args, s.now]), [["withdraw", [], true]]);
 });
 
 test("a registry of unknown code is not read, and nothing is planned for it", async () => {

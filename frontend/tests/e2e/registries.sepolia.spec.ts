@@ -41,7 +41,7 @@ test.describe('PUBLIC REGISTRIES — the explorer shows exactly what the chain h
     test('clauses, agreements, process designs, members: row set == chain, every row resolved', async ({ page }) => {
         const publicClient = localPublicClient();
         /** The keys the key registry logged under `kind` for one of its events, scanned from the deployment block. */
-        const keysLogged = async (eventName: 'Registered' | 'DepositWithdrawn', kind: `0x${string}`) =>
+        const keysLogged = async (eventName: 'Registered' | 'WithdrawalRequested', kind: `0x${string}`) =>
             (await scanContractEvents(publicClient, { address: keyRegistryAddress(), abi: KEY_REGISTRY_ABI, eventName, args: { kind } }))
                 .map((e) => (e.args as { key?: `0x${string}` }).key);
         const lowered = (keys: readonly (string | undefined)[]) => new Set(keys.map((key) => String(key ?? '').toLowerCase()).filter(Boolean));
@@ -69,10 +69,10 @@ test.describe('PUBLIC REGISTRIES — the explorer shows exactly what the chain h
         // A clause whose stake is withdrawn leaves the explorer's default view,
         // which is the live-stake set, and stays in the `stake=all` view: its
         // binding is permanent and a key registers once, so withdrawn is final.
-        const withdrawnClauses = lowered(await keysLogged('DepositWithdrawn', CLAUSE_KIND));
+        const withdrawnClauses = lowered(await keysLogged('WithdrawalRequested', CLAUSE_KIND));
         const liveClauseKeys = new Set([...clauseKeys].filter((key) => !withdrawnClauses.has(key)));
-        const withdrawnAgreements = lowered(await keysLogged('DepositWithdrawn', AGREEMENT_KIND));
-        const withdrawnSlugs = slugsOf(await keysLogged('DepositWithdrawn', PROCESS_DESIGN_KIND));
+        const withdrawnAgreements = lowered(await keysLogged('WithdrawalRequested', AGREEMENT_KIND));
+        const withdrawnSlugs = slugsOf(await keysLogged('WithdrawalRequested', PROCESS_DESIGN_KIND));
         const memberEvents = await scanContractEvents(publicClient, { address: membersRegistryAddress(), abi: MEMBERS_REGISTRY_ABI, eventName: 'MemberRegistered' });
         const members = new Set(memberEvents.map((e) => String((e.args as { member?: string }).member ?? '').toLowerCase()).filter(Boolean));
         expect(clauseKeys.size, 'the registry holds clauses').toBeGreaterThan(0);

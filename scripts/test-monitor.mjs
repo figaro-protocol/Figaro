@@ -125,10 +125,10 @@ async function main() {
     const clean = await watch("clean", base);
     check("no alert on a clean devnet", clean.alerts?.length === 0, clean.failed ?? JSON.stringify(keysOf(clean)));
 
-    console.log("\nThree deposits withdrawn in the window");
+    console.log("\nThree stake withdrawals requested in the window");
     const clauses = parseAbi([
         "function register(bytes32 kind, bytes32 key, string contentURI) payable",
-        "function withdrawDeposit(bytes32 kind, bytes32 key)",
+        "function requestWithdrawal(bytes32 kind, bytes32 key)",
         "function registrationDeposit() view returns (uint256)",
     ]);
     const deposit = await pub.readContract({ address: base.keyRegistry, abi: clauses, functionName: "registrationDeposit" });
@@ -137,7 +137,7 @@ async function main() {
     for (let i = 0; i < 3; i++) {
         const id = `monitor-test-${stamp}-${i}`;
         await send(KEYS.registrant, base.keyRegistry, clauses, "register", [kind, keccak256(toHex(id)), `ipfs://${id}`], deposit);
-        await send(KEYS.registrant, base.keyRegistry, clauses, "withdrawDeposit", [kind, keccak256(toHex(id))]);
+        await send(KEYS.registrant, base.keyRegistry, clauses, "requestWithdrawal", [kind, keccak256(toHex(id))]);
     }
     const withdrawn = await watch("withdrawals", base);
     check("withdrawal-burst-… raised", keysOf(withdrawn).some((k) => k.startsWith("withdrawal-burst-")), withdrawn.failed ?? JSON.stringify(keysOf(withdrawn)));

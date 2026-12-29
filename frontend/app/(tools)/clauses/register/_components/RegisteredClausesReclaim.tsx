@@ -8,7 +8,7 @@
  * (`OneAddressList`); with neither, the list's place says so and reads
  * nothing. Derived from chain events only: `useRegisteredClausesByWallet`
  * filters `Registered` to `registeredBy == subject` and folds
- * `DepositWithdrawn` in as `stakeWithdrawn` (the wallet-scoped read KEEPS
+ * `WithdrawalRequested` in as `stakeWithdrawn` (the wallet-scoped read KEEPS
  * withdrawn rows, flagged). The article is read from the warm clause-spec cache
  * (`block.design.article`) — never a stored field. Each row is the shared
  * `ReclaimStakeRow` (the registered agreements' row too), which owns its own

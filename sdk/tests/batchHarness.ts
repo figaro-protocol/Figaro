@@ -194,9 +194,9 @@ export async function sendCall(
     return receipt;
 }
 
-/** Deploy a list of keys from `wallet`, its deposit `REGISTRATION_DEPOSIT`. */
+/** Deploy a list of keys from `wallet`, its deposit `REGISTRATION_DEPOSIT`, with no wait before a requested stake is claimed. */
 export const deployKeyRegistry = (publicClient: PublicClient, wallet: Wallet): Promise<Address> =>
-    deployContract(publicClient, wallet, parseAbi(["constructor(uint256 _registrationDeposit)"]), loadBytecode("KeyRegistry.sol/KeyRegistry.json"), [REGISTRATION_DEPOSIT]);
+    deployContract(publicClient, wallet, parseAbi(["constructor(uint256 _registrationDeposit, uint256 _withdrawalCooldown)"]), loadBytecode("KeyRegistry.sol/KeyRegistry.json"), [REGISTRATION_DEPOSIT, 0n]);
 
 /** Deploy the batch-path stack from `deployerWallet`. */
 export async function deployBatchStack(

@@ -1,7 +1,7 @@
 /**
  * A withdrawn clause, agreement or process design leaves view in the registry hooks
  * (K4: surfacing derives from the LIVE stake). Each hook reads real encoded
- * `Registered` and `DepositWithdrawn` logs through its own row projection,
+ * `Registered` and `WithdrawalRequested` logs through its own row projection,
  * from a list of keys that also holds entries and withdrawals of every other
  * kind, which no hook lists or folds into its own:
  *  - `usePublishedAgreements` and `useAllPublishedProcessDesigns` (the network-wide
@@ -51,7 +51,7 @@ function chainHolds(kind: Hex, registered: unknown[], withdrawn: unknown[], regi
     const foreignRegistered = otherKinds(kind).map((k) =>
         keyRegistryLog("Registered", { kind: k, key: KEY_OTHER, registeredBy: REGISTRANT, contentURI: "ipfs://other" }, 3n));
     const foreignWithdrawn = otherKinds(kind).map((k) =>
-        keyRegistryLog("DepositWithdrawn", { kind: k, key: KEY_LIVE, registeredBy: REGISTRANT, amount: 1n }, 7n));
+        keyRegistryLog("WithdrawalRequested", { kind: k, key: KEY_LIVE, registeredBy: REGISTRANT, amount: 1n, releaseAt: 1n }, 7n));
     mocks.cachedGetContractEvents.mockImplementation(
         async (_chainId: number, q: { eventName: string }) =>
             q.eventName === registeredEvent ? [...foreignRegistered, ...registered] : [...foreignWithdrawn, ...withdrawn],
@@ -73,7 +73,7 @@ function chainHoldsLiveAndGone(kind: Hex) {
             keyRegistryLog("Registered", { kind, key: KEY_LIVE, registeredBy: REGISTRANT, contentURI: "ipfs://live" }, 5n),
             keyRegistryLog("Registered", { kind, key: KEY_GONE, registeredBy: REGISTRANT, contentURI: "ipfs://gone" }, 4n),
         ],
-        [keyRegistryLog("DepositWithdrawn", { kind, key: KEY_GONE, registeredBy: REGISTRANT, amount: 1n }, 6n)],
+        [keyRegistryLog("WithdrawalRequested", { kind, key: KEY_GONE, registeredBy: REGISTRANT, amount: 1n, releaseAt: 1n }, 6n)],
         "Registered",
     );
 }
@@ -144,7 +144,7 @@ describe("a withdrawn entry leaves view in the registry hooks", () => {
             kind: STRANGER_KIND,
             abi: KEY_REGISTRY_ABI as Abi,
             registeredEventName: "Registered",
-            withdrawnEventName: "DepositWithdrawn",
+            withdrawnEventName: "WithdrawalRequested",
             label: "stranger kind",
             toRows: (registered, withdrawn) => {
                 seen.registered = registered.map((l) => (l as unknown as { args: { kind: string; key: string } }).args);

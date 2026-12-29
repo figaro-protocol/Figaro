@@ -113,7 +113,7 @@ contract MembersRegistryTest is Test {
 
         vm.warp(2_000 + COOLDOWN);
         vm.prank(alice);
-        reg.withdraw();
+        reg.withdraw(alice);
         assertEq(reg.liveSince(alice), 0, "and claiming does not set it");
     }
 
@@ -234,7 +234,7 @@ contract MembersRegistryTest is Test {
         vm.warp(unlockAt - 1);
         vm.prank(alice);
         vm.expectRevert(abi.encodeWithSelector(MembersRegistry.CooldownActive.selector, unlockAt));
-        reg.withdraw();
+        reg.withdraw(alice);
     }
 
     function test_withdraw_returns_deposit_after_cooldown() public {
@@ -249,8 +249,8 @@ contract MembersRegistryTest is Test {
 
         vm.prank(alice);
         vm.expectEmit(true, false, false, true, address(reg));
-        emit MembersRegistry.MemberWithdrawn(alice, REG_DEPOSIT);
-        reg.withdraw();
+        emit MembersRegistry.MemberWithdrawn(alice, alice, REG_DEPOSIT);
+        reg.withdraw(alice);
 
         assertEq(alice.balance, balBefore + REG_DEPOSIT);
         assertEq(reg.pendingDeposit(alice), 0);
@@ -260,7 +260,7 @@ contract MembersRegistryTest is Test {
     function test_withdraw_reverts_when_nothing_pending() public {
         vm.prank(alice);
         vm.expectRevert(MembersRegistry.NothingPending.selector);
-        reg.withdraw();
+        reg.withdraw(alice);
     }
 
     function test_withdraw_cannot_be_claimed_twice() public {
@@ -270,11 +270,11 @@ contract MembersRegistryTest is Test {
         reg.requestWithdrawal();
         vm.warp(reg.releaseAt(alice));
         vm.prank(alice);
-        reg.withdraw();
+        reg.withdraw(alice);
 
         vm.prank(alice);
         vm.expectRevert(MembersRegistry.NothingPending.selector);
-        reg.withdraw();
+        reg.withdraw(alice);
     }
 
     function test_withdraw_reverts_when_refund_rejected() public {
@@ -294,10 +294,34 @@ contract MembersRegistryTest is Test {
 
         vm.prank(rejecter);
         vm.expectRevert(MembersRegistry.TransferFailed.selector);
-        reg.withdraw();
+        reg.withdraw(rejecter);
 
         assertEq(reg.pendingDeposit(rejecter), REG_DEPOSIT);
         assertEq(address(reg).balance, REG_DEPOSIT);
+
+        // The member names another address, and its stake is paid there: no
+        // stake is stranded by the member's own code.
+        uint256 before = bob.balance;
+        vm.expectEmit(true, false, false, true, address(reg));
+        emit MembersRegistry.MemberWithdrawn(rejecter, bob, REG_DEPOSIT);
+        vm.prank(rejecter);
+        reg.withdraw(bob);
+        assertEq(bob.balance, before + REG_DEPOSIT);
+        assertEq(reg.pendingDeposit(rejecter), 0);
+        assertEq(address(reg).balance, 0);
+    }
+
+    function test_withdraw_refusesTheZeroRecipient() public {
+        vm.prank(alice);
+        reg.register{value: REG_DEPOSIT}("ipfs://alice");
+        vm.prank(alice);
+        reg.requestWithdrawal();
+        vm.warp(reg.releaseAt(alice));
+
+        vm.prank(alice);
+        vm.expectRevert(MembersRegistry.ZeroRecipient.selector);
+        reg.withdraw(address(0));
+        assertEq(reg.pendingDeposit(alice), REG_DEPOSIT, "the stake stays claimable");
     }
 
     function test_withdrawableIsTheChainsOwnAnswer() public {
@@ -321,7 +345,7 @@ contract MembersRegistryTest is Test {
         assertTrue(reg.withdrawable(alice), "cooldown elapsed");
 
         vm.prank(alice);
-        reg.withdraw();
+        reg.withdraw(alice);
         assertFalse(reg.withdrawable(alice), "claimed");
     }
 
@@ -350,7 +374,7 @@ contract MembersRegistryTest is Test {
         uint256 unlockAt = reg.releaseAt(alice);
         vm.prank(alice);
         vm.expectRevert(abi.encodeWithSelector(MembersRegistry.CooldownActive.selector, unlockAt));
-        reg.withdraw();
+        reg.withdraw(alice);
     }
 
     function test_repeatedRequestsAccumulateAndRestartTheClock() public {
@@ -374,7 +398,7 @@ contract MembersRegistryTest is Test {
         uint256 balBefore = alice.balance;
         vm.warp(reg.releaseAt(alice));
         vm.prank(alice);
-        reg.withdraw();
+        reg.withdraw(alice);
         assertEq(alice.balance, balBefore + 2 * REG_DEPOSIT);
     }
 
@@ -390,7 +414,7 @@ contract MembersRegistryTest is Test {
         vm.prank(alice);
         fastReg.requestWithdrawal();
         vm.prank(alice);
-        fastReg.withdraw();
+        fastReg.withdraw(alice);
 
         assertEq(alice.balance, balBefore + REG_DEPOSIT);
     }
@@ -411,7 +435,7 @@ contract MembersRegistryTest is Test {
         freeReg.register("ipfs://rejects-ether");
         freeReg.requestWithdrawal();
         vm.warp(freeReg.releaseAt(member));
-        freeReg.withdraw();
+        freeReg.withdraw(member);
         vm.stopPrank();
 
         assertEq(freeReg.releaseAt(member), 0);
@@ -440,7 +464,7 @@ contract MembersRegistryTest is Test {
         uint256 balBefore = alice.balance;
         vm.warp(r.releaseAt(alice));
         vm.prank(alice);
-        r.withdraw();
+        r.withdraw(alice);
 
         assertEq(alice.balance, balBefore + deposit);
         assertEq(address(r).balance, 0);

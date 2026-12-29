@@ -46,7 +46,7 @@ export interface RegisteredClauseEvent {
     stakeWithdrawn: boolean;
 }
 
-/** The one paired (Registered + DepositWithdrawn) cached scan behind
+/** The one paired (Registered + WithdrawalRequested) cached scan behind
  *  both readers, `useAllRegisteredClauses` here and the wallet-scoped
  *  `useRegisteredClausesByWallet` — the shared factory shape
  *  (`createKeyRegistryScan`), so the fetch, the registeredBy narrowing, the
@@ -89,7 +89,7 @@ export function clauseRegisterRevertMessage(
     )(errorName, args);
 }
 
-/** The clause noun's binding of the shared `withdrawDeposit` revert table
+/** The clause noun's binding of the shared withdrawal revert table
  *  (`withdrawRevertMessage` — the on-chain guards only; the commits==resolves
  *  gate is off-chain/advisory via `useWithdrawGate`). */
 export const clauseWithdrawRevertMessage = withdrawRevertMessage("clause");

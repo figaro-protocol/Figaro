@@ -112,7 +112,7 @@ the expected.
 |---|---|---|
 | `FigaroCore`: `OrderCommitted`, each order's `orderStatus`, and the contract's token balance | the balance equals the bonds of every order it reports open (invariant A-8 in `docs/VERIFICATION_MAP.md`) | the balance is below those bonds by any amount; a surplus is noted, not alerted |
 | `FigaroBatchVerifier`: `BatchSettled`; each relay the watcher is given: `GET /status` | a relay's queued work resolves within the wait its operator states | a relay holding work with no batch resolved for longer than its stated wait, on the chain's clock; a relay that does not answer or does not report its queue |
-| Registries: the list of keys' `DepositWithdrawn`; the members registry's `MemberWithdrawalRequested` | the occasional withdrawal | a burst of withdrawals, which is what a scare looks like from the chain |
+| Registries: the list of keys' `WithdrawalRequested`; the members registry's `MemberWithdrawalRequested` | the occasional withdrawal | a burst of withdrawals, which is what a scare looks like from the chain |
 
 A state the contracts refuse is proved unreachable, not watched: a batch that does not resolve from the root the
 verifier holds, or a gap in the batch numbering

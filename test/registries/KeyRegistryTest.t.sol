@@ -23,11 +23,22 @@ contract KeyRegistryTest is Test {
     bytes32 internal constant KEY = keccak256("a-registered-key");
     string internal constant CONTENT_URI = "ipfs://QmKey";
     uint256 internal constant DEPOSIT = 0.001 ether;
+    uint256 internal constant COOLDOWN = 28 days;
 
     function setUp() public {
-        registry = new KeyRegistry(DEPOSIT);
+        registry = new KeyRegistry(DEPOSIT, COOLDOWN);
         vm.deal(alice, 10 ether);
         vm.deal(bob, 10 ether);
+    }
+
+    /// @dev `who` asks for the stake of its entry back, waits out the wait and
+    ///      claims it to itself.
+    function _reclaim(address who, bytes32 kind, bytes32 key) internal {
+        vm.prank(who);
+        registry.requestWithdrawal(kind, key);
+        vm.warp(block.timestamp + COOLDOWN);
+        vm.prank(who);
+        registry.withdraw(kind, key, who);
     }
 
     // ── Registration ─────────────────────────────────────────────────────
@@ -81,7 +92,7 @@ contract KeyRegistryTest is Test {
     }
 
     function test_register_aZeroStakeDeploymentTakesNoValue() public {
-        KeyRegistry free = new KeyRegistry(0);
+        KeyRegistry free = new KeyRegistry(0, 0);
         vm.prank(alice);
         free.register(KIND, KEY, CONTENT_URI);
         (address registeredBy,,,) = free.bindings(KIND, KEY);
@@ -208,8 +219,7 @@ contract KeyRegistryTest is Test {
         registry.register{value: DEPOSIT}(OTHER_KIND, KEY, "ipfs://as-another-kind");
         assertEq(address(registry).balance, 2 * DEPOSIT, "two stakes held");
 
-        vm.prank(alice);
-        registry.withdrawDeposit(KIND, KEY);
+        _reclaim(alice, KIND, KEY);
         assertEq(address(registry).balance, DEPOSIT, "one stake returned");
 
         (address byOther,, bool otherWithdrawn, string memory otherUri) = registry.bindings(OTHER_KIND, KEY);
@@ -220,9 +230,8 @@ contract KeyRegistryTest is Test {
         // Each entry is withdrawn by its own registrant, once.
         vm.prank(alice);
         vm.expectRevert(abi.encodeWithSelector(KeyRegistry.NotRegisteredBy.selector, alice, bob));
-        registry.withdrawDeposit(OTHER_KIND, KEY);
-        vm.prank(bob);
-        registry.withdrawDeposit(OTHER_KIND, KEY);
+        registry.requestWithdrawal(OTHER_KIND, KEY);
+        _reclaim(bob, OTHER_KIND, KEY);
         assertEq(address(registry).balance, 0);
     }
 
@@ -243,17 +252,17 @@ contract KeyRegistryTest is Test {
 
     // ── Withdrawal ───────────────────────────────────────────────────────
 
-    function test_withdrawDeposit_returnsTheStakeAndKeepsTheBinding() public {
+    function test_withdrawal_returnsTheStakeAfterTheWaitAndKeepsTheBinding() public {
         vm.prank(alice);
         registry.register{value: DEPOSIT}(KIND, KEY, CONTENT_URI);
         (, uint64 registeredAt,,) = registry.bindings(KIND, KEY);
 
         uint256 before = alice.balance;
-        vm.prank(alice);
-        registry.withdrawDeposit(KIND, KEY);
+        _reclaim(alice, KIND, KEY);
 
         assertEq(alice.balance, before + DEPOSIT);
         assertEq(address(registry).balance, 0);
+        assertEq(registry.releaseAt(KIND, KEY), 0, "the waiting word is cleared");
         (address by, uint64 at, bool withdrawn, string memory uri) = registry.bindings(KIND, KEY);
         assertEq(by, alice, "the registrant stays");
         assertEq(at, registeredAt, "the time stays");
@@ -261,70 +270,163 @@ contract KeyRegistryTest is Test {
         assertEq(uri, CONTENT_URI, "the URI stays");
     }
 
-    function test_withdrawDeposit_emitsDepositWithdrawn() public {
+    /// The request withdraws the entry at once and moves no stake; the claim
+    /// is refused until the last second of the wait has passed.
+    function test_requestWithdrawal_marksTheEntryAtOnceAndHoldsTheStakeForTheWait() public {
+        vm.warp(1_700_000_000);
         vm.prank(alice);
         registry.register{value: DEPOSIT}(KIND, KEY, CONTENT_URI);
+
+        uint256 unlockAt = block.timestamp + COOLDOWN;
         vm.expectEmit(true, true, true, true, address(registry));
-        emit KeyRegistry.DepositWithdrawn(KIND, KEY, alice, DEPOSIT);
+        emit KeyRegistry.WithdrawalRequested(KIND, KEY, alice, DEPOSIT, unlockAt);
         vm.prank(alice);
-        registry.withdrawDeposit(KIND, KEY);
+        registry.requestWithdrawal(KIND, KEY);
+
+        (,, bool withdrawn) = registry.standing(KIND, KEY);
+        assertTrue(withdrawn, "withdrawn from the request on");
+        assertEq(registry.releaseAt(KIND, KEY), unlockAt);
+        assertEq(address(registry).balance, DEPOSIT, "the stake is still held");
+        assertFalse(registry.withdrawable(KIND, KEY));
+
+        vm.warp(unlockAt - 1);
+        assertFalse(registry.withdrawable(KIND, KEY));
+        vm.prank(alice);
+        vm.expectRevert(abi.encodeWithSelector(KeyRegistry.CooldownActive.selector, unlockAt));
+        registry.withdraw(KIND, KEY, alice);
+
+        vm.warp(unlockAt);
+        assertTrue(registry.withdrawable(KIND, KEY));
+        vm.prank(alice);
+        registry.withdraw(KIND, KEY, alice);
+        assertEq(address(registry).balance, 0);
+        assertFalse(registry.withdrawable(KIND, KEY), "nothing waits once it is paid");
     }
 
-    function test_withdrawDeposit_onlyOnce() public {
+    function test_withdraw_emitsDepositWithdrawnWithItsRecipient() public {
         vm.prank(alice);
         registry.register{value: DEPOSIT}(KIND, KEY, CONTENT_URI);
         vm.prank(alice);
-        registry.withdrawDeposit(KIND, KEY);
+        registry.requestWithdrawal(KIND, KEY);
+        vm.warp(block.timestamp + COOLDOWN);
+        vm.expectEmit(true, true, true, true, address(registry));
+        emit KeyRegistry.DepositWithdrawn(KIND, KEY, alice, bob, DEPOSIT);
+        vm.prank(alice);
+        registry.withdraw(KIND, KEY, bob);
+    }
+
+    function test_requestWithdrawal_onlyOnce() public {
+        vm.prank(alice);
+        registry.register{value: DEPOSIT}(KIND, KEY, CONTENT_URI);
+        vm.prank(alice);
+        registry.requestWithdrawal(KIND, KEY);
 
         vm.prank(alice);
         vm.expectRevert(KeyRegistry.AlreadyWithdrawn.selector);
-        registry.withdrawDeposit(KIND, KEY);
+        registry.requestWithdrawal(KIND, KEY);
     }
 
-    function test_withdrawDeposit_onlyTheRegistrant() public {
+    function test_withdraw_paysOnce() public {
+        vm.prank(alice);
+        registry.register{value: DEPOSIT}(KIND, KEY, CONTENT_URI);
+        vm.prank(bob);
+        registry.register{value: DEPOSIT}(OTHER_KIND, KEY, CONTENT_URI);
+        _reclaim(alice, KIND, KEY);
+
+        // Bob's stake is still held; a second claim by alice must not take it.
+        vm.prank(alice);
+        vm.expectRevert(KeyRegistry.NothingPending.selector);
+        registry.withdraw(KIND, KEY, alice);
+        assertEq(address(registry).balance, DEPOSIT);
+    }
+
+    function test_withdraw_refusesAStakeNeverRequested() public {
+        vm.prank(alice);
+        registry.register{value: DEPOSIT}(KIND, KEY, CONTENT_URI);
+        vm.prank(alice);
+        vm.expectRevert(KeyRegistry.NothingPending.selector);
+        registry.withdraw(KIND, KEY, alice);
+    }
+
+    function test_withdrawal_onlyTheRegistrant() public {
         vm.prank(alice);
         registry.register{value: DEPOSIT}(KIND, KEY, CONTENT_URI);
         vm.prank(bob);
         vm.expectRevert(abi.encodeWithSelector(KeyRegistry.NotRegisteredBy.selector, bob, alice));
-        registry.withdrawDeposit(KIND, KEY);
+        registry.requestWithdrawal(KIND, KEY);
+
+        vm.prank(alice);
+        registry.requestWithdrawal(KIND, KEY);
+        vm.warp(block.timestamp + COOLDOWN);
+        vm.prank(bob);
+        vm.expectRevert(abi.encodeWithSelector(KeyRegistry.NotRegisteredBy.selector, bob, alice));
+        registry.withdraw(KIND, KEY, bob);
     }
 
-    function test_withdrawDeposit_revertsOnAnUnknownEntry() public {
+    function test_withdrawal_revertsOnAnUnknownEntry() public {
         vm.prank(alice);
         registry.register{value: DEPOSIT}(KIND, KEY, CONTENT_URI);
         // The key is taken under KIND; under OTHER_KIND it is no entry.
         vm.prank(alice);
         vm.expectRevert(abi.encodeWithSelector(KeyRegistry.NotRegistered.selector, OTHER_KIND, KEY));
-        registry.withdrawDeposit(OTHER_KIND, KEY);
+        registry.requestWithdrawal(OTHER_KIND, KEY);
+        vm.prank(alice);
+        vm.expectRevert(abi.encodeWithSelector(KeyRegistry.NotRegistered.selector, OTHER_KIND, KEY));
+        registry.withdraw(OTHER_KIND, KEY, alice);
     }
 
-    function test_withdrawDeposit_revertsWhenTheRefundIsRejected() public {
-        // A registrant whose code reverts on every call: the refund fails and
-        // the withdrawal reverts as a whole, so the stake stays held and the
-        // flag stays down.
+    function test_withdraw_refusesTheZeroRecipient() public {
+        vm.prank(alice);
+        registry.register{value: DEPOSIT}(KIND, KEY, CONTENT_URI);
+        vm.prank(alice);
+        registry.requestWithdrawal(KIND, KEY);
+        vm.warp(block.timestamp + COOLDOWN);
+        vm.prank(alice);
+        vm.expectRevert(KeyRegistry.ZeroRecipient.selector);
+        registry.withdraw(KIND, KEY, address(0));
+        assertEq(address(registry).balance, DEPOSIT, "the stake stays claimable");
+    }
+
+    /// A registrant whose code refuses the native token: a claim to itself
+    /// reverts whole and the stake stays claimable, and a claim to an address
+    /// it names is paid. No stake is stranded by the registrant's own code.
+    function test_aRegistrantThatRefusesTheNativeTokenClaimsToAnotherAddress() public {
         address rejecter = address(new MockEtherRejecter());
         vm.deal(rejecter, DEPOSIT);
         vm.prank(rejecter);
         registry.register{value: DEPOSIT}(KIND, KEY, CONTENT_URI);
+        vm.prank(rejecter);
+        registry.requestWithdrawal(KIND, KEY);
+        uint256 unlockAt = registry.releaseAt(KIND, KEY);
+        vm.warp(unlockAt);
 
         vm.prank(rejecter);
         vm.expectRevert(KeyRegistry.TransferFailed.selector);
-        registry.withdrawDeposit(KIND, KEY);
-
-        (,, bool withdrawn,) = registry.bindings(KIND, KEY);
-        assertFalse(withdrawn);
+        registry.withdraw(KIND, KEY, rejecter);
+        assertEq(registry.releaseAt(KIND, KEY), unlockAt, "the refused claim clears nothing");
         assertEq(address(registry).balance, DEPOSIT);
+
+        uint256 before = bob.balance;
+        vm.prank(rejecter);
+        registry.withdraw(KIND, KEY, bob);
+        assertEq(bob.balance, before + DEPOSIT);
+        assertEq(address(registry).balance, 0);
     }
 
     function test_aWithdrawnEntryCanNeverBeRegisteredAgain() public {
         vm.prank(alice);
         registry.register{value: DEPOSIT}(KIND, KEY, CONTENT_URI);
         vm.prank(alice);
-        registry.withdrawDeposit(KIND, KEY);
+        registry.requestWithdrawal(KIND, KEY);
 
+        // Refused from the request on, during the wait and after the claim.
         vm.prank(bob);
         vm.expectRevert(abi.encodeWithSelector(KeyRegistry.AlreadyRegistered.selector, KIND, KEY));
         registry.register{value: DEPOSIT}(KIND, KEY, "ipfs://hijack");
+
+        vm.warp(block.timestamp + COOLDOWN);
+        vm.prank(alice);
+        registry.withdraw(KIND, KEY, alice);
 
         vm.prank(alice);
         vm.expectRevert(abi.encodeWithSelector(KeyRegistry.AlreadyRegistered.selector, KIND, KEY));
@@ -338,9 +440,14 @@ contract KeyRegistryTest is Test {
         bytes32 second = keccak256("v2");
         vm.startPrank(alice);
         registry.register{value: DEPOSIT}(KIND, first, "ipfs://v1");
-        registry.withdrawDeposit(KIND, first);
+        registry.requestWithdrawal(KIND, first);
         registry.register{value: DEPOSIT}(KIND, second, "ipfs://v2");
         vm.stopPrank();
+        // A new version holds two stakes for the length of the wait.
+        assertEq(address(registry).balance, 2 * DEPOSIT, "both stakes held during the wait");
+        vm.warp(block.timestamp + COOLDOWN);
+        vm.prank(alice);
+        registry.withdraw(KIND, first, alice);
 
         (,, bool firstWithdrawn,) = registry.bindings(KIND, first);
         (address secondBy,, bool secondWithdrawn,) = registry.bindings(KIND, second);
@@ -386,7 +493,7 @@ contract KeyRegistryTest is Test {
         _assertStandingAgreesWithBindings(other, key);
 
         vm.prank(alice);
-        registry.withdrawDeposit(kind, key);
+        registry.requestWithdrawal(kind, key);
         _assertStandingAgreesWithBindings(kind, key);
         _assertStandingAgreesWithBindings(other, key);
         (,, bool withdrawn) = registry.standing(kind, key);

@@ -113,7 +113,7 @@ describe.each([
         render(<RegisteredAgreementsReclaim />);
         const button = await reclaimButton();
         await waitFor(() => expect(button.disabled).toBe(false));
-        expect(button.title).toMatch(/^Reclaim your registration stake\./);
+        expect(button.title).toMatch(/^Withdraw this agreement and ask for your registration stake back\./);
     });
 
     it("allows while the only open, verified trade composes another agreement", async () => {

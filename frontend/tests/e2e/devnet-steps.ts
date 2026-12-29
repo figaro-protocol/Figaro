@@ -355,15 +355,19 @@ export async function stakeBaseline(registrant: Hex) {
             expect(registrant0 - registrant1, words.paid).toBe(deposit + gas);
             return { key: registered[0].args.key as Hex, gas, receipt };
         },
-        /** `registrant` reclaimed the stake of `key` under `kind`: the registry paid out the deposit, and the registrant received it less the gas. */
+        /** `registrant` reclaimed the stake of `key` under `kind` in its two steps, the request and the claim: the registry paid out the deposit, and the registrant received it less the gas of both. `gas` is that of both; `receipt` is the claim's. */
         async expectReclaimed(kind: Hex, key: Hex, received: string) {
-            const withdrawn = await client.getContractEvents({
-                address: registry, abi: KEY_REGISTRY_ABI, eventName: 'DepositWithdrawn', args: { kind, key }, fromBlock,
-            });
+            const of = { address: registry, abi: KEY_REGISTRY_ABI, args: { kind, key }, fromBlock } as const;
+            const requested = await client.getContractEvents({ ...of, eventName: 'WithdrawalRequested' });
+            expect(requested, 'exactly one WithdrawalRequested for this binding').toHaveLength(1);
+            const withdrawn = await client.getContractEvents({ ...of, eventName: 'DepositWithdrawn' });
             expect(withdrawn, 'exactly one DepositWithdrawn for this binding').toHaveLength(1);
             expect((withdrawn[0].args.registeredBy as string).toLowerCase()).toBe(registrant.toLowerCase());
+            expect((withdrawn[0].args.to as string).toLowerCase(), 'the stake is paid to the registrant').toBe(registrant.toLowerCase());
             expect(withdrawn[0].args.amount, 'the event carries the exact deposit').toBe(deposit);
-            const { receipt, gas } = await gasOf(withdrawn[0].transactionHash, 'the withdraw transaction succeeded');
+            const request = await gasOf(requested[0].transactionHash, 'the request transaction succeeded');
+            const { receipt, gas: claimGas } = await gasOf(withdrawn[0].transactionHash, 'the claim transaction succeeded');
+            const gas = request.gas + claimGas;
             const [registry1, registrant1] = await read();
             expect(registry0 - registry1, 'registry escrow decreased by exactly the deposit').toBe(deposit);
             expect(registrant1 - registrant0, received).toBe(deposit - gas);

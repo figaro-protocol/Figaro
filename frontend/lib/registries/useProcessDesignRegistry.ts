@@ -87,7 +87,7 @@ export function processDesignRegisterRevertMessage(attemptedSlug: string): Rever
  * processDesignHash shouldn't occur, but if they do (e.g. a stale fork
  * chain), the most-recent block wins.
  *
- * SURFACING DERIVES FROM THE LIVE STAKE (K4): `DepositWithdrawn` events
+ * SURFACING DERIVES FROM THE LIVE STAKE (K4): `WithdrawalRequested` events
  * fold in as `stakeWithdrawn`. The network-wide read (registeredBy === undefined
  * — every discovery/inventory/checkout surface) DROPS withdrawn
  * process designs: withdraw = de-surface. The registeredBy-scoped read keeps them,

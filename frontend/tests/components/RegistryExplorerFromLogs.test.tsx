@@ -1,7 +1,7 @@
 /**
  * The join from the list of keys to the registry page's rows: the clause
  * rows `RegistryExplorer` shows come from encoded `Registered` and
- * `DepositWithdrawn` logs, read by the real clause hook
+ * `WithdrawalRequested` logs, read by the real clause hook
  * (`useAllRegisteredClauses`), and the page's own selection decides which of
  * them a visitor sees.
  *
@@ -57,9 +57,9 @@ describe("RegistryExplorer over the list of keys' own logs", () => {
             keyRegistryLog("Registered", { kind: CLAUSE_KIND, key: ALSO_STANDING.clauseKey, registeredBy: REGISTRANT, contentURI: `ipfs://${ALSO_STANDING.clauseKey}` }, 8n),
         ];
         const withdrawn = [
-            keyRegistryLog("DepositWithdrawn", { kind: CLAUSE_KIND, key: WITHDRAWN.clauseKey, registeredBy: REGISTRANT, amount: 1n }, 6n),
+            keyRegistryLog("WithdrawalRequested", { kind: CLAUSE_KIND, key: WITHDRAWN.clauseKey, registeredBy: REGISTRANT, amount: 1n, releaseAt: 1n }, 6n),
             // A withdrawal under another kind at the standing clause's key withdraws no clause.
-            keyRegistryLog("DepositWithdrawn", { kind: AGREEMENT_KIND, key: STANDING.clauseKey, registeredBy: REGISTRANT, amount: 1n }, 7n),
+            keyRegistryLog("WithdrawalRequested", { kind: AGREEMENT_KIND, key: STANDING.clauseKey, registeredBy: REGISTRANT, amount: 1n, releaseAt: 1n }, 7n),
         ];
         mocks.cachedGetContractEvents.mockReset();
         mocks.cachedGetContractEvents.mockImplementation(

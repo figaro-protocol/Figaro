@@ -43,8 +43,12 @@ export const view = {
     hydrate: null as null | (() => Promise<unknown>),
     /** The withdraw gate: open, nothing in flight, nothing unverified. */
     gate: { status: "present", value: { canWithdraw: true, inFlightCount: 0, unverifiedCount: 0 } } as unknown,
-    /** The reclaim the page's button calls. */
+    /** The withdrawal request the page's button sends while the stake stands. */
     withdraw: vi.fn(),
+    /** The requested stake the list of keys holds: none, so a withdrawn entry reads as paid. */
+    release: { status: "present", value: { releaseAt: 0n, due: false } } as unknown,
+    /** The claim the page's button sends once the stake is requested. */
+    claim: vi.fn(),
 };
 
 vi.mock("@/lib/registries/useProcessDesignRegistry", async (importOriginal) => ({
@@ -52,7 +56,10 @@ vi.mock("@/lib/registries/useProcessDesignRegistry", async (importOriginal) => (
     usePublishedProcessDesigns: () => view.published,
     fetchHydratedProcessDesign: async () => view.hydrate ? view.hydrate() : ({ processDesign: { name: "Point of sale", agreements: [], ...view.doc }, agreements: {} }),
 }));
-vi.mock("@/lib/registries/useWithdrawStake", () => ({ useWithdrawProcessDesign: () => ({ withdraw: view.withdraw }) }));
+vi.mock("@/lib/registries/useWithdrawStake", () => ({
+    useWithdrawProcessDesign: () => ({ withdraw: view.withdraw }),
+    useStakeClaim: () => ({ release: view.release, claim: view.claim, refetch: () => undefined }),
+}));
 vi.mock("@/lib/registries/withdrawGate", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/withdrawGate")>()),
     useWithdrawGate: () => ({ gate: view.gate }),

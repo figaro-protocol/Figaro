@@ -15,6 +15,55 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### Registries: a key's stake waits before it is returned, and a stake is paid to a named address
+
+Two changes to `KeyRegistry` and one to `MembersRegistry`. Any deployment made before this change no longer
+matches the code.
+
+**The wait.** The list of keys returned an entry's stake in one call, `withdrawDeposit(kind, key)`. It now
+returns it in two. `requestWithdrawal(kind, key)` withdraws the entry at once and for good, and starts the
+wait. `withdraw(kind, key, to)` pays the stake once the registry's `withdrawalCooldown` has passed, and
+never before. The deploy scripts give the list of keys the same wait as the members registry: 28 days on a
+public network, none on the local chain. The entry and its content address stay on the chain, so processes
+already running on a withdrawn entry read what they committed to. A rival that registers a designer's key
+only to withdraw it, which cost it gas alone, now holds a whole stake for the wait on each key it takes. A
+designer who releases a new version holds two stakes until the old one's wait has passed; that cost is
+accepted. `docs/DESIGN_DECISIONS.md` § 41 is rewritten to say so.
+
+**The named recipient.** A stake is in the network's native token. Both registries paid it to the caller
+only, so an account whose code refuses a transfer of the native token could never take its stake back: the
+stake stayed in the registry for good. This was a real loss of tokens, for such an account alone, and it is
+fixed: `KeyRegistry.withdraw(kind, key, to)` and `MembersRegistry.withdraw(to)` pay the address the caller
+names, and refuse the zero address (`ZeroRecipient`). A test registers from an account that refuses the
+native token and claims the stake to another address, in each registry.
+
+**Events.** The list of keys emits `WithdrawalRequested(kind, key, registeredBy, amount, releaseAt)` at the
+request and `DepositWithdrawn(kind, key, registeredBy, to, amount)` at the payment. A reader takes an entry
+as withdrawn from the request. `MemberWithdrawn` now carries the recipient.
+
+**What follows the interface.** `abi/`, `sdk/src/abis.ts`, the SDK's readers (which fold the request), the
+operated calls' function lists, `deployments/*.expected.json` (a `keyWithdrawalCooldown` beside the
+members'), the deploy scripts, `scripts/reclaim-stakes.mjs` (which still reads an earlier registry by its
+own shape), the monitor, and the site: the reclaim button first withdraws the registration, then reads
+"Stake locked" until the chain says the wait is over, then claims the stake to the connected wallet. The
+manual, the agent guides, `docs/VERIFICATION_MAP.md` (E-4, E-23), `docs/SHIP_READINESS.md`,
+`docs/THREAT_MODEL.md`, `docs/AUDITOR_HANDOVER.md` and `docs/README.md` say the same.
+
+**Tests and proofs.** `KeyRegistryTest`, `KeyBurnInOneTransactionTest` and `KeyWithdrawalReentrancyTest`
+hold the two calls, the wait at its boundary, the re-entry and the recipient. Halmos gains three properties:
+no claim succeeds before the wait is over, and in each registry the stake goes to the named address and to
+no other; the one-shot property now keeps another registrant's stake in the registry as what a second
+payment would take. `scripts/test-formal-mutants.py` gains a change of the code for each.
+
+**A comment on the site.** `frontend/lib/semantic/processRecourse.ts` now says that its five layers are the
+layers of recourse behind a trade, and no longer says that two dispute-resolution clauses exist today:
+three are registered, and the reader recognises any of them by its article.
+
+**Why a resolved process's record is kept.** `docs/DESIGN_DECISIONS.md` § 49 now states why
+`resolveProcess` leaves a process's record and each order's status in storage: other contracts read the
+record, a resolved process must read differently from one that never existed, the record is the second
+guard against a replayed commitment, and the proof program mirrors the same refusal. No code changes for
+it.
 ### Documents: the layers have one owner, and `CLAUDE.md` has a reader
 
 `docs/README.md` gains a row for `CLAUDE.md`: its reader is a coding agent, and it summarises each fact with

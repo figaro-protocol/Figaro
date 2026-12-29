@@ -201,11 +201,11 @@ describe("registry log parsers (decode round-trip — no chain)", () => {
     /** The list of keys' `Registered` for `key` of `kind`, at `uri`. */
     const registeredLog = (kind: Hex, key: Hex, by: Address, uri: string, blockNumber: bigint, logIndex: number): Log =>
         mkLog("Registered(bytes32,bytes32,address,string)", [kind, key, addrTopic(by)], [{ type: "string" }], [uri], blockNumber, logIndex);
-    /** The list of keys' `DepositWithdrawn` for `key` of `kind`. */
+    /** The list of keys' `WithdrawalRequested` for `key` of `kind`. */
     const withdrawnLog = (kind: Hex, key: Hex, by: Address, blockNumber: bigint, logIndex = 0): Log =>
-        mkLog("DepositWithdrawn(bytes32,bytes32,address,uint256)", [kind, key, addrTopic(by)], [{ type: "uint256" }], [10n], blockNumber, logIndex);
+        mkLog("WithdrawalRequested(bytes32,bytes32,address,uint256,uint256)", [kind, key, addrTopic(by)], [{ type: "uint256" }, { type: "uint256" }], [10n, 99n], blockNumber, logIndex);
 
-    it("parses the list of keys' Registered + DepositWithdrawn under the clause key", () => {
+    it("parses the list of keys' Registered + WithdrawalRequested under the clause key", () => {
         const reg = registeredLog(CLAUSE_KIND, KEY_1, CLAUSE_REGISTERED_BY, "ipfs://c", 1n, 0);
         const wd = withdrawnLog(CLAUSE_KIND, KEY_1, CLAUSE_REGISTERED_BY, 2n);
         const parsed = parseClauseRegistryLogs([reg, wd]);
@@ -213,6 +213,17 @@ describe("registry log parsers (decode round-trip — no chain)", () => {
         expect(parsed.registered[0].contentURI).toBe("ipfs://c");
         expect(parsed.registered[0].registeredBy.toLowerCase()).toBe(CLAUSE_REGISTERED_BY);
         expect(parsed.withdrawn[0].clauseKey).toBe(KEY_1);
+    });
+
+    it("takes a key as withdrawn at the request, and reads nothing from the later payment of its stake", () => {
+        // `DepositWithdrawn` is the payment and lands a whole wait after the
+        // entry left the list. A reader that folded it would list a withdrawn
+        // entry as live for that whole wait.
+        const paid = mkLog("DepositWithdrawn(bytes32,bytes32,address,address,uint256)", [CLAUSE_KIND, KEY_1, addrTopic(CLAUSE_REGISTERED_BY)],
+            [{ type: "address" }, { type: "uint256" }], [CLAUSE_REGISTERED_BY, 10n], 9n, 0);
+        expect(parseClauseRegistryLogs([paid]).withdrawn).toHaveLength(0);
+        const asked = withdrawnLog(CLAUSE_KIND, KEY_1, CLAUSE_REGISTERED_BY, 2n);
+        expect(parseClauseRegistryLogs([asked, paid]).withdrawn.map((w) => w.blockNumber)).toEqual([2]);
     });
 
     it("parses MemberRegistered, MemberProfileUpdated, and MemberWithdrawalRequested", () => {
@@ -232,12 +243,12 @@ describe("registry log parsers (decode round-trip — no chain)", () => {
         // MemberWithdrawn is the custody event and can land a whole cooldown after
         // the member left. Folding it as the de-surfacing signal would keep a
         // departed member in the live set for that entire window.
-        const claim = mkLog("MemberWithdrawn(address,uint256)", [addrTopic(MEMBER_A)],
-            [{ type: "uint256" }], [10n], 9n, 0);
+        const claim = mkLog("MemberWithdrawn(address,address,uint256)", [addrTopic(MEMBER_A)],
+            [{ type: "address" }, { type: "uint256" }], [MEMBER_A, 10n], 9n, 0);
         expect(parseMembersRegistryLogs([claim]).withdrawn).toHaveLength(0);
     });
 
-    it("parses the list of keys' Registered + DepositWithdrawn keyed by processDesignHash", () => {
+    it("parses the list of keys' Registered + WithdrawalRequested keyed by processDesignHash", () => {
         const reg = registeredLog(PROCESS_DESIGN_KIND, COMP_1, PROCESS_DESIGN_REGISTERED_BY, "ipfs://a", 1n, 0);
         const wd = withdrawnLog(PROCESS_DESIGN_KIND, COMP_1, PROCESS_DESIGN_REGISTERED_BY, 2n);
         const parsed = parseProcessDesignRegistryLogs([reg, wd]);
@@ -246,7 +257,7 @@ describe("registry log parsers (decode round-trip — no chain)", () => {
         expect(parsed.withdrawn[0].processDesignHash).toBe(COMP_1);
     });
 
-    it("parses the list of keys' Registered + DepositWithdrawn keyed by agreementHash", () => {
+    it("parses the list of keys' Registered + WithdrawalRequested keyed by agreementHash", () => {
         const AGR = ("0x" + "e1".repeat(32)) as Hex;
         const reg = registeredLog(AGREEMENT_KIND, AGR, PROCESS_DESIGN_REGISTERED_BY, "ipfs://g", 5n, 2);
         const wd = withdrawnLog(AGREEMENT_KIND, AGR, PROCESS_DESIGN_REGISTERED_BY, 6n);
@@ -288,7 +299,7 @@ describe("registry log parsers (decode round-trip — no chain)", () => {
         const updated = mkLog("MemberProfileUpdated(address,string)", [addrTopic(MEMBER_A)], [{ type: "string" }], ["ipfs://s2"], 2n, 0);
         const asked = mkLog("MemberWithdrawalRequested(address,uint256,uint256)", [addrTopic(MEMBER_A)],
             [{ type: "uint256" }, { type: "uint256" }], [10n, 99n], 3n, 4);
-        const claimed = mkLog("MemberWithdrawn(address,uint256)", [addrTopic(MEMBER_A)], [{ type: "uint256" }], [10n], 9n, 0);
+        const claimed = mkLog("MemberWithdrawn(address,address,uint256)", [addrTopic(MEMBER_A)], [{ type: "address" }, { type: "uint256" }], [MEMBER_A, 10n], 9n, 0);
         const members = parseMembersRegistryLogs([claimed, asked, updated, joined]);
         expect(members.registered.map((r) => [r.blockNumber, r.updated, r.metadataURI])).toEqual([[2, true, "ipfs://s2"], [1, false, "ipfs://s"]]);
         expect(members.withdrawn.map((w) => [w.blockNumber, w.logIndex])).toEqual([[3, 4]]);

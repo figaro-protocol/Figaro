@@ -2,8 +2,8 @@
 # test-halmos.sh — Reproducible Halmos symbolic proofs for Figaro.
 #
 # Halmos symbolically executes the harnesses against the Z3 SMT solver and
-# proves 26 properties hold for ALL possible inputs: 10 HalmosFigaroCore +
-# 8 HalmosMembersRegistry + 8 HalmosKeyRegistry (the one list the clause, agreement and process design
+# proves 29 properties hold for ALL possible inputs: 10 HalmosFigaroCore +
+# 9 HalmosMembersRegistry + 10 HalmosKeyRegistry (the one list the clause, agreement and process design
 # kinds are registered in). Each harness carries one check_reach_* property,
 # which fails when the commit or withdrawal its other
 # properties rely on is unreachable: a reverting path is no counterexample.
@@ -44,7 +44,7 @@
 #   HALMOS_SOLVER_TIMEOUT_MS=900000 ./scripts/test-halmos.sh   # raise per-assertion timeout (ms)
 #
 # Exit codes:
-#   0  — all 26 properties proved
+#   0  — all 29 properties proved
 #   >0 — at least one property failed or the environment is misconfigured
 
 set -e
@@ -167,9 +167,10 @@ echo ""
 #
 # One source, deployed for clauses, registered agreements and process designs,
 # so proved once. MembersRegistry's sibling on a key, returning its stake in
-# one call: solvency under arbitrary interleavings, first-write-wins
-# permanence, one-shot withdrawal, standing ends at withdraw with nothing
-# restoring it, cross-key isolation.
+# two calls with a wait between them: solvency under arbitrary interleavings,
+# first-write-wins permanence, one-shot withdrawal, no payment before the wait
+# is over, the stake paid to the named address, standing ends at the request
+# with nothing restoring it, cross-key isolation.
 
 run_pass "Pass 4 (KeyRegistry)" \
     --contract HalmosKeyRegistry \
@@ -184,4 +185,4 @@ if [ "${#FAILED_PASSES[@]}" -gt 0 ]; then
     done
     exit 1
 fi
-echo "✅ All 26 Halmos properties proved (10 FigaroCore + 8 MembersRegistry + 8 KeyRegistry)."
+echo "✅ All 29 Halmos properties proved (10 FigaroCore + 9 MembersRegistry + 10 KeyRegistry)."
