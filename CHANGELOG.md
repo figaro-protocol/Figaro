@@ -15,6 +15,17 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### Supply chain: RUSTSEC-2026-0733 is set aside, with its reason
+
+A new advisory names `eventsource-stream` 0.2.3: it panics when a server-sent event stream starts with a byte
+order mark, and no fixed release exists. The crate reaches the relay and the proving harness through
+`sp1-sdk`, which uses it in one place, its client of the Succinct network's TEE service. That client runs
+only for a proof requested with `tee_2fa()`, and neither the relay nor the harness requests one, so the code
+is never reached. The proof program does not compile the crate. The set-aside and its reason are in
+`prover/.cargo/audit.toml`, `prover/deny.toml`, `prover/osv-scanner.toml`,
+`vex/RUSTSEC-2026-0733.openvex.json` and `docs/AUDITOR_HANDOVER.md`. It is looked at again at every SP1
+release and before any change that requests a TEE proof.
+
 ### Site: the registries' contracts are in the registries' folder again
 
 Pull request #763 had moved the registries' contract file into the Core's file,
