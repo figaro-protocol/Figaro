@@ -346,13 +346,13 @@ function roundingBound(zeroForOne: boolean, x: bigint, liquidity: bigint, out: b
     return priceUnit + 3n * (2n + outputUnit);
 }
 
-function expectOneRange(answer: bigint | null, pool: PoolStart, zeroForOne: boolean, out: bigint) {
+/** The least one range asks for `out` with the fee, and the most the walk's
+ *  rounding can add to it. */
+function oneRangeAsks(pool: PoolStart, zeroForOne: boolean, out: bigint): [least: bigint, most: bigint] {
     const { sqrtPriceX96: x, liquidity, feePips } = pool;
     const least = withFee(rangeInput(zeroForOne, x, liquidity, out), feePips);
-    expect(answer).not.toBeNull();
-    expect(answer!).toBeGreaterThanOrEqual(least);
     // The fee adds at most its own share to the bound: under 1.02 times.
-    expect(answer! - least).toBeLessThanOrEqual((roundingBound(zeroForOne, x, liquidity, out) * 102n) / 100n);
+    return [least, least + (roundingBound(zeroForOne, x, liquidity, out) * 102n) / 100n];
 }
 
 describe("a range wider than a doubling of the square-root price", () => {
@@ -365,7 +365,10 @@ describe("a range wider than a doubling of the square-root price", () => {
         ["55% of its token0, token1 in", 1_400, false, 512818395689867198066n],
     ] as const)("asks what one range asks: %s", async (_name, tick, zeroForOne, out) => {
         const { start, walk } = wide(tick);
-        expectOneRange(await walk(zeroForOne, out), start, zeroForOne, out);
+        const [least, most] = oneRangeAsks(start, zeroForOne, out);
+        const answer = await walk(zeroForOne, out);
+        expect(answer).toBeGreaterThanOrEqual(least);
+        expect(answer).toBeLessThanOrEqual(most);
     });
 });
 
@@ -379,7 +382,10 @@ describe("a very cheap token in a full-range pool", () => {
         ["token0 in", true, (x * 95n) / 100n, 3741956200047813725n],
     ] as const)("asks what one range asks: %s", async (_name, zeroForOne, liquidity, out) => {
         const { start, walk } = madeUpPool(3000, 60, -207_300, 9n, [fullRange(60, liquidity)]);
-        expectOneRange(await walk(zeroForOne, out), start, zeroForOne, out);
+        const [least, most] = oneRangeAsks(start, zeroForOne, out);
+        const answer = await walk(zeroForOne, out);
+        expect(answer).toBeGreaterThanOrEqual(least);
+        expect(answer).toBeLessThanOrEqual(most);
     });
 });
 
