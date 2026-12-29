@@ -9,7 +9,7 @@ Infrastructure for trade between strangers with no party in the middle. Each fac
 that owns it; read that document before working on the subject.
 
 - **What it is for.** The Core is a micro-economic protocol: its mechanism shapes the choices of the
-  parties of one process. It is kept small and is tested and proven security-first, so that a builder
+  parties of one agreement. It is kept small and is tested and proven security-first, so that a builder
   can trust it and build on top of it. What the builder adds is theirs: clauses, agreements, process
   designs, token gates, other products composed with it, reporting to existing institutions, and their
   own audience. Together these make an economy of their own, a macro-economic system, and one economy
