@@ -8,8 +8,21 @@ a statically exported Next.js site (`frontend/`) and a manual (`docs-site/`).
 Infrastructure for trade between strangers with no party in the middle. Each fact names the document
 that owns it; read that document before working on the subject.
 
-- **The firm turned inside out.** If you find yourself reasoning from a firm, turn it inside out, then
-  read outward from the Core, layer by layer:
+- **What it is for.** The Core is a micro-economic protocol: its mechanism shapes the choices of the
+  parties of one process. It is kept small and is tested and proven security-first, so that a builder
+  can trust it and build on top of it. What the builder adds is theirs: clauses, agreements, process
+  designs, token gates, other products composed with it, reporting to existing institutions, and their
+  own audience. Together these make an economy of their own, a macro-economic system, and one economy
+  can give rise to others. There is never one Figaro economy. The architecture exists to lower the
+  barrier to building one. `docs/OPEN_WORLD.md`
+- **The layers are that builder's path,** from the Core outward. Each layer is something a builder adds
+  on top of what it trusts below. They are not a way to sort code. In the code, what is trusted stays
+  small and alone: the Core's folders hold the Core and nothing else, in the contracts, the SDK and the
+  site alike, and what is added on top keeps its own folder. Never move code into the Core's folders,
+  and never join two layers' files into one, to remove a repeat. A repeat that stands in two layers
+  stays.
+- **The firm turned inside out** tells the same thing to a reader who arrives from a firm. If you find
+  yourself reasoning from a firm, turn it inside out, then read outward from the Core, layer by layer:
   1. *Processes.* The firm's internal processes are on the outside: published process designs that
      anyone composes and runs, one process per trade.
   2. *Members.* Every participant acts with its own key, whether it sits inside a firm or not.
