@@ -9,12 +9,14 @@ Infrastructure for trade between strangers with no party in the middle. Each fac
 that owns it; read that document before working on the subject.
 
 - **What it is for.** The Core is a micro-economic protocol: its mechanism shapes the choices of the
-  parties of one agreement. It is kept small and is tested and proven security-first, so that a builder
-  can trust it and build on top of it. What the builder adds is theirs: clauses, agreements, process
-  designs, token gates, other products composed with it, reporting to existing institutions, and their
-  own audience. Together these make an economy of their own, a macro-economic system, and one economy
-  can give rise to others. There is never one Figaro economy. The architecture exists to lower the
-  barrier to building one. `docs/OPEN_WORLD.md`
+  parties of one agreement. The Core inherits its relative security from the network it is deployed
+  on, and a builder inherits the Core's security in turn, to design Ricardian contracts on it. For
+  that the Core is kept small and is tested and proven security-first, so that a builder can trust it
+  and build on top of it. What the builder adds is theirs: clauses, agreements, process designs, token
+  gates, other products composed with it, reporting to existing institutions, and their own audience.
+  Together these make an economy of their own, a macro-economic system, and one economy can give rise
+  to others. There is never one Figaro economy. The architecture exists to lower the barrier to
+  building one. `docs/OPEN_WORLD.md`
 - **The layers are that builder's path,** from the Core outward. Each layer is something a builder adds
   on top of what it trusts below. They are not a way to sort code. In the code, what is trusted stays
   small and alone: the Core's folders hold the Core and nothing else, in the contracts, the SDK and the

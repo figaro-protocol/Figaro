@@ -18,7 +18,9 @@ entry may have undone it. What holds now is in the documents and the code.
 ### CLAUDE.md: what Figaro is for, and what the layers are
 
 `CLAUDE.md` now says first what the design is for: the Core is a micro-economic protocol a builder trusts
-and builds an economy on, and the architecture exists to lower the barrier to building one. It says the
+and builds an economy on, the Core inherits its relative security from the network it is deployed on and a
+builder inherits the Core's in turn to design Ricardian contracts, and the architecture exists to lower the
+barrier to building one. It says the
 layers are that builder's path outward from the Core, not a way to sort code, and that a repeat is never
 removed by moving code into the Core's folders or by joining two layers' files.
 
