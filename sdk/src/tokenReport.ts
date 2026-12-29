@@ -399,10 +399,7 @@ async function readFee(client: TokenReportClient, token: Address, block: bigint,
     ];
     const findings: TokenFinding[] = [];
     for (const { leg, steps } of legs) {
-        // A simulated block that is null makes `traceBalanceDelta` throw.
-        const trace = await traceBalanceDelta(client, token, PROBE_RECIPIENT, steps, block).catch(
-            (e: unknown) => ({ kind: "failed" as const, reason: `eth_simulateV1's answer could not be read: ${rpcFailureLine(e)}` }),
-        );
+        const trace = await traceBalanceDelta(client, token, PROBE_RECIPIENT, steps, block);
         if (trace.kind === "unserved") {
             findings.push({ property: "fee-on-transfer", certainty: "not-determined", reason: `the ${leg} leg could not be simulated: the node does not serve eth_simulateV1` });
         } else if (trace.kind === "failed") {

@@ -106,7 +106,7 @@ export async function traceBalanceDelta(
         return { kind: "failed", reason: `eth_simulateV1 failed: ${rpcFailureLine(e)}` };
     }
     const calls = Array.isArray(result) && result.length === 1
-        ? (result[0] as { calls?: unknown }).calls
+        ? (result[0] as { calls?: unknown } | null)?.calls
         : undefined;
     if (!Array.isArray(calls) || calls.length !== callCount) {
         return { kind: "failed", reason: `eth_simulateV1 answered with a shape other than one block of ${callCount} calls` };

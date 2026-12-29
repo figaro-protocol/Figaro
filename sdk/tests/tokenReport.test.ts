@@ -748,7 +748,7 @@ describe("readTokenReport — a node's malformed answer is not determined, never
         const { findings } = await readTokenReport(client, TOKEN, probe);
         for (const property of ["fee-on-transfer", "holder-call"]) {
             expect(by(findings, property)).toEqual(["transferFrom", "transfer"].map((leg) => expect.objectContaining({
-                certainty: "not-determined", reason: expect.stringMatching(new RegExp(`the ${leg} leg could not be simulated: .+`)),
+                certainty: "not-determined", reason: expect.stringMatching(new RegExp(`the ${leg} leg could not be simulated: .*shape other than`)),
             })));
         }
     });

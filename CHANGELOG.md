@@ -22,6 +22,8 @@ simulation answer made it throw; both are fixed and now read "not determined". A
 anything but `0x` followed by whole bytes left out, without a word, the pause, the blocklist views and
 ERC-777. An `eth_simulateV1` answer with a null block or a null call rejected the whole report, and a call
 that was no object could be taken for a revert, which named a dependence on an account's code.
+The balance trace now reads a null block as an answer of another shape, so the policy signer refuses it by
+that reason where it threw before.
 
 Tests are also added for places in the report where the code was correct and no SDK test would have failed
 had it broken: each blocklist view answering alone, the EIP-1822 slot alone, a slot that cannot be read

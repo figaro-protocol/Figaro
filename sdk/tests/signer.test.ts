@@ -790,7 +790,8 @@ interface NodeScenario {
         | { error: { code: number; message: string } }
         | { transactionReverts: string }
         | { balanceCall: "reverts" | "short" }
-        | { blocks: number };
+        | { blocks: number }
+        | { nullBlock: true };
 }
 
 
@@ -847,6 +848,7 @@ async function nodeDouble(scenario: NodeScenario): Promise<{ url: string; method
                     miner: `0x${"00".repeat(20)}`, transactions: [],
                     calls: answers,
                 };
+                if (failure !== undefined && "nullBlock" in failure) return { result: [null] };
                 const count = failure !== undefined && "blocks" in failure ? failure.blocks : 1;
                 return { result: Array.from({ length: count }, () => block) };
             }
@@ -949,6 +951,11 @@ describe("daemon simulation veto — the daemon's own simulation against a node"
             const { outcome } = await signUnder({ simulate: { blocks } });
             expect(outcome, String(blocks)).toEqual({ refused: expect.stringMatching(/asset trace failed: eth_simulateV1 answered with a shape/) });
         }
+    });
+
+    it("refuses, as a shape, when the trace answers a null block", async () => {
+        const { outcome } = await signUnder({ simulate: { nullBlock: true } });
+        expect(outcome).toEqual({ refused: expect.stringMatching(/asset trace failed: eth_simulateV1 answered with a shape/) });
     });
 });
 
