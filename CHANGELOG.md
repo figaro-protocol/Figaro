@@ -23,6 +23,11 @@ anything but `0x` followed by whole bytes left out, without a word, the pause, t
 ERC-777. An `eth_simulateV1` answer with a null block or a null call rejected the whole report, and a call
 that was no object could be taken for a revert, which named a dependence on an account's code.
 
+Tests are also added for places in the report where the code was correct and no SDK test would have failed
+had it broken: each blocklist view answering alone, the EIP-1822 slot alone, a slot that cannot be read
+before others, the walk over runtime code, answers of another form, the shape and status of a simulation,
+logs without a marker, who is asked for a balance, and that no function that writes is called.
+
 ### Site tests: three tests the SDK's own tests also hold are removed
 
 The site's copies of the member catalog parser's two cases, of `readBlockHints` given an unknown `combine`,
