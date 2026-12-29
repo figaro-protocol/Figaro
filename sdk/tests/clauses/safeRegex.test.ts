@@ -311,6 +311,24 @@ const CONSTRUCT_PATTERNS = [
     "^a^",
     "$a",
     "^\\.\\*\\+\\?\\(\\)\\|\\[\\]\\{\\}\\^\\$\\-\\/#&~,:;=!@%\"'`$",
+    // A character doubled in a class, a `&` after a range or an escape that
+    // ends in one, and a `-` or a range end that sorts below `-`.
+    "^[!!]$",
+    "^[!-&&]$",
+    "^[\\&&]$",
+    "^[-&]$",
+    "^[ -+]$",
+    "^[ -,]$",
+    // A quantifier after `~`, and after a space.
+    "^~?a$",
+    "^[A-Z]+ ?[0-9]+$",
+    // A range that starts below `-`, a count under a quantifier, and an
+    // optional item under a repetition.
+    "^[ -~]{1,40}$",
+    "^[^!-,]$",
+    "^(?:a{2,})*$",
+    "^(?:a?){0,3}$",
+    "^(?:a?)*$",
 ];
 
 describe("portablePatternMatches agrees with JavaScript's RegExp", () => {
@@ -364,5 +382,60 @@ describe("portablePatternMatches agrees with JavaScript's RegExp", () => {
         // generator that drifted to values outside
         // printable ASCII would otherwise pass here while comparing nothing.
         expect(compared, `compared ${compared} of ${drawn * 200} draws`).toBeGreaterThan(drawn * 100);
+    });
+});
+
+describe("a parsed pattern's verdict, on values named for it", () => {
+    it.each([
+        ["^[ -~]{1,40}$", "Lot 7", true],
+        ["^[^!-,]$", "#", false],
+        ["^(?:a{2,})*$", "a", false],
+        ["^(?:a?){0,3}$", "aa", true],
+        ["^(?:a?)*$", "aa", true],
+    ])("%s on %j is %s", (pattern, value, verdict) => {
+        expect(safeRegexTest(pattern, value)).toBe(verdict);
+    });
+});
+
+describe("isPortablePattern refuses, on its own, what the parser would hand to RegExp", () => {
+    it.each([
+        "[z-a]",
+        "[b-az]",
+        "[a",
+        "[[a]",
+        "a{2 }",
+        "a)(",
+        // A quantifier with nothing to repeat.
+        "*",
+        "\\b*",
+        "(*)",
+        "a**",
+        "a|*",
+        "^*",
+        "$*",
+    ])("%s", (pattern) => {
+        expect(isPortablePattern(pattern)).toBe(false);
+    });
+});
+
+describe("outside printable ASCII", () => {
+    it.each([
+        ["a", "aé"],
+        ["a", "a\n"],
+        ["^a$", "é"],
+    ])("safeRegexTest refuses, under %s, the value %j", (pattern, value) => {
+        expect(safeRegexTest(pattern, value)).toBe(false);
+    });
+
+    // `portablePatternMatches` reads any ASCII character, controls included.
+    const ascii = Array.from({ length: 128 }, (_, code) => code);
+    const matched = (pattern: string) => ascii.filter((code) => portablePatternMatches(pattern, String.fromCharCode(code)));
+
+    it("reads `\\s` on each ASCII code as RegExp does", () => {
+        expect(matched("^\\s$")).toEqual(ascii.filter((code) => /^\s$/.test(String.fromCharCode(code))));
+    });
+
+    it("reads `.` as each ASCII code but the newline", () => {
+        expect(matched("^.$")).toEqual(ascii.filter((code) => code !== 0x0a));
     });
 });
