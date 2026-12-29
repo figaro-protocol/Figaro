@@ -382,10 +382,10 @@ export async function fetchLogsChunked(
  * (the batched path), which emits the Core's own `OrderCommitted`,
  * `OrderResolved` and `ProcessResolved` — same fields, same topics — for
  * every commit and resolution a batch carries. Each address is fetched
- * address-filtered and chunked. When the verifier answers any log, the two
- * streams are sorted into chain order (block number, then log index) before
- * parsing; otherwise the Core's logs keep the order the node gave them. A
- * batched order's id is derived under the verifier's EIP-712 domain, so the two paths' ids never coincide.
+ * address-filtered and chunked. Every returned list is in chain order (block
+ * number, then log index), whatever order the node answered in. A batched
+ * order's id is derived under the verifier's EIP-712 domain, so the two paths'
+ * ids never coincide.
  * This is the primary entry point for agents bootstrapping state.
  *
  * `chunkSize` overrides `DEFAULT_LOG_CHUNK_SIZE` for providers with a
@@ -403,7 +403,7 @@ export async function fetchCoreEvents(
     const range = { fromBlock, toBlock: resolvedToBlock, chunkSize };
     const coreLogs = await fetchOptionalLogs(client, addresses.core, range);
     const batchLogs = await fetchOptionalLogs(client, addresses.batchVerifier, range);
-    const logs = batchLogs.length === 0 ? coreLogs : [...coreLogs, ...batchLogs].sort(compareChainOrder);
+    const logs = [...coreLogs, ...batchLogs].sort(compareChainOrder);
 
     return {
         orderCommitted: parseOrderCommittedLogs(logs),

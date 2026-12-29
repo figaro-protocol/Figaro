@@ -5,10 +5,10 @@
  * `FigaroCore` treats every ERC-20 token alike. It pulls an exact amount at
  * commit (`_pullExact`, which refuses a token that delivers less) and pays by
  * direct transfer at the closing, so a token that can block a payee, pause,
- * be upgraded or keep a part of a transfer bears on every bond of a process
- * in it (docs/DESIGN_DECISIONS.md § 9). The Core adds no switch over a trade
- * and removes none the token carries. This reader is one builder's tool for a
- * party that wants to see those switches first.
+ * be upgraded, keep a part of a transfer or call an account's code on one
+ * bears on every bond of a process in it (docs/DESIGN_DECISIONS.md § 9). The
+ * Core adds no switch over a trade and removes none the token carries. This
+ * reader is one builder's tool for a party that wants to see those first.
  *
  * It holds no list of tokens: any address is read the same way, registered
  * nowhere. Every read is pinned to one block, named in the report. Each
@@ -245,6 +245,11 @@ const PROBE_SPENDER = getAddress(`0x${keccak256(stringToHex("figaro:token-report
 const PROBE_RECIPIENT = getAddress(`0x${keccak256(stringToHex("figaro:token-report:recipient")).slice(26)}`);
 
 const PAUSED_ABI = parseAbi(["function paused() view returns (bool)"]);
+/** The two transfers the Core makes, simulated here and never sent. */
+const TRANSFER_ABI = parseAbi([
+    "function transferFrom(address from, address to, uint256 amount) returns (bool)",
+    "function transfer(address to, uint256 amount) returns (bool)",
+]);
 
 /** An answer that is one 32-byte word equal to 0 or 1. */
 function boolWord(data: unknown): boolean | null {
@@ -376,7 +381,7 @@ async function readFee(client: TokenReportClient, token: Address, block: bigint,
                 {
                     from: PROBE_SPENDER, to: token, label: "the spender's transferFrom",
                     data: encodeFunctionData({
-                        abi: parseAbi(["function transferFrom(address from, address to, uint256 amount) returns (bool)"]),
+                        abi: TRANSFER_ABI,
                         functionName: "transferFrom", args: [holder, PROBE_RECIPIENT, amount],
                     }),
                 },
@@ -387,7 +392,7 @@ async function readFee(client: TokenReportClient, token: Address, block: bigint,
             steps: [{
                 from: holder, to: token, label: "the holder's transfer",
                 data: encodeFunctionData({
-                    abi: parseAbi(["function transfer(address to, uint256 amount) returns (bool)"]),
+                    abi: TRANSFER_ABI,
                     functionName: "transfer", args: [PROBE_RECIPIENT, amount],
                 }),
             }],
@@ -506,7 +511,7 @@ async function runProbedLeg(
                 calls: [{
                     from: PROBE_SPENDER, to: token,
                     data: encodeFunctionData({
-                        abi: parseAbi(["function transferFrom(address from, address to, uint256 amount) returns (bool)"]),
+                        abi: TRANSFER_ABI,
                         functionName: "transferFrom", args: [holder, PROBE_RECIPIENT, amount],
                     }),
                 }],
@@ -517,7 +522,7 @@ async function runProbedLeg(
             calls: [{
                 from: holder, to: token,
                 data: encodeFunctionData({
-                    abi: parseAbi(["function transfer(address to, uint256 amount) returns (bool)"]),
+                    abi: TRANSFER_ABI,
                     functionName: "transfer", args: [PROBE_RECIPIENT, amount],
                 }),
             }],

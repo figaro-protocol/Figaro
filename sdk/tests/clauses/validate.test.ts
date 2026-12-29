@@ -199,6 +199,16 @@ describe("validateContent — the geohash grain cap, keyed on the spec's own att
         expect(validateContent({ grid: "geohash", pickup: "dr5regw3pzzzz", blinding: BLINDING_VALUE }, spec).ok).toBe(false);
     });
 
+    it("refuses a value within the cap that is no geohash, under a named format and a static one", () => {
+        const fixed = parsedSpecWith([{ name: "loc", type: "string", required: true, format: "geohash" }]);
+        const refused = (path: string) => [{ path, message: "not a geohash code, so its grain cannot be read" }];
+        // `a`, upper case, a space and the empty string are outside the alphabet.
+        for (const value of ["dr5a", "DR5REG", "US NY", ""]) {
+            expect(narrow(validateContent({ grid: "geohash", pickup: value }, stranger()), "ok", false).errors).toEqual(refused("$.pickup"));
+            expect(narrow(validateContent({ loc: value }, fixed), "ok", false).errors).toEqual(refused("$.loc"));
+        }
+    });
+
     it("bounds a standard it carries no grain knowledge of by maxLength only", () => {
         const spec = stranger("public");
         expect(validateContent({ grid: "maidenhead", pickup: "x".repeat(40) }, spec).ok).toBe(true);

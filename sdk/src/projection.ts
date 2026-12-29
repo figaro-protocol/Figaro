@@ -49,7 +49,7 @@ import {
     assertNotReservedKey,
     resolveAuthoredClauseKeys,
     processDesignHashOf,
-    agreementClauses,
+    foldedOrderClauses,
     processDesignFollows,
     deriveProcessDesignSlug,
     type ProcessDesign,
@@ -911,11 +911,10 @@ function denominationPin(
     return undefined;
 }
 
-/** One order the design gives a registered agreement: its clause bag, and
- *  the clause keys (lowercased) an order instantiating it must carry. */
+/** One order the design gives a registered agreement: its clause bag, keyed
+ *  by the clause keys (lowercased) an order instantiating it must carry. */
 interface DesignOrderBag {
     clauses: Record<string, Record<string, unknown>>;
-    required: string[];
     /** The number of entries the design's entry follows: the number of
      *  orders its order's topology leaf names, one order hash for each. */
     edges: number;
@@ -923,29 +922,20 @@ interface DesignOrderBag {
 
 /** The clause bags a design gives the order an agreement instantiates: one
  *  per process design agreement binding the registered agreement the provenance
- *  names — the process-design-scoped clauses with that agreement's clauses (its
- *  registered agreement's, its own fills over them) beside them, as the
- *  process design walk builds every order's bag (`planProcessOrders`), and the
- *  number of entries that entry follows. */
+ *  names — the process design walk's own fold (`foldedOrderClauses`, which
+ *  refuses a clause key at two levels) and the number of entries that entry
+ *  follows. */
 function designClauseBags(
     design: HydratedProcessDesign,
     agreementHash: Hex,
 ): DesignOrderBag[] {
-    const processDesignClauses = design.processDesign.processDesignClauses ?? {};
     return design.processDesign.agreements
         .filter((entry) => hexEqual(entry.agreementHash, agreementHash))
-        .map((entry) => {
-            const composed = agreementClauses(design, entry);
-            const clauses: Record<string, Record<string, unknown>> = {};
-            for (const [key, values] of Object.entries({ ...processDesignClauses, ...composed })) {
-                clauses[key.toLowerCase()] = values;
-            }
-            // Every clause the order carries: its registered agreement's, and
-            // the process-design-scoped clauses the walk folds into every order.
-            const required = new Set(Object.keys(composed).map((key) => key.toLowerCase()));
-            for (const key of Object.keys(processDesignClauses)) required.add(key.toLowerCase());
-            return { clauses, required: [...required], edges: processDesignFollows(entry).length };
-        });
+        .map((entry) => ({
+            clauses: Object.fromEntries(Object.entries(foldedOrderClauses(design, entry))
+                .map(([key, values]) => [key.toLowerCase(), values])),
+            edges: processDesignFollows(entry).length,
+        }));
 }
 
 /** Every designer value the agreement's clauses do not carry as the design
@@ -1058,14 +1048,14 @@ function designIssues(
     const named = `process design ${deriveProcessDesignSlug(provenance.processDesignHash)} (${provenance.processDesignHash})`;
     let first: CommitmentAgreementIssue[] | undefined;
     for (const bag of bags) {
-        const found: CommitmentAgreementIssue[] = bag.required
+        const composed = new Set(Object.keys(bag.clauses));
+        const found: CommitmentAgreementIssue[] = [...composed]
             .filter((clause) => !carried.has(clause))
             .map((clause) => ({
                 clause,
                 path: "clause",
                 message: `the order does not carry this clause, which ${named} composes for registered agreement ${provenance.agreementHash}`,
             }));
-        const composed = new Set(Object.keys(bag.clauses));
         for (const clause of carried) {
             if (composed.has(clause)) continue;
             found.push({

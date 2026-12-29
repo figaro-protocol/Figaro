@@ -15,6 +15,35 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### The token report's fifth property in the design decisions, and what happens to withheld content
+
+`docs/DESIGN_DECISIONS.md` § 9 names a call to an account's code on a transfer among what a party reads
+about a token before it signs. The clause format's `disposition` description and the manual's clauses page
+say what the code does with private content: none of it is pinned, a public place carries only the
+fingerprint, and the content stays with the parties. `sdk/src/tokenReport.ts` declares its `transfer` and
+`transferFrom` ABI once. No behaviour, hash or contract changes.
+
+### SDK: a geohash's alphabet is checked, four validators refuse a key at two levels, logs are always in chain order
+
+`validateContent` refuses a value under the geohash format that is not written in the lowercase base32 geohash
+alphabet (`isGeohash`), the empty string and upper case included; before, only its length was checked.
+The site's geohash field lowercases what is typed.
+`validateCommitmentAgreement`, `validatePublicFormAgreement`, `assertAgreementSignable` and
+`assertPublicFormAnswerable` refuse a design with a clause key at two levels, as the order fold does; before,
+the registered agreement's values silently won. `fetchCoreEvents` returns every list in chain order; before,
+it kept the node's order when the batch verifier answered no log. The published clause format's description of
+`format` and `docs/DESIGN_DECISIONS.md` § 37 state the geohash rule.
+
+### Tests: places in heldValues.ts that no test watched
+
+No executable source line changes. Cases are added for the reader of which enum values a chain holds, each a
+place where the code was correct and no SDK test would have failed had it broken: a value two courts carry is
+not held; a hint that names no arbitrator or no policy registry is unread; no court is asked for after the
+list's end; a KlerosCore court whose parents end at the forking court is no value's court; a court read with
+no parent is unread; no document is asked for where a court has no policy; courts named like numbers are
+held; the reason for an unknown standard names it; and `specHeldValues` names the malformed entries and maps.
+Each new case was seen to fail against a mutant of the file.
+
 ### Site tests: three tests the SDK's own tests also hold are removed
 
 The site's copies of the member catalog parser's two cases, of `readBlockHints` given an unknown `combine`,

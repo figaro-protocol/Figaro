@@ -54,8 +54,9 @@ export function GeohashFieldInput({ value, onChange, testId, pattern, dispositio
                     onChange={(e) => {
                         // Typed hashes are capped too — the cap is about where
                         // the value lands (public plaintext vs private/encrypted),
-                        // not how it was produced.
-                        const raw = e.target.value;
+                        // not how it was produced. Lowercased: a geohash's one
+                        // written form, the SDK's validation refuses another.
+                        const raw = e.target.value.toLowerCase();
                         onChange(raw === "" ? undefined : capGeohashGrain(disposition, raw));
                     }}
                     placeholder={`geohash (base32, ≤${maxChars} chars)`}
