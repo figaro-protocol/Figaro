@@ -22,7 +22,9 @@ and builds an economy on, the Core inherits its relative security from the netwo
 builder inherits the Core's in turn to design Ricardian contracts, and the architecture exists to lower the
 barrier to building one. It says the
 layers are that builder's path outward from the Core, not a way to sort code, and that a repeat is never
-removed by moving code into the Core's folders or by joining two layers' files. `docs/LEXICON.md` gains the outside word
+removed by moving code into the Core's folders or by joining two layers' files. It gives the argument
+the inside-out firm arrives from: Figaro brings down what an agreement costs to write, administer and
+dispute, so a firm's processes can be published for anyone and the firm is no longer needed. `docs/LEXICON.md` gains the outside word
 "Ricardian contract", with its sense and Figaro's counterpart, the agreement, and rows for dispute
 resolution, peer enforcement and data ownership.
 

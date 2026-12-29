@@ -23,17 +23,26 @@ that owns it; read that document before working on the subject.
   site alike, and what is added on top keeps its own folder. Never move code into the Core's folders,
   and never join two layers' files into one, to remove a repeat. A repeat that stands in two layers
   stays.
-- **The firm turned inside out** tells the same thing to a reader who arrives from a firm. If you find
-  yourself reasoning from a firm, turn it inside out, then read outward from the Core, layer by layer:
+- **Why the firm is no longer needed.** An agreement costs something to write, to administer and to
+  dispute. Those costs are why trade is organised inside firms and leans on institutions. Figaro brings
+  them down. The Core secures the consideration. The clauses reduce what one party knows and the other
+  does not. The two mechanisms make keeping one's word each party's best reply, so fewer disputes
+  arise, and those that do go to a forum the parties hold to be just. A process that is cheap to agree
+  and safe to run between strangers can be published and used by anyone, anywhere. When a firm's
+  processes are all available that way, the firm and its overhead are no longer needed, and the
+  economies built on them no longer depend on institutions their members do not trust.
+- **The firm turned inside out** is where that argument arrives, told to a reader who comes from a
+  firm. If you find yourself reasoning from a firm, turn it inside out, then read outward from the
+  Core, layer by layer:
   1. *Processes.* The firm's internal processes are on the outside: published process designs that
      anyone composes and runs, one process per trade.
   2. *Members.* Every participant acts with its own key, whether it sits inside a firm or not.
   3. *Coordination.* The two Nash equilibria bind them, in place of the contract and the boss. Only
      the bonds and the resolution are enforced on the chain.
   4. *Data.* A trade leaves data at the edges, public and private, held by the parties.
-  5. *Existing institutions.* Law, tax, courts and compliance are not replaced. They connect through
-     clauses a design composes, through the data a trade leaves, and through separate contracts at
-     the edges. The Core reads none of it.
+  5. *Existing institutions.* Law, tax, courts and compliance remain, but a trade no longer needs
+     them in order to be trusted. They connect through clauses a design composes, through the data a
+     trade leaves, and through separate contracts at the edges. The Core reads none of it.
   6. *Data as an asset.* Its holder seals it, discloses part of it, or sells it in a trade of its own.
   7. *Composability.* The firm's departments are other products, on the chain or off it, used as a
      process needs them. Each stands on what the Core enforces and changes none of it, and one
@@ -43,8 +52,9 @@ that owns it; read that document before working on the subject.
 
   Nothing sits in the centre: no operator, no price list, no central data. Economics here means Nash
   equilibria that build trust, not finance: a product works if it keeps its own and leaves the Core's
-  two intact. Never price Figaro against a firm. `docs/THEORY.md`, `docs/OPEN_WORLD.md`,
-  `docs/DATA_LAYER.md`
+  two intact. Figaro lowers what an agreement costs its parties. It is not a cheaper firm: never
+  present it as a firm's competitor or set its price beside a firm's. `docs/THEORY.md`,
+  `docs/OPEN_WORLD.md`, `docs/DATA_LAYER.md`
 - **Bonds:** the buyer locks twice the payment, each seller twice the running total through its order.
   Only the buyer resolves, and every order resolves together. There is no fee, owner, timeout or
   cancellation, and adding an exit breaks the mechanism. `docs/THEORY.md`
