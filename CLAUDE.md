@@ -17,8 +17,28 @@ that owns it; read that document before working on the subject.
   Together these make an economy of their own, a macro-economic system, and one economy can give rise
   to others. There is never one Figaro economy. The architecture exists to lower the barrier to
   building one. `docs/OPEN_WORLD.md`
-- **The layers are that builder's path,** from the Core outward. Each layer is something a builder adds
-  on top of what it trusts below. They are not a way to sort code. In the code, what is trusted stays
+- **The layers are that builder's path,** from the network outward. Each layer is something a builder
+  takes or leaves, on top of what it trusts below:
+  1. *The network.* The chain the builder chooses. The Core inherits its security.
+  2. *The Core.* The two mechanisms. It secures the consideration. The builder trusts it and changes
+     nothing in it. `src/core`
+  3. *The registries.* Members, clauses, agreements and process designs, each published under a stake.
+     `src/registries`
+  4. *The designs.* Clauses composed into agreements, and agreements into process designs. `clauses/`
+  5. *The tokens.* The token a design pins: it gates a process and marks an economy.
+  6. *Other products.* Contracts and services composed with a process: a swap, a split of a payment, a
+     forum. `src/composability`
+  7. *The institutions.* Law, tax and regulators, met through clauses and through the data a trade
+     leaves.
+  8. *The audience.* The builder's own site, agents and community. This project's site and SDK are one
+     example, and the order fee lives here. `frontend/`, `sdk/`
+
+  The data is not one of the layers: it runs beside all of them. The architecture is event-driven.
+  Every layer leaves events and fingerprints on the chain, public, and the content stays with the
+  parties, whose holder seals it, discloses part of it or sells it. This is data self-sovereignty, and
+  its measure is CROPS. `docs/DATA_LAYER.md`, `docs/VERIFICATION_MAP.md` section 18
+
+  The layers are not a way to sort code by likeness. In the code, what is trusted stays
   small and alone: the Core's folders hold the Core and nothing else, in the contracts, the SDK and the
   site alike, and what is added on top keeps its own folder. Never move code into the Core's folders,
   and never join two layers' files into one, to remove a repeat. A repeat that stands in two layers
@@ -49,8 +69,8 @@ that owns it; read that document before working on the subject.
   argument is reasoned, not observed. Never write that Figaro replaces firms, courts or the law.
   `frontend/app/(marketing)/papers/transaction-scoped-institutions`
 - **The firm turned inside out** is where that argument arrives, told to a reader who comes from a
-  firm. If you find yourself reasoning from a firm, turn it inside out, then read outward from the
-  Core, layer by layer:
+  firm. If you find yourself reasoning from a firm, turn it inside out. These eight are that telling,
+  not the layers above:
   1. *Processes.* The firm's internal processes are on the outside: published process designs that
      anyone composes and runs, one process per trade.
   2. *Members.* Every participant acts with its own key, whether it sits inside a firm or not.
