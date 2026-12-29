@@ -10,7 +10,7 @@
  * own golden vectors (docs/wire-format-test-vectors.json in
  * https://github.com/permissionlesstech/bitchat), copied below.
  */
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { privateKeyToAccount } from "viem/accounts";
 import { bytesToHex, hexToBytes } from "viem";
 import {
@@ -22,11 +22,14 @@ import {
     encodeBitchatPacket,
     fragmentBitchatPacket,
     serveBitchatOffers,
+    MAX_BITCHAT_OFFER_PACKET_BYTES,
     type BitchatPacket,
+    type BitchatPeerDirectory,
 } from "../src/agent/bitchatChannel.js";
-import type { OfferHandler } from "../src/agent/coordination.js";
+import type { CommitmentPayload, OfferHandler } from "../src/agent/coordination.js";
+import { MAX_OFFER_WIRE_BYTES } from "../src/agent/sealedOffer.js";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
-import { BUYER_PEER, PEERS, SELLER_PEER, meshPair } from "./bitchatMesh.js";
+import { BUYER_PEER, PEERS, SELLER_PEER, meshPair, type MeshEnd } from "./bitchatMesh.js";
 import { SELLER, buildOffer, sellerHandler, SEALED_ANSWER, SEALED_SEND, repriced, verifies } from "./offerHandshake.js";
 
 const STRANGER = privateKeyToAccount(ANVIL_KEYS[2]);
@@ -138,12 +141,15 @@ describe("BitchatChannel over an in-memory mesh", () => {
         }
     });
 
-    it("a policy decline comes back as null", async () => {
-        const { channel, stop } = startPair(async () => null);
+    it("a policy decline comes back as null by the seller's word, not by the end of the wait", async () => {
+        vi.useFakeTimers({ toFake: FAKED });
+        const { buyerEnd, stop } = startPair(async () => null);
         try {
-            expect(await channel.sendOffer(SELLER.address, await buildOffer())).toBeNull();
+            const channel = buyerOn(buyerEnd);
+            expect(await ended(channel.sendOffer(SELLER.address, await buildOffer()))).toEqual({ value: null });
         } finally {
             stop();
+            vi.useRealTimers();
         }
     });
 
@@ -272,5 +278,451 @@ describe("BitchatChannel refusals", () => {
         ]);
         expect(refused.length).toBeGreaterThan(0);
         expect(refused.every((e) => e.reason === "unknownPeer")).toBe(true);
+    });
+});
+
+// ── A link and a clock the test drives ───────────────────────────────────────
+
+/** How long a wait for the sealing's own work may take before it is a failure. */
+const WAIT = { timeout: 4_000 };
+
+/** The clock stands still until the test moves it; the sealing's own work
+ *  still runs on the real event loop. */
+const FAKED: ("setTimeout" | "clearTimeout" | "Date")[] = ["setTimeout", "clearTimeout", "Date"];
+const LOW_PEER = STRANGER_PEER;
+const HIGH_PEER = "fedcba9876543210";
+/** A directory that also knows two other peers, one on each side of the seller's ID. */
+const CROWD: BitchatPeerDirectory = {
+    peerOf: PEERS.peerOf,
+    addressOf: (peerId) => (peerId === LOW_PEER || peerId === HIGH_PEER ? STRANGER.address : PEERS.addressOf(peerId)),
+};
+const [OFFER, SIGNED, DECLINED, REJECTED] = [1, 2, 3, 4];
+
+/** A buyer's channel on `end`, with the default wait of a minute. */
+function buyerOn(end: MeshEnd, peers: BitchatPeerDirectory = CROWD, onRefused?: (e: BitchatFrameError) => void) {
+    return new BitchatChannel({
+        transport: end, localPeerId: BUYER_PEER, messageType: MESSAGE_TYPE, peers, onRefused, ...SEALED_SEND,
+    });
+}
+
+/** A seller serving on `end`; returns what it refused. */
+function sellerOn(end: MeshEnd, handler: OfferHandler = sellerHandler, peers: BitchatPeerDirectory = PEERS) {
+    const refused: BitchatFrameError[] = [];
+    serveBitchatOffers({
+        transport: end, localPeerId: SELLER_PEER, messageType: MESSAGE_TYPE, peers, handler, ...SEALED_ANSWER,
+        onRefused: (e) => refused.push(e),
+    });
+    return refused;
+}
+
+/** How `sent` ends. It moves the clock a few seconds at most, far short of the
+ *  reply wait, so a reply that is lost fails here. */
+async function ended(sent: Promise<unknown>): Promise<{ value: unknown } | { error: string }> {
+    let end: { value: unknown } | { error: string } | undefined;
+    void sent.then(
+        (value) => { end = { value }; },
+        (e: Error) => { end = { error: e.message }; },
+    );
+    await vi.waitFor(() => { if (!end) throw new Error("the offer has not ended"); }, WAIT);
+    return end!;
+}
+
+/** Deliver every frame on its way, and let what it starts run out. */
+async function drain(): Promise<void> {
+    for (let i = 0; i < 10; i++) {
+        await vi.advanceTimersByTimeAsync(0);
+        await new Promise((resolve) => setImmediate(resolve));
+    }
+}
+
+/** The whole packets an end sent, its fragments put back together. */
+function wholePackets(end: MeshEnd): BitchatPacket[] {
+    const r = new BitchatReassembler({ maxPacketBytes: MAX_BITCHAT_OFFER_PACKET_BYTES });
+    return end.sent.map((f) => r.accept(decodeBitchatPacket(f))).filter((p): p is BitchatPacket => p !== null);
+}
+
+/** The request IDs of the offers a buyer's end has sent, once there are `count`. */
+async function asked(end: MeshEnd, count: number): Promise<Uint8Array[]> {
+    await vi.waitFor(() => { if (wholePackets(end).length < count) throw new Error("not all offers are sent"); }, WAIT);
+    return wholePackets(end).map((p) => p.payload.slice(1, 9));
+}
+
+interface Wire {
+    from: string;
+    kind?: number;
+    requestId?: Uint8Array;
+    text?: string;
+    to?: string;
+    type?: number;
+}
+
+/** One message of the channel's, as a packet. */
+function message({ from, kind = OFFER, requestId = new Uint8Array(8), text = "", to = SELLER_PEER, type = MESSAGE_TYPE }: Wire): BitchatPacket {
+    const payload = new Uint8Array([kind, ...requestId, ...new TextEncoder().encode(text)]);
+    return { version: 1, type, ttl: 7, timestamp: 0n, senderId: from, recipientId: to, payload };
+}
+
+/** `packet` cut into fragments that `from` sends, each with `chunkSize` bytes of it. */
+function piecesOf(packet: BitchatPacket, chunkSize: number, from = packet.senderId, id = 0): BitchatPacket[] {
+    return fragmentBitchatPacket({ ...packet, senderId: from }, encodeBitchatPacket(packet), {
+        chunkSize, fragmentId: new Uint8Array(8).fill(id),
+    });
+}
+
+/** A packet of 40 payload bytes and the three fragments that carry it. */
+function threePieces(id = 0) {
+    const whole: BitchatPacket = {
+        version: 1, type: MESSAGE_TYPE, ttl: 7, timestamp: 0n, senderId: BUYER_PEER,
+        payload: Uint8Array.from({ length: 40 }, (_, i) => i + 1),
+    };
+    return { whole, pieces: piecesOf(whole, 21, BUYER_PEER, id) };
+}
+
+/** `fragment` with its payload rewritten. */
+const altered = (fragment: BitchatPacket, edit: (payload: DataView) => void): BitchatPacket =>
+    decodeBitchatPacket(withFragmentHeader(encodeBitchatPacket(fragment), edit));
+
+const refusalOf = (reason: string) => expect.objectContaining({ reason });
+
+let uncaught: unknown[] = [];
+const noteUncaught = (reason: unknown) => { uncaught.push(reason); };
+
+/** Fake timers, and a note of every rejection nothing handles. */
+function drivenClock() {
+    beforeEach(() => {
+        vi.useFakeTimers({ toFake: FAKED });
+        uncaught = [];
+        process.on("unhandledRejection", noteUncaught);
+    });
+    afterEach(() => {
+        process.off("unhandledRejection", noteUncaught);
+        vi.useRealTimers();
+    });
+}
+
+// ── Who may answer ───────────────────────────────────────────────────────────
+
+describe("only the seller asked answers an offer", () => {
+    drivenClock();
+
+    const decline = (from: string, requestId: Uint8Array) =>
+        message({ from, kind: DECLINED, requestId, to: BUYER_PEER });
+
+    it.each([
+        { who: "a peer whose ID sorts below the seller's, sent whole", frames: (id: Uint8Array) => [decline(LOW_PEER, id)] },
+        { who: "a peer whose ID sorts above the seller's, sent whole", frames: (id: Uint8Array) => [decline(HIGH_PEER, id)] },
+        { who: "a lower peer's fragments naming the seller inside", frames: (id: Uint8Array) => piecesOf(decline(SELLER_PEER, id), 30, LOW_PEER) },
+        { who: "a higher peer's fragments naming the seller inside", frames: (id: Uint8Array) => piecesOf(decline(SELLER_PEER, id), 30, HIGH_PEER) },
+    ])("a decline from $who does not end the offer", async ({ frames }) => {
+        const { a } = meshPair({ maxFrameBytes: MAX_FRAME });
+        const sent = buyerOn(a).sendOffer(SELLER.address, await buildOffer());
+        const [requestId] = await asked(a, 1);
+        for (const packet of frames(requestId)) a.deliver(encodeBitchatPacket(packet));
+        await drain();
+        a.deliver(encodeBitchatPacket(message({ from: SELLER_PEER, kind: REJECTED, requestId, text: "the seller's word", to: BUYER_PEER })));
+        expect(await ended(sent)).toEqual({ error: expect.stringContaining("the seller's word") });
+    });
+
+    it.each([
+        { what: "an answer under a request ID nothing waits for", kind: DECLINED, wrongId: true },
+        { what: "an offer under the buyer's own request ID", kind: OFFER, wrongId: false },
+    ])("$what is dropped, and the offer waits on", async ({ kind, wrongId }) => {
+        const { a } = meshPair({ maxFrameBytes: MAX_FRAME });
+        const sent = buyerOn(a).sendOffer(SELLER.address, await buildOffer());
+        const [requestId] = await asked(a, 1);
+        const stray = wrongId ? requestId.map((b) => b ^ 0xff) : requestId;
+        a.deliver(encodeBitchatPacket(message({ from: SELLER_PEER, kind, requestId: stray, to: BUYER_PEER })));
+        await drain();
+        a.deliver(encodeBitchatPacket(message({ from: SELLER_PEER, kind: REJECTED, requestId, text: "the seller's word", to: BUYER_PEER })));
+        expect(await ended(sent)).toEqual({ error: expect.stringContaining("the seller's word") });
+        expect(uncaught).toEqual([]);
+    });
+
+    it("two offers waiting on one channel both get their answer", async () => {
+        const { a } = meshPair({ maxFrameBytes: MAX_FRAME });
+        const channel = buyerOn(a);
+        const offer = await buildOffer();
+        const first = channel.sendOffer(SELLER.address, offer);
+        const [firstId] = await asked(a, 1);
+        const second = channel.sendOffer(SELLER.address, offer);
+        const [, secondId] = await asked(a, 2);
+        const refuse = (requestId: Uint8Array, text: string) =>
+            a.deliver(encodeBitchatPacket(message({ from: SELLER_PEER, kind: REJECTED, requestId, text, to: BUYER_PEER })));
+        refuse(firstId, "no to the first");
+        expect(await ended(first)).toEqual({ error: expect.stringContaining("no to the first") });
+        refuse(secondId, "no to the second");
+        expect(await ended(second)).toEqual({ error: expect.stringContaining("no to the second") });
+    });
+});
+
+// ── A directory that answers later ───────────────────────────────────────────
+
+describe("a peer directory that answers with a promise", () => {
+    drivenClock();
+
+    const LATER: BitchatPeerDirectory = {
+        peerOf: async (address) => PEERS.peerOf(address),
+        addressOf: async (peerId) => PEERS.addressOf(peerId),
+    };
+
+    it("serves the whole handshake", async () => {
+        const { a, b } = meshPair({ maxFrameBytes: MAX_FRAME });
+        sellerOn(b, sellerHandler, LATER);
+        const end = await ended(buyerOn(a, LATER).sendOffer(SELLER.address, await buildOffer()));
+        expect(end).toEqual({ value: expect.objectContaining({ sellerSig: expect.any(String) }) });
+        await verifies((end as { value: CommitmentPayload }).value);
+    });
+
+    it("keeps an offer from a peer it does not know away from the handler", async () => {
+        const handler = vi.fn(sellerHandler);
+        const { a, b } = meshPair({ maxFrameBytes: 100_000 });
+        const refused = sellerOn(b, handler, { ...LATER, addressOf: async () => null });
+        void buyerOn(a).sendOffer(SELLER.address, await buildOffer());
+        await vi.waitFor(() => { if (!refused.length && !b.sent.length) throw new Error("the offer is not handled"); }, WAIT);
+        expect(refused.map((e) => e.reason)).toEqual(["unknownPeer"]);
+        expect(handler).not.toHaveBeenCalled();
+        expect(b.sent).toEqual([]);
+    });
+});
+
+// ── A link that fails ────────────────────────────────────────────────────────
+
+describe("a link whose send rejects", () => {
+    drivenClock();
+
+    const down = () => vi.fn(async (_peerId: string, _frame: Uint8Array) => { throw new Error("link down"); });
+
+    it.each([
+        { form: "whole", maxFrameBytes: 100_000 },
+        { form: "as fragments", maxFrameBytes: MAX_FRAME },
+    ])("fails the buyer's own call, the offer sent $form", async ({ maxFrameBytes }) => {
+        const { a } = meshPair({ maxFrameBytes });
+        const send = down();
+        a.send = send;
+        expect(await ended(buyerOn(a).sendOffer(SELLER.address, await buildOffer()))).toEqual({ error: "link down" });
+        await drain();
+        expect(send).toHaveBeenCalledTimes(1);
+        expect(uncaught).toEqual([]);
+    });
+
+    it.each<{ reply: string; handler: OfferHandler; prepare: (o: CommitmentPayload) => CommitmentPayload }>([
+        { reply: "a counter-signature", handler: sellerHandler, prepare: (o) => o },
+        { reply: "a decline", handler: async () => null, prepare: (o) => o },
+        { reply: "a refusal", handler: sellerHandler, prepare: repriced },
+    ])("is reported to the seller, not left uncaught, when $reply cannot go", async ({ handler, prepare }) => {
+        const { a, b } = meshPair({ maxFrameBytes: MAX_FRAME });
+        const refused = sellerOn(b, handler);
+        b.send = down();
+        void buyerOn(a).sendOffer(SELLER.address, prepare(await buildOffer()));
+        await vi.waitFor(() => { if (!refused.length && !uncaught.length) throw new Error("no reply was tried"); }, WAIT);
+        await drain();
+        expect(uncaught).toEqual([]);
+        expect(refused.map((e) => e.message)).toEqual([expect.stringContaining("reply not sent: link down")]);
+    });
+});
+
+// ── Good messages at the size bounds ─────────────────────────────────────────
+
+describe("a good message of any size the codec takes", () => {
+    drivenClock();
+
+    it("carries an offer of more than 65,535 bytes to the handler and the answer back", async () => {
+        const padding = "p".repeat(70_000);
+        const offer = await buildOffer();
+        const large: CommitmentPayload = {
+            ...offer,
+            agreement: {
+                ...offer.agreement,
+                clauses: offer.agreement.clauses.map((c) => ({ ...c, data: { ...c.data, padding } })),
+            },
+        };
+        const seen: CommitmentPayload[] = [];
+        const { a, b } = meshPair({ maxFrameBytes: 4096 });
+        const refused = sellerOn(b, async (o) => { seen.push(o); return null; });
+        expect(await ended(buyerOn(a).sendOffer(SELLER.address, large))).toEqual({ value: null });
+        expect(seen.map((o) => o.agreement.clauses[0].data?.padding)).toEqual([padding]);
+        expect(refused).toEqual([]);
+        expect(wholePackets(a)[0].version).toBe(2);
+    });
+
+    it.each([
+        { bytes: 65_535, version: 1 as const },
+        { bytes: 65_536, version: 2 as const },
+    ])("round-trips a payload of $bytes bytes in version $version", ({ bytes, version }) => {
+        const packet: BitchatPacket = { ...message({ from: BUYER_PEER }), version, payload: new Uint8Array(bytes).fill(7) };
+        expect(decodeBitchatPacket(encodeBitchatPacket(packet))).toEqual(packet);
+    });
+
+    it("fills each frame of a 200-byte link with 157 bytes of the packet", async () => {
+        const { a } = meshPair({ maxFrameBytes: MAX_FRAME });
+        void buyerOn(a).sendOffer(SELLER.address, await buildOffer());
+        await asked(a, 1);
+        const length = encodeBitchatPacket(wholePackets(a)[0]).length;
+        expect(a.sent.length).toBe(Math.ceil(length / 157));
+        expect(a.sent.slice(0, -1).map((f) => f.length)).toEqual(a.sent.slice(0, -1).map(() => MAX_FRAME));
+    });
+
+    it("reassembles a packet whose last fragment carries one byte", () => {
+        const packet = message({ from: BUYER_PEER, text: "one over" });
+        const pieces = piecesOf(packet, encodeBitchatPacket(packet).length - 1);
+        const r = new BitchatReassembler({ maxPacketBytes: 1024 });
+        expect(pieces.map((f) => r.accept(f))).toEqual([null, packet]);
+    });
+
+    it("keeps apart two messages of one sender whose fragments are mixed", () => {
+        const one = threePieces(1);
+        const two = threePieces(2);
+        const r = new BitchatReassembler({ maxPacketBytes: 1024 });
+        const mixed = one.pieces.flatMap((f, i) => [f, two.pieces[i]]);
+        expect(mixed.map((f) => r.accept(f))).toEqual([null, null, null, null, one.whole, two.whole]);
+    });
+});
+
+// ── Messages that are not for this end ───────────────────────────────────────
+
+describe("a seller's end and messages that are not for it", () => {
+    drivenClock();
+
+    /** A seller fed one frame: what it refused and what it sent. */
+    async function fed(packet: BitchatPacket) {
+        const { b } = meshPair({ maxFrameBytes: MAX_FRAME });
+        const refused = sellerOn(b);
+        b.deliver(encodeBitchatPacket(packet));
+        await drain();
+        return { reasons: refused.map((e) => e.reason), sent: b.sent.length };
+    }
+
+    it.each([
+        { what: "addressed to a lower peer ID", packet: message({ from: BUYER_PEER, to: LOW_PEER }), reasons: ["notForUs"] },
+        { what: "addressed to a higher peer ID", packet: message({ from: BUYER_PEER, to: HIGH_PEER }), reasons: ["notForUs"] },
+        { what: "addressed to everyone", packet: { ...message({ from: BUYER_PEER }), recipientId: undefined }, reasons: ["notForUs"] },
+        { what: "of the type below the agreed one", packet: message({ from: BUYER_PEER, type: MESSAGE_TYPE - 1 }), reasons: [] },
+        { what: "of the type above the agreed one", packet: message({ from: BUYER_PEER, type: MESSAGE_TYPE + 1 }), reasons: [] },
+        { what: "of kind 0", packet: message({ from: BUYER_PEER, kind: 0 }), reasons: ["unknownKind"] },
+        { what: "of kind 5", packet: message({ from: BUYER_PEER, kind: 5 }), reasons: ["unknownKind"] },
+        { what: "with no payload", packet: { ...message({ from: BUYER_PEER }), payload: new Uint8Array(0) }, reasons: ["malformed"] },
+        { what: "with a 1-byte payload", packet: { ...message({ from: BUYER_PEER }), payload: Uint8Array.of(1) }, reasons: ["malformed"] },
+        { what: "with an 8-byte payload", packet: { ...message({ from: BUYER_PEER }), payload: new Uint8Array(8).fill(1) }, reasons: ["malformed"] },
+        { what: "that is an answer", packet: message({ from: BUYER_PEER, kind: SIGNED }), reasons: [] },
+    ])("sends nothing for a message $what", async ({ packet, reasons }) => {
+        expect(await fed(packet)).toEqual({ reasons, sent: 0 });
+    });
+
+    it("answers an offer of the shortest payload, a kind and a request ID", async () => {
+        expect(await fed(message({ from: BUYER_PEER }))).toEqual({ reasons: [], sent: 1 });
+    });
+
+    it("two selling ends answer one offer once, and do not answer each other's answer", async () => {
+        let carried = 0;
+        const { a, b, frames } = meshPair({ maxFrameBytes: MAX_FRAME, tap: (f) => (carried++ < 6 ? [f] : []) });
+        serveBitchatOffers({
+            transport: a, localPeerId: BUYER_PEER, messageType: MESSAGE_TYPE, peers: PEERS, handler: async () => null,
+        });
+        sellerOn(b);
+        b.deliver(encodeBitchatPacket(message({ from: BUYER_PEER })));
+        await drain();
+        expect(frames.length).toBe(1);
+    });
+});
+
+// ── The limits on what is held ───────────────────────────────────────────────
+
+describe("what a reassembler holds", () => {
+    it("is as large as a sealed order message in a version 2 packet with every field", () => {
+        // 16 of header, two peer IDs, a kind, a request ID and a signature.
+        expect(MAX_BITCHAT_OFFER_PACKET_BYTES).toBe(MAX_OFFER_WIRE_BYTES + 16 + 16 + 1 + 8 + 64);
+    });
+
+    it.each([
+        { begun: 16, oldestFinishes: true },
+        { begun: 17, oldestFinishes: false },
+    ])("with $begun assemblies begun, the first can finish: $oldestFinishes", ({ begun, oldestFinishes }) => {
+        const r = new BitchatReassembler({ maxPacketBytes: 1024 });
+        const all = Array.from({ length: begun }, (_, id) => threePieces(id));
+        for (const { pieces } of all) r.accept(pieces[0]);
+        const finish = ({ pieces }: (typeof all)[number]) => [r.accept(pieces[1]), r.accept(pieces[2])][1];
+        expect(finish(all[1])).toEqual(all[1].whole);
+        expect(finish(all[0])).toEqual(oldestFinishes ? all[0].whole : null);
+    });
+
+    it("an assembly of exactly the cap is taken, and one byte more is refused", () => {
+        const { whole, pieces } = threePieces();
+        const cap = encodeBitchatPacket(whole).length;
+        const exact = new BitchatReassembler({ maxPacketBytes: cap });
+        expect(pieces.map((f) => exact.accept(f))).toEqual([null, null, whole]);
+        const short = new BitchatReassembler({ maxPacketBytes: cap - 1 });
+        expect(() => pieces.map((f) => short.accept(f))).toThrow(refusalOf("oversized"));
+    });
+
+    it("takes a fragment total of 10,000 and refuses 10,001", () => {
+        const [first] = threePieces().pieces;
+        const totalling = (total: number) =>
+            new BitchatReassembler({ maxPacketBytes: 1024 }).accept(altered(first, (v) => v.setUint16(10, total)));
+        expect(totalling(10_000)).toBeNull();
+        expect(() => totalling(10_001)).toThrow(refusalOf("fragmentOutOfRange"));
+    });
+});
+
+// ── Fragments that do not fit ────────────────────────────────────────────────
+
+describe("a fragment that does not fit", () => {
+    const fresh = () => new BitchatReassembler({ maxPacketBytes: 1024 });
+
+    it("a whole packet of a type below the fragment's passes as it is", () => {
+        const packet = message({ from: BUYER_PEER, type: 0x06 });
+        expect(fresh().accept(packet)).toBe(packet);
+    });
+
+    it.each([{ bytes: 5 }, { bytes: 13 }])("is refused as malformed with a payload of $bytes bytes", ({ bytes }) => {
+        const [first] = threePieces().pieces;
+        expect(() => fresh().accept({ ...first, payload: first.payload.slice(0, bytes) })).toThrow(refusalOf("malformed"));
+    });
+
+    it("is refused with an index far above its total", () => {
+        const { pieces } = threePieces();
+        const r = fresh();
+        r.accept(pieces[0]);
+        r.accept(pieces[1]);
+        expect(() => r.accept(altered(pieces[2], (v) => v.setUint16(8, 99)))).toThrow(refusalOf("fragmentOutOfRange"));
+    });
+
+    it.each([
+        { differs: "a lower total", edit: (v: DataView) => v.setUint16(10, 2) },
+        { differs: "a higher total", edit: (v: DataView) => v.setUint16(10, 4) },
+        { differs: "a lower type", edit: (v: DataView) => v.setUint8(12, MESSAGE_TYPE - 1) },
+        { differs: "a higher type", edit: (v: DataView) => v.setUint8(12, MESSAGE_TYPE + 1) },
+    ])("is refused with $differs than its assembly's", ({ edit }) => {
+        const { pieces } = threePieces();
+        const r = fresh();
+        r.accept(pieces[0]);
+        expect(() => r.accept(altered(pieces[1], edit))).toThrow(refusalOf("fragmentMismatch"));
+    });
+
+    it.each([
+        { copy: "with one byte lower", change: (p: Uint8Array) => p.map((b, i) => (i === p.length - 1 ? b - 1 : b)) },
+        { copy: "that is longer and starts the same", change: (p: Uint8Array) => Uint8Array.of(...p, 0) },
+    ])("is refused as a second copy $copy", ({ change }) => {
+        const [first] = threePieces().pieces;
+        const r = fresh();
+        r.accept(first);
+        expect(() => r.accept({ ...first, payload: change(first.payload) })).toThrow(refusalOf("duplicateFragment"));
+    });
+
+    it("does not linger: the same fragments sent again give the packet again", () => {
+        const { whole, pieces } = threePieces();
+        const r = fresh();
+        expect([...pieces, ...pieces].map((f) => r.accept(f))).toEqual([null, null, whole, null, null, whole]);
+    });
+
+    it.each([{ named: 0x03 }, { named: 0xf0 }])("is refused when it names type $named for a packet of another", ({ named }) => {
+        const pieces = threePieces().pieces.map((f) => altered(f, (v) => v.setUint8(12, named)));
+        const r = fresh();
+        expect(() => pieces.map((f) => r.accept(f))).toThrow(refusalOf("fragmentMismatch"));
+    });
+
+    it("is refused when the packet it completes is itself a fragment", () => {
+        const [inner] = threePieces().pieces;
+        const r = fresh();
+        expect(() => piecesOf(inner, 30).map((f) => r.accept(f))).toThrow(refusalOf("malformed"));
     });
 });

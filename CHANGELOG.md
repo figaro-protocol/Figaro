@@ -36,6 +36,17 @@ the value is there and the path has a length; a reader with the spec refuses a c
 empty set, and accepts a field whose name sorts before the blinding field's; a field whose value is null
 keeps its name in the tree; content that is no UTF-8 decodes to no provenance rather than throwing; and an
 entry or a member that is not well formed is refused rather than hashed.
+### Tests: places in the SDK's Bitchat channel that no test watched
+
+No source line changes, and the code was correct in every place listed. No test would have failed had it broken:
+a decline from a peer other than the seller asked does not end an offer, sent whole or in fragments; a directory
+that answers with a promise is waited for, and an unknown peer's offer does not reach the handler; a link whose
+`send` rejects fails the buyer's call and is reported to the seller, with nothing left unhandled; two offers
+waiting on one channel both get their answer; an offer over 65,535 bytes crosses and is answered; a message for
+another recipient, type or kind draws no reply, and two selling ends do not answer each other; a reassembler holds
+16 assemblies, takes one of exactly its cap and a total of 10,000 fragments, and refuses a fragment that does not
+fit. The test of a policy decline now fails when the decline does not arrive. Each new case was seen to fail with
+a mutant planted.
 
 ### The token report's fifth property in the design decisions, and what happens to withheld content
 
