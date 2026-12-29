@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 #
 # lint-solidity-import-direction.sh — src/ imports point DOWN the layers and
-# never from one registry to the other. The layers (docs/OPEN_WORLD.md § 1):
+# never from one registry to the other. The three folders of src/, lowest
+# first:
 #
 #   src/core   — the Core. Imports only src/core.
 #   src/registries    — the two registries, the list of keys (KeyRegistry) and
 #                       the members registry (MembersRegistry). They import
 #                       nothing under src/: they stand side by side and neither
-#                       reads the other (docs/OPEN_WORLD.md § 1).
+#                       reads the other.
 #   src/composability — contracts that compose the Core with outside contracts.
 #                       May import anything below; nothing imports it.
 #

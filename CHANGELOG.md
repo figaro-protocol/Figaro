@@ -60,6 +60,14 @@ payment would take. `scripts/test-formal-mutants.py` gains a change of the code 
 record, a resolved process must read differently from one that never existed, the record is the second
 guard against a replayed commitment, and the proof program mirrors the same refusal. No code changes for
 it.
+### Documents: the layers have one owner, and `CLAUDE.md` has a reader
+
+`docs/README.md` gains a row for `CLAUDE.md`: its reader is a coding agent, and it summarises each fact with
+a pointer to the fact's owner. Its paragraph on private tooling no longer says the agent's instructions are
+private. `CLAUDE.md`'s eight layers now point to their owner, the paper "Figaro as a Cryptoeconomic System",
+section 2 and Figure 1. Two false statements are corrected: `docs/VERIFICATION_MAP.md` section 16 said it
+was organised by "six layers" and has five such sections, and the contract import check cited a section of
+`docs/OPEN_WORLD.md` that holds no list of layers. No code changes.
 
 ### CLAUDE.md: what Figaro is for, and what the layers are
 

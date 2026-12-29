@@ -854,7 +854,7 @@ That the Core has neither an owner function, nor a pause function, nor an upgrad
 
 ## 16) The security program's result, layer by layer
 
-This section is the written result of the in-house security program (`SHIP_READINESS.md` Task 2), which stands in place of an external audit. It is organized by the six layers of the protocol, then the relay and the proof program, then the parts that stand beside the layers. Each line names one review or one tool and what it read. A tool's run, its result and the commit it ran at are its row in § 14; a review's findings, and how each was answered, are here.
+This section is the written result of the in-house security program (`SHIP_READINESS.md` Task 2), which stands in place of an external audit. It is organized by the folders that were reviewed: the Core, the registries, the UI, the data and composability, then the proof program and the relay, then the SDK, the agents and the deployment. Each line names one review or one tool and what it read. A tool's run, its result and the commit it ran at are its row in § 14; a review's findings, and how each was answered, are here.
 
 ### 16.1 Core (`src/core/`)
 

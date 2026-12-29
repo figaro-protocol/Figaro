@@ -18,7 +18,10 @@ that owns it; read that document before working on the subject.
   to others. There is never one Figaro economy. The architecture exists to lower the barrier to
   building one. `docs/OPEN_WORLD.md`
 - **The layers are that builder's path,** from the network outward. Each layer is something a builder
-  takes or leaves, on top of what it trusts below:
+  takes or leaves, on top of what it trusts below. The paper "Figaro as a Cryptoeconomic System" owns
+  the whole and its parts, in its section 2 and Figure 1; these eight summarise it for the code, and
+  the paper also counts the DAO among the parts
+  (`frontend/app/(marketing)/papers/figaro-as-a-cryptoeconomic-system`):
   1. *The network.* The chain the builder chooses. The Core inherits its security.
   2. *The Core.* The two mechanisms. It secures the consideration. The builder trusts it and changes
      nothing in it. `src/core`
