@@ -15,6 +15,30 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### SDK: the agent loops approve a bond correctly and stop at a transaction that reverted
+
+Five defects in `sdk/src/agent/originate.ts`, found by running the file on a stand-in chain. None lost
+tokens: a commit whose bond cannot be pulled is refused whole.
+
+- **An unlimited allowance.** `approveBond` approved the standing allowance plus the bond. Over the largest
+  allowance a token holds, which an unlimited approval sets, the sum did not fit and the call threw. It now
+  sends nothing over that allowance, and holds any other sum to it.
+- **Two approvals at once.** Two offers answered together, or two orders originated together, each read the
+  same standing allowance, and the second approval replaced the first. One wallet's approvals of one token
+  now run one after another.
+- **A token that refuses to change a standing allowance.** Some tokens accept an approval only from zero or
+  to zero. The approval is simulated first, and where the token refuses it the allowance is set to zero
+  before the sum is approved.
+- **An approval that reverted.** The receipt was awaited and its status not read, so a seller answered, and a
+  buyer went on to commit, with no allowance on the chain. `approveBond` now throws.
+- **A commit that reverted.** `originateChain` returned the hashes of a chain whose last commit had
+  reverted as for a finished trade, and after an earlier one it sent the next order. It now throws, and the
+  error names the order and how many were committed before it.
+
+`originateProcess` still sends its commit without waiting for it, and its comment now says so.
+`sdk/tests/originateApprovals.test.ts` carries both of the buyer's loops to their commits on a stand-in
+chain: 14 tests, 8 of which fail on the code as it was.
+
 ### Registries: a key's stake waits before it is returned, and a stake is paid to a named address
 
 Two changes to `KeyRegistry` and one to `MembersRegistry`. Any deployment made before this change no longer
