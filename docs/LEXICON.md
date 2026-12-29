@@ -51,6 +51,9 @@ These words are not Figaro's nouns. A sentence uses one only when it tells the l
 | `refund` (commerce) | a payment reversed | a refund: only of a bond, at resolution |
 | `deposit`, `collateral`, `escrow` | tokens held as security by someone | the bond: the Core holds it, and no third party does |
 | `fee`, `levy` | a charge or a tax | none in the protocol: the Core takes nothing. `order fee` names the charge this project's tools add to an order they send (`docs/DESIGN_DECISIONS.md` § 62) |
+| `dispute resolution`, `arbitration` | a third party ruling on a disagreement between the parties | one of the agreement's terms: a clause the designer composes in names the forum. The forum rules on the data the parties disclose to it while the process stands open. It never resolves the process, which only the buyer does |
+| `joint liability` | several parties each answerable for the whole of what the group owes | the sellers of one process, co-sellers who signed nothing with each other: no payment transfers and no bond is refunded until every seller has performed and the buyer resolves, so each seller presses whoever holds out. It holds for one process only |
+| `data ownership`, `self-sovereign data` | a person's control over the records about them | the content of a trade stays with the wallets that produced it, and the chain holds only its fingerprints. Its holder seals it, discloses part of it, or sells it in a trade of its own (`DATA_LAYER.md`) |
 | `breach` | walking away, at a price | a move that leaves the party worse off than keeping its word |
 | `remedy` | compensation after the fact | put right before the buyer resolves |
 | `enforcement` | the state compelling performance | the two Nash equilibria: keeping one's word is each party's best reply, between the buyer and each seller and among the sellers |
