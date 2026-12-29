@@ -49,6 +49,15 @@ another recipient, type or kind draws no reply, and two selling ends do not answ
 fit. The test of a policy decline now fails when the decline does not arrive. Each new case was seen to fail with
 a mutant planted.
 
+### Tests: places in checkoutPlan.ts that no test watched
+
+The SDK's tests now hold that an entered quantity of zero or less is refused, that an item named `""` is a
+named item, and that a booking window is read only from date-time texts, as its end less its start; that the
+catalog's and the profile's values reach every composed clause, `false`, zero and negative numbers included,
+under the values already held; that a buyer's value goes where it was addressed or is refused; that measures
+and derived fields are written only from good inputs; that the seller plan holds every sub-order; that a clause
+whose spec is not loaded is passed over; and what a review reads from the priced lines. No source line changes.
+
 ### The token report's fifth property in the design decisions, and what happens to withheld content
 
 `docs/DESIGN_DECISIONS.md` § 9 names a call to an account's code on a transfer among what a party reads
