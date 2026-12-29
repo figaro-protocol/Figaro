@@ -87,9 +87,10 @@ describe("the direct path's events, read by the SDK's readers", () => {
         token = await deploy("MockERC20.sol/MockERC20.json", MOCK_ERC20_ABI, ["TestToken", "TT"]);
         core = await deploy("FigaroCore.sol/FigaroCore.json", parseAbi(["constructor()"]));
         coordinator = await deploy("AttestationCoordinator.sol/AttestationCoordinator.json", parseAbi(["constructor(address core)"]), [core]);
-        members = await deploy("MembersRegistry.sol/MembersRegistry.json",
-            parseAbi(["constructor(uint256 _registrationDeposit, uint256 _withdrawalCooldown)"]), [0n, 0n]);
-        keys = await deploy("KeyRegistry.sol/KeyRegistry.json", parseAbi(["constructor(uint256 _registrationDeposit)"]), [0n]);
+        // Both registries take a stake and a wait: none of either here.
+        const registryConstructor = parseAbi(["constructor(uint256 _registrationDeposit, uint256 _withdrawalCooldown)"]);
+        members = await deploy("MembersRegistry.sol/MembersRegistry.json", registryConstructor, [0n, 0n]);
+        keys = await deploy("KeyRegistry.sol/KeyRegistry.json", registryConstructor, [0n, 0n]);
         // The designer registers a clause, an agreement and the process
         // design; every party is a member.
         await send(deployer, keys, KEY_REGISTRY_ABI, "register", [CLAUSE_KIND, CLAUSE_KEY, "ipfs://clause"]);

@@ -43,7 +43,19 @@ describe("clauseRegisterRevertMessage", () => {
 
 describe("clauseWithdrawRevertMessage", () => {
     it("AlreadyWithdrawn", () => {
-        expect(clauseWithdrawRevertMessage("AlreadyWithdrawn")).toMatch(/already been reclaimed/i);
+        expect(clauseWithdrawRevertMessage("AlreadyWithdrawn")).toMatch(/already been withdrawn/i);
+    });
+
+    it("NothingPending says no stake is held, never requested or already paid", () => {
+        expect(clauseWithdrawRevertMessage("NothingPending")).toBe("No stake is held for this clause: it was never requested, or it has already been paid.");
+    });
+
+    it("CooldownActive says the stake is still locked", () => {
+        expect(clauseWithdrawRevertMessage("CooldownActive")).toMatch(/still locked/i);
+    });
+
+    it("ZeroRecipient", () => {
+        expect(clauseWithdrawRevertMessage("ZeroRecipient")).toMatch(/zero address/i);
     });
 
     it("NotRegisteredBy names that only the registeredBy can reclaim", () => {
