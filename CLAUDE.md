@@ -37,7 +37,11 @@ that owns it; read that document before working on the subject.
   the asset that controls the wallet address, which a jurisdiction recognises as able to hold title,
   to be licensed and to be taxed. The economies built on those processes no longer depend on
   institutions, and their members hold them to be more just. Institutions, the legacy ones and the
-  prospective ones alike, are satisfied through the data layer.
+  prospective ones alike, are satisfied through the data layer. The paper states the limits, and they
+  hold in every text: the process displaces the firm and the court of first resort and does not
+  wholly replace them. The firm stays the cheaper way where the same parties trade together often,
+  where a party cannot lock its own bond, and where the buyer cannot judge what it received. The
+  argument is reasoned, not observed. Never write that Figaro replaces firms, courts or the law.
   `frontend/app/(marketing)/papers/transaction-scoped-institutions`
 - **The firm turned inside out** is where that argument arrives, told to a reader who comes from a
   firm. If you find yourself reasoning from a firm, turn it inside out, then read outward from the
