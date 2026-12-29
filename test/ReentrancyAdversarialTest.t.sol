@@ -2,7 +2,7 @@
 pragma solidity 0.8.39;
 
 import "forge-std/Test.sol";
-import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
+import {ReentrancyGuardTransient} from "@openzeppelin/contracts/utils/ReentrancyGuardTransient.sol";
 import {BatchHashes} from "test/helpers/BatchHashes.sol";
 import "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import "src/core/kernel/FigaroCore.sol";
@@ -58,7 +58,7 @@ contract ReentrancyAdversarialTest is FigaroCoreFixture {
         assertTrue(reentrant.reentryReverted(), "the call from inside the transfer reverted");
         assertEq(
             reentrant.reentryRevertData(),
-            abi.encodeWithSelector(ReentrancyGuard.ReentrancyGuardReentrantCall.selector),
+            abi.encodeWithSelector(ReentrancyGuardTransient.ReentrancyGuardReentrantCall.selector),
             "it reverted with the guard's own error, and nothing else"
         );
     }

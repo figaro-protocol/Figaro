@@ -15,6 +15,19 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### Contracts: the lock against re-entry uses the chain's transient storage
+
+`FigaroCore`, `FigaroBatchVerifier` and `WitnessSwapAndCommitCoordinator` kept their lock against re-entry
+in ordinary storage: one word of each contract's permanent state, written twice on every commit, resolve,
+batch and swap. They now inherit OpenZeppelin's `ReentrancyGuardTransient`, whose lock is a word of
+transient storage (EIP-1153) that is gone at the end of the transaction. The error a call back receives is
+the same, `ReentrancyGuardReentrantCall`, and no interface changes: `abi/` is unchanged. A commit, a
+resolve, a batch and a swap each use less gas, so every gas ceiling the SDK states still holds; the figures
+were measured with the lock in storage and are not re-measured. The contracts need a network with
+transient storage, which every network since Ethereum's Cancun fork has. `docs/DESIGN_DECISIONS.md` § 49
+states the decision. Any deployment made before this change no longer matches the code, the Core's
+included.
+
 ### Registries: a key's stake waits before it is returned, and a stake is paid to a named address
 
 Two changes to `KeyRegistry` and one to `MembersRegistry`. Any deployment made before this change no longer

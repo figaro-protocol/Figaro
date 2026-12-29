@@ -3,7 +3,7 @@ pragma solidity 0.8.39;
 
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
-import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
+import {ReentrancyGuardTransient} from "@openzeppelin/contracts/utils/ReentrancyGuardTransient.sol";
 import {CommitmentTypes} from "src/core/kernel/CommitmentTypes.sol";
 
 /// @notice Minimal FigaroCore surface the coordinator calls. Local-minimal
@@ -114,7 +114,7 @@ interface IPermit2WitnessTransfer {
 ///      input token, one approval covering together the `maxInput`s of every
 ///      swap made under it, since each swap pulls its own whole `maxInput`; and
 ///      a per-commit Permit2 witness signature (over `swapWitness(...)`).
-contract WitnessSwapAndCommitCoordinator is ReentrancyGuard {
+contract WitnessSwapAndCommitCoordinator is ReentrancyGuardTransient {
     using SafeERC20 for IERC20;
 
     IFigaroCore public immutable figaroCore;

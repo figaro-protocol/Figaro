@@ -3,7 +3,7 @@ pragma solidity 0.8.39;
 
 import "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
-import "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
+import "@openzeppelin/contracts/utils/ReentrancyGuardTransient.sol";
 import "@openzeppelin/contracts/utils/cryptography/EIP712.sol";
 import "src/core/verifier/ISP1Verifier.sol";
 import "src/core/kernel/CommitmentTypes.sol";
@@ -88,7 +88,7 @@ import "src/core/kernel/OrderEvents.sol";
 ///         that ran out of gas is a refusal like any other; no reading of
 ///         the gas left tells one from the other when the code runs a call
 ///         frame below the account, as a proxy's does.
-contract FigaroBatchVerifier is ReentrancyGuard, EIP712, ExactPull, OrderEvents {
+contract FigaroBatchVerifier is ReentrancyGuardTransient, EIP712, ExactPull, OrderEvents {
     using SafeERC20 for IERC20;
     using CommitmentTypes for CommitmentTypes.Commitment;
 
