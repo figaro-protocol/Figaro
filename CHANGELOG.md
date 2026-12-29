@@ -15,6 +15,16 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### Tests: places in sdJwtVc.ts that no test watched
+
+No source line changes. No test would have failed had the SDK's SD-JWT VC verifier broken in the places now
+held: a signature or a key of another form than the `alg`'s does not verify; an issuer key stated for a use
+other than signing is not used; a claim answers no value and no path it does not hold; a status list token
+is checked under the key its `kid` names and is read only for its own list and `typ`; an `exp` or a `nbf`
+that is no finite number is refused; metadata that names another issuer, or both key sources, is not used;
+malformed fields, disclosures, digests and queries keep the answer they get today; and a presentation with
+no disclosure, a `nbf` already passed, or a list that holds an object or null verifies.
+
 ### Tests: places in the SDK's dispatch race that no test watched
 
 No source file changes, and the code was correct in every place listed. No test would have failed had it
