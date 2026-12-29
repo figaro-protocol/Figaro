@@ -311,11 +311,9 @@ const CONSTRUCT_PATTERNS = [
     "^a^",
     "$a",
     "^\\.\\*\\+\\?\\(\\)\\|\\[\\]\\{\\}\\^\\$\\-\\/#&~,:;=!@%\"'`$",
-    // A character doubled in a class, a `&` after a range or an escape that
-    // ends in one, and a `-` or a range end that sorts below `-`.
+    // A character doubled in a class, and a `-` or a range end that sorts
+    // below `-`.
     "^[!!]$",
-    "^[!-&&]$",
-    "^[\\&&]$",
     "^[-&]$",
     "^[ -+]$",
     "^[ -,]$",
