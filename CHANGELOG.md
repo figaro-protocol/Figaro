@@ -15,6 +15,21 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### CLAUDE.md: what Figaro is for, and what the layers are
+
+`CLAUDE.md` now says first what the design is for: the Core is a micro-economic protocol a builder trusts
+and builds an economy on, the Core inherits its relative security from the network it is deployed on and a
+builder inherits the Core's in turn to design Ricardian contracts, and the architecture exists to lower the
+barrier to building one. It says the
+layers are that builder's path outward from the network, names the eight with the data running beside them,
+says they are not a way to sort code, and that a repeat is never
+removed by moving code into the Core's folders or by joining two layers' files. It gives the argument
+the inside-out firm arrives from, the Coasean collapse, and names the paper that owns it. Its rule on the
+papers now tells an agent to read them for why Figaro exists and what it is for, and never for what the code
+does. `docs/LEXICON.md` gains the outside word
+"Ricardian contract", with its sense and Figaro's counterpart, the agreement, and rows for dispute
+resolution, peer enforcement and data ownership.
+
 ### Supply chain: RUSTSEC-2026-0733 is set aside, with its reason
 
 A new advisory names `eventsource-stream` 0.2.3: it panics when a server-sent event stream starts with a byte
