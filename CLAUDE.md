@@ -33,7 +33,11 @@ that owns it; read that document before working on the subject.
   forms is an institution that lasts one process: its terms are the signed clauses, its evidence the
   attestations, its books the data it leaves, its close the buyer's resolution. Its design is
   published once and used by anyone, anywhere. The firm and its overhead are then no longer needed to
-  manage the processes or the data they produce. What remains of the firm is a legal wrapper around
+  manage the processes or the data they produce. The comparison is direct. Most of what a firm does
+  inside is handling information, within its boundary and across it, and it is counted as overhead. A
+  platform company adds to it, having made dispute resolution and much of regulation its own private
+  business. Figaro's primitive and architecture do the same operations for the network's gas and the
+  time value of the bonds while they are locked. What remains of the firm is a legal wrapper around
   the asset that controls the wallet address, which a jurisdiction recognises as able to hold title,
   to be licensed and to be taxed. The economies built on those processes no longer depend on
   institutions, and their members hold them to be more just. Institutions, the legacy ones and the
@@ -64,9 +68,8 @@ that owns it; read that document before working on the subject.
 
   Nothing sits in the centre: no operator, no price list, no central data. Economics here means Nash
   equilibria that build trust, not finance: a product works if it keeps its own and leaves the Core's
-  two intact. Figaro lowers what an agreement costs its parties. It is not a finance product sold
-  against firms: never set its figures beside a firm's price or a market rate as if the firm were
-  still there. `docs/THEORY.md`, `docs/OPEN_WORLD.md`, `docs/DATA_LAYER.md`
+  two intact. Figaro is a coordination mechanism. Never read it as finance, and never bring finance's
+  words or reasoning to it. `docs/THEORY.md`, `docs/OPEN_WORLD.md`, `docs/DATA_LAYER.md`
 - **Bonds:** the buyer locks twice the payment, each seller twice the running total through its order.
   Only the buyer resolves, and every order resolves together. There is no fee, owner, timeout or
   cancellation, and adding an exit breaks the mechanism. `docs/THEORY.md`
