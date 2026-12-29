@@ -55,6 +55,10 @@ no claim succeeds before the wait is over, and in each registry the stake goes t
 no other; the one-shot property now keeps another registrant's stake in the registry as what a second
 payment would take. `scripts/test-formal-mutants.py` gains a change of the code for each.
 
+**A comment on the site.** `frontend/lib/semantic/processRecourse.ts` now says that its five layers are the
+layers of recourse behind a trade, and no longer says that two dispute-resolution clauses exist today:
+three are registered, and the reader recognises any of them by its article.
+
 **Why a resolved process's record is kept.** `docs/DESIGN_DECISIONS.md` § 49 now states why
 `resolveProcess` leaves a process's record and each order's status in storage: other contracts read the
 record, a resolved process must read differently from one that never existed, the record is the second
