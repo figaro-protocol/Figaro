@@ -36,8 +36,9 @@ that owns it; read that document before working on the subject.
   manage the processes or the data they produce. The comparison is direct. Most of what a firm does
   inside is handling information, within its boundary and across it, and it is counted as overhead. A
   platform company adds to it, having made dispute resolution and much of regulation its own private
-  business. Figaro's primitive and architecture do the same operations for the network's gas and the
-  time value of the bonds while they are locked. What remains of the firm is a legal wrapper around
+  business. Figaro's primitive and architecture do the same operations for the network's gas, the
+  time value of the bonds while they are locked, and the order fee, a third of the order's gas. What
+  remains of the firm is a legal wrapper around
   the asset that controls the wallet address, which a jurisdiction recognises as able to hold title,
   to be licensed and to be taxed. The economies built on those processes no longer depend on
   institutions, and their members hold them to be more just. Institutions, the legacy ones and the
