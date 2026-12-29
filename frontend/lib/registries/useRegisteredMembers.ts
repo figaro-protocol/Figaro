@@ -30,7 +30,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { parseMembersRegistryLogs, type MemberProfileMetadata, type MemberCatalogMetadata } from "@figaro-protocol/sdk";
 import { foldMemberRegistrations, type MemberRegistration } from "@/lib/registries/membersRegistryIndexer";
-import { MEMBERS_REGISTRY_ABI, getMembersRegistry } from "@/lib/core/contracts";
+import { MEMBERS_REGISTRY_ABI, getMembersRegistry } from "@/lib/registries/contracts";
 import { createRegistryEventScan, useDesurfaced } from "@/lib/registries/registryEventScan";
 import { fetchMemberProfile } from "@/lib/registries/profileFetcher";
 import { fetchMemberCatalog } from "@/lib/registries/catalogFetcher";
