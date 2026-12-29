@@ -24,7 +24,7 @@ barrier to building one. It says the
 layers are that builder's path outward from the Core, not a way to sort code, and that a repeat is never
 removed by moving code into the Core's folders or by joining two layers' files. `docs/LEXICON.md` gains the outside word
 "Ricardian contract", with its sense and Figaro's counterpart, the agreement, and rows for dispute
-resolution, joint liability and data ownership.
+resolution, peer enforcement and data ownership.
 
 ### Site: the registries' contracts are in the registries' folder again
 
