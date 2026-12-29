@@ -29,8 +29,11 @@ that owns it; read that document before working on the subject.
   does not. The two mechanisms make keeping one's word each party's best reply, so fewer disputes
   arise, and those that do go to a forum the parties hold to be just. A process that is cheap to agree
   and safe to run between strangers can be published and used by anyone, anywhere. When a firm's
-  processes are all available that way, the firm and its overhead are no longer needed, and the
-  economies built on them no longer depend on institutions their members do not trust.
+  processes are all available that way, the firm and its overhead are no longer needed to manage them
+  or the data they produce. What stays is a legal wrapper around the asset that controls the wallet
+  address. The economies built on those processes no longer depend on institutions, and their members
+  hold them to be more just. Institutions, the legacy ones and the prospective ones alike, are
+  satisfied through the data layer.
 - **The firm turned inside out** is where that argument arrives, told to a reader who comes from a
   firm. If you find yourself reasoning from a firm, turn it inside out, then read outward from the
   Core, layer by layer:
