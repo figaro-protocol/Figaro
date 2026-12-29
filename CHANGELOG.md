@@ -25,6 +25,15 @@ that is no finite number is refused; metadata that names another issuer, or both
 malformed fields, disclosures, digests and queries keep the answer they get today; and a presentation with
 no disclosure, a `nbf` already passed, or a list that holds an object or null verifies.
 
+### Tests: places in clauses/safeRegex.ts that no test watched
+
+Now held by tests: the verdicts on a range that starts below `-`, on a count under a quantifier and on an
+optional item under a repetition; good patterns whose classes or quantifiers sit beside characters the
+scanner treats specially, which parse; `isPortablePattern` refusing, without the parser's `RegExp` check, a
+reversed range, an unclosed or nested class, a stray `)`, a space inside a count and a quantifier with
+nothing to repeat; `safeRegexTest` refusing a value outside printable ASCII; and `portablePatternMatches`
+reading `\s` and `.` on each ASCII code. No source line changes.
+
 ### Tests: places in the SDK's dispatch race that no test watched
 
 No source file changes, and the code was correct in every place listed. No test would have failed had it
