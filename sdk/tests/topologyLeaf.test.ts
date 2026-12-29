@@ -88,6 +88,17 @@ describe("the topology leaf's shape", () => {
         }
     });
 
+    it("is reproduced by no clause key of another length, so a copy without its edges does not anchor", () => {
+        // A 64-byte key, the domain and the edge count, beside the edges' own
+        // data hash is the topology leaf's inner preimage byte for byte.
+        const forged = { clause: concat([TOPOLOGY_LEAF_DOMAIN, numberToHex(1, { size: 32 })]), dataHash: topologyContentRef([P1]) };
+        const signed: Agreement = { ...bare, follows: [P1] };
+        const served: Agreement = { ...bare, clauses: [...bare.clauses, forged] };
+        expect(() => computeClauseLeaf(forged)).toThrow(/Clause key is not 32 bytes/);
+        expect(() => computeClauseLeaf({ ...forged, clause: "0x12" })).toThrow(/Clause key is not 32 bytes/);
+        expect(anchorAgreement(served, computeCheckoutHash(signed))).toBeNull();
+    });
+
     it("refuses an edge that is not a 32-byte hash, and an edge named twice", () => {
         expect(() => topologyLeafBytes(["0x1234" as Hex])).toThrow(/32-byte/);
         expect(() => topologyLeafBytes([P1, P1.toUpperCase().replace("0X", "0x") as Hex])).toThrow(/twice/);

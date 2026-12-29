@@ -199,3 +199,34 @@ describe("content-withheld clauseEntries (the private side of the data seam)", (
         expect(() => getClauseDataBytes(withheld)).toThrow(/content-withheld/);
     });
 });
+
+describe("an entry or a member that is not well formed is refused, never hashed", () => {
+    const clause = labelHash("a private term");
+    /** A set's data under a blinding field, which makes a field tree. */
+    const data = { grade: "b", blinding: labelHash("a seed") };
+    const dataHash = labelHash("a fingerprint");
+
+    it.each<[string, Record<string, unknown>, RegExp]>([
+        ["a dataHash of null beside the data", { data, dataHash: null }, /both plaintext data and a dataHash/],
+        ["data of null beside a dataHash", { data: null, dataHash }, /both plaintext data and a dataHash/],
+        ["a format alone beside a dataHash", { dataHash, dataHashFormat: 2 }, /fingerprint alone/],
+        ["a blinding field alone beside a dataHash", { dataHash, blindingField: "blinding" }, /fingerprint alone/],
+        ["a format of null beside a dataHash", { dataHash, dataHashFormat: null }, /fingerprint alone/],
+        ["a blinding field of null beside a dataHash", { dataHash, blindingField: null }, /fingerprint alone/],
+        ["a format of null and no blinding field", { data, dataHashFormat: null }, /no other format/],
+        ["a blinding field of null and no format", { data, blindingField: null }, /no other format/],
+        ["a blinding field and no format", { data, blindingField: "blinding" }, /no other format/],
+        ["a format of 1", { data, dataHashFormat: 1, blindingField: "blinding" }, /no other format/],
+        ["a format written as text", { data, dataHashFormat: "2", blindingField: "blinding" }, /no other format/],
+        ["a blinding field that is a number", { data: { 5: data.blinding }, dataHashFormat: 2, blindingField: 5 }, /no other format/],
+    ])("%s", (_what, members, reason) => {
+        const entry = { clause, ...members } as unknown as AgreementClause;
+        expect(() => hashClauseData(entry)).toThrow(reason);
+        expect(() => computeCheckoutHash(agreement([entry]))).toThrow(reason);
+    });
+
+    it.each(["provenance", "follows"])("an agreement whose %s is null has no root", (member) => {
+        const signed = { ...agreement([COMMERCE]), [member]: null } as unknown as Agreement;
+        expect(() => computeCheckoutHash(signed)).toThrow();
+    });
+});

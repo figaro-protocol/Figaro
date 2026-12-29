@@ -26,6 +26,17 @@ candidate says it is available only inside its own floors; and the bounds of a q
 total a quote keeps, and the paths a priced field may name. Each new case was seen to fail with a matching
 line of `sdk/src/agent/dispatchRace.ts` broken.
 
+### Tests: places in the SDK's agreement hashing and field disclosures that no test watched
+
+No executable source line changes, and the code was correct in every place listed. No test would have failed
+had it broken: a clause key that is not 32 bytes is refused, so a served copy cannot drop the order links
+behind the signed root; a disclosed field opens only when its name is in the committed list, the list is in
+name-hash order with no name twice and holds names only, the blinding value and every sibling are 32 bytes,
+the value is there and the path has a length; a reader with the spec refuses a clause marked as signing an
+empty set, and accepts a field whose name sorts before the blinding field's; a field whose value is null
+keeps its name in the tree; content that is no UTF-8 decodes to no provenance rather than throwing; and an
+entry or a member that is not well formed is refused rather than hashed.
+
 ### The token report's fifth property in the design decisions, and what happens to withheld content
 
 `docs/DESIGN_DECISIONS.md` § 9 names a call to an account's code on a transfer among what a party reads
