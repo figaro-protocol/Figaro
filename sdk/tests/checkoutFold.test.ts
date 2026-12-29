@@ -176,6 +176,88 @@ describe("fillCatalogueMeasures — the measures a spec declares, read from each
     });
 });
 
+describe("a measure is written only from a finite, non-negative figure", () => {
+    const CARGO_KEY = keyOf("figaro-cargo");
+    const massOf = (massGrams: number) => fillCatalogueMeasures({ [CARGO_KEY]: {} }, [line({ catalogItem: { massGrams } })], CARGO)[CARGO_KEY];
+
+    it("writes a measure of 0", () => {
+        expect(massOf(0)).toStrictEqual({ massGrams: 0 });
+    });
+
+    it.each([-5, Number.NaN, Number.POSITIVE_INFINITY])("writes no measure of %s", (massGrams) => {
+        expect(massOf(massGrams)).toStrictEqual({});
+    });
+
+    it.each([0, 0.5])("takes no single-unit dimension from an order of quantity %s", (quantity) => {
+        const out = fillCatalogueMeasures({ [CARGO_KEY]: {} }, [line({ quantity, catalogItem: { lengthMm: 300 } })], CARGO);
+        expect(out[CARGO_KEY]).not.toHaveProperty("lengthMm");
+    });
+});
+
+describe("missingCatalogueMeasures — what counts as empty", () => {
+    const CARGO_KEY = keyOf("figaro-cargo");
+
+    it.each(["", null])("names a required measure the clause holds as %j", (massGrams) => {
+        expect(missingCatalogueMeasures({ [CARGO_KEY]: { massGrams, volumeMl: 1 } }, CARGO))
+            .toEqual([{ clauseKey: CARGO_KEY, field: "massGrams", from: "massGrams" }]);
+    });
+
+    it("does not name a required measure of 0", () => {
+        expect(missingCatalogueMeasures({ [CARGO_KEY]: { massGrams: 0, volumeMl: 1 } }, CARGO)).toEqual([]);
+    });
+});
+
+describe("a clause whose spec is not loaded is passed over, and the clauses after it are served", () => {
+    const UNLOADED = keyOf("figaro-emissions");
+    const CARGO_KEY = keyOf("figaro-cargo");
+    const FREIGHT_KEY = keyOf("figaro-freight-class");
+    const DIM_KEY = keyOf("figaro-dimweight");
+    const GEO_KEY = keyOf("figaro-geolocation");
+    const dims = { massGrams: 500, lengthMm: 300, widthMm: 200, heightMm: 150 };
+    const after = (key: string, values: Record<string, unknown> = {}): ClauseFields => ({ [UNLOADED]: {}, [key]: values });
+
+    it.each([
+        ["fillCatalogueMeasures", () => fillCatalogueMeasures(after(CARGO_KEY), [line({ catalogItem: { massGrams: 500 } })], CARGO),
+            after(CARGO_KEY, { massGrams: 500 })],
+        ["fillClassClauses", () => fillClassClauses(after(FREIGHT_KEY), [line({ clauseValues: { [UNLOADED]: { nmfcClass: "7" }, [FREIGHT_KEY]: { nmfcClass: "100" } } })], FREIGHT),
+            after(FREIGHT_KEY, { nmfcClass: "100" })],
+        ["fillProfileClauses", () => fillProfileClauses(after(DIM_KEY), { [DIM_KEY]: { divisor: 5000 } }, CARGO_DIM),
+            after(DIM_KEY, { divisor: 5000 })],
+        ["fillCheckoutDerivations", () => fillCheckoutDerivations(after(DIM_KEY, { divisor: 5000 }), [line({ catalogItem: dims })], CARGO_DIM),
+            after(DIM_KEY, { divisor: 5000, billedMassGrams: 1800 })],
+        ["missingCatalogueMeasures", () => missingCatalogueMeasures(after(CARGO_KEY, { volumeMl: 1 }), CARGO),
+            [{ clauseKey: CARGO_KEY, field: "massGrams", from: "massGrams" }]],
+        ["the distance source", () => getRateQuantityResolver("order-geodistance")!({
+            clauses: after(GEO_KEY, { geocodeStandard: "geohash", origin: "u4pru", destination: "u4pru" }),
+            specs: specSourceFromFixtures(["figaro-geolocation"]),
+        }), 0],
+    ])("%s", (_label, run, expected) => {
+        expect(run()).toEqual(expected);
+    });
+});
+
+describe("readPricedLines — each line as a review reads it", () => {
+    const linesOf = (lineItems: unknown[]) => readPricedLines([{ clause: keyOf("figaro-commerce"), data: { lineItems } }], COMMERCE)[0].lines;
+
+    it("holds the item id and the name, and reads a name that is no text as undefined", () => {
+        expect(linesOf([
+            { itemId: "burger-001", name: "Cheeseburger", quantity: 2, unitPrice: "500" },
+            { itemId: "burger-002", name: 5, quantity: 1, unitPrice: "250" },
+        ])).toEqual([
+            { itemId: "burger-001", name: "Cheeseburger", quantity: 2n, unitPrice: 500n },
+            { itemId: "burger-002", name: undefined, quantity: 1n, unitPrice: 250n },
+        ]);
+    });
+
+    it.each([undefined, "abc", "", "0x10", 1.5, 2 ** 53])("reads a quantity of %j as undefined", (quantity) => {
+        expect(linesOf([{ quantity, unitPrice: "1" }])[0].quantity).toBeUndefined();
+    });
+
+    it("gives no sum for a line with no readable quantity", () => {
+        expect(pricedLinesSum([{ unitPrice: 1n }])).toBeUndefined();
+    });
+});
+
 const TOKEN = "0x000000000000000000000000000000000000000a" as const;
 const COMMERCE_AND_PIN = specSourceFromFixtures(["figaro-commerce", "figaro-utility-token"]);
 const PIN_ONLY = specSourceFromFixtures(["figaro-utility-token"]);
@@ -370,6 +452,88 @@ describe("fillClassClauses — catalog-sourced values folded onto their leaves",
             line({ clauseValues: { [keyOf("figaro-freight-class")]: { nmfcClass: "100" } } }),
         ], FREIGHT);
         expect(out[keyOf("figaro-freight-class")]).toMatchObject({ nmfcClass: "100" });
+    });
+});
+
+/** A stranger's clause whose catalog and profile fills are a yes-or-no, two
+ *  whole numbers and a text, none required. */
+const STRANGER_VALUES = viewOf({
+    clauseId: "a-strangers-values",
+    version: 1,
+    title: "A stranger's values",
+    description: "Falsy and negative values beside a text.",
+    fields: [
+        { name: "flag", type: "boolean", required: false },
+        { name: "count", type: "integer", required: false },
+        { name: "floorC", type: "integer", required: false },
+        { name: "remark", type: "string", required: false },
+    ],
+    stages: {},
+    block: {
+        design: { article: "logistics" },
+        checkout: { catalogueFills: ["flag", "count", "floorC", "remark"] },
+    },
+});
+
+describe("the catalog's and the profile's values: every clause, as stored, under the values held", () => {
+    const COMMERCE_KEY = keyOf("figaro-commerce");
+    const HAZMAT_KEY = keyOf("figaro-hazmat");
+    const FREIGHT_KEY = keyOf("figaro-freight-class");
+    const specs = specSourceFromFixtures(["figaro-commerce", "figaro-hazmat", "figaro-freight-class", "figaro-credential", "figaro-dimweight"]);
+    const classLine = (values: Record<string, unknown>) => line({ clauseValues: { [FREIGHT_KEY]: values } });
+
+    it("fills the clause after one with no catalog fill and one no line has values for", () => {
+        const out = fillClassClauses(
+            { [COMMERCE_KEY]: {}, [HAZMAT_KEY]: {}, [FREIGHT_KEY]: {} },
+            [classLine({ nmfcClass: "100" })],
+            specs,
+        );
+        expect(out).toEqual({ [COMMERCE_KEY]: {}, [HAZMAT_KEY]: {}, [FREIGHT_KEY]: { nmfcClass: "100" } });
+    });
+
+    it("fills the profile's values after a clause the profile stores nothing for", () => {
+        const out = fillProfileClauses(
+            { [keyOf("figaro-credential")]: {}, [keyOf("figaro-dimweight")]: {} },
+            { [keyOf("figaro-dimweight")]: { divisor: 5000 } },
+            specs,
+        );
+        expect(out[keyOf("figaro-dimweight")]).toEqual({ divisor: 5000 });
+    });
+
+    it("passes over a line whose values for the clause are empty", () => {
+        const out = fillClassClauses({ [FREIGHT_KEY]: {} }, [classLine({}), classLine({ nmfcClass: "100" })], specs);
+        expect(out[FREIGHT_KEY]).toEqual({ nmfcClass: "100" });
+    });
+
+    it("leaves the clauses as they are when no line carries values", () => {
+        const clauses: ClauseFields = { [FREIGHT_KEY]: {} };
+        expect(fillClassClauses(clauses, [line({})], specs)).toEqual(clauses);
+    });
+
+    it("writes a stored false, zero and negative number, and no empty text", () => {
+        const key = STRANGER_VALUES.clauseKey;
+        const out = fillClassClauses(
+            { [key]: {} },
+            [line({ clauseValues: { [key]: { flag: false, count: 0, floorC: -20, remark: "" } } })],
+            specSourceOf([STRANGER_VALUES]),
+        );
+        expect(out[key]).toStrictEqual({ flag: false, count: 0, floorC: -20 });
+    });
+
+    it("keeps a held false, zero and negative number over the catalog's value", () => {
+        const key = STRANGER_VALUES.clauseKey;
+        const held = { flag: false, count: 0, floorC: -20 };
+        const out = fillClassClauses(
+            { [key]: held },
+            [line({ clauseValues: { [key]: { flag: true, count: 5, floorC: 3 } } })],
+            specSourceOf([STRANGER_VALUES]),
+        );
+        expect(out[key]).toStrictEqual(held);
+    });
+
+    it("leaves a held empty text alone when the line stores nothing the spec declares", () => {
+        const clauses: ClauseFields = { [FREIGHT_KEY]: { nmfcClass: "" } };
+        expect(fillClassClauses(clauses, [classLine({ rate: "0.01" })], specs)).toEqual(clauses);
     });
 });
 
@@ -568,6 +732,67 @@ describe("fillCheckoutDerivations — a derived field, by the rule and inputs it
         );
         // volumetric = 300×200×150 ÷ 5000 = 1800 > 500 gross → billed 1800.
         expect(out[keyOf("figaro-dimweight")]).toMatchObject({ billedMassGrams: 1800, divisor: 5000 });
+    });
+});
+
+describe("fillCheckoutDerivations — what is derived, and from what", () => {
+    const DIM_KEY = keyOf("figaro-dimweight");
+    const dims = { massGrams: 500, lengthMm: 300, widthMm: 200, heightMm: 150 };
+    const billed = (divisor: unknown, over: Partial<typeof dims> = {}) =>
+        fillCheckoutDerivations({ [DIM_KEY]: { divisor } }, [line({ catalogItem: { ...dims, ...over } })], CARGO_DIM)[DIM_KEY];
+
+    it.each([
+        ["a mass of 0", 5000, { massGrams: 0 }],
+        ["a length of 0", 5000, { lengthMm: 0 }],
+        ["a divisor of 0", 0, {}],
+        ["a negative divisor", -5000, {}],
+    ])("derives no billed weight from %s", (_label, divisor, over) => {
+        expect(billed(divisor, over)).toStrictEqual({ divisor });
+    });
+
+    it("reads a number held as a decimal text", () => {
+        expect(billed("5000")).toStrictEqual({ divisor: "5000", billedMassGrams: 1800 });
+    });
+
+    it.each([true, null])("derives nothing from a held %j, and does not throw", (divisor) => {
+        expect(billed(divisor)).toStrictEqual({ divisor });
+    });
+
+    /** A clause deriving `out` from its own field `held`, by each rule named. */
+    const deriving = (clauseId: string, rules: Record<string, string>) => viewOf({
+        clauseId,
+        version: 1,
+        title: clauseId,
+        description: "Derived from a held field.",
+        fields: [{ name: "held", type: "string", required: false }, ...Object.keys(rules).map((name) => ({ name, type: "integer", required: false }))],
+        stages: {},
+        block: {
+            design: { article: "logistics" },
+            checkout: { derives: Object.fromEntries(Object.entries(rules).map(([name, rule]) => [name, { rule, inputs: { n: { field: "held" } } }])) },
+        },
+    });
+    const derivedOver = (spec: ReturnType<typeof deriving>, values: Record<string, unknown>) =>
+        fillCheckoutDerivations({ [spec.clauseKey]: values }, [], specSourceOf([spec]))[spec.clauseKey];
+
+    it("hands a rule undefined for a blank held text, never 0", () => {
+        registerCheckoutDerivation("a-strangers-absence", ({ n }) => n ?? -1);
+        const spec = deriving("a-strangers-blank", { out: "a-strangers-absence" });
+        expect(derivedOver(spec, { held: " " })).toStrictEqual({ held: " ", out: -1 });
+    });
+
+    it("goes on to the next field after a rule the registry does not hold", () => {
+        registerCheckoutDerivation("a-strangers-seven", () => 7);
+        const spec = deriving("a-strangers-pair", { first: "a-rule-never-registered", second: "a-strangers-seven" });
+        expect(derivedOver(spec, {})).toStrictEqual({ second: 7 });
+    });
+
+    it.each([
+        ["undefined", undefined],
+        ["NaN", Number.NaN],
+    ])("leaves a held value as it was when a rule answers %s", (label, answer) => {
+        registerCheckoutDerivation(`a-strangers-${label}`, () => answer);
+        const spec = deriving(`a-strangers-${label}-field`, { out: `a-strangers-${label}` });
+        expect(derivedOver(spec, { out: 7 })).toStrictEqual({ out: 7 });
     });
 });
 

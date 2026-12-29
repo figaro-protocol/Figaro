@@ -15,6 +15,49 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### Tests: places in the SDK's dispatch race that no test watched
+
+No source file changes, and the code was correct in every place listed. No test would have failed had it
+broken: a winner that returns, for the draft whole, a higher payment, another seller or a false signature
+gives way to the next answer; a candidate signs no quote above its cap or in a token its policy does not
+list; the buyer's pick wins over a cheaper seller, and a race closes once; the buyer refuses a quote whose
+struct or agreement was altered; an answer to a public form that carries a signature is dropped; a
+candidate says it is available only inside its own floors; and the bounds of a quoted figure, the running
+total a quote keeps, and the paths a priced field may name. Each new case was seen to fail with a matching
+line of `sdk/src/agent/dispatchRace.ts` broken.
+
+### Tests: places in the SDK's agreement hashing and field disclosures that no test watched
+
+No executable source line changes, and the code was correct in every place listed. No test would have failed
+had it broken: a clause key that is not 32 bytes is refused, so a served copy cannot drop the order links
+behind the signed root; a disclosed field opens only when its name is in the committed list, the list is in
+name-hash order with no name twice and holds names only, the blinding value and every sibling are 32 bytes,
+the value is there and the path has a length; a reader with the spec refuses a clause marked as signing an
+empty set, and accepts a field whose name sorts before the blinding field's; a field whose value is null
+keeps its name in the tree; content that is no UTF-8 decodes to no provenance rather than throwing; and an
+entry or a member that is not well formed is refused rather than hashed.
+
+### Tests: places in the SDK's Bitchat channel that no test watched
+
+No source line changes, and the code was correct in every place listed. No test would have failed had it broken:
+a decline from a peer other than the seller asked does not end an offer, sent whole or in fragments; a directory
+that answers with a promise is waited for, and an unknown peer's offer does not reach the handler; a link whose
+`send` rejects fails the buyer's call and is reported to the seller, with nothing left unhandled; two offers
+waiting on one channel both get their answer; an offer over 65,535 bytes crosses and is answered; a message for
+another recipient, type or kind draws no reply, and two selling ends do not answer each other; a reassembler holds
+16 assemblies, takes one of exactly its cap and a total of 10,000 fragments, and refuses a fragment that does not
+fit. The test of a policy decline now fails when the decline does not arrive. Each new case was seen to fail with
+a mutant planted.
+
+### Tests: places in checkoutPlan.ts that no test watched
+
+The SDK's tests now hold that an entered quantity of zero or less is refused, that an item named `""` is a
+named item, and that a booking window is read only from date-time texts, as its end less its start; that the
+catalog's and the profile's values reach every composed clause, `false`, zero and negative numbers included,
+under the values already held; that a buyer's value goes where it was addressed or is refused; that measures
+and derived fields are written only from good inputs; that the seller plan holds every sub-order; that a clause
+whose spec is not loaded is passed over; and what a review reads from the priced lines. No source line changes.
+
 ### The token report's fifth property in the design decisions, and what happens to withheld content
 
 `docs/DESIGN_DECISIONS.md` § 9 names a call to an account's code on a transfer among what a party reads

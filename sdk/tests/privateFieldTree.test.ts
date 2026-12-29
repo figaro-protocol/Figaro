@@ -362,6 +362,138 @@ describe("B1. a disclosure proves THE value of a field in the entry, to a reader
         const unparsed = { ...PRIVATE, fields: PRIVATE.fields.map((f) => (f.blinding === true ? { ...f, required: false } : f)) };
         expect(verifyClauseFieldDisclosure(d, dataHash, unparsed)).toBe(false);
     });
+
+    /** A field name's hash, as the format orders and commits the names. */
+    const nameHash = (name: string) => keccak256(toHex(name));
+    /** The data hash over a list of names and a field root, whether or not
+     *  the root's leaves are the ones those names ask for. */
+    const claimedHash = (names: string[], fieldRoot: Hex) => keccak256(concat([FIELD_TREE_DOMAIN, keccak256(concat(names.map(nameHash))), fieldRoot]));
+    /** A field leaf by the stated formula, under a blinding value of any length. */
+    const leafUnder = (name: string, value: unknown, blinding: Hex) =>
+        keccak256(keccak256(concat([FIELD_LEAF_DOMAIN, nameHash(name), keccak256(toHex(canonicalize(value))), blinding])));
+
+    it("a leaf for a name the committed list does not hold does not open from the last place of the tree", () => {
+        const optional = (name: string) => ({ name, type: "string", required: false, disposition: "private" });
+        const spec = viewOf({ ...PRIVATE_RAW(), clauseId: "test-private-two-notes", fields: [...PRIVATE_RAW().fields, optional("memo"), optional("note")] });
+        const values: Record<string, unknown> = { grade: "b", lot: "L-7", memo: "m", blinding: SEED, note: "fragile" };
+        const listed = ["grade", "lot", "memo", "blinding"].sort(byNameHash);
+        const opening = (last: string) => {
+            const held = [...listed.slice(0, 3), last].map((name) => ({ name, value: values[name] }));
+            const { d } = handBuilt(held, 3, listed);
+            return { d, dataHash: claimedHash(listed, refHex(refTreeInOrder(held, SEED).fieldRoot) as Hex) };
+        };
+        const control = opening(listed[3]!);
+        expect(verifyClauseFieldDisclosure(control.d, control.dataHash)).toBe(true);
+        const stray = opening("note");
+        expect(stray.d.names).not.toContain(stray.d.field);
+        expect(verifyClauseFieldDisclosure(stray.d, stray.dataHash)).toBe(false);
+        expect(verifyClauseFieldDisclosure(stray.d, stray.dataHash, spec)).toBe(false);
+    });
+
+    it.each([
+        ["out of order", [0, 2, 1]],
+        ["holding a name twice, side by side", [0, 1, 1]],
+        ["holding a name twice, apart", [1, 0, 1]],
+    ])("a name list %s opens nothing, though it hashes to the committed one", (_what, order) => {
+        const sorted = Object.keys(HELD).sort(byNameHash).map((name) => ({ name, value: HELD[name as keyof typeof HELD] }));
+        const control = handBuilt(sorted, 0);
+        expect(verifyClauseFieldDisclosure(control.d, control.dataHash)).toBe(true);
+        const { d, dataHash } = handBuilt(order.map((i) => sorted[i]!), 0);
+        expect(verifyClauseFieldDisclosure(d, dataHash)).toBe(false);
+    });
+
+    it.each([
+        ["of no bytes", "0x" as Hex],
+        ["of 2 bytes", SEED.slice(0, 6) as Hex],
+        ["of 33 bytes", concat([SEED, "0x01"])],
+    ])("a blinding value %s makes no leaf and opens nothing", (_what, blinding) => {
+        const under = (b: Hex) => {
+            const d: ClauseFieldDisclosure = { clause: PRIVATE.clauseKey, field: "grade", value: "a", blinding: b, names: ["grade"], fieldProof: [], clauseProof: [] };
+            return { d, dataHash: claimedHash(d.names, leafUnder(d.field, d.value, b)) };
+        };
+        const control = under(SEED);
+        expect(verifyClauseFieldDisclosure(control.d, control.dataHash)).toBe(true);
+        expect(() => clauseFieldLeaf("grade", "a", blinding)).toThrow(/blinding value is not 32 bytes/);
+        const { d, dataHash } = under(blinding);
+        expect(verifyClauseFieldDisclosure(d, dataHash)).toBe(false);
+    });
+
+    it("a disclosure with no value opens nothing, though its tree is made over no bytes", () => {
+        const { d, dataHash } = handBuilt([{ name: "grade", value: undefined }], 0);
+        expect(() => clauseFieldLeaf(d.field, d.value, d.blinding)).toThrow(/has no value/);
+        expect(verifyClauseFieldDisclosure(d, dataHash)).toBe(false);
+    });
+
+    /** `grade` in the first of two places, beside whatever sibling the root
+     *  was made over. */
+    const besideSibling = (sibling: Hex) => {
+        const names = ["grade", "blinding"];
+        const { d } = handBuilt([{ name: "grade", value: "a" }], 0, names);
+        const leaf = clauseFieldLeaf(d.field, d.value, d.blinding);
+        return { d: { ...d, fieldProof: [sibling] }, dataHash: claimedHash(names, keccak256(concat([leaf, sibling]))) };
+    };
+
+    it.each([
+        ["no bytes", "0x" as Hex],
+        ["2 bytes", SEED.slice(0, 6) as Hex],
+        ["64 bytes", concat([SEED, SEED])],
+    ])("a sibling of %s on the path opens nothing, though the root was made over it", (_what, sibling) => {
+        const control = besideSibling(SEED);
+        expect(verifyClauseFieldDisclosure(control.d, control.dataHash)).toBe(true);
+        const { d, dataHash } = besideSibling(sibling);
+        expect(verifyClauseFieldDisclosure(d, dataHash)).toBe(false);
+    });
+
+    it.each([
+        ["an empty object", {}],
+        ["a number", 5],
+    ])("a path that is %s, with no length, opens nothing", (_what, fieldProof) => {
+        const { d, dataHash } = handBuilt([{ name: "grade", value: "a" }], 0);
+        expect(verifyClauseFieldDisclosure(d, dataHash)).toBe(true);
+        expect(verifyClauseFieldDisclosure({ ...d, fieldProof: fieldProof as unknown as Hex[] }, dataHash)).toBe(false);
+    });
+
+    it("a path that is an object holding the sibling, with no length, opens nothing", () => {
+        const { d, dataHash } = besideSibling(SEED);
+        expect(verifyClauseFieldDisclosure(d, dataHash)).toBe(true);
+        expect(verifyClauseFieldDisclosure({ ...d, fieldProof: { 0: SEED } as unknown as Hex[] }, dataHash)).toBe(false);
+    });
+
+    it.each([
+        ["the number 5", "\u0005", 5],
+        ["true", "\u0001", true],
+    ])("a name list holding %s opens nothing, though it hashes as the committed name does", (_what, name, listed) => {
+        const fields = [{ name, value: "x" }, { name: "grade", value: "a" }].sort((x, y) => byNameHash(x.name, y.name));
+        const { d, dataHash } = handBuilt(fields, fields.findIndex((f) => f.name === "grade"));
+        expect(verifyClauseFieldDisclosure(d, dataHash)).toBe(true);
+        const names = d.names.map((n) => (n === name ? listed : n)) as string[];
+        expect(verifyClauseFieldDisclosure({ ...d, names }, dataHash)).toBe(false);
+    });
+
+    it("a reader with a spec marked as signing an empty set refuses a field said to be signed under it", () => {
+        const d = discloseClauseField(built.agreement, PRIVATE.clauseKey, "grade");
+        const dataHash = dataHashOf(built.agreement, PRIVATE.clauseKey);
+        const empty = { ...PRIVATE, emptyAnchor: true as const };
+        expect(verifyClauseFieldDisclosure(d, dataHash, PRIVATE)).toBe(true);
+        expect(verifyClauseFieldDisclosure(d, dataHash, empty)).toBe(false);
+        expect(verifyClauseFieldInAgreement(d, built.checkoutHash, empty)).toBe(false);
+    });
+
+    it("a reader with the spec accepts a field whose name sorts before the blinding field's", () => {
+        const address = { name: "address", type: "string", required: true, disposition: "private" };
+        const spec = viewOf({ ...PRIVATE_RAW(), clauseId: "test-private-address", fields: [...PRIVATE_RAW().fields, address] });
+        const data = { ...HELD, address: "1 Quay" };
+        const { agreement, checkoutHash } = buildOrderAgreement(B, S, { [spec.clauseKey]: data }, specSourceWithRegistrations(SPECS, [spec]));
+        const d = discloseClauseField(agreement, spec.clauseKey, "address");
+        expect(verifyClauseFieldDisclosure(d, dataHashOf(agreement, spec.clauseKey), spec)).toBe(true);
+        expect(verifyClauseFieldInAgreement(d, checkoutHash, spec)).toBe(true);
+    });
+
+    it("keeps a field whose value is null among the names, so its hash is not the hash of the set without it", () => {
+        const tree = clauseFieldTree({ grade: null, blinding: SEED }, "blinding");
+        expect(tree.names).toEqual(["grade", "blinding"].sort(byNameHash));
+        expect(tree.dataHash).not.toBe(clauseFieldTree({ blinding: SEED }, "blinding").dataHash);
+    });
 });
 
 describe("m-3. the second implementation reproduces every value of the frozen vectors", () => {

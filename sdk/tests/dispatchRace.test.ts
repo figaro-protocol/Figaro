@@ -6,7 +6,7 @@ import {
     validateDraft, counterSignDraft, verifyRaceReply, selectRaceWinner,
     substitutePricedValue, buildQuoteRequest, quoteDraft, verifyQuoteReply,
     requestQuotes, requestCounterSignatures, makeSellerRaceHandler, makeSellerQuoteHandler,
-    type RaceReply,
+    availabilityAnswer, buildCounterDraft, type RaceReply,
 } from "../src/agent/dispatchRace.js";
 import { InProcessChannel, type CommitmentPayload, type PricedField } from "../src/agent/coordination.js";
 import { keyOf, rawSpecOf, specSourceFromFixtures, specSourceOf, viewOf } from "./specFixtures.js";
@@ -249,6 +249,7 @@ describe("buildQuoteRequest + substitutePricedValue", () => {
         });
         expect(() => request([])).toThrow(/leaves out the unit price of 2 priced line\(s\).*rows\.0\.each.*rows\.1\.each/);
         expect(() => request([{ clause: stranger.clauseKey, path: "rows.0.each" }])).toThrow(/rows\.1\.each/);
+        expect(() => request([{ clause: stranger.clauseKey, path: "rows.1.each" }])).toThrow(/rows\.0\.each/);
         const priced = request([
             { clause: stranger.clauseKey, path: "rows.0.each" },
             { clause: stranger.clauseKey, path: "rows.1.each" },
@@ -274,6 +275,31 @@ describe("buildQuoteRequest + substitutePricedValue", () => {
         expect(() => substitutePricedValue(req.agreement, [{ clause: nope, path: "lineItems.0.unitPrice" }], 5n))
             .toThrow(new RegExp(`no "${nope}" clauseEntry`));
     });
+
+    it("leaves a clause that stands before the priced one as it was", () => {
+        const { agreement } = requestFor(COURIER_A.address);
+        const before = { clause: `0x${"9e".repeat(32)}` as Hex, data: { note: "kept" } };
+        const priced = substitutePricedValue({ ...agreement, clauses: [before, ...agreement.clauses] }, PRICED, 5n);
+        expect(priced.clauses[0]).toEqual(before);
+    });
+
+    it.each(["2", "3", "-1", "foo"])("throws on a priced path ending at element %s of a list of two", (element) => {
+        const clause = `0x${"9e".repeat(32)}` as Hex;
+        const agreement = { ...requestFor(COURIER_A.address).agreement, clauses: [{ clause, data: { list: ["a", "b"] } }] };
+        expect(() => substitutePricedValue(agreement, [{ clause, path: `list.${element}` }], 5n))
+            .toThrow(/no array element/);
+    });
+
+    it("a quote keeps the process's total before the order: on a root order and on one that extends a process", () => {
+        const root = requestFor(COURIER_A.address);
+        const extending = { ...root, commitment: { ...root.commitment, runningTotal: CEILING + 2000n } };
+        for (const [draft, total] of [[root, 500n], [extending, 2500n]] as const) {
+            const answered = availabilityAnswer(draft, 500n).commitment;
+            const countered = buildCounterDraft(draft, draft.quoteRequest!, 500n).commitment;
+            expect([answered.payment, answered.runningTotal]).toEqual([500n, total]);
+            expect([countered.payment, countered.runningTotal]).toEqual([500n, total]);
+        }
+    });
 });
 
 describe("quoteDraft (real signatures, no chain)", () => {
@@ -296,6 +322,21 @@ describe("quoteDraft (real signatures, no chain)", () => {
         expect(await quoteDraft(courierAW, req, CTX, SPECS, () => null, quotePolicy, processDesign, BOUND)).toBeNull();
         expect(await quoteDraft(courierAW, req, CTX, SPECS, () => CEILING + 1n, quotePolicy, processDesign, BOUND)).toBeNull();
         expect(await quoteDraft(courierAW, req, CTX, SPECS, () => 0n, quotePolicy, processDesign, BOUND)).toBeNull();
+    });
+
+    it.each<[string, OfferPolicy]>([
+        ["in a token its policy does not list", { ...quotePolicy, tokenAllowlist: [BAD_TOKEN] }],
+        ["with a ceiling above its cap", { ...quotePolicy, maxValue: CEILING - 1n }],
+    ])("signs no quote on a request %s", async (_what, floor) => {
+        const req = requestFor(COURIER_A.address);
+        expect(await quoteDraft(courierAW, req, CTX, SPECS, () => 700n, floor, processDesign, BOUND)).toBeNull();
+    });
+
+    it.each([1n, CEILING])("signs a quote of %s, at the bound, and the buyer takes it", async (figure) => {
+        const req = requestFor(COURIER_A.address);
+        const reply = await quoteDraft(courierAW, req, CTX, SPECS, () => figure, quotePolicy, processDesign, BOUND);
+        expect(reply?.commitment.payment).toBe(figure);
+        expect((await verifyQuoteReply(reply!, req, CTX)).ok).toBe(true);
     });
 
     it("the legs never cross: quoteDraft refuses a race draft, counterSignDraft refuses a quote request", async () => {
@@ -362,6 +403,53 @@ describe("verifyQuoteReply — the reconstruction gate", () => {
         const check = await verifyQuoteReply(forged, req, CTX);
         expect(check.ok).toBe(false);
         expect(check.reason).toMatch(/does not recover to the drafted candidate/);
+    });
+
+    /** COURIER_A's true quote of 700 on a fresh request, beside the request. */
+    async function honestQuote() {
+        const req = requestFor(COURIER_A.address);
+        const reply = (await quoteDraft(courierAW, req, CTX, SPECS, () => 700n, quotePolicy, processDesign, BOUND))!;
+        return { req, reply };
+    }
+
+    it.each<[string, Partial<CommitmentPayload["commitment"]>]>([
+        ["names another seller", { seller: COURIER_B.address }],
+        ["names another token", { token: BAD_TOKEN }],
+        ["raises the running total", { runningTotal: 9000n }],
+    ])("rejects a reply that %s beside the right signature, whichever way the two hashes sort", async (_what, change) => {
+        const { req, reply } = await honestQuote();
+        const quoted = BigInt(hashCommitmentStruct(reply.commitment));
+        // The salt is varied until one altered struct hashes above the true one and one below.
+        const sides = new Map<boolean, CommitmentPayload["commitment"]>();
+        for (let n = 1n; sides.size < 2; n++) {
+            const altered = { ...reply.commitment, ...change, salt: reply.commitment.salt + n };
+            sides.set(BigInt(hashCommitmentStruct(altered)) > quoted, altered);
+        }
+        for (const commitment of sides.values()) {
+            expect((await verifyQuoteReply({ ...reply, commitment }, req, CTX)).ok).toBe(false);
+        }
+    });
+
+    it.each<[string, (reply: CommitmentPayload) => CommitmentPayload]>([
+        ["an agreement that is not the one signed", (r) => ({ ...r, agreement: { ...r.agreement, clauses: [] } })],
+        ["no signature", ({ sellerSig: _dropped, ...r }) => r],
+        ["a payment of 0 and nothing else right", (r) => ({ ...r, commitment: { ...r.commitment, payment: 0n }, sellerSig: "0x12" })],
+    ])("rejects a reply with %s", async (_what, alter) => {
+        const { req, reply } = await honestQuote();
+        expect((await verifyQuoteReply(alter(reply), req, CTX)).ok).toBe(false);
+    });
+
+    it("rejects a quote of 0 that its candidate truly signed", async () => {
+        const req = requestFor(COURIER_A.address);
+        const { commitment, agreement } = buildCounterDraft(req, req.quoteRequest!, 0n);
+        const reply: CommitmentPayload = { commitment, agreement, sellerSig: await signedBy(courierAW, commitment) };
+        expect((await verifyQuoteReply(reply, req, CTX)).ok).toBe(false);
+    });
+
+    it("rejects a signed reply against a draft that carries no quote request", async () => {
+        const { req, reply } = await honestQuote();
+        const { quoteRequest: _dropped, ...plain } = req;
+        expect((await verifyQuoteReply(reply, plain, CTX)).ok).toBe(false);
     });
 });
 
