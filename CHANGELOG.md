@@ -15,6 +15,14 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### SDK: the token report reads a node's malformed answer as not determined
+
+`readTokenReport` read a node's malformed answer to a call as the property being absent, and a malformed
+simulation answer made it throw; both are fixed and now read "not determined". An `eth_call` answered with
+anything but `0x` followed by whole bytes left out, without a word, the pause, the blocklist views and
+ERC-777. An `eth_simulateV1` answer with a null block or a null call rejected the whole report, and a call
+that was no object could be taken for a revert, which named a dependence on an account's code.
+
 ### Site tests: three tests the SDK's own tests also hold are removed
 
 The site's copies of the member catalog parser's two cases, of `readBlockHints` given an unknown `combine`,

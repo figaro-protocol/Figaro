@@ -47,6 +47,9 @@ interface Stub {
      *  `simulate` is served: the transfer step of a leg, given the code the
      *  override sets. Absent: the step goes through and logs nothing. */
     probed?: (leg: "transferFrom" | "transfer", code: Hex) => ProbedStep;
+    /** Answers a request with any value, well formed or not; undefined leaves
+     *  the request to the rest of the stub. */
+    raw?: (method: string, params: unknown[]) => { result: unknown } | undefined;
 }
 
 /** A probed transfer step: it goes through with the logs of the accounts
@@ -63,6 +66,8 @@ function stubClient(stub: Stub) {
     const request = async ({ method, params }: { method: string; params?: unknown[] }): Promise<unknown> => {
         asked.push(method);
         const p = params ?? [];
+        const scripted = stub.raw?.(method, p);
+        if (scripted !== undefined) return scripted.result;
         switch (method) {
             case "eth_blockNumber": return answer(stub.blockNumber, numberToHex(BLOCK));
             case "eth_getCode": {
@@ -491,5 +496,56 @@ describe("readTokenReport — reads that fail before any property", () => {
         expect((await readTokenReport(failed.client, TOKEN, probe)).findings).toEqual(allUndetermined(/eth_getCode failed/));
         const empty = stubClient({});
         expect((await readTokenReport(empty.client, TOKEN, probe)).findings).toEqual(allUndetermined(/no code at/));
+    });
+});
+
+describe("readTokenReport — a node's malformed answer is not determined, never absent", () => {
+    it.each([
+        ["null", null], ["an empty string", ""], ["half a byte", "0x0"], ["no hex", "zz"], ["a number", 5],
+    ])("to eth_call: %s", async (_name, result) => {
+        const { client } = stubClient({
+            code: tokenCode(PLAIN_CODE), simulate: EXACT,
+            raw: (method) => (method === "eth_call" ? { result } : undefined),
+        });
+        const { findings } = await readTokenReport(client, TOKEN, probe);
+        const notDetermined = (property: string, reason: string) =>
+            expect.objectContaining({ property, certainty: "not-determined", reason: expect.stringContaining(reason) });
+        const answered = `eth_call answered ${String(result)}`;
+        expect(by(findings, "pause")).toEqual([notDetermined("pause", `paused() could not be called: ${answered}`)]);
+        expect(by(findings, "blocklist")).toEqual(BLOCKLIST_SIGNATURES.filter((s) => s.view)
+            .map((s) => notDetermined("blocklist", `${s.signature} could not be called: ${answered}`)));
+        expect(by(findings, "holder-call")).toEqual([notDetermined("holder-call", `ERC-1820 registry could not be called: ${answered}`)]);
+    });
+
+    const ran = { calls: [{ status: "0x1", returnData: word(1n), logs: [] }] };
+    it.each<[string, (blocks: number) => unknown]>([
+        ["a null block", (n) => Array.from({ length: n }, () => null)],
+        ["a null call", (n) => Array.from({ length: n }, () => ({ calls: [null] }))],
+        ["a null call after the approve", (n) => (n === 2 ? [ran, { calls: [null] }] : [{ calls: [null] }])],
+    ])("to eth_simulateV1: %s", async (_name, answer) => {
+        const { client } = stubClient({
+            code: tokenCode(PLAIN_CODE),
+            raw: (method, p) => (method === "eth_simulateV1"
+                ? { result: answer((p[0] as { blockStateCalls: unknown[] }).blockStateCalls.length) }
+                : undefined),
+        });
+        const { findings } = await readTokenReport(client, TOKEN, probe);
+        for (const property of ["fee-on-transfer", "holder-call"]) {
+            expect(by(findings, property)).toEqual(["transferFrom", "transfer"].map((leg) => expect.objectContaining({
+                certainty: "not-determined", reason: expect.stringMatching(new RegExp(`the ${leg} leg could not be simulated: .+`)),
+            })));
+        }
+    });
+    // With the probe code the entry is no result; the same step with no code
+    // goes through, so reading the entry as a revert would name a fact.
+    it.each([["a number", 5], ["a string", "0x1"], ["a list", []]])("to eth_simulateV1 with the probe code: %s for a call is no revert", async (_name, entry) => {
+        const { client } = stubClient({
+            code: tokenCode(PLAIN_CODE), simulate: EXACT,
+            raw: (method, p) => (method === "eth_simulateV1" && JSON.stringify(p[0]).includes(HOLDER_CALL_PROBE_CODE)
+                ? { result: (p[0] as { blockStateCalls: unknown[] }).blockStateCalls.map(() => ({ calls: [entry] })) }
+                : undefined),
+        });
+        expect(by((await readTokenReport(client, TOKEN, probe)).findings, "holder-call")).toEqual(["transferFrom", "transfer"].map((leg) =>
+            expect.objectContaining({ certainty: "not-determined", reason: expect.stringContaining(`the ${leg} leg could not be simulated: eth_simulateV1 answered with a shape`) })));
     });
 });
