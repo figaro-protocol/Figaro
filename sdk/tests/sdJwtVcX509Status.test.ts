@@ -28,7 +28,7 @@ import type { PresentationRequestV1 } from "../src/clauses/index.js";
 import { narrow } from "../../test/fixtures/narrow.js";
 import { CHAIN_ID } from "./parties.js";
 import {
-    CONTRACT, D_CLASS, digest, HOLDER_JWK, HOLDER_SK, ISS, jwsEdDsa, jwsEs256, METADATA_URL, order, p256Jwk, refusal, serve, uncheckedReason, VCT,
+    CONTRACT, D_CLASS, digest, HOLDER_JWK, HOLDER_SK, ISS, jwsEdDsa, jwsEs256, METADATA_URL, order, OVERFLOW, p256Jwk, refusal, serve, uncheckedReason, VCT,
 } from "./sdJwtVcIssuer.js";
 import { concatBytes as cat } from "./bytes.js";
 import {
@@ -312,5 +312,64 @@ describe("status: where no statement can be made, unchecked", () => {
         const fetchText = async () => { fetched++; return statusToken(LIST); };
         expect((await outcome(input(METADATA, withStatus(0, { key: FORGER_KEY }), { fetchText }))).kind).toBe("does-not-verify");
         expect(fetched).toBe(0);
+    });
+});
+
+describe("status: the token's kid picks among the issuer's keys", () => {
+    const signers = { k0: p256Key(), k1: ISSUER_KEY, k2: p256Key() };
+    // The third key is published a second time under a kid that is a list.
+    const keys = [...Object.entries(signers).map(([kid, k]) => p256Jwk(k.sk, kid)), { ...p256Jwk(FORGER_KEY.sk, "k1"), kid: ["k1"] }];
+    const check = (kid: unknown, key: Key) => input(METADATA, withStatus(0), {
+        ...fetchStatus(statusToken(LIST, { header: { kid }, key })), fetchJson: serve({ [METADATA_URL]: { issuer: ISS, jwks: { keys } } }),
+    });
+
+    it.each([
+        { kid: "k0", by: "k1", key: signers.k1 },
+        { kid: "k1", by: "k0", key: signers.k0 },
+        { kid: "k1", by: "k2", key: signers.k2 },
+        { kid: "k2", by: "k1", key: signers.k1 },
+        { kid: "k1", by: "the key of kid [\"k1\"]", key: FORGER_KEY },
+    ])("kid $kid signed by $by is unchecked", async ({ kid, key }) => {
+        expect(await uncheckedReason(check(kid, key))).toMatch(/signature does not verify/);
+    });
+
+    it.each([undefined, 7])("a token whose kid is %s, signed by a published key, verifies", async (kid) => {
+        expect((await outcome(check(kid, signers.k2))).kind).toBe("verifies-against-request");
+    });
+});
+
+describe("status: more tokens and claims", () => {
+    const check = (token: string) => input(METADATA, withStatus(0), fetchStatus(token));
+
+    it.each(["https://issuer.example/statuslists/0", undefined, [STATUS_URI]])("a token whose sub is %j is unchecked", async (sub) => {
+        expect(await uncheckedReason(check(statusToken(LIST, { payload: { sub } })))).toMatch(/sub is not/);
+    });
+
+    it.each([undefined, "zz", ["statuslist+jwt"]])("a token whose typ is %j is unchecked", async (typ) => {
+        expect(await uncheckedReason(check(statusToken(LIST, { header: { typ } })))).toMatch(/typ/);
+    });
+
+    it("a token whose iat is 1e999 is unchecked", async () => {
+        expect(await uncheckedReason(check(statusToken(LIST, { payload: { iat: OVERFLOW } })))).toMatch(/no iat/);
+    });
+
+    it("a credential whose status is null does not verify", async () => {
+        expect(await refusal(input(METADATA, present(A, { payload: { status: null } })))).toMatch(/not a JSON object/);
+    });
+
+    it.each([5, ""])("a status_list whose uri is %j does not verify, though the fetch answers it", async (uri) => {
+        const text = present(A, { payload: { status: { status_list: { idx: 0, uri } } } });
+        const fetchText = async () => statusToken(LIST, { payload: { sub: uri } });
+        expect(await refusal(input(METADATA, text, { fetchText }))).toMatch(/status_list is not/);
+    });
+
+    it("under the X.509 policy, a token whose x5c is null is unchecked", async () => {
+        const text = viaX509([LEAF, INT], { payload: { status: { status_list: { idx: 0, uri: STATUS_URI } } } });
+        expect(await uncheckedReason(input(X509, text, fetchStatus(statusToken(LIST, { key: LEAF_KEY, header: { x5c: null } }))))).toMatch(/no statement/);
+    });
+
+    it("under the X.509 policy, an empty iss that a subjectAltName carries is unchecked", async () => {
+        const leaf = cert(leafSpec({ exts: [sanExt({ uris: [""] })] }));
+        expect(await uncheckedReason(input(X509, viaX509([leaf, INT], { payload: { iss: "" } })))).toMatch(/names no iss/);
     });
 });

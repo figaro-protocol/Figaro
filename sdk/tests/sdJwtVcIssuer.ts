@@ -15,7 +15,10 @@ import { b64UrlEncode } from "../src/handoff/ecdh.js";
 import { narrow } from "../../test/fixtures/narrow.js";
 import { VECTOR_BUYER, VECTOR_SELLER } from "./parties.js";
 
-export const enc = (value: unknown) => b64UrlEncode(utf8ToBytes(JSON.stringify(value)));
+/** A value written as this string is encoded as the number 1e999, which no
+ *  JavaScript number stringifies to and `JSON.parse` reads as Infinity. */
+export const OVERFLOW = "<1e999>";
+export const enc = (value: unknown) => b64UrlEncode(utf8ToBytes(JSON.stringify(value).replaceAll(`"${OVERFLOW}"`, "1e999")));
 export const digest = (text: string) => b64UrlEncode(sha256(utf8ToBytes(text)));
 
 export const ISS = "https://issuer.example";
