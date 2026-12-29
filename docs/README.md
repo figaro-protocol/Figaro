@@ -23,6 +23,7 @@ in the code to look, and is itself a claim checked against the code.
 | `frontend/public/llms.txt` | A machine reader arriving | What is this site, and where does each kind of reader go? |
 | `README.md`, `CONTRIBUTING.md`, `SECURITY.md`, `SUPPORT.md`, `CODE_OF_CONDUCT.md`, `TRADEMARK.md`, `LICENSE` | Someone arriving at the repository | What is this repository, how do I contribute, and how do I report a flaw? |
 | `CHANGELOG.md` | A user of a release | What changed in each release? |
+| `CLAUDE.md` | A coding agent, and a contributor who works with one | What must I know before I change anything here, and which document owns each fact? A summary of each fact with a pointer to its owner, never the owner. |
 
 ### The marketing pages, one by one
 
@@ -148,9 +149,10 @@ repeat the code, and a run result stands in `VERIFICATION_MAP.md` § 14 alone.
 
 ### What the maintainer's tooling reads
 
-The agent rules, the guard scripts, the memories and the list of open work are
-the maintainer's private build tooling. A public clone does not hold them, and
-no public place depends on them. Open work that is public is in GitHub Issues.
+`CLAUDE.md`, the project's instructions for a coding agent, is public and has
+its row above. An agent's memories and the list of open work are the
+maintainer's private build tooling. A public clone does not hold them, and no
+public place depends on them. Open work that is public is in GitHub Issues.
 
 ## Ownership Map — one owner per concept
 
