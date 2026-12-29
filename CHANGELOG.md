@@ -36,6 +36,7 @@ the value is there and the path has a length; a reader with the spec refuses a c
 empty set, and accepts a field whose name sorts before the blinding field's; a field whose value is null
 keeps its name in the tree; content that is no UTF-8 decodes to no provenance rather than throwing; and an
 entry or a member that is not well formed is refused rather than hashed.
+
 ### Tests: places in the SDK's Bitchat channel that no test watched
 
 No source line changes, and the code was correct in every place listed. No test would have failed had it broken:
