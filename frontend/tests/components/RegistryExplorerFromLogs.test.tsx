@@ -26,8 +26,8 @@ const REGISTRANT = ANVIL_ACCOUNTS[1];
 vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/registries", () => new URLSearchParams(mocks.searchParams)));
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).idleContractsWagmiMock(() => REGISTRANT));
 vi.mock("@/lib/core/eventCache", async () => (await import("../support/historyViewMock")).contractEventsCacheMock((...a: unknown[]) => mocks.cachedGetContractEvents(...a)));
-vi.mock("@/lib/core/contracts", async (importOriginal) =>
-    (await import("../support/registryNet")).keyRegistryAt(await importOriginal<typeof import("@/lib/core/contracts")>(), "0x3333333333333333333333333333333333333333"));
+vi.mock("@/lib/registries/contracts", async (importOriginal) =>
+    (await import("../support/registryNet")).keyRegistryAt(await importOriginal<typeof import("@/lib/registries/contracts")>(), "0x3333333333333333333333333333333333333333"));
 vi.mock("@/lib/registries/processDesignChoices", () => ({ useProcessDesignChoices: () => ({ read: { status: "present", value: [] } }) }));
 
 import { AGREEMENT_KIND, CLAUSE_KIND } from "@figaro-protocol/sdk";

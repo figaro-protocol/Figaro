@@ -51,9 +51,9 @@ vi.mock("wagmi", async () => {
 });
 
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
-    (await import("../support/contractsMock")).contractsMock(
-        (await import("../support/registryNet")).keyRegistryAt(await importOriginal<typeof import("@/lib/core/contracts")>(), KEY_REGISTRY),
-        { core: "0x00000000000000000000000000000000000000c0" }));
+    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x00000000000000000000000000000000000000c0" }));
+vi.mock("@/lib/registries/contracts", async (importOriginal) =>
+    (await import("../support/registryNet")).keyRegistryAt(await importOriginal<typeof import("@/lib/registries/contracts")>(), KEY_REGISTRY));
 
 // The chain: the list's `bindings(kind, key)` → the contentURI the key is
 // pinned at, or unregistered; and the list of keys' `Registered` events of the clause kind

@@ -15,8 +15,8 @@ const m = vi.hoisted(() => ({
     registry: "0x1111111111111111111111111111111111111111" as `0x${string}` | null,
     fetch: (async () => null) as (uri: string, key: `0x${string}`) => Promise<unknown>,
 }));
-vi.mock("@/lib/core/contracts", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/core/contracts")>()),
+vi.mock("@/lib/registries/contracts", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/registries/contracts")>()),
     getKeyRegistry: () => m.registry,
 }));
 vi.mock("@/lib/registries/useProcessDesignRegistry", async (importOriginal) => ({
@@ -24,7 +24,7 @@ vi.mock("@/lib/registries/useProcessDesignRegistry", async (importOriginal) => (
     fetchHydratedProcessDesign: (uri: string, key: `0x${string}`) => m.fetch(uri, key),
 }));
 
-import { PROCESS_DESIGN_KIND } from "@/lib/core/contracts";
+import { PROCESS_DESIGN_KIND } from "@/lib/registries/contracts";
 import { matchDesignSlug, readRegisteredDesign } from "@/lib/checkout/registeredDesign";
 
 const KEY = `0x${"ab".repeat(32)}` as const;

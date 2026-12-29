@@ -44,7 +44,7 @@ import {
     type ProcessDesignerReader,
 } from "@figaro-protocol/sdk";
 import { pageRecord } from "@/lib/shared/chains";
-import { getKeyRegistry } from "@/lib/core/contracts";
+import { getKeyRegistry } from "@/lib/registries/contracts";
 import { isValidAddress, isEmptyHex } from "@/lib/shared/evm";
 import { simulateWrite, simulateWriteVerify, type ContractCall, type WriteContractAsync } from "@/lib/shared/contractWrite";
 

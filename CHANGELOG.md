@@ -15,6 +15,16 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### Site: the registries' contracts are in the registries' folder again
+
+Pull request #763 had moved the registries' contract file into the Core's file,
+`frontend/lib/core/contracts.ts`, to remove a repeat. That joined two parts that are kept apart, so it is
+undone. `frontend/lib/registries/contracts.ts` holds the KeyRegistry's and the MembersRegistry's interfaces,
+kinds, addresses and address getters again, and the Core's file holds the Core's alone and imports neither
+the registries' file nor the composability one. The comment that says so is restored. No behaviour changes:
+the same names are exported, each from its own folder, and the tests stand in for each file separately as
+before.
+
 ### Tests: places in sdJwtVc.ts that no test watched
 
 No source line changes. No test would have failed had the SDK's SD-JWT VC verifier broken in the places now

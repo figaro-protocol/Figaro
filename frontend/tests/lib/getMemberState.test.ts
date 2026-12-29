@@ -23,10 +23,10 @@ vi.mock('@/lib/core/eventCache', async () => ({
 }));
 
 // Provide a non-null membersRegistry so the event fetchers don't short-circuit.
-// The indexer reads it from the registries' REGISTRY_CONTRACTS (`lib/core/contracts.ts`).
+// The indexer reads it from the registries' REGISTRY_CONTRACTS (`lib/registries/contracts.ts`).
 // Everything else (MEMBERS_REGISTRY_ABI) passes through from the real barrel.
-vi.mock('@/lib/core/contracts', async (importOriginal) => ({
-    ...(await importOriginal<typeof import('@/lib/core/contracts')>()),
+vi.mock('@/lib/registries/contracts', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@/lib/registries/contracts')>()),
     REGISTRY_CONTRACTS: {
         membersRegistry: '0x1111111111111111111111111111111111111111',
     },

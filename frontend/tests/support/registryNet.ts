@@ -17,7 +17,7 @@ import { cidOf } from "./contentAddress";
 import { registeredLog } from "./registeredLog";
 import { CHAIN_ID } from "./parties";
 
-type Contracts = typeof import("@/lib/core/contracts");
+type Contracts = typeof import("@/lib/registries/contracts");
 type IpfsService = typeof import("@/lib/shared/ipfsService");
 
 export const KEY_REGISTRY: Hex = "0x00000000000000000000000000000000000a9e01";
