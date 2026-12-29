@@ -21,6 +21,7 @@ const IMPL: Address = "0x2222222222222222222222222222222222222222";
 const BEACON: Address = "0x3333333333333333333333333333333333333333";
 const HOLDER: Address = "0x4444444444444444444444444444444444444444";
 const BLOCK = 77n;
+const RECIPIENT = getAddress(`0x${keccak256(stringToHex("figaro:token-report:recipient")).slice(26)}`);
 const addrWord = (a: Address) => `0x${a.slice(2).toLowerCase().padStart(64, "0")}` as Hex;
 
 /** Runtime code that pushes each selector as a PUSH4 constant, then stops. */
@@ -47,6 +48,9 @@ interface Stub {
      *  `simulate` is served: the transfer step of a leg, given the code the
      *  override sets. Absent: the step goes through and logs nothing. */
     probed?: (leg: "transferFrom" | "transfer", code: Hex) => ProbedStep;
+    /** Answers a request with any value, well formed or not; undefined leaves
+     *  the request to the rest of the stub. */
+    raw?: (method: string, params: unknown[]) => { result: unknown } | undefined;
 }
 
 /** A probed transfer step: it goes through with the logs of the accounts
@@ -63,6 +67,8 @@ function stubClient(stub: Stub) {
     const request = async ({ method, params }: { method: string; params?: unknown[] }): Promise<unknown> => {
         asked.push(method);
         const p = params ?? [];
+        const scripted = stub.raw?.(method, p);
+        if (scripted !== undefined) return scripted.result;
         switch (method) {
             case "eth_blockNumber": return answer(stub.blockNumber, numberToHex(BLOCK));
             case "eth_getCode": {
@@ -117,6 +123,20 @@ function stubClient(stub: Stub) {
 const probe = { holder: HOLDER, amount: 1_000n };
 const EXACT = { transferFrom: [0n, 1_000n] as [bigint, bigint], transfer: [0n, 1_000n] as [bigint, bigint] };
 const tokenCode = (code: Hex) => ({ [TOKEN.toLowerCase()]: code });
+/** The nine functions the report calls, written out: a table read from the
+ *  list itself would shrink with it. */
+const VIEW_SIGNATURES = [
+    "isBlacklisted(address)", "isBlackListed(address)", "getBlackListStatus(address)", "isBlocklisted(address)",
+    "isBlocked(address)", "blocked(address)", "blacklisted(address)", "isFrozen(address)", "frozen(address)",
+];
+/** The probe code set on a simulated transfer's accounts, or none: every run of
+ *  the holder-call probe carries an override, the fee's never does. */
+const probedRun = (answer: (blocks: number) => unknown): NonNullable<Stub["raw"]> => (method, p) => {
+    const sent = p[0] as { blockStateCalls: { stateOverrides?: unknown }[] };
+    return method === "eth_simulateV1" && sent.blockStateCalls.some((b) => b.stateOverrides !== undefined)
+        ? { result: answer(sent.blockStateCalls.length) }
+        : undefined;
+};
 const by = (findings: TokenFinding[], property: string) => findings.filter((f) => f.property === property);
 
 describe("readTokenReport — a plain token", () => {
@@ -202,6 +222,64 @@ describe("readTokenReport — upgrade storage keys", () => {
             expect.objectContaining({ certainty: "not-determined", reason: expect.stringMatching(/implementation .*missing trie node/) }),
         ]);
     });
+
+    it("searches the implementation the EIP-1822 slot names, with no other slot set", async () => {
+        const sel = toFunctionSelector("function freeze(address)");
+        const { client } = stubClient({
+            code: { ...tokenCode(PLAIN_CODE), [IMPL.toLowerCase()]: codeWith(sel) },
+            storage: { [UPGRADE_STORAGE_KEYS["eip1822-proxiable"]]: addrWord(IMPL) },
+            simulate: EXACT,
+        });
+        expect(by((await readTokenReport(client, TOKEN, probe)).findings, "blocklist")).toEqual([
+            expect.objectContaining({ signature: "freeze(address)", foundIn: IMPL }),
+        ]);
+    });
+
+    const implementationKey = UPGRADE_STORAGE_KEYS["eip1967-implementation"];
+    it.each<[string, Partial<Stub>]>([
+        ["fails", { raw: (method, p) => { if (method === "eth_getStorageAt" && p[1] === implementationKey) throw fail({ code: -32603, message: "header not found" }); return undefined; } }],
+        ["is answered null", { raw: (method, p) => (method === "eth_getStorageAt" && p[1] === implementationKey ? { result: null } : undefined) }],
+    ])("reads the later slots when the first one %s", async (_name, broken) => {
+        const { client } = stubClient({
+            code: { ...tokenCode(PLAIN_CODE), [IMPL.toLowerCase()]: codeWith(toFunctionSelector("function freeze(address)")) },
+            storage: {
+                [UPGRADE_STORAGE_KEYS["eip1967-admin"]]: addrWord(HOLDER),
+                [UPGRADE_STORAGE_KEYS["eip1822-proxiable"]]: addrWord(IMPL),
+            },
+            simulate: EXACT,
+            ...broken,
+        });
+        const { findings } = await readTokenReport(client, TOKEN, probe);
+        expect(by(findings, "upgrade")).toEqual([
+            expect.objectContaining({ certainty: "not-determined" }),
+            expect.objectContaining({ certainty: "fact", standard: "eip1967-admin" }),
+            expect.objectContaining({ certainty: "fact", standard: "eip1822-proxiable" }),
+        ]);
+        expect(by(findings, "blocklist")).toEqual([expect.objectContaining({ signature: "freeze(address)", foundIn: IMPL })]);
+    });
+
+    it.each<[string, unknown]>([
+        ["an empty string", ""], ["no digits", "0x"], ["null", null], ["33 bytes", `0x${"00".repeat(32)}01`], ["a list", [word(1n)]],
+    ])("is not determined for a slot answered with %s", async (_name, result) => {
+        const { client } = stubClient({
+            code: tokenCode(PLAIN_CODE), simulate: EXACT,
+            raw: (method) => (method === "eth_getStorageAt" ? { result } : undefined),
+        });
+        expect(by((await readTokenReport(client, TOKEN, probe)).findings, "upgrade")).toEqual(Object.keys(UPGRADE_STORAGE_KEYS).map(() =>
+            expect.objectContaining({ certainty: "not-determined", reason: expect.stringContaining("eth_getStorageAt answered") })));
+    });
+
+    it.each<[string, Hex]>([["no data", "0x"], ["33 bytes", `0x${"00".repeat(32)}01`]])(
+        "is not determined when the beacon answers implementation() with %s", async (_name, answered) => {
+            const { client } = stubClient({
+                code: tokenCode(PLAIN_CODE), simulate: EXACT,
+                storage: { [UPGRADE_STORAGE_KEYS["eip1967-beacon"]]: addrWord(BEACON) },
+                calls: { [`${BEACON.toLowerCase()}:${IMPLEMENTATION}`]: answered },
+            });
+            expect(by((await readTokenReport(client, TOKEN, probe)).findings, "blocklist")).toEqual([
+                expect.objectContaining({ certainty: "not-determined", reason: expect.stringContaining(`the beacon ${BEACON}`) }),
+            ]);
+        });
 });
 
 describe("readTokenReport — pause", () => {
@@ -315,6 +393,13 @@ describe("readTokenReport — fee on transfer", () => {
         expect(selectorsOf(0)).toEqual([balanceOf, toFunctionSelector("function approve(address,uint256)"), toFunctionSelector("function transferFrom(address,address,uint256)"), balanceOf]);
         expect(selectorsOf(1)).toEqual([balanceOf, toFunctionSelector("function transfer(address,uint256)"), balanceOf]);
         expect(blocks[0]![0].blockStateCalls[0]!.calls[1]!.from.toLowerCase()).toBe(HOLDER.toLowerCase());
+        // The balance compared is the recipient's, asked of the token.
+        for (const [{ blockStateCalls }] of blocks) {
+            const { calls } = blockStateCalls[0]!;
+            for (const read of [calls[0]!, calls[calls.length - 1]!]) {
+                expect([read.to, read.data]).toEqual([TOKEN, `${balanceOf}${addrWord(RECIPIENT).slice(2)}`]);
+            }
+        }
     });
 });
 
@@ -376,10 +461,51 @@ describe("readTokenReport — blocklist", () => {
         expect(codePushes(`0x63${sel.slice(2, 8)}` as Hex, sel)).toBe(false);
         expect(codePushes("0x" as Hex, sel)).toBe(false);
     });
+
+    it.each(VIEW_SIGNATURES)("guesses from %s answering false alone, asked of the holder as one word", async (signature) => {
+        const sel = toFunctionSelector(`function ${signature}`);
+        const sent: string[] = [];
+        const { client } = stubClient({
+            code: tokenCode(PLAIN_CODE), simulate: EXACT,
+            calls: { [`${TOKEN.toLowerCase()}:${sel}`]: word(0n) },
+            raw: (method, p) => {
+                if (method === "eth_call") sent.push((p[0] as { data: string }).data);
+                return undefined;
+            },
+        });
+        expect(by((await readTokenReport(client, TOKEN, probe)).findings, "blocklist")).toEqual([
+            expect.objectContaining({ certainty: "guess", signature, answer: false, answeredFor: HOLDER }),
+        ]);
+        expect(sent.filter((data) => data.startsWith(sel))).toEqual([`${sel}${addrWord(HOLDER).slice(2)}`]);
+    });
+
+    it("calls the nine views, paused() and the registry, and no function that writes", async () => {
+        const sent: string[] = [];
+        const { client } = stubClient({
+            code: tokenCode(PLAIN_CODE), simulate: EXACT,
+            raw: (method, p) => {
+                if (method === "eth_call") sent.push((p[0] as { data: string }).data.slice(0, 10));
+                return undefined;
+            },
+        });
+        await readTokenReport(client, TOKEN, probe);
+        const read = [...VIEW_SIGNATURES, "paused()", "getInterfaceImplementer(address,bytes32)"];
+        expect(sent.sort()).toEqual(read.map((signature) => toFunctionSelector(`function ${signature}`)).sort());
+    });
+
+    const sel = toFunctionSelector("function blacklist(address)");
+    it.each<[string, Hex, Hex, boolean]>([
+        // DUP1, PUSH4: how a compiler writes a selector's comparison.
+        ["finds a selector pushed after an opcode that pushes nothing", `0x8063${sel.slice(2)}1400`, sel, true],
+        ["reads PUSH1's byte as data, not as an opcode", `0x607f63${sel.slice(2)}1400`, sel, true],
+        ["finds nothing in a push with no byte left", "0x0063", sel, false],
+        ["finds nothing in a push cut short, whatever its bytes spell", "0x630af2a1", "0x000af2a1", false],
+    ])("%s", (_name, code, constant, pushed) => {
+        expect(codePushes(code, constant)).toBe(pushed);
+    });
 });
 
 describe("readTokenReport — a call to an account's code", () => {
-    const RECIPIENT = getAddress(`0x${keccak256(stringToHex("figaro:token-report:recipient")).slice(26)}`);
     const registryKey = `${ERC1820_REGISTRY.toLowerCase()}:${toFunctionSelector("function getInterfaceImplementer(address,bytes32)")}`;
     const holderCall = async (stub: Stub) =>
         by((await readTokenReport(stubClient({ code: tokenCode(PLAIN_CODE), simulate: EXACT, ...stub }).client, TOKEN, probe)).findings, "holder-call");
@@ -472,6 +598,69 @@ describe("readTokenReport — a call to an account's code", () => {
         expect(pay[0]!.stateOverrides).toEqual({ [RECIPIENT]: { code: HOLDER_CALL_PROBE_CODE } });
         expect(pay[0]!.calls.map((c) => [c.from.toLowerCase(), c.data.slice(0, 10)])).toEqual([[HOLDER.toLowerCase(), toFunctionSelector("function transfer(address,uint256)")]]);
     });
+
+    const step = (status: unknown, logs?: unknown[]) => ({ status, returnData: word(1n), logs });
+    const marker = { address: RECIPIENT, topics: [HOLDER_CALL_PROBE_TOPIC] };
+    /** Both legs, each not determined for a reason holding `said`. */
+    const bothUndetermined = (said: string) => ["transferFrom", "transfer"].map((leg) => expect.objectContaining({
+        certainty: "not-determined", reason: expect.stringMatching(new RegExp(`the ${leg} leg could not be simulated: .*${said}`)),
+    }));
+    const blocksOf = (n: number, block: unknown) => Array.from({ length: n }, () => block);
+    const passed = { calls: [step("0x1", [marker])] };
+
+    it.each<[string, (blocks: number) => unknown]>([
+        ["null", () => null],
+        ["no block", () => []],
+        ["one block more than asked", (n) => blocksOf(n + 1, passed)],
+        ["a block with no list of calls", (n) => blocksOf(n, {})],
+        ["a block of two calls", (n) => blocksOf(n, { calls: [step("0x1"), step("0x1", [marker])] })],
+    ])("is not determined when the probe is answered with %s", async (_name, answer) => {
+        expect(await holderCall({ raw: probedRun(answer) })).toEqual(bothUndetermined("shape other than"));
+    });
+
+    it.each<[string, unknown]>([["0x0", "0x0"], ["1", 1], ["0x2", "0x2"]])(
+        "takes an approve of status %s for reverted, whatever the pull then does", async (_name, status) => {
+            const answer = (n: number) => (n === 2 ? [{ calls: [step(status)] }, passed] : [passed]);
+            expect((await holderCall({ raw: probedRun(answer) }))[0]).toMatchObject({
+                certainty: "not-determined", reason: expect.stringContaining("the holder's approve reverted"),
+            });
+        });
+
+    it.each<[string, unknown]>([["1", 1], ["true", true], ["0x2", "0x2"]])(
+        "takes a transfer of status %s for one that did not go through, with the probe code and without", async (_name, status) => {
+            const answer = (n: number) => [...blocksOf(n - 1, { calls: [step("0x1")] }), { calls: [step(status, [])] }];
+            expect(await holderCall({ raw: probedRun(answer) })).toEqual(bothUndetermined("reverted in eth_simulateV1"));
+        });
+
+    it.each<[string, RpcError, string]>([
+        ["is not served", { code: -32601, message: "no such method" }, "does not serve eth_simulateV1"],
+        ["fails", { code: -32603, message: "state unavailable" }, "eth_simulateV1 failed: .*state unavailable"],
+    ])("is not determined when the run with no code %s after a revert", async (_name, error, said) => {
+        expect(await holderCall({ probed: (_leg, code) => (code === "0x" ? error : "reverts") })).toEqual(bothUndetermined(said));
+    });
+
+    it.each<[string, unknown]>([
+        ["null", null],
+        ["with no address", { topics: [HOLDER_CALL_PROBE_TOPIC] }],
+        ["with a number for an address", { address: 5, topics: [HOLDER_CALL_PROBE_TOPIC] }],
+        ["with no list of topics", { address: RECIPIENT }],
+        ["of an anonymous event, with no topic", { address: TOKEN, topics: [] }],
+        ["with a number for a topic", { address: RECIPIENT, topics: [5] }],
+        ["with a null topic", { address: RECIPIENT, topics: [null] }],
+        ["of a lower topic at the recipient", { address: RECIPIENT, topics: [word(0n)] }],
+        ["of a higher topic at the recipient", { address: RECIPIENT, topics: [`0x${"ff".repeat(32)}`] }],
+    ])("reads a log %s as nothing, and reads the marker after it", async (_name, odd) => {
+        const found = (logs: unknown[]) => holderCall({
+            raw: probedRun((n) => [...blocksOf(n - 1, { calls: [step("0x1")] }), { calls: [step("0x1", logs)] }]),
+        });
+        expect(await found([odd])).toEqual([]);
+        expect(await found([odd, marker])).toEqual(["transferFrom", "transfer"].map((leg) =>
+            expect.objectContaining({ how: "code-ran", leg, party: "recipient" })));
+    });
+
+    it("reads a step with no logs as one where no account's code ran", async () => {
+        expect(await holderCall({ raw: probedRun((n) => blocksOf(n, { calls: [step("0x1")] })) })).toEqual([]);
+    });
 });
 
 describe("readTokenReport — reads that fail before any property", () => {
@@ -491,5 +680,88 @@ describe("readTokenReport — reads that fail before any property", () => {
         expect((await readTokenReport(failed.client, TOKEN, probe)).findings).toEqual(allUndetermined(/eth_getCode failed/));
         const empty = stubClient({});
         expect((await readTokenReport(empty.client, TOKEN, probe)).findings).toEqual(allUndetermined(/no code at/));
+    });
+
+    it.each<[string, unknown]>([["an empty string", ""], ["no digits", "0x"], ["a number", 5], ["a list", ["0x4d"]]])(
+        "leaves every property not determined when eth_blockNumber answers %s", async (_name, result) => {
+            const { client } = stubClient({
+                code: tokenCode(PLAIN_CODE), simulate: EXACT,
+                raw: (method) => (method === "eth_blockNumber" ? { result } : undefined),
+            });
+            const report = await readTokenReport(client, TOKEN, probe);
+            expect(report.block).toBeNull();
+            expect(report.findings).toEqual(allUndetermined(/eth_blockNumber answered/));
+        });
+
+    describe.each<[string, unknown]>([["an empty string", ""], ["half a byte", "0x0"], ["no hex", "zz"], ["null", null], ["a list", ["0x00"]]])(
+        "an eth_getCode answered with %s", (_name, result) => {
+            const answering = (address: Address): Stub["raw"] => (method, p) =>
+                (method === "eth_getCode" && (p[0] as string).toLowerCase() === address.toLowerCase() ? { result } : undefined);
+
+            it("leaves every property not determined, for the token", async () => {
+                const { client } = stubClient({ simulate: EXACT, raw: answering(TOKEN) });
+                expect((await readTokenReport(client, TOKEN, probe)).findings).toEqual(allUndetermined(/eth_getCode answered/));
+            });
+
+            it("leaves the blocklist not determined, for an implementation", async () => {
+                const { client } = stubClient({
+                    code: tokenCode(PLAIN_CODE), simulate: EXACT, raw: answering(IMPL),
+                    storage: { [UPGRADE_STORAGE_KEYS["eip1967-implementation"]]: addrWord(IMPL) },
+                });
+                expect(by((await readTokenReport(client, TOKEN, probe)).findings, "blocklist")).toEqual([
+                    expect.objectContaining({ certainty: "not-determined", reason: expect.stringMatching(/implementation .*eth_getCode answered/) }),
+                ]);
+            });
+        });
+});
+
+describe("readTokenReport — a node's malformed answer is not determined, never absent", () => {
+    it.each([
+        ["null", null], ["an empty string", ""], ["half a byte", "0x0"], ["no hex", "zz"], ["a number", 5],
+    ])("to eth_call: %s", async (_name, result) => {
+        const { client } = stubClient({
+            code: tokenCode(PLAIN_CODE), simulate: EXACT,
+            raw: (method) => (method === "eth_call" ? { result } : undefined),
+        });
+        const { findings } = await readTokenReport(client, TOKEN, probe);
+        const notDetermined = (property: string, reason: string) =>
+            expect.objectContaining({ property, certainty: "not-determined", reason: expect.stringContaining(reason) });
+        const answered = `eth_call answered ${String(result)}`;
+        expect(by(findings, "pause")).toEqual([notDetermined("pause", `paused() could not be called: ${answered}`)]);
+        expect(by(findings, "blocklist")).toEqual(BLOCKLIST_SIGNATURES.filter((s) => s.view)
+            .map((s) => notDetermined("blocklist", `${s.signature} could not be called: ${answered}`)));
+        expect(by(findings, "holder-call")).toEqual([notDetermined("holder-call", `ERC-1820 registry could not be called: ${answered}`)]);
+    });
+
+    const ran = { calls: [{ status: "0x1", returnData: word(1n), logs: [] }] };
+    it.each<[string, (blocks: number) => unknown]>([
+        ["a null block", (n) => Array.from({ length: n }, () => null)],
+        ["a null call", (n) => Array.from({ length: n }, () => ({ calls: [null] }))],
+        ["a null call after the approve", (n) => (n === 2 ? [ran, { calls: [null] }] : [{ calls: [null] }])],
+    ])("to eth_simulateV1: %s", async (_name, answer) => {
+        const { client } = stubClient({
+            code: tokenCode(PLAIN_CODE),
+            raw: (method, p) => (method === "eth_simulateV1"
+                ? { result: answer((p[0] as { blockStateCalls: unknown[] }).blockStateCalls.length) }
+                : undefined),
+        });
+        const { findings } = await readTokenReport(client, TOKEN, probe);
+        for (const property of ["fee-on-transfer", "holder-call"]) {
+            expect(by(findings, property)).toEqual(["transferFrom", "transfer"].map((leg) => expect.objectContaining({
+                certainty: "not-determined", reason: expect.stringMatching(new RegExp(`the ${leg} leg could not be simulated: .*shape other than`)),
+            })));
+        }
+    });
+    // With the probe code the entry is no result; the same step with no code
+    // goes through, so reading the entry as a revert would name a fact.
+    it.each([["a number", 5], ["a string", "0x1"], ["a list", []]])("to eth_simulateV1 with the probe code: %s for a call is no revert", async (_name, entry) => {
+        const { client } = stubClient({
+            code: tokenCode(PLAIN_CODE), simulate: EXACT,
+            raw: (method, p) => (JSON.stringify(p[0] ?? null).includes(HOLDER_CALL_PROBE_CODE)
+                ? probedRun((n) => Array.from({ length: n }, () => ({ calls: [entry] })))(method, p)
+                : undefined),
+        });
+        expect(by((await readTokenReport(client, TOKEN, probe)).findings, "holder-call")).toEqual(["transferFrom", "transfer"].map((leg) =>
+            expect.objectContaining({ certainty: "not-determined", reason: expect.stringContaining(`the ${leg} leg could not be simulated: eth_simulateV1 answered with a shape`) })));
     });
 });

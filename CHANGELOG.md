@@ -44,6 +44,50 @@ no parent is unread; no document is asked for where a court has no policy; court
 held; the reason for an unknown standard names it; and `specHeldValues` names the malformed entries and maps.
 Each new case was seen to fail against a mutant of the file.
 
+### SDK: the token report reads a node's malformed answer as not determined
+
+`readTokenReport` read a node's malformed answer to a call as the property being absent, and a malformed
+simulation answer made it throw; both are fixed and now read "not determined". An `eth_call` answered with
+anything but `0x` followed by whole bytes left out, without a word, the pause, the blocklist views and
+ERC-777. An `eth_simulateV1` answer with a null block or a null call rejected the whole report, and a call
+that was no object could be taken for a revert, which named a dependence on an account's code.
+The balance trace now reads a null block as an answer of another shape, so the policy signer refuses it by
+that reason where it threw before.
+
+Tests are also added for places in the report where the code was correct and no SDK test would have failed
+had it broken: each blocklist view answering alone, the EIP-1822 slot alone, a slot that cannot be read
+before others, the walk over runtime code, answers of another form, the shape and status of a simulation,
+logs without a marker, who is asked for a balance, and that no function that writes is called.
+
+### Tests: places in the SDK's Uniswap v3 arithmetic that no test watched
+
+A mutation run left changes to `sdk/src/uniswap-v3/math.ts` that no test failed under. The code was
+correct; the tests were silent. Some of those changes would have priced a swap's input wrong by a large
+factor. `sdk/tests/uniswapV3Quote.test.ts` now holds the arithmetic on pools whose positions are wide
+apart or full-range, on very cheap tokens and very deep pools, on an empty stretch, a full bitmap word,
+the exact edge of a range and both ends of the price range, on a walk that runs out of liquidity, and on
+the exported functions called directly. The expected figures for made-up pools come from the
+constant-liquidity formulas of a single range, not from a recorded pool or the code's own answers.
+
+### Tests: places in the SDK's sealing of content that no test watched
+
+No executable source line changes. No test would have failed had the code broken in these places: base64url as
+a browser writes and reads it (the SDK's tests ran only Node's half); content that names another key, or
+another version than the SDK's; a recipient, a recipient key or a thread id that `sealToKey` refuses; a reply
+key's time and signature; an opened message with a missing field, or a reply key of null; the padded length at
+an exact power of two; the names and texts of the three errors; and a fresh IV for each encryption. One test
+drew both its keys at random, so that what it caught depended on chance; it now sorts them.
+
+### SDK tests: places in the X.509 chain reader that no test watched
+
+No executable source line changes, and the code was correct in every place listed. No test would have failed
+had it broken: an anchor carried in `x5c` did not have to have signed the certificate below it; a certificate
+that is no CA could sign another; a signature of another kind than the anchor's key passed; subjectAltName
+entries of other kinds, issuerAltName and a DNS name sorting after the host bound an `iss`; a good signature
+or key (high `s`, P-384, P-521, SHA-384, SHA-512) or a path length above the chain's need was refused; and
+validity times were read in the wrong century or accepted though they do not exist. The test certificates are
+now written in `sdk/tests/x509Der.ts`, which both test files read.
+
 ### Site tests: three tests the SDK's own tests also hold are removed
 
 The site's copies of the member catalog parser's two cases, of `readBlockHints` given an unknown `combine`,
