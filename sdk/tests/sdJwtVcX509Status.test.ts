@@ -7,19 +7,15 @@
  * (draft-ietf-oauth-status-list-21, § 5.1, § 6.2, § 8.3).
  *
  * The test issues everything itself: a root, intermediates and end-entity
- * certificates written in DER here, each also parsed and checked by Node's
- * own X.509 reader so the encoder below is not the only judge of them; an
+ * certificates written in DER (`x509Der.ts`), each also parsed and checked by
+ * Node's own X.509 reader so that encoder is not the only judge of them; an
  * issuer JWT signed by the end-entity key; Status List Tokens whose lists
  * are compressed with Node's ZLIB. The registry entries are made under
  * standard names of this test, since the SDK registers none.
  */
 import { describe, expect, it } from "vitest";
-import { X509Certificate } from "node:crypto";
 import { deflateSync } from "node:zlib";
-import { p256 } from "@noble/curves/p256";
 import { ed25519 } from "@noble/curves/ed25519";
-import { sha256 } from "@noble/hashes/sha2";
-import { hexToBytes, utf8ToBytes } from "@noble/hashes/utils";
 import {
     checkPresentation,
     presentationChallenge,
@@ -35,79 +31,18 @@ import {
     CONTRACT, D_CLASS, digest, HOLDER_JWK, HOLDER_SK, ISS, jwsEdDsa, jwsEs256, METADATA_URL, order, p256Jwk, refusal, serve, uncheckedReason, VCT,
 } from "./sdJwtVcIssuer.js";
 import { concatBytes as cat } from "./bytes.js";
+import {
+    b64, caExt, cert, INT, INT_KEY, type Key, LEAF, LEAF_KEY, leafSpec, nodeCert, NOW, p256Key, ROOT, ROOT_KEY, sanExt,
+} from "./x509Der.js";
 
-// ── DER, written by hand (X.690), for the certificates of RFC 5280 § 4.1 ──
-
-const lengthOf = (n: number) => n < 0x80 ? [n] : n < 0x100 ? [0x81, n] : [0x82, n >> 8, n & 0xff];
-const tlv = (tag: number, ...parts: Uint8Array[]) => { const body = cat(...parts); return cat(Uint8Array.from([tag, ...lengthOf(body.length)]), body); };
-const seq = (...parts: Uint8Array[]) => tlv(0x30, ...parts);
-const oid = (hex: string) => tlv(0x06, hexToBytes(hex));
-const int = (n: number) => tlv(0x02, Uint8Array.from([n]));
-const ascii = (s: string) => utf8ToBytes(s);
-const bits = (b: Uint8Array) => tlv(0x03, Uint8Array.from([0]), b);
-const name = (cn: string) => seq(tlv(0x31, seq(oid("550403"), tlv(0x0c, ascii(cn)))));
-const genTime = (sec: number) => tlv(0x18, ascii(new Date(sec * 1000).toISOString().replace(/[-:T]/g, "").slice(0, 14) + "Z"));
-const utcTime = (sec: number) => tlv(0x17, ascii(new Date(sec * 1000).toISOString().replace(/[-:T]/g, "").slice(2, 14) + "Z"));
-
-const ECDSA_SHA256 = "2a8648ce3d040302", ED25519 = "2b6570", RSA_SHA256 = "2a864886f70d01010b";
-type Key = { kind: "p256"; sk: Uint8Array } | { kind: "ed25519"; sk: Uint8Array };
-const spki = (k: Key) => k.kind === "p256"
-    ? seq(seq(oid("2a8648ce3d0201"), oid("2a8648ce3d030107")), bits(p256.getPublicKey(k.sk, false)))
-    : seq(seq(oid(ED25519)), bits(ed25519.getPublicKey(k.sk)));
-const ext = (id: string, critical: boolean, value: Uint8Array) => seq(oid(id), ...(critical ? [tlv(0x01, Uint8Array.from([0xff]))] : []), tlv(0x04, value));
-const caExt = (pathLen?: number) => ext("551d13", true, seq(tlv(0x01, Uint8Array.from([0xff])), ...(pathLen !== undefined ? [int(pathLen)] : [])));
-const sanExt = (san: { dns?: string[]; uris?: string[] }) =>
-    ext("551d11", false, seq(...(san.dns ?? []).map((d) => tlv(0x82, ascii(d))), ...(san.uris ?? []).map((u) => tlv(0x86, ascii(u)))));
-
-interface CertSpec {
-    subject: string;
-    issuer: string;
-    key: Key;
-    signer: Key;
-    notBefore?: number;
-    notAfter?: number;
-    exts?: Uint8Array[];
-    /** Sign with this algorithm id in place of the signer's. */
-    alg?: string;
-    utc?: true;
-}
-let serial = 1;
-function cert(c: CertSpec): Uint8Array {
-    const alg = seq(oid(c.alg ?? (c.signer.kind === "p256" ? ECDSA_SHA256 : ED25519)));
-    const time = c.utc ? utcTime : genTime;
-    const tbs = seq(
-        tlv(0xa0, int(2)), int(serial++), alg, name(c.issuer),
-        seq(time(c.notBefore ?? 1_600_000_000), time(c.notAfter ?? 1_900_000_000)),
-        name(c.subject), spki(c.key),
-        ...(c.exts && c.exts.length > 0 ? [tlv(0xa3, seq(...c.exts))] : []),
-    );
-    const sig = c.signer.kind === "p256"
-        ? p256.sign(sha256(tbs), c.signer.sk, { prehash: false }).toDERRawBytes()
-        : ed25519.sign(tbs, c.signer.sk);
-    return seq(tbs, alg, bits(sig));
-}
-const b64 = (der: Uint8Array) => Buffer.from(der).toString("base64");
-const nodeCert = (der: Uint8Array) => new X509Certificate(Buffer.from(der));
-
-const NOW = 1_700_000_200;
-
-const p256Key = (): Key => ({ kind: "p256", sk: p256.utils.randomPrivateKey() });
-const ROOT_KEY = p256Key(), INT_KEY = p256Key(), LEAF_KEY = p256Key(), OTHER_KEY = p256Key();
-const ED_LEAF_KEY: Key = { kind: "ed25519", sk: ed25519.utils.randomPrivateKey() };
-
-const ROOT = cert({ subject: "Test Root", issuer: "Test Root", key: ROOT_KEY, signer: ROOT_KEY, exts: [caExt()] });
-const INT = cert({ subject: "Test Intermediate", issuer: "Test Root", key: INT_KEY, signer: ROOT_KEY, exts: [caExt(0)], utc: true });
-const leafSpec = (over: Partial<CertSpec> = {}): CertSpec => ({
-    subject: "Test Issuer", issuer: "Test Intermediate", key: LEAF_KEY, signer: INT_KEY,
-    exts: [sanExt({ dns: ["issuer.example"], uris: [ISS] })], ...over,
-});
-const LEAF = cert(leafSpec());
+const RSA_SHA256 = "2a864886f70d01010b";
 const OTHER_ROOT_KEY = p256Key();
 const OTHER_ROOT = cert({ subject: "Other Root", issuer: "Other Root", key: OTHER_ROOT_KEY, signer: OTHER_ROOT_KEY, exts: [caExt()] });
 
 // ── the credential ──
 
-const ISSUER_KEY = p256Key(), FORGER_KEY = p256Key();
+const ISSUER_KEY = p256Key(), FORGER_KEY = p256Key(), OTHER_KEY = p256Key();
+const ED_LEAF_KEY: Key = { kind: "ed25519", sk: ed25519.utils.randomPrivateKey() };
 const jws = (header: Record<string, unknown>, payload: object, key: Key): string =>
     key.kind === "p256" ? jwsEs256(header, payload, key.sk) : jwsEdDsa(header, payload, key.sk);
 

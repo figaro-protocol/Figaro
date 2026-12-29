@@ -15,6 +15,16 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### SDK tests: places in the X.509 chain reader that no test watched
+
+No executable source line changes, and the code was correct in every place listed. No test would have failed
+had it broken: an anchor carried in `x5c` did not have to have signed the certificate below it; a certificate
+that is no CA could sign another; a signature of another kind than the anchor's key passed; subjectAltName
+entries of other kinds, issuerAltName and a DNS name sorting after the host bound an `iss`; a good signature
+or key (high `s`, P-384, P-521, SHA-384, SHA-512) or a path length above the chain's need was refused; and
+validity times were read in the wrong century or accepted though they do not exist. The test certificates are
+now written in `sdk/tests/x509Der.ts`, which both test files read.
+
 ### Site tests: three tests the SDK's own tests also hold are removed
 
 The site's copies of the member catalog parser's two cases, of `readBlockHints` given an unknown `combine`,
