@@ -2,12 +2,13 @@ import { describe, it, expect } from "vitest";
 import { privateKeyToAccount } from "viem/accounts";
 import {
     availabilityAnswer, buildQuoteRequest, candidateForm, makeSellerQuoteHandler, makeSellerRaceHandler, requestCounterSignatures,
-    requestQuotes, startRace, verifyRaceReply,
+    requestQuotes, startRace, verifyRaceReply, answerPublicDraft, verifyAvailabilityAnswer, type RaceRun,
 } from "../src/agent/dispatchRace.js";
 import {
     InProcessChannel, serializeCommitmentPayload, type CommitmentPayload, type CoordinationChannel, type OfferHandler,
 } from "../src/agent/coordination.js";
 import { assertAgreementSignable, publicForm, validatePublicFormAgreement } from "../src/projection.js";
+import { signCommitmentAs, type OfferPolicy } from "../src/agent/originate.js";
 import { withholdClauseContent, type Agreement } from "../src/agreement.js";
 import { keyOf, specSourceFromFixtures, specSourceWithRegistrations, viewOf, BLINDING_FIELD } from "./specFixtures.js";
 import { hydrateAuthored, profileBinding } from "./hydrate.js";
@@ -16,7 +17,7 @@ import { HttpChannel, makeHttpOfferResponder } from "../src/agent/httpChannel.js
 import { generateOrderKeypair, parseSealedOrderMessage } from "../src/handoff/index.js";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
 import { BUYER, CLOCK, COMMERCE_DESIGN as publicOnly, CTX, DEADLINE, POLICY as policy, buyerDraft, itemLine, jobLine, profiles, recordingFetch, walletOf } from "./offerHandshake.js";
-import { CORE, TOKEN, CHAIN_ID } from "./parties.js";
+import { BAD_TOKEN, CORE, TOKEN, CHAIN_ID } from "./parties.js";
 
 const A = privateKeyToAccount(ANVIL_KEYS[1]);
 const B = privateKeyToAccount(ANVIL_KEYS[2]);
@@ -341,5 +342,164 @@ describe("a two-step race over the HTTP channel: every message sealed", () => {
             expect(body.toLowerCase()).not.toContain(BUYER.address.slice(2).toLowerCase());
             expect(body.toLowerCase()).not.toContain(drafts[1].commitment.checkoutHash.slice(2).toLowerCase());
         }
+    });
+});
+
+describe("the buyer's check of what the winner sends back for the draft whole", () => {
+    /** `whole` with `change` made to its commitment, signed by B: a true
+     *  signature over terms the buyer did not draft. */
+    const signedByB = async (whole: CommitmentPayload, change: Partial<CommitmentPayload["commitment"]>) => {
+        const commitment = { ...whole.commitment, ...change };
+        return { ...whole, commitment, sellerSig: await signCommitmentAs(walletOf(B), CTX, commitment, "B") };
+    };
+
+    it.each<[string, (whole: CommitmentPayload) => Promise<CommitmentPayload>]>([
+        ["a payment nine times the drafted one", (w) => signedByB(w, { payment: 9000n, runningTotal: 9000n })],
+        ["another seller", (w) => signedByB(w, { seller: C.address })],
+        ["a false signature", async (w) => ({ ...w, sellerSig: "0x12" })],
+    ])("a winner that returns %s gives way to the next answer", async (_what, confirm) => {
+        const { channel, register, sent } = recordingChannel();
+        register(A.address, raceHandler(A, withPrivate));
+        const honest = raceHandler(B, withPrivate);
+        register(B.address, (d) => (isWhole(d) ? confirm(d) : honest(d)));
+        const drafts = [await draftFor(withPrivate, A.address, 3000n), await draftFor(withPrivate, B.address, 1000n)];
+
+        const { winner } = await requestCounterSignatures(channel, drafts, RACE_CTX);
+
+        expect(sent.get(B.address.toLowerCase())).toHaveLength(2);
+        expect(winner?.draft.commitment.seller).toBe(A.address);
+        expect(winner?.reply.commitment).toEqual(drafts[0].commitment);
+    });
+
+    it("a winner that quotes the request whole below its answer wins at the lower figure", async () => {
+        const { channel, register, sent } = recordingChannel();
+        register(A.address, quoteHandler(A, () => 700n));
+        register(B.address, quoteHandler(B, (d) => (isWhole(d) ? 400n : 500n)));
+
+        const { winner } = await requestQuotes(channel, [requestFor(A.address), requestFor(B.address)], RACE_CTX);
+
+        expect(winner?.draft.commitment.seller).toBe(B.address);
+        expect(winner?.reply.commitment.payment).toBe(400n);
+        expect(sent.get(A.address.toLowerCase())).toHaveLength(1);
+    });
+});
+
+describe("the buyer's pick, and a race that closes once", () => {
+    it.each([
+        ["one step", publicOnly, 1],
+        ["two steps", withPrivate, 2],
+    ])("the buyer's pick of a dearer seller wins and no other is confirmed (%s)", async (_steps, design, toPicked) => {
+        const { channel, sent, drafts } = await raceOfThree(design);
+        let heard = 0;
+        const run: RaceRun = startRace(() => channel, drafts, RACE_CTX, {
+            onReply: () => { if (++heard === 3) run.finish(A.address); },
+        });
+
+        const { winner } = await run.done;
+
+        expect(winner?.draft.commitment.seller).toBe(A.address);
+        expect(sent.get(A.address.toLowerCase())).toHaveLength(toPicked);
+        expect(sent.get(B.address.toLowerCase())).toHaveLength(1);
+    });
+
+    it("after the pick, a late answer and a second finish neither close the race again nor reach another seller", async () => {
+        const { channel, register, sent } = recordingChannel();
+        let releaseA = () => {};
+        let releaseC = () => {};
+        const heldA = new Promise<void>((resolve) => { releaseA = resolve; });
+        const heldC = new Promise<void>((resolve) => { releaseC = resolve; });
+        // A, the buyer's pick, is slow to sign the draft whole. C is slow to answer at all.
+        const pickedHandler = raceHandler(A, withPrivate);
+        register(A.address, (d) => (isWhole(d) ? heldA.then(() => pickedHandler(d)) : pickedHandler(d)));
+        register(B.address, raceHandler(B, withPrivate));
+        const lateHandler = raceHandler(C, withPrivate);
+        let lateAnswer: Promise<CommitmentPayload | null> | undefined;
+        register(C.address, (d) => (lateAnswer = heldC.then(() => lateHandler(d))));
+        const drafts = [
+            await draftFor(withPrivate, A.address, 3000n),
+            await draftFor(withPrivate, B.address, 1000n),
+            await draftFor(withPrivate, C.address, 2000n),
+        ];
+        const heard: string[] = [];
+        const run: RaceRun = startRace(() => channel, drafts, RACE_CTX, {
+            onReply: (r) => { if (heard.push(r.draft.commitment.seller) === 2) run.finish(A.address); },
+        });
+        await expect.poll(() => sent.get(A.address.toLowerCase())?.length).toBe(2);
+
+        releaseC();
+        await lateAnswer;
+        // The race reads C's answer in the turns after the handler returns it.
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        run.finish();
+
+        expect(heard.sort()).toEqual([A.address, B.address].sort());
+        expect(sent.get(B.address.toLowerCase())).toHaveLength(1);
+        releaseA();
+        const { winner } = await run.done;
+        expect(winner?.draft.commitment.seller).toBe(A.address);
+    });
+});
+
+describe("an answer to a public form carries no signature", () => {
+    it.each<[string, Partial<CommitmentPayload>]>([
+        ["a seller signature", { sellerSig: "0x12" }],
+        ["both signatures", { sellerSig: "0x12", buyerSig: "0x34" }],
+        ["a seller signature beside an empty buyer signature", { sellerSig: "0x12", buyerSig: "" as Hex }],
+    ])("the cheapest answer with %s is dropped", async (_what, signatures) => {
+        const { channel, register } = recordingChannel();
+        register(A.address, raceHandler(A, withPrivate));
+        register(B.address, async (d) => ({ ...availabilityAnswer(d), ...signatures }));
+        const drafts = [await draftFor(withPrivate, A.address, 3000n), await draftFor(withPrivate, B.address, 1000n)];
+
+        const { replies, winner } = await requestCounterSignatures(channel, drafts, RACE_CTX);
+
+        expect(replies).toHaveLength(1);
+        expect(winner?.draft.commitment.seller).toBe(A.address);
+    });
+});
+
+/** `payload` in its public form, as a candidate receives it. */
+const publicOf = (payload: CommitmentPayload) => candidateForm(payload, SPECS);
+
+/** A's answer to `sent` under `decide` and `floor`. */
+const answerOfA = (sent: CommitmentPayload, decide: Parameters<typeof answerPublicDraft>[4]) =>
+    answerPublicDraft(walletOf(A), sent, CTX, SPECS, decide, policy, withPrivate, profileBinding(withPrivate));
+
+describe("a candidate answers a public form only inside its own rules", () => {
+    const yes = { accept: () => true };
+
+    it.each<[string, Parameters<typeof answerPublicDraft>[4], OfferPolicy | undefined]>([
+        ["has no policy", yes, undefined],
+        ["does not list the token", yes, { ...policy, tokenAllowlist: [BAD_TOKEN] }],
+        ["caps below the amount", yes, { ...policy, maxValue: 999n }],
+        ["caps below the deadline", yes, { ...policy, maxDeadlineSeconds: 600n }],
+        ["has no accept rule", {}, policy],
+        ["has an accept rule that says no", { accept: () => false }, policy],
+    ])("a candidate that %s does not say it is available", async (_what, decide, floor) => {
+        const sent = publicOf(await draftFor(withPrivate, A.address, 1000n));
+        expect((await answerOfA(sent, yes))?.available).toBe(true);
+
+        const answer = await answerPublicDraft(walletOf(A), sent, CTX, SPECS, decide, floor, withPrivate, profileBinding(withPrivate));
+
+        expect(answer).toBeNull();
+    });
+});
+
+describe("the bounds of a quoted figure on a public form: 1 and the ceiling of 1000", () => {
+    it.each<[bigint, boolean]>([[0n, false], [1n, true], [1000n, true], [1001n, false]])(
+        "a figure of %s: the candidate answers it and the buyer takes it: %s",
+        async (figure, within) => {
+            const sent = publicOf(requestFor(A.address));
+
+            const answered = await answerOfA(sent, { quote: () => figure });
+            const checked = verifyAvailabilityAnswer(availabilityAnswer(sent, figure), sent, true);
+
+            expect(answered?.commitment.payment).toBe(within ? figure : undefined);
+            expect(checked.ok).toBe(within);
+        },
+    );
+
+    it("a pricing function that declines draws no answer", async () => {
+        expect(await answerOfA(publicOf(requestFor(A.address)), { quote: () => null })).toBeNull();
     });
 });

@@ -15,6 +15,17 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### Tests: places in the SDK's dispatch race that no test watched
+
+No source file changes, and the code was correct in every place listed. No test would have failed had it
+broken: a winner that returns, for the draft whole, a higher payment, another seller or a false signature
+gives way to the next answer; a candidate signs no quote above its cap or in a token its policy does not
+list; the buyer's pick wins over a cheaper seller, and a race closes once; the buyer refuses a quote whose
+struct or agreement was altered; an answer to a public form that carries a signature is dropped; a
+candidate says it is available only inside its own floors; and the bounds of a quoted figure, the running
+total a quote keeps, and the paths a priced field may name. Each new case was seen to fail with a matching
+line of `sdk/src/agent/dispatchRace.ts` broken.
+
 ### The token report's fifth property in the design decisions, and what happens to withheld content
 
 `docs/DESIGN_DECISIONS.md` § 9 names a call to an account's code on a transfer among what a party reads
