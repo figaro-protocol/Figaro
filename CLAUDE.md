@@ -107,7 +107,9 @@ that owns it; read that document before working on the subject.
   whether a loss is real and whether it is fixed. `docs/DESIGN_DECISIONS.md` section 9
 - **Nothing is a fixed list.** Clauses, agreements, process designs and members are whatever the chain
   holds when it is read. Code follows a clause's spec, never its name. `docs/OPEN_WORLD.md`
-- **Who can trade:** any account with its own private key, a person's or an agent's. A contract's
+- **Who can trade:** any wallet, an account with its own private key. A party is the wallet, and
+  Figaro works the same whoever owns or controls it: a person, software, software a person or a
+  machine has delegated to, or a machine. Whoever holds the key is the wallet's operator. A contract's
   address cannot sign an order. A multisig trades through an operator account that has a key and
   carries EIP-7702 code, as the DAO does. `docs/DAO.md`, `docs/RELEASE_READINESS.md`
 - **Lost keys:** EIP-7702 code installed beforehand can still resolve and attest. It cannot sign new
