@@ -373,13 +373,15 @@ and the statement text, never a line number), in either direction:
 | High | arbitrary-send-erc20 (1) | `ExactPull._pullExact`, which `FigaroCore` and `FigaroBatchVerifier` inherit | Designed: `from` is a recovered EIP-712 signer (Core) or a net position bound by the proof's public values (verifier), never a caller-supplied address |
 | Medium | incorrect-equality (3) | `MembersRegistry.withdraw` (`unlockAt == 0`); `requestWithdrawal` and `updateProfile` (`liveSince[msg.sender] == 0`) | Each compares a sentinel: zero is "nothing pending" (`DESIGN_DECISIONS.md` #14), and zero is "no live stake", since `register` writes the block's time, never zero, and `requestWithdrawal` deletes it |
 
-`cargo audit` sets three advisories aside in `prover/.cargo/audit.toml`, each
-because no release of the crate's dependents takes the fixed version; the file
+`cargo audit` sets four advisories aside in `prover/.cargo/audit.toml`, each
+because no release of the crate's dependents takes a fixed version; the file
 names each one's path and reason: RUSTSEC-2026-0344 (`ruzstd`), -0387
 (`crypto-bigint`, compiled into the guest through SP1's patched `ecdsa`, where
-execution is proven and holds no secret), and -0620 (`curve25519-dalek`, on the
+execution is proven and holds no secret), -0620 (`curve25519-dalek`, on the
 host only through `sp1-curves`, whose AVX-512 backend compiles only under a
-nightly compiler the host does not use).
+nightly compiler the host does not use), and -0733 (`eventsource-stream`, used
+by `sp1-sdk` only in its client of the Succinct network's TEE service, which
+neither the relay nor the proving harness calls).
 
 ## Reading list
 

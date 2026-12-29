@@ -33,4 +33,15 @@ ignore = [
     # not compile it (`cargo tree -p figaro-prover` has no curve25519-dalek).
     # Revisited at every SP1 release.
     "RUSTSEC-2026-0620",
+    # eventsource-stream 0.2.3, a panic when a server-sent event stream starts
+    # with a byte order mark (no fixed release exists). It reaches the relay
+    # and the proving harness through sp1-sdk, whose one use of it is the
+    # client of the Succinct network's TEE service (`network/tee/client.rs`).
+    # That client runs only for a proof requested with `.tee_2fa()`, and
+    # neither the relay nor the harness asks for one (no `tee` in
+    # prover/sequencer/src or prover/script/src), so no stream is ever read.
+    # The guest does not compile it (`cargo tree -p figaro-prover` has no
+    # eventsource-stream). Revisited at every SP1 release, and before any
+    # change that requests a TEE proof.
+    "RUSTSEC-2026-0733",
 ]

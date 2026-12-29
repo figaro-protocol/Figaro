@@ -1,0 +1,22 @@
+{
+  "@context": "https://openvex.dev/ns/v0.2.0",
+  "@id": "https://github.com/figaro-protocol/Figaro/blob/main/vex/RUSTSEC-2026-0733.openvex.json",
+  "author": "Figaro maintainers",
+  "timestamp": "2026-12-29T18:00:00Z",
+  "version": 1,
+  "statements": [
+    {
+      "vulnerability": {
+        "name": "RUSTSEC-2026-0733"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/figaro-protocol/Figaro#prover"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "eventsource-stream 0.2.3 through sp1-sdk's TEE client only, which runs for a proof requested with tee_2fa(); neither the relay nor the harness requests one. See prover/.cargo/audit.toml."
+    }
+  ]
+}
