@@ -119,7 +119,9 @@ that owns it; read that document before working on the subject.
 - **Law, tax and other contracts** connect through clauses, through the data a trade leaves, and
   through separate contracts at the edges. The Core reads none of it. `docs/OPEN_WORLD.md` section 2
 - **Order fee:** the site and the SDK send it with each commit, a third of the order's gas: 60% to the
-  design's designer, 30% to the DAO, 10% to the founder. The Core knows nothing of it.
+  design's designer, 30% to the DAO, 10% to the founder. It is never added to the Core's contracts:
+  they take no fee and are not changed for it. The site's and the SDK's code that sends a commit
+  sends the fee with it.
   `docs/DESIGN_DECISIONS.md` section 62
 - **Names:** `docs/LEXICON.md` has the one name for each thing.
 - **Papers** (`frontend/app/(marketing)/papers/`) hold the argument: why Figaro exists, what it is
