@@ -258,11 +258,15 @@ function boolWord(data: unknown): boolean | null {
     return n === 0n ? false : n === 1n ? true : null;
 }
 
+/** `0x` followed by whole bytes: the form of code and of a call's data. */
+const WHOLE_BYTES = /^0x([0-9a-fA-F]{2})*$/;
+
 type CallAnswer = { kind: "answered"; data: Hex } | { kind: "reverted" } | { kind: "failed"; reason: string };
 
 async function ethCall(client: TokenReportClient, to: Address, data: Hex, block: Hex): Promise<CallAnswer> {
     try {
         const out = await client.request({ method: "eth_call", params: [{ to, data }, block] } as never);
+        if (typeof out !== "string" || !WHOLE_BYTES.test(out)) return { kind: "failed", reason: `eth_call answered ${String(out)}` };
         return { kind: "answered", data: out as Hex };
     } catch (e) {
         // A revert only: a call that ends on the INVALID instruction stays a
@@ -275,7 +279,7 @@ async function ethCall(client: TokenReportClient, to: Address, data: Hex, block:
 async function readCode(client: TokenReportClient, address: Address, block: Hex): Promise<{ code: Hex } | { reason: string }> {
     try {
         const code = await client.request({ method: "eth_getCode", params: [address, block] } as never);
-        if (typeof code !== "string" || !/^0x([0-9a-fA-F]{2})*$/.test(code)) return { reason: `eth_getCode answered ${String(code)}` };
+        if (typeof code !== "string" || !WHOLE_BYTES.test(code)) return { reason: `eth_getCode answered ${String(code)}` };
         return { code: code as Hex };
     } catch (e) {
         return { reason: `eth_getCode failed: ${rpcFailureLine(e)}` };
@@ -489,6 +493,11 @@ type ProbeRun =
     /** The transfer step's result. */
     | { kind: "ran"; call: ProbedCall };
 
+/** Whether a simulated block's entry is a call's result: a JSON object. */
+function isCallResult(entry: unknown): entry is ProbedCall {
+    return typeof entry === "object" && entry !== null && !Array.isArray(entry);
+}
+
 /** One simulated leg with `code` set at the holder and at the recipient.
  *  `transferFrom`: the holder approves in a first block, with its own code,
  *  and the spender pulls in a second, where the override sets `code` at both
@@ -535,7 +544,7 @@ async function runProbedLeg(
         return { kind: "failed", reason: `eth_simulateV1 failed: ${rpcFailureLine(e)}` };
     }
     const blocks = Array.isArray(result) ? result as { calls?: unknown }[] : [];
-    const calls = blocks.map((b) => (Array.isArray(b?.calls) && b.calls.length === 1 ? b.calls[0] as ProbedCall : undefined));
+    const calls = blocks.map((b) => (Array.isArray(b?.calls) && b.calls.length === 1 && isCallResult(b.calls[0]) ? b.calls[0] : undefined));
     if (blocks.length !== blockStateCalls.length || calls.some((c) => c === undefined)) {
         return { kind: "failed", reason: `eth_simulateV1 answered with a shape other than ${blockStateCalls.length} block(s) of one call` };
     }

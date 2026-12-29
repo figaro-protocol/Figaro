@@ -44,6 +44,21 @@ no parent is unread; no document is asked for where a court has no policy; court
 held; the reason for an unknown standard names it; and `specHeldValues` names the malformed entries and maps.
 Each new case was seen to fail against a mutant of the file.
 
+### SDK: the token report reads a node's malformed answer as not determined
+
+`readTokenReport` read a node's malformed answer to a call as the property being absent, and a malformed
+simulation answer made it throw; both are fixed and now read "not determined". An `eth_call` answered with
+anything but `0x` followed by whole bytes left out, without a word, the pause, the blocklist views and
+ERC-777. An `eth_simulateV1` answer with a null block or a null call rejected the whole report, and a call
+that was no object could be taken for a revert, which named a dependence on an account's code.
+The balance trace now reads a null block as an answer of another shape, so the policy signer refuses it by
+that reason where it threw before.
+
+Tests are also added for places in the report where the code was correct and no SDK test would have failed
+had it broken: each blocklist view answering alone, the EIP-1822 slot alone, a slot that cannot be read
+before others, the walk over runtime code, answers of another form, the shape and status of a simulation,
+logs without a marker, who is asked for a balance, and that no function that writes is called.
+
 ### Site tests: three tests the SDK's own tests also hold are removed
 
 The site's copies of the member catalog parser's two cases, of `readBlockHints` given an unknown `combine`,
