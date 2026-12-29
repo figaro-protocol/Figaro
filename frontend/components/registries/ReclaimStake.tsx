@@ -1,23 +1,27 @@
 "use client";
 
 /**
- * ReclaimStake — the reclaim of one registration's stake in the list of keys
- * (`withdrawDeposit`), for every staked-intent family: a clause, an agreement
- * or a process design. One state (`useReclaimStake`), one button
+ * ReclaimStake — the reclaim of one registration's stake in the list of keys,
+ * for every staked-intent family: a clause, an agreement or a process design.
+ * It is two steps. The request (`requestWithdrawal`) withdraws the entry at
+ * once and starts the wait; the claim (`withdraw`) pays the stake to the
+ * connected wallet once the chain says the wait is over. One state (`useReclaimStake`), one button
  * (`ReclaimStakeButton`) and one set of notices (`ReclaimStakeNotices`); a
  * surface places the button and the notices where its layout has room for
  * them (`ReclaimStakeRow` inside its row, the design view in its toolbar and
  * its page strips).
  *
  * Only the registrant is offered the reclaim (`signerIsRegistrant`): no one
- * else can sign `withdrawDeposit`. The reclaim is closed while the advisory
- * withdraw gate (`useWithdrawGate`) is being read, while a VERIFIED in-flight
- * trade composes the registration, and once the stake is reclaimed. A gate
+ * else can sign either step. The request is closed while the advisory
+ * withdraw gate (`useWithdrawGate`) is being read and while a VERIFIED
+ * in-flight trade composes the registration. The claim is closed until the
+ * wait is over, and nothing stands once the stake is paid. A gate
  * that could not be read offers no reclaim at all and says why. In-flight
  * trades the wallet cannot verify never close it: they are the caveat.
  *
- * The caller supplies its family's `withdraw` (`useWithdrawStake`), so each
- * family's own revert text reaches the failure line.
+ * The caller supplies its family's `withdraw` (`useWithdrawStake`), which
+ * sends the request, so each family's own revert text reaches the failure
+ * line. The claim is `useStakeClaim`.
  */
 
 import { useState, type ReactNode } from "react";
@@ -32,6 +36,8 @@ import {
     withdrawUnverifiedCaveat,
     type WithdrawClauseOrProcessDesign,
 } from "@/lib/registries/withdrawGate";
+import { useStakeClaim } from "@/lib/registries/useWithdrawStake";
+import { formatBlockTimestamp } from "@/lib/shared/formatTimestamp";
 import { HistoryDisagreementNotice } from "@/components/runtime/HistoryDisagreementNotice";
 import { CONTRACTS, getBatchVerifier } from "@/lib/core/contracts";
 
@@ -74,26 +80,55 @@ export function useReclaimStake({
     const [reclaimedKey, setReclaimedKey] = useState<`0x${string}` | null>(null);
     const withdrawn = stakeWithdrawn || (key !== null && reclaimedKey === key);
     const gateFailed = gate.status === "absent" || gate.status === "failed";
+    // The second step: the requested stake the list still holds, read only
+    // once the entry is withdrawn.
+    const { release, claim, refetch: refetchRelease } = useStakeClaim(target, withdrawn);
+    const held = release.status === "present" && release.value.releaseAt !== 0n ? release.value : null;
+    const paid = withdrawn && release.status === "present" && release.value.releaseAt === 0n;
 
     const reclaim = () => {
         if (!key) return;
         void run(RECLAIM_FAILED, async () => {
-            await withdraw(key);
-            setReclaimedKey(key);
+            if (withdrawn) {
+                await claim();
+            } else {
+                await withdraw(key);
+                setReclaimedKey(key);
+            }
+            refetchRelease();
             onReclaimed?.();
         });
     };
 
+    const label = !withdrawn
+        ? (busy ? "Withdrawing…" : "Reclaim stake")
+        : paid
+            ? "Stake reclaimed"
+            : busy
+                ? "Reclaiming…"
+                : held?.due
+                    ? "Claim stake"
+                    : "Stake locked";
+    const title = !withdrawn
+        ? (withdrawBlockedReason(gate)
+            ?? `Withdraw this ${noun} and ask for your registration stake back. The binding stays anchored and the ${noun} de-surfaces for new compositions at once; the stake is paid to you in a second step, after the withdrawal cooldown.`)
+        : paid
+            ? `This ${noun}'s registration stake has already been reclaimed.`
+            : held?.due
+                ? `The withdrawal cooldown has passed. Claim this ${noun}'s registration stake to your wallet.`
+                : held
+                    ? `This ${noun} is withdrawn. Its stake is released ${formatBlockTimestamp(held.releaseAt)}.`
+                    : `This ${noun} is withdrawn. Whether its stake is still held could not be read.`;
+
     return {
         withdrawn,
+        /** Withdrawn, with its stake still held by the list of keys for the wait. */
+        stakeHeld: held !== null,
         /** Whether the button stands: for the registrant, and never beside a gate that could not be read. */
         offered: signerIsRegistrant && key !== null && (withdrawn || !gateFailed),
-        disabled: busy || withdrawn || !withdrawGateOpen(gate),
-        label: withdrawn ? "Stake reclaimed" : busy ? "Reclaiming…" : "Reclaim stake",
-        title: withdrawn
-            ? `This ${noun}'s registration stake has already been reclaimed.`
-            : (withdrawBlockedReason(gate)
-                ?? `Reclaim your registration stake. The binding stays anchored; the ${noun} de-surfaces for new compositions.`),
+        disabled: busy || (withdrawn ? !held?.due : !withdrawGateOpen(gate)),
+        label,
+        title,
         reclaim,
         /** The gate's read failed: the surface says that no reclaim is offered. */
         undecided: signerIsRegistrant && !withdrawn && gate.status === "failed",

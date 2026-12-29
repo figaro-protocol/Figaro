@@ -268,7 +268,7 @@ export interface ClauseRegisteredEvent {
     transactionHash: Hex | null;
 }
 
-/** The list of keys' `DepositWithdrawn`, keyed by the same clause key. */
+/** The list of keys' `WithdrawalRequested`, keyed by the same clause key. */
 export interface ClauseWithdrawnEvent {
     clauseKey: Hex;
     registeredBy: Address;
@@ -313,7 +313,7 @@ export interface ProcessDesignRegisteredEvent {
     transactionHash: Hex | null;
 }
 
-/** The list of keys' `DepositWithdrawn` — keyed by `processDesignHash` directly. */
+/** The list of keys' `WithdrawalRequested` — keyed by `processDesignHash` directly. */
 export interface ProcessDesignWithdrawnEvent {
     processDesignHash: Hex;
     registeredBy: Address;
@@ -334,7 +334,7 @@ export interface AgreementRegisteredEvent {
     transactionHash: Hex | null;
 }
 
-/** The list of keys' `DepositWithdrawn` — keyed by `agreementHash` directly. */
+/** The list of keys' `WithdrawalRequested` — keyed by `agreementHash` directly. */
 export interface AgreementWithdrawnEvent {
     agreementHash: Hex;
     registeredBy: Address;
@@ -355,7 +355,7 @@ export interface RegisteredClause {
     clauseKey: Hex;
     contentURI: string;
     registeredBy: Address;
-    /** True once the registrant withdrew the stake (`DepositWithdrawn`). */
+    /** True once the registrant asked for the stake back (`WithdrawalRequested`). */
     stakeWithdrawn: boolean;
 }
 
@@ -382,7 +382,7 @@ export interface AgreementBinding {
      *  carries no timestamp; `bindings(agreementHash).registeredAt` holds the
      *  chain time. */
     registeredAt: number;
-    /** True once the registrant withdrew the stake (`DepositWithdrawn`). */
+    /** True once the registrant asked for the stake back (`WithdrawalRequested`). */
     stakeWithdrawn: boolean;
 }
 

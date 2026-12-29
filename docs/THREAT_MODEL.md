@@ -62,7 +62,7 @@ The invariants are `docs/VERIFICATION_MAP.md` § 2, the outside dependencies its
 | R-3 | A rival registers a key and withdraws it in one transaction, so nobody can register it again. | Any wallet, for gas | None | **accepted**: once per key tried, and nothing on the chain bounds it | `docs/DESIGN_DECISIONS.md` § 41; `test/registries/KeyBurnInOneTransactionTest.t.sol`, `test_aKeyRegisteredAndWithdrawnInOneTransactionIsBurnedForEveryone` |
 | R-4 | Junk entries crowd discovery. | Any wallet | The stake prices each entry | **accepted**: junk pollutes discovery only, and a reader filters by live stake | `docs/DESIGN_DECISIONS.md` § 7 |
 | R-5 | One member stake is recycled across identities. | A member | None | **accepted**, priced by the withdrawal cooldown | `docs/DESIGN_DECISIONS.md` § 14; `MembersRegistry.withdraw`, `CooldownActive` |
-| R-6 | A stake is withdrawn twice, or by another wallet. | Any wallet | None | **refused**: `NotRegisteredBy`, `AlreadyWithdrawn`, `NothingPending` | `KeyRegistry.withdrawDeposit`; `MembersRegistry.withdraw`; `docs/VERIFICATION_MAP.md` § 5, E-4 |
+| R-6 | A stake is withdrawn twice, by another wallet, or before its wait is over. | Any wallet | None | **refused**: `NotRegisteredBy`, `AlreadyWithdrawn`, `NothingPending`, `CooldownActive` | `KeyRegistry.requestWithdrawal`, `KeyRegistry.withdraw`; `MembersRegistry.withdraw`; `docs/VERIFICATION_MAP.md` § 5, E-4 |
 | R-7 | A member's profile names an address it does not control. | A member | None | **accepted**: a registry lists and never admits | `docs/DESIGN_DECISIONS.md` § 57 |
 
 ## 3. The order fee (`sdk/src/orderFee.ts`, `frontend/lib/fee/`, `prover/sequencer/src/payment.rs`)

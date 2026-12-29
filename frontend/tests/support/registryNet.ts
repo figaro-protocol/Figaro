@@ -149,13 +149,13 @@ export function keyRegistered(kind: Hex, key: Hex, contentURI: string, blockNumb
     net.bindings.set(`${kind.toLowerCase()}:${key.toLowerCase()}`, [DESIGNER, blockNumber, false, contentURI]);
 }
 
-/** The designer takes the entry's stake back. */
+/** The designer withdraws the entry and asks for its stake back. */
 export function keyWithdrawn(kind: Hex, key: Hex, blockNumber: bigint) {
     const args = { kind, key, registeredBy: DESIGNER };
-    emit(KEY_REGISTRY, "DepositWithdrawn", {
-        blockNumber, logIndex: 0, topics: topicsOf(KEY_REGISTRY_ABI, "DepositWithdrawn", args),
-        data: encodeAbiParameters([{ type: "uint256" }], [1n]),
-        eventName: "DepositWithdrawn", args: { ...args, amount: 1n },
+    emit(KEY_REGISTRY, "WithdrawalRequested", {
+        blockNumber, logIndex: 0, topics: topicsOf(KEY_REGISTRY_ABI, "WithdrawalRequested", args),
+        data: encodeAbiParameters([{ type: "uint256" }, { type: "uint256" }], [1n, 1n]),
+        eventName: "WithdrawalRequested", args: { ...args, amount: 1n, releaseAt: 1n },
     });
 }
 

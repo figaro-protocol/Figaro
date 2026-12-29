@@ -10,7 +10,8 @@ import {KeyRegistry} from "src/registries/KeyRegistry.sol";
 /// @notice `KeyRegistry` is one list, one stake and one rule for every kind;
 ///         an entry is found by its kind and its key together. Each entry is
 ///         bound FIRST-WRITE-WINS and PERMANENTLY: the stake is withdrawn in
-///         one call, and a withdrawn key can never be registered again by
+///         two calls, a request and a claim after `withdrawalCooldown`, and a
+///         withdrawn key can never be registered again by
 ///         anyone (`AlreadyRegistered` guards the key forever, not only the
 ///         wallet that staked it). A reader takes an entry as live from
 ///         `bindings[key].depositWithdrawn == false`, with no snapshot. These
@@ -22,16 +23,21 @@ import {KeyRegistry} from "src/registries/KeyRegistry.sol";
 ///                                            each register a symbolic key
 ///                                            and each withdraws or not, and a
 ///                                            live stake is withdrawable in
-///                                            full (no cooldown, no residue).
+///                                            full once its wait is over, and
+///                                            never before (no residue).
 ///           P2  first-write-wins           — once a key is bound, a second
 ///               permanence                   registration of it fails, from
 ///                                            the registrant or one other
 ///                                            wallet, withdrawn or not, and the
 ///                                            stored registrant and URI stay
 ///                                            unchanged.
-///           P3  withdrawal is one-shot     — a second withdraw by the
-///                                            registrant for a withdrawn key
-///                                            fails and moves no ETH.
+///           P3  withdrawal is one-shot     — a second request and claim by
+///                                            the registrant for a paid key
+///                                            moves no ETH, with another
+///                                            registrant's stake in the
+///                                            registry; and the stake goes to
+///                                            the address the registrant
+///                                            names and to no other.
 ///           P4  withdrawal ends            — the bit a reader takes as live
 ///               standing, permanently        flips at withdraw and stays so
 ///                                            through another wallet's register
@@ -51,9 +57,8 @@ import {KeyRegistry} from "src/registries/KeyRegistry.sol";
 ///         storage is per (kind, key), and P6 is what licenses reading one
 ///         kind's machine as every kind's.
 ///
-///         Halmos convention: `check_` prefix, not `test_`. No `vm.warp` /
-///         cooldown anywhere in this file — that parameter does not exist on
-///         this contract (`docs/DESIGN_DECISIONS.md` §14 "Scope").
+///         Halmos convention: `check_` prefix, not `test_`. The wait is one
+///         concrete figure here, 28 days (`docs/DESIGN_DECISIONS.md` § 41).
 ///
 /// @dev    WHAT THIS DOES NOT PROVE: that the stake is priced correctly.
 ///         Companion: `HalmosMembersRegistry.t.sol` (the cooldown-bearing
@@ -63,6 +68,17 @@ contract HalmosKeyRegistry is Test {
     address internal constant BOB = address(0xB0B);
     /// @dev One kind for P1–P5; P6 makes the kind symbolic too.
     bytes32 internal constant KIND = keccak256("a kind");
+    uint256 internal constant COOLDOWN = 28 days;
+
+    /// @dev `who` asks for the stake of its entry back, waits out the wait and
+    ///      claims it to itself.
+    function _reclaim(KeyRegistry r, address who, bytes32 kind, bytes32 key) internal {
+        vm.prank(who);
+        r.requestWithdrawal(kind, key);
+        vm.warp(r.releaseAt(kind, key));
+        vm.prank(who);
+        r.withdraw(kind, key, who);
+    }
 
     // ── P1: stake solvency ───────────────────────────────────────────
 
@@ -77,7 +93,7 @@ contract HalmosKeyRegistry is Test {
         vm.assume(keyB != bytes32(0));
         vm.assume(keyA != keyB);
 
-        KeyRegistry r = new KeyRegistry(stake);
+        KeyRegistry r = new KeyRegistry(stake, COOLDOWN);
         vm.deal(ALICE, uint256(stake) + 1 ether);
         vm.deal(BOB, uint256(stake) + 1 ether);
 
@@ -87,12 +103,10 @@ contract HalmosKeyRegistry is Test {
         r.register{value: stake}(KIND, keyB, "ipfs://b");
 
         if (aliceWithdraws) {
-            vm.prank(ALICE);
-            r.withdrawDeposit(KIND, keyA);
+            _reclaim(r, ALICE, KIND, keyA);
         }
         if (bobWithdraws) {
-            vm.prank(BOB);
-            r.withdrawDeposit(KIND, keyB);
+            _reclaim(r, BOB, KIND, keyB);
         }
 
         // NOTE: deliberately NOT re-read via `r.bindings(...)` here. Two
@@ -101,7 +115,7 @@ contract HalmosKeyRegistry is Test {
         // `string`), trip a Halmos internal decoder limit (`NotConcreteError:
         // symbolic memory offset`; see
         // https://github.com/a16z/halmos/wiki/warnings#internal-error). Both
-        // `withdrawDeposit` calls above succeed by construction (fresh
+        // withdrawals above succeed by construction (fresh
         // registry, valid registrant, called at most once), so the owed amount
         // follows from the two flags exactly. The getter after a withdrawal is
         // covered concretely in `KeyRegistryTest.t.sol`.
@@ -113,18 +127,41 @@ contract HalmosKeyRegistry is Test {
     function check_liveStakeIsAlwaysWithdrawableInFull(uint96 stake, bytes32 keyA) public {
         vm.assume(keyA != bytes32(0));
 
-        KeyRegistry r = new KeyRegistry(stake);
+        KeyRegistry r = new KeyRegistry(stake, COOLDOWN);
         vm.deal(ALICE, uint256(stake) + 1 ether);
 
         vm.prank(ALICE);
         r.register{value: stake}(KIND, keyA, "ipfs://a");
 
         uint256 before = ALICE.balance;
-        vm.prank(ALICE);
-        r.withdrawDeposit(KIND, keyA);
+        _reclaim(r, ALICE, KIND, keyA);
 
-        assertEq(ALICE.balance, before + stake, "paid in full, immediately, no cooldown");
+        assertEq(ALICE.balance, before + stake, "paid in full once the wait is over");
         assertEq(address(r).balance, 0, "and nothing is left owed");
+    }
+
+    /// A requested stake is never paid before its wait is over, at any block
+    /// time short of `releaseAt`, and the registry still holds it.
+    function check_aRequestedStakeIsNeverPaidBeforeTheWaitIsOver(uint96 stake, bytes32 keyA, uint32 early) public {
+        vm.assume(keyA != bytes32(0));
+
+        KeyRegistry r = new KeyRegistry(stake, COOLDOWN);
+        vm.deal(ALICE, uint256(stake) + 1 ether);
+
+        vm.prank(ALICE);
+        r.register{value: stake}(KIND, keyA, "ipfs://a");
+        vm.prank(ALICE);
+        r.requestWithdrawal(KIND, keyA);
+        uint256 unlockAt = r.releaseAt(KIND, keyA);
+        vm.assume(block.timestamp + uint256(early) < unlockAt);
+        vm.warp(block.timestamp + uint256(early));
+
+        uint256 before = ALICE.balance;
+        vm.prank(ALICE);
+        (bool ok,) = address(r).call(abi.encodeCall(KeyRegistry.withdraw, (KIND, keyA, ALICE)));
+        assertFalse(ok, "no claim succeeds before the wait is over");
+        assertEq(ALICE.balance, before, "no stake moves");
+        assertGe(address(r).balance, uint256(stake), "the registry still holds it");
     }
 
     // ── Reachability ─────────────────────────────────────────────────
@@ -136,7 +173,7 @@ contract HalmosKeyRegistry is Test {
     /// when the withdrawal is unreachable.
     function check_reach_aRegistrationAndItsWithdrawalSucceed(uint96 stake, bytes32 key) public {
         vm.assume(key != bytes32(0));
-        KeyRegistry r = new KeyRegistry(stake);
+        KeyRegistry r = new KeyRegistry(stake, COOLDOWN);
         vm.deal(ALICE, uint256(stake) + 1 ether);
 
         vm.prank(ALICE);
@@ -146,7 +183,11 @@ contract HalmosKeyRegistry is Test {
 
         uint256 before = ALICE.balance;
         vm.prank(ALICE);
-        (bool withdrawn,) = address(r).call(abi.encodeCall(KeyRegistry.withdrawDeposit, (KIND, key)));
+        (bool requested,) = address(r).call(abi.encodeCall(KeyRegistry.requestWithdrawal, (KIND, key)));
+        assertTrue(requested, "the request succeeds");
+        vm.warp(r.releaseAt(KIND, key));
+        vm.prank(ALICE);
+        (bool withdrawn,) = address(r).call(abi.encodeCall(KeyRegistry.withdraw, (KIND, key, ALICE)));
         assertTrue(withdrawn, "the withdrawal succeeds");
         assertEq(ALICE.balance, before + stake, "and pays the stake");
         (,, bool depositWithdrawn) = r.standing(KIND, key);
@@ -163,7 +204,7 @@ contract HalmosKeyRegistry is Test {
     ) public {
         vm.assume(keyA != bytes32(0));
 
-        KeyRegistry r = new KeyRegistry(stake);
+        KeyRegistry r = new KeyRegistry(stake, COOLDOWN);
         vm.deal(ALICE, uint256(stake) * 2 + 1 ether);
         vm.deal(BOB, uint256(stake) * 2 + 1 ether);
 
@@ -171,8 +212,7 @@ contract HalmosKeyRegistry is Test {
         r.register{value: stake}(KIND, keyA, "ipfs://original");
 
         if (aliceWithdrawsFirst) {
-            vm.prank(ALICE);
-            r.withdrawDeposit(KIND, keyA);
+            _reclaim(r, ALICE, KIND, keyA);
         }
 
         address secondCaller = secondCallerIsAlice ? ALICE : BOB;
@@ -188,26 +228,60 @@ contract HalmosKeyRegistry is Test {
 
     // ── P3: withdrawal is one-shot ───────────────────────────────────
 
-    function check_withdrawalIsOneShot_secondWithdrawCannotMoveEth(uint96 stake, bytes32 keyA) public {
+    /// Bob's stake sits in the registry throughout, as what a second payment
+    /// would take. After Alice's stake is paid, she asks again, waits again
+    /// and claims again: nothing moves.
+    function check_withdrawalIsOneShot_secondWithdrawCannotMoveEth(uint96 stake, bytes32 keyA, bytes32 keyB) public {
         vm.assume(keyA != bytes32(0));
+        vm.assume(keyB != bytes32(0));
+        vm.assume(keyA != keyB);
 
-        KeyRegistry r = new KeyRegistry(stake);
+        KeyRegistry r = new KeyRegistry(stake, COOLDOWN);
         vm.deal(ALICE, uint256(stake) + 1 ether);
+        vm.deal(BOB, uint256(stake) + 1 ether);
 
+        vm.prank(BOB);
+        r.register{value: stake}(KIND, keyB, "ipfs://b");
         vm.prank(ALICE);
         r.register{value: stake}(KIND, keyA, "ipfs://a");
-        vm.prank(ALICE);
-        r.withdrawDeposit(KIND, keyA);
+        _reclaim(r, ALICE, KIND, keyA);
 
         uint256 balAfterFirst = ALICE.balance;
         uint256 contractBalAfterFirst = address(r).balance;
 
         vm.prank(ALICE);
-        (bool ok,) = address(r).call(abi.encodeCall(KeyRegistry.withdrawDeposit, (KIND, keyA)));
+        address(r).call(abi.encodeCall(KeyRegistry.requestWithdrawal, (KIND, keyA)));
+        vm.warp(block.timestamp + COOLDOWN);
+        vm.prank(ALICE);
+        (bool ok,) = address(r).call(abi.encodeCall(KeyRegistry.withdraw, (KIND, keyA, ALICE)));
 
         assertFalse(ok, "a second withdraw for this key cannot succeed");
         assertEq(ALICE.balance, balAfterFirst, "no ETH moves on the second attempt");
-        assertEq(address(r).balance, contractBalAfterFirst, "contract balance is unchanged");
+        assertEq(address(r).balance, contractBalAfterFirst, "Bob's stake stays in the registry");
+    }
+
+    // ── P3b: the stake goes to the address the registrant names ─────
+
+    function check_theStakeIsPaidToTheNamedAddressAndNoOther(uint96 stake, bytes32 keyA) public {
+        vm.assume(keyA != bytes32(0));
+
+        KeyRegistry r = new KeyRegistry(stake, COOLDOWN);
+        vm.deal(ALICE, uint256(stake) + 1 ether);
+
+        vm.prank(ALICE);
+        r.register{value: stake}(KIND, keyA, "ipfs://a");
+        vm.prank(ALICE);
+        r.requestWithdrawal(KIND, keyA);
+        vm.warp(r.releaseAt(KIND, keyA));
+
+        uint256 aliceBefore = ALICE.balance;
+        uint256 bobBefore = BOB.balance;
+        vm.prank(ALICE);
+        r.withdraw(KIND, keyA, BOB);
+
+        assertEq(BOB.balance, bobBefore + stake, "the named address receives the whole stake");
+        assertEq(ALICE.balance, aliceBefore, "the caller receives nothing of it");
+        assertEq(address(r).balance, 0, "and nothing is left in the registry");
     }
 
     // ── P4: withdrawal ends eligibility, permanently ────────────────
@@ -220,7 +294,7 @@ contract HalmosKeyRegistry is Test {
     ) public {
         vm.assume(keyA != bytes32(0));
 
-        KeyRegistry r = new KeyRegistry(stake);
+        KeyRegistry r = new KeyRegistry(stake, COOLDOWN);
         vm.deal(ALICE, uint256(stake) * 2 + 1 ether);
         vm.deal(BOB, uint256(stake) + 1 ether);
 
@@ -230,8 +304,7 @@ contract HalmosKeyRegistry is Test {
         (,, bool withdrawnBefore,) = r.bindings(KIND, keyA);
         assertFalse(withdrawnBefore, "stake starts live");
 
-        vm.prank(ALICE);
-        r.withdrawDeposit(KIND, keyA);
+        _reclaim(r, ALICE, KIND, keyA);
 
         (,, bool withdrawnAfter,) = r.bindings(KIND, keyA);
         assertTrue(withdrawnAfter, "a withdrawal is final (depositWithdrawn == true)");
@@ -242,7 +315,7 @@ contract HalmosKeyRegistry is Test {
         }
         if (attemptSecondWithdraw) {
             vm.prank(ALICE);
-            address(r).call(abi.encodeCall(KeyRegistry.withdrawDeposit, (KIND, keyA)));
+            address(r).call(abi.encodeCall(KeyRegistry.requestWithdrawal, (KIND, keyA)));
         }
 
         (,, bool withdrawnFinal,) = r.bindings(KIND, keyA);
@@ -277,7 +350,7 @@ contract HalmosKeyRegistry is Test {
         vm.assume(keyB != bytes32(0));
         vm.assume(keyA != keyB);
 
-        KeyRegistry r = new KeyRegistry(stake);
+        KeyRegistry r = new KeyRegistry(stake, COOLDOWN);
         vm.deal(ALICE, uint256(stake) * 2 + 1 ether);
         vm.deal(BOB, uint256(stake) + 1 ether);
 
@@ -288,8 +361,7 @@ contract HalmosKeyRegistry is Test {
         vm.prank(ALICE);
         r.register{value: stake}(KIND, keyA, "ipfs://a");
         if (aliceWithdraws) {
-            vm.prank(ALICE);
-            r.withdrawDeposit(KIND, keyA);
+            _reclaim(r, ALICE, KIND, keyA);
         }
         if (attemptHijackA) {
             vm.prank(BOB);
@@ -317,7 +389,7 @@ contract HalmosKeyRegistry is Test {
         vm.assume(kindA != kindB);
         vm.assume(key != bytes32(0));
 
-        KeyRegistry r = new KeyRegistry(stake);
+        KeyRegistry r = new KeyRegistry(stake, COOLDOWN);
         vm.deal(ALICE, uint256(stake) + 1 ether);
         vm.deal(BOB, uint256(stake) + 1 ether);
 
@@ -327,8 +399,7 @@ contract HalmosKeyRegistry is Test {
         vm.prank(ALICE);
         r.register{value: stake}(kindA, key, "ipfs://a");
         if (aliceWithdraws) {
-            vm.prank(ALICE);
-            r.withdrawDeposit(kindA, key);
+            _reclaim(r, ALICE, kindA, key);
         }
 
         (address byB,, bool withdrawnB,) = r.bindings(kindB, key);

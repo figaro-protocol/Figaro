@@ -156,7 +156,7 @@ if (RELAYS.length > 0) {
 
 const withdrawals = [
     ...(await eventsChunked({ address: record.membersRegistry, abi: abiOf("MembersRegistry"), eventName: "MemberWithdrawalRequested", fromBlock: windowFrom, toBlock: head })),
-    ...(await eventsChunked({ address: record.keyRegistry, abi: abiOf("KeyRegistry"), eventName: "DepositWithdrawn", fromBlock: windowFrom, toBlock: head })),
+    ...(await eventsChunked({ address: record.keyRegistry, abi: abiOf("KeyRegistry"), eventName: "WithdrawalRequested", fromBlock: windowFrom, toBlock: head })),
 ];
 if (withdrawals.length >= BURST) {
     alert("notice", `withdrawal-burst-${windowFrom}`,

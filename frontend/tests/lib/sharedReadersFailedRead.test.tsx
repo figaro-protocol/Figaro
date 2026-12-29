@@ -79,7 +79,7 @@ describe("a failed network read is `failed` in every shared reader", () => {
             kind: CLAUSE_KIND,
             abi: KEY_REGISTRY_ABI as Abi,
             registeredEventName: "Registered",
-            withdrawnEventName: "DepositWithdrawn",
+            withdrawnEventName: "WithdrawalRequested",
             label: "test",
             toRows: () => [],
         });

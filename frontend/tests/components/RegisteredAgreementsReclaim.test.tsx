@@ -1,6 +1,6 @@
 /**
  * RegisteredAgreementsReclaim — the designer of record's reclaim of a
- * registered agreement's stake (the list of keys' `withdrawDeposit`), the
+ * registered agreement's stake (the list of keys' `requestWithdrawal`), the
  * agreement's row on the designer landing beside the wallet's clauses and
  * process designs. Rows are the connected wallet's own registrations only; each
  * row is labeled by its pinned document's name, gated by the advisory
@@ -29,6 +29,11 @@ type Row = {
     stakeWithdrawn: boolean;
 };
 
+/** A requested stake still inside its wait, one past it, and one already paid. */
+const HELD = { status: "present", value: { releaseAt: 1_800_000_000n, due: false } };
+const DUE = { status: "present", value: { releaseAt: 1_800_000_000n, due: true } };
+const PAID = { status: "present", value: { releaseAt: 0n, due: false } };
+
 const OPEN_GATE: WithdrawGate = { canWithdraw: true, inFlightCount: 0, unverifiedCount: 0 } as WithdrawGate;
 
 const mocks = vi.hoisted(() => ({
@@ -37,6 +42,9 @@ const mocks = vi.hoisted(() => ({
     docs: new Map<string, { name?: string; clauses: Record<string, unknown> }>(),
     gate: null as unknown,
     withdraw: vi.fn(),
+    /** The requested stake the list of keys holds for the row's entry. */
+    release: null as unknown,
+    claim: vi.fn(),
     scopedTo: [] as (string | undefined)[],
 }));
 
@@ -50,6 +58,7 @@ vi.mock("@/lib/registries/useAgreementRegistry", async () => (await import("../s
 ));
 vi.mock("@/lib/registries/useWithdrawStake", () => ({
     useWithdrawAgreement: () => ({ withdraw: mocks.withdraw, isPending: false }),
+    useStakeClaim: () => ({ release: mocks.release, claim: mocks.claim, refetch: () => undefined }),
 }));
 vi.mock("@/lib/registries/withdrawGate", async () => {
     const actual = await vi.importActual<typeof import("@/lib/registries/withdrawGate")>("@/lib/registries/withdrawGate");
@@ -77,6 +86,9 @@ describe("RegisteredAgreementsReclaim", () => {
         mocks.gate = { status: "present", value: OPEN_GATE };
         mocks.withdraw.mockReset();
         mocks.withdraw.mockResolvedValue(TX);
+        mocks.release = HELD;
+        mocks.claim.mockReset();
+        mocks.claim.mockResolvedValue(TX);
         mocks.scopedTo = [];
     });
 
@@ -110,18 +122,52 @@ describe("RegisteredAgreementsReclaim", () => {
         expect(unread.querySelector("p.text-base")?.textContent ?? "").toBe("");
     });
 
-    it("reclaims the stake with the row's agreement key and flips the row to reclaimed", async () => {
+    it("requests the withdrawal with the row's agreement key: the row reads withdrawn with its stake held, and the claim stays closed for the wait", async () => {
         mocks.scan = { ...mocks.scan, read: { status: "present", value: [row(KEY_A, WALLET)] } };
         render(<RegisteredAgreementsReclaim />);
         const button = screen.getByTestId("agreement-withdraw-button") as HTMLButtonElement;
         expect(button.disabled).toBe(false);
-        expect(button.title).toBe("Reclaim your registration stake. The binding stays anchored; the agreement de-surfaces for new compositions.");
+        expect(button.title).toBe("Withdraw this agreement and ask for your registration stake back. The binding stays anchored and the agreement de-surfaces for new compositions at once; the stake is paid to you in a second step, after the withdrawal cooldown.");
         fireEvent.click(button);
         await waitFor(() => expect(mocks.withdraw).toHaveBeenCalledWith(KEY_A));
         await waitFor(() =>
-            expect(screen.getByTestId(`agreement-reclaim-state-${KEY_A}`).textContent).toBe("stake reclaimed"),
+            expect(screen.getByTestId(`agreement-reclaim-state-${KEY_A}`).textContent).toBe("withdrawn, stake held"),
         );
-        expect((screen.getByTestId("agreement-withdraw-button") as HTMLButtonElement).disabled).toBe(true);
+        const after = screen.getByTestId("agreement-withdraw-button") as HTMLButtonElement;
+        expect(after.textContent).toBe("Stake locked");
+        expect(after.disabled).toBe(true);
+        expect(after.title).toMatch(/^This agreement is withdrawn\. Its stake is released /);
+        expect(mocks.claim).not.toHaveBeenCalled();
+    });
+
+    it("claims a requested stake once the chain says its wait is over, and never sends a second request", async () => {
+        mocks.release = DUE;
+        mocks.scan = { ...mocks.scan, read: { status: "present", value: [row(KEY_A, WALLET, true)] } };
+        render(<RegisteredAgreementsReclaim />);
+        const button = screen.getByTestId("agreement-withdraw-button") as HTMLButtonElement;
+        expect(button.textContent).toBe("Claim stake");
+        expect(button.disabled).toBe(false);
+        fireEvent.click(button);
+        await waitFor(() => expect(mocks.claim).toHaveBeenCalledTimes(1));
+        expect(mocks.withdraw).not.toHaveBeenCalled();
+    });
+
+    it("a claim is open whatever the withdraw gate says: the gate closes the request alone", () => {
+        mocks.release = DUE;
+        mocks.gate = { status: "failed" };
+        mocks.scan = { ...mocks.scan, read: { status: "present", value: [row(KEY_A, WALLET, true)] } };
+        render(<RegisteredAgreementsReclaim />);
+        expect((screen.getByTestId("agreement-withdraw-button") as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    it("a requested stake whose read failed offers no claim and does not read as paid", () => {
+        mocks.release = { status: "failed" };
+        mocks.scan = { ...mocks.scan, read: { status: "present", value: [row(KEY_A, WALLET, true)] } };
+        render(<RegisteredAgreementsReclaim />);
+        const button = screen.getByTestId("agreement-withdraw-button") as HTMLButtonElement;
+        expect(button.disabled).toBe(true);
+        expect(button.textContent).toBe("Stake locked");
+        expect(button.title).toBe("This agreement is withdrawn. Whether its stake is still held could not be read.");
     });
 
     it("shows the registry's refusal on the row", async () => {
@@ -133,6 +179,7 @@ describe("RegisteredAgreementsReclaim", () => {
     });
 
     it("keeps an already-reclaimed registration listed, its reclaim disabled", () => {
+        mocks.release = PAID;
         mocks.scan = { ...mocks.scan, read: { status: "present", value: [row(KEY_A, WALLET, true)] } };
         render(<RegisteredAgreementsReclaim />);
         expect(screen.getByTestId(`agreement-reclaim-state-${KEY_A}`).textContent).toBe("stake reclaimed");

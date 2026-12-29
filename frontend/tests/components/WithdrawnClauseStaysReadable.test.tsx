@@ -4,7 +4,7 @@
  * already committed it.
  *
  * The registry read marks such a registration `stakeWithdrawn` (the
- * `DepositWithdrawn` event by clause key, `lib/registries/useClauseRegistry.ts`),
+ * `WithdrawalRequested` event by clause key, `lib/registries/useClauseRegistry.ts`),
  * and the offer reads `isLiveRegistration`. The spec loader reads every
  * registration, withdrawn or not (`lib/registries/useClauseSpecs.ts`), so the
  * clause's spec stays in the cache and every reader of a committed order

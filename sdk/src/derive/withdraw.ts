@@ -3,8 +3,8 @@
  *
  * Counts the in-flight orders composed from a clause, a registered agreement
  * or a process design, for a reader that shows them before its designer of
- * record withdraws the stake. The list of keys returns a stake in one call,
- * with no wait (`docs/DESIGN_DECISIONS.md` § 41); this count is advice to the
+ * record withdraws the stake. The list of keys withdraws an entry at the
+ * request, whatever is in flight (`docs/DESIGN_DECISIONS.md` § 41); this count is advice to the
  * designer, and no contract reads it. Nothing here touches the FigaroCore.
  *
  * The join, derived at read time from chain + IPFS, NEVER stored:

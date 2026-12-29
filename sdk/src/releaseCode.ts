@@ -90,6 +90,7 @@ export const DEPLOYMENT_LINKS: readonly (readonly [string, string, string])[] = 
  *  release comparison both read this table, so a constant is added once. */
 export const STATED_CONSTANTS: readonly (readonly [string, string, readonly string[]])[] = [
     ["keyRegistry", "registrationDeposit", ["registries", "keyRegistrationDeposit"]],
+    ["keyRegistry", "withdrawalCooldown", ["registries", "keyWithdrawalCooldown"]],
     ["membersRegistry", "registrationDeposit", ["registries", "membersRegistrationDeposit"]],
     ["membersRegistry", "withdrawalCooldown", ["registries", "membersWithdrawalCooldown"]],
     ["batchVerifier", "programVKey", ["batchVerifier", "programVKey"]],

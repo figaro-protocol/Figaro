@@ -1,7 +1,7 @@
 /**
  * The designer's two composition surfaces over the list of keys' own logs.
  *
- * The join under test: the list of keys' `Registered` and `DepositWithdrawn`
+ * The join under test: the list of keys' `Registered` and `WithdrawalRequested`
  * logs → the real `useAllRegisteredClauses` (the SDK's parse, the withdraw
  * fold, the lowercased key) → the real `AgreementDrawer` and the real
  * `ProcessDesignClausesPanel`. The reader is not doubled: the only stand-in is the

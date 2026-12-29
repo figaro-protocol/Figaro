@@ -73,7 +73,7 @@ contract HalmosMembersRegistry is Test {
         if (aliceWithdraws && aliceRequests) {
             vm.warp(r.releaseAt(ALICE));
             vm.prank(ALICE);
-            r.withdraw();
+            r.withdraw(ALICE);
         }
 
         assertGe(
@@ -101,7 +101,7 @@ contract HalmosMembersRegistry is Test {
         vm.warp(r.releaseAt(ALICE));
         assertTrue(r.withdrawable(ALICE), "the chain says it is claimable");
         vm.prank(ALICE);
-        r.withdraw();
+        r.withdraw(ALICE);
 
         assertEq(ALICE.balance, before + owed, "paid in full");
         assertEq(r.pendingDeposit(ALICE), 0, "and the debt is cleared");
@@ -128,7 +128,7 @@ contract HalmosMembersRegistry is Test {
         vm.warp(r.releaseAt(ALICE));
         uint256 before = ALICE.balance;
         vm.prank(ALICE);
-        (bool withdrawn,) = address(r).call(abi.encodeCall(MembersRegistry.withdraw, ()));
+        (bool withdrawn,) = address(r).call(abi.encodeCall(MembersRegistry.withdraw, (ALICE)));
         assertTrue(withdrawn, "the withdrawal succeeds");
         assertEq(ALICE.balance, before + deposit, "and pays the deposit");
     }
@@ -206,7 +206,7 @@ contract HalmosMembersRegistry is Test {
 
         vm.warp(r.releaseAt(ALICE));
         vm.prank(ALICE);
-        r.withdraw();
+        r.withdraw(ALICE);
         assertFalse(r.registered(ALICE), "and claiming does not re-register anyone");
     }
 
@@ -260,7 +260,29 @@ contract HalmosMembersRegistry is Test {
 
         assertFalse(r.withdrawable(ALICE), "the chain refuses early");
         vm.prank(ALICE);
-        (bool ok,) = address(r).call(abi.encodeCall(MembersRegistry.withdraw, ()));
+        (bool ok,) = address(r).call(abi.encodeCall(MembersRegistry.withdraw, (ALICE)));
         assertFalse(ok, "and the claim itself reverts, for every instant before releaseAt");
+    }
+
+    // ── The stake goes to the address the member names ───────────────
+
+    function check_theStakeIsPaidToTheNamedAddressAndNoOther(uint96 stake, uint32 cooldown) public {
+        MembersRegistry r = new MembersRegistry(stake, cooldown);
+        vm.deal(ALICE, uint256(stake) + 1 ether);
+
+        vm.prank(ALICE);
+        r.register{value: stake}("ipfs://a");
+        vm.prank(ALICE);
+        r.requestWithdrawal();
+        vm.warp(r.releaseAt(ALICE));
+
+        uint256 aliceBefore = ALICE.balance;
+        uint256 bobBefore = BOB.balance;
+        vm.prank(ALICE);
+        r.withdraw(BOB);
+
+        assertEq(BOB.balance, bobBefore + stake, "the named address receives the whole stake");
+        assertEq(ALICE.balance, aliceBefore, "the caller receives nothing of it");
+        assertEq(address(r).balance, 0, "and nothing is left in the registry");
     }
 }

@@ -6,7 +6,7 @@
  * /clauses inventory under its article, composes it into a committed order,
  * is held back by the page from reclaiming the stake while that trade is in
  * flight (commits==resolves, verified through this context's witnessed
- * agreement; the page's advice, since `KeyRegistry.withdrawDeposit` reads no
+ * agreement; the page's advice, since `KeyRegistry.requestWithdrawal` reads no
  * process),
  * resolves, reclaims, and the registry refunds exactly the deposit.
  *
@@ -18,7 +18,7 @@
  *
  * Fresh clause id per run (the probe nonce doctrine): clause identity is
  * its key, the hash of its canonical spec without its `block`,
- * first-write-wins and immutable, and `withdrawDeposit` is
+ * first-write-wins and immutable, and `requestWithdrawal` is
  * once-only per permanent binding — an adopted clause is non-re-testable
  * after run 1, and withdrawing a SEEDED clause would de-surface a fixture
  * every other spec composes. The nonce keeps each run's binding fresh and
@@ -235,11 +235,15 @@ test.describe('CLAUSE AUTHORING — register on /clauses/register, inventory rea
 
         await expectForeignInFlightCaveat(rowAfter.getByTestId('clause-withdraw-caveat'), 'order');
 
-        // ── RECLAIM + VALUE LEG: click; DepositWithdrawn lands for this run's
+        // ── RECLAIM + VALUE LEG: click twice; WithdrawalRequested, then DepositWithdrawn, land for this run's
         //    idHash; the registry escrow drops by exactly the deposit and the
         //    author's ETH rises by exactly deposit − gas. ──
         const reclaimStake = await stakeBaseline(AUTHOR);
 
+        await reclaimBtnAfter.click();
+        // Two steps: the request withdraws the entry at once, and on the local
+        // chain, whose wait is zero, the claim is open as soon as it is read.
+        await expect(reclaimBtnAfter, 'the request landed: the stake is claimable').toHaveText('Claim stake', { timeout: 60000 });
         await reclaimBtnAfter.click();
         await expect(
             reclaimBtnAfter,
@@ -258,7 +262,7 @@ test.describe('CLAUSE AUTHORING — register on /clauses/register, inventory rea
         });
 
         // ── DE-SURFACE REFLECTION: a fresh read of the page derives the
-        //    withdrawn state from the chain (the DepositWithdrawn fold), not
+        //    withdrawn state from the chain (the WithdrawalRequested fold), not
         //    session state. ──
         await page.reload({ waitUntil: 'domcontentloaded' });
         const reloadedRow = await reclaimRowOf();

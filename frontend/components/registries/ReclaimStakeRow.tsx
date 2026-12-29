@@ -2,7 +2,7 @@
 
 /**
  * ReclaimStakeRow — one registration of the address a list shows, with its
- * stake-reclaim affordance (`withdrawDeposit` on the family's registry).
+ * stake-reclaim affordance (the two steps of `ReclaimStake`).
  *
  * The one row shape for every staked-intent family a designer of record lists
  * by wallet: `/clauses/register` (`RegisteredClausesReclaim`) and the designer
@@ -13,7 +13,7 @@
  *
  * A list may show another address's registrations (`?wallet=0x…`): the row
  * then reads the same, and offers no reclaim and no caveat about one, since
- * only the registrant signs `withdrawDeposit` (`signerIsRegistrant`).
+ * only the registrant signs either step (`signerIsRegistrant`).
  *
  * Test ids are `${family}-reclaim-row-${key}`, `${family}-reclaim-state-${key}`,
  * `${family}-withdraw-button`, `${family}-withdraw-gate-disagreement`,
@@ -51,7 +51,7 @@ export function ReclaimStakeRow({
     signerIsRegistrant: boolean;
 }) {
     const reclaim = useReclaimStake({ target, noun: family, withdraw, signerIsRegistrant, stakeWithdrawn, onReclaimed });
-    const { withdrawn } = reclaim;
+    const { withdrawn, stakeHeld } = reclaim;
 
     return (
         <li
@@ -68,7 +68,7 @@ export function ReclaimStakeRow({
                             className={withdrawn ? "text-ink-muted" : "text-success-fg"}
                             data-testid={`${family}-reclaim-state-${registrationKey}`}
                         >
-                            {withdrawn ? "stake reclaimed" : "live"}
+                            {!withdrawn ? "live" : stakeHeld ? "withdrawn, stake held" : "stake reclaimed"}
                         </span>
                     </p>
                 </div>

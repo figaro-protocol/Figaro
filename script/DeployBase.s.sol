@@ -73,9 +73,9 @@ abstract contract DeployBase is Script {
     /// @dev The two registries, in one order: the list of keys (one stake for
     ///      every kind: clauses, agreements, process designs), then members,
     ///      its own contract with its own stake and cooldown.
-    function _deployRegistries(uint256 designerStake, uint256 memberStake, uint256 memberCooldown) internal {
-        _keys = address(new KeyRegistry(designerStake));
-        _members = address(new MembersRegistry(memberStake, memberCooldown));
+    function _deployRegistries(uint256 designerStake, uint256 memberStake, uint256 cooldown) internal {
+        _keys = address(new KeyRegistry(designerStake, cooldown));
+        _members = address(new MembersRegistry(memberStake, cooldown));
     }
 
     /// @dev The batch verifier, bound to one SP1 verifier and one program
@@ -227,9 +227,10 @@ abstract contract DeployPublicStack is DeployBase {
         }
 
         // ── Designer-side stakes (Clause / Process / Agreement) ──
-        // 0.05 ETH per registration, returned in one call with no wait: a key
-        // is the hash of its content and holds no name, so there is nothing to
-        // take but bytes (DESIGN_DECISIONS § 7, § 41).
+        // 0.05 ETH per registration, returned in two calls with the wait T
+        // below between them. A key is the hash of its content and holds no
+        // name, so there is nothing to take but bytes (DESIGN_DECISIONS § 7);
+        // what the wait is for is § 41.
         // What sizes the stake: it is each entry's listing price, the spam
         // floor, cleared ~100× over registration gas.
         //
@@ -249,6 +250,13 @@ abstract contract DeployPublicStack is DeployBase {
         //     stays; only a change of wallet pays it.
         // The stake and the wait price a change of identity; they do not
         // prevent it.
+        //
+        // ── KeyRegistry — the same wait, for its own reasons ──
+        // A key's stake is returned in two calls with the same T between them
+        // (docs/DESIGN_DECISIONS.md § 41). The request withdraws the entry at
+        // once; processes already running on it go on during the wait. And a
+        // rival that registers a designer's key only to kill it holds a whole
+        // stake locked for T on each key, where one call cost it gas alone.
         //
         // Clauses are NOT registered here. Their content is pinned to IPFS +
         // anchored in the list of keys by frontend/scripts/populate-clauses.mjs —

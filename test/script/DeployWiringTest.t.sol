@@ -632,6 +632,7 @@ contract DeployWiringTest is Test {
         assertTrue(s.keys != s.members, "the list of keys and the members registry are two contracts");
         assertEq(MembersRegistry(s.members).registrationDeposit(), e.memberStake, "member stake");
         assertEq(MembersRegistry(s.members).withdrawalCooldown(), e.cooldown, "member cooldown");
+        assertEq(KeyRegistry(s.keys).withdrawalCooldown(), e.cooldown, "the list's cooldown, the same wait");
 
         _assertVerifier(s.batchVerifier, e.sp1Verifier, e.vkey);
     }
@@ -671,7 +672,7 @@ contract DeployWiringTest is Test {
                 "WitnessSwapAndCommitCoordinator"
             );
         }
-        _assertCode(s.keys, "KeyRegistry.sol:KeyRegistry", abi.encode(e.designerStake), "KeyRegistry");
+        _assertCode(s.keys, "KeyRegistry.sol:KeyRegistry", abi.encode(e.designerStake, e.cooldown), "KeyRegistry");
         _assertCode(
             s.members, "MembersRegistry.sol:MembersRegistry", abi.encode(e.memberStake, e.cooldown), "MembersRegistry"
         );

@@ -1,6 +1,6 @@
 /**
  * The revert tables every K4 staked-intent registry shares: the register
- * reverts common to all of them, and the `withdrawDeposit` reverts. Pure
+ * reverts common to all of them, and the two withdrawal steps' reverts. Pure
  * functions, with no wallet and no client: each registry's read module
  * (`useClauseRegistry.ts`, `useProcessDesignRegistry.ts`, `useAgreementRegistry.ts`)
  * builds its own tables on them, and the withdraw hooks
@@ -50,9 +50,10 @@ export function keyRegisterRevertMessage(alreadyRegistered: string, zeroKey: str
 }
 
 /**
- * The shared `withdrawDeposit` revert table — the on-chain guards only
- * (registeredBy-only, once-only, must-exist; the commits==resolves gate is
- * off-chain/advisory via `useWithdrawGate`). The kinds' tables differ only
+ * The shared revert table of the two withdrawal steps, `requestWithdrawal`
+ * and `withdraw` — the on-chain guards only (registeredBy-only, once-only,
+ * must-exist, the wait; the commits==resolves gate is off-chain/advisory via
+ * `useWithdrawGate`). The kinds' tables differ only
  * by noun, so the noun is the parameter: the word a visitor reads for the
  * kind (`docs/LEXICON.md`).
  */
@@ -60,7 +61,13 @@ export function withdrawRevertMessage(noun: "clause" | "agreement" | "process de
     return (errorName: string | undefined): string | null => {
         switch (errorName) {
             case "AlreadyWithdrawn":
-                return `This ${noun}'s registration stake has already been reclaimed.`;
+                return `This ${noun} has already been withdrawn.`;
+            case "NothingPending":
+                return `No stake is held for this ${noun}: it was never requested, or it has already been paid.`;
+            case "CooldownActive":
+                return "The stake is still locked: the withdrawal cooldown has not elapsed.";
+            case "ZeroRecipient":
+                return "The stake cannot be paid to the zero address.";
             case "NotRegisteredBy":
                 return `Only the wallet that registered this ${noun} can reclaim its registration stake.`;
             case "NotRegistered":

@@ -214,7 +214,8 @@ Every state-changing external function in scope, and who may call it:
 | `AttestationCoordinator` | `attestAsSeller`, `attestAsBuyer` | the order's seller, the order's buyer |
 | `FigaroBatchVerifier` | `settleBatch` | anyone, with a valid proof over the current state root |
 | `KeyRegistry` | `register` | anyone, with the exact stake; first write wins per (kind, key); the zero kind and the zero key refused |
-| `KeyRegistry` | `withdrawDeposit` | the registrant, once |
+| `KeyRegistry` | `requestWithdrawal` | the registrant, once |
+| `KeyRegistry` | `withdraw` | the registrant, once, after the wait, to the address it names |
 | `MembersRegistry` | `register`; `updateProfile`, `requestWithdrawal`, `withdraw` | anyone, with the stake; the member itself |
 | `WitnessSwapAndCommitCoordinator` | `swapAndCommit` | anyone holding both commitment signatures and the Permit2 witness signatures |
 

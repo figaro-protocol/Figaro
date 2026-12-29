@@ -32,7 +32,7 @@ export const OPERATED_CALLS = {
     witnessSwapAndCommitCoordinator: { abi: WITNESS_SWAP_AND_COMMIT_COORDINATOR_ABI, functions: ["swapAndCommit"] },
     /** The list of keys: register a clause, an agreement or a process design
      *  under its kind, and take its stake back. */
-    keyRegistry: { abi: KEY_REGISTRY_ABI, functions: ["register", "withdrawDeposit"] },
+    keyRegistry: { abi: KEY_REGISTRY_ABI, functions: ["register", "requestWithdrawal", "withdraw"] },
     /** Publish a member profile under a stake, change it, and take the stake back. */
     membersRegistry: { abi: MEMBERS_REGISTRY_ABI, functions: ["register", "updateProfile", "requestWithdrawal", "withdraw"] },
     /** Submit a proven batch. */

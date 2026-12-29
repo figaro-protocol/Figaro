@@ -385,12 +385,13 @@ owner must first add to the policy. Read the section; never reconstruct one from
 
 ## Reclaiming a registration stake — apply the K4 withdraw gate yourself
 
-If the owner registered a clause, an agreement or a process design, its stake comes back with one call
-(the list of keys' `withdrawDeposit(kind, key)`, with `CLAUSE_KIND`, `AGREEMENT_KIND` or
-`PROCESS_DESIGN_KIND`)
-— which **de-surfaces the entry for new compositions while the binding stays permanent**,
-because orders already committed against it still resolve. For a process design, from this
-call the order fee no longer pays its designer: that share goes to the DAO. A clause or a
+If the owner registered a clause, an agreement or a process design, its stake comes back in two calls
+(the list of keys' `requestWithdrawal(kind, key)`, with `CLAUSE_KIND`, `AGREEMENT_KIND` or
+`PROCESS_DESIGN_KIND`, and then `withdraw(kind, key, to)` once the registry's
+`withdrawalCooldown` has passed, which pays the stake to the address named). The request
+**de-surfaces the entry for new compositions while the binding stays permanent**,
+because orders already committed against it still resolve. For a process design, from the
+request the order fee no longer pays its designer: that share goes to the DAO. A clause or a
 registered agreement is paid nothing of its own, so its stake is a listing price alone. The rule the stake
 encodes: do not reclaim it while processes composed from that clause, agreement or process design are still
 in flight. Derive that before withdrawing:

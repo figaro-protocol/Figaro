@@ -50,7 +50,7 @@ contract MembersRegistry {
     /// @notice Deposit amount, in the native token (wei). Immutable at deploy.
     /// @dev Sybil-resistance stake, not a fee. The protocol does not
     ///      redistribute it; no party has authority to seize it. See
-    ///      `requestWithdrawal()` / `withdraw()` for the reclaim path.
+    ///      `requestWithdrawal()` / `withdraw(to)` for the reclaim path.
     uint256 public immutable registrationDeposit;
 
     /// @notice Seconds between requesting a withdrawal and being able to claim
@@ -63,8 +63,8 @@ contract MembersRegistry {
     ///      identity for the cooldown, and the capital cost of sustaining N
     ///      identities across a span of time P becomes `deposit · N · T / P`.
     ///
-    ///      The list of keys (`KeyRegistry`) needs no wait: a key holds no
-    ///      identity to recycle (`docs/DESIGN_DECISIONS.md` § 14, "Scope").
+    ///      The list of keys (`KeyRegistry`) holds a wait of its own, for its
+    ///      own reason (`docs/DESIGN_DECISIONS.md` § 41).
     uint256 public immutable withdrawalCooldown;
 
     /// @notice The block time at which `member`'s present stake began. Zero
@@ -103,9 +103,10 @@ contract MembersRegistry {
     /// @param releaseAt The block time from which `withdraw` pays it.
     event MemberWithdrawalRequested(address indexed member, uint256 amount, uint256 releaseAt);
     /// @notice `member` claimed its pending stake after the wait.
-    /// @param member The wallet paid.
+    /// @param member The member that claimed it.
+    /// @param to     The address it named to receive the stake.
     /// @param amount The stake returned, in wei.
-    event MemberWithdrawn(address indexed member, uint256 amount);
+    event MemberWithdrawn(address indexed member, address to, uint256 amount);
 
     // ── Errors ──────────────────────────────────────────────────────────
     error AlreadyRegistered();
@@ -113,6 +114,7 @@ contract MembersRegistry {
     error WrongStake();
     error NothingPending();
     error CooldownActive(uint256 releaseAt);
+    error ZeroRecipient();
     error TransferFailed();
 
     // ── Constructor ─────────────────────────────────────────────────────
@@ -155,7 +157,7 @@ contract MembersRegistry {
     /// @notice Register as a member. Requires msg.value == registrationDeposit.
     ///         Exact match prevents an excess of the native token from being trapped in the contract
     ///         (no sweep function, no owner). Deposit is reclaimable via
-    ///         requestWithdrawal() then withdraw().
+    ///         requestWithdrawal() then withdraw(to).
     /// @param metadataURI  IPFS or HTTPS URI pointing to the member's metadata JSON.
     ///                     The contract emits whatever string it is given, an
     ///                     empty one included, in public and for good: it does
@@ -216,8 +218,14 @@ contract MembersRegistry {
         emit MemberWithdrawalRequested(msg.sender, amount, unlockAt);
     }
 
-    /// @notice Claim a deposit whose cooldown has elapsed.
-    function withdraw() external {
+    /// @notice Claim a deposit whose cooldown has elapsed, to the address the
+    ///         member names.
+    /// @dev The member names the recipient because an account whose code
+    ///      refuses the native token could never receive its own stake. A
+    ///      refused transfer reverts whole, so the stake stays claimable.
+    /// @param to The address that receives the stake. Never zero.
+    function withdraw(address to) external {
+        if (to == address(0)) revert ZeroRecipient();
         uint256 unlockAt = releaseAt[msg.sender];
         if (unlockAt == 0) revert NothingPending();
         if (block.timestamp < unlockAt) revert CooldownActive(unlockAt);
@@ -226,10 +234,10 @@ contract MembersRegistry {
         delete pendingDeposit[msg.sender];
         delete releaseAt[msg.sender];
 
-        emit MemberWithdrawn(msg.sender, amount);
+        emit MemberWithdrawn(msg.sender, to, amount);
 
         if (amount > 0) {
-            (bool ok,) = msg.sender.call{value: amount}("");
+            (bool ok,) = to.call{value: amount}("");
             if (!ok) revert TransferFailed();
         }
     }

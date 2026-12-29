@@ -34,7 +34,7 @@ describe("the source: function names by record key, selectors from the SDK's ABI
             figaroCore: ["commit", "resolveProcess"],
             attestationCoordinator: ["attestAsSeller", "attestAsBuyer"],
             witnessSwapAndCommitCoordinator: ["swapAndCommit"],
-            keyRegistry: ["register", "withdrawDeposit"],
+            keyRegistry: ["register", "requestWithdrawal", "withdraw"],
             membersRegistry: ["register", "updateProfile", "requestWithdrawal", "withdraw"],
             batchVerifier: ["settleBatch"],
         });
@@ -47,17 +47,19 @@ describe("the source: function names by record key, selectors from the SDK's ABI
             sig(`commit(${TUPLE},bytes,bytes)`),
             sig(`resolveProcess(bytes32,${TUPLE}[])`),
         ]);
-        // The list of keys: registering a key under a kind, and taking its stake back.
+        // The list of keys: registering a key under a kind, asking for its
+        // stake back, and claiming it to a named address after the wait.
         expect(s.keyRegistry).toEqual([
             sig("register(bytes32,bytes32,string)"),
-            sig("withdrawDeposit(bytes32,bytes32)"),
+            sig("requestWithdrawal(bytes32,bytes32)"),
+            sig("withdraw(bytes32,bytes32,address)"),
         ]);
         expect(s.attestationCoordinator).toEqual([
             sig(`attestAsSeller(${TUPLE},bytes32,uint8,bytes32,bytes32[],bytes32)`),
             sig(`attestAsBuyer(${TUPLE},bytes32,uint8,bytes32,bytes32[],bytes32)`),
         ]);
         expect(s.membersRegistry).toEqual([
-            "0xf2c298be", "0x009299e3", "0xdbaf2145", "0x3ccfd60b",
+            "0xf2c298be", "0x009299e3", "0xdbaf2145", "0x51cff8d9",
         ]);
         // The selectors of the compiled FigaroBatchVerifier and
         // WitnessSwapAndCommitCoordinator (abi/*.json), written out: a

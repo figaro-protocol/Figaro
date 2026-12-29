@@ -83,7 +83,7 @@ certora_check() {
 # defined contract, a defined Solidity function (code-enforcement cites), or
 # a tracked or unignored file with that basename (`FigaroCoreTest.t.sol`, SDK `bonds.test.ts`).
 # `cite_resolves <name>` returns 0 when the name resolves. A `Contract.function`
-# cite (`KeyRegistry.withdrawDeposit`) that is no file basename resolves when the contract is
+# cite (`KeyRegistry.requestWithdrawal`) that is no file basename resolves when the contract is
 # defined and its file defines the function.
 cite_resolves() {
     local name="$1" c f file
@@ -135,11 +135,11 @@ self_test() {
     else echo "[formal-targets] self-test: a conf with no list entry failed without naming it — FAIL"; rc=1; fi
     rm -f "$t/certora/Gamma.conf" "$t/certora/Beta.conf"
     if certora_check "$t/runner.sh" "$t/certora" 2>/dev/null; then echo "[formal-targets] self-test: a list entry with no conf should fail — FAIL"; rc=1; else echo "[formal-targets] self-test: a list entry with no conf fails — ok"; fi
-    printf '| `KeyRegistry.withdrawDeposit`: checks |\n' > "$t/map.md"
-    if [ "$(vmap_names "$t/map.md")" = "KeyRegistry.withdrawDeposit" ]; then echo "[formal-targets] self-test: the trailing colon is not part of a cited name — ok"; else echo "[formal-targets] self-test: cited name parse — FAIL"; rc=1; fi
+    printf '| `KeyRegistry.requestWithdrawal`: checks |\n' > "$t/map.md"
+    if [ "$(vmap_names "$t/map.md")" = "KeyRegistry.requestWithdrawal" ]; then echo "[formal-targets] self-test: the trailing colon is not part of a cited name — ok"; else echo "[formal-targets] self-test: cited name parse — FAIL"; rc=1; fi
     printf 'the latest run at `ed8df9a50`: the watcher throws\n' > "$t/map.md"
     if [ -z "$(vmap_names "$t/map.md")" ]; then echo "[formal-targets] self-test: a commit hash before a colon is no cited name — ok"; else echo "[formal-targets] self-test: a commit hash was read as a cited name — FAIL"; rc=1; fi
-    if cite_resolves KeyRegistry.withdrawDeposit; then echo "[formal-targets] self-test: a Contract.function cite resolves — ok"; else echo "[formal-targets] self-test: KeyRegistry.withdrawDeposit should resolve — FAIL"; rc=1; fi
+    if cite_resolves KeyRegistry.requestWithdrawal; then echo "[formal-targets] self-test: a Contract.function cite resolves — ok"; else echo "[formal-targets] self-test: KeyRegistry.requestWithdrawal should resolve — FAIL"; rc=1; fi
     if cite_resolves KeyRegistry.noSuchFunction; then echo "[formal-targets] self-test: a Contract.function cite with no such function should not resolve — FAIL"; rc=1; else echo "[formal-targets] self-test: a Contract.function cite with no such function fails — ok"; fi
     return $rc
 }

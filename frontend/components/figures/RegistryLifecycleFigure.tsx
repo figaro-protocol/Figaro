@@ -47,10 +47,11 @@ export type RegistryLifecycleFigureProps = BaseFigureProps;
  *    "SDK/frontend refuse while commits > resolves", because the count of orders
  *    still in flight is the indexer's and "FigaroCore carries no composition
  *    provenance, so there is no on-chain hardening of this gate."
- *  - `withdrawDeposit(key)` is callable ONLY by the recorded `registeredBy`
- *    (`NotRegisteredBy`), exactly once (`AlreadyWithdrawn`), with no cooldown
- *    of any kind — one call, no waiting.
- *  - The binding is NOT cleared by that call: `bindings[key]` keeps its
+ *  - `requestWithdrawal(key)` is callable ONLY by the recorded `registeredBy`
+ *    (`NotRegisteredBy`), exactly once (`AlreadyWithdrawn`). It withdraws the
+ *    entry at once; the stake is paid by a second call, `withdraw`, after
+ *    the registry's `withdrawalCooldown`.
+ *  - The binding is NOT cleared by either call: `bindings[key]` keeps its
  *    registrant, time and URI, and only `depositWithdrawn` flips, so orders
  *    already committed still resolve
  *    while readers de-surface the entry for NEW compositions.
@@ -120,7 +121,7 @@ const CLAUSE: Machine = {
     ],
     edges: [
         { call: "register(key, contentURI)", note: "first-write-wins, exact deposit" },
-        { call: "withdrawDeposit(key)", note: "registeredBy only, once, no cooldown" },
+        { call: "requestWithdrawal(key)", note: "registeredBy only, once; stake paid after the cooldown" },
     ],
     nonTransition: [
         "no way back, and none needed: the key",

@@ -41,7 +41,7 @@ import { fetchPinnedDocument, readRegistryBinding } from "@/lib/registries/regis
 
 
 /** One registered agreement, reconstructed from the list of keys under the agreement kind's
- *  `Registered` event; `stakeWithdrawn` folds the registry's `DepositWithdrawn` events. */
+ *  `Registered` event; `stakeWithdrawn` folds the registry's `WithdrawalRequested` events. */
 export interface PublishedAgreement {
     agreementHash: `0x${string}`;
     registeredBy: `0x${string}`;

@@ -47,7 +47,7 @@ abstract contract FigaroBatchVerifierFixture is Test {
 
     function setUp() public virtual {
         sp1 = new MockSP1Verifier();
-        registry = new KeyRegistry(DEPOSIT);
+        registry = new KeyRegistry(DEPOSIT, 0);
         verifier = new FigaroBatchVerifier(address(sp1), VKEY);
         GENESIS = verifier.genesisRoot();
         vm.warp(START);

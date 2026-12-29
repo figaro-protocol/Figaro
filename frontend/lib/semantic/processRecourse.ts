@@ -1,7 +1,7 @@
 /**
  * Process-recourse resolution.
  *
- * The five-layer stack (see the on-chain-evidence paper) has one part the
+ * The five layers of recourse behind a trade (see the on-chain-evidence paper) have one part the
  * agreement names: the forum, Layer 4 (arbitration). Layers 1 (chain security),
  * 2 (bonding, with the evidence the Core emits) and 3 (co-seller coordination
  * under atomic resolution) are always on, and Layer 5 (law) stands regardless.
@@ -10,8 +10,8 @@
  *
  * This reader is OPEN-WORLD: it recognizes a recourse clause by its
  * `block.design.article === "dispute-resolution"`, never by a hardcoded field name or
- * clause id. So ANY decentralized-ADR or applicable-law clause — the two that
- * exist today, or a `figaro-arbitration-<provider>` registered tomorrow — is
+ * clause id. So ANY decentralized-ADR or applicable-law clause — one registered
+ * today, or a `figaro-arbitration-<provider>` registered tomorrow — is
  * read the instant it declares that article. The runtime surface renders each
  * clause generically from its own spec (`describeClause`); a provider's own
  * dispute UI is deep-linked from the clause spec's `block.design.composes.forumUrl`

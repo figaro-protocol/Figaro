@@ -296,7 +296,7 @@ describe("RegistryLifecycleFigure", () => {
         const text = container.textContent ?? "";
         expect(text).toContain("stake withdrawn");
         expect(text).toContain("de-surfaced for NEW compositions");
-        expect(text).toContain("registeredBy only, once, no cooldown");
+        expect(text).toContain("registeredBy only, once; stake paid after the cooldown");
         expect(text).toContain("The binding is never cleared: the key stays");
     });
 

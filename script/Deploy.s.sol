@@ -81,8 +81,8 @@ contract Deploy is DeployBase {
 
         // ── The two registries: the list of keys and the members ───
         // Deposit = staked intent (K4): registering is reclaimable via
-        // withdrawDeposit — which de-surfaces the entry. No time lock;
-        // pollution is priced by deposit × time-surfaced. Every kind of key is
+        // requestWithdrawal, which de-surfaces the entry, then withdraw after
+        // the wait. Every kind of key is
         // one entry of the one list, found by its kind and its key.
         //
         // Clauses are NOT registered here. They are pinned to IPFS + anchored
@@ -104,7 +104,7 @@ contract Deploy is DeployBase {
         // claimable in the same block, so e2e runs that register → leave →
         // re-register do not have to warp a chain they share with the
         // frontend. The cooldown's BEHAVIOR is covered in Foundry against a
-        // non-zero parameter (MembersRegistryTest), not here.
+        // non-zero parameter (MembersRegistryTest, KeyRegistryTest), not here.
         _deployRegistries(0.001 ether, 0.001 ether, 0); // devnet divergence: small stakes and no wait, the reasons above
         console.log("KeyRegistry deployed at:", _keys);
         console.log("MembersRegistry deployed at:", _members);

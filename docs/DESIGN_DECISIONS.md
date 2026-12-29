@@ -515,11 +515,12 @@ The stake is not stuck, on any reading:
   member is never held on a surface they asked to leave, so discovery removal and
   erasure of the published declaration are unaffected.
 
-**Scope**: `MembersRegistry` only. The list of keys returns an entry's stake in one
-call and needs no wait: a key holds no
-identity to recycle and no name to take. A process design's stake prices its
-designer's pay from the order fee, and a clause's or an agreement's is its
-listing price (§ 41).
+**Scope**: the reasons above are `MembersRegistry`'s. The list of keys also
+returns an entry's stake after a wait, for reasons of its own: a key holds no
+identity to recycle and no name to take, and its wait is for the processes
+already running on a withdrawn entry and for the price of taking a key
+(§ 41). A process design's stake prices its designer's pay from the order
+fee, and a clause's or an agreement's is its listing price.
 
 ---
 
@@ -900,10 +901,10 @@ chain without trusting this project's software or documents.
 
 | Piece | What it gives a stranger | Who would read it |
 |---|---|---|
-| `MembersRegistry.MemberWithdrawn(member, amount)` | The receipt of the release: the stake left the registry, to which wallet, and how much. De-surfacing is `MemberWithdrawalRequested`, which the readers fold | The member, or anyone auditing the registry's balance against its stakes |
+| `MembersRegistry.MemberWithdrawn(member, to, amount)` | The receipt of the release: the stake left the registry, whose it was, to which address, and how much. De-surfacing is `MemberWithdrawalRequested`, which the readers fold | The member, or anyone auditing the registry's balance against its stakes |
 | `MembersRegistry.liveSince(member)` | The time the member's present stake began, or zero when it has none: how long the stake has stood, which `registered(member)` does not say | Anyone who weighs a member by how long it has kept its stake in place, a process design's own reader among them |
 | `registeredAt` in the list of keys' `bindings(kind, key)` | The block timestamp at which the key was registered, which our readers test only against zero | Anyone who asks whether an agreement was on the chain before a given order committed, or who orders the registry's entries by age |
-| `amount` in the list of keys' `DepositWithdrawn`, for an entry of any kind | How much stake left the registry with this withdrawal, which the SDK's parsers skip | Anyone auditing a registry's balance against the stakes paid in and paid out, from the logs alone |
+| The list of keys' `DepositWithdrawn(kind, key, registeredBy, to, amount)`, for an entry of any kind | The receipt of the payment: the stake left the registry, whose it was, to which address, and how much. De-surfacing is `WithdrawalRequested`, which the readers fold | The registrant, or anyone auditing a registry's balance against the stakes paid in and paid out, from the logs alone |
 
 ---
 
@@ -1503,65 +1504,86 @@ and no failure text.
 
 ---
 
-## 41. A designer is paid only while its process design's stake stands; the list of keys returns a stake in one call
+## 41. A designer is paid only while its process design's stake stands; the list of keys returns a stake in two calls, with a wait between them
 
 **Pattern**: the order fee that the project's frontend and the SDK's
 `commitWithOrderFee` send with a direct-path commit pays its designer's share
 to whoever registered the order's process design, only while that
 registration's stake is live (`frontend/lib/fee/orderFee.ts`,
-`readOrderFeeRecipients`; § 62). Once the designer withdraws the stake, the
-share goes to the DAO. The list of keys returns an entry's stake in one call,
-`withdrawDeposit(kind, key)`, by the stored `registeredBy`, once, with no wait.
+`readOrderFeeRecipients`; § 62). Once the designer withdraws the entry, the
+share goes to the DAO. The list of keys returns an entry's stake in two calls
+by the stored `registeredBy`. `requestWithdrawal(kind, key)` withdraws the
+entry at once and for good, and starts the wait. `withdraw(kind, key, to)`
+pays the stake to the address the registrant names, once the registry's
+`withdrawalCooldown` has passed. The deploy scripts give the list of keys the
+same wait as the members registry: 28 days on a public network, none on the
+local chain.
 
 **Why it looks wrong**: a process design that orders still run on, whose
-designer is not paid because its stake was withdrawn, looks like pay taken
+designer is not paid because its entry was withdrawn, looks like pay taken
 back for work still in use: a process opened before the withdrawal keeps
-adding orders that name the design. And `MembersRegistry` holds its stake for
-a cooldown (§ 14), so the list of keys returning an entry's stake at once
-looks like a missing guard.
+adding orders that name the design. A wait on a key looks needless, because a
+key holds no identity to recycle, which is what the members' wait is for
+(§ 14). And a designer who releases a new version holds two stakes for the
+length of the wait.
 
 **Why it is correct**: the stake prices the registration, and it cannot be
 recovered while the registration still earns. Paying a designer after its
-stake came back would let it hold the stake only until it chose to leave and
-be paid for the design after. The withdrawal also takes the design out of the
-network-wide reads, so the frontend offers it for no new process; what it is
-still paid for is only the orders of processes already running, and those
+entry was withdrawn would let it hold the stake only until it chose to leave
+and be paid for the design after. The request also takes the design out of
+the network-wide reads, so the frontend offers it for no new process; what it
+is still paid for is only the orders of processes already running, and those
 pay the same fee, its share sent to the DAO. The order that keeps the pay is
 to keep the stake.
 
-The list of keys needs no wait. § 14's wait stops one stake being recycled
-across identities, and the list holds no identity: a key is the hash of the
-content, and the registry holds no name, so there is nothing to take but bytes
-(§ 7; what each key covers is `docs-site/site/protocol/clauses.mdx` § "The
-five hashes, and exactly what each covers"). A process design's stake prices
-its pay: the designer is paid only while it is live. A clause's or an
-agreement's stake is its listing price, and neither is paid by the fee. A
-designer releases a new version by withdrawing the old key and registering the
-new one. A wait would hold a second stake for its whole length on every
-release.
+The wait is there for two reasons, and neither is the members' reason.
 
-**The accepted residual: a key burned for the price of gas.** With a one-call
-withdrawal, a rival that sees a designer's registration in the mempool can
-register the same key first and withdraw it in the same transaction. Its stake
-comes back at once, so it pays only gas. The key stays registered and
-withdrawn for good: no order on a process design so burned pays a designer,
-and the designer's transaction reverts as a second registration. The rival can
-do so again for each new key the designer tries. The stake prices a
-front-runner that keeps the key, because that stake must stay live for the key
-to be paid; it prices nothing for one that burns the key. Nothing on the chain
-bounds the burn. The reference frontend pins the content and registers in one
-act, by its own choice, so nothing shows before the transaction reaches the
-mempool, and a private mempool hides the transaction itself.
+1. *Processes already running.* A withdrawn entry is no longer shown, so that
+   nobody builds on it, and processes opened before the request still run on
+   it and have not resolved. For the length of the wait the registrant's stake
+   is still in the registry, and the entry and its content address stay on the
+   chain for good, so those processes read what they committed to.
+2. *A key killed by a rival.* A rival that sees a designer's registration in
+   the mempool can register the same key first and withdraw it. The key then
+   stays registered and withdrawn for good: no order on a process design so
+   taken pays a designer, and the designer's transaction reverts as a second
+   registration. When the stake came back in the same transaction, this cost
+   the rival gas alone. With the wait, each key the rival takes holds a whole
+   stake of its own for the length of the wait.
+
+**The cost that is accepted.** A designer releases a new version by
+withdrawing the old key and registering the new one, so it holds two stakes
+until the old one's wait has passed. The time value of that second stake is a
+cost to every designer, taken on so that a rival bears the same cost for each
+key it takes.
+
+**The accepted residual.** The wait prices the taking of a key and does not
+prevent it: a rival willing to hold one stake per key for the wait can still
+take each key a designer tries. The reference frontend pins the content and
+registers in one act, by its own choice, so nothing shows before the
+transaction reaches the mempool, and a private mempool hides the transaction
+itself.
+
+**The recipient is named.** `withdraw` pays the address the registrant names,
+and so does `MembersRegistry.withdraw(to)`. A stake is in the network's native
+token, and an account whose code refuses a transfer of it could never take its
+own stake back if the registry could pay only the caller. No stake is left in
+a registry for that reason. The zero address is refused.
 
 **Tests**: the list of keys' suite (`test/registries/KeyRegistryTest.t.sol`:
-`test_withdrawDeposit_returnsTheStakeAndKeepsTheBinding`,
-`test_withdrawDeposit_onlyOnce`,
-`test_withdrawDeposit_onlyTheRegistrant`) holds the one-call withdrawal by the
-registrant, once; `test/registries/KeyBurnInOneTransactionTest.t.sol` holds
-the burn; the members registry's withdrawal is the two-step one of § 14. The
-fee's send (`frontend/tests/lib/orderFeeSend.test.tsx`, "a designer who
-withdrew the process design's deposit is not paid") holds the share sent to
-the DAO, at the same fee.
+`test_withdrawal_returnsTheStakeAfterTheWaitAndKeepsTheBinding`,
+`test_requestWithdrawal_marksTheEntryAtOnceAndHoldsTheStakeForTheWait`,
+`test_requestWithdrawal_onlyOnce`, `test_withdraw_paysOnce`,
+`test_withdrawal_onlyTheRegistrant`,
+`test_aRegistrantThatRefusesTheNativeTokenClaimsToAnotherAddress`)
+holds the two calls by the registrant, each once, the wait at its boundary and
+the named recipient; `test/registries/KeyBurnInOneTransactionTest.t.sol` holds
+that a key cannot be taken and its stake recovered in one transaction;
+`test/registries/HalmosKeyRegistry.t.sol` holds that no claim succeeds before
+the wait is over. The members registry's withdrawal is § 14's. The fee's send
+(`frontend/tests/lib/orderFeeSend.test.tsx`, "a designer who withdrew the
+process design's deposit is not paid") holds the share sent to the DAO, at the
+same fee.
 
 ---
 
@@ -1816,6 +1838,33 @@ relies on.
    content storage, a buyer whose commitments nobody pinned could never close,
    and every bond of the process would stay locked. The batch path must also
    emit the same event, so the two paths' events stay equal.
+
+**Why a resolved process's record is kept.** `resolveProcess` zeroes
+`activeOrderCount` and leaves `rootBuyer`, `token` and `runningTotal` in place,
+and it writes each order's status to 2 where it could clear it. Deleting the
+three words would return some gas to the buyer, and it is not done, for four
+reasons.
+
+1. Other contracts read the record. A contract composed with a process reads
+   `processes(processId)` to learn its buyer and its token, after the
+   resolution as before it.
+2. A resolved process must read differently from one that never existed. With
+   the record deleted, both would read as zero, and a later order signed for a
+   resolved process would be refused as `UnknownProcess`, the answer a process
+   that never existed gets.
+3. The record is the second guard against a replayed commitment. A root
+   commitment signed once is refused a second time by its order's status
+   (`DuplicateCommitment`), and before that by the record, which is still
+   there (`ProcessAlreadyExists`). With the record deleted, the order's status
+   would be the only guard.
+4. The proof program mirrors `ProcessAlreadyResolved`. Changing when it is
+   raised changes the program, and so the verification key that a deployed
+   verifier accepts for good.
+
+The saving would be three words for each process. The one word for each order
+must stay whatever is done with the process's record, because it is what
+refuses a commitment signed once from committing twice. The chain's state
+grows by one word for each order, and that is the price of the replay guard.
 
 **Tests**: `test/core/kernel/FigaroCoreTest.t.sol` —
 `test_resolve_listRepeatingAnOrder_twoOrders_reverts`,
@@ -2664,7 +2713,7 @@ which pays its designer, the DAO and the founder.
 | 38 | This number names no decision | — | — | — |
 | 39 | `AttestBuyer` signs `processId` beside `orderHash`; `AttestSeller` does not | batch-path/evidence | The seller's message looks one field short | `orderHash = keccak256(processId ‖ structHash)` binds the process on every path, and both ids derive from the one target commitment; the buyer's extra field adds nothing to what is bound, and changing a type changes every signature and the verification key |
 | 40 | The reference frontend reads a clause spec only when its bytes hash to the CID in the registered URI | frontend/reader | The key already anchors everything a party signs, and the registry accepts any URI | The key leaves the `block` out, so without the CID the `block` read is the transport's choice; with it, the registrant's; a URI form the frontend cannot recompute is the unchecked transport, so it is refused |
-| 41 | A designer is paid only while its process design's stake stands; the list of keys returns a stake in one call | registry/order fee | A design still in use whose designer goes unpaid looks like pay taken back; no wait beside the members' cooldown looks like a missing guard | The stake prices the registration and cannot be recovered while the registration is paid; the withdrawal de-surfaces the design, and the share goes to the DAO at the same fee. A key holds no identity and no name, only bytes (§ 7); a wait would hold a second stake on every new version. Accepted residual: a rival can register a key and withdraw it in one transaction for gas, burning it, once per key tried; nothing on the chain bounds it; the reference frontend pins and registers in one act, by its own choice |
+| 41 | A designer is paid only while its process design's stake stands; the list of keys returns a stake in two calls, with a wait between them | registry/order fee | A design still in use whose designer goes unpaid looks like pay taken back; a wait on a key that holds no identity looks needless, and a new version holds two stakes for its length | The stake prices the registration and cannot be recovered while the registration is paid; the request de-surfaces the design, and the share goes to the DAO at the same fee. The wait leaves the stake in place while processes already running on the entry resolve, and makes a rival that takes a key hold a whole stake for the wait, where one call cost it gas. The stake is paid to the address the registrant names, so an account that refuses the native token loses none. Accepted cost: a second stake during the wait on every new version. Accepted residual: the wait prices the taking of a key and does not prevent it; the reference frontend pins and registers in one act, by its own choice |
 | 42 | A pattern past a size is refused at parse, and long values are refused rather than run | spec format/clause validation | The SDK is linear in the value, so a limit looks like a skip; a matching value or list can be refused; the fuller count refuses patterns a narrower count would admit | Linear is not cheap: the cost per character is the automaton's size, which the fuller count measures; a skip leaves a signed term unchecked, a refusal keeps every admitted term checked; the budgets bound the checking tool's own work on any spec, and the published format states them so every tool gives one verdict |
 | 43 | This number names no decision | — | — | — |
 | 44 | A pattern-checked value is printable ASCII | spec format/clause validation | A designer writing in another script cannot pattern-check a value, which reads as a Latin bias | Regex libraries in different languages classify and count characters differently outside ASCII, and every tool that applies the published format must give one verdict; a pattern is for a code, free text is bounded by `maxLength` and takes any script |
