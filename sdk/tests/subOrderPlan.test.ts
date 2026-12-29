@@ -120,6 +120,42 @@ describe("planSubOrderSellers", () => {
     });
 });
 
+describe("planSubOrderSellers: every sub-order, each with a bound seller", () => {
+    const planOver = (
+        entries: readonly (readonly [string, readonly string[]])[],
+        coSellerBindings: BoundProcessDesignPlanInput["coSellerBindings"],
+    ) => planSubOrderSellers({
+        coSellerBindings,
+        hydratedProcessDesign: hydrateAuthored({
+            name: "Planned",
+            agreements: entries.map(([id, follows]) => ({ id, clauses: { [PROX]: {} }, follows: [...follows] })),
+        }),
+    });
+
+    it("plans a sub-order whose id sorts before the root's", () => {
+        const plan = planOver([["b", []], ["a", ["b"]], ["c", ["b"]]], processDesign.coSellerBindings);
+        expect(plan.map((p) => p.node.nodeId)).toEqual(["a", "c"]);
+    });
+
+    it("gives every order a bound wallet and its named item when orders outnumber the wallets", () => {
+        const itemIds = { [SWIFT.toLowerCase()]: "kit-rivets", [MERCATO.toLowerCase()]: "kit-assemble" };
+        const plan = planOver(
+            [["root", []], ["B", ["root"]], ["C", ["root"]], ["D", ["root"]]],
+            [{ clauseKey: PROX, addresses: [SWIFT, MERCATO], itemIds }],
+        );
+        expect(plan).toHaveLength(3);
+        for (const { seller, itemId } of plan) {
+            expect([SWIFT, MERCATO]).toContain(seller);
+            expect(itemId).toBe(itemIds[seller!.toLowerCase()]);
+        }
+    });
+
+    it("gives a null seller for a binding with no wallet", () => {
+        const plan = planOver([["root", []], ["B", ["root"]]], [{ clauseKey: PROX, addresses: [] }]);
+        expect(plan.map(({ seller, itemId }) => [seller, itemId])).toEqual([[null, null]]);
+    });
+});
+
 describe("a co-seller binding that names an item in the co-seller's catalog", () => {
     // Swift publishes two items; the binding names the second for Swift and
     // nothing for Mercato.
@@ -185,6 +221,21 @@ describe("a co-seller binding that names an item in the co-seller's catalog", ()
         const p = resolveSubOrderPricing({
             node: planned("B").node, seller: SWIFT, itemId: "kit-rivets",
             sellerCatalogs: off, tokenDecimals: 18, specs: NO_SPECS,
+        });
+        expect(p.issue).toBe("named-item-not-offered");
+        expect(p.payment).toBe(0n);
+    });
+
+    it("an item named \"\" is named: the plan hands it on and pricing refuses it", () => {
+        const emptyName: BoundProcessDesignPlanInput = {
+            ...named,
+            coSellerBindings: [{ clauseKey: PROX, addresses: [SWIFT, MERCATO], itemIds: { [SWIFT.toLowerCase()]: "" } }],
+        };
+        const { node, seller, itemId } = planSubOrderSellers(emptyName).find((p) => p.node.nodeId === "B")!;
+        expect(itemId).toBe("");
+        const p = resolveSubOrderPricing({
+            node, seller: seller!, itemId: itemId!,
+            sellerCatalogs: twoItemCatalogs, tokenDecimals: 18, specs: NO_SPECS,
         });
         expect(p.issue).toBe("named-item-not-offered");
         expect(p.payment).toBe(0n);
@@ -288,6 +339,12 @@ describe("resolveSubOrderPricing — rate items", () => {
 
     it("checkout-quantity without an entered value is unresolvable, never defaulted", () => {
         const p = priceRate("checkout-quantity", {});
+        expect(p.payment).toBe(0n);
+        expect(p.issue).toBe("unresolvable-quantity");
+    });
+
+    it.each([0, -5, Number.NaN, Number.POSITIVE_INFINITY])("checkout-quantity with an entered %s is unresolvable, never billed as one unit", (checkoutQuantity) => {
+        const p = priceRate("checkout-quantity", {}, { checkoutQuantity });
         expect(p.payment).toBe(0n);
         expect(p.issue).toBe("unresolvable-quantity");
     });
@@ -416,6 +473,12 @@ describe("the rate-quantity source registry", () => {
         expect(listRateQuantitySources()).toContainEqual({ source: "acme-unlabeled", label: "acme-unlabeled" });
     });
 
+    it("keeps a source's label when it is registered again without one", () => {
+        registerRateQuantitySource("acme-relabeled", () => 1, { label: "Relabeled" });
+        registerRateQuantitySource("acme-relabeled", () => 2);
+        expect(listRateQuantitySources()).toContainEqual({ source: "acme-relabeled", label: "Relabeled" });
+    });
+
     it("lets the last registration win", () => {
         const second = () => 2;
         registerRateQuantitySource("acme-replaced", () => 1);
@@ -504,6 +567,20 @@ describe("order-geodistance — the endpoints the spec marks", () => {
         expect(geodistance({ [GEO]: geo, [ROUTE.clauseKey]: route }, specs)).toBeNull();
     });
 
+    it("reads no distance when the committed standard is a list holding geohash", () => {
+        const specs = specSourceOf([ROUTE]);
+        expect(geodistance({ [ROUTE.clauseKey]: { cellSystem: ["geohash"], pickupCell: SF, dropoffCell: LA } }, specs)).toBeNull();
+    });
+
+    it("reads no distance when two marked clauses have an unloaded one between them", () => {
+        const specs = specSourceOf([ROUTE, viewOf(rawSpecOf("figaro-geolocation"))]);
+        expect(geodistance({
+            [ROUTE.clauseKey]: { cellSystem: "geohash", pickupCell: SF, dropoffCell: SF },
+            [EMISSIONS]: {},
+            [GEO]: { geocodeStandard: "geohash", origin: SF, destination: LA },
+        }, specs)).toBeNull();
+    });
+
     it("prices from the one marked clause when another clause carries unmarked geohash fields", () => {
         const unmarked = strangerView("acme-unmarked-route", ROUTE_FIELDS);
         const specs = specSourceOf([ROUTE, unmarked]);
@@ -590,6 +667,22 @@ describe("booking-window — the window the spec marks", () => {
         expect(bookingHours({ [RENTAL.clauseKey]: { pickUpAt: NINE, returnBy: NINE } }, specs)).toBeNull();
     });
 
+    it("reads the hours as the end less the start, over any span", () => {
+        expect(bookingHours(
+            { [RENTAL.clauseKey]: { pickUpAt: "1985-01-01T00:00:00Z", returnBy: "2026-01-01T00:00:00Z" } },
+            specSourceOf([RENTAL]),
+        )).toBe(359_400);
+    });
+
+    it.each([
+        ["a number", 2027],
+        ["a list of one text", ["2027-01-01T00:00:00Z"]],
+    ])("reads no window when the start or the end is %s", (_label, instant) => {
+        const specs = specSourceOf([RENTAL]);
+        expect(bookingHours({ [RENTAL.clauseKey]: { pickUpAt: instant, returnBy: "2028-01-01T00:00:00Z" } }, specs)).toBeNull();
+        expect(bookingHours({ [RENTAL.clauseKey]: { pickUpAt: NINE, returnBy: instant } }, specs)).toBeNull();
+    });
+
     it("prices a clause with three date-time fields by the two its mark names", () => {
         const three = strangerView("acme-legs", [instantField("aAt"), instantField("bAt"), instantField("cAt")],
             { timeWindow: { start: "aAt", end: "cAt" } });
@@ -619,6 +712,7 @@ describe("booking-window — the window the spec marks", () => {
         ["names a field the spec does not declare", [instantField("fromAt"), instantField("toAt")], { start: "fromAt", end: "untilAt" }],
         ["names one field twice", [instantField("fromAt"), instantField("toAt")], { start: "fromAt", end: "fromAt" }],
         ["names a field that declares another format", [instantField("fromAt"), { name: "toText", type: "string", required: true, format: "date" }], { start: "fromAt", end: "toText" }],
+        ["names a field that declares a format sorting after iso-datetime", [instantField("fromAt"), { name: "toText", type: "string", required: true, format: "local-datetime" }], { start: "fromAt", end: "toText" }],
         ["names a field that declares no format", [instantField("fromAt"), { name: "toText", type: "string", required: true }], { start: "fromAt", end: "toText" }],
     ])("reads no window from a mark that %s", (_label, fields, timeWindow) => {
         const bad = strangerView("acme-bad-window", fields as FieldDoc[], { timeWindow });

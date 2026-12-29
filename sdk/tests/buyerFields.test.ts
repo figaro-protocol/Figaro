@@ -180,20 +180,23 @@ const REMARK: ProjectionSpecView = {
     fields: [{ name: "note", type: "string", required: true }],
 };
 
+/** What `fillBuyerFields` threw for these orders. */
+function refusalOf(orders: Parameters<typeof fillBuyerFields>[0], source: Parameters<typeof fillBuyerFields>[1], values: BuyerFieldValues): BuyerFieldsError {
+    try {
+        fillBuyerFields(orders, source, values);
+    } catch (e) {
+        expect(e).toBeInstanceOf(BuyerFieldsError);
+        return e as BuyerFieldsError;
+    }
+    throw new Error("fillBuyerFields did not refuse");
+}
+
 describe("fillBuyerFields: a field name belongs to one clause's spec", () => {
     const withRemark = specSourceOf([ROUTE, TERMS, LOG, REMARK]);
     const both = { nodeId: "agreement-0", clauses: { [KEY_ROUTE]: { grid: "geohash" }, [KEY_REMARK]: {} } };
     const ends = { pickupCell: "a", dropoffCell: "b" };
 
-    function refusal(values: BuyerFieldValues): BuyerFieldsError {
-        try {
-            fillBuyerFields([both], withRemark, values);
-        } catch (e) {
-            expect(e).toBeInstanceOf(BuyerFieldsError);
-            return e as BuyerFieldsError;
-        }
-        throw new Error("fillBuyerFields did not refuse");
-    }
+    const refusal = (values: BuyerFieldValues) => refusalOf([both], withRemark, values);
 
     it("refuses a bare name two clauses of one order make the buyer's, naming the field and both clauses", () => {
         const error = refusal({ all: { fields: { ...ends, note: "dock 4" } } });
@@ -260,5 +263,82 @@ describe("fillBuyerFields: a field name belongs to one clause's spec", () => {
             { clauseKey: KEY_TERMS, field: "vehicle" },
             { clauseKey: KEY_ROUTE, field: "grid" },
         ]);
+    });
+});
+
+describe("fillBuyerFields: a value goes where it was addressed, or is refused", () => {
+    const KEY_MEMO = `0x${"f6".repeat(32)}` as const;
+    const KEY_PAIR = `0x${"a7".repeat(32)}` as const;
+    const MEMO: ProjectionSpecView = { ...REMARK, clauseKey: KEY_MEMO, clauseId: "stranger-memo" };
+    /** Two required buyer fields, the first of them named as the remark's is. */
+    const PAIR: ProjectionSpecView = {
+        ...REMARK,
+        clauseKey: KEY_PAIR,
+        clauseId: "stranger-pair",
+        fields: [{ name: "note", type: "string", required: true }, { name: "ref", type: "string", required: true }],
+    };
+    const source = specSourceOf([ROUTE, TERMS, REMARK, MEMO, PAIR]);
+    const orderOf = (...keys: string[]) => ({ nodeId: "agreement-0", clauses: Object.fromEntries(keys.map((key) => [key, {}])) });
+
+    it("refuses a bare name that three clauses of one order make the buyer's", () => {
+        const error = refusalOf(
+            [orderOf(KEY_ROUTE, KEY_REMARK, KEY_MEMO)],
+            source,
+            { all: { fields: { pickupCell: "a", dropoffCell: "b", note: "dock 4" } } },
+        );
+        expect(error.ambiguous.map((a) => [a.field, a.clauses.map((c) => c.clauseKey)])).toEqual([["note", [KEY_ROUTE, KEY_REMARK, KEY_MEMO]]]);
+    });
+
+    it("refuses an empty per-order text given by a bare name two clauses hold", () => {
+        const error = refusalOf(
+            [orderOf(KEY_REMARK, KEY_MEMO)],
+            source,
+            { byOrder: { "agreement-0": { fields: { note: "" } } } },
+        );
+        expect(error.ambiguous.map((a) => a.field)).toEqual(["note"]);
+    });
+
+    it.each([
+        ["a key sorting before the order's one clause", KEY_REMARK, KEY_ROUTE],
+        ["a key sorting after the order's one clause", KEY_REMARK, KEY_MEMO],
+    ])("refuses a per-order value addressed to %s, which the order does not compose", (_label, composed, addressed) => {
+        const error = refusalOf(
+            [orderOf(composed)],
+            source,
+            { all: { fields: { note: "x" } }, byOrder: { "agreement-0": { byClause: { [addressed]: { note: "lost" } } } } },
+        );
+        expect(error.refused).toEqual([{ nodeId: "agreement-0", clauseKey: addressed, field: "note" }]);
+    });
+
+    it("writes a per-order value addressed to each of two clauses", () => {
+        const filled = fillBuyerFields([orderOf(KEY_REMARK, KEY_MEMO)], source, {
+            byOrder: { "agreement-0": { byClause: { [KEY_REMARK]: { note: "one" }, [KEY_MEMO]: { note: "two" } } } },
+        });
+        expect(filled["agreement-0"]).toEqual({ [KEY_REMARK]: { note: "one" }, [KEY_MEMO]: { note: "two" } });
+    });
+
+    it("takes a bare name beside a value addressed to each clause, one for the one order and empty", () => {
+        const filled = fillBuyerFields([orderOf(KEY_REMARK, KEY_MEMO)], source, {
+            all: { fields: { note: "unused" }, byClause: { [KEY_REMARK]: { note: "dock 4" } } },
+            byOrder: { "agreement-0": { byClause: { [KEY_MEMO]: { note: "" } } } },
+        });
+        expect(filled["agreement-0"]).toEqual({ [KEY_REMARK]: { note: "dock 4" }, [KEY_MEMO]: { note: "" } });
+    });
+
+    it("names the error BuyerFieldsError", () => {
+        expect(refusalOf([orderOf(KEY_REMARK)], source, {}).name).toBe("BuyerFieldsError");
+    });
+
+    it("names a missing field of the clause that follows an unread one", () => {
+        const unfetched = `0x${"d4".repeat(32)}` as const;
+        const error = refusalOf([orderOf(unfetched, KEY_REMARK)], source, {});
+        expect(error.unread).toEqual([{ nodeId: "agreement-0", clauseKey: unfetched }]);
+        expect(error.missing.map((m) => [m.clauseKey, m.field])).toEqual([[KEY_REMARK, "note"]]);
+    });
+
+    it("names an ambiguous field once, as ambiguous, and still names the missing field after it", () => {
+        const error = refusalOf([orderOf(KEY_PAIR, KEY_REMARK)], source, { all: { fields: { note: "x" } } });
+        expect(error.ambiguous.map((a) => a.field)).toEqual(["note"]);
+        expect(error.missing.map((m) => [m.clauseKey, m.field])).toEqual([[KEY_PAIR, "ref"]]);
     });
 });
