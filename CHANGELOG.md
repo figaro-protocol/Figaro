@@ -23,8 +23,9 @@ builder inherits the Core's in turn to design Ricardian contracts, and the archi
 barrier to building one. It says the
 layers are that builder's path outward from the Core, not a way to sort code, and that a repeat is never
 removed by moving code into the Core's folders or by joining two layers' files. It gives the argument
-the inside-out firm arrives from: Figaro brings down what an agreement costs to write, administer and
-dispute, so a firm's processes can be published for anyone and the firm is no longer needed. `docs/LEXICON.md` gains the outside word
+the inside-out firm arrives from, the Coasean collapse, and names the paper that owns it. Its rule on the
+papers now tells an agent to read them for why Figaro exists and what it is for, and never for what the code
+does. `docs/LEXICON.md` gains the outside word
 "Ricardian contract", with its sense and Figaro's counterpart, the agreement, and rows for dispute
 resolution, peer enforcement and data ownership.
 

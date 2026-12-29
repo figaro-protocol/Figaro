@@ -23,17 +23,22 @@ that owns it; read that document before working on the subject.
   site alike, and what is added on top keeps its own folder. Never move code into the Core's folders,
   and never join two layers' files into one, to remove a repeat. A repeat that stands in two layers
   stays.
-- **Why the firm is no longer needed.** An agreement costs something to write, to administer and to
-  dispute. Those costs are why trade is organised inside firms and leans on institutions. Figaro brings
-  them down. The Core secures the consideration. The clauses reduce what one party knows and the other
-  does not. The two mechanisms make keeping one's word each party's best reply, so fewer disputes
-  arise, and those that do go to a forum the parties hold to be just. A process that is cheap to agree
-  and safe to run between strangers can be published and used by anyone, anywhere. When a firm's
-  processes are all available that way, the firm and its overhead are no longer needed to manage them
-  or the data they produce. What stays is a legal wrapper around the asset that controls the wallet
-  address. The economies built on those processes no longer depend on institutions, and their members
-  hold them to be more just. Institutions, the legacy ones and the prospective ones alike, are
-  satisfied through the data layer.
+- **The Coasean collapse.** Using the market costs something: finding a counterparty, negotiating
+  with one, and making the agreement good. Those costs are why trade is organised inside firms, and
+  why the apparatus around a firm exists: registration, accounts, audit, filings, counsel and
+  litigation, so that a stranger can believe it. Figaro brings them down, and the third is where the
+  collapse happens. The Core secures the consideration. The clauses reduce what one party knows and
+  the other does not. The two mechanisms make keeping one's word each party's best reply before the
+  trade, so fewer disputes arise, and those that do go to a forum the parties hold to be just. What
+  forms is an institution that lasts one process: its terms are the signed clauses, its evidence the
+  attestations, its books the data it leaves, its close the buyer's resolution. Its design is
+  published once and used by anyone, anywhere. The firm and its overhead are then no longer needed to
+  manage the processes or the data they produce. What remains of the firm is a legal wrapper around
+  the asset that controls the wallet address, which a jurisdiction recognises as able to hold title,
+  to be licensed and to be taxed. The economies built on those processes no longer depend on
+  institutions, and their members hold them to be more just. Institutions, the legacy ones and the
+  prospective ones alike, are satisfied through the data layer.
+  `frontend/app/(marketing)/papers/transaction-scoped-institutions`
 - **The firm turned inside out** is where that argument arrives, told to a reader who comes from a
   firm. If you find yourself reasoning from a firm, turn it inside out, then read outward from the
   Core, layer by layer:
@@ -55,9 +60,9 @@ that owns it; read that document before working on the subject.
 
   Nothing sits in the centre: no operator, no price list, no central data. Economics here means Nash
   equilibria that build trust, not finance: a product works if it keeps its own and leaves the Core's
-  two intact. Figaro lowers what an agreement costs its parties. It is not a cheaper firm: never
-  present it as a firm's competitor or set its price beside a firm's. `docs/THEORY.md`,
-  `docs/OPEN_WORLD.md`, `docs/DATA_LAYER.md`
+  two intact. Figaro lowers what an agreement costs its parties. It is not a finance product sold
+  against firms: never set its figures beside a firm's price or a market rate as if the firm were
+  still there. `docs/THEORY.md`, `docs/OPEN_WORLD.md`, `docs/DATA_LAYER.md`
 - **Bonds:** the buyer locks twice the payment, each seller twice the running total through its order.
   Only the buyer resolves, and every order resolves together. There is no fee, owner, timeout or
   cancellation, and adding an exit breaks the mechanism. `docs/THEORY.md`
@@ -87,8 +92,11 @@ that owns it; read that document before working on the subject.
   design's designer, 30% to the DAO, 10% to the founder. The Core knows nothing of it.
   `docs/DESIGN_DECISIONS.md` section 62
 - **Names:** `docs/LEXICON.md` has the one name for each thing.
-- **Papers** (`frontend/app/(marketing)/papers/`) contain known errors. Never take a fact about the
-  system from them, and read one only when asked.
+- **Papers** (`frontend/app/(marketing)/papers/`) hold the argument: why Figaro exists, what it is
+  for, and where it stands in economics, law and governance. Read them for that, before asking the
+  maintainer, and before writing about purpose anywhere. `frontend/app/(marketing)/_lib/paperGroups.ts`
+  lists each paper with a summary. They contain known errors about the code: never take from a paper
+  what a contract, the SDK, the prover or the site does. For that, read the code and `docs/`.
 
 Before calling something missing, wrong or contradictory, search the repository for the subject and
 read every document and contract that covers it.
