@@ -15,6 +15,14 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### SDK: an agent's fetch of a DID document refuses three more ranges of internal addresses
+
+The check of internal hosts in `sdk/src/agent/did.ts` runs before an agent fetches another agent's
+`did:web` document or posts to an offer endpoint. It now also refuses a private IPv4 address written in
+the form a NAT64 gateway translates (`64:ff9b::/96`), the site-local range (`fec0::/10`) and multicast
+(`ff00::/8`). The first matters to an agent on a network that is IPv6 only, which reaches its operator's
+private IPv4 addresses through such a gateway. A public address in the NAT64 form still passes.
+
 ### SDK: eight defects in the readers of a DID document, a clause spec and an agreement
 
 Found by the reading of the SDK's uncaught mutants (issue #631). Each was run. None lost tokens, and none
