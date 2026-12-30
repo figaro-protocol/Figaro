@@ -225,9 +225,10 @@ async function resolveBatchProvenance(
     // The verifier that holds the order is the one whose log names it: the
     // commit's emitter, else the emitter of its first attestation. It is the
     // live verifier or one the deployment replaced; any other address is no
-    // verifier of this deployment, and binds nothing.
+    // verifier of this deployment, and binds nothing. A log that names no
+    // address was read at the live verifier.
     const holder = emitter ?? (attestations[0] as { address?: string } | undefined)?.address ?? null;
-    const verifier = getBatchVerifiers().find((v) => hexEqual(v, holder));
+    const verifier = holder === null ? getBatchVerifiers()[0] : getBatchVerifiers().find((v) => hexEqual(v, holder));
     if (!verifier) return null;
 
     // The vkey is what makes the proof checkable by the reader; report it when
