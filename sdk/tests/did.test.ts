@@ -5,6 +5,7 @@ import {
     validateDidDocument,
     resolveDidWeb,
     assertSafeResolutionUrl,
+    isBlockedHost,
     extractEthereumAddresses,
     extractServiceEndpoints,
     didDocumentMatchesAddress,
@@ -350,6 +351,20 @@ describe("didDocumentMatchesAddress", () => {
         ).toBe(true);
     });
 
+    it("matches no address on a chain the document does not name", () => {
+        expect(didDocumentMatchesAddress(exampleDocument("controller", 1), ADDRESS, 31337)).toBe(false);
+        expect(didDocumentMatchesAddress(exampleDocument("controller", 1), ADDRESS)).toBe(true);
+    });
+
+    it("reads an account only from the recovery method, and only when it carries an account id", () => {
+        const method = doc.verificationMethod![0];
+        const of = (change: Record<string, unknown>) => ({ ...doc, verificationMethod: [{ ...method, ...change }] }) as unknown as DIDDocument;
+        expect(extractEthereumAddresses(of({ type: "JsonWebKey2020" }))).toEqual([]);
+        expect(extractEthereumAddresses(of({ type: "Ed25519VerificationKey2020" }))).toEqual([]);
+        expect(extractEthereumAddresses(of({ blockchainAccountId: undefined }))).toEqual([]);
+        expect(extractEthereumAddresses(of({}))).toEqual([{ address: ADDRESS, chainId: 31337 }]);
+    });
+
     it("matches with correct chain ID", () => {
         expect(
             didDocumentMatchesAddress(
@@ -425,6 +440,35 @@ describe("resolveDidWeb", () => {
             "https://example.com/sellers/alice/did.json",
             expect.anything(),
         );
+    });
+
+    it("refuses an identifier with no host, and an internal host, before any request", async () => {
+        const mockFetch = vi.fn();
+        for (const did of ["did:web:", "did:web::example.com", "did:web:0.0.0.0", "did:web:localhost.", "did:web:%5Bfd12%3A%3A1%5D"]) {
+            const result = await resolveDidWeb(did, mockFetch);
+            expect(result.document, did).toBeNull();
+            expect(result.error, did).toEqual(expect.any(String));
+        }
+        expect(mockFetch).not.toHaveBeenCalled();
+    });
+
+    it("answers with an error, and never throws, for a document it cannot use", async () => {
+        const answer = (body: string) => resolveDidWeb("did:web:example.com", vi.fn().mockResolvedValue(new Response(body)));
+        for (const body of ["", "{", "null", "5", "[]", JSON.stringify({ ...validDoc, service: [null] }), JSON.stringify({ ...validDoc, verificationMethod: [null] }), JSON.stringify({ ...validDoc, id: 5 }), JSON.stringify({ ...validDoc, id: "" })]) {
+            const result = await answer(body);
+            expect(result.document, body).toBeNull();
+            expect(result.error, body).toEqual(expect.any(String));
+        }
+        expect((await answer("")).error).toBe("DID Document is not valid JSON");
+        expect((await answer("{")).error).toBe("DID Document is not valid JSON");
+    });
+
+    it("says the read failed, not that the JSON is bad, when the body breaks off", async () => {
+        const broken = new Response(new ReadableStream<Uint8Array>({
+            pull(controller) { controller.error(new Error("connection reset")); },
+        }));
+        const result = await resolveDidWeb("did:web:example.com", vi.fn().mockResolvedValue(broken));
+        expect(result).toEqual({ document: null, error: "Failed to read DID Document: connection reset" });
     });
 
     it("returns error for non-did:web", async () => {
@@ -671,6 +715,71 @@ describe("assertSafeResolutionUrl", () => {
         // The addresses beside those ranges that name a public host.
         expect(() => assertSafeResolutionUrl("https://[2001:4860:4860::8888]/x")).not.toThrow();
         expect(() => assertSafeResolutionUrl("https://[fe7f::1]/x")).not.toThrow();
+    });
+});
+
+// ── isBlockedHost: each range at its edges, and each spelling ────────────────
+
+describe("isBlockedHost", () => {
+    it("refuses the unspecified IPv4 address and its whole range", () => {
+        for (const host of ["0.0.0.0", "0.1.2.3", "0.255.255.255"]) expect(isBlockedHost(host), host).toBe(true);
+        expect(() => assertSafeResolutionUrl("https://0.0.0.0/x")).toThrow(/internal host/);
+    });
+
+    it("passes the public IPv4 addresses that stand beside each refused range", () => {
+        for (const host of [
+            "1.1.1.1", "1.64.1.1", "1.168.1.1", "1.254.1.1", // a refused second byte under another first byte
+            "9.255.255.255", "11.0.0.0", // beside 10.0.0.0/8
+            "100.63.255.255", "100.128.0.0", "104.16.0.1", // beside 100.64.0.0/10
+            "126.255.255.255", "128.0.0.0", // beside 127.0.0.0/8
+            "151.101.1.1",
+            "169.0.1.1", "169.253.255.255", "169.255.1.1", "170.254.1.1", // beside 169.254.0.0/16
+            "172.15.255.255", "172.32.0.0", "173.16.0.1", // beside 172.16.0.0/12
+            "192.0.1.1", "192.167.255.255", "192.169.1.1", "193.168.1.1", // beside 192.168.0.0/16
+        ]) {
+            expect(isBlockedHost(host), host).toBe(false);
+        }
+    });
+
+    it("refuses the first and the last address of each private IPv4 range", () => {
+        for (const host of [
+            "10.0.0.0", "10.255.255.255", "100.64.0.0", "100.127.255.255", "127.0.0.0", "127.255.255.255",
+            "169.254.0.0", "169.254.255.255", "172.16.0.0", "172.31.255.255", "192.168.0.0", "192.168.255.255",
+        ]) {
+            expect(isBlockedHost(host), host).toBe(true);
+        }
+    });
+
+    it("refuses a private IPv6 address written with all eight groups", () => {
+        for (const host of ["fd12:3456:789a:1:2:3:4:5", "fc00:0:0:0:0:0:0:1", "fe80:0:0:0:1:2:3:4", "0:0:0:0:0:0:0:1", "0:0:0:0:0:0:0:0"]) {
+            expect(isBlockedHost(host), host).toBe(true);
+        }
+        expect(() => assertSafeResolutionUrl("https://[fd12:3456:789a:1:2:3:4:5]/x")).toThrow(/internal host/);
+    });
+
+    it("refuses an inward IPv4 address inside IPv6, as a lookup writes it and as a URL gives it", () => {
+        for (const host of ["::ffff:127.0.0.1", "::ffff:169.254.169.254", "::ffff:10.0.0.1", "::127.0.0.1", "::7f00:1", "::ffff:7f00:1", "64:ff9b::127.0.0.1"]) {
+            expect(isBlockedHost(host), host).toBe(true);
+        }
+    });
+
+    it("refuses a private IPv6 address whose last 32 bits are written as a public IPv4 address", () => {
+        for (const host of ["fd12:1:2:3:4:5:8.8.8.8", "fe80::8.8.8.8"]) expect(isBlockedHost(host), host).toBe(true);
+    });
+
+    it("passes a public IPv6 address in each spelling", () => {
+        for (const host of ["2606:4700:4700::1111", "2001:db8:1:1:1:1:1:1", "::ffff:8.8.8.8", "::ffff:808:808", "2001:4860:4860:0:0:0:0:8888"]) {
+            expect(isBlockedHost(host), host).toBe(false);
+        }
+        expect(() => assertSafeResolutionUrl("https://[2606:4700:4700::1111]/x")).not.toThrow();
+        expect(() => assertSafeResolutionUrl("https://[2001:db8:1:1:1:1:1:1]/x")).not.toThrow();
+    });
+
+    it("reads a host in capitals and an IPv6 host in brackets as the same host", () => {
+        expect(isBlockedHost("LOCALHOST")).toBe(true);
+        expect(isBlockedHost("[::1]")).toBe(true);
+        expect(isBlockedHost("[FD12::1]")).toBe(true);
+        expect(isBlockedHost("EXAMPLE.COM")).toBe(false);
     });
 });
 

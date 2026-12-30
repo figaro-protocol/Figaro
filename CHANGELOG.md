@@ -21,6 +21,13 @@ The page `/registries` and the caption of its lifecycle figure said a clause's, 
 process design's stake is withdrawn in a single call with no waiting. Since the registries were changed
 it returns in two calls: the request ends the surfacing at once, and the stake is paid after the
 cooldown fixed at deployment. Both sentences now say so.
+### SDK: a DID document whose body breaks off is reported as a failed read
+
+`resolveDidWeb` answered "DID Document is not valid JSON" when the body of the response broke off part
+way. The fetch had failed, and the JSON was never read. It now answers "Failed to read DID Document",
+with the cause. `sdk/tests/did.test.ts` gains 13 tests of the check of internal hosts and of the
+resolver: each refused range at its first and last address with the public addresses beside it, each
+spelling of an IPv6 address, and each document the resolver cannot use.
 
 ### SDK: an agent's fetch of a DID document refuses three more ranges of internal addresses
 
