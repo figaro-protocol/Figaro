@@ -22,6 +22,7 @@ import {
 import { SequencerClient } from "@figaro-protocol/sdk/agent";
 import { readStorage, removeStorage, writeStorage } from "@/lib/shared/storage";
 import { hexEqual } from "@/lib/shared/evm";
+import { getBatchVerifiers } from "@/lib/core/batchVerifiers";
 import { getBatchVerifier } from "@/lib/core/contracts";
 import { pathContract } from "@/lib/core/signedCommitment";
 
@@ -115,10 +116,11 @@ interface ContractReader {
     readContract(args: { address: `0x${string}`; abi: typeof BATCH_VERIFIER_ABI; functionName: "programVKey" }): Promise<unknown>;
 }
 
-/** The key the deployment's batch verifier holds (`programVKey`, immutable).
+/** The key a batch verifier holds (`programVKey`, immutable): `verifier`'s,
+ *  else the deployment's live verifier's. Each verifier holds its own key, so
+ *  a relay for a replaced verifier is checked against that verifier's.
  *  Throws when the deployment names no verifier or the read fails. */
-export async function readProgramVKey(client: ContractReader): Promise<`0x${string}`> {
-    const verifier = getBatchVerifier();
+export async function readProgramVKey(client: ContractReader, verifier: `0x${string}` | null = getBatchVerifier()): Promise<`0x${string}`> {
     if (!verifier) throw new Error("This deployment names no batch verifier.");
     return await client.readContract({ address: verifier, abi: BATCH_VERIFIER_ABI, functionName: "programVKey" }) as `0x${string}`;
 }
@@ -127,8 +129,10 @@ export async function readProgramVKey(client: ContractReader): Promise<`0x${stri
  * The path a commitment's signature was made for: the path whose contract's
  * EIP-712 domain the signature recovers to `signer` under. The two domains
  * differ in their `verifyingContract`, so one signature verifies under one
- * path at most. Null when it verifies under neither. A deployment with no
- * batch verifier has the direct path alone.
+ * contract at most. On the batch path that contract is the live verifier, or
+ * one the deployment replaced for a further order of a process it holds.
+ * Null when it verifies under none. A deployment with no batch verifier has
+ * the direct path alone.
  */
 export async function signedPath(
     commitment: Commitment,
@@ -136,11 +140,12 @@ export async function signedPath(
     signer: `0x${string}`,
     chainId: number,
 ): Promise<ResolutionUniverse | null> {
-    const paths: ResolutionUniverse[] = getBatchVerifier() ? ["direct", "batch"] : ["direct"];
-    for (const path of paths) {
-        if (await verifyCommitmentSignature(commitment, signature, signer, { chainId, core: pathContract(path) })) {
-            return path;
-        }
+    const contracts: (readonly [ResolutionUniverse, `0x${string}`])[] = [
+        ["direct", pathContract("direct")],
+        ...getBatchVerifiers().map((verifier) => ["batch", verifier] as const),
+    ];
+    for (const [path, core] of contracts) {
+        if (await verifyCommitmentSignature(commitment, signature, signer, { chainId, core })) return path;
     }
     return null;
 }

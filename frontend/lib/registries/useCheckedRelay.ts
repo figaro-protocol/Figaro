@@ -78,8 +78,14 @@ export function relayInUse(passing: readonly KnownRelay[], setting: string | nul
  * is read and the read stays pending. `setSetting` keeps a URL as this
  * browser's setting and checks again; `choose` names the relay the acts go
  * to among those that passed.
+ *
+ * `holder` is the verifier the acts are for, when they are for a process a
+ * verifier the deployment replaced still holds (`rowContract`,
+ * `lib/core/signedCommitment.ts`): a relay passes only if it lands at that
+ * verifier and proves under the key that verifier holds. Null, the
+ * deployment's live verifier.
  */
-export function useCheckedRelay(parties: readonly `0x${string}`[], enabled = true): {
+export function useCheckedRelay(parties: readonly `0x${string}`[], enabled = true, holder: `0x${string}` | null = null): {
     read: NetworkRead<CheckedRelays>;
     /** The one the acts go to; null until `read` is present and names one. */
     relay: KnownRelay | null;
@@ -100,16 +106,16 @@ export function useCheckedRelay(parties: readonly `0x${string}`[], enabled = tru
 
     // A new input reads as pending, set during render on the render it
     // changes (`useDepsChanged`); with no verifier there is nothing to read.
-    const inputsChanged = useDepsChanged([!!publicClient, chainId, setting, partyList, enabled]);
-    if (inputsChanged) setChecked(enabled && publicClient && !getBatchVerifier() ? ABSENT : PENDING);
+    const inputsChanged = useDepsChanged([!!publicClient, chainId, setting, partyList, enabled, holder]);
+    if (inputsChanged) setChecked(enabled && publicClient && !(holder ?? getBatchVerifier()) ? ABSENT : PENDING);
     useEffect(() => {
-        const verifier = getBatchVerifier();
+        const verifier = holder ?? getBatchVerifier();
         if (!enabled || !publicClient || !verifier) return;
         let canceled = false;
         void (async () => {
             let programVKey: `0x${string}`;
             try {
-                programVKey = await readProgramVKey(publicClient);
+                programVKey = await readProgramVKey(publicClient, verifier);
             } catch {
                 if (!canceled) setChecked(FAILED);
                 return;
@@ -122,11 +128,11 @@ export function useCheckedRelay(parties: readonly `0x${string}`[], enabled = tru
             }
             const passing = checks
                 .filter((c): c is Extract<RelayCheck, { verdict: "passes" }> => c.verdict === "passes")
-                .map((c) => ({ url: c.url, client: c.client }));
+                .map((c) => ({ url: c.url, client: c.client, batchVerifier: verifier }));
             if (!canceled) setChecked(present({ passing, checks }));
         })();
         return () => { canceled = true; };
-    }, [publicClient, chainId, setting, partyList, enabled]);
+    }, [publicClient, chainId, setting, partyList, enabled, holder]);
 
     const read: NetworkRead<CheckedRelays> = useMemo(
         () => checked.status === "present"
