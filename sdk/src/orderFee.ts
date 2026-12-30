@@ -340,7 +340,7 @@ export interface OrderFeePlanClient {
  * in `refused`, and the rebuilt bundle is simulated in turn, so the fee stays
  * the same and a recipient that refuses ETH never blocks the commit. When a
  * transfer to the DAO fails, it throws. A committing call that would fail fails the simulation. Refuses a
- * chain where Multicall3 has no code at `multicall3`. The bundle returned
+ * chain where Multicall3 has no code at `multicall3`, and a DAO address that holds no code. The bundle returned
  * allows no call to fail.
  */
 export async function planOrderFee(
@@ -355,6 +355,13 @@ export async function planOrderFee(
     const recipients: OrderFeeRecipients = { ...read, founder: founderOf(chainId) };
     const code = await client.getCode({ address: multicall3 });
     if (code === undefined || code === "0x") throw new Error(`Multicall3 has no code at ${multicall3} on this chain`);
+    // The DAO's address must hold code (`docs/DESIGN_DECISIONS.md` § 62): a
+    // record that names an empty address would send the DAO's share, and
+    // every share transferred to it, to an account nobody may hold.
+    const daoCode = await client.getCode({ address: recipients.dao });
+    if (daoCode === undefined || daoCode === "0x") {
+        throw new Error(`the DAO's address ${recipients.dao} holds no code on this chain, so the order fee cannot be paid: nothing was sent`);
+    }
 
     const baseFeePerGas = await readBaseFee(client);
     const fee = orderFee(root, baseFeePerGas);
@@ -393,7 +400,8 @@ export async function planOrderFee(
  * while that registration's deposit stands; with no hash, no list of keys or
  * no such designer, its share goes to the DAO. The DAO is the deployment
  * record's `daoTreasury`, and the founder is this release's for the chain
- * (`founderOf`). Throws, sending nothing, when either is not stated.
+ * (`founderOf`). Throws, sending nothing, when either is not stated or the
+ * DAO's address holds no code.
  *
  * Refuses, as `commit` does, a sub-order that would push its process past
  * the resolve ceiling (`assertOrderFitsResolveCap`).

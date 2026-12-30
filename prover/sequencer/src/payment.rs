@@ -397,6 +397,9 @@ pub async fn missing_code(gate: &PaymentGate) -> Result<Vec<(&'static str, Addre
         ("DelegationManager", gate.delegation_manager),
         ("NativeBalanceChangeEnforcer", gate.balance_enforcer),
         ("KeyRegistry", gate.key_registry),
+        // The DAO's address must hold code (`docs/DESIGN_DECISIONS.md` § 62):
+        // it takes its own share and every share nobody else can take.
+        ("DAO", gate.dao),
     ] {
         let code = provider
             .get_code_at(address)
@@ -913,6 +916,15 @@ mod tests {
             let refused = payer_of(&gate, c, paid_by(delegation).as_ref()).unwrap_err();
             assert!(refused.contains(why), "{refused}");
         }
+        // At the limit itself the size is taken: these bytes are refused for
+        // what they hold, never for their length.
+        let at_limit = payer_of(
+            &gate,
+            c,
+            paid_by(vec![0; MAX_DELEGATION_BYTES].into()).as_ref(),
+        )
+        .unwrap_err();
+        assert!(!at_limit.contains("takes at most"), "{at_limit}");
         assert!(payer_of(&gate, c, None)
             .unwrap_err()
             .contains("carries no payment"));
@@ -1161,7 +1173,7 @@ mod tests {
     #[tokio::test]
     async fn the_landings_contracts_without_code_are_named_by_role() {
         let gate = test_gate(String::new());
-        let codeless = [gate.operator, gate.key_registry];
+        let codeless = [gate.operator, gate.key_registry, gate.dao];
         let double = serve(move |method, params| match method {
             "eth_getCode" => code_answer(params, &codeless),
             other => unserved(other),
@@ -1171,7 +1183,8 @@ mod tests {
             missing_code(&test_gate(double.url.clone())).await,
             Ok(vec![
                 ("operator", gate.operator),
-                ("KeyRegistry", gate.key_registry)
+                ("KeyRegistry", gate.key_registry),
+                ("DAO", gate.dao)
             ])
         );
     }

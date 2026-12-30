@@ -91,6 +91,9 @@ export async function readOrderFeeRecipients(
             : read.depositWithdrawn
                 ? { role: "designer", address: null, how: "the designer withdrew this process design's deposit from the list of keys, so this share goes to the DAO" }
                 : { role: "designer", address: read.registeredBy, how: "registered this order's process design in the list of keys, and its deposit stands, read from the chain" };
+    } else if (designHash) {
+        // The order names a design, and nothing here can say who designed it.
+        designer = { role: "designer", address: null, how: "this deployment names no list of keys, so the designer of this order's process design could not be read, and this share goes to the DAO" };
     } else {
         designer = { role: "designer", address: null, how: "the order names no process design, so this share goes to the DAO" };
     }

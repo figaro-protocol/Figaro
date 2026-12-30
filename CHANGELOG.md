@@ -15,6 +15,26 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### Order fee: the SDK and the relay refuse a DAO address that holds no code
+
+`docs/DESIGN_DECISIONS.md` § 62 says the DAO's address must hold code. The site checked it. The SDK
+and the relay did not, so a deployment record or a relay's setting that named an empty address would
+have sent the DAO's share, and every share transferred to the DAO, to an account nobody may hold.
+`planOrderFee` now sends nothing to such an address, and the relay does not start with one
+(`missing_code`). No such address was found in any record.
+
+With it, the texts of the order fee agree with the code:
+
+- The site gave an order that names a process design the reason "the order names no process design"
+  when the deployment named no list of keys. It now says the list is missing. The fee is unchanged.
+- The agent guide's example sent a commit to a relay with no payment. It now says that the policy
+  signer signs no allowance, so an agent behind it commits on the direct path, and § 62 states that
+  limit.
+- `docs/README.md` and three rows of `docs/VERIFICATION_MAP.md` described a `commit` of the SDK that
+  sends no fee. That function was removed in #680; the rows cite the tests that exist.
+- One test is added: an allowance of exactly 4,096 bytes, the most the relay takes, is not refused
+  for its length.
+
 ### Site: the registries page says a key's stake returns in two calls
 
 The page `/registries` and the caption of its lifecycle figure said a clause's, an agreement's or a

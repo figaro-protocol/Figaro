@@ -62,7 +62,7 @@ import { jobLine } from "./offerHandshake.js";
 import type { FigaroAddresses } from "../src/types.js";
 import { labelHash } from "./hex.js";
 import {
-    ANVIL_URL, MOCK_ERC20_ABI, REGISTRATION_DEPOSIT, deployContract, deployKeyRegistry, fundBonds, installMulticall3, loadBytecode, requireAnvil,
+    ANVIL_URL, MOCK_ERC20_ABI, REGISTRATION_DEPOSIT, deployContract, deployKeyRegistry, fundBonds, installDaoCode, installMulticall3, loadBytecode, requireAnvil,
     signRootOrder, tokenBalances,
 } from "./batchHarness.js";
 import { commitDirect } from "./commitDirect.js";
@@ -329,6 +329,7 @@ describe("SDK Integration (Anvil)", () => {
 
         // A DAO of this test's own: the batch files read theirs as a whole balance.
         const dao = privateKeyToAccount(generatePrivateKey()).address;
+        await installDaoCode(publicClient, dao);
         const recipients = [designerWallet.account.address, dao, founderOf(CHAIN_ID)];
         const ethOfRecipients = () => Promise.all(recipients.map((address) => publicClient.getBalance({ address })));
         const before = await ethOfRecipients();
