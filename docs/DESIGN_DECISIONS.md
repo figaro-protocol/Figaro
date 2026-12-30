@@ -1839,6 +1839,21 @@ relies on.
    and every bond of the process would stay locked. The batch path must also
    emit the same event, so the two paths' events stay equal.
 
+**The lock against re-entry is not in storage.** `FigaroCore`,
+`FigaroBatchVerifier` and `WitnessSwapAndCommitCoordinator` each refuse a call
+back into themselves with OpenZeppelin's `ReentrancyGuardTransient`. The lock
+is a word of transient storage (EIP-1153): it is set when a guarded function
+is entered, cleared when it returns, and gone at the end of the transaction
+in every case. A lock kept in ordinary storage was one more word of each
+contract's permanent state, written twice on every commit, resolve, batch and
+swap, for a fact that only matters while one call is running. The error is the
+same one, `ReentrancyGuardReentrantCall`, so no caller and no interface
+changes. Two things follow. A network the contracts are deployed on must
+support transient storage, which every network since Ethereum's Cancun fork
+does. And the gas figures the SDK's ceilings rest on were measured with the
+lock in storage, so they are now a little above what a commit and a resolve
+use, on the safe side of every ceiling.
+
 **Why a resolved process's record is kept.** `resolveProcess` zeroes
 `activeOrderCount` and leaves `rootBuyer`, `token` and `runningTotal` in place,
 and it writes each order's status to 2 where it could clear it. Deleting the

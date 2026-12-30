@@ -53,7 +53,7 @@ These concerns are orthogonal to the economic mechanism and are omitted:
   given valid commitments, not whether signatures are forgeable
 - **ERC-20 token mechanics** — modeled as integer balances with direct transfer
 - **Fee-on-transfer tokens** — `_pullExact` revert is abstracted (balances are exact)
-- **Reentrancy** — protected by `ReentrancyGuard` in the contract
+- **Reentrancy** — protected by `ReentrancyGuardTransient` in the contract
 - **Block timestamps / deadlines** — timing concern, not economic
 - **Multi-token** — single token model (mechanism is identical per token)
 - **Gas limits** — operational concern
