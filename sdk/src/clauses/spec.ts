@@ -275,6 +275,15 @@ export type ParseClauseSpecResult =
     | { ok: true; spec: ClauseSpec }
     | { ok: false; errors: SpecParseError[] };
 
+/** Each attribute that belongs to some field types only, and those types. */
+const TYPE_ATTRIBUTES: ReadonlyArray<readonly [string, readonly string[]]> = [
+    ...["format", "formatFromField", "minLength", "maxLength", "pattern"].map((a) => [a, ["string"]] as const),
+    ...["min", "max"].map((a) => [a, ["integer", "bigint"]] as const),
+    ...["values", "sentinel", "valueLabels"].map((a) => [a, ["enum"]] as const),
+    ...["items", "minItems", "maxItems"].map((a) => [a, ["array"]] as const),
+    ["fields", ["object"]],
+];
+
 const VALID_FIELD_TYPES: ReadonlySet<string> = new Set([
     "string", "integer", "bigint", "boolean", "enum", "array", "object",
 ]);
@@ -489,6 +498,15 @@ function parseFieldSpecCore(raw: unknown, path: string, errors: SpecParseError[]
         errors.push({ path: `${path}.type`, message: `type must be one of: ${[...VALID_FIELD_TYPES].join(", ")}` });
         return null;
     }
+    // The published format marks each of these "string only", "enum only",
+    // and so on (`clause-spec.schema.json`): one that stands on a field of
+    // another type is a mistake, and it is refused, never ignored.
+    for (const [attribute, owners] of TYPE_ATTRIBUTES) {
+        if (Object.prototype.hasOwnProperty.call(raw, attribute) && !owners.includes(type)) {
+            errors.push({ path: `${path}.${attribute}`, message: `${attribute} belongs to a field of type ${owners.join(" or ")}, not ${type}` });
+            return null;
+        }
+    }
     const base: BaseFieldSpec = {
         name,
         required,
@@ -637,6 +655,16 @@ function parseFieldSpecCore(raw: unknown, path: string, errors: SpecParseError[]
         case "array": {
             if (!isObject(raw.items)) {
                 errors.push({ path: `${path}.items`, message: "array requires an items field spec" });
+                return null;
+            }
+            // An item's own `name` and `required` are replaced here, and are
+            // still held to their shapes when the spec writes them.
+            if (raw.items.name !== undefined && (typeof raw.items.name !== "string" || raw.items.name.length === 0)) {
+                errors.push({ path: `${path}.items.name`, message: "field name must be a non-empty string" });
+                return null;
+            }
+            if (raw.items.required !== undefined && typeof raw.items.required !== "boolean") {
+                errors.push({ path: `${path}.items.required`, message: "required must be a boolean" });
                 return null;
             }
             const items = parseFieldSpec({ ...raw.items, name: "*", required: true }, `${path}.items`, errors, depth + 1);
