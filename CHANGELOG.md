@@ -24,6 +24,13 @@ would have taken the shortened object. It now returns null. `sdk/tests/clauses/s
 tests the reading of the SDK's uncaught mutants named for this file: lone surrogates at each edge, each
 attribute carried badly, a field parsed whole, the shape of a blinding field in a set built by hand, and
 the format a field takes from a sibling.
+### SDK: a DID document whose body breaks off is reported as a failed read
+
+`resolveDidWeb` answered "DID Document is not valid JSON" when the body of the response broke off part
+way. The fetch had failed, and the JSON was never read. It now answers "Failed to read DID Document",
+with the cause. `sdk/tests/did.test.ts` gains 13 tests of the check of internal hosts and of the
+resolver: each refused range at its first and last address with the public addresses beside it, each
+spelling of an IPv6 address, and each document the resolver cannot use.
 
 ### SDK: an agent's fetch of a DID document refuses three more ranges of internal addresses
 
