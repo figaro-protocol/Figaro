@@ -15,6 +15,35 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### Clause specs: the parser and the published format give the same verdict in six more cases
+
+A test holds `parseClauseSpec` and the published format (`sdk/src/clauses/clause-spec.schema.json`) to one
+verdict, so that a designer who checks a spec against one is never refused by the other. They disagreed in
+six cases, and no clause in `clauses/` was among them. In each, the looser side now follows the stricter.
+
+The published format now refuses what the parser already refused:
+
+- an enum with no values;
+- a bigint field's `min` or `max` that is not a decimal string;
+- a default whose shape is not its field type's, and any default on an object field.
+
+The parser now refuses what the published format already refused:
+
+- a list item whose own `name` is empty or whose own `required` is not a boolean. Both are still replaced
+  when the item is read.
+
+Both now refuse an attribute that belongs to another field type, such as `min` on a string field. The
+format's own text marks each such attribute "string only", "enum only", "array only" or "object only";
+the parser ignored it, and the format checked only its shape. An attribute neither side knows is still
+accepted.
+
+Three rules cannot be written in JSON Schema, and the format's descriptions now say so: that a sentinel and
+each label name one of an enum's values, and that a default lies among the values or within the bounds. The
+parser refuses those, and a validator of the format alone does not.
+
+One recorded verdict of the clause vectors changes with this: `formatFromField` on an integer field was
+recorded as parsing, and is now refused.
+
 ### SDK: eight defects in the readers of a DID document, a clause spec and an agreement
 
 Found by the reading of the SDK's uncaught mutants (issue #631). Each was run. None lost tokens, and none

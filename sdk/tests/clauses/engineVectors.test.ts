@@ -1703,7 +1703,7 @@ const SPEC_VERDICTS: Readonly<Record<string, boolean>> = {
     "formatFromField empty": false,
     "formatFromField a number": false,
     "formatFromField null": false,
-    "formatFromField on an integer field": true,
+    "formatFromField on an integer field": false,
     "private set with its blinding field": true,
     "private set, the blinding field first": true,
     "private set without a blinding field": false,
