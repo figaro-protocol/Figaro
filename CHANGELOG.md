@@ -34,6 +34,14 @@ With it, the texts of the order fee agree with the code:
   sends no fee. That function was removed in #680; the rows cite the tests that exist.
 - One test is added: an allowance of exactly 4,096 bytes, the most the relay takes, is not refused
   for its length.
+### Relay: the start script checks every address before it stops a running relay
+
+`scripts/prover-box/run-sequencer.sh` reads the relay's addresses from the deployment record. Since
+#717 an address the record lacked was read as blank: the script stopped the running relay and started
+a new one, which refused to start, so a working relay was stopped and not replaced. The script now
+checks the batch verifier, the DAO, the list of keys, the founder and the deployment block before it
+touches anything, names what is missing and stops. A value given in the environment still stands in
+for the record's. `scripts/prover-box/test-run-sequencer.sh` holds this, and CI runs it.
 ### Copy check: the lines after an import with no closing mark are read
 
 `scripts/check-no-new-copies.mjs` skipped an import statement up to the line that ended it with `;` or
