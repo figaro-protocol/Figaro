@@ -329,7 +329,7 @@ describe("the /terms/faq page", () => {
         expect(hrefOf("Register a clause")).toBe("/clauses/register");
         expect(hrefOf("the manual's sharp edges")).toBe("/docs/protocol/sharp-edges/");
         expect(hrefOf("Composition")).toBe("/composition");
-        expect(hrefOf("Designer")).toBe("/processes/designer");
+        expect(hrefOf("the manual on designing a composition")).toBe("/docs/building/design-a-composition/");
     });
 });
 

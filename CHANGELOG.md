@@ -25,6 +25,28 @@ on both claim screens: the one for a clause, an agreement or a process design, a
 next claim names the address entered, which both registries allow the registrant to do. The field
 appears only after that refusal. Every other claim pays the wallet that posted the stake, as before.
 
+### SDK: the field parser returns null for an object that holds a malformed field
+
+`parseFieldSpec` promises null for any malformed field. For an object field one of whose nested fields was
+malformed, it pushed the error and returned the object with that nested field dropped. `parseClauseSpec`
+refused such a spec all the same, because it reads the errors. A caller that reads only what comes back
+would have taken the shortened object. It now returns null. `sdk/tests/clauses/spec.test.ts` gains the
+tests the reading of the SDK's uncaught mutants named for this file: lone surrogates at each edge, each
+attribute carried badly, a field parsed whole, the shape of a blinding field in a set built by hand, and
+the format a field takes from a sibling.
+### Site: the registries page says a key's stake returns in two calls
+
+The page `/registries` and the caption of its lifecycle figure said a clause's, an agreement's or a
+process design's stake is withdrawn in a single call with no waiting. Since the registries were changed
+it returns in two calls: the request ends the surfacing at once, and the stake is paid after the
+cooldown fixed at deployment. Both sentences now say so.
+### Site: the FAQ answer on loss and damage says cover comes from the seller's own savings
+
+The answer to "How do I cover loss or damage?" on `/terms/faq` told a designer to pay an insurer, outside
+the process or as a leg of it. It now says what the manual says: the seller makes the loss right before
+the buyer resolves, from its own savings, which it can build by splitting its receipts after a
+resolution. Cover from a common pool or a loan is ruled out, because tokens a seller need not restore
+would reward one that keeps the goods and declares them lost.
 ### SDK: a DID document whose body breaks off is reported as a failed read
 
 `resolveDidWeb` answered "DID Document is not valid JSON" when the body of the response broke off part

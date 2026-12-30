@@ -683,6 +683,9 @@ function parseFieldSpecCore(raw: unknown, path: string, errors: SpecParseError[]
                 return null;
             }
             const fields = parseEachFieldSpec(raw.fields, `${path}.fields`, errors, depth + 1);
+            // A malformed nested field is dropped from the list and its
+            // error pushed: the object that held it is malformed too.
+            if (fields.length !== raw.fields.length) return null;
             return { ...base, type: "object", fields };
         }
     }
