@@ -629,8 +629,7 @@ describe("the seller's deadline cap — the latest deadline it will counter-sign
         const capped: OfferPolicy = { tokenAllowlist: [TOKEN], maxValue: 10_000n };
         const c = { token: TOKEN, processId: `0x${"9a".repeat(32)}`, payment, runningTotal } as Parameters<typeof checkOfferPolicy>[0];
         const check = checkOfferPolicy(c, capped);
-        expect(check.ok).toBe(ok);
-        if (!ok) expect(check.reason).toBe(`offer magnitude (payment ${payment}, runningTotal ${runningTotal}) exceeds the policy cap 10000`);
+        expect(check).toEqual(ok ? { ok: true } : { ok: false, reason: `offer magnitude (payment ${payment}, runningTotal ${runningTotal}) exceeds the policy cap 10000` });
     });
 
     it("checkOfferPolicy refuses, under requireRootShape, a new process whose running total is not its payment, and an order joining a process", () => {
