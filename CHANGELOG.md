@@ -22,6 +22,13 @@ the process or as a leg of it. It now says what the manual says: the seller make
 the buyer resolves, from its own savings, which it can build by splitting its receipts after a
 resolution. Cover from a common pool or a loan is ruled out, because tokens a seller need not restore
 would reward one that keeps the goods and declares them lost.
+### SDK: a DID document whose body breaks off is reported as a failed read
+
+`resolveDidWeb` answered "DID Document is not valid JSON" when the body of the response broke off part
+way. The fetch had failed, and the JSON was never read. It now answers "Failed to read DID Document",
+with the cause. `sdk/tests/did.test.ts` gains 13 tests of the check of internal hosts and of the
+resolver: each refused range at its first and last address with the public addresses beside it, each
+spelling of an IPv6 address, and each document the resolver cannot use.
 
 ### SDK: an agent's fetch of a DID document refuses three more ranges of internal addresses
 

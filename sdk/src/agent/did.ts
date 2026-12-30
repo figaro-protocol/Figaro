@@ -377,8 +377,9 @@ export async function resolveDidWeb(
     let bytes: Uint8Array | null;
     try {
         bytes = await readCappedBytes(response, MAX_DID_DOC_BYTES);
-    } catch {
-        return { document: null, error: "DID Document is not valid JSON" };
+    } catch (e) {
+        // The body broke off: the fetch failed part way, and the JSON was never read.
+        return { document: null, error: `Failed to read DID Document: ${errorMessage(e)}` };
     }
     if (bytes === null) return { document: null, error: "DID Document exceeds size cap" };
     let body: unknown;
