@@ -6,7 +6,7 @@
 import { describe, it, expect } from "vitest";
 import { maxUint256, type Address, type Hex, type PublicClient, type WalletClient } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { counterSignOffer, originateChain, originateProcess, type ChainNodeSpec, type OfferPolicy } from "../src/agent/originate.js";
+import { buildBuyerOffer, buildChainOffers, counterSignOffer, makeSellerOfferHandler, originateChain, originateProcess, type ChainNodeSpec, type OfferPolicy } from "../src/agent/originate.js";
 import { InProcessChannel, type CommitmentPayload } from "../src/agent/coordination.js";
 import { MULTICALL3_ADDRESS } from "../src/orderFee.js";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
@@ -49,12 +49,12 @@ function channelOf(processDesign: typeof design): InProcessChannel {
 interface Sent { to: Address; functionName: string; value?: bigint }
 
 /**
- * The stand-in chain and the buyer's wallet on it.
- * - `standing`: what the Core may pull of the buyer's tokens at the start.
+ * The stand-in chain and one party's wallet on it: the buyer's, or `party`'s.
+ * - `standing`: what the Core may pull of that party's tokens at the start.
  * - `refusesChange`: the token accepts an approval only from zero or to zero.
  * - `reverts`: whether the n-th transaction sent (from 0) is mined and reverted.
  */
-function standIn(opts: { standing?: bigint; refusesChange?: boolean; reverts?: (n: number, sent: Sent) => boolean } = {}) {
+function standIn(opts: { standing?: bigint; refusesChange?: boolean; reverts?: (n: number, sent: Sent) => boolean } = {}, party: WalletClient = buyerW) {
     let allowance = opts.standing ?? 0n;
     const sent: Sent[] = [];
     const reverted = new Set<Hex>();
@@ -78,7 +78,7 @@ function standIn(opts: { standing?: bigint; refusesChange?: boolean; reverts?: (
         waitForTransactionReceipt: async ({ hash }: { hash: Hex }) => ({ status: reverted.has(hash) ? "reverted" : "success" }),
     } as unknown as PublicClient;
     const wallet = {
-        ...buyerW,
+        ...party,
         writeContract: async (a: { address: Address; functionName: string; args: readonly unknown[] }) => {
             const n = sent.length;
             const hash = `0x${(n + 1).toString(16).padStart(64, "0")}` as Hex;
@@ -205,5 +205,65 @@ describe("a chain of orders carried to its commits", () => {
         const { publicClient, wallet } = standIn({ reverts: (n) => n === 3 });
         await expect(originateChain(wallet, publicClient, ADDRESSES, chain))
             .rejects.toThrow(/the commit of agreement-2, after 2 of 3 orders were committed, reverted/);
+    });
+});
+
+describe("the seller's approval of its bond, in its offer handler", () => {
+    const sellerW = walletOf(S0);
+    /** The seller's handler on `chainOf`, under `processDesign`. */
+    const handlerOn = (chainOf: ReturnType<typeof standIn>, processDesign: typeof design, opts: { accept?: boolean; approveBond?: boolean } = {}) =>
+        makeSellerOfferHandler(chainOf.wallet, chainOf.publicClient, ADDRESSES, {
+            accept: () => opts.accept ?? true, policy, specs: SPECS, readDesign: async () => processDesign, readProfile: profileBinding(processDesign),
+            ...(opts.approveBond !== undefined && { approveBond: opts.approveBond }),
+        });
+    const offerOf = (salt?: bigint) => buildBuyerOffer(buyerW, { ...one, ...(salt !== undefined && { salt }) });
+
+    it("approves twice the running total, then returns its signature", async () => {
+        const on = standIn({}, sellerW);
+        const signed = await handlerOn(on, single)(await offerOf());
+        expect(signed?.sellerSig).toBeDefined();
+        expect(approvals(on.sent)).toEqual([2000n]);
+        expect(on.sent.map((s) => s.to)).toEqual([TOKEN]);
+    });
+
+    it("approves nothing when approveBond is false, and still signs", async () => {
+        const on = standIn({}, sellerW);
+        expect((await handlerOn(on, single, { approveBond: false })(await offerOf()))?.sellerSig).toBeDefined();
+        expect(on.sent).toEqual([]);
+    });
+
+    it("approves nothing for an offer it declines", async () => {
+        const on = standIn({}, sellerW);
+        expect(await handlerOn(on, single, { accept: false })(await offerOf())).toBeNull();
+        expect(on.sent).toEqual([]);
+    });
+
+    it("sends no reply when its approval is mined and reverted", async () => {
+        const on = standIn({ reverts: () => true }, sellerW);
+        await expect(handlerOn(on, single)(await offerOf())).rejects.toThrow(/approveBond: the approval of 2000 of .* reverted on the chain/);
+    });
+
+    it("leaves both bonds approved when two offers are answered at once", async () => {
+        const on = standIn({}, sellerW);
+        const handler = handlerOn(on, single);
+        const replies = await Promise.all([handler(await offerOf()), handler(await offerOf(7n))]);
+        expect(replies.every((r) => !!r?.sellerSig)).toBe(true);
+        expect(approvals(on.sent)).toEqual([2000n, 4000n]);
+        expect(on.allowance()).toBe(4000n);
+    });
+
+    it("approves each bond of a seller that stands at two orders of one chain", async () => {
+        // S1 sells agreement-1 at a running total of 1500 and agreement-2 at 1800.
+        const on = standIn({}, walletOf(S1));
+        const handler = handlerOn(on, design);
+        const offers = await buildChainOffers(buyerW, chain);
+        for (const o of offers.filter((x) => x.seller === S1.address)) expect((await handler(o.offer))?.sellerSig).toBeDefined();
+        expect(approvals(on.sent)).toEqual([3000n, 6600n]);
+    });
+
+    it("answers a second offer in a token that refuses to change a standing allowance", async () => {
+        const on = standIn({ standing: 5n, refusesChange: true }, sellerW);
+        expect((await handlerOn(on, single)(await offerOf()))?.sellerSig).toBeDefined();
+        expect(approvals(on.sent)).toEqual([0n, 2005n]);
     });
 });
