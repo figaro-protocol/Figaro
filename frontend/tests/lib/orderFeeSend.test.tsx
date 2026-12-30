@@ -253,4 +253,19 @@ describe("quoteOrderFee — the confirmation shows the fee the send charges", ()
         expect(q.checks[0]).toMatchObject({ role: "designer", address: null });
         expect(q.checks[0].how).toMatch(/withdrew .* deposit/);
     });
+
+    it("with no list of keys configured, an order that names a design is not told it names none: the reason shown is the missing list, and the fee is the same", async () => {
+        const unset = vi.spyOn(await import("@/lib/registries/contracts"), "getKeyRegistry").mockReturnValue(null);
+        try {
+            const named = await quote(WRITE_SITE_COMMITMENT, AGREEMENT);
+            expect(named.feeWei).toBe(FEE);
+            expect(named.checks[0]).toMatchObject({ role: "designer", address: null });
+            expect(named.checks[0].how).toBe("this deployment names no list of keys, so the designer of this order's process design could not be read, and this share goes to the DAO");
+            expect(byRole(named.shares).designer).toEqual({ to: DAO, value: (FEE * 60n) / 100n });
+            // An order that names no design keeps its own reason.
+            expect((await quote(WRITE_SITE_COMMITMENT, null)).checks[0].how).toBe("the order names no process design, so this share goes to the DAO");
+        } finally {
+            unset.mockRestore();
+        }
+    });
 });

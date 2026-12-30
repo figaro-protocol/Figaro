@@ -218,6 +218,7 @@ export async function deployBatchStack(
     const keyRegistryAddress = await deployKeyRegistry(publicClient, deployerWallet);
     // The accounts and the contracts the orders pay through.
     await installDelegationFramework(publicClient);
+    await installDaoCode(publicClient);
 
     // ── Verify genesis root matches ─────────────────────────
 
@@ -254,6 +255,13 @@ const FRAMEWORK = (
 async function installCode(publicClient: PublicClient, { address, code, codeHash }: { address: Address; codeHash: Hex; code: Hex }): Promise<void> {
     expect(keccak256(code)).toBe(codeHash);
     await publicClient.request({ method: "anvil_setCode" as never, params: [address, code] as never });
+}
+
+/** Give a test's DAO address code, as the order fee requires of it
+ *  (`docs/DESIGN_DECISIONS.md` § 62): one STOP, which takes ETH and does
+ *  nothing else. */
+export async function installDaoCode(publicClient: PublicClient, dao: Address = ORDER_FEE_DAO): Promise<void> {
+    await publicClient.request({ method: "anvil_setCode" as never, params: [dao, "0x00"] as never });
 }
 
 async function installDelegationFramework(publicClient: PublicClient): Promise<void> {
