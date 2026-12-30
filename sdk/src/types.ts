@@ -462,7 +462,7 @@ export interface FigaroDeploymentRecord {
     keyRegistry?: Address;
     membersRegistry?: Address;
     batchVerifier?: Address;
-    /** The batch verifiers a verifier-only redeploy replaced, oldest first
+    /** The batch verifiers a verifier-only redeploy replaced
      *  (`scripts/deploy-sepolia.sh`, `VERIFIER_ONLY`). */
     retiredBatchVerifiers?: readonly Address[];
     witnessSwapAndCommitCoordinator?: Address;
