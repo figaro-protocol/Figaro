@@ -16,6 +16,7 @@
 
 import { usePublicClient } from "wagmi";
 import { isNewProcessId, readProcessResolveCapacity, type ProcessResolveCapacity } from "@figaro-protocol/sdk";
+import { getRetiredBatchVerifiers } from "@/lib/core/batchVerifiers";
 import { CONTRACTS, getBatchVerifier } from "@/lib/core/contracts";
 import { deploymentBlock } from "@/lib/core/eventCache";
 import { presentValue, readNetwork } from "@/lib/shared/networkRead";
@@ -35,6 +36,7 @@ export default function useProcessResolveCapacity(
         () => readNetwork("useProcessResolveCapacity", () => readProcessResolveCapacity(
             publicClient as NonNullable<typeof publicClient>, CONTRACTS.core, processId as `0x${string}`, undefined, {
                 batchVerifier: getBatchVerifier() ?? undefined,
+                retiredBatchVerifiers: getRetiredBatchVerifiers(),
                 fromBlock: deploymentBlock(),
             },
         )),
