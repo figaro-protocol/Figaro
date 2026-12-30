@@ -46,6 +46,7 @@ import { ConfirmInline } from "@/components/shared/ConfirmInline";
 import { PROSE_LINK } from "@/components/shared/proseLink";
 import { OWN_ENDPOINTS_HREF } from "@/lib/shared/userEndpoints";
 import { RECLAIM_FAILED } from "@/components/registries/ReclaimStake";
+import { StakeRecipientField, useStakeRecipient } from "@/components/registries/StakeRecipientField";
 
 
 export function MemberLanding() {
@@ -304,11 +305,12 @@ function PendingDepositNotice({ address }: { address: `0x${string}` | undefined 
     const { pending, releaseAt, withdrawable, refetch } = useWithdrawalStatus(address);
     const { withdraw, withdrawCall, isPending, isConfirming, error } = useWithdrawDeposit();
     const { error: claimError, run: runClaim } = useBusyAction();
+    const recipient = useStakeRecipient(claimError);
     const [claimed, setClaimed] = useState(false);
     // The leave step's receipt shape: hold the hash the claim returned and the
     // amount it reclaimed, and refetch (which redirects an unregistered wallet to the
     // wizard) only when the member presses Continue.
-    const [receipt, setReceipt] = useState<{ hash: `0x${string}`; amount: bigint } | null>(null);
+    const [receipt, setReceipt] = useState<{ hash: `0x${string}`; amount: bigint; paidTo: `0x${string}` | null } | null>(null);
 
     if (receipt) {
         return (
@@ -318,7 +320,9 @@ function PendingDepositNotice({ address }: { address: `0x${string}` | undefined 
                     testId="stake-reclaim-receipt"
                     prose={
                         <span className="font-semibold text-ink-heading">
-                            Your stake is back in your wallet: {nativeAmount(receipt.amount)} tokens.
+                            {receipt.paidTo
+                                ? `Your stake was paid to ${receipt.paidTo}: ${nativeAmount(receipt.amount)} tokens.`
+                                : `Your stake is back in your wallet: ${nativeAmount(receipt.amount)} tokens.`}
                         </span>
                     }
                     rows={[{ label: "Tx:", value: receipt.hash, transaction: receipt.hash }]}
@@ -359,8 +363,9 @@ function PendingDepositNotice({ address }: { address: `0x${string}` | undefined 
         // The amount is read before the claim: after it, the chain's pending
         // stake reads zero.
         const amount = owed;
-        const hash = await withdraw();
-        setReceipt({ hash, amount });
+        const paidTo = recipient.to;
+        const hash = await withdraw(paidTo ?? undefined);
+        setReceipt({ hash, amount, paidTo });
     });
 
     return (
@@ -375,7 +380,7 @@ function PendingDepositNotice({ address }: { address: `0x${string}` | undefined 
                         ? `Released ${formatBlockTimestamp(releaseAt.value)}. You are already de-listed; only the stake is still waiting.`
                         : null}
             </p>
-            <Button variant="outline" size="sm" onClick={handleClaim} disabled={!canClaim || busy}>
+            <Button variant="outline" size="sm" onClick={handleClaim} disabled={!canClaim || busy || recipient.blocksClaim}>
                 {busy ? "Reclaiming…" : "Reclaim stake"}
             </Button>
             {/* The gas of the claim alone: the stake comes back to the wallet, and this line never states it. */}
@@ -385,6 +390,7 @@ function PendingDepositNotice({ address }: { address: `0x${string}` | undefined 
                     {claimError ?? extractErrorMessage(error, RECLAIM_FAILED)}
                 </p>
             )}
+            <StakeRecipientField recipient={recipient} testId="stake-reclaim-recipient" />
         </Card>
     );
 }

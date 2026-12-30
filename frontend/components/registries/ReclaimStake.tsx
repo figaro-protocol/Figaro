@@ -5,7 +5,9 @@
  * for every staked-intent family: a clause, an agreement or a process design.
  * It is two steps. The request (`requestWithdrawal`) withdraws the entry at
  * once and starts the wait; the claim (`withdraw`) pays the stake to the
- * connected wallet once the chain says the wait is over. One state (`useReclaimStake`), one button
+ * connected wallet once the chain says the wait is over, or to another
+ * address the registrant enters after its own wallet refused the transfer
+ * (`StakeRecipientField`). One state (`useReclaimStake`), one button
  * (`ReclaimStakeButton`) and one set of notices (`ReclaimStakeNotices`); a
  * surface places the button and the notices where its layout has room for
  * them (`ReclaimStakeRow` inside its row, the design view in its toolbar and
@@ -37,6 +39,7 @@ import {
     type WithdrawClauseOrProcessDesign,
 } from "@/lib/registries/withdrawGate";
 import { useStakeClaim } from "@/lib/registries/useWithdrawStake";
+import { StakeRecipientField, useStakeRecipient } from "@/components/registries/StakeRecipientField";
 import { formatBlockTimestamp } from "@/lib/shared/formatTimestamp";
 import { HistoryDisagreementNotice } from "@/components/runtime/HistoryDisagreementNotice";
 import { CONTRACTS, getBatchVerifier } from "@/lib/core/contracts";
@@ -74,6 +77,7 @@ export function useReclaimStake({
 }) {
     const { gate } = useWithdrawGate(target);
     const { busy, error, run } = useBusyAction();
+    const recipient = useStakeRecipient(error);
     const key = target ? registrationKeyOf(target) : null;
     // A reclaim this surface sent reads as done until the chain's own answer
     // catches up. Held by key, so another registration never inherits it.
@@ -90,7 +94,7 @@ export function useReclaimStake({
         if (!key) return;
         void run(RECLAIM_FAILED, async () => {
             if (withdrawn) {
-                await claim();
+                await claim(recipient.to ?? undefined);
             } else {
                 await withdraw(key);
                 setReclaimedKey(key);
@@ -126,7 +130,7 @@ export function useReclaimStake({
         stakeHeld: held !== null,
         /** Whether the button stands: for the registrant, and never beside a gate that could not be read. */
         offered: signerIsRegistrant && key !== null && (withdrawn || !gateFailed),
-        disabled: busy || (withdrawn ? !held?.due : !withdrawGateOpen(gate)),
+        disabled: busy || (withdrawn ? !held?.due || recipient.blocksClaim : !withdrawGateOpen(gate)),
         label,
         title,
         reclaim,
@@ -135,6 +139,8 @@ export function useReclaimStake({
         /** In-flight trades the wallet cannot verify: said beside an open reclaim, never closing it. */
         caveat: signerIsRegistrant && !withdrawn ? withdrawUnverifiedCaveat(gate) : null,
         error,
+        /** The field for another recipient, offered once the wallet refused its own stake. */
+        recipient,
     };
 }
 
@@ -161,8 +167,9 @@ export function ReclaimStakeButton({ reclaim, testId, className }: { reclaim: Re
 
 /**
  * What the reclaim says beside its button: that the gate could not be decided,
- * the caveat about trades the wallet cannot verify, and the failure line. Test
- * ids are `${testIdPrefix}-gate-disagreement`, `-caveat` and `-error`. With
+ * the caveat about trades the wallet cannot verify, the failure line, and the
+ * field for another recipient once the wallet refused its own stake. Test
+ * ids are `${testIdPrefix}-gate-disagreement`, `-caveat`, `-error` and `-recipient`. With
  * `stripClassName` each stands in a page strip of that class.
  */
 export function ReclaimStakeNotices({ reclaim, testIdPrefix, stripClassName }: { reclaim: ReclaimStakeState; testIdPrefix: string; stripClassName?: string }) {
@@ -186,6 +193,9 @@ export function ReclaimStakeNotices({ reclaim, testIdPrefix, stripClassName }: {
                 <p className={`${stripClassName ? "text-sm" : "text-xs"} text-error-fg`} role="alert" data-testid={`${testIdPrefix}-error`}>
                     Reclaim failed: {reclaim.error}
                 </p>,
+            )}
+            {reclaim.recipient.offered && placed(
+                <StakeRecipientField recipient={reclaim.recipient} testId={`${testIdPrefix}-recipient`} />,
             )}
         </>
     );
