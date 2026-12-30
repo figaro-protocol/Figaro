@@ -5,7 +5,7 @@ import "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
 import "@openzeppelin/contracts/utils/cryptography/EIP712.sol";
 import "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
-import "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
+import "@openzeppelin/contracts/utils/ReentrancyGuardTransient.sol";
 import "./CommitmentTypes.sol";
 import "./ExactPull.sol";
 import "./OrderEvents.sol";
@@ -25,7 +25,7 @@ import "./OrderEvents.sol";
 ///         - Single-token invariant per process
 ///         - Atomic resolution with direct transfer (no internal ledger)
 ///         - Fee-on-transfer token rejection (_pullExact balance check)
-contract FigaroCore is EIP712, ReentrancyGuard, ExactPull, OrderEvents {
+contract FigaroCore is EIP712, ReentrancyGuardTransient, ExactPull, OrderEvents {
     using SafeERC20 for IERC20;
     using CommitmentTypes for CommitmentTypes.Commitment;
 

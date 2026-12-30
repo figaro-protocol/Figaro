@@ -604,7 +604,7 @@ contract WitnessSwapAndCommitCoordinatorTest is WitnessSwapLegs {
         assertTrue(hostile.reentryReverted(), "the call back reverted");
         assertEq(
             hostile.reentryRevertData(),
-            abi.encodeWithSelector(ReentrancyGuard.ReentrancyGuardReentrantCall.selector),
+            abi.encodeWithSelector(ReentrancyGuardTransient.ReentrancyGuardReentrantCall.selector),
             "refused by the guard, by its own error and nothing else"
         );
         assertEq(bond.balanceOf(address(core)), 4 * P, "the order committed once, with both bonds");

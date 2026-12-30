@@ -38,6 +38,18 @@ tokens: a commit whose bond cannot be pulled is refused whole.
 `originateProcess` still sends its commit without waiting for it, and its comment now says so.
 `sdk/tests/originateApprovals.test.ts` carries both of the buyer's loops to their commits on a stand-in
 chain: 14 tests, 8 of which fail on the code as it was.
+### Contracts: the lock against re-entry uses the chain's transient storage
+
+`FigaroCore`, `FigaroBatchVerifier` and `WitnessSwapAndCommitCoordinator` kept their lock against re-entry
+in ordinary storage: one word of each contract's permanent state, written twice on every commit, resolve,
+batch and swap. They now inherit OpenZeppelin's `ReentrancyGuardTransient`, whose lock is a word of
+transient storage (EIP-1153) that is gone at the end of the transaction. The error a call back receives is
+the same, `ReentrancyGuardReentrantCall`, and no interface changes: `abi/` is unchanged. A commit, a
+resolve, a batch and a swap each use less gas, so every gas ceiling the SDK states still holds; the figures
+were measured with the lock in storage and are not re-measured. The contracts need a network with
+transient storage, which every network since Ethereum's Cancun fork has. `docs/DESIGN_DECISIONS.md` § 49
+states the decision. Any deployment made before this change no longer matches the code, the Core's
+included.
 
 ### Registries: a key's stake waits before it is returned, and a stake is paid to a named address
 

@@ -221,7 +221,7 @@ Every state-changing external function in scope, and who may call it:
 
 | External dependency | Bound where | Trusted for |
 |---|---|---|
-| OpenZeppelin Contracts 5.5.0 | `lib/`, pinned submodule: ECDSA, EIP712, SafeERC20, ReentrancyGuard, MerkleProof, ERC20 | library correctness |
+| OpenZeppelin Contracts 5.5.0 | `lib/`, pinned submodule: ECDSA, EIP712, SafeERC20, ReentrancyGuardTransient (with TransientSlot), MerkleProof, ERC20 | library correctness |
 | Permit2 (canonical address) | `WitnessSwapAndCommitCoordinator` constructor; where `SWAP_ROUTER` is set the deploy script requires code there, and where it is unset the script deploys no swap coordinator and reads no `PERMIT2` | witness-transfer semantics, on the swap leg only |
 | Uniswap SwapRouter02 | the same constructor; the deploy script probes `factory()` and `WETH9()` | executing the swap the witness commits to |
 | The routed SP1 verifier | `FigaroBatchVerifier` constructor, immutable beside `programVKey`; the constructor reads `VERIFIER_HASH()` and refuses a gateway (`VerifierNotPinned`), so no route owner can change it | proof soundness |
