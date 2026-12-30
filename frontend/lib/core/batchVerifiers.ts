@@ -43,6 +43,11 @@ export function getBatchVerifiers(): Address[] {
     return [...(live ? [live] : []), ...getRetiredBatchVerifiers()];
 }
 
+/** Whether `address` is a verifier the deployment replaced. */
+export function isRetiredBatchVerifier(address: string | null | undefined): boolean {
+    return !!address && getRetiredBatchVerifiers().some((verifier) => hexEqual(verifier, address));
+}
+
 /** Whether `address` is a batch verifier of the deployment, live or replaced. */
 export function isBatchVerifier(address: string | null | undefined): boolean {
     return !!address && getBatchVerifiers().some((verifier) => hexEqual(verifier, address));

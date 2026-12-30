@@ -140,12 +140,27 @@ export async function signedPath(
     signer: `0x${string}`,
     chainId: number,
 ): Promise<ResolutionUniverse | null> {
+    return (await signedContract(commitment, signature, signer, chainId))?.path ?? null;
+}
+
+/** The contract a commitment's signature was made for, with its path: the
+ *  one whose EIP-712 domain the signature recovers to `signer` under. The
+ *  counter-signature, the bond's approval and the commit all follow it. On
+ *  the batch path it is the live verifier, or one the deployment replaced
+ *  for an order of a process that verifier holds. Null when the signature
+ *  verifies under none. */
+export async function signedContract(
+    commitment: Commitment,
+    signature: `0x${string}`,
+    signer: `0x${string}`,
+    chainId: number,
+): Promise<{ path: ResolutionUniverse; contract: `0x${string}` } | null> {
     const contracts: (readonly [ResolutionUniverse, `0x${string}`])[] = [
         ["direct", pathContract("direct")],
         ...getBatchVerifiers().map((verifier) => ["batch", verifier] as const),
     ];
-    for (const [path, core] of contracts) {
-        if (await verifyCommitmentSignature(commitment, signature, signer, { chainId, core })) return path;
+    for (const [path, contract] of contracts) {
+        if (await verifyCommitmentSignature(commitment, signature, signer, { chainId, core: contract })) return { path, contract };
     }
     return null;
 }

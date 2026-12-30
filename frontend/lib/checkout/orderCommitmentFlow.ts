@@ -88,8 +88,8 @@ import { availabilityAnswer, buildCounterDraft, validateDraft, validatePublicDra
 import { commitSignedOrder } from "@/lib/core/orderCommitted";
 import { sealingKeyHoldOf } from "@/lib/shared/sealingKeyHoldLine";
 import { committedRowCommitment, commitmentOrderHash, commitmentOrderHashes, pathContract } from "@/lib/core/signedCommitment";
-import { signedPath } from "@/lib/core/relayTransport";
-import { payloadPath } from "@/lib/checkout/pathChoice";
+import { signedContract } from "@/lib/core/relayTransport";
+import { payloadContract } from "@/lib/checkout/pathChoice";
 import { commitThroughRelay, type KnownRelay, type RelayReceipt } from "@/lib/core/useRelayActions";
 import { carriedLegRefusal, quoteFundingLeg, signFundingLeg, type FundingQuote, type QuoteFundingLegArgs } from "@/lib/composability/swapFunding";
 import { swapAndCommitCall, useSwapAndCommitActions } from "@/lib/composability/useSwapAndCommitActions";
@@ -424,6 +424,20 @@ async function checkDraftOrRefuse(
     if (!check.ok) throw new Error(`Refusing this draft — ${bindingRefusal(check.reason)}`);
 }
 
+/** A batch-path order goes to a relay that lands at the verifier the order
+ *  is signed for: the live verifier, or one the deployment replaced for an
+ *  order of a process that verifier holds. A relay for another verifier would
+ *  take a commitment its verifier cannot prove, so the order is refused here,
+ *  before anything is signed or sent. A relay the check gave no verifier
+ *  lands at the live one. */
+function assertRelayLandsAt(relay: KnownRelay | null | undefined, contract: `0x${string}`): void {
+    if (!relay) return;
+    const landsAt = relay.batchVerifier ?? pathContract("batch");
+    if (!hexEqual(landsAt, contract)) {
+        throw new Error(`This order is signed for the batch verifier ${contract}, and the relay in use lands its batches at ${landsAt}, so nothing was signed or sent. Use a relay that lands at ${contract}.`);
+    }
+}
+
 /** Keep this wallet's own presentations before it signs. Where the browser
  *  refuses them, nothing is signed. */
 function keepPresentationsOrRefuse(...args: Parameters<typeof keepOwnPresentations>): void {
@@ -553,8 +567,12 @@ export function useOrderCommitmentFlow() {
         carriedSwaps: readonly SwapConfirmationDetails[] = [],
         path: ResolutionUniverse = "direct",
         fee: OrderFeeConfirmation | null = null,
+        contract: `0x${string}` | null = null,
     ): Promise<Hex> => {
-        const verifyingContract = pathContract(path);
+        // `contract` is the one the counterparty already signed for, when a
+        // received order names it: on the batch path the live verifier, or
+        // one the deployment replaced for a process that verifier holds.
+        const verifyingContract = contract ?? pathContract(path);
         assertSigningDomain(verifyingContract, chainId);
         // The agreement's specs first: a key the cache had not warmed is read
         // through the registry; a key no registry holds stays unloaded and the
@@ -825,11 +843,13 @@ export function useOrderCommitmentFlow() {
         assertSigningDomain(CONTRACTS.core, chainId);
         const counterSig = role === "seller" ? incoming.buyerSig : incoming.sellerSig;
         const counterparty = counterpartyOf(role, incoming.commitment);
-        const path = counterSig ? await signedPath(incoming.commitment, counterSig as Hex, counterparty as Hex, chainId) : null;
-        if (!counterSig || !path) {
+        const signedFor = counterSig ? await signedContract(incoming.commitment, counterSig as Hex, counterparty as Hex, chainId) : null;
+        const path = signedFor?.path ?? null;
+        if (!counterSig || !signedFor || !path) {
             throw new Error("The relayed order's counterparty signature is missing or invalid — refusing to counter-sign.");
         }
         await assertPathAccepted(incoming.commitment, path, funding !== undefined || !!incoming.buyerFunding?.enabled, opts?.relay);
+        if (path === "batch") assertRelayLandsAt(opts?.relay, signedFor.contract);
         if (path !== "batch") await assertCarriedLegSendable(incoming);
         // A seller accepts only an order under a process design its own
         // profile binds, on a path its binding accepts — read now, from
@@ -856,7 +876,7 @@ export function useOrderCommitmentFlow() {
         // it signs for: kept before it signs, so the order's committed row
         // finds them when the wallet attests.
         keepPresentationsOrRefuse(address ? { address, chainId } : null, {
-            commitment: incoming.commitment, chainId, contract: pathContract(path), attachments: opts?.ownPresentations,
+            commitment: incoming.commitment, chainId, contract: signedFor.contract, attachments: opts?.ownPresentations,
         });
 
         setStep("signing");
@@ -876,6 +896,7 @@ export function useOrderCommitmentFlow() {
             carriedSwapDetails(incoming),
             path,
             price.confirmation,
+            signedFor.contract,
         );
 
         const payload: CommitmentPayload = {
@@ -1115,9 +1136,11 @@ export function useOrderCommitmentFlow() {
         // The path both signatures were made for, read from the buyer's: the
         // order goes to that path's contract, or to a relay for the batch
         // path, and nowhere else.
-        const path = await payloadPath(payload, chainId);
-        if (!path) throw new Error("The order's buyer signature is missing or verifies under neither path's domain, so it was not sent.");
+        const signedFor = await payloadContract(payload, chainId);
+        const path = signedFor?.path ?? null;
+        if (!signedFor || !path) throw new Error("The order's buyer signature is missing or verifies under neither path's domain, so it was not sent.");
         await assertPathAccepted(payload.commitment, path, !!payload.buyerFunding?.enabled, opts?.relay);
+        if (path === "batch") assertRelayLandsAt(opts?.relay, signedFor.contract);
         if (path !== "batch") await assertCarriedLegSendable(payload);
         // Every swap leg the broadcast carries is shown before it is sent,
         // and the order fee it carries.
