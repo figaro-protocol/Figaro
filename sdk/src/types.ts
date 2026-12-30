@@ -185,6 +185,12 @@ export interface Process {
      *  commit, as for `Order.path`. The two paths share no state, so every
      *  order of one process is on that one path. */
     path?: ResolutionUniverse;
+    /** The batch verifier that holds a process on the batch path: the one
+     *  that emitted its first commit, which is the deployment's live verifier
+     *  or one it replaced (`FigaroAddresses.retiredBatchVerifiers`). A
+     *  process's acts are signed for it and land there. Set by a reader that
+     *  fetched each verifier apart (`FigaroContext.sync`). */
+    batchVerifier?: Address;
 }
 
 // ── Parsed event types ──────────────────────────────────────────────────────

@@ -69,12 +69,14 @@ export class Topology {
      *  path of the one contract that emitted every event of the batch, and
      *  marks each order and process those commits create (`Order.path`,
      *  `Process.path`); omitted, the events carry no path, as when both
-     *  emitters' events arrive folded together. */
-    applyEvents(events: CoreEvents, path?: ResolutionUniverse): void {
+     *  emitters' events arrive folded together. `batchVerifier` names that
+     *  contract when it is a batch verifier, and marks each process the
+     *  commits create (`Process.batchVerifier`). */
+    applyEvents(events: CoreEvents, path?: ResolutionUniverse, batchVerifier?: Address): void {
         // 1. Process commits (sorted in chain order for deterministic replay)
         const sorted = [...events.orderCommitted].sort(compareChainOrder);
         for (const e of sorted) {
-            this.applyOrderCommitted(e, path);
+            this.applyOrderCommitted(e, path, batchVerifier);
         }
 
         // 2. Apply resolutions
@@ -151,7 +153,7 @@ export class Topology {
 
     // ── Internal event handlers ─────────────────────────────────────────────
 
-    private applyOrderCommitted(e: OrderCommittedEvent, path: ResolutionUniverse | undefined): void {
+    private applyOrderCommitted(e: OrderCommittedEvent, path: ResolutionUniverse | undefined, batchVerifier?: Address): void {
         const order: Order = {
             orderHash: e.orderHash,
             processId: e.processId,
@@ -182,6 +184,7 @@ export class Topology {
                 orders: new Map(),
                 resolved: false,
                 ...(path ? { path } : {}),
+                ...(batchVerifier ? { batchVerifier } : {}),
             };
             this.processes.set(e.processId, process);
         } else {

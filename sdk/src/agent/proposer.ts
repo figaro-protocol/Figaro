@@ -38,6 +38,10 @@ export interface BaseAction {
      *  attestation coordinator, which do not know a batched process. Absent,
      *  the action goes to the direct path, as it always has. */
     path?: ResolutionUniverse;
+    /** The batch verifier that holds the process (`Process.batchVerifier`):
+     *  `executeAction` signs a batch-path action for it. Absent, the
+     *  deployment's live verifier. */
+    batchVerifier?: Address;
 }
 
 export interface InitiateProcessAction extends BaseAction {
@@ -124,7 +128,10 @@ export function proposeActions(process: Process, myAddress: Address): ProposedAc
     // executor can do what it does on the direct path, a resolve and an
     // attestation, through a relay: the same actions are proposed, and the
     // executor sends each one where it can land.
-    const onPath = process.path ? { path: process.path } : {};
+    const onPath = {
+        ...(process.path ? { path: process.path } : {}),
+        ...(process.batchVerifier ? { batchVerifier: process.batchVerifier } : {}),
+    };
     const lc = myAddress.toLowerCase();
     const isBuyer = process.rootBuyer.toLowerCase() === lc;
 

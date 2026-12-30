@@ -7,6 +7,7 @@
 
 import { describe, it, expect } from "vitest";
 import type { Address } from "viem";
+import type { SignerPolicy } from "../src/signer/index.js";
 import {
     evaluateTypedData,
     evaluateTransaction,
@@ -14,7 +15,7 @@ import {
     APPROVE_SELECTOR,
 } from "../src/signer/index.js";
 import { COMMIT_CALL, COMMIT_SELECTOR, CORE, ME, NATIVE_CEILINGS, NOTHING_SPENT, SIGNER_CHAIN_ID, TOKEN, policy as basePolicy, refusal } from "./signerFixtures.js";
-import { HIGH_ADDRESS, LOW_ADDRESS } from "./parties.js";
+import { HIGH_ADDRESS, LOW_ADDRESS, RETIRED_VERIFIER } from "./parties.js";
 
 /** An allowlisted contract whose address sorts after the token's. */
 const AFTER_TOKEN = "0x4444444444444444444444444444444444444444" as Address;
@@ -109,6 +110,47 @@ describe("gate — typed data, a Commitment", () => {
         for (const token of [undefined, 5, true, null, ""]) {
             expect(commit({ buyer: ME, seller: HIGH_ADDRESS, token })).toEqual(refusal("Commitment token (missing) is not the policy token"));
         }
+    });
+});
+
+describe("gate — typed data under a batch verifier the deployment replaced", () => {
+    const REPLACED = RETIRED_VERIFIER.toLowerCase();
+    const PROCESS = `0x${"ab".repeat(32)}`;
+    const replacedPolicy = (): SignerPolicy => ({ ...policy(), retiredBatchVerifiers: [REPLACED as Address] });
+    const typed = (primaryType: string, message: Record<string, unknown>, p = replacedPolicy()) =>
+        evaluateTypedData(p, ME, { domain: { chainId: SIGNER_CHAIN_ID, verifyingContract: RETIRED_VERIFIER }, primaryType, message }, NOTHING_SPENT);
+    const order = (processId: unknown) => ({ token: TOKEN, payment: "100", runningTotal: "300", buyer: LOW_ADDRESS, seller: ME, processId });
+    const BEGINS = refusal(`Commitment under ${REPLACED} begins a process, and ${REPLACED} is a batch verifier the deployment replaced: no process begins there`);
+
+    it("grants a resolve and each attestation of a process it holds", () => {
+        expect(typed("ResolveProcess", { processId: PROCESS, runningTotal: "300" })).toEqual({
+            allow: true, risk: { token: 0n, native: 0n },
+            reason: `ok: ResolveProcess of ${PROCESS} accepting cumulative value 300 under ${REPLACED}`,
+        });
+        for (const type of ["AttestSeller", "AttestBuyer"]) {
+            expect(typed(type, {})).toEqual({ allow: true, risk: { token: 0n, native: 0n }, reason: `ok: ${type} under ${REPLACED}` });
+        }
+    });
+
+    it("grants a further order of a process it holds, and counts its bond", () => {
+        expect(typed("Commitment", order(PROCESS))).toEqual({ allow: true, risk: { token: 600n, native: 0n }, reason: `ok: Commitment under ${REPLACED}` });
+    });
+
+    it("refuses an order that begins a process: a process id of zero, or one that is no process id", () => {
+        for (const processId of [`0x${"00".repeat(32)}`, undefined, "0x00", 0, null]) {
+            expect(typed("Commitment", order(processId))).toEqual(BEGINS);
+        }
+    });
+
+    it("refuses everything under it when the policy lists no replaced verifier", () => {
+        const refused = refusal(`verifyingContract ${REPLACED} is not on the domain allowlist`);
+        expect(typed("ResolveProcess", { processId: PROCESS, runningTotal: "300" }, policy())).toEqual(refused);
+        expect(typed("Commitment", order(PROCESS), policy())).toEqual(refused);
+    });
+
+    it("keeps the policy's primary types: a wallet that never resolves does not resolve there either", () => {
+        const p = { ...replacedPolicy(), primaryTypes: ["Commitment" as const] };
+        expect(typed("ResolveProcess", { processId: PROCESS, runningTotal: "300" }, p).allow).toBe(false);
     });
 });
 

@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { APPROVE_SELECTOR, parseAmount, validatePolicy } from "../src/signer/policy.js";
-import { CHAIN_ID, CORE, TOKEN, VERIFIER as OTHER } from "./parties.js";
+import { CHAIN_ID, CORE, RETIRED_VERIFIER, TOKEN, VERIFIER as OTHER } from "./parties.js";
 
 const lower = (s: string) => s.toLowerCase();
 
@@ -76,6 +76,20 @@ describe("signer policy — each defect by its one error", () => {
         expect(errorsOf((p) => { p.verifyingContracts = "x" as never; })).toEqual(["verifyingContracts must be a non-empty array"]);
         expect(errorsOf((p) => { p.verifyingContracts = []; })).toEqual(["verifyingContracts must be a non-empty array"]);
         expect(errorsOf((p) => { p.verifyingContracts = ["0x12", CORE]; })).toEqual(["verifyingContracts: not an address: 0x12"]);
+    });
+
+    it("replaced verifiers that are no list, hold a value that is no address, or name a verifying contract", () => {
+        const set = (value: unknown) => (p: Raw) => { (p as Record<string, unknown>).retiredBatchVerifiers = value; };
+        expect(errorsOf(set("x"))).toEqual(["retiredBatchVerifiers must be an array of addresses when present"]);
+        expect(errorsOf(set(["0x12"]))).toEqual(["retiredBatchVerifiers: not an address: 0x12"]);
+        expect(errorsOf(set([CORE.toUpperCase().replace("0X", "0x")]))).toEqual([`retiredBatchVerifiers: ${CORE.toUpperCase().replace("0X", "0x")} is also in verifyingContracts`]);
+    });
+
+    it("replaced verifiers in lowercase, once each, and no list when there is none", () => {
+        const withList = (value: unknown) => { const r = validatePolicy({ ...base(), retiredBatchVerifiers: value }); return r.ok ? r.policy.retiredBatchVerifiers : r.errors; };
+        expect(withList([RETIRED_VERIFIER, RETIRED_VERIFIER.toLowerCase()])).toEqual([RETIRED_VERIFIER.toLowerCase()]);
+        const none = validatePolicy({ ...base(), retiredBatchVerifiers: [] });
+        expect(none.ok && "retiredBatchVerifiers" in none.policy).toBe(false);
     });
 
     it("contracts that are no object or grant nothing", () => {
