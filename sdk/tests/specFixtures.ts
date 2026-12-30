@@ -58,6 +58,8 @@ export function parsedSpec(raw: unknown): ClauseSpec {
 export const blindingField = <N extends string>(name: N) =>
     ({ name, type: "string", format: "bytes32-hex", required: true, disposition: "private", blinding: true }) as const;
 export const BLINDING_FIELD = blindingField("blinding");
+/** A private field that is not the blinding field: what a private set holds beside it. */
+export const SECRET_FIELD = { name: "secret", type: "string", required: true, disposition: "private" } as const;
 
 /** A synthetic spec document over `fields`, and over `stages` when given. Its
  *  identity says nothing: a test of the engine reads the fields alone. */

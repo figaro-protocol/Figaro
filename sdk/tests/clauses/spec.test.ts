@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { parseClauseSpec } from "../../src/clauses/spec.js";
+import { fieldSetRuleErrors, hasLoneSurrogate, parseClauseSpec, parseFieldSpec, resolveInputFormat, type FieldSpec, type SpecParseError } from "../../src/clauses/spec.js";
 import { narrow } from "../../../test/fixtures/narrow.js";
-import { BLINDING_FIELD, rawSpecWith } from "../specFixtures.js";
+import { BLINDING_FIELD, SECRET_FIELD, rawSpecWith } from "../specFixtures.js";
 
 describe("parseClauseSpec — meta-clause validation", () => {
     it("accepts a minimal valid spec", () => {
@@ -398,5 +398,154 @@ describe("parseClauseSpec — a lone UTF-16 surrogate in the spec's own JSON", (
         expect(parseClauseSpec(JSON.parse(text("\\ud83d\\ude9a", "🚚", "L"))).ok).toBe(true);
         const withBlock = JSON.parse('{"clauseId":"t","version":1,"title":"T","description":"D","fields":[],"block":{"design":{"note":"\\ud800"}}}');
         expect(parseClauseSpec(withBlock).ok).toBe(true);
+    });
+});
+
+describe("hasLoneSurrogate", () => {
+    it.each([
+        ["an empty string", ""],
+        ["the last code unit below the surrogates", "\ud7ff"],
+        ["the first code unit above the surrogates", "\ue000"],
+        ["a fullwidth comma", "\uff0c"],
+        ["a variation selector", "\ufe0f"],
+        ["the first pair", "\ud800\udc00"],
+        ["the last pair", "\udbff\udfff"],
+        ["a character outside the basic plane, U+1F400", "\ud83d\udc00"],
+        ["a skin-tone modifier, U+1F3FF", "\ud83c\udfff"],
+        ["two pairs with text between them", "a\ud83d\udc00b\ud83c\udfffc"],
+    ])("finds none in %s", (_name, value) => {
+        expect(hasLoneSurrogate(value)).toBe(false);
+    });
+
+    it.each([
+        ["a high half followed by a letter", "\ud800x"],
+        ["a high half followed by the first unit above the surrogates", "\ud800\ue000"],
+        ["a high half followed by the last unit below the surrogates", "\ud800\ud7ff"],
+        ["a high half at the end", "x\ud800"],
+        ["the last high half at the end", "\udbff"],
+        ["two low halves", "\udc00\udc00"],
+        ["two low halves, the first one higher", "\udc01\udc00"],
+        ["the last low half alone", "\udfff"],
+        ["a high half before a whole pair", "\ud800\ud800\udc00"],
+        ["a whole pair before a low half", "\ud800\udc00\udc00"],
+    ])("finds one in %s", (_name, value) => {
+        expect(hasLoneSurrogate(value)).toBe(true);
+    });
+});
+
+describe("parseFieldSpec, called on one field", () => {
+    const parse = (raw: unknown) => {
+        const errors: SpecParseError[] = [];
+        return { field: parseFieldSpec(raw, "$.f", errors), errors };
+    };
+
+    it("returns a field whole, with every attribute its type reads", () => {
+        expect(parse({
+            name: "s", type: "string", required: false, description: "d", label: "L", disposition: "public",
+            format: "geohash", formatFromField: "std", minLength: 1, maxLength: 9, pattern: "^[a-z]+$", default: "abc",
+        }).field).toEqual({
+            name: "s", type: "string", required: false, description: "d", label: "L", disposition: "public",
+            format: "geohash", formatFromField: "std", minLength: 1, maxLength: 9, pattern: "^[a-z]+$", default: "abc",
+        });
+        expect(parse({ name: "n", type: "integer", required: true, label: "N", min: -1, max: 5, default: 0 }).field)
+            .toEqual({ name: "n", type: "integer", required: true, label: "N", min: -1, max: 5, default: 0 });
+        expect(parse({ name: "b", type: "bigint", required: true, label: "B", min: "0", max: "9", default: "3" }).field)
+            .toEqual({ name: "b", type: "bigint", required: true, label: "B", min: "0", max: "9", default: "3" });
+        expect(parse({ name: "e", type: "enum", required: true, label: "E", values: ["none", "a"], sentinel: "none", valueLabels: { a: "A" }, default: "a" }).field)
+            .toEqual({ name: "e", type: "enum", required: true, label: "E", values: ["none", "a"], sentinel: "none", valueLabels: { a: "A" }, default: "a" });
+        expect(parse({ name: "l", type: "array", required: true, label: "Ls", items: { type: "string", label: "one" }, minItems: 1, maxItems: 3 }).field)
+            .toEqual({ name: "l", type: "array", required: true, label: "Ls", items: { name: "*", type: "string", required: true, label: "one" }, minItems: 1, maxItems: 3 });
+        expect(parse({ name: "o", type: "object", required: true, label: "O", fields: [{ name: "x", type: "boolean", required: false, label: "X", default: true }] }).field)
+            .toEqual({ name: "o", type: "object", required: true, label: "O", fields: [{ name: "x", type: "boolean", required: false, label: "X", default: true }] });
+    });
+
+    // The attribute, a field that carries it badly, and the path of the one error.
+    it.each([
+        ["no object", 5, "$.f"],
+        ["a null field", null, "$.f"],
+        ["a list for a field", [], "$.f"],
+        ["a null description", { name: "v", type: "string", required: true, description: null }, "$.f.description"],
+        ["a null label", { name: "v", type: "string", required: true, label: null }, "$.f.label"],
+        ["a null disposition", { name: "v", type: "string", required: true, disposition: null }, "$.f.disposition"],
+        ["a null blinding", { name: "v", type: "string", required: true, blinding: null }, "$.f.blinding"],
+        ["a blinding of false", { name: "v", type: "string", required: true, blinding: false }, "$.f.blinding"],
+        ["a null format", { name: "v", type: "string", required: true, format: null }, "$.f.format"],
+        ["a null formatFromField", { name: "v", type: "string", required: true, formatFromField: null }, "$.f.formatFromField"],
+        ["a null minLength", { name: "v", type: "string", required: true, minLength: null }, "$.f.minLength"],
+        ["a negative maxLength", { name: "v", type: "string", required: true, maxLength: -1 }, "$.f.maxLength"],
+        ["a maxLength with a fraction", { name: "v", type: "string", required: true, maxLength: 1.5 }, "$.f.maxLength"],
+        ["a null pattern", { name: "v", type: "string", required: true, pattern: null }, "$.f.pattern"],
+        ["a null min on an integer", { name: "v", type: "integer", required: true, min: null }, "$.f.min"],
+        ["a max with a fraction on an integer", { name: "v", type: "integer", required: true, max: 1.5 }, "$.f.max"],
+        ["a null max on a bigint", { name: "v", type: "bigint", required: true, max: null }, "$.f.max"],
+        ["an enum whose values are no list", { name: "v", type: "enum", required: true, values: "a" }, "$.f.values"],
+        ["an enum value that is no string", { name: "v", type: "enum", required: true, values: ["a", 5] }, "$.f.values[1]"],
+        ["a null sentinel", { name: "v", type: "enum", required: true, values: ["a"], sentinel: null }, "$.f.sentinel"],
+        ["null valueLabels", { name: "v", type: "enum", required: true, values: ["a"], valueLabels: null }, "$.f.valueLabels"],
+        ["a label that is no string", { name: "v", type: "enum", required: true, values: ["a"], valueLabels: { a: 5 } }, "$.f.valueLabels.a"],
+        ["null items", { name: "v", type: "array", required: true, items: null }, "$.f.items"],
+        ["items with no type", { name: "v", type: "array", required: true, items: {} }, "$.f.items.type"],
+        ["a null minItems", { name: "v", type: "array", required: true, items: { type: "string" }, minItems: null }, "$.f.minItems"],
+        ["an object whose fields are no list", { name: "v", type: "object", required: true, fields: {} }, "$.f.fields"],
+        ["a null default", { name: "v", type: "string", required: false, default: null }, "$.f.default"],
+    ])("returns null for %s, with one error at its path", (_name, raw, path) => {
+        const { field, errors } = parse(raw);
+        expect(field).toBeNull();
+        expect(errors.map((e) => e.path)).toEqual([path]);
+    });
+
+    it("returns null for an object that holds a malformed field", () => {
+        const { field, errors } = parse({ name: "o", type: "object", required: true, fields: [{ name: "x", type: "boolean", required: true }, { name: "", type: "boolean", required: true }] });
+        expect(field).toBeNull();
+        expect(errors.map((e) => e.path)).toEqual(["$.f.fields[1].name"]);
+    });
+});
+
+describe("fieldSetRuleErrors over a set built by hand", () => {
+    const secret: FieldSpec = SECRET_FIELD;
+    const blinding: FieldSpec = { name: "blinding", type: "string", required: true, disposition: "private", format: "bytes32-hex", blinding: true };
+
+    it("names each broken rule of a blinding field's shape at the field's own path", () => {
+        expect(fieldSetRuleErrors([secret, blinding], "$.fields")).toEqual([]);
+        const paths = (change: Partial<FieldSpec>) => fieldSetRuleErrors([secret, { ...blinding, ...change } as FieldSpec], "$.fields").map((e) => e.path);
+        expect(paths({ default: `0x${"00".repeat(32)}` })).toEqual(["$.fields[1].default"]);
+        expect(paths({ required: false })).toEqual(["$.fields[1].required"]);
+        expect(paths({ format: "address-hex" })).toEqual(["$.fields[1].format"]);
+        expect(paths({ type: "boolean" } as Partial<FieldSpec>)).toEqual(["$.fields[1].type"]);
+    });
+});
+
+describe("resolveInputFormat", () => {
+    const std = (change: Partial<FieldSpec> = {}): FieldSpec => ({ name: "std", type: "string", required: false, ...change } as FieldSpec);
+    const code: FieldSpec = { name: "code", type: "string", required: true, format: "geohash", formatFromField: "std" };
+    const before: FieldSpec = { name: "before", type: "string", required: false, default: "s2" };
+    const after: FieldSpec = { name: "after", type: "string", required: false, default: "olc" };
+
+    it("takes the sibling's value, then the sibling's default, then the field's own format", () => {
+        const siblings = [before, std({ default: "h3" }), after, code];
+        expect(resolveInputFormat(code, siblings, { std: "olc" })).toBe("olc");
+        expect(resolveInputFormat(code, siblings, {})).toBe("h3");
+        expect(resolveInputFormat(code, siblings, undefined)).toBe("h3");
+        expect(resolveInputFormat(code, [before, std(), after, code], {})).toBe("geohash");
+        expect(resolveInputFormat(code, [before, after, code], {})).toBe("geohash");
+    });
+
+    it("passes over a sibling's value or default that is empty or no string", () => {
+        const siblings = [before, std({ default: "h3" }), after, code];
+        expect(resolveInputFormat(code, siblings, { std: "" })).toBe("h3");
+        expect(resolveInputFormat(code, siblings, { std: 5 })).toBe("h3");
+        expect(resolveInputFormat(code, [before, std({ default: "" }), after, code], {})).toBe("geohash");
+        expect(resolveInputFormat(code, [before, { name: "std", type: "array", required: false, items: { name: "*", type: "string", required: true }, default: ["h3"] }, after, code], {})).toBe("geohash");
+    });
+
+    it("reads the first field of the sibling's name, and only a value the content holds as its own", () => {
+        expect(resolveInputFormat(code, [std({ default: "h3" }), std({ default: "s2" }), code], {})).toBe("h3");
+        expect(resolveInputFormat({ ...code, formatFromField: "constructor" } as FieldSpec, [code], {})).toBe("geohash");
+    });
+
+    it("gives the static format of a field that names no sibling, and none for a field that is no string", () => {
+        expect(resolveInputFormat({ name: "c", type: "string", required: true, format: "h3" }, [], { std: "olc" })).toBe("h3");
+        expect(resolveInputFormat({ name: "c", type: "string", required: true }, [], {})).toBeUndefined();
+        expect(resolveInputFormat({ name: "n", type: "integer", required: true }, [], {})).toBeUndefined();
     });
 });
