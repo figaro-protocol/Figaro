@@ -172,20 +172,30 @@ contract WitnessSwapAndCommitCoordinatorForkTest is WitnessForkBase {
         assertEq(buyerInput.balanceOf(buyer), inputBefore, "no token moved on a substituted route");
     }
 
+    /// @dev The seller's side: the buyer holds its own bond, the seller holds
+    ///      the input token and has approved canonical Permit2 for it, and the
+    ///      seller signs a leg over the whole route for `signedRole`.
+    function _sellerSwapsAndSignsFor(uint8 signedRole)
+        internal
+        returns (WitnessSwapAndCommitCoordinator.SwapFunding memory)
+    {
+        bond.mint(buyer, 2 * P);
+        buyerInput.mint(seller, 2 * P);
+        vm.prank(seller);
+        buyerInput.approve(PERMIT2, type(uint256).max);
+        bytes memory route = _swapData(2 * P);
+        return _signedLeg(
+            _rootCommitment().hashStruct(), signedRole, address(buyerInput), 2 * P, NONCE, route, route, SELLER_KEY
+        );
+    }
+
     /// @notice The seller's side of the round-trip: canonical Permit2 accepts
     ///         the seller's witness signature for its own role, pulls the
     ///         seller's input, and the swap funds the seller's bond while the
     ///         buyer funds its own.
     function test_Fork_RoundTrip_RealPermit2AcceptsTheSellersWitness() public {
-        bond.mint(buyer, 2 * P); // the buyer self-funds its bond
-        buyerInput.mint(seller, 2 * P);
-        vm.prank(seller);
-        buyerInput.approve(PERMIT2, type(uint256).max);
-
         CommitmentTypes.Commitment memory c = _rootCommitment();
-        bytes memory route = _swapData(2 * P);
-        WitnessSwapAndCommitCoordinator.SwapFunding memory sellerLeg =
-            _signedLeg(c.hashStruct(), 1, address(buyerInput), 2 * P, NONCE, route, route, SELLER_KEY);
+        WitnessSwapAndCommitCoordinator.SwapFunding memory sellerLeg = _sellerSwapsAndSignsFor(1);
 
         vm.prank(relayer);
         coord.swapAndCommit(c, _sign(c, BUYER_KEY), _sign(c, SELLER_KEY), _disabled(), sellerLeg);
@@ -202,15 +212,8 @@ contract WitnessSwapAndCommitCoordinatorForkTest is WitnessForkBase {
     ///         signed for the buyer's role, presented as its own, is refused by
     ///         canonical Permit2 before any token moves.
     function test_Fork_RealPermit2RejectsTheSellersLegSignedForAnotherRole() public {
-        bond.mint(buyer, 2 * P); // the buyer self-funds its bond
-        buyerInput.mint(seller, 2 * P);
-        vm.prank(seller);
-        buyerInput.approve(PERMIT2, type(uint256).max);
-
         CommitmentTypes.Commitment memory c = _rootCommitment();
-        bytes memory route = _swapData(2 * P);
-        WitnessSwapAndCommitCoordinator.SwapFunding memory wrongRoleLeg =
-            _signedLeg(c.hashStruct(), 0, address(buyerInput), 2 * P, NONCE, route, route, SELLER_KEY);
+        WitnessSwapAndCommitCoordinator.SwapFunding memory wrongRoleLeg = _sellerSwapsAndSignsFor(0);
         bytes memory bSig = _sign(c, BUYER_KEY);
         bytes memory sSig = _sign(c, SELLER_KEY);
 
