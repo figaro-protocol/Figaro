@@ -407,8 +407,8 @@ export function extractEthereumAddresses(
     for (const vm of doc.verificationMethod) {
         if (
             vm.type === "EcdsaSecp256k1RecoveryMethod2020" &&
-            // A member writes its own document: an account id that is not
-            // text names no account.
+            // Whoever hosts the document writes it: an account id that is
+            // not text names no account.
             typeof vm.blockchainAccountId === "string"
         ) {
             const match = vm.blockchainAccountId.match(
