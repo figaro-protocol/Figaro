@@ -35,6 +35,15 @@ With it, the texts of the order fee agree with the code:
 - One test is added: an allowance of exactly 4,096 bytes, the most the relay takes, is not refused
   for its length.
 
+### SDK: the field parser returns null for an object that holds a malformed field
+
+`parseFieldSpec` promises null for any malformed field. For an object field one of whose nested fields was
+malformed, it pushed the error and returned the object with that nested field dropped. `parseClauseSpec`
+refused such a spec all the same, because it reads the errors. A caller that reads only what comes back
+would have taken the shortened object. It now returns null. `sdk/tests/clauses/spec.test.ts` gains the
+tests the reading of the SDK's uncaught mutants named for this file: lone surrogates at each edge, each
+attribute carried badly, a field parsed whole, the shape of a blinding field in a set built by hand, and
+the format a field takes from a sibling.
 ### Site: the registries page says a key's stake returns in two calls
 
 The page `/registries` and the caption of its lifecycle figure said a clause's, an agreement's or a

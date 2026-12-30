@@ -11,7 +11,7 @@ import { Ajv2020 } from "ajv/dist/2020.js";
 import { parseClauseSpec } from "../../src/clauses/spec.js";
 import { parseProjectionHints } from "../../src/projection.js";
 import schema from "../../src/clauses/clause-spec.schema.json" with { type: "json" };
-import { BLINDING_FIELD, jsonFilesIn, rawSpecWith, readAuthored } from "../specFixtures.js";
+import { BLINDING_FIELD, SECRET_FIELD, jsonFilesIn, rawSpecWith, readAuthored } from "../specFixtures.js";
 
 const ajv = new Ajv2020({ allErrors: true, strict: false });
 const validateAgainstSchema = ajv.compile(schema);
@@ -113,7 +113,7 @@ describe("clause-spec.schema.json <-> parseClauseSpec conformance", () => {
     // The blinding field of a private set: one per private set, of one shape,
     // at the top level of its set, and only where the set holds another
     // private field. The schema and the parser state the same rules.
-    const secret = { name: "secret", type: "string", required: true, disposition: "private" };
+    const secret = SECRET_FIELD;
     const open = { name: "open", type: "string", required: true };
     const blindingPositives: ReadonlyArray<readonly [string, unknown]> = [
         ["a private set with its blinding field", rawSpecWith([secret, BLINDING_FIELD])],
