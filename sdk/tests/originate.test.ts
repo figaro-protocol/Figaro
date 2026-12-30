@@ -13,6 +13,7 @@ import {
     counterSignOffer,
     offerToExecutionInputs,
     checkDeadlineCap,
+    checkOfferPolicy,
     DEFAULT_MAX_DEADLINE_SECONDS,
     type OfferPolicy,
 } from "../src/agent/originate.js";
@@ -111,6 +112,14 @@ describe("origination handshake (real signatures, no chain)", () => {
         expect(inputs.buyerSig).toBeDefined();
         expect(inputs.sellerSig).toBeDefined();
         expect(inputs.commitment).toBe(offer.commitment);
+    });
+
+    it("offerToExecutionInputs refuses an offer that lacks either signature", async () => {
+        const offer = await buildBuyerOffer(buyerW, offerParams());
+        const signed = (await counterSignOffer(sellerW, offer, CTX, SPECS, () => true, policy, processDesign, BOUND))!;
+        expect(() => offerToExecutionInputs(offer)).toThrow("offer is not fully signed (need both buyer and seller signatures)");
+        expect(() => offerToExecutionInputs({ ...signed, buyerSig: undefined })).toThrow(/not fully signed/);
+        expect(() => offerToExecutionInputs({ ...signed, sellerSig: undefined })).toThrow(/not fully signed/);
     });
 
     it("REFUSE-ALL FLOOR: a clean offer with NO accept rule is declined (null), not signed", async () => {
@@ -607,6 +616,39 @@ describe("the seller's deadline cap — the latest deadline it will counter-sign
         getChainId: async () => CHAIN_ID,
         getBlock: async () => ({ timestamp }),
     }) as unknown as PublicClient;
+
+    // The cap bounds the bond a counter-signature locks: twice the running
+    // total. Each amount is held to it alone, at the cap and one past it.
+    it.each([
+        ["a payment and a running total at the cap", 10_000n, 10_000n, true],
+        ["a payment of 1 with a running total one past the cap", 1n, 10_001n, false],
+        ["a running total at the cap, joined by a payment of 1", 1n, 10_000n, true],
+        ["a payment one past the cap with a running total of 1", 10_001n, 1n, false],
+        ["a payment at the cap with a running total of 1", 10_000n, 1n, true],
+    ])("checkOfferPolicy on %s", (_name, payment, runningTotal, ok) => {
+        const capped: OfferPolicy = { tokenAllowlist: [TOKEN], maxValue: 10_000n };
+        const c = { token: TOKEN, processId: `0x${"9a".repeat(32)}`, payment, runningTotal } as Parameters<typeof checkOfferPolicy>[0];
+        const check = checkOfferPolicy(c, capped);
+        expect(check.ok).toBe(ok);
+        if (!ok) expect(check.reason).toBe(`offer magnitude (payment ${payment}, runningTotal ${runningTotal}) exceeds the policy cap 10000`);
+    });
+
+    it("checkOfferPolicy refuses, under requireRootShape, a new process whose running total is not its payment, and an order joining a process", () => {
+        const root: OfferPolicy = { requireRootShape: true, tokenAllowlist: [TOKEN], maxValue: 10_000n };
+        const zero = `0x${"00".repeat(32)}`;
+        const of = (processId: string, payment: bigint, runningTotal: bigint) =>
+            checkOfferPolicy({ token: TOKEN, processId, payment, runningTotal } as Parameters<typeof checkOfferPolicy>[0], root);
+        expect(of(zero, 1000n, 1000n)).toEqual({ ok: true });
+        expect(of(zero, 1000n, 1001n).reason).toMatch(/not a well-formed root order/);
+        expect(of(`0x${"9a".repeat(32)}`, 1000n, 1000n).reason).toMatch(/not a well-formed root order/);
+    });
+
+    it("checkDeadlineCap under a cap of 0 passes a deadline at the chain's now and refuses any later one", () => {
+        const c = { commitDeadline: DEADLINE } as Parameters<typeof checkDeadlineCap>[0];
+        const none: OfferPolicy = { ...policy, maxDeadlineSeconds: 0n };
+        expect(checkDeadlineCap(c, none, DEADLINE)).toEqual({ ok: true });
+        expect(checkDeadlineCap(c, none, DEADLINE - 1n).ok).toBe(false);
+    });
 
     it("checkDeadlineCap passes a deadline at most maxDeadlineSeconds past the chain's now, and refuses one past it", () => {
         const c = { commitDeadline: DEADLINE } as Parameters<typeof checkDeadlineCap>[0];
