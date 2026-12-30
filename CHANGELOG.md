@@ -15,6 +15,15 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### Relay: the start script checks every address before it stops a running relay
+
+`scripts/prover-box/run-sequencer.sh` reads the relay's addresses from the deployment record. Since
+#717 an address the record lacked was read as blank: the script stopped the running relay and started
+a new one, which refused to start, so a working relay was stopped and not replaced. The script now
+checks the batch verifier, the DAO, the list of keys, the founder and the deployment block before it
+touches anything, names what is missing and stops. A value given in the environment still stands in
+for the record's. `scripts/prover-box/test-run-sequencer.sh` holds this, and CI runs it.
+
 ### SDK: the field parser returns null for an object that holds a malformed field
 
 `parseFieldSpec` promises null for any malformed field. For an object field one of whose nested fields was
