@@ -98,6 +98,23 @@ test("short lines, comments and imports are no copy", () => {
     assert.deepEqual(significant(multiline), []);
 });
 
+test("an import with no closing mark ends on its own line: the lines after it are read", () => {
+    const after = block("beta").split("\n");
+    const numbers = (text) => significant(text).map((l) => l.number);
+    // Python's imports, a shell or workflow line that begins with the word, and a Rust `use`.
+    for (const opening of ["import os", "from pathlib import Path", "import yaml  # the workflow reader", "use strict", "import-check: true"]) {
+        assert.deepEqual(numbers(`${opening}\n${after.join("\n")}`), after.map((_, i) => i + 2), opening);
+    }
+    // One that opens a bracket runs to the line that closes it, in each language.
+    for (const [opening, closing] of [["from typing import (", ")"], ["use crate::kernel::{", "};"], ["import {", '} from "./x.js";'], ["export {", '} from "./x.js";']]) {
+        assert.deepEqual(numbers(`${opening}\n    first,\n    second,\n${closing}\n${after.join("\n")}`), after.map((_, i) => i + 5), opening);
+    }
+    // A copy that follows a Python import is found.
+    const python = `import os\n${block("beta")}\n`;
+    const head = new Map([...BASE, ["scripts/one.py", python], ["scripts/two.py", python]]);
+    assert.ok(added(BASE, head).length > 0);
+});
+
 test("fewer lines than a window are no copy", () => {
     const few = block("beta").split("\n").slice(0, WINDOW - 1).join("\n");
     assert.deepEqual(added(BASE, withFile("scripts/two.mjs", few)), []);
