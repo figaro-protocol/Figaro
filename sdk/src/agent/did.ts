@@ -252,8 +252,10 @@ function expandIPv6(addr: string): number[] | null {
     return groups.map((g) => parseInt(g || "0", 16));
 }
 
-/** Loopback (::1), unspecified (::), link-local (fe80::/10), unique-local
- *  (fc00::/7), and any IPv4-mapped form of a blocked IPv4. */
+/** Loopback (::1), unspecified (::), link-local (fe80::/10), site-local
+ *  (fec0::/10), unique-local (fc00::/7), multicast (ff00::/8), and a blocked
+ *  IPv4 in its mapped form, its compatible form or the form a NAT64 gateway
+ *  translates (64:ff9b::/96). */
 function isBlockedIPv6(raw: string): boolean {
     const host = raw.replace(/%.*$/, ""); // strip zone id
     if (host === "::1" || host === "::") return true;
@@ -265,10 +267,17 @@ function isBlockedIPv6(raw: string): boolean {
     const first = groups[0];
     if ((first & 0xffc0) === 0xfe80) return true; // fe80::/10 (link-local)
     if ((first & 0xfe00) === 0xfc00) return true; // fc00::/7 (unique-local)
+    if ((first & 0xffc0) === 0xfec0) return true; // fec0::/10 (site-local: retired, and still routed by some systems)
+    if ((first & 0xff00) === 0xff00) return true; // ff00::/8 (multicast: every host of a link or a site, never one server)
     if (groups.every((g, i) => (i === 7 ? g === 1 : g === 0))) return true; // ::1
     // IPv4-mapped (::ffff:a.b.c.d) / -compatible (::a.b.c.d): URL normalization
     // rewrites the dotted quad to hex, so reconstruct and re-check it.
-    if (groups.slice(0, 5).every((g) => g === 0) && (groups[5] === 0xffff || groups[5] === 0)) {
+    // The same for 64:ff9b::/96 (RFC 6052), which a NAT64 gateway translates
+    // to the IPv4 address in its last 32 bits. An agent on a network that is
+    // IPv6 only reaches its operator's private IPv4 addresses through it.
+    const mapped = groups.slice(0, 5).every((g) => g === 0) && (groups[5] === 0xffff || groups[5] === 0);
+    const nat64 = groups[0] === 0x64 && groups[1] === 0xff9b && groups.slice(2, 6).every((g) => g === 0);
+    if (mapped || nat64) {
         const embedded = `${groups[6] >> 8}.${groups[6] & 0xff}.${groups[7] >> 8}.${groups[7] & 0xff}`;
         if (isBlockedIPv4(embedded)) return true;
     }
