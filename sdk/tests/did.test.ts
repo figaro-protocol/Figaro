@@ -637,6 +637,41 @@ describe("assertSafeResolutionUrl", () => {
             expect(() => assertSafeResolutionUrl(url), url).toThrow(/internal host/);
         }
     });
+    it("rejects a blocked IPv4 address in the form a NAT64 gateway translates, and passes a public one", () => {
+        for (const url of [
+            "https://[64:ff9b::7f00:1]/x", // 127.0.0.1
+            "https://[64:ff9b::127.0.0.1]/x",
+            "https://[64:ff9b::a00:1]/x", // 10.0.0.1
+            "https://[64:ff9b::ac10:1]/x", // 172.16.0.1
+            "https://[64:ff9b::c0a8:1]/x", // 192.168.0.1
+            "https://[64:ff9b::a9fe:a9fe]/x", // 169.254.169.254
+        ]) {
+            expect(() => assertSafeResolutionUrl(url), url).toThrow(/internal host/);
+        }
+        for (const url of [
+            "https://[64:ff9b::808:808]/x", // 8.8.8.8 through the gateway
+            "https://[64:ff9b:0:0:0:1:7f00:1]/x", // outside the /96: no gateway translates it
+            "https://[65:ff9b::7f00:1]/x",
+            "https://[64:ff9a::7f00:1]/x",
+        ]) {
+            expect(() => assertSafeResolutionUrl(url), url).not.toThrow();
+        }
+    });
+
+    it("rejects site-local and multicast addresses, at each end of their ranges", () => {
+        for (const url of [
+            "https://[fec0::1]/x", // site-local, first
+            "https://[feff:ffff::1]/x", // site-local, last
+            "https://[ff00::1]/x", // multicast, first
+            "https://[ff02::1]/x", // every host of the link
+            "https://[ffff:ffff::1]/x", // multicast, last
+        ]) {
+            expect(() => assertSafeResolutionUrl(url), url).toThrow(/internal host/);
+        }
+        // The addresses beside those ranges that name a public host.
+        expect(() => assertSafeResolutionUrl("https://[2001:4860:4860::8888]/x")).not.toThrow();
+        expect(() => assertSafeResolutionUrl("https://[fe7f::1]/x")).not.toThrow();
+    });
 });
 
 // ── resolveDidWeb — SSRF hardening ───────────────────────────────────────────
