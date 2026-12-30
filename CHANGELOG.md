@@ -15,6 +15,27 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### SDK: eight defects in the readers of a DID document, a clause spec and an agreement
+
+Found by the reading of the SDK's uncaught mutants (issue #631). Each was run. None lost tokens, and none
+let a bad order be signed.
+
+- **`agent/did.ts`.** An internal name written with a final dot (`localhost.`, `vault.internal.`) passed the
+  check of internal hosts, though it names the same host. One final dot is now removed before the
+  comparisons. A verification method whose `blockchainAccountId` is not text made
+  `extractEthereumAddresses` and `didDocumentMatchesAddress` throw. It now names no account.
+- **`clauses/spec.ts` and `clauses/validate.ts`.** A bigint field's default was not held to the field's `min`
+  and `max`, and a signed default parsed. Both are now refused, as an integer field's are. An enum's
+  `sentinel`, which is never a valid input, was accepted as a value by `validateContent`. It is now refused.
+  The label of an enum value named `__proto__` was lost. It is now kept.
+- **`projection.ts`.** A field named after an inherited property, such as `constructor`, was read as holding
+  a value it did not hold: its default was not filled, and the sign gate refused sound orders. Every such
+  read now takes the record's own value. A received agreement whose `provenance` or a clause's `data` was
+  `null` made the sign gate throw. It now returns that as its reason. A derivation, an input or a measure
+  named `__proto__` in a spec's block vanished. It is now kept.
+
+Nine tests are new, and each fails on the code as it was.
+
 ### Contracts: the lock against re-entry uses the chain's transient storage
 
 `FigaroCore`, `FigaroBatchVerifier` and `WitnessSwapAndCommitCoordinator` kept their lock against re-entry

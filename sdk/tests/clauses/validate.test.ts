@@ -83,6 +83,19 @@ describe("validateContent", () => {
         expect(validateContent({ n: 1e21 }, spec).ok).toBe(false);
     });
 
+    it("refuses an enum's sentinel as a value, alone and as an item of an array", () => {
+        const spec = parsedSpecWith([
+            { name: "court", type: "enum", required: true, values: ["none", "a"], sentinel: "none" },
+            { name: "courts", type: "array", required: false, items: { type: "enum", values: ["none", "a"], sentinel: "none" } },
+        ]);
+        expect(validateContent({ court: "a", courts: ["a"] }, spec).ok).toBe(true);
+        const refused = validateContent({ court: "none", courts: ["a", "none"] }, spec);
+        expect(!refused.ok && refused.errors.map((e) => `${e.path} ${e.message}`)).toEqual([
+            '$.court value "none" is the enum\'s sentinel, which is never a valid input',
+            '$.courts[1] value "none" is the enum\'s sentinel, which is never a valid input',
+        ]);
+    });
+
     it("validates enum values", () => {
         const spec = parsedSpecWith([
             { name: "color", type: "enum", required: true, values: ["red", "green", "blue"] },

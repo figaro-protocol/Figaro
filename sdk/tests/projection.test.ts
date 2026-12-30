@@ -159,6 +159,24 @@ describe("assertAgreementSignable — the shared sign gate", () => {
             .toThrow(/\(merkle\) checkoutHash/);
     });
 
+    it("returns its reasons, and does not throw, for a received agreement that holds null", () => {
+        const { agreement, checkoutHash } = buildOrderAgreement(BUYER, SELLER, { [keyOf("figaro-commerce")]: commerceData() }, SPECS);
+        const noProvenance = { ...agreement, provenance: null } as unknown as typeof agreement;
+        const noData = { ...agreement, clauses: agreement.clauses.map((c, i) => (i === 0 ? { ...c, data: null } : c)) } as unknown as typeof agreement;
+        for (const validate of [validateCommitmentAgreement, validatePublicFormAgreement]) {
+            expect(validate(noProvenance, checkoutHash, SPECS, COMMITMENT, null).issues)
+                .toEqual([expect.objectContaining({ path: "provenance", message: expect.stringMatching(/not a record/) })]);
+            expect(validate(noData, checkoutHash, SPECS, COMMITMENT, null).issues)
+                .toEqual([expect.objectContaining({ clause: agreement.clauses[0].clause, path: "data", message: expect.stringMatching(/not a record/) })]);
+        }
+    });
+
+    it("fills the default of a field named after an inherited property", () => {
+        const specs = { get: () => ({ fields: [{ name: "constructor", type: "string", required: false, default: "x" }] }) } as unknown as typeof SPECS;
+        expect(withSpecDefaults(specs, keyOf("figaro-commerce"), {})).toEqual({ constructor: "x" });
+        expect(withSpecDefaults(specs, keyOf("figaro-commerce"), { constructor: "kept" })).toEqual({ constructor: "kept" });
+    });
+
     it("reports every issue through validateCommitmentAgreement, not just the first", () => {
         const { agreement, checkoutHash } = buildOrderAgreement(BUYER, SELLER, {
             [keyOf("figaro-commerce")]: commerceData(),
@@ -606,6 +624,18 @@ describe("readBlockHints — the hints, or the errors and no hints", () => {
                 dataSources: "processes",
             },
         });
+    });
+
+    it("keeps a derivation, an input and a measure named __proto__", () => {
+        const block = JSON.parse(`{"design":{"article":"terms"},"checkout":{
+            "catalogueMeasures":{"__proto__":{"from":"weight","combine":"sum"}},
+            "derives":{"__proto__":{"rule":"r","inputs":{"__proto__":{"field":"c"}}}}}}`);
+        const read = readBlockHints(block);
+        const hints = read.ok ? read.hints : undefined;
+        expect(Object.keys(hints?.catalogueMeasures ?? {})).toEqual(["__proto__"]);
+        expect(Object.keys(hints?.derives ?? {})).toEqual(["__proto__"]);
+        const derivation = Object.getOwnPropertyDescriptor(hints?.derives, "__proto__")?.value as { inputs: object };
+        expect(Object.keys(derivation.inputs)).toEqual(["__proto__"]);
     });
 
     it("reads an absent, empty or null attribute as none", () => {

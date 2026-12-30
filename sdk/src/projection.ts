@@ -59,6 +59,8 @@ import {
 } from "./process.js";
 import { fieldCarriesPrivate, fieldSetRuleErrors, formatValidationErrors, validateSignedContent, type ClauseSpec, type FieldSpec, type SpecParseError } from "./clauses/index.js";
 import { generateSalt, isNewProcessId } from "./commitments.js";
+import { ownValue } from "./clauses/spec.js";
+import { setOwnField } from "./safeJson.js";
 import { hexEqual, errorMessage, isPlainRecord, isAddressHex, isBytes32Hex, type Address, type Commitment, type Hex } from "./types.js";
 
 // ── The spec seam ───────────────────────────────────────────────────────────
@@ -354,7 +356,7 @@ function parseCheckoutDerivations(raw: unknown): Readonly<Record<string, Checkou
     const out: Record<string, CheckoutDerivation> = {};
     for (const [field, entry] of Object.entries(raw)) {
         const parsed = field.length > 0 ? parseCheckoutDerivation(entry) : undefined;
-        if (parsed) out[field] = parsed;
+        if (parsed) setOwnField(out, field, parsed);
         else if (!combinesInALaterWay(entry)) return undefined;
     }
     return out;
@@ -369,7 +371,7 @@ function parseCheckoutDerivation(entry: unknown): CheckoutDerivation | undefined
     for (const [name, input] of Object.entries(inputs)) {
         const one = parseDerivationInput(input);
         if (name.length === 0 || !one) return undefined;
-        parsed[name] = one;
+        setOwnField(parsed, name, one);
     }
     return { rule: rule as string, inputs: parsed };
 }
@@ -423,7 +425,7 @@ function parseCatalogueMeasures(
             return null;
         }
         if (field.length === 0 || !isKnownCombine(entry.combine)) continue;
-        out[field] = { from, combine: entry.combine };
+        setOwnField(out, field, { from, combine: entry.combine });
     }
     return out;
 }
@@ -746,7 +748,7 @@ export function withSpecDefaults(
     if (!spec || spec.emptyAnchor === true) return data;
     let out = data;
     for (const field of spec.fields ?? []) {
-        if (field.default !== undefined && out[field.name] === undefined) {
+        if (field.default !== undefined && ownValue(out, field.name) === undefined) {
             if (out === data) out = { ...data };
             out[field.name] = field.default;
         }
@@ -787,8 +789,8 @@ export function withFreshBlinding(
     let out = values;
     for (const field of fields) {
         if (field.blinding !== true) continue;
-        const kept = own === undefined ? out[field.name] : own[field.name];
-        if (kept !== undefined && out[field.name] === kept) continue;
+        const kept = ownValue(own === undefined ? out : own, field.name);
+        if (kept !== undefined && ownValue(out, field.name) === kept) continue;
         if (out === values) out = { ...values };
         out[field.name] = kept ?? freshBlindingHex();
     }
@@ -844,7 +846,7 @@ function isDrawnSeed(value: unknown): boolean {
  *  whose spec is not loaded is left as it is, and the sign gate refuses it. */
 export function withPrivateFieldTree(specs: SpecSource, clauseEntry: AgreementClause): AgreementClause {
     const blindingField = committedBlindingField(specs.get(clauseEntry.clause));
-    if (blindingField === undefined || !isDrawnSeed(clauseEntry.data?.[blindingField])) return clauseEntry;
+    if (blindingField === undefined || !isDrawnSeed(ownValue(clauseEntry.data, blindingField))) return clauseEntry;
     return { ...clauseEntry, dataHashFormat: 2, blindingField };
 }
 
@@ -892,7 +894,7 @@ function clauseIdOrKey(clause: string, specs: SpecSource): string {
  *  withheld clause, an unloaded spec, a malformed value — each already an
  *  off-chain validation failure of its own where the field is required). */
 function addressLeaf(clauseEntry: AgreementClause | undefined, field: string): `0x${string}` | undefined {
-    const value = clauseEntry?.data?.[field];
+    const value = ownValue(clauseEntry?.data, field);
     return isAddressHex(value) ? value : undefined;
 }
 
@@ -955,7 +957,7 @@ function designerValueIssues(
         if (!spec) continue;
         const designed = bag[clauseEntry.clause.toLowerCase()];
         for (const field of specDesignFills(spec)) {
-            const value = designed?.[field];
+            const value = ownValue(designed, field);
             if (value === undefined) continue;
             if (clauseEntry.data === undefined) {
                 issues.push({
@@ -965,7 +967,7 @@ function designerValueIssues(
                 });
                 continue;
             }
-            if (canonicalize(clauseEntry.data[field] ?? null) !== canonicalize(value)) {
+            if (canonicalize(ownValue(clauseEntry.data, field) ?? null) !== canonicalize(value)) {
                 issues.push({
                     clause: clauseEntry.clause,
                     path: field,
@@ -1092,7 +1094,7 @@ function designBlindingValues(design: HydratedProcessDesign, specs: SpecSource):
             const spec = specs.get(clauseKey as Hex);
             if (!spec || data === null || typeof data !== "object") continue;
             for (const field of spec.fields) {
-                if (field.blinding !== true || data[field.name] === undefined) continue;
+                if (field.blinding !== true || ownValue(data, field.name) === undefined) continue;
                 const key = clauseKey.toLowerCase();
                 if (!found.has(key)) found.set(key, new Map());
                 found.get(key)!.set(field.name, data[field.name]);
@@ -1405,7 +1407,7 @@ function blindingValueIssues(
     const issues: CommitmentAgreementIssue[] = [];
     for (const field of spec.fields) {
         if (field.blinding !== true) continue;
-        const value = data[field.name];
+        const value = ownValue(data, field.name);
         if (!isBytes32Hex(value)) continue;
         const key = value.toLowerCase();
         if (isZeroBlindingValue(key)) {
@@ -1505,6 +1507,20 @@ export function validatePublicFormAgreement(
     return { ok: issues.length === 0, issues };
 }
 
+/** The parts of a received agreement that are present and are not records. */
+function unreadableParts(agreement: Agreement): CommitmentAgreementIssue[] {
+    const issues: CommitmentAgreementIssue[] = [];
+    if (agreement.provenance !== undefined && !isPlainRecord(agreement.provenance)) {
+        issues.push({ clause: "", path: "provenance", message: `the agreement's provenance is not a record, so the design it names cannot be read` });
+    }
+    for (const clauseEntry of agreement.clauses) {
+        if (clauseEntry.data !== undefined && !isPlainRecord(clauseEntry.data)) {
+            issues.push({ clause: clauseEntry.clause, path: "data", message: `the clause's content is not a record, so no check can read it` });
+        }
+    }
+    return issues;
+}
+
 /** The checks of `validateCommitmentAgreement` (`form` "whole": a withheld
  *  clause is refused) and of `validatePublicFormAgreement` (`form` "public":
  *  a withheld clause is checked for what can be read of it). Every other
@@ -1517,6 +1533,11 @@ function commitmentAgreementIssues(
     design: HydratedProcessDesign | null,
     form: "whole" | "public",
 ): CommitmentAgreementIssue[] {
+    // A received agreement is JSON another party wrote: content or a
+    // provenance that is present and is no record (`null`, a list, a number)
+    // is reported here, before any check reads into it.
+    const unreadable = unreadableParts(agreement);
+    if (unreadable.length > 0) return unreadable;
     const issues: CommitmentAgreementIssue[] = [];
     // Each blinding value met so far in this agreement, lowercased → its clause.
     const blindingSeen = new Map<string, string>();
@@ -2044,7 +2065,7 @@ export function fillDeployTimeToken<T extends { processDesignClauses?: Record<st
         const spec = specs.get(clauseKey as Hex);
         const field = spec ? specDenominationPinField(spec) : undefined;
         if (!field) return [clauseKey, values];
-        const current = values?.[field];
+        const current = ownValue(values, field);
         if (current !== undefined && current !== null && current !== "") return [clauseKey, values];
         filledAny = true;
         return [clauseKey, { ...(values ?? {}), [field]: tokenAddress }];
@@ -2116,7 +2137,7 @@ export function markedArrays<M>(
     return clauseEntries.flatMap(({ clause, data }) => {
         const spec = specs.get(clause);
         const mark = spec ? markOf(spec) : undefined;
-        const values = mark ? data?.[fieldOf(mark)] : undefined;
+        const values = mark ? ownValue(data, fieldOf(mark)) : undefined;
         if (!mark || !Array.isArray(values)) return [];
         return [{ clause, mark, values }];
     });
