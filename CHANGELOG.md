@@ -15,6 +15,12 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### Site: the registries page says a key's stake returns in two calls
+
+The page `/registries` and the caption of its lifecycle figure said a clause's, an agreement's or a
+process design's stake is withdrawn in a single call with no waiting. Since the registries were changed
+it returns in two calls: the request ends the surfacing at once, and the stake is paid after the
+cooldown fixed at deployment. Both sentences now say so.
 ### Site: the FAQ answer on loss and damage says cover comes from the seller's own savings
 
 The answer to "How do I cover loss or damage?" on `/terms/faq` told a designer to pay an insurer, outside
