@@ -14,6 +14,11 @@
 // passes until it is removed, in the places it had: one more place for it is a
 // copy added. `--count` says how many lines are left.
 //
+// The check does not know the layers (CLAUDE.md). A repeat is never removed by
+// moving code into the Core's folders or by joining two layers' files: the
+// layer above imports from the layer below, and where that cannot be done the
+// maintainer decides. The advice the check prints says so.
+//
 // What is read: every tracked text file of the languages in EXTENSIONS, in any
 // folder: contracts, Rust, TypeScript, scripts, workflows, tests. What is not:
 // the folders and files in SKIP (compiled output, vendored code, lockfiles,
@@ -66,19 +71,28 @@ export function isRead(file) {
     return EXTENSIONS.includes(path.extname(file)) && !SKIP.some((skip) => skip.test(file));
 }
 
+/** How many brackets a line opens and leaves open: an import statement runs
+ *  on to later lines only while a `{` or a `(` it opened is not closed. */
+function leftOpen(line) {
+    return (line.match(/[{(]/g)?.length ?? 0) - (line.match(/[})]/g)?.length ?? 0);
+}
+
 /** The lines of `text` that count, each with its number: no blank line, no
- *  comment, no line without a letter or digit, no import statement. */
+ *  comment, no line without a letter or digit, no import statement. An
+ *  import statement is its own line, and the lines after it up to the
+ *  bracket that closes it: Python's `import os` and a workflow's or a
+ *  script's line that begins with `import` or `use` end where they stand. */
 export function significant(text) {
     const out = [];
-    let importing = false;
+    let open = 0;
     for (const [i, raw] of text.split("\n").entries()) {
         const line = raw.trim();
-        if (importing) {
-            if (/;\s*$|\bfrom\s+['"][^'"]+['"]\s*$/.test(line)) importing = false;
+        if (open > 0) {
+            open += leftOpen(line);
             continue;
         }
-        if (/^(import\b|use\s|export\s+(\*|\{[^}]*\}?)\s*(from\b|$))/.test(line)) {
-            importing = !/;\s*$|\bfrom\s+['"][^'"]+['"]\s*;?\s*$/.test(line);
+        if (/^(import\b|from\s+\S+\s+import\b|use\s|export\s+(\*|\{[^}]*\}?)\s*(from\b|$))/.test(line)) {
+            open = Math.max(0, leftOpen(line));
             continue;
         }
         if (!/[A-Za-z0-9]/.test(line)) continue;
@@ -367,6 +381,6 @@ if (isProgram(import.meta.url)) {
         for (const v of values) console.error(`  ${v.file}:${v.number}  ${v.key}\n      the same declaration stands at ${v.other}:${v.otherNumber}`);
         console.error("");
     }
-    console.error("Use the one that exists, or move it to one place both read; where only values differ, write one\nfunction or one table of cases. Tests share theirs in\ntest/helpers/, src/mocks/, sdk/tests/*Harness.ts, frontend/tests/support/ and frontend/tests/e2e/devnet-*.ts.");
+    console.error("Use the one that exists, or move it to one place both read; where only values differ, write one\nfunction or one table of cases. Never move code into the Core's folders, and never join the files of\ntwo layers, to pass this check (CLAUDE.md, \"The layers\"): import from the layer below, and where\nthat cannot be done, stop and ask the maintainer. Tests share theirs in\ntest/helpers/, src/mocks/, sdk/tests/*Harness.ts, frontend/tests/support/ and frontend/tests/e2e/devnet-*.ts.");
     process.exit(1);
 }
