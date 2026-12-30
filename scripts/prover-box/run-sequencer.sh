@@ -8,6 +8,8 @@
 # chain at every start (REBUILD_FROM_CHAIN=1), scanning from the record's
 # deployment block, which is at or before the verifier's. The record must name
 # the chain RPC_TARGET answers for; a mismatch refuses.
+# A value neither the record nor the environment gives refuses too, before a
+# running relay is touched; scripts/prover-box/test-run-sequencer.sh holds that.
 # SEQUENCER_PRIVATE_KEY arrives via the invocation environment — never
 # written to disk. FIGARO_DIR names the checkout, the one provision.sh put at
 # the release commit (default $HOME/Figaro); the binary is built there.
@@ -31,6 +33,19 @@ founder() { jq -r '.wallets.founder // empty' "$FIGARO/deployments/$CHAIN_ID.exp
 DAO_ADDRESS="${DAO_ADDRESS:-$(addr daoTreasury)}"
 KEY_REGISTRY_ADDRESS="${KEY_REGISTRY_ADDRESS:-$(addr keyRegistry)}"
 FOUNDER_ADDRESS="${FOUNDER_ADDRESS:-$(founder)}"
+REBUILD_FROM_BLOCK="${REBUILD_FROM_BLOCK:-$(addr deploymentBlock)}"
+
+# Everything the new relay needs is checked before the running one is stopped:
+# a relay started with an address missing refuses to start, and the one that
+# was working would be gone with nothing in its place.
+MISSING=""
+for name in BATCH_VERIFIER DAO_ADDRESS KEY_REGISTRY_ADDRESS FOUNDER_ADDRESS REBUILD_FROM_BLOCK; do
+  [ -n "${!name}" ] || MISSING="$MISSING $name"
+done
+if [ -n "$MISSING" ]; then
+  echo "not started, and no running relay was stopped: $REC and the environment give no value for$MISSING"
+  exit 1
+fi
 
 pkill -x sequencer 2>/dev/null || true
 sleep 1
@@ -47,7 +62,7 @@ SP1_PROOF_MODE="${SP1_PROOF_MODE:-groth16}" \
 BATCH_INTERVAL_SECS="${BATCH_INTERVAL_SECS:-30}" \
 STATE_PATH="${STATE_PATH:-$HOME/sequencer-state-$BATCH_VERIFIER.json}" \
 REBUILD_FROM_CHAIN=1 \
-REBUILD_FROM_BLOCK="${REBUILD_FROM_BLOCK:-$(addr deploymentBlock)}" \
+REBUILD_FROM_BLOCK="$REBUILD_FROM_BLOCK" \
 LISTEN_ADDR="$LISTEN_ADDR" \
 RUST_LOG=figaro_sequencer=debug,info \
 nohup "${SEQUENCER_BIN:-./target/release/sequencer}" > "${SEQUENCER_LOG:-$HOME/sequencer-current.log}" 2>&1 &

@@ -117,6 +117,7 @@ jobs:
                           scripts/fixtures/* | scripts/seed/*) ;;
                           scripts/deploy-common.sh | scripts/anvil-fork.sh | scripts/devstack-common.sh) ;;
                           scripts/prover-box/checkout-release.sh | scripts/prover-box/test-checkout-release.sh) ;;
+                          scripts/prover-box/run-sequencer.sh | scripts/prover-box/test-run-sequencer.sh) ;;
                           # What the sp1 action runs.
                           scripts/prover-box/sp1-version.sh | scripts/prover-box/install-sp1.sh) ;;
                           # The stack's setup: every local action, whichever of
@@ -412,6 +413,7 @@ jobs:
                       scripts/test-deploy-swap-coordinator.mjs
                   node --test scripts/test-deploy-signer.mjs
                   bash scripts/prover-box/test-checkout-release.sh
+                  bash scripts/prover-box/test-run-sequencer.sh
                   bash scripts/seed/test-seed-signer.sh
 
             # The treasury Safe's on-chain paths: scripts/safe-treasury.mjs's
