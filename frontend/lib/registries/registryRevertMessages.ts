@@ -50,6 +50,16 @@ export function keyRegisterRevertMessage(alreadyRegistered: string, zeroKey: str
 }
 
 /**
+ * What a claim says when the registry's transfer of the stake was refused
+ * (`TransferFailed`). An account controlled by a key alone always receives
+ * the native token, so the refusal comes from code the wallet carries. The
+ * claim surfaces read this exact line to offer the field for another
+ * recipient (`useStakeRecipient`).
+ */
+export const STAKE_REFUSED =
+    "Your wallet's own code refused the stake when the registry sent it back. Nothing changed. Enter another wallet of yours to receive it, or change the code your wallet carries and claim again.";
+
+/**
  * The shared revert table of the two withdrawal steps, `requestWithdrawal`
  * and `withdraw` — the on-chain guards only (registeredBy-only, once-only,
  * must-exist, the wait; the commits==resolves gate is off-chain/advisory via
@@ -73,7 +83,7 @@ export function withdrawRevertMessage(noun: "clause" | "agreement" | "process de
             case "NotRegistered":
                 return `No registration binding exists for this ${noun}.`;
             case "TransferFailed":
-                return "The stake refund transfer failed. No state changed — retry.";
+                return STAKE_REFUSED;
             default:
                 return null;
         }

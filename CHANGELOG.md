@@ -23,6 +23,15 @@ a new one, which refused to start, so a working relay was stopped and not replac
 checks the batch verifier, the DAO, the list of keys, the founder and the deployment block before it
 touches anything, names what is missing and stops. A value given in the environment still stands in
 for the record's. `scripts/prover-box/test-run-sequencer.sh` holds this, and CI runs it.
+### Site: a wallet whose own code refuses its stake is offered a field for another address
+
+A wallet controlled by a key alone always receives the native token. One that carries code (EIP-7702)
+receives it only if that code accepts it, and the registry's transfer of a claimed stake to such a
+wallet is refused (`TransferFailed`). The site tried the claim, stopped, and said only that the transfer
+failed. It now says that the wallet's own code refused the stake, and shows a field for another address
+on both claim screens: the one for a clause, an agreement or a process design, and the member's. The
+next claim names the address entered, which both registries allow the registrant to do. The field
+appears only after that refusal. Every other claim pays the wallet that posted the stake, as before.
 
 ### SDK: the field parser returns null for an object that holds a malformed field
 
