@@ -71,7 +71,7 @@ cd sdk && npm run lint                   # tsc --noEmit over src and over the te
 # --- Public deployment (each wrapper's header lists its env vars, modes and refusals) ---
 node scripts/check-release-revision.mjs <full sha>   # the checkout is clean and builds that release (COMPARED in the script); every wrapper runs it first
 ./scripts/deploy-mainnet.sh              # script/DeployMainnet.s.sol; needs RELEASE_COMMIT and MAINNET_DEPLOY_CONFIRM=yes
-./scripts/deploy-sepolia.sh              # script/DeploySepolia.s.sol, on any chain of its table (DEPLOY_CHAIN_ID); VERIFIER_ONLY=1 redeploys the batch verifier alone
+./scripts/deploy-sepolia.sh              # script/DeploySepolia.s.sol, on any chain of its table (DEPLOY_CHAIN_ID); VERIFIER_ONLY=1 redeploys the batch verifier alone and keeps the one it replaces in the record's `retiredBatchVerifiers`
 ./scripts/deploy-swap-coordinator.sh     # WitnessSwapAndCommitCoordinator alone, onto a stack the chain's record names
                                          #   All three sign on a Ledger (DEPLOYER_ADDRESS, DEPLOYER_LEDGER_HD_PATH) off a local node
                                          #   (choose_signer, select_signer, confirm_signer in scripts/deploy-common.sh). SKIP_VERIFY=1 for a

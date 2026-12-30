@@ -110,10 +110,10 @@ read both paths and mark each order with the path whose contract emitted it (`pa
   - offer the batch path at checkout to a wallet that cannot grant the relay's operator the allowance
     an order is paid from (`docs/DESIGN_DECISIONS.md` § 62);
   - show the operations a relay holds in its queue for one process.
-  It reads one batch verifier for each chain, the deployment's (`getBatchVerifier`,
-  `frontend/lib/core/contracts.ts`), and accepts a relay only for that verifier (`checkRelay`,
-  `frontend/lib/core/relayTransport.ts`). A seller's binding names the batch path and no verifier
-  (`paths`, `sdk/src/memberProfile.ts`).
+  It begins a process on one batch verifier for each chain, the deployment's (`getBatchVerifier`,
+  `frontend/lib/core/contracts.ts`), and accepts a relay for an order only when the relay lands at
+  the verifier that order is signed for (`checkRelay`, `frontend/lib/core/relayTransport.ts`). A
+  seller's binding names the batch path and no verifier (`paths`, `sdk/src/memberProfile.ts`).
 - The SDK:
   - its agents start trades on the direct path only (`originateProcess`, the seller loop, and
     `executeAction`'s `initiate-process`);
@@ -125,6 +125,43 @@ read both paths and mark each order with the path whose contract emitted it (`pa
 
 `SequencerClient` itself submits every batch-path operation, the commit included; the lists say what
 the app and the agent loop do with it.
+
+### A verifier the deployment replaced
+
+A batch verifier accepts proofs for one program key for good (`programVKey`,
+`src/core/FigaroBatchVerifier.sol`), so a new proof program is a new verifier at a new address. The
+processes committed through the earlier verifier stay there, with their bonds, until their buyers
+resolve them: each verifier derives its order and process ids under its own EIP-712 domain, so an
+order's hash names the one verifier that can hold it.
+
+The deployment record keeps each verifier it replaced in a list, `retiredBatchVerifiers`, beside
+`batchVerifier`, which names the live one. A redeploy of the verifier alone adds the address it
+replaces to that list (`VERIFIER_ONLY`, `scripts/deploy-sepolia.sh`). The list is a file's content,
+with no contract and no call behind it: a tool that does not read it sees the live verifier only,
+and the bonds an earlier verifier holds are untouched either way.
+
+- **Reading.** The site and the SDK read every verifier the record names
+  (`getBatchVerifiers`, `frontend/lib/core/batchVerifiers.ts`; `batchVerifiersOf`,
+  `sdk/src/events.ts`). The site finds the verifier that holds a committed order by the order's own
+  hash, never by what an endpoint says emitted it (`rowContract`,
+  `frontend/lib/core/signedCommitment.ts`). The SDK's `readProcessState` returns the holder
+  (`ProcessChainState.batchVerifier`), and the agent's context marks each process with it
+  (`Process.batchVerifier`).
+- **Acting.** A resolve, an attestation and a further order of a process are signed under the domain
+  of the verifier that holds the process, and go to a relay whose report names that verifier and the
+  program key that verifier holds (`useCheckedRelay`, `frontend/lib/registries/useCheckedRelay.ts`;
+  `signedContract`, `frontend/lib/core/relayTransport.ts`; `executeOnBatchPath`,
+  `sdk/src/agent/autonomous.ts`). The site refuses to sign an order for a relay that lands at another
+  verifier than the one the order is signed for.
+- **Beginning.** No process begins on a replaced verifier. The site's checkout signs for the live
+  verifier alone. The policy signer lists the replaced verifiers apart from its signing domains
+  (`retiredBatchVerifiers`, `sdk/src/signer/policy.ts`) and refuses, under one of them, a Commitment
+  whose process id is zero (`evaluateTypedData`, `sdk/src/signer/gate.ts`).
+
+Not done: a relay is bound to one verifier, so a process on a replaced verifier needs a relay that
+still runs for it, and nothing in the repository starts or lists one. A build configured by
+environment variables names its replaced verifiers in `NEXT_PUBLIC_RETIRED_BATCH_VERIFIERS`,
+separated by commas. The checkout's deployment fingerprint hashes the live verifier and not the list.
 
 ## What the proof enforces
 
