@@ -13,6 +13,7 @@
 
 import { isPortablePattern, isRunnablePattern } from "./safeRegex.js";
 import { isDecimalIntegerString, isPlainRecord as isObject } from "../types.js";
+import { setOwnField } from "../safeJson.js";
 
 export type FieldType =
     | "string"
@@ -290,7 +291,10 @@ function defaultMatchesField(spec: FieldSpec, value: unknown): boolean {
                 && (spec.min === undefined || value >= spec.min)
                 && (spec.max === undefined || value <= spec.max);
         case "bigint":
-            return isDecimalIntegerString(value);
+            // A bigint value is a uint256 word: a signed default is no value.
+            return isDecimalIntegerString(value) && !value.startsWith("-")
+                && (spec.min === undefined || BigInt(value) >= BigInt(spec.min))
+                && (spec.max === undefined || BigInt(value) <= BigInt(spec.max));
         case "boolean":
             return typeof value === "boolean";
         case "enum":
@@ -623,7 +627,8 @@ function parseFieldSpecCore(raw: unknown, path: string, errors: SpecParseError[]
                         errors.push({ path: `${path}.valueLabels.${k}`, message: "valueLabels key must be one of the enum values" });
                         return null;
                     }
-                    labels[k] = v;
+                    // Defined, never assigned: a value named `__proto__` keeps its label.
+                    setOwnField(labels, k, v);
                 }
                 spec.valueLabels = labels;
             }

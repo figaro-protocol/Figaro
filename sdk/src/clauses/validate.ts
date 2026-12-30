@@ -221,6 +221,11 @@ function validateEnum(value: unknown, spec: EnumFieldSpec, path: string, errors:
     }
     if (!spec.values.includes(value)) {
         errors.push({ path, message: `value "${value}" not in enum [${spec.values.join(", ")}]` });
+        return;
+    }
+    // The sentinel holds a position and names no term (`EnumFieldSpec.sentinel`).
+    if (value === spec.sentinel) {
+        errors.push({ path, message: `value "${value}" is the enum's sentinel, which is never a valid input` });
     }
 }
 

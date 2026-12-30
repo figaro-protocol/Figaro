@@ -282,7 +282,7 @@ have refused.
 
 1. The payoff table both Nash equilibria rest on: signature or domain-separator replay, accumulator manipulation, reentrancy through the token, an order that resolves a process it does not belong to. The Core is two functions; everything below composes with it.
 2. The batch path's seam between languages. `settleBatch` is the largest function in scope and the guest decides what it moves: a forged or mis-bound proof, public values the Core would refuse, the off-chain state the root commits to. Where two implementations of one rule meet (Core and mirror, relay and its readers) is where this codebase has broken.
-3. The registries' stake accounting: the list of keys' first write and its one-call return of a stake, the members' two-step reclaim and cooldown.
+3. The registries' stake accounting: the list of keys' first write, and in both registries the return of a stake in two calls, the request and then the payment after the cooldown, to the address the stake's owner names.
 4. The token boundary: the Permit2 witness digest and the SwapRouter02 call in `WitnessSwapAndCommitCoordinator`; non-standard ERC-20s beyond the fee-on-transfer rejection.
 5. The attestation gate: inclusion and attest-after-resolve, in the signed form and the wallet-code form, agreeing with `AttestationCoordinator` and the Core.
 6. The relay: liveness under a hostile client (admission, the batch cap, the re-queue bound, deferral), its keys (`SEQUENCER_PRIVATE_KEY` pays gas, `NETWORK_PRIVATE_KEY` the prover network; neither grants a protocol privilege), and what it serves.

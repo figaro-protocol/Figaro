@@ -279,7 +279,9 @@ function isBlockedIPv6(raw: string): boolean {
  *  address a name resolves to, points at loopback, private, link-local,
  *  metadata, or `.internal`/`.local` space. */
 export function isBlockedHost(hostname: string): boolean {
-    const host = hostname.toLowerCase().replace(/^\[|\]$/g, ""); // strip IPv6 brackets
+    // A final dot names the same host (`localhost.` is `localhost`), so one is
+    // removed before the comparisons.
+    const host = hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, ""); // strip IPv6 brackets
     if (host === "localhost" || host.endsWith(".localhost")) return true;
     if (host === "metadata.google.internal") return true;
     if (host.endsWith(".internal") || host.endsWith(".local")) return true;
@@ -405,7 +407,9 @@ export function extractEthereumAddresses(
     for (const vm of doc.verificationMethod) {
         if (
             vm.type === "EcdsaSecp256k1RecoveryMethod2020" &&
-            vm.blockchainAccountId
+            // Whoever hosts the document writes it: an account id that is
+            // not text names no account.
+            typeof vm.blockchainAccountId === "string"
         ) {
             const match = vm.blockchainAccountId.match(
                 /^eip155:(\d+):(0x[0-9a-fA-F]{40})$/,

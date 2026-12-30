@@ -196,6 +196,31 @@ describe("parseClauseSpec — meta-clause validation", () => {
         expect(!result.ok && result.errors.map((e) => e.path)).toEqual(["$.fields[0].default"]);
     });
 
+    it("holds a bigint default to the field's min and max, at each bound", () => {
+        const withDefault = (d: string) => parseClauseSpec(rawSpecWith([{ name: "n", type: "bigint", required: false, min: "1", max: "3", default: d }]));
+        expect(withDefault("1").ok).toBe(true);
+        expect(withDefault("3").ok).toBe(true);
+        for (const d of ["0", "4", "9"]) {
+            const result = withDefault(d);
+            expect(!result.ok && result.errors.map((e) => e.path), d).toEqual(["$.fields[0].default"]);
+        }
+    });
+
+    it("rejects a signed bigint default, which no bigint value may be", () => {
+        const result = parseClauseSpec(rawSpecWith([{ name: "n", type: "bigint", required: false, default: "-5" }]));
+        expect(!result.ok && result.errors.map((e) => e.path)).toEqual(["$.fields[0].default"]);
+    });
+
+    it("keeps the label of an enum value named __proto__", () => {
+        const raw = JSON.parse('[{"name":"c","type":"enum","required":true,"values":["__proto__","a"],"valueLabels":{"__proto__":"Proto","a":"A"}}]');
+        const result = parseClauseSpec(rawSpecWith(raw));
+        expect(result.ok).toBe(true);
+        const f = result.ok && result.spec.fields[0];
+        const labels = f && f.type === "enum" ? f.valueLabels! : {};
+        expect(Object.entries(labels)).toEqual([["__proto__", "Proto"], ["a", "A"]]);
+        expect(Object.getPrototypeOf(labels)).toBe(Object.prototype);
+    });
+
     it("rejects an adversarially deep-nested field spec instead of overflowing the stack", () => {
         // A permissionlessly-registered spec nested thousands deep must parse-reject
         // (bounded), never RangeError. Build ~5000-deep object.fields.
