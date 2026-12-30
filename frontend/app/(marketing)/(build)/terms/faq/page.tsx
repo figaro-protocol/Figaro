@@ -107,13 +107,13 @@ export default function Faq() {
 
             <MarketingSection {...faqSection(QUESTIONS, "loss")}>
                 <p className="text-base text-ink-body leading-relaxed mb-5">
-                    A bond makes keeping its word each party&apos;s better move while the others keep theirs. What can go wrong after delivery, a hired machine broken, a parcel lost, is another party&apos;s promise. You compose it in.
+                    A bond makes keeping its word each party&apos;s better move while the others keep theirs. It does not stop a hired machine breaking or a parcel being lost. When that happens the seller makes it right before the buyer resolves, and the cover comes from the seller&apos;s own savings.
                 </p>
                 <p className="text-base text-ink-body leading-relaxed mb-5">
-                    Two ways. Price a premium into the trade and pay an insurer with it, outside the process. Or fork the process design and add the insurer as a leg of its own: the insurer bonds like every other seller, is paid at resolution like every other seller, and the cover is part of the trade. The second is the better design. It extends the chain, and the insurer earns inside it.
+                    A seller builds those savings from its own trades. After a process resolves, it can split what it received in one transaction and send a share to a savings wallet it holds. The share goes to a wallet of the seller&apos;s own, never straight to a vault&apos;s address: a plain transfer to a vault credits nobody.
                 </p>
                 <p className="text-base text-ink-body leading-relaxed">
-                    There is no damage clause, and there will not be one. Damage is not a term of the trade; it is a promise someone else makes, bonded like any other. <Link href="/processes/designer" className={PROSE_LINK}>Designer</Link>
+                    There is no damage clause, and there will not be one. A clause that freed a bond would be an exit, and the Core has none. Cover does not come from a common pool or a loan either: tokens from outside that a seller need not restore would reward a seller that keeps the goods and declares them lost. What a design leaves out, and why, is in <a href="/docs/building/design-a-composition/" className={PROSE_LINK}>the manual on designing a composition</a>.
                 </p>
             </MarketingSection>
         </>

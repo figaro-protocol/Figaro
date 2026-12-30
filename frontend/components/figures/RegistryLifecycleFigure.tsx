@@ -189,9 +189,10 @@ export function RegistryLifecycleFigure({
                     keyed by the merkle root over its composed clauses, or a
                     process design, keyed by the hash of its pinned document, moves from
                     unregistered to live on the same kind of stake, and its
-                    designer can withdraw that stake in a single call with no
-                    wait, though the reference page refuses while commits
-                    outnumber resolves. That withdrawal de-surfaces the entry for
+                    designer withdraws that stake in two calls: a request, and
+                    the payment after a cooldown fixed at deployment, though
+                    the reference page refuses the request while commits
+                    outnumber resolves. That request de-surfaces the entry for
                     new compositions but never clears the binding, so orders
                     already committed against it still resolve.
                 </>
