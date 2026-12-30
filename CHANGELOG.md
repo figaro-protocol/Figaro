@@ -30,6 +30,10 @@ entry may have undone it. What holds now is in the documents and the code.
   invariants its settings name. `docs/VERIFICATION_MAP.md` § 7 and § 14 record the run.
 - **The sealed exchanges.** The verification map said four weaknesses of the blind review stood open.
   Each is answered in the code with a test, and the row names them.
+- **The swap coordinator's seller side** is tested against the real Permit2 and the real router: the
+  seller's leg funds its bond, both sides fund theirs through the Sepolia router, and a leg the seller
+  signed for the buyer's role is refused. Each of the three fails when the coordinator is made to
+  check the seller's leg under the buyer's role. Task 15's test gap for it is removed.
 - **The SDK's batch test helper** checks that a deployment and the installing of an account's code
   succeeded, as it already did for a call.
 

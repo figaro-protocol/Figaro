@@ -313,8 +313,7 @@ Before anything is registered on a public chain:
   that were there before the check, which
   `node scripts/check-no-new-copies.mjs --count` counts, and logic written twice
   in different words, which no tool sees and a reader has to find.
-- **Test gaps:** the swap coordinator against the real Permit2 and router for the
-  seller's side; a row for a failed, an empty and a running read on every page of
+- **Test gap:** a row for a failed, an empty and a running read on every page of
   the app.
 - **A retired verifier.** Once a deployment record names one beside the live one,
   every reader reads both.
