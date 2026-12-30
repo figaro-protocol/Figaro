@@ -2532,7 +2532,10 @@ The recipients are the same: the designer is read from the
 process design the order's provenance leaf names, which the party opens against
 the signed `checkoutHash`; the DAO and the founder are the operator's
 configuration, which its `GET /quote` states and the site refuses when they are
-not its own. A commit nobody pays for is not batched.
+not its own. A commit nobody pays for is not batched. The DAO's address must
+hold code on every path: the site and the SDK send nothing to one that holds
+none (`readOrderFeeRecipients`, `planOrderFee`), and the relay does not start
+(`missing_code`).
 
 **Why it looks wrong**: a fee paid to a DAO and a founder looks like the rent
 the contracts are said to take none of, with an institution placed in every
@@ -2646,7 +2649,11 @@ order can take more gas than the direct path, so a party saves only where the
 batch carries more. The policy signer cannot check a transfer's recipient, since
 a designer is any account: an agent steered by what it read can send the shares
 of a commit it lands to other addresses, at most one order's fee each time,
-inside the policy's native ceilings. The operator pays the proof, and no party is charged
+inside the policy's native ceilings. The policy signer signs no allowance: a
+`Delegation` is typed data it does not know, and it signs nothing blind
+(`evaluateTypedData`). An agent whose key the policy signer keeps therefore
+commits on the direct path, or on the batch path only through a relay whose
+operator is a party of the order, which asks for no allowance. The operator pays the proof, and no party is charged
 for it.
 
 **Tests**: `sdk/tests/orderFee.test.ts` (the fee, the shares, the bundle,

@@ -288,6 +288,15 @@ describe("commitWithOrderFee", () => {
         expect(noCode.sent).toEqual([]);
     });
 
+    it.each([["0x" as Hex], [undefined]])("sends nothing when the DAO's address holds no code (the chain answers %s)", async (answer) => {
+        const { publicClient, walletClient, sent, simulated } = stubs(GWEI);
+        publicClient.getCode = vi.fn(async ({ address }: { address: Address }) => (address === DAO ? answer : "0x6000")) as never;
+        await expect(commitWithOrderFee(walletClient, publicClient, ADDRESSES, ROOT, SIG, SIG, DESIGN))
+            .rejects.toThrow(new RegExp(`the DAO's address ${DAO} holds no code on this chain.*nothing was sent`));
+        expect(simulated).toEqual([]);
+        expect(sent).toEqual([]);
+    });
+
     it("takes no recipient from its caller: the designer from the list of keys, the DAO from the record, the founder from this release", async () => {
         const { publicClient, walletClient, sent } = stubs(GWEI);
         await commitWithOrderFee(walletClient, publicClient, ADDRESSES, ROOT, SIG, SIG, DESIGN);

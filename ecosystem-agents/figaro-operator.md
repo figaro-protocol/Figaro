@@ -554,7 +554,14 @@ hand-roll the JSON.
 import { SequencerClient } from "@figaro-protocol/sdk/agent";
 const seq = new SequencerClient({ url: SEQUENCER_URL }); // owner config, like RPC_URL
 if (!await seq.isAvailable()) { /* open a NEW process on FigaroCore instead, signed for its domain */ }
+// A commit sent to a relay pays its order fee and its share of the batch's gas to the relay's
+// operator, by an allowance in ETH that the paying party signs. Your policy signer signs no
+// allowance (a `Delegation` is a type it does not name), so you cannot pay a relay for a commit:
+// send a commit on the direct path, to FigaroCore, with the order fee (`executeAction`). The one
+// exception is a relay whose operator is itself the order's buyer or seller. It asks for no
+// payment, and only there does this call land:
 const { id } = await seq.submitCommit(commitment, buyerSig, sellerSig);
+// A program that holds its own key grants the allowance as `sdk/README.md` shows ("The order fee").
 // also: submitResolve · submitAttestAsSeller · submitAttestAsBuyer
 // and, reading the relay itself: status (its counts; no listing per process)
 // executeAction(wallet, publicClient, addresses, action, inputs, { relay: seq }) sends a
