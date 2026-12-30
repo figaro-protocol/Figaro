@@ -66,10 +66,11 @@ describe("clauseWithdrawRevertMessage", () => {
         expect(clauseWithdrawRevertMessage("NotRegistered")).toMatch(/no registration binding/i);
     });
 
-    it("TransferFailed names that no state changed", () => {
+    it("TransferFailed says the wallet's own code refused the stake, that nothing changed, and what the wallet can do", () => {
         const msg = clauseWithdrawRevertMessage("TransferFailed");
-        expect(msg).toMatch(/transfer failed/i);
-        expect(msg).toMatch(/no state changed/i);
+        expect(msg).toMatch(/your wallet's own code refused the stake/i);
+        expect(msg).toMatch(/nothing changed/i);
+        expect(msg).toMatch(/enter another wallet of yours/i);
     });
 
     it("returns null for an unrecognized or absent error name", () => {

@@ -10,7 +10,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import "../support/mounted";
 import "../support/plainLinks";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
-import { WALLET } from "../support/parties";
+import { SELLER_2, WALLET } from "../support/parties";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { WithdrawGate } from "@figaro-protocol/sdk/derive";
 
@@ -66,6 +66,7 @@ vi.mock("@/lib/registries/withdrawGate", async () => {
 });
 
 import { RegisteredAgreementsReclaim } from "@/app/(tools)/processes/designer/_components/RegisteredAgreementsReclaim";
+import { STAKE_REFUSED } from "@/lib/registries/registryRevertMessages";
 
 function row(agreementHash: `0x${string}`, registeredBy: `0x${string}`, stakeWithdrawn = false): Row {
     return {
@@ -149,6 +150,30 @@ describe("RegisteredAgreementsReclaim", () => {
         expect(button.disabled).toBe(false);
         fireEvent.click(button);
         await waitFor(() => expect(mocks.claim).toHaveBeenCalledTimes(1));
+        expect(mocks.withdraw).not.toHaveBeenCalled();
+    });
+
+    it("a wallet whose own code refuses its stake is offered a field, and the next claim names the address entered", async () => {
+        const other = SELLER_2;
+        mocks.release = DUE;
+        mocks.scan = { ...mocks.scan, read: { status: "present", value: [row(KEY_A, WALLET, true)] } };
+        mocks.claim.mockRejectedValueOnce(new Error(STAKE_REFUSED));
+        render(<RegisteredAgreementsReclaim />);
+        const button = screen.getByTestId("agreement-withdraw-button") as HTMLButtonElement;
+        expect(document.querySelector('[data-testid$="-recipient"]')).toBeNull();
+        fireEvent.click(button);
+        const field = await waitFor(() => {
+            const found = document.querySelector('[data-testid$="-recipient"]') as HTMLInputElement | null;
+            expect(found).not.toBeNull();
+            return found!;
+        });
+        expect(mocks.claim).toHaveBeenLastCalledWith(undefined);
+        expect(button.disabled).toBe(true);
+        fireEvent.change(field, { target: { value: other } });
+        expect(button.disabled).toBe(false);
+        fireEvent.click(button);
+        await waitFor(() => expect(mocks.claim).toHaveBeenCalledTimes(2));
+        expect(mocks.claim).toHaveBeenLastCalledWith(other);
         expect(mocks.withdraw).not.toHaveBeenCalled();
     });
 

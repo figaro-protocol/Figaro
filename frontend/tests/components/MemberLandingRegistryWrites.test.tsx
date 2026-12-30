@@ -132,6 +132,38 @@ describe("/members/manage — the member's acts reach the members registry", () 
         expect(screen.queryByTestId("stake-reclaim-receipt")).toBeNull();
     });
 
+    it("a wallet whose own code refuses its stake is told so and offered a field: the claim then names the address entered", async () => {
+        const { revertOf } = await import("../support/contractRevert");
+        const { SELLER_2: other } = await import("../support/parties");
+        w.simulate = vi.fn(async (call: unknown) => {
+            if ((call as { args: unknown[] }).args[0] === w.address) throw revertOf(MEMBERS_REGISTRY_ABI, "TransferFailed");
+            return {};
+        });
+        w.withdrawal = withdrawalStatus({ pending: { status: "present", value: OWED }, withdrawable: { status: "present", value: true } });
+        render(<ManageMembershipPage />);
+        const button = await screen.findByRole("button", { name: "Reclaim stake" }) as HTMLButtonElement;
+        // Before any refusal the field does not stand.
+        expect(screen.queryByTestId("stake-reclaim-recipient")).toBeNull();
+        fireEvent.click(button);
+        const field = await screen.findByTestId("stake-reclaim-recipient") as HTMLInputElement;
+        expect(screen.getAllByRole("alert").map((a) => a.textContent).join(" ")).toContain("Your wallet's own code refused the stake");
+        expect(w.send).not.toHaveBeenCalled();
+        // With no address, or with text that is not one, a second claim to the same wallet stays closed.
+        expect(button.disabled).toBe(true);
+        fireEvent.change(field, { target: { value: "0x1234" } });
+        expect(button.disabled).toBe(true);
+        expect(screen.getAllByRole("alert").map((a) => a.textContent)).toContain("This is not a wallet address.");
+
+        fireEvent.change(field, { target: { value: other } });
+        expect(button.disabled).toBe(false);
+        fireEvent.click(button);
+        const receipt = await screen.findByTestId("stake-reclaim-receipt");
+        const call = { address: MEMBERS_REGISTRY, abi: MEMBERS_REGISTRY_ABI, functionName: "withdraw", args: [other] };
+        expect(w.simulate).toHaveBeenLastCalledWith(expect.objectContaining({ ...call, account: w.address }));
+        expect(sent()).toEqual([{ ...call, value: undefined, chainId: activeChain.id }]);
+        expect(receipt.textContent).toContain(`Your stake was paid to ${other}: 0.05 tokens.`);
+    });
+
     it("the leave step prices the exact requestWithdrawal() it sends, gas alone, once the member is at the confirm", async () => {
         render(<ManageMembershipPage />);
         await screen.findByRole("heading", { name: "Seller" });

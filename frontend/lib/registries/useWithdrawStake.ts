@@ -11,7 +11,8 @@
  * errors keep surfacing as its own copy. The request withdraws the entry at
  * once and starts the wait. The second, `useStakeClaim`, reads whether the
  * wait is over and sends `withdraw`, which pays the stake to the connected
- * wallet.
+ * wallet, or to another address the registrant names after its own wallet
+ * refused the transfer.
  *
  * These hooks need a wallet provider, so they live apart from the registries'
  * read modules (`useClauseRegistry.ts`, `useProcessDesignRegistry.ts`,
@@ -167,8 +168,10 @@ export function useStakeClaim(target: WithdrawClauseOrProcessDesign | null, enab
             ? present({ releaseAt: held.value, due: claimable.value })
             : unreadOf([held, claimable]);
 
-    async function claim(): Promise<`0x${string}`> {
-        const to = requirePresent(address, "Connect a wallet before reclaiming the stake.");
+    /** Claims the stake to the connected wallet, or to `recipient` when the registrant names one. */
+    async function claim(recipient?: `0x${string}`): Promise<`0x${string}`> {
+        const account = requirePresent(address, "Connect a wallet before reclaiming the stake.");
+        const to = recipient ?? account;
         const { kind, key, noun } = requirePresent(entry, "No registration to reclaim a stake for.");
         return simulateWriteVerify({
             client: requirePresent(client, "No public client available to submit the claim."),
@@ -177,7 +180,7 @@ export function useStakeClaim(target: WithdrawClauseOrProcessDesign | null, enab
             abi: KEY_REGISTRY_ABI as Abi,
             functionName: "withdraw",
             args: [kind, key, to],
-            account: to,
+            account,
             revertMessage: withdrawRevertMessage(noun),
             failureMessage: "The stake was not reclaimed.",
         });
