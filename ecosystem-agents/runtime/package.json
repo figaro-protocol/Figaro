@@ -18,5 +18,8 @@
         "@figaro-protocol/sdk": "file:../../sdk",
         "viem": "^2.55.1",
         "undici": "^6.21.0"
+    },
+    "overrides": {
+        "ws": "^8.23.1"
     }
 }
