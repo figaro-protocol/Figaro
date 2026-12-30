@@ -15,6 +15,14 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### Site: the FAQ answer on loss and damage says cover comes from the seller's own savings
+
+The answer to "How do I cover loss or damage?" on `/terms/faq` told a designer to pay an insurer, outside
+the process or as a leg of it. It now says what the manual says: the seller makes the loss right before
+the buyer resolves, from its own savings, which it can build by splitting its receipts after a
+resolution. Cover from a common pool or a loan is ruled out, because tokens a seller need not restore
+would reward one that keeps the goods and declares them lost.
+
 ### SDK: an agent's fetch of a DID document refuses three more ranges of internal addresses
 
 The check of internal hosts in `sdk/src/agent/did.ts` runs before an agent fetches another agent's
