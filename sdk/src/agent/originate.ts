@@ -19,7 +19,7 @@
  */
 
 import { hexEqual, errorMessage } from "../types.js";
-import type { WalletClient, PublicClient } from "viem";
+import { maxUint256, type WalletClient, type PublicClient } from "viem";
 import { buildCommitment, buildDomain, hashCommitmentStruct, verifyCommitmentSignature, readChainTimestamp, isNewProcessId, ZERO_PROCESS_ID, commitmentTypedData, orderToCommitment, type CommitmentParams } from "../commitments.js";
 import { computeCheckoutHash, type Agreement, type AgreementProvenance } from "../agreement.js";
 import { assertAgreementSignable, assertPublicFormAnswerable, withClauseBlinding, withPrivateFieldTree, type SpecSource } from "../projection.js";
@@ -567,23 +567,75 @@ export function offerToExecutionInputs(offer: CommitmentPayload): { commitment: 
 
 // ── Bond approval ─────────────────────────────────────────────────────────────
 
-/** Approve `core` to pull `amount` of `token` — a party's bond. ADDITIVE: a
- *  seller on multiple nodes of one chain approves each bond in turn (all
- *  handshakes precede any commit), and plain `approve()` OVERWRITES — only the
- *  last node's allowance would survive. Reads the current allowance and approves
- *  `current + amount`, so it covers every bond (over-approval is harmless).
- *  Awaits the receipt so the allowance is on chain before the counterparty's
- *  `commit`. */
+/** Wait for `hash` to be mined and throw when it reverted: a transaction that
+ *  was mined did not thereby do what it was sent to do. */
+async function mined(publicClient: PublicClient, hash: Hex, what: string): Promise<void> {
+    const receipt = await publicClient.waitForTransactionReceipt({ hash });
+    if (receipt.status !== "success") throw new Error(`${what} reverted on the chain (transaction ${hash})`);
+}
+
+/** The approvals now running or waiting, by wallet, token and spender. */
+const approvalsInTurn = new Map<string, Promise<void>>();
+
+/** Raise by `amount` what `core` may pull of the wallet's `token`: a party's
+ *  bond. ADDITIVE: a seller on several nodes of one chain approves each bond
+ *  in turn (all handshakes precede any commit), and plain `approve()`
+ *  OVERWRITES, so only the last node's allowance would survive. This reads the
+ *  standing allowance and approves the sum (over-approval is harmless).
+ *
+ *  One wallet's approvals of one token run one after another: two that read
+ *  the same standing allowance would each approve its own sum, and the second
+ *  would replace the first. The receipt is awaited and must report success,
+ *  so the allowance is on the chain before the counterparty's `commit`. */
 async function approveBond(wallet: WalletClient, publicClient: PublicClient, core: Address, token: Address, amount: bigint): Promise<void> {
     const account = wallet.account;
     if (!account) throw new Error("approveBond: wallet has no account");
+    const key = `${account.address}:${token}:${core}`.toLowerCase();
+    const before = approvalsInTurn.get(key) ?? Promise.resolve();
+    // An earlier approval that failed is its own caller's error, not this one's.
+    const turn = before.catch(() => undefined).then(() => raiseAllowance(wallet, publicClient, account, core, token, amount));
+    approvalsInTurn.set(key, turn);
+    try {
+        await turn;
+    } finally {
+        if (approvalsInTurn.get(key) === turn) approvalsInTurn.delete(key);
+    }
+}
+
+/** One approval of `approveBond`, alone on its wallet, token and spender. */
+async function raiseAllowance(
+    wallet: WalletClient, publicClient: PublicClient, account: NonNullable<WalletClient["account"]>,
+    core: Address, token: Address, amount: bigint,
+): Promise<void> {
     const current = await publicClient.readContract({
         address: token, abi: ERC20_ABI, functionName: "allowance", args: [account.address, core],
     });
-    const hash = await wallet.writeContract({
-        chain: wallet.chain ?? null, account, address: token, abi: ERC20_ABI, functionName: "approve", args: [core, current + amount],
-    });
-    await publicClient.waitForTransactionReceipt({ hash });
+    // The largest allowance a token holds, which an unlimited approval sets,
+    // already covers every bond: there is nothing to add to it.
+    if (current === maxUint256) return;
+    const sum = current + amount > maxUint256 ? maxUint256 : current + amount;
+    const approve = async (value: bigint): Promise<void> => {
+        const hash = await wallet.writeContract({
+            chain: wallet.chain ?? null, account, address: token, abi: ERC20_ABI, functionName: "approve", args: [core, value],
+        });
+        await mined(publicClient, hash, `approveBond: the approval of ${value} of ${token}`);
+    };
+    // Some tokens accept an approval only from zero or to zero. Where the sum
+    // is refused over a standing allowance, the allowance is first set to
+    // zero. A commit that lands between the two finds no allowance and is
+    // refused whole; it can be sent again.
+    if (current !== 0n && !(await wouldApprove(publicClient, account.address, core, token, sum))) await approve(0n);
+    await approve(sum);
+}
+
+/** Whether `token` would accept `owner`'s approval of `value` to `spender` now. */
+async function wouldApprove(publicClient: PublicClient, owner: Address, spender: Address, token: Address, value: bigint): Promise<boolean> {
+    try {
+        await publicClient.simulateContract({ account: owner, address: token, abi: ERC20_ABI, functionName: "approve", args: [spender, value] });
+        return true;
+    } catch {
+        return false;
+    }
 }
 
 // ── The two loops ─────────────────────────────────────────────────────────────
@@ -627,7 +679,8 @@ export interface OriginateParams extends BuildOfferParams {
  * the seller counter-signs — approve the buyer's bond and submit the two-party
  * commit. Returns the tx result, or `null` if the seller declined / no
  * counterparty answered. The counterparty signature is never fabricated: no
- * counter-signature ⇒ no commit.
+ * counter-signature ⇒ no commit. The commit is sent and not waited for: the
+ * caller reads its receipt, and a commit that reverted committed nothing.
  */
 export async function originateProcess(
     wallet: WalletClient,
@@ -921,13 +974,15 @@ export async function originateChain(
     // Ordered commit: root first, subs in cumulative order (== offers order).
     // Each awaited so the next sub commits against the confirmed cumulative value.
     const hashes: Hex[] = [];
-    for (const s of signed) {
+    for (const [i, s] of signed.entries()) {
         const { commitment, buyerSig, sellerSig } = offerToExecutionInputs(s);
         // Each order pays its own fee, with its commit.
         const { hash } = await commitWithOrderFee(
             wallet, publicClient, addresses, commitment, buyerSig, sellerSig, s.agreement.provenance?.processDesignHash,
         );
-        await publicClient.waitForTransactionReceipt({ hash });
+        // A commit that was mined and reverted committed nothing: the next
+        // order would be sent against a running total the chain does not hold.
+        await mined(publicClient, hash, `originateChain: the commit of ${offers[i].nodeId}, after ${i} of ${signed.length} orders were committed,`);
         hashes.push(hash);
     }
     return { hashes };
