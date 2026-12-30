@@ -34,6 +34,17 @@ With it, the texts of the order fee agree with the code:
   sends no fee. That function was removed in #680; the rows cite the tests that exist.
 - One test is added: an allowance of exactly 4,096 bytes, the most the relay takes, is not refused
   for its length.
+### Copy check: the lines after an import with no closing mark are read
+
+`scripts/check-no-new-copies.mjs` skipped an import statement up to the line that ended it with `;` or
+`from "…"`. A Python `import os`, and a script's or a workflow's line that begins with `import` or
+`use`, has no such end, so the check stopped reading the file there: 987 lines in 14 files were never
+compared, 286 of them in `scripts/test-formal-mutants.py` and 191 in `.github/workflows/foundry-ci.yml`.
+An import now runs on only while a bracket it opened is not closed. Those lines hold no copy today. A
+copy added in them would have passed unseen.
+
+The advice the check prints when it fails now states the layers' rule: never move code into the Core's
+folders, and never join two layers' files, to pass the check.
 ### Site: a wallet whose own code refuses its stake is offered a field for another address
 
 A wallet controlled by a key alone always receives the native token. One that carries code (EIP-7702)
