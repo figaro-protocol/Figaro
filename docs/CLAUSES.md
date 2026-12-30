@@ -68,6 +68,10 @@ hostile spec cannot make the sign gate's work large.
 
 - **An `enum` names at most 256 values.** A value encodes as its `uint8`
   position.
+- **An attribute stands only on a field of its own type.** `min` on a string
+  field, or `values` on a boolean one, is refused. A reader that ignored it
+  and a reader that applied it would give two verdicts on one value. An
+  attribute no reader knows is still accepted: the set is open.
 - **An `integer` stays inside ±(2^53 − 1), and a `bigint` is a decimal
   string.** A JSON number past 2^53 is rounded by the readers of most
   languages, so a larger integer would not read the same everywhere. The same

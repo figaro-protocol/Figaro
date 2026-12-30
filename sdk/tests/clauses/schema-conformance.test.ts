@@ -51,6 +51,65 @@ describe("clause-spec.schema.json <-> parseClauseSpec conformance", () => {
         expect(parseClauseSpec(spec).ok).toBe(false);
     });
 
+    // The cases on which the two once disagreed. Each is a field, and the
+    // verdict both must give.
+    const one = (field: Record<string, unknown>) => rawSpecWith([{ name: "v", required: true, ...field }]);
+    const list = (items: Record<string, unknown>) => one({ type: "array", items });
+    const agreed: ReadonlyArray<readonly [string, unknown, boolean]> = [
+        // An enum holds one value or more.
+        ["an enum with no values", one({ type: "enum", values: [] }), false],
+        ["an enum with one value", one({ type: "enum", values: ["a"] }), true],
+        // A bigint bound is a decimal string.
+        ["a bigint min written as a number", one({ type: "bigint", min: 5 }), false],
+        ["a bigint max that is not a number", one({ type: "bigint", max: "x" }), false],
+        ["a bigint min and max as decimal strings", one({ type: "bigint", min: "-1", max: "5" }), true],
+        // A default has the shape of its field's type, and an object carries none.
+        ["a string default that is a number", one({ type: "string", required: false, default: 5 }), false],
+        ["a boolean default that is a string", one({ type: "boolean", required: false, default: "true" }), false],
+        ["an enum default that is a number", one({ type: "enum", values: ["a"], required: false, default: 0 }), false],
+        ["an array default that is a string", one({ type: "array", items: { type: "string" }, required: false, default: "a" }), false],
+        ["a bigint default that is a number", one({ type: "bigint", required: false, default: 5 }), false],
+        ["a bigint default that is signed", one({ type: "bigint", required: false, default: "-5" }), false],
+        ["an object default", one({ type: "object", fields: [], required: false, default: [] }), false],
+        ["a default of each type's own shape", rawSpecWith([
+            { name: "s", type: "string", required: false, default: "a" },
+            { name: "b", type: "boolean", required: false, default: true },
+            { name: "e", type: "enum", values: ["a"], required: false, default: "a" },
+            { name: "l", type: "array", items: { type: "string" }, required: false, default: ["a"] },
+            { name: "n", type: "bigint", required: false, default: "5" },
+        ]), true],
+        // A list item's own name and required are replaced, and still hold their shapes.
+        ["a list item with an empty name", list({ type: "string", name: "" }), false],
+        ["a list item whose required is a string", list({ type: "string", required: "x" }), false],
+        ["a list item with a name and a required", list({ type: "string", name: "line", required: false }), true],
+        // An attribute of another field type is refused, whatever its value.
+        ["min on a string field", one({ type: "string", min: 5 }), false],
+        ["min null on a string field", one({ type: "string", min: null }), false],
+        ["maxLength on an integer field", one({ type: "integer", maxLength: 5 }), false],
+        ["values on a boolean field", one({ type: "boolean", values: ["a"] }), false],
+        ["items on an object field", one({ type: "object", fields: [], items: { type: "string" } }), false],
+        ["fields on an array field", one({ type: "array", items: { type: "string" }, fields: [] }), false],
+        ["minItems on an enum field", one({ type: "enum", values: ["a"], minItems: 1 }), false],
+        ["pattern on a bigint field", one({ type: "bigint", pattern: "a" }), false],
+        ["an attribute neither side knows", one({ type: "string", note: 5 }), true],
+    ];
+    it.each(agreed)("%s: accepted %s in BOTH schema and parser", (_name, spec, accepted) => {
+        expect(validateAgainstSchema(spec), JSON.stringify(validateAgainstSchema.errors)).toBe(accepted);
+        expect(parseClauseSpec(spec).ok).toBe(accepted);
+    });
+
+    // What JSON Schema cannot state, and the schema's descriptions say so:
+    // the parser refuses, and a validator of the schema accepts.
+    it.each([
+        ["a sentinel that is not one of the values", one({ type: "enum", values: ["a"], sentinel: "z" })],
+        ["a label for a value the enum does not have", one({ type: "enum", values: ["a"], valueLabels: { z: "Z" } })],
+        ["a default that is not one of the values", one({ type: "enum", values: ["a"], required: false, default: "z" })],
+        ["an integer default above its max", one({ type: "integer", max: 3, required: false, default: 9 })],
+    ])("%s is refused by the parser alone", (_name, spec) => {
+        expect(validateAgainstSchema(spec)).toBe(true);
+        expect(parseClauseSpec(spec).ok).toBe(false);
+    });
+
     // The blinding field of a private set: one per private set, of one shape,
     // at the top level of its set, and only where the set holds another
     // private field. The schema and the parser state the same rules.
