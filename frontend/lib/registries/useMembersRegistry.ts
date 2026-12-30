@@ -19,6 +19,7 @@ import { useAccount, useWriteContract, useWaitForTransactionReceipt, usePublicCl
 import { MEMBERS_REGISTRY_ABI, getMembersRegistry } from "@/lib/registries/contracts";
 import { type AgentServiceInfo, projectAgentServices } from "@figaro-protocol/sdk";
 import { MEMBERS_REGISTRY_NAME, readRegistrationDeposit } from "@/lib/registries/registrationDeposit";
+import { STAKE_REFUSED } from "@/lib/registries/registryRevertMessages";
 import { getMemberState } from "@/lib/registries/membersRegistryIndexer";
 import { fetchMemberProfile } from "@/lib/registries/profileFetcher";
 import { useAsyncMemberResource } from "@/lib/registries/useAsyncMemberResource";
@@ -131,7 +132,7 @@ export const membersRegistryRevertMessage: RevertMessage = (errorName) => {
         case "ZeroRecipient":
             return "The stake cannot be paid to the zero address.";
         case "TransferFailed":
-            return "The stake refund transfer failed. No state changed — retry.";
+            return STAKE_REFUSED;
         default:
             return null;
     }
@@ -245,11 +246,12 @@ export function useUpdateProfile() {
  */
 function useLeavingWrite(functionName: "requestWithdrawal" | "withdraw", failureMessage: string) {
     const { isPending, isConfirming, isSuccess, error, hash, run, callOf, account } = useMembersRegistryWrite();
-    // The claim names the address the stake is paid to: the member's own.
+    // The claim names the address the stake is paid to: the member's own,
+    // unless the member names another (`useStakeRecipient`).
     const args = functionName === "withdraw" && account ? [account] : [];
 
-    async function send() {
-        return run({ functionName, args, failureMessage });
+    async function send(to?: `0x${string}`) {
+        return run({ functionName, args: to ? [to] : args, failureMessage });
     }
 
     return { send, call: callOf({ functionName, args }), isPending, isConfirming, isSuccess, error, hash };

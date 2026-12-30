@@ -15,6 +15,16 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### Site: a wallet whose own code refuses its stake is offered a field for another address
+
+A wallet controlled by a key alone always receives the native token. One that carries code (EIP-7702)
+receives it only if that code accepts it, and the registry's transfer of a claimed stake to such a
+wallet is refused (`TransferFailed`). The site tried the claim, stopped, and said only that the transfer
+failed. It now says that the wallet's own code refused the stake, and shows a field for another address
+on both claim screens: the one for a clause, an agreement or a process design, and the member's. The
+next claim names the address entered, which both registries allow the registrant to do. The field
+appears only after that refusal. Every other claim pays the wallet that posted the stake, as before.
+
 ### SDK: the field parser returns null for an object that holds a malformed field
 
 `parseFieldSpec` promises null for any malformed field. For an object field one of whose nested fields was
