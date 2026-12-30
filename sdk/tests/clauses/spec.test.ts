@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fieldSetRuleErrors, hasLoneSurrogate, parseClauseSpec, parseFieldSpec, resolveInputFormat, type FieldSpec, type SpecParseError } from "../../src/clauses/spec.js";
 import { narrow } from "../../../test/fixtures/narrow.js";
-import { BLINDING_FIELD, rawSpecWith } from "../specFixtures.js";
+import { BLINDING_FIELD, SECRET_FIELD, rawSpecWith } from "../specFixtures.js";
 
 describe("parseClauseSpec — meta-clause validation", () => {
     it("accepts a minimal valid spec", () => {
@@ -502,7 +502,7 @@ describe("parseFieldSpec, called on one field", () => {
 });
 
 describe("fieldSetRuleErrors over a set built by hand", () => {
-    const secret: FieldSpec = { name: "secret", type: "string", required: true, disposition: "private" };
+    const secret: FieldSpec = SECRET_FIELD;
     const blinding: FieldSpec = { name: "blinding", type: "string", required: true, disposition: "private", format: "bytes32-hex", blinding: true };
 
     it("names each broken rule of a blinding field's shape at the field's own path", () => {
