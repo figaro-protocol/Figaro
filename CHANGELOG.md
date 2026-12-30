@@ -15,6 +15,18 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### Copy check: the lines after an import with no closing mark are read
+
+`scripts/check-no-new-copies.mjs` skipped an import statement up to the line that ended it with `;` or
+`from "…"`. A Python `import os`, and a script's or a workflow's line that begins with `import` or
+`use`, has no such end, so the check stopped reading the file there: 987 lines in 14 files were never
+compared, 286 of them in `scripts/test-formal-mutants.py` and 191 in `.github/workflows/foundry-ci.yml`.
+An import now runs on only while a bracket it opened is not closed. Those lines hold no copy today. A
+copy added in them would have passed unseen.
+
+The advice the check prints when it fails now states the layers' rule: never move code into the Core's
+folders, and never join two layers' files, to pass the check.
+
 ### SDK: the field parser returns null for an object that holds a malformed field
 
 `parseFieldSpec` promises null for any malformed field. For an object field one of whose nested fields was
