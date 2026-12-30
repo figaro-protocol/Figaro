@@ -128,6 +128,21 @@ describe("counterSignDraft (real signatures, no chain)", () => {
 });
 
 describe("verifyRaceReply", () => {
+    it("rejects a reply that carries no seller signature, before anything else is read", async () => {
+        const draft = await draftFor(COURIER_A.address, 1000n);
+        expect(await verifyRaceReply(draft, draft, CTX)).toEqual({ ok: false, reason: "reply carries no seller signature" });
+    });
+
+    it("rejects a true signature over the draft returned beside altered terms", async () => {
+        const draft = await draftFor(COURIER_A.address, 1000n);
+        const reply = (await counterSignDraft(courierAW, draft, CTX, SPECS, () => true, policy, processDesign, BOUND))!;
+        // The signature is the drafted candidate's over the drafted struct; the struct beside it is not the draft's.
+        for (const payment of [draft.commitment.payment - 1n, draft.commitment.payment + 1n]) {
+            const altered = { ...reply, commitment: { ...reply.commitment, payment } };
+            expect((await verifyRaceReply(altered, draft, CTX)).reason, String(payment)).toBe("reply commitment does not match the drafted struct");
+        }
+    });
+
     it("rejects a doctored reply — struct equality is checked before recovery", async () => {
         const draft = await draftFor(COURIER_A.address, 1000n);
         // The candidate returns a DIFFERENT struct (higher payment) signed by

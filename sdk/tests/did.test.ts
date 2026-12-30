@@ -326,6 +326,14 @@ describe("extractEthereumAddresses", () => {
 
         expect(extractEthereumAddresses(doc)).toHaveLength(0);
     });
+
+    it("reads no address from an account id that is not text, and does not throw", () => {
+        const doc = exampleDocument("key-0");
+        const notText = { ...doc, verificationMethod: [{ ...doc.verificationMethod![0], blockchainAccountId: 5 }] } as unknown as DIDDocument;
+        expect(validateDidDocument(notText)).toBeNull();
+        expect(extractEthereumAddresses(notText)).toEqual([]);
+        expect(didDocumentMatchesAddress(notText, ADDRESS)).toBe(false);
+    });
 });
 
 // ── didDocumentMatchesAddress ────────────────────────────────────────────────
@@ -542,6 +550,21 @@ describe("assertSafeResolutionUrl", () => {
         expect(() => assertSafeResolutionUrl("ftp://example.com/x")).toThrow(
             /https-only/,
         );
+    });
+
+    it("rejects an internal name written with a final dot, which names the same host", () => {
+        for (const url of [
+            "https://localhost./x",
+            "https://sub.localhost./x",
+            "https://metadata.google.internal./x",
+            "https://vault.internal./x",
+            "https://printer.local./x",
+            "https://127.0.0.1./x",
+        ]) {
+            expect(() => assertSafeResolutionUrl(url), url).toThrow(/internal host/);
+        }
+        // A public name with a final dot is still a public name.
+        expect(() => assertSafeResolutionUrl("https://example.com./x")).not.toThrow();
     });
 
     it("rejects loopback (localhost + 127.0.0.0/8 + ::1)", () => {
