@@ -173,7 +173,7 @@ sometimes used to prevent replay or ensure uniqueness.
 
 **Why it is correct**: Under Ethereum's PoS consensus, validators know their
 assigned `prevrandao` values up to one epoch in advance. Using `prevrandao`
-as a salt would introduce a partial-predictability vector for validator-MEV.
+as a salt would let a validator predict the salt, and add nothing.
 
 The party-chosen `salt`, signed by both buyer and seller in the EIP-712
 commitment, is sufficient. If both parties sign the same salt twice (same

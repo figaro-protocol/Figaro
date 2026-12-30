@@ -95,8 +95,8 @@ The fee is a tool row: no contract charges it, and a party that sends its order 
 | # | Threat | Who | Assumption | Outcome | Held in |
 |---|---|---|---|---|---|
 | X-1 | Whoever submits a swap-paid commit substitutes another route or another coordinator. | The submitter | Permit2 behaves as published | **refused**: the party's Permit2 witness binds its route and coordinator | `WitnessSwapAndCommitCoordinator.swapWitness`; `docs/DESIGN_DECISIONS.md` § 55 |
-| X-2 | A swap delivers less than the bond needs. | The pool, or a sandwich | None | **refused**: `OutputBelowBond`, and the commit reverts with it | `WitnessSwapAndCommitCoordinator._fund` |
-| X-3 | A swap's input is drained past what the party meant. | The pool, or a sandwich | The party signed a maximum input | **refused** past that maximum. In the reference frontend the maximum is the venue's quote plus at most 10% | `docs/VERIFICATION_MAP.md` § 17, U-20 |
+| X-2 | A swap delivers less than the bond needs. | The exchange's pool, or a sandwich there: the exchange's MEV, not Figaro's | None | **refused**: `OutputBelowBond`, and the commit reverts with it | `WitnessSwapAndCommitCoordinator._fund` |
+| X-3 | A swap's input is drained past what the party meant. | The exchange's pool, or a sandwich there: the exchange's MEV, not Figaro's | The party signed a maximum input | **refused** past that maximum. In the reference frontend the maximum is the venue's quote plus at most 10% | `docs/VERIFICATION_MAP.md` § 17, U-20 |
 | X-4 | A call re-enters the coordinator during a swap. | The router or a token | None | **refused**: `nonReentrant` | `swapAndCommit`; `docs/VERIFICATION_MAP.md` § 15 |
 | X-5 | The coordinator holds a party's tokens, or administers anything. | None | None | **refused** by construction: it has one act, and the proceeds go to the party | `sdk/tests/abiParity.test.ts`, "a composed contract changes state only by its one act" |
 
