@@ -19,7 +19,7 @@ const SEPOLIA = JSON.parse(readFileSync(path.resolve(__dirname, "../../deploymen
 const VOCABULARY: Record<string, string> = {
     figaroCore: "core", tokenAddress: "token", attestationCoordinator: "attestationCoordinator",
     keyRegistry: "keyRegistry", membersRegistry: "membersRegistry",
-    batchVerifier: "batchVerifier",
+    batchVerifier: "batchVerifier", retiredBatchVerifiers: "retiredBatchVerifiers",
     witnessSwapAndCommitCoordinator: "witnessSwapAndCommitCoordinator", daoTreasury: "daoTreasury",
 };
 /** The record's keys that name no address the SDK maps. */
@@ -115,6 +115,11 @@ describe("addressesFromDeploymentRecord", () => {
         })).toEqual({ core: RECORD.figaroCore, witnessSwapAndCommitCoordinator: RECORD.witnessSwapAndCommitCoordinator });
         expect(addressesFromDeploymentRecord({ figaroCore: RECORD.figaroCore, daoTreasury: RECORD.daoTreasury }))
             .toEqual({ core: RECORD.figaroCore, daoTreasury: RECORD.daoTreasury });
+        // The verifiers a redeploy replaced pass through; an empty list is absent.
+        expect(addressesFromDeploymentRecord({ figaroCore: RECORD.figaroCore, retiredBatchVerifiers: [RECORD.batchVerifier] }))
+            .toEqual({ core: RECORD.figaroCore, retiredBatchVerifiers: [RECORD.batchVerifier] });
+        expect(addressesFromDeploymentRecord({ figaroCore: RECORD.figaroCore, retiredBatchVerifiers: [] }))
+            .toEqual({ core: RECORD.figaroCore });
     });
 
     it("throws on a record with no FigaroCore address — never a silent half-map", () => {

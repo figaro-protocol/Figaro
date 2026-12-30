@@ -11,11 +11,12 @@
 import { describe, it, expect } from "vitest";
 import type { Log } from "viem";
 import { buildCommitmentSafe, buildDomain, fetchRunningTotal } from "../src/commitments.js";
+import { batchVerifiersOf, readProcessState } from "../src/events.js";
 import { readProcessResolveCapacity, assertOrderFitsResolveCap } from "../src/gasCeilings.js";
 import type { Address, Hex } from "../src/types.js";
 import { logClient, orderCommittedLog, orderResolvedLog, type ProcessSlot } from "./coreLogs.js";
 import { word } from "./hex.js";
-import { BUYER, CHAIN_ID, CORE, SELLER, TOKEN, VERIFIER } from "./parties.js";
+import { BUYER, CHAIN_ID, CORE, RETIRED_VERIFIER, SELLER, TOKEN, VERIFIER } from "./parties.js";
 
 const MAINNET_GAS_LIMIT = 30_000_000n;
 
@@ -53,6 +54,48 @@ const LOGS = [
     committedLog(CORE, DIRECT, 5, 999n, 999n, 15n),
 ];
 const READ = { batchVerifier: VERIFIER, fromBlock: 0n };
+
+describe("a process on a verifier the deployment replaced", () => {
+    // EARLIER: two orders landed through the replaced verifier, payments 60
+    // and 15, the first resolved; the live verifier never saw the process.
+    const EARLIER = word(0xea71);
+    const EARLIER_LOGS = [
+        ...LOGS,
+        committedLog(RETIRED_VERIFIER, EARLIER, 6, 60n, 60n, 4n),
+        committedLog(RETIRED_VERIFIER, EARLIER, 7, 15n, 75n, 5n),
+        resolvedLog(RETIRED_VERIFIER, EARLIER, 6, 6n),
+    ];
+    const BOTH = { ...READ, retiredBatchVerifiers: [RETIRED_VERIFIER] };
+
+    it("is read from that verifier's logs, and the state names the verifier that holds it", async () => {
+        const client = mockClient(STATE, EARLIER_LOGS);
+        await expect(readProcessState(client, CORE, EARLIER, BOTH)).resolves.toEqual({
+            processId: EARLIER, path: "batch", rootBuyer: BUYER, token: TOKEN,
+            runningTotal: 75n, activeOrderCount: 1n, batchVerifier: RETIRED_VERIFIER,
+        });
+    });
+
+    it("a process on the live verifier names the live verifier", async () => {
+        const client = mockClient(STATE, EARLIER_LOGS);
+        const state = await readProcessState(client, CORE, BATCHED, BOTH);
+        expect(state.batchVerifier).toBe(VERIFIER);
+        expect(state.runningTotal).toBe(165n);
+    });
+
+    it("is unknown to a reader that is not given the replaced verifier", async () => {
+        const client = mockClient(STATE, EARLIER_LOGS);
+        const state = await readProcessState(client, CORE, EARLIER, READ);
+        expect(state.path).toBeNull();
+        expect(state.runningTotal).toBe(0n);
+    });
+
+    it("the verifiers read are the live one, then each replaced one, once", () => {
+        expect(batchVerifiersOf({ batchVerifier: VERIFIER, retiredBatchVerifiers: [RETIRED_VERIFIER, VERIFIER, RETIRED_VERIFIER] }))
+            .toEqual([VERIFIER, RETIRED_VERIFIER]);
+        expect(batchVerifiersOf({ retiredBatchVerifiers: [RETIRED_VERIFIER] })).toEqual([RETIRED_VERIFIER]);
+        expect(batchVerifiersOf({})).toEqual([]);
+    });
+});
 
 describe("fetchRunningTotal reads a process on either path", () => {
     it("returns the latest landed running total of a process the Core does not know", async () => {
