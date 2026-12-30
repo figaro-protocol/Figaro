@@ -168,7 +168,9 @@ export async function deployContract(
     publicClient: PublicClient, wallet: Wallet, abi: readonly unknown[], bytecode: Hex, args: readonly unknown[] = [],
 ): Promise<Address> {
     const hash = await wallet.deployContract({ abi: abi as never, bytecode, args: args as never });
-    return (await publicClient.waitForTransactionReceipt({ hash })).contractAddress!;
+    const receipt = await publicClient.waitForTransactionReceipt({ hash });
+    expect(receipt.status, "the deployment reverted").toBe("success");
+    return receipt.contractAddress!;
 }
 
 /** Send a call from `wallet` and return its receipt, which must say the call
@@ -276,9 +278,10 @@ export async function installAccountCode(publicClient: PublicClient, ...wallets:
             contractAddress: DELEGATION_FRAMEWORK.accountCode,
             executor: "self",
         });
-        await publicClient.waitForTransactionReceipt({
+        const receipt = await publicClient.waitForTransactionReceipt({
             hash: await wallet.sendTransaction({ to: address, authorizationList: [authorization] }),
         });
+        expect(receipt.status, `installing the account code on ${address} reverted`).toBe("success");
     }
 }
 
