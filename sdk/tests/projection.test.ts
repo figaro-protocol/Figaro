@@ -41,7 +41,7 @@ import {
     type Commitment,
 } from "../src/index.js";
 import * as sdk from "../src/index.js";
-import { namedPrivateFieldIssues, withSpecDefaults } from "../src/projection.js";
+import { namedPrivateFieldIssues, parseFieldNameMark, readProjectionHints, withSpecDefaults } from "../src/projection.js";
 import { DESIGNER_DOCUMENTS, DESIGNER_EVENTS, keyOf, rawSpecOf, specSourceFromFixtures, specSourceOf, specSourceWithRegistrations, viewOf, BLINDING_FIELD, clauseNames } from "./specFixtures.js";
 import { hydrateAuthored } from "./hydrate.js";
 import { madeUpCommitment, entryOf, rootOrZero } from "./madeUpCommitment.js";
@@ -661,6 +661,10 @@ describe("readBlockHints — the hints, or the errors and no hints", () => {
         ["a block that is no object", "terms", "$.block"],
         ["a block with no design", { checkout: FULL.checkout }, "$.block.design"],
         ["an empty article", { ...FULL, design: { article: "" } }, "$.block.design.article"],
+        ["a null article", { ...FULL, design: { article: null } }, "$.block.design.article"],
+        ["a null scope", { ...FULL, design: { article: "terms", scope: null } }, "$.block.design.scope"],
+        ["null design fills", { ...FULL, design: { article: "terms", fills: null } }, "$.block.design.fills"],
+        ["a null checkout", { ...FULL, checkout: null }, "$.block.checkout"],
         ["a scope outside its two values", { ...FULL, design: { article: "terms", scope: "order" } }, "$.block.design.scope"],
         ["design fills holding an empty name", { ...FULL, design: { article: "terms", fills: ["a", ""] } }, "$.block.design.fills"],
         ["design fills that are no list", { ...FULL, design: { article: "terms", fills: "a" } }, "$.block.design.fills"],
@@ -669,6 +673,12 @@ describe("readBlockHints — the hints, or the errors and no hints", () => {
         ["profile fills holding a number", { ...FULL, checkout: { profileFills: [1] } }, "$.block.checkout.profileFills"],
         ["a measure naming no from", { ...FULL, checkout: { catalogueMeasures: { m: { combine: "sum" } } } }, "$.block.checkout.catalogueMeasures.m"],
         ["a measure with an empty combine", { ...FULL, checkout: { catalogueMeasures: { m: { from: "w", combine: "" } } } }, "$.block.checkout.catalogueMeasures.m.combine"],
+        ...[null, [], 5].map((measures): [string, unknown, string] =>
+            [`catalogue measures given as ${JSON.stringify(measures)}`, { ...FULL, checkout: { catalogueMeasures: measures } }, "$.block.checkout.catalogueMeasures"]),
+        ...["field", "quantity"].map((role): [string, unknown, string] =>
+            [`priced lines naming no ${role}`, { ...FULL, checkout: { pricedLines: { ...FULL.checkout.pricedLines, [role]: undefined } } }, "$.block.checkout.pricedLines"]),
+        ...["item", "name"].flatMap((role) => [null, "", 5].map((given): [string, unknown, string] =>
+            [`priced lines whose ${role} is ${JSON.stringify(given)}`, { ...FULL, checkout: { pricedLines: { ...FULL.checkout.pricedLines, [role]: given } } }, "$.block.checkout.pricedLines"])),
         // The schema types each mark `["object", "null"]` and `derives` "object" alone.
         ["a null derives, which the spec schema forbids", { ...FULL, checkout: { derives: null } }, "$.block.checkout.derives"],
         ["priced lines naming no unit price", { ...FULL, checkout: { pricedLines: { field: "lines", quantity: "qty" } } }, "$.block.checkout.pricedLines"],
@@ -679,6 +689,35 @@ describe("readBlockHints — the hints, or the errors and no hints", () => {
         ["empty data sources", { ...FULL, checkout: { dataSources: "" } }, "$.block.checkout.dataSources"],
     ])("refuses %s, with no hints", (_name, block, path) => {
         expect(errorPaths(block)).toEqual([path]);
+    });
+
+    it.each<[string, unknown]>([
+        ["no record", null],
+        ["no inputs", { rule: "r" }],
+        ["null inputs", { rule: "r", inputs: null }],
+        ["a list of inputs", { rule: "r", inputs: [] }],
+        ["an input under an empty name", { rule: "r", inputs: { "": { field: "a" } } }],
+        ...[
+            null, { field: null }, { from: "w" }, { from: 5 }, { from: "w", combine: "" },
+            { field: null, from: "w", combine: "sum" }, { field: "c", from: "w" }, { field: "c", from: null }, { field: "c", combine: null },
+        ].map((input): [string, unknown] => [`the input ${JSON.stringify(input)}`, { rule: "r", inputs: { x: input } }]),
+    ])("refuses a derivation with %s, and never leaves it out as one of a later version", (_what, derivation) => {
+        expect(errorPaths({ ...FULL, checkout: { derives: { d: derivation } } })).toEqual(["$.block.checkout.derives"]);
+    });
+
+    it("readProjectionHints reads a document with no block as one with no hints, and refuses a null block", () => {
+        expect(readProjectionHints({})).toEqual({ ok: true, hints: {} });
+        expect(readProjectionHints({ block: null })).toEqual({ ok: false, errors: [expect.objectContaining({ path: "$.block" })] });
+    });
+
+    it.each<[unknown, Record<string, string> | null]>([
+        [{ law: "a" }, { law: "a" }],
+        [{ law: "a", language: "en" }, { law: "a", language: "en" }],
+        [{ law: "a", forum: null }, null],
+        [{ forum: "b" }, null],
+        [null, null],
+    ])("parseFieldNameMark reads %j, one role required and two optional, as %j", (raw, read) => {
+        expect(parseFieldNameMark(raw, ["law"], ["forum", "language"])).toEqual(read);
     });
 
     it("leaves out a measure or a derivation that combines in a way this version does not know, and reads the rest", () => {
