@@ -10,7 +10,7 @@
 
 import { recordAddress, validAddressOrNull } from "@/lib/shared/evm";
 import { pageDeployment, pageRecord } from "@/lib/shared/chains";
-import { missingBuildRecordVariables } from "@/lib/shared/deploymentRecords";
+import { missingCoreVariables } from "@/lib/shared/deploymentRecords";
 
 export {
     CORE_ABI,
@@ -51,9 +51,10 @@ export function getAttestationCoordinator(): `0x${string}` | null {
     return validAddressOrNull(recordAddress(record?.attestationCoordinator));
 }
 
-/** The variables the build's own deployment record lacks for the Core, the list of
- *  keys and the members registry. Empty on a page that shows a published deployment record, or names an
- *  unlisted deployment: neither reads the build's variables. */
+/** The variables the build's own deployment record lacks for the Core (the
+ *  registries': `getMissingRegistryEnv`, `lib/registries/contracts.ts`). Empty
+ *  on a page that shows a published deployment record, or names an unlisted
+ *  deployment: neither reads the build's variables. */
 export function getMissingContractEnv(): string[] {
-    return pageDeployment.kind === "build" ? missingBuildRecordVariables() : [];
+    return pageDeployment.kind === "build" ? missingCoreVariables() : [];
 }

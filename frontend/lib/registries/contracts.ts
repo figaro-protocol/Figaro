@@ -5,7 +5,8 @@
 // from the canonical SDK (@figaro-protocol/sdk).
 
 import { recordAddress, validAddressOrNull } from "@/lib/shared/evm";
-import { pageRecord } from "@/lib/shared/chains";
+import { pageDeployment, pageRecord } from "@/lib/shared/chains";
+import { missingRegistryVariables } from "@/lib/shared/deploymentRecords";
 
 export {
     KEY_REGISTRY_ABI,
@@ -39,4 +40,11 @@ export function getKeyRegistry(): `0x${string}` | null {
 /** The MembersRegistry address if it's a well-formed address, else null. */
 export function getMembersRegistry(): `0x${string}` | null {
     return validAddressOrNull(REGISTRY_CONTRACTS.membersRegistry);
+}
+
+/** The variables the build's own deployment record lacks for the list of keys
+ *  and the members registry. Empty on a page that shows a published deployment
+ *  record, or names an unlisted deployment: neither reads the build's variables. */
+export function getMissingRegistryEnv(): string[] {
+    return pageDeployment.kind === "build" ? missingRegistryVariables() : [];
 }

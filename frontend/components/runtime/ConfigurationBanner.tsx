@@ -1,9 +1,10 @@
 "use client";
 
 import { getMissingContractEnv } from "@/lib/core/contracts";
+import { getMissingRegistryEnv } from "@/lib/registries/contracts";
 
 export function ConfigurationBanner() {
-    const missing = getMissingContractEnv();
+    const missing = [...getMissingContractEnv(), ...getMissingRegistryEnv()];
 
     if (missing.length === 0) {
         return null;

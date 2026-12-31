@@ -11,11 +11,16 @@ import { act, render } from "@testing-library/react";
 const mocks = vi.hoisted(() => ({
     client: undefined as { getBlockNumber: () => Promise<bigint> } | undefined,
     missing: [] as string[],
+    missingRegistries: [] as string[],
 }));
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => mocks.client }));
 vi.mock("@/lib/core/contracts", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/core/contracts")>()),
     getMissingContractEnv: () => mocks.missing,
+}));
+vi.mock("@/lib/registries/contracts", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/registries/contracts")>()),
+    getMissingRegistryEnv: () => mocks.missingRegistries,
 }));
 
 import { RpcBanner } from "@/components/runtime/RpcBanner";
@@ -73,11 +78,13 @@ describe("RpcBanner", () => {
 describe("ConfigurationBanner", () => {
     it("a build that names its deployment: no banner", () => {
         mocks.missing = [];
+        mocks.missingRegistries = [];
         expect(render(<ConfigurationBanner />).container.innerHTML).toBe("");
     });
 
     it("a build that lacks variables: the banner names each one", () => {
-        mocks.missing = ["NEXT_PUBLIC_CORE_ADDRESS", "NEXT_PUBLIC_KEY_REGISTRY_ADDRESS"];
+        mocks.missing = ["NEXT_PUBLIC_CORE_ADDRESS"];
+        mocks.missingRegistries = ["NEXT_PUBLIC_KEY_REGISTRY_ADDRESS"];
         const text = render(<ConfigurationBanner />).container.textContent ?? "";
         expect(text).toContain("Runtime configuration is incomplete.");
         expect(text).toContain("Missing env vars: NEXT_PUBLIC_CORE_ADDRESS, NEXT_PUBLIC_KEY_REGISTRY_ADDRESS.");
