@@ -5,12 +5,13 @@ name: Dependency Audit CI
 # battery and the semantic gate run pre-commit on the build side of the tooling seam
 # and are not part of the public tree.)
 #
-# The `protocol-guards` job runs the nine guards that hold a property of the
+# The `protocol-guards` job runs the ten guards that hold a property of the
 # protocol (one owner of the two Nash equilibria's figures, the gas constants against
 # their Foundry anchors, every public piece of a contract read, the formal
 # runners' targets, every token move inventoried, the import direction of src/,
 # the signer policy against the deployment record, the SP1 release's one owner,
-# no debug relay binary). Each proves itself first (`--self-test`), then reads the tree.
+# no debug relay binary, an event on every state-changing function's path). Each
+# proves itself first (`--self-test`), then reads the tree.
 #
 # The `no-new-copies` job refuses a change that adds a copy of code the
 # repository already holds, in any language (scripts/check-no-new-copies.mjs).
@@ -214,6 +215,11 @@ jobs:
                       bash "scripts/lint-$g.sh"
                       echo "::endgroup::"
                   done
+
+            - name: Every state-changing function emits an event
+              run: |
+                  python3 scripts/list-functions-without-event.py --self-test
+                  python3 scripts/list-functions-without-event.py
 
             # The build above put solc 0.8.39 in foundry's compiler cache, where
             # the script looks for it.
