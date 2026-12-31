@@ -383,20 +383,18 @@ async fn main() {
     });
     match &payments {
         // The operator's account draws the allowances and lands the batch
-        // through its own `execute`; the contracts it calls must be there.
-        Some(gate) => match payment::missing_code(gate).await {
-            Ok(missing) if missing.is_empty() => {
+        // through its own `execute`; the contracts it calls must be there, and
+        // a read that fails has not shown that they are.
+        Some(gate) => match or_refuse(payment::missing_code(gate).await) {
+            missing if missing.is_empty() => {
                 info!(%operator, "Orders pay their fee and their share of the gas through this relay's operator account");
             }
-            Ok(missing) => {
+            missing => {
                 error!(
                     ?missing,
                     "refusing to start: these accounts hold no code — the operator's own account needs EIP-7702 code with ERC-7579's execute, and the chain the Delegation Framework v1.3.0"
                 );
                 std::process::exit(2);
-            }
-            Err(e) => {
-                warn!(%e, "Could not read the operator account's code");
             }
         },
         None if funding.is_some() => {

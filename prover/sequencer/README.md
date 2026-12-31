@@ -451,7 +451,8 @@ cast send "$(cast wallet address "$SEQUENCER_PRIVATE_KEY")" \
 ```
 
 The relay refuses to start while that account, the DelegationManager, the
-balance enforcer or the `KeyRegistry` holds no code.
+balance enforcer, the `KeyRegistry` or the DAO's address holds no code, and when
+the node does not answer for one of them.
 
 ## Funding
 
