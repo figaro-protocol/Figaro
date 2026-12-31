@@ -27,9 +27,10 @@
  *   `mx-auto` used for centering carries no padding.
  */
 import React from "react";
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { treeSourceFiles } from "../lib/__fixtures__/sourceTree";
 import { BUYER, PROCESS, SELLER } from "../support/parties";
 import { workspaceOf } from "../support/orderPage";
 import { act, fireEvent, render, screen } from "@testing-library/react";
@@ -196,18 +197,7 @@ describe("dark theme — every pair at its WCAG floor", () => {
 });
 
 /** Every .ts/.tsx source file under the given frontend directories. */
-function sourceFiles(...dirs: string[]): string[] {
-    const out: string[] = [];
-    const walk = (dir: string) => {
-        for (const name of readdirSync(dir)) {
-            const full = path.join(dir, name);
-            if (statSync(full).isDirectory()) walk(full);
-            else if (/\.tsx?$/.test(name)) out.push(full);
-        }
-    };
-    for (const d of dirs) walk(path.resolve(process.cwd(), d));
-    return out;
-}
+const sourceFiles = (...dirs: string[]) => treeSourceFiles(process.cwd(), dirs, (name) => /\.tsx?$/.test(name));
 
 describe("Field focus — the focus token, never the accent", () => {
     it("no input in app/ or components/ takes its focus ring from the CTA-only accent", () => {

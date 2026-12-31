@@ -6,14 +6,18 @@
 import { existsSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 
-/** Every .ts and .tsx file under `dirs` (relative to `root`), declaration files left out. */
-export function treeSourceFiles(root: string, dirs: readonly string[]): string[] {
+/** Every .ts and .tsx file under `dirs` (relative to `root`), declaration files left out; `keep` names other files by their name. */
+export function treeSourceFiles(
+    root: string,
+    dirs: readonly string[],
+    keep: (name: string) => boolean = (name) => /\.tsx?$/.test(name) && !name.endsWith(".d.ts"),
+): string[] {
     const out: string[] = [];
     const walk = (dir: string) => {
         for (const name of readdirSync(dir)) {
             const full = path.join(dir, name);
             if (statSync(full).isDirectory()) walk(full);
-            else if (/\.tsx?$/.test(name) && !name.endsWith(".d.ts")) out.push(full);
+            else if (keep(name)) out.push(full);
         }
     };
     for (const d of dirs) walk(path.join(root, d));

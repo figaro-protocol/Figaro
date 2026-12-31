@@ -44,11 +44,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { isBuiltin } from "node:module";
 import path from "node:path";
 import ts from "typescript";
-import { resolveLocalImport, treeSourceFiles } from "./__fixtures__/sourceTree";
-
-const ROOT = path.resolve(process.cwd());
-const PROVIDERS = path.join(ROOT, "app", "providers.tsx");
-const WALLET_PACKAGE = "wagmi";
+import { PROVIDERS, ROOT, WALLET_PACKAGE, expectWalkReachesLibrary, marketingEntries, rel, resolveLocal } from "./__fixtures__/walletScope";
 
 interface StaticImport {
     specifier: string;
@@ -157,9 +153,6 @@ function walletDependencyChain(root: string): string[] | null {
     return found;
 }
 
-/** The file an in-tree specifier names, or null for a package. */
-const resolveLocal = (from: string, specifier: string) => resolveLocalImport(ROOT, from, specifier);
-
 /** The wallet entry points a file takes from the wallet package. */
 function walletEntryPoints(imp: StaticImport): string[] {
     if (imp.specifier !== WALLET_PACKAGE) return [];
@@ -193,18 +186,11 @@ function reachable(entries: string[]): Map<string, string[]> {
     return chains;
 }
 
-const rel = (f: string) => path.relative(ROOT, f).split(path.sep).join("/");
-const isLayoutOrPage = (f: string) => /(^|[/\\])(layout|page)\.tsx?$/.test(f);
 
 describe("wallet-provider scope per route", () => {
     it("no file reachable from a marketing layout or page imports the Providers stack or anything from the wallet package", () => {
-        const entries = treeSourceFiles(ROOT, ["app/(marketing)"]).filter(isLayoutOrPage);
-        expect(entries.length, "the marketing tree has layouts and pages").toBeGreaterThan(0);
-        const chains = reachable(entries);
-        // The walk reaches the shared library, so an empty result is not an empty walk.
-        expect([...chains.keys()].some((f) => rel(f).startsWith("components/")), "the walk reaches components/").toBe(true);
-        expect([...chains.keys()].some((f) => rel(f).startsWith("lib/")), "the walk reaches lib/").toBe(true);
-        expect([...chains.keys()].map(rel), "the walk reaches the standalone publicClient's module").toContain("lib/shared/publicClient.ts");
+        const chains = reachable(marketingEntries());
+        expectWalkReachesLibrary(chains.keys());
 
         const offenders: string[] = [];
         for (const [file, chain] of chains) {
