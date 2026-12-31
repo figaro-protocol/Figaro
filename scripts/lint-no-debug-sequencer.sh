@@ -29,9 +29,9 @@ if [ "${1:-}" = "--self-test" ]; then
     tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT; fail=0
     mkdir -p "$tmp/scripts" "$tmp/sdk/tests"
     echo 'cargo run --release; ./target/release/sequencer' > "$tmp/scripts/a.sh"
-    if printf 'scripts/a.sh\n' | scan "$tmp" >/dev/null; then echo "[no-debug-sequencer] self-test: quiet on the release binary — ok"; else echo "[no-debug-sequencer] self-test: fired on the release binary — FAIL"; fail=1; fi
+    printf 'scripts/a.sh\n' | self_test_case no-debug-sequencer quiet "quiet on the release binary" "fired on the release binary" scan "$tmp" || fail=1
     echo "spawn('./$BANNED')" > "$tmp/sdk/tests/b.ts"
-    if ! printf 'scripts/a.sh\nsdk/tests/b.ts\n' | scan "$tmp" >/dev/null; then echo "[no-debug-sequencer] self-test: fires on the debug binary — ok"; else echo "[no-debug-sequencer] self-test: quiet on the debug binary — FAIL"; fail=1; fi
+    printf 'scripts/a.sh\nsdk/tests/b.ts\n' | self_test_case no-debug-sequencer fires "fires on the debug binary" "quiet on the debug binary" scan "$tmp" || fail=1
     exit $fail
 fi
 

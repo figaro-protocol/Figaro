@@ -722,3 +722,25 @@ describe("booking-window — the window the spec marks", () => {
         )).toBeNull();
     });
 });
+
+describe("a quantity source that answers no quantity, and a binding with too few wallets", () => {
+    /** The price at 0.5 a unit when a registered source answers `units`. */
+    const pricedAt = (units: number) => {
+        registerRateQuantitySource("stranger-meter", () => units);
+        const item = { ...RATE_ITEMS["checkout-quantity"], available: true, pricingPolicy: "rate", rateQuantitySource: "stranger-meter" };
+        return priceRate("checkout-quantity", {}, { sellerCatalogs: rateCatalog(item) });
+    };
+
+    it.each([-3, -0.5, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY])("an answer of %s is unresolvable, never billed and never thrown", (units) => {
+        expect(pricedAt(units)).toMatchObject({ issue: "unresolvable-quantity", payment: 0n });
+    });
+
+    it("an answer of zero bills one unit, as a distance of zero does", () => {
+        expect(pricedAt(0)).toMatchObject({ billedQuantity: 1, payment: 500000000000000000n });
+    });
+
+    it("the last wallet of a binding takes every order past the wallets it names", () => {
+        const one = { ...processDesign, coSellerBindings: [{ clauseKey: PROX, addresses: [SWIFT] }, { clauseKey: EMISSIONS, addresses: [ROSSO] }] };
+        expect(planSubOrderSellers(one).map((p) => p.seller)).toEqual([SWIFT, ROSSO, SWIFT]);
+    });
+});

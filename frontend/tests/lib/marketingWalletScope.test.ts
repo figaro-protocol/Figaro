@@ -37,15 +37,9 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import ts from "typescript";
-import { resolveLocalImport, treeSourceFiles } from "./__fixtures__/sourceTree";
+import { PROVIDERS, ROOT, WALLET_PACKAGE, expectWalkReachesLibrary, marketingEntries, rel, resolveLocal } from "./__fixtures__/walletScope";
 
-const ROOT = path.resolve(process.cwd());
-const PROVIDERS = path.join(ROOT, "app", "providers.tsx");
-const WALLET_PACKAGE = "wagmi";
 const ALL = "*";
-
-/** The file an in-tree specifier names, or null for a package. */
-const resolveLocal = (from: string, specifier: string) => resolveLocalImport(ROOT, from, specifier);
 
 /** A value import: the module and the name taken from it (`default`, or `*` for a namespace). */
 interface Binding { specifier: string; imported: string }
@@ -223,20 +217,12 @@ function walletReach(entries: string[]): { findings: Finding[]; files: Set<strin
     return { findings, files: new Set(chains.keys()) };
 }
 
-const rel = (f: string) => path.relative(ROOT, f).split(path.sep).join("/");
-const isLayoutOrPage = (f: string) => /(^|[/\\])(layout|page)\.tsx?$/.test(f);
 const describeFinding = (f: Finding) => `${f.chain.map(rel).join(" → ")} uses ${f.what}`;
 
 describe("wallet-provider scope per route", () => {
     it("the code a marketing layout or page uses reaches no Providers stack, no WagmiProvider and no wagmi hook", () => {
-        const entries = treeSourceFiles(ROOT, ["app/(marketing)"]).filter(isLayoutOrPage);
-        expect(entries.length, "the marketing tree has layouts and pages").toBeGreaterThan(0);
-        const { findings, files } = walletReach(entries);
-        // The walk reaches the shared library, so an empty result is not an empty walk.
-        const reached = [...files].map(rel);
-        expect(reached.some((f) => f.startsWith("components/")), "the walk reaches components/").toBe(true);
-        expect(reached.some((f) => f.startsWith("lib/")), "the walk reaches lib/").toBe(true);
-        expect(reached, "the walk reaches the standalone publicClient's module").toContain("lib/shared/publicClient.ts");
+        const { findings, files } = walletReach(marketingEntries());
+        expectWalkReachesLibrary(files);
         expect(findings.map(describeFinding)).toEqual([]);
         // The walk parses every file the marketing tree reaches; under coverage it runs past the default limit.
     }, 60_000);

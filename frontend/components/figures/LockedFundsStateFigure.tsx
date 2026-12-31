@@ -1,8 +1,36 @@
 import type { BaseFigureProps } from "@/components/figures/BaseFigureProps";
+import { AbsentStep } from "@/components/figures/AbsentStep";
 import { ArrowMarker } from "@/components/figures/ArrowMarker";
 import { FigureFrame } from "@/components/figures/FigureFrame";
 
 export type LockedFundsStateFigureProps = BaseFigureProps;
+
+/** One state: its numbered circle, its name and the line under it. */
+function State({ cx, cy, r, number, circle, strokeWidth, digit, name, note }: {
+    cx: number; cy: number; r: number; number: number; circle: string; strokeWidth: string; digit: string; name: string; note: string;
+}) {
+    return (
+        <>
+            <circle cx={cx} cy={cy} r={r} className={circle} strokeWidth={strokeWidth} />
+            <text x={cx} y={cy + 9} fontSize="26" fontWeight="700" textAnchor="middle" className={digit}>{number}</text>
+            <text x={cx} y={cy + r + 22} fontSize="12" fontWeight="600" textAnchor="middle" className="fill-ink-heading">{name}</text>
+            <text x={cx} y={cy + r + 37} fontSize="9" textAnchor="middle" className="fill-ink-muted">{note}</text>
+        </>
+    );
+}
+
+/** Where one party's tokens sit in a state: its name, the bar and what the bar holds. */
+function PartyTokens({ cx, y, party, bar, outline = false, width = 88, note }: {
+    cx: number; y: number; party: string; bar: string; outline?: boolean; width?: number; note: string;
+}) {
+    return (
+        <>
+            <text x={cx} y={y} fontSize="9" fontWeight="600" textAnchor="middle" className="fill-ink-body">{party}</text>
+            <rect x={cx - 44} y={y + 6} width={width} height="8" rx="2" className={bar} strokeWidth={outline ? "0.75" : undefined} />
+            <text x={cx} y={y + 26} fontSize="8" textAnchor="middle" className="fill-ink-muted">{note}</text>
+        </>
+    );
+}
 
 /**
  * The bond state machine, derived read-only from FigaroCore
@@ -112,70 +140,40 @@ export function LockedFundsStateFigure({
                 </text>
 
                 {/* Unknown */}
-                <circle cx={cx1} cy={cy} r={r} className="fill-paper stroke-default" strokeWidth="1.5" />
-                <text x={cx1} y={cy + 9} fontSize="26" fontWeight="700" textAnchor="middle" className="fill-ink-faint">1</text>
-                <text x={cx1} y={cy + r + 22} fontSize="12" fontWeight="600" textAnchor="middle" className="fill-ink-heading">Not committed</text>
-                <text x={cx1} y={cy + r + 37} fontSize="9" textAnchor="middle" className="fill-ink-muted">no bond locked yet</text>
+                <State cx={cx1} cy={cy} r={r} number={1} circle="fill-paper stroke-default" strokeWidth="1.5" digit="fill-ink-faint" name="Not committed" note="no bond locked yet" />
 
                 {/* Committed / Active */}
-                <circle cx={cx2} cy={cy} r={r} className="fill-subtle stroke-default-strong" strokeWidth="2.5" />
-                <text x={cx2} y={cy + 9} fontSize="26" fontWeight="700" textAnchor="middle" className="fill-ink-heading">2</text>
-                <text x={cx2} y={cy + r + 22} fontSize="12" fontWeight="600" textAnchor="middle" className="fill-ink-heading">Committed</text>
-                <text x={cx2} y={cy + r + 37} fontSize="9" textAnchor="middle" className="fill-ink-muted">bonds locked</text>
+                <State cx={cx2} cy={cy} r={r} number={2} circle="fill-subtle stroke-default-strong" strokeWidth="2.5" digit="fill-ink-heading" name="Committed" note="bonds locked" />
 
                 {/* Resolved */}
-                <circle cx={cx3} cy={cy} r={r} className="fill-subtle-hover stroke-default" strokeWidth="1.5" />
-                <text x={cx3} y={cy + 9} fontSize="26" fontWeight="700" textAnchor="middle" className="fill-ink-faint">3</text>
-                <text x={cx3} y={cy + r + 22} fontSize="12" fontWeight="600" textAnchor="middle" className="fill-ink-heading">Resolved</text>
-                <text x={cx3} y={cy + r + 37} fontSize="9" textAnchor="middle" className="fill-ink-muted">paid and refunded</text>
+                <State cx={cx3} cy={cy} r={r} number={3} circle="fill-subtle-hover stroke-default" strokeWidth="1.5" digit="fill-ink-faint" name="Resolved" note="paid and refunded" />
 
                 {/* ── Two non-transitions off Committed ──────────────── */}
                 <line x1={cx2} y1="170" x2="140" y2="222" strokeDasharray="4 3" className="stroke-ink-faint" strokeWidth="1.25" />
                 <line x1={cx2} y1="170" x2="260" y2="222" strokeDasharray="4 3" className="stroke-ink-faint" strokeWidth="1.25" />
 
-                <g transform="translate(140, 228)">
-                    <circle r="9" className="fill-paper stroke-ink-faint" strokeWidth="1.25" />
-                    <line x1="-6.5" y1="6.5" x2="6.5" y2="-6.5" className="stroke-ink-faint" strokeWidth="1.25" />
-                </g>
+                <AbsentStep x={140} y={228} r={9} reach={6.5} />
                 <text x="140" y="252" fontSize="9.5" fontWeight="600" textAnchor="middle" className="fill-ink-body">no timeout exists</text>
                 <text x="140" y="264" fontSize="8" textAnchor="middle" className="fill-ink-muted">bonds do not expire</text>
 
-                <g transform="translate(260, 228)">
-                    <circle r="9" className="fill-paper stroke-ink-faint" strokeWidth="1.25" />
-                    <line x1="-6.5" y1="6.5" x2="6.5" y2="-6.5" className="stroke-ink-faint" strokeWidth="1.25" />
-                </g>
+                <AbsentStep x={260} y={228} r={9} reach={6.5} />
                 <text x="260" y="252" fontSize="9.5" fontWeight="600" textAnchor="middle" className="fill-ink-body">nobody can reach in</text>
                 <text x="260" y="264" fontSize="8" textAnchor="middle" className="fill-ink-muted">no address can force it</text>
 
                 {/* ── Where each party's stake sits, per state ───────── */}
                 <g>
-                    <text x={cx1} y="296" fontSize="9" fontWeight="600" textAnchor="middle" className="fill-ink-body">buyer</text>
-                    <rect x={cx1 - 44} y="302" width="88" height="8" rx="2" className="fill-none stroke-default" strokeWidth="0.75" />
-                    <text x={cx1} y="322" fontSize="8" textAnchor="middle" className="fill-ink-muted">tokens in wallet</text>
-
-                    <text x={cx1} y="342" fontSize="9" fontWeight="600" textAnchor="middle" className="fill-ink-body">seller</text>
-                    <rect x={cx1 - 44} y="348" width="88" height="8" rx="2" className="fill-none stroke-default" strokeWidth="0.75" />
-                    <text x={cx1} y="368" fontSize="8" textAnchor="middle" className="fill-ink-muted">tokens in wallet</text>
+                    <PartyTokens cx={cx1} y={296} party="buyer" bar="fill-none stroke-default" outline note="tokens in wallet" />
+                    <PartyTokens cx={cx1} y={342} party="seller" bar="fill-none stroke-default" outline note="tokens in wallet" />
                 </g>
 
                 <g>
-                    <text x={cx2} y="296" fontSize="9" fontWeight="600" textAnchor="middle" className="fill-ink-body">buyer</text>
-                    <rect x={cx2 - 44} y="302" width="88" height="8" rx="2" className="fill-default-strong" />
-                    <text x={cx2} y="322" fontSize="8" textAnchor="middle" className="fill-ink-muted">2× payment, locked</text>
-
-                    <text x={cx2} y="342" fontSize="9" fontWeight="600" textAnchor="middle" className="fill-ink-body">seller</text>
-                    <rect x={cx2 - 44} y="348" width="88" height="8" rx="2" className="fill-ink-heading" />
-                    <text x={cx2} y="368" fontSize="8" textAnchor="middle" className="fill-ink-muted">2× running total, locked</text>
+                    <PartyTokens cx={cx2} y={296} party="buyer" bar="fill-default-strong" note="2× payment, locked" />
+                    <PartyTokens cx={cx2} y={342} party="seller" bar="fill-ink-heading" note="2× running total, locked" />
                 </g>
 
                 <g>
-                    <text x={cx3} y="296" fontSize="9" fontWeight="600" textAnchor="middle" className="fill-ink-body">buyer</text>
-                    <rect x={cx3 - 44} y="302" width="44" height="8" rx="2" className="fill-subtle-hover stroke-default" strokeWidth="0.75" />
-                    <text x={cx3} y="322" fontSize="8" textAnchor="middle" className="fill-ink-muted">bond refunded, less payment</text>
-
-                    <text x={cx3} y="342" fontSize="9" fontWeight="600" textAnchor="middle" className="fill-ink-body">seller</text>
-                    <rect x={cx3 - 44} y="348" width="88" height="8" rx="2" className="fill-ink-heading" />
-                    <text x={cx3} y="368" fontSize="8" textAnchor="middle" className="fill-ink-muted">bond refunded, and paid</text>
+                    <PartyTokens cx={cx3} y={296} party="buyer" bar="fill-subtle-hover stroke-default" outline width={44} note="bond refunded, less payment" />
+                    <PartyTokens cx={cx3} y={342} party="seller" bar="fill-ink-heading" note="bond refunded, and paid" />
                 </g>
         </FigureFrame>
     );

@@ -10,11 +10,11 @@
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import "../support/clauseSpecsLoaded";
-import { AUTHOR, SLUG, publishedBy, view } from "../support/designerViewPage";
+import { AUTHOR, SLUG, publishedBy, view, bindingOf } from "../support/designerViewPage";
 import { fireEvent, render, screen } from "@testing-library/react";
 
 
-const CLIENT = { chain: { id: 31337 }, readContract: async () => [AUTHOR, 1n, false, "ipfs://a"] };
+const CLIENT = { chain: { id: 31337 }, readContract: async () => bindingOf() };
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => undefined, client: () => CLIENT }));
 vi.mock("@/components/runtime/TopologyCanvas", () => ({ TopologyCanvas: () => null }));

@@ -1,3 +1,4 @@
+import { plural } from "@/lib/shared/utils";
 import type { BaseFigureProps } from "@/components/figures/BaseFigureProps";
 import { FigureFrame } from "@/components/figures/FigureFrame";
 import { cn } from "@/lib/shared/utils";
@@ -72,8 +73,8 @@ export function BelongingFigure({ idPrefix = "belonging", className, svgProps, t
     const inside = designs.flatMap((d) => (d.within !== null && tokens[d.within] ? [`${d.label} inside ${tokens[d.within].label}`] : []));
     const dashed = designs.filter((d) => d.gateUnread).map((d) => d.label);
     const desc = [
-        `${tokens.length} heavy ${tokens.length === 1 ? "ring" : "rings"}, one for each token, labelled ${tokens.map((t) => t.label).join(", ") || "none"}; `,
-        `${designs.length} light ${designs.length === 1 ? "ring" : "rings"}, one for each process design, labelled ${designs.map((d) => d.label).join(", ") || "none"}. `,
+        `${plural(tokens.length, "heavy ring", "heavy rings")}, one for each token, labelled ${tokens.map((t) => t.label).join(", ") || "none"}; `,
+        `${plural(designs.length, "light ring", "light rings")}, one for each process design, labelled ${designs.map((d) => d.label).join(", ") || "none"}. `,
         "Every ring passes through the one wallet at the centre. ",
         inside.length > 0 ? `A light ring inside a heavy ring is a process design that token gates: ${inside.join(", ")}. ` : "",
         dashed.length > 0 ? `A dashed light ring is a process design whose token gate was not read: ${dashed.join(", ")}. ` : "",

@@ -86,6 +86,8 @@ run_check() { # [commit]
 if [[ "${1:-}" == "--self-test" ]]; then
     st=$(mktemp -d -t guards-red-on-parent-XXXXXX)
     trap 'rm -rf "$st"' EXIT
+    # shellcheck source=guard-common.sh
+    source "$(dirname "$SELF")/guard-common.sh"
     cd "$st" || exit 1
     git init -q && mkdir -p src test
     printf '[profile.default]\nsrc = "src"\nout = "out"\nlibs = []\n' > foundry.toml
@@ -97,11 +99,11 @@ if [[ "${1:-}" == "--self-test" ]]; then
     printf '// SPDX-License-Identifier: MIT\npragma solidity ^0.8.0;\ncontract A { function f() external pure returns (uint256) { return 2; } }\n' > src/A.sol
     printf '// SPDX-License-Identifier: MIT\npragma solidity ^0.8.0;\nimport "../src/A.sol";\ncontract T {\n    function test_one() public { require(new A().f() >= 1); }\n    function test_two() public { require(new A().f() == 2); }\n}\n' > test/A.t.sol
     git add src/A.sol test/A.t.sol
-    if bash "$SELF" >/dev/null 2>&1; then echo "[red-on-parent] self-test: a new test that fails on the parent passes the check — ok"; else echo "[red-on-parent] self-test: a red-on-parent test should pass the check — FAIL"; rc=1; fi
+    self_test_case red-on-parent quiet "a new test that fails on the parent passes the check" "a red-on-parent test should pass the check" bash "$SELF" || rc=1
     # Green on the parent: the added test holds before the change too.
     printf '// SPDX-License-Identifier: MIT\npragma solidity ^0.8.0;\nimport "../src/A.sol";\ncontract T {\n    function test_one() public { require(new A().f() >= 1); }\n    function test_two() public { require(new A().f() > 0); }\n}\n' > test/A.t.sol
     git add test/A.t.sol
-    if bash "$SELF" >/dev/null 2>&1; then echo "[red-on-parent] self-test: a new test that passes on the parent should fail the check — FAIL"; rc=1; else echo "[red-on-parent] self-test: a new test that passes on the parent fails the check — ok"; fi
+    self_test_case red-on-parent fires "a new test that passes on the parent fails the check" "a new test that passes on the parent should fail the check" bash "$SELF" || rc=1
     exit $rc
 fi
 

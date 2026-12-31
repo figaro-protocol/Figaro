@@ -216,7 +216,10 @@ export interface PoolStart {
 
 /** The input an exact-output swap takes from `start`, walking the ticks it
  *  crosses: v3-sdk `v3Swap` with a negative `amountSpecified` and no price
- *  limit. Null when the pool runs out of liquidity before `amountOut` is met. */
+ *  limit. Null when the pool runs out of liquidity before `amountOut` is met.
+ *  Each step ends the walk or moves the tick on, so a walk takes at most one
+ *  step for each tick; a source that names no tick further on is refused
+ *  (`PoolArithmeticRefused`). */
 export async function amountInForExactOutput(
     start: PoolStart,
     ticks: TickSource,
@@ -232,6 +235,7 @@ export async function amountInForExactOutput(
     let amountIn = 0n;
     while (wanted !== 0n && sqrtPriceX96 !== limit) {
         const sqrtPriceStartX96 = sqrtPriceX96;
+        const tickStart = tick;
         let [tickNext, initialized] = await ticks.nextInitializedTickWithinOneWord(tick, zeroForOne, start.tickSpacing);
         if (tickNext < MIN_TICK) tickNext = MIN_TICK;
         else if (tickNext > MAX_TICK) tickNext = MAX_TICK;
@@ -249,8 +253,13 @@ export async function amountInForExactOutput(
             }
             tick = zeroForOne ? tickNext - 1 : tickNext;
         } else if (sqrtPriceX96 !== sqrtPriceStartX96) {
+            // Kept from `v3Swap`, which returns the tick it ends on. Here a
+            // step that stops short of the next tick has met `amountOut`, so
+            // the walk is over and the tick is not read again.
             tick = getTickAtSqrtRatio(sqrtPriceX96);
         }
+        const ended = wanted === 0n || sqrtPriceX96 === limit;
+        refuseUnless(ended || (zeroForOne ? tick < tickStart : tick > tickStart), "TICK_ORDER");
     }
     return wanted === 0n ? amountIn : null;
 }

@@ -7,9 +7,7 @@ import { MARKETING_MAP, NAV_LINKS_APP_PRIMARY, WALLET_MENU } from "@/components/
 // The header marks the menu holding the route. `pathnameMock` is reassigned per
 // test: /orders is a page of the "Your wallet" menu, /clauses a page of Build.
 let pathnameMock = "/orders/";
-vi.mock("next/navigation", () => ({
-    usePathname: () => pathnameMock,
-}));
+vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock(() => pathnameMock));
 
 // Mock YourTurnBadge to test conditional rendering
 vi.mock("@/components/shared/YourTurnBadge", () => ({

@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { extractErrorMessage } from "@/lib/shared/errors";
-import Link from "@/components/shared/Link";
 import {
     isDecimalAmountString,
     listRateQuantitySources,
@@ -11,6 +10,7 @@ import {
 } from "@figaro-protocol/sdk";
 import { Button } from "@/components/ui/Button";
 import { FilePick } from "@/components/ui/FilePick";
+import { GoBackCard } from "@/components/members/GoBackCard";
 import { Card } from "@/components/ui/Card";
 import { FormField } from "@/components/ui/FormField";
 import { Input } from "@/components/ui/Input";
@@ -341,14 +341,11 @@ export function OnboardingCatalogForm({
 
     if (!state.profile?.defaultTokenAddress) {
         return (
-            <Card className="p-6 space-y-4">
+            <GoBackCard label="← Set default token">
                 <p className="text-sm text-ink-body">
                     Your catalog is priced in your profile&apos;s default token. Go back to {onboardingStepLabel("profile")} and set it before adding items.
                 </p>
-                <Link href="/members/identity">
-                    <Button variant="outline">← Set default token</Button>
-                </Link>
-            </Card>
+            </GoBackCard>
         );
     }
 

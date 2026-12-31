@@ -1,6 +1,10 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { subscribeNothing } from "@/lib/shared/subscribeNothing";
+
+const onClient = () => true;
+const onServer = () => false;
 
 /**
  * Returns `true` once the component renders on the client. Use to gate
@@ -22,10 +26,6 @@ import { useSyncExternalStore } from "react";
  * first render. React's `useSyncExternalStore` takes the server snapshot only
  * while hydrating.
  */
-const subscribeNothing = () => () => {};
-const onClient = () => true;
-const onServer = () => false;
-
 export function useMounted(): boolean {
     return useSyncExternalStore(subscribeNothing, onClient, onServer);
 }

@@ -15,6 +15,7 @@
  * own), anchored on the registries and pinned.
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/partyCore";
 import "../support/orderFlowQuiet";
 import "../support/registryNetReads";
 import { renderHook } from "@testing-library/react";
@@ -36,21 +37,18 @@ import { keyOf, primeClauseSpecs } from "./primeClauseSpecs";
 import { orderCommittedLog, type FixtureLog } from "./__fixtures__/coreLogs";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 import { keyRegistered, pin } from "../support/registryNet";
-import { oneItemOrder, OTHER_SIGNATURE } from "../support/signedOrder";
+import { oneItemOrder, OTHER_SIGNATURE, ORDER_TOKEN as TOKEN } from "../support/signedOrder";
+import { commitSignedOrder } from "../support/sentOrders";
 import { CORE } from "../support/parties";
 
 const BUYER = ANVIL_ACCOUNTS[1] as Hex;
 const SELLER = ANVIL_ACCOUNTS[2] as Hex;
 const LEAD = ANVIL_ACCOUNTS[3] as Hex;
-const TOKEN = `0x${"ab".repeat(20)}` as Hex;
 const PROCESS = `0x${"9a".repeat(32)}` as Hex;
 /** An order hash no row's fields hash to. */
 const UNHASHED_ORDER = `0x${"01".repeat(32)}` as Hex;
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).signingWagmiMock({ address: () => SELLER }));
-
-vi.mock("@/lib/core/contracts", async (importOriginal) =>
-    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: (await import("../support/parties")).CORE }));
 
 vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({ ...(await importOriginal<typeof import("@figaro-protocol/sdk")>()), verifyCommitmentSignature: async () => true }));
 
@@ -93,8 +91,6 @@ vi.mock("@/lib/core/indexer", async (importOriginal) => {
     };
 });
 
-const commitSignedOrder = vi.fn(async () => `0x${"cc".repeat(32)}` as Hex);
-vi.mock("@/lib/core/orderCommitted", () => ({ commitSignedOrder: (...args: unknown[]) => commitSignedOrder(...(args as [])) }));
 vi.mock("@/lib/data/handoff/relayChannel", () => ({ relayCommitmentPayload: vi.fn() }));
 
 const { useOrderCommitmentFlow } = await import("@/lib/checkout/orderCommitmentFlow");

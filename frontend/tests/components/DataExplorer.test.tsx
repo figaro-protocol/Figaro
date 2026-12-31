@@ -18,11 +18,7 @@ import { emptyCorpus } from "../support/emptyCorpus";
 
 let searchParams = "view=market";
 const replaceMock = vi.fn();
-vi.mock("next/navigation", () => ({
-    usePathname: () => "/data/explore",
-    useRouter: () => ({ replace: replaceMock, push: vi.fn() }),
-    useSearchParams: () => new URLSearchParams(searchParams),
-}));
+vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/data/explore", () => new URLSearchParams(searchParams), () => ({ replace: replaceMock })));
 
 const corpusMock = vi.fn();
 vi.mock("@/lib/data/graphCorpus", () => ({ useGraphCorpus: () => corpusMock() }));

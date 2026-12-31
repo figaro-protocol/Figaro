@@ -16,6 +16,8 @@ type Hex = `0x${string}`;
 export const BUYER = "0x00000000000000000000000000000000000000b1" as const;
 export const SELLER = "0x00000000000000000000000000000000000000a1" as const;
 export const SELLER_2 = "0x00000000000000000000000000000000000000a2" as const;
+/** A wallet that is no party of the order. */
+export const STRANGER = "0x00000000000000000000000000000000000000e7" as const;
 export const TOKEN = "0x00000000000000000000000000000000000000c1" as const;
 /** Two more tokens, where a test names a pair. */
 export const TOKEN_A = "0x1111111111111111111111111111111111111111" as const;

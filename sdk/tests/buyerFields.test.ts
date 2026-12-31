@@ -342,3 +342,30 @@ describe("fillBuyerFields: a value goes where it was addressed, or is refused", 
         expect(error.missing.map((m) => [m.clauseKey, m.field])).toEqual([[KEY_PAIR, "ref"]]);
     });
 });
+
+describe("a null given for a buyer's field is no value", () => {
+    /** A second clause that makes the same field the buyer's. */
+    const KEY_SECOND = KEY_LOG;
+    const source = specSourceOf([REMARK, { ...REMARK, clauseKey: KEY_SECOND }]);
+    const NOTE_OF = (clauseKey: string) => [clauseKey, "note"];
+
+    it("names a required field answered null as missing, whichever way it is given", () => {
+        const order = { nodeId: "agreement-0", clauses: { [KEY_REMARK]: {} } };
+        const given: BuyerFieldValues[] = [
+            { all: { fields: { note: null } } },
+            { all: { byClause: { [KEY_REMARK]: { note: null } } } },
+            { byOrder: { "agreement-0": { fields: { note: null } } } },
+        ];
+        for (const values of given) {
+            expect(refusalOf([order], source, values).missing.map((m) => [m.clauseKey, m.field])).toEqual([NOTE_OF(KEY_REMARK)]);
+        }
+        const heldNull = { ...order, clauses: { [KEY_REMARK]: { note: null } } };
+        expect(refusalOf([heldNull], source, {}).missing.map((m) => [m.clauseKey, m.field])).toEqual([NOTE_OF(KEY_REMARK)]);
+    });
+
+    it("names a bare name two clauses hold as ambiguous when one of them is addressed with null", () => {
+        const order = { nodeId: "agreement-0", clauses: { [KEY_REMARK]: {}, [KEY_SECOND]: {} } };
+        const error = refusalOf([order], source, { all: { fields: { note: "x" }, byClause: { [KEY_REMARK]: { note: null }, [KEY_SECOND]: { note: "two" } } } });
+        expect(error.ambiguous.map((a) => a.field)).toEqual(["note"]);
+    });
+});

@@ -4,5 +4,9 @@
 // it answers false where viem's isAddressEqual would throw: the checks that
 // call this report a missing value as a failure, never stop on it.
 
+/** `s` read as text and lowercased: the form two hex values are compared and
+ *  keyed by. */
+export const lower = (s) => String(s).toLowerCase();
+
 /** `a` and `b` are the same hex value, ignoring case. */
-export const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
+export const same = (a, b) => lower(a) === lower(b);

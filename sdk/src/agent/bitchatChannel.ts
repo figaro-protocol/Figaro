@@ -42,7 +42,10 @@
  *   - The packet signature. A packet whose signature flag is set is parsed and
  *     its 64 bytes are skipped; checking a device's Ed25519 signature is the
  *     client's. The offer envelope carries its own EIP-712 signatures, and the
- *     buyer and the seller check those, whatever the sender ID claims.
+ *     buyer and the seller check those, whatever the sender ID claims. A
+ *     decline and a rejection carry no signature: whoever can put a frame on
+ *     the link under the seller's peer ID, and has read the request ID, can
+ *     write one, and `sendOffer` then ends with no trade. It commits nothing.
  *   - Compression, padding and source routes. The channel never compresses,
  *     pads or routes what it sends; it refuses a compressed packet, and it
  *     parses a source route and ignores it.
@@ -312,7 +315,7 @@ interface Assembly {
  * refusal, dropping the assembly the refused fragment belonged to. A
  * duplicate fragment with the same bytes is ignored, as Bitchat keeps the
  * first copy; one with different bytes is refused. Past `maxAssemblies`
- * assemblies in flight, the oldest is dropped.
+ * assemblies in flight, the oldest is dropped; it is at least 1.
  */
 export class BitchatReassembler {
     private readonly assemblies = new Map<string, Assembly>();
@@ -322,6 +325,7 @@ export class BitchatReassembler {
     constructor(opts: { maxPacketBytes: number; maxAssemblies?: number }) {
         this.maxPacketBytes = opts.maxPacketBytes;
         this.maxAssemblies = opts.maxAssemblies ?? 16;
+        if (!(this.maxAssemblies >= 1)) throw new Error("a reassembler holds at least one assembly");
     }
 
     accept(packet: BitchatPacket): BitchatPacket | null {
@@ -369,8 +373,8 @@ export class BitchatReassembler {
         const parts: Uint8Array[] = [];
         for (let i = 0; i < assembly.total; i++) parts.push(assembly.chunks.get(i)!);
         const inner = decodeBitchatPacket(concatBytes(parts));
-        if (inner.type !== assembly.originalType || inner.senderId !== packet.senderId) {
-            throw new BitchatFrameError("fragmentMismatch", "the reassembled packet's type or sender differs from its fragments'");
+        if (inner.type !== assembly.originalType || inner.senderId !== packet.senderId || inner.recipientId !== packet.recipientId) {
+            throw new BitchatFrameError("fragmentMismatch", "the reassembled packet's type, sender or recipient differs from its fragments'");
         }
         if (inner.type === BITCHAT_FRAGMENT_TYPE) {
             throw new BitchatFrameError("malformed", "a fragment reassembles into another fragment");
@@ -541,6 +545,10 @@ class BitchatEnd {
         }
         const address = await this.peers.addressOf(packet.senderId);
         if (!address) throw new BitchatFrameError("unknownPeer", `peer ${packet.senderId} maps to no address`);
+        // A fragment of another type of message is dropped, as the whole
+        // message is, before it takes a place in the reassembler.
+        if (packet.type === BITCHAT_FRAGMENT_TYPE && packet.payload.length >= FRAGMENT_HEADER
+            && packet.payload[FRAGMENT_HEADER - 1] !== this.messageType) return null;
         const whole = this.reassembler.accept(packet);
         if (!whole || whole.type !== this.messageType) return null;
         return { message: decodeOfferMessage(whole.payload), peerId: whole.senderId, address };
@@ -550,8 +558,8 @@ class BitchatEnd {
 // ── Buyer side: the channel ──────────────────────────────────────────────────
 
 export interface BitchatChannelOptions extends BitchatEndOptions, OfferSendOptions {
-    /** How long `sendOffer` waits for a reply before it returns `null`.
-     *  Default 60,000 ms. */
+    /** How long `sendOffer` waits for a reply, once the offer is sent,
+     *  before it returns `null`. Default 60,000 ms. */
     replyTimeoutMs?: number;
 }
 
@@ -593,13 +601,13 @@ export class BitchatChannel implements CoordinationChannel {
         const body = new TextEncoder().encode(prepared.wire);
         this.subscribe();
         let timer: ReturnType<typeof setTimeout> | undefined;
-        const reply = new Promise<OfferMessage | null>((resolve) => {
-            this.pending.set(requestId, { peerId, resolve });
-            timer = setTimeout(() => resolve(null), this.replyTimeoutMs);
-        });
+        const reply = new Promise<OfferMessage>((resolve) => { this.pending.set(requestId, { peerId, resolve }); });
         try {
             await this.end.send(peerId, { kind: KIND_OFFER, requestId, body });
-            const got = await reply;
+            const got = await Promise.race([
+                reply,
+                new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), this.replyTimeoutMs); }),
+            ]);
             if (!got) return null;
             if (got.kind === KIND_SIGNED) return prepared.readAnswer(got.body);
             if (got.kind === KIND_DECLINED) return null;
@@ -638,7 +646,9 @@ export class BitchatChannel implements CoordinationChannel {
  *   - the offer was not read or opened, no key to seal the answer to (the
  *     handler is not run), or the handler THREW → rejected, with the text of
  *     the refusal; a sealed offer's rejection reason stays with the seller.
- * `onAnswer` is told each result. Returns a function that stops serving.
+ * `onAnswer` is told each result before the reply is sent; an error it throws
+ * goes to `onRefused` and the reply is sent all the same. Returns a function
+ * that stops serving.
  */
 export function serveBitchatOffers(
     opts: BitchatEndOptions & OfferResponderOptions & { handler: OfferHandler; onAnswer?: (answer: OfferAnswer) => void },
@@ -650,7 +660,11 @@ export function serveBitchatOffers(
         if (message.kind !== KIND_OFFER) return;
         void (async () => {
             const answer = await answerOffer(message.body, opts.handler, opts);
-            opts.onAnswer?.(answer);
+            try {
+                opts.onAnswer?.(answer);
+            } catch (e) {
+                opts.onRefused?.(new BitchatFrameError("malformed", `onAnswer threw: ${errorMessage(e)}`));
+            }
             if (answer.outcome === "signed") await reply(peerId, message.requestId, KIND_SIGNED, answer.wire);
             else if (answer.outcome === "declined") await reply(peerId, message.requestId, KIND_DECLINED, "");
             else await reply(peerId, message.requestId, KIND_REJECTED, answerRefusalText(answer));

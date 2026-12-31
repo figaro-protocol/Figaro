@@ -29,6 +29,9 @@ export const CONFIGURED_KEY_REGISTRY = "0x00000000000000000000000000000000000c1a
 export const CONFIGURED_MEMBERS_REGISTRY = "0x00000000000000000000000000000000000e3b01";
 export const CONFIGURED_SWAP_COORDINATOR = "0x00000000000000000000000000000000000c0a01";
 
+/** The wallet a member's writes are sent from: Anvil's second account. */
+export const MEMBER_WALLET = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8" as const;
+
 /** The hash the wallet answers a sent write with. */
 export const TX = `0x${"77".repeat(32)}` as const;
 

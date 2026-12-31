@@ -22,6 +22,7 @@ import "../support/mounted";
 import "../support/clauseSpecsLoaded";
 import { CORE } from "../support/parties";
 import "../support/registryNetReads";
+import "../support/memberPageQuiet";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { type Hex } from "@figaro-protocol/sdk";
 import { primeClauseSpecs } from "../lib/primeClauseSpecs";
@@ -55,15 +56,12 @@ vi.mock("@/lib/core/contracts", async (importOriginal) =>
 // The pages' other reads, as their own tests stand them in.
 vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: "DNM" }) }));
 vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(0));
-vi.mock("@/lib/checkout", () => ({ useCommerce: () => ({ address: undefined }) }));
 vi.mock("@/lib/checkout/cartStore", () => ({
     useCartStore: () => ({ items: [], addItem: vi.fn(), removeItem: vi.fn(), clearCart: vi.fn() }),
 }));
 vi.mock("@/app/(app)/discover/_components/useDeviceLocation", () => ({
     useDeviceLocation: () => ({ status: "idle", geohash: null, error: null, request: () => undefined, clear: () => undefined }),
 }));
-vi.mock("@/components/modules/MemberBrandingModule", () => ({ MemberLogo: () => null }));
-vi.mock("@/components/members/MemberAgentIdentity", () => ({ MemberAgentIdentity: () => null }));
 
 import { MemberDiscovery } from "@/app/(app)/discover/_components/MemberDiscovery";
 import { MemberDetailView } from "@/app/(app)/s/view/_components/MemberDetailView";

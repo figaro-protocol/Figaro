@@ -726,3 +726,56 @@ describe("a fragment that does not fit", () => {
         expect(() => piecesOf(inner, 30).map((f) => r.accept(f))).toThrow(refusalOf("malformed"));
     });
 });
+
+// ── What other traffic, a slow link and a failing hook may not do ────────────
+
+describe("a message the channel does not lose, and a setting it refuses", () => {
+    drivenClock();
+
+    it.each([0, -1, Number.NaN])("a reassembler that would hold %s assemblies is refused", (maxAssemblies) => {
+        expect(() => new BitchatReassembler({ maxPacketBytes: 1024, maxAssemblies })).toThrow("at least one assembly");
+    });
+
+    it("the reply is sent when the seller's onAnswer throws, and the error is told", async () => {
+        const { a, b } = meshPair({ maxFrameBytes: MAX_FRAME });
+        const refused: string[] = [];
+        serveBitchatOffers({
+            transport: b, localPeerId: SELLER_PEER, messageType: MESSAGE_TYPE, peers: PEERS, handler: sellerHandler, ...SEALED_ANSWER,
+            onRefused: (e) => refused.push(e.message), onAnswer: () => { throw new Error("the seller's log is full"); },
+        });
+        expect(await ended(buyerOn(a).sendOffer(SELLER.address, await buildOffer()))).toEqual({ value: expect.objectContaining({ sellerSig: expect.any(String) }) });
+        expect(refused).toEqual([expect.stringContaining("the seller's log is full")]);
+    });
+
+    it("the wait for a reply starts once the offer is sent, however slow the link", async () => {
+        const { a, b } = meshPair({ maxFrameBytes: MAX_FRAME });
+        sellerOn(b);
+        let reached = false;
+        let release = () => {};
+        const held = new Promise<void>((resolve) => { release = resolve; });
+        const slow: MeshEnd = { ...a, send: async (peerId, frame) => { reached = true; await held; return a.send(peerId, frame); } };
+        const sent = buyerOn(slow).sendOffer(SELLER.address, await buildOffer());
+        await vi.waitFor(() => { if (!reached) throw new Error("nothing is sent yet"); }, WAIT);
+        await vi.advanceTimersByTimeAsync(61_000);
+        release();
+        expect(await ended(sent)).toEqual({ value: expect.objectContaining({ sellerSig: expect.any(String) }) });
+    });
+
+    it("fragments addressed to this end that carry a packet for another are refused", () => {
+        const pieces = piecesOf(message({ from: BUYER_PEER, to: LOW_PEER }), 20).map((f) => ({ ...f, recipientId: SELLER_PEER }));
+        const r = new BitchatReassembler({ maxPacketBytes: 1024 });
+        expect(() => pieces.map((f) => r.accept(f))).toThrow(refusalOf("fragmentMismatch"));
+    });
+
+    it("fragments of another type of message push out no offer that is half received", async () => {
+        const { b } = meshPair({ maxFrameBytes: MAX_FRAME });
+        sellerOn(b);
+        const [first, ...rest] = piecesOf(message({ from: BUYER_PEER }), 20, BUYER_PEER, 0xff);
+        const others = Array.from({ length: 16 }, (_, id) => piecesOf(message({ from: BUYER_PEER, type: MESSAGE_TYPE - 1 }), 20, BUYER_PEER, id)[0]);
+        for (const f of [first, ...others, ...rest]) {
+            b.deliver(encodeBitchatPacket(f));
+            await drain();
+        }
+        expect(b.sent.length).toBe(1);
+    });
+});

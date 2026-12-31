@@ -16,8 +16,8 @@
  *
  *   - `fact`: a read of the chain says it. A non-zero upgrade slot; a
  *     `paused()` view that answers a boolean; a simulated transfer whose
- *     recipient received less than the amount, or that ran code set at an
- *     account.
+ *     recipient received another amount than the one sent, or that ran code
+ *     set at an account.
  *   - `guess`: the contract's functions suggest it. A blocklist is never a
  *     fact here: a selector found in the code, or a view that answers, names
  *     a function and not what the function does.
@@ -42,9 +42,14 @@
  *     `probe` approves a spender and the spender pulls `amount` with
  *     `transferFrom` (the Core's pull at commit); a second block has the
  *     holder `transfer` `amount` (the Core's payment at the closing). Each
- *     recipient's balance change is compared with the amount. A node that
- *     does not serve `eth_simulateV1`, a step that reverts, and a report
- *     asked with no `probe` leave the property not determined. Only the named
+ *     recipient's balance change is compared with the amount, and any
+ *     difference is reported under this name: less, as a fee leaves, or more,
+ *     which a token can also deliver; `received` says which. A node that
+ *     does not serve `eth_simulateV1`, a step that reverts, a transfer that
+ *     returns `false`, and a report asked with no `probe` leave the property
+ *     not determined. A returned `false` counts as a refused transfer, in this
+ *     read and in the next: the Core transfers with SafeERC20, which reverts
+ *     on it, and accepts a token that returns nothing. Only the named
  *     amount and parties are measured: a fee that depends on the amount, the
  *     party or the time can differ for another trade.
  *   - **Blocklist.** A guess. The runtime code of the token, and of each
@@ -69,7 +74,7 @@
  *     probe's holder while the probe code stands at the holder and at the
  *     recipient, and the holder transfers `amount` to a recipient that
  *     carries it. The marker in a step's logs is a fact that the token ran
- *     that account's code. A step that reverts with the probe code is run
+ *     that account's code. A step refused with the probe code is run
  *     again with no code at either account: when it then goes through, that
  *     the transfer depends on the account's code is a fact. Nothing is sent
  *     from an account while it carries the probe code. Not seen: a token
@@ -97,7 +102,7 @@ import {
 } from "viem";
 import { ERC20_ABI } from "./abis.js";
 import { isBytes32Hex } from "./types.js";
-import { isMethodUnserved, rpcFailureLine, traceBalanceDelta, type BalanceTraceClient } from "./balanceTrace.js";
+import { isMethodUnserved, rpcFailureLine, traceBalanceDelta, transferRefusal, type BalanceTraceClient } from "./balanceTrace.js";
 import { contractRefusal } from "./contractRefusal.js";
 import type { TruthBoundary } from "./derive/truth.js";
 
@@ -177,7 +182,8 @@ export type TokenFinding =
          *  closing is `transfer`. */
         leg: "transferFrom" | "transfer";
         amount: bigint;
-        /** What the recipient's balance rose by. */
+        /** What the recipient's balance rose by: below `amount` for a fee,
+         *  above it for a token that delivers more. */
         received: bigint;
         backedBy: string;
     }
@@ -201,8 +207,8 @@ export type TokenFinding =
         /** `erc777`: the ERC-1820 registry names an `ERC777Token` implementer
          *  for the token. `code-ran`: a simulated transfer ran the probe code
          *  at `party`. `depends-on-code`: a simulated transfer went through
-         *  with no code at the sender and the recipient, and reverted with
-         *  the probe code at them. */
+         *  with no code at the sender and the recipient, and reverted, or
+         *  returned `false`, with the probe code at them. */
         how: "erc777" | "code-ran" | "depends-on-code";
         /** The simulated leg; absent for `erc777`. */
         leg?: "transferFrom" | "transfer";
@@ -383,7 +389,7 @@ async function readFee(client: TokenReportClient, token: Address, block: bigint,
             steps: [
                 { from: holder, to: token, label: "the holder's approve", data: encodeFunctionData({ abi: ERC20_ABI, functionName: "approve", args: [PROBE_SPENDER, amount] }) },
                 {
-                    from: PROBE_SPENDER, to: token, label: "the spender's transferFrom",
+                    from: PROBE_SPENDER, to: token, label: "the spender's transferFrom", transfer: true as const,
                     data: encodeFunctionData({
                         abi: TRANSFER_ABI,
                         functionName: "transferFrom", args: [holder, PROBE_RECIPIENT, amount],
@@ -394,7 +400,7 @@ async function readFee(client: TokenReportClient, token: Address, block: bigint,
         {
             leg: "transfer" as const,
             steps: [{
-                from: holder, to: token, label: "the holder's transfer",
+                from: holder, to: token, label: "the holder's transfer", transfer: true as const,
                 data: encodeFunctionData({
                     abi: TRANSFER_ABI,
                     functionName: "transfer", args: [PROBE_RECIPIENT, amount],
@@ -434,6 +440,9 @@ async function readBlocklist(
         if ("reason" in read) {
             findings.push({ property: "blocklist", certainty: "not-determined", reason: `the code of the implementation ${impl} could not be read: ${read.reason}` });
         } else {
+            if (read.code === "0x") {
+                findings.push({ property: "blocklist", certainty: "not-determined", reason: `an upgrade slot names the implementation ${impl}, which has no code to search at block ${BigInt(block)}` });
+            }
             codes.push({ address: impl, code: read.code });
         }
     }
@@ -485,13 +494,14 @@ export const HOLDER_CALL_PROBE_TOPIC = keccak256(stringToHex("figaro:token-repor
 export const HOLDER_CALL_PROBE_CODE = `0x7f${HOLDER_CALL_PROBE_TOPIC.slice(2)}60006000a100` as Hex;
 
 /** One call's result in an `eth_simulateV1` block, with its logs. */
-interface ProbedCall { status?: unknown; error?: { message?: unknown }; logs?: unknown }
+interface ProbedCall { status?: unknown; returnData?: unknown; error?: { message?: unknown }; logs?: unknown }
 
 type ProbeRun =
     | { kind: "unserved" }
     | { kind: "failed"; reason: string }
-    /** The transfer step's result. */
-    | { kind: "ran"; call: ProbedCall };
+    /** The transfer step's result, and why it was refused: it reverted, or it
+     *  returned what the Core refuses. Null when it went through. */
+    | { kind: "ran"; call: ProbedCall; refused: string | null };
 
 /** Whether a simulated block's entry is a call's result: a JSON object. */
 function isCallResult(entry: unknown): entry is ProbedCall {
@@ -552,7 +562,14 @@ async function runProbedLeg(
         const why = typeof calls[0]!.error?.message === "string" ? `: ${calls[0]!.error.message}` : "";
         return { kind: "failed", reason: `the holder's approve reverted in eth_simulateV1${why}` };
     }
-    return { kind: "ran", call: calls[calls.length - 1]! };
+    const call = calls[calls.length - 1]!;
+    if (call.status !== "0x1") {
+        return { kind: "ran", call, refused: `reverted in eth_simulateV1${typeof call.error?.message === "string" ? `: ${call.error.message}` : ""}` };
+    }
+    if (typeof call.returnData !== "string" || !WHOLE_BYTES.test(call.returnData)) {
+        return { kind: "failed", reason: "eth_simulateV1 answered the transfer with no return data" };
+    }
+    return { kind: "ran", call, refused: transferRefusal(call.returnData as Hex) };
 }
 
 /** The accounts whose probe code logged the marker in one call's logs. */
@@ -624,19 +641,18 @@ async function readHolderCall(
                     backedBy: `eth_simulateV1 at block ${block}: ${leg} of ${probe.amount} from ${probe.holder} ran the probe code set at the ${party}`,
                 });
             }
-            continue;
         }
-        // The step reverted with the probe code: run it with none.
+        if (probed.refused === null) continue;
+        // The step was refused with the probe code: run it with none.
         const bare = await runProbedLeg(client, token, leg, probe, "0x", block);
-        if (bare.kind === "ran" && bare.call.status === "0x1") {
+        if (bare.kind === "ran" && bare.refused === null) {
             findings.push({
                 property: "holder-call", certainty: "fact", how: "depends-on-code", leg,
-                backedBy: `eth_simulateV1 at block ${block}: ${leg} of ${probe.amount} from ${probe.holder} went through with no code at the sender and the recipient, and reverted with the probe code at them`,
+                backedBy: `eth_simulateV1 at block ${block}: ${leg} of ${probe.amount} from ${probe.holder} went through with no code at the sender and the recipient, and ${probed.refused} with the probe code at them`,
             });
         } else {
             const why = bare.kind === "unserved" ? "the node does not serve eth_simulateV1"
-                : bare.kind === "failed" ? bare.reason
-                    : `the ${leg} reverted in eth_simulateV1${typeof bare.call.error?.message === "string" ? `: ${bare.call.error.message}` : ""}`;
+                : bare.kind === "failed" ? bare.reason : `the ${leg} ${bare.refused}`;
             undetermined(`the ${leg} leg could not be simulated: ${why}`);
         }
     }

@@ -47,6 +47,7 @@ import { fileURLToPath } from "node:url";
 import { artifactFiles, CONTRACTS, OPTIONAL_CONTRACTS } from "./release-code-lib.mjs";
 import { isProgram } from "./run-as-program.mjs";
 import { takeFlag } from "./cli-args.mjs";
+import { lower } from "./same-hex.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -65,7 +66,6 @@ export const contractsOf = (record) =>
 
 export const etherscanUrl = (chainId) => `https://api.etherscan.io/v2/api?chainid=${chainId}`;
 
-const lower = (s) => String(s).toLowerCase();
 const strip0x = (s) => lower(s).replace(/^0x/, "");
 
 /** Every CREATE in the broadcast files: lower(address) → { name, input, hash }. */

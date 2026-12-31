@@ -9,6 +9,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import GlobalError from "@/app/global-error";
 import { copyToClipboard } from "@/lib/shared/clipboard";
 import { clipboard } from "../support/browserState";
+import { flushReads } from "../support/readStates";
 
 const unhandled: unknown[] = [];
 const onUnhandled = (reason: unknown) => { unhandled.push(reason); };
@@ -42,7 +43,7 @@ describe("a refused clipboard write", () => {
         render(<GlobalError error={new Error("boom")} reset={() => {}} />);
         await act(async () => {
             fireEvent.click(screen.getByText("Copy Error Details"));
-            await new Promise((r) => setTimeout(r, 20));
+            await flushReads(20);
         });
         expect(writeText).toHaveBeenCalledTimes(1);
         expect(writeText.mock.calls[0][0]).toMatch(/^Error: boom/);
@@ -55,7 +56,7 @@ describe("a refused clipboard write", () => {
         render(<GlobalError error={new Error("boom")} reset={() => {}} />);
         await act(async () => {
             fireEvent.click(screen.getByText("Copy Error Details"));
-            await new Promise((r) => setTimeout(r, 20));
+            await flushReads(20);
         });
         expect(unhandled).toEqual([]);
         expect(screen.queryByText("Copied")).toBeNull();

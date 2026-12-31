@@ -7,6 +7,7 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/noProcessDesigns";
 import { WALLET } from "../support/parties";
 import { wizardDraft } from "../support/onboardingDraft";
 import { act, fireEvent, render, screen } from "@testing-library/react";
@@ -14,12 +15,11 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 const SUBSCRIBED = `0x${"ab".repeat(32)}` as const;
 
 const m = vi.hoisted(() => ({ mounted: true, push: (() => {}) as (href: string) => void, onboarding: undefined as unknown }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: (href: string) => m.push(href) }) }));
+vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/", undefined, () => ({ push: (href) => m.push(href) })));
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => WALLET }));
 vi.mock("@/lib/shared/useMounted", () => ({ useMounted: () => m.mounted }));
 vi.mock("@/lib/registries/onboardingState", async (importOriginal) =>
     (await import("../support/onboardingDraft")).onboardingStateMock(await importOriginal<typeof import("@/lib/registries/onboardingState")>(), () => m.onboarding));
-vi.mock("@/lib/registries/processDesignChoices", () => ({ useProcessDesignChoices: () => ({ read: { status: "present", value: [] } }) }));
 vi.mock("@/components/members/ProcessDesignChoiceRow", () => ({ ProcessDesignChoiceRow: () => null }));
 
 import { OnboardingBuyerForm } from "@/components/members/OnboardingBuyerForm";

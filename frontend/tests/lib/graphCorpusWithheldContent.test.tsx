@@ -15,20 +15,19 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/partyContractsResolved";
 import "../support/noAnalyst";
-import { COORDINATOR, CORE, VERIFIER } from "../support/parties";
+import "../support/noProcessDesigns";
+import { COORDINATOR, VERIFIER } from "../support/parties";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { attestationLog, word } from "./__fixtures__/coreLogs";
 import { ATTESTED_CLAUSE as CLAUSE, batchedAttestation as withheldB, cachedGetLogsMock, CLIENT, directAttestation as withheldA } from "../support/graphCorpusNet";
 
-const { gateway, NO_PROCESS_DESIGNS, params } = vi.hoisted(() => ({
+const { gateway, params } = vi.hoisted(() => ({
     gateway: { release: null as null | (() => void), asked: 0 },
-    NO_PROCESS_DESIGNS: { read: { status: "present" as const, value: [] as unknown[] }, refetch: () => undefined },
     params: { current: new URLSearchParams("view=overlays") },
 }));
 
-vi.mock("@/lib/core/contracts", async (importOriginal) =>
-    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: VERIFIER }, coordinator: () => COORDINATOR, batchVerifier: () => VERIFIER }));
 // The gateway holds every read open until the test releases it, then answers
 // absence: the content was withheld.
 vi.mock("@/lib/core/witnessContent", () => ({
@@ -43,11 +42,11 @@ vi.mock("@/lib/core/witnessContent", () => ({
         });
     },
 }));
-vi.mock("@/lib/registries/processDesignChoices", () => ({ useProcessDesignChoices: () => NO_PROCESS_DESIGNS }));
 vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/data/explore", () => params.current));
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => CLIENT }));
 
 import { DataExplorer } from "@/components/data/DataExplorer";
+import { flushReads } from "../support/readStates";
 
 describe("/data/explore draws the chain's graphs before the gateway answers for withheld content", () => {
     beforeEach(() => {
@@ -77,7 +76,7 @@ describe("/data/explore draws the chain's graphs before the gateway answers for 
         // The gateway answers absence for both: the line states what was recovered.
         await act(async () => {
             gateway.release?.();
-            await new Promise((r) => setTimeout(r, 0));
+            await flushReads();
         });
         await waitFor(() => expect(screen.getByTestId("corpus-line").textContent).toMatch(/substance recovered for 0 of the 2 most recent\./));
         expect(screen.getByTestId("corpus-line").textContent).toMatch(/2 attestations across 1 clause family/);
@@ -96,10 +95,10 @@ describe("/data/explore draws the chain's graphs before the gateway answers for 
         await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
         expect(gateway.asked).toBe(8);
         for (const asked of [16, 20]) {
-            await act(async () => { gateway.release?.(); await new Promise((r) => setTimeout(r, 0)); });
+            await act(async () => { gateway.release?.(); await flushReads(); });
             await waitFor(() => expect(gateway.asked).toBe(asked));
         }
-        await act(async () => { gateway.release?.(); await new Promise((r) => setTimeout(r, 0)); });
+        await act(async () => { gateway.release?.(); await flushReads(); });
         await waitFor(() => expect(screen.getByTestId("corpus-line").textContent).toMatch(/substance recovered for 0 of the 20 most recent\./));
     });
 });

@@ -21,9 +21,8 @@ import {
 } from "@/lib/data/handoff/addressDetail";
 import { keccak256, toHex } from "viem";
 import { verifyHandoffMessage, type AuthenticatedEcdhMessage } from "@figaro-protocol/sdk/handoff";
-import { BUYER_ACCOUNT, SELLER_ACCOUNT, TEST_DEPLOYMENT, asWireMessage, buyerSign, recordingChannel, sellerSign } from "../support/recordingChannel";
+import { BUYER_ACCOUNT, SELLER_ACCOUNT, TEST_DEPLOYMENT, asWireMessage, buyerSign, expectAbsenceOnWrongKeyOrBlob, recordingChannel, sellerSign } from "../support/recordingChannel";
 import { narrow } from "../../../test/fixtures/narrow";
-import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 
 const SELLER = SELLER_ACCOUNT.address;
 const BUYER = BUYER_ACCOUNT.address;
@@ -120,18 +119,7 @@ describe("the private-address ceremony", () => {
 
     it("a wrong key or corrupted blob decrypts to absence, never an exception", async () => {
         const { blobB64 } = await exchanged();
-        // An eavesdropper (fresh keypair, different address) gets nothing.
-        const eavesdropper = await decryptAddressDetail({
-            myAddress: ANVIL_ACCOUNTS[5], orderId: ORDER,
-            blobB64,
-        });
-        expect(eavesdropper).toBeNull();
-        // A corrupted blob is absence too.
-        const corrupted = await decryptAddressDetail({
-            myAddress: SELLER, orderId: ORDER,
-            blobB64: blobB64.slice(0, -4) + "AAAA",
-        });
-        expect(corrupted).toBeNull();
+        await expectAbsenceOnWrongKeyOrBlob((opened) => decryptAddressDetail({ ...opened, orderId: ORDER }), SELLER, blobB64);
     });
 
     it("the ceremony is SYMMETRIC — the seller answers the buyer with the same keypairs (private pickup point)", async () => {

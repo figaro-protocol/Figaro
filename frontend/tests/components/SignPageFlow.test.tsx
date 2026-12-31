@@ -33,7 +33,6 @@ import { _resetClauseSpecCache_TESTING_ONLY, specSource } from "@/lib/shared/cla
 
 const BUYER = ANVIL_ACCOUNTS[1] as Hex;
 const SELLER = ANVIL_ACCOUNTS[2] as Hex;
-const TOKEN = `0x${"ab".repeat(20)}` as Hex;
 const FUNDING_TOKEN = `0x${"1a".repeat(20)}` as Hex;
 
 type Step = "idle" | "signing" | "sharing" | "awaiting-seller" | "awaiting-buyer" | "committing" | "done" | "error";
@@ -170,7 +169,6 @@ vi.mock("@/lib/composability/useFundingMargin", async (importOriginal) => {
         }),
     };
 });
-vi.mock("@/lib/core/useTokenBalance", () => ({ default: () => ({ read: { status: "present", value: 10n ** 30n }, refetch: () => {} }) }));
 vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(6));
 vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: "TKN" }) }));
 vi.mock("@/hooks/useProcessResolveCapacity", () => ({ default: () => null }));
@@ -185,6 +183,7 @@ vi.mock("@/components/runtime/TokenApprovalFlow", () => ({
     },
 }));
 
+import "../support/tokenBalanceHeld";
 import SignPage from "@/app/(app)/sign/page";
 import { RETIRED_VERIFIER } from "../support/parties";
 import { privateKeyToAccount } from "viem/accounts";
@@ -196,11 +195,12 @@ import { signedKeyRead } from "../support/signedSealingKey";
 import { commitmentOrderHash } from "@/lib/core/signedCommitment";
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from "../anvilAccounts";
 import { PRIVATE_PLACE as SECRET, dropOffClause } from "../support/privateGradeClause";
-import { signedOrder, OTHER_SIGNATURE } from "../support/signedOrder";
+import { signedOrder, OTHER_SIGNATURE, ORDER_TOKEN as TOKEN, SELLER_SIGNATURE } from "../support/signedOrder";
 import { gasPricedClient } from "../support/gasClient";
 import { chainTimeClient } from "../support/chainTimeMock";
 import { DEADLINE_PASSED_TEXT } from "@/lib/checkout/commitDeadline";
 import { processDesignRefusedText } from "@/lib/registries/useAgreementRegistry";
+import { flush as flushOnce } from "../support/readStates";
 
 // The act reads the chain's time again from the public client before an
 // approval leaves (`assertDeadlineStands`).
@@ -247,7 +247,7 @@ async function flush() {
     let last = "";
     let quiet = 0;
     for (let i = 0; i < 200 && quiet < 2; i++) {
-        await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+        await flushOnce();
         const now = document.body.innerHTML;
         quiet = now === last ? quiet + 1 : 0;
         last = now;
@@ -727,7 +727,7 @@ describe("/sign — the seller's counter-signature and the flow's step", () => {
     it("shows the buyer its own bond, twice the payment, in the same token", async () => {
         m.address = BUYER;
         const p = payload();
-        const sellerSigned: CommitmentPayload = { ...p, buyerSig: undefined, sellerSig: `0x${"33".repeat(65)}` as Hex };
+        const sellerSigned: CommitmentPayload = { ...p, buyerSig: undefined, sellerSig: SELLER_SIGNATURE };
         m.search = await sealedLink(sellerSigned);
         render(<SignPage />);
         await flush();
@@ -768,7 +768,7 @@ describe("/sign — the seller's counter-signature and the flow's step", () => {
         m.address = wallet;
         // Earlier orders of the process committed 2000; this one pays 1000, so its running total is 3000.
         const p = payload({ processId: `0x${"5b".repeat(32)}` as Hex, runningTotal: 3000n });
-        const awaiting: CommitmentPayload = wallet === BUYER ? { ...p, buyerSig: undefined, sellerSig: `0x${"33".repeat(65)}` as Hex } : p;
+        const awaiting: CommitmentPayload = wallet === BUYER ? { ...p, buyerSig: undefined, sellerSig: SELLER_SIGNATURE } : p;
         m.search = await sealedLink(awaiting);
         render(<SignPage />);
         await flush();
@@ -869,13 +869,12 @@ describe("/sign — the seller's counter-signature and the flow's step", () => {
 // beside the button before the click; on the batch path the relay takes the
 // order and whoever submits the batch pays its gas, so nothing shows.
 describe("/sign — the gas cost of submitting a fully signed order", () => {
-    const SELLER_SIG = `0x${"33".repeat(65)}` as Hex;
     type Estimated = { address: string; functionName: string; args: readonly unknown[]; account: string };
     let estimated: Estimated[] = [];
 
     async function openSigned() {
         estimated = priceGas(90_000n);
-        m.search = await sealedLink({ ...payload(), sellerSig: SELLER_SIG });
+        m.search = await sealedLink({ ...payload(), sellerSig: SELLER_SIGNATURE });
         render(<SignPage />);
         await flush();
         await flush();
@@ -892,7 +891,7 @@ describe("/sign — the gas cost of submitting a fully signed order", () => {
             functionName: "commit",
             account: SELLER,
         });
-        expect(estimated[0].args.slice(1)).toEqual([OTHER_SIGNATURE, SELLER_SIG]);
+        expect(estimated[0].args.slice(1)).toEqual([OTHER_SIGNATURE, SELLER_SIGNATURE]);
     });
 
     it("on the batch path, shows no gas cost and reads none", async () => {
@@ -910,8 +909,7 @@ describe("/sign — the gas cost of submitting a fully signed order", () => {
 // flow's confirm (`beforeBroadcast`). The Core refuses a commitment past its
 // deadline and one whose bond it cannot pull, so the page offers neither.
 describe("/sign — sending a fully signed order checks what /orders checks", () => {
-    const SELLER_SIG = `0x${"33".repeat(65)}` as Hex;
-    async function openSigned(order: CommitmentPayload = { ...payload(), sellerSig: SELLER_SIG }) {
+    async function openSigned(order: CommitmentPayload = { ...payload(), sellerSig: SELLER_SIGNATURE }) {
         m.search = await sealedLink(order);
         render(<SignPage />);
         await flush();
@@ -923,7 +921,7 @@ describe("/sign — sending a fully signed order checks what /orders checks", ()
         m.block = { timestamp: payload().commitment.commitDeadline + 1n };
         await openSigned();
         expect(screen.queryByTestId("btn-broadcast")).toBeNull();
-        expect(screen.getByTestId("sign-send-expired").textContent).toBe("Its deadline has passed on the chain, so this order can no longer be sent.");
+        expect(screen.getByTestId("sign-send-expired").textContent).toBe(DEADLINE_PASSED_TEXT);
     });
 
     it("is not offered while the chain's time cannot be read", async () => {
@@ -974,7 +972,7 @@ describe("/sign — sending a fully signed order checks what /orders checks", ()
         m.approved = [];
         await openSigned(order());
         expect(screen.queryByRole("button", { name: "approve the bond" })).toBeNull();
-        expect(screen.getByTestId("sign-counter-sign-expired").textContent).toBe("Its deadline has passed on the chain, so this order can no longer be sent.");
+        expect(screen.getByTestId("sign-counter-sign-expired").textContent).toBe(DEADLINE_PASSED_TEXT);
         expect(screen.queryByTestId("btn-counter-sign")).toBeNull();
         expect(screen.queryByTestId("btn-counter-sign-return")).toBeNull();
         expect(m.approved).toEqual([]);
@@ -1001,7 +999,7 @@ describe("/sign — sending a fully signed order checks what /orders checks", ()
 describe("/sign — the gas cost of the counter-sign's commit, while the wallet asks", () => {
     const CALL = {
         address: "0x1111111111111111111111111111111111111111", abi: [], functionName: "commit",
-        args: ["0xc0", OTHER_SIGNATURE, `0x${"33".repeat(65)}`], account: SELLER,
+        args: ["0xc0", OTHER_SIGNATURE, SELLER_SIGNATURE], account: SELLER,
     };
     let estimated: unknown[] = [];
 

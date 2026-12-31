@@ -29,11 +29,10 @@ import { COORDINATOR, VERIFIER, BUYER, SELLER } from "../support/parties";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { orderCommittedLog, word, type FixtureLog } from "./__fixtures__/coreLogs";
 import { CONNECT_PROMPT } from "./__fixtures__/noWallet";
-import { loadedChoices, loadedDesign } from "../support/processDesignChoice";
+import { NO_PROCESS_DESIGNS, loadedChoices, loadedDesign } from "../support/processDesignChoice";
 import { ATTESTED_CLAUSE as CLAUSE, batchedAttestation as batched, cachedGetLogsMock, directAttestation as direct, provenanceAttestation } from "../support/graphCorpusNet";
 
-const { NO_PROCESS_DESIGNS, PROCESS_DESIGNS } = vi.hoisted(() => ({
-    NO_PROCESS_DESIGNS: { read: { status: "present" as const, value: [] as unknown[] }, refetch: () => undefined },
+const { PROCESS_DESIGNS } = vi.hoisted(() => ({
     PROCESS_DESIGNS: { current: null as unknown },
 }));
 
@@ -42,6 +41,7 @@ vi.mock("@/lib/registries/processDesignChoices", () => ({ useProcessDesignChoice
 import { readCorpus } from "../support/readCorpus";
 import { drawMarkets, overlayRows, processRowsForMarket } from "@/lib/data/explorer";
 import { DataExplorer } from "@/components/data/DataExplorer";
+import { flushReads } from "../support/readStates";
 
 /** Each address answers its own `Attestation` logs; every other read answers nothing. */
 function emitters(byAddress: Readonly<Record<string, readonly FixtureLog[]>>) {
@@ -56,7 +56,7 @@ async function renderAttestationLayer() {
     params.current = new URLSearchParams("view=overlays");
     render(<DataExplorer />);
     await waitFor(() => expect(screen.getByTestId("corpus-line")).toBeTruthy());
-    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+    await act(() => flushReads());
     return {
         corpusLine: screen.getByTestId("corpus-line").textContent ?? "",
         overlayCount: screen.getByTestId("overlay-count").textContent ?? "",

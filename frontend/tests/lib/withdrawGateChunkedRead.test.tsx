@@ -6,10 +6,12 @@
  * reclaim stays disabled on every public network.
  */
 import { describe, expect, it, vi } from "vitest";
+import "../support/partyContracts";
+import { CORE, VERIFIER } from "../support/parties";
 import { renderHook, waitFor } from "@testing-library/react";
 import { orderCommittedLog, selectorOf, word, type FixtureLog } from "./__fixtures__/coreLogs";
 
-const { CORE, VERIFIER, LATEST, provider } = vi.hoisted(() => {
+const { LATEST, provider } = vi.hoisted(() => {
     const LATEST = 1_500n;
     const provider = {
         logs: [] as FixtureLog[],
@@ -29,8 +31,6 @@ const { CORE, VERIFIER, LATEST, provider } = vi.hoisted(() => {
         },
     };
     return {
-        CORE: "0x1111111111111111111111111111111111111111",
-        VERIFIER: "0x2222222222222222222222222222222222222222",
         LATEST,
         provider,
     };
@@ -39,8 +39,6 @@ const { CORE, VERIFIER, LATEST, provider } = vi.hoisted(() => {
 vi.mock("@/lib/shared/publicClient", () => ({
     publicClient: provider,
 }));
-vi.mock("@/lib/core/contracts", async (importOriginal) =>
-    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: VERIFIER } }));
 // An un-witnessed order resolves to no agreement: the SDK gate counts it unverified.
 // No order here was witnessed by this wallet, so no body is read.
 vi.mock("@/lib/core/agreementFetch", () => ({ witnessedAgreementUri: () => null, fetchAgreement: async () => null }));

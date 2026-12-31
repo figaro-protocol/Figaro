@@ -11,14 +11,7 @@ import { agreementHashOf, deriveProcessDesignSlug } from "@figaro-protocol/sdk";
  * no name is read as its slug, a process design with no prose has no summary.
  */
 
-const publishedMock = vi.fn();
-const fetchHydratedProcessDesignMock = vi.fn();
-vi.mock("@/lib/registries/useProcessDesignRegistry", () => ({
-    getProcessDesignLoadError: () => undefined,
-    usePublishedProcessDesigns: () => publishedMock(),
-    fetchHydratedProcessDesign: (...args: unknown[]) => fetchHydratedProcessDesignMock(...args),
-}));
-
+import { fetchHydratedProcessDesignMock, publishedMock } from "../support/publishedDesigns";
 import { useProcessDesignChoices } from "@/lib/registries/processDesignChoices";
 import { flushMicrotasks } from "../support/readStates";
 

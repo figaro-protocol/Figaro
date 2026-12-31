@@ -32,6 +32,7 @@ export {
     MAX_TICK,
     MIN_SQRT_RATIO,
     MIN_TICK,
+    PoolArithmeticRefused,
     type PoolStart,
     type TickSource,
 } from "./math.js";

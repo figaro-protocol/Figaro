@@ -9,6 +9,8 @@ import { presentValue } from "@/lib/shared/networkRead";
 import { useBusyAction } from "@/lib/shared/useBusyAction";
 import { plural } from "@/lib/shared/utils";
 import { Button } from "@/components/ui/Button";
+import { GoBackCard } from "@/components/members/GoBackCard";
+import { PublicProfileLink } from "@/components/members/PublicProfileLink";
 import { Card } from "@/components/ui/Card";
 import { GasCostLine } from "@/components/runtime/GasCostLine";
 import { OnboardingLoadingCard } from "@/components/members/OnboardingStepChrome";
@@ -17,7 +19,6 @@ import { ContentImage } from "@/components/shared/ContentImage";
 import { TransactionReceipt } from "@/components/shared/TransactionReceipt";
 import { useMounted } from "@/lib/shared/useMounted";
 import { onboardingStepLabel, useOnboardingState } from "@/lib/registries/onboardingState";
-import { sellerPageHref } from "@/lib/registries/memberListing";
 import { bindingIdOf, deriveProcessDesignSlug, type MemberProfileMetadata } from "@figaro-protocol/sdk";
 import {
     useMemberProfile,
@@ -203,12 +204,9 @@ export function OnboardingReview() {
 
     if (signer && error) {
         return (
-            <Card className="p-6 space-y-4">
+            <GoBackCard label="← Back to fill missing fields">
                 <p className="text-sm text-error-fg" role="alert">{error}</p>
-                <Link href="/members/identity">
-                    <Button variant="outline">← Back to fill missing fields</Button>
-                </Link>
-            </Card>
+            </GoBackCard>
         );
     }
 
@@ -242,12 +240,7 @@ export function OnboardingReview() {
                 </Card>
                 <div className="flex items-center justify-end gap-3">
                     {address && (
-                        <Link
-                            href={sellerPageHref(address)}
-                            className="text-sm text-ink-muted hover:text-ink-heading underline"
-                        >
-                            View public profile →
-                        </Link>
+                        <PublicProfileLink address={address} />
                     )}
                     <Button onClick={handleContinue}>Continue to dashboard</Button>
                 </div>

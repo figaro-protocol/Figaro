@@ -7,6 +7,7 @@
  * one seller these tests show, and `pizza` its first item.
  */
 import { vi } from "vitest";
+import "./memberPageQuiet";
 import type { MemberCatalog } from "@/lib/registries/types";
 import { SELLER } from "./parties";
 
@@ -29,12 +30,8 @@ vi.mock("@/lib/registries/useRegisteredCatalogs", () => ({ useRegisteredCatalogs
 vi.mock("@/lib/checkout/cartStore", () => ({
     useCartStore: () => ({ items: detail.cart, addItem: vi.fn(), removeItem: vi.fn(), clearCart: vi.fn() }),
 }));
-vi.mock("@/components/modules/MemberBrandingModule", () => ({ MemberLogo: () => null }));
-
-vi.mock("@/lib/checkout", () => ({ useCommerce: () => ({ address: undefined }) }));
 vi.mock("@/lib/registries/useMemberResolutionHistory", () => ({
     useMemberResolutionHistory: () => ({ resolutionHistory: null, isLoading: false }),
 }));
-vi.mock("@/components/members/MemberAgentIdentity", () => ({ MemberAgentIdentity: () => null }));
 vi.mock("@/components/runtime/MemberResolutionHistory", () => ({ MemberResolutionHistory: () => null }));
 vi.mock("@/components/members/MemberBelonging", () => ({ MemberBelonging: () => null }));

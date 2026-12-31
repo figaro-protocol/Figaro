@@ -36,9 +36,9 @@ if [ "${1:-}" = "--self-test" ]; then
     tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT; fail=0
     mkdir -p "$tmp/scripts"
     echo 'sp1up --version "$(awk -f ver.awk prover/Cargo.lock)"' > "$tmp/scripts/a.sh"
-    if printf 'scripts/a.sh\n' | scan "$tmp" >/dev/null; then echo "[sp1-release-literal] self-test: quiet on a version derived from the lock — ok"; else echo "[sp1-release-literal] self-test: fired on a derived version — FAIL"; fail=1; fi
+    printf 'scripts/a.sh\n' | self_test_case sp1-release-literal quiet "quiet on a version derived from the lock" "fired on a derived version" scan "$tmp" || fail=1
     echo 'sp1up --version v9.9.9' > "$tmp/scripts/b.sh"
-    if ! printf 'scripts/a.sh\nscripts/b.sh\n' | scan "$tmp" >/dev/null; then echo "[sp1-release-literal] self-test: fires on a version literal — ok"; else echo "[sp1-release-literal] self-test: quiet on a version literal — FAIL"; fail=1; fi
+    printf 'scripts/a.sh\nscripts/b.sh\n' | self_test_case sp1-release-literal fires "fires on a version literal" "quiet on a version literal" scan "$tmp" || fail=1
     exit $fail
 fi
 

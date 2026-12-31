@@ -52,6 +52,7 @@ import { sepolia } from "viem/chains";
 // The SDK by its build output (the monitor workflow installs and builds it).
 import { DEFAULT_LOG_CHUNK_SIZE, ERC20_ABI, calculateBonds, fetchLogsChunked } from "../sdk/dist/index.js";
 import { SequencerClient } from "../sdk/dist/agent/index.js";
+import { noCode } from "./no-code.mjs";
 
 const CHAIN_ID = Number(process.env.CHAIN_ID ?? "11155111");
 const RPC_URL = process.env.RPC_URL || "https://ethereum-sepolia-rpc.publicnode.com";
@@ -107,7 +108,7 @@ const WATCHED = ["figaroCore", "batchVerifier", "membersRegistry", "keyRegistry"
 for (const key of WATCHED) {
     if (!record[key]) throw new Error(`record names no ${key}: it was written by an earlier deploy than the code this watch reads, and the next deploy writes one it can read`);
     const code = await client.getCode({ address: record[key] });
-    if (!code || code === "0x") throw new Error(`record ${key} ${record[key]} holds no code on chain ${chainId} — the record is not this chain's deployment`);
+    if (noCode(code)) throw new Error(`record ${key} ${record[key]} holds no code on chain ${chainId} — the record is not this chain's deployment`);
 }
 const windowFrom = head - WINDOW > deployBlock ? head - WINDOW : deployBlock;
 notes.push(`chain ${CHAIN_ID}, head ${head}, window ${windowFrom}-${head}, history from ${deployBlock}`);

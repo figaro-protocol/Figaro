@@ -143,9 +143,7 @@ jobs:
             - name: kontrol build, kontrol prove
               id: run
               run: |
-                  # A step's shell is bash -e: without +e a non-zero exit ends the step
-                  # before `code` records it, and every step that reads `code` is lost.
-                  set +e -uo pipefail
+                  set -uo pipefail
                   out="$RUNNER_TEMP/kontrol"
                   mkdir -p "$out"
                   # The container's user is not the runner's: it may write here.
@@ -157,7 +155,8 @@ jobs:
                   # With two workers and a 12 GB cap the kernel ended the backend
                   # (kore-rpc-booster) at 11.8 GB over one test, so the defaults are one
                   # worker and 15 GB.
-                  docker run --rm -e MATCH -e WORKERS --memory "${MEMORY_GB}g" --memory-swap "${MEMORY_GB}g" \
+                  bash "$GITHUB_WORKSPACE/scripts/run-recorded.sh" "$out/console.log" 80 \
+                      docker run --rm -e MATCH -e WORKERS --memory "${MEMORY_GB}g" --memory-swap "${MEMORY_GB}g" \
                       -v "$GITHUB_WORKSPACE:/src:ro" -v "$out:/results" \
                       "$KONTROL_IMAGE" bash -c '
                           set -uo pipefail
@@ -168,15 +167,11 @@ jobs:
                           kontrol list > /results/list.txt 2>&1
                           if [ -d out/proofs ]; then tar -czf /results/proofs.tgz -C out proofs; fi
                           exit $code
-                      ' > "$out/console.log" 2>&1
-                  code=$?
+                      '
                   # Did the kernel end a process of the container for memory? A proof
                   # that crashes on an empty answer from its backend reads the same in
                   # the console whether the backend failed or was ended.
                   sudo dmesg 2>/dev/null | grep -i -E 'out of memory|oom-kill|killed process' | tail -20 > "$out/oom.txt" || true
-                  tail -80 "$out/console.log"
-                  echo "code=$code" >> "$GITHUB_OUTPUT"
-                  exit 0
 
             - name: Job summary
               if: always()

@@ -13,31 +13,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { decodeFunctionData, encodeFunctionData, type Abi } from "viem";
 import { MEMBERS_REGISTRY_ABI } from "@figaro-protocol/sdk";
-import { TX, membersRegistryClient, CONFIGURED_MEMBERS_REGISTRY as REGISTRY } from "../support/writeSiteMock";
-
-const w = vi.hoisted(() => {
-    process.env.NEXT_PUBLIC_MEMBERS_REGISTRY = "0x00000000000000000000000000000000000e3b01";
-    return {
-        wallet: "0x70997970c51812dc3a010c7d01b50e0d17dc79c8" as `0x${string}`,
-        client: {} as Record<string, unknown>,
-        sent: [] as Array<Record<string, unknown>>,
-        release: undefined as undefined | (() => void),
-        registered: false,
-    };
-});
-const STAKE = 5n * 10n ** 16n;
-
-vi.mock("wagmi", async () => {
-    const { wagmiMock, writeHooks } = await import("../support/wagmiMock");
-    // The wallet's send is held open until the test releases it.
-    return wagmiMock({ address: () => w.wallet, client: () => w.client }, writeHooks(() => (config: Record<string, unknown>) => {
-        w.sent.push(config);
-        return new Promise((resolve) => { w.release = () => resolve(TX); });
-    }));
-});
-vi.mock("@/lib/shared/ipfsService", async (importOriginal) =>
-    (await import("../support/writeSiteMock")).publishingIpfsMock(await importOriginal<typeof import("@/lib/shared/ipfsService")>()));
-
+import { TX, CONFIGURED_MEMBERS_REGISTRY as REGISTRY } from "../support/writeSiteMock";
+import { STAKE, w } from "../support/membersRegistryWrites";
 import { usePublishMemberProfile } from "@/lib/registries/usePublishMemberProfile";
 import { useUpdateProfile } from "@/lib/registries/useMembersRegistry";
 import type { ContractCall } from "@/lib/shared/contractWrite";
@@ -45,11 +22,16 @@ import type { ContractCall } from "@/lib/shared/contractWrite";
 const calldata = (call: Pick<ContractCall, "abi" | "functionName" | "args">) =>
     encodeFunctionData({ abi: call.abi, functionName: call.functionName, args: call.args });
 
+/** What the wallet was asked to send, and the answer it holds until released. */
+let sent: Array<Record<string, unknown>>;
+let release: undefined | (() => void);
 beforeEach(() => {
-    w.sent = [];
-    w.release = undefined;
-    w.registered = false;
-    w.client = membersRegistryClient(() => w.registered, STAKE);
+    sent = [];
+    release = undefined;
+    w.write.mockImplementation((call) => {
+        sent.push(call);
+        return new Promise((resolve) => { release = () => resolve(TX); });
+    });
 });
 
 /** Start `send` and wait until it reaches the wallet; return the send, to
@@ -57,13 +39,13 @@ beforeEach(() => {
 async function inFlight(send: () => Promise<unknown>): Promise<{ sending: Promise<unknown> }> {
     let sending!: Promise<unknown>;
     act(() => { sending = send(); });
-    await waitFor(() => expect(w.sent).toHaveLength(1));
+    await waitFor(() => expect(sent).toHaveLength(1));
     return { sending };
 }
 
 async function answered({ sending }: { sending: Promise<unknown> }) {
     await act(async () => {
-        w.release?.();
+        release?.();
         await sending;
     });
 }
@@ -77,11 +59,11 @@ describe("usePublishMemberProfile — the register call held while it is sent", 
             items: [],
             wallet: w.wallet,
         }));
-        expect(w.sent).toHaveLength(1);
+        expect(sent).toHaveLength(1);
         const held = result.current.sendingCall;
         expect(held).toMatchObject({ address: REGISTRY, account: w.wallet, functionName: "register", value: STAKE });
-        expect(calldata(held!)).toBe(calldata(w.sent[0] as unknown as ContractCall));
-        expect(w.sent[0].value).toBe(STAKE);
+        expect(calldata(held!)).toBe(calldata(sent[0] as unknown as ContractCall));
+        expect(sent[0].value).toBe(STAKE);
         expect(decodeFunctionData({ abi: MEMBERS_REGISTRY_ABI as Abi, data: calldata(held!) }).args).toEqual(["ipfs://bafyprofile"]);
         await answered(sending);
         expect(result.current.sendingCall).toBeNull();
@@ -96,7 +78,7 @@ describe("usePublishMemberProfile — the register call held while it is sent", 
             wallet: w.wallet,
         }));
         expect(result.current.sendingCall).toMatchObject({ functionName: "updateProfile", value: undefined });
-        expect(calldata(result.current.sendingCall!)).toBe(calldata(w.sent[0] as unknown as ContractCall));
+        expect(calldata(result.current.sendingCall!)).toBe(calldata(sent[0] as unknown as ContractCall));
         await answered(sending);
         expect(result.current.sendingCall).toBeNull();
     });
@@ -109,7 +91,7 @@ describe("useUpdateProfile — the updateProfile call held while it is sent", ()
         const sending = await inFlight(() => result.current.updateProfile("ipfs://bafynext"));
         const held = result.current.sendingCall;
         expect(held).toMatchObject({ address: REGISTRY, account: w.wallet, functionName: "updateProfile", value: undefined });
-        expect(calldata(held!)).toBe(calldata(w.sent[0] as unknown as ContractCall));
+        expect(calldata(held!)).toBe(calldata(sent[0] as unknown as ContractCall));
         expect(decodeFunctionData({ abi: MEMBERS_REGISTRY_ABI as Abi, data: calldata(held!) }).args).toEqual(["ipfs://bafynext"]);
         await answered(sending);
         expect(result.current.sendingCall).toBeNull();
@@ -121,7 +103,7 @@ describe("useUpdateProfile — the updateProfile call held while it is sent", ()
         await act(async () => {
             await result.current.updateProfile("ipfs://bafynext").catch(() => undefined);
         });
-        expect(w.sent).toHaveLength(0);
+        expect(sent).toHaveLength(0);
         expect(result.current.sendingCall).toBeNull();
     });
 });

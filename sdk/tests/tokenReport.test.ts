@@ -765,3 +765,85 @@ describe("readTokenReport — a node's malformed answer is not determined, never
             expect.objectContaining({ certainty: "not-determined", reason: expect.stringContaining(`the ${leg} leg could not be simulated: eth_simulateV1 answered with a shape`) })));
     });
 });
+
+describe("readTokenReport — a transfer that returns false is a refused one, as it is for the Core's SafeERC20", () => {
+    const succeeded = (returnData: unknown, logs: unknown[] = []) => ({ status: "0x1", returnData, logs });
+    /** Every balance read rises by the exact amount and every transfer step
+     *  returns `returned(code)`, where `code` is the override's, if there is one. */
+    const answering = (returned: (code: Hex | undefined) => unknown, logs: unknown[] = []) => stubClient({
+        code: tokenCode(PLAIN_CODE),
+        raw: (method, p) => {
+            if (method !== "eth_simulateV1") return undefined;
+            const { blockStateCalls } = p[0] as { blockStateCalls: { stateOverrides?: Record<string, { code: Hex }>; calls: { data: Hex }[] }[] };
+            let balance = 0n;
+            return { result: blockStateCalls.map(({ stateOverrides, calls }) => ({
+                calls: calls.map(({ data }) => {
+                    if (data.startsWith(toFunctionSelector("function balanceOf(address)"))) {
+                        const read = succeeded(word(balance));
+                        balance += probe.amount;
+                        return read;
+                    }
+                    if (data.startsWith(toFunctionSelector("function approve(address,uint256)"))) return succeeded(word(1n));
+                    return succeeded(returned(stateOverrides && Object.values(stateOverrides)[0]!.code), logs);
+                }),
+            })) };
+        },
+    }).client;
+    const read = async (client: ReturnType<typeof answering>) => (await readTokenReport(client, TOKEN, probe)).findings;
+    const onBothLegs = (finding: (leg: string) => object) => ["transferFrom", "transfer"].map((leg) => expect.objectContaining(finding(leg)));
+
+    it.each<[string, Hex, RegExp]>([
+        ["false", word(0n), /returned false in eth_simulateV1/],
+        ["false, then more bytes", `${word(0n)}${"01".repeat(32)}`, /returned false in eth_simulateV1/],
+        ["a word that is no boolean", word(2n), /no boolean/],
+        ["less than a word", "0x01", /no boolean/],
+    ])("leaves both transfer properties not determined when every transfer returns %s", async (_name, returned, said) => {
+        const findings = await read(answering(() => returned));
+        for (const property of ["fee-on-transfer", "holder-call"]) {
+            expect(by(findings, property)).toEqual(onBothLegs((leg) => ({
+                certainty: "not-determined", reason: expect.stringMatching(new RegExp(`the ${leg} leg could not be simulated: .*${said.source}`)),
+            })));
+        }
+    });
+
+    it("names a transfer that returns false only with code at the accounts, as a fact", async () => {
+        const findings = await read(answering((code) => word(code === HOLDER_CALL_PROBE_CODE ? 0n : 1n)));
+        expect(findings).toEqual(onBothLegs((leg) => ({
+            property: "holder-call", certainty: "fact", how: "depends-on-code", leg,
+            backedBy: expect.stringMatching(/went through with no code .*, and returned false in eth_simulateV1/),
+        })));
+    });
+
+    it("keeps the fact that an account's code ran when the transfer then returns false", async () => {
+        const marker = { address: RECIPIENT, topics: [HOLDER_CALL_PROBE_TOPIC] };
+        const findings = await read(answering((code) => word(code === HOLDER_CALL_PROBE_CODE ? 0n : 1n), [marker]));
+        expect(findings.map((f) => f.property === "holder-call" && f.certainty === "fact" && f.how))
+            .toEqual(["code-ran", "depends-on-code", "code-ran", "depends-on-code"]);
+    });
+
+    it.each<[string, Hex]>([["nothing at all", "0x"], ["true", word(1n)], ["true, then more bytes", `${word(1n)}${word(0n).slice(2)}`]])(
+        "finds nothing when every transfer returns %s", async (_name, returned) => {
+            expect(await read(answering(() => returned))).toEqual([]);
+        });
+
+    it("is not determined, never a fact, when the node gives no return data with the probe code", async () => {
+        expect(await read(answering((code) => (code === HOLDER_CALL_PROBE_CODE ? undefined : word(1n))))).toEqual(onBothLegs(() => ({
+            property: "holder-call", certainty: "not-determined", reason: expect.stringContaining("no return data"),
+        })));
+    });
+});
+
+describe("readTokenReport — an implementation with no code to search", () => {
+    it.each<[string, Partial<Stub>]>([
+        ["the implementation slot", { storage: { [UPGRADE_STORAGE_KEYS["eip1967-implementation"]]: addrWord(IMPL) } }],
+        ["a beacon", {
+            storage: { [UPGRADE_STORAGE_KEYS["eip1967-beacon"]]: addrWord(BEACON) },
+            calls: { [`${BEACON.toLowerCase()}:${IMPLEMENTATION}`]: addrWord(IMPL) },
+        }],
+    ])("leaves the blocklist not determined when %s names it", async (_name, named) => {
+        const { client } = stubClient({ code: tokenCode(PLAIN_CODE), simulate: EXACT, ...named });
+        expect(by((await readTokenReport(client, TOKEN, probe)).findings, "blocklist")).toEqual([
+            expect.objectContaining({ certainty: "not-determined", reason: expect.stringContaining(`${IMPL}, which has no code`) }),
+        ]);
+    });
+});

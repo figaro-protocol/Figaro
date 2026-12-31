@@ -22,6 +22,7 @@
  * refusal.
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/partyCore";
 import "../support/orderFlowQuiet";
 import { renderHook } from "@testing-library/react";
 import { privateKeyToAccount } from "viem/accounts";
@@ -30,11 +31,11 @@ import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { primeClauseSpecs } from "./primeClauseSpecs";
 import { ANVIL_KEYS } from "../anvilAccounts";
 import { acted as run } from "../support/readStates";
-import { oneItemOrder, signCommitment } from "../support/signedOrder";
+import { oneItemOrder, signCommitment, ORDER_TOKEN as TOKEN } from "../support/signedOrder";
+import { commitSignedOrder } from "../support/sentOrders";
 import { CORE } from "../support/parties";
 
 const CHAIN_ID = 31337;
-const TOKEN = `0x${"ab".repeat(20)}` as Hex;
 
 // Deterministic anvil test keys (devnet-only, publicly known).
 const buyerAccount = privateKeyToAccount(ANVIL_KEYS[1]);
@@ -49,8 +50,6 @@ const s = vi.hoisted(() => ({
 }));
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).signingWagmiMock<{ primaryType: string; message: { [field: string]: unknown } }>({ address: () => s.address }, (typedData) => { s.walletPrompts.push(typedData); }));
-vi.mock("@/lib/core/contracts", async (importOriginal) =>
-    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: (await import("../support/parties")).CORE }));
 // The seller's binding is pinned by its own test (sellerBoundProcessDesign); here it
 // passes. `verifyCommitmentSignature` is the SDK's own, unmocked.
 vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({
@@ -62,8 +61,6 @@ vi.mock("@/lib/checkout/orderPreview", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/checkout/orderPreview")>()),
     requestSignConfirmation: (...args: unknown[]) => confirm(...args),
 }));
-const commitSignedOrder = vi.fn(async (_args: { payload: CommitmentPayload }) => `0x${"cc".repeat(32)}` as Hex);
-vi.mock("@/lib/core/orderCommitted", () => ({ commitSignedOrder: (args: Parameters<typeof commitSignedOrder>[0]) => commitSignedOrder(args) }));
 
 const { useOrderCommitmentFlow } = await import("@/lib/checkout/orderCommitmentFlow");
 

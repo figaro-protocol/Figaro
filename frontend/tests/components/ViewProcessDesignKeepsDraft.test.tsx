@@ -10,7 +10,7 @@
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import "../support/clauseSpecsLoaded";
-import { AUTHOR, SLUG } from "../support/designerViewPage";
+import { AUTHOR, SLUG, bindingOf } from "../support/designerViewPage";
 import { render, screen, waitFor } from "@testing-library/react";
 import { designerStorage } from "../support/browserState";
 
@@ -51,7 +51,7 @@ beforeEach(() => {
 
 describe("ViewProcessDesignClient — reading a process design leaves the drafts as they were", () => {
     it("a published process design opened for viewing writes no draft and no autosave", async () => {
-        mocks.readContract.mockResolvedValue([AUTHOR, 1n, false, "ipfs://a"]);
+        mocks.readContract.mockResolvedValue(bindingOf());
         const before = designerStorage();
         expect(Object.keys(before).sort()).toEqual([
             "figaro:designer:autosave:drafts:process-design-draft-0000beef",

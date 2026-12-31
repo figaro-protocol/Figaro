@@ -40,10 +40,9 @@ vi.mock("@figaro-protocol/sdk", async (importOriginal) =>
     }));
 vi.mock("@/lib/checkout", async () => (await import("../support/checkoutPageMock")).checkoutMock(() => BUYER));
 vi.mock("@/lib/checkout/cartStore", async () => (await import("../support/checkoutPageMock")).cartMock());
-vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: "DNM" }) }));
-vi.mock("@/lib/core/useTokenBalance", () => ({ default: () => ({ read: { status: "present", value: 10n ** 30n }, refetch: () => {} }) }));
 
 import "../support/checkoutPageIdle";
+import "../support/checkoutDnmHeld";
 import { bridgeEscrowClause } from "../support/bridgeEscrowClause";
 import { CheckoutView } from "@/app/(app)/s/checkout/_components/CheckoutView";
 import { flush } from "../support/readStates";

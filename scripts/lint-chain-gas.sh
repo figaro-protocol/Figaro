@@ -34,14 +34,17 @@ if [ "${1:-}" = "--self-test" ]; then
              test/core/verifier/BatchGasCeilingTest.t.sol; do
         mkdir -p "$tmp/$(dirname "$f")" && cp "$root/$f" "$tmp/$f"
     done
-    if (cd "$tmp" && bash "$self") >/dev/null 2>&1; then echo "[chain-gas] self-test: quiet on a copy of the tree's four files — ok"; else echo "[chain-gas] self-test: fired on a copy of the tree — FAIL"; fail=1; fi
+    # shellcheck source=guard-common.sh
+    source "$(dirname "${BASH_SOURCE[0]}")/guard-common.sh"
+    on_the_copy() { cd "$tmp" && bash "$self"; }
+    self_test_case chain-gas quiet "quiet on a copy of the tree's four files" "fired on a copy of the tree" on_the_copy || fail=1
     for c in RESOLVE_GAS_PER_ORDER COMMIT_GAS_PER_ORDER; do
         sed -E "s/(${c}[[:space:]]*=[[:space:]]*)[0-9_]+/\\11/" "$root/sdk/src/gasCeilings.ts" > "$tmp/sdk/src/gasCeilings.ts"
-        if ! (cd "$tmp" && bash "$self") >/dev/null 2>&1; then echo "[chain-gas] self-test: fires when the SDK's $c leaves the Foundry anchor — ok"; else echo "[chain-gas] self-test: quiet on a diverged $c — FAIL"; fail=1; fi
+        self_test_case chain-gas fires "fires when the SDK's $c leaves the Foundry anchor" "quiet on a diverged $c" on_the_copy || fail=1
     done
     cp "$root/sdk/src/gasCeilings.ts" "$tmp/sdk/src/gasCeilings.ts"
     sed -E 's/(SETTLE_GAS_PER_POSITION: u64[[:space:]]*=[[:space:]]*)[0-9_]+/\11/' "$tmp/prover/sequencer/src/gas.rs" > "$tmp/t" && mv "$tmp/t" "$tmp/prover/sequencer/src/gas.rs"
-    if ! (cd "$tmp" && bash "$self") >/dev/null 2>&1; then echo "[chain-gas] self-test: fires when the relay's constant leaves the Foundry anchor — ok"; else echo "[chain-gas] self-test: quiet on a diverged relay constant — FAIL"; fail=1; fi
+    self_test_case chain-gas fires "fires when the relay's constant leaves the Foundry anchor" "quiet on a diverged relay constant" on_the_copy || fail=1
     exit $fail
 fi
 

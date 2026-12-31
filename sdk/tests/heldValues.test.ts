@@ -166,9 +166,10 @@ describe("readHeldValuesOutcome — kleros-liquid-policy-courts over a real clie
         expect(await readHeldValuesOutcome(otherHint, MAINNET.chainId, clientHolding(MAINNET))).toEqual({ kind: "held", values: allValues });
     });
 
-    it("a court whose policy cannot be read has no name, so no value finds it", async () => {
+    it("a court whose policy cannot be read leaves the hint unread, never held as empty", async () => {
         const io = clientHolding(MAINNET);
-        expect(await readHeldValuesOutcome(hint, MAINNET.chainId, { ...io, fetchJson: async () => null })).toEqual({ kind: "held", values: [] });
+        expect(await readHeldValuesOutcome(hint, MAINNET.chainId, { ...io, fetchJson: async () => null }))
+            .toEqual({ kind: "unread", reason: expect.stringContaining("could not be read") });
     });
 
     it("a failed read, or a standard nobody registered, is not read — never held", async () => {
@@ -365,5 +366,36 @@ describe("specHeldValues — what is not a well-formed entry", () => {
         ["an empty text", ""],
     ])("names the map itself when it is %s", (_what, map) => {
         expect(ofMap(map)).toEqual({ hints: {}, malformed: ["(the map itself)"] });
+    });
+});
+
+describe("readHeldValuesOutcome — a list that is not read whole is unread", () => {
+    const named = (count: number): Court[] =>
+        Array.from({ length: count }, (_, id) => ({ id, parent: 0, name: `C${id}`, policy: `/${id}` }));
+    const first: HeldValuesHint = { ...hint, values: { first: ["C0"] } };
+
+    it.each<[string, () => Promise<unknown>]>([
+        ["throws", async () => { throw new Error("gateway timeout"); }],
+        ["answers null", async () => null],
+    ])("when the fetch of one court's policy %s, though another court answers the value", async (_what, failing) => {
+        const io = clientHolding(SEPOLIA, named(3));
+        const fetchJson = async (uri: string) => (uri === "/2" ? failing() : io.fetchJson(uri));
+        expect((await readHeldValuesOutcome(first, SEPOLIA.chainId, { ...io, fetchJson })).kind).toBe("unread");
+    });
+
+    it("past 256 courts, and not at 256", async () => {
+        expect(await readHeldValuesOutcome(first, SEPOLIA.chainId, clientHolding(SEPOLIA, named(256)))).toEqual({ kind: "held", values: ["first"] });
+        expect(await readHeldValuesOutcome(first, SEPOLIA.chainId, clientHolding(SEPOLIA, named(257))))
+            .toEqual({ kind: "unread", reason: expect.stringContaining("more than 256 courts") });
+    });
+});
+
+describe("specHeldValues — an entry named __proto__", () => {
+    it("is kept as any other, as a field and as a value", () => {
+        const entry = '{"reader":"r","contracts":{},"values":{"__proto__":["X"]}}';
+        const read = specHeldValues(JSON.parse(`{"block":{"checkout":{"heldValues":{"__proto__":${entry}}}}}`));
+        expect(Object.keys(read.hints)).toEqual(["__proto__"]);
+        expect(Object.entries(Object.values(read.hints)[0]!.values)).toEqual([["__proto__", ["X"]]]);
+        expect(read.malformed).toEqual([]);
     });
 });

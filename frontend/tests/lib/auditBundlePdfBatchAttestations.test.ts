@@ -14,6 +14,7 @@
  * and the timeline names it as the batch path's.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import "../support/partyContractsResolved";
 import type { Agreement } from "@figaro-protocol/sdk";
 import { attestationLog, word } from "./__fixtures__/coreLogs";
 
@@ -26,17 +27,13 @@ vi.mock("@/lib/core/eventCache", async (importOriginal) => ({
     cachedGetLogs: (...a: unknown[]) => cachedGetLogsMock(...a),
     cachedGetContractEvents: (...a: unknown[]) => cachedGetLogsMock(...a),
 }));
-vi.mock("@/lib/core/contracts", async (importOriginal) => {
-    const { CORE, VERIFIER, COORDINATOR } = await import("../support/parties");
-    return (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: VERIFIER }, coordinator: () => COORDINATOR, batchVerifier: () => VERIFIER });
-});
 vi.mock("@/lib/registries/membersRegistryIndexer", () => ({ getAllMemberRegistered: async () => [], getActiveMembers: async () => [] }));
 
 import { buildAuditBundleData } from "@/lib/data/audit/auditBundlePdf";
 import { OrderState, type Order } from "@/lib/core/store";
 import { _resetClauseSpecCache_TESTING_ONLY } from "@/lib/shared/clauseSpecSource";
 import { activeChain } from "@/lib/shared/chains";
-import { pinSpec, authoredSpec } from "./primeClauseSpecs";
+import { pinSpec, authoredSpec, specVariant } from "./primeClauseSpecs";
 import { loadPinnedSpecs } from "../support/pinnedSpec";
 import { emitsFromEach } from "../support/historyViewMock";
 import { BUYER, COORDINATOR, SELLER, VERIFIER } from "../support/parties";
@@ -44,7 +41,7 @@ import { BUYER, COORDINATOR, SELLER, VERIFIER } from "../support/parties";
 // A process-log clause (article `attestations`), so its attestations are
 // placed in the clause's timeline.
 const base = authoredSpec("figaro-consent");
-const LOG = pinSpec({ ...base, version: 77, block: { ...base.block, design: { ...base.block.design, article: "attestations" } } });
+const LOG = pinSpec(specVariant(base, { version: 77 }, { article: "attestations" }));
 
 const ORDER = word(0x0d);
 const PROCESS = word(0xab);

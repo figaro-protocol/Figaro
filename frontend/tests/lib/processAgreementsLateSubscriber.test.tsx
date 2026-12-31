@@ -11,16 +11,13 @@
  */
 import { render, act } from "@testing-library/react";
 import { useLayoutEffect } from "react";
-import { describe, expect, it, vi, beforeEach } from "vitest";
+import { describe, expect, it, beforeEach } from "vitest";
 
-const CHECKOUT = "0x00000000000000000000000000000000000000000000000000000000000000b2";
-const AGREEMENT = { clauses: [{ clause: "0xc1" }] };
-
-const fetchAgreement = vi.fn();
-vi.mock("@/lib/core/agreementFetch", () => ({ fetchAgreement: (...a: unknown[]) => fetchAgreement(...a) }));
-
+import { AGREEMENT, fetchAgreement } from "../support/agreementReads";
 import { useProcessAgreements } from "@/hooks/useProcessAgreements";
 import { freshAgreementStores } from "../support/browserState";
+
+const CHECKOUT = "0x00000000000000000000000000000000000000000000000000000000000000b2";
 
 type Store = { cache: Map<string, unknown>; subscribers: Set<() => void>; revision?: number };
 /** The store of no wallet: the default wagmi mock connects none. */

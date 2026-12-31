@@ -90,6 +90,8 @@ vi.mock("@/lib/core/useTokenApproval", async () => (await import("../support/tok
 import { YourTurnCard } from "@/app/(app)/orders/_components/OrdersList";
 import { markedOrder } from "../support/signedOrder";
 import { tokenFigure } from "@/lib/shared/utils";
+import { flushReads } from "../support/readStates";
+import { DEADLINE_PASSED_TEXT } from "@/lib/checkout/commitDeadline";
 
 const PAYMENT = 25_000_000n;
 const CUMULATIVE = 40_000_000n; // a sub-order: the seller bond is 2 × cumulative, the buyer bond 2 × payment
@@ -99,8 +101,12 @@ const PAYLOAD = {
     agreement: { clauses: [] },
 } as unknown as CommitmentPayload;
 
+/** The card for `act` on `payload`, nothing in flight and no listing read. */
+const renderAct = (act: "accept" | "submit", payload: CommitmentPayload, over: Partial<React.ComponentProps<typeof YourTurnCard>> = {}) =>
+    render(<YourTurnCard act={act} payload={payload} onAct={vi.fn()} onDismiss={() => {}} isActing={false} listings={[]} {...over} />);
+
 function renderCard(onAccept = vi.fn(), payload: CommitmentPayload = PAYLOAD) {
-    render(<YourTurnCard act="accept" payload={payload} onAct={onAccept} onDismiss={() => {}} isActing={false} listings={[]} />);
+    renderAct("accept", payload, { onAct: onAccept });
     return onAccept;
 }
 
@@ -294,7 +300,7 @@ describe("YourTurnCard — a wallet that is neither party has no bond", () => {
 describe("YourTurnCard submit — the seller's bond is approved after the commit confirm", () => {
     const SIGNED = { ...PAYLOAD, sellerSig: "0x123456" } as unknown as CommitmentPayload;
     function renderReady(onSubmit = vi.fn()) {
-        render(<YourTurnCard act="submit" payload={SIGNED} onAct={onSubmit} onDismiss={() => {}} isActing={false} listings={[]} />);
+        renderAct("submit", SIGNED, { onAct: onSubmit });
         return onSubmit;
     }
     beforeEach(() => {
@@ -332,21 +338,21 @@ describe("YourTurnCard — no act past the commitment's deadline, by the chain's
         ["accept", PAYLOAD, "btn-accept-order", "btn-dismiss-order"],
     ] as const)("the %s is offered at the deadline's own second, and not one second past it; Dismiss stays", (act, payload, actId, dismissId) => {
         wallet.block = { timestamp: DEADLINE };
-        const first = render(<YourTurnCard act={act} payload={payload} onAct={vi.fn()} onDismiss={() => {}} isActing={false} listings={[]} />);
+        const first = renderAct(act, payload);
         expect(screen.getByTestId(actId)).toBeTruthy();
         expect(screen.queryByTestId("orders-act-expired")).toBeNull();
         first.unmount();
 
         wallet.block = { timestamp: DEADLINE + 1n };
-        render(<YourTurnCard act={act} payload={payload} onAct={vi.fn()} onDismiss={() => {}} isActing={false} listings={[]} />);
+        renderAct(act, payload);
         expect(screen.queryByTestId(actId)).toBeNull();
-        expect(screen.getByTestId("orders-act-expired").textContent).toBe("Its deadline has passed on the chain, so this order can no longer be sent.");
+        expect(screen.getByTestId("orders-act-expired").textContent).toBe(DEADLINE_PASSED_TEXT);
         expect(screen.getByTestId(dismissId)).toBeTruthy();
     });
 
     it("the submit is not offered while the chain's time cannot be read, and the card says so", () => {
         wallet.block = null;
-        render(<YourTurnCard act="submit" payload={SIGNED} onAct={vi.fn()} onDismiss={() => {}} isActing={false} listings={[]} />);
+        renderAct("submit", SIGNED);
         expect(screen.queryByTestId("btn-submit-ready-order")).toBeNull();
         expect(screen.getByTestId("orders-act-time-unread")).toBeTruthy();
     });
@@ -356,8 +362,8 @@ describe("YourTurnCard — no act past the commitment's deadline, by the chain's
         wallet.estimated = [];
         wallet.client = { estimateContractGas: (c: { functionName: string; address: string; args: unknown[] }) => { wallet.estimated.push(c); return Promise.resolve(50_000n); }, getGasPrice: () => Promise.resolve(1n) };
         approval.covered = false;
-        render(<YourTurnCard act="submit" payload={SIGNED} onAct={vi.fn()} onDismiss={() => {}} isActing={false} listings={[]} />);
-        await new Promise((r) => setTimeout(r, 0));
+        renderAct("submit", SIGNED);
+        await flushReads();
         expect(screen.queryByTestId("orders-gas-cost")).toBeNull();
         expect(wallet.estimated).toEqual([]);
         wallet.client = undefined;
@@ -392,7 +398,7 @@ describe("YourTurnCard — the gas cost of the next transaction the act sends", 
 
     it("prices the direct-path broadcast of a fully signed order once the allowance covers the bond", async () => {
         approval.covered = true;
-        render(<YourTurnCard act="submit" payload={SIGNED} onAct={vi.fn()} onDismiss={() => {}} isActing={false} listings={[]} />);
+        renderAct("submit", SIGNED);
         expect(await screen.findByTestId("orders-gas-cost-figure")).toBeTruthy();
         expect(wallet.estimated.at(-1)).toMatchObject({ functionName: "commit", address: "0x1111111111111111111111111111111111111111" });
     });
@@ -400,7 +406,7 @@ describe("YourTurnCard — the gas cost of the next transaction the act sends", 
     it("shows nothing for an accept whose bond is already allowed: its broadcast waits on a signature", async () => {
         approval.covered = true;
         renderCard();
-        await new Promise((r) => setTimeout(r, 0));
+        await flushReads();
         expect(screen.queryByTestId("orders-gas-cost")).toBeNull();
         expect(screen.queryByTestId("orders-gas-cost-reading")).toBeNull();
         expect(wallet.estimated).toEqual([]);
@@ -410,7 +416,7 @@ describe("YourTurnCard — the gas cost of the next transaction the act sends", 
     // flow sends it, the card shows that call's gas cost.
     const SENDING = { address: "0x1111111111111111111111111111111111111111", abi: [], functionName: "commit", args: ["0xc0", "0xabcdef", "0x5e11"], account: SELLER } as const;
     const accepting = (sendingCall: typeof SENDING | null) =>
-        render(<YourTurnCard act="accept" payload={PAYLOAD} onAct={vi.fn()} onDismiss={() => {}} isActing sendingCall={sendingCall} listings={[]} />);
+        renderAct("accept", PAYLOAD, { isActing: true, sendingCall });
 
     it("while the accept sends its commit, prices exactly that call", async () => {
         approval.covered = true;
@@ -423,8 +429,8 @@ describe("YourTurnCard — the gas cost of the next transaction the act sends", 
         approval.covered = true;
         wallet.client = gasPricedClient({ chain: undefined, gas: () => Promise.reject(new Error("execution reverted")), gasPrice: 2_000_000_000n });
         accepting(SENDING);
-        await new Promise((r) => setTimeout(r, 0));
-        await new Promise((r) => setTimeout(r, 0));
+        await flushReads();
+        await flushReads();
         expect(screen.queryByTestId("orders-accept-broadcast-gas-cost")).toBeNull();
         expect(screen.queryByTestId("orders-accept-broadcast-gas-cost-reading")).toBeNull();
     });
@@ -432,7 +438,7 @@ describe("YourTurnCard — the gas cost of the next transaction the act sends", 
     it("while the accept signs, before any commit exists, shows nothing and reads nothing", async () => {
         approval.covered = true;
         accepting(null);
-        await new Promise((r) => setTimeout(r, 0));
+        await flushReads();
         expect(screen.queryByTestId("orders-accept-broadcast-gas-cost")).toBeNull();
         expect(wallet.estimated).toEqual([]);
     });
@@ -441,8 +447,8 @@ describe("YourTurnCard — the gas cost of the next transaction the act sends", 
         approval.covered = true;
         wallet.path = { status: "present", value: "batch" };
         wallet.relay = { url: "https://relay.example", client: "stub" };
-        render(<YourTurnCard act="submit" payload={SIGNED} onAct={vi.fn()} onDismiss={() => {}} isActing={false} listings={[]} />);
-        await new Promise((r) => setTimeout(r, 0));
+        renderAct("submit", SIGNED);
+        await flushReads();
         expect(screen.queryByTestId("orders-gas-cost")).toBeNull();
         expect(wallet.estimated).toEqual([]);
     });

@@ -29,10 +29,7 @@ const m = vi.hoisted(() => ({
     scan: null as unknown,
 }));
 
-vi.mock("next/navigation", () => ({
-    usePathname: () => m.pathname,
-    useRouter: () => ({ push: () => undefined }),
-}));
+vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock(() => m.pathname));
 vi.mock("wagmi", () => ({
     usePublicClient: () => ({ getBlockNumber: () => m.blockNumber() }),
 }));

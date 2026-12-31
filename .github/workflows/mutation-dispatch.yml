@@ -190,18 +190,13 @@ jobs:
               env:
                   CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: prlimit --as=4294967296
               run: |
-                  # A step's shell is bash -e: without +e a non-zero exit ends the step
-                  # before `code` records it, and every step that reads `code` is lost.
-                  set +e -uo pipefail
+                  set -uo pipefail
                   out="$RUNNER_TEMP/mutants"
                   mkdir -p "$out"
                   skip=()
                   if [ "$CRATE" = "figaro-sequencer" ]; then skip=(-- -- --skip the_relay_s_prover_runs_the_guest_on_the_canonical_batch); fi
-                  cargo mutants --in-place -p "$CRATE" --sharding round-robin --shard "$SHARD/$OF" -o "$out" "${skip[@]}" > "$out/console.log" 2>&1
-                  code=$?
-                  tail -40 "$out/console.log"
-                  echo "code=$code" >> "$GITHUB_OUTPUT"
-                  exit 0
+                  bash "$GITHUB_WORKSPACE/scripts/run-recorded.sh" "$out/console.log" 40 \
+                      cargo mutants --in-place -p "$CRATE" --sharding round-robin --shard "$SHARD/$OF" -o "$out" "${skip[@]}"
 
             - name: Job summary
               if: always()

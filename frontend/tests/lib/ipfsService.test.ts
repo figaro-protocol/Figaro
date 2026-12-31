@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { witnessContentCid, witnessContentCidBase32 } from "@figaro-protocol/sdk/derive";
@@ -6,6 +6,7 @@ import { ADDRESS_SERVICE_NEEDS_NODE_LINE, DEFAULT_IPFS_SERVICE, MAX_IPFS_DOCUMEN
 import { checkContentAddress, parseIpfsUri } from "@figaro-protocol/sdk";
 import { DEFAULT_PIN_SERVICE_INTERFACE, PIN_STATUS_INTERVAL_MS, PIN_STATUS_READS, pinServiceInterface, registerPinServiceInterface, type AddressPinner } from "@/lib/shared/contentPublishers";
 import { clearUserEndpoints, setUserEndpoints } from "../support/browserState";
+import { treeSourceFiles } from "./__fixtures__/sourceTree";
 import { cidOf, IMAGE_CID, RAW_BLOCK_CID as CID } from "../support/contentAddress";
 
 /** The devnet's gateway, which a build with no setting reads through. */
@@ -50,17 +51,11 @@ function publishTarget(): PublishTarget {
  *  and the two configs. A test or a seeding script is not a build. */
 function buildSources(): string[] {
     const root = resolve(__dirname, "../..");
-    const out: string[] = [];
-    const walk = (dir: string) => {
-        for (const name of readdirSync(dir)) {
-            const p = join(dir, name);
-            if (statSync(p).isDirectory()) walk(p);
-            else if (/\.(ts|tsx|mjs|js)$/.test(name)) out.push(p);
-        }
-    };
-    for (const dir of ["app", "components", "hooks", "lib"]) walk(join(root, dir));
-    out.push(join(root, "next.config.mjs"), join(root, "playwright.config.ts"));
-    return out;
+    return [
+        ...treeSourceFiles(root, ["app", "components", "hooks", "lib"], (name) => /\.(ts|tsx|mjs|js)$/.test(name)),
+        join(root, "next.config.mjs"),
+        join(root, "playwright.config.ts"),
+    ];
 }
 
 describe("ipfsService", () => {

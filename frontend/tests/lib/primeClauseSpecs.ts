@@ -50,6 +50,11 @@ export function authoredSpec(name: string) {
     return JSON.parse(readFileSync(path.join(EXAMPLES_DIR, `${name}.json`), "utf8"));
 }
 
+/** A spec with the members `over` names, and those `design` names in its design block: the variant a test pins beside the authored one. */
+export function specVariant<S extends { block: { design: object } }, O extends object>(spec: S, over: O, design: Record<string, unknown>) {
+    return { ...spec, ...over, block: { ...spec.block, design: { ...spec.block.design, ...design } } };
+}
+
 /** A fetcher that serves the canonical bytes of the JSON file a URI names —
  *  what a gateway returns for a spec the seeding pinned. */
 export async function canonicalFileBytes(uri: string): Promise<string> {

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { BaseFigureProps } from "@/components/figures/BaseFigureProps";
+import { bondChain } from "@/components/figures/bondChain";
 import { FigureFrame } from "@/components/figures/FigureFrame";
 
 export interface StackedBondChainLeg {
@@ -20,25 +21,6 @@ export interface StackedBondChainFigureProps extends BaseFigureProps {
     figureDesc: string;
     /** The figcaption. */
     caption: ReactNode;
-}
-
-// FigaroCore bond/payout math (src/core/kernel/FigaroCore.sol, `commit` and
-// `resolveProcess`): root sellerBond = 2×payment (== 2×runningTotal,
-// since a root order's runningTotal must equal its payment);
-// sub-order sellerBond = 2×runningTotal; buyerBond = 2×payment on every
-// order; resolution sellerPayout = 2×runningTotal + payment, buyerPayout
-// = payment.
-function buildNodes(legs: readonly StackedBondChainLeg[]) {
-    let cumulative = 0;
-    return legs.map((leg) => {
-        const priorCumulative = cumulative;
-        cumulative += leg.payment;
-        const sellerBond = 2 * cumulative;
-        const buyerBond = 2 * leg.payment;
-        const sellerPayout = 2 * cumulative + leg.payment;
-        const buyerPayout = leg.payment;
-        return { ...leg, priorCumulative, cumulative, sellerBond, buyerBond, sellerPayout, buyerPayout };
-    });
 }
 
 const fmt = (n: number) => n.toFixed(2);
@@ -62,7 +44,7 @@ export function StackedBondChainFigure({
     // frame alone would name and caption a chain it does not show.
     if (legs.length === 0) return null;
 
-    const nodes = buildNodes(legs);
+    const nodes = bondChain(legs);
     const totalPayment = nodes[nodes.length - 1].cumulative;
     const maxBond = nodes[nodes.length - 1].sellerBond; // == 2 × totalPayment
     const pxPerUnit = BAR_W / maxBond;
@@ -129,7 +111,7 @@ export function StackedBondChainFigure({
                     Resolution is atomic — {nodes.length === 2 ? "both orders resolve together, or neither does" : `all ${nodes.length} orders resolve together, or none do`}.
                 </text>
                 <text x="200" y={viewHeight - 10} fontSize="8.5" textAnchor="middle" className="fill-ink-muted">
-                    Total payment {fmt(totalPayment)} · buyer bonds 2× each payment as that order commits ({fmt(2 * totalPayment)} in all)
+                    Total payment {fmt(totalPayment)} · buyer bonds 2× each payment as that order commits ({fmt(maxBond)} in all)
                 </text>
         </FigureFrame>
     );

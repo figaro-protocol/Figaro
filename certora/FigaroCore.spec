@@ -14,6 +14,10 @@ methods {
     function processes(bytes32) external returns (address, address, uint256, uint256) envfree;
 }
 
+// Rule 2 below implies rule 1, so one claim stands twice in this file. Rule 1
+// stays because docs/VERIFICATION_MAP.md and the double-commit argument below
+// cite the weaker claim by its own name.
+
 // ═══════════════════════════════════════════════════════════════════
 // RULE 1: Order Status Never Decreases
 //
@@ -134,6 +138,11 @@ rule noDoubleCommit(bytes32 orderHash) {
     assert committedHash == orderHash => statusBefore == 0,
         "A successful commit never returns an order hash that was already committed or resolved";
 }
+
+// FigaroCoreSums.spec's three running-total rules (Property 1) imply this one;
+// a change to how the running total moves changes both files. This one stays:
+// it states the claim as one rule on FigaroCore itself, which
+// docs/VERIFICATION_MAP.md cites by name.
 
 // ═══════════════════════════════════════════════════════════════════
 // RULE 6: Running Total Monotonicity

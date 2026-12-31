@@ -22,9 +22,8 @@ vi.mock("@/lib/shared/ipfsService", async (importOriginal) => ({
 }));
 
 import { useAgentServices } from "@/lib/registries/useMembersRegistry";
+import { MEMBER_WALLET as MEMBER } from "../support/writeSiteMock";
 import { expectGatewayRead, expectNoRequest, servedBytes as serves, uriOfText } from "../support/contentAddress";
-
-const MEMBER = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8" as const;
 
 const EMPTY = JSON.stringify({ services: {} });
 

@@ -19,7 +19,6 @@ import "../support/registryNetReads";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { PROCESS_DESIGN_KIND, canonicalize, type Hex } from "@figaro-protocol/sdk";
 import { primeClauseSpecs, referenceProcessDesign } from "../lib/primeClauseSpecs";
-import { present } from "@/lib/shared/networkRead";
 
 const SELLER = ANVIL_ACCOUNTS[2] as Hex;
 
@@ -33,12 +32,11 @@ vi.mock("@/lib/core/eventCache", async (importOriginal) => ({
 }));
 
 // The rest of the page's reads, as `CheckoutSignReadStates.test.tsx` stands them in.
-vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: "DNM" }) }));
-vi.mock("@/lib/core/useTokenBalance", () => ({ default: () => ({ read: present(10n ** 30n), refetch: () => undefined }) }));
 vi.mock("@/lib/checkout", async () => (await import("../support/checkoutPageMock")).checkoutMock());
 vi.mock("@/lib/checkout/cartStore", () => ({ useCartStore: () => ({ items: page.cart }) }));
 
 import "../support/checkoutPageQuiet";
+import "../support/checkoutDnmHeld";
 import "../support/checkoutNoRace";
 import "../support/checkoutNoApproval";
 import { CheckoutView } from "@/app/(app)/s/checkout/_components/CheckoutView";

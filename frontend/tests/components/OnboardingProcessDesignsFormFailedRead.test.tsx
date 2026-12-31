@@ -5,8 +5,7 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import "../support/mounted";
-import "../support/clauseSpecsLoaded";
+import "../support/onboardingDesignsQuiet";
 import { WALLET } from "../support/parties";
 import { sellerBinding, wizardDraft } from "../support/onboardingDraft";
 import { render, waitFor } from "@testing-library/react";
@@ -26,8 +25,6 @@ vi.mock("@/lib/registries/contracts", async (importOriginal) =>
 const ONBOARDING = wizardDraft({ processDesignBindings: [sellerBinding(BOUND)] }, WALLET, mocks.update);
 vi.mock("@/lib/registries/onboardingState", async () => (await import("../support/onboardingDraft")).onboardingStateAloneMock(() => ONBOARDING));
 vi.mock("@/components/members/DisclosurePolicyEditor", () => ({ DisclosurePolicyEditor: () => null }));
-vi.mock("@/components/members/ProfileClauseValues", () => ({ ProfileClauseValues: () => null }));
-vi.mock("@/components/members/PinnedTokenNote", () => ({ PinnedTokenNote: () => null }));
 vi.mock("@/components/members/ProcessDesignChoiceRow", () => ({ ProcessDesignChoiceRow: () => null }));
 
 import { OnboardingProcessDesignsForm } from "@/components/members/OnboardingProcessDesignsForm";

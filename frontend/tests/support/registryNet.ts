@@ -22,6 +22,8 @@ type IpfsService = typeof import("@/lib/shared/ipfsService");
 
 export const KEY_REGISTRY: Hex = "0x00000000000000000000000000000000000a9e01";
 export const MEMBERS_REGISTRY: Hex = `0x${"11".repeat(20)}`;
+/** What the list of keys answers for a key nobody registered. */
+export const UNBOUND = [ZERO_ADDRESS, 0n, false, ""] as const;
 /** The account that registers every key below. */
 export const DESIGNER = ANVIL_ACCOUNTS[3] as Hex;
 
@@ -89,7 +91,7 @@ export function bindingsClient() {
         publicClient: {
             chain: { id: CHAIN_ID },
             readContract: async ({ args }: { args: [string, string] }) =>
-                net.bindings.get(`${args[0].toLowerCase()}:${args[1].toLowerCase()}`) ?? [ZERO_ADDRESS, 0n, false, ""],
+                net.bindings.get(`${args[0].toLowerCase()}:${args[1].toLowerCase()}`) ?? UNBOUND,
         },
     };
 }
@@ -184,14 +186,15 @@ export function registerKitchen(member: Hex, design: Hex, decimals: number, more
 }
 
 /** The module with each URI its own fetch URL, and the capped content read
- *  answering the text `read` gives for a URL. `read` throws for a gateway that
- *  did not answer. */
-export function servedContent(actual: IpfsService, read: (url: string) => string) {
+ *  answering the text `read` gives for a URL, or null for a gateway that serves
+ *  none. `read` throws for a gateway that did not answer. */
+export function servedContent(actual: IpfsService, read: (url: string) => string | null) {
     return {
         ...actual,
         DEFAULT_IPFS_SERVICE: { ...actual.DEFAULT_IPFS_SERVICE, resolveFetchUrl: (uri: string) => uri },
         fetchCappedContent: async (url: string) => {
             const body = read(url);
+            if (body === null) return { ok: false, status: 404, statusText: "Not Found", text: async () => "" };
             return { ok: true, status: 200, statusText: "OK", text: async () => body };
         },
     };

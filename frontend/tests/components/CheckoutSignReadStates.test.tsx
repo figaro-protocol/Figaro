@@ -31,7 +31,6 @@ import { FAILED, PENDING, present } from "@/lib/shared/networkRead";
 
 const BUYER = ANVIL_ACCOUNTS[1] as Hex;
 const SELLER = ANVIL_ACCOUNTS[2] as Hex;
-const TOKEN = `0x${"ab".repeat(20)}` as Hex;
 const OTHER_TOKEN = `0x${"1a".repeat(20)}` as Hex;
 
 const m = vi.hoisted(() => ({
@@ -81,9 +80,6 @@ vi.mock("@/lib/registries/useMemberBoundProcessDesigns", () => ({
 vi.mock("@/lib/checkout", async () => (await import("../support/checkoutPageMock")).checkoutMock(() => m.buyer, () => ({ decimals: m.decimals })));
 vi.mock("@/lib/checkout/cartStore", () => ({ useCartStore: () => ({ items: m.cart }) }));
 vi.mock("@/hooks/useApproveThenAct", () => ({ useApproveThenAct: () => ({ runWithApproval: vi.fn() }) }));
-vi.mock("@/hooks/useConnectInjected", () => ({ useConnectInjected: () => vi.fn() }));
-vi.mock("@/components/runtime/SellerCatalogPicker", () => ({ SellerCatalogPicker: () => null }));
-vi.mock("@/components/runtime/CommitmentSharePanel", () => ({ CommitmentSharePanel: () => null }));
 
 // /sign
 vi.mock("@/lib/checkout/orderCommitmentFlow", async () => (await import("../support/commitmentFlowMock")).idleCommitmentFlowMock());
@@ -92,11 +88,12 @@ vi.mock("@/lib/registries/profileFetcher", () => ({ fetchMemberProfile: () => m.
 vi.mock("@/components/runtime/TokenApprovalFlow", () => ({ TokenApprovalFlow: () => null }));
 
 import "../support/signPageQuiet";
+import "../support/checkoutNoPanels";
 import "../support/checkoutNoRace";
 import { CheckoutView } from "@/app/(app)/s/checkout/_components/CheckoutView";
 import SignPage from "@/app/(app)/sign/page";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
-import { signedOrder } from "../support/signedOrder";
+import { signedOrder, ORDER_TOKEN as TOKEN } from "../support/signedOrder";
 import { MEAL, cartLine, kitchen } from "../support/checkoutPageMock";
 
 /** Words a page may not show in a read's place when the read failed or came back empty. */

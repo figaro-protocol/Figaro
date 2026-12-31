@@ -12,7 +12,7 @@
  * Runs with a v2 of the dispute-forum clause in the module cache.
  */
 import { beforeAll, describe, expect, it } from "vitest";
-import { keyOf, pinSpec, primeClauseSpecs, authoredSpec } from "./primeClauseSpecs";
+import { keyOf, pinSpec, primeClauseSpecs, authoredSpec, specVariant } from "./primeClauseSpecs";
 import { loadPinnedBesideFiles } from "../support/pinnedSpec";
 import { processDesignClauseDefaults, toggleClauseByKey } from "@/lib/designer/draftToProcessDesign";
 
@@ -29,7 +29,7 @@ beforeAll(async () => {
     };
     // v2 still declares klerosCourt as a design fill; klerosMinJurors is no
     // longer the designer's to fill.
-    const v2 = pinSpec({ ...v1, version: 2, block: { ...v1.block, design: { ...v1.block.design, fills: ["klerosCourt"] } } });
+    const v2 = pinSpec(specVariant(v1, { version: 2 }, { fills: ["klerosCourt"] }));
     await loadPinnedBesideFiles({ [`stranger://${CLAUSE}/2`]: v2 });
     V2 = v2.clauseKey;
 });

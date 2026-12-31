@@ -8,11 +8,9 @@
  */
 import { vi } from "vitest";
 import "./clauseSpecsLoaded";
+import "./tokenBalanceHeld";
 import { CORE } from "./parties";
 
-vi.mock("@/lib/core/useTokenBalance", () => ({
-    default: () => ({ read: { status: "present", value: 10n ** 30n }, refetch: () => undefined }),
-}));
 vi.mock("@/lib/core/useTokenApproval", async () => (await import("./tokenApprovalMock")).tokenApprovalMock(undefined, () => ({
     allowanceKnown: true, isAllowanceRefetching: false, allowance: undefined, approve: () => undefined,
 })));

@@ -38,13 +38,14 @@ import { YourTurnCard } from "@/app/(app)/orders/_components/OrdersList";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 import { signedOrder } from "../support/signedOrder";
 import { ONE_WALLET_LINE as LINE } from "../support/checkoutPageMock";
+import { flush } from "../support/readStates";
 
 
 async function renderSign(p: CommitmentPayload) {
     // A link carries an order sealed to the connected wallet.
     m.search = await sealedLinkSearch(p, m.address!);
     render(<SignPage />);
-    for (let i = 0; i < 3; i += 1) await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    for (let i = 0; i < 3; i += 1) await flush();
     expect(screen.getByTestId("sign-payment")).toBeTruthy();
 }
 

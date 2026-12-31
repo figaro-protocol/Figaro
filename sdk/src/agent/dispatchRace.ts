@@ -215,6 +215,13 @@ export function availabilityAnswer(draft: CommitmentPayload, quote?: bigint): Co
     return { commitment, agreement: draft.agreement, available: true };
 }
 
+/** Whether `q` is a figure a quote on `draft` may carry: a bigint, at least 1
+ *  and at most the ceiling. A pricing function that returns nothing, and a
+ *  figure that arrives as text or a number, are not one. */
+function withinCeiling(q: unknown, draft: CommitmentPayload): q is bigint {
+    return typeof q === "bigint" && q >= 1n && q <= draft.commitment.payment;
+}
+
 /** The commitment at figure `q`: `payment` is `q`, and the `runningTotal`
  *  keeps the same base before this order. Every other field is the
  *  commitment's own. */
@@ -228,7 +235,7 @@ function atFigure(commitment: Commitment, q: bigint): Commitment {
  * opt-in: no `policy`, a commitment outside it, or a deadline past its cap
  * from `ctx.chainNow` declines; on the race leg an `accept` that is absent or
  * says no declines; on the quote leg a pricing function that is absent,
- * returns null, or a figure under 1 or above the ceiling declines. A draft
+ * returns no bigint, or a figure under 1 or above the ceiling declines. A draft
  * that fails `validatePublicDraft` THROWS. It signs nothing: the candidate
  * counter-signs only the whole draft, if the buyer sends it.
  */
@@ -246,7 +253,7 @@ export async function answerPublicDraft(
     if (!withinOfferPolicy(draft.commitment, policy, ctx.chainNow)) return null;
     if (draft.quoteRequest) {
         const q = decide.quote ? decide.quote(draft) : null;
-        if (q === null || q < 1n || q > draft.commitment.payment) return null;
+        if (!withinCeiling(q, draft)) return null;
         return availabilityAnswer(draft, q);
     }
     if (!decide.accept || !decide.accept(draft)) return null;
@@ -265,7 +272,7 @@ export function verifyAvailabilityAnswer(answer: CommitmentPayload, sent: Commit
     if (answer.available !== true) return { ok: false, reason: "the answer does not say the candidate is available" };
     if (answer.buyerSig || answer.sellerSig) return { ok: false, reason: "an answer to a public-form draft carries no signature" };
     const q = answer.commitment.payment;
-    if (quote && (q < 1n || q > sent.commitment.payment)) return { ok: false, reason: "the quoted figure is outside the request's floor and ceiling" };
+    if (quote && !withinCeiling(q, sent)) return { ok: false, reason: "the quoted figure is outside the request's floor and ceiling" };
     const expected = availabilityAnswer(sent, quote ? q : undefined).commitment;
     if (hashCommitmentStruct(answer.commitment) !== hashCommitmentStruct(expected)) {
         return { ok: false, reason: "the answer's commitment is not the one sent" };
@@ -342,7 +349,8 @@ function setAtPath(node: unknown, path: readonly string[], value: string): Recor
     const [head, ...rest] = path;
     if (Array.isArray(node)) {
         const i = Number(head);
-        if (!Number.isInteger(i) || i < 0 || i >= node.length) {
+        // `Number("")` is 0 and `Number("0x1")` is 1: an index is written one way.
+        if (!Number.isInteger(i) || String(i) !== head || i < 0 || i >= node.length) {
             throw new Error(`substitutePricedValue: no array element "${head}" at the priced path`);
         }
         const next = rest.length === 0 ? value : setAtPath(node[i], rest, value);
@@ -405,6 +413,9 @@ function unpricedLineFields(
         !pricedFields.some((f) => hexEqual(f.clause, line.clause) && f.path === line.path));
 }
 
+/** The fields as a refusal names them. */
+const unpricedNames = (fields: readonly PricedField[]) => fields.map((f) => `${f.clause} ${f.path}`).join(", ");
+
 /**
  * Build an RFQ quote-request draft — UNSIGNED (a draft binds nobody), priced
  * at the buyer's ceiling through the SAME substitution the quote will use.
@@ -420,7 +431,7 @@ export function buildQuoteRequest(params: BuildQuoteRequestParams): CommitmentPa
     }, specs);
     const unpriced = unpricedLineFields(instantiated, params.pricedFields, specs);
     if (unpriced.length > 0) {
-        throw new Error(`buildQuoteRequest: pricedFields leaves out the unit price of ${unpriced.length} priced line(s) (${unpriced.map((f) => `${f.clause} ${f.path}`).join(", ")}); name every one, or the quote moves the payment and leaves those lines at the drafted figure`);
+        throw new Error(`buildQuoteRequest: pricedFields leaves out the unit price of ${unpriced.length} priced line(s) (${unpricedNames(unpriced)}); name every one, or the quote moves the payment and leaves those lines at the drafted figure`);
     }
     const agreement = substitutePricedValue(instantiated, params.pricedFields, params.ceiling);
     const domain = buildDomain(params.chainId, params.core);
@@ -444,11 +455,14 @@ export function buildQuoteRequest(params: BuildQuoteRequestParams): CommitmentPa
  *     exposure — any valid quote is below it) and the deadline
  *     (`checkDeadlineCap`, from `ctx.chainNow`; absent → decline). No policy
  *     → decline.
- *   - PRICING FLOOR: `quote` is the operator's pricing function — `null`
- *     declines; a figure above the ceiling or below the payment floor (≥ 1)
+ *   - PRICING FLOOR: `quote` is the operator's pricing function — `null`, or
+ *     anything that is no bigint, declines; a figure above the ceiling or below the payment floor (≥ 1)
  *     declines. No pricing function → decline. Autonomy is never the default.
  * A malformed/tampered request, or one under a process design the candidate has not
- * bound (`validateDraft`), THROWS. The counter-draft is built through the
+ * bound (`validateDraft`), THROWS, and so does one whose priced fields leave
+ * out the unit price of a priced line the agreement commits
+ * (`unpricedLineFields`): the candidate would sign that line at the buyer's
+ * figure beside its own payment. The counter-draft is built through the
  * same substitution the buyer will reconstruct with — the quote changes the
  * price and nothing else, by construction.
  *
@@ -473,6 +487,11 @@ export async function quoteDraft(
         throw new Error("quoteDraft: payload carries no quote request — a race draft countersigns via counterSignDraft");
     }
 
+    const unpriced = unpricedLineFields(draft.agreement, terms.pricedFields, specs);
+    if (unpriced.length > 0) {
+        throw new Error(`quoteDraft: the request leaves out the unit price of ${unpriced.length} priced line(s) (${unpricedNames(unpriced)}); a quote would move the payment and leave those lines at the drafted figure`);
+    }
+
     if (!policy) return null;
     const economic = checkOfferPolicy(draft.commitment, policy);
     if (!economic.ok) return null;
@@ -480,7 +499,7 @@ export async function quoteDraft(
 
     if (!quote) return null;
     const q = quote(draft);
-    if (q === null || q < 1n || q > draft.commitment.payment) return null;
+    if (!withinCeiling(q, draft)) return null;
 
     const { commitment: quoted, agreement } = buildCounterDraft(draft, terms, q);
     assertAgreementSignable(agreement, quoted.checkoutHash, specs, quoted, design, "This quote");
@@ -526,6 +545,7 @@ export async function verifyQuoteReply(
     const terms = draft.quoteRequest;
     if (!terms) return { ok: false, reason: "the draft carries no quote request" };
     const q = reply.commitment.payment;
+    if (typeof q !== "bigint") return { ok: false, reason: "the quoted figure is no bigint" };
     if (q < 1n) return { ok: false, reason: "quote is below the payment floor" };
     if (q > draft.commitment.payment) return { ok: false, reason: "quote exceeds the request's ceiling" };
     const expected = buildCounterDraft(draft, terms, q);
@@ -558,7 +578,7 @@ export type ChannelFor = (draft: CommitmentPayload) => CoordinationChannel;
 
 /** The closed race: verified replies in arrival order, and the winner. A
  *  reply to a draft sent in its public form is the candidate's unsigned
- *  answer; the winner's reply is always countersigned, over the draft whole. */
+ *  answer, its agreement the one the buyer sent; the winner's reply is always countersigned, over the draft whole. */
 export interface RaceOutcome {
     replies: RaceReply[];
     winner: RaceReply | null;
@@ -587,7 +607,10 @@ export interface StartRaceOptions {
     onReply?: (reply: RaceReply) => void;
     /** Called when the buyer sends a winner the draft whole and waits for its
      *  countersignature (a race whose drafts went out in their public form).
-     *  A surface times the wait here and calls `skip` when it runs out. */
+     *  A surface times the wait here and calls `skip` when it runs out; called
+     *  at once, from inside this hook, `skip` passes to the next answer and
+     *  the draft whole is not sent. An error the hook throws is the surface's
+     *  own: the confirmation goes on. */
     onConfirming?: (seller: Address) => void;
 }
 
@@ -639,9 +662,15 @@ export function startRace(
 
     const confirm = async (entry: RaceReply): Promise<CommitmentPayload | null> => {
         const whole = entry.draft;
-        opts.onConfirming?.(whole.commitment.seller);
-        const skipped = new Promise<null>((resolve) => { skipWaiting = () => resolve(null); });
+        let gaveUp = false;
+        const skipped = new Promise<null>((resolve) => { skipWaiting = () => { gaveUp = true; resolve(null); }; });
         try {
+            opts.onConfirming?.(whole.commitment.seller);
+        } catch {
+            // The surface's hook failed; the buyer's confirmation does not.
+        }
+        try {
+            if (gaveUp) return null;
             const reply = await Promise.race([channelFor(whole).sendOffer(whole.commitment.seller, whole), skipped]);
             if (!reply) return null;
             const check = opts.quote ? await verifyQuoteReply(reply, whole, ctx) : await verifyRaceReply(reply, whole, ctx);
@@ -690,7 +719,9 @@ export function startRace(
                 if (!asking || !check.ok) return;
                 const seller = draft.commitment.seller.toLowerCase();
                 if (replies.some((r) => r.draft.commitment.seller.toLowerCase() === seller)) return;
-                const entry = { draft, reply };
+                // The answer to a public form is checked by its commitment alone;
+                // the agreement beside it is the buyer's own, never the candidate's.
+                const entry = { draft, reply: sent !== draft ? { ...reply, agreement: sent.agreement } : reply };
                 replies.push(entry);
                 opts.onReply?.(entry);
             } catch {

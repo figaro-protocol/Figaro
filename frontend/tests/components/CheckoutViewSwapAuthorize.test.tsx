@@ -99,9 +99,6 @@ vi.mock("@/lib/composability/useFundingMargin", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/composability/useFundingMargin")>()),
     useFundingMargin: (await import("../support/checkoutPageMock")).recordedMargin(H),
 }));
-vi.mock("@/hooks/useApproveThenAct", () => ({ useApproveThenAct: () => ({ runWithApproval: (_amount: unknown, act: () => void) => act() }) }));
-vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: undefined }) }));
-vi.mock("@/lib/core/useTokenBalance", () => ({ default: () => ({ read: { status: "present", value: 10n ** 30n }, refetch: () => {} }) }));
 vi.mock("@/components/runtime/DispatchRacePanel", () => ({ DispatchRacePanel: () => null }));
 // The quote of the payment, stood in by what it was asked to quote.
 vi.mock("@/app/(app)/s/checkout/_components/PaymentQuoteLine", () => ({
@@ -111,6 +108,7 @@ vi.mock("@/app/(app)/s/checkout/_components/PaymentQuoteLine", () => ({
 }));
 
 import "../support/checkoutPageQuiet";
+import "../support/checkoutActsAtOnce";
 import { CheckoutView } from "@/app/(app)/s/checkout/_components/CheckoutView";
 
 const PERMIT2 = "0x00000000000000000000000000000000000000a2";

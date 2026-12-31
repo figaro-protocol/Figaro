@@ -15,7 +15,7 @@
  * keeps the bound key, registers only the new one, and refuses an agreement
  * that does both with the SDK's own message.
  */
-import { ZERO_ADDRESS } from "@/lib/shared/evm";
+import { UNBOUND } from "../support/registryNet";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { AGREEMENT_KIND, agreementHashOf, canonicalize, type RegisteredAgreement, type Hex } from "@figaro-protocol/sdk";
 
@@ -32,7 +32,7 @@ vi.mock("@/lib/shared/publicClient", () => ({
     publicClient: {
         // Every key here is listed under the agreement kind; any other kind reads unbound.
         readContract: async ({ args }: { args: [string, string] }) =>
-            (args[0] === reads.agreementKind ? reads.bindings.get(args[1].toLowerCase()) : undefined) ?? [ZERO_ADDRESS, 0n, false, ""],
+            (args[0] === reads.agreementKind ? reads.bindings.get(args[1].toLowerCase()) : undefined) ?? UNBOUND,
     },
 }));
 vi.mock("@/lib/shared/ipfsService", async (importOriginal) =>

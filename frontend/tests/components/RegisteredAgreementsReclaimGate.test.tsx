@@ -23,17 +23,16 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/partyContracts";
 import "../support/mounted";
 import "../support/plainLinks";
-import { BUYER, ORDER, PROCESS, SELLER } from "../support/parties";
+import { BUYER, CORE, ORDER, PROCESS, SELLER, VERIFIER } from "../support/parties";
 import { render, screen, waitFor } from "@testing-library/react";
 import { emitsFrom } from "../support/historyViewMock";
 import { orderCommittedLog, orderResolvedLog, processResolvedLog, word } from "../lib/__fixtures__/coreLogs";
 
-const { cachedGetLogsMock, CORE, VERIFIER, CLIENT, DESIGNER, KEY, scan, bodies } = vi.hoisted(() => ({
+const { cachedGetLogsMock, CLIENT, DESIGNER, KEY, scan, bodies } = vi.hoisted(() => ({
     cachedGetLogsMock: vi.fn(),
-    CORE: "0x1111111111111111111111111111111111111111",
-    VERIFIER: "0x2222222222222222222222222222222222222222",
     CLIENT: { chain: { id: 31337 } },
     DESIGNER: "0x70997970c51812dc3a010c7d01b50e0d17dc79c8" as const,
     KEY: `0x${"a1".repeat(32)}` as const,
@@ -44,8 +43,6 @@ const { cachedGetLogsMock, CORE, VERIFIER, CLIENT, DESIGNER, KEY, scan, bodies }
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => DESIGNER }));
 vi.mock("@/lib/core/eventCache", async () => (await import("../support/historyViewMock")).scanOnceCacheMock((...args: unknown[]) => cachedGetLogsMock(...args)));
-vi.mock("@/lib/core/contracts", async (importOriginal) =>
-    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: VERIFIER } }));
 vi.mock("@/lib/shared/publicClient", () => ({ publicClient: CLIENT }));
 vi.mock("@/lib/registries/useAgreementRegistry", async () => (await import("../support/designerRegistriesMock")).listedAgreementsMock(() => scan, () => undefined));
 vi.mock("@/lib/registries/useWithdrawStake", async () => (await import("../support/designerRegistriesMock")).idleWithdrawalsMock());

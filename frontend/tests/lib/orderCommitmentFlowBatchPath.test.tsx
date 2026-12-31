@@ -42,11 +42,11 @@ import { encodePresentation } from "@figaro-protocol/sdk/clauses";
 import { heldOwnPresentation } from "@/lib/core/witnessContent";
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from "../anvilAccounts";
 import { acted as run } from "../support/readStates";
-import { oneItemOrder, signCommitment } from "../support/signedOrder";
+import { oneItemOrder, signCommitment, ORDER_TOKEN as TOKEN } from "../support/signedOrder";
+import { commitSignedOrder } from "../support/sentOrders";
 import { CORE, RETIRED_VERIFIER, VERIFIER } from "../support/parties";
 
 const CHAIN_ID = 31337;
-const TOKEN = `0x${"ab".repeat(20)}` as Hex;
 
 const buyerAccount = privateKeyToAccount(ANVIL_KEYS[1]);
 // The connected wallet of the wagmi stand-in.
@@ -96,8 +96,6 @@ vi.mock("@/lib/checkout/orderPreview", async (importOriginal) => ({
 const confirmed: unknown[][] = [];
 /** The arguments of each commit confirm: its last is the same. */
 const committed: unknown[][] = [];
-const commitSignedOrder = vi.fn(async (_args: { payload: CommitmentPayload }) => `0x${"cc".repeat(32)}` as Hex);
-vi.mock("@/lib/core/orderCommitted", () => ({ commitSignedOrder: (args: Parameters<typeof commitSignedOrder>[0]) => commitSignedOrder(args) }));
 
 const { useOrderCommitmentFlow } = await import("@/lib/checkout/orderCommitmentFlow");
 

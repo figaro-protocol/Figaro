@@ -15,6 +15,52 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### The SDK's open faults from the mutation readings; duplicates in the site, the scripts and the proof files
+
+**The token report missed a refusal, and it is fixed.** `sdk/src/tokenReport.ts` simulated a
+transfer and never read what it returned. A token that answers `false` where it does not revert was
+reported as transferring, while the Core, which transfers with SafeERC20, refuses it, and a process
+whose resolution is refused keeps every bond locked. No token was lost by this: it was a warning
+that was missing. The report now reads the answer by SafeERC20's rule: a transfer refused in every
+run is "not determined" and names the returned `false`; one refused only when the accounts hold
+code is `depends-on-code`. An implementation address that holds no code is "not determined".
+
+The other open faults of the readings (step 13 of the plan), each with a test that failed first:
+
+- **Agreement.** `verifyInclusionProof` refuses a leaf or a sibling that is not 32 bytes.
+- **Bitchat channel.** `maxAssemblies` below 1 is refused; an error in `onAnswer` goes to
+  `onRefused` and the reply is still sent; the wait starts after the send; the inner recipient must
+  match the fragments'; a fragment of another type takes no place.
+- **Checkout plan.** Null counts as no value; a negative, non-finite quantity is
+  `unresolvable-quantity`; only decimal strings are read as numbers; a listed price of zero is
+  `unpriceable-price`.
+- **Dispatch race and quotes.** A throwing `onConfirming` does not stop the race; `quoteDraft`
+  refuses a priced line with no unit price; a price is a bigint from 1 to the ceiling; an answer's
+  agreement is replaced by the public form the buyer sent; `skip` works inside `onConfirming`; a
+  list index is written canonically.
+- **Sealing.** Text that is not base64url is refused; one path serves Node, a page and a worker; a
+  malformed private key gives `cannot-open`; `reply: null` is refused by name.
+- **Held values.** A name document that cannot be read leaves the hint `unread`, as `sdk/README.md`
+  said; before, that entry was skipped and the rest were offered. A list longer than 256 entries is
+  `unread`. No value's name is lost.
+- **Uniswap maths.** A walk that does not advance throws; `PoolArithmeticRefused` is exported.
+- **Clause patterns.** An empty value costs its pattern; a class range ending on a doubled `&` or
+  `~` is refused.
+
+Left, because the fix would change a hash, which three languages hold together: `data: null` and a
+function-valued name in `sdk/src/agreement.ts`.
+
+Duplicates (step 5 of the plan), from the classification of every recorded repeat:
+
+- **Site.** Component stubs, source-tree walks, order-flow stand-ins and the members' registry
+  harness each have one home in `frontend/tests/support/`. In the source: one reclaim list for the
+  registries, one pass-through layout, one error head, shared parts of the figures over the SDK's
+  bond arithmetic, and smaller helpers. No test was deleted and rendered markup is unchanged.
+- **Scripts.** The guards' self-test case (`self_test_case`, `scripts/guard-common.sh`), the
+  dispatch workflows' recorded run step (`scripts/run-recorded.sh`), `noCode` and `lower`.
+- **Proof files.** Six repeats stay, each now with its reason written at its head and the names of
+  the files that hold the same block.
+
 ### Corrections to the relay's start, the event check and the SDK's agent loop; three checks on the SDK's restatements of the Core
 
 Found by the audit of 31 December in what #812, #820, #828 and #832 merged. No token was lost by

@@ -978,3 +978,18 @@ describe("every spec-routed fill reads the spec each composed key names", () => 
         expect(priced({ [window.fake]: span }).payment).toBe(3n);
     });
 });
+
+describe("a derivation's input written as text is a decimal string or no number", () => {
+    const DIM_KEY = keyOf("figaro-dimweight");
+    const cargo = line({ catalogItem: { massGrams: 1200, lengthMm: 300, widthMm: 200, heightMm: 150 } });
+    const billed = (divisor: unknown) =>
+        fillCheckoutDerivations({ [DIM_KEY]: { divisor } }, [cargo], CARGO_DIM)[DIM_KEY]!.billedMassGrams;
+
+    it.each([["5000"], ["5000.0"], [5000]])("reads the divisor %j", (divisor) => {
+        expect(billed(divisor)).toBe(1800);
+    });
+
+    it.each([["0x1388"], ["5e3"], [" 5000 "], ["+5000"], [""], ["-5000"]])("derives nothing from the divisor %j", (divisor) => {
+        expect(billed(divisor)).toBeUndefined();
+    });
+});

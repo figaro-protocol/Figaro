@@ -503,3 +503,58 @@ describe("the bounds of a quoted figure on a public form: 1 and the ceiling of 1
         expect(await answerOfA(publicOf(requestFor(A.address)), { quote: () => null })).toBeNull();
     });
 });
+
+describe("a surface's hook, and what a candidate's answer may carry", () => {
+    /** A race of A at 3000 and B at 1000 on the private design, each by its own handler. */
+    async function raceOfTwo(answerOfB?: (d: CommitmentPayload) => CommitmentPayload) {
+        const { channel, register, sent } = recordingChannel();
+        const honestB = raceHandler(B, withPrivate);
+        register(A.address, raceHandler(A, withPrivate));
+        register(B.address, async (d) => (isWhole(d) || !answerOfB ? honestB(d) : answerOfB(d)));
+        const drafts = [await draftFor(withPrivate, A.address, 3000n), await draftFor(withPrivate, B.address, 1000n)];
+        return { channel, sent, drafts };
+    }
+
+    it("the race ends with its winner when onConfirming throws", async () => {
+        const { channel, drafts } = await raceOfTwo();
+        const uncaught: unknown[] = [];
+        const note = (e: unknown) => { uncaught.push(e); };
+        process.on("unhandledRejection", note);
+        try {
+            const run = startRace(() => channel, drafts, RACE_CTX, { onConfirming: () => { throw new Error("the surface failed"); } });
+            const ended = await Promise.race([run.done, new Promise<null>((resolve) => { setTimeout(() => resolve(null), 2_000); })]);
+            expect(ended?.winner?.draft.commitment.seller).toBe(B.address);
+            expect(uncaught).toEqual([]);
+        } finally {
+            process.off("unhandledRejection", note);
+        }
+    });
+
+    it("skip called from inside onConfirming passes to the next answer, and the skipped candidate never receives the draft whole", async () => {
+        const { channel, sent, drafts } = await raceOfTwo();
+        const run: RaceRun = startRace(() => channel, drafts, RACE_CTX, {
+            onConfirming: (seller) => { if (seller === B.address) run.skip(); },
+        });
+        expect((await run.done).winner?.draft.commitment.seller).toBe(A.address);
+        expect(sent.get(B.address.toLowerCase())).toHaveLength(1);
+    });
+
+    it("an entry carries the agreement the buyer sent, whatever agreement came beside the answer", async () => {
+        const { channel, drafts } = await raceOfTwo((d) => ({ ...availabilityAnswer(d), agreement: { ...d.agreement, clauses: [] } }));
+        const { replies } = await requestCounterSignatures(channel, drafts, RACE_CTX);
+        const ofB = replies.find((r) => r.draft.commitment.seller === B.address);
+        expect(ofB?.reply.agreement).toEqual(publicOf(drafts[1]!).agreement);
+    });
+
+    it.each([["undefined", undefined], ["a number", 500], ["text", "500"]])("a pricing function that returns %s draws no answer", async (_what, figure) => {
+        expect(await answerOfA(publicOf(requestFor(A.address)), { quote: () => figure as unknown as bigint })).toBeNull();
+    });
+
+    it("the buyer refuses a figure that arrives as text", () => {
+        const sent = publicOf(requestFor(A.address));
+        const answer = availabilityAnswer(sent, 500n);
+        const asText = { ...answer, commitment: { ...answer.commitment, payment: "500" as unknown as bigint } };
+        expect(verifyAvailabilityAnswer(answer, sent, true).ok).toBe(true);
+        expect(verifyAvailabilityAnswer(asText, sent, true).ok).toBe(false);
+    });
+});

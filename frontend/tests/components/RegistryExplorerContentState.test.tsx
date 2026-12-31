@@ -8,11 +8,7 @@ import { pinSpec } from "../lib/primeClauseSpecs";
 import { _resetClauseSpecCache_TESTING_ONLY, defaultClauseSpecFetcher, getClauseSpecLoadError, loadClauseSpec, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
 
 const replaceMock = vi.fn();
-vi.mock("next/navigation", () => ({
-    usePathname: () => "/registries",
-    useRouter: () => ({ replace: replaceMock }),
-    useSearchParams: () => new URLSearchParams(searchParams),
-}));
+vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/registries", () => new URLSearchParams(searchParams), () => ({ replace: replaceMock })));
 let searchParams = "family=clauses";
 
 const clauseEventsMock = vi.fn();

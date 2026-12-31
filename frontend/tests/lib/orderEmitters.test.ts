@@ -1,14 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import '../support/partyContracts';
+import { CORE, VERIFIER } from '../support/parties';
 
 // Batch and Core are equivalent to a reader: FigaroBatchVerifier emits
 // FigaroCore's own order and process events for every batched order, so the
 // order readers ask BOTH addresses and fold what they get in chain order. A
 // reader that asked FigaroCore alone would render nothing for batched trade.
 
-const { cachedGetLogsMock, CORE, VERIFIER } = vi.hoisted(() => ({
+const { cachedGetLogsMock } = vi.hoisted(() => ({
     cachedGetLogsMock: vi.fn(),
-    CORE: '0x1111111111111111111111111111111111111111',
-    VERIFIER: '0x2222222222222222222222222222222222222222',
 }));
 
 vi.mock('@/lib/core/eventCache', async () => ({
@@ -17,8 +17,6 @@ vi.mock('@/lib/core/eventCache', async () => ({
     cachedGetReceiptLogs: vi.fn(),
 }));
 
-vi.mock('@/lib/core/contracts', async (importOriginal) =>
-    (await import('../support/contractsMock')).contractsMock(await importOriginal<typeof import('@/lib/core/contracts')>(), { contracts: { core: CORE, batchVerifier: VERIFIER } }));
 
 import { EV_ORDER_COMMITTED, EV_ORDER_SELLER } from '@figaro-protocol/sdk';
 import { orderCommittedLog, orderSellerLog, withArgs } from './__fixtures__/coreLogs';

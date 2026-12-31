@@ -32,10 +32,8 @@
 import type { TokenFinding, TokenReportProbe, UpgradeStorageName, ResolutionUniverse } from "@figaro-protocol/sdk";
 import { useTokenContractRead } from "@/lib/core/useTokenContractRead";
 import useTokenBalance from "@/lib/core/useTokenBalance";
-import useTokenDecimals from "@/lib/core/useTokenDecimals";
-import { useTokenSymbol } from "@/hooks/useTokenSymbol";
+import { useTokenFigure } from "@/hooks/useTokenFigure";
 import { mapRead, presentValue } from "@/lib/shared/networkRead";
-import { tokenFigureWithSymbol } from "@/lib/shared/utils";
 import { RegistryListState } from "@/components/shared/RegistryListState";
 
 export interface TokenContractPanelProps {
@@ -90,12 +88,10 @@ function decideProbe(
 
 export function TokenContractPanel({ token, holder, amount, path, testId }: TokenContractPanelProps) {
     const { read: balance } = useTokenBalance(token, holder);
-    const { decimals } = useTokenDecimals(token);
-    const { data: symbol } = useTokenSymbol(token ?? "");
+    const { decimals, figure } = useTokenFigure(token);
     const { probe, ready, withheld } = decideProbe(holder, amount, balance);
     const read = useTokenContractRead(token, probe, ready);
     const report = presentValue(read);
-    const figure = (n: bigint) => tokenFigureWithSymbol(n, decimals, symbol);
     const onBatch = path === "batch";
 
     if (!token) return null;
@@ -185,7 +181,7 @@ function findingLine(
                 ? `the ERC-1820 registry names ${f.implementer} as this token's ERC-777 implementer, and an ERC-777 transfer calls the hooks its sender and its recipient registered.`
                 : f.how === "code-ran"
                     ? `a simulated ${f.leg} ran code set at the ${f.party === "sender" ? "account the tokens left" : "account they reached"}.`
-                    : `a simulated ${f.leg} went through with no code at the sender and the recipient, and reverted with code set at them.`;
+                    : `a simulated ${f.leg} went through with no code at the sender and the recipient, and was refused with code set at them: it reverted or answered false.`;
             return `${read} An account with a private key can carry code (EIP-7702), so a party's own code can refuse a transfer of this token. A commit it refuses is not made, and while a payee's code refuses its payment, ${staysOpen}`;
         }
     }

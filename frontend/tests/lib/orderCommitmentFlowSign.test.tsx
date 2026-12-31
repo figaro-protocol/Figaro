@@ -25,6 +25,7 @@
  *   and nothing is sent.
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/partyCore";
 import { renderHook } from "@testing-library/react";
 import { BaseError } from "viem";
 import { CORE_ABI } from "@figaro-protocol/sdk";
@@ -47,7 +48,8 @@ import { commitmentOrderHash } from "@/lib/core/signedCommitment";
 import type { FundingQuote } from "@/lib/composability/swapFunding";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 import { acted as run } from "../support/readStates";
-import { oneItemOrder, OTHER_SIGNATURE } from "../support/signedOrder";
+import { oneItemOrder, OTHER_SIGNATURE, ORDER_TOKEN as TOKEN, SELLER_SIGNATURE } from "../support/signedOrder";
+import { commitSignedOrder } from "../support/sentOrders";
 import { chainTimeClient } from "../support/chainTimeMock";
 import { CHAIN_TIME_UNREAD_TEXT, DEADLINE_PASSED_TEXT } from "@/lib/checkout/commitDeadline";
 import { CORE } from "../support/parties";
@@ -55,7 +57,6 @@ import { WALLET_SIGNATURE } from "../support/wagmiMock";
 
 const BUYER = ANVIL_ACCOUNTS[1] as Hex;
 const SELLER = ANVIL_ACCOUNTS[2] as Hex;
-const TOKEN = `0x${"ab".repeat(20)}` as Hex;
 const INPUT_TOKEN = `0x${"1a".repeat(20)}` as Hex;
 const SIG = WALLET_SIGNATURE;
 const BUYER_SIG = OTHER_SIGNATURE;
@@ -100,8 +101,6 @@ vi.mock("@/lib/registries/membersRegistryIndexer", async (importOriginal) =>
 vi.mock("@/lib/registries/profileFetcher", async (importOriginal) =>
     (await import("../support/signedSealingKey")).memberProfileMock(await importOriginal<typeof import("@/lib/registries/profileFetcher")>(),
         () => ({ member: "0x70997970C51812dc3A010C7d01b50e0d17dc79C8", name: "Buyer", key: buyerProfile.key })));
-vi.mock("@/lib/core/contracts", async (importOriginal) =>
-    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: (await import("../support/parties")).CORE }));
 // The counterparty's signature and the seller's binding are each pinned by
 // their own tests (sellerBoundProcessDesign, signGateDesignRead); here they pass.
 vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({
@@ -140,8 +139,6 @@ vi.mock("@/lib/composability/swapFunding", async (importOriginal) => ({
 }));
 const shareSignedOrder = vi.fn(async (..._args: unknown[]) => { s.acts.push("share"); return "ipfs://shared"; });
 vi.mock("@/lib/checkout/orderSignedAndShared", () => ({ shareSignedOrder: (...args: unknown[]) => shareSignedOrder(...args) }));
-const commitSignedOrder = vi.fn(async (_args: { payload: CommitmentPayload; commit: (c: Commitment, b: Hex, sl: Hex) => Promise<Hex> }) => `0x${"cc".repeat(32)}` as Hex);
-vi.mock("@/lib/core/orderCommitted", () => ({ commitSignedOrder: (args: Parameters<typeof commitSignedOrder>[0]) => commitSignedOrder(args) }));
 const commit = vi.fn(async () => `0x${"c1".repeat(32)}` as Hex);
 const swapAndCommit = vi.fn(async () => `0x${"c2".repeat(32)}` as Hex);
 vi.mock("@/lib/fee/orderFee", async () => (await import("../support/orderFeeMock")).orderFeeMock());
@@ -375,7 +372,7 @@ describe("signAndShare — the signed order relayed to the seller", () => {
 
     it("a race winner's countersignature rides in the relayed payload beside the buyer's", async () => {
         const p = preview();
-        const winner = `0x${"33".repeat(65)}` as Hex;
+        const winner = SELLER_SIGNATURE;
         const { result } = renderHook(() => useOrderCommitmentFlow());
         await run(() => result.current.signAndShare(p, undefined, { sellerSig: winner }));
         expect((shareSignedOrder.mock.calls[0][0] as { payload: CommitmentPayload }).payload).toEqual({
@@ -385,7 +382,7 @@ describe("signAndShare — the signed order relayed to the seller", () => {
 
     it("a race winner's order that leaves is kept as sent with both signatures, which /orders reads as signed by both", async () => {
         const p = preview();
-        const winner = `0x${"33".repeat(65)}` as Hex;
+        const winner = SELLER_SIGNATURE;
         const { result } = renderHook(() => useOrderCommitmentFlow());
         await run(() => result.current.signAndShare(p, undefined, { sellerSig: winner }));
         const both = { commitment: p.commitment, agreement: p.agreement, buyerSig: SIG, sellerSig: winner };
@@ -397,7 +394,7 @@ describe("signAndShare — the signed order relayed to the seller", () => {
     it("a race winner's order whose share fails is kept as unsent with both signatures, so /orders offers to send it", async () => {
         shareSignedOrder.mockRejectedValueOnce(new Error("relay unreachable"));
         const p = preview();
-        const winner = `0x${"33".repeat(65)}` as Hex;
+        const winner = SELLER_SIGNATURE;
         const { result } = renderHook(() => useOrderCommitmentFlow());
         await run(() => result.current.signAndShare(p, undefined, { sellerSig: winner }));
         expect(unsentOrdersOf(BUYER)).toEqual([{

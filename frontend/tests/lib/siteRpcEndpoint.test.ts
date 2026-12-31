@@ -44,6 +44,9 @@ afterEach(() => {
     window.history.replaceState({}, "", "/");
 });
 
+/** The origin of each request a stand-in for `fetch` was sent, in order. */
+const originsAsked = (fetchMock: ReturnType<typeof answeringFetch>) => fetchMock.mock.calls.map(([url]) => new URL(String(url)).origin);
+
 describe("siteRpcUrlsFor — the build's map, by chain", () => {
     it("names the map's entry for the chain, and nothing for a chain the map leaves out", async () => {
         const { siteRpcUrlsFor } = await import("@/lib/shared/publicClient");
@@ -90,7 +93,7 @@ describe("a chain the map leaves out", () => {
         expect(page.pageRpcUrls).toEqual([OWN]);
         expect(page.pageRpcUrl).toBe(OWN);
         await expect(page.publicClient.getBlockNumber()).resolves.toBe(42n);
-        expect(fetchMock.mock.calls.map(([url]) => new URL(String(url)).origin)).toEqual([new URL(OWN).origin]);
+        expect(originsAsked(fetchMock)).toEqual([new URL(OWN).origin]);
     });
 
     it("still reads through a connected wallet, and refuses what the wallet does not answer", async () => {
@@ -113,7 +116,7 @@ describe("a chain the map names", () => {
         const page = await loadPage({ NEXT_PUBLIC_CHAIN: "sepolia", NEXT_PUBLIC_RPC_URL_BY_CHAIN: JSON.stringify({ [SEPOLIA]: MAP_SEPOLIA }) });
         expect(page.pageRpcUrl).toBe(MAP_SEPOLIA);
         await page.publicClient.getBlockNumber();
-        expect(fetchMock.mock.calls.map(([url]) => new URL(String(url)).origin)).toEqual([new URL(MAP_SEPOLIA).origin]);
+        expect(originsAsked(fetchMock)).toEqual([new URL(MAP_SEPOLIA).origin]);
     });
 
     it("with a list, answers a point read from the second when the first refuses it", async () => {
@@ -127,7 +130,7 @@ describe("a chain the map names", () => {
         expect(page.pageRpcUrls).toEqual([MAP_SEPOLIA, SECOND]);
         expect(page.pageRpcUrl).toBe(MAP_SEPOLIA);
         await expect(page.publicClient.getBlockNumber()).resolves.toBe(42n);
-        const origins = fetchMock.mock.calls.map(([url]) => new URL(String(url)).origin);
+        const origins = originsAsked(fetchMock);
         expect(origins[0]).toBe(new URL(MAP_SEPOLIA).origin);
         expect(origins.at(-1)).toBe(new URL(SECOND).origin);
     });
@@ -153,6 +156,6 @@ describe("a chain the map names", () => {
         expect(page.pageRpcUrl).toBe(MAP_SEPOLIA);
         expect(Object.keys(record!)).not.toContain("rpcUrl");
         await page.publicClient.getBlockNumber();
-        expect(fetchMock.mock.calls.map(([url]) => new URL(String(url)).origin)).toEqual([new URL(MAP_SEPOLIA).origin]);
+        expect(originsAsked(fetchMock)).toEqual([new URL(MAP_SEPOLIA).origin]);
     });
 });

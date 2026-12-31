@@ -9,10 +9,11 @@
  * rule for — `mandatory` among them — is grouped under that word and composed
  * like any other clause.
  */
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
-import { keyOf, pinSpec, primeClauseSpecs, authoredSpec } from "./primeClauseSpecs";
+import { treeSourceFiles } from "./__fixtures__/sourceTree";
+import { keyOf, pinSpec, primeClauseSpecs, authoredSpec, specVariant } from "./primeClauseSpecs";
 import { loadPinnedBesideFiles } from "../support/pinnedSpec";
 import { projectSnapshotForReview } from "@/lib/designer/draftToProcessDesign";
 import { groupClausesByArticle } from "@/lib/shared/clauseSpecSource";
@@ -77,17 +78,9 @@ describe("no code path reads the DAO wallet to decide what an agreement carries"
     // Neither is read by the designer or the checkout's composition.
     it("no file of the frontend's library, app or components reads the DAO wallet's address but the deployment record and the order fee", () => {
         const root = path.resolve(process.cwd());
-        const readers: string[] = [];
-        const walk = (dir: string) => {
-            for (const name of readdirSync(dir)) {
-                const file = path.join(dir, name);
-                if (statSync(file).isDirectory()) walk(file);
-                else if (/\.(ts|tsx)$/.test(name) && /daoTreasury|DAO_TREASURY/.test(readFileSync(file, "utf8"))) {
-                    readers.push(path.relative(root, file));
-                }
-            }
-        };
-        for (const dir of ["lib", "app", "components"]) walk(path.join(root, dir));
+        const readers = treeSourceFiles(root, ["lib", "app", "components"], (name) => /\.tsx?$/.test(name))
+            .filter((file) => /daoTreasury|DAO_TREASURY/.test(readFileSync(file, "utf8")))
+            .map((file) => path.relative(root, file));
         expect(readers.sort()).toEqual(["lib/fee/orderFee.ts", "lib/shared/deploymentRecords.ts"]);
     });
 });
@@ -99,12 +92,7 @@ describe("a stranger's clause whose article is `mandatory` is an ordinary clause
         const commerce = authoredSpec("figaro-commerce") as {
             block: { design: Record<string, unknown> };
         } & Record<string, unknown>;
-        const theirs = {
-            ...commerce,
-            clauseId: "stranger-line-items",
-            title: "A stranger's line items",
-            block: { ...commerce.block, design: { ...commerce.block.design, article: "mandatory" } },
-        };
+        const theirs = specVariant(commerce, { clauseId: "stranger-line-items", title: "A stranger's line items" }, { article: "mandatory" });
         const pinned = pinSpec(theirs);
         strangerKey = pinned.clauseKey;
         await loadPinnedBesideFiles({ "stranger://mandatory-article": pinned });

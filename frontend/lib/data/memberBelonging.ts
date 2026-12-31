@@ -290,12 +290,16 @@ export function useMemberBelonging(
     return useMemo(() => memberBelonging(wallet, profile, market, holdings), [wallet, profile, market, holdings]);
 }
 
+/** The explorer's market layer, drawn by one kind and narrowed to one of it. */
+const marketHref = (by: "token" | "design", q: string): string =>
+    `/data/explore?${serializeDataExplorerQuery({ view: "market", by, sort: "first", wallet: "", q })}`;
+
 /** The explorer's market layer, drawn by token and narrowed to one token. */
 export function tokenMarketHref(token: string): string {
-    return `/data/explore?${serializeDataExplorerQuery({ view: "market", by: "token", sort: "first", wallet: "", q: token })}`;
+    return marketHref("token", token);
 }
 
 /** The explorer's market layer, drawn by process design and narrowed to one. */
 export function designMarketHref(design: string): string {
-    return `/data/explore?${serializeDataExplorerQuery({ view: "market", by: "design", sort: "first", wallet: "", q: design })}`;
+    return marketHref("design", design);
 }

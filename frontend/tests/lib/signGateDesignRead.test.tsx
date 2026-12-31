@@ -13,6 +13,7 @@
  * `checkoutHash` are each refused before anything is signed or broadcast.
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/partyCore";
 import "../support/orderFlowQuiet";
 import { renderHook } from "@testing-library/react";
 import {
@@ -36,11 +37,12 @@ import { registeredLog } from "../support/registeredLog";
 import { consentDocuments, keyOf, primeClauseSpecs, referenceProcessDesign, authoredSpec, pinSpec } from "./primeClauseSpecs";
 import { specSource, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
-import { OTHER_SIGNATURE } from "../support/signedOrder";
+import { OTHER_SIGNATURE, ORDER_TOKEN as TOKEN, SELLER_SIGNATURE } from "../support/signedOrder";
+import { commitSignedOrder } from "../support/sentOrders";
+import { UNBOUND } from "../support/registryNet";
 
 const BUYER = ANVIL_ACCOUNTS[1] as Hex;
 const SELLER = ANVIL_ACCOUNTS[2] as Hex;
-const TOKEN = `0x${"ab".repeat(20)}` as Hex;
 /** The one list of keys every kind is read from. */
 const KEY_REGISTRY = `0x${"a5".repeat(20)}` as Hex;
 
@@ -50,8 +52,6 @@ vi.mock("wagmi", async () => {
     return (await import("../support/wagmiMock")).signingWagmiMock({ address: () => SELLER, client: () => ({ ...chainClient, ...timed }) });
 });
 
-vi.mock("@/lib/core/contracts", async (importOriginal) =>
-    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x00000000000000000000000000000000000000c0" }));
 vi.mock("@/lib/registries/contracts", async (importOriginal) =>
     (await import("../support/registryNet")).keyRegistryAt(await importOriginal<typeof import("@/lib/registries/contracts")>(), KEY_REGISTRY));
 
@@ -80,7 +80,7 @@ const chainClient = {
         // Keyed by kind and key, as the contract is: a read under the wrong
         // kind finds nothing.
         const uri = bindings.get(`${args[0]}:${args[1]}`.toLowerCase());
-        return uri ? [BUYER, 1n, false, uri] : [`0x${"00".repeat(20)}`, 0n, false, ""];
+        return uri ? [BUYER, 1n, false, uri] : UNBOUND;
     },
 };
 vi.mock("@/lib/shared/publicClient", async (importOriginal) => {
@@ -92,18 +92,11 @@ vi.mock("@/lib/shared/publicClient", async (importOriginal) => {
 const pinned = new Map<string, string>();
 /** The URIs the gate fetched, so a refusal says which read it stopped at. */
 const fetched: string[] = [];
-vi.mock("@/lib/shared/ipfsService", async (importOriginal) => {
-    const actual = await importOriginal<typeof import("@/lib/shared/ipfsService")>();
-    return {
-        ...actual,
-        fetchCappedContent: async (url: string) => {
-            fetched.push(url);
-            const body = pinned.get(url);
-            return body === undefined ? new Response("", { status: 404 }) : new Response(body, { status: 200 });
-        },
-        DEFAULT_IPFS_SERVICE: { ...actual.DEFAULT_IPFS_SERVICE, resolveFetchUrl: (uri: string) => uri },
-    };
-});
+vi.mock("@/lib/shared/ipfsService", async (importOriginal) =>
+    (await import("../support/registryNet")).servedContent(await importOriginal<typeof import("@/lib/shared/ipfsService")>(), (url) => {
+        fetched.push(url);
+        return pinned.get(url) ?? null;
+    }));
 
 vi.mock("@figaro-protocol/sdk", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@figaro-protocol/sdk")>();
@@ -122,8 +115,6 @@ vi.mock("@/lib/registries/profileFetcher", async (importOriginal) => ({
     }),
 }));
 
-const commitSignedOrder = vi.fn(async () => `0x${"cc".repeat(32)}` as Hex);
-vi.mock("@/lib/core/orderCommitted", () => ({ commitSignedOrder: (...args: unknown[]) => commitSignedOrder(...(args as [])) }));
 
 const { useOrderCommitmentFlow } = await import("@/lib/checkout/orderCommitmentFlow");
 
@@ -182,7 +173,7 @@ function payloadFor(
     return { commitment, agreement, buyerSig: OTHER_SIGNATURE };
 }
 
-const signed = (p: CommitmentPayload): CommitmentPayload => ({ ...p, sellerSig: `0x${"33".repeat(65)}` as Hex });
+const signed = (p: CommitmentPayload): CommitmentPayload => ({ ...p, sellerSig: SELLER_SIGNATURE });
 
 /** Both the accept and the commit of `d`'s order are refused as not read, and nothing is sent. */
 async function expectNotRead(d: ReturnType<typeof design>) {

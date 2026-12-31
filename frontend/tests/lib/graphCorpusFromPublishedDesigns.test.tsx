@@ -13,7 +13,8 @@
  * with its hydrated document, when the test releases it, and refuses the other.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { COORDINATOR, CORE, VERIFIER, BUYER, SELLER } from "../support/parties";
+import "../support/partyContractsResolved";
+import { COORDINATOR, CORE, BUYER, SELLER } from "../support/parties";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { orderCommittedLog, word } from "./__fixtures__/coreLogs";
 import { loadedDesign } from "../support/processDesignChoice";
@@ -37,8 +38,6 @@ const { fetchHydratedMock, PUBLISHED } = vi.hoisted(() => {
     };
 });
 
-vi.mock("@/lib/core/contracts", async (importOriginal) =>
-    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: VERIFIER }, coordinator: () => COORDINATOR, batchVerifier: () => VERIFIER }));
 vi.mock("@/lib/core/witnessContent", () => ({ fetchWitnessContent: async () => null }));
 vi.mock("@/lib/registries/useProcessDesignRegistry", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/useProcessDesignRegistry")>()),

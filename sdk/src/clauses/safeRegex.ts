@@ -35,7 +35,8 @@
 //
 //   - the pattern is printable ASCII (0x20–0x7E);
 //   - atoms: a literal, `.`, a class `[...]`, a group `(...)` or `(?:...)`,
-//     `\d \D \w \W \s \S`, and an escaped punctuation character;
+//     `\d \D \w \W \s \S`, and an escaped punctuation character, any but
+//     `<`, `>` and `_` (`\<` is a word boundary in some engines);
 //   - assertions: `^`, `$`, `\b`, `\B`;
 //   - alternation `|`;
 //   - quantifiers, after an atom only: `*`, `+`, `?`, `{n}`, `{n,}`, `{n,m}`
@@ -52,7 +53,8 @@
 //     other way, and still too large;
 //   - a class holds literals, ranges `a-z` between two literals, the six
 //     letter escapes, escaped punctuation, and `-` first or last; it is never
-//     empty, and holds no `[`, no `&&`, `--` or `~~`.
+//     empty, and holds no `[`, and no two unescaped `&`, `-` or `~` side by
+//     side, a range's end included.
 //
 // `isPortablePattern` is the SDK's statement of that core. A spec whose
 // pattern is outside the core does not parse. A patterned field's VALUE is
@@ -73,8 +75,8 @@ export const MAX_PATTERN_EXPANSION = 4096;
  *  1,024 characters; a pattern of size 10 on 419,430. */
 export const MAX_PATTERN_WORK = 1 << 22;
 /** Largest work one content may cost its patterns: the sum, over every
- *  value a pattern is run on, of its length times its pattern's expanded
- *  size (`validateContent`). Past it the content is refused. It admits some
+ *  value a pattern is run on, of its length (an empty value counts one) times
+ *  its pattern's expanded size (`validateContent`). Past it the content is refused. It admits some
  *  1,900 values under a 32-byte-hash pattern (size 132, 66 characters). */
 export const MAX_CONTENT_PATTERN_WORK = 1 << 24;
 
@@ -116,6 +118,8 @@ function scanClass(pattern: string, start: number): number {
             // A range: a plain literal on each side, in order.
             if (rangeFrom === null || next === undefined || next === "\\" || next === "[" || next === "-") return -1;
             if (next.charCodeAt(0) < rangeFrom.charCodeAt(0)) return -1;
+            // `!-&&` ends its range on the first of the two: still a pair.
+            if ((next === "&" || next === "~") && pattern[i + 2] === next) return -1;
             rangeFrom = null;
             i += 2;
             // The character after a range starts afresh: `a-z-9` is no range.

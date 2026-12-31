@@ -13,7 +13,8 @@
  *   - `unserved`: the node does not serve `eth_simulateV1` (JSON-RPC
  *     method not found, -32601, or method not supported, -32004);
  *   - `failed`: the node answered with an error, a step reverted inside the
- *     simulation, or the answer had another shape; the reason says which;
+ *     simulation, a step marked as a token transfer was refused by the word it
+ *     returned, or the answer had another shape; the reason says which;
  *   - `delta`: the balance after the steps less the balance before.
  */
 
@@ -32,6 +33,9 @@ export interface BalanceTraceStep {
     value?: bigint;
     /** How a failure names the step, e.g. "the transaction". */
     label: string;
+    /** The call is an ERC-20 `transfer` or `transferFrom`: what it returned is
+     *  read as the Core reads it (`transferRefusal`). */
+    transfer?: true;
 }
 
 export type BalanceTrace =
@@ -67,6 +71,20 @@ function balanceWord(call: SimulatedCall | undefined): bigint | null {
     if (call?.status !== "0x1") return null;
     if (!isBytes32Hex(call.returnData)) return null;
     return BigInt(call.returnData);
+}
+
+/**
+ * Why a simulated `transfer` or `transferFrom` that did not revert is refused
+ * by what it returned, or null when it went through. The Core transfers with
+ * SafeERC20, which reverts unless the token returned nothing at all, as some
+ * tokens do, or a first word equal to 1.
+ */
+export function transferRefusal(returnData: unknown): string | null {
+    if (returnData === "0x") return null;
+    const word = typeof returnData === "string" ? returnData.slice(0, 66) : undefined;
+    const value = isBytes32Hex(word) ? BigInt(word) : null;
+    if (value === 1n) return null;
+    return `returned ${value === 0n ? "false" : `${String(word)}, which is no boolean,`} in eth_simulateV1, which the Core's SafeERC20 refuses`;
 }
 
 /**
@@ -118,6 +136,8 @@ export async function traceBalanceDelta(
             const reason = typeof call?.error?.message === "string" ? `: ${call.error.message}` : "";
             return { kind: "failed", reason: `${steps[i]!.label} reverted in eth_simulateV1${reason}` };
         }
+        const refusal = steps[i]!.transfer === true ? transferRefusal(call.returnData) : null;
+        if (refusal !== null) return { kind: "failed", reason: `${steps[i]!.label} ${refusal}` };
     }
     const before = balanceWord(answered[0]);
     const after = balanceWord(answered[callCount - 1]);

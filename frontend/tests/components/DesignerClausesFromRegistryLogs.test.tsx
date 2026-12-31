@@ -15,7 +15,7 @@ import React from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import "../support/clauseSpecsLoaded";
 import { CLIENT } from "../support/parties";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { AGREEMENT_KIND, CLAUSE_KIND, type Hex } from "@figaro-protocol/sdk";
 
 vi.mock("@/lib/core/eventCache", async (importOriginal) => ({
@@ -30,20 +30,13 @@ vi.mock("@/lib/registries/useAgreementRegistry", async (importOriginal) => ({
     usePublishedAgreements: () => ({ read: { status: "present", value: [] }, refetch: async () => undefined }),
 }));
 
-import { AgreementDrawer } from "@/app/(tools)/processes/designer/_components/AgreementDrawer";
+import { renderDrawer } from "../support/drawer";
 import { ProcessDesignClausesPanel } from "@/app/(tools)/processes/designer/_components/ProcessDesignClausesPanel";
-import { createSyntheticRootOrder, startSyntheticSession } from "@/lib/designer/syntheticProcess";
 import { keyOf, primeClauseSpecs } from "../lib/primeClauseSpecs";
 import { clearNet, keyRegistered, keyWithdrawn, net } from "../support/registryNet";
 
 /** The list of keys registers `key` under `kind`, at a made-up URI. */
 const registered = (kind: Hex, key: Hex, blockNumber: bigint) => keyRegistered(kind, key, `ipfs://spec-of-${key.slice(2, 10)}`, blockNumber);
-
-function renderDrawer() {
-    const order = createSyntheticRootOrder(startSyntheticSession()).order;
-    render(<AgreementDrawer embedded order={order} onClose={() => {}} />);
-    fireEvent.click(screen.getByTestId("drawer-tab-registry"));
-}
 
 describe("the designer's surfaces offer what the list of keys holds under the clause kind", () => {
     beforeAll(async () => {

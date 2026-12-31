@@ -3,10 +3,10 @@
  * reason each is left out is beside the list in `app/sitemap.ts`.
  */
 
-import { readdirSync } from "node:fs";
 import path from "node:path";
 import { describe, it, expect } from "vitest";
 import sitemap from "@/app/sitemap";
+import { pageRouteSegments, routeOf } from "./__fixtures__/sourceTree";
 
 const APP = path.resolve(__dirname, "../../app");
 
@@ -21,9 +21,7 @@ const LEFT_OUT = [
 ];
 
 /** The route of each `page.tsx`; a folder in parentheses is no part of it. */
-const PAGES = readdirSync(APP, { recursive: true, encoding: "utf8" })
-    .filter((file) => path.basename(file) === "page.tsx")
-    .map((file) => `/${path.dirname(file).split(path.sep).filter((part) => part !== "." && !part.startsWith("(")).join("/")}`);
+const PAGES = pageRouteSegments(APP).map(routeOf);
 
 const LISTED = sitemap().map(({ url }) => new URL(url).pathname.replace(/(.)\/$/, "$1"));
 

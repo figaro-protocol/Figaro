@@ -58,11 +58,7 @@ const h = vi.hoisted(() => ({
     wallet: { address: undefined as string | undefined, isConnected: false },
 }));
 
-vi.mock("next/navigation", () => ({
-    useRouter: () => ({ push: (p: string) => h.push.push(p), replace: () => undefined, prefetch: () => undefined }),
-    useSearchParams: () => h.search,
-    usePathname: () => "/processes/designer/new",
-}));
+vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/processes/designer/new", () => h.search, () => ({ push: (p) => h.push.push(p) })));
 // No public client: the gas ceilings are not read, so no order cap applies.
 // `useAccount` is here only so a test can connect a wallet between two mounts.
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => undefined }, { useAccount: () => h.wallet }));

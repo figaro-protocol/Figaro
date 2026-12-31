@@ -11,7 +11,7 @@
  * every page reads starts empty (`tests/lib/clauseSpecSource.test.ts`,
  * "starts empty — no bundled specs").
  */
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { treeSourceFiles } from "./__fixtures__/sourceTree";
@@ -42,13 +42,7 @@ function resolveSpecifier(file: string, spec: string): string | null {
 const insideSeedSet = (target: string): boolean =>
     SEED_SETS.some((dir) => target === dir || target.startsWith(dir + path.sep));
 
-function filesUnder(dir: string): string[] {
-    if (!existsSync(dir)) return [];
-    return readdirSync(dir).flatMap((name) => {
-        const full = path.join(dir, name);
-        return statSync(full).isDirectory() ? filesUnder(full) : [full];
-    });
-}
+const filesUnder = (dir: string): string[] => (existsSync(dir) ? treeSourceFiles(dir, ["."], () => true) : []);
 
 describe("no list is bundled: a page meets the registries' objects only through the network", () => {
     it("the scan reads the app's modules", () => {

@@ -95,6 +95,9 @@ NullOrder ==
 
 
 \* ── Helpers ──────────────────────────────────────────────────
+\* SetSum and SumSeq also stand in Sums.tla: change both. They stay here because
+\* scripts/export-tlc-traces.sh copies this module with MC.tla and MC.cfg alone
+\* into its work directory, where an EXTENDS of Sums would not resolve.
 \* Sum over a set using a function
 RECURSIVE SetSum(_,_)
 SetSum(S, f) ==
@@ -106,6 +109,8 @@ SetSum(S, f) ==
 RECURSIVE SumSeq(_)
 SumSeq(s) == IF s = <<>> THEN 0 ELSE Head(s) + SumSeq(Tail(s))
 
+\* RelayState.tla defines the same Range: change both. The two models extend no
+\* module of this repository in common.
 \* Set of elements in a sequence
 Range(s) == {s[i]: i \in 1 .. Len(s)}
 

@@ -10,6 +10,10 @@ import type { Listing } from "@/lib/registries/memberListing";
 /** A signature stand-in that is not the wallet's (`WALLET_SIGNATURE`,
  *  ./wagmiMock), so a test tells the two parties' signatures apart. */
 export const OTHER_SIGNATURE: Hex = `0x${"22".repeat(65)}`;
+/** The stand-in for a seller's signature beside the buyer's `OTHER_SIGNATURE`, or for a race winner's. */
+export const SELLER_SIGNATURE: Hex = `0x${"33".repeat(65)}`;
+/** The token of the orders below, unless a test names another. */
+export const ORDER_TOKEN: Hex = `0x${"ab".repeat(20)}`;
 
 /** The EIP-712 signature `account` makes over `commitment` under the domain
  *  of `contract` (the Core, or a batch verifier) on `chainId`: a real one,
@@ -47,7 +51,7 @@ export function oneItemOrder(
     }, specSource());
     const agreement = terms.agreement ? terms.agreement(built) : built;
     const commitment = madeUpCommitment({
-        buyer, seller, token: `0x${"ab".repeat(20)}`,
+        buyer, seller, token: ORDER_TOKEN,
         payment, runningTotal: payment,
         checkoutHash: computeCheckoutHash(agreement),
         commitDeadline: 9_999_999_999n,
@@ -70,7 +74,7 @@ export function signedOrder(
     return {
         commitment: { ...order.commitment, ...over }, agreement: order.agreement,
         ...(signatures.buyer ? { buyerSig: OTHER_SIGNATURE } : {}),
-        ...(signatures.seller ? { sellerSig: `0x${"33".repeat(65)}` as Hex } : {}),
+        ...(signatures.seller ? { sellerSig: SELLER_SIGNATURE } : {}),
     };
 }
 

@@ -11,12 +11,7 @@ import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ABSENT, present } from "@/lib/shared/networkRead";
 import { CHECKOUT } from "../support/parties";
-
-const AGREEMENT = { clauses: [{ clause: "0xc1" }] };
-
-const fetchAgreement = vi.fn();
-vi.mock("@/lib/core/agreementFetch", () => ({ fetchAgreement: (...a: unknown[]) => fetchAgreement(...a) }));
-
+import { AGREEMENT, fetchAgreement } from "../support/agreementReads";
 import { useProcessAgreements } from "@/hooks/useProcessAgreements";
 import { freshAgreementStores } from "../support/browserState";
 import { deferred } from "../support/readStates";

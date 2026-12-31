@@ -9,6 +9,17 @@ import { hexEqual } from "@figaro-protocol/sdk";
 export { ZERO_BYTES32, ZERO_PROCESS_ID, isBytes32Hex } from "@figaro-protocol/sdk";
 export { hexEqual };
 
+/** The items whose address none before them has, letter case ignored, in order. */
+export function firstOfEachAddress<T>(items: readonly T[], addressOf: (item: T) => string): T[] {
+    const seen = new Set<string>();
+    return items.filter((item) => {
+        const key = addressOf(item).toLowerCase();
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+    });
+}
+
 /**
  * True when a hex string carries no bytes — `null`, `undefined`, `""`, or the
  * bare `"0x"` prefix. Sentinel values like `ZERO_BYTES32` (zero-valued bytes32)

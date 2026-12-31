@@ -193,25 +193,21 @@ jobs:
               env:
                   FOUNDRY_FUZZ_SEED: "0x1"
               run: |
-                  # A step's shell is bash -e: without +e a non-zero exit ends the step
-                  # before `code` records it, and every step that reads `code` is lost.
+                  # A step's shell is bash -e: without +e a database that was not
+                  # written or copied would fail the step.
                   set +e -uo pipefail
                   out="$RUNNER_TEMP/necessist"
                   mkdir -p "$out"
                   if [ "$SUITE" = "foundry" ]; then
                       mkdir -p node_modules
-                      necessist --framework foundry --verbose --timeout 600 "$FILE" > "$out/console.log" 2>&1
-                      code=$?
+                      bash "$GITHUB_WORKSPACE/scripts/run-recorded.sh" "$out/console.log" 40 necessist --framework foundry --verbose --timeout 600 "$FILE"
                       db=necessist.db
                   else
-                      (cd prover && necessist --framework rust --verbose --timeout 900 "$FILE") > "$out/console.log" 2>&1
-                      code=$?
+                      (cd prover && bash "$GITHUB_WORKSPACE/scripts/run-recorded.sh" "$out/console.log" 40 necessist --framework rust --verbose --timeout 900 "$FILE")
                       db=prover/necessist.db
                   fi
-                  tail -40 "$out/console.log"
                   [ -f "$db" ] && cp "$db" "$out/necessist.db"
                   sed 's/\x1b\[[0-9;]*m//g' "$out/console.log" | grep -E '^[^ ]+:[0-9]+:[0-9]+-[0-9]+:[0-9]+: .* passed$' > "$out/passed.txt" || true
-                  echo "code=$code" >> "$GITHUB_OUTPUT"
                   exit 0
 
             # necessist writes each removal into the test file and restores

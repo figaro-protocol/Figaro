@@ -44,7 +44,7 @@ import React from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import "../support/orderPageReads";
 import "../support/orderPageNothingFiled";
-import { BUYER, COORDINATOR, CORE, ORDER, PROCESS, RETIRED_VERIFIER, SELLER, SELLER_2, VERIFIER } from "../support/parties";
+import { BUYER, COORDINATOR, CORE, ORDER, PROCESS, RETIRED_VERIFIER, SELLER, SELLER_2, STRANGER, VERIFIER } from "../support/parties";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { emitsFrom } from "../support/historyViewMock";
 import { statusBody, stubRelayFetch } from "../support/batchPaymentMock";
@@ -371,7 +371,7 @@ describe("/orders/view on the batch path, with two relays that pass and none set
 
 describe("/orders/view on the batch path, for a wallet that is neither party", () => {
     it("offers no resolve and no attestation", async () => {
-        await openOrderAs("0x00000000000000000000000000000000000000e7", VERIFIER);
+        await openOrderAs(STRANGER, VERIFIER);
         // The buyer's resolve shows once the relay check lands, well within
         // this wait (the first case of this file); a stranger's never does.
         await act(async () => { await new Promise((r) => setTimeout(r, 1500)); });
@@ -465,7 +465,7 @@ describe.each([
     });
 
     it("a connected wallet that is neither party is offered no resolve and no attestation", async () => {
-        await openOrderAs("0x00000000000000000000000000000000000000e7", CORE);
+        await openOrderAs(STRANGER, CORE);
         // The seller's card shows within this wait (the case below); a
         // stranger's never does.
         await act(async () => { await new Promise((r) => setTimeout(r, 1500)); });

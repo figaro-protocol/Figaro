@@ -41,6 +41,7 @@ vi.mock("@/lib/semantic/deriveProcessModelFromRuntime", () => ({
 }));
 import { useSemanticProcessWorkspace } from "@/hooks/useSemanticProcessWorkspace";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
+import { flushReads } from "../support/readStates";
 
 const MODEL = { capabilities: [{ id: "attest" }], orders: [] };
 
@@ -53,7 +54,7 @@ describe("useSemanticProcessWorkspace — failed reads take no action", () => {
         mocks.derive.mockReturnValue(MODEL);
         const { result } = renderHook(() => useSemanticProcessWorkspace({ processId: PROCESS }));
         await waitFor(() => expect(mocks.attestations).toHaveBeenCalled());
-        await new Promise((r) => setTimeout(r, 20));
+        await flushReads(20);
         expect(result.current.processModel).toBeNull();
         expect(result.current.runtimeCapabilities).toEqual([]);
         // The model is derived from what was read, never from a stand-in empty list.

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { BaseFigureProps } from "@/components/figures/BaseFigureProps";
+import { bondChain } from "@/components/figures/bondChain";
 import { FigureFrame } from "@/components/figures/FigureFrame";
 
 interface ProcessTopologyLeg {
@@ -61,22 +62,12 @@ export function ProcessTopologyFigure({
     figureDesc,
     caption,
 }: ProcessTopologyFigureProps) {
-    // The running total through leg i, summed left to right.
-    const nodes = legs.map((leg, i) => {
-        const running = legs.slice(0, i + 1).reduce((sum, l) => sum + l.payment, 0);
-        return {
-            ...leg,
-            index: i + 1,
-            cumulative: running,
-            sellerBond: 2 * running,
-            buyerBond: 2 * leg.payment,
-            y: TOP + i * ROW_H,
-        };
-    });
+    const nodes = bondChain(legs).map((leg, i) => ({ ...leg, index: i + 1, y: TOP + i * ROW_H }));
 
     const finalCumulative = nodes[nodes.length - 1].cumulative;
     const cohortBonds = nodes.reduce((s, n) => s + n.sellerBond, 0);
-    const buyerBonds = 2 * finalCumulative;
+    // Twice the final total: the last seller's bond, and all the buyer's together.
+    const finalBond = nodes[nodes.length - 1].sellerBond;
 
     const hubTop = TOP - 8;
     const hubBottom = nodes[nodes.length - 1].y + 8;
@@ -171,7 +162,7 @@ export function ProcessTopologyFigure({
                         <rect
                             x={BAR_X}
                             y={node.y - 8}
-                            width={(node.sellerBond / (2 * finalCumulative)) * BAR_W}
+                            width={(node.sellerBond / finalBond) * BAR_W}
                             height="8"
                             rx="2"
                             className="fill-default-strong"
@@ -185,7 +176,7 @@ export function ProcessTopologyFigure({
                 {/* Aggregate postures */}
                 <line x1="22" y1={hubBottom + 22} x2="378" y2={hubBottom + 22} className="stroke-default" strokeWidth="1" />
                 <text x="22" y={hubBottom + 40} fontSize="9.5" className="fill-ink-body">
-                    {buyerLabel} locks 2P on every order — {fmt(unit, buyerBonds)} in all (2 × {fmt(unit, finalCumulative)}).
+                    {buyerLabel} locks 2P on every order — {fmt(unit, finalBond)} in all (2 × {fmt(unit, finalCumulative)}).
                 </text>
                 <text x="22" y={hubBottom + 54} fontSize="9.5" className="fill-ink-body">
                     {nodes.length === 1
@@ -193,7 +184,7 @@ export function ProcessTopologyFigure({
                         : `The ${nodes.length} sellers together lock ${fmt(unit, cohortBonds)} — each against G at its own commit.`}
                 </text>
                 <text x="22" y={hubBottom + 70} fontSize="9" className="fill-ink-muted">
-                    G is monotonic, so the last to commit always bonds 2 × {fmt(unit, finalCumulative)} = {fmt(unit, 2 * finalCumulative)}.
+                    G is monotonic, so the last to commit always bonds 2 × {fmt(unit, finalCumulative)} = {fmt(unit, finalBond)}.
                 </text>
                 <text x="22" y={hubBottom + 84} fontSize="9" className="fill-ink-muted">
                     Every edge runs to the buyer; no edge joins one seller to another.

@@ -70,6 +70,7 @@ vi.mock("@/components/members/OnboardingCatalogForm", () => ({ OnboardingCatalog
 import { MemberEditStep } from "@/components/members/MemberEditGate";
 import { MemberEditCatalog } from "@/components/members/MemberEditCatalog";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
+import { flushReads } from "../support/readStates";
 
 afterEach(() => {
     cleanup();
@@ -103,7 +104,7 @@ describe.each(EDITORS)("$name — the gas cost of updateProfile while it is sent
 
     it("shows nothing, and reads nothing, while no call is sent", async () => {
         renderEditor();
-        await new Promise((r) => setTimeout(r, 0));
+        await flushReads();
         expect(screen.queryByTestId("member-profile-update-gas-cost")).toBeNull();
         expect(e.estimated).toEqual([]);
     });

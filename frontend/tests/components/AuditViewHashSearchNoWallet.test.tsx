@@ -11,6 +11,7 @@ import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 // No wallet is connected: the network module names no address.
 import { coreLogs, FIRST_ORDER, firstOrderLog, strangerOrderLog } from "../support/auditCoreLogsNet";
+import "../support/auditPageNoPanels";
 import { PROCESS, TWO_NOTE_AGREEMENT } from "../support/parties";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { word } from "../lib/__fixtures__/coreLogs";
@@ -20,9 +21,6 @@ const net = vi.hoisted(() => ({ params: new URLSearchParams() }));
 vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/audit/view", () => net.params));
 vi.mock("@/lib/core/agreementFetch", () => ({ fetchAgreement: async () => ({ status: "absent" }) }));
 vi.mock("@/app/(app)/audit/_components/ProcessFinancialsView", () => ({ ProcessFinancialsView: () => null }));
-vi.mock("@/app/(app)/audit/_components/ProcessClauseEvidence", () => ({ ProcessClauseEvidence: () => null }));
-vi.mock("@/components/runtime/RecoursePanel", () => ({ RecoursePanel: () => null }));
-vi.mock("@/components/runtime/AgreementPinErasure", () => ({ AgreementPinErasure: () => null }));
 
 import { computeCheckoutHash, withholdClauseContent, type Agreement } from "@figaro-protocol/sdk";
 import { ProcessAuditClient } from "@/app/(app)/audit/view/ProcessAuditClient";

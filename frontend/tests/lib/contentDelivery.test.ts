@@ -30,9 +30,8 @@ import {
 } from "@/lib/data/handoff/contentDelivery";
 import { requestAddressDetail } from "@/lib/data/handoff/addressDetail";
 import { decryptCeremonyBlob, sendCeremonyBlob } from "@/lib/data/handoff/ceremony";
-import { BUYER_ACCOUNT, SELLER_ACCOUNT, buyerSign, recordingChannel, sellerSign } from "../support/recordingChannel";
+import { BUYER_ACCOUNT, SELLER_ACCOUNT, buyerSign, expectAbsenceOnWrongKeyOrBlob, recordingChannel, sellerSign } from "../support/recordingChannel";
 import { authoredSpec } from "./primeClauseSpecs";
-import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 
 const SELLER = SELLER_ACCOUNT.address;
 const BUYER = BUYER_ACCOUNT.address;
@@ -118,18 +117,7 @@ describe("the content-delivery ceremony", () => {
             myAddress: SELLER, recipientAddress: BUYER, orderId: ORDER,
             recipientPubKeyHex: buyerPub, artifact: ARTIFACT, signAuth: sellerSign,
         });
-        // An eavesdropper (fresh keypair, different address) gets nothing.
-        const eavesdropper = await decryptContentDelivery({
-            myAddress: ANVIL_ACCOUNTS[5], orderId: ORDER,
-            blobB64,
-        });
-        expect(eavesdropper).toBeNull();
-        // A corrupted blob is absence too.
-        const corrupted = await decryptContentDelivery({
-            myAddress: BUYER, orderId: ORDER,
-            blobB64: blobB64.slice(0, -4) + "AAAA",
-        });
-        expect(corrupted).toBeNull();
+        await expectAbsenceOnWrongKeyOrBlob((opened) => decryptContentDelivery({ ...opened, orderId: ORDER }), BUYER, blobB64);
         // contentHashOfBytes is the keccak-256 of the bytes: the digest of the
         // artifact above, fixed here.
         expect(contentHashOfBytes(ARTIFACT.bytes)).toBe("0x443b39c1bf7f73a45b5e6a32b8cf4a803d0c658c9eea9cd86ea0146425a1f7ad");

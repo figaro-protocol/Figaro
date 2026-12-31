@@ -11,15 +11,13 @@
  * that records what it is asked.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/partyContracts";
+import { BUYER, CORE, SELLER } from "../support/parties";
 import { renderHook, waitFor } from "@testing-library/react";
 import { orderCommittedLog, word, type FixtureLog } from "./__fixtures__/coreLogs";
 import { connectedWalletClient, nodeAnswer, walletTransport } from "../support/scanEndpoint";
 
-const { CORE, VERIFIER, BUYER, SELLER, SCAN_URL, chain, scan, wallet } = vi.hoisted(() => ({
-    CORE: "0x1111111111111111111111111111111111111111",
-    VERIFIER: "0x2222222222222222222222222222222222222222",
-    BUYER: "0x00000000000000000000000000000000000000b1" as const,
-    SELLER: "0x00000000000000000000000000000000000000a1" as const,
+const { SCAN_URL, chain, scan, wallet } = vi.hoisted(() => ({
     SCAN_URL: "https://scan.example/rpc",
     // The logs the chain holds, served by every endpoint that answers.
     chain: { logs: [] as FixtureLog[] },
@@ -48,8 +46,6 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock(
     { address: () => BUYER, client: () => walletFirstClient.client },
     { useWatchContractEvent: () => undefined },
 ));
-vi.mock("@/lib/core/contracts", async (importOriginal) =>
-    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: VERIFIER } }));
 
 import { connectorFirstTransport } from "@/lib/shared/connectors";
 import { useWalletProcessRows } from "@/lib/core/walletProcessQueries";

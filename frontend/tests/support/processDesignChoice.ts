@@ -35,6 +35,9 @@ export function processDesignChoice(over: Partial<ProcessDesignChoice> = {}): Pr
     } as ProcessDesignChoice;
 }
 
+/** The process designs read, answered with none. One object across renders, as the hook keeps it. */
+export const NO_PROCESS_DESIGNS = { read: { status: "present" as const, value: [] as ProcessDesignChoice[] }, refetch: () => undefined };
+
 /** The process designs read, answered with the one design `over` names. */
 export const loadedChoices = (over: Partial<ProcessDesignChoice>) => ({
     read: { status: "present" as const, value: [processDesignChoice(over)] },

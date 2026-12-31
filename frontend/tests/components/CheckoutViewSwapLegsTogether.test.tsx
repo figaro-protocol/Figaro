@@ -50,13 +50,11 @@ vi.mock("@/lib/composability/useFundingMargin", async (importOriginal) => ({
     useFundingMargin: (await import("../support/checkoutPageMock")).recordedMargin(H),
 }));
 vi.mock("@/lib/core/useTokenApproval", () => ({ default: () => ({ needsApproval: () => false, allowanceKnown: true }) }));
-vi.mock("@/hooks/useApproveThenAct", () => ({ useApproveThenAct: () => ({ runWithApproval: (_amount: unknown, act: () => void) => act() }) }));
-vi.mock("@/hooks/useTokenSymbol", () => ({ useTokenSymbol: () => ({ data: undefined }) }));
-vi.mock("@/lib/core/useTokenBalance", () => ({ default: () => ({ read: { status: "present", value: 10n ** 30n }, refetch: () => {} }) }));
 vi.mock("@/components/runtime/DispatchRacePanel", () => ({ DispatchRacePanel: () => null }));
 vi.mock("@/app/(app)/s/checkout/_components/SwapFundingPanel", () => ({ SwapFundingPanel: () => null }));
 
 import "../support/checkoutPageQuiet";
+import "../support/checkoutActsAtOnce";
 import { CheckoutView } from "@/app/(app)/s/checkout/_components/CheckoutView";
 
 describe("CheckoutView — the swap legs of one checkout", () => {

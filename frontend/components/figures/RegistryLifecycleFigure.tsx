@@ -1,5 +1,6 @@
 import type { BaseFigureProps } from "@/components/figures/BaseFigureProps";
 import { ArrowMarker } from "@/components/figures/ArrowMarker";
+import { AbsentStep } from "@/components/figures/AbsentStep";
 import { FigureFrame } from "@/components/figures/FigureFrame";
 import { TextLines } from "@/components/figures/TextLines";
 
@@ -277,10 +278,7 @@ export function RegistryLifecycleFigure({
 
                             {machine.nonTransition && (
                                 <g>
-                                    <g transform={`translate(${x + 16}, ${lastStateBottom + 12})`}>
-                                        <circle r="6" className="fill-paper stroke-ink-faint" strokeWidth="1.25" />
-                                        <line x1="-4" y1="4" x2="4" y2="-4" className="stroke-ink-faint" strokeWidth="1.25" />
-                                    </g>
+                                    <AbsentStep x={x + 16} y={lastStateBottom + 12} r={6} reach={4} />
                                     <TextLines lines={machine.nonTransition} x={x + 27} y={lastStateBottom + 9} leading={9} fontSize="7" className="fill-ink-muted" />
                                 </g>
                             )}

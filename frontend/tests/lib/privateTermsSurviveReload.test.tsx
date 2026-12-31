@@ -26,9 +26,9 @@ import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 import { freshAgreementStores } from "../support/browserState";
 import { privateGradeClause } from "../support/privateGradeClause";
 import { SELLER, SELLER_2 as OTHER } from "../support/parties";
+import { ORDER_TOKEN as TOKEN } from "../support/signedOrder";
 
 const BUYER = ANVIL_ACCOUNTS[5] as Hex;
-const TOKEN = `0x${"ab".repeat(20)}` as Hex;
 const CHAIN_ID = 31337;
 
 const PRIVATE = privateGradeClause("test-reload-private");

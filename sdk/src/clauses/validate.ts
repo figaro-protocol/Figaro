@@ -80,8 +80,9 @@ const ISO_DATETIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2
 
 /**
  * The pattern work one content has spent: the sum, over every value a
- * pattern is run on, of the value's length in UTF-16 units times the
- * pattern's expanded size. Values are visited in one order: a spec's fields
+ * pattern is run on, of the value's length in UTF-16 units (an empty value
+ * counts one, since its pattern still runs) times the pattern's expanded
+ * size. Values are visited in one order: a spec's fields
  * in the order it declares them, an array's items by index, depth first.
  * When the next value would take the total past MAX_CONTENT_PATTERN_WORK,
  * the content is refused once, at `$`, and no further pattern runs. The
@@ -139,7 +140,7 @@ function validateString(
         } else if (!isPrintableAscii(value)) {
             errors.push({ path, message: `string does not match pattern ${spec.pattern}` });
         } else if (!work.refused) {
-            const cost = value.length * size;
+            const cost = Math.max(value.length, 1) * size;
             if (work.total + cost > MAX_CONTENT_PATTERN_WORK) {
                 work.refused = true;
                 errors.push({ path: "$", message: CONTENT_WORK_REFUSAL });

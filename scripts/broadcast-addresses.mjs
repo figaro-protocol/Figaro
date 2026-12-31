@@ -23,6 +23,7 @@ import fs from "node:fs";
 import { VERIFIED_CONTRACTS } from "./verify-etherscan.mjs";
 import { isProgram } from "./run-as-program.mjs";
 import { takeFlag } from "./cli-args.mjs";
+import { lower } from "./same-hex.mjs";
 
 /** Record key → the line the script prints for it. */
 export const PRINTED_NAMES = {
@@ -34,7 +35,6 @@ export const PRINTED_NAMES = {
     witnessSwapAndCommitCoordinator: "NEXT_PUBLIC_WITNESS_SWAP_AND_COMMIT_COORDINATOR",
 };
 
-const lower = (s) => String(s).toLowerCase();
 
 /** record key → address, from a parsed broadcast run. Throws an Error naming the fault. */
 export function addressesFromBroadcast(run, { chainId } = {}) {

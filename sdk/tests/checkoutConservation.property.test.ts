@@ -94,7 +94,10 @@ const priceArb = fc
     .map(({ decimals, whole, frac }) => ({
         decimals,
         price: frac.length > 0 ? `${whole}.${frac.join("")}` : `${whole}`,
-    }));
+    }))
+    // A listed price of zero is refused (`unpriceable-price`), as FigaroCore
+    // refuses a payment of zero; these properties are of prices above it.
+    .filter(({ price }) => /[1-9]/.test(price));
 
 // ── Properties ──────────────────────────────────────────────────────────────
 

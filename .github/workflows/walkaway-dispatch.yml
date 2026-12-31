@@ -226,12 +226,13 @@ jobs:
                   STRANGER_KEY: ${{ secrets.WALKAWAY_STRANGER_KEY }}
               run: |
                   set -euo pipefail
+                  source scripts/deploy-common.sh # same_hex
                   chain=$(cast chain-id --rpc-url "$RPC_URL")
                   record="${RECORD_INPUT:-deployments/$chain.json}"
                   [ -f "$record" ] || { echo "::error::no deployment record at $record"; exit 1; }
                   [ "$(jq -r .chainId "$record")" = "$chain" ] || { echo "::error::$record is chain $(jq -r .chainId "$record"), the RPC answers for $chain"; exit 1; }
                   named=$(jq -r .batchVerifier "$record")
-                  [ "${named,,}" = "${VERIFIER,,}" ] || { echo "::error::$record names the verifier $named, not $VERIFIER"; exit 1; }
+                  same_hex "$named" "$VERIFIER" || { echo "::error::$record names the verifier $named, not $VERIFIER"; exit 1; }
                   plan="deployments/$chain.expected.json"
                   [ -f "$plan" ] || { echo "::error::no expectations file at $plan: the token the order is paid in and the wallets the stranger must not be are read there"; exit 1; }
                   buyer=$(cast wallet address --private-key "$BUYER_KEY")
@@ -245,7 +246,7 @@ jobs:
                   # stranger nor the opening relay is one of them.
                   for w in $(jq -r '.wallets[] | strings' "$plan") $(jq -r '.daoTreasury // empty' "$record"); do
                       for k in "$relay" "$stranger"; do
-                          [ "${w,,}" != "${k,,}" ] || { echo "::error::$k is a wallet $plan names; the walkaway runs from keys of its own"; exit 1; }
+                          ! same_hex "$w" "$k" || { echo "::error::$k is a wallet $plan names; the walkaway runs from keys of its own"; exit 1; }
                       done
                   done
                   {

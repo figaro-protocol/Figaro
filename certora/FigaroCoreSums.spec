@@ -116,6 +116,11 @@ ghost mapping(bytes32 => address) tokenOfOrder;
 
 ghost bytes32 lastCommitted;
 
+// TokenOpsVerification.spec and BatchVerifierTokenOps.spec model the same
+// transfers; change how a transfer moves a balance in all three. CVL can import
+// a spec, but the models differ: these summaries also keep the bond sums the
+// invariants read, the first has no token key, the second flags a shortfall.
+
 // A payout: the Core is the sender (SafeERC20.safeTransfer from the Core).
 function summarizeSafeTransfer(address token, address to, uint256 value) {
     require balance[token][currentContract] >= to_mathint(value);
@@ -266,6 +271,9 @@ invariant theCoreHoldsExactlyTheOpenBonds(address t)
 // Property 1: the running total is the sum of the payments
 // ═══════════════════════════════════════════════════════════════════
 
+// The three rules of this section imply `runningTotalMonotonic` of
+// FigaroCore.spec, which stays as that spec's one rule for the claim on
+// FigaroCore itself; a change to how the running total moves changes both files.
 rule commitAddsItsPaymentToTheRunningTotal(bytes32 p) {
     requireInvariant anUnknownProcessIsEmpty(p);
 
@@ -362,6 +370,11 @@ function shareOf(address a, address buyer, CommitmentTypes.Commitment c) returns
     return asSeller + asBuyer + asCore;
 }
 
+// This rule also covers what `resolveSingleOrderPayout`,
+// `resolveSingleOrderConservation` and `resolveSingleOrderPayoutBuyerIsSeller`
+// of TokenOpsVerification.spec assert, which stay as that spec's statement of
+// resolve on FigaroCore itself; a change to the payouts changes both files.
+//
 // Every account, the Core and any seller or buyer among them, moves by
 // exactly the sum of its shares over the listed orders: each seller gets
 // 2 * runningTotal + payment per order it sold, the buyer its payment per

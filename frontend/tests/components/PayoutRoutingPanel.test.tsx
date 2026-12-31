@@ -54,6 +54,7 @@ vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ 
 
 import { PayoutRoutingPanel } from "@/components/runtime/PayoutRoutingPanel";
 import { STORAGE_REFUSED_SETTING } from "@/lib/shared/storage";
+import { flushReads } from "../support/readStates";
 
 const ROUTER = "0x00000000000000000000000000000000000d15e5" as const;
 
@@ -98,7 +99,7 @@ describe("PayoutRoutingPanel", () => {
         allowance.known = false;
         render(<PayoutRoutingPanel token={TOKEN} />);
         fillOneLeg("1.5");
-        await new Promise((r) => setTimeout(r, 0));
+        await flushReads();
         expect(screen.queryByTestId("payout-routing-gas-cost")).toBeNull();
         expect(screen.queryByTestId("payout-routing-gas-cost-reading")).toBeNull();
         expect(estimated).toEqual([]);

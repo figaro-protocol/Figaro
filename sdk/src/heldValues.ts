@@ -13,7 +13,8 @@
  * The outcome of one hint on one chain (`readHeldValuesOutcome`):
  *   - `unhinted`: the hint gives no contracts for the chain, so it says
  *     nothing about it;
- *   - `unread`: the reader standard is unknown here, or the read failed;
+ *   - `unread`: the reader standard is unknown here, or the read failed or
+ *     could not be read to its end;
  *   - `held`: the values the reader found, in the hint's order.
  * `readHeldValues` folds that into what a checkout offers: every value for
  * `unhinted`, none for `unread`.
@@ -25,9 +26,12 @@
  * court). A value lists the names of its court from the root of the dispute
  * courts down; the root is named alone, and any other court by the names of
  * the courts above it below the root, then its own. A value is held when
- * exactly one court of the chain carries that list. A court whose policy
- * cannot be read has no name, so no value finds it, and a court whose parents
- * do not lead to the root is no value's court.
+ * exactly one court of the chain carries that list. A court with no policy, or
+ * whose policy gives no name, has no name, so no value finds it, and a court
+ * whose parents do not lead to the root is no value's court. A policy that
+ * cannot be read leaves the whole hint `unread`: that court may be the one a
+ * value names, or a second one of the same name. So does a list of more than
+ * `MAX_COURTS` courts, which is not read to its end.
  *   - `kleros-liquid-policy-courts`: a KlerosLiquid arbitrator. The root is
  *     court 0, the General Court.
  *   - `kleros-core-policy-courts`: a KlerosCore arbitrator. Court 0 is the
@@ -118,7 +122,7 @@ const POLICY_REGISTRY_ABI = [{
     outputs: [{ name: "", type: "string" }],
 }] as const;
 
-/** The most courts read from one arbitrator. */
+/** The most courts read from one arbitrator; a longer list is not read. */
 const MAX_COURTS = 256;
 
 /** The values held by an arbitrator whose court list `courtsAbi` reads and
@@ -133,7 +137,7 @@ async function readPolicyCourts(
     if (!arbitrator || !policyRegistry) throw new Error("the hint names no arbitrator or no policy registry");
 
     const parents: number[] = [];
-    for (let id = 0; id < MAX_COURTS; id++) {
+    for (let id = 0; ; id++) {
         let court: unknown;
         try {
             court = await ctx.readContract({ address: arbitrator, abi: courtsAbi, functionName: "courts", args: [BigInt(id)] });
@@ -141,24 +145,22 @@ async function readPolicyCourts(
             if (isPastTheEnd(err)) break;
             throw err;
         }
+        if (id >= MAX_COURTS) throw new Error(`the arbitrator holds more than ${MAX_COURTS} courts`);
         const parent = Array.isArray(court) ? court[0] : undefined;
         if (typeof parent !== "bigint" && typeof parent !== "number") throw new Error("a court read returned no parent");
         parents.push(Number(parent));
     }
 
     const names = await Promise.all(parents.map(async (_parent, id): Promise<string | undefined> => {
-        try {
-            const uri = await ctx.readContract({ address: policyRegistry, abi: POLICY_REGISTRY_ABI, functionName: "policies", args: [BigInt(id)] });
-            if (typeof uri !== "string" || uri === "") return undefined;
-            const doc = await ctx.fetchJson(uri);
-            const name = isPlainRecord(doc) ? doc.name : undefined;
-            return typeof name === "string" && name !== "" ? name : undefined;
-        } catch {
-            return undefined;
-        }
+        const uri = await ctx.readContract({ address: policyRegistry, abi: POLICY_REGISTRY_ABI, functionName: "policies", args: [BigInt(id)] });
+        if (typeof uri !== "string" || uri === "") return undefined;
+        const doc = await ctx.fetchJson(uri);
+        if (doc === null || doc === undefined) throw new Error(`the policy of court ${id} could not be read (${uri})`);
+        const name = isPlainRecord(doc) ? doc.name : undefined;
+        return typeof name === "string" && name !== "" ? name : undefined;
     }));
 
-    /** A court's names from the root down; null when one is unreadable or
+    /** A court's names from the root down; null when one has no name or
      *  the parents do not lead to the root. */
     const pathOf = (id: number): string[] | null => {
         if (id === root) return names[root] === undefined ? null : [names[root]];
@@ -249,14 +251,15 @@ export function parseHeldValuesHint(raw: unknown): HeldValuesHintParse {
     if (!isPlainRecord(raw.values)) {
         return { at: ".values", message: "must map each enum value to a non-empty list of non-empty strings" };
     }
-    const values: Record<string, readonly string[]> = {};
     for (const [value, names] of Object.entries(raw.values)) {
         if (!Array.isArray(names) || names.length === 0
             || names.some((n) => typeof n !== "string" || n.length === 0)) {
             return { at: `.values.${value}`, message: "must be a non-empty list of non-empty strings" };
         }
-        values[value] = names as string[];
     }
+    // `Object.fromEntries` keeps a value named `__proto__` as any other, where
+    // an assignment would set the map's prototype and drop it.
+    const values = Object.fromEntries(Object.entries(raw.values)) as Record<string, readonly string[]>;
     return { hint: { reader: raw.reader, contracts, values } };
 }
 
@@ -272,11 +275,11 @@ export function specHeldValues(rawSpec: unknown): {
     const raw = isPlainRecord(checkout) ? checkout.heldValues : undefined;
     if (raw === undefined) return { hints: {}, malformed: [] };
     if (!isPlainRecord(raw)) return { hints: {}, malformed: ["(the map itself)"] };
-    const hints: Record<string, HeldValuesHint> = {};
+    const hints: [string, HeldValuesHint][] = [];
     const malformed: string[] = [];
     for (const [field, entry] of Object.entries(raw)) {
         const parsed = parseHeldValuesHint(entry);
-        if ("hint" in parsed) hints[field] = parsed.hint; else malformed.push(field);
+        if ("hint" in parsed) hints.push([field, parsed.hint]); else malformed.push(field);
     }
-    return { hints, malformed };
+    return { hints: Object.fromEntries(hints), malformed };
 }

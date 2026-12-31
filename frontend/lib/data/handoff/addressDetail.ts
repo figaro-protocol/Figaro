@@ -40,7 +40,7 @@
  */
 import { keccak256, toHex } from "viem";
 import type { HandoffChannel } from "@figaro-protocol/sdk/handoff";
-import { openCeremonyBlob, requestCeremonyKey, sendCeremonyBlob, type SignChannelAuth } from "./ceremony";
+import { openCeremonyBlob, requestCeremonyKey, sendCeremonyBlob, type OrderCeremonyParams, type SignChannelAuth } from "./ceremony";
 
 export type { SignChannelAuth };
 
@@ -112,21 +112,11 @@ export function addressDetailAnchorRef(blobB64: string): `0x${string}` {
  *  precise pickup point the same way. Returns the public key sent. */
 export async function requestAddressDetail(
     channel: HandoffChannel,
-    params: {
-        myAddress: string;
-        recipientAddress: string;
-        orderId: string;
-        signAuth: SignChannelAuth;
-    },
+    params: OrderCeremonyParams,
 ): Promise<string> {
     // The address ceremony correlates on the BARE order hash (the content
     // ceremony scopes its own id — `./ceremony` owns the isolation rule).
-    return requestCeremonyKey(channel, {
-        myAddress: params.myAddress,
-        recipientAddress: params.recipientAddress,
-        ceremonyId: params.orderId,
-        signAuth: params.signAuth,
-    });
+    return requestCeremonyKey(channel, { ...params, ceremonyId: params.orderId });
 }
 
 /** Step 2 — the answering party encrypts ITS addressee block against the
@@ -135,23 +125,9 @@ export async function requestAddressDetail(
  *  answer anchors as a buyer attestation; a seller answer as a seller one). */
 export async function sendAddressDetail(
     channel: HandoffChannel,
-    params: {
-        myAddress: string;
-        recipientAddress: string;
-        orderId: string;
-        recipientPubKeyHex: string;
-        block: AddresseeBlock;
-        signAuth: SignChannelAuth;
-    },
+    params: OrderCeremonyParams & { recipientPubKeyHex: string; block: AddresseeBlock },
 ): Promise<{ blobB64: string }> {
-    return sendCeremonyBlob(channel, {
-        myAddress: params.myAddress,
-        recipientAddress: params.recipientAddress,
-        ceremonyId: params.orderId,
-        recipientPubKeyHex: params.recipientPubKeyHex,
-        plain: encodeAddresseeBlock(params.block),
-        signAuth: params.signAuth,
-    });
+    return sendCeremonyBlob(channel, { ...params, ceremonyId: params.orderId, plain: encodeAddresseeBlock(params.block) });
 }
 
 /** Step 3 — the receiving party decrypts a received blob with its own

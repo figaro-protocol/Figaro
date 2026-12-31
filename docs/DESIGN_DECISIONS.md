@@ -1597,7 +1597,8 @@ published format defines (`sdk/src/clauses/clause-spec.schema.json`,
 value whose length in UTF-16 units times its pattern's size is past
 `MAX_PATTERN_WORK` (4,194,304) is refused with its own reason, "string too long
 for pattern", without the pattern run. A whole content also has a budget,
-`MAX_CONTENT_PATTERN_WORK`, summed over its values in a fixed order
+`MAX_CONTENT_PATTERN_WORK`, summed over its values in a fixed order, an empty
+value counting as one unit long since its pattern still runs
 (the published definition, `sdk/src/clauses/clause-spec.schema.json` `pattern`, states the figure and
 the refusal). Every other value is run
 against its pattern, whatever the pattern's shape and the value's length.

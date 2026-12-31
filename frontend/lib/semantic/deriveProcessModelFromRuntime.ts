@@ -95,8 +95,11 @@ function roleCapabilities(
     // page's, read from the relays it knows.
 
     const normalized = _address?.toLowerCase();
-    const isBuyer = hexEqual(order.buyer, normalized);
-    const isSeller = hexEqual(order.seller, normalized);
+    // The viewer's own sides of the order: each attests as itself, the buyer's card ranked one above.
+    const sides = [
+        { party: "seller" as const, wallet: order.seller, precondition: "seller-of-active-order", rank: 0 },
+        { party: "buyer" as const, wallet: order.buyer, precondition: "buyer-of-active-order", rank: 1 },
+    ].filter((side) => hexEqual(side.wallet, normalized));
 
     // DERIVE means derive: this model READS the committed process — it never
     // alters it. The process shape is fixed by the process design the buyer selected
@@ -125,11 +128,10 @@ function roleCapabilities(
             if (!clauseIsProcessLog(clauseKey)) continue; // only attestations-article ladders are lifecycles
             const ladder = clauseLadderField(clauseKey);
             if (!ladder) continue;                                     // process-log clause without a declared ladder yet → nothing to advance
-            for (const party of ["seller", "buyer"] as const) {
-                if (party === "seller" ? !isSeller : !isBuyer) continue;
+            for (const { party, wallet, precondition, rank } of sides) {
                 const mine = orderAttestations.filter(
                     (a) => hexEqual(a.clauseId, clauseKey)
-                        && hexEqual(a.attester, party === "seller" ? order.seller : order.buyer),
+                        && hexEqual(a.attester, wallet),
                 );
                 const seen = new Set(mine.map((a) => a.stage));
                 const stage = ladder.values.findIndex((_v, i) => !seen.has(i));
@@ -165,9 +167,9 @@ function roleCapabilities(
                     mechanismId: "attestation-coordinator",
                     scopeType: "order",
                     scopeId: orderIdStr,
-                    preconditions: [party === "seller" ? "seller-of-active-order" : "buyer-of-active-order"],
+                    preconditions: [precondition],
                     riskLabel: "standard",
-                    uiPriority: party === "buyer" ? 76 : 75,
+                    uiPriority: 75 + rank,
                     source: runtimeSource(`${party} attests ${clauseKey} ${eventCode}`, capId),
                 });
             }
@@ -199,8 +201,7 @@ function roleCapabilities(
             for (const witness of clauseWitnessStages(clauseKey)) {
                 if (witness.stage < ladderLength) continue;
                 const title = getClauseSpec(clauseKey)?.title ?? clauseKey;
-                for (const party of ["seller", "buyer"] as const) {
-                    if (party === "seller" ? !isSeller : !isBuyer) continue;
+                for (const { party, precondition, rank } of sides) {
                     const capId = `${order.processId}:${orderIdStr}:${clauseKey}-${party}-stage-${witness.stage}`;
                     out.push({
                         id: capId,
@@ -220,9 +221,9 @@ function roleCapabilities(
                         mechanismId: "attestation-coordinator",
                         scopeType: "order",
                         scopeId: orderIdStr,
-                        preconditions: [party === "seller" ? "seller-of-active-order" : "buyer-of-active-order"],
+                        preconditions: [precondition],
                         riskLabel: "standard",
-                        uiPriority: party === "buyer" ? 66 : 65,
+                        uiPriority: 65 + rank,
                         source: runtimeSource(`${party} witnesses ${clauseKey} stage ${witness.stage}`, capId),
                     });
                 }
@@ -250,8 +251,7 @@ function roleCapabilities(
         // clause is not one: the coordinator takes any contentRef, and a
         // spec's stages["0"] encodes stage-0 content over a set other than
         // the signed `fields` (docs/DESIGN_DECISIONS.md § 36).
-        for (const party of ["seller", "buyer"] as const) {
-            if (party === "seller" ? !isSeller : !isBuyer) continue;
+        for (const { party, wallet, precondition, rank } of sides) {
             const choices: CapabilityModel[] = [];
             for (const clauseEntry of agreement.clauses) {
                 const clauseKey = clauseEntry.clause;
@@ -261,7 +261,7 @@ function roleCapabilities(
                 const already = orderAttestations.some(
                     (a) => hexEqual(a.clauseId, clauseKey) && a.stage === 0
                         && hexEqual(a.contentRef, leafDataHash)
-                        && hexEqual(a.attester, party === "seller" ? order.seller : order.buyer),
+                        && hexEqual(a.attester, wallet),
                 );
                 if (already) continue;
                 const title = getClauseSpec(clauseKey)?.title ?? clauseKey;
@@ -282,7 +282,7 @@ function roleCapabilities(
                     mechanismId: "attestation-coordinator",
                     scopeType: "order",
                     scopeId: orderIdStr,
-                    preconditions: [party === "seller" ? "seller-of-active-order" : "buyer-of-active-order"],
+                    preconditions: [precondition],
                     riskLabel: "standard",
                     source: runtimeSource(`${party} re-asserts ${clauseKey}`, capId),
                 });
@@ -339,9 +339,9 @@ function roleCapabilities(
                 mechanismId: "attestation-coordinator",
                 scopeType: "order",
                 scopeId: orderIdStr,
-                preconditions: [party === "seller" ? "seller-of-active-order" : "buyer-of-active-order"],
+                preconditions: [precondition],
                 riskLabel: "standard",
-                uiPriority: party === "buyer" ? 56 : 55,
+                uiPriority: 55 + rank,
                 source: runtimeSource(`${party} re-asserts committed clauseEntries`, cardId),
             });
         }

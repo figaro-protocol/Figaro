@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect } from 'react'
-import { AlertTriangle } from 'lucide-react'
+import { PageErrorHead } from '@/components/shared/PageErrorHead'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 
@@ -20,22 +20,9 @@ export default function Error({
     return (
         <div className="min-h-screen bg-canvas flex items-center justify-center p-4">
             <Card className="max-w-md w-full rounded-lg p-8 text-center">
-                <div className="inline-flex items-center justify-center w-16 h-16 bg-subtle rounded-full mb-6">
-                    <AlertTriangle className="w-8 h-8 text-ink-primary" aria-hidden="true" />
-                </div>
-
-                <h2 className="text-2xl font-bold text-ink-primary mb-3">
-                    Something went wrong
-                </h2>
-
-                <p className="text-ink-body mb-6">
+                <PageErrorHead title="Something went wrong" titleClassName="text-ink-primary" digest={error.digest}>
                     An unexpected error occurred while loading this page.
-                    {error.digest && (
-                        <span className="block text-xs text-ink-muted mt-2">
-                            Error ID: {error.digest}
-                        </span>
-                    )}
-                </p>
+                </PageErrorHead>
 
                 <div className="flex flex-col sm:flex-row gap-3 justify-center">
                     <Button
