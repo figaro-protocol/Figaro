@@ -84,6 +84,11 @@ describe("freshBlindingHex and withFreshBlinding — the fill of one set", () =>
         expect(withFreshBlinding(PRIVATE.fields, values)).toBe(values);
     });
 
+    it.each([["12", "34"], ["34", "12"]])("keeps the party's own value over a published one (%s published, %s held)", (published, held) => {
+        const own = { blinding: `0x${held.repeat(32)}` };
+        expect(withFreshBlinding(PRIVATE.fields, { grade: "b", blinding: `0x${published.repeat(32)}` }, own)).toEqual({ grade: "b", ...own });
+    });
+
     it("adds nothing to a public set", () => {
         const values = { note: "x" };
         expect(withFreshBlinding(PRIVATE.stages![2], values)).toBe(values);
@@ -253,6 +258,18 @@ describe("a blinding value that comes from the design is never kept and never si
         processDesignClauses: { [PRIVATE_KEY]: { blinding: DESIGNED } },
         agreements: [{ id: "agreement-0", clauses: { [COMMERCE]: {} }, follows: [] }],
     });
+    /** The same, with the value in the fills of the design's own entry. */
+    const valueFree = hydrateAuthored({ agreements: [{ id: "agreement-0", clauses: { [COMMERCE]: {}, [PRIVATE_KEY]: {} }, follows: [] }] });
+    const entryDesign: typeof design = {
+        ...valueFree,
+        processDesign: {
+            ...valueFree.processDesign,
+            agreements: valueFree.processDesign.agreements.map((entry) => ({ ...entry, clauses: { [PRIVATE_KEY]: { blinding: DESIGNED } } })),
+        },
+    };
+    const PUBLISHERS: [string, typeof design][] = [
+        ["registered agreement", design], ["process design clause data", processDesignClauseDesign], ["design's own entry", entryDesign],
+    ];
     const signedWith = (hydrated: typeof design, blinding: Hex) => {
         const built = instantiateRootAgreement(hydrated, { buyer: BUYER.address, seller: SELLER.address, overrides });
         const agreement: Agreement = {
@@ -264,7 +281,7 @@ describe("a blinding value that comes from the design is never kept and never si
         return { agreement, checkoutHash, commitment };
     };
 
-    it.each([["registered agreement", design], ["process design clause data", processDesignClauseDesign]])(
+    it.each(PUBLISHERS)(
         "the buyer's fill draws its own value over the one the %s carries",
         (_where, hydrated) => {
             const instantiated = instantiateRootAgreement(hydrated, { buyer: BUYER.address, seller: SELLER.address, overrides });
@@ -311,7 +328,7 @@ describe("a blinding value that comes from the design is never kept and never si
         await expect(buildBuyerOffer(buyerW, offerOver(design, overrides, SPECS))).rejects.toThrow(/blinding field/);
     });
 
-    it.each([["registered agreement", design], ["process design clause data", processDesignClauseDesign]])(
+    it.each(PUBLISHERS)(
         "the sign gate refuses an agreement hand-built with the value the %s carries, and says why",
         (_where, hydrated) => {
             const { agreement, checkoutHash, commitment } = signedWith(hydrated, DESIGNED);
@@ -322,6 +339,19 @@ describe("a blinding value that comes from the design is never kept and never si
             }));
         },
     );
+
+    it("the sign gate refuses a design that carries one in another entry's agreement, after a clause whose spec is not loaded", () => {
+        const elsewhere = hydrateAuthored({
+            agreements: [
+                { id: "agreement-0", clauses: { [COMMERCE]: {} }, follows: [] },
+                { id: "agreement-1", clauses: { [word(0xee)]: {}, [PRIVATE_KEY]: { blinding: DESIGNED } }, follows: ["agreement-0"] },
+            ],
+        });
+        const agreement = instantiateRootAgreement(elsewhere, { buyer: BUYER.address, seller: SELLER.address, overrides: { [COMMERCE]: LINE } });
+        const checkoutHash = computeCheckoutHash(agreement);
+        expect(validateCommitmentAgreement(agreement, checkoutHash, SPECS, commitmentOver(checkoutHash), elsewhere).issues)
+            .toEqual([expect.objectContaining({ clause: PRIVATE_KEY.toLowerCase(), path: "blinding" })]);
+    });
 
     it("the counter-signer's gate refuses the same draft", async () => {
         const { agreement, commitment } = signedWith(design, DESIGNED);

@@ -937,6 +937,9 @@ describe("a private field's value never reaches a public document", () => {
         expect(() => sdk.assertPublicClauseValues({ [`0x${"ab".repeat(32)}`]: { grade: "a" } }, specs, "the catalog"))
             .toThrow(/spec could not be read/);
         expect(() => sdk.assertPublicClauseValues({ [PUBLIC_FILL.clauseKey]: { grade: "a" } }, specs, "the catalog")).not.toThrow();
+        // A name the spec does not declare: private when its clause is, and refused after a clause that carries no value.
+        expect(() => sdk.assertPublicClauseValues({ [PUBLIC_FILL.clauseKey]: {}, [PRIVATE_FILL.clauseKey]: { grad: "a" } }, specs, "the catalog"))
+            .toThrow(/test-private-design-fill is private and carries a value under grad/);
         // A clause that carries no value passes, its spec read or not.
         expect(() => sdk.assertPublicClauseValues({ [PRIVATE_FILL.clauseKey]: {}, [`0x${"ab".repeat(32)}`]: {} }, specs, "the catalog")).not.toThrow();
     });
@@ -973,6 +976,25 @@ describe("the sign gate's design check — the designer's values against the des
         const b = instantiate({ documents: DESIGNER_DOCUMENTS }, { anticipatedEvents: ["Another event"] });
         expect(() => assertAgreementSignable(b.agreement, b.checkoutHash, DESIGN_SPECS, COMMITMENT, design))
             .toThrow(/figaro-property-transfer anticipatedEvents: .*designer/);
+    });
+
+    /** A clause with two fields the designer may fill. */
+    const TWO_FILLS = viewOf({
+        clauseId: "test-two-design-fills", version: 1, title: "Two fills", description: "Two fields the design fills list names.",
+        fields: ["first", "second"].map((name) => ({ name, type: "string", required: false })),
+        block: { design: { article: "terms", fills: ["first", "second"] } },
+    });
+    it.each<[string, Record<string, unknown>, Record<string, unknown>, string[]]>([
+        ["passes a value the party gave a fill the design leaves unset", { second: "x" }, { first: "mine", second: "x" }, []],
+        ["refuses a changed fill that stands after one the design leaves unset", { second: "x" }, { second: "y" }, ["second"]],
+        ["passes an empty text the design sets and the agreement carries", { second: "" }, { second: "" }, []],
+    ])("%s", (_what, designed, signed, paths) => {
+        const specs = specSourceOf([TWO_FILLS]);
+        const twoFills = hydrateAuthored({ agreements: [{ id: "agreement-0", clauses: { [TWO_FILLS.clauseKey]: designed } }] });
+        const { agreement } = buildOrderAgreement(BUYER, SELLER, { [TWO_FILLS.clauseKey]: signed }, specs);
+        const named = { ...agreement, provenance: provenanceOf(twoFills), follows: [] };
+        expect(placesOf(validateCommitmentAgreement(named, computeCheckoutHash(named), specs, COMMITMENT, twoFills).issues))
+            .toEqual(paths.map((path) => `${TWO_FILLS.clauseKey}:${path}`));
     });
 
     it("refuses an order missing a clause of the registered agreement it names, agreement-scoped and process-design-scoped alike, by slug and full hash", () => {
@@ -1172,7 +1194,32 @@ describe("the sign gate's design check — the designer's values against the des
         it("leaves to the sign gate what it holds: no design, no provenance, a count no entry has", () => {
             expect(sdk.followedOrderIssues(grandchild([STRAY_ORDER, STRAY_ORDER]), JOINING_COMMITMENT, null, [])).toEqual([]);
             expect(sdk.followedOrderIssues({ ...grandchild([STRAY_ORDER]), provenance: undefined }, JOINING_COMMITMENT, design, [])).toEqual([]);
-            expect(sdk.followedOrderIssues(grandchild([STRAY_ORDER, STRAY_ORDER, STRAY_ORDER]), JOINING_COMMITMENT, design, [])).toEqual([]);
+            // The grandchild's agreement stands in entries of no edge and of two.
+            for (const follows of [[STRAY_ORDER], [STRAY_ORDER, STRAY_ORDER, STRAY_ORDER]]) {
+                expect(sdk.followedOrderIssues(grandchild(follows), JOINING_COMMITMENT, design, [])).toEqual([]);
+            }
+        });
+
+        it("passes an order that fits either of two entries of one agreement, each following another parent", () => {
+            const LEAF = { [keyOf("figaro-geolocation")]: {} };
+            const forked = hydrateAuthored({
+                agreements: [
+                    { id: "root", clauses: COMMERCE },
+                    { id: "child", clauses: { ...COMMERCE, ...LEAF }, follows: ["root"] },
+                    { id: "under-root", clauses: LEAF, follows: ["root"] },
+                    { id: "under-child", clauses: LEAF, follows: ["child"] },
+                ],
+            });
+            const instance = (index: number, follows: `0x${string}`[] = []) => {
+                const { agreementHash, processDesignHash: hash } = provenanceOf(forked, index);
+                return instantiating(agreementHash, follows, hash);
+            };
+            const orders = [
+                { orderHash: ROOT_ORDER, processId: PROCESS, agreement: instance(0) },
+                { orderHash: CHILD_ORDER, processId: PROCESS, agreement: instance(1, [ROOT_ORDER]) },
+            ];
+            expect(sdk.followedOrderIssues(instance(2, [ROOT_ORDER]), JOINING_COMMITMENT, forked, orders)).toEqual([]);
+            expect(sdk.followedOrderIssues(instance(3, [CHILD_ORDER]), JOINING_COMMITMENT, forked, orders)).toEqual([]);
         });
     });
 
@@ -1207,6 +1254,14 @@ describe("the sign gate's design check — the designer's values against the des
             { agreementHash, processDesignHash: `0x${"5e".repeat(32)}` });
         expect(() => assertAgreementSignable(agreement, checkoutHash, DESIGN_SPECS, COMMITMENT, design))
             .toThrow(/provenance/);
+    });
+
+    it("refuses an agreement naming a registered agreement the design does not bind", () => {
+        const { agreement, checkoutHash } = instantiate({ documents: DESIGNER_DOCUMENTS }, { anticipatedEvents: DESIGNER_EVENTS },
+            { agreementHash: word(0x5e), processDesignHash });
+        const { issues } = validateCommitmentAgreement(agreement, checkoutHash, DESIGN_SPECS, COMMITMENT, design);
+        expect(placesOf(issues)).toEqual(["(provenance):agreementHash"]);
+        expect(issues[0].message).toMatch(/binds no registered agreement/);
     });
 
     it("refuses an agreement naming no design when a design is supplied", () => {
@@ -1324,6 +1379,24 @@ describe("the sign gate and the blinding value of a private clause", () => {
         expect(check.issues).toContainEqual(expect.objectContaining({
             clause: nested.clauseKey, path: "terms", message: expect.stringContaining("block.checkout.profileFills"),
         }));
+    });
+
+    it.each([
+        ["an empty anchor", validateCommitmentAgreement, { clause: keyOf("figaro-merchant-process"), data: {} }],
+        ["a withheld private clause of the public form", validatePublicFormAgreement, withholdClauseContent({ clause: ONE.clauseKey, data: { grade: "b" } })],
+    ])("refuses bad content in the clause that stands after %s", (_first, validate, first) => {
+        const COMMERCE_KEY = keyOf("figaro-commerce");
+        const agreement: Agreement = { version: "a1", buyer: BUYER, seller: SELLER, clauses: [first, { clause: COMMERCE_KEY, data: { lineItems: 5 } }] };
+        const { issues } = validate(agreement, computeCheckoutHash(agreement), specSourceWithRegistrations(SPECS, [ONE]), COMMITMENT, null);
+        expect(placesOf(issues)).toEqual([`${COMMERCE_KEY}:$.lineItems`]);
+    });
+
+    it("signs two public fields that hold one 32-byte value: neither is a blinding value", () => {
+        const HASHES = viewOf({
+            clauseId: "test-two-public-hashes", version: 1, title: "Hashes", description: "Two public references.",
+            fields: ["one", "two"].map((name) => ({ name, type: "string", format: "bytes32-hex", required: true })),
+        });
+        expect(gate(specSourceOf([HASHES]), { [HASHES.clauseKey]: { one: value("3c"), two: value("3c") } }).issues).toEqual([]);
     });
 
     it("refuses a zero blinding value", () => {
