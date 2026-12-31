@@ -1,7 +1,7 @@
 import fc from "fast-check";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
     safeRegexTest,
     isPortablePattern,
@@ -380,8 +380,41 @@ describe("a parsed pattern's verdict, on values named for it", () => {
         ["^(?:a{2,})*$", "a", false],
         ["^(?:a?){0,3}$", "aa", true],
         ["^(?:a?)*$", "aa", true],
+        // A count under a count, and no boundary at a word's edge or beside no text.
+        ["^(?:a{0,2}){0,2}$", "aaaa", true],
+        ["\\Ba", "a", false],
+        ["\\B", "a", false],
     ])("%s on %j is %s", (pattern, value, verdict) => {
         expect(safeRegexTest(pattern, value)).toBe(verdict);
+    });
+});
+
+describe("a compiled pattern is kept, and not without end", () => {
+    /** Each time a pattern of `patterns` was put in a map while `run` ran: the pattern, and the map. */
+    const keptDuring = (patterns: readonly string[], run: () => void) => {
+        const set = vi.spyOn(Map.prototype, "set");
+        try {
+            run();
+            return set.mock.calls.flatMap(([key], i) =>
+                patterns.includes(key as string) ? [{ pattern: key, map: set.mock.contexts[i] as Map<unknown, unknown> }] : []);
+        } finally {
+            set.mockRestore();
+        }
+    };
+
+    it("compiles each of two patterns once, matched in turn", () => {
+        const patterns = ["^kept-one$", "^kept-two$"];
+        const kept = keptDuring(patterns, () => {
+            for (let round = 0; round < 3; round++) for (const p of patterns) safeRegexTest(p, "kept-one");
+        });
+        expect(kept.map((k) => k.pattern)).toEqual(patterns);
+    });
+
+    it("does not hold every pattern of a long stream", () => {
+        const patterns = Array.from({ length: 2000 }, (_, i) => `^s${i}$`);
+        const kept = keptDuring(patterns, () => { for (const p of patterns) safeRegexTest(p, "s"); });
+        expect(kept).toHaveLength(patterns.length);
+        expect(kept[0]!.map.size).toBeLessThan(patterns.length);
     });
 });
 
@@ -392,6 +425,8 @@ describe("isPortablePattern refuses, on its own, what the parser would hand to R
         "[a",
         "[[a]",
         "a{2 }",
+        // Two hyphens in a class: other engines read a set difference.
+        "[--]",
         "a)(",
         // A quantifier with nothing to repeat.
         "*",
@@ -441,7 +476,8 @@ describe("the edges the published format states", () => {
         expect(isPortablePattern(pattern)).toBe(false);
     });
 
-    it.each(["[!-&a]", "[&a&]", "[a-~]"])("takes the class %s, which doubles none", (pattern) => {
+    // An escaped `&` and a bare one are two literals, not the doubled operator.
+    it.each(["[!-&a]", "[&a&]", "[a-~]", "[\\&&]"])("takes the class %s, which doubles none", (pattern) => {
         expect(isPortablePattern(pattern)).toBe(true);
     });
 
