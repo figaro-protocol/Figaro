@@ -26,6 +26,7 @@ import {
 } from "@figaro-protocol/sdk";
 import { frame } from "./dataChannel.mjs";
 import { requireEnv } from "./env.mjs";
+import { errorText } from "./errorText.mjs";
 import { cidOfUri } from "@figaro-protocol/sdk";
 import { fetchUriText } from "./ipfsRead.mjs";
 import { fetchWitnessContent } from "./witnessContent.mjs";
@@ -37,7 +38,7 @@ function fail(message) {
 }
 
 /** The promise's value, or the run ends with its error's message. */
-const orFail = (promise) => promise.catch((e) => fail(e instanceof Error ? e.message : String(e)));
+const orFail = (promise) => promise.catch((e) => fail(errorText(e)));
 
 const [, , mode, ...args] = process.argv;
 if (!mode) fail("usage: figaro-fetch <clause|agreement|process-design|profile|ipfs|witness> <ref>");
