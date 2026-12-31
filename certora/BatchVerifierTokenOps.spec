@@ -61,6 +61,10 @@ methods {
     // `certora/BatchVerifierStateRoot.spec`.
 }
 
+// TokenOpsVerification.spec and FigaroCoreSums.spec model the same transfers;
+// change how a transfer moves a balance in all three. CVL can import a spec,
+// but the models differ: a short holder here sets `shortfall` for rule 4, where
+// those two `require` the balance, keyed by account alone or with bond sums.
 function move(address token, address from, address to, uint256 value) {
     if (bal[token][from] < to_mathint(value)) {
         shortfall = true;

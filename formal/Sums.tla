@@ -6,6 +6,8 @@
 (***************************************************************************)
 EXTENDS Integers, Sequences
 
+\* FigaroCore.tla holds its own SetSum and SumSeq: change both. The trace export
+\* (scripts/export-tlc-traces.sh) copies that module without this one.
 \* The sum of f[x] over the x of a finite set S.
 RECURSIVE SetSum(_,_)
 SetSum(S, f) ==

@@ -107,6 +107,10 @@ methods {
     function _.balanceOf(address a) external => ghostBalanceOf(a) expect (uint256);
 }
 
+// FigaroCoreSums.spec and BatchVerifierTokenOps.spec model the same transfers;
+// change how a transfer moves a balance in all three. CVL can import a spec,
+// but the models differ: this one keeps one balance per account, those two one
+// per token, with bond sums in the first and a shortfall flag in the second.
 function summarizeSafeTransfer(address to, uint256 value) {
     // Caller of SafeERC20.safeTransfer is FigaroCore (currentContract) — the
     // internal library function is inlined into it.
@@ -281,6 +285,11 @@ rule commitTokenConservation(
     assert !reverted => totalBefore == totalAfter,
         "on successful commit, sum of (buyer + seller + FigaroCore) balances is preserved";
 }
+
+// `resolvePaysEachAccountItsShare` (FigaroCoreSums.spec) also covers what rules
+// 6, 7 and 9 assert; a change to the payouts changes both files. These rules
+// stay: they state resolve beside commit on FigaroCore itself, without that
+// spec's harness, and token-ops.inventory names rules 6 and 7.
 
 // ═══════════════════════════════════════════════════════════════════
 // RULE 6: Single-order resolveProcess pays exactly per the spec

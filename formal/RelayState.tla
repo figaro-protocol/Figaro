@@ -311,6 +311,8 @@ VARIABLES
 vars == <<vRoot, hist, published, nextId, revoked, alive, mirror, ready, phase, inflight, kept, journal, knownRevoked, chainOps>>
 relayVars == <<alive, mirror, ready, phase, inflight, kept, journal, knownRevoked>>
 
+\* FigaroCore.tla defines the same Range: change both. The two models extend no
+\* module of this repository in common.
 Range(s) == {s[i] : i \in DOMAIN s}
 Pos(x) == CHOOSE i \in DOMAIN hist : hist[i] = x
 \* The journal's record of the state a batch leaves.
