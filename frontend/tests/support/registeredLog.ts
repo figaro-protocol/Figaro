@@ -1,4 +1,4 @@
-import { decodeEventLog, encodeAbiParameters, encodeEventTopics, type Abi, type Hex } from "viem";
+import { decodeEventLog, type Abi, type Hex } from "viem";
 import { KEY_REGISTRY_ABI } from "@figaro-protocol/sdk";
 import { eventBytes } from "../lib/__fixtures__/coreLogs";
 
@@ -9,8 +9,7 @@ export function registeredLog(args: { kind: Hex; key: Hex; contentURI: string; r
     return {
         eventName: "Registered" as const,
         args: { ...args, registeredBy },
-        topics: encodeEventTopics({ abi: KEY_REGISTRY_ABI, eventName: "Registered", args: { kind: args.kind, key: args.key, registeredBy } }),
-        data: encodeAbiParameters([{ type: "string" }], [args.contentURI]),
+        ...eventBytes(KEY_REGISTRY_ABI as Abi, "Registered", { ...args, registeredBy }),
     };
 }
 

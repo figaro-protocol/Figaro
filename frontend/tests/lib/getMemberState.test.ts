@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { encodeAbiParameters, encodeEventTopics } from 'viem';
+import type { Abi } from 'viem';
 import { MEMBERS_REGISTRY_ABI } from '@figaro-protocol/sdk';
 import { foldMemberRegistrations, getMemberState } from '@/lib/registries/membersRegistryIndexer';
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
+import { eventBytes } from "./__fixtures__/coreLogs";
 
 // ── Mock the event cache and contract addresses ───────────────────────────────
 // getMemberState fetches the three MembersRegistry streams through
@@ -47,16 +48,10 @@ function encodedLog(
     args: { member: string; metadataURI?: string; deposit?: bigint },
     blockNumber: bigint | number | null,
 ): MockLog {
-    const topics = encodeEventTopics({
-        abi: MEMBERS_REGISTRY_ABI,
-        eventName,
-        args: { member: args.member as `0x${string}` },
-    } as Parameters<typeof encodeEventTopics>[0]) as MockLog['topics'];
-    // MemberWithdrawalRequested carries TWO non-indexed words (amount, releaseAt).
-    const data = eventName === 'MemberWithdrawalRequested'
-        ? encodeAbiParameters([{ type: 'uint256' }, { type: 'uint256' }], [args.deposit ?? 0n, 0n])
-        : encodeAbiParameters([{ type: 'string' }], [args.metadataURI ?? '']);
-    return { blockNumber, logIndex: 0, data, topics };
+    const { topics, data } = eventBytes(MEMBERS_REGISTRY_ABI as Abi, eventName, {
+        member: args.member, metadataURI: args.metadataURI ?? '', amount: args.deposit ?? 0n, releaseAt: 0n,
+    });
+    return { blockNumber, logIndex: 0, data, topics: topics as MockLog['topics'] };
 }
 
 function regLog(overrides?: Partial<{

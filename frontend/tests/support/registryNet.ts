@@ -9,12 +9,13 @@
  *         ...(await import("../support/registryNet")).logReads(),
  *     }));
  */
-import { decodeEventLog, encodeAbiParameters, encodeEventTopics, type AbiEvent, type Hex } from "viem";
+import { decodeEventLog, type Abi, type AbiEvent, type Hex } from "viem";
 import { KEY_REGISTRY_ABI, MEMBERS_REGISTRY_ABI } from "@figaro-protocol/sdk";
 import { ZERO_ADDRESS } from "@/lib/shared/evm";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 import { cidOf } from "./contentAddress";
 import { registeredLog } from "./registeredLog";
+import { eventBytes } from "../lib/__fixtures__/coreLogs";
 import { CHAIN_ID } from "./parties";
 
 type Contracts = typeof import("@/lib/registries/contracts");
@@ -131,19 +132,15 @@ export function emit(address: Hex, eventName: string, log: unknown) {
     net.logs.set(key, [...(net.logs.get(key) ?? []), log]);
 }
 
-const topicsOf = (abi: unknown, eventName: string, args: unknown) =>
-    encodeEventTopics({ abi, eventName, args } as Parameters<typeof encodeEventTopics>[0]);
-const stringData = (value: string) => encodeAbiParameters([{ type: "string" }], [value]);
-
-function memberLog(eventName: string, member: string, blockNumber: bigint, data: Hex) {
-    emit(MEMBERS_REGISTRY, eventName, { blockNumber, logIndex: 0, topics: topicsOf(MEMBERS_REGISTRY_ABI, eventName, { member }), data });
+function memberLog(eventName: string, blockNumber: bigint, args: Record<string, unknown>) {
+    emit(MEMBERS_REGISTRY, eventName, { blockNumber, logIndex: 0, ...eventBytes(MEMBERS_REGISTRY_ABI as Abi, eventName, args) });
 }
 export const memberRegistered = (member: string, metadataURI: string, blockNumber: bigint) =>
-    memberLog("MemberRegistered", member, blockNumber, stringData(metadataURI));
+    memberLog("MemberRegistered", blockNumber, { member, metadataURI });
 export const memberUpdated = (member: string, metadataURI: string, blockNumber: bigint) =>
-    memberLog("MemberProfileUpdated", member, blockNumber, stringData(metadataURI));
+    memberLog("MemberProfileUpdated", blockNumber, { member, metadataURI });
 export const memberLeaving = (member: string, blockNumber: bigint) =>
-    memberLog("MemberWithdrawalRequested", member, blockNumber, encodeAbiParameters([{ type: "uint256" }, { type: "uint256" }], [1n, 2n]));
+    memberLog("MemberWithdrawalRequested", blockNumber, { member, amount: 1n, releaseAt: 2n });
 
 /** One entry of the list of keys: its `Registered` log and its row. */
 export function keyRegistered(kind: Hex, key: Hex, contentURI: string, blockNumber: bigint) {
@@ -153,11 +150,9 @@ export function keyRegistered(kind: Hex, key: Hex, contentURI: string, blockNumb
 
 /** The designer withdraws the entry and asks for its stake back. */
 export function keyWithdrawn(kind: Hex, key: Hex, blockNumber: bigint) {
-    const args = { kind, key, registeredBy: DESIGNER };
+    const args = { kind, key, registeredBy: DESIGNER, amount: 1n, releaseAt: 1n };
     emit(KEY_REGISTRY, "WithdrawalRequested", {
-        blockNumber, logIndex: 0, topics: topicsOf(KEY_REGISTRY_ABI, "WithdrawalRequested", args),
-        data: encodeAbiParameters([{ type: "uint256" }, { type: "uint256" }], [1n, 1n]),
-        eventName: "WithdrawalRequested", args: { ...args, amount: 1n, releaseAt: 1n },
+        blockNumber, logIndex: 0, ...eventBytes(KEY_REGISTRY_ABI as Abi, "WithdrawalRequested", args), eventName: "WithdrawalRequested", args,
     });
 }
 
