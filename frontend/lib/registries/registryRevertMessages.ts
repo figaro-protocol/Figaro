@@ -52,12 +52,13 @@ export function keyRegisterRevertMessage(alreadyRegistered: string, zeroKey: str
 /**
  * What a claim says when the registry's transfer of the stake was refused
  * (`TransferFailed`). An account controlled by a key alone always receives
- * the native token, so the refusal comes from code the wallet carries. The
- * claim surfaces read this exact line to offer the field for another
+ * the native token, so the refusal comes from code: the wallet's own, or
+ * that of the address the wallet entered after a first refusal. The line
+ * holds for both. The claim surfaces read this exact line to offer the field for another
  * recipient (`useStakeRecipient`).
  */
 export const STAKE_REFUSED =
-    "Your wallet's own code refused the stake when the registry sent it back. Nothing changed. Enter another wallet of yours to receive it, or change the code your wallet carries and claim again.";
+    "The stake was refused where the registry sent it. Nothing changed. Sent to your own wallet, it was refused by the code your wallet carries: enter another wallet of yours to receive it, or change that code and claim again. Sent to an address you entered, it was refused by that address: enter another.";
 
 /**
  * The shared revert table of the two withdrawal steps, `requestWithdrawal`

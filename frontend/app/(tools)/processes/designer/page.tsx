@@ -55,7 +55,7 @@ export default function DesignerLanding() {
 
             <ToolSection title="Your registered agreements" bottom="pb-12">
                 <p className="text-sm text-ink-muted mb-6 max-w-2xl">
-                    Agreements registered on the on-chain list of keys, under the agreement kind by the connected wallet, or by the address a link names with <code>?wallet=0x…</code>, reconstructed from <code>Registered</code> events filtered by that address. Only the wallet that registered an agreement reclaims its stake. Reclaiming a stake returns it and de-surfaces the agreement for new compositions; the binding stays anchored, and every process design already composed from it keeps reading it.
+                    Agreements registered on the on-chain list of keys, under the agreement kind by the connected wallet, or by the address a link names with <code>?wallet=0x…</code>, reconstructed from <code>Registered</code> events filtered by that address. Only the wallet that registered an agreement reclaims its stake. Reclaiming a stake takes two calls: the request de-surfaces the agreement for new compositions at once, and the stake is paid after a cooldown fixed at deployment; the binding stays anchored, and every process design already composed from it keeps reading it.
                 </p>
                 <RegisteredAgreementsReclaim />
             </ToolSection>

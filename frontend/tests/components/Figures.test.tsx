@@ -313,7 +313,7 @@ describe("RegistryLifecycleFigure", () => {
     it("states the withdraw gate as a PROTOCOL-SURFACE refusal, not a contract check", () => {
         const { container } = render(<RegistryLifecycleFigure />);
         const text = container.textContent ?? "";
-        expect(text).toContain("One call — but the protocol surface refuses");
+        expect(text).toContain("Two calls — and the protocol surface refuses");
         expect(text).toContain("while commits outnumber resolves. That count");
         expect(text).toContain("no composition provenance to harden the gate.");
     });

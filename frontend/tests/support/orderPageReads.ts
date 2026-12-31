@@ -17,6 +17,6 @@ vi.mock("@/lib/core/useTokenApproval", () => ({ default: () => ({ needsApproval:
 vi.mock("@/lib/registries/useMembersRegistry", () => ({
     useRegisterMember: () => ({ register: vi.fn(), isPending: false, isConfirming: false, isSuccess: false }),
     useUpdateProfile: () => ({ updateProfile: vi.fn(), isPending: false, isConfirming: false, isSuccess: false }),
-    useWithdrawDeposit: () => ({ withdraw: vi.fn(), isPending: false, isConfirming: false, isSuccess: false }),
+    useWithdrawDeposit: () => ({ withdraw: vi.fn(), callFor: () => undefined, isPending: false, isConfirming: false, isSuccess: false }),
     useWithdrawalCooldown: () => ({ data: 60n }),
 }));

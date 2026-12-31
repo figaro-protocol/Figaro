@@ -31,7 +31,7 @@ That is enough to trade on the direct path ([Trade on a deployment](/building/tr
 | 1 | `FigaroCore` | none | Everything else points at it |
 | 2 | `AttestationCoordinator` | `(core)` | Reads the Core's order status |
 | 3 | `WitnessSwapAndCommitCoordinator` | `(core, permit2, router)` | Only when `SWAP_ROUTER` is set; the script first checks the router answers `factory()` and `WETH9()` |
-| 4 | `KeyRegistry` | `(registrationDeposit)` — 0.05 ether in the script | The list of keys: clauses, agreements and process designs |
+| 4 | `KeyRegistry` | `(registrationDeposit, withdrawalCooldown)` — 0.05 ether, 28 days | The list of keys: clauses, agreements and process designs |
 | 5 | `MembersRegistry` | `(registrationDeposit, withdrawalCooldown)` — 0.05 ether, 28 days | Its own stake and wait |
 | 6 | `FigaroBatchVerifier` | `(sp1Verifier, programVKey)` | Binds the SP1 verifier by its `VERIFIER_HASH()` and reads no other contract of the set |
 

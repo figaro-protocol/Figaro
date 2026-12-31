@@ -15,6 +15,26 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### Texts and the claim screen after a key's stake gained its wait
+
+Found by the audit of 31 December in what #810 and #811 merged. No token was lost by any of these.
+
+- **The site's texts.** The clause registration page said a clause's stake has "no time lock", and
+  the agreements page and the figure on `/registries` described one call. Each now says the stake
+  is reclaimed in two calls, a request and then the transfer after a wait fixed at deployment.
+- **The claim screen.** When a typed recipient refused the stake, the message blamed the wallet's
+  own code; it now covers both cases. The member's gas line estimated the claim to the wallet while
+  the claim went to the typed address; it now estimates the call that is sent, and is hidden while
+  the address field blocks the claim.
+- **Documents.** `docs/THREAT_MODEL.md` R-3 described a key registered and withdrawn in one
+  transaction, which now reverts, and cited a test that no longer exists. The deployment guide gave
+  `KeyRegistry` one constructor argument of two; `docs/SHIP_READINESS.md` omitted its wait from the
+  values fixed at deployment; design decision 61 named only the members' registry. Old function
+  names are corrected in `docs/README.md`, design decision 14 and `formal/FigaroCore.tla`.
+- **Tests.** `KeyRegistryTest`: the registry named as its own recipient is refused and the stake
+  stays claimable; a deployment with no wait pays in the block of the request; any stake under any
+  wait is refused one second early and paid in full at its end.
+
 ### A replaced batch verifier: the site's accept paths, the handoff messages and the policy signer
 
 Found by the audit of 31 December in what #834 merged. No token was lost by any of these: an order

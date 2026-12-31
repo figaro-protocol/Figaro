@@ -146,7 +146,7 @@ describe("/members/manage — the member's acts reach the members registry", () 
         expect(screen.queryByTestId("stake-reclaim-recipient")).toBeNull();
         fireEvent.click(button);
         const field = await screen.findByTestId("stake-reclaim-recipient") as HTMLInputElement;
-        expect(screen.getAllByRole("alert").map((a) => a.textContent).join(" ")).toContain("Your wallet's own code refused the stake");
+        expect(screen.getAllByRole("alert").map((a) => a.textContent).join(" ")).toContain("it was refused by the code your wallet carries");
         expect(w.send).not.toHaveBeenCalled();
         // With no address, or with text that is not one, a second claim to the same wallet stays closed.
         expect(button.disabled).toBe(true);
@@ -154,8 +154,14 @@ describe("/members/manage — the member's acts reach the members registry", () 
         expect(button.disabled).toBe(true);
         expect(screen.getAllByRole("alert").map((a) => a.textContent)).toContain("This is not a wallet address.");
 
+        // No claim can leave with the field empty or wrong, so no cost is shown.
+        expect(screen.queryByTestId("stake-reclaim-gas-cost")).toBeNull();
+
         fireEvent.change(field, { target: { value: other } });
         expect(button.disabled).toBe(false);
+        // The cost shown is that of the claim to the address entered, never to the wallet that refused.
+        await screen.findByTestId("stake-reclaim-gas-cost");
+        expect((w.estimated.at(-1) as { args: unknown[] }).args).toEqual([other]);
         fireEvent.click(button);
         const receipt = await screen.findByTestId("stake-reclaim-receipt");
         const call = { address: MEMBERS_REGISTRY, abi: MEMBERS_REGISTRY_ABI, functionName: "withdraw", args: [other] };

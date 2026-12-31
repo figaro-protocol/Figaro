@@ -451,8 +451,8 @@ export function readLocalDeploymentConfig(): DeploymentConfig {
 // Specs never call evm_snapshot/evm_revert (lint-no-devnet-revert): devnet is
 // a mainnet REHEARSAL, so specs leave their state on-chain and stay idempotent
 // via a per-run nonce (see probeProcessDesign.ts).
-// (evmIncreaseTime is unused too: K4's registries carry no time-locked path
-// to exercise.)
+// (evmIncreaseTime is unused too: the local chain's registries are deployed
+// with a cooldown of zero, so no spec has to wait one out.)
 
 
 /** Minimal profile shape for `seedRegisteredMember`. Mirrors the required

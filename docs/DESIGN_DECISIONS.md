@@ -478,7 +478,7 @@ description says so). Pseudonymity of the wallet does the rest.
 ## 14. `MembersRegistry` time-locks a requested withdrawal — that stake is not stuck
 
 **Pattern**: `requestWithdrawal()` clears the registration guard and schedules the
-stake's release; the stake itself is only claimable via `withdraw()` once the immutable
+stake's release; the stake itself is only claimable via `withdraw(to)` once the immutable
 `withdrawalCooldown` has elapsed. Between the two calls the contract holds tokens that
 their owner has explicitly asked for and cannot yet take. There is no admin path, no
 early release, and no way for anyone — including the depositor — to shorten it.
@@ -506,7 +506,7 @@ across a span `P` costs `stake · N · T / P`.
 The stake is not stuck, on any reading:
 - **Bounded and known.** `withdrawalCooldown` is an immutable constructor parameter,
   readable on-chain before anyone stakes. Nobody is surprised by it.
-- **Unconditionally claimable.** After `releaseAt`, `withdraw()` succeeds with no
+- **Unconditionally claimable.** After `releaseAt`, `withdraw(to)` succeeds with no
   counterparty, no signature, and no cooperation required. The fuzz test
   `everyDepositIsEventuallyClaimable` asserts exactly this across arbitrary
   stake/cooldown pairs, and that the contract ends at zero balance.
@@ -2454,10 +2454,10 @@ sends a token to the coordinator outside a call.
 
 **Pattern**: two constructors store values they do not bound.
 
-1. `MembersRegistry` stores `withdrawalCooldown` as given. A value near
-   2^256 makes `block.timestamp + withdrawalCooldown` overflow in
-   `requestWithdrawal`, which then reverts for every member, so every stake
-   is locked for good. A value that does not overflow but is very large locks
+1. `MembersRegistry` and `KeyRegistry` each store `withdrawalCooldown` as
+   given. A value near 2^256 makes `block.timestamp + withdrawalCooldown`
+   overflow in `requestWithdrawal`, which then reverts for every member or
+   registrant, so every stake is locked for good. A value that does not overflow but is very large locks
    them as surely.
 2. `KeyRegistry` and `MembersRegistry` store `registrationDeposit` as given,
    zero included. A stake of zero prices no registration.

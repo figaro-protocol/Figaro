@@ -413,6 +413,68 @@ contract KeyRegistryTest is Test {
         assertEq(address(registry).balance, 0);
     }
 
+    /// The registry holds no function that takes the native token outside a
+    /// registration, so a claim that names the registry itself is refused
+    /// whole. The stake is not kept by the registry: it stays claimable.
+    function test_withdraw_refusesTheRegistryItselfAsRecipient() public {
+        vm.prank(alice);
+        registry.register{value: DEPOSIT}(KIND, KEY, CONTENT_URI);
+        vm.prank(alice);
+        registry.requestWithdrawal(KIND, KEY);
+        vm.warp(registry.releaseAt(KIND, KEY));
+
+        vm.prank(alice);
+        vm.expectRevert(KeyRegistry.TransferFailed.selector);
+        registry.withdraw(KIND, KEY, address(registry));
+        assertTrue(registry.withdrawable(KIND, KEY), "the refused claim leaves the stake claimable");
+
+        uint256 held = alice.balance;
+        vm.prank(alice);
+        registry.withdraw(KIND, KEY, alice);
+        assertEq(alice.balance - held, DEPOSIT);
+    }
+
+    /// A deployment with no wait, as the local chain's: the stake is claimed
+    /// in the block of its request, through both calls.
+    function test_aZeroWait_isClaimedInTheBlockOfItsRequest() public {
+        KeyRegistry noWait = new KeyRegistry(DEPOSIT, 0);
+        vm.startPrank(bob);
+        noWait.register{value: DEPOSIT}(KIND, KEY, CONTENT_URI);
+        uint256 held = bob.balance;
+        noWait.requestWithdrawal(KIND, KEY);
+        assertEq(noWait.releaseAt(KIND, KEY), block.timestamp, "the wait ends where it starts");
+        noWait.withdraw(KIND, KEY, bob);
+        vm.stopPrank();
+        assertEq(bob.balance - held, DEPOSIT);
+        assertEq(address(noWait).balance, 0);
+    }
+
+    /// Any stake and any wait the constructor takes without overflow: the
+    /// claim is refused one second before the wait ends, where there is such
+    /// a second, and paid in full at its end. Nothing stays in the registry.
+    function testFuzz_anyStakeUnderAnyWait_isRefusedBeforeItsEndAndPaidAtIt(uint256 stake, uint256 wait) public {
+        stake = bound(stake, 0, 1_000_000 ether);
+        wait = bound(wait, 0, type(uint256).max - block.timestamp);
+        KeyRegistry any = new KeyRegistry(stake, wait);
+        vm.deal(bob, stake);
+
+        vm.startPrank(bob);
+        any.register{value: stake}(OTHER_KIND, KEY, CONTENT_URI);
+        any.requestWithdrawal(OTHER_KIND, KEY);
+        uint256 end = any.releaseAt(OTHER_KIND, KEY);
+        if (wait > 0) {
+            vm.warp(end - 1);
+            vm.expectRevert(abi.encodeWithSelector(KeyRegistry.CooldownActive.selector, end));
+            any.withdraw(OTHER_KIND, KEY, bob);
+        }
+        vm.warp(end);
+        any.withdraw(OTHER_KIND, KEY, bob);
+        vm.stopPrank();
+
+        assertEq(bob.balance, stake, "the whole stake is back");
+        assertEq(address(any).balance, 0, "the registry keeps none of it");
+    }
+
     function test_aWithdrawnEntryCanNeverBeRegisteredAgain() public {
         vm.prank(alice);
         registry.register{value: DEPOSIT}(KIND, KEY, CONTENT_URI);
