@@ -395,7 +395,7 @@ export {
     anchorAttestationContent,
     deriveAnchored,
 } from "./anchored.js";
-export { anchorClauseSpecAtUri, clauseSpecViewAtUri } from "./clauseSpecAtUri.js";
+export { anchorClauseSpecAtUri, clauseSpecView, clauseSpecViewAtUri } from "./clauseSpecAtUri.js";
 
 // Agreement + process design projection (the reference tooling's rules for collecting the data a party signs)
 export {

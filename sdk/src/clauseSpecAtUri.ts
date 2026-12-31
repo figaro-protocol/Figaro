@@ -33,22 +33,28 @@ export function anchorClauseSpecAtUri(
     return anchorClauseSpec(bytes, clauseKey);
 }
 
-/** The view a `SpecSource` serves for one clause, made from the bytes read at
- *  its registered `contentURI`: the spec anchored by `anchorClauseSpecAtUri`,
- *  parsed by `parseClauseSpec`, with the hints of its `block`
- *  (`readProjectionHints`). Null when the bytes fail either check, the document
- *  is not a clause spec, or its `block` is malformed: a spec is served with
- *  every hint its `block` declares or not at all, so a `block` the reader
- *  could not read never switches off a check that reads it. */
+/** The view a `SpecSource` serves for one clause, made from a spec document
+ *  the caller read and trusts under `clauseKey`: this checks neither the key
+ *  nor the URI (`clauseSpecViewAtUri` does). The spec is parsed by
+ *  `parseClauseSpec`, with the hints of its `block` (`readProjectionHints`).
+ *  Null when the document is not a clause spec, or its `block` is malformed:
+ *  a spec is served with every hint its `block` declares or not at all, so a
+ *  `block` the reader could not read never switches off a check that reads it. */
+export function clauseSpecView(raw: unknown, clauseKey: Hex): ProjectionSpecView | null {
+    const parsed = parseClauseSpec(raw);
+    if (!parsed.ok) return null;
+    const read = readProjectionHints(raw);
+    return read.ok ? { ...parsed.spec, clauseKey, hints: read.hints } : null;
+}
+
+/** The view (`clauseSpecView`) of the bytes read at a clause's registered
+ *  `contentURI`, anchored by `anchorClauseSpecAtUri`. Null when the bytes fail
+ *  either of its checks, and where `clauseSpecView` answers null. */
 export function clauseSpecViewAtUri(
     fetched: Uint8Array | string,
     contentURI: string,
     clauseKey: Hex,
 ): ProjectionSpecView | null {
     const anchored = anchorClauseSpecAtUri(fetched, contentURI, clauseKey);
-    if (anchored === null) return null;
-    const parsed = parseClauseSpec(anchored);
-    if (!parsed.ok) return null;
-    const read = readProjectionHints(anchored);
-    return read.ok ? { ...parsed.spec, clauseKey, hints: read.hints } : null;
+    return anchored === null ? null : clauseSpecView(anchored, clauseKey);
 }
