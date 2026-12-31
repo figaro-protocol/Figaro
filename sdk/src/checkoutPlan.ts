@@ -384,9 +384,10 @@ export function fillBuyerFields(
                 buyerAnywhereByClause.add(`${clauseKey}\u0000${name}`);
             }
         }
+        // A null given is no value, as an absent one is.
         const addressed = (clauseKey: string, name: string): unknown =>
-            ownValue(own.byClause?.[clauseKey], name) ?? ownValue(shared.byClause?.[clauseKey], name);
-        const bare = (name: string): unknown => ownValue(own.fields, name) ?? ownValue(shared.fields, name);
+            ownValue(own.byClause?.[clauseKey], name) ?? ownValue(shared.byClause?.[clauseKey], name) ?? undefined;
+        const bare = (name: string): unknown => ownValue(own.fields, name) ?? ownValue(shared.fields, name) ?? undefined;
         // A bare name more than one clause makes the buyer's reaches none of
         // them, and is refused unless each is addressed by key.
         const unclear = new Set<string>();
@@ -403,10 +404,11 @@ export function fillBuyerFields(
                 const value = ownValue(own.byClause?.[clauseKey], field.name)
                     ?? (unclear.has(field.name) ? undefined : ownValue(own.fields, field.name))
                     ?? ownValue(shared.byClause?.[clauseKey], field.name)
-                    ?? (unclear.has(field.name) ? undefined : ownValue(shared.fields, field.name));
+                    ?? (unclear.has(field.name) ? undefined : ownValue(shared.fields, field.name))
+                    ?? undefined;
                 if (value !== undefined) fill[field.name] = value;
                 else if (unclear.has(field.name)) continue; // named under `ambiguous`
-                else if (field.required && field.default === undefined && ownValue(existing, field.name) === undefined) {
+                else if (field.required && field.default === undefined && (ownValue(existing, field.name) ?? undefined) === undefined) {
                     missing.push({ nodeId, clauseKey, clauseId: spec.clauseId, field: field.name });
                 }
             }
@@ -472,7 +474,9 @@ function combineMeasure(lines: readonly ProcessDesignCheckoutLineItem[], measure
  * clause field is read from its declared catalog-item field (`from`) on each
  * line's `catalogItem` and combined as declared (`CatalogueMeasure`). A
  * measure the lines cannot supply stays MISSING: the field is not written,
- * and nothing invents a number for it — a required one is then named by
+ * and nothing invents a number for it, while a measure they supply replaces
+ * a value the clause already holds: the figure signed is the catalog's, never
+ * one entered beside it. A required field left empty is then named by
  * `missingCatalogueMeasures`, and the checkout refuses the order. A no-op for
  * a clause declaring no measure, so the same call serves the root and every
  * sub-order.
@@ -684,9 +688,12 @@ export function registerCheckoutDerivation(rule: string, derive: CheckoutDerivat
     DERIVATIONS.set(rule, derive);
 }
 
-/** A number read from a committed value: a finite number or a decimal string. */
+/** A number read from a committed value: a finite number or a decimal string
+ *  (the amount grammar, with an optional minus). `"0x10"` and `"1e3"` are no
+ *  decimal strings, and no number is read from them. */
 function finiteOf(value: unknown): number | undefined {
-    const n = typeof value === "number" ? value : typeof value === "string" && value.trim() !== "" ? Number(value) : NaN;
+    const n = typeof value === "number" ? value
+        : typeof value === "string" && isDecimalAmountString(value.replace(/^-/, "")) ? Number(value) : NaN;
     return Number.isFinite(n) ? n : undefined;
 }
 
@@ -787,7 +794,9 @@ export interface BoundProcessDesignPlanInput {
  * Topologically order a process design's non-root orders and resolve each one's
  * seller from the seller's co-seller bindings. A clause shared by sibling
  * orders draws distinct wallets by commit order (the per-clause cursor), so the
- * ordering is significant and must match the checkout's commit order. `seller`
+ * ordering is significant and must match the checkout's commit order. When a
+ * binding names fewer wallets than there are orders, its last wallet takes
+ * every order past them. `seller`
  * is `null` when the process design binds no co-seller for that order's clause.
  * `itemId` is the item the binding names for that seller in the seller's own
  * catalog (`CoSellerBinding.itemIds`), or `null` when it names none.
@@ -850,8 +859,8 @@ export interface SubOrderPricing {
      *  (deleted, re-added under a new id, or marked unavailable) — the
      *  surface refuses the order, never prices another item in its place.
      *  `unpriceable-price`: the item's listed price is not an amount in the
-     *  amount grammar (`isDecimalAmountString`), or carries a fraction finer
-     *  than the token's decimals; the surface refuses the order. */
+     *  amount grammar (`isDecimalAmountString`), is zero, or carries a fraction
+     *  finer than the token's decimals; the surface refuses the order. */
     issue?: "no-item" | "unresolvable-quantity" | "named-item-not-offered" | "unpriceable-price";
 }
 
@@ -881,7 +890,9 @@ export function listedPriceInSmallestUnit(price: string, decimals: number): bigi
  * A `pricingPolicy: "rate"` item prices as rate × quantity, the quantity
  * resolved through the rate-quantity-source registry from the order's OWN
  * clause fields (e.g. committed geolocation endpoints) or the buyer's
- * checkout-entered units — billed per started unit. An unresolvable quantity
+ * checkout-entered units — billed per started unit, so a quantity of zero (a
+ * distance inside one cell) bills one. A quantity that is negative or no
+ * finite number is unresolvable, as none is. An unresolvable quantity
  * yields payment 0n + `issue`, and the surface refuses to commit (FigaroCore
  * refuses a payment of zero at commit regardless).
  */
@@ -912,9 +923,10 @@ export function resolveSubOrderPricing(args: {
     }
     // The listed price, exactly, in the token's smallest unit: a price
     // outside the amount grammar, or finer than the token's decimals, is a
-    // refusal, never coerced or rounded into another price.
+    // refusal, never coerced or rounded into another price. So is a price of
+    // zero: FigaroCore refuses a payment of zero.
     const listed = listedPriceInSmallestUnit(item.price, args.tokenDecimals);
-    if (listed === null) {
+    if (listed === null || listed === 0n) {
         return { item, payment: 0n, billedQuantity: 1, unitPrice: 0n, resolvedUnits: null, issue: "unpriceable-price" };
     }
     if (item.pricingPolicy !== "rate") {
@@ -934,7 +946,7 @@ export function resolveSubOrderPricing(args: {
         checkoutQuantity: args.checkoutQuantity,
         specs: args.specs,
     }) ?? null;
-    if (units === null) {
+    if (units === null || !Number.isFinite(units) || units < 0) {
         return { item, payment: 0n, billedQuantity: 1, unitPrice: 0n, resolvedUnits: null, issue: "unresolvable-quantity" };
     }
     const billedQuantity = Math.max(1, Math.ceil(units));
