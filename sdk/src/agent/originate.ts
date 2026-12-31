@@ -24,6 +24,7 @@ import { buildCommitment, buildDomain, hashCommitmentStruct, verifyCommitmentSig
 import { computeCheckoutHash, type Agreement, type AgreementProvenance } from "../agreement.js";
 import { assertAgreementSignable, assertPublicFormAnswerable, withClauseBlinding, withPrivateFieldTree, type SpecSource } from "../projection.js";
 import { ERC20_ABI } from "../abis.js";
+import { contractRefusal } from "../contractRefusal.js";
 import { type TxResult } from "./autonomous.js";
 import { commitWithOrderFee } from "../orderFee.js";
 import type { Hex, Address, Commitment, FigaroAddresses } from "../types.js";
@@ -314,7 +315,15 @@ export async function checkPayloadTerms(
 ): Promise<OfferCheck> {
     const c = payload.commitment;
     if (!hexEqual(c.seller, expectedSeller)) return { ok: false, reason: `${noun} names a different seller` };
-    if (!hexEqual(c.checkoutHash, computeCheckoutHash(payload.agreement))) {
+    let agreementHash: Hex;
+    try {
+        agreementHash = computeCheckoutHash(payload.agreement);
+    } catch (cause) {
+        // A received agreement is JSON another party wrote: a part that is
+        // present and unreadable (`provenance: null`) has no leaf to hash.
+        return { ok: false, reason: `agreement cannot be hashed: ${errorMessage(cause)}` };
+    }
+    if (!hexEqual(c.checkoutHash, agreementHash)) {
         return { ok: false, reason: "agreement does not hash to the committed checkoutHash" };
     }
     if (!hexEqual(payload.agreement.buyer, c.buyer)
@@ -568,10 +577,23 @@ export function offerToExecutionInputs(offer: CommitmentPayload): { commitment: 
 // ── Bond approval ─────────────────────────────────────────────────────────────
 
 /** Wait for `hash` to be mined and throw when it reverted: a transaction that
- *  was mined did not thereby do what it was sent to do. */
-async function mined(publicClient: PublicClient, hash: Hex, what: string): Promise<void> {
-    const receipt = await publicClient.waitForTransactionReceipt({ hash });
-    if (receipt.status !== "success") throw new Error(`${what} reverted on the chain (transaction ${hash})`);
+ *  was mined did not thereby do what it was sent to do. A wallet may put
+ *  another transaction in its place, and the receipt is then that one's. The
+ *  same call at another gas price ("repriced") counts; a cancellation, or any
+ *  other transaction, does not. Returns the hash the chain holds. */
+async function mined(publicClient: PublicClient, hash: Hex, what: string): Promise<Hex> {
+    const replacements: { reason: string; hash: Hex }[] = [];
+    const receipt = await publicClient.waitForTransactionReceipt({
+        hash,
+        onReplaced: ({ reason, transaction }) => { replacements.push({ reason, hash: transaction.hash }); },
+    });
+    const [replacement] = replacements;
+    if (replacement && replacement.reason !== "repriced") {
+        throw new Error(`${what} was not mined: the wallet put another transaction in its place (${replacement.reason}: transaction ${hash} by ${replacement.hash})`);
+    }
+    const minedHash = replacement?.hash ?? hash;
+    if (receipt.status !== "success") throw new Error(`${what} reverted on the chain (transaction ${minedHash})`);
+    return minedHash;
 }
 
 /** The approvals now running or waiting, by wallet, token and spender. */
@@ -620,20 +642,46 @@ async function raiseAllowance(
         });
         await mined(publicClient, hash, `approveBond: the approval of ${value} of ${token}`);
     };
-    // Some tokens accept an approval only from zero or to zero. Where the sum
-    // is refused over a standing allowance, the allowance is first set to
-    // zero. A commit that lands between the two finds no allowance and is
-    // refused whole; it can be sent again.
-    if (current !== 0n && !(await wouldApprove(publicClient, account.address, core, token, sum))) await approve(0n);
-    await approve(sum);
+    const accepts = (value: bigint) => wouldApprove(publicClient, account.address, core, token, value);
+    if (current === 0n || await accepts(sum)) {
+        await approve(sum);
+        return;
+    }
+    // The token refuses the sum over a standing allowance. Where it would
+    // take the standing value again, a change is not what it refuses: the sum
+    // is past the largest allowance it holds (one that keeps allowances in 96
+    // bits, say). The standing allowance stays when it covers this bond, and
+    // is raised to this bond when it does not; it is never lowered.
+    if (await accepts(current)) {
+        if (current < amount) await approve(amount);
+        return;
+    }
+    // Some tokens accept an approval only from zero or to zero, so the
+    // allowance is first set to zero. A commit that lands between the two
+    // finds no allowance and is refused whole; it can be sent again.
+    await approve(0n);
+    try {
+        await approve(sum);
+    } catch (cause) {
+        throw new Error(
+            `approveBond: the allowance of ${token} to ${core} is now zero, and no commit was sent. `
+            + `The token refuses to change a standing allowance, so the ${current} that stood was set to zero first, `
+            + `and the approval of ${sum} after it did not succeed: ${errorMessage(cause)}. `
+            + `No token moved. A new attempt approves this bond from zero, or adds to that approval if it is mined later; `
+            + `another order that counted on the ${current} needs its bond approved again`,
+            { cause },
+        );
+    }
 }
 
-/** Whether `token` would accept `owner`'s approval of `value` to `spender` now. */
+/** Whether `token` would accept `owner`'s approval of `value` to `spender`
+ *  now. Throws when the node could not answer: a failed read is no refusal. */
 async function wouldApprove(publicClient: PublicClient, owner: Address, spender: Address, token: Address, value: bigint): Promise<boolean> {
     try {
         await publicClient.simulateContract({ account: owner, address: token, abi: ERC20_ABI, functionName: "approve", args: [spender, value] });
         return true;
-    } catch {
+    } catch (cause) {
+        if (contractRefusal(cause) === null) throw cause;
         return false;
     }
 }
@@ -967,7 +1015,9 @@ export async function originateChain(
     }
 
     if (params.approveBond !== false) {
-        const total = params.nodes.reduce((sum, n) => sum + n.payment, 0n);
+        // Summed over the orders signed, never over `params.nodes`: a node id
+        // given twice there is still one order, which takes the last entry.
+        const total = signed.reduce((sum, s) => sum + s.commitment.payment, 0n);
         await approveBond(wallet, publicClient, addresses.core, params.token, calculateRootApproval(total).buyerApproval);
     }
 
@@ -982,8 +1032,7 @@ export async function originateChain(
         );
         // A commit that was mined and reverted committed nothing: the next
         // order would be sent against a running total the chain does not hold.
-        await mined(publicClient, hash, `originateChain: the commit of ${offers[i].nodeId}, after ${i} of ${signed.length} orders were committed,`);
-        hashes.push(hash);
+        hashes.push(await mined(publicClient, hash, `originateChain: the commit of ${offers[i].nodeId}, after ${i} of ${signed.length} orders were committed,`));
     }
     return { hashes };
 }

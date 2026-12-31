@@ -46,19 +46,30 @@ function channelOf(processDesign: typeof design): InProcessChannel {
     return channel;
 }
 
+type ReplacementReason = "repriced" | "cancelled" | "replaced";
+const REPLACEMENT = `0x${"ab".repeat(32)}` as Hex;
+
 interface Sent { to: Address; functionName: string; value?: bigint }
 
 /**
  * The stand-in chain and one party's wallet on it: the buyer's, or `party`'s.
  * - `standing`: what the Core may pull of that party's tokens at the start.
  * - `refusesChange`: the token accepts an approval only from zero or to zero.
+ * - `largest`: the largest allowance the token holds; it refuses a larger one.
  * - `reverts`: whether the n-th transaction sent (from 0) is mined and reverted.
+ * - `replaces`: why the wallet put another transaction in place of the n-th, by
+ *   viem's names; the replacement is mined under the hash `REPLACEMENT`.
+ * - `nodeDown`: the node answers no simulation.
  */
-function standIn(opts: { standing?: bigint; refusesChange?: boolean; reverts?: (n: number, sent: Sent) => boolean } = {}, party: WalletClient = buyerW) {
+function standIn(opts: {
+    standing?: bigint; refusesChange?: boolean; largest?: bigint; nodeDown?: boolean;
+    reverts?: (n: number, sent: Sent) => boolean; replaces?: (n: number) => ReplacementReason | undefined;
+} = {}, party: WalletClient = buyerW) {
     let allowance = opts.standing ?? 0n;
     const sent: Sent[] = [];
     const reverted = new Set<Hex>();
-    const refused = (value: bigint) => !!opts.refusesChange && allowance !== 0n && value !== 0n;
+    const replaced = new Map<Hex, ReplacementReason>();
+    const refused = (value: bigint) => (!!opts.refusesChange && allowance !== 0n && value !== 0n) || value > (opts.largest ?? maxUint256);
     const publicClient = {
         getChainId: async () => CHAIN_ID,
         getBlock: async () => ({ gasLimit: 30_000_000n, baseFeePerGas: 10n ** 9n, timestamp: DEADLINE - 600n }),
@@ -70,12 +81,17 @@ function standIn(opts: { standing?: bigint; refusesChange?: boolean; reverts?: (
         },
         simulateContract: async (a: { functionName: string; args: readonly unknown[] }) => {
             if (a.functionName === "approve") {
-                if (refused(a.args[1] as bigint)) throw new Error("the token refuses to change a standing allowance");
+                if (opts.nodeDown) throw new Error("fetch failed");
+                if (refused(a.args[1] as bigint)) throw new Error("execution reverted: the token refuses this allowance");
                 return { result: true };
             }
             return { result: (a.args[0] as readonly unknown[]).map(() => ({ success: true, returnData: "0x" as Hex })) };
         },
-        waitForTransactionReceipt: async ({ hash }: { hash: Hex }) => ({ status: reverted.has(hash) ? "reverted" : "success" }),
+        waitForTransactionReceipt: async ({ hash, onReplaced }: { hash: Hex; onReplaced?: (by: { reason: ReplacementReason; transaction: { hash: Hex } }) => void }) => {
+            const reason = replaced.get(hash);
+            if (reason) onReplaced?.({ reason, transaction: { hash: REPLACEMENT } });
+            return { status: reverted.has(hash) ? "reverted" : "success" };
+        },
     } as unknown as PublicClient;
     const wallet = {
         ...party,
@@ -87,6 +103,9 @@ function standIn(opts: { standing?: bigint; refusesChange?: boolean; reverts?: (
             sent.push(record);
             // The transaction is mined a moment after it is sent.
             await new Promise((r) => setTimeout(r, 0));
+            const reason = opts.replaces?.(n);
+            if (reason) replaced.set(hash, reason);
+            if (reason && reason !== "repriced") return hash;
             if (opts.reverts?.(n, record) || (approval && refused(record.value!))) reverted.add(hash);
             else if (approval) allowance = record.value!;
             return hash;
@@ -172,6 +191,68 @@ describe("the buyer's approval of its bond", () => {
         expect(commits(sent)).toHaveLength(0);
     });
 
+    it("says the allowance is now zero when the approval after the zero one fails, commits nothing, and starts again from zero", async () => {
+        const { publicClient, wallet, sent, allowance } = standIn({ standing: 5n, refusesChange: true, reverts: (n) => n === 1 });
+        await expect(originateProcess(wallet, publicClient, ADDRESSES, one)).rejects.toThrow(
+            /the allowance of .* is now zero, and no commit was sent\..* the 5 that stood was set to zero first, and the approval of 2005 .*reverted on the chain/,
+        );
+        expect(approvals(sent)).toEqual([0n, 2005n]);
+        expect(allowance()).toBe(0n);
+        expect(commits(sent)).toHaveLength(0);
+        await originateProcess(wallet, publicClient, ADDRESSES, one);
+        expect(approvals(sent)).toEqual([0n, 2005n, 2000n]);
+        expect(allowance()).toBe(2000n);
+        expect(commits(sent)).toHaveLength(1);
+    });
+
+    it("keeps the largest allowance of a token that holds one below 256 bits, and commits", async () => {
+        const largest = 2n ** 96n - 1n;
+        const { publicClient, wallet, sent, allowance } = standIn({ standing: largest, largest });
+        await originateProcess(wallet, publicClient, ADDRESSES, one);
+        expect(approvals(sent)).toEqual([]);
+        expect(allowance()).toBe(largest);
+        expect(commits(sent)).toHaveLength(1);
+    });
+
+    it("raises a standing allowance to the bond, never to zero, where the token's largest is below the sum", async () => {
+        const { publicClient, wallet, sent } = standIn({ standing: 1500n, largest: 3000n });
+        await originateProcess(wallet, publicClient, ADDRESSES, one);
+        expect(approvals(sent)).toEqual([2000n]);
+        expect(commits(sent)).toHaveLength(1);
+    });
+
+    it("starts again from zero in a token that refuses both a change and the sum", async () => {
+        const largest = 2n ** 96n - 1n;
+        const { publicClient, wallet, sent, allowance } = standIn({ standing: largest, largest, refusesChange: true });
+        await expect(originateProcess(wallet, publicClient, ADDRESSES, one)).rejects.toThrow(/is now zero, and no commit was sent/);
+        expect(allowance()).toBe(0n);
+        expect(commits(sent)).toHaveLength(0);
+        await originateProcess(wallet, publicClient, ADDRESSES, one);
+        expect(allowance()).toBe(2000n);
+        expect(commits(sent)).toHaveLength(1);
+    });
+
+    it("leaves the standing allowance alone when the node cannot say whether the token accepts the sum", async () => {
+        const { publicClient, wallet, sent, allowance } = standIn({ standing: 5n, nodeDown: true });
+        await expect(originateProcess(wallet, publicClient, ADDRESSES, one)).rejects.toThrow("fetch failed");
+        expect(sent).toEqual([]);
+        expect(allowance()).toBe(5n);
+    });
+
+    it.each(["cancelled", "replaced"] as const)("throws, and commits nothing, when the wallet's approval was %s by another transaction", async (reason) => {
+        const { publicClient, wallet, sent, allowance } = standIn({ replaces: (n) => (n === 0 ? reason : undefined) });
+        await expect(originateProcess(wallet, publicClient, ADDRESSES, one))
+            .rejects.toThrow(new RegExp(`the approval of 2000 of .* was not mined: the wallet put another transaction in its place \\(${reason}: .* by ${REPLACEMENT}\\)`));
+        expect(allowance()).toBe(0n);
+        expect(commits(sent)).toHaveLength(0);
+    });
+
+    it("commits after an approval the wallet sent again at another gas price", async () => {
+        const { publicClient, wallet, sent } = standIn({ replaces: (n) => (n === 0 ? "repriced" : undefined) });
+        await originateProcess(wallet, publicClient, ADDRESSES, one);
+        expect(commits(sent)).toHaveLength(1);
+    });
+
     it("lets a later approval run after one that failed", async () => {
         const { publicClient, wallet, sent, allowance } = standIn({ reverts: (n) => n === 0 });
         const [first, second] = await Promise.allSettled([
@@ -191,6 +272,27 @@ describe("a chain of orders carried to its commits", () => {
         const out = await originateChain(wallet, publicClient, ADDRESSES, chain);
         expect(approvals(sent)).toEqual([3600n]);
         expect(sent.map((s) => s.to)).toEqual([TOKEN, MULTICALL3_ADDRESS, MULTICALL3_ADDRESS, MULTICALL3_ADDRESS]);
+        expect(out?.hashes).toHaveLength(3);
+    });
+
+    it("approves the bond of the orders signed when a node is given twice, by its last entry", async () => {
+        const { publicClient, wallet, sent } = standIn();
+        await originateChain(wallet, publicClient, ADDRESSES, { ...chain, nodes: [...nodes, { ...nodes[2]!, payment: 400n }] });
+        expect(approvals(sent)).toEqual([3800n]);
+        expect(commits(sent)).toHaveLength(3);
+    });
+
+    it("throws naming the order whose commit another transaction replaced, and sends no later one", async () => {
+        const { publicClient, wallet, sent } = standIn({ replaces: (n) => (n === 2 ? "cancelled" : undefined) });
+        await expect(originateChain(wallet, publicClient, ADDRESSES, chain))
+            .rejects.toThrow(/the commit of agreement-1, after 1 of 3 orders were committed, was not mined/);
+        expect(commits(sent)).toHaveLength(2);
+    });
+
+    it("returns the hash the chain holds for a commit sent again at another gas price", async () => {
+        const { publicClient, wallet } = standIn({ replaces: (n) => (n === 2 ? "repriced" : undefined) });
+        const out = await originateChain(wallet, publicClient, ADDRESSES, chain);
+        expect(out?.hashes[1]).toBe(REPLACEMENT);
         expect(out?.hashes).toHaveLength(3);
     });
 

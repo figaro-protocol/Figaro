@@ -750,6 +750,51 @@ describe("isBlockedHost", () => {
         }
     });
 
+    it("refuses each IPv4 range the special-purpose registry holds back from the public, and passes its neighbours", () => {
+        for (const [first, last, below, above] of [
+            ["192.0.0.0", "192.0.0.255", "191.255.255.255", "192.0.1.0"], // IETF protocol assignments
+            ["192.0.2.0", "192.0.2.255", "192.0.1.255", "192.0.3.0"], // documentation
+            ["192.88.99.0", "192.88.99.255", "192.88.98.255", "192.88.100.0"], // 6to4 relay anycast
+            ["198.18.0.0", "198.19.255.255", "198.17.255.255", "198.20.0.0"], // benchmarking
+            ["198.51.100.0", "198.51.100.255", "198.51.99.255", "198.51.101.0"], // documentation
+            ["203.0.113.0", "203.0.113.255", "203.0.112.255", "203.0.114.0"], // documentation
+            ["224.0.0.0", "255.255.255.255", "223.255.255.255", undefined], // multicast, reserved, broadcast
+        ]) {
+            for (const host of [first!, last!, `::ffff:${first}`]) expect(isBlockedHost(host), host).toBe(true);
+            for (const host of [below, above]) if (host) expect(isBlockedHost(host), host).toBe(false);
+        }
+        expect(isBlockedHost("239.255.255.255")).toBe(true); // multicast, last
+        expect(isBlockedHost("240.0.0.0")).toBe(true); // reserved, first
+    });
+
+    it("refuses each IPv6 range that holds no public host, at both ends, and passes its neighbours", () => {
+        const f = "ffff";
+        for (const [first, last, below, above] of [
+            ["64:ff9b:1::", `64:ff9b:1:${f}:${f}:${f}:${f}:${f}`, `64:ff9b:0:${f}::`, "64:ff9b:2::"], // NAT64 inside one network
+            ["100::", `100::1:${f}:${f}:${f}:${f}`, `ff:${f}::`, "100:0:0:2::"], // discard-only and dummy prefix
+            ["2001::", `2001:1ff:${f}:${f}:${f}:${f}:${f}:${f}`, `2000:${f}::`, "2001:200::"], // IETF protocol assignments
+            ["2001:db8::", `2001:db8:${f}:${f}:${f}:${f}:${f}:${f}`, `2001:db7:${f}::`, "2001:db9::"], // documentation
+            ["3fff::", `3fff:fff:${f}:${f}:${f}:${f}:${f}:${f}`, `3ffe:${f}::`, "3fff:1000::"], // documentation
+            ["5f00::", `5f00:${f}:${f}:${f}:${f}:${f}:${f}:${f}`, `5eff:${f}::`, "5f01::"], // segment routing
+            ["fc00::", `fdff:${f}:${f}:${f}:${f}:${f}:${f}:${f}`, `fbff:${f}::`, "fe00::"], // unique-local
+            ["fe80::", `febf:${f}:${f}:${f}:${f}:${f}:${f}:${f}`, `fe7f:${f}::`, undefined], // link-local; site-local follows
+        ]) {
+            for (const host of [first!, last!]) expect(isBlockedHost(host), host).toBe(true);
+            for (const host of [below, above]) if (host) expect(isBlockedHost(host), host).toBe(false);
+        }
+    });
+
+    it("reads the IPv4 address a 6to4 prefix carries", () => {
+        for (const host of ["2002:7f00:1::1", "2002:a00:1::", "2002:c0a8:101::1"]) expect(isBlockedHost(host), host).toBe(true);
+        expect(isBlockedHost("2002:808:808::1")).toBe(false); // 8.8.8.8
+    });
+
+    it("refuses a name of one label, which only the caller's own network resolves", () => {
+        for (const host of ["intranet", "INTRANET", "intranet."]) expect(isBlockedHost(host), host).toBe(true);
+        expect(() => assertSafeResolutionUrl("https://intranet:8443/x")).toThrow(/internal host/);
+        expect(isBlockedHost("intranet.example")).toBe(false);
+    });
+
     it("refuses a private IPv6 address written with all eight groups", () => {
         for (const host of ["fd12:3456:789a:1:2:3:4:5", "fc00:0:0:0:0:0:0:1", "fe80:0:0:0:1:2:3:4", "0:0:0:0:0:0:0:1", "0:0:0:0:0:0:0:0"]) {
             expect(isBlockedHost(host), host).toBe(true);
@@ -768,11 +813,11 @@ describe("isBlockedHost", () => {
     });
 
     it("passes a public IPv6 address in each spelling", () => {
-        for (const host of ["2606:4700:4700::1111", "2001:db8:1:1:1:1:1:1", "::ffff:8.8.8.8", "::ffff:808:808", "2001:4860:4860:0:0:0:0:8888"]) {
+        for (const host of ["2606:4700:4700::1111", "2620:fe:1:1:1:1:1:1", "::ffff:8.8.8.8", "::ffff:808:808", "2001:4860:4860:0:0:0:0:8888"]) {
             expect(isBlockedHost(host), host).toBe(false);
         }
         expect(() => assertSafeResolutionUrl("https://[2606:4700:4700::1111]/x")).not.toThrow();
-        expect(() => assertSafeResolutionUrl("https://[2001:db8:1:1:1:1:1:1]/x")).not.toThrow();
+        expect(() => assertSafeResolutionUrl("https://[2620:fe:1:1:1:1:1:1]/x")).not.toThrow();
     });
 
     it("reads a host in capitals and an IPv6 host in brackets as the same host", () => {

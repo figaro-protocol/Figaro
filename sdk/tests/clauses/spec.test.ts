@@ -206,6 +206,24 @@ describe("parseClauseSpec — meta-clause validation", () => {
         }
     });
 
+    it("holds a string, an array and an unbounded bigint default to their bounds, at each bound", () => {
+        const word = 2n ** 256n;
+        const cases: [Record<string, unknown>, unknown[], unknown[]][] = [
+            [{ type: "string", minLength: 1, maxLength: 3 }, ["a", "abc"], ["", "abcd"]],
+            [{ type: "string", pattern: "^[a-z]+$" }, ["abc"], ["", "ABC", "\u00e9"]],
+            [{ type: "array", items: { type: "string", maxLength: 1 }, minItems: 1, maxItems: 2 }, [["a"], ["a", "b"]], [[], ["a", "b", "c"], ["ab"]]],
+            [{ type: "bigint" }, [String(word - 1n)], [String(word)]],
+        ];
+        for (const [field, within, past] of cases) {
+            const pathsOf = (d: unknown) => {
+                const result = parseClauseSpec(rawSpecWith([{ name: "v", required: false, ...field, default: d }]));
+                return result.ok ? [] : result.errors.map((e) => e.path);
+            };
+            for (const d of within) expect(pathsOf(d), JSON.stringify(d)).toEqual([]);
+            for (const d of past) expect(pathsOf(d), JSON.stringify(d)).toEqual(["$.fields[0].default"]);
+        }
+    });
+
     it("rejects a signed bigint default, which no bigint value may be", () => {
         const result = parseClauseSpec(rawSpecWith([{ name: "n", type: "bigint", required: false, default: "-5" }]));
         expect(!result.ok && result.errors.map((e) => e.path)).toEqual(["$.fields[0].default"]);

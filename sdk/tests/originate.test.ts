@@ -487,6 +487,14 @@ describe("the seller's bound process designs — the offer leg refuses an order 
             .rejects.toThrow(/names no process design/);
     });
 
+    it("validateOffer refuses, and does not throw, an agreement whose provenance is null", async () => {
+        const offer = await buildBuyerOffer(buyerW, offerParams());
+        const nulled = { ...offer, agreement: { ...offer.agreement, provenance: null } } as unknown as CommitmentPayload;
+        const check = await validateOffer(nulled, SELLER.address, undefined, undefined, null, BOUND);
+        expect(check.ok).toBe(false);
+        expect(check.reason).toMatch(/^agreement cannot be hashed/);
+    });
+
     it("counterSignOffer refuses when the seller's profile cannot be read, or no reader is given", async () => {
         const offer = await buildBuyerOffer(buyerW, offerParams());
         await expect(counterSignOffer(sellerW, offer, CTX, SPECS, () => true, policy, processDesign, async () => { throw new Error("gateway down"); }))

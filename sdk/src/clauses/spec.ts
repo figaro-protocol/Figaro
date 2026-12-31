@@ -11,7 +11,8 @@
  * never code — a new clause adds a spec, not a code path.
  */
 
-import { isPortablePattern, isRunnablePattern } from "./safeRegex.js";
+import { maxUint256 } from "viem";
+import { isPortablePattern, isRunnablePattern, safeRegexTest } from "./safeRegex.js";
 import { isDecimalIntegerString, isPlainRecord as isObject } from "../types.js";
 import { setOwnField } from "../safeJson.js";
 
@@ -288,20 +289,30 @@ const VALID_FIELD_TYPES: ReadonlySet<string> = new Set([
     "string", "integer", "bigint", "boolean", "enum", "array", "object",
 ]);
 
+/** Does `count` lie within the bounds a field declares, either of which may be absent? */
+function withinCount(count: number, min: number | undefined, max: number | undefined): boolean {
+    return (min === undefined || count >= min) && (max === undefined || count <= max);
+}
+
 /** Validate a `default` against its parsed field spec. Object fields can't
  *  carry defaults; enum/array-enum defaults must be member values (and not
- *  the sentinel); numeric defaults respect min/max. */
+ *  the sentinel); every default lies within the bounds its field declares,
+ *  since a default fills the content the parties sign and content past a
+ *  bound does not validate. */
 function defaultMatchesField(spec: FieldSpec, value: unknown): boolean {
     switch (spec.type) {
         case "string":
-            return typeof value === "string";
+            return typeof value === "string"
+                && withinCount(value.length, spec.minLength, spec.maxLength)
+                && (spec.pattern === undefined || safeRegexTest(spec.pattern, value));
         case "integer":
             return typeof value === "number" && Number.isSafeInteger(value)
                 && (spec.min === undefined || value >= spec.min)
                 && (spec.max === undefined || value <= spec.max);
         case "bigint":
-            // A bigint value is a uint256 word: a signed default is no value.
-            return isDecimalIntegerString(value) && !value.startsWith("-")
+            // A bigint value is a uint256 word: a signed default, or one past
+            // the word, is no value.
+            return isDecimalIntegerString(value) && !value.startsWith("-") && BigInt(value) <= maxUint256
                 && (spec.min === undefined || BigInt(value) >= BigInt(spec.min))
                 && (spec.max === undefined || BigInt(value) <= BigInt(spec.max));
         case "boolean":
@@ -309,7 +320,9 @@ function defaultMatchesField(spec: FieldSpec, value: unknown): boolean {
         case "enum":
             return typeof value === "string" && spec.values.includes(value) && value !== spec.sentinel;
         case "array":
-            return Array.isArray(value) && value.every((v) => defaultMatchesField(spec.items, v));
+            return Array.isArray(value)
+                && withinCount(value.length, spec.minItems, spec.maxItems)
+                && value.every((v) => defaultMatchesField(spec.items, v));
         case "object":
             return false;
     }

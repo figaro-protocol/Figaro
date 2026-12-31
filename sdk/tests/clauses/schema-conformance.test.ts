@@ -91,6 +91,15 @@ describe("clause-spec.schema.json <-> parseClauseSpec conformance", () => {
         ["fields on an array field", one({ type: "array", items: { type: "string" }, fields: [] }), false],
         ["minItems on an enum field", one({ type: "enum", values: ["a"], minItems: 1 }), false],
         ["pattern on a bigint field", one({ type: "bigint", pattern: "a" }), false],
+        ["format on an integer field", one({ type: "integer", format: "geohash" }), false],
+        ["minLength on a bigint field", one({ type: "bigint", minLength: 1 }), false],
+        ["max on a string field", one({ type: "string", max: 5 }), false],
+        ["sentinel on a string field", one({ type: "string", sentinel: "a" }), false],
+        ["valueLabels on a string field", one({ type: "string", valueLabels: {} }), false],
+        ["maxItems on an object field", one({ type: "object", fields: [], maxItems: 1 }), false],
+        // A pattern is never empty.
+        ["an empty pattern", one({ type: "string", pattern: "" }), false],
+        ["a pattern of one character", one({ type: "string", pattern: "a" }), true],
         ["an attribute neither side knows", one({ type: "string", note: 5 }), true],
     ];
     it.each(agreed)("%s: accepted %s in BOTH schema and parser", (_name, spec, accepted) => {
@@ -105,6 +114,11 @@ describe("clause-spec.schema.json <-> parseClauseSpec conformance", () => {
         ["a label for a value the enum does not have", one({ type: "enum", values: ["a"], valueLabels: { z: "Z" } })],
         ["a default that is not one of the values", one({ type: "enum", values: ["a"], required: false, default: "z" })],
         ["an integer default above its max", one({ type: "integer", max: 3, required: false, default: 9 })],
+        ["a pattern with a lookahead", one({ type: "string", pattern: "^(?=a)a$" })],
+        ["a string default past its maxLength", one({ type: "string", maxLength: 2, required: false, default: "abc" })],
+        ["a string default its pattern does not match", one({ type: "string", pattern: "^a$", required: false, default: "b" })],
+        ["an array default past its maxItems", one({ type: "array", items: { type: "boolean" }, maxItems: 1, required: false, default: [true, true] })],
+        ["a bigint default past the uint256 range", one({ type: "bigint", required: false, default: String(2n ** 256n) })],
     ])("%s is refused by the parser alone", (_name, spec) => {
         expect(validateAgainstSchema(spec)).toBe(true);
         expect(parseClauseSpec(spec).ok).toBe(false);
