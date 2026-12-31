@@ -15,6 +15,28 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### Duplicates in the SDK's tests, the SDK's source and the contracts' tests
+
+Step 5 of the plan, from the classification of every recorded repeat. No behaviour of the SDK or of
+a contract changes.
+
+- **The SDK's tests.** Fixtures, constants and stand-ins written in several test files each have
+  one home among the helpers of `sdk/tests/` (among them `relayClient.ts`, `priceOne.ts`,
+  `recordingWallet.ts`, and additions to `signerFixtures.ts`, `offerHandshake.ts`,
+  `batchHarness.ts` and `parties.ts`). About fifty tests whose every assertion another test makes
+  on the same setup are removed, or folded into that test with their extra inputs.
+- **The SDK's source.** `attestedFields` for the relay client's three attestation forms,
+  `heldText`, `requireAccount`, `isBytesHex` (exported), `errorLine`, `b64ToB64Url`, and
+  `clauseSpecView` (exported). `isZeroBlindingValue` moved to `agreement.ts`. In `scripts/`:
+  `isAddressHex` and `isLowerBytes32Hex` in `same-hex.mjs`, `is_address` in `deploy-common.sh`,
+  `errorText` in `url-host.mjs`; `test-monitor.mjs` now ends through `failed`, so its crash line
+  shows URLs cut to their host.
+- **The contracts' tests.** `test/helpers/TestConstants.sol` holds the keys, addresses and kinds
+  several suites typed; `_balancesOf` in the fixture; `_logSwapSummary` and
+  `_requireVerifierInputs` in `script/DeployBase.s.sol`, with every printed line unchanged;
+  `AnvilAccounts.first20`; `MockERC20Rebasing` extends `MockERC20`, so a short allowance reverts
+  with OpenZeppelin's error. No test was deleted.
+
 ### The SDK's open faults from the mutation readings; duplicates in the site, the scripts and the proof files
 
 **The token report missed a refusal, and it is fixed.** `sdk/src/tokenReport.ts` simulated a
