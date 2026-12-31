@@ -5,6 +5,7 @@ import "forge-std/Test.sol";
 import {KeyRegistry} from "src/registries/KeyRegistry.sol";
 import {AdminProbes} from "test/helpers/AdminProbes.sol";
 import {MockEtherRejecter} from "src/mocks/MockEtherRejecter.sol";
+import {TestConstants} from "test/helpers/TestConstants.sol";
 
 /// @notice `KeyRegistry`: one list, one stake, one rule; an entry is found by
 ///         its kind and its key together. These tests hold the listing (the
@@ -14,11 +15,11 @@ import {MockEtherRejecter} from "src/mocks/MockEtherRejecter.sol";
 contract KeyRegistryTest is Test {
     KeyRegistry internal registry;
 
-    address internal alice = address(0xA11CE);
-    address internal bob = address(0xB0B);
+    address internal alice = TestConstants.ALICE;
+    address internal bob = TestConstants.BOB;
 
     // Two kinds, named as any builder names one: the hash of a word.
-    bytes32 internal constant KIND = keccak256("a kind");
+    bytes32 internal constant KIND = TestConstants.KIND;
     bytes32 internal constant OTHER_KIND = keccak256("another kind");
     bytes32 internal constant KEY = keccak256("a-registered-key");
     string internal constant CONTENT_URI = "ipfs://QmKey";
@@ -177,7 +178,7 @@ contract KeyRegistryTest is Test {
     }
 
     function test_register_theFormatsLeafKeysAreNotReserved() public {
-        bytes32 provenance = keccak256("figaro-agreement-provenance");
+        bytes32 provenance = TestConstants.PROVENANCE_LEAF_KEY;
         bytes32 terms = keccak256("figaro-process-design-clauses");
         vm.startPrank(alice);
         registry.register{value: DEPOSIT}(KIND, provenance, CONTENT_URI);

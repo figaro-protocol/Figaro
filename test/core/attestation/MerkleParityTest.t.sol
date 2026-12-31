@@ -6,6 +6,7 @@ import {FigaroCore} from "src/core/kernel/FigaroCore.sol";
 import {CommitmentTypes} from "src/core/kernel/CommitmentTypes.sol";
 import {AttestationCoordinator} from "src/core/attestation/AttestationCoordinator.sol";
 import {FigaroCoreFixture} from "test/helpers/FigaroCoreFixture.sol";
+import {TestConstants} from "test/helpers/TestConstants.sol";
 
 /// @title MerkleParityTest — the Solidity leg of the three-way agreement-tree lock
 /// @notice The SDK builds the agreement's merkle root and every clause's
@@ -33,7 +34,6 @@ import {FigaroCoreFixture} from "test/helpers/FigaroCoreFixture.sol";
 ///         differential fuzz (`scripts/test-cross-impl-fuzz.sh`) points it at
 ///         the agreements the SDK generated from a seed.
 contract MerkleParityTest is FigaroCoreFixture {
-    string internal constant FIXTURE = "test/fixtures/merkle-vectors.json";
     string internal constant PROCESS_DESIGN_FIXTURE = "test/fixtures/process-design-vectors.json";
 
     string internal path;
@@ -42,7 +42,7 @@ contract MerkleParityTest is FigaroCoreFixture {
     uint256 internal nextSalt = 1;
 
     function setUp() public {
-        path = vm.envOr("MERKLE_VECTORS", FIXTURE);
+        path = vm.envOr("MERKLE_VECTORS", TestConstants.MERKLE_VECTORS);
 
         _deployCoreAndFundParties();
         coordinator = new AttestationCoordinator(address(core));
@@ -134,7 +134,7 @@ contract MerkleParityTest is FigaroCoreFixture {
     /// design, so the provenance leg is never vacuous on it. The pinned case
     /// is the frozen file's, so this reads it whatever `MERKLE_VECTORS` names.
     function test_theFixturePinsAProvenanceLeaf() public view {
-        string memory json = vm.readFile(FIXTURE);
+        string memory json = vm.readFile(TestConstants.MERKLE_VECTORS);
         assertTrue(vm.keyExistsJson(json, ".agreements[2].provenance"), "the third agreement carries the leaf");
     }
 
@@ -142,7 +142,7 @@ contract MerkleParityTest is FigaroCoreFixture {
     /// the case the frozen fixture's second agreement pins, read from the
     /// frozen file whatever `MERKLE_VECTORS` names. The coordinator opens it.
     function test_singleClauseRootIsTheLeaf() public {
-        string memory json = vm.readFile(FIXTURE);
+        string memory json = vm.readFile(TestConstants.MERKLE_VECTORS);
         bytes32 root = vm.parseJsonBytes32(json, ".agreements[1].checkoutHash");
         assertEq(vm.parseJsonUint(json, ".agreements[1].clauseCount"), 1);
         bytes32 key = vm.parseJsonBytes32(json, ".agreements[1].clauses[0].clauseKey");

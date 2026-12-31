@@ -7,6 +7,7 @@ import "src/core/kernel/FigaroCore.sol";
 import "src/core/kernel/CommitmentTypes.sol";
 import "src/mocks/MockPermitToken.sol";
 import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
+import {TestConstants} from "test/helpers/TestConstants.sol";
 
 /// @title FigaroCoreHandler — the sequences FigaroCoreInvariantTest walks
 /// @notice Two buyers and three sellers commit roots and sub-orders and
@@ -23,8 +24,8 @@ contract FigaroCoreHandler is CommonBase, StdCheats, StdUtils {
     FigaroCore internal immutable core;
     MockPermitToken internal immutable token;
 
-    uint256[2] internal buyerKeys = [uint256(0xB0B), 0xB0C];
-    uint256[3] internal sellerKeys = [uint256(0x5E11), 0x5E12, 0x5E13];
+    uint256[2] internal buyerKeys = [TestConstants.BUYER_KEY, 0xB0C];
+    uint256[3] internal sellerKeys = [TestConstants.SELLER1_KEY, TestConstants.SELLER2_KEY, TestConstants.SELLER3_KEY];
 
     struct Process {
         bytes32 id;

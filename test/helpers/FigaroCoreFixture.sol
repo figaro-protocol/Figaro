@@ -9,6 +9,7 @@ import {CommitmentTypes} from "src/core/kernel/CommitmentTypes.sol";
 import {MockPermitToken} from "src/mocks/MockPermitToken.sol";
 import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
 import {IMockERC20} from "script/MintTokens.s.sol";
+import {TestConstants} from "test/helpers/TestConstants.sol";
 
 /// @notice The start of a `FigaroCore` test: a Core, a token, and a buyer,
 ///         three sellers and an outsider that each hold the token and have
@@ -22,10 +23,10 @@ abstract contract FigaroCoreFixture is Test {
     bytes32 internal coreDomain;
     MockPermitToken internal token;
 
-    uint256 internal constant BUYER_KEY = 0xB0B;
-    uint256 internal constant SELLER1_KEY = 0x5E11;
-    uint256 internal constant SELLER2_KEY = 0x5E12;
-    uint256 internal constant SELLER3_KEY = 0x5E13;
+    uint256 internal constant BUYER_KEY = TestConstants.BUYER_KEY;
+    uint256 internal constant SELLER1_KEY = TestConstants.SELLER1_KEY;
+    uint256 internal constant SELLER2_KEY = TestConstants.SELLER2_KEY;
+    uint256 internal constant SELLER3_KEY = TestConstants.SELLER3_KEY;
     uint256 internal constant OUTSIDER_KEY = 0xBAD;
 
     address internal buyer;
@@ -98,6 +99,14 @@ abstract contract FigaroCoreFixture is Test {
         IMockERC20(token_).mint(party, amount);
         vm.prank(party);
         SafeERC20.forceApprove(IERC20(token_), address(core), type(uint256).max);
+    }
+
+    /// @dev The token balance of each of `wallets`, in their sequence.
+    function _balancesOf(address[] memory wallets) internal view returns (uint256[] memory balances) {
+        balances = new uint256[](wallets.length);
+        for (uint256 i = 0; i < wallets.length; i++) {
+            balances[i] = token.balanceOf(wallets[i]);
+        }
     }
 
     /// @dev The agreement root a test's first order names.

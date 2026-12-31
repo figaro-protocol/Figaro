@@ -4,6 +4,7 @@ pragma solidity 0.8.39;
 import "forge-std/Test.sol";
 import {KeyRegistry} from "src/registries/KeyRegistry.sol";
 import {MockKeyBurner} from "src/mocks/MockKeyBurner.sol";
+import {TestConstants} from "test/helpers/TestConstants.sol";
 
 /// @notice Holds what `KeyRegistry`'s own words say of a front-runner that
 ///         registers a key and asks for its stake back in one transaction:
@@ -19,7 +20,7 @@ contract KeyBurnInOneTransactionTest is Test {
     address internal author = address(0xA11CE);
     address internal attacker = address(0xBAD);
 
-    bytes32 internal constant KIND = keccak256("a kind");
+    bytes32 internal constant KIND = TestConstants.KIND;
     bytes32 internal constant KEY = keccak256("the author's content");
     uint256 internal constant DEPOSIT = 0.05 ether;
     uint256 internal constant COOLDOWN = 28 days;

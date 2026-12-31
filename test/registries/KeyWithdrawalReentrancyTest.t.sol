@@ -4,6 +4,7 @@ pragma solidity 0.8.39;
 import "forge-std/Test.sol";
 import {KeyRegistry} from "src/registries/KeyRegistry.sol";
 import {MockReenteringReceiver} from "src/mocks/MockReenteringReceiver.sol";
+import {TestConstants} from "test/helpers/TestConstants.sol";
 
 /// @notice The claim of a requested stake in `KeyRegistry` pays a stake once,
 ///         even to a recipient that calls back from inside the transfer: the
@@ -18,7 +19,7 @@ import {MockReenteringReceiver} from "src/mocks/MockReenteringReceiver.sol";
 contract KeyWithdrawalReentrancyTest is Test {
     uint256 internal constant STAKE = 0.01 ether;
     uint256 internal constant COOLDOWN = 28 days;
-    bytes32 internal constant KIND = keccak256("a kind");
+    bytes32 internal constant KIND = TestConstants.KIND;
     bytes32 internal constant KEY = keccak256("reentering registrant's key");
     bytes32 internal constant OTHER_KEY = keccak256("another registrant's key");
     address internal other = makeAddr("other registrant");

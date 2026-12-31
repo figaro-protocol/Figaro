@@ -11,6 +11,7 @@ import {BatchHashes, VKEY} from "test/helpers/BatchHashes.sol";
 import {MockForwarder} from "src/mocks/MockForwarder.sol";
 import {VerifierSteps} from "test/helpers/VerifierSteps.sol";
 import {WalletCode} from "test/helpers/WalletCode.sol";
+import {TestConstants} from "test/helpers/TestConstants.sol";
 
 /// @title The operation stream's cross-language lock, chain side
 /// @notice `test/fixtures/operation-stream-vectors.json` is written by the
@@ -33,7 +34,6 @@ abstract contract OperationStreamVectorsFixture is Test {
     MockSP1Verifier sp1;
     MockERC20 token;
 
-    string constant FIXTURE = "test/fixtures/operation-stream-vectors.json";
     /// @dev The block time the streams are read at, before every deadline the fixture carries.
     uint64 constant BLOCK_TIME = 365 days / 2 - 1000;
     bytes32 nextRoot = keccak256("stream-root-0");
@@ -60,7 +60,7 @@ abstract contract OperationStreamVectorsFixture is Test {
 
     /// @dev The fixture's text and how many streams it carries: at least one.
     function _readStreams() internal view returns (string memory json, uint256 streams) {
-        json = vm.readFile(FIXTURE);
+        json = vm.readFile(TestConstants.OPERATION_STREAM_VECTORS);
         streams = vm.parseJsonUint(json, ".streamCount");
         assertGt(streams, 0, "the fixture carries streams");
     }
@@ -412,7 +412,7 @@ contract OperationStreamVectorsTest is OperationStreamVectorsFixture {
     function test_theStreamIsInTheLogsWhateverTheCallPath() public {
         // A batch submitted through another contract: the stream is in this
         // verifier's logs all the same, so a rebuild reads no call trace.
-        string memory json = vm.readFile(FIXTURE);
+        string memory json = vm.readFile(TestConstants.OPERATION_STREAM_VECTORS);
         bytes memory stream = vm.parseJsonBytes(json, ".streams[1].stream");
         MockForwarder fwd = new MockForwarder();
         bytes32 prev = verifier.stateRoot();
