@@ -6,8 +6,9 @@ import "src/core/kernel/FigaroCore.sol";
 import "src/core/kernel/CommitmentTypes.sol";
 import "src/mocks/MockPermitToken.sol";
 import {FigaroCoreFixture} from "test/helpers/FigaroCoreFixture.sol";
+import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
 
-/// @title GasCeilingTest — resolveProcess per-order gas regression guard
+/// @title GasCeilingTest — per-order gas regression guard of resolveProcess and commit
 /// @notice The canonical per-order resolve cost (`RESOLVE_GAS_PER_ORDER`) is the
 ///         ALL-IN figure measured on REAL post-fork Sepolia receipts:
 ///         `resolveProcess(N)` costs `~73,000 + ~29,800·N` gas. A resolve is its
@@ -21,7 +22,9 @@ import {FigaroCoreFixture} from "test/helpers/FigaroCoreFixture.sol";
 ///         SDK's published cap and holds it under EIP-7825's 2^24, the memory
 ///         the loop expands into included, (b') states the SDK's cap at
 ///         several block gas limits, the block leg counting EIP-8037's state
-///         gas for every payee at a zero balance. The all-in receipt figures live in sdk/src/gasCeilings.ts;
+///         gas for every payee at a zero balance, (c) guards the gas of a
+///         further order's commit, cold and with its calldata charged, against
+///         FigaroCore regressions. The all-in receipt figures live in sdk/src/gasCeilings.ts;
 ///         `scripts/lint-chain-gas.sh` asserts the constants below are
 ///         byte-equal to the SDK's.
 contract GasCeilingTest is FigaroCoreFixture {
@@ -117,6 +120,38 @@ contract GasCeilingTest is FigaroCoreFixture {
         assertGe(marginal, 9_000, "resolve per-order exec dropped unexpectedly (FigaroCore change?)");
         assertLt(marginal, RESOLVE_GAS_PER_ORDER, "warm exec marginal must stay below the cold all-in anchor");
         assertLe(marginal, 14_000, "resolve per-order exec rose unexpectedly (re-measure receipts)");
+    }
+
+    // ── A further order's commit ─────────────────────────────────────
+
+    /// @notice Catches FigaroCore changes to the gas of a further order's commit,
+    ///         the figure the order fee and the per-block landing rate are
+    ///         computed from. The commit runs here on cold storage with its
+    ///         calldata charged, and costs ~102,300 on this pre-fork EVM: the
+    ///         receipt behind COMMIT_GAS_PER_ORDER also carries the post-fork
+    ///         price of new storage, so this run holds that the commit has not
+    ///         changed since the figure was read, not the figure itself. The band
+    ///         is narrower on each side than one new storage slot (20,000), so a
+    ///         commit that writes one more or one fewer leaves it. If it breaks,
+    ///         the commit changed — RE-MEASURE a sub-order commit on live
+    ///         post-fork receipts (`scripts/propose-gas-constants.mjs`) and update
+    ///         COMMIT_GAS_PER_ORDER + sdk/src/gasCeilings.ts in lockstep.
+    function test_Gas_subOrderCommit() public {
+        (bytes32 processId,) = _buildProcess(1, 0x710000);
+        CommitmentTypes.Commitment memory c = _subCommitment(processId, seller2, PAYMENT, 2 * PAYMENT, 0x720000);
+        bytes memory buyerSig = SigningTestHelper.signCommitment(coreDomain, c, BUYER_KEY);
+        bytes memory sellerSig = SigningTestHelper.signCommitment(coreDomain, c, SELLER2_KEY);
+        vm.cool(address(core));
+        vm.cool(address(token));
+        core.commit(c, buyerSig, sellerSig);
+        uint256 execution = vm.lastCallGas().gasTotalUsed;
+        uint256 allIn =
+            execution + _intrinsicGas(abi.encodeCall(FigaroCore.commit, (c, buyerSig, sellerSig)), execution);
+        emit log_named_uint("commit_sub_order_all_in_gas_local", allIn);
+
+        assertGe(allIn, 92_000, "a sub-order commit's gas dropped unexpectedly (FigaroCore change?)");
+        assertLe(allIn, 114_000, "a sub-order commit's gas rose unexpectedly (re-measure receipts)");
+        assertLt(allIn, COMMIT_GAS_PER_ORDER, "the pre-fork commit must stay below the post-fork anchor");
     }
 
     // ── The published cap resolves under the transaction cap ─────────

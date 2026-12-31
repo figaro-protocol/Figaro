@@ -66,7 +66,7 @@ export interface ResolveCapReader extends BlockGasReader, ProcessStateReader {}
  * no balance per order, and the state gas of a balance the closing creates is
  * `STATE_GAS_PER_NEW_STORAGE_ENTRY`, counted apart.
  *
- * `sdk/tests/gasCeilings.test.ts` reads this and the Foundry test's
+ * `scripts/lint-chain-gas.sh` reads this and the Foundry test's
  * `RESOLVE_GAS_PER_ORDER` from their sources and fails when they differ.
  */
 const RESOLVE_GAS_PER_ORDER = 30_000n;
@@ -79,7 +79,7 @@ const RESOLVE_GAS_PER_ORDER = 30_000n;
  * The marginal is used here; the root's one-time premium is amortized away
  * over a multi-order process.
  *
- * `sdk/tests/gasCeilings.test.ts` reads this and the Foundry test's
+ * `scripts/lint-chain-gas.sh` reads this and the Foundry test's
  * `COMMIT_GAS_PER_ORDER` from their sources and fails when they differ.
  */
 const COMMIT_GAS_PER_ORDER = 383_000n;
@@ -129,7 +129,7 @@ export const STATE_GAS_PER_NEW_STORAGE_ENTRY = 97_920n;
  * resolve, whatever the block holds. A chain without the cap passes its own
  * figure.
  *
- * `sdk/tests/gasCeilings.test.ts` reads this and the Foundry test's
+ * `scripts/lint-chain-gas.sh` reads this and the Foundry test's
  * `TRANSACTION_GAS_CAP` from their sources and fails when they differ.
  */
 export const TRANSACTION_GAS_CAP = 16_777_216n;

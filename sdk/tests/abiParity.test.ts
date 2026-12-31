@@ -4,7 +4,10 @@
  * `scripts/emit-abi-bundle.sh`). Every function, event and error the SDK
  * declares must exist in the contract with the same name, the same input
  * types — events with the same `indexed` flags, since the topics decode by
- * them — and, for functions, the same output types. A drifted fragment
+ * them — and, for functions, the same output types. Each input, output, event
+ * field and struct component also carries the contract's name for it, since a
+ * decoded log and a struct argument are read by name: two fields of one type,
+ * exchanged, would each be reported as the other. A drifted fragment
  * encodes calls the contract refuses or decodes logs into nothing, and is
  * otherwise seen only on a live chain.
  *
@@ -64,6 +67,43 @@ function shape(item: Abi[number]): string | null {
     return null;
 }
 
+/** Every name a parameter list carries, struct components included, in the order `typeOf` prints their types. */
+function namesOf(params: readonly AbiParameter[]): string[] {
+    return params.flatMap((p) => [p.name ?? "", ...namesOf((p as { components?: readonly AbiParameter[] }).components ?? [])]);
+}
+
+/** The names of an item's inputs and, for a function, of its outputs. */
+function names(item: Abi[number]): string[] {
+    return [
+        ...("inputs" in item ? namesOf(item.inputs ?? []) : []),
+        ...(item.type === "function" ? namesOf(item.outputs) : []),
+    ];
+}
+
+/** An item as a failure prints it: its `shape`, then its names. */
+function printed(item: Abi[number]): string {
+    const all = names(item);
+    return all.length === 0 ? `${shape(item)}` : `${shape(item)} named ${all.map((n) => n || "(none)").join(", ")}`;
+}
+
+/** Whether the SDK's item `ours` declares the contract's item `theirs`: the
+ *  same `shape`, and the contract's name wherever the contract gives one. A
+ *  getter the compiler writes for a mapping leaves its key unnamed (`processes`,
+ *  `orderStatus`); the SDK names the key for its reader, and there is no name
+ *  in the contract for that one to differ from. */
+function declares(ours: Abi[number], theirs: Abi[number]): boolean {
+    if (shape(ours) === null || shape(ours) !== shape(theirs)) return false;
+    const given = names(ours);
+    return names(theirs).every((n, i) => n === "" || n === given[i]);
+}
+
+/** The SDK's items the contract's ABI does not have, each as `printed`. */
+function drifted(sdkAbi: Abi, reference: Abi): string[] {
+    return sdkAbi
+        .filter((i) => shape(i) !== null && !reference.some((theirs) => declares(i, theirs)))
+        .map(printed);
+}
+
 /** The denomination token's ERC-20 errors of ERC-6093, as OpenZeppelin's
  *  ERC-20 declares them (`interfaces/draft-IERC6093.sol`). FigaroCore pulls
  *  bonds with safeTransferFrom, so these revert inside the token and bubble
@@ -77,13 +117,11 @@ const tokenErrors = (): Abi => parseAbi([
     "error ERC20InvalidSpender(address spender)",
 ]);
 
-/** The compiled errors or events an SDK ABI lacks, each in its `shape`. */
+/** The compiled errors or events an SDK ABI lacks, each as `printed`. */
 function missing(kind: "error" | "event", sdkAbi: Abi, compiledAbi: Abi): string[] {
-    const ours = new Set(sdkAbi.map(shape));
     return compiledAbi
-        .filter((i) => i.type === kind)
-        .map(shape)
-        .filter((s): s is string => s !== null && !ours.has(s));
+        .filter((i) => i.type === kind && !sdkAbi.some((ours) => declares(ours, i)))
+        .map(printed);
 }
 
 const PAIRS: [string, Abi, string, (() => Abi)?][] = [
@@ -99,9 +137,7 @@ describe("the SDK's ABIs are the contracts' ABIs", () => {
     for (const [sdkName, sdkAbi, contract, alsoReverts] of PAIRS) {
         it(`${sdkName} declares nothing ${contract} does not have, as it has it`, () => {
             const reference = [...compiled(contract), ...(alsoReverts?.() ?? [])];
-            const theirs = new Set(reference.map(shape).filter((s): s is string => s !== null));
-            const drifted = sdkAbi.map(shape).filter((s): s is string => s !== null && !theirs.has(s));
-            expect(drifted, `${sdkName} fragments not in abi/${contract}.json`).toEqual([]);
+            expect(drifted(sdkAbi, reference), `${sdkName} fragments not in abi/${contract}.json`).toEqual([]);
         });
         it(`${sdkName} carries every error ${contract} compiles`, () => {
             expect(missing("error", sdkAbi, compiled(contract)), `abi/${contract}.json errors not in ${sdkName}`).toEqual([]);
@@ -118,9 +154,31 @@ describe("the SDK's ABIs are the contracts' ABIs", () => {
             ...committed,
             inputs: committed.inputs.map((p, i) => (i === 3 ? { ...p, indexed: true } : p)),
         };
-        const theirs = new Set(compiled("FigaroCore").map(shape));
-        expect(theirs.has(shape(committed))).toBe(true);
-        expect(theirs.has(shape(moved))).toBe(false);
+        expect(drifted([committed], compiled("FigaroCore"))).toEqual([]);
+        expect(drifted([moved], compiled("FigaroCore"))).toEqual([printed(moved)]);
+    });
+
+    it("two fields of one type exchanged are caught, in an event, in a struct argument and in an output", () => {
+        // `payment` and `runningTotal` stand side by side, both uint256: only the names tell them apart.
+        const swapped: Record<string, string> = {
+            payment: "runningTotal", runningTotal: "payment", activeOrderCount: "runningTotal",
+        };
+        const exchange = (params: readonly AbiParameter[]): AbiParameter[] => params.map((p) => ({
+            ...p,
+            name: swapped[p.name ?? ""] ?? p.name,
+            ...("components" in p ? { components: exchange(p.components) } : {}),
+        }) as AbiParameter);
+        for (const name of ["OrderCommitted", "commit", "resolveProcess", "processes"]) {
+            const item = (CORE_ABI as Abi).find((i) => "name" in i && i.name === name)!;
+            const exchanged = {
+                ...item,
+                ...("inputs" in item ? { inputs: exchange(item.inputs ?? []) } : {}),
+                ...("outputs" in item ? { outputs: exchange(item.outputs) } : {}),
+            } as Abi[number];
+            expect(shape(exchanged), `${name}: the types alone do not tell`).toBe(shape(item));
+            expect(drifted([item], compiled("FigaroCore")), name).toEqual([]);
+            expect(drifted([exchanged], compiled("FigaroCore")), name).toEqual([printed(exchanged)]);
+        }
     });
 
     it("an error the SDK drops is caught", () => {
@@ -133,7 +191,7 @@ describe("the SDK's ABIs are the contracts' ABIs", () => {
         // The same reverse check for events: one event left out is a miss.
         const dropped = BATCH_VERIFIER_ABI.filter((i) => !(i.type === "event" && i.name === "BatchSettled")) as Abi;
         expect(missing("event", dropped, compiled("FigaroBatchVerifier"))).toEqual([
-            "event BatchSettled(uint64 indexed,bytes32 indexed,bytes32 indexed,uint256)",
+            "event BatchSettled(uint64 indexed,bytes32 indexed,bytes32 indexed,uint256) named batchId, prevStateRoot, newStateRoot, positionCount",
         ]);
     });
 });
