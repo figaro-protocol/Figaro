@@ -761,7 +761,7 @@ describe("isBlockedHost", () => {
             ["224.0.0.0", "255.255.255.255", "223.255.255.255", undefined], // multicast, reserved, broadcast
         ]) {
             for (const host of [first!, last!, `::ffff:${first}`]) expect(isBlockedHost(host), host).toBe(true);
-            for (const host of [below, above]) if (host) expect(isBlockedHost(host), host).toBe(false);
+            for (const host of [below, above].filter((h) => h !== undefined)) expect(isBlockedHost(host), host).toBe(false);
         }
         expect(isBlockedHost("239.255.255.255")).toBe(true); // multicast, last
         expect(isBlockedHost("240.0.0.0")).toBe(true); // reserved, first
@@ -780,7 +780,7 @@ describe("isBlockedHost", () => {
             ["fe80::", `febf:${f}:${f}:${f}:${f}:${f}:${f}:${f}`, `fe7f:${f}::`, undefined], // link-local; site-local follows
         ]) {
             for (const host of [first!, last!]) expect(isBlockedHost(host), host).toBe(true);
-            for (const host of [below, above]) if (host) expect(isBlockedHost(host), host).toBe(false);
+            for (const host of [below, above].filter((h) => h !== undefined)) expect(isBlockedHost(host), host).toBe(false);
         }
     });
 
