@@ -3,7 +3,7 @@ pragma solidity 0.8.39;
 
 import "forge-std/Test.sol";
 import {Deploy} from "script/Deploy.s.sol";
-import {DeployPublicStack} from "script/DeployBase.s.sol";
+import {DeployBase, DeployPublicStack} from "script/DeployBase.s.sol";
 import {DeployMainnet} from "script/DeployMainnet.s.sol";
 import {DeploySepolia} from "script/DeploySepolia.s.sol";
 import {DeployBatchVerifier} from "script/DeployBatchVerifier.s.sol";
@@ -35,20 +35,29 @@ struct Stack {
     address batchVerifier;
 }
 
+/// @dev The six addresses every deploy script keeps (`DeployBase`), read
+///      into a `Stack`. Each cast is to an address, so the read holds
+///      whatever type the script keeps.
+abstract contract DeployedStack is DeployBase {
+    function _deployed() internal view returns (Stack memory s) {
+        s.core = address(_core);
+        s.attestation = address(_attestation);
+        s.swapCoordinator = address(_swapCoordinator);
+        s.keys = address(_keys);
+        s.members = address(_members);
+        s.batchVerifier = address(_batchVerifier);
+    }
+}
+
 /// @dev Exposes what the devnet script deploys. Its state is internal by
 ///      design (the script keeps long-lived addresses off the stack); the
 ///      harness adds getters and nothing else. Every getter casts to an
 ///      address, so the harness reads the script whatever type it keeps.
-contract DevnetDeployHarness is Deploy {
+contract DevnetDeployHarness is Deploy, DeployedStack {
     function stack() external view returns (Stack memory s) {
-        s.core = address(_core);
-        s.attestation = address(_attestation);
-        s.swapCoordinator = address(_swapCoordinator);
+        s = _deployed();
         s.permit2 = address(_permit2);
         s.router = address(_router);
-        s.keys = address(_keys);
-        s.members = address(_members);
-        s.batchVerifier = address(_batchVerifier);
     }
 
     function token() external view returns (address) {
@@ -61,7 +70,7 @@ contract DevnetDeployHarness is Deploy {
 }
 
 /// @dev The same for the script both public networks share.
-abstract contract PublicDeployHarness is DeployPublicStack {
+abstract contract PublicDeployHarness is DeployPublicStack, DeployedStack {
     /// @dev `run` itself, for a sender and a key named here: forge's default sender
     ///      and the key a wrapper's environment holds, as the wrapper runs it
     ///      on a fork. A test cannot be forge's default sender and broadcast
@@ -70,13 +79,8 @@ abstract contract PublicDeployHarness is DeployPublicStack {
         _run(sender, key);
     }
 
-    function stack() external view returns (Stack memory s) {
-        s.core = address(_core);
-        s.attestation = address(_attestation);
-        s.swapCoordinator = address(_swapCoordinator);
-        s.keys = address(_keys);
-        s.members = address(_members);
-        s.batchVerifier = address(_batchVerifier);
+    function stack() external view returns (Stack memory) {
+        return _deployed();
     }
 }
 

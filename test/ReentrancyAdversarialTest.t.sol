@@ -2,7 +2,6 @@
 pragma solidity 0.8.39;
 
 import "forge-std/Test.sol";
-import {ReentrancyGuardTransient} from "@openzeppelin/contracts/utils/ReentrancyGuardTransient.sol";
 import {BatchHashes} from "test/helpers/BatchHashes.sol";
 import "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import "src/core/kernel/FigaroCore.sol";
@@ -14,6 +13,7 @@ import {MembersRegistry} from "src/registries/MembersRegistry.sol";
 import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
 import {MockForwarder} from "src/mocks/MockForwarder.sol";
 import {FigaroCoreFixture} from "test/helpers/FigaroCoreFixture.sol";
+import {ReentryAssertions} from "test/helpers/ReentryAssertions.sol";
 
 /// @title ReentrancyAdversarialTest — a malicious denomination token tries to
 ///        re-enter FigaroCore and the batch verifier during a token movement.
@@ -24,7 +24,7 @@ import {FigaroCoreFixture} from "test/helpers/FigaroCoreFixture.sol";
 ///         guarded function and asserts that it reverted with the guard's own
 ///         error, `ReentrancyGuardReentrantCall()`, and nothing else, while the
 ///         outer call still completes with correct balances.
-contract ReentrancyAdversarialTest is FigaroCoreFixture {
+contract ReentrancyAdversarialTest is FigaroCoreFixture, ReentryAssertions {
     using CommitmentTypes for CommitmentTypes.Commitment;
 
     /// @dev The malicious token the orders are in, in place of the fixture's.
@@ -48,19 +48,6 @@ contract ReentrancyAdversarialTest is FigaroCoreFixture {
         (bool ok,) = reentrant.replay();
         assertTrue(ok, "control: the same call, from the same caller, succeeds outside the guard");
         vm.revertToState(snapshot);
-    }
-
-    /// @dev After the outer call: the token sent the armed call from inside a
-    ///      transfer, and it reverted with the guard's own error and no other
-    ///      data. Any other cause of a revert fails the comparison.
-    function _assertRefusedByTheGuard() internal view {
-        assertTrue(reentrant.reentryAttempted(), "the token must have attempted re-entry");
-        assertTrue(reentrant.reentryReverted(), "the call from inside the transfer reverted");
-        assertEq(
-            reentrant.reentryRevertData(),
-            abi.encodeWithSelector(ReentrancyGuardTransient.ReentrancyGuardReentrantCall.selector),
-            "it reverted with the guard's own error, and nothing else"
-        );
     }
 
     // ── Signing helpers (FigaroCore EIP-712) ─────────────────────────────
@@ -107,7 +94,7 @@ contract ReentrancyAdversarialTest is FigaroCoreFixture {
 
         core.commit(c, buyerSig, sellerSig);
 
-        _assertRefusedByTheGuard();
+        _assertRefusedByTheGuard(reentrant);
 
         // The outer commit still completed correctly, exactly once: buyer bonds
         // 2×payment, seller bonds 2×runningTotal — no double-pull, and the
@@ -146,7 +133,7 @@ contract ReentrancyAdversarialTest is FigaroCoreFixture {
         vm.prank(buyer);
         core.resolveProcess(processId, commitments);
 
-        _assertRefusedByTheGuard();
+        _assertRefusedByTheGuard(reentrant);
 
         // Payouts are exactly once: seller 2×cum + payment = 150, buyer 50.
         assertEq(reentrant.balanceOf(seller1) - sellerBefore, 150 ether, "seller paid once");
@@ -200,7 +187,7 @@ contract ReentrancyAdversarialTest is FigaroCoreFixture {
         uint256 sellerBefore = reentrant.balanceOf(seller1);
         verifier.settleBatch(hex"", pv, positions, events, hex"");
 
-        _assertRefusedByTheGuard();
+        _assertRefusedByTheGuard(reentrant);
 
         // The outer resolution paid the seller1 exactly once and advanced state.
         assertEq(reentrant.balanceOf(seller1) - sellerBefore, 10 ether, "seller paid once");

@@ -51,6 +51,13 @@ pub fn build_canonical_batch_input() -> BatchInput {
     build_batch_input_of(1)
 }
 
+/// The canonical batch as the guest reads it: its operations with the witness
+/// the kernel builds for them.
+pub fn canonical_guest_input() -> GuestInput {
+    figaro_kernel::kernel::guest_input(&build_canonical_batch_input())
+        .expect("the canonical batch's witness")
+}
+
 /// The canonical batch repeated over `processes` processes: each its own
 /// commit, seller attestation, buyer attestation and resolve, four operations
 /// in all. The processes differ by the commitment's
@@ -118,11 +125,16 @@ pub fn build_batch_input_of(processes: usize) -> BatchInput {
     batch(operations)
 }
 
+/// The canonical batch's first operation: its commit, signed by both parties.
+pub fn canonical_commit() -> KernelOp {
+    build_canonical_batch_input().operations.swap_remove(0)
+}
+
 /// The canonical batch's order: the commitment its first operation commits.
 /// A test that needs an order of its own changes a field of this one and
 /// signs it with [`signed_commit_of`].
 pub fn canonical_commitment() -> Commitment {
-    match build_canonical_batch_input().operations.swap_remove(0) {
+    match canonical_commit() {
         KernelOp::Commit { commitment, .. } => commitment,
         other => panic!("the canonical batch opens with a commit, got {other:?}"),
     }

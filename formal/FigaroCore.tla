@@ -155,6 +155,19 @@ Init ==
   /\ nextOrdId = 1
 
 
+\* What a commit locks from `p`: the buyer's bond if `p` is the buyer, plus the
+\* seller's bond if `p` is the seller. One wallet may be both.
+LockedFrom(p, buyer, seller, buyerBond, sellerBond) ==
+  ( IF p = buyer THEN buyerBond ELSE 0 ) + ( IF p = seller THEN sellerBond ELSE 0 )
+
+\* Every wallet holds what the commit locks from it.
+CanLock(buyer, seller, buyerBond, sellerBond) ==
+  \A p \in Participants: wallets[p] >= LockedFrom(p, buyer, seller, buyerBond, sellerBond)
+
+\* The wallets after the commit took both bonds.
+WalletsAfterLock(buyer, seller, buyerBond, sellerBond) ==
+  [p \in Participants |-> wallets[p] - LockedFrom(p, buyer, seller, buyerBond, sellerBond)]
+
 \* ── Action: CommitRoot ───────────────────────────────────────
 \* Create a new process with a root order.
 \* Mirrors FigaroCore.commit() when c.processId == bytes32(0).
@@ -174,10 +187,7 @@ CommitRoot(buyer, seller, payment) ==
      /\ seller \in Sellers
      /\ payment \in Payments
      /\ processes[pid] = NullProcess
-     /\ \A p \in Participants:
-          wallets[p] >=
-            ( IF p = buyer THEN buyerBond ELSE 0 ) +
-              ( IF p = seller THEN sellerBond ELSE 0 )
+     /\ CanLock(buyer, seller, buyerBond, sellerBond)
      \* State updates
      /\ processes' =
           [processes EXCEPT
@@ -198,11 +208,7 @@ CommitRoot(buyer, seller, payment) ==
           ]]
      /\ processOrders' = [processOrders EXCEPT ![pid] = << oid >>]
      /\ contractBalance' = contractBalance + buyerBond + sellerBond
-     /\ wallets' =
-          [p \in Participants |->
-            wallets[p] - ( IF p = buyer THEN buyerBond ELSE 0 ) -
-              ( IF p = seller THEN sellerBond ELSE 0 )
-          ]
+     /\ wallets' = WalletsAfterLock(buyer, seller, buyerBond, sellerBond)
      /\ nextProcId' = pid + 1
      /\ nextOrdId' = oid + 1
 
@@ -231,10 +237,7 @@ CommitSub(pid, seller, payment) ==
      \* room for 1 more
      /\ seller \in Sellers
      /\ payment \in Payments
-     /\ \A p \in Participants:
-          wallets[p] >=
-            ( IF p = buyer THEN buyerBond ELSE 0 ) +
-              ( IF p = seller THEN sellerBond ELSE 0 )
+     /\ CanLock(buyer, seller, buyerBond, sellerBond)
      \* State updates
      /\ processes' =
           [processes EXCEPT
@@ -252,11 +255,7 @@ CommitSub(pid, seller, payment) ==
           ]]
      /\ processOrders' = [processOrders EXCEPT ![pid] = Append(@, oid)]
      /\ contractBalance' = contractBalance + buyerBond + sellerBond
-     /\ wallets' =
-          [p \in Participants |->
-            wallets[p] - ( IF p = buyer THEN buyerBond ELSE 0 ) -
-              ( IF p = seller THEN sellerBond ELSE 0 )
-          ]
+     /\ wallets' = WalletsAfterLock(buyer, seller, buyerBond, sellerBond)
      /\ nextProcId' = nextProcId
      /\ nextOrdId' = oid + 1
 

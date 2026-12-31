@@ -1592,7 +1592,7 @@ mod tests {
     #[tokio::test]
     async fn a_wallet_code_check_reads_only_for_its_form_and_its_errors_carry_no_url() {
         let gate = gate("http://127.0.0.1:1/v2/SECRETKEY".to_string());
-        let commit = figaro_prove_test::build_canonical_batch_input().operations[0].clone();
+        let commit = figaro_prove_test::canonical_commit();
         assert_eq!(check_wallet_code(&gate, &commit).await, Ok(Ok(())));
         let err = check_wallet_code(&gate, &wallet_code_resolve(Address::repeat_byte(0xA1)))
             .await
@@ -1612,7 +1612,7 @@ mod tests {
         let (yes, no) = (Address::repeat_byte(0xB1), Address::repeat_byte(0xB2));
         let double =
             wallet_code_double(vec![(yes, WalletCode::Magic), (no, WalletCode::Other)]).await;
-        let commit = figaro_prove_test::build_canonical_batch_input().operations[0].clone();
+        let commit = figaro_prove_test::canonical_commit();
         let ops = || {
             vec![
                 pending(1, wallet_code_resolve(yes)),
