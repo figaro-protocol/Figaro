@@ -11,6 +11,7 @@
  */
 import { MEMBERS_REGISTRY_ABI, bindingIdOf, hexEqual, parseMemberProfileDocument, profileSealingKey } from "@figaro-protocol/sdk";
 import { signedSealingKey } from "@figaro-protocol/sdk/handoff";
+import { mined } from "../../scripts/mined.mjs";
 
 /** The seller's OWN profile, read at acceptance time: MembersRegistry's
  *  latest metadataURI for the member (folded from the registry's events by a
@@ -93,7 +94,6 @@ export async function bindProcessDesignAsSeller({ pub, wallet, membersRegistry, 
             value: await pub.readContract({ address: membersRegistry, abi: MEMBERS_REGISTRY_ABI, functionName: "registrationDeposit" }),
         });
     const hash = await wallet.writeContract({ ...request, chain: wallet.chain ?? null });
-    const receipt = await pub.waitForTransactionReceipt({ hash });
-    if (receipt.status !== "success") throw new Error(`binding the process design reverted for ${seller}`);
+    await mined(pub, hash, `binding the process design for ${seller}`);
     return true;
 }

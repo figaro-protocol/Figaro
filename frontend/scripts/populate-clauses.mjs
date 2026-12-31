@@ -157,6 +157,7 @@ import {
 } from '@figaro-protocol/sdk';
 import { parseClauseSpec } from '@figaro-protocol/sdk/clauses';
 import { mined } from '../../scripts/mined.mjs';
+import { same } from '../../scripts/same-hex.mjs';
 import { SAFE_ABI } from '../../scripts/safe-treasury.mjs';
 import { isProgram } from '../../scripts/run-as-program.mjs';
 import { chainOf } from '../../scripts/chain-of.mjs';
@@ -256,7 +257,7 @@ export function safeApprovalSignatures(owners) {
 export function planVaultApprovals({ threshold, executor, executorCounts, standing, signers }) {
     const counted = [];
     const toApprove = [];
-    const has = (a) => counted.some((c) => c.toLowerCase() === a.toLowerCase());
+    const has = (a) => counted.some((c) => same(c, a));
     const need = Number(threshold);
     if (executorCounts && executor) counted.push(executor);
     for (const a of standing) if (counted.length < need && !has(a)) counted.push(a);
@@ -380,7 +381,7 @@ export async function vaultOwnerClients({ chain, rpcUrl, publicClient, vault, lo
     }
     await anvilNode({ rpcUrl, why: 'VAULT_IMPERSONATE_THRESHOLD' });
     const { owners, threshold } = await vaultOwnersAndThreshold({ publicClient, vault });
-    const isOwner = (a) => owners.some((o) => o.toLowerCase() === a.toLowerCase());
+    const isOwner = (a) => owners.some((o) => same(o, a));
     clients = clients.filter((c) => {
         if (isOwner(c.account.address)) return true;
         log(`  · ${c.account.address} is not an owner of the vault ${vault}: left out on this fork`);
@@ -422,7 +423,6 @@ export async function vaultOwnersAndThreshold({ publicClient, vault, kind }) {
  *  @param {{ owners: string[], threshold: bigint | number, signers: string[], preferred?: string[] }} args
  */
 export function ownersToImpersonate({ owners, threshold, signers, preferred = [] }) {
-    const same = (a, b) => a.toLowerCase() === b.toLowerCase();
     const isOwner = (a) => owners.some((o) => same(o, a));
     const signing = signers.filter(isOwner).filter((a, i, all) => all.findIndex((b) => same(a, b)) === i);
     const need = Number(threshold) - signing.length;
@@ -502,7 +502,7 @@ export async function vaultExecute({ publicClient, vault, ownerClients, to, valu
         signers: ownerClients.map((c) => c.account.address),
     });
     for (const address of toApprove) {
-        const ownerClient = ownerClients.find((c) => c.account.address.toLowerCase() === address.toLowerCase());
+        const ownerClient = ownerClients.find((c) => same(c.account.address, address));
         const hash = await ownerClient.writeContract({
             address: vault, abi: tx.abi, functionName: 'approveHash', args: [tx.txHash],
         });
@@ -1009,7 +1009,7 @@ async function main() {
         onlyClauses ??= new Set(authored.list().map((s) => s.clauseKey));
         for (const m of others) {
             if (named.has(m.clauseKey.toLowerCase())) { console.log(`  SEED_CLAUSES names ${m.clauseId}@${m.version} by hand — the founder registers it`); continue; }
-            for (const key of [...onlyClauses]) if (key.toLowerCase() === m.clauseKey.toLowerCase()) { onlyClauses.delete(key); skipped.push(`${m.clauseId}@${m.version}`); }
+            for (const key of [...onlyClauses]) if (same(key, m.clauseKey)) { onlyClauses.delete(key); skipped.push(`${m.clauseId}@${m.version}`); }
         }
         if (skipped.length) console.log(`  the registration plan gives these clauses another wallet, not the founder — skipped: ${skipped.join(', ')}`);
     }

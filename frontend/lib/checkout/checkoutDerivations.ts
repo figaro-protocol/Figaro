@@ -218,6 +218,19 @@ export interface AgreementGroup {
     clauses: Array<{ clauseKey: string; values: string; data: Record<string, unknown>; fields: readonly FieldSpec[]; fillable: boolean }>;
 }
 
+/** One clause's row of an agreement group: its values, and the buyer's field
+ *  complement `buyerFields`, which makes the row fillable when it is
+ *  non-empty on a clause that is not a process log. */
+function clauseRow(clauseKey: string, fields: unknown, buyerFields: readonly FieldSpec[]): AgreementGroup["clauses"][number] {
+    return {
+        clauseKey,
+        values: clauseValueSummary(fields as Parameters<typeof clauseValueSummary>[0]),
+        data: fields as Record<string, unknown>,
+        fields: buyerFields,
+        fillable: getClauseSpec(clauseKey)?.emptyAnchor !== true && buyerFields.length > 0,
+    };
+}
+
 /**
  * The per-order agreement review rows: every order in the process design — root +
  * sub-orders — surfaced for review, each clause rendering its COMPOSED
@@ -261,14 +274,7 @@ export function deriveAgreementGroups(args: {
             // designer tailored (a pinned geocoder, a consent document) can
             // still carry transaction particulars the buyer fills here — it
             // is fillable iff the buyer's field complement is non-empty.
-            const buyerFields = buyerAuthoredFields(clauseKey);
-            return {
-                clauseKey,
-                values: clauseValueSummary(fields),
-                data: fields as Record<string, unknown>,
-                fields: buyerFields,
-                fillable: getClauseSpec(clauseKey)?.emptyAnchor !== true && buyerFields.length > 0,
-            };
+            return clauseRow(clauseKey, fields, buyerAuthoredFields(clauseKey));
         }),
     }];
     return [...processDesignGroup, ...orders.map((entry, i) => {
@@ -315,14 +321,7 @@ export function deriveAgreementGroups(args: {
                     // input the walk would overwrite is a false affordance, so a
                     // clause whose declared fields are ALL mechanical is not
                     // fillable. Read from this key's spec, never a field name.
-                    const buyerFields = buyerAuthoredFields(clauseKey, mechanicallyFilledFieldNames(specSource().get(clauseKey)));
-                    return {
-                        clauseKey,
-                        values: clauseValueSummary(fields),
-                        data: fields as Record<string, unknown>,
-                        fields: buyerFields,
-                        fillable: getClauseSpec(clauseKey)?.emptyAnchor !== true && buyerFields.length > 0,
-                    };
+                    return clauseRow(clauseKey, fields, buyerAuthoredFields(clauseKey, mechanicallyFilledFieldNames(specSource().get(clauseKey))));
                 }),
         };
     })];
