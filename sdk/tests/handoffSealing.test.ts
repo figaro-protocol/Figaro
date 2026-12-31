@@ -519,3 +519,37 @@ describe("handoff sealing — base64url in a browser", () => {
         expect(inBrowser(() => b64UrlEncode(bytes))).toBe(text);
     });
 });
+
+describe("handoff sealing — base64url wherever it runs, and what a caller hands over malformed", () => {
+    it("writes and reads in a worker, which has no window and no Buffer", () => {
+        const bytes = Uint8Array.of(0xfb, 0xef, 0xff, 0x01);
+        vi.stubGlobal("Buffer", undefined);
+        try {
+            expect(b64UrlEncode(bytes)).toBe("--__AQ");
+            expect(b64UrlDecode("--__AQ")).toEqual(bytes);
+        } finally {
+            vi.unstubAllGlobals();
+        }
+    });
+
+    it.each(["ab+/", "QQ==", "ab cd", "ab\ncd", "a", "abcde"])("refuses %j, which is not unpadded base64url", (text) => {
+        expect(() => b64UrlDecode(text)).toThrow("not base64url");
+    });
+
+    it("a sealed text with a character outside the alphabet is not opened", async () => {
+        const { publicKeyHex, privateKeyHex } = generateOrderKeypair();
+        const sealed = await seal(publicKeyHex, "order");
+        expect((await open(sealed, privateKeyHex)).payload).toBe("order");
+        expect(await refusalOf(open({ ...sealed, sealedB64: `${sealed.sealedB64}!` }, privateKeyHex))).toBe("cannot-open");
+    });
+
+    it.each(["zz", "ab", ""])("a private key written %j is refused as cannot-open", async (privateKey) => {
+        const sealed = await seal(generateOrderKeypair().publicKeyHex, "order");
+        expect(await refusalOf(open(sealed, privateKey))).toBe("cannot-open");
+    });
+
+    it("a reply key given as null is refused by name", async () => {
+        await expect(seal(generateOrderKeypair().publicKeyHex, "order", { reply: null as never }))
+            .rejects.toThrow("The reply key is not a canonical public key");
+    });
+});

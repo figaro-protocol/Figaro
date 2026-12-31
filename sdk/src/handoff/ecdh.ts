@@ -77,21 +77,22 @@ const EXCHANGE_USE = "figaro:order-exchange:v1";
 
 // ── AES-GCM wrapping under the shared secret ───────────────────
 
-/** The unpadded base64url text of `bytes` (RFC 4648 § 5). */
+/** The unpadded base64url text of `bytes` (RFC 4648 § 5). `btoa` and `atob`
+ *  are in Node, in a page and in a worker alike. */
 export function b64UrlEncode(bytes: Uint8Array): string {
-    if (typeof window === "undefined") {
-        return Buffer.from(bytes).toString("base64url");
-    }
     let binary = "";
     bytes.forEach((b) => (binary += String.fromCharCode(b)));
     return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=/g, "");
 }
 
-/** The bytes of an unpadded base64url text (RFC 4648 § 5). */
+/** Whether a text is unpadded base64url: only the alphabet, and a length a
+ *  whole number of bytes can have. */
+const isBase64Url = (b64: string) => /^[A-Za-z0-9_-]*$/.test(b64) && b64.length % 4 !== 1;
+
+/** The bytes of an unpadded base64url text (RFC 4648 § 5). Throws for a text
+ *  that is not one, in place of passing over the characters it cannot read. */
 export function b64UrlDecode(b64: string): Uint8Array {
-    if (typeof window === "undefined") {
-        return Uint8Array.from(Buffer.from(b64, "base64url"));
-    }
+    if (!isBase64Url(b64)) throw new Error("not base64url");
     const padded = b64.replace(/-/g, "+").replace(/_/g, "/");
     const pad = padded.length % 4 === 0 ? 0 : 4 - (padded.length % 4);
     const binary = atob(padded + "=".repeat(pad));
@@ -104,7 +105,7 @@ export function b64UrlDecode(b64: string): Uint8Array {
  *  the same bytes. A text in any other form is not decoded: the answer is
  *  then the rule it breaks, in words a caller puts after "… is ". */
 export function b64UrlDecodeCanonical(b64: string): Uint8Array | "not base64url" | "not canonical base64url" {
-    if (!/^[A-Za-z0-9_-]+$/.test(b64) || b64.length % 4 === 1) return "not base64url";
+    if (b64 === "" || !isBase64Url(b64)) return "not base64url";
     const bytes = b64UrlDecode(b64);
     return b64UrlEncode(bytes) === b64 ? bytes : "not canonical base64url";
 }
@@ -320,12 +321,9 @@ export async function sealToKey(params: {
         payload: params.payload,
     };
     if (params.reply !== undefined) {
-        const reply = parseReply({
-            key: params.reply.publicKeyHex,
-            sender: params.reply.senderAddress,
-            ts: params.reply.ts,
-            sig: params.reply.sig,
-        });
+        // A caller without types can hand over null: no reply key, and refused.
+        const given = params.reply as SealedReplyKey | null;
+        const reply = given && parseReply({ key: given.publicKeyHex, sender: given.senderAddress, ts: given.ts, sig: given.sig });
         if (!reply) throw new Error("The reply key is not a canonical public key with its sender, time and signature.");
         inner.reply = { key: reply.publicKeyHex, sender: reply.senderAddress, ts: reply.ts, sig: reply.sig };
     }
@@ -341,7 +339,7 @@ export async function sealToKey(params: {
  * Open a message sealed by `sealToKey` with the recipient's private key.
  * Throws `SealedOpenError`: `malformed` when what travels beside the sealed
  * bytes is not an X-Wing ciphertext in its one spelling, `cannot-open` when
- * the key is not the one sealed to or a byte was changed (the AES-GCM tag fails), `malformed`
+ * the private key is malformed, the key is not the one sealed to or a byte was changed (the AES-GCM tag fails), `malformed`
  * when the opened bytes are not the sealed format (a reply key included),
  * `wrong-version` for another version, `wrong-recipient` when the message
  * names another address, `wrong-key` when it names another public key than
@@ -357,9 +355,10 @@ export async function openSealed(params: {
 }): Promise<SealedContents> {
     const me = normalizeAddress(params.recipientAddress);
     if (!isEncapsulatedKey(params.sealed.encapsulatedKeyHex)) throw new SealedOpenError("malformed");
-    const myKey = sealingPublicKey(params.recipientPrivateKeyHex);
+    let myKey: string;
     let text: string;
     try {
+        myKey = sealingPublicKey(params.recipientPrivateKeyHex);
         const secret = secretFrom(params.sealed.encapsulatedKeyHex, params.recipientPrivateKeyHex, SEALING_KEY_SCHEME);
         text = await unwrapWithSharedSecret(params.sealed.sealedB64, secret);
     } catch {
