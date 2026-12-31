@@ -107,7 +107,7 @@ test.describe('AGREEMENTS — bind a registered agreement, compose a new one, pu
         await expect(page.getByTestId('process-design-publish-receipt')).toContainText('Agreement 1 key');
 
         // ── CHAIN FACTS: the anchored process design and both bindings, by key. ──
-        const anchored = await anchoredProcessDesign(slug, 'the published process design hydrates from chain → IPFS');
+        const anchored = await anchoredProcessDesign(slug);
         expect(processDesignHashOf(anchored.hydrated.processDesign)).toBe(anchored.processDesignHash);
         const rootAgreement = anchored.agreements.find((s) => s.agreementHash.toLowerCase() === registeredKey.toLowerCase());
         const subAgreement = anchored.agreements.find((s) => s.agreementHash.toLowerCase() !== registeredKey.toLowerCase());

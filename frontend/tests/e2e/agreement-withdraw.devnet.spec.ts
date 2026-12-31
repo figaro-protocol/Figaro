@@ -221,7 +221,7 @@ test.describe('The list of keys (agreement kind) withdraw — the designer recla
         const registered = await registeredKeys(AGREEMENT_KIND, { registeredBy: designer.address, fromBlock: publishFrom + 1n });
         expect(registered, 'the publish registered exactly one agreement under the designer').toHaveLength(1);
         const agreementHash = registered[0].args.key as Hex;
-        const anchored = await anchoredProcessDesign(slug, 'the published process design hydrates from chain → IPFS');
+        const anchored = await anchoredProcessDesign(slug);
         expect(
             anchored.agreements.map((a) => a.agreementHash.toLowerCase()),
             "the process design's one order binds the agreement the publish registered",

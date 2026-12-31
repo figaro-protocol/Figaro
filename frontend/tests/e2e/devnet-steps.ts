@@ -1141,6 +1141,28 @@ export async function seedCourier(walletKey: Hex, name: string, price: string, p
 }
 
 /**
+ * Two couriers stand ready to answer one order of the design `processDesignHash`, each registered at its posted
+ * price: they and the buyer hold tokens, the balances of the buyer, the merchant and both couriers are read before
+ * any bond moves, and the merchant's and the couriers' sealing keys are published in the page's browser.
+ */
+export async function readyTwoCouriers(page: Page, race: {
+    buyer: Hex; merchant: Hex; processDesignHash: Hex;
+    cheap: { key: Hex; price: string }; dear: { key: Hex; price: string };
+}) {
+    const { buyer, merchant, processDesignHash, cheap, dear } = race;
+    await seedCourier(cheap.key, 'Race Courier (cheap)', cheap.price, processDesignHash);
+    await seedCourier(dear.key, 'Race Courier (dear)', dear.price, processDesignHash);
+    // The deploy's mint funds only anvil's first wallets; the mock token's mint is open.
+    const [winner, loser] = [cheap, dear].map(({ key }) => privateKeyToAccount(key).address);
+    await mintTestTokens([buyer, winner, loser], parseUnits('1000', 18));
+    const queryCommitted = () => committedOrders(buyer);
+    const committedBefore = (await queryCommitted()).length;
+    const balances = await processBalances(buyer, { 'the merchant': merchant, 'the winning courier': winner, 'the losing courier': loser });
+    await publishSealingKeys(page, [merchant, winner, loser]);
+    return { queryCommitted, committedBefore, balances };
+}
+
+/**
  * A spec's own buyer and seller, from its two keys: funded, and signed for in
  * `page`'s browser with the buyer as the default account. The seller lists
  * one digital item, accepts the local chain's token, and binds the seeded single-order process design; its pinned

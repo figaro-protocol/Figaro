@@ -105,7 +105,7 @@ test.describe('RELAY TRANSPORT — a trade on the batch path, every act in the U
             // ── DESIGN: a single-order process design with a per-run probe clause. ──
             await gotoAsWallet(page, designer.address, '/?e2e=devnet');
             const { slug, clauseKey: probeClauseKey } = await publishProbeProcessDesign(page);
-            const { processDesignHash } = await anchoredProcessDesign(slug, 'the published process design hydrates from chain → IPFS');
+            const { processDesignHash } = await anchoredProcessDesign(slug);
 
             // ── BIND: both paths declared, the relay among the profile's services. ──
             await seedOneItemSeller(SELLER_KEY, {

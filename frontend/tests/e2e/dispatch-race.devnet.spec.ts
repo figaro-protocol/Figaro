@@ -56,11 +56,11 @@ import { test, expect } from './devnet-multi-test';
 import { parseUnits, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
-    confirmAgreementPreviews, publishSealingKeys, standAtDeliveryDevice, localPublicClient,
+    confirmAgreementPreviews, standAtDeliveryDevice, localPublicClient,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from '../anvilAccounts';
 import { calculateBonds } from '@figaro-protocol/sdk';
-import { TEST_TOKEN_ABI, committedOrders, confirmPreview, mintTestTokens, placeOrder, resolveProcess, seedCourier, sendSealed, ensureDeliveryBound, expectNoCourierDesignated, tokenAllowance, openOrders, acceptOrderAs, answerDraftInTab, closeRace, submitReadyOrder, coreTokenBalances, processBalances, openRace, expectReplied, resetAllowance } from './devnet-steps';
+import { TEST_TOKEN_ABI, confirmPreview, placeOrder, resolveProcess, sendSealed, ensureDeliveryBound, expectNoCourierDesignated, tokenAllowance, openOrders, acceptOrderAs, answerDraftInTab, closeRace, submitReadyOrder, coreTokenBalances, openRace, expectReplied, resetAllowance, readyTwoCouriers } from './devnet-steps';
 
 const BUYER = ANVIL_ACCOUNTS[14] as Hex; // shared wallet — every assert is a delta
 const MERCHANT = ANVIL_ACCOUNTS[6] as Hex; // Ridgeway Hardware
@@ -96,25 +96,13 @@ test.describe('DISPATCH RACE — countersign-first market formation, zero contra
         const { deliverySlug, deliveryHash } = await ensureDeliveryBound(page, MERCHANT);
         await expectNoCourierDesignated(MERCHANT, deliveryHash, 'the merchant binding designates no courier — the node is genuinely unbound');
 
-        // ── SEED the two racing couriers (idempotent re-seed) + fund the
-        //    out-of-mint-range wallets. Pre-population, not a UI action. ──
-        await seedCourier(COURIER_CHEAP_KEY, 'Race Courier (cheap)', CHEAP_PRICE, deliveryHash);
-        await seedCourier(COURIER_DEAR_KEY, 'Race Courier (dear)', DEAR_PRICE, deliveryHash);
-
-        // MintTokens.s.sol funds anvil[0..9] only; MockERC20.mint is
-        // permissionless on the devnet — fund the couriers and the buyer.
-        await mintTestTokens([BUYER, COURIER_CHEAP, COURIER_DEAR], parseUnits('1000', 18));
-
-        // ── BASELINES after funding, before any commit pulls bonds. ──
-        const queryCommitted = () => committedOrders(BUYER);
-        const committedBefore = (await queryCommitted()).length;
-        const balances = await processBalances(BUYER, {
-            'the merchant': MERCHANT, 'the race winner': COURIER_CHEAP, 'the losing courier': COURIER_DEAR,
+        // ── SEED and fund the two racing couriers, and read the BASELINES before
+        //    any commit pulls bonds. Pre-population, not a UI action. ──
+        const { queryCommitted, committedBefore, balances } = await readyTwoCouriers(page, {
+            buyer: BUYER, merchant: MERCHANT, processDesignHash: deliveryHash,
+            cheap: { key: COURIER_CHEAP_KEY, price: CHEAP_PRICE }, dear: { key: COURIER_DEAR_KEY, price: DEAR_PRICE },
         });
 
-        // Every order goes sealed to its recipient's published key: each wallet
-        // this run sends an order to publishes one first, in this context.
-        await publishSealingKeys(page, [MERCHANT, COURIER_CHEAP, COURIER_DEAR]);
         // ── CHECKOUT: cart → the unbound node → RACE (never the picker). ──
         // The candidate set is OPEN: every discovered catalog that can
         // price the node — the seeded price-1 sellers race too. Our couriers

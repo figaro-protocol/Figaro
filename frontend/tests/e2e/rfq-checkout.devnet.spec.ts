@@ -26,10 +26,10 @@
 import { test, expect } from './devnet-multi-test';
 import { parseUnits, type Hex } from 'viem';
 import {
-    confirmAgreementPreviews, publishSealingKeys, standAtDeliveryDevice,
+    confirmAgreementPreviews, standAtDeliveryDevice,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from '../anvilAccounts';
-import { committedOrders, mintTestTokens, placeOrder, resolveProcess, seedCourier, sendSealed, ensureDeliveryBound, openAuditFinancials, answerDraftInTab, closeRace, submitReadyOrder, processBalances, openRace, expectReplied, acceptCommitted, sellerStatements } from './devnet-steps';
+import { placeOrder, resolveProcess, sendSealed, ensureDeliveryBound, openAuditFinancials, answerDraftInTab, closeRace, submitReadyOrder, openRace, expectReplied, acceptCommitted, sellerStatements, readyTwoCouriers } from './devnet-steps';
 
 
 const BUYER = ANVIL_ACCOUNTS[14] as Hex;
@@ -49,19 +49,11 @@ test.describe('RFQ AT CHECKOUT — the candidates author the price (devnet)', ()
         // ── GATES shared with dispatch-race (all idempotent): the process design,
         //    Aurora's undesignated binding, the two couriers, funding. ──
         const { deliverySlug, deliveryHash } = await ensureDeliveryBound(page, MERCHANT);
-        await seedCourier(ANVIL_KEYS[27], 'Race Courier (cheap)', '2', deliveryHash);
-        await seedCourier(ANVIL_KEYS[28], 'Race Courier (dear)', '3', deliveryHash);
-        await mintTestTokens([BUYER, COURIER_CHEAP, COURIER_DEAR], parseUnits('1000', 18));
-
-        const queryCommitted = () => committedOrders(BUYER);
-        const committedBefore = (await queryCommitted()).length;
-        const balances = await processBalances(BUYER, {
-            'the merchant': MERCHANT, 'the winning quoter': COURIER_CHEAP, 'the losing quoter': COURIER_DEAR,
+        const { queryCommitted, committedBefore, balances } = await readyTwoCouriers(page, {
+            buyer: BUYER, merchant: MERCHANT, processDesignHash: deliveryHash,
+            cheap: { key: ANVIL_KEYS[27], price: '2' }, dear: { key: ANVIL_KEYS[28], price: '3' },
         });
 
-        // Every order goes sealed to its recipient's published key: each wallet
-        // this run sends an order to publishes one first, in this context.
-        await publishSealingKeys(page, [MERCHANT, COURIER_CHEAP, COURIER_DEAR]);
         // ── CHECKOUT: cart → the unbound node → REQUEST QUOTES at a ceiling. ──
         // Drafts go to every priceable candidate at the CEILING; unreplied
         // rows show no figure (a ceiling is not a quote).
