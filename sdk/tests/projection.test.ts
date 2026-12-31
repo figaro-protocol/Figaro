@@ -43,7 +43,7 @@ import * as sdk from "../src/index.js";
 import { namedPrivateFieldIssues, withSpecDefaults } from "../src/projection.js";
 import { DESIGNER_DOCUMENTS, DESIGNER_EVENTS, keyOf, rawSpecOf, specSourceFromFixtures, specSourceOf, specSourceWithRegistrations, viewOf, BLINDING_FIELD } from "./specFixtures.js";
 import { hydrateAuthored } from "./hydrate.js";
-import { madeUpCommitment } from "./madeUpCommitment.js";
+import { madeUpCommitment, entryOf, rootOrZero } from "./madeUpCommitment.js";
 import { BUYER, SELLER2 as SELLER, TOKEN } from "./parties.js";
 
 /** `SELLER` is the golden vectors' seller: the frozen agreements carry its address. */
@@ -73,6 +73,42 @@ function commerceData() {
     };
 }
 
+/** The root and the child that follows it: the orders most designs below are built from. */
+const ORDERS = [
+    { orderHash: "synthetic-root", follows: [] },
+    { orderHash: "synthetic-child", follows: ["synthetic-root"] },
+];
+
+/** Where each issue stands, as `clause:path`. */
+const placesOf = (issues: readonly { clause: string; path: string }[]) => issues.map((i) => `${i.clause}:${i.path}`);
+
+/** The provenance an order under the design's `index`-th entry signs. */
+const provenanceOf = ({ processDesign }: Pick<HydratedProcessDesign, "processDesign">, index = 0) => ({
+    agreementHash: processDesign.agreements[index].agreementHash, processDesignHash: processDesignHashOf(processDesign),
+});
+
+/** A view of a spec no file holds: its identity is its id and `clauseKey`. */
+const bareView = (clauseId: string, clauseKey: `0x${string}`, rest: Partial<ProjectionSpecView> & Pick<ProjectionSpecView, "fields">): ProjectionSpecView =>
+    ({ clauseId, clauseKey, version: 1, title: clauseId, description: clauseId, ...rest });
+
+/** root → child → grandchild, the grandchild following both. The root and the
+ *  grandchild bind one registered agreement, commerce alone; the child binds
+ *  commerce with a process log. */
+function threeOrderDesign() {
+    const built = buildProcessDesign({
+        orders: [
+            { orderHash: "root", follows: [] },
+            { orderHash: "child", follows: ["root"] },
+            { orderHash: "grandchild", follows: ["root", "child"] },
+        ],
+        clausesByOrderId: { root: COMMERCE, child: { ...COMMERCE, [keyOf("figaro-merchant-process")]: {} }, grandchild: COMMERCE },
+        specs: SPECS,
+    });
+    const design: HydratedProcessDesign = { processDesign: built.processDesign, agreements: built.agreements };
+    const [rootEntry, childEntry, grandchildEntry] = built.processDesign.agreements;
+    return { design, rootEntry, childEntry, grandchildEntry, processDesignHash: processDesignHashOf(built.processDesign) };
+}
+
 /** The two agreements the golden vectors freeze: the spec defaults, and the
  *  process log's empty anchor. */
 const goldenDefaults = () => buildOrderAgreement(BUYER, SELLER, {
@@ -95,22 +131,14 @@ function pickedOf(built: ReturnType<typeof buildProcessDesign>): HydratedProcess
 
 describe("assertAgreementSignable — the shared sign gate", () => {
     it("passes a conforming agreement whose hash matches its merkle root", () => {
-        const { agreement, checkoutHash } = buildOrderAgreement(BUYER, SELLER, {
-            [keyOf("figaro-commerce")]: commerceData(),
-            [keyOf("figaro-applicable-law")]: { applicableLaw: "US-NY", forum: "us-federal-court" },
-        }, SPECS);
+        const { agreement, checkoutHash } = goldenDefaults();
         expect(() => assertAgreementSignable(agreement, checkoutHash, SPECS, COMMITMENT, null)).not.toThrow();
     });
 
     it("signs the provenance leaf under the root and refuses a provenance that is not two 32-byte keys", () => {
         const { agreement } = buildOrderAgreement(BUYER, SELLER, { [keyOf("figaro-commerce")]: commerceData() }, SPECS);
-        const registered = { clauses: { [keyOf("figaro-commerce")]: {} } };
-        const agreementHash = agreementHashOf(registered);
-        const design: HydratedProcessDesign = {
-            processDesign: { agreements: [{ id: "agreement-0", agreementHash, clauses: {} }] },
-            agreements: { [agreementHash.toLowerCase() as `0x${string}`]: registered },
-        };
-        const named = { ...agreement, follows: [], provenance: { agreementHash, processDesignHash: processDesignHashOf(design.processDesign) } };
+        const design = hydrateAuthored({ agreements: [{ id: "agreement-0", clauses: COMMERCE }] });
+        const named = { ...agreement, follows: [], provenance: provenanceOf(design) };
         expect(() => assertAgreementSignable(named, computeCheckoutHash(named), SPECS, COMMITMENT, design)).not.toThrow();
         // The root without the provenance leaf is not this agreement's.
         expect(() => assertAgreementSignable(named, computeCheckoutHash(agreement), SPECS, COMMITMENT, design)).toThrow(/merkle/);
@@ -123,13 +151,8 @@ describe("assertAgreementSignable — the shared sign gate", () => {
 
     it("refuses a hand-built design with a clause key at two levels, in all four validators", () => {
         const { agreement } = buildOrderAgreement(BUYER, SELLER, { [keyOf("figaro-commerce")]: commerceData() }, SPECS);
-        const registered = { clauses: COMMERCE };
-        const agreementHash = agreementHashOf(registered);
-        const twice: HydratedProcessDesign = {
-            processDesign: { agreements: [{ id: "agreement-0", agreementHash, clauses: {} }], processDesignClauses: COMMERCE },
-            agreements: { [agreementHash.toLowerCase() as `0x${string}`]: registered },
-        };
-        const named = { ...agreement, follows: [], provenance: { agreementHash, processDesignHash: processDesignHashOf(twice.processDesign) } };
+        const twice = hydrateAuthored({ agreements: [{ id: "agreement-0", clauses: COMMERCE }], processDesignClauses: COMMERCE });
+        const named = { ...agreement, follows: [], provenance: provenanceOf(twice) };
         const args = [named, computeCheckoutHash(named), SPECS, COMMITMENT, twice] as const;
         const refused = /a clause key stands at one level only/;
         for (const check of [validateCommitmentAgreement(...args), validatePublicFormAgreement(...args)]) {
@@ -294,10 +317,7 @@ describe("projection — golden-vector byte-exactness", () => {
      *  the commerce clause, with the applicable-law clause on the process. */
     const goldenVectorChain = () => buildProcessDesign({
         name: "Golden Vector Chain",
-        orders: [
-            { orderHash: "synthetic-root", follows: [] },
-            { orderHash: "synthetic-child", follows: ["synthetic-root"] },
-        ],
+        orders: ORDERS,
         clausesByOrderId: { "synthetic-root": COMMERCE, "synthetic-child": COMMERCE },
         processDesignClauses: { [keyOf("figaro-applicable-law")]: {} },
         specs: SPECS,
@@ -344,13 +364,13 @@ describe("projection — golden-vector byte-exactness", () => {
         // A process-design-scoped clause on an order is a BUILD error, never a
         // silent no-op…
         expect(() => buildProcessDesign({
-            orders: [{ orderHash: "synthetic-root", follows: [] }],
+            orders: [ORDERS[0]],
             clausesByOrderId: { "synthetic-root": { [keyOf("figaro-applicable-law")]: {} } },
             specs: SPECS,
         })).toThrow(/design\.scope "process-design"/);
         // …and an agreement-scoped clause composed for the whole process design likewise.
         expect(() => buildProcessDesign({
-            orders: [{ orderHash: "synthetic-root", follows: [] }],
+            orders: [ORDERS[0]],
             clausesByOrderId: { "synthetic-root": COMMERCE },
             processDesignClauses: { [keyOf("figaro-geolocation")]: {} },
             specs: SPECS,
@@ -368,12 +388,12 @@ describe("projection — golden-vector byte-exactness", () => {
         const specs = specSourceOf([viewOf(rawSpecOf("figaro-commerce")), stale]);
         const refused = /declares design\.scope "order" — a scope is "agreement" or "process-design"/;
         expect(() => buildProcessDesign({
-            orders: [{ orderHash: "synthetic-root", follows: [] }],
+            orders: [ORDERS[0]],
             clausesByOrderId: { "synthetic-root": { ...COMMERCE, [stale.clauseKey]: {} } },
             specs,
         })).toThrow(refused);
         expect(() => buildProcessDesign({
-            orders: [{ orderHash: "synthetic-root", follows: [] }],
+            orders: [ORDERS[0]],
             clausesByOrderId: { "synthetic-root": COMMERCE },
             processDesignClauses: { [stale.clauseKey]: {} },
             specs,
@@ -390,12 +410,7 @@ describe("publicForm — the public/private disposition seam", () => {
         "unknown-clause": `0x${"a3".repeat(32)}`,
         x: `0x${"a4".repeat(32)}`,
     };
-    const specView = (clauseId: string, dispositions: (string | undefined)[]): ProjectionSpecView => ({
-        clauseId,
-        clauseKey: KEYS[clauseId],
-        version: 1,
-        title: clauseId,
-        description: clauseId,
+    const specView = (clauseId: string, dispositions: (string | undefined)[]) => bareView(clauseId, KEYS[clauseId], {
         fields: dispositions.map((d, i) => ({
             name: `f${i}`,
             required: false,
@@ -419,8 +434,8 @@ describe("publicForm — the public/private disposition seam", () => {
 
     it("withholds a private clauseEntry, keeps a public one plaintext", () => {
         const withheld = publicForm(agreement, specs);
-        const pub = withheld.clauses.find((s) => s.clause === KEYS["pub-clause"])!;
-        const priv = withheld.clauses.find((s) => s.clause === KEYS["priv-clause"])!;
+        const pub = entryOf(withheld, KEYS["pub-clause"]);
+        const priv = entryOf(withheld, KEYS["priv-clause"]);
         expect(pub.data).toBeDefined(); // public coordination commons stays open
         expect(priv.data).toBeUndefined(); // paid-edge plaintext removed
         expect(priv.dataHash).toBe(hashClauseData({ clause: KEYS["priv-clause"], data: { f0: "secret-coordinate" } }));
@@ -456,14 +471,12 @@ describe("publicForm — the public/private disposition seam", () => {
         const secret = { name: "s", required: true, type: "string" as const, disposition: "private" as const };
         const nestedKey = `0x${"a5".repeat(32)}` as const;
         const itemKey = `0x${"a6".repeat(32)}` as const;
-        const nested: ProjectionSpecView = {
-            clauseId: "nested", clauseKey: nestedKey, version: 1, title: "nested", description: "nested",
+        const nested = bareView("nested", nestedKey, {
             fields: [{ name: "o", required: true, type: "object", fields: [{ name: "p", required: true, type: "object", fields: [secret] }] }],
-        };
-        const item: ProjectionSpecView = {
-            clauseId: "item", clauseKey: itemKey, version: 1, title: "item", description: "item",
+        });
+        const item = bareView("item", itemKey, {
             fields: [{ name: "a", required: true, type: "array", items: { ...secret, name: "item" } }],
-        };
+        });
         expect(specHasPrivateField(nested)).toBe(true);
         expect(specHasPrivateField(item)).toBe(true);
         const nestedAgreement = {
@@ -481,18 +494,8 @@ describe("publicForm — the public/private disposition seam", () => {
 });
 
 describe("warnProcessLogFillsTrap — a clause that signs the empty anchor and declares fills", () => {
-    // A synthetic field + hints view, mirroring the specView() helper above but
-    // parameterized on `emptyAnchor` and the collection `hints` under test.
-    const specView = (
-        clauseId: string,
-        emptyAnchor: boolean,
-        hints: ProjectionSpecView["hints"],
-    ): ProjectionSpecView => ({
-        clauseId,
-        clauseKey: `0x${"b1".repeat(32)}`,
-        version: 1,
-        title: clauseId,
-        description: clauseId,
+    // One string field, with the `emptyAnchor` and the collection `hints` under test.
+    const specView = (clauseId: string, emptyAnchor: boolean, hints: ProjectionSpecView["hints"]) => bareView(clauseId, `0x${"b1".repeat(32)}`, {
         fields: [{ name: "eventType", required: true, type: "string" as const }],
         ...(emptyAnchor && { emptyAnchor: true as const }),
         ...(hints !== undefined && { hints }),
@@ -703,10 +706,6 @@ describe("buildProcessDesign — an agreement carries exactly the clauses its de
     // article word confers no standing. The commitment carries the payment
     // and the token, and the format carries the topology (each entry's
     // `follows`, each order's topology leaf).
-    const ORDERS = [
-        { orderHash: "synthetic-root", follows: [] },
-        { orderHash: "synthetic-child", follows: ["synthetic-root"] },
-    ];
     const base = specSourceFromFixtures(["figaro-commerce", "figaro-geolocation", "figaro-applicable-law"]);
     /** A stranger's registration: the named spec's bytes with a changed title
      *  (and any further edits) — same clauseId and version, a different key. */
@@ -848,7 +847,7 @@ describe("buildOrderAgreement — every clause reads the spec its key names", ()
     it("the real key signs the real spec's defaults, whatever else is loaded", () => {
         const clauses = { [keyOf("figaro-applicable-law")]: { applicableLaw: "US-NY" } };
         const { agreement, checkoutHash } = buildOrderAgreement(BUYER, SELLER, clauses, specs);
-        const clauseEntry = agreement.clauses.find((s) => s.clause === keyOf("figaro-applicable-law"))!;
+        const clauseEntry = entryOf(agreement, keyOf("figaro-applicable-law"));
         expect(clauseEntry.data?.language).not.toBe("xx");
         expect(checkoutHash).toBe(buildOrderAgreement(BUYER, SELLER, clauses, real).checkoutHash);
     });
@@ -865,7 +864,7 @@ describe("composeOrderAgreement — one agreement's registered agreement, on its
         const clauses = { ...COMMERCE, [keyOf("figaro-geolocation")]: { ignored: "transaction particular" } };
         const alone = composeOrderAgreement({ clauses, specs: SPECS });
         const built = buildProcessDesign({
-            orders: [{ orderHash: "synthetic-root", follows: [] }],
+            orders: [ORDERS[0]],
             clausesByOrderId: { "synthetic-root": clauses },
             specs: SPECS,
         });
@@ -944,16 +943,11 @@ describe("a private field's value never reaches a public document", () => {
 describe("the sign gate's design check — the designer's values against the design the agreement names", () => {
     const DESIGN_SPECS = specSourceFromFixtures(["figaro-commerce", "figaro-consent", "figaro-property-transfer"]);
     // DESIGNER_EVENTS is the designer's value of a PROCESS-DESIGN-SCOPED clause with a design fill.
-    const registered = { clauses: { [keyOf("figaro-commerce")]: {}, [keyOf("figaro-consent")]: { documents: DESIGNER_DOCUMENTS } } };
-    const agreementHash = agreementHashOf(registered);
-    const design: HydratedProcessDesign = {
-        processDesign: {
-            processDesignClauses: { [keyOf("figaro-property-transfer")]: { anticipatedEvents: DESIGNER_EVENTS } },
-            agreements: [{ id: "agreement-0", agreementHash, clauses: {} }],
-        },
-        agreements: { [agreementHash.toLowerCase() as `0x${string}`]: registered },
-    };
-    const processDesignHash = processDesignHashOf(design.processDesign);
+    const design = hydrateAuthored({
+        processDesignClauses: { [keyOf("figaro-property-transfer")]: { anticipatedEvents: DESIGNER_EVENTS } },
+        agreements: [{ id: "agreement-0", clauses: { ...COMMERCE, [keyOf("figaro-consent")]: { documents: DESIGNER_DOCUMENTS } } }],
+    });
+    const { agreementHash, processDesignHash } = provenanceOf(design);
     const instantiate = (consent: Record<string, unknown>, transfer: Record<string, unknown>, provenance = { agreementHash, processDesignHash }) => {
         const { agreement } = buildOrderAgreement(BUYER, SELLER, {
             [keyOf("figaro-commerce")]: commerceData(),
@@ -993,18 +987,8 @@ describe("the sign gate's design check — the designer's values against the des
 
     it("passes a process-log clause carried as an empty anchor, and refuses the order that drops it", () => {
         const LOG_SPECS = specSourceFromFixtures(["figaro-commerce", "figaro-merchant-process"]);
-        const withLog = { clauses: { [keyOf("figaro-commerce")]: {}, [keyOf("figaro-merchant-process")]: {} } };
-        const logKey = agreementHashOf(withLog);
-        const logDesign: HydratedProcessDesign = {
-            processDesign: { agreements: [{ id: "agreement-0", agreementHash: logKey, clauses: {} }] },
-            agreements: { [logKey.toLowerCase() as `0x${string}`]: withLog },
-        };
-        const provenance = { agreementHash: logKey, processDesignHash: processDesignHashOf(logDesign.processDesign) };
-        const { agreement } = buildOrderAgreement(BUYER, SELLER, {
-            [keyOf("figaro-commerce")]: commerceData(),
-            [keyOf("figaro-merchant-process")]: {},
-        }, LOG_SPECS);
-        const anchored = { ...agreement, provenance, follows: [] };
+        const logDesign = hydrateAuthored({ agreements: [{ id: "agreement-0", clauses: { ...COMMERCE, [keyOf("figaro-merchant-process")]: {} } }] });
+        const anchored = { ...goldenLog().agreement, provenance: provenanceOf(logDesign), follows: [] };
         expect(validateCommitmentAgreement(anchored, computeCheckoutHash(anchored), LOG_SPECS, COMMITMENT, logDesign).issues).toEqual([]);
         // Carried is a check on keys: a withheld clause and a clause whose
         // spec is not loaded each count as carried for the DESIGN check — and
@@ -1013,11 +997,11 @@ describe("the sign gate's design check — the designer's values against the des
         // and the one issue names the clause's own fault.
         const withheld = { ...anchored, clauses: anchored.clauses.map((s) => s.clause === keyOf("figaro-merchant-process") ? withholdClauseContent(s) : s) };
         const withheldCheck = validateCommitmentAgreement(withheld, computeCheckoutHash(withheld), LOG_SPECS, COMMITMENT, logDesign);
-        expect(withheldCheck.issues.map((i) => `${i.clause}:${i.path}`)).toEqual([`${keyOf("figaro-merchant-process")}:dataHash`]);
+        expect(placesOf(withheldCheck.issues)).toEqual([`${keyOf("figaro-merchant-process")}:dataHash`]);
         expect(() => assertAgreementSignable(withheld, computeCheckoutHash(withheld), LOG_SPECS, COMMITMENT, logDesign)).toThrow(/content is withheld/);
         const commerceOnly = specSourceFromFixtures(["figaro-commerce"]);
         const unloadedCheck = validateCommitmentAgreement(anchored, computeCheckoutHash(anchored), commerceOnly, COMMITMENT, logDesign);
-        expect(unloadedCheck.issues.map((i) => `${i.clause}:${i.path}`)).toEqual([`${keyOf("figaro-merchant-process")}:clause`]);
+        expect(placesOf(unloadedCheck.issues)).toEqual([`${keyOf("figaro-merchant-process")}:clause`]);
         expect(() => assertAgreementSignable(anchored, computeCheckoutHash(anchored), commerceOnly, COMMITMENT, logDesign)).toThrow(/spec is not loaded/);
         const dropped = { ...anchored, clauses: anchored.clauses.filter((s) => s.clause !== keyOf("figaro-merchant-process")) };
         expect(() => assertAgreementSignable(dropped, computeCheckoutHash(dropped), LOG_SPECS, COMMITMENT, logDesign))
@@ -1026,18 +1010,12 @@ describe("the sign gate's design check — the designer's values against the des
 
     it("refuses an order missing the commerce clause its agreement composes, as for any composed clause", () => {
         const built = buildProcessDesign({
-            orders: [{ orderHash: "synthetic-root", follows: [] }],
+            orders: [ORDERS[0]],
             clausesByOrderId: { "synthetic-root": { ...COMMERCE, [keyOf("figaro-merchant-process")]: {} } },
             specs: SPECS,
         });
-        const [entry] = built.processDesign.agreements;
         const picked = pickedOf(built);
-        const provenance = { agreementHash: entry.agreementHash, processDesignHash: processDesignHashOf(built.processDesign) };
-        const { agreement } = buildOrderAgreement(BUYER, SELLER, {
-            [keyOf("figaro-commerce")]: commerceData(),
-            [keyOf("figaro-merchant-process")]: {},
-        }, SPECS);
-        const full = { ...agreement, provenance, follows: [] };
+        const full = { ...goldenLog().agreement, provenance: provenanceOf(built), follows: [] };
         expect(validateCommitmentAgreement(full, computeCheckoutHash(full), SPECS, COMMITMENT, picked).issues).toEqual([]);
         const dropped = { ...full, clauses: full.clauses.filter((s) => s.clause !== keyOf("figaro-commerce")) };
         expect(() => assertAgreementSignable(dropped, computeCheckoutHash(dropped), SPECS, COMMITMENT, picked))
@@ -1046,23 +1024,20 @@ describe("the sign gate's design check — the designer's values against the des
 
     it("refuses, at each party's signature, a design-built agreement whose topology leaf is absent or not well formed", () => {
         const built = buildProcessDesign({
-            orders: [{ orderHash: "synthetic-root", follows: [] }],
+            orders: [ORDERS[0]],
             clausesByOrderId: { "synthetic-root": COMMERCE },
             specs: SPECS,
         });
-        const [entry] = built.processDesign.agreements;
         const picked = pickedOf(built);
-        const provenance = { agreementHash: entry.agreementHash, processDesignHash: processDesignHashOf(built.processDesign) };
+        const provenance = provenanceOf(built);
         const { agreement } = buildOrderAgreement(BUYER, SELLER, { [keyOf("figaro-commerce")]: commerceData() }, SPECS);
         const issuesOf = (follows: unknown) => {
             const a = { ...agreement, provenance, ...(follows === undefined ? {} : { follows }) } as Agreement;
-            let root: `0x${string}`;
-            try { root = computeCheckoutHash(a); } catch { root = `0x${"00".repeat(32)}`; }
-            return validateCommitmentAgreement(a, root, SPECS, COMMITMENT, picked).issues;
+            return validateCommitmentAgreement(a, rootOrZero(a), SPECS, COMMITMENT, picked).issues;
         };
         expect(issuesOf([])).toEqual([]);
         const absent = issuesOf(undefined);
-        expect(absent.map((i) => `${i.clause}:${i.path}`)).toEqual(["(topology):follows"]);
+        expect(placesOf(absent)).toEqual(["(topology):follows"]);
         expect(absent[0].message).toMatch(/carries no topology leaf/);
         expect(issuesOf(["0x1234"]).map((i) => i.message).join(" ")).toMatch(/not a 32-byte order hash/);
         expect(issuesOf([`0x${"a1".repeat(32)}`, `0x${"A1".repeat(32)}`]).map((i) => i.message).join(" ")).toMatch(/twice/);
@@ -1074,27 +1049,11 @@ describe("the sign gate's design check — the designer's values against the des
     });
 
     it("refuses, at each party's signature, an order whose signed edges depart in number from every design entry of its registered agreement", () => {
-        // root → child → grandchild, the grandchild also following the root.
-        // The root and the grandchild bind one registered agreement (commerce
-        // alone), with zero and two edges; the child binds another, with one.
+        // The root and the grandchild bind one registered agreement, with zero
+        // and two edges; the child binds another, with one.
         const LOG = keyOf("figaro-merchant-process");
-        const built = buildProcessDesign({
-            orders: [
-                { orderHash: "root", follows: [] },
-                { orderHash: "child", follows: ["root"] },
-                { orderHash: "grandchild", follows: ["root", "child"] },
-            ],
-            clausesByOrderId: {
-                root: COMMERCE,
-                child: { ...COMMERCE, [LOG]: {} },
-                grandchild: COMMERCE,
-            },
-            specs: SPECS,
-        });
-        const [rootEntry, childEntry, grandchildEntry] = built.processDesign.agreements;
+        const { design: picked, rootEntry, childEntry, grandchildEntry, processDesignHash } = threeOrderDesign();
         expect(rootEntry.agreementHash).toBe(grandchildEntry.agreementHash);
-        const picked: HydratedProcessDesign = { processDesign: built.processDesign, agreements: built.agreements };
-        const processDesignHash = processDesignHashOf(built.processDesign);
         const edge = (n: number) => `0x${n.toString(16).padStart(2, "0").repeat(32)}` as `0x${string}`;
         const orderFor = (agreementHash: `0x${string}`, clauses: Record<string, Record<string, unknown>>, follows: `0x${string}`[]) => {
             const { agreement } = buildOrderAgreement(BUYER, SELLER, clauses, SPECS);
@@ -1124,7 +1083,7 @@ describe("the sign gate's design check — the designer's values against the des
         ] as const) {
             const o = orderFor(agreementHash, clauses, [...follows]);
             const issues = issuesOf(o);
-            expect(issues.map((i) => `${i.clause}:${i.path}`)).toEqual(["(topology):follows"]);
+            expect(placesOf(issues)).toEqual(["(topology):follows"]);
             expect(issues[0].message).toMatch(new RegExp(`follows ${follows.length} order`));
             expect(() => assertAgreementSignable(o.signed, o.root, SPECS, commitmentOf(o), picked))
                 .toThrow(/\(topology\) follows: .*the design gives/);
@@ -1140,12 +1099,11 @@ describe("the sign gate's design check — the designer's values against the des
             clausesByOrderId: { root: COMMERCE, child: COMMERCE },
             specs: SPECS,
         });
-        const [, childEntry] = built.processDesign.agreements;
         const picked: HydratedProcessDesign = { processDesign: built.processDesign, agreements: built.agreements };
         const { agreement } = buildOrderAgreement(BUYER, SELLER, { [keyOf("figaro-commerce")]: commerceData() }, SPECS);
         const signed: Agreement = {
             ...agreement,
-            provenance: { agreementHash: childEntry.agreementHash, processDesignHash: processDesignHashOf(built.processDesign) },
+            provenance: provenanceOf(built, 1),
             follows: [`0x${"a1".repeat(32)}`],
         };
         const root = computeCheckoutHash(signed);
@@ -1153,7 +1111,7 @@ describe("the sign gate's design check — the designer's values against the des
         expect(validateCommitmentAgreement(signed, root, SPECS, JOINING_COMMITMENT, picked).issues).toEqual([]);
         // Opening one, any edge is refused, with no design in hand as with one.
         const opening = validateCommitmentAgreement(signed, root, SPECS, COMMITMENT, picked).issues;
-        expect(opening.map((i) => `${i.clause}:${i.path}`)).toEqual(["(topology):follows"]);
+        expect(placesOf(opening)).toEqual(["(topology):follows"]);
         expect(opening[0].message).toMatch(/opens a process \(processId zero\).*names 1/);
         expect(() => assertAgreementSignable(signed, root, SPECS, COMMITMENT, picked)).toThrow(/opens a process/);
         const bare: Agreement = { ...agreement, follows: [`0x${"a1".repeat(32)}`] };
@@ -1163,22 +1121,7 @@ describe("the sign gate's design check — the designer's values against the des
     });
 
     describe("followedOrderIssues — the counter-signer's own read of the orders an agreement follows", () => {
-        // root → child → grandchild, the grandchild following both. The root
-        // and the grandchild bind commerce alone; the child binds commerce
-        // with a process log.
-        const LOG = keyOf("figaro-merchant-process");
-        const built = buildProcessDesign({
-            orders: [
-                { orderHash: "root", follows: [] },
-                { orderHash: "child", follows: ["root"] },
-                { orderHash: "grandchild", follows: ["root", "child"] },
-            ],
-            clausesByOrderId: { root: COMMERCE, child: { ...COMMERCE, [LOG]: {} }, grandchild: COMMERCE },
-            specs: SPECS,
-        });
-        const [rootEntry, childEntry, grandchildEntry] = built.processDesign.agreements;
-        const design: HydratedProcessDesign = { processDesign: built.processDesign, agreements: built.agreements };
-        const processDesignHash = processDesignHashOf(built.processDesign);
+        const { design, rootEntry, childEntry, grandchildEntry, processDesignHash } = threeOrderDesign();
         const PROCESS = JOINING_COMMITMENT.processId;
         const ROOT_ORDER = `0x${"01".repeat(32)}` as const;
         const CHILD_ORDER = `0x${"02".repeat(32)}` as const;
@@ -1242,7 +1185,7 @@ describe("the sign gate's design check — the designer's values against the des
         };
         const extraCheck = validateCommitmentAgreement(extra, computeCheckoutHash(extra), withLog, COMMITMENT, design);
         expect(extraCheck.ok).toBe(false);
-        expect(extraCheck.issues.map((i) => `${i.clause}:${i.path}`)).toEqual([`${keyOf("figaro-merchant-process")}:clause`]);
+        expect(placesOf(extraCheck.issues)).toEqual([`${keyOf("figaro-merchant-process")}:clause`]);
         expect(() => assertAgreementSignable(extra, computeCheckoutHash(extra), withLog, COMMITMENT, design))
             .toThrow(/the order carries this clause, which process design .* does not compose/);
         // A content-withheld leaf under a key no registry knows: nothing to

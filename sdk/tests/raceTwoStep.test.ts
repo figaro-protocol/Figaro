@@ -18,6 +18,7 @@ import { generateOrderKeypair, parseSealedOrderMessage } from "../src/handoff/in
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
 import { BUYER, CLOCK, COMMERCE_DESIGN as publicOnly, CTX, DEADLINE, POLICY as policy, buyerDraft, commerceDesignWith, itemLine, jobLine, profiles, recordingFetch, walletOf } from "./offerHandshake.js";
 import { BAD_TOKEN, CORE, TOKEN, CHAIN_ID } from "./parties.js";
+import { entryOf } from "./madeUpCommitment.js";
 
 const A = privateKeyToAccount(ANVIL_KEYS[1]);
 const B = privateKeyToAccount(ANVIL_KEYS[2]);
@@ -56,8 +57,7 @@ async function draftFor(design: typeof withPrivate, candidate: Address, payment:
 
 /** The blinding value a draft's private clause carries. */
 function blindingOf(draft: CommitmentPayload): string {
-    const entry = draft.agreement.clauses.find((c) => c.clause.toLowerCase() === PRIVATE_KEY.toLowerCase());
-    const value = entry?.data?.blinding;
+    const value = entryOf(draft.agreement, PRIVATE_KEY)?.data?.blinding;
     if (typeof value !== "string") throw new Error("the draft carries no blinding value");
     return value;
 }

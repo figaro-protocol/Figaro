@@ -50,6 +50,7 @@ import { itemLine, offerWithClause, buyerW } from "./offerHandshake.js";
 import type { Commitment } from "../src/types.js";
 import { refFieldTree, refPath, refTreeInOrder, refHex } from "./fieldTreeReference.js";
 import { keyOf, specSourceFromFixtures, specSourceWithRegistrations, viewOf, BLINDING_FIELD } from "./specFixtures.js";
+import { entryOf } from "./madeUpCommitment.js";
 
 /** A clause no one has seen, with a private committed set: a value of three
  *  possibilities, a free string, an optional note, and the blinding field. */
@@ -89,7 +90,9 @@ const GEO = { geohash: "u0yjjd" };
 const SEED = `0x${"ab".repeat(32)}` as Hex;
 const HELD = { grade: "b", lot: "L-7", blinding: SEED };
 
-const entryOf = (agreement: Agreement, key: Hex): AgreementClause => agreement.clauses.find((c) => c.clause === key)!;
+/** An agreement whose one entry is the private clause over `data`, hashed as a field tree. */
+const oneFieldTree = (data: Record<string, unknown>, blindingField = "blinding"): Agreement =>
+    ({ version: "a1", buyer: B, seller: S, clauses: [{ clause: PRIVATE.clauseKey, data, dataHashFormat: 2, blindingField }] });
 const built = buildOrderAgreement(B, S, { [COMMERCE_KEY]: COMMERCE, [PRIVATE.clauseKey]: HELD }, SPECS);
 const dataHashOf = (agreement: Agreement, key: Hex): Hex => hashClauseData(entryOf(agreement, key));
 
@@ -172,7 +175,7 @@ describe("M1. the field tree's frozen vectors, from a second implementation", ()
         v.names.forEach((name, i) => {
             expect(clauseFieldBlinding(v.data[v.blindingField], name)).toBe(v.blindings[i]);
             if (name === v.blindingField) return;
-            const agreement: Agreement = { version: "a1", buyer: B, seller: S, clauses: [{ clause: PRIVATE.clauseKey, data: v.data, dataHashFormat: 2, blindingField: v.blindingField }] };
+            const agreement = oneFieldTree(v.data, v.blindingField);
             const d = discloseClauseField(agreement, PRIVATE.clauseKey, name);
             expect(d.names).toEqual(v.names);
             expect(d.fieldProof).toEqual(v.paths[i]);
@@ -308,7 +311,7 @@ describe("B1. a disclosure proves THE value of a field in the entry, to a reader
     it("an internal node presented as a leaf does not verify: the path must be exactly as long as the position asks", () => {
         // Four leaves, so every path is two siblings long.
         const four = { a: "1", c: "2", d: "3", b: SEED };
-        const agreement: Agreement = { version: "a1", buyer: B, seller: S, clauses: [{ clause: PRIVATE.clauseKey, data: four, dataHashFormat: 2, blindingField: "b" }] };
+        const agreement = oneFieldTree(four, "b");
         const d = discloseClauseField(agreement, PRIVATE.clauseKey, "a");
         const dataHash = dataHashOf(agreement, PRIVATE.clauseKey);
         expect(d.fieldProof).toHaveLength(2);
@@ -611,7 +614,7 @@ describe("m2, m3, m5. what the tree and the verifiers refuse", () => {
         expect(verifyClauseFieldDisclosure(d, dataHash, PRIVATE)).toBe(true);
         // A tree built by hand under the spec's names with a value its type refuses.
         const bad = { grade: "z", lot: "L-7", blinding: SEED };
-        const agreement: Agreement = { version: "a1", buyer: B, seller: S, clauses: [{ clause: PRIVATE.clauseKey, data: bad, dataHashFormat: 2, blindingField: "blinding" }] };
+        const agreement = oneFieldTree(bad);
         const zd = discloseClauseField(agreement, PRIVATE.clauseKey, "grade");
         expect(verifyClauseFieldDisclosure(zd, dataHashOf(agreement, PRIVATE.clauseKey))).toBe(true);
         expect(verifyClauseFieldDisclosure(zd, dataHashOf(agreement, PRIVATE.clauseKey), PRIVATE)).toBe(false);

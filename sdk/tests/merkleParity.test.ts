@@ -53,44 +53,37 @@ import {
     type Agreement,
 } from "../src/agreement.js";
 import { agreementArb } from "./propertyArbs.js";
-import { agreementHashOf, processDesignHashOf } from "../src/process.js";
-import { PROCESS_DESIGN_THREE, REGISTERED_DESIGN } from "./processDesignVectors.js";
+import { agreementHashOf, processDesignHashOf, type RegisteredAgreement } from "../src/process.js";
+import { PROCESS_DESIGN_THREE, REGISTERED_DESIGN, REGISTERED_ONE, REGISTERED_THREE } from "./processDesignVectors.js";
 import { VECTOR_BUYER, VECTOR_SELLER } from "./parties.js";
-import { keyOf } from "./specFixtures.js";
 import { frozenFixture } from "./harvest.js";
 import { keccak256, toBytes, type Hex } from "viem";
 
 const FUZZ_PATH = path.resolve(__dirname, "../../test/fixtures/streams/agreements.json");
 const FIXTURE_PATH = path.resolve(__dirname, "../../test/fixtures/merkle-vectors.json");
 
-const THREE: Agreement = {
+/** The unsigned agreement whose clauses hold what `registered` composes. */
+const agreementOver = (registered: RegisteredAgreement): Agreement => ({
     version: "a1",
     buyer: VECTOR_BUYER,
     seller: VECTOR_SELLER,
-    clauses: [
-        { clause: keyOf("figaro-modalities"), data: { modality: "delivery" } },
-        { clause: keyOf("figaro-geolocation"), data: { hops: 2, origin: "site-7" } },
-        { clause: keyOf("figaro-applicable-law"), data: { law: "ch" } },
-    ],
-};
-
-const ONE: Agreement = {
-    version: "a1",
-    buyer: VECTOR_BUYER,
-    seller: VECTOR_SELLER,
-    clauses: [{ clause: keyOf("figaro-modalities"), data: { modality: "pickup" } }],
-};
+    clauses: Object.entries(registered.clauses).map(([clause, data]) => ({ clause: clause as Hex, data })),
+});
+const THREE = agreementOver(REGISTERED_THREE);
+const ONE = agreementOver(REGISTERED_ONE);
 /** One clause, the root's empty topology, and the design it was instantiated from. */
 const WITH_DESIGN: Agreement = {
-    version: "a1",
-    buyer: VECTOR_BUYER,
-    seller: VECTOR_SELLER,
-    clauses: [
-        { clause: keyOf("figaro-commerce"), data: { lineItems: [{ itemId: "i-7", name: "Item", quantity: 1, unitPrice: "7" }] } },
-    ],
+    ...agreementOver(REGISTERED_DESIGN),
     follows: [],
     provenance: { agreementHash: agreementHashOf(REGISTERED_DESIGN), processDesignHash: processDesignHashOf(PROCESS_DESIGN_THREE) },
 };
+
+/** A topology leaf's vector: the edges, the committed bytes and the leaf. */
+const topologyOf = (follows: readonly Hex[]) => ({
+    follows,
+    clauseData: Buffer.from(topologyLeafBytes(follows).slice(2), "hex").toString("utf8"),
+    leaf: computeTopologyLeaf(follows),
+});
 
 function vectorFor(label: string, agreement: Agreement) {
     const provenance = agreement.provenance === undefined ? undefined : (() => {
@@ -109,11 +102,7 @@ function vectorFor(label: string, agreement: Agreement) {
             proof,
         };
     })();
-    const topology = agreement.follows === undefined ? undefined : {
-        follows: agreement.follows,
-        clauseData: Buffer.from(topologyLeafBytes(agreement.follows).slice(2), "hex").toString("utf8"),
-        leaf: computeTopologyLeaf(agreement.follows),
-    };
+    const topology = agreement.follows === undefined ? undefined : topologyOf(agreement.follows);
     return {
         label,
         checkoutHash: computeCheckoutHash(agreement),
@@ -134,17 +123,6 @@ function vectorFor(label: string, agreement: Agreement) {
     };
 }
 
-/** A topology leaf on its own: the edges, the committed bytes and the leaf
- *  (`computeTopologyLeaf`). */
-function topologyVectorFor(label: string, follows: readonly Hex[]) {
-    return {
-        label,
-        follows,
-        clauseData: Buffer.from(topologyLeafBytes(follows).slice(2), "hex").toString("utf8"),
-        leaf: computeTopologyLeaf(follows),
-    };
-}
-
 /** The one edge `TopologyLeafNeverOpensTest.t.sol` builds its tree over:
  *  `keccak256("an order this order follows")`. */
 const ONE_EDGE_FOLLOWED = keccak256(toBytes("an order this order follows"));
@@ -155,7 +133,7 @@ function build() {
         agreements: [vectorFor("three-clauses", THREE), vectorFor("one-clause", ONE), vectorFor("one-clause-a-topology-and-a-design", WITH_DESIGN)],
         // The topology leaf of an order that follows one order: a reader of
         // the fixture rebuilds it from `follows` and `clauseData`.
-        topologyVectors: [topologyVectorFor("one-edge", [ONE_EDGE_FOLLOWED])],
+        topologyVectors: [{ label: "one-edge", ...topologyOf([ONE_EDGE_FOLLOWED]) }],
     };
 }
 

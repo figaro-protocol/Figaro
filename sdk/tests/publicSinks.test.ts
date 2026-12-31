@@ -28,7 +28,7 @@ import { publicForm } from "../src/projection.js";
 import { fieldCarriesPrivate } from "../src/clauses/spec.js";
 import { specSourceFromFixtures, specSourceWithRegistrations, viewOf, BLINDING_FIELD } from "./specFixtures.js";
 import { buyerW, offerWithClause } from "./offerHandshake.js";
-import { MADE_UP_SIG as SIG } from "./madeUpCommitment.js";
+import { MADE_UP_SIG as SIG, entryOf } from "./madeUpCommitment.js";
 
 /** A clause no one has seen, whose committed set is private: the code that
  *  opens the gate where the goods are handed over. */
@@ -75,7 +75,7 @@ type Sink = (offer: CommitmentPayload) => Promise<string>;
 /** The private clause's attestation inputs, as the SDK builds them: its
  *  fingerprint, its inclusion proof, and a report's fingerprint. */
 function attestationInputs(offer: CommitmentPayload) {
-    const clauseEntry = offer.agreement.clauses.find((c) => c.clause.toLowerCase() === PRIVATE_KEY.toLowerCase())!;
+    const clauseEntry = entryOf(offer.agreement, PRIVATE_KEY);
     return {
         target: offer.commitment,
         clauseId: PRIVATE_KEY,
