@@ -17,7 +17,7 @@ import { serializeCommitmentPayload, type CommitmentPayload } from '@figaro-prot
 import { specSource } from '@/lib/shared/clauseSpecSource';
 import { CORE_ABI } from '@/lib/core/contracts';
 import {
-    anchoredProcessDesignHash, deliveryClauseKeys, discoverAnchoredProcessDesigns, discoverSeedProcessDesigns, ensureDeliveryProcessDesign, holdWalletSend, isBindingOf, LOCAL_ANVIL, localPublicClient,
+    anchoredProcessDesignHash, deliveryClauseKeys, discoverAnchoredProcessDesigns, fillDeliveryCheckout, seedAgreementLocator, spentAllowance, discoverSeedProcessDesigns, ensureDeliveryProcessDesign, holdWalletSend, isBindingOf, LOCAL_ANVIL, localPublicClient,
     memberProfileBindings, pinJSONToIPFS, walletOf, readLocalDeploymentConfig, RPC_URL, seedRegisteredMember, waitForConnected, authorizeFundingToken, type DiscoveredProcessDesign,
     type SeedMemberProfile, confirmAgreementPreviews, drawTwoOrderDesign, onboardSeller, publishOrAdoptReviewed, publishSealingKeys, registryClause, reviewDraft, TEST_TOKEN_ABI,
     keyRegistryAddress, registeredKeys,
@@ -38,7 +38,6 @@ export const specKey = (specFile: string, role: string): Hex => keccak256(string
 export const tokenBalance = (token: Hex, who: Hex, blockNumber?: bigint): Promise<bigint> =>
     localPublicClient().readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'balanceOf', args: [who], blockNumber });
 
-/** What `owner` lets `spender` take of `token`, read from the token contract. */
 /** The local deployment's Core and payment token, and a holder's balance of that token. */
 export function coreTokenBalances(): { core: Hex; token: Hex; balanceOf: (who: Hex) => Promise<bigint> } {
     const config = readLocalDeploymentConfig();
@@ -46,6 +45,7 @@ export function coreTokenBalances(): { core: Hex; token: Hex; balanceOf: (who: H
     return { core: config.figaroCore as Hex, token, balanceOf: (who) => tokenBalance(token, who) };
 }
 
+/** What `owner` lets `spender` take of `token`, read from the token contract. */
 export const tokenAllowance = (token: Hex, owner: Hex, spender: Hex): Promise<bigint> =>
     localPublicClient().readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'allowance', args: [owner, spender] });
 
@@ -65,10 +65,11 @@ export async function sendAs(who: PrivateKeyAccount, call: Parameters<ReturnType
     return receipt;
 }
 
-/** `owner` withdraws what it let `spender` take of the local chain's token (or of `token`), and the chain reads zero. */
-export async function resetAllowance(owner: PrivateKeyAccount, spender: Hex, token = readLocalDeploymentConfig().tokenAddress as Hex): Promise<void> {
-    await sendAs(owner, { address: token, abi: TEST_TOKEN_ABI, functionName: 'approve', args: [spender, 0n] });
-    expect(await tokenAllowance(token, owner.address, spender)).toBe(0n);
+/** `owner` withdraws what it let `spender` take of the local chain's token (or of `token`), and the chain reads zero. Returns the receipt. */
+export async function resetAllowance(owner: PrivateKeyAccount, spender: Hex, token = readLocalDeploymentConfig().tokenAddress as Hex) {
+    const receipt = await sendAs(owner, { address: token, abi: TEST_TOKEN_ABI, functionName: 'approve', args: [spender, 0n] });
+    expect(await tokenAllowance(token, owner.address, spender), 'the allowance starts at zero').toBe(0n);
+    return receipt;
 }
 
 /** Mint `amount` of the local chain's token (or of `token`) to each wallet, through its open mint. */
@@ -122,26 +123,37 @@ export async function rootOrderFrom(buyer: Hex, seller: Hex, payment: bigint, cl
     return { agreement, ...(await rootCommitment(buyer, seller, payment, checkoutHash, verifyingContract)) };
 }
 
-/** Both parties fund and approve their bonds, sign, and the buyer commits the order on the Core, outside any page. */
-export async function commitRootOrder(buyer: PrivateKeyAccount, seller: PrivateKeyAccount, { commitment, typedData }: Awaited<ReturnType<typeof rootCommitment>>) {
-    const config = readLocalDeploymentConfig();
-    const core = config.figaroCore as Hex;
-    const token = config.tokenAddress as Hex;
+/**
+ * Each party approves its bond to the Core and signs, and the buyer commits the order; the Core emits its one
+ * `OrderCommitted` in the commit's block. Returns that event. `said` opens the message.
+ */
+async function commitSigned(
+    buyer: PrivateKeyAccount, seller: PrivateKeyAccount, { commitment, typedData }: Pick<Awaited<ReturnType<typeof rootCommitment>>, 'commitment' | 'typedData'>, said = '',
+) {
+    const { figaroCore, tokenAddress } = readLocalDeploymentConfig();
+    const core = figaroCore as Hex;
     const { buyerBond, sellerBond } = calculateBonds(commitment.runningTotal, commitment.payment);
     for (const [who, bond] of [[buyer, buyerBond], [seller, sellerBond]] as const) {
-        await mintTestTokens([who.address], bond);
-        await sendAs(who, { address: token, abi: TEST_TOKEN_ABI, functionName: 'approve', args: [core, bond] });
+        await sendAs(who, { address: tokenAddress as Hex, abi: TEST_TOKEN_ABI, functionName: 'approve', args: [core, bond] });
     }
-    const receipt = await sendAs(buyer, {
+    const { blockNumber } = await sendAs(buyer, {
         address: core, abi: CORE_ABI, functionName: 'commit',
         args: [commitment, await buyer.signTypedData(typedData), await seller.signTypedData(typedData)],
     });
     const committed = await localPublicClient().getContractEvents({
-        address: core, abi: CORE_ABI, eventName: 'OrderCommitted',
-        args: { buyer: buyer.address }, fromBlock: receipt.blockNumber, toBlock: receipt.blockNumber,
+        address: core, abi: CORE_ABI, eventName: 'OrderCommitted', args: { buyer: buyer.address }, fromBlock: blockNumber, toBlock: blockNumber,
     });
-    expect(committed, 'OrderCommitted lands').toHaveLength(1);
-    return { processId: committed[0].args.processId as Hex, orderHash: committed[0].args.orderHash as Hex, blockNumber: receipt.blockNumber };
+    expect(committed, `${said}OrderCommitted lands on-chain`).toHaveLength(1);
+    return committed[0];
+}
+
+/** Both parties fund and approve their bonds, sign, and the buyer commits the order on the Core, outside any page. */
+export async function commitRootOrder(buyer: PrivateKeyAccount, seller: PrivateKeyAccount, order: Awaited<ReturnType<typeof rootCommitment>>) {
+    const { buyerBond, sellerBond } = calculateBonds(order.commitment.runningTotal, order.commitment.payment);
+    await mintTestTokens([buyer.address], buyerBond);
+    await mintTestTokens([seller.address], sellerBond);
+    const { args, blockNumber } = await commitSigned(buyer, seller, order);
+    return { processId: args.processId as Hex, orderHash: args.orderHash as Hex, blockNumber };
 }
 
 /** The buyer resolves the process `processId` on the Core by a direct call, naming its orders' `commitments`, and the Core emits its one `ProcessResolved`. */
@@ -201,38 +213,18 @@ export async function commitDesignOrder(
     expect(order.agreement.provenance, `${said}the agreement names its registered agreement and the adopted process design`)
         .toEqual({ agreementHash: adopted.agreements[0].agreementHash, processDesignHash: adopted.processDesignHash });
 
-    const buyerSig = await buyer.signTypedData(order.typedData);
-    const sellerSig = await seller.signTypedData(order.typedData);
-    const { buyerBond, sellerBond } = calculateBonds(order.runningTotal, order.payment);
-    const read = () => Promise.all([tokenBalance(token, buyer.address), tokenBalance(token, seller.address), tokenBalance(token, core)]);
-    const [buyer0, seller0, core0] = await read();
-    await sendAs(buyer, { address: token, abi: TEST_TOKEN_ABI, functionName: 'approve', args: [core, buyerBond] });
-    await sendAs(seller, { address: token, abi: TEST_TOKEN_ABI, functionName: 'approve', args: [core, sellerBond] });
-    const commitReceipt = await sendAs(buyer, { address: core, abi: CORE_ABI, functionName: 'commit', args: [order.commitment, buyerSig, sellerSig] });
-    expect(commitReceipt.status, `${said}the commit transaction succeeded`).toBe('success');
-
-    // The commit's chain record, read back out of band, never from the reconstruction that produced it.
-    const committed = await localPublicClient().getContractEvents({
-        address: core, abi: CORE_ABI, eventName: 'OrderCommitted', args: { buyer: buyer.address }, fromBlock: commitReceipt.blockNumber,
-    });
-    expect(committed, `${said}OrderCommitted lands on-chain`).toHaveLength(1);
-    const event = committed[0];
+    const balances = await tradeBalances(buyer.address, seller.address);
+    const event = await commitSigned(buyer, seller, order, said);
     expect(event.args.checkoutHash, `${said}the chain committed the signed agreement root`).toBe(order.checkoutHash);
-    const [buyer1, seller1, core1] = await read();
-    expect(buyer0 - buyer1, `${said}buyer locked its 2× bond`).toBe(buyerBond);
-    expect(seller0 - seller1, `${said}seller locked its 2× bond`).toBe(sellerBond);
-    expect(core1 - core0, `${said}FigaroCore escrow holds both bonds`).toBe(buyerBond + sellerBond);
+    await balances.expectBonded(order, said);
 
     return {
         order,
         event,
         /** The buyer resolves; net of the whole cycle the buyer paid the payment, the seller earned it, and the Core holds what it held. */
         async resolve(): Promise<void> {
-            await sendAs(buyer, { address: core, abi: CORE_ABI, functionName: 'resolveProcess', args: [event.args.processId!, [order.commitment]] });
-            const [buyerF, sellerF, coreF] = await read();
-            expect(buyer0 - buyerF, `${said}buyer net paid exactly the payment`).toBe(order.payment);
-            expect(sellerF - seller0, `${said}seller net earned exactly the payment`).toBe(order.payment);
-            expect(coreF, `${said}FigaroCore net 0 — escrow returned to baseline`).toBe(core0);
+            await resolveRootOrder(buyer, event.args.processId!, [order.commitment]);
+            await balances.expectSettled(order.payment, said);
         },
     };
 }
@@ -281,6 +273,12 @@ export async function pasteOnSign(page: Page, wallet: Hex, payload: CommitmentPa
     await openSign(page, wallet);
     await page.getByTestId('input-commitment-payload').fill(serializeCommitmentPayload(payload));
     await page.getByTestId('btn-parse-payload').click();
+}
+
+/** Each of `wallets` witnessed the order: its content is pinned, and `page`'s browser holds the pin's address under the wallet's own key, as its client keeps it. */
+export async function witnessAgreement(page: Page, wallets: Hex[], checkoutHash: Hex, content: Parameters<typeof pinJSONToIPFS>[0]): Promise<void> {
+    const { uri } = await pinJSONToIPFS(content);
+    await seedAgreementLocator(page, wallets, checkoutHash, uri);
 }
 
 /** Every order `buyer` committed on the Core, read from the chain. */
@@ -355,8 +353,8 @@ export async function stakeBaseline(registrant: Hex) {
             expect(registrant0 - registrant1, words.paid).toBe(deposit + gas);
             return { key: registered[0].args.key as Hex, gas, receipt };
         },
-        /** `registrant` reclaimed the stake of `key` under `kind` in its two steps, the request and the claim: the registry paid out the deposit, and the registrant received it less the gas of both. `gas` is that of both; `receipt` is the claim's. */
-        async expectReclaimed(kind: Hex, key: Hex, received: string) {
+        /** `registrant` reclaimed the stake of `key` under `kind` in its two steps, the request and the claim: the registry paid out the deposit, and the registrant received it less the gas of both. The claim is noted on the test. */
+        async expectReclaimed(kind: Hex, key: Hex, received: string): Promise<void> {
             const of = { address: registry, abi: KEY_REGISTRY_ABI, args: { kind, key }, fromBlock } as const;
             const requested = await client.getContractEvents({ ...of, eventName: 'WithdrawalRequested' });
             expect(requested, 'exactly one WithdrawalRequested for this binding').toHaveLength(1);
@@ -371,16 +369,37 @@ export async function stakeBaseline(registrant: Hex) {
             const [registry1, registrant1] = await read();
             expect(registry0 - registry1, 'registry escrow decreased by exactly the deposit').toBe(deposit);
             expect(registrant1 - registrant0, received).toBe(deposit - gas);
-            return { gas, receipt };
+            test.info().annotations.push({
+                type: 'DepositWithdrawn',
+                description: `key=${key} deposit=${deposit} gas=${gas} tx=${receipt.transactionHash}`,
+            });
         },
     };
+}
+
+/** The reclaim's button says the stake came back, and is offered no more. `message` and `timeout` are those of the wait for its words. */
+export async function expectStakeReclaimed(reclaim: Locator, message?: string, timeout = 30000): Promise<void> {
+    await expect(reclaim, message).toHaveText('Stake reclaimed', { timeout });
+    await expect(reclaim).toBeDisabled();
+}
+
+/**
+ * The registrant reclaims its stake in the reclaim's two steps: the request
+ * withdraws the entry at once, and on the local chain, whose wait is zero,
+ * the claim is open as soon as it is read.
+ */
+export async function reclaimStake(reclaim: Locator): Promise<void> {
+    await reclaim.click();
+    await expect(reclaim, 'the request landed: the stake is claimable').toHaveText('Claim stake', { timeout: 60000 });
+    await reclaim.click();
+    await expectStakeReclaimed(reclaim, 'the affordance reflects the reclaim', 60000);
 }
 
 /** A reclaim the page holds back: its button is disabled, and its reason names the one verified trade in flight that composes the registration. */
 export async function expectReclaimHeldInFlight(reclaim: Locator): Promise<void> {
     await expect(reclaim, 'the reclaim is disabled while the composed trade is in flight').toBeDisabled();
     await expect(reclaim, 'the disabled reason names the verified in-flight count')
-        .toHaveAttribute('title', /Cannot reclaim the stake yet: 1 in-flight trade still composes this registration/, { timeout: 60000 });
+        .toHaveAttribute('title', /^Cannot reclaim the stake yet: 1 in-flight trade still composes this registration\./, { timeout: 60000 });
     // Still disabled once the gate is read, not only while it loads.
     await expect(reclaim).toBeDisabled();
 }
@@ -533,6 +552,36 @@ export async function authorizeIfAsked(page: Page, next: Locator, message?: stri
     await next.waitFor({ state: 'visible', timeout: 60000 });
 }
 
+/**
+ * On the open `/sign` page, the seller authorizes its bond where the page
+ * asks for it, presses its act (`actTestId`: the counter-sign, unless it
+ * answers a draft) once it is enabled, and confirms the preview, which
+ * `onPreview` reads first. `message` is that of the check that the page
+ * offers the authorization or the act; `beforeAct` reads or fills the page
+ * once the act is offered.
+ */
+export async function counterSign(page: Page, { actTestId = 'btn-counter-sign', message = 'either the authorize step or the counter-sign renders', beforeAct, onPreview }: {
+    actTestId?: string;
+    message?: string;
+    beforeAct?: (act: Locator) => Promise<void>;
+    onPreview?: (modal: Locator) => Promise<void>;
+} = {}): Promise<void> {
+    const act = page.getByTestId(actTestId);
+    await authorizeIfAsked(page, act, message);
+    await beforeAct?.(act);
+    await expect(act, 'the act is enabled').toBeEnabled({ timeout: 60000 });
+    await act.click();
+    await confirmPreview(page, onPreview);
+}
+
+/** On the open preview, the confirm surfaces the funding leg and the most it may take where the bond is `funded` through a swap, and no swap clause where it is not. */
+export async function expectSwapClause(page: Page, funded: boolean): Promise<void> {
+    await expect(page.getByTestId('preview-swap'), funded ? 'the funding leg is surfaced in the confirm' : 'no funding leg ⇒ no swap clause').toHaveCount(funded ? 1 : 0);
+    if (!funded) return;
+    await expect(page.getByTestId('preview-swap')).toBeVisible();
+    await expect(page.getByTestId('preview-swap-max-input'), 'the authorized maxInput is shown').not.toBeEmpty();
+}
+
 /** The checkout's translation of the listed price under `key` into the picked
  *  token: the venue quote shown, and the amount in the field the buyer signs.
  *  `rendered` is the message of the wait for the quote; `onShown` reads beside
@@ -620,15 +669,17 @@ export async function nextCommitted<E>(
     return events[events.length - 1];
 }
 
-/** Note on the test the order a commit landed, with its transaction's receipt. */
-export function noteOrderCommitted(
-    event: { args: { orderHash?: string; payment?: bigint; runningTotal?: bigint } },
-    receipt: { transactionHash: Hex; blockNumber: bigint; gasUsed: bigint },
-): void {
+/** The transaction that committed the order `event` names succeeded, read from its receipt, and the order is noted on the test. `label` opens both, where a spec names the seller. Returns the receipt. */
+export async function expectCommitSucceeded(
+    event: { transactionHash: Hex; args: { orderHash?: string; payment?: bigint; runningTotal?: bigint } }, label?: string,
+) {
+    const receipt = await localPublicClient().getTransactionReceipt({ hash: event.transactionHash });
+    expect(receipt.status, `${label === undefined ? 'the' : `${label}'s`} commit transaction succeeded`).toBe('success');
     test.info().annotations.push({
         type: 'OrderCommitted',
-        description: `order=${event.args.orderHash} payment=${event.args.payment} runningTotal=${event.args.runningTotal} tx=${receipt.transactionHash} block=${receipt.blockNumber} gasUsed=${receipt.gasUsed}`,
+        description: `${label === undefined ? '' : `${label}: `}order=${event.args.orderHash} payment=${event.args.payment} runningTotal=${event.args.runningTotal} tx=${receipt.transactionHash} block=${receipt.blockNumber} gasUsed=${receipt.gasUsed}`,
     });
+    return receipt;
 }
 
 /**
@@ -636,13 +687,14 @@ export function noteOrderCommitted(
  * `acceptNextOrder` takes), and the chain gains it: `buyer`'s `OrderCommitted`
  * events, `before` of them when the buyer set out, are one more, and the new
  * one was committed against that seller. `against` is the message of that
- * last check. Returns the event.
+ * last check, and `landed` that of the wait for the event. Returns the event.
  */
 export async function acceptCommitted(
-    page: Page, buyer: Hex, seller: Hex, before: number, against: string, accept: Parameters<typeof acceptNextOrder>[2] = {},
+    page: Page, buyer: Hex, seller: Hex, before: number, against: string,
+    { landed, ...accept }: NonNullable<Parameters<typeof acceptNextOrder>[2]> & { landed?: string } = {},
 ) {
     await acceptNextOrder(page, seller, accept);
-    const event = await nextCommitted(() => committedOrders(buyer), before);
+    const event = await nextCommitted(() => committedOrders(buyer), before, landed);
     expect(event.args.seller?.toLowerCase(), against).toBe(seller.toLowerCase());
     return event;
 }
@@ -670,14 +722,9 @@ export async function acceptOrderAs<E extends {
     await acceptNextOrder(page, seller);
     if (held && whileCommitSent) await held.whileHeld(whileCommitSent.check);
     const event = await nextCommitted(queryCommitted, before, `${label}'s accept lands OrderCommitted on-chain`);
-    const receipt = await localPublicClient().getTransactionReceipt({ hash: event.transactionHash });
-    expect(receipt.status, `${label}'s commit transaction succeeded`).toBe('success');
+    await expectCommitSucceeded(event, label);
     expect(event.args.seller?.toLowerCase(), `${label}'s order committed against ${label}`)
         .toBe(seller.toLowerCase());
-    test.info().annotations.push({
-        type: 'OrderCommitted',
-        description: `${label}: order=${event.args.orderHash} payment=${event.args.payment} runningTotal=${event.args.runningTotal} tx=${event.transactionHash}`,
-    });
     return event;
 }
 
@@ -891,6 +938,35 @@ export async function raceCandidateRows(page: Page, candidates: readonly Hex[]):
 }
 
 /**
+ * The buyer opens the merchant's checkout under the design `slug`, whose
+ * courier order no one is bound to, fills the delivery's particulars (each
+ * draft carries them) and sends the drafts out. `onOffered` reads the checkout
+ * once the race panel shows; `start` sends the drafts, by the race's own
+ * button unless a spec asks for quotes. Returns the rows of `candidates`.
+ */
+export async function openRace(page: Page, { buyer, merchant, slug, candidates, onOffered, start = () => page.getByTestId('race-start').click() }: {
+    buyer: Hex;
+    merchant: Hex;
+    slug: string;
+    candidates: readonly Hex[];
+    onOffered?: () => Promise<void>;
+    start?: () => Promise<void>;
+}): Promise<Locator[]> {
+    await openCheckout(page, buyer, merchant);
+    expect(await chooseMethod(page, slug), 'the order runs under the delivery process design').toBe(slug);
+    await expect(page.getByTestId('race-panel'), 'the race panel renders').toBeVisible({ timeout: 30000 });
+    await onOffered?.();
+    await fillDeliveryCheckout(page);
+    await start();
+    return raceCandidateRows(page, candidates);
+}
+
+/** The answer of the candidate whose row is `row` reaches the buyer's panel. */
+export async function expectReplied(row: Locator, message: string, timeout = 60000): Promise<void> {
+    await expect.poll(async () => row.getAttribute('data-replied'), { timeout, message }).toBe('true');
+}
+
+/**
  * A candidate answers the draft sent to it, on its own `/sign` in a new tab of
  * `page`'s context: it authorizes its bond where asked, presses its act
  * (`actTestId`: the counter-sign and return, or the quote), confirms the
@@ -907,11 +983,7 @@ export async function answerDraftInTab(page: Page, candidate: Hex, actTestId: st
     // The wallet-wide listener replays the bus; the party filter surfaces
     // exactly this candidate's draft.
     await tab.getByTestId('agreement-review').waitFor({ state: 'visible', timeout: 60000 });
-    const act = tab.getByTestId(actTestId);
-    await authorizeIfAsked(tab, act, message);
-    await beforeAct?.(tab);
-    await act.click();
-    await confirmPreview(tab);
+    await counterSign(tab, { actTestId, message, beforeAct: beforeAct && (() => beforeAct(tab)) });
     await tab.getByTestId('sign-offer-returned').waitFor({ state: 'visible', timeout: 60000 });
     return tab;
 }
@@ -1158,37 +1230,131 @@ export async function signRatePricedOrder(page: Page, trade: {
 }
 
 /**
- * The buyer's, the seller's and the Core's balance of `token` as a trade
- * starts, and what the Core has moved since. Each check is a difference, so
- * what earlier runs left on a persistent chain does not matter, and gas is
- * paid in the chain's own token.
+ * How much each wallet's balance of `token` moved since the read made here,
+ * or since the block `sinceBlock`. A difference, so what earlier runs left on
+ * a persistent chain does not matter, and gas is paid in the chain's own token.
  */
-export async function tradeBalances(buyer: Hex, seller: Hex, token = readLocalDeploymentConfig().tokenAddress as Hex) {
-    const core = readLocalDeploymentConfig().figaroCore as Hex;
-    const read = () => Promise.all([tokenBalance(token, buyer), tokenBalance(token, seller), tokenBalance(token, core)]);
-    const [buyer0, seller0, core0] = await read();
+async function balancesMoved(token: Hex, wallets: readonly Hex[], sinceBlock?: bigint): Promise<(who: Hex) => Promise<bigint>> {
+    const key = (who: Hex) => who.toLowerCase();
+    const start = new Map(await Promise.all(wallets.map(async (who) => [key(who), await tokenBalance(token, who, sinceBlock)] as const)));
+    return async (who) => (await tokenBalance(token, who)) - start.get(key(who))!;
+}
+
+/** Where a trade's bonds are held (the Core unless a spec trades on the batch path), and the block its balances are read since (now, unless named). */
+interface BondsHeld { holder?: Hex; sinceBlock?: bigint }
+
+/** What a commit's event says of the order, as far as its bonds go. */
+type BondedOrder = { seller?: Hex; runningTotal?: bigint; payment?: bigint };
+
+/**
+ * The buyer's, the seller's and the Core's balance of `token` as a trade
+ * starts, and what the contract that holds the bonds has moved since.
+ */
+export async function tradeBalances(
+    buyer: Hex, seller: Hex, token = readLocalDeploymentConfig().tokenAddress as Hex,
+    { holder = readLocalDeploymentConfig().figaroCore as Hex, sinceBlock }: BondsHeld = {},
+) {
+    const moved = await balancesMoved(token, [buyer, seller, holder], sinceBlock);
     return {
-        /** The order's commit locked both bonds in the Core. `when` opens each message. */
-        async expectBonded(order: { runningTotal?: bigint; payment?: bigint }, when = ''): Promise<void> {
+        /** The order's commit locked both bonds. `when` opens each message. */
+        async expectBonded(order: BondedOrder, when = ''): Promise<void> {
             const { buyerBond, sellerBond } = calculateBonds(order.runningTotal!, order.payment!);
-            const [buyer1, seller1, core1] = await read();
-            expect(buyer0 - buyer1, `${when}buyer balance decreased by the buyer bond`).toBe(buyerBond);
-            expect(seller0 - seller1, `${when}seller balance decreased by the seller bond`).toBe(sellerBond);
-            expect(core1 - core0, `${when}FigaroCore escrow increased by both bonds`).toBe(buyerBond + sellerBond);
+            expect(-await moved(buyer), `${when}buyer balance decreased by the buyer bond`).toBe(buyerBond);
+            expect(-await moved(seller), `${when}seller balance decreased by the seller bond`).toBe(sellerBond);
+            expect(await moved(holder), `${when}the escrow increased by both bonds`).toBe(buyerBond + sellerBond);
         },
         /** The resolve returned the bonds and paid the seller. `when` opens each message. */
         async expectSettled(payment: bigint, when = ''): Promise<void> {
-            const [buyer1, seller1, core1] = await read();
-            expect(buyer0 - buyer1, `${when}buyer net paid exactly the payment`).toBe(payment);
-            expect(seller1 - seller0, `${when}seller net earned exactly the payment`).toBe(payment);
-            expect(core1, `${when}FigaroCore escrow returned to its baseline`).toBe(core0);
+            expect(-await moved(buyer), `${when}buyer net paid exactly the payment`).toBe(payment);
+            expect(await moved(seller), `${when}seller net earned exactly the payment`).toBe(payment);
+            expect(await moved(holder), `${when}the escrow returned to its baseline`).toBe(0n);
         },
         /** Nothing was committed: no balance moved. */
         async expectUnmoved(): Promise<void> {
-            const [buyer1, seller1, core1] = await read();
-            expect(buyer1, 'the buyer bonded nothing').toBe(buyer0);
-            expect(seller1, 'the seller bonded nothing').toBe(seller0);
-            expect(core1, 'FigaroCore holds nothing new').toBe(core0);
+            expect(await moved(buyer), 'the buyer bonded nothing').toBe(0n);
+            expect(await moved(seller), 'the seller bonded nothing').toBe(0n);
+            expect(await moved(holder), 'the escrow holds nothing new').toBe(0n);
+        },
+    };
+}
+
+/**
+ * The balances of a process of several orders as it starts: those of the
+ * buyer, of each of `sellers` by the name the messages call it, and of the
+ * contract that holds the bonds. A seller that commits no order (a candidate
+ * that lost a race) is held to an untouched balance.
+ */
+export async function processBalances(
+    buyer: Hex, sellers: Record<string, Hex>,
+    { token = readLocalDeploymentConfig().tokenAddress as Hex, holder = readLocalDeploymentConfig().figaroCore as Hex, sinceBlock }: BondsHeld & { token?: Hex } = {},
+) {
+    const moved = await balancesMoved(token, [buyer, holder, ...Object.values(sellers)], sinceBlock);
+    const nameOf = (seller: Hex) => Object.keys(sellers).find((name) => sellers[name].toLowerCase() === seller.toLowerCase())!;
+    const paid = new Map<string, bigint>();
+    /** What a seller funded through a swap: its bond came from another token and is returned in this one. */
+    const swapped = new Map<string, bigint>();
+    let buyerBonds = 0n;
+    let escrow = 0n;
+    const bonded = async (orders: readonly BondedOrder[], fromSwap: boolean): Promise<void> => {
+        const locked = new Map<string, bigint>();
+        for (const { seller, runningTotal, payment } of orders) {
+            const name = nameOf(seller!);
+            const { buyerBond, sellerBond } = calculateBonds(runningTotal!, payment!);
+            buyerBonds += buyerBond;
+            escrow += buyerBond + sellerBond;
+            paid.set(name, payment!);
+            if (fromSwap) swapped.set(name, sellerBond);
+            locked.set(name, fromSwap ? 0n : sellerBond);
+        }
+        const after = `after ${[...locked.keys()].join(' and ')}`;
+        expect(-await moved(buyer), `${after}: the buyer is down by its bonds so far`).toBe(buyerBonds);
+        for (const [name, bond] of locked) {
+            expect(-await moved(sellers[name]), fromSwap
+                ? `${after}: the seller's balance is untouched, since its bond came from the swap`
+                : `${after}: ${name} is down by twice the running total through its order`).toBe(bond);
+        }
+        expect(await moved(holder), `${after}: the escrow holds every bond so far`).toBe(escrow);
+    };
+    return {
+        /** How much `who`'s balance moved since the process started. */
+        moved,
+        /** The orders committed since the last check locked their bonds, beside every bond before them. */
+        expectBonded: (...orders: BondedOrder[]) => bonded(orders, false),
+        /** The order's seller funded its bond from another token through the coordinator. */
+        expectSwapBonded: (order: BondedOrder) => bonded([order], true),
+        /** One resolve closed every order: each seller net earned its payment, the buyer net paid them all, and the escrow is back at its baseline. */
+        async expectSettled(): Promise<void> {
+            for (const [name, seller] of Object.entries(sellers)) {
+                const payment = paid.get(name);
+                expect(await moved(seller), payment === undefined
+                    ? `${name}, which committed no order, has its balance untouched`
+                    : `${name} net earned exactly its payment`).toBe((payment ?? 0n) + (swapped.get(name) ?? 0n));
+            }
+            expect(-await moved(buyer), 'the buyer net paid exactly the sum of the payments').toBe([...paid.values()].reduce((sum, payment) => sum + payment, 0n));
+            expect(await moved(holder), 'the escrow returned to its baseline').toBe(0n);
+        },
+    };
+}
+
+/** What `seller` lets the Core take of the local chain's token, as its accept starts. */
+export async function bondAllowance(seller: Hex) {
+    const { figaroCore, tokenAddress } = readLocalDeploymentConfig();
+    const read = () => tokenAllowance(tokenAddress as Hex, seller, figaroCore as Hex);
+    const before = await read();
+    return {
+        /** No approval was sent since. */
+        async expectUntouched(message: string): Promise<void> {
+            expect(await read(), message).toBe(before);
+        },
+        /**
+         * The accept approved exactly the seller bond the Core pulled, and the
+         * commit spent all of it; or an allowance that already covered the
+         * bond was spent down by it and nothing was approved. An unlimited
+         * allowance is never spent down (ERC-20 convention).
+         */
+        async expectSpent(order: BondedOrder): Promise<void> {
+            expect(await read(), 'the allowance after the commit is the allowance before less the seller bond, or zero when the flow approved exactly the bond')
+                .toBe(spentAllowance(before, calculateBonds(order.runningTotal!, order.payment!).sellerBond));
         },
     };
 }

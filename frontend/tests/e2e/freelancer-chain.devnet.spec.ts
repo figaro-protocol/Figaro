@@ -57,7 +57,7 @@ import {
 import { formatToken } from '@/lib/shared/utils';
 import { truncateHex } from '@/lib/shared/formatHex';
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from '../anvilAccounts';
-import { TEST_TOKEN_ABI, acceptNextOrder, committedOrders, openCheckout, placeOrder, sendSealed, tokenBalance, openOrderPage, resolveOpenProcess, resolveProcess, sendAs, mintTestTokens, attestations, confirmPreview, authorizeIfAsked, fundBondFromToken, nextCommitted, openAuditEvidence, seedOneItemSeller, coreTokenBalances, openSign, readTranslation } from './devnet-steps';
+import { TEST_TOKEN_ABI, committedOrders, openCheckout, placeOrder, sendSealed, tokenBalance, openOrderPage, resolveOpenProcess, resolveProcess, sendAs, mintTestTokens, attestations, fundBondFromToken, nextCommitted, openAuditEvidence, seedOneItemSeller, coreTokenBalances, openSign, readTranslation, processBalances, acceptCommitted, counterSign, expectCommitSucceeded, expectSwapClause } from './devnet-steps';
 
 let CONTENT_CLAUSE: Hex;
 test.beforeAll(async () => {
@@ -79,7 +79,6 @@ const CHAIN_SELLERS: Array<{ index: number; label: string; item: string; price: 
     { index: 23, label: 'contributor-1', item: 'Edit pass', price: '0.5' },
     { index: 24, label: 'contributor-2', item: 'Translation', price: '0.5' },
 ];
-const EXPECTED_TOTAL = parseUnits('3', 18);
 
 type ChainSeller = (typeof CHAIN_SELLERS)[number] & { address: Hex };
 type ListedToken = { address: Hex; symbol: string };
@@ -132,7 +131,7 @@ test.describe('FREELANCE VALUE CHAIN — three bonded deliverables over the encr
     test.setTimeout(600_000);
 
     test('client signs, freelancers bond and deliver, one resolve pays the chain', async ({ page }) => {
-        const { core, token, balanceOf } = coreTokenBalances();
+        const { token } = coreTokenBalances();
 
         const slug = await findFreelancerChainProcessDesign();
         const sellers = CHAIN_SELLERS.map((s) => ({
@@ -147,10 +146,7 @@ test.describe('FREELANCE VALUE CHAIN — three bonded deliverables over the encr
 
         // ── FUND everyone (permissionless devnet mint) + BASELINES. ──
         await mintTestTokens([BUYER, ...sellers.map((s) => s.address)], parseUnits('1000', 18));
-        const base = new Map<string, bigint>();
-        for (const who of [BUYER, core, ...sellers.map((s) => s.address)]) {
-            base.set(who.toLowerCase(), await balanceOf(who));
-        }
+        const balances = await processBalances(BUYER, Object.fromEntries(sellers.map((s) => [s.label, s.address])));
 
         // Every order goes sealed to its recipient's published key: each wallet
         // this run sends an order to publishes one first, in this context.
@@ -168,27 +164,17 @@ test.describe('FREELANCE VALUE CHAIN — three bonded deliverables over the encr
         const queryCommitted = () => committedOrders(BUYER);
         const committedBefore = (await queryCommitted()).length;
         let expectedCumulative = 0n;
-        let buyerBondSoFar = 0n;
-        let escrowSoFar = 0n;
         let processId: `0x${string}` | undefined;
         for (const s of sellers) {
             const before = (await queryCommitted()).length;
-            await acceptNextOrder(page, s.address);
-            const event = await nextCommitted(queryCommitted, before, `${s.label}'s accept lands OrderCommitted`);
-            expect(event.args.seller?.toLowerCase(), `${s.label} committed`).toBe(s.address.toLowerCase());
+            const event = await acceptCommitted(page, BUYER, s.address, before, `${s.label} committed`, { landed: `${s.label}'s accept lands OrderCommitted` });
             processId ??= event.args.processId as `0x${string}`;
             expect(event.args.processId, `${s.label} extends the SAME process`).toBe(processId);
             const payment = parseUnits(s.price, 18);
             expectedCumulative += payment;
             expect(event.args.payment, `${s.label}'s payment = its catalog price`).toBe(payment);
             expect(event.args.runningTotal, `cumulative after ${s.label}`).toBe(expectedCumulative);
-            const bonds = calculateBonds(event.args.runningTotal!, event.args.payment!);
-            buyerBondSoFar += bonds.buyerBond;
-            escrowSoFar += bonds.buyerBond + bonds.sellerBond;
-            const [b, sb, c] = await Promise.all([balanceOf(BUYER), balanceOf(s.address), balanceOf(core)]);
-            expect(base.get(BUYER.toLowerCase())! - b, `after ${s.label}: buyer down by its bonds so far`).toBe(buyerBondSoFar);
-            expect(base.get(s.address.toLowerCase())! - sb, `${s.label} bonds 2× cumulative value through its own link`).toBe(bonds.sellerBond);
-            expect(c - base.get(core.toLowerCase())!, 'escrow holds every bond so far').toBe(escrowSoFar);
+            await balances.expectBonded(event.args);
         }
         expect((await queryCommitted()).length, 'exactly three orders committed').toBe(committedBefore + 3);
 
@@ -258,14 +244,7 @@ test.describe('FREELANCE VALUE CHAIN — three bonded deliverables over the encr
         await resolveOpenProcess(page, BUYER, processId!, { canResolve: 'the client can resolve the active process' });
 
         // ── RESOLUTION: client −3, each freelancer +its price, escrow home. ──
-        for (const s of sellers) {
-            expect((await balanceOf(s.address)) - base.get(s.address.toLowerCase())!,
-                `${s.label} net earned exactly its price`).toBe(parseUnits(s.price, 18));
-        }
-        expect(base.get(BUYER.toLowerCase())! - (await balanceOf(BUYER)), 'client net paid the chain total')
-            .toBe(EXPECTED_TOTAL);
-        expect(await balanceOf(core), 'FigaroCore escrow returned to its baseline')
-            .toBe(base.get(core.toLowerCase())!);
+        await balances.expectSettled();
 
         // ── AUDIT: three content-hand-off witness receipts, each DECODED. ──
         // The chain carries only the fingerprint, and the clause's stage-1
@@ -389,7 +368,7 @@ test.describe('FREELANCE VALUE CHAIN — three bonded deliverables over the encr
                     .toHaveText(expectListed ? [expectListed.listed] : []);
                 await expect(page.getByTestId(`sign-listed-price-signed-chain-${s.label}`), 'the amount the buyer signed')
                     .toHaveText(expectListed ? [expectListed.signed] : []);
-                const counterSign = page.getByTestId('btn-counter-sign');
+                const act = page.getByTestId('btn-counter-sign');
                 const approveBond = page.getByRole('button', { name: /Authorize Payment/ });
                 /** The seller bonds through a swap from another token. */
                 const fundFromOtherToken = async () => {
@@ -411,7 +390,7 @@ test.describe('FREELANCE VALUE CHAIN — three bonded deliverables over the encr
                             ? 'the bond authorization reads the balance as short until a funding token is chosen'
                             : 'a covered bond reads no shortfall')
                             .toHaveCount(short ? 1 : 0, { timeout: 30000 });
-                        await expect(counterSign.or(approveBond), short
+                        await expect(act.or(approveBond), short
                             ? 'short of the bond: no counter-sign, no authorize step'
                             : 'covered: the authorize step or the counter-sign is offered')
                             .toHaveCount(short ? 0 : 1, { timeout: 30000 });
@@ -421,18 +400,10 @@ test.describe('FREELANCE VALUE CHAIN — three bonded deliverables over the encr
                 // With the funding token chosen the bond is supplied at commit,
                 // so the authorization is offered whatever the balance; it
                 // auto-completes when a prior run's allowance survives.
-                await authorizeIfAsked(page, counterSign, 'either the authorize step or the counter-sign renders');
-                await expect(counterSign).toBeEnabled({ timeout: 60000 });
-                await counterSign.click();
-                await confirmPreview(page, async () => {
-                    await expect(page.getByTestId('preview-swap'), funded
-                        ? 'the funding leg is surfaced in the confirm'
-                        : 'an order bonded in the denomination shows no funding leg').toHaveCount(funded ? 1 : 0);
-                });
+                await counterSign(page, { onPreview: () => expectSwapClause(page, funded) });
                 const event = await nextCommitted(queryCommitted, before, `${s.label}'s countersignature lands OrderCommitted`);
                 expect(event.args.seller?.toLowerCase(), `${s.label} committed`).toBe(s.address.toLowerCase());
-                const receipt = await publicClient.getTransactionReceipt({ hash: event.transactionHash });
-                expect(receipt.status).toBe('success');
+                const receipt = await expectCommitSucceeded(event, s.label);
                 expect(await committedThrough(publicClient, receipt.transactionHash), funded ? 'the funded accept routes through the coordinator' : 'a plain accept commits on FigaroCore')
                     .toBe((funded ? swapCoordinator : core).toLowerCase());
                 return { event, receipt };

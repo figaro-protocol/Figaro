@@ -45,11 +45,11 @@ import { privateKeyToAccount } from 'viem/accounts';
 import type { Page } from '@playwright/test';
 import { decodeContentFromSpec, parseClauseSpec } from '@figaro-protocol/sdk/clauses';
 import {
-    keyOf, pinJSONToIPFS, primeRegisteredClauseSpecs, seedAgreementLocator, keptWitnessEntries, moveKeptWitnessesAside,
+    keyOf, primeRegisteredClauseSpecs, keptWitnessEntries, moveKeptWitnessesAside,
 } from './devnet-helpers';
 import { registerProbeClause } from './probeProcessDesign';
 import { ANVIL_KEYS } from '../anvilAccounts';
-import { commitRootOrder, rootOrderFrom, resolveRootOrder, openOrderPage, witnessCapability, witnessInput, witnessExecute, landedAttestation } from './devnet-steps';
+import { commitRootOrder, rootOrderFrom, resolveRootOrder, openOrderPage, witnessCapability, witnessInput, witnessExecute, landedAttestation, witnessAgreement } from './devnet-steps';
 
 const BUYER = privateKeyToAccount(ANVIL_KEYS[0] as Hex);
 const SELLER = privateKeyToAccount(ANVIL_KEYS[14] as Hex);
@@ -104,8 +104,7 @@ test.describe('PRIVATE FILINGS — the counterparty asks, the attester sends sea
         const { processId, orderHash } = await commitRootOrder(BUYER, SELLER, order);
 
         // Both parties witnessed the agreement: its locator is in their browser.
-        const { uri } = await pinJSONToIPFS(order.agreement);
-        await seedAgreementLocator(page, [BUYER.address, SELLER.address], order.commitment.checkoutHash, uri);
+        await witnessAgreement(page, [BUYER.address, SELLER.address], order.commitment.checkoutHash, order.agreement);
 
         // ── ATTEST, seller: the private stage through the order page's rail. ──
         await openOrderPage(page, SELLER.address, processId);

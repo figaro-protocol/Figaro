@@ -43,7 +43,7 @@ import {
     publishSealingKeys, pinnedAgreementText, LOCAL_ANVIL, venueRate, pinnedCatalogOf, DELIVERY_DEVICE,
 } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
-import { acceptNextOrder, committedOrders, confirmPreview, mintTestTokens, placeOrder, resolveProcess, sendSealed, nextCommitted, openAuditFinancials, openCheckout, tokenBalance, tokenDecimals, tradeBalances, ensureBoundSeller, readTranslation } from './devnet-steps';
+import { committedOrders, confirmPreview, mintTestTokens, placeOrder, resolveProcess, sendSealed, openAuditFinancials, openCheckout, tokenBalance, tokenDecimals, tradeBalances, ensureBoundSeller, readTranslation, acceptCommitted } from './devnet-steps';
 
 // Clause keys are located by the names their specs carry (`keyOf`), over
 // the specs the chain registered — primed once per file.
@@ -117,8 +117,7 @@ test.describe('THE UTILITY-TOKEN REFERENCE — equipment hire, denominated by de
         // MockERC20.mint). Without this the accept reverts on the bond pull.
         await mintTestTokens([SELLER_ADDR], parseEther('1000'), mockToken);
 
-        const queryCommitted = () => committedOrders(BUYER);
-        const committedBefore = await queryCommitted();
+        const committedBefore = (await committedOrders(BUYER)).length;
         // Bond escrow baseline, in the PIN's token — the token every leg
         // below must move in, regardless of what the seller's accepted array
         // or default happens to be.
@@ -165,10 +164,7 @@ test.describe('THE UTILITY-TOKEN REFERENCE — equipment hire, denominated by de
         // ── Seller accepts on /orders ──
         // This browser context relayed one order to this seller: exactly one
         // card, so the accept is this order's (a strict locator).
-        await acceptNextOrder(page, SELLER_ADDR, { only: true });
-
-        const event = await nextCommitted(queryCommitted, committedBefore.length);
-        expect(event.args.seller?.toLowerCase(), 'committed against the equipment-hire seller').toBe(SELLER_ADDR.toLowerCase());
+        const event = await acceptCommitted(page, BUYER, SELLER_ADDR, committedBefore, 'committed against the equipment-hire seller', { only: true });
 
         // ── (b) THE COMMITMENT'S TOKEN, read back from chain, is the pin. ──
         expect(

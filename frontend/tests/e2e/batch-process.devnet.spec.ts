@@ -35,7 +35,7 @@ import { attachLocalSigner } from './local-signer';
 import { publishProbeProcessDesign } from './probeProcessDesign';
 import { expectBatchCompleted, requireRelayBinary, withRelay, appOriginOf, takeBatchPath } from './relayProcess';
 import { BATCH_VERIFIER_ABI, calculateBonds } from '@figaro-protocol/sdk';
-import { openCheckout, sendSealed, tokenBalance, attestations, specKey, openOrderPage, witnessCapability, witnessExecute, seedOneItemSeller, fundDevnetWallets, mintTestTokens, clickResolve, placeOrder, acceptNextOrder, tokenDecimals } from './devnet-steps';
+import { openCheckout, sendSealed, attestations, specKey, openOrderPage, witnessCapability, witnessExecute, seedOneItemSeller, fundDevnetWallets, mintTestTokens, clickResolve, placeOrder, acceptNextOrder, tokenDecimals, processBalances } from './devnet-steps';
 
 const RELAY_PORT = 3013;
 
@@ -69,12 +69,10 @@ test.describe('BATCH PROCESS — two orders on the batch path through the UI (de
             accounts: [designer, lead, coSeller, buyer], chain: LOCAL_ANVIL, rpcUrl: RPC_URL, defaultAccount: designer.address,
         });
 
-        const balanceOf = (who: Hex) => tokenBalance(token, who);
         const decimals = await tokenDecimals(token);
         // Each seller's one catalog item is priced at 1 token: the root order
         // carries 1, the sub-order 1, and the running totals are 1 and 2.
         const payment = 10n ** BigInt(decimals);
-        const rootBonds = calculateBonds(payment, payment);
         const subBonds = calculateBonds(2n * payment, payment);
         await mintTestTokens([buyer.address, lead.address, coSeller.address], subBonds.sellerBond * 4n, token);
 
@@ -114,8 +112,7 @@ test.describe('BATCH PROCESS — two orders on the batch path through the UI (de
             }
             await seedRegisteredMember({ walletKey: DESIGNER_KEY, profile: { name: 'Batch process designer' } });
 
-            const before = new Map<string, bigint>();
-            for (const who of [buyer.address, lead.address, coSeller.address, verifier]) before.set(who, await balanceOf(who));
+            const balances = await processBalances(buyer.address, { 'the lead': lead.address, 'the co-seller': coSeller.address }, { token, holder: verifier });
             const committed = () => publicClient.getContractEvents({
                 address: verifier, abi: BATCH_VERIFIER_ABI, eventName: 'OrderCommitted', args: { buyer: buyer.address }, fromBlock: 0n,
             });
@@ -153,11 +150,8 @@ test.describe('BATCH PROCESS — two orders on the batch path through the UI (de
                 .toEqual([[payment, payment], [payment, 2n * payment]]);
             const processId = orders[0].args.processId as Hex;
             expect(orders[1].args.processId, 'one process').toBe(processId);
-            expect(await balanceOf(buyer.address), 'the verifier pulled both buyer bonds').toBe(before.get(buyer.address)! - rootBonds.buyerBond - subBonds.buyerBond);
-            expect(await balanceOf(lead.address), 'the lead bonded twice the running total at its order').toBe(before.get(lead.address)! - rootBonds.sellerBond);
-            expect(await balanceOf(coSeller.address), 'the co-seller bonded twice the running total at its order').toBe(before.get(coSeller.address)! - subBonds.sellerBond);
-            expect(await balanceOf(verifier) - before.get(verifier)!, 'the verifier holds every bond')
-                .toBe(rootBonds.buyerBond + rootBonds.sellerBond + subBonds.buyerBond + subBonds.sellerBond);
+            // The verifier pulled every bond: the buyer's two, and each seller's, twice the running total at its order.
+            await balances.expectBonded(orders[0].args, orders[1].args);
 
             // ── ATTEST: the lead seller, then the buyer, each on the order page. ──
             const batched = () => attestations({ processId }, verifier);
@@ -193,10 +187,7 @@ test.describe('BATCH PROCESS — two orders on the batch path through the UI (de
                 timeout: 180_000, message: 'the relay lands the batch that resolves the process',
             }).toBe(1);
             expect((await resolved())[0].args.orderCount, 'one resolve closes both orders').toBe(2n);
-            expect(await balanceOf(buyer.address), 'the buyer paid both payments').toBe(before.get(buyer.address)! - 2n * payment);
-            expect(await balanceOf(lead.address), 'the lead was paid and its bond came back').toBe(before.get(lead.address)! + payment);
-            expect(await balanceOf(coSeller.address), 'the co-seller was paid and its bond came back').toBe(before.get(coSeller.address)! + payment);
-            expect(await balanceOf(verifier), 'the verifier holds none of this process').toBe(before.get(verifier)!);
+            await balances.expectSettled();
 
             // ── READ: the order page after the batch that resolves the process. ──
             await page.reload();

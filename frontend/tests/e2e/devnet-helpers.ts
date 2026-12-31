@@ -185,7 +185,6 @@ export async function pinnedAgreementText(
 // these instead of restamping a LOCAL_ANVIL / createPublicClient / parseAbi block
 // at the top of each spec.
 
-/** The devnet swap venue's one linear rate (`MockSwapVenue`: amountOut = amountIn·num/den). */
 /** The local chain's test token: the ERC-20 calls the tests make, and its open mint. */
 export const TEST_TOKEN_ABI = parseAbi([
     'function balanceOf(address account) view returns (uint256)',

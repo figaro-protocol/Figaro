@@ -44,7 +44,7 @@ import { test, expect } from './devnet-multi-test';
 import { createWalletClient, http, parseUnits, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
-    confirmAgreementPreviews, fillDeliveryCheckout, readLocalDeploymentConfig, chainProfileReader, publishSealingKeys, chainDesignReader, RPC_URL, LOCAL_ANVIL, standAtDeliveryDevice,
+    confirmAgreementPreviews, chainProfileReader, publishSealingKeys, chainDesignReader, RPC_URL, LOCAL_ANVIL, standAtDeliveryDevice,
     localPublicClient,
 } from './devnet-helpers';
 import { specSource } from '@/lib/shared/clauseSpecSource';
@@ -59,7 +59,7 @@ import {
     type CommitmentPayload,
     type OfferPolicy,
 } from '@figaro-protocol/sdk/agent';
-import { TEST_TOKEN_ABI, acceptNextOrder, committedOrders, mintTestTokens, openCheckout, placeOrder, resolveProcess, seedCourier, sendSealed, tokenBalance, chooseMethod, ensureDeliveryBound, sendAs, nextCommitted, raceCandidateRows, answerDraftInTab, closeRace } from './devnet-steps';
+import { TEST_TOKEN_ABI, committedOrders, mintTestTokens, placeOrder, resolveProcess, seedCourier, sendSealed, ensureDeliveryBound, sendAs, answerDraftInTab, closeRace, processBalances, openRace, expectReplied, acceptCommitted, coreTokenBalances } from './devnet-steps';
 
 
 const BUYER = ANVIL_ACCOUNTS[14] as Hex;
@@ -84,12 +84,9 @@ test.describe('MIXED PAIRING — a human buyer races an agent service and a huma
 
     test('agent candidate replies over HTTP, beats the human courier, receives the commit-ready payload, and the agent wallet\'s own key commits it', async ({ page }) => {
 
-        const config = readLocalDeploymentConfig();
-        const core = config.figaroCore as Hex;
-        const token = config.tokenAddress as Hex;
+        const { core, token } = coreTokenBalances();
         const publicClient = localPublicClient();
         const agentWallet = createWalletClient({ account: AGENT_ACCOUNT, chain: LOCAL_ANVIL, transport: http(RPC_URL) });
-        const balanceOf = (who: Hex) => tokenBalance(token, who);
 
         await standAtDeliveryDevice(page);
 
@@ -174,28 +171,22 @@ test.describe('MIXED PAIRING — a human buyer races an agent service and a huma
 
             const queryCommitted = () => committedOrders(BUYER);
             const committedBefore = (await queryCommitted()).length;
-            const [buyer0, merchant0, agent0, human0, core0] = await Promise.all([
-                balanceOf(BUYER), balanceOf(MERCHANT), balanceOf(AGENT_COURIER), balanceOf(HUMAN_COURIER), balanceOf(core),
-            ]);
+            const balances = await processBalances(BUYER, {
+                'the merchant': MERCHANT, 'the winning agent': AGENT_COURIER, 'the losing human courier': HUMAN_COURIER,
+            });
 
             // ── CHECKOUT + RACE: the agent's reply arrives over HTTP with no
             //    tab anywhere; the human counter-signs on /sign. ──
-            await openCheckout(page, BUYER, MERCHANT);
-            await chooseMethod(page, deliverySlug);
-            await expect(page.getByTestId('race-panel')).toBeVisible({ timeout: 30000 });
-            await fillDeliveryCheckout(page);
-            // Each courier publishes a sealing key: every draft goes sealed,
-            // and the panel offers no other way.
-            await expect(page.getByTestId('race-panel').getByRole('checkbox')).toHaveCount(0);
-            await page.getByTestId('race-start').click();
-
-            const [agentRow, humanRow] = await raceCandidateRows(page, [AGENT_COURIER, HUMAN_COURIER]);
+            const [agentRow, humanRow] = await openRace(page, {
+                buyer: BUYER, merchant: MERCHANT, slug: deliverySlug, candidates: [AGENT_COURIER, HUMAN_COURIER],
+                // Each courier publishes a sealing key: every draft goes sealed,
+                // and the panel offers no other way.
+                onOffered: () => expect(page.getByTestId('race-panel').getByRole('checkbox')).toHaveCount(0),
+            });
 
             // THE mixed-pairing assert: the agent replied over HTTP — no
             // browser, no tab, no channel — before any human acted.
-            await expect.poll(async () => agentRow.getAttribute('data-replied'), {
-                timeout: 30000, message: "the AGENT's countersignature arrives over its HTTP endpoint",
-            }).toBe('true');
+            await expectReplied(agentRow, "the AGENT's countersignature arrives over its HTTP endpoint", 30000);
 
             // The human courier counter-signs on their own tab — the OTHER
             // transport, same race.
@@ -204,9 +195,7 @@ test.describe('MIXED PAIRING — a human buyer races an agent service and a huma
                 // goes sealed to it.
                 beforeAct: (humanTab) => expect(humanTab.getByTestId('answer-destination')).toHaveAttribute('data-destination', 'reply-key', { timeout: 30000 }),
             });
-            await expect.poll(async () => humanRow.getAttribute('data-replied'), {
-                timeout: 60000, message: "the human courier's countersignature lands too",
-            }).toBe('true');
+            await expectReplied(humanRow, "the human courier's countersignature lands too");
 
             // Cheapest AVAILABLE wins: the agent at 1.5 beats the human at 2.
             await closeRace(page, AGENT_COURIER, 'the AGENT wins the mixed race');
@@ -225,10 +214,9 @@ test.describe('MIXED PAIRING — a human buyer races an agent service and a huma
             expect(commitReady!.sellerSig, "…and the agent's own countersignature").toBeTruthy();
 
             // ── ROOT accept (merchant, human UI). ──
-            await acceptNextOrder(page, MERCHANT);
-            const rootEvent = await nextCommitted(queryCommitted, committedBefore, 'the root commits');
+            const rootEvent = await acceptCommitted(page, BUYER, MERCHANT, committedBefore, 'the root committed against the merchant', { landed: 'the root commits' });
             const processId = rootEvent.args.processId!;
-            const rootBonds = calculateBonds(rootEvent.args.runningTotal!, rootEvent.args.payment!);
+            await balances.expectBonded(rootEvent.args);
 
             // ── THE AGENT WALLET'S KEY COMMITS: approve the bond, submit the
             //    commit — headless, the agent wallet's key and gas, sent by
@@ -238,40 +226,23 @@ test.describe('MIXED PAIRING — a human buyer races an agent service and a huma
             // CUMULATIVE value at this depth, not 2× its own payment.
             const agentBond = calculateBonds(c.runningTotal, c.payment).sellerBond;
             await sendAs(AGENT_ACCOUNT, { address: token, abi: TEST_TOKEN_ABI, functionName: 'approve', args: [core, agentBond] });
-            const commitReceipt = await sendAs(AGENT_ACCOUNT, {
+            await sendAs(AGENT_ACCOUNT, {
                 address: core, abi: CORE_ABI, functionName: 'commit',
                 args: [c, commitReady!.buyerSig!, commitReady!.sellerSig!],
             });
-            expect(commitReceipt.status, "the agent's own broadcast lands").toBe('success');
 
             const courierEvent = (await queryCommitted())[committedBefore + 1];
             expect(courierEvent.args.processId, 'the raced order extends the same process').toBe(processId);
             expect(courierEvent.args.seller?.toLowerCase(), 'the committed seller IS the agent wallet')
                 .toBe(AGENT_COURIER.toLowerCase());
             expect(courierEvent.args.payment, "committed at the agent's posted 1.5").toBe(parseUnits('1.5', 18));
-            const agentBonds = calculateBonds(courierEvent.args.runningTotal!, courierEvent.args.payment!);
-            {
-                const [b, a, cc] = await Promise.all([balanceOf(BUYER), balanceOf(AGENT_COURIER), balanceOf(core)]);
-                expect(buyer0 - b, 'buyer down by both buyer bonds').toBe(rootBonds.buyerBond + agentBonds.buyerBond);
-                expect(agent0 - a, 'the agent bonded 2× the cumulative value from its own wallet').toBe(agentBonds.sellerBond);
-                expect(cc - core0, 'escrow holds all four bonds').toBe(
-                    rootBonds.buyerBond + rootBonds.sellerBond + agentBonds.buyerBond + agentBonds.sellerBond,
-                );
-            }
+            // The agent bonded twice the running total from its own wallet.
+            await balances.expectBonded(courierEvent.args);
 
             // ── RESOLVE + resolution: the agent nets its price; the human
             //    who counter-signed and lost nets exactly zero. ──
             await resolveProcess(page, BUYER, processId);
-            const [buyerF, merchantF, agentF, humanF, coreF] = await Promise.all([
-                balanceOf(BUYER), balanceOf(MERCHANT), balanceOf(AGENT_COURIER), balanceOf(HUMAN_COURIER), balanceOf(core),
-            ]);
-            expect(buyerF, 'buyer net paid item + the agent delivery')
-                .toBe(buyer0 - rootEvent.args.payment! - courierEvent.args.payment!);
-            expect(merchantF - merchant0).toBe(rootEvent.args.payment!);
-            expect(agentF - agent0, 'the AGENT net earned exactly its posted price (bond returned)')
-                .toBe(courierEvent.args.payment!);
-            expect(humanF - human0, "the losing HUMAN courier's balance is untouched").toBe(0n);
-            expect(coreF, 'escrow returned to baseline').toBe(core0);
+            await balances.expectSettled();
         } finally {
             await new Promise<void>((resolve) => agentServer.close(() => resolve()));
         }
