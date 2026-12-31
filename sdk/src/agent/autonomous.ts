@@ -19,6 +19,7 @@ import { CORE_ABI, ATTESTATION_COORDINATOR_ABI } from "../abis.js";
 import { validateContent, encodeContentFromSpec, contentFieldsFor, fieldSetRuleErrors, formatValidationErrors, type ClauseSpec } from "../clauses/index.js";
 import { isZeroBlindingValue, withFreshBlinding } from "../projection.js";
 import { commitWithOrderFee } from "../orderFee.js";
+import { batchVerifiersOf } from "../events.js";
 import {
     restoreSignedProcessId, buildDomain, resolveTypedData,
 } from "../commitments.js";
@@ -285,8 +286,9 @@ export interface ExecuteActionConfig {
  *
  * An action whose `path` is "batch" never goes to `FigaroCore` or the
  * attestation coordinator, which do not know a batched process. With
- * `config.relay`, the wallet signs the operation under the verifier's domain
- * (`addresses.batchVerifier`) and the relay client submits it
+ * `config.relay`, the wallet signs the operation under the domain of the
+ * verifier that holds the process (`action.batchVerifier`, else
+ * `addresses.batchVerifier`) and the relay client submits it
  * (`SequencerClient.submitResolve`, `submitAttestAsSeller`,
  * `submitAttestAsBuyer`). Without one, nothing is sent, nothing is signed,
  * and the result says so (`sent: "nothing"`).
@@ -397,11 +399,20 @@ async function executeOnBatchPath(
             detail: `${action.type}: process ${action.processId} is on the batch path and no relay is configured, so nothing was sent.`,
         };
     }
-    const verifier = addresses.batchVerifier;
+    // The verifier that holds the process: the one the action names, which
+    // must be the deployment's live verifier or one it replaced; else the
+    // live one.
+    const verifier = action.batchVerifier ?? addresses.batchVerifier;
     if (!verifier) {
         throw new Error(
             `${action.type}: process ${action.processId} is on the batch path, and its operations are ` +
             `signed under the batch verifier's domain: addresses.batchVerifier is not configured.`,
+        );
+    }
+    if (!batchVerifiersOf(addresses).some((known) => hexEqual(known, verifier))) {
+        throw new Error(
+            `${action.type}: process ${action.processId} names the batch verifier ${verifier}, which is neither ` +
+            `addresses.batchVerifier nor one of addresses.retiredBatchVerifiers, so nothing was signed.`,
         );
     }
     const account = walletClient.account;

@@ -17,7 +17,7 @@
 import { useChainId, usePublicClient, useWalletClient } from "wagmi";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import type { ResolutionUniverse } from "@figaro-protocol/sdk";
-import { signedPath } from "@/lib/core/relayTransport";
+import { signedContract, signedPath } from "@/lib/core/relayTransport";
 import type { KnownRelay } from "@/lib/core/useRelayActions";
 import { canPayThroughRelay, type BatchPayer } from "@/lib/fee/batchPayment";
 import { ABSENT, PENDING, present, readNetwork, unreadOf, type NetworkRead } from "@/lib/shared/networkRead";
@@ -112,4 +112,32 @@ export async function payloadPath(
     if (payload.buyerSig) return signedPath(commitment, payload.buyerSig, commitment.buyer as `0x${string}`, chainId);
     if (payload.sellerSig) return signedPath(commitment, payload.sellerSig, commitment.seller as `0x${string}`, chainId);
     return null;
+}
+
+/** The contract a received payload was signed for, with its path
+ *  (`signedContract`): read from the buyer's signature where it carries one,
+ *  else the seller's. Null when it carries none, or none that verifies. */
+export async function payloadContract(
+    payload: Pick<CommitmentPayload, "commitment" | "buyerSig" | "sellerSig">,
+    chainId: number,
+): Promise<{ path: ResolutionUniverse; contract: `0x${string}` } | null> {
+    const { commitment } = payload;
+    if (payload.buyerSig) return signedContract(commitment, payload.buyerSig, commitment.buyer as `0x${string}`, chainId);
+    if (payload.sellerSig) return signedContract(commitment, payload.sellerSig, commitment.seller as `0x${string}`, chainId);
+    return null;
+}
+
+/** `payloadContract` as a read: pending while the signature is checked,
+ *  absent when the payload carries no signature that verifies. */
+export function usePayloadContract(
+    payload: Pick<CommitmentPayload, "commitment" | "buyerSig" | "sellerSig"> | null,
+): NetworkRead<{ path: ResolutionUniverse; contract: `0x${string}` }> {
+    const chainId = useChainId();
+    return useNetworkRead(
+        payload ? [payload, chainId] : null,
+        async () => {
+            const signed = await payloadContract(payload as NonNullable<typeof payload>, chainId);
+            return signed ? present(signed) : ABSENT;
+        },
+    );
 }

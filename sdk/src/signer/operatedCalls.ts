@@ -103,6 +103,9 @@ export function selectorNames(): Map<Hex, string> {
 /** The part of a signer policy one record decides. */
 export interface PolicyCalls {
     verifyingContracts: Address[];
+    /** The record's `retiredBatchVerifiers`, lowercased, the live verifier
+     *  left out: the policy's list of the same name. */
+    retiredBatchVerifiers: Address[];
     contracts: Record<Address, Hex[]>;
     /** Each record key the source names that the record does not hold as an
      *  address. */
@@ -128,7 +131,11 @@ export function policyCallsFromRecord(record: Record<string, unknown>, token: Ad
     contracts[token] = [APPROVE_SELECTOR];
     contracts[MULTICALL3_TARGET] = [AGGREGATE3_VALUE_SELECTOR];
     const verifyingContracts = SIGNING_DOMAINS.map((k) => record[k]).filter(isAddressHex);
-    return { verifyingContracts, contracts, missing };
+    const live = verifyingContracts.map((a) => a.toLowerCase());
+    const listed = Array.isArray(record.retiredBatchVerifiers) ? record.retiredBatchVerifiers : [];
+    const retiredBatchVerifiers = [...new Set(listed.filter(isAddressHex).map((a) => a.toLowerCase() as Address))]
+        .filter((a) => !live.includes(a));
+    return { verifyingContracts, retiredBatchVerifiers, contracts, missing };
 }
 
 /** A granted contract whose selectors differ from the source's. `key` is the
@@ -163,7 +170,7 @@ export interface PolicyCallsCheck {
  * record need not name the denomination.
  */
 export function checkPolicyCalls(
-    policy: { verifyingContracts: readonly string[]; contracts: Record<string, readonly string[]>; token: string },
+    policy: { verifyingContracts: readonly string[]; retiredBatchVerifiers?: readonly string[]; contracts: Record<string, readonly string[]>; token: string },
     record: Record<string, unknown>,
 ): PolicyCallsCheck {
     const lower = (a: string) => a.toLowerCase();
@@ -199,6 +206,15 @@ export function checkPolicyCalls(
         ...[...wantVcs].filter((a) => !vcs.has(a)).map((a) => keyOf.get(a) ?? a),
         ...[...vcs].filter((a) => !wantVcs.has(a)).map((a) => keyOf.get(a) ?? a),
     ];
+
+    // The replaced verifiers are compared apart: one the policy lists under
+    // `verifyingContracts` would let the wallet begin a process there.
+    const replaced = new Set((policy.retiredBatchVerifiers ?? []).map(lower));
+    const wantReplaced = new Set<string>(derived.retiredBatchVerifiers);
+    domains.push(
+        ...[...wantReplaced].filter((a) => !replaced.has(a)).map((a) => `retiredBatchVerifiers ${a}`),
+        ...[...replaced].filter((a) => !wantReplaced.has(a)).map((a) => `retiredBatchVerifiers ${a}`),
+    );
 
     return { mismatched, domains, notInRecord: derived.missing, unnamed };
 }

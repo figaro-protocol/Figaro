@@ -42,7 +42,8 @@ import { useStakeClaim } from "@/lib/registries/useWithdrawStake";
 import { StakeRecipientField, useStakeRecipient } from "@/components/registries/StakeRecipientField";
 import { formatBlockTimestamp } from "@/lib/shared/formatTimestamp";
 import { HistoryDisagreementNotice } from "@/components/runtime/HistoryDisagreementNotice";
-import { CONTRACTS, getBatchVerifier } from "@/lib/core/contracts";
+import { getBatchVerifiers } from "@/lib/core/batchVerifiers";
+import { CONTRACTS } from "@/lib/core/contracts";
 
 /** The failure line of a stake claim whose cause carries no message of its own. */
 export const RECLAIM_FAILED = "Reclaiming the stake failed.";
@@ -180,7 +181,7 @@ export function ReclaimStakeNotices({ reclaim, testIdPrefix, stripClassName }: {
                 <HistoryDisagreementNotice
                     lead={WITHDRAW_GATE_UNDECIDED}
                     eventNames={WITHDRAW_GATE_EVENTS}
-                    contracts={[CONTRACTS.core, getBatchVerifier()]}
+                    contracts={[CONTRACTS.core, ...getBatchVerifiers()]}
                     testId={`${testIdPrefix}-gate-disagreement`}
                 />,
             )}

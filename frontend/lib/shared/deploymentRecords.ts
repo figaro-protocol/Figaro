@@ -36,6 +36,10 @@ const address = (value: string | undefined): Address | undefined => (value ? (va
  *  every reader of an address already treats an unset one. */
 export function buildRecord(chainId: number): DeploymentRecord {
     const block = process.env.NEXT_PUBLIC_DEPLOYMENT_BLOCK;
+    // The verifiers this deployment replaced, separated by commas: a record
+    // lists them under `retiredBatchVerifiers`.
+    const retired = (process.env.NEXT_PUBLIC_RETIRED_BATCH_VERIFIERS ?? "")
+        .split(",").map((entry) => entry.trim()).filter(Boolean) as Address[];
     return {
         chainId,
         figaroCore: (process.env.NEXT_PUBLIC_FIGARO_CORE || "") as Address,
@@ -43,6 +47,7 @@ export function buildRecord(chainId: number): DeploymentRecord {
         keyRegistry: address(process.env.NEXT_PUBLIC_KEY_REGISTRY),
         membersRegistry: address(process.env.NEXT_PUBLIC_MEMBERS_REGISTRY),
         batchVerifier: address(process.env.NEXT_PUBLIC_BATCH_VERIFIER),
+        ...(retired.length > 0 ? { retiredBatchVerifiers: retired } : {}),
         witnessSwapAndCommitCoordinator: address(process.env.NEXT_PUBLIC_WITNESS_SWAP_AND_COMMIT_COORDINATOR),
         daoTreasury: address(process.env.NEXT_PUBLIC_DAO_TREASURY),
         deploymentBlock: block ? Number(block) : undefined,

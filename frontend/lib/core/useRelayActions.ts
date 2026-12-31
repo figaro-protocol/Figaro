@@ -29,6 +29,17 @@ import type { PartyRole } from "@/lib/core/walletProcessQueries";
 export interface KnownRelay {
     url: string;
     client: SequencerClient;
+    /** The verifier the relay lands its batches at, as the check read it:
+     *  the live one, or one the deployment replaced when the relay was
+     *  checked for a process that verifier holds. Every act sent through the
+     *  relay is signed under this verifier's domain. Absent, the live one. */
+    batchVerifier?: `0x${string}`;
+}
+
+/** The verifier `relay`'s acts are signed for: the one it was checked
+ *  against, else the deployment's live verifier. */
+function relayVerifier(relay: KnownRelay): `0x${string}` {
+    return relay.batchVerifier ?? pathContract("batch");
 }
 
 /** What a relay answered for one act: the act is with the relay, under this
@@ -61,10 +72,11 @@ export function useRelayActions(relay: KnownRelay | null) {
      *  order is active until the resolve, so the largest running total).
      *  `commitments` are the orders as signed. */
     const resolveProcess = useCallback(async (processId: `0x${string}`, commitments: Commitment[]): Promise<RelayReceipt> => {
-        const { url, client } = known();
+        const relay = known();
+        const { url, client } = relay;
         const runningTotal = commitments.reduce((max, c) => (c.runningTotal > max ? c.runningTotal : max), 0n);
         const buyerSig = await signTypedDataAsync({
-            domain: buildDomain(chainId, pathContract("batch")),
+            domain: buildDomain(chainId, relayVerifier(relay)),
             types: RESOLVE_PROCESS_TYPES,
             primaryType: "ResolveProcess",
             message: { processId, runningTotal },
@@ -78,8 +90,9 @@ export function useRelayActions(relay: KnownRelay | null) {
      *  (`batchAttestationTypedData`), sent with its fingerprints only, as the
      *  coordinator takes them. */
     const attest = useCallback(async (role: PartyRole, at: BatchAttestation): Promise<RelayReceipt> => {
-        const { url, client } = known();
-        const signature = await signTypedDataAsync(batchAttestationTypedData(role, at, chainId, pathContract("batch")));
+        const relay = known();
+        const { url, client } = relay;
+        const signature = await signTypedDataAsync(batchAttestationTypedData(role, at, chainId, relayVerifier(relay)));
         const { id } = await client.submitSignedAttestation(role, at, signature);
         return { act: "attest", operationId: id, relayUrl: url };
     }, [known, chainId, signTypedDataAsync]);

@@ -246,10 +246,16 @@ if [ "${VERIFIER_ONLY:-}" = "1" ]; then
 
   read_back_verifier_wiring
 
-  # Update the record in place: only the verifier and the key it pins change.
+  # Update the record in place: the verifier and the key it pins change, and
+  # the verifier replaced joins `retiredBatchVerifiers`. The
+  # processes committed through it stay there until their buyers resolve them,
+  # so every reader reads it beside the live one (`batchVerifiersOf`,
+  # sdk/src/events.ts). A record that named no verifier adds none.
   # A FORK REHEARSAL must never clobber the real record (update_record).
-  update_record "$RECORD_PATH" --arg bv "$BATCH_VERIFIER_ADDR" --arg vk "$PROGRAM_VKEY_ONCHAIN" \
-     '.batchVerifier = $bv | .programVKey = $vk'
+  update_record "$RECORD_PATH" --arg bv "$BATCH_VERIFIER_ADDR" --arg vk "$PROGRAM_VKEY_ONCHAIN" --arg old "$OLD_VERIFIER" \
+     'if ($old | test("^0x[0-9a-fA-F]{40}$")) and (($old | ascii_downcase) != ($bv | ascii_downcase))
+        then .retiredBatchVerifiers = (((.retiredBatchVerifiers // []) + [$old]) | unique_by(ascii_downcase)) else . end
+      | .batchVerifier = $bv | .programVKey = $vk'
 
   echo ""
   echo "✅ Verifier redeploy complete!"

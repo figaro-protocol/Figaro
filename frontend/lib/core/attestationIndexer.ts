@@ -18,7 +18,8 @@ import {
     type ResolutionUniverse,
     type UniverseAttestationEvent,
 } from "@figaro-protocol/sdk";
-import { getAttestationCoordinator, getBatchVerifier } from "@/lib/core/contracts";
+import { getBatchVerifiers } from "@/lib/core/batchVerifiers";
+import { getAttestationCoordinator } from "@/lib/core/contracts";
 
 // ── AttestationCoordinator ────────────────────────────────────────────────────
 
@@ -62,16 +63,11 @@ export async function getAllAttestations(chainId: number, read: HistoryReadOptio
 // erase it. Every evidence reader folds both streams through
 // `getAllAttestationRecords`, which keeps each row's `universe` tag.
 
-/** `Attestation` logs re-emitted BY THE BATCH VERIFIER (never the coordinator's).
+/** `Attestation` logs re-emitted BY A BATCH VERIFIER of the deployment, the
+ *  live one or one it replaced (never the coordinator's).
  *  Empty when no verifier address is configured — absence, not "not resolved". */
 export async function getAllBatchAttestations(chainId: number, read: HistoryReadOptions = {}): Promise<IndexedLog[]> {
-    const verifier = getBatchVerifier();
-    if (!verifier) return [];
-    return cachedGetLogs(chainId, {
-        address: verifier,
-        event: EV_ATTESTATION,
-        eventName: "Attestation",
-    }, await historyRead(read));
+    return cachedGetLogsMulti(chainId, getBatchVerifiers(), { event: EV_ATTESTATION, eventName: "Attestation" }, read);
 }
 
 /** Verifier-re-emitted `Attestation` logs for one order (hex case never matters). */
@@ -88,13 +84,10 @@ export async function getBatchAttestationsByOrder(
  *  `BATCH_VERIFIER_ABI` rather than a new `EV_*` constant — the same pattern
  *  the SDK README documents for outside integrators. */
 export async function getAllBatchSettled(chainId: number, read: HistoryReadOptions = {}): Promise<IndexedLog[]> {
-    const verifier = getBatchVerifier();
-    if (!verifier) return [];
-    return cachedGetLogs(chainId, {
-        address: verifier,
+    return cachedGetLogsMulti(chainId, getBatchVerifiers(), {
         event: getAbiItem({ abi: BATCH_VERIFIER_ABI, name: "BatchSettled" }),
         eventName: "BatchSettled",
-    }, await historyRead(read));
+    }, read);
 }
 
 /**

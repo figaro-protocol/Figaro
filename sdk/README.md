@@ -399,7 +399,7 @@ definition) constant is a **root** export.
 | `extractOverlays` | `/derive` | Group attestations into one overlay graph per clause family PRESENT — the open graph class. |
 | `extractServiceEndpoints` | `/agent` | Read a DID document's `service` entries — WHERE to reach the agent behind it. |
 | `fetchAttestationRecords` | root | Attestations from BOTH paths, address-filtered and tagged per row. |
-| `fetchCoreEvents` | root | The order and process events of BOTH paths in a block range — `FigaroCore`'s and, when `batchVerifier` is set, the verifier's — grouped, typed and in chain order; chunks `getLogs` internally. |
+| `fetchCoreEvents` | root | The order and process events of BOTH paths in a block range — `FigaroCore`'s and, when `batchVerifier` is set, the verifier's, with those of each verifier in `retiredBatchVerifiers` — grouped, typed and in chain order; chunks `getLogs` internally. |
 | `fetchDiscoveryEvents` | root | Registry events (clauses, process designs, members); an unconfigured registry contributes nothing. |
 | `fetchEndpointLogAgreement` | root | The same agreement report, fetched from caller-supplied clients over one pinned `[fromBlock, toBlock]`. |
 | `fetchProcessesResolved` | root | For each process id, whether it has resolved and the block of its `ProcessResolved`: the Core's `processes(id)` getter decides the direct path, the verifier's `ProcessResolved` the batch path. |
@@ -484,7 +484,7 @@ definition) constant is a **root** export.
 | `readChainTimestamp` | root | The chain's `block.timestamp`: the only clock a protocol deadline may be computed from. |
 | `readProcessDesigner` | root | Who registered a process design in the list of keys, when, and whether the deposit is still there; `null` when it is not registered. |
 | `readProcessResolveCapacity` | root | A process's landed active orders against the chain's resolve ceiling, whichever path made it (`readProcessState`); its fifth argument takes `batchVerifier` and `fromBlock`. |
-| `readProcessState` | root | One process's root buyer, token, running total and active order count, whichever path made it: the Core's `processes(id)` getter for a direct process; for one the Core does not know, the verifier's `OrderCommitted` and `OrderResolved` for its id, when `batchVerifier` is given (pass `fromBlock`, the deployment's `deploymentBlock`). The state is the landed one. |
+| `readProcessState` | root | One process's root buyer, token, running total and active order count, whichever path made it: the Core's `processes(id)` getter for a direct process; for one the Core does not know, the verifier's `OrderCommitted` and `OrderResolved` for its id, when `batchVerifier` is given (pass `fromBlock`, the deployment's `deploymentBlock`). With `retiredBatchVerifiers`, the verifiers the deployment replaced are read too, and `batchVerifier` in the answer names the one that holds the process. The state is the landed one. |
 | `discoverCommitFundingLegs` | `/derive` | The swap legs beside many commits with no coordinator named: each commit transaction's receipt read once, its coordinator taken from the receipt (the contract a party's other token went to, kept when it answers `permit2()` and `router()`), the legs read with `readFundingLegs`. A receipt that cannot be read and a transaction whose receiving contract does not answer as a coordinator are counted, never shown as no swap. |
 | `readFundingLegs` | `/derive` | The swap legs one commit transaction carries, read from its receipt's ERC-20 transfers: one per party that funded its bond through the coordinator. |
 | `readHeldValues` | root | The values of an enum field a chain holds, read from the contracts a spec's `block.checkout.heldValues` hint names for that chain, by the reader its standard registers: `"all"` when the hint names no contracts for the chain, none when the read fails or no reader is registered. Never throws. |
@@ -2082,6 +2082,14 @@ the four the gate reads: `Commitment`, `ResolveProcess`, `AttestSeller` and
 name no party, so the gate cannot tell from one whether the wallet is the
 buyer. A wallet that must never resolve or attest leaves those types out;
 any other type is refused always.
+
+The policy's `retiredBatchVerifiers` lists the batch verifiers the deployment
+replaced, taken from the record's list of the same name. A process committed
+through one of them stays there until its buyer resolves it. Under such a
+verifier's domain the gate grants a `ResolveProcess`, an attestation and a
+`Commitment` that names a process, which is a further order of it. It refuses
+a `Commitment` whose `processId` is zero, since that one begins a process, and
+no process begins on a replaced verifier.
 
 A transaction is read field by field. It must name the policy's chain
 (`chainId`), carry a gas limit and a price per gas, and carry no field the

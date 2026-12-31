@@ -39,6 +39,33 @@ now has one home. No contract and no behaviour changes.
   (`unverifiable_at_the_door`, `prover/sequencer/src/api.rs`). The answer a sender reads is
   unchanged. The log line now carries what could not be read as a field.
 
+### A batch verifier the deployment replaced is still read and acted on
+
+A batch verifier accepts proofs for one program key for good, so a new proof program is a new
+verifier at a new address. The processes committed through the earlier verifier stay there, with
+their bonds, until their buyers resolve them. A redeploy of the verifier alone wrote the new address
+over the old one in the deployment record, so the site and the SDK would have stopped showing those
+processes and offered no way to resolve them. No token was at risk in the contract: the bonds stay
+in the earlier verifier, and a tool that names it can resolve them. No such redeploy has run.
+
+- **The record.** A verifier-only redeploy now keeps the verifier it replaces in the record's
+  `retiredBatchVerifiers` (`scripts/deploy-sepolia.sh`). The list is a file's content. No contract
+  and no call stands behind it.
+- **Reading.** The SDK's readers and the site's readers read every verifier the record names. The
+  site finds the verifier that holds a committed order by the order's own hash.
+- **Acting.** A resolve, an attestation and a further order of a process are signed for the verifier
+  that holds the process, and go to a relay checked against that verifier and its program key. The
+  site refuses to sign an order for a relay that lands at another verifier.
+- **Beginning.** No process begins on a replaced verifier. The checkout signs for the live verifier
+  alone. The policy signer lists the replaced verifiers apart (`retiredBatchVerifiers` in the
+  policy) and refuses, under one of them, an order that begins a process.
+- **The agent.** `FigaroContext` reads every verifier and marks each process with the one that holds
+  it (`Process.batchVerifier`), and `executeAction` signs for it.
+
+This closes the last open finding of the two agent audits of the batch path (informed F5,
+`docs/VERIFICATION_MAP.md` § 16.1). `docs/SCALING_STRATEGY.md` § "A verifier the deployment
+replaced" describes it. Not done: a relay is bound to one verifier, so a process on a replaced
+verifier needs a relay that still runs for it, and nothing in the repository starts or lists one.
 ### Standards and records: an event check, no MEV in Figaro, the two-paths model run
 
 - **Every state-changing function emits an event.** `scripts/list-functions-without-event.py` reads each

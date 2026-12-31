@@ -30,6 +30,7 @@ import { calculateBonds } from "../bonds.js";
 import { isEthTransfer, orderFee, orderFeeBundleIn } from "../orderFee.js";
 import { AGGREGATE3_VALUE_SELECTOR, MULTICALL3_TARGET, committingSelectors } from "./operatedCalls.js";
 import { isBytes32Hex } from "../types.js";
+import { ZERO_PROCESS_ID } from "../commitments.js";
 import { APPROVE_SELECTOR, QUANTITY_TX_FIELDS, parseAmount, readQuantity, policyForbidsPrimaryType, type SignerPolicy } from "./policy.js";
 
 /** What a request would add to the wallet's exposure. */
@@ -120,7 +121,10 @@ export function evaluateTypedData(
     const vc = typeof req.domain.verifyingContract === "string"
         ? req.domain.verifyingContract.toLowerCase()
         : "";
-    if (!policy.verifyingContracts.includes(vc as Address)) {
+    // A verifier the deployment replaced still holds the processes committed
+    // through it. The wallet signs under its domain for those alone.
+    const replaced = policy.retiredBatchVerifiers?.includes(vc as Address) ?? false;
+    if (!replaced && !policy.verifyingContracts.includes(vc as Address)) {
         return refuse(`verifyingContract ${vc || "(missing)"} is not on the domain allowlist`);
     }
     if (policyForbidsPrimaryType(policy, req.primaryType)) return refuse(`primaryType ${req.primaryType} is not one the policy allows (${policy.primaryTypes?.join(", ") || "none"})`);
@@ -133,6 +137,12 @@ export function evaluateTypedData(
         const token = typeof req.message.token === "string" ? req.message.token.toLowerCase() : "";
         if (payment === null || cumulative === null) {
             return refuse("Commitment payment/runningTotal are not quantities");
+        }
+        // A root is signed with processId 0 and begins a process. Anything
+        // that is not a named, non-zero process id is refused with it.
+        const processId = typeof req.message.processId === "string" ? req.message.processId.toLowerCase() : "";
+        if (replaced && (!isBytes32Hex(processId) || processId === ZERO_PROCESS_ID)) {
+            return refuse(`Commitment under ${vc} begins a process, and ${vc} is a batch verifier the deployment replaced: no process begins there`);
         }
         if (token !== policy.token) {
             return refuse(`Commitment token ${token || "(missing)"} is not the policy token`);

@@ -484,13 +484,13 @@ export async function buildCommitmentSafe(
     addresses: FigaroAddresses,
     params: Omit<CommitmentParams, "runningTotal">,
     domain: EIP712Domain,
-    read: Omit<ProcessReadOptions, "batchVerifier"> = {},
+    read: Omit<ProcessReadOptions, "batchVerifier" | "retiredBatchVerifiers"> = {},
 ) {
     const currentRunningTotal = await fetchRunningTotal(
         client,
         addresses.core,
         params.processId,
-        { ...read, batchVerifier: addresses.batchVerifier },
+        { ...read, batchVerifier: addresses.batchVerifier, retiredBatchVerifiers: addresses.retiredBatchVerifiers },
     );
 
     return buildCommitment(

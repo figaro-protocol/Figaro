@@ -20,7 +20,7 @@
 import { parseEventLogs } from "viem";
 import { EV_ORDER_COMMITTED, batchOrderFeesPaidIn, orderFeePaidIn, type OrderFeePaid } from "@figaro-protocol/sdk";
 import type { Unread } from "@figaro-protocol/sdk/derive";
-import { getBatchVerifier } from "@/lib/core/contracts";
+import { getBatchVerifiers } from "@/lib/core/batchVerifiers";
 import { committedOrderLog, getAllOrderCommitted } from "@/lib/core/indexer";
 import { openHistoryView, type HistoryView } from "@/lib/core/eventCache";
 import { hexEqual } from "@/lib/shared/evm";
@@ -145,15 +145,23 @@ export async function readOrderFeesPaid(
 ): Promise<OrderFeesPaid> {
     const view = options.view ?? (await openHistoryView());
     const all = await getAllOrderCommitted(chainId, { view });
-    const verifier = getBatchVerifier();
-    const landings = verifier ? batchLandings(verifier as Hex) : undefined;
+    // A batched order's landing is read at the verifier that emitted its
+    // commit: the live one, or one the deployment replaced.
+    const landingsBy = new Map<string, BatchLandings>();
+    const landingsAt = (emitter: string | undefined): BatchLandings | undefined => {
+        const verifier = getBatchVerifiers().find((v) => hexEqual(v, emitter));
+        if (!verifier) return undefined;
+        const kept = landingsBy.get(verifier) ?? batchLandings(verifier as Hex);
+        landingsBy.set(verifier, kept);
+        return kept;
+    };
     const byOrder = new Map<string, OrderFeePaid>();
     const missing: Unread[] = [];
     for (const orderHash of orderHashes) {
         const committed = committedOrderLog(all, orderHash);
         const log = committed?.log;
         if (!log?.transactionHash) continue;
-        const batched = committed?.path === "batch" ? landings : undefined;
+        const batched = committed?.path === "batch" ? landingsAt((log as { address?: string }).address) : undefined;
         const paid = await readOrderFeePaid(view.client as unknown as TransactionReader, log.transactionHash as Hex, orderHash, missing, batched);
         if (paid) byOrder.set(orderHash.toLowerCase(), paid);
     }

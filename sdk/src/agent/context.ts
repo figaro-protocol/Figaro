@@ -25,7 +25,7 @@ import type {
 } from "../types.js";
 import { Topology } from "../state.js";
 import { walletRecord } from "../derive/queries.js";
-import { fetchCoreEvents } from "../events.js";
+import { batchVerifiersOf, fetchCoreEvents } from "../events.js";
 import { DiscoveryGraph, fetchDiscoveryEvents } from "../discovery.js";
 
 export interface SyncResult {
@@ -104,17 +104,23 @@ export class FigaroContext {
         // `fetchCoreEvents` reads the emitters it is given, and given one
         // address it reads that one. The two paths share no state, so the
         // two streams fold into one topology without meeting.
-        const verifier = this.addresses.batchVerifier;
-        const [direct, batch, discoveryEvents] = await Promise.all([
+        // The batch path's emitters are the live verifier and each one the
+        // deployment replaced, which still holds the processes committed
+        // through it: each process carries the verifier that holds it
+        // (`Process.batchVerifier`).
+        const verifiers = batchVerifiersOf(this.addresses);
+        const [direct, batches, discoveryEvents] = await Promise.all([
             fetchCoreEvents(this.client, { core: this.addresses.core }, fromBlock, currentBlock),
-            verifier
-                ? fetchCoreEvents(this.client, { core: verifier }, fromBlock, currentBlock)
-                : Promise.resolve(null),
+            Promise.all(verifiers.map((verifier) => fetchCoreEvents(this.client, { core: verifier }, fromBlock, currentBlock))),
             fetchDiscoveryEvents(this.client, this.addresses, fromBlock, currentBlock),
         ]);
 
         this.topology.applyEvents(direct, "direct");
-        if (batch) this.topology.applyEvents(batch, "batch");
+        batches.forEach((events, i) => this.topology.applyEvents(events, "batch", verifiers[i]));
+        const batch = batches.length === 0 ? null : {
+            orderCommitted: batches.flatMap((events) => events.orderCommitted),
+            orderResolved: batches.flatMap((events) => events.orderResolved),
+        };
         this.discovery.applyEvents(discoveryEvents);
         this.lastSyncedBlock = currentBlock;
 

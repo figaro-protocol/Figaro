@@ -155,7 +155,7 @@ export async function fetchAttestationRecords(
 ): Promise<UniverseAttestationEvent[]> {
     const range = { fromBlock, toBlock, chunkSize };
     const directLogs = await fetchOptionalLogs(client, addresses.attestationCoordinator, range);
-    const batchLogs = await fetchOptionalLogs(client, addresses.batchVerifier, range);
+    const batchLogs = await fetchBatchLogs(client, addresses, range);
     return tagAttestationUniverses(directLogs, batchLogs);
 }
 
@@ -167,6 +167,35 @@ async function fetchOptionalLogs(
     range: { fromBlock: bigint; toBlock: bigint | "latest"; chunkSize?: bigint },
 ): Promise<Log[]> {
     return address ? fetchLogsChunked(client, { address, ...range }) : [];
+}
+
+/** Every batch verifier a deployment's readers read: the live one, then
+ *  those it replaced (`retiredBatchVerifiers`). A process committed through a
+ *  replaced verifier stays there until its buyer resolves it, so a reader
+ *  that left one out would lose that process and the bonds locked in it from
+ *  sight. Each verifier derives its process ids under its own EIP-712 domain,
+ *  so no id stands on two of them. */
+export function batchVerifiersOf(
+    addresses: Pick<FigaroAddresses, "batchVerifier" | "retiredBatchVerifiers">,
+): Address[] {
+    const seen = new Set<string>();
+    return [addresses.batchVerifier, ...(addresses.retiredBatchVerifiers ?? [])].filter((address): address is Address => {
+        if (!address || seen.has(address.toLowerCase())) return false;
+        seen.add(address.toLowerCase());
+        return true;
+    });
+}
+
+/** The chunked logs of every batch verifier of `addresses` over `range`,
+ *  each read address-filtered; none when the deployment names no verifier. */
+async function fetchBatchLogs(
+    client: PublicClient,
+    addresses: Pick<FigaroAddresses, "batchVerifier" | "retiredBatchVerifiers">,
+    range: { fromBlock: bigint; toBlock: bigint | "latest"; chunkSize?: bigint },
+): Promise<Log[]> {
+    const logs: Log[] = [];
+    for (const verifier of batchVerifiersOf(addresses)) logs.push(...(await fetchLogsChunked(client, { address: verifier, ...range })));
+    return logs;
 }
 
 export function parseAttestationLogs(logs: Log[]): AttestationEvent[] {
@@ -402,7 +431,7 @@ export async function fetchCoreEvents(
     const resolvedToBlock = toBlock === "latest" ? await client.getBlockNumber() : toBlock;
     const range = { fromBlock, toBlock: resolvedToBlock, chunkSize };
     const coreLogs = await fetchOptionalLogs(client, addresses.core, range);
-    const batchLogs = await fetchOptionalLogs(client, addresses.batchVerifier, range);
+    const batchLogs = await fetchBatchLogs(client, addresses, range);
     const logs = [...coreLogs, ...batchLogs].sort(compareChainOrder);
 
     return {
@@ -432,8 +461,9 @@ export interface ProcessResolvedState {
  * authority there: a log claiming the resolution of a process the getter
  * shows open is ignored. The batch path keeps no per-process getter (its
  * state is a root), so a process the Core does not know is resolved exactly
- * when `addresses.batchVerifier` emitted its `ProcessResolved` in the range;
- * without a configured verifier such a process reads as not resolved.
+ * when a batch verifier of the deployment, the live one or one it replaced
+ * (`batchVerifiersOf`), emitted its `ProcessResolved` in the range; without
+ * a configured verifier such a process reads as not resolved.
  *
  * `resolvedBlock` comes from the `ProcessResolved` event of the path that
  * holds the process, each emitter read address-filtered over
@@ -454,14 +484,14 @@ export async function fetchProcessesResolved(
     const onCore = states.map(([rootBuyer]) => BigInt(rootBuyer) !== 0n);
 
     const resolvedToBlock = toBlock === "latest" ? await client.getBlockNumber() : toBlock;
-    const resolvedBlocks = async (address: Address | undefined): Promise<Map<string, number>> => {
+    const range = { fromBlock, toBlock: resolvedToBlock, chunkSize };
+    const resolvedBlocks = (logs: Log[]): Map<string, number> => {
         const out = new Map<string, number>();
-        const logs = await fetchOptionalLogs(client, address, { fromBlock, toBlock: resolvedToBlock, chunkSize });
         for (const e of parseProcessResolvedLogs(logs)) out.set(e.processId.toLowerCase(), e.blockNumber);
         return out;
     };
-    const coreBlocks = await resolvedBlocks(addresses.core);
-    const batchBlocks = onCore.every(Boolean) ? new Map<string, number>() : await resolvedBlocks(addresses.batchVerifier);
+    const coreBlocks = resolvedBlocks(await fetchOptionalLogs(client, addresses.core, range));
+    const batchBlocks = onCore.every(Boolean) ? new Map<string, number>() : resolvedBlocks(await fetchBatchLogs(client, addresses, range));
 
     return processIds.map((processId, i) => {
         const key = processId.toLowerCase();
@@ -492,6 +522,9 @@ export interface ProcessStateReader {
 export interface ProcessReadOptions {
     /** The FigaroBatchVerifier. Omitted, only the direct path is read. */
     batchVerifier?: Address;
+    /** The batch verifiers the deployment replaced, each read after
+     *  `batchVerifier` for a process the live one does not hold. */
+    retiredBatchVerifiers?: readonly Address[];
     /** The first block of the verifier's logs to read: the deployment record's
      *  `deploymentBlock`. Default 0. */
     fromBlock?: bigint;
@@ -511,6 +544,10 @@ export interface ProcessChainState {
     runningTotal: bigint;
     /** Its orders committed and not yet resolved. */
     activeOrderCount: bigint;
+    /** On the batch path, the verifier that holds the process: the live one
+     *  or one the deployment replaced. A resolution or an attestation of the
+     *  process is signed under this verifier's domain and lands there. */
+    batchVerifier?: Address;
 }
 
 /** The Core's `processes(processId)` getter: rootBuyer, token, runningTotal,
@@ -536,7 +573,8 @@ async function readCoreProcess(
  * (`rootBuyer` non-zero) is a direct one, and the getter is its answer. The
  * two paths share no state, so for a batched process the getter answers zeros
  * for good, and the verifier keeps no getter. When `options.batchVerifier` is
- * given, such a process is read from the verifier's own `OrderCommitted` and
+ * given, such a process is read from that verifier's, and then from each
+ * replaced verifier's (`options.retiredBatchVerifiers`), own `OrderCommitted` and
  * `OrderResolved` logs for its id: the root buyer and the token are its orders'
  * (every order carries both), the running total is the largest its orders
  * carry (each order adds a non-zero payment, so that is the latest), and the
@@ -555,29 +593,31 @@ export async function readProcessState(
     const [rootBuyer, token, runningTotal, activeOrderCount] = await readCoreProcess(client, core, processId);
     const onCore = { processId, rootBuyer, token, runningTotal, activeOrderCount };
     if (BigInt(rootBuyer) !== 0n) return { ...onCore, path: "direct" };
-    if (!options.batchVerifier) return { ...onCore, path: null };
-
-    const logs = await fetchLogsChunked(client as unknown as PublicClient, {
-        address: options.batchVerifier,
-        fromBlock: options.fromBlock ?? 0n,
-        toBlock: options.toBlock ?? "latest",
-        chunkSize: options.chunkSize,
-        events: [EV_ORDER_COMMITTED, EV_ORDER_RESOLVED],
-    });
     const key = processId.toLowerCase();
-    const committed = parseOrderCommittedLogs(logs).filter((e) => e.processId.toLowerCase() === key);
-    if (committed.length === 0) return { ...onCore, path: null };
-    const resolved = new Set(
-        parseOrderResolvedLogs(logs).filter((e) => e.processId.toLowerCase() === key).map((e) => e.orderHash.toLowerCase()),
-    );
-    const latest = committed.reduce((a, b) => (b.runningTotal > a.runningTotal ? b : a));
-    const active = committed.filter((e) => !resolved.has(e.orderHash.toLowerCase())).length;
-    return {
-        processId,
-        path: "batch",
-        rootBuyer: latest.buyer,
-        token: latest.token,
-        runningTotal: latest.runningTotal,
-        activeOrderCount: BigInt(active),
-    };
+    for (const verifier of batchVerifiersOf(options)) {
+        const logs = await fetchLogsChunked(client as unknown as PublicClient, {
+            address: verifier,
+            fromBlock: options.fromBlock ?? 0n,
+            toBlock: options.toBlock ?? "latest",
+            chunkSize: options.chunkSize,
+            events: [EV_ORDER_COMMITTED, EV_ORDER_RESOLVED],
+        });
+        const committed = parseOrderCommittedLogs(logs).filter((e) => e.processId.toLowerCase() === key);
+        if (committed.length === 0) continue;
+        const resolved = new Set(
+            parseOrderResolvedLogs(logs).filter((e) => e.processId.toLowerCase() === key).map((e) => e.orderHash.toLowerCase()),
+        );
+        const latest = committed.reduce((a, b) => (b.runningTotal > a.runningTotal ? b : a));
+        const active = committed.filter((e) => !resolved.has(e.orderHash.toLowerCase())).length;
+        return {
+            processId,
+            path: "batch",
+            rootBuyer: latest.buyer,
+            token: latest.token,
+            runningTotal: latest.runningTotal,
+            activeOrderCount: BigInt(active),
+            batchVerifier: verifier,
+        };
+    }
+    return { ...onCore, path: null };
 }

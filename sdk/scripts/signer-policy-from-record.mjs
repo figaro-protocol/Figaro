@@ -28,7 +28,7 @@
 //
 //   node sdk/scripts/signer-policy-from-record.mjs --check deployments/signer-policy.11155111.json deployments/11155111.json
 //
-// Check: the published policy's `contracts` and `verifyingContracts` against
+// Check: the published policy's `contracts`, `verifyingContracts` and `retiredBatchVerifiers` against
 // the source paired with the record it was made for. Exit 1 when a key the
 // record holds is granted other selectors than the source computes, when a
 // granted address is no address of the record, or when the signing domains
@@ -54,7 +54,7 @@ if (process.argv[2] === "--check") {
     for (const m of c.mismatched) {
         console.log(`✗ ${m.key ?? "(no record key)"} ${m.address}: the policy grants ${JSON.stringify(m.policyOnly)} the source does not compute; the source allows ${JSON.stringify(m.sourceOnly)} the policy does not grant`);
     }
-    for (const d of c.domains) console.log(`✗ verifyingContracts: ${d} differs from the source's signing domains`);
+    for (const d of c.domains) console.log(`✗ signing domains: ${d} differs from the source's signing domains`);
     for (const k of c.notInRecord) console.log(`· ${k}: the source names it and ${recordPath} does not hold it (reported: the record changes at its redeploy)`);
     for (const u of c.unnamed) console.log(`· ${u.key} ${u.address}: granted ${JSON.stringify(u.selectors)} under a record key the source does not name (reported: the record changes at its redeploy)`);
     console.log(fail ? `${fail} failure(s)` : "every key the record holds is granted what the source computes");
@@ -89,6 +89,9 @@ const rest = process.env.POLICY_EGRESS
 const policy = {
     chainId: Number(record.chainId),
     verifyingContracts: calls.verifyingContracts,
+    // The verifiers the record lists as replaced: the wallet signs there for
+    // a process such a verifier already holds, and begins none.
+    ...(calls.retiredBatchVerifiers.length ? { retiredBatchVerifiers: calls.retiredBatchVerifiers } : {}),
     contracts: calls.contracts,
     token,
     ceilings: {
