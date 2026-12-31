@@ -834,10 +834,10 @@ describe("readTokenReport — a transfer that returns false is a refused one, as
 
 describe("readTokenReport — an implementation with no code to search", () => {
     it.each<[string, Partial<Stub>]>([
-        ["the implementation slot", { storage: { [UPGRADE_STORAGE_KEYS["eip1967-implementation"]]: addrWord(IMPL) } }],
+        ["the implementation slot", { storage: { [UPGRADE_STORAGE_KEYS["eip1967-implementation"]]: addressWord(IMPL) } }],
         ["a beacon", {
-            storage: { [UPGRADE_STORAGE_KEYS["eip1967-beacon"]]: addrWord(BEACON) },
-            calls: { [`${BEACON.toLowerCase()}:${IMPLEMENTATION}`]: addrWord(IMPL) },
+            storage: { [UPGRADE_STORAGE_KEYS["eip1967-beacon"]]: addressWord(BEACON) },
+            calls: { [`${BEACON.toLowerCase()}:${IMPLEMENTATION}`]: addressWord(IMPL) },
         }],
     ])("leaves the blocklist not determined when %s names it", async (_name, named) => {
         const { client } = stubClient({ code: tokenCode(PLAIN_CODE), simulate: EXACT, ...named });

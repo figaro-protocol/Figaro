@@ -103,8 +103,8 @@ describe("resolveSubOrderPricing: an unpriceable price", () => {
 
 describe("resolveSubOrderPricing: a listed price of zero", () => {
     it.each(["0", "0.00"])("refuses %j with unpriceable-price, fixed and by rate: the Core refuses a payment of zero", (price) => {
-        for (const rate of [false, true]) {
-            expect(priceOne(price, 6, rate)).toMatchObject({ issue: "unpriceable-price", payment: 0n });
+        for (const over of [{}, THREE_KM]) {
+            expect(priceOne(price, 6, over)).toMatchObject({ issue: "unpriceable-price", payment: 0n });
         }
     });
 });

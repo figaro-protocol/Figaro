@@ -716,8 +716,7 @@ describe("a message the channel does not lose, and a setting it refuses", () => 
     it("the reply is sent when the seller's onAnswer throws, and the error is told", async () => {
         const { a, b } = meshPair({ maxFrameBytes: MAX_FRAME });
         const refused: string[] = [];
-        serveBitchatOffers({
-            transport: b, localPeerId: SELLER_PEER, messageType: MESSAGE_TYPE, peers: PEERS, handler: sellerHandler, ...SEALED_ANSWER,
+        serveSellerOn(b, sellerHandler, {
             onRefused: (e) => refused.push(e.message), onAnswer: () => { throw new Error("the seller's log is full"); },
         });
         expect(await ended(buyerOn(a).sendOffer(SELLER.address, await buildOffer()))).toEqual({ value: expect.objectContaining({ sellerSig: expect.any(String) }) });
