@@ -15,7 +15,7 @@ import {
 } from "../../src/clauses/safeRegex.js";
 import { parseClauseSpec, validateContent } from "../../src/clauses/index.js";
 import { narrow } from "../../../test/fixtures/narrow.js";
-import { jsonFilesIn, parsedSpecWith, readAuthored } from "../specFixtures.js";
+import { jsonFilesIn, messagesOf, parsedSpecWith, readAuthored } from "../specFixtures.js";
 
 /**
  * A clause's `pattern` is untrusted: anyone registers a spec. The SDK matches
@@ -231,7 +231,6 @@ describe("the work budget — a long value is refused, never counted as matching
 describe("the content's total — one content's pattern work is bounded too", () => {
     const listSpec = (pattern: string, extra: Record<string, unknown> = {}) =>
         parsedSpecWith([{ name: "v", type: "array", required: true, items: { type: "string", pattern, ...extra } }]);
-    const messages = (r: ReturnType<typeof validateContent>) => (r.ok ? [] : r.errors.map((e) => `${e.path} ${e.message}`));
 
     it("admits 1,925 32-byte hashes and refuses 1,926, once, at $", () => {
         expect(MAX_CONTENT_PATTERN_WORK).toBe(1 << 24);
@@ -239,13 +238,13 @@ describe("the content's total — one content's pattern work is bounded too", ()
         const hash = `0x${"ab".repeat(32)}`;
         expect(validateContent({ v: Array.from({ length: 1925 }, () => hash) }, spec).ok).toBe(true);
         const over = validateContent({ v: Array.from({ length: 1926 }, () => hash) }, spec);
-        expect(messages(over)).toEqual(["$ content too long for its patterns"]);
+        expect(messagesOf(over)).toEqual(["$ content too long for its patterns"]);
     });
 
     it("refuses the many-values shape fast, after the values the total admits", () => {
         const spec = listSpec("^(?:a{0,64}){31}$");
         const over = within(5000, () => validateContent({ v: Array.from({ length: 1000 }, () => "a".repeat(1039) + "!") }, spec));
-        expect(messages(over)).toEqual([
+        expect(messagesOf(over)).toEqual([
             ...Array.from({ length: 4 }, (_, i) => `$.v[${i}] string does not match pattern ^(?:a{0,64}){31}$`),
             "$ content too long for its patterns",
         ]);
@@ -254,10 +253,10 @@ describe("the content's total — one content's pattern work is bounded too", ()
     it("adds nothing for a value refused for its maxLength or its own budget", () => {
         const capped = listSpec("^(?:a{0,64}){31}$", { maxLength: 1039 });
         const r = validateContent({ v: Array.from({ length: 20 }, () => "a".repeat(1040)) }, capped);
-        expect(messages(r)).toEqual(Array.from({ length: 20 }, (_, i) => `$.v[${i}] string longer than maxLength 1039`));
+        expect(messagesOf(r)).toEqual(Array.from({ length: 20 }, (_, i) => `$.v[${i}] string longer than maxLength 1039`));
         const budget = listSpec("^(?:a{0,64}){31}$");
         const r2 = validateContent({ v: Array.from({ length: 20 }, () => "a".repeat(1041)) }, budget);
-        expect(messages(r2).every((m) => m.endsWith("string too long for pattern ^(?:a{0,64}){31}$"))).toBe(true);
+        expect(messagesOf(r2).every((m) => m.endsWith("string too long for pattern ^(?:a{0,64}){31}$"))).toBe(true);
     });
 });
 

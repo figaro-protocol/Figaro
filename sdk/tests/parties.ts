@@ -51,6 +51,8 @@ export const VECTOR_BUYER: Address = "0x0376AAc07Ad725E01357B1725B5ceC61aE10473c
 export const VECTOR_SELLER: Address = "0xAd29D7a8aD3639F97798c768202F27C1dE81DC55";
 export const VECTOR_TOKEN: Address = "0x5615dEB798BB3E4dFa0139dFa1b3D433Cc23b72f";
 
+/** USDC on Ethereum, a token of a public chain. */
+export const USDC: Address = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48";
 export const ZERO_ADDRESS: Address = "0x0000000000000000000000000000000000000000";
 /** The addresses that sort below and above every other a test names. */
 export const LOW_ADDRESS: Address = "0x0000000000000000000000000000000000000001";

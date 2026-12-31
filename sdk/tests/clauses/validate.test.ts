@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { validateContent, validateSignedContent } from "../../src/clauses/validate.js";
 import { narrow } from "../../../test/fixtures/narrow.js";
-import { BLINDING_FIELD, parsedSpecWith } from "../specFixtures.js";
+import { BLINDING_FIELD, messagesOf, parsedSpecWith } from "../specFixtures.js";
 
 /** The blinding field a private set declares (`parseClauseSpec`), and a value for it. */
 const BLINDING_VALUE = `0x${"5a".repeat(32)}`;
@@ -89,8 +89,7 @@ describe("validateContent", () => {
             { name: "courts", type: "array", required: false, items: { type: "enum", values: ["none", "a"], sentinel: "none" } },
         ]);
         expect(validateContent({ court: "a", courts: ["a"] }, spec).ok).toBe(true);
-        const refused = validateContent({ court: "none", courts: ["a", "none"] }, spec);
-        expect(!refused.ok && refused.errors.map((e) => `${e.path} ${e.message}`)).toEqual([
+        expect(messagesOf(validateContent({ court: "none", courts: ["a", "none"] }, spec))).toEqual([
             '$.court value "none" is the enum\'s sentinel, which is never a valid input',
             '$.courts[1] value "none" is the enum\'s sentinel, which is never a valid input',
         ]);
@@ -298,24 +297,23 @@ describe("validateContent — a lone UTF-16 surrogate", () => {
 });
 
 describe("validateContent — a value of another type, by the refusal's own words", () => {
-    const messages = (r: ReturnType<typeof validateContent>) => (r.ok ? [] : r.errors.map((e) => `${e.path} ${e.message}`));
     const one = (field: object) => parsedSpecWith([{ name: "v", required: true, ...field }]);
     const list = (items: object) => parsedSpecWith([{ name: "v", type: "array", required: true, items }]);
 
     it("names the type it got for an integer, a bigint, an enum and a boolean", () => {
-        expect(messages(validateContent({ v: "x" }, one({ type: "integer" })))).toEqual(["$.v expected integer, got string"]);
-        expect(messages(validateContent({ v: 1.5 }, one({ type: "integer" })))).toEqual(["$.v expected integer, got number"]);
-        expect(messages(validateContent({ v: 5 }, one({ type: "bigint" })))).toEqual(["$.v expected bigint as decimal string, got number"]);
-        expect(messages(validateContent({ v: 5 }, one({ type: "enum", values: ["a", "5"] })))).toEqual(["$.v expected enum string, got number"]);
-        expect(messages(validateContent({ v: 5n }, one({ type: "boolean" })))).toEqual(["$.v expected boolean, got bigint"]);
+        expect(messagesOf(validateContent({ v: "x" }, one({ type: "integer" })))).toEqual(["$.v expected integer, got string"]);
+        expect(messagesOf(validateContent({ v: 1.5 }, one({ type: "integer" })))).toEqual(["$.v expected integer, got number"]);
+        expect(messagesOf(validateContent({ v: 5 }, one({ type: "bigint" })))).toEqual(["$.v expected bigint as decimal string, got number"]);
+        expect(messagesOf(validateContent({ v: 5 }, one({ type: "enum", values: ["a", "5"] })))).toEqual(["$.v expected enum string, got number"]);
+        expect(messagesOf(validateContent({ v: 5n }, one({ type: "boolean" })))).toEqual(["$.v expected boolean, got bigint"]);
     });
 
     it("refuses a list item that is undefined, which no JSON text holds, once and by its type", () => {
         const content = { v: [undefined] };
-        expect(messages(validateContent(content, list({ type: "string" })))).toEqual(["$.v[0] expected string, got undefined"]);
-        expect(messages(validateContent(content, list({ type: "string", format: "geohash" })))).toEqual(["$.v[0] expected string, got undefined"]);
-        expect(messages(validateContent(content, list({ type: "bigint" })))).toEqual(["$.v[0] expected bigint as decimal string, got undefined"]);
-        expect(messages(validateContent(content, list({ type: "enum", values: ["a"] })))).toEqual(["$.v[0] expected enum string, got undefined"]);
+        expect(messagesOf(validateContent(content, list({ type: "string" })))).toEqual(["$.v[0] expected string, got undefined"]);
+        expect(messagesOf(validateContent(content, list({ type: "string", format: "geohash" })))).toEqual(["$.v[0] expected string, got undefined"]);
+        expect(messagesOf(validateContent(content, list({ type: "bigint" })))).toEqual(["$.v[0] expected bigint as decimal string, got undefined"]);
+        expect(messagesOf(validateContent(content, list({ type: "enum", values: ["a"] })))).toEqual(["$.v[0] expected enum string, got undefined"]);
     });
 
     it("admits a content whose pattern work is exactly the bound, and refuses the next value", () => {
@@ -323,7 +321,7 @@ describe("validateContent — a value of another type, by the refusal's own word
         const spec = list({ type: "string", pattern: "a{64}" });
         const value = "a".repeat(1024);
         expect(validateContent({ v: Array.from({ length: 128 }, () => value) }, spec).ok).toBe(true);
-        expect(messages(validateContent({ v: Array.from({ length: 129 }, () => value) }, spec))).toEqual(["$ content too long for its patterns"]);
+        expect(messagesOf(validateContent({ v: Array.from({ length: 129 }, () => value) }, spec))).toEqual(["$ content too long for its patterns"]);
     });
 
     it("admits a content whose pattern work is the bound to the unit, and refuses one unit more", () => {
@@ -335,13 +333,13 @@ describe("validateContent — a value of another type, by the refusal's own word
         ]);
         const v = Array.from({ length: 127 }, () => "a".repeat(1024));
         expect(validateContent({ v, w: "a".repeat(1 << 17) }, spec).ok).toBe(true);
-        expect(messages(validateContent({ v, w: "a".repeat((1 << 17) + 1) }, spec))).toEqual(["$ content too long for its patterns"]);
+        expect(messagesOf(validateContent({ v, w: "a".repeat((1 << 17) + 1) }, spec))).toEqual(["$ content too long for its patterns"]);
     });
 
     it("refuses a null value of a field, optional or required: null is no absence", () => {
         // A JSON text holds null, so a content parsed from one can carry it.
-        expect(messages(validateContent({ v: null }, parsedSpecWith([{ name: "v", type: "string", required: false }])))).toEqual(["$.v expected string, got object"]);
-        expect(messages(validateContent({ v: null }, parsedSpecWith([{ name: "v", type: "integer", required: true }])))).toEqual(["$.v expected integer, got object"]);
+        expect(messagesOf(validateContent({ v: null }, parsedSpecWith([{ name: "v", type: "string", required: false }])))).toEqual(["$.v expected string, got object"]);
+        expect(messagesOf(validateContent({ v: null }, parsedSpecWith([{ name: "v", type: "integer", required: true }])))).toEqual(["$.v expected integer, got object"]);
     });
 
     it("reads a null bound of a spec built in code as zero, never as no bound", () => {
@@ -358,13 +356,13 @@ describe("validateContent — a value of another type, by the refusal's own word
             { name: "v", type: "array", required: true, items: { type: "string", formatFromField: "std", format: "geohash" } },
         ]);
         expect(validateContent({ v: ["9q8yy"] }, spec).ok).toBe(true);
-        expect(messages(validateContent({ v: ["9q8yyk8ytpxr"] }, spec)).join()).toContain("a public geohash carries at most");
+        expect(messagesOf(validateContent({ v: ["9q8yyk8ytpxr"] }, spec)).join()).toContain("a public geohash carries at most");
     });
 
     it("words the refusal of a code finer than its cap by its own standard", () => {
         const spec = one({ type: "string", format: "h3" });
         expect(validateContent({ v: "8828308281fffff" }, spec).ok).toBe(true);
-        expect(messages(validateContent({ v: "8928308280fffff" }, spec)))
+        expect(messagesOf(validateContent({ v: "8928308280fffff" }, spec)))
             .toEqual(["$.v a public h3 code carries at most resolution 8; this one carries 9"]);
     });
 });

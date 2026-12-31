@@ -9,6 +9,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import type { Hex } from "viem";
 import { parseClauseSpec, type ClauseSpec } from "../src/clauses/index.js";
+import type { validateContent } from "../src/clauses/validate.js";
 import { computeClauseKey } from "../src/discovery.js";
 import { composeAuthoredAgreements, composeAuthoredProcessDesign, parseProjectionHints, type ProjectionSpecView, type SpecSource } from "../src/projection.js";
 import type { RegisteredAgreement } from "../src/process.js";
@@ -139,3 +140,7 @@ export function specSourceWithRegistrations(
 ): SpecSource {
     return specSourceOf([...base.list(), ...extra]);
 }
+
+/** Each refusal of a content as its path and its words, and none for a content the clause takes. */
+export const messagesOf = (result: ReturnType<typeof validateContent>): string[] =>
+    result.ok ? [] : result.errors.map((e) => `${e.path} ${e.message}`);

@@ -14,10 +14,10 @@ import { deriveProcessDesignSlug } from "../src/process.js";
 import { generateOrderKeypair, SEALING_KEY_SCHEME } from "../src/handoff/index.js";
 import type { Agreement } from "../src/agreement.js";
 import { ANVIL_ACCOUNTS } from "../../test/fixtures/anvilAccounts.js";
-import { BUYER, SELLER, CHAIN_ID, HIGH_ADDRESS, LOW_ADDRESS } from "./parties.js";
+import { BUYER, SELLER, CHAIN_ID, HIGH_ADDRESS, LOW_ADDRESS, USDC } from "./parties.js";
 
 const HASH = `0x${"ab".repeat(32)}` as const;
-const SUBJECT = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48" as const;
+const SUBJECT = USDC;
 /** One binding of the subject to the design `HASH`, `extra` naming what a test adds or changes. */
 const binding = (extra: Record<string, unknown> = {}) => ({ bindingId: "b-1", subjectAddress: SUBJECT, processDesignHash: HASH, ...extra });
 

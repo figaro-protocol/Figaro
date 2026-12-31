@@ -10,15 +10,13 @@ import { coreEvents, madeUpCommitted, oneOrderResolved } from "./coreLogs.js";
 import type { Agreement } from "../src/agreement.js";
 import type {
     Hex,
-    Address,
     OrderCommittedEvent,
     OrderResolvedEvent,
 } from "../src/types.js";
 import { keyOf } from "./specFixtures.js";
-import { BUYER, SELLER } from "./parties.js";
+import { BUYER, SELLER, USDC as TOKEN } from "./parties.js";
 import { upperHex, word } from "./hex.js";
 
-const TOKEN = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48" as Address;
 
 const PROC_A = ("0x" + "a".repeat(64)) as Hex;
 const PROC_B = ("0x" + "b".repeat(64)) as Hex;

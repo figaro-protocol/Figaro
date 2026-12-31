@@ -4,19 +4,21 @@
  */
 import { describe, expect, it } from "vitest";
 import { APPROVE_SELECTOR, parseAmount, validatePolicy } from "../src/signer/policy.js";
-import { CHAIN_ID, CORE, RETIRED_VERIFIER, TOKEN, VERIFIER as OTHER } from "./parties.js";
+import { CORE, RETIRED_VERIFIER, TOKEN, VERIFIER as OTHER, ZERO_ADDRESS } from "./parties.js";
+import { RAW_POLICY } from "./signerFixtures.js";
 import { upperHex } from "./hex.js";
 
 const lower = (s: string) => s.toLowerCase();
 
+/** `RAW_POLICY` over addresses and a selector written with capitals, for a test to change. */
 const base = () => ({
-    chainId: CHAIN_ID,
+    ...RAW_POLICY,
     verifyingContracts: [CORE],
     contracts: { [CORE]: ["0xABCDEF01"], [TOKEN]: [APPROVE_SELECTOR] } as Record<string, unknown>,
     token: TOKEN as string,
-    ceilings: { perAction: "5", perPeriod: "50", periodSecs: 3600 } as Record<string, unknown>,
-    egress: ["https://rpc.example"] as unknown[],
-    rpcUrl: "https://rpc.example" as unknown,
+    ceilings: { ...RAW_POLICY.ceilings } as Record<string, unknown>,
+    egress: [...RAW_POLICY.egress] as unknown[],
+    rpcUrl: RAW_POLICY.rpcUrl as unknown,
 });
 type Raw = ReturnType<typeof base>;
 
@@ -34,13 +36,10 @@ describe("signer policy — what it returns", () => {
         expect(validatePolicy(base())).toStrictEqual({
             ok: true,
             policy: {
-                chainId: CHAIN_ID,
+                ...RAW_POLICY,
                 verifyingContracts: [lower(CORE)],
                 contracts: { [lower(CORE)]: ["0xabcdef01"], [lower(TOKEN)]: [APPROVE_SELECTOR] },
                 token: lower(TOKEN),
-                ceilings: { perAction: "5", perPeriod: "50", periodSecs: 3600 },
-                egress: ["https://rpc.example"],
-                rpcUrl: "https://rpc.example",
             },
         });
     });
@@ -129,8 +128,7 @@ describe("signer policy — each defect by its one error", () => {
     });
 
     it("the same on a token whose address is all zeros", () => {
-        const zero = `0x${"0".repeat(40)}`;
-        expect(errorsOf((p) => { p.token = zero; p.contracts[zero] = ["0xa9059cbb"]; })).toHaveLength(1);
+        expect(errorsOf((p) => { p.token = ZERO_ADDRESS; p.contracts[ZERO_ADDRESS] = ["0xa9059cbb"]; })).toHaveLength(1);
     });
 
     it("ceilings that are no object, or an amount that is no decimal string", () => {
@@ -144,9 +142,9 @@ describe("signer policy — each defect by its one error", () => {
 
     it("a ceiling for one action above the period's, a period ceiling of zero included", () => {
         const refusal = "ceilings.perAction must not exceed ceilings.perPeriod";
-        expect(errorsOf(withCeilings({ perAction: "51" }))).toEqual([refusal]);
+        expect(errorsOf(withCeilings({ perAction: "51", perPeriod: "50" }))).toEqual([refusal]);
         expect(errorsOf(withCeilings({ perAction: "1", perPeriod: "0" }))).toEqual([refusal]);
-        expect(errorsOf(withCeilings({ perAction: "50" }))).toEqual([]);
+        expect(errorsOf(withCeilings({ perAction: "50", perPeriod: "50" }))).toEqual([]);
     });
 
     it("an egress that is no list, or an entry that is no origin", () => {
