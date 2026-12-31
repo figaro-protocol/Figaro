@@ -84,19 +84,18 @@ function coreLog(at: LogPlace, eventName: string, args: Record<string, unknown>)
     return { logIndex: 0, ...place, ...encodeCoreEvent(address, eventName, args) } as unknown as Log;
 }
 
+/** What an `OrderCommitted` log carries beside the order and its process, unless the test gives its own. */
+export const LOGGED_ORDER = {
+    buyer: BUYER, seller: SELLER, token: TOKEN, payment: 10n, runningTotal: 10n, checkoutHash: word(0xc0), salt: 1n, commitDeadline: 2n,
+};
+
 /** An `OrderCommitted` log. The order and its process are named; every other
- *  field has the value below unless the test gives its own. */
+ *  field has its value in `LOGGED_ORDER` unless the test gives its own. */
 export function orderCommittedLog(
     at: LogPlace,
-    order: { orderHash: Hex; processId: Hex } & Partial<{
-        buyer: Address; seller: Address; token: Address; payment: bigint; runningTotal: bigint;
-        checkoutHash: Hex; salt: bigint; commitDeadline: bigint;
-    }>,
+    order: { orderHash: Hex; processId: Hex } & Partial<typeof LOGGED_ORDER>,
 ): Log {
-    return coreLog(at, "OrderCommitted", {
-        buyer: BUYER, seller: SELLER, token: TOKEN, payment: 10n, runningTotal: 10n,
-        checkoutHash: word(0xc0), salt: 1n, commitDeadline: 2n, ...order,
-    });
+    return coreLog(at, "OrderCommitted", { ...LOGGED_ORDER, ...order });
 }
 
 /** An `OrderResolved` log. */

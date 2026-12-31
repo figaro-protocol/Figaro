@@ -12,46 +12,24 @@
  * answers are stood in for; the relay client is the real `SequencerClient`.
  */
 import { describe, it, expect } from "vitest";
-import type { Log, PublicClient, WalletClient } from "viem";
+import type { Log } from "viem";
 import { FigaroContext } from "../src/agent/context.js";
 import { proposeActions } from "../src/agent/proposer.js";
-import type { ResolveProcessAction, AttestAction } from "../src/agent/proposer.js";
 import { executeAction } from "../src/agent/autonomous.js";
 import { SequencerClient } from "../src/agent/sequencer.js";
 import {
-    buildDomain, computeCommitmentProcessId, computeOrderHash, orderToCommitment, ZERO_PROCESS_ID,
+    buildDomain, computeOrderHash, ZERO_PROCESS_ID,
 } from "../src/commitments.js";
-import type { Address, Commitment, FigaroAddresses, Hex } from "../src/types.js";
-import { logClient, orderCommittedLog } from "./coreLogs.js";
+import type { Address, FigaroAddresses, Hex } from "../src/types.js";
+import { LOGGED_ORDER, logClient, orderCommittedLog } from "./coreLogs.js";
 import { word } from "./hex.js";
+import { attestAction, attestationOf, chainPub, recordingWallet, resolveAction, rootUnder, TX } from "./recordingWallet.js";
 import { narrow } from "../../test/fixtures/narrow.js";
-import { BUYER, CHAIN_ID, CORE, RETIRED_VERIFIER, SELLER, TOKEN, VERIFIER, COORDINATOR } from "./parties.js";
-
-const SIG = `0x${"ab".repeat(64)}1b` as Hex;
-const TX = `0x${"11".repeat(32)}` as Hex;
+import { BUYER, CHAIN_ID, CORE, RETIRED_VERIFIER, SELLER, VERIFIER, COORDINATOR } from "./parties.js";
 
 /** An `OrderCommitted` log under `address`: the root of process `processId`. */
 const committed = (address: Address, orderHash: Hex, processId: Hex, blockNumber: bigint): Log =>
     orderCommittedLog({ address, blockNumber, transactionHash: word(0xf0) }, { orderHash, processId });
-
-/** A wallet that records every typed-data signature and every write. */
-function recordingWallet(address: Address) {
-    const signed: Array<{ domain: unknown; primaryType: string; message: Record<string, unknown> }> = [];
-    const writes: Array<{ address: Address; functionName: string }> = [];
-    const wallet = {
-        chain: null,
-        account: { address },
-        signTypedData: async (req: { domain: unknown; primaryType: string; message: Record<string, unknown> }) => {
-            signed.push(req);
-            return SIG;
-        },
-        writeContract: async (req: { address: Address; functionName: string }) => {
-            writes.push(req);
-            return TX;
-        },
-    } as unknown as WalletClient;
-    return { wallet, signed, writes };
-}
 
 /** The real relay client over a recorded HTTP exchange that admits every operation. */
 function recordingRelay() {
@@ -112,15 +90,9 @@ describe("proposeActions carries the process's path on every action", () => {
     });
 });
 
-/** A batched root order, as the verifier emits it: its process id is the
- *  commitment's digest under the verifier's domain. */
-function batchedRoot(verifier: Address = VERIFIER): { signed: Commitment; asEvent: Commitment; processId: Hex } {
-    const ctx = { processId: ZERO_PROCESS_ID, buyer: BUYER, seller: SELLER, token: TOKEN, payment: 10n, runningTotal: 10n, checkoutHash: word(0xc0), salt: 1n, commitDeadline: 2n };
-    const processId = computeCommitmentProcessId(ctx, CHAIN_ID, verifier);
-    return { signed: ctx, asEvent: { ...ctx, processId }, processId };
-}
-
-const chainPub = { getChainId: async () => CHAIN_ID } as unknown as PublicClient;
+/** The root the synced logs carry, under `contract`: a batched root's process
+ *  id is the commitment's digest under the verifier's domain. */
+const loggedRoot = (contract: Address = VERIFIER) => rootUnder(contract, { ...LOGGED_ORDER, processId: ZERO_PROCESS_ID });
 
 describe("a process a batch verifier the deployment replaced holds", () => {
     const WITH_REPLACED: FigaroAddresses = { ...BOTH, retiredBatchVerifiers: [RETIRED_VERIFIER] };
@@ -151,20 +123,20 @@ describe("a process a batch verifier the deployment replaced holds", () => {
     });
 
     it("the buyer's resolve is signed under the replaced verifier's domain, its root restored under that domain", async () => {
-        const { signed, asEvent, processId } = batchedRoot(RETIRED_VERIFIER);
-        const action = { type: "resolve-process", description: "", path: "batch", batchVerifier: RETIRED_VERIFIER, processId, caller: BUYER, commitments: [asEvent], settlements: [], totalBuyerPayout: 0n, totalSellerPayout: 0n } as ResolveProcessAction;
-        const { wallet, signed: sigs, writes } = recordingWallet(BUYER);
+        const { signed, asEvent, processId } = loggedRoot(RETIRED_VERIFIER);
+        const action = resolveAction(processId, [asEvent], { path: "batch", batchVerifier: RETIRED_VERIFIER });
+        const { wallet, signed: sigs, calls } = recordingWallet(BUYER);
         const { relay, bodies } = recordingRelay();
 
         expect(await executeAction(wallet, chainPub, WITH_REPLACED, action, {}, { relay })).toEqual({ sent: "relay", operationId: 7 });
-        expect(writes).toEqual([]);
+        expect(calls).toEqual([]);
         expect(sigs.map((sig) => sig.domain)).toEqual([buildDomain(CHAIN_ID, RETIRED_VERIFIER)]);
         expect((bodies[0].Resolve.commitments as Array<{ process_id: Hex }>)[0].process_id).toBe(signed.processId);
     });
 
     it("an action naming a verifier the deployment does not hold signs nothing", async () => {
-        const { asEvent, processId } = batchedRoot(RETIRED_VERIFIER);
-        const action = { type: "resolve-process", description: "", path: "batch", batchVerifier: RETIRED_VERIFIER, processId, caller: BUYER, commitments: [asEvent], settlements: [], totalBuyerPayout: 0n, totalSellerPayout: 0n } as ResolveProcessAction;
+        const { asEvent, processId } = loggedRoot(RETIRED_VERIFIER);
+        const action = resolveAction(processId, [asEvent], { path: "batch", batchVerifier: RETIRED_VERIFIER });
         const { wallet, signed: sigs } = recordingWallet(BUYER);
         const { relay, bodies } = recordingRelay();
 
@@ -177,15 +149,15 @@ describe("a process a batch verifier the deployment replaced holds", () => {
 
 describe("executeAction on a batched process", () => {
     it("with a relay: the buyer's resolve is signed under the verifier's domain and sent to the relay, never to FigaroCore", async () => {
-        const { signed, asEvent, processId } = batchedRoot();
-        const action = { type: "resolve-process", description: "", path: "batch", processId, caller: BUYER, commitments: [asEvent], settlements: [], totalBuyerPayout: 0n, totalSellerPayout: 0n } as ResolveProcessAction;
-        const { wallet, signed: sigs, writes } = recordingWallet(BUYER);
+        const { signed, asEvent, processId } = loggedRoot();
+        const action = resolveAction(processId, [asEvent], { path: "batch" });
+        const { wallet, signed: sigs, calls } = recordingWallet(BUYER);
         const { relay, bodies, urls } = recordingRelay();
 
         const result = await executeAction(wallet, chainPub, BOTH, action, {}, { relay });
 
         expect(result).toEqual({ sent: "relay", operationId: 7 });
-        expect(writes).toEqual([]);
+        expect(calls).toEqual([]);
         expect(sigs).toHaveLength(1);
         expect(sigs[0].primaryType).toBe("ResolveProcess");
         expect(sigs[0].domain).toEqual(buildDomain(CHAIN_ID, VERIFIER));
@@ -199,16 +171,16 @@ describe("executeAction on a batched process", () => {
     });
 
     it("with a relay: the seller's attestation is signed for the verifier's order id and sent to the relay, never to the coordinator", async () => {
-        const { signed, processId } = batchedRoot();
-        const action = { type: "attest-as-seller", description: "", path: "batch", processId, attester: SELLER, orderHashes: [] } as AttestAction;
-        const attestation = { target: signed, clauseId: word(0xdd), stage: 1, clauseDataHash: word(0xcd), proof: [word(0x99)], contentRef: word(0xce) };
-        const { wallet, signed: sigs, writes } = recordingWallet(SELLER);
+        const { signed, processId } = loggedRoot();
+        const action = attestAction("attest-as-seller", processId, SELLER, { path: "batch" });
+        const attestation = attestationOf(signed, { proof: [word(0x99)] });
+        const { wallet, signed: sigs, calls } = recordingWallet(SELLER);
         const { relay, bodies } = recordingRelay();
 
         const result = await executeAction(wallet, chainPub, BOTH, action, { attestation }, { relay });
 
         expect(result).toEqual({ sent: "relay", operationId: 7 });
-        expect(writes).toEqual([]);
+        expect(calls).toEqual([]);
         expect(sigs[0].primaryType).toBe("AttestSeller");
         expect(sigs[0].domain).toEqual(buildDomain(CHAIN_ID, VERIFIER));
         expect(sigs[0].message).toEqual({ orderHash: computeOrderHash(signed, CHAIN_ID, VERIFIER), clauseId: word(0xdd), stage: 1, contentRef: word(0xce) });
@@ -219,25 +191,25 @@ describe("executeAction on a batched process", () => {
     });
 
     it("with a relay: the buyer's attestation names the verifier's process id and goes to the relay", async () => {
-        const { signed, processId } = batchedRoot();
-        const action = { type: "attest-as-buyer", description: "", path: "batch", processId, attester: BUYER, orderHashes: [] } as AttestAction;
-        const attestation = { target: signed, clauseId: word(0xdd), stage: 2, clauseDataHash: word(0xcd), proof: [], contentRef: word(0xce) };
-        const { wallet, signed: sigs, writes } = recordingWallet(BUYER);
+        const { signed, processId } = loggedRoot();
+        const action = attestAction("attest-as-buyer", processId, BUYER, { path: "batch" });
+        const attestation = attestationOf(signed, { stage: 2 });
+        const { wallet, signed: sigs, calls } = recordingWallet(BUYER);
         const { relay, bodies } = recordingRelay();
 
         await executeAction(wallet, chainPub, BOTH, action, { attestation }, { relay });
 
-        expect(writes).toEqual([]);
+        expect(calls).toEqual([]);
         expect(sigs[0].primaryType).toBe("AttestBuyer");
         expect(sigs[0].message.processId).toBe(processId);
         expect(Object.keys(bodies[0])).toEqual(["AttestAsBuyer"]);
     });
 
     it("without a relay: nothing is signed or sent, and the result says the process is on the batch path", async () => {
-        const { asEvent, processId } = batchedRoot();
-        const resolve = { type: "resolve-process", description: "", path: "batch", processId, caller: BUYER, commitments: [asEvent], settlements: [], totalBuyerPayout: 0n, totalSellerPayout: 0n } as ResolveProcessAction;
-        const attest = { type: "attest-as-seller", description: "", path: "batch", processId, attester: SELLER, orderHashes: [] } as AttestAction;
-        const { wallet, signed: sigs, writes } = recordingWallet(BUYER);
+        const { asEvent, processId } = loggedRoot();
+        const resolve = resolveAction(processId, [asEvent], { path: "batch" });
+        const attest = attestAction("attest-as-seller", processId, SELLER, { path: "batch" });
+        const { wallet, signed: sigs, calls } = recordingWallet(BUYER);
 
         for (const action of [resolve, attest]) {
             const result = await executeAction(wallet, chainPub, BOTH, action);
@@ -246,21 +218,20 @@ describe("executeAction on a batched process", () => {
             expect(nothing.reason).toBe("batch-path-without-relay");
             expect(nothing.detail).toMatch(/batch path/);
         }
-        expect(writes).toEqual([]);
+        expect(calls).toEqual([]);
         expect(sigs).toEqual([]);
     });
 
     it("a direct process: the resolve is written to FigaroCore as before, and the relay is not asked", async () => {
-        const root = orderToCommitment({ orderHash: word(0x11), processId: ZERO_PROCESS_ID, buyer: BUYER, seller: SELLER, token: TOKEN, payment: 10n, runningTotal: 10n, checkoutHash: word(0xc0), salt: 1n, commitDeadline: 2n, state: 0, blockNumber: 1 });
-        const derived = computeCommitmentProcessId(root, CHAIN_ID, CORE);
-        const action = { type: "resolve-process", description: "", path: "direct", processId: derived, caller: BUYER, commitments: [{ ...root, processId: derived }], settlements: [], totalBuyerPayout: 0n, totalSellerPayout: 0n } as ResolveProcessAction;
-        const { wallet, signed: sigs, writes } = recordingWallet(BUYER);
+        const { asEvent, processId } = loggedRoot(CORE);
+        const action = resolveAction(processId, [asEvent], { path: "direct" });
+        const { wallet, signed: sigs, calls } = recordingWallet(BUYER);
         const { relay, urls } = recordingRelay();
 
         const result = await executeAction(wallet, chainPub, BOTH, action, {}, { relay });
 
         expect(result).toEqual({ sent: "transaction", hash: TX });
-        expect(writes.map((w) => [w.address, w.functionName])).toEqual([[CORE, "resolveProcess"]]);
+        expect(calls.map((w) => [w.address, w.functionName])).toEqual([[CORE, "resolveProcess"]]);
         expect(sigs).toEqual([]);
         expect(urls).toEqual([]);
     });

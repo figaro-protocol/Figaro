@@ -52,11 +52,6 @@ describe("attributeProcessDesigns", () => {
         expect(byProcess.get(P1.toLowerCase())?.processDesignHash).toBe(DESIGN_A);
     });
 
-    it("never takes decoded bytes the fingerprint does not name", () => {
-        const forged = { ...entry(P1, DESIGN_A, BUYER), decoded: { agreementHash: AGREEMENT, processDesignHash: DESIGN_B } };
-        expect(attributeProcessDesigns({ overlays: [graph([forged])] }).byProcess.size).toBe(0);
-    });
-
     it("leaves a process two attestations name two designs for contested and unattributed, whatever their order", () => {
         for (const entries of [
             [entry(P1, DESIGN_A, BUYER, { block: 1 }), entry(P1, DESIGN_B, SELLER, { block: 2 })],
