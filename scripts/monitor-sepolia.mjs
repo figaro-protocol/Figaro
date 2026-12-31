@@ -53,6 +53,7 @@ import { sepolia } from "viem/chains";
 import { DEFAULT_LOG_CHUNK_SIZE, ERC20_ABI, calculateBonds, fetchLogsChunked } from "../sdk/dist/index.js";
 import { SequencerClient } from "../sdk/dist/agent/index.js";
 import { noCode } from "./no-code.mjs";
+import { errorText } from "./url-host.mjs";
 
 const CHAIN_ID = Number(process.env.CHAIN_ID ?? "11155111");
 const RPC_URL = process.env.RPC_URL || "https://ethereum-sepolia-rpc.publicnode.com";
@@ -142,7 +143,7 @@ if (RELAYS.length > 0) {
         } catch (e) {
             alert("notice", `relay-unreachable-${url}`,
                 `Monitor: the relay at ${url} did not report its queue`,
-                `\`GET /status\` failed: ${e instanceof Error ? e.message : String(e)}. Work it holds cannot be seen, and a relay that is down resolves nothing.`);
+                `\`GET /status\` failed: ${errorText(e)}. Work it holds cannot be seen, and a relay that is down resolves nothing.`);
             continue;
         }
         const queued = status.pending_ops;

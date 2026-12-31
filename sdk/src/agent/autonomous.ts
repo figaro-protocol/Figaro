@@ -17,7 +17,8 @@ import type { WalletClient, PublicClient } from "viem";
 import { keccak256 } from "viem";
 import { CORE_ABI, ATTESTATION_COORDINATOR_ABI } from "../abis.js";
 import { validateContent, encodeContentFromSpec, contentFieldsFor, fieldSetRuleErrors, formatValidationErrors, type ClauseSpec } from "../clauses/index.js";
-import { isZeroBlindingValue, withFreshBlinding } from "../projection.js";
+import { isZeroBlindingValue } from "../agreement.js";
+import { withFreshBlinding } from "../projection.js";
 import { commitWithOrderFee } from "../orderFee.js";
 import { batchVerifiersOf } from "../events.js";
 import {

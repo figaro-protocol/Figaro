@@ -19,7 +19,7 @@ import {
     type Address, type Hex, type PublicClient, type TransactionSerializable,
 } from "viem";
 import { keyCustody, type SignerCustody } from "./custody.js";
-import { traceBalanceDelta } from "../balanceTrace.js";
+import { errorLine, traceBalanceDelta } from "../balanceTrace.js";
 import {
     evaluateSimulation, evaluateTransaction, evaluateTypedData,
     type GateDecision, type SimulationOutcome, type TypedDataRequest,
@@ -133,7 +133,7 @@ export function createSignerDaemon(opts: SignerDaemonOptions): SignerDaemon {
         try {
             await publicClient.call({ account: account.address, to: tx.to, data: tx.data, value: tx.value });
         } catch (e) {
-            return { reverted: true, revertReason: e instanceof Error ? e.message.split("\n")[0] : String(e) };
+            return { reverted: true, revertReason: errorLine(e) };
         }
         return { reverted: false, ...(await traceTokenDelta(publicClient, account.address, policy.token, tx)) };
     });

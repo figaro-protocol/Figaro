@@ -101,7 +101,7 @@ import {
     toFunctionSelector, zeroAddress, type Address, type Hex,
 } from "viem";
 import { ERC20_ABI } from "./abis.js";
-import { isBytes32Hex } from "./types.js";
+import { isBytes32Hex, isBytesHex, isPlainRecord } from "./types.js";
 import { isMethodUnserved, rpcFailureLine, traceBalanceDelta, transferRefusal, type BalanceTraceClient } from "./balanceTrace.js";
 import { contractRefusal } from "./contractRefusal.js";
 import type { TruthBoundary } from "./derive/truth.js";
@@ -264,16 +264,13 @@ function boolWord(data: unknown): boolean | null {
     return n === 0n ? false : n === 1n ? true : null;
 }
 
-/** `0x` followed by whole bytes: the form of code and of a call's data. */
-const WHOLE_BYTES = /^0x([0-9a-fA-F]{2})*$/;
-
 type CallAnswer = { kind: "answered"; data: Hex } | { kind: "reverted" } | { kind: "failed"; reason: string };
 
 async function ethCall(client: TokenReportClient, to: Address, data: Hex, block: Hex): Promise<CallAnswer> {
     try {
         const out = await client.request({ method: "eth_call", params: [{ to, data }, block] } as never);
-        if (typeof out !== "string" || !WHOLE_BYTES.test(out)) return { kind: "failed", reason: `eth_call answered ${String(out)}` };
-        return { kind: "answered", data: out as Hex };
+        if (!isBytesHex(out)) return { kind: "failed", reason: `eth_call answered ${String(out)}` };
+        return { kind: "answered", data: out };
     } catch (e) {
         // A revert only: a call that ends on the INVALID instruction stays a
         // call that could not be made, so its property reads "not determined".
@@ -285,8 +282,8 @@ async function ethCall(client: TokenReportClient, to: Address, data: Hex, block:
 async function readCode(client: TokenReportClient, address: Address, block: Hex): Promise<{ code: Hex } | { reason: string }> {
     try {
         const code = await client.request({ method: "eth_getCode", params: [address, block] } as never);
-        if (typeof code !== "string" || !WHOLE_BYTES.test(code)) return { reason: `eth_getCode answered ${String(code)}` };
-        return { code: code as Hex };
+        if (!isBytesHex(code)) return { reason: `eth_getCode answered ${String(code)}` };
+        return { code };
     } catch (e) {
         return { reason: `eth_getCode failed: ${rpcFailureLine(e)}` };
     }
@@ -505,7 +502,7 @@ type ProbeRun =
 
 /** Whether a simulated block's entry is a call's result: a JSON object. */
 function isCallResult(entry: unknown): entry is ProbedCall {
-    return typeof entry === "object" && entry !== null && !Array.isArray(entry);
+    return isPlainRecord(entry);
 }
 
 /** One simulated leg with `code` set at the holder and at the recipient.
@@ -566,10 +563,10 @@ async function runProbedLeg(
     if (call.status !== "0x1") {
         return { kind: "ran", call, refused: `reverted in eth_simulateV1${typeof call.error?.message === "string" ? `: ${call.error.message}` : ""}` };
     }
-    if (typeof call.returnData !== "string" || !WHOLE_BYTES.test(call.returnData)) {
+    if (!isBytesHex(call.returnData)) {
         return { kind: "failed", reason: "eth_simulateV1 answered the transfer with no return data" };
     }
-    return { kind: "ran", call, refused: transferRefusal(call.returnData as Hex) };
+    return { kind: "ran", call, refused: transferRefusal(call.returnData) };
 }
 
 /** The accounts whose probe code logged the marker in one call's logs. */

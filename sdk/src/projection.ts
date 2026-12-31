@@ -38,6 +38,7 @@
 import {
     canonicalize,
     computeCheckoutHash,
+    isZeroBlindingValue,
     topologyLeafBytes,
     withholdClauseContent,
     type Agreement,
@@ -1388,11 +1389,6 @@ export function assertPublicClauseValues(
     }
 }
 
-/** Whether a `bytes32-hex` blinding value is zero, which blinds nothing. */
-export function isZeroBlindingValue(value: string): boolean {
-    return /^0x0{64}$/i.test(value);
-}
-
 /** The blinding values of a clause's committed data that blind nothing: a
  *  zero value, and a value another clause of the same agreement carries (one
  *  guess would then confirm both). `seen` collects the values met so far in
@@ -1836,6 +1832,20 @@ export function composeOrderAgreement(args: {
     return { composed, agreementHash: agreementHashOf(composed) };
 }
 
+/** A designer's own words on a document, and the editorial fields of a process
+ *  design, in the order they are written. */
+const EDITORIAL_WORDS = ["name", "summary", "description"] as const;
+const EDITORIAL_FIELDS = [...EDITORIAL_WORDS, "imageURI", "imageAlt"] as const;
+
+/** Those of `fields` that `doc` holds: by default each one that is not undefined. */
+function heldText<K extends string>(
+    doc: { readonly [F in K]?: string },
+    fields: readonly K[],
+    held: (text: string | undefined) => boolean = (text) => text !== undefined,
+): { [F in K]?: string } {
+    return Object.fromEntries(fields.filter((f) => held(doc[f])).map((f) => [f, doc[f]])) as { [F in K]?: string };
+}
+
 /** Build the process design from the design's orders. Each canvas order
  *  becomes one agreement binding a registered agreement: EITHER a
  *  registered agreement bound as is (`registeredByOrderId`), OR the clauses
@@ -1864,7 +1874,7 @@ export function buildProcessDesign(args: {
     processDesignClauses?: Readonly<Record<Hex, Record<string, unknown>>>;
     specs: SpecSource;
 }): BuiltProcessDesign {
-    const { name, summary, description, imageURI, imageAlt, orders, clausesByOrderId, registeredByOrderId, processDesignClauses, specs } = args;
+    const { orders, clausesByOrderId, registeredByOrderId, processDesignClauses, specs } = args;
     // SCOPE VERIFICATION: a clause binds where its spec
     // declares — a process-design-scoped clause composed on an order (or an
     // agreement-scoped clause composed at process design level) is a build error,
@@ -1907,11 +1917,8 @@ export function buildProcessDesign(args: {
         return { id, agreementHash, clauses: {}, follows: parents };
     });
     const processDesign: ProcessDesign = {
-        ...(name ? { name } : {}),
-        ...(summary ? { summary } : {}),
-        ...(description ? { description } : {}),
-        ...(imageURI ? { imageURI } : {}),
-        ...(imageAlt ? { imageAlt } : {}),
+        // Editorial fields left empty are left out, not published as "".
+        ...heldText(args, EDITORIAL_FIELDS, (text) => Boolean(text)),
         ...(Object.keys(processDesignSelection).length > 0 ? { processDesignClauses: processDesignSelection } : {}),
         agreements: entries,
     };
@@ -1957,9 +1964,7 @@ export function composeAuthoredAgreement(
     }
     const { composed, agreementHash } = composeOrderAgreement({ clauses: doc.clauses, specs });
     const document: RegisteredAgreement = {
-        ...(doc.name !== undefined ? { name: doc.name } : {}),
-        ...(doc.summary !== undefined ? { summary: doc.summary } : {}),
-        ...(doc.description !== undefined ? { description: doc.description } : {}),
+        ...heldText(doc, EDITORIAL_WORDS),
         clauses: composed.clauses,
     };
     return { document, agreementHash };
@@ -2023,11 +2028,7 @@ export function composeAuthoredProcessDesign(
         return { id, agreementHash, clauses: {}, follows: parents };
     });
     const processDesign: ProcessDesign = {
-        ...(doc.name !== undefined ? { name: doc.name } : {}),
-        ...(doc.summary !== undefined ? { summary: doc.summary } : {}),
-        ...(doc.description !== undefined ? { description: doc.description } : {}),
-        ...(doc.imageURI !== undefined ? { imageURI: doc.imageURI } : {}),
-        ...(doc.imageAlt !== undefined ? { imageAlt: doc.imageAlt } : {}),
+        ...heldText(doc, EDITORIAL_FIELDS),
         ...(doc.faq !== undefined ? { faq: doc.faq } : {}),
         ...(doc.processDesignClauses !== undefined ? { processDesignClauses: composeProcessDesignClauses(doc.processDesignClauses, specs) } : {}),
         agreements: entries,

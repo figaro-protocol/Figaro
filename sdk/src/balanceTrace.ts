@@ -53,12 +53,17 @@ export function isMethodUnserved(e: unknown): boolean {
     return e.walk((err) => METHOD_UNSERVED_CODES.has((err as { code?: unknown }).code as number)) !== null;
 }
 
+/** The first line of an error's message; any other thrown value as text. */
+export function errorLine(e: unknown): string {
+    return e instanceof Error ? e.message.split("\n")[0] : String(e);
+}
+
 /** A request's failure in one line: viem's short message and details, or
  *  the first line of any other error. */
 export function rpcFailureLine(e: unknown): string {
     const why = e instanceof BaseError
         ? `${e.shortMessage}${e.details ? ` (${e.details})` : ""}`
-        : e instanceof Error ? e.message.split("\n")[0] : String(e);
+        : errorLine(e);
     return why.replace(/\s*\n\s*/g, " ");
 }
 

@@ -47,7 +47,7 @@ import { p256, p384, p521 } from "@noble/curves/nist";
 import { ed25519 } from "@noble/curves/ed25519";
 import { sha256, sha384, sha512 } from "@noble/hashes/sha2";
 import { bytesToHex } from "@noble/hashes/utils";
-import { b64UrlDecodeCanonical, b64UrlEncode } from "./handoff/ecdh.js";
+import { b64ToB64Url, b64UrlDecodeCanonical, b64UrlEncode } from "./handoff/ecdh.js";
 import { equalBytes } from "./types.js";
 
 /** A chain this reader cannot decide: the caller reports unchecked. */
@@ -265,8 +265,7 @@ export function x5cCertificates(x5c: unknown): Certificate[] {
         if (typeof entry !== "string" || entry.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(entry)) {
             throw new Error("an x5c entry is not base64");
         }
-        const url = entry.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-        const der = b64UrlDecodeCanonical(url);
+        const der = b64UrlDecodeCanonical(b64ToB64Url(entry));
         if (typeof der === "string") throw new Error("an x5c entry is not canonical base64");
         return readCertificate(der);
     });

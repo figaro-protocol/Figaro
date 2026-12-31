@@ -8,6 +8,7 @@
 //   urlHost("https://eth-sepolia.example.io/v2/KEY")  → "https://eth-sepolia.example.io"
 //   withUrlHosts(text)  → text with every URL in it cut to its scheme and host
 //   main().catch(failed("name"))  → the error so cut, and exit status 1
+//   errorText(thrown)   → a thrown value as text, for a script that goes on
 //
 // From a shell script, the URL goes in on standard input, never on the command
 // line, and the scheme and host come out on standard output:
@@ -34,13 +35,16 @@ export function withUrlHosts(text) {
     return String(text).replace(/\b[a-z][a-z0-9+.-]*:\/\/[^\s"'<>()]+/gi, (u) => urlHost(u));
 }
 
+/** What was thrown, as text: an error's message, or the value itself. */
+export const errorText = (thrown) => (thrown instanceof Error ? thrown.message : String(thrown));
+
 /** The end of a script that failed: the error on standard error under the
  *  script's name, every URL in it cut to its scheme and host, and exit
  *  status 1. For `main().catch(failed("name"))`: an RPC error quotes the
  *  endpoint, whose path or query can carry a key. */
 export function failed(name) {
     return (error) => {
-        console.error(`❌ ${name}: ${withUrlHosts(error instanceof Error ? error.message : String(error))}`);
+        console.error(`❌ ${name}: ${withUrlHosts(errorText(error))}`);
         process.exit(1);
     };
 }

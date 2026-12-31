@@ -42,7 +42,7 @@ import {
     safeRegexTest,
 } from "./safeRegex.js";
 import { GEOHASH_FORMAT, capOfDisposition, grainCapOf, grainOf } from "./grain.js";
-import { isPlainRecord, isBytes32Hex, isAddressHex, isDecimalIntegerString, isPlainRecord as isObject } from "../types.js";
+import { isPlainRecord, isBytes32Hex, isAddressHex, isBytesHex, isDecimalIntegerString } from "../types.js";
 
 export interface ValidationError {
     /** JSON-pointer-style path to the problem. */
@@ -65,16 +65,15 @@ export interface ValidateOptions {
     stage?: number;
 }
 
-const BYTES_HEX_RE = /^0x([0-9a-fA-F]{2})*$/;
 const ISO_DATETIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
 
 // The other value grammars this file applies each have one home, ../types.ts:
 //   - isDecimalIntegerString, the bigint grammar: a plain decimal integer,
 //     optionally negative, tighter than bare `BigInt()` (which coerces `""`,
 //     `"0x10"` and padded whitespace);
-//   - isBytes32Hex and isAddressHex, the two hex widths;
-//   - isPlainRecord (read here as `isObject`): a JSON object, never null and
-//     never an array.
+//   - isBytes32Hex and isAddressHex, the two hex widths, and isBytesHex,
+//     whole bytes of any length;
+//   - isPlainRecord: a JSON object, never null and never an array.
 // A reader's tool in any language applies the same grammars, so a value gets
 // one verdict whichever tool reads it.
 
@@ -159,7 +158,7 @@ function validateString(
         const matches =
             spec.format === "bytes32-hex" ? isBytes32Hex(value) :
             spec.format === "address-hex" ? isAddressHex(value) :
-            spec.format === "bytes-hex" ? BYTES_HEX_RE.test(value) :
+            spec.format === "bytes-hex" ? isBytesHex(value) :
             spec.format === "iso-datetime" ? ISO_DATETIME_RE.test(value) :
             true;
         if (!matches) {
@@ -264,7 +263,7 @@ function validateObject(
     errors: ValidationError[],
     work: PatternWork,
 ): void {
-    if (!isObject(value)) {
+    if (!isPlainRecord(value)) {
         errors.push({ path, message: `expected object, got ${typeof value}` });
         return;
     }
@@ -272,7 +271,7 @@ function validateObject(
     const defaults = siblingDefaults(spec.fields);
     for (const field of spec.fields) {
         known.add(field.name);
-        const childPath = path === "$" ? `$.${field.name}` : `${path}.${field.name}`;
+        const childPath = `${path}.${field.name}`;
         const childValue = ownValue(value, field.name);
         if (childValue === undefined) {
             if (field.required) {
@@ -287,7 +286,7 @@ function validateObject(
     // Reject unknown fields — clause is a closed contract.
     for (const key of Object.keys(value)) {
         if (!known.has(key)) {
-            const childPath = path === "$" ? `$.${key}` : `${path}.${key}`;
+            const childPath = `${path}.${key}`;
             errors.push({ path: childPath, message: `unknown field "${key}" not declared in clause` });
         }
     }

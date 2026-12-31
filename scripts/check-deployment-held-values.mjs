@@ -30,6 +30,7 @@
 //     no such value for this chain.
 
 import { same } from "./same-hex.mjs";
+import { errorText } from "./url-host.mjs";
 
 /**
  * `clauses`: `[{ key, uri, withdrawn }]`, one per registered clause key.
@@ -59,7 +60,7 @@ export async function checkHeldValues({ clauses, fetchSpec, clauseKeyOf, specHel
         try {
             derived = clauseKeyOf(spec);
         } catch (e) {
-            bad(label, `not read — the content at ${uri} is no clause spec (${e instanceof Error ? e.message : String(e)})`);
+            bad(label, `not read — the content at ${uri} is no clause spec (${errorText(e)})`);
             continue;
         }
         if (!same(derived, key)) {

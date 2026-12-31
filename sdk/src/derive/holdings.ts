@@ -26,7 +26,7 @@
  */
 
 import type { Address, Hex } from "../types.js";
-import { hexEqual, isPlainRecord, isBytes32Hex } from "../types.js";
+import { hexEqual, isPlainRecord, isBytes32Hex, isBytesHex } from "../types.js";
 import { canonicalContentHash, hashClauseData, type AgreementClause } from "../agreement.js";
 import { anchorAgreement, anchorAttestationContent } from "../anchored.js";
 import type { Unread } from "./scope.js";
@@ -91,8 +91,10 @@ export interface HoldingsCheck {
     unread: Unread[];
 }
 
-function asRecord(value: unknown): Record<string, unknown> {
-    return isPlainRecord(value) ? (value as Record<string, unknown>) : {};
+/** `value` as a record, or an empty one when it is none: its fields then all
+ *  read as missing. */
+function recordOrEmpty(value: unknown): Record<string, unknown> {
+    return isPlainRecord(value) ? value : {};
 }
 
 function asList(value: unknown): unknown[] {
@@ -100,12 +102,12 @@ function asList(value: unknown): unknown[] {
 }
 
 function checkReport(raw: unknown, record: HoldingsPublicRecord): CheckedReport | Unread {
-    const e = asRecord(raw);
+    const e = recordOrEmpty(raw);
     const orderHash = isBytes32Hex(e.orderHash) ? e.orderHash : undefined;
     if (!orderHash || !isBytes32Hex(e.clauseId) || !isStageNumber(e.stage) || !isBytes32Hex(e.contentRef)) {
         return { part: "a report", ...(orderHash ? { orderHash } : {}), reason: "its place or its fingerprint does not parse" };
     }
-    const content = typeof e.content === "string" && /^0x([0-9a-fA-F]{2})*$/.test(e.content) ? (e.content as Hex) : null;
+    const content = isBytesHex(e.content) ? e.content : null;
     if (!content || !anchorAttestationContent(content, e.contentRef)) {
         return { part: "a report", orderHash, reason: "its bytes do not hash to its fingerprint" };
     }
@@ -118,13 +120,13 @@ function checkReport(raw: unknown, record: HoldingsPublicRecord): CheckedReport 
 }
 
 function checkCommitted(raw: unknown, record: HoldingsPublicRecord): CheckedCommittedClause | Unread {
-    const e = asRecord(raw);
+    const e = recordOrEmpty(raw);
     const part = "a committed private clause";
     if (!isBytes32Hex(e.checkoutHash) || !isBytes32Hex(e.clauseKey) || !isBytes32Hex(e.dataHash)) {
         return { part, reason: "its place does not parse" };
     }
     const { checkoutHash, clauseKey, dataHash } = e;
-    const clauseEntry = asRecord(e.clauseEntry) as unknown as AgreementClause;
+    const clauseEntry = recordOrEmpty(e.clauseEntry) as unknown as AgreementClause;
     let hash: Hex | null = null;
     try {
         if (clauseEntry.data !== undefined && clauseEntry.dataHash === undefined && typeof clauseEntry.clause === "string") {
@@ -149,9 +151,9 @@ function checkCommitted(raw: unknown, record: HoldingsPublicRecord): CheckedComm
 }
 
 function checkCapture(raw: unknown): CheckedCapture | Unread {
-    const e = asRecord(raw);
+    const e = recordOrEmpty(raw);
     const part = "a raw device capture";
-    const captured = asRecord(e.raw);
+    const captured = recordOrEmpty(e.raw);
     if (typeof e.uri !== "string" || e.uri === "" || !isBytes32Hex(e.rawCaptureHash) || !isBytes32Hex(captured.blinding)) {
         return { part, reason: "its address, its hash or its blinding value does not parse" };
     }
@@ -174,7 +176,7 @@ function checkCapture(raw: unknown): CheckedCapture | Unread {
  * captures). A list the copy lacks is read as empty.
  */
 export function checkHoldings(copy: unknown, owner: HoldingsOwner, record: HoldingsPublicRecord): HoldingsCheck {
-    const file = asRecord(copy);
+    const file = recordOrEmpty(copy);
     const out: HoldingsCheck = { refusal: null, reports: [], committed: [], captures: [], unread: [] };
     if (
         file.chainId !== owner.chainId ||

@@ -22,7 +22,7 @@
 // holds only that the helper and the
 // recipe name the same fields.
 
-const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
+import { isAddressHex } from "./same-hex.mjs";
 
 /** The record keys the helper hashes, sorted: the quoted names between its
  *  `fingerprint-fields:start` and `fingerprint-fields:end` markers. */
@@ -60,7 +60,7 @@ export function fingerprintCheck(helperSource, record, expected) {
     for (const field of fields) {
         const raw = record[field];
         if (isHeld(raw)) {
-            if (typeof raw !== "string" || !ADDRESS_RE.test(raw)) failures.push({ field, value: String(raw) });
+            if (!isAddressHex(raw)) failures.push({ field, value: String(raw) });
         } else if (named.includes(field)) {
             withheld.push(field);
         } else {
