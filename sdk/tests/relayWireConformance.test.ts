@@ -20,7 +20,7 @@ import { Ajv2020 } from "ajv/dist/2020.js";
 import schema from "../src/agent/relay-wire.schema.json" with { type: "json" };
 import {
     RELAY_WIRE_FORMAT_VERSION,
-        SequencerError,
+    SequencerError,
     parseSequencerQuote,
     type SequencerPayment,
 } from "../src/agent/sequencer.js";

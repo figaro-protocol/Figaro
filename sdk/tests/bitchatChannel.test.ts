@@ -14,7 +14,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { privateKeyToAccount } from "viem/accounts";
 import { bytesToHex, hexToBytes } from "viem";
 import {
-        BitchatFrameError,
+    BitchatFrameError,
     BitchatReassembler,
     BITCHAT_FRAGMENT_TYPE,
     decodeBitchatPacket,

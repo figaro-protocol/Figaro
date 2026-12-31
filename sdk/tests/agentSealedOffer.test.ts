@@ -21,9 +21,9 @@ import { type Address, type Hex } from "viem";
 import { HttpChannel, makeHttpOfferResponder } from "../src/agent/httpChannel.js";
 import { A2aChannel, makeA2aOfferResponder } from "../src/agent/a2aChannel.js";
 import {
-        BitchatReassembler,
+    BitchatReassembler,
     decodeBitchatPacket,
-        MAX_BITCHAT_OFFER_PACKET_BYTES,
+    MAX_BITCHAT_OFFER_PACKET_BYTES,
 } from "../src/agent/bitchatChannel.js";
 import type { CommitmentPayload, OfferHandler } from "../src/agent/coordination.js";
 import { MAX_COMMITMENT_PAYLOAD_BYTES, serializeCommitmentPayload } from "../src/agent/coordination.js";

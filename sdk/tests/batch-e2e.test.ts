@@ -34,7 +34,7 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import {
     createPublicClient,
-        http,
+    http,
     keccak256,
     hashTypedData,
     stringToHex,
@@ -52,7 +52,7 @@ import * as path from "node:path";
 import {
     BATCH_VERIFIER_ABI,
     CORE_ABI,
-        computeOrderHash,
+    computeOrderHash,
     buildSignedClauseInclusionProof,
     computeCheckoutHash,
     type Agreement,

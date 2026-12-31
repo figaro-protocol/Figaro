@@ -41,7 +41,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import {
     createPublicClient,
     createTestClient,
-        encodeFunctionData,
+    encodeFunctionData,
     http,
     keccak256,
     parseEther,
@@ -58,7 +58,7 @@ import {
     BATCH_VERIFIER_ABI,
     CORE_ABI,
     batchOrderCost,
-        computeOrderHash,
+    computeOrderHash,
 } from "../src/index.js";
 import { SequencerClient, batchPayment } from "../src/agent/sequencer.js";
 import {

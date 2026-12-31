@@ -24,7 +24,7 @@ import {
     readUtilityTokenPin,
     readUtilityTokenPins,
     registerCheckoutDerivation,
-        type ProcessDesignCheckoutLineItem,
+    type ProcessDesignCheckoutLineItem,
 } from "../src/checkoutPlan.js";
 import { fillWalkProvenance } from "../src/reconstructOrders.js";
 import type { Agreement } from "../src/agreement.js";
