@@ -26,8 +26,7 @@
  */
 import { test, expect } from './devnet-multi-test';
 import type { Hex } from 'viem';
-import type { Page } from '@playwright/test';
-import { keyOf, primeRegisteredClauseSpecs, canvasOrders, openOrderRegistry, waitForDesignerCanvas, openNewDesign, drawerClause } from './devnet-helpers';
+import { keyOf, primeRegisteredClauseSpecs, canvasOrders, waitForDesignerCanvas, openNewDesign, composeClauseOn, composeProcessDesignClause, processDesignClause, reviewDraft, reviewedProcessDesignHash, expectNoEmptyNodes } from './devnet-helpers';
 import { composedClauseChip } from './probeProcessDesign';
 
 let GEO_CLAUSE_KEY: Hex;
@@ -40,16 +39,6 @@ test.beforeAll(async () => {
     FORUM_CLAUSE_KEY = keyOf('figaro-arbitration-kleros');
 });
 
-/** Compose `clauseKey` on the order `orderId` through the drawer's registry
- *  tab. The canvas holds two orders, so the drawer shows its per-order tabs. */
-async function composeOn(page: Page, orderId: string, clauseKey: Hex) {
-    await page.locator(`[data-order-id="${orderId}"]`).first().click();
-    await page.getByTestId('agreement-drawer').waitFor({ state: 'visible', timeout: 10000 });
-    await openOrderRegistry(page, orderId);
-    const box = await drawerClause(page, clauseKey, `the drawer surfaces ${clauseKey}`);
-    await box.check();
-}
-
 test.describe('Designer Review keeps the design — client-side, reload, back (devnet)', () => {
     test.setTimeout(180_000);
 
@@ -61,38 +50,35 @@ test.describe('Designer Review keeps the design — client-side, reload, back (d
         const canvas = canvasOrders(page);
         const rootId = await canvas.soleRootId();
         const childId = await canvas.addUnder(rootId);
-        await composeOn(page, rootId, GEO_CLAUSE_KEY);
-        await composeOn(page, childId, SCHEDULE_CLAUSE_KEY);
-        const forumToggle = page.getByTestId(`process-design-clauses-clause-${FORUM_CLAUSE_KEY}`);
-        await expect(forumToggle, 'the process-design-clauses panel surfaces the forum clause').toHaveCount(1, { timeout: 20000 });
-        await forumToggle.check();
+        // The canvas holds two orders, so the drawer shows its per-order tabs.
+        for (const [orderId, clauseKey] of [[rootId, GEO_CLAUSE_KEY], [childId, SCHEDULE_CLAUSE_KEY]] as const) {
+            await canvas.open(orderId);
+            await composeClauseOn(page, clauseKey, orderId);
+        }
+        await composeProcessDesignClause(page, FORUM_CLAUSE_KEY);
 
         const name = `Review keeps the design ${Date.now()}`;
         const summary = 'A root and a child order, each with its own term.';
         const description = 'Two orders, a clause on each, one dispute forum for the whole design.';
-        await page.getByTestId('designer-name-input').fill(name);
-        await page.getByTestId('designer-summary-input').fill(summary);
-        await page.getByTestId('designer-description-input').fill(description);
 
-        // What the canvas states before Review: a chip per composed clause on
-        // its own order, and one composition hash.
-        await expect(composedClauseChip(page, GEO_CLAUSE_KEY, rootId), 'the canvas states the root\'s clause').toHaveCount(1, { timeout: 10000 });
-        await expect(composedClauseChip(page, SCHEDULE_CLAUSE_KEY, childId), 'the canvas states the child\'s clause').toHaveCount(1, { timeout: 10000 });
-        const hash = page.getByTestId('designer-process-design-hash');
-        await expect(hash).toHaveAttribute('title', /^0x[0-9a-f]{64}$/, { timeout: 30000 });
-        const canvasHash = (await hash.getAttribute('title'))!;
+        // ── REVIEW: the client-side transition. What the canvas states before
+        //    it: a chip per composed clause on its own order, and one
+        //    composition hash. ──
+        let canvasHash = '';
+        const handle = await reviewDraft(page, { name, summary, description }, async () => {
+            await expect(composedClauseChip(page, GEO_CLAUSE_KEY, rootId), 'the canvas states the root\'s clause').toHaveCount(1, { timeout: 10000 });
+            await expect(composedClauseChip(page, SCHEDULE_CLAUSE_KEY, childId), 'the canvas states the child\'s clause').toHaveCount(1, { timeout: 10000 });
+            canvasHash = await reviewedProcessDesignHash(page, 'the canvas states its composition');
+        });
 
         /** The composition the Review screen states, read against the canvas. */
         const expectReviewStatesTheDesign = async (when: string) => {
             await expect(page.getByTestId('view-source-badge'), `${when}: the review screen`).toContainText('review', { timeout: 30000 });
-            await expect(
-                page.locator('[data-testid^="node-clauses-empty-"]'),
-                `${when}: no order reads as termless`,
-            ).toHaveCount(0, { timeout: 30000 });
+            await expectNoEmptyNodes(page, `${when}: no order reads as termless`);
             await expect(composedClauseChip(page, GEO_CLAUSE_KEY, rootId), `${when}: the root's clause, on the root`).toHaveCount(1, { timeout: 30000 });
             await expect(composedClauseChip(page, SCHEDULE_CLAUSE_KEY, childId), `${when}: the child's clause, on the child`).toHaveCount(1, { timeout: 30000 });
             await expect(
-                page.getByTestId('view-process-design-clauses').getByTestId(`process-design-clauses-clause-${FORUM_CLAUSE_KEY}`),
+                processDesignClause(page.getByTestId('view-process-design-clauses'), FORUM_CLAUSE_KEY),
                 `${when}: the process-design-scoped term`,
             ).toBeChecked({ timeout: 30000 });
             await expect(page.getByTestId('view-summary'), `${when}: the summary`).toHaveText(summary);
@@ -100,12 +86,7 @@ test.describe('Designer Review keeps the design — client-side, reload, back (d
                 .toHaveAttribute('title', canvasHash, { timeout: 30000 });
         };
 
-        // ── REVIEW: the client-side transition, asserted before any goto. ──
-        await expect(page.getByTestId('designer-review')).toBeEnabled({ timeout: 5000 });
-        await page.getByTestId('designer-review').click();
-        await page.waitForURL(/\/processes\/designer\/view\/?\?slug=process-design-/, { timeout: 15000 });
-        const handle = new URL(page.url()).searchParams.get('slug');
-        expect(handle, 'the review names the draft it reads').toMatch(/^process-design-/);
+        // The review, before any navigation of the page.
         await expectReviewStatesTheDesign('on the client-side transition');
 
         // ── RELOAD: the Review screen loads again from the saved draft. ──
@@ -121,7 +102,7 @@ test.describe('Designer Review keeps the design — client-side, reload, back (d
         expect((await canvas.ids()).sort(), 'after the back button: the same orders').toEqual([rootId, childId].sort());
         await expect(composedClauseChip(page, GEO_CLAUSE_KEY, rootId), 'after the back button: the root\'s clause').toHaveCount(1, { timeout: 30000 });
         await expect(composedClauseChip(page, SCHEDULE_CLAUSE_KEY, childId), 'after the back button: the child\'s clause').toHaveCount(1, { timeout: 30000 });
-        await expect(page.getByTestId(`process-design-clauses-clause-${FORUM_CLAUSE_KEY}`), 'after the back button: the process design clause')
+        await expect(processDesignClause(page, FORUM_CLAUSE_KEY), 'after the back button: the process design clause')
             .toBeChecked({ timeout: 30000 });
         await expect(page.getByTestId('designer-name-input'), 'after the back button: the name').toHaveValue(name);
         await expect(page.getByTestId('designer-summary-input'), 'after the back button: the summary').toHaveValue(summary);

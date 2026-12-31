@@ -60,11 +60,11 @@ import { type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
     readAgreementBinding, waitForConnected, RPC_URL, LOCAL_ANVIL,
-    canvasOrders, openOrderRegistry, localPublicClient, keyRegistryAddress, registeredKeys, openOrderAgreements, DESIGNER_HUB_PATH, openNewDesign,
-    drawerClause, anchoredProcessDesign, profileBinds,
+    canvasOrders, localPublicClient, keyRegistryAddress, registeredKeys, openOrderAgreements, DESIGNER_HUB_PATH, openNewDesign,
+    anchoredProcessDesign, profileBinds, composeClauseOn,
 } from './devnet-helpers';
 import { attachLocalSigner } from './local-signer';
-import { makeProbeSpec, publishProbeProcessDesign, registerProbeClause } from './probeProcessDesign';
+import { makeProbeSpec, publishProbeProcessDesign, registerProbeClause, probeStageField } from './probeProcessDesign';
 import { AGREEMENT_KIND } from '@figaro-protocol/sdk';
 import { committedOrders, registerAgreementFromDrawer, resolveProcess, specKey, stakeBaseline, expectForeignInFlightCaveat, seedOneItemSeller, fundDevnetWallets, reclaimStake, expectStakeReclaimed, placeSealedOrder, acceptCommitted, expectReclaimHeldInFlight } from './devnet-steps';
 
@@ -127,9 +127,7 @@ test.describe('The list of keys (agreement kind) withdraw — the designer recla
         await page.getByTestId('designer-name-input').fill(processDesignName);
 
         await canvasOrders(page).openRoot();
-        await openOrderRegistry(page);
-        const probe = await drawerClause(page, clauseKey, 'the drawer surfaces the just-registered probe clause');
-        await probe.check();
+        await composeClauseOn(page, clauseKey, undefined, 'the drawer surfaces the just-registered probe clause');
 
         // ── REGISTER ON ITS OWN (staked intent): the drawer's agreements tab
         //    (AgreementDrawer presentArticles: identity, agreements, registry). ──
@@ -257,7 +255,7 @@ test.describe('The list of keys (agreement kind) withdraw — the designer recla
                 await expect(page.getByTestId('method-static'), 'the one binding names the probe process design')
                     .toHaveAttribute('data-method', slug, { timeout: 30000 });
                 // The probe clause's one field names no filler, so the buyer fills it.
-                await page.locator(`[data-testid^="checkout-field-"][data-testid$="-${probeClauseKey}-probeStage-probe-opened"]`).check();
+                await probeStageField(page, probeClauseKey).check();
             },
         });
         const committed = await acceptCommitted(page, buyer.address, seller.address, committedBefore, 'committed against the bound seller', { landed: 'the order commits on-chain' });

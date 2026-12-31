@@ -20,7 +20,7 @@ import {
     anchoredProcessDesignHash, deliveryClauseKeys, discoverAnchoredProcessDesigns, fillDeliveryCheckout, seedAgreementLocator, spentAllowance, discoverSeedProcessDesigns, ensureDeliveryProcessDesign, holdWalletSend, isBindingOf, LOCAL_ANVIL, localPublicClient,
     memberProfileBindings, pinJSONToIPFS, walletOf, readLocalDeploymentConfig, RPC_URL, seedRegisteredMember, waitForConnected, authorizeFundingToken, type DiscoveredProcessDesign,
     type SeedMemberProfile, confirmAgreementPreviews, drawTwoOrderDesign, onboardSeller, publishOrAdoptReviewed, publishSealingKeys, registryClause, reviewDraft, TEST_TOKEN_ABI,
-    keyRegistryAddress, registeredKeys, profileBinds, registrationDeposit, scanContractEvents, checkDesignRow, fillCoSellers, isRegisteredMember, membersRegistryAddress,
+    keyRegistryAddress, registeredKeys, profileBinds, registrationDeposit, scanContractEvents, checkDesignRow, fillCoSellers, isRegisteredMember, membersRegistryAddress, findOrAuthor,
 } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { gotoAsWallet, newWalletPage } from './devnet-multi-test';
@@ -1220,27 +1220,23 @@ export async function signRatePricedOrder(page: Page, trade: {
         const leading = keysets.find((keys) => !keys.includes(processClause));
         return !!priced && priced.length === 3 && !!leading && leading.length === 1;
     })?.slug;
-    let slug = await findDesign();
-    const author = async (): Promise<string> => {
+    const slug = await findOrAuthor(findDesign, async () => {
         await drawTwoOrderDesign(page);
         await registryClause(page, processClause).check();
         await registryClause(page, quantityClause).check();
         return publishOrAdoptReviewed(page, await reviewDraft(page, trade.designText));
-    };
-    const published = slug ?? await author();
-    slug = await findDesign();
-    expect(slug, messages.designFound).toBe(published);
-    const processDesignHash = await anchoredProcessDesignHash(slug!);
+    }, messages.designFound);
+    const processDesignHash = await anchoredProcessDesignHash(slug);
 
     const leadConformant = async () => designates(
         (await memberProfileBindings(lead.wallet)).find((b) => isBindingOf(b, processDesignHash)), processClause, provider.wallet,
     );
     if (!(await leadConformant())) {
-        await onboardSeller(page, { ...lead, slugs: [slug!], designate: { clauseKey: processClause, coSeller: provider.wallet } });
+        await onboardSeller(page, { ...lead, slugs: [slug], designate: { clauseKey: processClause, coSeller: provider.wallet } });
     }
     await expect.poll(leadConformant, { timeout: 60000, message: messages.leadBound }).toBe(true);
     const providerBound = () => profileBinds(provider.wallet, processDesignHash);
-    if (!(await providerBound())) await onboardSeller(page, { ...provider, slugs: [slug!] });
+    if (!(await providerBound())) await onboardSeller(page, { ...provider, slugs: [slug] });
     await expect.poll(providerBound, { timeout: 60000, message: messages.providerBound }).toBe(true);
 
     // Every order goes sealed to its recipient's published key.

@@ -25,8 +25,7 @@
  * the canvas to mount, so this lives in the devnet project.
  */
 import { test, expect } from '@playwright/test';
-import { DRAFT_INDEX_KEY } from '@/lib/designer/syntheticDesignStore';
-import { openFreshDesigner, saveDraft } from './devnet-helpers';
+import { openFreshDesigner, saveDraft, readDrafts } from './devnet-helpers';
 
 test.describe('Designer save-draft (devnet)', () => {
     test('save persists the editorial name + auto-assigned handle to localStorage, and lists it', async ({ page }) => {
@@ -58,17 +57,12 @@ test.describe('Designer save-draft (devnet)', () => {
 
         // localStorage: exactly the one draft we saved, keyed by an
         // auto-assigned `process-design-draft-<random>` handle (no derived-from-name slug).
-        const { slug, snapshotJson } = await page.evaluate((indexKey) => {
-            const rawIndex = window.localStorage.getItem(indexKey);
-            const index = rawIndex ? JSON.parse(rawIndex) as Array<{ slug: string; name: string }> : [];
-            const only = index.length === 1 ? index[0].slug : undefined;
-            const snapshotRaw = only ? window.localStorage.getItem(`${indexKey}:${only}`) : null;
-            return { slug: only, snapshotJson: snapshotRaw };
-        }, DRAFT_INDEX_KEY);
-
-        expect(slug, 'exactly one draft saved, under an auto-assigned handle').toMatch(/^process-design-draft-[0-9a-f]{8}$/);
-        expect(snapshotJson).toBeTruthy();
-        const snapshot = JSON.parse(snapshotJson!) as { slug: string; name: string; orders: unknown[] };
+        const { index, saved } = await readDrafts(page);
+        expect(index, 'exactly one draft saved').toHaveLength(1);
+        const { slug } = index[0];
+        expect(slug, 'the draft is saved under an auto-assigned handle').toMatch(/^process-design-draft-[0-9a-f]{8}$/);
+        const snapshot = saved[slug];
+        expect(snapshot, 'the draft itself is stored under its handle').toBeTruthy();
         // The handle keys the draft; the editorial name persists independently.
         expect(snapshot.slug).toBe(slug);
         expect(snapshot.name).toBe(draftName);

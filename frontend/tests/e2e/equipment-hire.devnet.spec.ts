@@ -39,7 +39,7 @@ import { test, expect, ANVIL_ACCOUNTS } from './devnet-multi-test';
 import { parseEther, parseUnits, type Hex } from 'viem';
 import {
     referenceProcessDesignSlugWithLiveToken, readLocalDeploymentConfig, keyOf, primeRegisteredClauseSpecs, 
-    publishSealingKeys, LOCAL_ANVIL, venueRate, pinnedCatalogOf, DELIVERY_DEVICE, anchoredProcessDesign, pinnedAgreement,
+    publishSealingKeys, LOCAL_ANVIL, venueRate, pinnedCatalogOf, DELIVERY_DEVICE, anchoredProcessDesign, pinnedAgreement, soleCheckoutField,
 } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { committedOrders, confirmPreview, mintTestTokens, placeOrder, resolveProcess, sendSealed, openAuditFinancials, openCheckout, tokenBalance, tokenDecimals, tradeBalances, ensureBoundSeller, readTranslation, acceptCommitted } from './devnet-steps';
@@ -147,9 +147,9 @@ test.describe('THE UTILITY-TOKEN REFERENCE — equipment hire, denominated by de
         // The equipment-hire reference's transaction particulars: pickup —
         // the renter collects, origin = destination. The design has one
         // agreement, so each control renders once (a strict locator).
-        await page.locator(`[data-testid^="checkout-field-"][data-testid$="-${keyOf('figaro-modalities')}-modality-pickup"]`).check();
-        await page.locator(`[data-testid^="checkout-field-"][data-testid$="-${keyOf('figaro-geolocation')}-origin"]`).fill(DELIVERY_DEVICE.destination);
-        await page.locator(`[data-testid^="checkout-field-"][data-testid$="-${keyOf('figaro-geolocation')}-destination"]`).fill(DELIVERY_DEVICE.destination);
+        await soleCheckoutField(page, keyOf('figaro-modalities'), 'modality-pickup').check();
+        await soleCheckoutField(page, keyOf('figaro-geolocation'), 'origin').fill(DELIVERY_DEVICE.destination);
+        await soleCheckoutField(page, keyOf('figaro-geolocation'), 'destination').fill(DELIVERY_DEVICE.destination);
         await placeOrder(page);
         await confirmPreview(page);
         await sendSealed(page);

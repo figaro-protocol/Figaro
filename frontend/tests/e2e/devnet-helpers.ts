@@ -35,7 +35,7 @@ import { CORE_ABI } from '@/lib/core/contracts';
 import { type CommitmentPayload } from '@figaro-protocol/sdk/agent';
 import { openSealedOrder, verifyPublishedSealingKey, type SealedCommitmentPayloadMessage } from '@figaro-protocol/sdk/handoff';
 import type { MemberSealingKey } from '@figaro-protocol/sdk';
-import { parseClauseSpec } from '@figaro-protocol/sdk/clauses';
+import { parseClauseSpec, presentationFieldsOf, type ClauseSpec } from '@figaro-protocol/sdk/clauses';
 import { encodeGeohash } from '@figaro-protocol/sdk/derive';
 import { DRAFT_INDEX_KEY, NEW_DESIGN_AUTOSAVE_KEY } from '@/lib/designer/syntheticDesignStore';
 import { clauseLadderField, labelEnumValue, loadClauseSpec, setClauseSpecFetcher, specSource } from '@/lib/shared/clauseSpecSource';
@@ -155,11 +155,11 @@ export async function moveKeptWitnessesAside(page: Page): Promise<Record<string,
 /** The rows of the "sell through" step: one per published process design. */
 export const sellerProcessDesignRows = (page: Page) => page.locator('[data-testid^="seller-process-design-row-"]');
 
-/** The process design hash the review screen states it would anchor. */
-export async function reviewedProcessDesignHash(page: Page): Promise<`0x${string}`> {
-    const hash = await page.getByTestId('designer-process-design-hash').getAttribute('title') as `0x${string}`;
-    expect(hash, 'the review screen states the composition it would anchor').toMatch(/^0x[0-9a-f]{64}$/i);
-    return hash;
+/** The process design hash the open canvas or review screen states: the composition it holds, and a publish would anchor. */
+export async function reviewedProcessDesignHash(page: Page, message = 'the review screen states the composition it would anchor'): Promise<`0x${string}`> {
+    const readout = page.getByTestId('designer-process-design-hash');
+    await expect(readout, message).toHaveAttribute('title', /^0x[0-9a-f]{64}$/i, { timeout: 30000 });
+    return await readout.getAttribute('title') as `0x${string}`;
 }
 
 /**
@@ -1392,22 +1392,30 @@ export async function standAtDeliveryDevice(page: Page, device: { lat: number; l
     await page.context().setGeolocation({ latitude: device.lat, longitude: device.lon });
 }
 
-/** A checkout-view general-clause field control, suffix-matched — the testid
+/** On the open checkout, the control of the clause `clauseKey`'s field `fieldPath`, suffix-matched: the testid
  *  is `checkout-field-<orderId>-<clauseKey>-<field>[-<option>]` and the
- *  process-design-local order id varies per process design. */
+ *  process-design-local order id varies per process design. Strict: an act on it
+ *  fails when two orders hold the field. */
+export const soleCheckoutField = (page: Page, clauseKey: Hex, fieldPath: string): Locator =>
+    page.locator(`[data-testid^="checkout-field-"][data-testid$="-${clauseKey}-${fieldPath}"]`);
+
+/** `soleCheckoutField`'s control, the first order's where several orders hold the field. */
 export function checkoutField(page: Page, clauseKey: Hex, fieldPath: string) {
-    return page.locator(`[data-testid^="checkout-field-"][data-testid$="-${clauseKey}-${fieldPath}"]`).first();
+    return soleCheckoutField(page, clauseKey, fieldPath).first();
 }
 
 /** Apply an action to EVERY order's control for a clause-field: several
- *  orders of one process design compose the same clause. */
+ *  orders of one process design compose the same clause. `count` is how many
+ *  orders compose it, where the spec knows: that many controls are awaited. */
 export async function forEachCheckoutField(
     page: Page,
     clauseKey: Hex,
     fieldPath: string,
     action: (control: Locator) => Promise<void>,
+    count?: number,
 ): Promise<void> {
-    const controls = page.locator(`[data-testid^="checkout-field-"][data-testid$="-${clauseKey}-${fieldPath}"]`);
+    const controls = soleCheckoutField(page, clauseKey, fieldPath);
+    if (count !== undefined) await expect(controls, `one control for ${clauseKey}.${fieldPath} per order that composes it`).toHaveCount(count, { timeout: 30000 });
     const n = await controls.count();
     expect(n, `at least one checkout control for ${clauseKey}.${fieldPath}`).toBeGreaterThan(0);
     for (let i = 0; i < n; i++) await action(controls.nth(i));
@@ -1504,10 +1512,43 @@ export async function drawerClause(page: Page, clauseKey: Hex, message: string) 
     return box;
 }
 
-/** The designer composes the clause `clauseKey` on the order `orderId` (or the one the open drawer is on): its registry tab, the clause checked. */
-export async function composeClauseOn(page: Page, clauseKey: Hex, orderId?: string): Promise<void> {
+/** On the open drawer's registry tab, the designer composes the clause `clauseKey` once the drawer lists it; `surfaced` is the message of that check. */
+export async function composeClause(page: Page, clauseKey: Hex, surfaced: string): Promise<void> {
+    await (await drawerClause(page, clauseKey, surfaced)).check();
+}
+
+/** The designer composes the clause `clauseKey` on the order `orderId` (or the one the open drawer is on), from its registry tab. */
+export async function composeClauseOn(page: Page, clauseKey: Hex, orderId?: string, surfaced = `the drawer surfaces ${clauseKey}`): Promise<void> {
     await openOrderRegistry(page, orderId);
-    await registryClause(page, clauseKey).check();
+    await composeClause(page, clauseKey, surfaced);
+}
+
+/** On the open drawer's registry tab, the checkbox of the clause `clauseKey` nested under the field `host` of the clause that declares it. */
+export const nestedRegistryClause = (page: Page, host: string, clauseKey: Hex): Locator =>
+    page.getByTestId(`drawer-nested-${host}-${clauseKey}`).getByTestId(`drawer-registry-clause-${clauseKey}`);
+
+/** On the canvas or the review screen, the checkbox of the clause `clauseKey` that the whole process design composes once. */
+export const processDesignClause = (page: Page | Locator, clauseKey: Hex): Locator => page.getByTestId(`process-design-clauses-clause-${clauseKey}`);
+
+/** The designer composes the clause `clauseKey` once for the whole process design, on the canvas's own panel. */
+export async function composeProcessDesignClause(page: Page, clauseKey: Hex): Promise<void> {
+    await expect(processDesignClause(page, clauseKey), `the process-design-clauses panel surfaces ${clauseKey}`).toHaveCount(1, { timeout: 20000 });
+    await processDesignClause(page, clauseKey).check();
+}
+
+/** No order on the canvas or the review screen reads as having no terms. */
+export const expectNoEmptyNodes = (page: Page, message: string): Promise<void> =>
+    expect(page.locator('[data-testid^="node-clauses-empty-"]'), message).toHaveCount(0, { timeout: 30000 });
+
+/** The registered clause that declares a presentation request and a presentation stage: its key, and the names of its
+ *  fields. Located by the name its spec carries, then checked by its declared formats: the test fails, never skips,
+ *  when no registered clause declares them. Callers prime the clause specs first (`primeRegisteredClauseSpecs`). */
+export function credentialProofClause() {
+    const key = keyOf('figaro-credential-proof');
+    const spec = specSource().get(key) as ClauseSpec | undefined;
+    const fields = spec ? presentationFieldsOf(spec) : null;
+    expect(fields, 'a registered clause declares a presentation request and a presentation stage').toBeTruthy();
+    return { key, ...fields! };
 }
 
 /** The open order drawer shows the registry's clauses: of the order `orderId`
@@ -1539,6 +1580,11 @@ export function canvasOrders(page: Page) {
         async soleRootId(): Promise<string> {
             await expect(nodes).toHaveCount(1, { timeout: 10000 });
             return (await ids())[0];
+        },
+        /** Opens the drawer on the order `orderId`. */
+        async open(orderId: string): Promise<void> {
+            await page.locator(`[data-order-id="${orderId}"]`).first().click();
+            await page.getByTestId('agreement-drawer').waitFor({ state: 'visible', timeout: 10000 });
         },
         /** Opens the drawer on the first order, the root. */
         async openRoot(): Promise<void> {
@@ -1618,6 +1664,16 @@ export async function openNewDesign(page: Page, wallet?: string): Promise<void> 
     await waitForDesignerCanvas(page);
 }
 
+/** The open Review screen says the composition is anchored already, and its publish is closed. Returns the slug it names. */
+export async function expectAlreadyAnchored(page: Page): Promise<string> {
+    const anchored = page.getByTestId('review-already-anchored');
+    await expect(anchored, 'the Review screen says the composition is anchored').toBeVisible({ timeout: 30000 });
+    await expect(page.getByTestId('review-confirm-publish'), 'publish is closed for an anchored composition').toBeDisabled();
+    const slug = (await anchored.locator('a').textContent())?.trim() ?? '';
+    expect(slug, 'the notice names the anchored content slug').toMatch(/^process-design-/);
+    return slug;
+}
+
 /**
  * PUBLISH OR ADOPT the reviewed composition and return its content slug. Opens
  * the Review screen for the draft `handle` with the publish intent and reads the
@@ -1644,12 +1700,7 @@ export async function publishOrAdoptReviewed(
     const reviewedHash = await reviewedProcessDesignHash(page);
     const { registeredAt } = await readKeyBinding(PROCESS_DESIGN_KIND, reviewedHash);
     if (registeredAt > 0n) {
-        const anchored = page.getByTestId('review-already-anchored');
-        await expect(anchored, 'the Review screen says the composition is anchored (adopt path)').toBeVisible({ timeout: 30000 });
-        await expect(confirmBtn, 'publish is closed for an anchored composition').toBeDisabled();
-        const slug = (await anchored.locator('a').textContent())?.trim() ?? '';
-        expect(slug, 'the notice names the anchored content slug').toMatch(/^process-design-/);
-        return slug;
+        return expectAlreadyAnchored(page);
     }
     // Enabled = wallet ready AND the clause-spec cache warmed (the button
     // gates on the clause specs having loaded).
@@ -1823,10 +1874,7 @@ export async function authorizeFundingToken(page: Page): Promise<void> {
 export async function composeHandoffProximity(page: Page): Promise<void> {
     const { handoff, proximity } = deliveryClauseKeys();
     await registryClause(page, handoff).check();
-    await page
-        .getByTestId(`drawer-nested-handoff-${proximity}`)
-        .getByTestId(`drawer-registry-clause-${proximity}`)
-        .check();
+    await nestedRegistryClause(page, 'handoff', proximity).check();
 }
 
 /** The delivery process design's SHAPE — how every consumer recognizes it on-chain
@@ -1860,58 +1908,54 @@ async function findDeliveryProcessDesign(): Promise<string | undefined> {
  * coordinates (`DELIVERY_DEVICE`) on the browser context. Returns the slug.
  */
 export async function ensureDeliveryProcessDesign(page: Page): Promise<string> {
-    let deliverySlug = await findDeliveryProcessDesign();
-    const DELIVERY_CLAUSES = deliveryClauseKeys();
-    if (!deliverySlug) {
-        await openFreshDesigner(page);
-
-        const canvas = canvasOrders(page);
-        const rootId = await canvas.soleRootId();
-
-        // Root order — the merchant's item: the merchant's process ladder + the buyer's
-        // committed delivery request (the modalities clause).
-        await canvas.openRoot();
-        await openOrderRegistry(page);
-        await registryClause(page, DELIVERY_CLAUSES.merchant).check();
-        // Design time is STRUCTURAL: the designer SELECTS
-        // the modalities clause; WHICH modality is the buyer's request — a
-        // transaction particular picked at checkout (fillDeliveryCheckout).
-        await registryClause(page, DELIVERY_CLAUSES.modalities).check();
-
-        // The courier order is DRAWN — a second co-equal node under the root
+    return findOrAuthor(findDeliveryProcessDesign, async () => {
+        const { courier, merchant, modalities, geo } = deliveryClauseKeys();
+        // The courier order is DRAWN: a second co-equal node under the root
         // (never spawned by a checkbox; the drawn edge IS delivery reality).
-        const subId = await canvas.addUnder(rootId);
-        await composeCommerceOn(page, [rootId, subId]);
-
-        // Compose the courier's process ladder + the hand-off point + the
-        // single-band proximity witness + geolocation on the drawn order.
-        await openOrderRegistry(page, subId);
-        await registryClause(page, DELIVERY_CLAUSES.courier).check();
+        // It composes the courier's process ladder, the hand-off point, the
+        // single-band proximity witness and the geolocation.
+        const { rootId } = await drawTwoOrderDesign(page);
+        await registryClause(page, courier).check();
         await composeHandoffProximity(page);
-        await registryClause(page, DELIVERY_CLAUSES.geo).check();
-        // The hand-off mode, proximity band, and geohashes are transaction
-        // particulars — authored by the buyer at checkout, never here.
-
-        // Editorial identity + publish (pin process design → Registered).
-        const handle = await reviewDraft(page, {
+        await registryClause(page, geo).check();
+        // The root order, the merchant's item: the merchant's process ladder
+        // and the modalities clause. Design time is STRUCTURAL: which
+        // modality, the hand-off mode, the proximity band and the geohashes
+        // are transaction particulars, the buyer's at checkout
+        // (`fillDeliveryCheckout`), never here.
+        await openOrderRegistry(page, rootId);
+        await registryClause(page, merchant).check();
+        await registryClause(page, modalities).check();
+        return publishOrAdoptReviewed(page, await reviewDraft(page, {
             name: 'Local commerce',
             summary: 'Merchant delivery: a merchant order plus one co-equal courier order.',
             description: 'The local-commerce runtime: the buyer orders with the delivery modality; the courier order carries the goods; each transfer is attested; one resolve pays both.',
-        });
-        const published = await publishOrAdoptReviewed(page, handle);
+        }));
+    }, 'the published delivery process design is discoverable by shape');
+}
 
-        deliverySlug = await findDeliveryProcessDesign();
-        expect(deliverySlug, 'the published delivery process design is discoverable by shape').toBe(published);
-    }
-    return deliverySlug!;
+/**
+ * The slug of the design `find` recognises among the anchored ones, drawn and
+ * published by `author` when the chain holds none; either way `find` then
+ * reads it back. `found` is the message of that last check.
+ */
+export async function findOrAuthor(find: () => Promise<string | undefined>, author: () => Promise<string>, found: string): Promise<string> {
+    const published = await find() ?? await author();
+    const slug = await find();
+    expect(slug, found).toBe(published);
+    return slug!;
 }
 
 /** Names and describes the design on the canvas, opens its review and returns
- *  the draft's handle, which the review's URL carries. */
-export async function reviewDraft(page: Page, text: { name: string; summary: string; description: string }): Promise<string> {
+ *  the draft's handle, which the review's URL carries. `beforeReview` reads
+ *  the canvas once it is named, before the review opens. */
+export async function reviewDraft(
+    page: Page, text: { name: string; summary: string; description: string }, beforeReview?: () => Promise<void>,
+): Promise<string> {
     await page.getByTestId('designer-name-input').fill(text.name);
     await page.getByTestId('designer-summary-input').fill(text.summary);
     await page.getByTestId('designer-description-input').fill(text.description);
+    await beforeReview?.();
     await expect(page.getByTestId('designer-review')).toBeEnabled({ timeout: 5000 });
     await page.getByTestId('designer-review').click();
     await page.waitForURL(/\/processes\/designer\/view\/?\?slug=process-design-/, { timeout: 15000 });
@@ -1935,10 +1979,24 @@ export async function saveDraft(page: Page): Promise<string> {
     return slug as string;
 }
 
-/** Opens the saved draft `slug` in the designer's editor and waits for its toolbar. */
+/** Opens the saved draft `slug` in the designer's editor and waits for its canvas. */
 export async function reopenDraft(page: Page, slug: string): Promise<void> {
     await page.goto(`/processes/designer/edit?slug=${slug}&e2e=devnet`, { waitUntil: 'domcontentloaded' });
-    await page.getByTestId('designer-canvas-toolbar').waitFor({ timeout: 30000 });
+    await waitForDesignerCanvas(page);
+}
+
+/** The drafts this browser holds: the index the hub lists them by, and each saved draft by its handle. */
+export async function readDrafts(page: Page) {
+    return page.evaluate((indexKey) => {
+        const read = <T,>(key: string, none: T): T => JSON.parse(window.localStorage.getItem(key) ?? 'null') as T ?? none;
+        const saved = Object.keys(window.localStorage).filter((key) => key.startsWith(`${indexKey}:`));
+        return {
+            index: read<{ slug: string; name: string }[]>(indexKey, []),
+            saved: Object.fromEntries(saved.map((key) => [
+                key.slice(indexKey.length + 1), read<{ slug: string; name: string; orders: unknown[] } | null>(key, null)!,
+            ])),
+        };
+    }, DRAFT_INDEX_KEY);
 }
 
 /**

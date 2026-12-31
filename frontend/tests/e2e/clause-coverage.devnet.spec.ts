@@ -57,7 +57,7 @@
  */
 import { test, expect, ANVIL_ACCOUNTS } from './devnet-multi-test';
 import { decodeFunctionData, type Hex } from 'viem';
-import { readLocalDeploymentConfig, assertPinnedInIpfs, keyOf, primeRegisteredClauseSpecs, onboardSeller, openOrderRegistry, localPublicClient, checkoutField, registryClause, canvasOrders, publishSingleOrderDesign, pinnedAgreement, fillBoxedItem } from './devnet-helpers';
+import { readLocalDeploymentConfig, assertPinnedInIpfs, keyOf, primeRegisteredClauseSpecs, onboardSeller, openOrderRegistry, localPublicClient, checkoutField, registryClause, canvasOrders, publishSingleOrderDesign, pinnedAgreement, fillBoxedItem, nestedRegistryClause, processDesignClause, composeProcessDesignClause } from './devnet-helpers';
 import { keccak256 } from 'viem';
 import { ATTESTATION_COORDINATOR_ABI } from '@figaro-protocol/sdk';
 import { clauseIsProcessDesignScoped, getClauseSpec } from '@/lib/shared/clauseSpecSource';
@@ -141,7 +141,7 @@ const checkoutPick = (name: string, field: string, option: string) =>
  *  checkout, once for every agreement of the process. */
 const processDesignClausesCompose = (name: string) =>
     async (page: Page) =>
-        page.getByTestId(`process-design-clauses-clause-${keyOf(name)}`).check();
+        composeProcessDesignClause(page, keyOf(name));
 /** Wizard catalog clause-values input (suffix-matched — the item uid is dynamic). */
 const catalogFill = (name: string, field: string, value: string) =>
     async (page: Page) =>
@@ -499,9 +499,7 @@ test.describe('PER-CLAUSE COVERAGE — each seeded clause no other e2e drives fl
                     await registryClause(page, keyOf(host)).check();
                 }
                 return rung.nestedUnder
-                    ? page
-                        .getByTestId(`drawer-nested-${rung.nestedUnder}-${rungKey}`)
-                        .getByTestId(`drawer-registry-clause-${rungKey}`)
+                    ? nestedRegistryClause(page, rung.nestedUnder, rungKey)
                     : registryClause(page, rungKey);
             };
             const processDesignScoped = clauseIsProcessDesignScoped(rungKey);
@@ -520,7 +518,7 @@ test.describe('PER-CLAUSE COVERAGE — each seeded clause no other e2e drives fl
                 description: `Single-node process design composing ${rung.clauseId} for the coverage suite.`,
             }, async () => {
                 const checkbox = processDesignScoped
-                    ? page.getByTestId(`process-design-clauses-clause-${rungKey}`)
+                    ? processDesignClause(page, rungKey)
                     : await drawerCheckbox();
                 await expect(
                     checkbox,

@@ -20,7 +20,7 @@ import {
 import { privateKeyToAccount } from 'viem/accounts';
 import type { Page } from '@playwright/test';
 import { expect } from './devnet-multi-test';
-import { pinClauseSpec, publishOrAdoptReviewed, reviewDraft, canvasOrders, openOrderRegistry, keyRegistryAddress, readKeyBinding, registryClause, openNewDesign, registrationDeposit } from './devnet-helpers';
+import { pinClauseSpec, publishOrAdoptReviewed, reviewDraft, canvasOrders, keyRegistryAddress, readKeyBinding, openNewDesign, registrationDeposit, composeClauseOn, expectNoEmptyNodes, soleCheckoutField } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { KEY_REGISTRY_ABI, CLAUSE_KIND } from '@figaro-protocol/sdk';
 import { sendAs } from './devnet-steps';
@@ -143,6 +143,9 @@ export function composedClauseChip(page: Page, clauseKey: Hex, orderId?: string)
         : page.getByTestId(`node-clause-${orderId}-${clauseKey.toLowerCase()}`);
 }
 
+/** On the open checkout, the one control of the probe clause's stage: the field names no filler, so the buyer checks it. */
+export const probeStageField = (page: Page, clauseKey: Hex) => soleCheckoutField(page, clauseKey, 'probeStage-probe-opened');
+
 /**
  * Register a per-run-unique probe clause, then author + publish a process
  * design carrying it on every order through the REAL canvas (select node →
@@ -171,10 +174,7 @@ export async function publishProbeProcessDesign(page: Page, opts: { orders?: 1 |
         orderIds.splice(0, 1, rootId, await canvas.addUnder(rootId));
     }
     for (const id of orderIds) {
-        await openOrderRegistry(page, id);
-        const novel = registryClause(page, clauseKey);
-        await expect(novel, 'the drawer surfaces the just-registered probe clause').toHaveCount(1, { timeout: 20000 });
-        await novel.check();
+        await composeClauseOn(page, clauseKey, id, 'the drawer surfaces the just-registered probe clause');
     }
 
     const handle = await reviewDraft(page, {
@@ -187,10 +187,7 @@ export async function publishProbeProcessDesign(page: Page, opts: { orders?: 1 |
     // canvas holds. This is the client-side transition, the one a designer
     // actually takes, and the last reading before an irreversible anchor —
     // publishing terms the review did not show is the failure this catches.
-    await expect(
-        page.locator('[data-testid^="node-clauses-empty-"]'),
-        'no order reviews as termless when the drawer composed its terms',
-    ).toHaveCount(0, { timeout: 30000 });
+    await expectNoEmptyNodes(page, 'no order reviews as termless when the drawer composed its terms');
     await expect(
         composedClauseChip(page, clauseKey),
         'the review names the clause the drawer composed, on every order',

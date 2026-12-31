@@ -41,8 +41,8 @@ import { test, expect, ANVIL_ACCOUNTS } from './devnet-multi-test';
 import {
     type Hex,
 } from 'viem';
-import { keyOf, primeRegisteredClauseSpecs, onboardSeller, checkoutField, registryClause, publishSingleOrderDesign, pinnedAgreement } from './devnet-helpers';
-import { makeProbeSpec, makeProbeWitnessSpec, registerProbeClause } from './probeProcessDesign';
+import { keyOf, primeRegisteredClauseSpecs, onboardSeller, checkoutField, publishSingleOrderDesign, pinnedAgreement, composeClause } from './devnet-helpers';
+import { makeProbeSpec, makeProbeWitnessSpec, registerProbeClause, probeStageField } from './probeProcessDesign';
 import { committedOrders, resolveProcess, tradeBalances, verifyAgreementOnAudit, openOrders, openOrderPage, witnessCapability, witnessInput, witnessExecute, openAuditEvidence, acceptCommitted, expectWitnessLanded, placeSealedOrder, expectCommitSucceeded, walkLadderStages } from './devnet-steps';
 
 // Clause keys are located by the names their specs carry (`keyOf`), over
@@ -115,23 +115,13 @@ test.describe('PERMISSIONLESS CLAUSE — the definition of green (devnet)', () =
             summary: 'Acceptance probe: a never-seen clause end to end.',
             description: 'Single-node process design carrying figaro-probe-attest — the open-world certification.',
         }, async () => {
-            const novel = registryClause(page, NOVEL_KEY);
-            await expect(
-                novel,
-                'the drawer surfaces the NEVER-SEEN clause from the live registry (drawer leg)',
-            ).toHaveCount(1, { timeout: 20000 });
-            await novel.check();
+            await composeClause(page, NOVEL_KEY, 'the drawer surfaces the NEVER-SEEN clause from the live registry (drawer leg)');
             // Compose the never-seen WITNESS clause beside it. Design time is
             // STRUCTURAL: the never-seen clause is SELECTED here; its required
             // committed policy — a transaction particular — is authored by the
             // buyer at checkout, proving the open-world path end to end under
             // the same rule as every clause.
-            const witnessNovel = registryClause(page, WITNESS_KEY);
-            await expect(
-                witnessNovel,
-                'the drawer surfaces the never-seen WITNESS clause from the live registry',
-            ).toHaveCount(1, { timeout: 20000 });
-            await witnessNovel.check();
+            await composeClause(page, WITNESS_KEY, 'the drawer surfaces the never-seen WITNESS clause from the live registry');
         });
 
         // ── PUBLIC INVENTORY: the freshly-published process design is discoverable on the
@@ -174,7 +164,7 @@ test.describe('PERMISSIONLESS CLAUSE — the definition of green (devnet)', () =
                 // code (process designs arrive value-free by construction).
                 await checkoutField(page, WITNESS_KEY, 'probePolicy').fill('probe-policy-token');
                 // The never-seen lifecycle clause's one field names no filler, so the buyer fills it.
-                await page.locator(`[data-testid^="checkout-field-"][data-testid$="-${NOVEL_KEY}-probeStage-probe-opened"]`).check();
+                await probeStageField(page, NOVEL_KEY).check();
             },
         });
 
