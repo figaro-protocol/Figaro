@@ -50,6 +50,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createPublicClient, http } from 'viem';
+import { same } from '../../scripts/same-hex.mjs';
 import { failed } from '../../scripts/url-host.mjs';
 import { MEMBERS_REGISTRY_ABI, parseMemberProfileDocument, resolveAuthoredClauseKeys } from '@figaro-protocol/sdk';
 import {
@@ -87,7 +88,7 @@ async function main() {
     const member = vault ?? walletClient.account.address;
     // The profile speaks for the wallet that registers it — refuse a document
     // that names another wallet as its subject.
-    if (profile.subjectAddress && profile.subjectAddress.toLowerCase() !== member.toLowerCase()) {
+    if (profile.subjectAddress && !same(profile.subjectAddress, member)) {
         throw new Error(`profile.subjectAddress ${profile.subjectAddress} is not the registering wallet ${member}`);
     }
 

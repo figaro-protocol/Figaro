@@ -21,14 +21,10 @@
 // holds the chain to after the seeding.
 
 import fs from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { computeClauseKey } from "../../sdk/dist/discovery.js";
+import { loadAuthoredSpecs } from "../../frontend/scripts/populate-clauses.mjs";
 import { plannedRegistrations } from "../check-deployment-registrars.mjs";
 import { plannedMembers } from "../check-deployment-members.mjs";
 import { isProgram } from "../run-as-program.mjs";
-
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
 /** The wallet name's address: `{ address }` or `{ error }`. */
 export function walletAddress(expected, record, name) {
@@ -50,10 +46,8 @@ export function clauseRegistrant(plan, clauseId) {
 /** Every spec in clauses/ with the wallet the plan gives it. */
 export function clausePlan(expected) {
     const plan = expected.registrations ?? {};
-    return fs.readdirSync(path.join(root, "clauses")).filter((f) => f.endsWith(".json")).sort().map((f) => {
-        const spec = JSON.parse(fs.readFileSync(path.join(root, "clauses", f), "utf8"));
-        return { ref: `${spec.clauseId}@${spec.version}`, key: computeClauseKey(spec), wallet: clauseRegistrant(plan, spec.clauseId) };
-    });
+    return loadAuthoredSpecs().specs.map(({ clauseId, version, clauseKey }) =>
+        ({ ref: `${clauseId}@${version}`, key: clauseKey, wallet: clauseRegistrant(plan, clauseId) }));
 }
 
 function writtenPlan(expected, record) {
