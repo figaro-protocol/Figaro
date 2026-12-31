@@ -112,7 +112,7 @@ abstract contract OperationStreamVectorsFixture is Test {
     }
 
     function _expectResolved(bytes32 processId, CommitmentTypes.Commitment memory c) internal {
-        bytes32 orderHash = keccak256(abi.encodePacked(processId, c.hashStruct()));
+        bytes32 orderHash = SigningTestHelper.orderHashIn(processId, c);
         vm.expectEmit(true, true, true, true, address(verifier));
         emit OrderEvents.OrderResolved(orderHash, processId, c.runningTotal * 2 + c.payment, c.payment);
     }

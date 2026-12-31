@@ -17,7 +17,8 @@ use figaro_kernel::kernel::{
 use figaro_kernel::state::KernelState;
 use figaro_kernel::types::*;
 use figaro_prove_test::{
-    build_canonical_batch_input, canonical_commitment, signed_commit_of, wallet_code_attestation_of,
+    build_canonical_batch_input, canonical_commit, canonical_commitment, signed_commit_of,
+    wallet_code_attestation_of,
 };
 use figaro_sequencer::api::{self, record_dropped, ApiConfig, AppState, FailureLog};
 use figaro_sequencer::assembler;
@@ -3573,12 +3574,7 @@ fn the_relay_asks_the_buyers_code_the_verifiers_question() {
         "ResolveProcess over the listed payments, under the verifier's domain"
     );
     assert_eq!(bytes.as_ref(), b"guardian-approval");
-    assert!(wallet_code_question(
-        CHAIN_ID,
-        verifier,
-        &build_canonical_batch_input().operations[0]
-    )
-    .is_none());
+    assert!(wallet_code_question(CHAIN_ID, verifier, &canonical_commit()).is_none());
 }
 
 /// A wallet's code can answer yes to the relay's eth_call and no in the

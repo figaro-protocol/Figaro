@@ -426,7 +426,7 @@ contract FigaroCore_RevertBranch is FigaroCoreFixture {
 
         CommitmentTypes.Commitment[] memory commitments = SigningTestHelper.listOf(tampered);
 
-        bytes32 tamperedHash = keccak256(abi.encodePacked(processId, CommitmentTypes.hashStruct(tampered)));
+        bytes32 tamperedHash = SigningTestHelper.orderHashIn(processId, tampered);
         vm.prank(buyer);
         vm.expectRevert(abi.encodeWithSelector(FigaroCore.OrderNotCommitted.selector, tamperedHash));
         core.resolveProcess(processId, commitments);

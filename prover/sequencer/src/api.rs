@@ -690,6 +690,14 @@ fn unverifiable(error: String) -> Response {
     refusal(StatusCode::SERVICE_UNAVAILABLE, error)
 }
 
+/// A submission refused at the door because the chain could not be asked:
+/// `unread` says what could not be read. Logged, and answered with a retry.
+fn unverifiable_at_the_door(kind: &str, unread: &str, read: &str) -> Response {
+    let read = without_urls(read);
+    warn!(route = "/submit", kind, %read, unread, "unverifiable at the door; refused");
+    unverifiable(format!("{unread}; retry: {read}"))
+}
+
 fn op_kind(op: &KernelOp) -> &'static str {
     match op {
         KernelOp::Commit { .. } => "Commit",
@@ -763,11 +771,11 @@ async fn submit_op(
                 );
             }
             Err(read) => {
-                let read = without_urls(&read);
-                warn!(route = "/submit", kind, %read, "funding unverifiable at the door; refused");
-                return unverifiable(format!(
-                    "the commitment's bonds could not be read; retry: {read}"
-                ));
+                return unverifiable_at_the_door(
+                    kind,
+                    "the commitment's bonds could not be read",
+                    &read,
+                )
             }
         }
     }
@@ -787,11 +795,11 @@ async fn submit_op(
                 return refusal(status, error);
             }
             Err(read) => {
-                let read = without_urls(&read);
-                warn!(route = "/submit", kind, %read, "payment unverifiable at the door; refused");
-                return unverifiable(format!(
-                    "the order's payment could not be checked; retry: {read}"
-                ));
+                return unverifiable_at_the_door(
+                    kind,
+                    "the order's payment could not be checked",
+                    &read,
+                )
             }
         }
     }
@@ -816,11 +824,7 @@ async fn submit_op(
                 );
             }
             Err(read) => {
-                let read = without_urls(&read);
-                warn!(route = "/submit", kind, %read, "the party's code could not be asked at the door; refused");
-                return unverifiable(format!(
-                    "the party's code could not be asked; retry: {read}"
-                ));
+                return unverifiable_at_the_door(kind, "the party's code could not be asked", &read)
             }
         }
     }
@@ -1057,7 +1061,6 @@ mod funding_door_tests {
     use alloy::sol_types::SolCall;
     use alloy_primitives::U256;
     use figaro_kernel::types::Commitment;
-    use figaro_prove_test::build_canonical_batch_input;
 
     /// The spender the bonds are approved to in these tests.
     const VERIFIER: Address = Address::repeat_byte(0x0b);
@@ -1065,7 +1068,7 @@ mod funding_door_tests {
     /// The canonical batch's commit, well formed and signed by both parties.
     fn signed_commit() -> (KernelOp, Commitment) {
         (
-            build_canonical_batch_input().operations[0].clone(),
+            figaro_prove_test::canonical_commit(),
             figaro_prove_test::canonical_commitment(),
         )
     }

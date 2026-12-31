@@ -14,12 +14,13 @@ import "src/mocks/MockSwapVenue.sol";
 import "src/mocks/MockWitnessPermit2.sol";
 import {SigningTestHelper} from "test/helpers/SigningTestHelper.sol";
 import {WitnessSwapLegs} from "test/helpers/WitnessSwapLegs.sol";
+import {ReentryAssertions} from "test/helpers/ReentryAssertions.sol";
 
 /// @title WitnessSwapAndCommitCoordinatorTest — the swap route carries a signed witness
 /// @notice Covers WitnessSwapAndCommitCoordinator end to end: every leg
 ///         carries a real Permit2 WITNESS signature, and adds the front-run
 ///         proof: a substituted `swapData` fails signature verification.
-contract WitnessSwapAndCommitCoordinatorTest is WitnessSwapLegs {
+contract WitnessSwapAndCommitCoordinatorTest is WitnessSwapLegs, ReentryAssertions {
     using CommitmentTypes for CommitmentTypes.Commitment;
 
     /// @dev The Core's domain, read from it once deployed: a signature made
@@ -600,13 +601,7 @@ contract WitnessSwapAndCommitCoordinatorTest is WitnessSwapLegs {
         vm.prank(relayer);
         coord.swapAndCommit(c, bSig, sSig, leg, _disabled());
 
-        assertTrue(hostile.reentryAttempted(), "the token called back");
-        assertTrue(hostile.reentryReverted(), "the call back reverted");
-        assertEq(
-            hostile.reentryRevertData(),
-            abi.encodeWithSelector(ReentrancyGuardTransient.ReentrancyGuardReentrantCall.selector),
-            "refused by the guard, by its own error and nothing else"
-        );
+        _assertRefusedByTheGuard(hostile);
         assertEq(bond.balanceOf(address(core)), 4 * P, "the order committed once, with both bonds");
         assertEq(hostile.balanceOf(address(coord)), 0, "the coordinator holds none of the input");
     }

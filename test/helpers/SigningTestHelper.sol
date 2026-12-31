@@ -122,6 +122,13 @@ library SigningTestHelper {
         orderHash = keccak256(abi.encodePacked(processId, structHash));
     }
 
+    /// @dev The hash of the order `c` as an order of `processId`:
+    ///      `keccak256(processId ‖ structHash)`, whatever process id `c`
+    ///      itself names.
+    function orderHashIn(bytes32 processId, CommitmentTypes.Commitment memory c) internal pure returns (bytes32) {
+        return keccak256(abi.encodePacked(processId, c.hashStruct()));
+    }
+
     /// @dev The digest a buyer's wallet code is asked about for a resolve on
     ///      the batch path: `ResolveProcess` over the process and the running
     ///      total of its listed orders.
