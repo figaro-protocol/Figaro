@@ -73,7 +73,7 @@ test.describe('BATCH PROCESS — two orders on the batch path through the UI (de
             // ── DESIGN: a two-order process design, through the canvas. ──
             await gotoAsWallet(page, designer.address, '/?e2e=devnet');
             const { slug, clauseKey: probeClauseKey } = await publishProbeProcessDesign(page, { orders: 2 });
-            const anchored = await anchoredProcessDesign(slug, 'the published process design hydrates from chain → IPFS');
+            const anchored = await anchoredProcessDesign(slug);
             expect(anchored.agreements, 'the design has two orders').toHaveLength(2);
             const design = anchored.processDesignHash as Hex;
 

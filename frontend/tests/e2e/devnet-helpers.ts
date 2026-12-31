@@ -684,7 +684,7 @@ export function isBindingOf(binding: { processDesignHash?: string }, processDesi
 /** The anchored process design `slug` is derived from, read back from the
  *  registry's events and IPFS. `message` is that of the check that the chain
  *  holds it. */
-export async function anchoredProcessDesign(slug: string, message = `an anchored process design derives the slug ${slug}`): Promise<DiscoveredProcessDesign> {
+export async function anchoredProcessDesign(slug: string, message = `the process design ${slug} is anchored, and hydrates from chain → IPFS`): Promise<DiscoveredProcessDesign> {
     const found = (await discoverAnchoredProcessDesigns()).find((a) => a.slug === slug);
     expect(found, message).toBeTruthy();
     return found!;
