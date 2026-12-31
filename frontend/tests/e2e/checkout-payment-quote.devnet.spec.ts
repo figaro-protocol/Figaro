@@ -28,9 +28,9 @@
  * Requires Anvil + ./scripts/devup.sh (deploy + populate) + Kubo + :3100.
  */
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
-import { formatUnits, parseUnits, type Hex } from 'viem';
+import { formatUnits, parseUnits } from 'viem';
 import {
-    LOCAL_ANVIL, latestMemberProfileURI, localPublicClient, readLocalDeploymentConfig, setVenueRate, swapCoordinatorStated, venueRate, pinnedCatalogOf,
+    LOCAL_ANVIL, latestMemberProfileURI, localPublicClient, setVenueRate, swapCoordinatorStated, venueRate, pinnedCatalogOf, deployed,
 } from './devnet-helpers';
 import { seedSingleOrderTrade, openCheckout, specKey, tokenAllowance, tokenDecimals, tokenSymbol, checkoutLockedTotal, expectDirectCheckout } from './devnet-steps';
 
@@ -44,12 +44,7 @@ test.describe('CHECKOUT, PAYMENT QUOTE — a quote token named on /endpoints, qu
     test.setTimeout(300_000);
 
     test('the buyer names a quote token; the checkout quotes the payment in it, with its source, at the venue\'s own rate', async ({ page }) => {
-        const config = readLocalDeploymentConfig();
-        const core = config.figaroCore as Hex;
-        const token = config.tokenAddress as Hex;
-        const quoteToken = config.permitTokenAddress as Hex;
-        expect(token, 'the deployment names its token (run ./scripts/deploy-local.sh)').toBeTruthy();
-        expect(quoteToken, 'the deployment names a second token to quote in (run ./scripts/deploy-local.sh)').toBeTruthy();
+        const { figaroCore: core, tokenAddress: token, permitTokenAddress: quoteToken } = deployed('figaroCore', 'tokenAddress', 'permitTokenAddress');
         expect(quoteToken.toLowerCase(), 'the quote token is not the payment\'s token').not.toBe(token.toLowerCase());
         const chain = localPublicClient();
         const [decimals, quoteDecimals, quoteSymbol] = await Promise.all([tokenDecimals(token), tokenDecimals(quoteToken), tokenSymbol(quoteToken)]);

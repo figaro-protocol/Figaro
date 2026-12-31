@@ -50,14 +50,14 @@ import { projectResolutionGraph, projectValueFlow, readFundingLegs } from '@figa
 import { privateKeyToAccount } from 'viem/accounts';
 import { parseUnits, type Hex } from 'viem';
 import {
-    LOCAL_ANVIL, confirmAgreementPreviews, fillFreelancerChainCheckout, findFreelancerChainProcessDesign, readLocalDeploymentConfig, 
+    LOCAL_ANVIL, confirmAgreementPreviews, fillFreelancerChainCheckout, findFreelancerChainProcessDesign, 
     keyOf, primeRegisteredClauseSpecs, anchoredProcessDesignHash, setVenueRate, venueRate, swapCoordinatorStated, publishSealingKeys, committedThrough, localPublicClient, readOrderEvents,
-    latestMemberProfile, pinnedCatalogOf,
+    latestMemberProfile, pinnedCatalogOf, deployed, sendAs,
 } from './devnet-helpers';
 import { formatToken } from '@/lib/shared/utils';
 import { truncateHex } from '@/lib/shared/formatHex';
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from '../anvilAccounts';
-import { TEST_TOKEN_ABI, committedOrders, openCheckout, placeOrder, sendSealed, tokenBalance, openOrderPage, resolveOpenProcess, resolveProcess, sendAs, mintTestTokens, attestations, fundBondFromToken, nextCommitted, openAuditEvidence, seedOneItemSeller, coreTokenBalances, openSign, readTranslation, processBalances, acceptCommitted, counterSign, expectCommitSucceeded, expectSwapClause } from './devnet-steps';
+import { TEST_TOKEN_ABI, committedOrders, openCheckout, placeOrder, sendSealed, tokenBalance, openOrderPage, resolveOpenProcess, resolveProcess, mintTestTokens, attestations, fundBondFromToken, nextCommitted, openAuditEvidence, seedOneItemSeller, coreTokenBalances, openSign, readTranslation, processBalances, acceptCommitted, counterSign, expectCommitSucceeded, expectSwapClause } from './devnet-steps';
 
 let CONTENT_CLAUSE: Hex;
 test.beforeAll(async () => {
@@ -269,13 +269,10 @@ test.describe('FREELANCE VALUE CHAIN — three bonded deliverables over the encr
     });
 
     test('a contributor listing in another token: the buyer picks one denomination, translates the listed price, each seller countersigns, the funding leg is an edge', async ({ page }) => {
-        const config = readLocalDeploymentConfig();
-        const core = config.figaroCore as Hex;
-        const mockToken = config.tokenAddress as Hex;      // MOCK — the lead's and contributor-2's listing token
-        const otherToken = config.permitTokenAddress as Hex; // MPMT — contributor-1's listing token
-        const swapCoordinator = config.witnessSwapAndCommitCoordinator as Hex;
-        expect(core && mockToken && otherToken && swapCoordinator,
-            'full deployment record with a swap coordinator (run ./scripts/deploy-local.sh)').toBeTruthy();
+        // MOCK is the lead's and contributor-2's listing token, MPMT contributor-1's.
+        const {
+            figaroCore: core, tokenAddress: mockToken, permitTokenAddress: otherToken, witnessSwapAndCommitCoordinator: swapCoordinator,
+        } = deployed('figaroCore', 'tokenAddress', 'permitTokenAddress', 'witnessSwapAndCommitCoordinator');
         const { router: venue } = await swapCoordinatorStated();
         const publicClient = localPublicClient();
 

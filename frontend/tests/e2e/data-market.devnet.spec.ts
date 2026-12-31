@@ -61,10 +61,10 @@ import {
 } from '@figaro-protocol/sdk';
 import { prepareAttestationContent } from '@figaro-protocol/sdk/agent';
 import { getClauseSpec, specSource } from '@/lib/shared/clauseSpecSource';
-import { chainProfileReader, localPublicClient, pinJSONToIPFS, readLocalDeploymentConfig, keyOf, primeRegisteredClauseSpecs, aerialSurveyFills, anchoredProcessDesign, referenceProcessDesignSlug, isRegisteredMember } from './devnet-helpers';
+import { chainProfileReader, localPublicClient, pinJSONToIPFS, keyOf, primeRegisteredClauseSpecs, aerialSurveyFills, anchoredProcessDesign, referenceProcessDesignSlug, isRegisteredMember, deployed, sendAs } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { CORE_ABI } from '@/lib/core/contracts';
-import { sendAs, attestDirect, commitDesignOrder, fundDevnetWallets, committedClause, landedAttestation, ensureRegisteredMember } from './devnet-steps';
+import { attestDirect, commitDesignOrder, fundDevnetWallets, committedClause, landedAttestation, ensureRegisteredMember } from './devnet-steps';
 
 
 // ── This spec's DEDICATED wallets (indices 36/37 — see the wallet-allocation
@@ -103,14 +103,7 @@ test.describe('DATA MARKET — dual-posture value legs over the anchored data pr
     test.setTimeout(300_000);
 
     test('A flies for B, B streams to A: adopt → commit → resolve twice, every leaf provable against the chain', async () => {
-        const config = readLocalDeploymentConfig();
-        const core = config.figaroCore as Hex;
-        const token = config.tokenAddress as Hex;
-        const coordinator = config.attestationCoordinator as Hex;
-        const keyRegistry = config.keyRegistry as Hex;
-        const membersRegistry = config.membersRegistry as Hex;
-                expect(core && token && coordinator && keyRegistry && membersRegistry,
-            'full deployment record (run ./scripts/deploy-local.sh)').toBeTruthy();
+        const { figaroCore: core, membersRegistry } = deployed('figaroCore', 'tokenAddress', 'attestationCoordinator', 'keyRegistry', 'membersRegistry');
 
         const publicClient = localPublicClient();
         const memberA = privateKeyToAccount(MEMBER_A_KEY);

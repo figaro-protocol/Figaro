@@ -44,14 +44,6 @@ import { ANVIL_KEYS } from '../anvilAccounts';
 const SELLER_KEY = ANVIL_KEYS[3];
 const SELLER_ADDR = ANVIL_ACCOUNTS[3];
 
-function getRegistryAddress(): Hex {
-    const addr = membersRegistryAddress();
-    if (!addr || addr.length !== 42) {
-        throw new Error('NEXT_PUBLIC_MEMBERS_REGISTRY not set — run ./deploy-local.sh');
-    }
-    return addr;
-}
-
 const publicClient = () => localPublicClient();
 
 /** The live-stake guard network-wide reads use — true only while surfaced. */
@@ -77,7 +69,7 @@ test.describe('MembersRegistry leave + claim (devnet)', () => {
         await begin.waitFor({ state: 'visible', timeout: 30000 });
         await begin.click();
 
-        const registry = getRegistryAddress();
+        const registry = membersRegistryAddress();
         const client = publicClient();
         const deposit = await registrationDeposit(registry);
         const registryBefore = await client.getBalance({ address: registry });

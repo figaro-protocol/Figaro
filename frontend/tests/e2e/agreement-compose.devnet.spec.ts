@@ -36,8 +36,8 @@ import {
 import { test, expect } from './devnet-multi-test';
 import {
     LOCAL_ANVIL, keyOf, localPublicClient, primeRegisteredClauseSpecs, publishOrAdoptReviewed,
-    readAgreementBinding, readLocalDeploymentConfig, referenceProcessDesignBuilt, readRegisteredAgreementDocument, waitForConnected, reviewDraft, composeCommerceOn,
-    registryClause, composeClauseOn, openOrderAgreements, canvasOrders, openNewDesign, anchoredProcessDesign, 
+    readAgreementBinding, referenceProcessDesignBuilt, readRegisteredAgreementDocument, waitForConnected, reviewDraft, composeCommerceOn,
+    registryClause, composeClauseOn, openOrderAgreements, canvasOrders, openNewDesign, anchoredProcessDesign, deployed, 
 } from './devnet-helpers';
 import { makeProbeSpec, registerProbeClause } from './probeProcessDesign';
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from '../anvilAccounts';
@@ -55,11 +55,7 @@ test.describe('AGREEMENTS — bind a registered agreement, compose a new one, pu
 
     test('the process design binds both agreements, and a process checked out from it commits and resolves', async ({ page }) => {
         await primeRegisteredClauseSpecs();
-        const config = readLocalDeploymentConfig();
-        const core = config.figaroCore as Hex;
-        const token = config.tokenAddress as Hex;
-        const membersRegistry = config.membersRegistry as Hex;
-        expect(core && token && membersRegistry, 'full deployment record (run ./scripts/deploy-local.sh)').toBeTruthy();
+        const { figaroCore: core, tokenAddress: token } = deployed('figaroCore', 'tokenAddress', 'membersRegistry');
         const publicClient = localPublicClient();
 
         // ── The registered agreement the root agreement binds: the point-of-sale

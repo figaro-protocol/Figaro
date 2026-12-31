@@ -20,7 +20,7 @@ import {
     anchoredProcessDesignHash, deliveryClauseKeys, discoverAnchoredProcessDesigns, fillDeliveryCheckout, seedAgreementLocator, spentAllowance, discoverSeedProcessDesigns, ensureDeliveryProcessDesign, holdWalletSend, isBindingOf, LOCAL_ANVIL, localPublicClient,
     memberProfileBindings, pinJSONToIPFS, walletOf, readLocalDeploymentConfig, RPC_URL, seedRegisteredMember, waitForConnected, authorizeFundingToken, type DiscoveredProcessDesign,
     type SeedMemberProfile, confirmAgreementPreviews, drawTwoOrderDesign, onboardSeller, publishOrAdoptReviewed, publishSealingKeys, registryClause, reviewDraft, TEST_TOKEN_ABI,
-    keyRegistryAddress, registeredKeys, profileBinds, registrationDeposit, scanContractEvents, checkDesignRow, fillCoSellers, isRegisteredMember, membersRegistryAddress, findOrAuthor,
+    keyRegistryAddress, registeredKeys, profileBinds, registrationDeposit, scanContractEvents, checkDesignRow, fillCoSellers, isRegisteredMember, membersRegistryAddress, findOrAuthor, sendAs,
 } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { gotoAsWallet, newWalletPage } from './devnet-multi-test';
@@ -57,14 +57,6 @@ export const tokenDecimals = (token: Hex): Promise<number> =>
 export const tokenSymbol = (token: Hex): Promise<string> =>
     localPublicClient().readContract({ address: token, abi: TEST_TOKEN_ABI, functionName: 'symbol' });
 
-/** `who` sends one contract call, with `value` of the chain's own token when the call takes a payment, and it succeeds on the chain. */
-export async function sendAs(who: PrivateKeyAccount, call: Parameters<ReturnType<typeof walletOf>['writeContract']>[0], value?: bigint) {
-    const sent = value === undefined ? call : { ...call, value } as unknown as typeof call;
-    const receipt = await localPublicClient().waitForTransactionReceipt({ hash: await walletOf(who).writeContract(sent) });
-    expect(receipt.status, `${String(call.functionName)} succeeded`).toBe('success');
-    return receipt;
-}
-
 /** `owner` withdraws what it let `spender` take of the local chain's token (or of `token`), and the chain reads zero. Returns the receipt. */
 export async function resetAllowance(owner: PrivateKeyAccount, spender: Hex, token = readLocalDeploymentConfig().tokenAddress as Hex) {
     const receipt = await sendAs(owner, { address: token, abi: TEST_TOKEN_ABI, functionName: 'approve', args: [spender, 0n] });
@@ -93,6 +85,15 @@ export async function fundDevnetWallets(wallets: readonly Hex[]): Promise<void> 
         }
         if ((await tokenBalance(token, who)) < parseEther('100')) await mintTestTokens([who], parseEther('1000'), token);
     }
+}
+
+/** `accounts` are funded (`fundDevnetWallets`) and signed for in `page`'s browser, which starts as the first of them. `alsoFund` names
+ *  wallets the page does not sign for, a relay's signer; `onRequest` is told each request the page makes of a wallet. */
+export async function fundAndAttach(
+    page: Page, accounts: PrivateKeyAccount[], { alsoFund = [], onRequest }: { alsoFund?: readonly Hex[]; onRequest?: (method: string, params: unknown[]) => void } = {},
+): Promise<void> {
+    await fundDevnetWallets([...accounts.map((a) => a.address), ...alsoFund]);
+    await attachLocalSigner(page.context(), { accounts, chain: LOCAL_ANVIL, rpcUrl: RPC_URL, onRequest });
 }
 
 /**
@@ -1154,11 +1155,7 @@ export async function seedSingleOrderTrade(page: Page, keys: { buyer: Hex; selle
 }): Promise<{ buyer: PrivateKeyAccount; seller: PrivateKeyAccount; processDesignHash: Hex }> {
     const buyer = privateKeyToAccount(keys.buyer);
     const seller = privateKeyToAccount(keys.seller);
-    await fundDevnetWallets([buyer.address, seller.address]);
-    await attachLocalSigner(page.context(), {
-        accounts: [buyer, seller],
-        chain: LOCAL_ANVIL, rpcUrl: RPC_URL, defaultAccount: buyer.address,
-    });
+    await fundAndAttach(page, [buyer, seller]);
     const { blank } = await discoverSeedProcessDesigns();
     expect(blank, 'a single-order process design is registered (run populate-test-data)').toBeTruthy();
     const processDesignHash = blank!.processDesignHash;

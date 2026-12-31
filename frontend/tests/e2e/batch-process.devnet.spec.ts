@@ -28,14 +28,13 @@ import { test, expect, gotoAsWallet } from './devnet-multi-test';
 import { type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
-    LOCAL_ANVIL, RPC_URL, confirmAgreementPreviews, readLocalDeploymentConfig, seedRegisteredMember,
-    publishSealingKeys, anchoredProcessDesign, forEachCheckoutField,
+    confirmAgreementPreviews, seedRegisteredMember,
+    publishSealingKeys, anchoredProcessDesign, forEachCheckoutField, deployed,
 } from './devnet-helpers';
-import { attachLocalSigner } from './local-signer';
 import { publishProbeProcessDesign } from './probeProcessDesign';
 import { expectBatchCompleted, requireRelayBinary, withRelay, appOriginOf, takeBatchPath } from './relayProcess';
 import { calculateBonds } from '@figaro-protocol/sdk';
-import { openCheckout, sendSealed, attestations, specKey, openOrderPage, witnessCapability, witnessExecute, seedOneItemSeller, fundDevnetWallets, mintTestTokens, clickResolve, placeOrder, acceptNextOrder, tokenDecimals, processBalances, committedOrders, resolutionsOf } from './devnet-steps';
+import { openCheckout, sendSealed, attestations, specKey, openOrderPage, witnessCapability, witnessExecute, seedOneItemSeller, mintTestTokens, clickResolve, placeOrder, acceptNextOrder, tokenDecimals, processBalances, committedOrders, resolutionsOf, fundAndAttach } from './devnet-steps';
 
 const RELAY_PORT = 3013;
 
@@ -53,20 +52,14 @@ test.describe('BATCH PROCESS — two orders on the batch path through the UI (de
     test('two sellers commit, the seller and the buyer attest, and the buyer resolves', async ({ page, baseURL }) => {
         requireRelayBinary();
 
-        const config = readLocalDeploymentConfig();
-        const verifier = config.batchVerifier as Hex;
-        const token = config.tokenAddress as Hex;
-        expect(verifier, 'full deployment record (run ./scripts/deploy-local.sh)').toBeTruthy();
+        const { batchVerifier: verifier, tokenAddress: token } = deployed('batchVerifier', 'tokenAddress');
 
         const designer = privateKeyToAccount(DESIGNER_KEY);
         const lead = privateKeyToAccount(LEAD_KEY);
         const coSeller = privateKeyToAccount(CO_SELLER_KEY);
         const buyer = privateKeyToAccount(BUYER_KEY);
         const relaySigner = privateKeyToAccount(RELAY_SIGNER_KEY);
-        await fundDevnetWallets([designer.address, lead.address, coSeller.address, buyer.address, relaySigner.address]);
-        await attachLocalSigner(page.context(), {
-            accounts: [designer, lead, coSeller, buyer], chain: LOCAL_ANVIL, rpcUrl: RPC_URL, defaultAccount: designer.address,
-        });
+        await fundAndAttach(page, [designer, lead, coSeller, buyer], { alsoFund: [relaySigner.address] });
 
         const decimals = await tokenDecimals(token);
         // Each seller's one catalog item is priced at 1 token: the root order

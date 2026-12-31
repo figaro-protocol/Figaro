@@ -72,8 +72,7 @@
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
 import { keccak256, parseEther, stringToHex, type Hex, type PublicClient } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { LOCAL_ANVIL, RPC_URL, deployPayoutRoutingStandIn, expectOrderFeeSharesReceived, keyOf, localPublicClient, namePayoutRoutingContract, primeRegisteredClauseSpecs, readLocalDeploymentConfig, routeTwoLegs, spentAllowance, anchoredProcessDesign } from './devnet-helpers';
-import { attachLocalSigner } from './local-signer';
+import { LOCAL_ANVIL, RPC_URL, deployPayoutRoutingStandIn, expectOrderFeeSharesReceived, keyOf, localPublicClient, namePayoutRoutingContract, primeRegisteredClauseSpecs, readLocalDeploymentConfig, routeTwoLegs, spentAllowance, anchoredProcessDesign, deployed, sendAs } from './devnet-helpers';
 import { publishProbeProcessDesign } from './probeProcessDesign';
 import { expectBatchCompleted, requireRelayBinary, submitRelayCommit, withRelay } from './relayProcess';
 import {
@@ -84,7 +83,7 @@ import {
 import { ATTEST_SELLER_TYPES, SequencerClient } from '@figaro-protocol/sdk/agent';
 import { specSource } from '@/lib/shared/clauseSpecSource';
 import { ZERO_ADDRESS } from '@/lib/shared/evm';
-import { tokenBalance, specKey, sendAs, rootCommitment, rootOrderFrom, attestations, openOrderPage, openAudit, fundDevnetWallets, mintTestTokens, tokenAllowance, tradeBalances, witnessAgreement, resolutionsOf } from './devnet-steps';
+import { tokenBalance, specKey, rootCommitment, rootOrderFrom, attestations, openOrderPage, openAudit, mintTestTokens, tokenAllowance, tradeBalances, witnessAgreement, resolutionsOf, fundAndAttach } from './devnet-steps';
 
 const RELAY_PORT = 3011;
 
@@ -153,14 +152,9 @@ test.describe('BATCH EVENTS — a batch-resolved order renders from chain events
         requireRelayBinary();
 
         const config = readLocalDeploymentConfig();
-        const verifier = config.batchVerifier as Hex;
-        const token = config.tokenAddress as Hex;
-        expect(verifier, 'the devnet names its batch verifier').toMatch(/^0x[0-9a-fA-F]{40}$/);
+        const { batchVerifier: verifier, tokenAddress: token } = deployed('batchVerifier', 'tokenAddress');
         const publicClient = localPublicClient();
-        await fundDevnetWallets([BUYER.address, SELLER.address, privateKeyToAccount(RELAY_SIGNER_KEY).address]);
-        await attachLocalSigner(page.context(), {
-            accounts: [BUYER, SELLER], chain: LOCAL_ANVIL, rpcUrl: RPC_URL, defaultAccount: BUYER.address,
-        });
+        await fundAndAttach(page, [BUYER, SELLER], { alsoFund: [privateKeyToAccount(RELAY_SIGNER_KEY).address] });
         const balanceOf = (who: Hex) => tokenBalance(token, who);
         const chainRoot = () => publicClient.readContract({ address: verifier, abi: BATCH_VERIFIER_ABI, functionName: 'stateRoot' }) as Promise<Hex>;
 
@@ -372,10 +366,8 @@ test.describe('BATCH EVENTS — a batch-resolved order renders from chain events
         const verifier = config.batchVerifier as Hex;
         const token = config.tokenAddress as Hex;
         const publicClient = localPublicClient();
-        await fundDevnetWallets([DESIGNER.address, DESIGN_BUYER.address, DESIGN_SELLER.address, privateKeyToAccount(RELAY_SIGNER_KEY).address]);
-        await attachLocalSigner(page.context(), {
-            accounts: [DESIGNER], chain: LOCAL_ANVIL, rpcUrl: RPC_URL, defaultAccount: DESIGNER.address,
-        });
+        // The page signs for the designer alone: the order is signed beside it.
+        await fundAndAttach(page, [DESIGNER], { alsoFund: [DESIGN_BUYER.address, DESIGN_SELLER.address, privateKeyToAccount(RELAY_SIGNER_KEY).address] });
 
         // ── A registered process design with a designer: published through the canvas, as
         //    relay-transport.devnet.spec.ts publishes its own. ──

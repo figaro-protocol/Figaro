@@ -109,9 +109,10 @@ import {
     type VenueEvent,
 } from '@figaro-protocol/sdk/derive';
 import { formatToken } from '@/lib/shared/utils';
-import { LOCAL_ANVIL, RPC_URL, discoverAnchoredProcessDesigns, localPublicClient, pinWitnessBytes, readAgreementBinding, readLocalDeploymentConfig, keyOf, primeRegisteredClauseSpecs, IPFS_GATEWAY_URL, aerialSurveyFills, anchoredProcessDesign, referenceProcessDesignSlug } from './devnet-helpers';
+import { LOCAL_ANVIL, RPC_URL, discoverAnchoredProcessDesigns, localPublicClient, pinWitnessBytes, readAgreementBinding, readLocalDeploymentConfig, keyOf, primeRegisteredClauseSpecs, IPFS_GATEWAY_URL, aerialSurveyFills, anchoredProcessDesign, referenceProcessDesignSlug, deployed, sendAs } from './devnet-helpers';
 import { CORE_ABI } from '@/lib/core/contracts';
-import { sendAs, attestDirect, commitDesignOrder, attestations, fundDevnetWallets, tokenSymbol, tokenDecimals, committedClause, landedAttestation } from './devnet-steps';
+import { attestDirect, commitDesignOrder, attestations, fundDevnetWallets, tokenSymbol, tokenDecimals, committedClause, landedAttestation } from './devnet-steps';
+import { waitForStatus, watchProcess } from './relayProcess';
 
 
 // ── This spec's DEDICATED wallets: keys derived from the spec's own label
@@ -217,13 +218,9 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
 
     test('seed a resolved geo-attested process with published + withheld substance, then hold every rendered layer to the record', async ({ page }) => {
         const config = readLocalDeploymentConfig();
-        const core = config.figaroCore as Hex;
-        const token = config.tokenAddress as Hex;
-        const coordinator = config.attestationCoordinator as Hex;
-        const keyRegistry = config.keyRegistry as Hex;
-                const batchVerifier = config.batchVerifier as Hex;
-        expect(core && token && coordinator && keyRegistry && batchVerifier,
-            'full deployment record (run ./scripts/deploy-local.sh)').toBeTruthy();
+        const {
+            figaroCore: core, tokenAddress: token, attestationCoordinator: coordinator, batchVerifier,
+        } = deployed('figaroCore', 'tokenAddress', 'attestationCoordinator', 'keyRegistry', 'batchVerifier');
 
         const publicClient = localPublicClient();
         const surveyor = privateKeyToAccount(SURVEYOR_KEY);
@@ -615,11 +612,7 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
 
     test('the analyst leg — the deterministic routes answer to the chain facts, and the endpoints form surfaces the prompt box', async ({ page }) => {
         const config = readLocalDeploymentConfig();
-        const core = config.figaroCore as Hex;
-        const coordinator = config.attestationCoordinator as Hex;
-        const batchVerifier = config.batchVerifier as Hex;
-        expect(core && coordinator && batchVerifier,
-            'full deployment record (run ./scripts/deploy-local.sh)').toBeTruthy();
+        const { figaroCore: core, attestationCoordinator: coordinator, batchVerifier } = deployed('figaroCore', 'attestationCoordinator', 'batchVerifier');
         const publicClient = localPublicClient();
 
         // The port must be FREE: a stray analyst would serve a STALE corpus
@@ -657,17 +650,10 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
         const analyst = spawn(process.execPath, ['figaro-analyst.mjs'], {
             cwd: ANALYST_RUNTIME_DIR, env, stdio: ['ignore', 'ignore', 'pipe'],
         });
-        let analystStderr = '';
-        analyst.stderr.on('data', (d: Buffer) => { analystStderr += d.toString(); });
+        const said = watchProcess(analyst);
 
         try {
-            const deadline = Date.now() + 120_000;
-            let ready = false;
-            while (Date.now() < deadline && !ready) {
-                ready = await fetch(`${ANALYST_URL}/status`).then((r) => r.ok).catch(() => false);
-                if (!ready) await new Promise((r) => setTimeout(r, 500));
-            }
-            expect(ready, `the analyst synced and answered /status — stderr:\n${analystStderr}`).toBe(true);
+            await waitForStatus('the analyst', ANALYST_URL, said, 120_000);
             // The bearer token this run wrote at start, read from its file —
             // the path its operator reads it from.
             const bearerToken = fs.readFileSync(tokenFile, 'utf-8').trim();

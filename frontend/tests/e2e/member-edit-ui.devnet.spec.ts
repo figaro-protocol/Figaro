@@ -31,7 +31,7 @@ import {
 } from 'viem';
 import {
     chainProfileReader, holdWalletSend, isBindingOf, latestMemberProfileURI, pinJSONToIPFS, referenceProcessDesignHash, seedRegisteredMember, localPublicClient, LOCAL_ANVIL,
-    keyRegistryAddress, membersRegistryAddress,
+    keyRegistryAddress, membersRegistryAddress, deployed,
 } from './devnet-helpers';
 import {
     KEY_REGISTRY_ABI,
@@ -51,16 +51,10 @@ import { collectConsoleErrors } from './test-helpers';
 const SELLER_KEY = ANVIL_KEYS[38];
 const SELLER = ANVIL_ACCOUNTS[38] as Hex;
 
-function requireEnv(name: string): Hex {
-    const v = process.env[name] as Hex | undefined;
-    if (!v || v.length !== 42) throw new Error(`${name} not set — run ./deploy-local.sh`);
-    return v;
-}
-
 /** The token fields of every seeded profile: the devnet's mock token, accepted
  *  and default. */
 function mockTokenProfile() {
-    const tokenAddress = requireEnv('NEXT_PUBLIC_TOKEN_ADDRESS');
+    const { tokenAddress } = deployed('tokenAddress');
     return {
         acceptedTokens: [{ address: tokenAddress, symbol: 'MOCK', chainId: LOCAL_ANVIL.id }],
         defaultTokenAddress: tokenAddress,

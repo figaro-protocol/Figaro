@@ -38,8 +38,9 @@ import {
     registryClause, anchoredProcessDesign, findOrAuthor, canvasOrders, composeProcessDesignClause,
 } from './devnet-helpers';
 import {
-    C, COMMIT_ORDER, PRICES, CARRIER, CUSTOMS, DEVICE, FORWARDER, INLAND, INSPECTOR, SHIPPER, TRADELENS_BUYER as BUYER, findTradelensProcessDesign, seedTradelensSellers, signTradelensChain, echoPageErrors,
+    C, COMMIT_ORDER, PRICES, CARRIER, CUSTOMS, DEVICE, FORWARDER, INLAND, INSPECTOR, SHIPPER, TRADELENS_BUYER as BUYER, findTradelensProcessDesign, seedTradelensSellers, signTradelensChain,
 } from './tradelensScenario';
+import { echoPageErrors } from './test-helpers';
 import { mintTestTokens } from './devnet-steps';
 
 // Clause keys (`C`) are located by the names their specs carry, over the

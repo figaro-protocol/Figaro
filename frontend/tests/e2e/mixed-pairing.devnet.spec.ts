@@ -41,11 +41,11 @@
  */
 import { createServer, type Server } from 'node:http';
 import { test, expect } from './devnet-multi-test';
-import { createWalletClient, http, parseUnits, type Hex } from 'viem';
+import { parseUnits, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
-    confirmAgreementPreviews, chainProfileReader, publishSealingKeys, chainDesignReader, RPC_URL, LOCAL_ANVIL, standAtDeliveryDevice,
-    localPublicClient,
+    confirmAgreementPreviews, chainProfileReader, publishSealingKeys, chainDesignReader, LOCAL_ANVIL, standAtDeliveryDevice,
+    localPublicClient, walletOf, sendAs,
 } from './devnet-helpers';
 import { specSource } from '@/lib/shared/clauseSpecSource';
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from '../anvilAccounts';
@@ -59,7 +59,7 @@ import {
     type CommitmentPayload,
     type OfferPolicy,
 } from '@figaro-protocol/sdk/agent';
-import { TEST_TOKEN_ABI, committedOrders, mintTestTokens, placeOrder, resolveProcess, seedCourier, sendSealed, ensureDeliveryBound, sendAs, answerDraftInTab, closeRace, processBalances, openRace, expectReplied, acceptCommitted, coreTokenBalances } from './devnet-steps';
+import { TEST_TOKEN_ABI, committedOrders, mintTestTokens, placeOrder, resolveProcess, seedCourier, sendSealed, ensureDeliveryBound, answerDraftInTab, closeRace, processBalances, openRace, expectReplied, acceptCommitted, coreTokenBalances } from './devnet-steps';
 
 
 const BUYER = ANVIL_ACCOUNTS[14] as Hex;
@@ -86,7 +86,7 @@ test.describe('MIXED PAIRING — a human buyer races an agent service and a huma
 
         const { core, token } = coreTokenBalances();
         const publicClient = localPublicClient();
-        const agentWallet = createWalletClient({ account: AGENT_ACCOUNT, chain: LOCAL_ANVIL, transport: http(RPC_URL) });
+        const agentWallet = walletOf(AGENT_ACCOUNT);
 
         await standAtDeliveryDevice(page);
 

@@ -40,15 +40,14 @@ import { test, expect, gotoAsWallet } from './devnet-multi-test';
 import { formatEther, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
-    LOCAL_ANVIL, RPC_URL, confirmAgreementPreviews, localPublicClient, readLocalDeploymentConfig,
-    publishSealingKeys, anchoredProcessDesign, profileBinds,
+    confirmAgreementPreviews, localPublicClient, 
+    publishSealingKeys, anchoredProcessDesign, profileBinds, deployed,
 } from './devnet-helpers';
-import { attachLocalSigner } from './local-signer';
 import { publishProbeProcessDesign, probeStageField } from './probeProcessDesign';
 import { expectBatchCompleted, requireRelayBinary, withRelay, appOriginOf, takeBatchPath } from './relayProcess';
 import { BATCH_VERIFIER_ABI, CORE_ABI, calculateBonds, type ExecutionPermissionRequest } from '@figaro-protocol/sdk';
 import { SequencerClient } from '@figaro-protocol/sdk/agent';
-import { openCheckout, sendSealed, specKey, tokenAllowance, attestations, openOrderPage, witnessCapability, witnessExecute, seedOneItemSeller, fundDevnetWallets, mintTestTokens, clickResolve, placeOrder, acceptNextOrder, tokenDecimals, tradeBalances, committedOrders, resolutionsOf } from './devnet-steps';
+import { openCheckout, sendSealed, specKey, tokenAllowance, attestations, openOrderPage, witnessCapability, witnessExecute, seedOneItemSeller, mintTestTokens, clickResolve, placeOrder, acceptNextOrder, tokenDecimals, tradeBalances, committedOrders, resolutionsOf, fundAndAttach } from './devnet-steps';
 
 const RELAY_PORT = 3012;
 
@@ -66,23 +65,19 @@ test.describe('RELAY TRANSPORT — a trade on the batch path, every act in the U
     test('the buyer picks the batch path at checkout, the seller accepts, attests, and the buyer resolves, each through a checked relay; the verifier emits the order events and the order page reads the resolution', async ({ page, baseURL }) => {
         requireRelayBinary();
 
-        const config = readLocalDeploymentConfig();
-        const verifier = config.batchVerifier as Hex;
-        const core = config.figaroCore as Hex;
-        const coordinator = config.attestationCoordinator as Hex;
-        const token = config.tokenAddress as Hex;
-        expect(verifier, 'the devnet names its batch verifier').toMatch(/^0x[0-9a-fA-F]{40}$/);
+        const {
+            batchVerifier: verifier, figaroCore: core, attestationCoordinator: coordinator, tokenAddress: token,
+        } = deployed('batchVerifier', 'figaroCore', 'attestationCoordinator', 'tokenAddress');
         const publicClient = localPublicClient();
 
         const designer = privateKeyToAccount(DESIGNER_KEY);
         const seller = privateKeyToAccount(SELLER_KEY);
         const buyer = privateKeyToAccount(BUYER_KEY);
         const relaySigner = privateKeyToAccount(RELAY_SIGNER_KEY);
-        await fundDevnetWallets([designer.address, seller.address, buyer.address, relaySigner.address]);
         // Every allowance request (ERC-7715) the app makes of a wallet.
         const allowanceRequests: ExecutionPermissionRequest[] = [];
-        await attachLocalSigner(page.context(), {
-            accounts: [designer, seller, buyer], chain: LOCAL_ANVIL, rpcUrl: RPC_URL, defaultAccount: designer.address,
+        await fundAndAttach(page, [designer, seller, buyer], {
+            alsoFund: [relaySigner.address],
             onRequest: (method, params) => {
                 if (method === 'wallet_requestExecutionPermissions') allowanceRequests.push(params[0] as ExecutionPermissionRequest);
             },
