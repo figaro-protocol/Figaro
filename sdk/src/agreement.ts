@@ -820,13 +820,15 @@ export function buildLeafInclusionProof(sortedLeaves: readonly Hex[], targetLeaf
 /**
  * Verify an inclusion proof against a root. Mirrors the on-chain OZ
  * `MerkleProof.verify` so receipts produced here validate identically
- * off-chain and on-chain.
+ * off-chain and on-chain: the chain takes the leaf and each sibling as a
+ * `bytes32`, so a piece of any other length is refused.
  */
 export function verifyInclusionProof(
     root: Hex,
     leaf: Hex,
     proof: readonly Hex[],
 ): boolean {
+    if (![leaf, ...proof].every(isBytes32Hex)) return false;
     let computed = leaf;
     for (const sibling of proof) {
         computed = hashPair(computed, sibling);

@@ -1,13 +1,16 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { type Hex } from "viem";
+import { concat, keccak256, slice, type Hex } from "viem";
 import { describe, it, expect } from "vitest";
 import {
     computeClauseLeaf,
     computeCheckoutHash,
     buildSignedClauseInclusionProof,
     getClauseDataBytes,
+    discloseClauseField,
     hashClauseData,
+    verifyClauseFieldDisclosure,
+    verifyInclusionProof,
     withholdClauseContent,
     type Agreement,
     type AgreementClause,
@@ -228,5 +231,29 @@ describe("an entry or a member that is not well formed is refused, never hashed"
     it.each(["provenance", "follows"])("an agreement whose %s is null has no root", (member) => {
         const signed = { ...agreement([COMMERCE]), [member]: null } as unknown as Agreement;
         expect(() => computeCheckoutHash(signed)).toThrow();
+    });
+});
+
+describe("verifyInclusionProof takes 32-byte pieces alone, as the chain does", () => {
+    it("refuses a proof whose pieces are cut at another length, though their bytes hash to the root", () => {
+        const pair = [`0x${"11".repeat(32)}`, `0x${"22".repeat(32)}`] as Hex[];
+        const root = keccak256(concat(pair));
+        expect(verifyInclusionProof(root, pair[0]!, [pair[1]!])).toBe(true);
+        const bytes = concat(pair);
+        const [short, long] = [slice(bytes, 0, 31), slice(bytes, 31)];
+        expect(verifyInclusionProof(root, short, [long])).toBe(false);
+        expect(verifyInclusionProof(root, long, [short])).toBe(false);
+        expect(verifyInclusionProof("0x12", "0x12", [])).toBe(false);
+    });
+});
+
+describe("verifyClauseFieldDisclosure with a spec that is null", () => {
+    it("refuses the disclosure that opens with no spec asked for", () => {
+        const seed = `0x${"5a".repeat(32)}` as Hex;
+        const entry: AgreementClause = { clause: COMMERCE.clause, data: { note: "x", seed }, dataHashFormat: 2, blindingField: "seed" };
+        const agreement: Agreement = { buyer: BUYER, seller: SELLER, clauses: [entry] } as Agreement;
+        const disclosure = discloseClauseField(agreement, entry.clause, "note");
+        expect(verifyClauseFieldDisclosure(disclosure, hashClauseData(entry))).toBe(true);
+        expect(verifyClauseFieldDisclosure(disclosure, hashClauseData(entry), null as never)).toBe(false);
     });
 });
