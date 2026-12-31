@@ -347,6 +347,14 @@ describe("readTokenReport — fee on transfer", () => {
         ]);
     });
 
+    it("names each leg whose recipient received more than the amount", async () => {
+        const { client } = stubClient({ code: tokenCode(PLAIN_CODE), simulate: { transferFrom: [0n, 1_001n], transfer: [0n, 1_002n] } });
+        expect((await readTokenReport(client, TOKEN, probe)).findings).toEqual([
+            expect.objectContaining({ property: "fee-on-transfer", certainty: "fact", leg: "transferFrom", amount: 1_000n, received: 1_001n }),
+            expect.objectContaining({ property: "fee-on-transfer", certainty: "fact", leg: "transfer", amount: 1_000n, received: 1_002n }),
+        ]);
+    });
+
     it("is not determined, never absent, on a node that does not serve eth_simulateV1", async () => {
         const { client } = stubClient({ code: tokenCode(PLAIN_CODE) });
         expect(by((await readTokenReport(client, TOKEN, probe)).findings, "fee-on-transfer")).toEqual([
@@ -366,7 +374,7 @@ describe("readTokenReport — fee on transfer", () => {
     });
 
     it("is not determined with no probe, or an amount not above zero, and sends no simulation", async () => {
-        for (const p of [undefined, { holder: HOLDER, amount: 0n }]) {
+        for (const p of [undefined, { holder: HOLDER, amount: 0n }, { holder: HOLDER, amount: -1n }]) {
             const { client, asked } = stubClient({ code: tokenCode(PLAIN_CODE), simulate: EXACT });
             expect(by((await readTokenReport(client, TOKEN, p)).findings, "fee-on-transfer")).toEqual([
                 expect.objectContaining({ certainty: "not-determined" }),
@@ -409,6 +417,23 @@ describe("readTokenReport — blocklist", () => {
         expect(by((await readTokenReport(client, TOKEN, probe)).findings, "blocklist")).toEqual([
             { property: "blocklist", certainty: "guess", signature: "isBlacklisted(address)", selector: sel, foundIn: TOKEN, backedBy: expect.stringContaining("not what it does") },
         ]);
+    });
+
+    const isBlocked = toFunctionSelector("function isBlocked(address)");
+    const pushed = `the selector ${isBlocked} is pushed in the code of ${TOKEN}`;
+    const said = (answer: boolean) => `eth_call isBlocked(address) for ${HOLDER} answered ${answer}`;
+    // What the code pushes, what the view answers, and what backs the guess.
+    it.each<[string, Hex, Hex | undefined, object, string]>([
+        ["the code alone", codeWith(isBlocked), undefined, { foundIn: TOKEN }, pushed],
+        ["the view alone", PLAIN_CODE, word(0n), { answer: false, answeredFor: HOLDER }, said(false)],
+        ["the code and the view", codeWith(isBlocked), word(1n), { foundIn: TOKEN, answer: true, answeredFor: HOLDER }, `${pushed}; ${said(true)}`],
+    ])("says what backs a guess from %s, and nothing else", async (_name, code, answered, found, backing) => {
+        const calls = answered === undefined ? {} : { [`${TOKEN.toLowerCase()}:${isBlocked}`]: answered };
+        const { client } = stubClient({ code: tokenCode(code), calls, simulate: EXACT });
+        expect(by((await readTokenReport(client, TOKEN, probe)).findings, "blocklist")).toStrictEqual([{
+            property: "blocklist", certainty: "guess", signature: "isBlocked(address)", selector: isBlocked, ...found,
+            backedBy: `${backing}, at block ${BLOCK}: a function's name, not what it does`,
+        }]);
     });
 
     it("guesses from a view that answers, for the probe's holder or the zero address", async () => {
@@ -569,7 +594,7 @@ describe("readTokenReport — a call to an account's code", () => {
     });
 
     it("is not determined with no probe, or an amount not above zero, and still reads the registry", async () => {
-        for (const p of [undefined, { holder: HOLDER, amount: 0n }]) {
+        for (const p of [undefined, { holder: HOLDER, amount: 0n }, { holder: HOLDER, amount: -1n }]) {
             const { client } = stubClient({ code: tokenCode(PLAIN_CODE), simulate: EXACT, calls: { [registryKey]: addressWord(TOKEN) } });
             expect(by((await readTokenReport(client, TOKEN, p)).findings, "holder-call")).toEqual([
                 expect.objectContaining({ certainty: "fact", how: "erc777" }),
@@ -630,6 +655,20 @@ describe("readTokenReport — a call to an account's code", () => {
             const answer = (n: number) => [...blocksOf(n - 1, { calls: [step("0x1")] }), { calls: [step(status, [])] }];
             expect(await holderCall({ raw: probedRun(answer) })).toEqual(bothUndetermined("reverted in eth_simulateV1"));
         });
+
+    it.each<[string, object, string]>([
+        ["the token's words", { error: { code: 3, message: "Blocked" } }, ": Blocked"],
+        ["no words when the node gives no error", {}, ""],
+        ["no words when the error's message is null", { error: { code: 3, message: null } }, ""],
+    ])("gives a step that reverted with %s", async (_name, failed, words) => {
+        /** The reasons when the call of block `at` reverts, of a run of `n`. */
+        const reasonsWhen = async (at: (n: number) => number) => (await holderCall({
+            raw: probedRun((n) => Array.from({ length: n }, (_, i) => ({ calls: [i === at(n) ? { ...step("0x0"), ...failed } : step("0x1")] }))),
+        })).map((f) => f.certainty === "not-determined" && f.reason);
+        const reverted = (leg: string, what: string) => `the ${leg} leg could not be simulated: ${what} reverted in eth_simulateV1${words}`;
+        expect(await reasonsWhen((n) => n - 2)).toEqual([reverted("transferFrom", "the holder's approve")]);
+        expect(await reasonsWhen((n) => n - 1)).toEqual(["transferFrom", "transfer"].map((leg) => reverted(leg, `the ${leg}`)));
+    });
 
     it.each<[string, RpcError, string]>([
         ["is not served", { code: -32601, message: "no such method" }, "does not serve eth_simulateV1"],
