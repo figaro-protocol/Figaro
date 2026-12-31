@@ -15,6 +15,30 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### Duplicates: eight an earlier review advised leaving, in the contracts' tests, the models and the prover
+
+A review of 25 December found these repeats and advised leaving each, mostly because a helper would
+be about as long as what it replaced. The owner's rule of 29 December is that a repeat stays only
+when removing it would join two layers, or when the owner decides it by name. Each of these eight
+now has one home. No contract and no behaviour changes.
+
+- The six addresses every deploy script keeps are read by one function of the deploy test's
+  harnesses (`DeployedStack`, `test/script/DeployWiringTest.t.sol`).
+- An order's hash within a process is one helper (`orderHashIn`,
+  `test/helpers/SigningTestHelper.sol`), used by four tests that wrote it out.
+- The assertion that a call from inside a token transfer was refused by the guard's own error is
+  one helper (`test/helpers/ReentryAssertions.sol`), used by the Core's and the swap coordinator's
+  tests.
+- The Core's model states what a commit locks from a wallet once (`LockedFrom`, `CanLock`,
+  `WalletsAfterLock`, `formal/FigaroCore.tla`), and the relay's model states once that nothing an
+  operation depends on has died (`NoDepAmong`, `formal/RelayState.tla`). Every model passes with the
+  state counts `docs/VERIFICATION_MAP.md` records.
+- The prover's tests build the canonical batch's witness and take its commit from one function each
+  (`canonical_guest_input`, `canonical_commit`, `prover/script/src/lib.rs`).
+- The relay's submit route answers "the chain could not be asked" from one function
+  (`unverifiable_at_the_door`, `prover/sequencer/src/api.rs`). The answer a sender reads is
+  unchanged. The log line now carries what could not be read as a field.
+
 ### Standards and records: an event check, no MEV in Figaro, the two-paths model run
 
 - **Every state-changing function emits an event.** `scripts/list-functions-without-event.py` reads each
