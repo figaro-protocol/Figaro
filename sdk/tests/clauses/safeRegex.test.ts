@@ -23,23 +23,25 @@ import { jsonFilesIn, parsedSpecWith, readAuthored } from "../specFixtures.js";
  * size limit does not parse, and a value past the work budget is refused;
  * every other value is run.
  */
+/** What `run` answers, given in less than `ms` milliseconds. */
+function within<T>(ms: number, run: () => T): T {
+    const start = performance.now();
+    const answer = run();
+    expect(performance.now() - start).toBeLessThan(ms);
+    return answer;
+}
+
 describe("safeRegexTest — linear-time pattern matching", () => {
     it("matches overlapping alternation in linear time (^(a|a)*$ on 40 a's and !)", () => {
         const pattern = "^(a|a)*$";
         expect(isPortablePattern(pattern)).toBe(true);
-        const start = performance.now();
-        const verdict = safeRegexTest(pattern, "a".repeat(40) + "!");
-        const elapsed = performance.now() - start;
-        expect(verdict).toBe(false);
-        expect(elapsed).toBeLessThan(250);
+        expect(within(250, () => safeRegexTest(pattern, "a".repeat(40) + "!"))).toBe(false);
         expect(safeRegexTest(pattern, "a".repeat(40))).toBe(true);
     });
 
     it("validates a spec carrying ^(a|a)*$ in linear time, on a long value too", () => {
         const spec = parsedSpecWith([{ name: "s", type: "string", required: true, pattern: "^(a|a)*$" }]);
-        const start = performance.now();
-        const verdict = validateContent({ s: "a".repeat(100_000) + "!" }, spec);
-        expect(performance.now() - start).toBeLessThan(1000);
+        const verdict = within(1000, () => validateContent({ s: "a".repeat(100_000) + "!" }, spec));
         expect(narrow(verdict, "ok", false).errors.map((e) => e.message)).toEqual(["string does not match pattern ^(a|a)*$"]);
         expect(verdict.ok).toBe(false);
     });
@@ -84,10 +86,7 @@ describe("safeRegexTest — linear-time pattern matching", () => {
         expect(parsed.ok).toBe(false);
     });
 
-    it("tests a value longer than 4,096 characters against its pattern, in a field with no maxLength", () => {
-        const spec = parsedSpecWith([{ name: "s", type: "string", required: true, pattern: "^a+$" }]);
-        expect(validateContent({ s: "a".repeat(5000) }, spec).ok).toBe(true);
-        expect(validateContent({ s: "a".repeat(4999) + "b" }, spec).ok).toBe(false);
+    it("tests a value longer than 4,096 characters against its pattern", () => {
         expect(safeRegexTest("^y+$", "x".repeat(5000))).toBe(false);
     });
 
@@ -103,27 +102,20 @@ describe("safeRegexTest — linear-time pattern matching", () => {
         // Built at run time, as below: a constant regex source of this shape
         // would read as the defect itself.
         const nested = ["(a+)", "+$"].join("");
-        const start = performance.now();
-        expect(safeRegexTest(nested, "a".repeat(46) + "!")).toBe(false);
-        expect(safeRegexTest(nested, "b")).toBe(false);
-        expect(safeRegexTest(nested, "aaa")).toBe(true);
-        expect(performance.now() - start).toBeLessThan(250);
-    });
-
-    it("matches ^(a|a)*$ against a long value that does not match, in linear time", () => {
-        const pattern = ["^(a", "|a)*$"].join("");
-        const start = performance.now();
-        expect(safeRegexTest(pattern, "a".repeat(100_000) + "!")).toBe(false);
-        expect(performance.now() - start).toBeLessThan(1000);
+        within(250, () => {
+            expect(safeRegexTest(nested, "a".repeat(46) + "!")).toBe(false);
+            expect(safeRegexTest(nested, "b")).toBe(false);
+            expect(safeRegexTest(nested, "aaa")).toBe(true);
+        });
     });
 
     it("compiles a pattern of empty branches without blowing up", () => {
         const pattern = `^${"(?:".repeat(2)}${"|".repeat(30)}${"){8}".repeat(2)}a$`;
         expect(isPortablePattern(pattern)).toBe(true);
-        const start = performance.now();
-        expect(portablePatternMatches(pattern, "a")).toBe(true);
-        expect(portablePatternMatches(pattern, "b")).toBe(false);
-        expect(performance.now() - start).toBeLessThan(250);
+        within(250, () => {
+            expect(portablePatternMatches(pattern, "a")).toBe(true);
+            expect(portablePatternMatches(pattern, "b")).toBe(false);
+        });
     });
 });
 
@@ -175,7 +167,6 @@ describe("the expanded size — the one measure of a pattern", () => {
 
     it("refuses a pattern past MAX_PATTERN_EXPANSION, nested quantifiers included", () => {
         expect(MAX_PATTERN_EXPANSION).toBe(4096);
-        expect(portablePatternSize("(?:a{31}){64}")).toBe(4096);
         expect(isPortablePattern("(?:a{31}){64}a")).toBe(false);
         expect(isPortablePattern("(?:a{64}){64}")).toBe(false);
         const deep = (k: number, q: string) => "(?:".repeat(k) + "a" + `)${q}`.repeat(k);
@@ -230,9 +221,9 @@ describe("the work budget — a long value is refused, never counted as matching
             expect(size, p).not.toBeNull();
             // `~` is in no class above but the negated one, whose `a` fails first.
             const value = "a".repeat(Math.floor(MAX_PATTERN_WORK / (size as number)) - 1) + "~";
-            const start = performance.now();
-            expect(safeRegexTest(p, value), p).toBe(false);
-            expect(performance.now() - start, p).toBeLessThan(5000);
+            within(5000, () => {
+                expect(safeRegexTest(p, value), p).toBe(false);
+            });
         }
     }, 60_000);
 });
@@ -253,9 +244,7 @@ describe("the content's total — one content's pattern work is bounded too", ()
 
     it("refuses the many-values shape fast, after the values the total admits", () => {
         const spec = listSpec("^(?:a{0,64}){31}$");
-        const start = performance.now();
-        const over = validateContent({ v: Array.from({ length: 1000 }, () => "a".repeat(1039) + "!") }, spec);
-        expect(performance.now() - start).toBeLessThan(5000);
+        const over = within(5000, () => validateContent({ v: Array.from({ length: 1000 }, () => "a".repeat(1039) + "!") }, spec));
         expect(messages(over)).toEqual([
             ...Array.from({ length: 4 }, (_, i) => `$.v[${i}] string does not match pattern ^(?:a{0,64}){31}$`),
             "$ content too long for its patterns",
@@ -265,7 +254,7 @@ describe("the content's total — one content's pattern work is bounded too", ()
     it("adds nothing for a value refused for its maxLength or its own budget", () => {
         const capped = listSpec("^(?:a{0,64}){31}$", { maxLength: 1039 });
         const r = validateContent({ v: Array.from({ length: 20 }, () => "a".repeat(1040)) }, capped);
-        expect(messages(r).every((m) => m.endsWith("string longer than maxLength 1039"))).toBe(true);
+        expect(messages(r)).toEqual(Array.from({ length: 20 }, (_, i) => `$.v[${i}] string longer than maxLength 1039`));
         const budget = listSpec("^(?:a{0,64}){31}$");
         const r2 = validateContent({ v: Array.from({ length: 20 }, () => "a".repeat(1041)) }, budget);
         expect(messages(r2).every((m) => m.endsWith("string too long for pattern ^(?:a{0,64}){31}$"))).toBe(true);

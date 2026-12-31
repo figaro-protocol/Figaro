@@ -161,22 +161,18 @@ describe("validateContent", () => {
         expect(narrow(result, "ok", false).errors.some(e => e.message.includes("unknown field"))).toBe(true);
     });
 
+    const staged = parsedSpecWith(
+        [{ name: "x", type: "string", required: true }],
+        { 1: [{ name: "x", type: "string", required: true }, { name: "y", type: "boolean", required: true }] },
+    );
     it("uses stage override when provided", () => {
-        const spec = parsedSpecWith(
-            [{ name: "x", type: "string", required: true }],
-            { 1: [{ name: "x", type: "string", required: true }, { name: "y", type: "boolean", required: true }] },
-        );
-        expect(validateContent({ x: "ok" }, spec).ok).toBe(true);
-        expect(validateContent({ x: "ok" }, spec, { stage: 1 }).ok).toBe(false);
-        expect(validateContent({ x: "ok", y: true }, spec, { stage: 1 }).ok).toBe(true);
+        expect(validateContent({ x: "ok" }, staged).ok).toBe(true);
+        expect(validateContent({ x: "ok" }, staged, { stage: 1 }).ok).toBe(false);
+        expect(validateContent({ x: "ok", y: true }, staged, { stage: 1 }).ok).toBe(true);
     });
 
     it("falls back to default fields when stage has no override", () => {
-        const spec = parsedSpecWith(
-            [{ name: "x", type: "string", required: true }],
-            { 1: [{ name: "x", type: "string", required: true }, { name: "y", type: "boolean", required: true }] },
-        );
-        expect(validateContent({ x: "ok" }, spec, { stage: 5 }).ok).toBe(true);
+        expect(validateContent({ x: "ok" }, staged, { stage: 5 }).ok).toBe(true);
     });
 });
 

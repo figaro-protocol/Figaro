@@ -19,14 +19,13 @@ import fc from "fast-check";
 import { parseUnits } from "viem";
 import { describe, expect, it } from "vitest";
 import { reconstructOrdersFromProcessDesign } from "../src/reconstructOrders.js";
-import { resolveSubOrderPricing, type PricingCatalog } from "../src/checkoutPlan.js";
 import type { HydratedProcessDesign } from "../src/process.js";
 import { hydrateAuthored } from "./hydrate.js";
 import { keyOf, specSourceFromFixtures } from "./specFixtures.js";
 import { addressArb } from "./propertyArbs.js";
 import { BUYER, SELLER, TOKEN, CORE, CHAIN_ID, DEADLINE } from "./parties.js";
+import { priceOne } from "./priceOne.js";
 
-const NO_SPECS = specSourceFromFixtures([]);
 const SPECS = specSourceFromFixtures(["figaro-commerce"]);
 
 // ── Arbitraries ─────────────────────────────────────────────────────────────
@@ -152,21 +151,12 @@ describe("reconstructOrdersFromProcessDesign — payment conservation", () => {
 });
 
 describe("resolveSubOrderPricing — replay invariant", () => {
-    const node = { clauses: { [keyOf("figaro-commerce")]: {} } };
+    const clauses = { [keyOf("figaro-commerce")]: {} };
 
     it("fixed items: payment = unitPrice, billedQuantity = 1, exactly the published price", () => {
         fc.assert(
             fc.property(priceArb, addressArb, ({ price, decimals }, seller) => {
-                const catalogs = [
-                    { address: seller, items: [{ id: "i", name: "I", price, available: true }] },
-                ] as unknown as PricingCatalog[];
-                const p = resolveSubOrderPricing({
-                    node,
-                    seller,
-                    sellerCatalogs: catalogs,
-                    tokenDecimals: decimals,
-                    specs: NO_SPECS,
-                });
+                const p = priceOne(price, decimals, { seller, clauses });
                 expect(p.billedQuantity).toBe(1);
                 expect(p.unitPrice).toBe(parseUnits(price, decimals));
                 expect(p.payment).toBe(p.unitPrice * BigInt(p.billedQuantity));
@@ -179,23 +169,9 @@ describe("resolveSubOrderPricing — replay invariant", () => {
         const unitsArb = fc.integer({ min: 1, max: 100_000 }).map((v) => v / 100); // 0.01 … 1000.00
         fc.assert(
             fc.property(priceArb, addressArb, unitsArb, ({ price, decimals }, seller, units) => {
-                const catalogs = [
-                    {
-                        address: seller,
-                        items: [{
-                            id: "i", name: "I", price, available: true,
-                            pricingPolicy: "rate", rateUnit: "unit",
-                            rateQuantitySource: "checkout-quantity",
-                        }],
-                    },
-                ] as unknown as PricingCatalog[];
-                const p = resolveSubOrderPricing({
-                    node,
-                    seller,
-                    sellerCatalogs: catalogs,
-                    tokenDecimals: decimals,
-                    specs: NO_SPECS,
-                    checkoutQuantity: units,
+                const p = priceOne(price, decimals, {
+                    seller, clauses, checkoutQuantity: units,
+                    rate: { rateUnit: "unit", rateQuantitySource: "checkout-quantity" },
                 });
                 expect(p.billedQuantity).toBe(Math.max(1, Math.ceil(units)));
                 expect(p.unitPrice).toBe(parseUnits(price, decimals));

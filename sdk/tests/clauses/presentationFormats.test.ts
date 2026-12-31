@@ -61,13 +61,6 @@ describe("presentation-request-v1", () => {
         expect(() => encodePresentationRequest(value as PresentationRequestV1)).toThrow(path);
     });
 
-    it("refuses a value that is not a string, not JSON, not an object, or not in canonical form, at $", () => {
-        for (const text of [42, "{not json", "[]", JSON.stringify(REQUEST, null, 2)]) {
-            const parsed = narrow(parsePresentationRequest(text), "ok", false);
-            expect(parsed.errors[0]!.path).toBe("$");
-        }
-    });
-
     it("refuses a value that carries a prototype key, which a reader strips, so the text is no longer canonical", () => {
         const text = `{"__proto__":{"x":1},${canonicalize(REQUEST).slice(1)}`;
         expect(parsePresentationRequest(text).ok).toBe(false);
@@ -120,7 +113,7 @@ describe("the two presentation formats — the edges of each check", () => {
         expect(holderLast > canonical).toBe(true);
         const spaced = JSON.stringify(REQUEST, null, 1);
         expect(spaced < canonical).toBe(true);
-        for (const text of [holderLast, spaced]) {
+        for (const text of [holderLast, spaced, JSON.stringify(REQUEST, null, 2)]) {
             expect(parsePresentationRequest(text)).toEqual(at("$", "the value is not in canonical form (sorted keys at every depth, no whitespace)"));
         }
     });

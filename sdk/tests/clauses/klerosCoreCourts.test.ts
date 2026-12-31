@@ -16,18 +16,13 @@ import { describe, expect, it } from "vitest";
 import coreSpecRaw from "../../../clauses/figaro-arbitration-kleros-core.json" with { type: "json" };
 import liquidSpecRaw from "../../../clauses/figaro-arbitration-kleros.json" with { type: "json" };
 import courtList from "../fixtures/kleros-core-courts.json" with { type: "json" };
-import { itHoldsItsCourtList, readKlerosClause, type KlerosClause } from "./klerosCourtPaths.js";
+import { COMMON_COURTS, itHoldsItsCourtList, readKlerosClause, type KlerosClause } from "./klerosCourtPaths.js";
 
-/** Each court value, as the clause's field description names it: the court's
- *  policy name, after the names of the courts above it (the General Court,
- *  the root, is named alone). */
+/** The courts both Kleros clauses name, and the two this one adds. */
 const NAMED: Record<string, readonly string[]> = {
-    general: ["General Court"],
+    ...COMMON_COURTS,
     commerce: ["Commerce Court"],
     "agentic-commerce": ["Commerce Court", "Agentic Commerce Court"],
-    "english-language": ["English Language"],
-    "blockchain-nontechnical": ["Blockchain", "Non-Technical"],
-    "blockchain-technical": ["Blockchain", "Technical"],
 };
 
 /** The clause against KlerosCore, whose root court, the General Court, is
@@ -36,22 +31,20 @@ const CLAUSE: KlerosClause = {
     specRaw: coreSpecRaw, courtField: "klerosCoreCourt", jurorsField: "klerosCoreMinJurors",
     named: NAMED, root: 1, reader: "kleros-core-policy-courts", courtList,
 };
-const { court, chains, chain, courtsNamed } = readKlerosClause(CLAUSE);
+const { court, chains, chain, courtsNamed, presentOn } = readKlerosClause(CLAUSE);
 
 describe("figaro-arbitration-kleros-core — Kleros's published KlerosCore court list", () => {
     itHoldsItsCourtList(CLAUSE);
 
     it("on Arbitrum One, each court value names exactly one KlerosCore court, the Agentic Commerce Court among them as court 34", () => {
         const one = chain(42161);
-        for (const path of Object.values(NAMED)) expect(courtsNamed(one, path)).toHaveLength(1);
+        expect(presentOn(42161)).toEqual(court.values);
         expect(courtsNamed(one, NAMED["agentic-commerce"]!)).toEqual([34]);
         expect(courtsNamed(one, NAMED.general!)).toEqual([1]);
     });
 
     it("on Arbitrum Sepolia, the two Blockchain courts are absent and the other four exist", () => {
-        const sepolia = chain(421614);
-        const present = court.values.filter((value) => courtsNamed(sepolia, NAMED[value]!).length === 1);
-        expect(present).toEqual(["general", "commerce", "agentic-commerce", "english-language"]);
+        expect(presentOn(421614)).toEqual(["general", "commerce", "agentic-commerce", "english-language"]);
     });
 
     it("the forking court, court 0, carries no policy name and is no value's court", () => {

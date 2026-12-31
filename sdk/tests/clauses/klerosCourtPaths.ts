@@ -6,7 +6,8 @@
  * Kleros clauses read the captures through this one file.
  */
 import { expect, it } from "vitest";
-import { parseClauseSpec, type EnumFieldSpec, type IntegerFieldSpec } from "../../src/clauses/spec.js";
+import type { EnumFieldSpec, IntegerFieldSpec } from "../../src/clauses/spec.js";
+import { parsedSpec } from "../specFixtures.js";
 
 export interface Court { id: number; parent: number; name: string; policy: string }
 export interface Chain { chain: string; chainId: number; minJurorsDefault: number; courts: Court[] }
@@ -29,6 +30,15 @@ export function courtsNamed(chain: Chain, path: readonly string[], root: number)
     return chain.courts.filter((c) => JSON.stringify(pathOf(c)) === JSON.stringify(path)).map((c) => c.id);
 }
 
+/** The courts both clauses name, each by its Kleros policy name after the names
+ *  of the courts above it (the General Court, the root, is named alone). */
+export const COMMON_COURTS: Record<string, readonly string[]> = {
+    general: ["General Court"],
+    "blockchain-nontechnical": ["Blockchain", "Non-Technical"],
+    "blockchain-technical": ["Blockchain", "Technical"],
+    "english-language": ["English Language"],
+};
+
 /** One Kleros clause and the capture it is held against. */
 export interface KlerosClause {
     /** The clause's spec file, as imported. */
@@ -49,14 +59,17 @@ export interface KlerosClause {
 
 /** The clause parsed, its two fields, and the capture's chains. */
 export function readKlerosClause(clause: KlerosClause) {
-    const parsed = parseClauseSpec(clause.specRaw);
-    if (!parsed.ok) throw new Error("the Kleros clause does not parse");
+    const { fields } = parsedSpec(clause.specRaw);
     const chains: Chain[] = clause.courtList.chains;
+    const court = fields.find((f) => f.name === clause.courtField) as EnumFieldSpec;
     return {
-        court: parsed.spec.fields.find((f) => f.name === clause.courtField) as EnumFieldSpec,
-        jurors: parsed.spec.fields.find((f) => f.name === clause.jurorsField) as IntegerFieldSpec,
+        court,
+        jurors: fields.find((f) => f.name === clause.jurorsField) as IntegerFieldSpec,
         chains,
         chain: (chainId: number) => chains.find((c) => c.chainId === chainId)!,
+        /** The court values that name exactly one court on chain `chainId`. */
+        presentOn: (chainId: number) => court.values.filter((value) =>
+            courtsNamed(chains.find((c) => c.chainId === chainId)!, clause.named[value]!, clause.root).length === 1),
         courtsNamed: (chain: Chain, path: readonly string[]) => courtsNamed(chain, path, clause.root),
     };
 }

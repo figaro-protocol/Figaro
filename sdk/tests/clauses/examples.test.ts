@@ -31,7 +31,7 @@ import dimweightSpecRaw from "../../../clauses/figaro-dimweight.json" with { typ
 import handoffSpecRaw from "../../../clauses/figaro-handoff.json" with { type: "json" };
 import scheduleSpecRaw from "../../../clauses/figaro-schedule.json" with { type: "json" };
 import { narrow } from "../../../test/fixtures/narrow.js";
-import { parsedSpec, BLINDING_FIELD } from "../specFixtures.js";
+import { parsedSpec, BLINDING_FIELD, DECLARED_CREDENTIAL } from "../specFixtures.js";
 
 /** Every refusal of a content the clause refuses, path and message. A
  *  rejection test asserts the whole list, so a second refusal cannot mask
@@ -44,11 +44,34 @@ const accepts = (raw: unknown, contents: readonly Record<string, unknown>[]) => 
     for (const content of contents) expect(validateContent(content, spec).ok).toBe(true);
 };
 
+/** Asserts that the clause of `raw` accepts `content`, at `stage` when it is
+ *  given, and that the generic encoder gives it back unchanged. */
+const roundTrips = (raw: unknown, content: Record<string, unknown>, options: { stage?: number } = {}) => {
+    const spec = parsedSpec(raw);
+    expect(validateContent(content, spec, options).ok).toBe(true);
+    expect(decodeContentFromSpec(spec, encodeContentFromSpec(spec, content, options), options)).toEqual(content);
+};
+
 /** Asserts that the clause of `raw` refuses `content` with `expected`, its
  *  whole list of refusals. */
 const refuses = (raw: unknown, content: Record<string, unknown>, expected: readonly { path: string; message: string }[]) => {
     expect(refusals(validateContent(content, parsedSpec(raw)))).toEqual(expected);
 };
+
+/** The geolocation clause withheld: a clause is private as a whole, so every
+ *  field turns private, and the private set declares its blinding field. */
+const PRIVATE_GEOLOCATION = {
+    ...geolocationSpecRaw,
+    fields: [...geolocationSpecRaw.fields.map((f) => ({ ...f, disposition: "private" })), BLINDING_FIELD],
+};
+
+// Contents the clauses accept; a refusal test changes one value of them.
+const CELLS = { geocodeStandard: "geohash", origin: "u4pruy", destination: "9q8yyk" };
+const REFRIGERATED = { tempClass: "refrigerated", tempMinC: 2, tempMaxC: 8, recordingIntervalSeconds: 900 };
+const FROZEN = { tempClass: "frozen", tempMinC: -25, tempMaxC: -18 };
+const PETROL = { unNumber: "UN1203", properShippingName: "Petrol", hazardClass: "3" };
+const CONTAINER = "MSKU1234567";
+const BASIS = "AQL 2.5 per ISO 2859-1 against PO 4711";
 
 describe("example clause specs — parse + validate sample content", () => {
     // ── figaro-commerce ──
@@ -107,15 +130,6 @@ describe("example clause specs — parse + validate sample content", () => {
 
     // ── figaro-geolocation ──
 
-    it("figaro-geolocation accepts a valid pair under the default standard", () => {
-        const spec = parsedSpec(geolocationSpecRaw);
-        expect(validateContent({
-            geocodeStandard: "geohash",
-            origin: "u4pruy",
-            destination: "9q8yyk",
-        }, spec).ok).toBe(true);
-    });
-
     it("figaro-geolocation refuses a standard whose grain the engines do not cap", () => {
         const spec = parsedSpec(geolocationSpecRaw);
         // The reference clause names only the standards the engines cap; a
@@ -135,14 +149,7 @@ describe("example clause specs — parse + validate sample content", () => {
         // grain cap, so the grain cap would refuse it whatever maxLength says.
         // Under a private disposition the grain cap is 12, and a 33-character
         // origin is refused first by maxLength 32, the spec's own shape cap.
-        const privateRaw = {
-            ...geolocationSpecRaw,
-            fields: [
-                ...geolocationSpecRaw.fields.map((f) => ({ ...f, disposition: "private" })),
-                BLINDING_FIELD,
-            ],
-        };
-        const spec = parsedSpec(privateRaw);
+        const spec = parsedSpec(PRIVATE_GEOLOCATION);
         expect(refusals(validateContent({
             geocodeStandard: "geohash",
             origin: "u4pruydqqvj8pr4h4kjkjfb4knvbkjhpq",
@@ -177,24 +184,11 @@ describe("example clause specs — parse + validate sample content", () => {
         expect(doorErrors).toHaveLength(1);
         expect(doorErrors[0].path).toBe("$.origin");
         expect(doorErrors[0].message).toMatch(/public geohash carries at most 6 characters/);
-        expect(validateContent({
-            geocodeStandard: "geohash",
-            origin: "u4pruy",
-            destination: "9q8yyk",
-        }, spec).ok).toBe(true);
+        expect(validateContent(CELLS, spec).ok).toBe(true);
     });
 
     it("figaro-geolocation with a private disposition accepts twelve geohash characters and refuses thirteen", () => {
-        const privateRaw = {
-            ...geolocationSpecRaw,
-            // A clause is withheld as a whole, so every field turns private,
-            // and the private set declares its blinding field.
-            fields: [
-                ...geolocationSpecRaw.fields.map((f) => ({ ...f, disposition: "private" })),
-                BLINDING_FIELD,
-            ],
-        };
-        const spec = parsedSpec(privateRaw);
+        const spec = parsedSpec(PRIVATE_GEOLOCATION);
         expect(validateContent({
             geocodeStandard: "geohash",
             origin: "u4pruydqqvj8",
@@ -243,9 +237,7 @@ describe("example clause specs — parse + validate sample content", () => {
     it("figaro-hazmat accepts a valid dangerous-goods declaration", () => {
         const spec = parsedSpec(hazmatSpecRaw);
         expect(validateContent({
-            unNumber: "UN1203",
-            properShippingName: "Petrol",
-            hazardClass: "3",
+            ...PETROL,
             packingGroup: "II",
         }, spec).ok).toBe(true);
     });
@@ -263,9 +255,7 @@ describe("example clause specs — parse + validate sample content", () => {
         const spec = parsedSpec(hazmatSpecRaw);
         // Too short: refused by the length bound before the pattern.
         expect(refusals(validateContent({
-            unNumber: "1203",
-            properShippingName: "Petrol",
-            hazardClass: "3",
+            ...PETROL, unNumber: "1203",
         }, spec))).toEqual([{ path: "$.unNumber", message: "string shorter than minLength 6" }, { path: "$.unNumber", message: "string does not match pattern ^UN[0-9]{4}$" }]);
     });
 
@@ -274,20 +264,14 @@ describe("example clause specs — parse + validate sample content", () => {
         // Six characters, as minLength and maxLength ask: only `^UN[0-9]{4}$`
         // refuses these.
         for (const unNumber of ["UN12A3", "XX1203"]) {
-            expect(refusals(validateContent({
-                unNumber,
-                properShippingName: "Petrol",
-                hazardClass: "3",
-            }, spec))).toEqual([{ path: "$.unNumber", message: "string does not match pattern ^UN[0-9]{4}$" }]);
+            expect(refusals(validateContent({ ...PETROL, unNumber }, spec))).toEqual([{ path: "$.unNumber", message: "string does not match pattern ^UN[0-9]{4}$" }]);
         }
     });
 
     it("figaro-hazmat rejects an unknown hazard class", () => {
         const spec = parsedSpec(hazmatSpecRaw);
         expect(refusals(validateContent({
-            unNumber: "UN1203",
-            properShippingName: "Petrol",
-            hazardClass: "10",
+            ...PETROL, hazardClass: "10",
         }, spec))).toEqual([{ path: "$.hazardClass", message: "value \"10\" not in enum [1, 2, 3, 4, 5, 6, 7, 8, 9]" }]);
     });
 
@@ -295,20 +279,13 @@ describe("example clause specs — parse + validate sample content", () => {
 
     it("figaro-cold-chain accepts a valid temperature window + recording interval", () => {
         const spec = parsedSpec(coldChainSpecRaw);
-        expect(validateContent({
-            tempClass: "refrigerated",
-            tempMinC: 2,
-            tempMaxC: 8,
-            recordingIntervalSeconds: 900,
-        }, spec).ok).toBe(true);
+        expect(validateContent(REFRIGERATED, spec).ok).toBe(true);
     });
 
     it("figaro-cold-chain accepts a free-form monitoring standard (no closed list)", () => {
         const spec = parsedSpec(coldChainSpecRaw);
         expect(validateContent({
-            tempClass: "frozen",
-            tempMinC: -25,
-            tempMaxC: -18,
+            ...FROZEN,
             recordingIntervalSeconds: 300,
             monitoringStandard: "EN 12830",
         }, spec).ok).toBe(true);
@@ -326,18 +303,14 @@ describe("example clause specs — parse + validate sample content", () => {
 
     it("figaro-cold-chain rejects a missing recording interval (the periodicity is a committed term)", () => {
         const spec = parsedSpec(coldChainSpecRaw);
-        expect(refusals(validateContent({
-            tempClass: "frozen",
-            tempMinC: -25,
-            tempMaxC: -18,
-        }, spec))).toEqual([{ path: "$.recordingIntervalSeconds", message: "required field \"recordingIntervalSeconds\" is missing" }]);
+        expect(refusals(validateContent(FROZEN, spec))).toEqual([{ path: "$.recordingIntervalSeconds", message: "required field \"recordingIntervalSeconds\" is missing" }]);
     });
 
     it("figaro-cold-chain rejects a missing temperature bound", () => {
         const spec = parsedSpec(coldChainSpecRaw);
         expect(refusals(validateContent({
-            tempClass: "frozen",
-            tempMinC: -25,
+            tempClass: FROZEN.tempClass,
+            tempMinC: FROZEN.tempMinC,
             recordingIntervalSeconds: 900,
         }, spec))).toEqual([{ path: "$.tempMaxC", message: "required field \"tempMaxC\" is missing" }]);
     });
@@ -352,9 +325,7 @@ describe("example clause specs — parse + validate sample content", () => {
         };
         expect(validateContent(record, spec, { stage: 1 }).ok).toBe(true);
         // The committed fields do NOT validate at the witness stage…
-        expect(refusals(validateContent({
-            tempClass: "refrigerated", tempMinC: 2, tempMaxC: 8, recordingIntervalSeconds: 900,
-        }, spec, { stage: 1 }))).toEqual([{ path: "$.periodStart", message: "required field \"periodStart\" is missing" }, { path: "$.periodEnd", message: "required field \"periodEnd\" is missing" }, { path: "$.observedMinC", message: "required field \"observedMinC\" is missing" }, { path: "$.observedMaxC", message: "required field \"observedMaxC\" is missing" }, { path: "$.tempClass", message: "unknown field \"tempClass\" not declared in clause" }, { path: "$.tempMinC", message: "unknown field \"tempMinC\" not declared in clause" }, { path: "$.tempMaxC", message: "unknown field \"tempMaxC\" not declared in clause" }, { path: "$.recordingIntervalSeconds", message: "unknown field \"recordingIntervalSeconds\" not declared in clause" }]);
+        expect(refusals(validateContent(REFRIGERATED, spec, { stage: 1 }))).toEqual([{ path: "$.periodStart", message: "required field \"periodStart\" is missing" }, { path: "$.periodEnd", message: "required field \"periodEnd\" is missing" }, { path: "$.observedMinC", message: "required field \"observedMinC\" is missing" }, { path: "$.observedMaxC", message: "required field \"observedMaxC\" is missing" }, { path: "$.tempClass", message: "unknown field \"tempClass\" not declared in clause" }, { path: "$.tempMinC", message: "unknown field \"tempMinC\" not declared in clause" }, { path: "$.tempMaxC", message: "unknown field \"tempMaxC\" not declared in clause" }, { path: "$.recordingIntervalSeconds", message: "unknown field \"recordingIntervalSeconds\" not declared in clause" }]);
         // …and the witness does not validate against the committed fields.
         expect(refusals(validateContent(record, spec))).toEqual([{ path: "$.tempClass", message: "required field \"tempClass\" is missing" }, { path: "$.tempMinC", message: "required field \"tempMinC\" is missing" }, { path: "$.tempMaxC", message: "required field \"tempMaxC\" is missing" }, { path: "$.recordingIntervalSeconds", message: "required field \"recordingIntervalSeconds\" is missing" }, { path: "$.periodStart", message: "unknown field \"periodStart\" not declared in clause" }, { path: "$.periodEnd", message: "unknown field \"periodEnd\" not declared in clause" }, { path: "$.observedMinC", message: "unknown field \"observedMinC\" not declared in clause" }, { path: "$.observedMaxC", message: "unknown field \"observedMaxC\" not declared in clause" }]);
     });
@@ -407,11 +378,7 @@ describe("example clause specs — parse + validate sample content", () => {
 
     it("figaro-credential accepts a declared credential with the register that issued it", () => {
         const spec = parsedSpec(credentialSpecRaw);
-        expect(validateContent({
-            credentialRegisterUri: "https://data.cityofnewyork.us/resource/xjfq-wh2d.json?license_number={id}",
-            credentialTitle: "NYC TLC For-Hire Vehicle Driver License",
-            credentialId: "500458",
-        }, spec).ok).toBe(true);
+        expect(validateContent(DECLARED_CREDENTIAL, spec).ok).toBe(true);
     });
 
     it("figaro-credential accepts content without the optional title", () => {
@@ -432,10 +399,8 @@ describe("example clause specs — parse + validate sample content", () => {
     // ── figaro-credential-proof (a presentation request, and the presentation at stage 1) ──
 
     it("figaro-credential-proof: the committed request validates, encodes and decodes back", () => {
-        const spec = parsedSpec(credentialProofSpecRaw);
         const content = { presentationRequest: encodePresentationRequest({ holder: "seller", standard: "example-standard", query: { claim: "licensed" }, issuers: [] }) };
-        expect(validateContent(content, spec).ok).toBe(true);
-        expect(decodeContentFromSpec(spec, encodeContentFromSpec(spec, content))).toEqual(content);
+        roundTrips(credentialProofSpecRaw, content);
     });
 
     it("figaro-credential-proof: the stage-1 presentation is attested with a fresh blinding value, and round-trips", () => {
@@ -655,7 +620,6 @@ describe("example clause specs — parse + validate sample content", () => {
     // ── figaro-data-license ──
 
     it("figaro-data-license accepts a full grant and round-trips through the generic encoder", () => {
-        const spec = parsedSpec(dataLicenseSpecRaw);
         const grant = {
             licenseScope: "Depot lane telemetry, 2026 H1",
             purpose: "internal analytics only",
@@ -663,9 +627,7 @@ describe("example clause specs — parse + validate sample content", () => {
             redistribution: "prohibited",
             sourceProcesses: ["0x" + "ab".repeat(32), "0x" + "cd".repeat(32)],
         };
-        expect(validateContent(grant, spec).ok).toBe(true);
-        const encoded = encodeContentFromSpec(spec, grant);
-        expect(decodeContentFromSpec(spec, encoded)).toEqual(grant);
+        roundTrips(dataLicenseSpecRaw, grant);
     });
 
     it("figaro-data-license rejects an undeclared access mode", () => {
@@ -688,11 +650,8 @@ describe("example clause specs — parse + validate sample content", () => {
     });
 
     it("figaro-data-terms accepts a regime + buyer choice and round-trips through the generic encoder", () => {
-        const spec = parsedSpec(dataTermsSpecRaw);
         const terms = { disclosure: "each-own", buyerDisclosure: "permit" };
-        expect(validateContent(terms, spec).ok).toBe(true);
-        const encoded = encodeContentFromSpec(spec, terms);
-        expect(decodeContentFromSpec(spec, encoded)).toEqual(terms);
+        roundTrips(dataTermsSpecRaw, terms);
     });
 
     it("figaro-data-terms rejects a missing buyer choice — consent is explicit, never inferred", () => {
@@ -703,29 +662,23 @@ describe("example clause specs — parse + validate sample content", () => {
     // ── figaro-chain-of-custody ──
 
     it("figaro-chain-of-custody accepts a committed scheme and round-trips through the generic encoder", () => {
-        const spec = parsedSpec(chainOfCustodySpecRaw);
         const committed = {
             custodyScheme: "ISO 17712 high-security bolt seal on ISO 6346 container",
-            unitIdentifier: "MSKU1234567",
+            unitIdentifier: CONTAINER,
         };
-        expect(validateContent(committed, spec).ok).toBe(true);
-        const encoded = encodeContentFromSpec(spec, committed);
-        expect(decodeContentFromSpec(spec, encoded)).toEqual(committed);
+        roundTrips(chainOfCustodySpecRaw, committed);
     });
 
     it("figaro-chain-of-custody stage-1 witness round-trips a custody event", () => {
-        const spec = parsedSpec(chainOfCustodySpecRaw);
         const event = {
             event: "inspected-intact",
-            unitIdentifier: "MSKU1234567",
+            unitIdentifier: CONTAINER,
             sealIdentifier: "SL-4471",
             locationGeohash: "u4pruy",
             occurredAt: "2026-08-01T10:00:00Z",
             evidenceUri: "ipfs://bafyseal",
         };
-        expect(validateContent(event, spec, { stage: 1 }).ok).toBe(true);
-        const encoded = encodeContentFromSpec(spec, event, { stage: 1 });
-        expect(decodeContentFromSpec(spec, encoded, { stage: 1 })).toEqual(event);
+        roundTrips(chainOfCustodySpecRaw, event, { stage: 1 });
     });
 
     it("figaro-chain-of-custody stage 1 refuses a public locationGeohash finer than the six-character cap", () => {
@@ -734,7 +687,7 @@ describe("example clause specs — parse + validate sample content", () => {
         const spec = parsedSpec(chainOfCustodySpecRaw);
         const result = validateContent({
             event: "inspected-intact",
-            unitIdentifier: "MSKU1234567",
+            unitIdentifier: CONTAINER,
             locationGeohash: "u4pruydqq",
             occurredAt: "2026-08-01T10:00:00Z",
         }, spec, { stage: 1 });
@@ -744,10 +697,10 @@ describe("example clause specs — parse + validate sample content", () => {
 
     it("figaro-chain-of-custody rejects a missing scheme and an undeclared custody event", () => {
         const spec = parsedSpec(chainOfCustodySpecRaw);
-        expect(refusals(validateContent({ unitIdentifier: "MSKU1234567" }, spec))).toEqual([{ path: "$.custodyScheme", message: "required field \"custodyScheme\" is missing" }]);
+        expect(refusals(validateContent({ unitIdentifier: CONTAINER }, spec))).toEqual([{ path: "$.custodyScheme", message: "required field \"custodyScheme\" is missing" }]);
         expect(refusals(validateContent({
             event: "opened",
-            unitIdentifier: "MSKU1234567",
+            unitIdentifier: CONTAINER,
             occurredAt: "2026-08-01T10:00:00Z",
         }, spec, { stage: 1 }))).toEqual([{ path: "$.event", message: "value \"opened\" not in enum [applied, inspected-intact, transferred, breached, removed]" }]);
     });
@@ -755,15 +708,11 @@ describe("example clause specs — parse + validate sample content", () => {
     // ── figaro-property-transfer ──
 
     it("figaro-property-transfer accepts the designer's anticipated events and round-trips through the generic encoder", () => {
-        const spec = parsedSpec(propertyTransferSpecRaw);
         const committed = { anticipatedEvents: ["Cargo resold in transit", "Title passed to the letter-of-credit bank"] };
-        expect(validateContent(committed, spec).ok).toBe(true);
-        const encoded = encodeContentFromSpec(spec, committed);
-        expect(decodeContentFromSpec(spec, encoded)).toEqual(committed);
+        roundTrips(propertyTransferSpecRaw, committed);
     });
 
     it("figaro-property-transfer stage-1 witness round-trips a resale in transit netted by two transfers", () => {
-        const spec = parsedSpec(propertyTransferSpecRaw);
         // The external-events paper's worked case: the carrier and the
         // warehouse each send the shipper the payment the schedule owes them.
         const shipper = "0x" + "11".repeat(20);
@@ -777,9 +726,7 @@ describe("example clause specs — parse + validate sample content", () => {
             revisedTermsHash: "0x" + "c2".repeat(32),
             revisedTermsUri: "ipfs://bafyrevisedterms",
         };
-        expect(validateContent(variation, spec, { stage: 1 }).ok).toBe(true);
-        const encoded = encodeContentFromSpec(spec, variation, { stage: 1 });
-        expect(decodeContentFromSpec(spec, encoded, { stage: 1 })).toEqual(variation);
+        roundTrips(propertyTransferSpecRaw, variation, { stage: 1 });
     });
 
     it("figaro-property-transfer stage-1 accepts a variation that moves no value and names no instrument", () => {
@@ -809,34 +756,28 @@ describe("example clause specs — parse + validate sample content", () => {
     // ── figaro-acceptance-criteria ──
 
     it("figaro-acceptance-criteria accepts a committed basis and round-trips through the generic encoder", () => {
-        const spec = parsedSpec(acceptanceCriteriaSpecRaw);
         const committed = {
-            acceptanceBasis: "AQL 2.5 per ISO 2859-1 against PO 4711",
+            acceptanceBasis: BASIS,
             criteriaHash: "0x" + "ef".repeat(32),
             criteriaUri: "ipfs://bafycriteria",
         };
-        expect(validateContent(committed, spec).ok).toBe(true);
-        const encoded = encodeContentFromSpec(spec, committed);
-        expect(decodeContentFromSpec(spec, encoded)).toEqual(committed);
+        roundTrips(acceptanceCriteriaSpecRaw, committed);
     });
 
     it("figaro-acceptance-criteria stage-1 witness round-trips an outcome", () => {
-        const spec = parsedSpec(acceptanceCriteriaSpecRaw);
         const outcome = {
             outcome: "conditionally-accepted",
             occurredAt: "2026-08-02T15:30:00Z",
             evidenceUri: "ipfs://bafyinspection",
         };
-        expect(validateContent(outcome, spec, { stage: 1 }).ok).toBe(true);
-        const encoded = encodeContentFromSpec(spec, outcome, { stage: 1 });
-        expect(decodeContentFromSpec(spec, encoded, { stage: 1 })).toEqual(outcome);
+        roundTrips(acceptanceCriteriaSpecRaw, outcome, { stage: 1 });
     });
 
     it("figaro-acceptance-criteria rejects a malformed criteria hash and an undeclared outcome", () => {
         const spec = parsedSpec(acceptanceCriteriaSpecRaw);
         // criteriaHash carries the bytes32-hex format — the SPEC's gate.
         expect(refusals(validateContent({
-            acceptanceBasis: "AQL 2.5 per ISO 2859-1 against PO 4711",
+            acceptanceBasis: BASIS,
             criteriaHash: "not-hex",
         }, spec))).toEqual([{ path: "$.criteriaHash", message: "string does not match format bytes32-hex" }]);
         expect(refusals(validateContent({

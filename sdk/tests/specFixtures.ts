@@ -61,6 +61,22 @@ export const BLINDING_FIELD = blindingField("blinding");
 /** A private field that is not the blinding field: what a private set holds beside it. */
 export const SECRET_FIELD = { name: "secret", type: "string", required: true, disposition: "private" } as const;
 
+/** A public field: what a public set holds. */
+export const OPEN_FIELD = { name: "open", type: "string", required: true } as const;
+
+/** Keys a stage may have, the decimal of an integer 0..255 in its one spelling,
+ *  and spellings the parser refuses. */
+export const STAGE_KEYS = ["0", "1", "2", "3", "255"] as const;
+export const NOT_STAGE_KEYS = ["01", "00", "+1", " 1", "1 ", "1.0", "0x1", "-0", "", "256", "1e1", "\u0661", "a"] as const;
+
+/** A credential as its holder declares it: the register of the institution
+ *  that issued it, its name and its identifier there. */
+export const DECLARED_CREDENTIAL = {
+    credentialRegisterUri: "https://data.cityofnewyork.us/resource/xjfq-wh2d.json?license_number={id}",
+    credentialTitle: "NYC TLC For-Hire Vehicle Driver License",
+    credentialId: "500458",
+};
+
 /** A synthetic spec document over `fields`, and over `stages` when given. Its
  *  identity says nothing: a test of the engine reads the fields alone. */
 export const rawSpecWith = (fields: unknown, stages?: unknown) => ({

@@ -39,7 +39,7 @@ import {
     validateSignedContent,
 } from "../../src/clauses/index.js";
 import { narrow } from "../../../test/fixtures/narrow.js";
-import { blindingField, rawSpecWith } from "../specFixtures.js";
+import { NOT_STAGE_KEYS, STAGE_KEYS, blindingField, parsedSpec, parsedSpecWith, rawSpecWith } from "../specFixtures.js";
 
 type Field = Record<string, unknown>;
 
@@ -613,13 +613,6 @@ const CONTENT_CASES: { label: string; fields: Field[]; content: unknown }[] = [
             b: Array.from({ length: second }, () => "a".repeat(1040)),
         },
     })),
-    // A value refused for its maxLength adds nothing to the total, so the
-    // content's verdict is that refusal alone.
-    {
-        label: "content total, values over maxLength add nothing",
-        fields: [{ name: "v", type: "array", required: true, items: { type: "string", maxLength: 1039, pattern: "^(?:a{0,64}){31}$" } }],
-        content: { v: Array.from({ length: 20 }, () => "a".repeat(1040)) },
-    },
     { label: "content is an array", fields: [{ name: "v", type: "integer", required: false }], content: [] },
     { label: "content is null", fields: [{ name: "v", type: "integer", required: false }], content: null },
     { label: "content is a string", fields: [{ name: "v", type: "integer", required: false }], content: "x" },
@@ -914,10 +907,6 @@ const SPEC_CASES: { label: string; spec: unknown }[] = [
     { label: "stages not an object", spec: rawSpecWith(f({ type: "boolean" }), []) },
     // A stage key has one spelling: the decimal of an integer 0..255, digits
     // only, no sign, no leading zero, no whitespace.
-    ...["0", "1", "255", "01", "00", "+1", " 1", "1 ", "1.0", "0x1", "-0", "", "256", "1e1", "١", "a"].map((key) => ({
-        label: `stage key ${JSON.stringify(key)}`,
-        spec: rawSpecWith(f({ type: "boolean" }), { [key]: f({ type: "integer" }) }),
-    })),
     { label: "stage keys \"1\" and \"01\" in one spec", spec: rawSpecWith(f({ type: "boolean" }), { "1": f({ type: "integer" }), "01": f({ type: "boolean" }) }) },
     { label: "fields not an array", spec: rawSpecWith({}) },
     { label: "empty fields", spec: rawSpecWith([]) },
@@ -1299,7 +1288,6 @@ const CONTENT_VERDICTS: Readonly<Record<string, boolean>> = {
     "content total, 261 values of 16 characters": false,
     "content total over two fields, 2 and 2 values": true,
     "content total over two fields, 2 and 3 values": false,
-    "content total, values over maxLength add nothing": false,
     "content is an array": false,
     "content is null": false,
     "content is a string": false,
@@ -1670,22 +1658,6 @@ const SPEC_VERDICTS: Readonly<Record<string, boolean>> = {
     "array nesting depth 33": false,
     "stages": true,
     "stages not an object": false,
-    "stage key \"0\"": true,
-    "stage key \"1\"": true,
-    "stage key \"255\"": true,
-    "stage key \"01\"": false,
-    "stage key \"00\"": false,
-    "stage key \"+1\"": false,
-    "stage key \" 1\"": false,
-    "stage key \"1 \"": false,
-    "stage key \"1.0\"": false,
-    "stage key \"0x1\"": false,
-    "stage key \"-0\"": false,
-    "stage key \"\"": false,
-    "stage key \"256\"": false,
-    "stage key \"1e1\"": false,
-    "stage key \"١\"": false,
-    "stage key \"a\"": false,
     "stage keys \"1\" and \"01\" in one spec": false,
     "fields not an array": false,
     "empty fields": true,
@@ -1770,16 +1742,13 @@ function build() {
         contents: CONTENT_CASES.map(({ label, fields, content }) => ({ label, fields, content, ok: verdict(fields, content) })),
         specs: SPEC_CASES.map(({ label, spec }) => ({ label, spec, ok: parseClauseSpec(spec).ok })),
         signed: SIGNED_CASES.map(({ label, spec, content }) => {
-            const parsed = parseClauseSpec(spec);
-            if (!parsed.ok) throw new Error(`signed case ${label}: the spec does not parse`);
-            return { label, ok: validateSignedContent(content, parsed.spec).ok };
+            return { label, ok: validateSignedContent(content, parsedSpec(spec)).ok };
         }),
         encodings: ENCODE_CASES.map(({ label, fields, stages, stage, content }) => {
-            const parsed = parseClauseSpec(rawSpecWith(fields, stages));
-            if (!parsed.ok) throw new Error(`encode case ${label}: the spec does not parse`);
+            const spec = parsedSpecWith(fields, stages);
             const options = stage === undefined ? {} : { stage };
-            if (!validateContent(content, parsed.spec, options).ok) throw new Error(`encode case ${label}: the content does not validate`);
-            return { label, fields, stages, encoded: encodeContentFromSpec(parsed.spec, content, options) };
+            if (!validateContent(content, spec, options).ok) throw new Error(`encode case ${label}: the content does not validate`);
+            return { label, fields, stages, encoded: encodeContentFromSpec(spec, content, options) };
         }),
         dataBytes: DATA_CASES.map(({ label, content }) => ({ label, bytes: canonicalize(content) })),
     };
@@ -1856,15 +1825,14 @@ describe("Clause-engine vectors — each case gives the verdict or the bytes sta
             ] },
             { name: "absentFlag", type: "boolean", required: false },
         ];
-        const parsed = parseClauseSpec(rawSpecWith(fields));
-        if (!parsed.ok) throw new Error(`the spec does not parse: ${JSON.stringify(parsed.errors)}`);
+        const spec = parsedSpecWith(fields);
         const payee = "0x00000000000000000000000000000000000000aa";
         const content = {
             flag: true, amount: "12345678901234567890", delta: -5, grade: "high", note: "hello",
             digest: `0x${"12".repeat(32)}`, payee, blob: "0xbeef", freeText: "free text",
             tags: ["y", "x", "y"], where: { cell: "dr5reg" },
         };
-        expect(validateContent(content, parsed.spec).ok).toBe(true);
+        expect(validateContent(content, spec).ok).toBe(true);
         const expected = encodeAbiParameters(
             [
                 { type: "bool" }, { type: "uint256" }, { type: "int256" }, { type: "uint8" }, { type: "string" },
@@ -1879,7 +1847,7 @@ describe("Clause-engine vectors — each case gives the verdict or the bytes sta
                 false,
             ],
         );
-        expect(encodeContentFromSpec(parsed.spec, content)).toBe(expected);
+        expect(encodeContentFromSpec(spec, content)).toBe(expected);
     });
 
     it("the vectors hold both verdicts in every group that can have both", () => {
@@ -1921,10 +1889,10 @@ describe("Clause-engine vectors — each case gives the verdict or the bytes sta
 
     it("a stage key parses only as the decimal of an integer 0..255, and a refusal names the key", () => {
         const parse = (key: string) => parseClauseSpec(rawSpecWith(f({ type: "boolean" }), { [key]: f({ type: "integer" }) }));
-        for (const key of ["0", "1", "255"]) {
+        for (const key of STAGE_KEYS) {
             expect(parse(key).ok, `stage key ${JSON.stringify(key)}`).toBe(true);
         }
-        for (const key of ["01", "00", "+1", " 1", "1 ", "1.0", "0x1", "-0", "", "256", "1e1", "١", "a"]) {
+        for (const key of NOT_STAGE_KEYS) {
             const parsed = parse(key);
             expect(parsed.ok, `stage key ${JSON.stringify(key)}`).toBe(false);
             expect(narrow(parsed, "ok", false).errors.map((e) => e.path)).toContain(`$.stages.${key}`);

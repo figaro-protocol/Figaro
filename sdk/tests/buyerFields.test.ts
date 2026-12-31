@@ -105,18 +105,12 @@ describe("fillBuyerFields", () => {
     });
 
     it("names each required buyer field left without a value, by order, clause and field", () => {
-        let error: unknown;
-        try {
-            fillBuyerFields([order], specs, { all: { fields: { pickupCell: "u15pm" } } });
-        } catch (e) {
-            error = e;
-        }
-        expect(error).toBeInstanceOf(BuyerFieldsError);
-        expect((error as BuyerFieldsError).missing).toEqual([
+        const error = refusalOf([order], specs, { all: { fields: { pickupCell: "u15pm" } } });
+        expect(error.missing).toEqual([
             { nodeId: "agreement-0", clauseKey: KEY_ROUTE, clauseId: "stranger-route", field: "dropoffCell" },
         ]);
-        expect((error as BuyerFieldsError).message).toContain("stranger-route");
-        expect((error as BuyerFieldsError).message).toContain("dropoffCell");
+        expect(error.message).toContain("stranger-route");
+        expect(error.message).toContain("dropoffCell");
     });
 
     it("counts a value the order already carries, and a spec default, as filled", () => {
@@ -127,29 +121,17 @@ describe("fillBuyerFields", () => {
     it("refuses a value for a field the buyer does not fill, and a value no clause declares", () => {
         const given = { pickupCell: "a", dropoffCell: "b" };
         for (const extra of [{ grid: "h3" }, { vehicle: "truck" }, { distanceKm: 4 }, { legs: [] }, { salt: "0x00" }, { event: "x" }, { color: "red" }]) {
-            let error: unknown;
-            try {
-                fillBuyerFields([order], specs, { all: { fields: { ...given, ...extra } } });
-            } catch (e) {
-                error = e;
-            }
-            expect(error, JSON.stringify(extra)).toBeInstanceOf(BuyerFieldsError);
-            expect((error as BuyerFieldsError).refused).toEqual([{ field: Object.keys(extra)[0] }]);
+            const error = refusalOf([order], specs, { all: { fields: { ...given, ...extra } } });
+            expect(error.refused, JSON.stringify(extra)).toEqual([{ field: Object.keys(extra)[0] }]);
         }
     });
 
     it("refuses a per-order value the order does not make the buyer's, and an order it does not hold", () => {
-        let error: unknown;
-        try {
-            fillBuyerFields([order], specs, {
-                all: { fields: { pickupCell: "a", dropoffCell: "b" } },
-                byOrder: { "agreement-0": { fields: { vehicle: "van" } }, "agreement-9": { fields: { note: "x" } } },
-            });
-        } catch (e) {
-            error = e;
-        }
-        expect(error).toBeInstanceOf(BuyerFieldsError);
-        expect((error as BuyerFieldsError).refused).toEqual([
+        const error = refusalOf([order], specs, {
+            all: { fields: { pickupCell: "a", dropoffCell: "b" } },
+            byOrder: { "agreement-0": { fields: { vehicle: "van" } }, "agreement-9": { fields: { note: "x" } } },
+        });
+        expect(error.refused).toEqual([
             { nodeId: "agreement-0", field: "vehicle" },
             { nodeId: "agreement-9", field: "note" },
         ]);
@@ -157,14 +139,8 @@ describe("fillBuyerFields", () => {
 
     it("refuses a clause whose spec was not fetched", () => {
         const unknownKey = `0x${"d4".repeat(32)}` as const;
-        let error: unknown;
-        try {
-            fillBuyerFields([{ nodeId: "agreement-0", clauses: { [unknownKey]: {} } }], specs, {});
-        } catch (e) {
-            error = e;
-        }
-        expect(error).toBeInstanceOf(BuyerFieldsError);
-        expect((error as BuyerFieldsError).unread).toEqual([{ nodeId: "agreement-0", clauseKey: unknownKey }]);
+        const error = refusalOf([{ nodeId: "agreement-0", clauses: { [unknownKey]: {} } }], specs, {});
+        expect(error.unread).toEqual([{ nodeId: "agreement-0", clauseKey: unknownKey }]);
     });
 });
 
