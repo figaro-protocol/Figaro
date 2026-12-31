@@ -61,7 +61,7 @@ import {
 import { PRESENTATION_FORMAT, encodePresentation, formatValidationErrors, parsePresentation, type FieldSpec, type PresentationV1 } from "@figaro-protocol/sdk/clauses";
 import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { committedRow, type Order } from "@/lib/core/store";
-import { committedRowCommitment, namedPathContract } from "@/lib/core/signedCommitment";
+import { committedRowCommitment, namedPathContract, rowContract } from "@/lib/core/signedCommitment";
 import { heldOwnPresentation, type WitnessPlace } from "@/lib/core/witnessContent";
 import type { WitnessHolder } from "@/lib/shared/holderStorage";
 import { hexEqual } from "@/lib/shared/evm";
@@ -276,7 +276,9 @@ export function signedOrderOnPath(order: Order, chainId: number): SignedOrderRea
         commitment = null;
     }
     if (!commitment) return { ok: false, reason: "the order's committed row does not hash to its order hash on its path" };
-    return { ok: true, commitment, contract };
+    // The contract that holds the order: on the batch path the live verifier
+    // or one the deployment replaced, found by the row's own hash.
+    return { ok: true, commitment, contract: rowContract(row, chainId, order.path) ?? contract };
 }
 
 /**

@@ -28,6 +28,8 @@ export const TOKEN2: Address = "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
 /** A token no policy and no design names. */
 export const BAD_TOKEN: Address = "0xdddddddddddddddddddddddddddddddddddddddd";
 export const VERIFIER: Address = "0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0";
+/** A batch verifier the deployment replaced with `VERIFIER`. */
+export const RETIRED_VERIFIER: Address = "0xCf7Ed3AccA5a467e9e704C703E8D87F634fB0Fc9";
 /** The attestation coordinator's address: no contract stands there. */
 export const COORDINATOR: Address = "0x000000000000000000000000000000000000a77e";
 /** The deployment a sealed order and a published sealing key are bound to. */

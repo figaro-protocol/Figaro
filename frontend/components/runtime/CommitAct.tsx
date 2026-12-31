@@ -24,7 +24,8 @@ import type { ComponentProps } from "react";
 import { Button } from "@/components/ui/Button";
 import { commitBroadcastCall } from "@/lib/checkout/orderCommitmentFlow";
 import { CHAIN_TIME_UNREAD_TEXT, DEADLINE_PASSED_TEXT, deadlinePassed } from "@/lib/checkout/commitDeadline";
-import { usePayloadPath } from "@/lib/checkout/pathChoice";
+import { usePayloadContract, usePayloadPath } from "@/lib/checkout/pathChoice";
+import { isRetiredBatchVerifier } from "@/lib/core/batchVerifiers";
 import { useCheckedRelay } from "@/lib/registries/useCheckedRelay";
 import { namedPathContract } from "@/lib/core/signedCommitment";
 import type { KnownRelay } from "@/lib/core/useRelayActions";
@@ -72,10 +73,18 @@ export function useCommitActReads(
         ? "direct"
         : presentValue(pathRead);
     const onBatchPath = orderPath === "batch";
+    // The contract the order is signed for: the one its signature verifies
+    // under. On the batch path that is the live verifier, or one the
+    // deployment replaced for an order of a process that verifier holds; the
+    // bond is approved to it and the relay must land there. Unread, or for a
+    // payload no party signed yet, the path's own contract.
+    const signedFor = presentValue(usePayloadContract(onBatchPath ? payload : null))?.contract ?? null;
+    const orderContract = signedFor ?? (orderPath ? namedPathContract(orderPath) : undefined);
+    const holder = onBatchPath && signedFor && isRetiredBatchVerifier(signedFor) ? signedFor : null;
     const buyer = commitment?.buyer;
     const seller = commitment?.seller;
     const relayParties = useMemo(() => (buyer && seller ? [buyer, seller] as `0x${string}`[] : []), [buyer, seller]);
-    const relays = useCheckedRelay(relayParties, onBatchPath);
+    const relays = useCheckedRelay(relayParties, onBatchPath, holder);
     const relay = relays.relay;
     // No act while the path is read, or on the batch path with no relay in use.
     const pathReady = orderPath === "direct" || (onBatchPath && relay !== null);
@@ -86,7 +95,7 @@ export function useCommitActReads(
     const { needsApproval, approve, approveCall, isApprovePending, isApproveConfirming, isApproveSuccess, isApproveError } = useTokenApproval({
         tokenAddress: commitment?.token as `0x${string}` | undefined,
         owner: bond === null ? undefined : account,
-        spender: orderPath ? namedPathContract(orderPath) : undefined,
+        spender: orderContract,
     });
     const { ensureApproval } = useApproveThenAct({ needsApproval, approve, isApproveSuccess, isApproveError });
     const isApproving = isApprovePending || isApproveConfirming;

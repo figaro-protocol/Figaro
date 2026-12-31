@@ -315,8 +315,6 @@ Before anything is registered on a public chain:
   in different words, which no tool sees and a reader has to find.
 - **Test gap:** a row for a failed, an empty and a running read on every page of
   the app.
-- **A retired verifier.** Once a deployment record names one beside the live one,
-  every reader reads both.
 - **The credential clause** (`clauses/figaro-credential-proof.json`): finish the
   steps left, or record the decision not to.
 - **A credential verifier that proves in zero knowledge.** The request a clause

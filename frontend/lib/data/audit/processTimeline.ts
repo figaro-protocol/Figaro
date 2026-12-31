@@ -20,7 +20,8 @@
 import { type Abi, type PublicClient } from "viem";
 import { tokenFigure } from "@/lib/shared/utils";
 import { isoBlockTimestamp } from "@/lib/shared/formatTimestamp";
-import { CORE_ABI, CONTRACTS, getAttestationCoordinator, getBatchVerifier } from "@/lib/core/contracts";
+import { getBatchVerifiers } from "@/lib/core/batchVerifiers";
+import { CORE_ABI, CONTRACTS, getAttestationCoordinator } from "@/lib/core/contracts";
 import { ATTESTATION_COORDINATOR_ABI } from "@figaro-protocol/sdk";
 import type { ResolutionUniverse } from "@figaro-protocol/sdk";
 import { abiEvent, cachedGetContractEvents, deploymentBlock, getLogsAdaptive, openHistoryView, type HistoryView, type LogScanClient } from "@/lib/core/eventCache";
@@ -202,19 +203,22 @@ export async function buildProcessTimeline(
     // The batch verifier emits the Core's own order events and the coordinator's
     // `Attestation` for every batched order, so each is read at both addresses and
     // each row keeps the universe of the address that emitted it. Only the
-    // page's own deployment names its verifier; another deployment is read at
-    // what the link names, as for the coordinator.
-    const verifierAddr: `0x${string}` | null = ownDeployment ? getBatchVerifier() : null;
+    // page's own deployment names its verifiers, the live one and those it
+    // replaced; another deployment is read at what the link names, as for the
+    // coordinator.
+    const verifiers: `0x${string}`[] = ownDeployment ? getBatchVerifiers() : [];
     const scanBoth = async (
         direct: `0x${string}` | null,
         directAbi: Abi | readonly unknown[],
         eventName: string,
-    ): Promise<(ReturnType<typeof byProcess>[number] & { universe: ResolutionUniverse })[]> => {
-        const rows: (ReturnType<typeof byProcess>[number] & { universe: ResolutionUniverse })[] = [];
-        for (const [address, universe] of [[direct, "direct"], [verifierAddr, "batch"]] as const) {
+    ): Promise<(ReturnType<typeof byProcess>[number] & { universe: ResolutionUniverse; emitter: `0x${string}` })[]> => {
+        const rows: (ReturnType<typeof byProcess>[number] & { universe: ResolutionUniverse; emitter: `0x${string}` })[] = [];
+        const emitters: (readonly [`0x${string}` | null, ResolutionUniverse])[] =
+            [[direct, "direct"], ...verifiers.map((verifier) => [verifier, "batch"] as const)];
+        for (const [address, universe] of emitters) {
             if (!address) continue;
             const logs = byProcess(await scanEvents({ address, abi: directAbi, eventName }));
-            rows.push(...logs.map((l) => ({ ...l, universe })));
+            rows.push(...logs.map((l) => ({ ...l, universe, emitter: address })));
         }
         return rows;
     };
@@ -222,6 +226,10 @@ export async function buildProcessTimeline(
     // ── OrderCommitted ─────────────────────────────────────────────
     const committedLogs = await scanBoth(coreAddress, CORE_ABI, "OrderCommitted");
     // Each landing transaction is read once, whatever number of this process's orders it committed.
+    // A process is on one verifier: the one that emitted its commits. With
+    // no batched commit read, the live verifier is the one named.
+    const verifierAddr: `0x${string}` | null =
+        committedLogs.find((log) => log.universe === "batch")?.emitter ?? verifiers[0] ?? null;
     const landings = verifierAddr ? batchLandings(verifierAddr) : undefined;
 
     // One token per process (the Core's rule), so one decimals() read covers every amount,

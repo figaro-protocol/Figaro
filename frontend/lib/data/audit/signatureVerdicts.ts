@@ -86,7 +86,8 @@ import {
     type Commitment,
 } from "@figaro-protocol/sdk";
 // The batch verifier's and the swap coordinator's ABIs have no re-export there.
-import { CONTRACTS, CORE_ABI, getBatchVerifier } from "@/lib/core/contracts";
+import { getBatchVerifiers } from "@/lib/core/batchVerifiers";
+import { CONTRACTS, CORE_ABI } from "@/lib/core/contracts";
 import { committedOrderLog, getAllOrderCommitted } from "@/lib/core/indexer";
 import { openHistoryView, type HistoryView } from "@/lib/core/eventCache";
 import { getAllBatchSettled, getBatchAttestationsByOrder } from "@/lib/core/attestationIndexer";
@@ -215,12 +216,20 @@ async function resolveBatchProvenance(
     orderHash: string,
     view: HistoryView,
     settleTx: string | null = null,
+    emitter: string | null = null,
 ): Promise<BatchProvenance | null> {
-    const verifier = getBatchVerifier();
-    if (!verifier) return null;
+    if (getBatchVerifiers().length === 0) return null;
 
     const attestations = settleTx ? [] : await getBatchAttestationsByOrder(chainId, orderHash, { view });
     if (!settleTx && attestations.length === 0) return null;
+    // The verifier that holds the order is the one whose log names it: the
+    // commit's emitter, else the emitter of its first attestation. It is the
+    // live verifier or one the deployment replaced; any other address is no
+    // verifier of this deployment, and binds nothing. A log that names no
+    // address was read at the live verifier.
+    const holder = emitter ?? (attestations[0] as { address?: string } | undefined)?.address ?? null;
+    const verifier = holder === null ? getBatchVerifiers()[0] : getBatchVerifiers().find((v) => hexEqual(v, holder));
+    if (!verifier) return null;
 
     // The vkey is what makes the proof checkable by the reader; report it when
     // readable, but its absence never invalidates the binding above.
@@ -275,7 +284,8 @@ export async function verifyOrderCommitSignatures(
     // The order readers fold both emitters: a commit the verifier logged was
     // checked inside the proof that landed its batch, never by calldata here.
     if (committed?.path === "batch") {
-        return provedOrUnavailable(chainId, orderHash, view, committed.log.transactionHash ?? null);
+        const emitter = (committed.log as { address?: string }).address ?? null;
+        return provedOrUnavailable(chainId, orderHash, view, committed.log.transactionHash ?? null, emitter);
     }
     const transactionHash = committed?.log.transactionHash ?? null;
     if (!transactionHash) return provedOrUnavailable(chainId, orderHash, view);
@@ -306,10 +316,11 @@ async function provedOrUnavailable(
     orderHash: string,
     view: HistoryView,
     settleTx: string | null = null,
+    emitter: string | null = null,
 ): Promise<OrderSignatureVerdicts> {
     // A failed provenance read rejects (no verdict rendered); only the chain's
     // answer that no batch attested the order is "unavailable".
-    const batch = await resolveBatchProvenance(chainId, orderHash, view, settleTx);
+    const batch = await resolveBatchProvenance(chainId, orderHash, view, settleTx, emitter);
     if (!batch) return UNAVAILABLE;
     return { buyer: "proved", seller: "proved", transactionHash: null, batch };
 }

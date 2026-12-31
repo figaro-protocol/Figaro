@@ -63,7 +63,8 @@ import { counterpartyOf, partyRoleOf } from "@/lib/core/walletProcessQueries";
 import { StatusPill, processTone } from "./StatusPill";
 import { PAGE_UNREAD_FRAME, PageEyebrow, PageUnread } from "@/components/shared/PageUnread";
 import { HistoryDisagreementNotice } from "@/components/runtime/HistoryDisagreementNotice";
-import { getAttestationCoordinator, getBatchVerifier } from "@/lib/core/contracts";
+import { getBatchVerifiers } from "@/lib/core/batchVerifiers";
+import { getAttestationCoordinator } from "@/lib/core/contracts";
 import { presentValue } from "@/lib/shared/networkRead";
 
 /** One row of the timeline: its dot, title, the line under it and what backs the row. */
@@ -338,7 +339,7 @@ export function OrderTimelineView({ processId }: Props) {
                 <HistoryDisagreementNotice
                     lead="The attestations below are shown as this page's endpoint returned them."
                     eventNames={["Attestation"]}
-                    contracts={[getAttestationCoordinator(), getBatchVerifier()]}
+                    contracts={[getAttestationCoordinator(), ...getBatchVerifiers()]}
                     testId="order-timeline-attestations-disagreement"
                 />
                 <ol className="space-y-2" data-testid="order-timeline">

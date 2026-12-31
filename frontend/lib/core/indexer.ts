@@ -50,22 +50,29 @@ import {
     type Order,
     type ResolutionUniverse,
 } from "@figaro-protocol/sdk";
+import { getRetiredBatchVerifiers } from "@/lib/core/batchVerifiers";
 import { projectProcessGraph, walletRecord, type ReadScope } from "@figaro-protocol/sdk/derive";
 
-/** Every contract that emits the Core's order and process events. */
-export const ORDER_EMITTERS = (): string[] => [CONTRACTS.core, CONTRACTS.batchVerifier];
+/** Every contract that emits the Core's order and process events: the Core,
+ *  the batch verifier, and each verifier the deployment replaced, which still
+ *  holds the processes committed through it. */
+export const ORDER_EMITTERS = (): string[] => [CONTRACTS.core, CONTRACTS.batchVerifier, ...getRetiredBatchVerifiers()];
 
-/** The two order emitters, each with the path it is. The two emit one set of
- *  topics, so the address of a log is what says which path a row is on. */
-const EMITTER_PATHS = (): ReadonlyArray<readonly [ResolutionUniverse, string]> => [
-    ["direct", CONTRACTS.core],
-    ["batch", CONTRACTS.batchVerifier],
+/** The order emitters of each path. Every emitter sends one set of topics,
+ *  so the address of a log is what says which path a row is on. */
+const EMITTER_PATHS = (): ReadonlyArray<readonly [ResolutionUniverse, readonly string[]]> => [
+    ["direct", [CONTRACTS.core]],
+    ["batch", [CONTRACTS.batchVerifier, ...getRetiredBatchVerifiers()]],
 ];
 
-/** The path whose contract emitted a log at `address`, or null when neither
+/** Whether one of `emitters` sent a log at `address`. */
+const sentBy = (emitters: readonly string[], address: string | undefined): boolean =>
+    emitters.some((emitter) => !!emitter && hexEqual(address, emitter));
+
+/** The path whose contract emitted a log at `address`, or null when no
  *  order emitter of this deployment did. */
 function emitterPath(address: string | undefined): ResolutionUniverse | null {
-    return EMITTER_PATHS().find(([, emitter]) => !!emitter && hexEqual(address, emitter))?.[0] ?? null;
+    return EMITTER_PATHS().find(([, emitters]) => sentBy(emitters, address))?.[0] ?? null;
 }
 
 /** Each path's share of a mixed set of order-emitter logs, parsed: the logs a
@@ -77,10 +84,9 @@ export function parseCoreLogsByPath(logs: {
     processResolved: readonly unknown[];
 }): Array<{ path: ResolutionUniverse; events: CoreEvents }> {
     const out: Array<{ path: ResolutionUniverse; events: CoreEvents }> = [];
-    for (const [path, emitter] of EMITTER_PATHS()) {
-        if (!emitter) continue;
+    for (const [path, emitters] of EMITTER_PATHS()) {
         const mine = (rows: readonly unknown[]) =>
-            rows.filter((log) => hexEqual((log as { address?: string }).address, emitter));
+            rows.filter((log) => sentBy(emitters, (log as { address?: string }).address));
         const own = { committed: mine(logs.committed), resolved: mine(logs.resolved), processResolved: mine(logs.processResolved) };
         if (own.committed.length + own.resolved.length + own.processResolved.length === 0) continue;
         out.push({ path, events: parseCoreLogs(own) });

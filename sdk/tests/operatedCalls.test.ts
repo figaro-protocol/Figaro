@@ -14,7 +14,7 @@ import {
     OPERATED_CALLS, SIGNING_DOMAINS, operatedSelectors, selectorNames,
     policyCallsFromRecord, checkPolicyCalls, validatePolicy, APPROVE_SELECTOR,
 } from "../src/signer/index.js";
-import { CHAIN_ID } from "./parties.js";
+import { CHAIN_ID, RETIRED_VERIFIER } from "./parties.js";
 
 const A = (n: number) => `0x${n.toString(16).padStart(40, "0")}` as Address;
 const TOKEN = A(0xee);
@@ -206,6 +206,25 @@ describe("checkPolicyCalls — a published policy against the source and its rec
             ["membersRegistry", record.membersRegistry, []],
         ]));
         expect(c.mismatched).toHaveLength(2);
+    });
+
+    it("derives the replaced verifiers from the record's list, the live one left out, and accepts a policy that names them", () => {
+        const record: Record<string, unknown> = { ...fullRecord(), retiredBatchVerifiers: [RETIRED_VERIFIER, RETIRED_VERIFIER.toLowerCase(), fullRecord().batchVerifier, "0x12"] };
+        const calls = policyCallsFromRecord(record, TOKEN);
+        expect(calls.retiredBatchVerifiers).toEqual([RETIRED_VERIFIER.toLowerCase()]);
+        expect(calls.verifyingContracts).toEqual([record.figaroCore, record.batchVerifier]);
+        expect(policyCallsFromRecord(fullRecord(), TOKEN).retiredBatchVerifiers).toEqual([]);
+        expect(checkPolicyCalls({ ...derivedPolicy(record), retiredBatchVerifiers: [RETIRED_VERIFIER] }, record).domains).toEqual([]);
+    });
+
+    it("fails a policy that leaves out a replaced verifier, names one the record does not list, or signs every order under one", () => {
+        const record = { ...fullRecord(), retiredBatchVerifiers: [RETIRED_VERIFIER] };
+        const lower = RETIRED_VERIFIER.toLowerCase();
+        expect(checkPolicyCalls(derivedPolicy(record), record).domains).toEqual([`retiredBatchVerifiers ${lower}`]);
+        expect(checkPolicyCalls({ ...derivedPolicy(fullRecord()), retiredBatchVerifiers: [RETIRED_VERIFIER] }, fullRecord()).domains).toEqual([`retiredBatchVerifiers ${lower}`]);
+        const p = derivedPolicy(record);
+        p.verifyingContracts = [...p.verifyingContracts, RETIRED_VERIFIER];
+        expect(checkPolicyCalls(p, record).domains).toEqual([lower, `retiredBatchVerifiers ${lower}`]);
     });
 
     it("fails a verifying contract set that differs from the source's", () => {

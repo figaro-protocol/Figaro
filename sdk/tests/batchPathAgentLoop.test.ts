@@ -25,7 +25,7 @@ import type { Address, Commitment, FigaroAddresses, Hex } from "../src/types.js"
 import { logClient, orderCommittedLog } from "./coreLogs.js";
 import { word } from "./hex.js";
 import { narrow } from "../../test/fixtures/narrow.js";
-import { BUYER, CHAIN_ID, CORE, SELLER, TOKEN, VERIFIER, COORDINATOR } from "./parties.js";
+import { BUYER, CHAIN_ID, CORE, RETIRED_VERIFIER, SELLER, TOKEN, VERIFIER, COORDINATOR } from "./parties.js";
 
 const SIG = `0x${"ab".repeat(64)}1b` as Hex;
 const TX = `0x${"11".repeat(32)}` as Hex;
@@ -114,13 +114,66 @@ describe("proposeActions carries the process's path on every action", () => {
 
 /** A batched root order, as the verifier emits it: its process id is the
  *  commitment's digest under the verifier's domain. */
-function batchedRoot(): { signed: Commitment; asEvent: Commitment; processId: Hex } {
+function batchedRoot(verifier: Address = VERIFIER): { signed: Commitment; asEvent: Commitment; processId: Hex } {
     const ctx = { processId: ZERO_PROCESS_ID, buyer: BUYER, seller: SELLER, token: TOKEN, payment: 10n, runningTotal: 10n, checkoutHash: word(0xc0), salt: 1n, commitDeadline: 2n };
-    const processId = computeCommitmentProcessId(ctx, CHAIN_ID, VERIFIER);
+    const processId = computeCommitmentProcessId(ctx, CHAIN_ID, verifier);
     return { signed: ctx, asEvent: { ...ctx, processId }, processId };
 }
 
 const chainPub = { getChainId: async () => CHAIN_ID } as unknown as PublicClient;
+
+describe("a process a batch verifier the deployment replaced holds", () => {
+    const WITH_REPLACED: FigaroAddresses = { ...BOTH, retiredBatchVerifiers: [RETIRED_VERIFIER] };
+
+    /** A context synced over one root on the live verifier (process 2) and one on the replaced verifier (process 3). */
+    async function synced(addresses: FigaroAddresses): Promise<FigaroContext> {
+        const ctx = new FigaroContext(logClient({ logs: [
+            committed(VERIFIER, word(0x22), word(2), 4n),
+            committed(RETIRED_VERIFIER, word(0x33), word(3), 2n),
+        ], chainId: CHAIN_ID }), addresses);
+        await ctx.sync();
+        return ctx;
+    }
+
+    it("is read, is on the batch path, and carries the verifier that holds it onto every action", async () => {
+        const ctx = await synced(WITH_REPLACED);
+        expect(ctx.getProcess(word(3))!.path).toBe("batch");
+        expect(ctx.getProcess(word(3))!.batchVerifier).toBe(RETIRED_VERIFIER);
+        expect(ctx.getProcess(word(2))!.batchVerifier).toBe(VERIFIER);
+        expect(proposeActions(ctx.getProcess(word(3))!, BUYER).map((a) => [a.type, a.path, a.batchVerifier]))
+            .toEqual([["resolve-process", "batch", RETIRED_VERIFIER], ["attest-as-buyer", "batch", RETIRED_VERIFIER]]);
+    });
+
+    it("is not read when the deployment names no replaced verifier", async () => {
+        const ctx = await synced(BOTH);
+        expect(ctx.getProcess(word(3))).toBeUndefined();
+        expect(ctx.getProcess(word(2))!.path).toBe("batch");
+    });
+
+    it("the buyer's resolve is signed under the replaced verifier's domain, its root restored under that domain", async () => {
+        const { signed, asEvent, processId } = batchedRoot(RETIRED_VERIFIER);
+        const action = { type: "resolve-process", description: "", path: "batch", batchVerifier: RETIRED_VERIFIER, processId, caller: BUYER, commitments: [asEvent], settlements: [], totalBuyerPayout: 0n, totalSellerPayout: 0n } as ResolveProcessAction;
+        const { wallet, signed: sigs, writes } = recordingWallet(BUYER);
+        const { relay, bodies } = recordingRelay();
+
+        expect(await executeAction(wallet, chainPub, WITH_REPLACED, action, {}, { relay })).toEqual({ sent: "relay", operationId: 7 });
+        expect(writes).toEqual([]);
+        expect(sigs.map((sig) => sig.domain)).toEqual([buildDomain(CHAIN_ID, RETIRED_VERIFIER)]);
+        expect((bodies[0].Resolve.commitments as Array<{ process_id: Hex }>)[0].process_id).toBe(signed.processId);
+    });
+
+    it("an action naming a verifier the deployment does not hold signs nothing", async () => {
+        const { asEvent, processId } = batchedRoot(RETIRED_VERIFIER);
+        const action = { type: "resolve-process", description: "", path: "batch", batchVerifier: RETIRED_VERIFIER, processId, caller: BUYER, commitments: [asEvent], settlements: [], totalBuyerPayout: 0n, totalSellerPayout: 0n } as ResolveProcessAction;
+        const { wallet, signed: sigs } = recordingWallet(BUYER);
+        const { relay, bodies } = recordingRelay();
+
+        await expect(executeAction(wallet, chainPub, BOTH, action, {}, { relay }))
+            .rejects.toThrow(/neither addresses\.batchVerifier nor one of addresses\.retiredBatchVerifiers, so nothing was signed/);
+        expect(sigs).toEqual([]);
+        expect(bodies).toEqual([]);
+    });
+});
 
 describe("executeAction on a batched process", () => {
     it("with a relay: the buyer's resolve is signed under the verifier's domain and sent to the relay, never to FigaroCore", async () => {
