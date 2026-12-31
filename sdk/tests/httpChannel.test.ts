@@ -5,8 +5,18 @@ import { HttpChannel, makeHttpOfferResponder, didWebEndpointResolver, postOffer 
 import { serializeCommitmentPayload } from "../src/agent/coordination.js";
 import { prepareOffer } from "../src/agent/sealedOffer.js";
 import type { DIDDocument } from "../src/agent/did.js";
-import { BUYER, SELLER, PUBLISHED, SEALED_SEND, SEALED_ANSWER, buildOffer, sellerHandler, startSellerServer, sellerDidDocument } from "./offerHandshake.js";
+import { BUYER, SELLER, PUBLISHED, SEALED_SEND, SEALED_ANSWER, buildOffer, sellerHandler, startSellerServer, sellerDidDocument, SELLER_DID, SELLER_ENDPOINT } from "./offerHandshake.js";
 import { CHAIN_ID } from "./parties.js";
+
+/** A fetch that answers every POST with 204, and the URLs it was asked for. */
+function answering204() {
+    const fetched: string[] = [];
+    const fetchFn = (async (input: RequestInfo | URL) => {
+        fetched.push(String(input));
+        return new Response(null, { status: 204 });
+    }) as typeof fetch;
+    return { fetched, fetchFn };
+}
 
 // ── The endpoint cannot turn the POST inward ─────────────────────────────────
 
@@ -37,11 +47,7 @@ describe("postOffer — an endpoint that leads inward", () => {
     });
 
     it("refuses a host name that resolves to a loopback or link-local address, before any request", async () => {
-        const fetched: string[] = [];
-        const fetchFn = (async (input: RequestInfo | URL) => {
-            fetched.push(String(input));
-            return new Response(null, { status: 204 });
-        }) as typeof fetch;
+        const { fetched, fetchFn } = answering204();
         const answers: Record<string, string[]> = {
             "loop.example": ["127.0.0.1"],
             "metadata.example": ["93.184.216.34", "169.254.169.254"],
@@ -63,11 +69,7 @@ describe("postOffer — an endpoint that leads inward", () => {
     });
 
     it("HttpChannel hands its lookup to the wire: a seller whose endpoint leads to loopback is sent nothing", async () => {
-        let fetched = 0;
-        const fetchFn = (async () => {
-            fetched += 1;
-            return new Response(null, { status: 204 });
-        }) as typeof fetch;
+        const { fetched, fetchFn } = answering204();
         const channel = new HttpChannel({
             resolveEndpoint: async () => "https://seller.example/offer",
             fetchFn,
@@ -75,7 +77,7 @@ describe("postOffer — an endpoint that leads inward", () => {
             ...SEALED_SEND,
         });
         await expect(channel.sendOffer(SELLER.address, await buildOffer())).rejects.toThrow(/internal address 127\.0\.0\.1/);
-        expect(fetched).toBe(0);
+        expect(fetched).toEqual([]);
     });
 });
 
@@ -99,16 +101,16 @@ describe("makeHttpOfferResponder", () => {
 // ── didWebEndpointResolver — the discovery→handshake loop-closer ───────────────
 
 describe("didWebEndpointResolver", () => {
-    const didDoc = sellerDidDocument("mcp", "MCPEndpoint", "https://seller.example.com/mcp");
+    const didDoc = sellerDidDocument("mcp", "MCPEndpoint", SELLER_ENDPOINT);
     const fetchFn = (async () => new Response(JSON.stringify(didDoc), { status: 200 })) as unknown as typeof fetch;
 
     it("resolves a bound seller's DID to its coordination endpoint", async () => {
-        const resolve = didWebEndpointResolver(() => "did:web:seller.example.com", { serviceType: "MCPEndpoint", chainId: CHAIN_ID, fetchFn });
-        expect(await resolve(SELLER.address)).toBe("https://seller.example.com/mcp");
+        const resolve = didWebEndpointResolver(() => SELLER_DID, { serviceType: "MCPEndpoint", chainId: CHAIN_ID, fetchFn });
+        expect(await resolve(SELLER.address)).toBe(SELLER_ENDPOINT);
     });
 
     it("refuses to route to a DID that does not bind the seller address", async () => {
-        const resolve = didWebEndpointResolver(() => "did:web:seller.example.com", { serviceType: "MCPEndpoint", chainId: CHAIN_ID, fetchFn });
+        const resolve = didWebEndpointResolver(() => SELLER_DID, { serviceType: "MCPEndpoint", chainId: CHAIN_ID, fetchFn });
         // The doc binds SELLER; asking for BUYER's endpoint must not leak SELLER's.
         expect(await resolve(BUYER.address)).toBeNull();
     });
@@ -122,7 +124,7 @@ describe("didWebEndpointResolver", () => {
         // A caller (a plain-JS one) that names no serviceType gets no endpoint,
         // even from a document that publishes one.
         const opts = { chainId: CHAIN_ID, fetchFn } as unknown as Parameters<typeof didWebEndpointResolver>[1];
-        const resolve = didWebEndpointResolver(() => "did:web:seller.example.com", opts);
+        const resolve = didWebEndpointResolver(() => SELLER_DID, opts);
         expect(await resolve(SELLER.address)).toBeNull();
     });
 });
@@ -130,19 +132,19 @@ describe("didWebEndpointResolver", () => {
 describe("the HTTP channel — the edges of each check", () => {
     const didDoc = (service: unknown[]) => ({ ...sellerDidDocument("", "", ""), service }) as DIDDocument;
     const serving = (doc: unknown, status = 200) => (async () => new Response(JSON.stringify(doc), { status })) as unknown as typeof fetch;
-    const mcp = { id: "did:web:seller.example.com#mcp", type: "MCPEndpoint", serviceEndpoint: "https://seller.example.com/mcp" };
+    const mcp = { id: `${SELLER_DID}#mcp`, type: "MCPEndpoint", serviceEndpoint: SELLER_ENDPOINT };
 
     it("waits for a DID lookup that answers later", async () => {
-        const resolve = didWebEndpointResolver(async () => "did:web:seller.example.com", { serviceType: "MCPEndpoint", chainId: CHAIN_ID, fetchFn: serving(didDoc([mcp])) });
-        expect(await resolve(SELLER.address)).toBe("https://seller.example.com/mcp");
+        const resolve = didWebEndpointResolver(async () => SELLER_DID, { serviceType: "MCPEndpoint", chainId: CHAIN_ID, fetchFn: serving(didDoc([mcp])) });
+        expect(await resolve(SELLER.address)).toBe(SELLER_ENDPOINT);
     });
 
     it("gives null, and throws nothing, for a DID whose document cannot be read, publishes no service of the type, or publishes one that is no URL", async () => {
         const opts = { serviceType: "MCPEndpoint", chainId: CHAIN_ID };
-        expect(await didWebEndpointResolver(() => "did:web:seller.example.com", { ...opts, fetchFn: serving({}, 404) })(SELLER.address)).toBeNull();
-        expect(await didWebEndpointResolver(() => "did:web:seller.example.com", { ...opts, serviceType: "A2AEndpoint", fetchFn: serving(didDoc([mcp])) })(SELLER.address)).toBeNull();
-        const structured = { ...mcp, serviceEndpoint: { uri: "https://seller.example.com/mcp" } };
-        expect(await didWebEndpointResolver(() => "did:web:seller.example.com", { ...opts, fetchFn: serving(didDoc([structured])) })(SELLER.address)).toBeNull();
+        expect(await didWebEndpointResolver(() => SELLER_DID, { ...opts, fetchFn: serving({}, 404) })(SELLER.address)).toBeNull();
+        expect(await didWebEndpointResolver(() => SELLER_DID, { ...opts, serviceType: "A2AEndpoint", fetchFn: serving(didDoc([mcp])) })(SELLER.address)).toBeNull();
+        const structured = { ...mcp, serviceEndpoint: { uri: SELLER_ENDPOINT } };
+        expect(await didWebEndpointResolver(() => SELLER_DID, { ...opts, fetchFn: serving(didDoc([structured])) })(SELLER.address)).toBeNull();
     });
 
     it("answers 422 to a sealed offer it has no key for, to one sealed to another key, and to one sealed for another address", async () => {

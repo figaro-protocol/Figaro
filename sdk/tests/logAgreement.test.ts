@@ -14,6 +14,7 @@ import { logClient } from "./coreLogs.js";
 import { CORE } from "./parties.js";
 
 const RANGE = { fromBlock: 100n, toBlock: 200n };
+const QUERY = { address: CORE, ...RANGE };
 
 interface Ev { id: string }
 const ev = (id: string): Ev => ({ id });
@@ -124,7 +125,7 @@ describe("fetchEndpointLogAgreement", () => {
                 { endpoint: "https://rpc-full.example", client: full },
                 { endpoint: "https://rpc-short.example", client: short },
             ],
-            { address: CORE, fromBlock: 100n, toBlock: 200n },
+            QUERY,
         );
         expect(report.verdict).toBe("diverge");
         expect(report.unionCount).toBe(2);
@@ -133,8 +134,8 @@ describe("fetchEndpointLogAgreement", () => {
             { endpoint: "https://rpc-short.example", count: 1, missing: ["150:0xbbb:3"] },
         ]);
         // Every client was asked the SAME pinned range.
-        expect(full.getLogs).toHaveBeenCalledWith({ address: CORE, fromBlock: 100n, toBlock: 200n });
-        expect(short.getLogs).toHaveBeenCalledWith({ address: CORE, fromBlock: 100n, toBlock: 200n });
+        expect(full.getLogs).toHaveBeenCalledWith(QUERY);
+        expect(short.getLogs).toHaveBeenCalledWith(QUERY);
     });
 
     it("a log in block 0, or first in its block, is not the log with no block or no index", async () => {
@@ -155,22 +156,20 @@ describe("fetchEndpointLogAgreement", () => {
                 { endpoint: "a", client: logClient({ logs: [L1, L2] }) },
                 { endpoint: "b", client: logClient({ logs: [L1, L2] }) },
             ],
-            { address: CORE, fromBlock: 100n, toBlock: 200n },
+            QUERY,
         );
         expect(report.verdict).toBe("agree");
         expect(report.disputedKeys).toEqual([]);
     });
 
     it("a client that throws propagates — an unreachable endpoint is not a divergent one", async () => {
-        const bad = {
-            getLogs: vi.fn(async () => { throw new Error("endpoint down"); }),
-        } as unknown as PublicClient;
+        const bad = logClient({ failFirst: { times: Infinity, error: () => new Error("endpoint down") } });
         await expect(fetchEndpointLogAgreement(
             [
                 { endpoint: "a", client: logClient({ logs: [L1] }) },
                 { endpoint: "b", client: bad },
             ],
-            { address: CORE, fromBlock: 100n, toBlock: 200n },
+            QUERY,
         )).rejects.toThrow("endpoint down");
     });
 });

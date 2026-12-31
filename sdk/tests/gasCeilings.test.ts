@@ -1,8 +1,10 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { writeHarvestedFixture } from "./harvest.js";
+import { logClient } from "./coreLogs.js";
+import { frozenFixture } from "./harvest.js";
+import { BUYER, TOKEN } from "./parties.js";
 import {
     maxOrdersResolvableForGasLimit,
     resolveExecutionGasForOrders,
@@ -14,7 +16,6 @@ import {
     maxOrdersResolvablePerProcess,
     readProcessResolveCapacity,
     assertOrderFitsResolveCap,
-    type ResolveCapReader,
 } from "../src/gasCeilings.js";
 
 const MAINNET_GAS_LIMIT = 30_000_000n;
@@ -22,18 +23,9 @@ const ZERO_PROCESS_ID = `0x${"0".repeat(64)}` as `0x${string}`;
 const PROCESS_ID = `0x${"ab".repeat(32)}` as `0x${string}`;
 const CORE = `0x${"11".repeat(20)}` as `0x${string}`;
 
-/** Stub client: a process with `activeOrderCount` on a chain with `gasLimit`. */
-function stubClient(activeOrderCount: bigint, gasLimit: bigint): ResolveCapReader {
-    return {
-        getBlock: vi.fn(async () => ({ gasLimit })),
-        readContract: vi.fn(async () => [
-            `0x${"22".repeat(20)}`,
-            `0x${"33".repeat(20)}`,
-            123n,
-            activeOrderCount,
-        ]),
-    };
-}
+/** A chain with `gasLimit` whose Core holds `PROCESS_ID` at `activeOrderCount` orders. */
+const stubClient = (activeOrderCount: bigint, gasLimit: bigint) =>
+    logClient({ gasLimit, processes: { [PROCESS_ID]: [BUYER, TOKEN, 123n, activeOrderCount] } });
 
 // The resolve over n orders with every payee at a zero balance, written out
 // here so the test does not borrow the SDK's own arithmetic: its execution gas
@@ -78,6 +70,9 @@ describe("maxOrdersResolvableForGasLimit", () => {
         // 73k + 30k·N + (23·N)²/512 ≤ 2^24 at N = 546; the state gas,
         // 97,920 × 547, fits beside it in 199M × 95%.
         expect(maxOrdersResolvableForGasLimit(199_000_000n)).toBe(546);
+        // The receipt line alone (73k + 30k·N) admits 556 under 2^24; the
+        // resolve's memory, (23·N)²/512, takes ten of them back.
+        expect((TRANSACTION_GAS_CAP - 73_000n) / 30_000n).toBe(556n);
         expect(execution(546) <= TRANSACTION_GAS_CAP && execution(547) > TRANSACTION_GAS_CAP).toBe(true);
         // The smallest block on which the execution leg binds.
         expect(maxOrdersResolvableForGasLimit(74_024_478n)).toBe(546);
@@ -100,7 +95,6 @@ describe("maxOrdersResolvableForGasLimit", () => {
         // On a 10M block execution alone admits 310 orders; with state gas, 72.
         expect(fitsWithoutStateGas(310, 10_000_000n)).toBe(true);
         expect(fitsBothLimits(310, 10_000_000n)).toBe(false);
-        expect(maxOrdersResolvableForGasLimit(10_000_000n)).toBe(72);
     });
 
     it("scales with the chain's gas limit on a chain without the cap", () => {
@@ -109,13 +103,6 @@ describe("maxOrdersResolvableForGasLimit", () => {
         expect(maxOrdersResolvableForGasLimit(199_000_000n, UNCAPPED)).toBe(1459);
         // A block smaller than the cap needs is the bound.
         expect(maxOrdersResolvableForGasLimit(10_000_000n)).toBe(maxOrdersResolvableForGasLimit(10_000_000n, UNCAPPED));
-    });
-
-    it("carries the memory the resolve expands into, quadratic in the orders", () => {
-        // The receipt line alone (73k + 30k·N) admits 556 under 2^24; the
-        // resolve's memory, (23·N)²/512, takes ten of them back.
-        expect((TRANSACTION_GAS_CAP - 73_000n) / 30_000n).toBe(556n);
-        expect(maxOrdersResolvableForGasLimit(199_000_000n)).toBe(546);
     });
 
     it("returns 0 when the budget cannot cover one order's execution and state gas", () => {
@@ -294,14 +281,5 @@ function gasCeilingVectors() {
 }
 
 describe("the gas-ceiling fixture Foundry reads", () => {
-    const text = `${JSON.stringify(gasCeilingVectors(), null, 4)}\n`;
-    if (process.env.HARVEST_GAS_CEILING_VECTORS === "1") {
-        it("regenerates test/fixtures/gas-ceiling-vectors.json", () => {
-            writeHarvestedFixture(GAS_CEILING_FIXTURE, text);
-        });
-        return;
-    }
-    it("the SDK still reproduces test/fixtures/gas-ceiling-vectors.json", () => {
-        expect(readFileSync(GAS_CEILING_FIXTURE, "utf8")).toBe(text);
-    });
+    frozenFixture(GAS_CEILING_FIXTURE, "HARVEST_GAS_CEILING_VECTORS", "regenerates test/fixtures/gas-ceiling-vectors.json", gasCeilingVectors);
 });

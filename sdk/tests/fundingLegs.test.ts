@@ -12,28 +12,22 @@
  * plain commit's real receipt"), which needs a chain.
  */
 import { describe, it, expect } from "vitest";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
-import { encodeAbiParameters, encodeEventTopics, type Log } from "viem";
+import { encodeAbiParameters, type Log } from "viem";
 import { discoverCommitFundingLegs, readCommitFundingLegs, readFundingLegs, type FundingLegClient, type ReceiptLogInput } from "../src/derive/fundingLegs.js";
 import { projectValueFlow } from "../src/derive/composition.js";
 import { projectResolutionGraph } from "../src/derive/graphs.js";
 import { parseOrderCommittedLogs } from "../src/events.js";
-import { ERC20_ABI } from "../src/abis.js";
 import type { Address, Hex } from "../src/types.js";
-import { buildFundingLegReceipts } from "./fundingLegReceipts.js";
-import { writeHarvestedFixture } from "./harvest.js";
+import { buildFundingLegReceipts, encodeTransfer, legTransfers } from "./fundingLegReceipts.js";
+import { frozenFixture } from "./harvest.js";
 import { BUYER, CORE, HIGH_ADDRESS, LOW_ADDRESS, OTHER, PERMIT2, SELLER, ZERO_ADDRESS } from "./parties.js";
 
 const FIXTURE_PATH = path.resolve(__dirname, "fixtures/funding-leg-receipts.json");
-const GENERATED = `${JSON.stringify(buildFundingLegReceipts(), null, 4)}\n`;
 
 describe("fixtures/funding-leg-receipts.json — the generator's output", () => {
-    it("the committed fixture is what the generator encodes from today's ABIs", () => {
-        if (process.env.HARVEST_FUNDING_LEG_RECEIPTS === "1") writeHarvestedFixture(FIXTURE_PATH, GENERATED);
-        expect(existsSync(FIXTURE_PATH), "fixture missing — harvest with HARVEST_FUNDING_LEG_RECEIPTS=1").toBe(true);
-        expect(readFileSync(FIXTURE_PATH, "utf8")).toBe(GENERATED);
-    });
+    frozenFixture(FIXTURE_PATH, "HARVEST_FUNDING_LEG_RECEIPTS", "regenerates sdk/tests/fixtures/funding-leg-receipts.json", buildFundingLegReceipts);
 });
 
 interface FixtureReceipt {
@@ -131,26 +125,14 @@ const IN_A = "0x0000000000000000000000000000000000000a02" as Address;
 const IN_B = "0x0000000000000000000000000000000000000a03" as Address;
 const TX = ("0x" + "77".repeat(32)) as Hex;
 
-function transfer(token: Address, from: Address, to: Address, value: bigint): ReceiptLogInput {
-    return {
-        address: token,
-        topics: encodeEventTopics({ abi: ERC20_ABI, eventName: "Transfer", args: { from, to } }) as Hex[],
-        data: encodeAbiParameters([{ type: "uint256" }], [value]),
-        blockNumber: 9n,
-        transactionHash: TX,
-    };
-}
+const transfer = (token: Address, from: Address, to: Address, value: bigint): ReceiptLogInput =>
+    ({ ...encodeTransfer({ token, from, to, value }), blockNumber: 9n, transactionHash: TX });
 
 /** One funded party's transfers, in the coordinator's order: pull, hand to
  *  the venue, venue output, forward, unspent input returned, bond pull. */
 function fundedLeg(party: Address, tokenIn: Address, pulled: bigint, spent: bigint, out: bigint, bond: bigint) {
-    const logs = [
-        transfer(tokenIn, party, HUB, pulled),
-        transfer(tokenIn, HUB, VENUE, spent),
-        transfer(DENOM, VENUE, HUB, out),
-        transfer(DENOM, HUB, party, out),
-    ];
-    if (pulled > spent) logs.push(transfer(tokenIn, HUB, party, pulled - spent));
+    const logs = legTransfers({ coordinator: HUB, venue: VENUE, token: DENOM, input: tokenIn }, party, pulled, spent, out)
+        .map((t) => transfer(t.token, t.from, t.to, t.value));
     return { logs, bondPull: transfer(DENOM, party, CORE, bond) };
 }
 

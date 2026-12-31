@@ -34,6 +34,7 @@ import {
 import { ERC20_ABI, buildCommitment, buildDomain } from "../src/index.js";
 import { batchAttestationTypedData } from "../src/agent/index.js";
 import { narrow } from "../../test/fixtures/narrow.js";
+import { SIMULATE_UNSERVED, simulatedCall } from "./ethCallNode.js";
 import { word } from "./hex.js";
 import { COMMIT_SELECTOR, CORE, KEY, NATIVE_CEILINGS, NOTHING_SPENT, OTHER, RAW_POLICY, SIGNER_CHAIN_ID, TOKEN, VERIFIER, WALLET, commitmentTypedData, COMMIT_TX, converse, freshSignerDir, policy, sealScrypt } from "./signerFixtures.js";
 
@@ -817,7 +818,7 @@ async function nodeDouble(scenario: NodeScenario): Promise<{ url: string; method
             case "eth_simulateV1": {
                 const failure = scenario.simulate;
                 if (scenario.tokenBalance === undefined && failure === undefined) {
-                    return { error: { code: -32601, message: "the method eth_simulateV1 does not exist" } };
+                    return { error: SIMULATE_UNSERVED };
                 }
                 if (failure !== undefined && "error" in failure) return { error: failure.error };
                 // The one block the daemon sends: the wallet's balance of the
@@ -834,13 +835,12 @@ async function nodeDouble(scenario: NodeScenario): Promise<{ url: string; method
                     return { error: { code: -32000, message: "the double answers only the daemon's balance trace" } };
                 }
                 balanceTraces.push(calls[1]!.data ?? "");
-                const ok = (returnData: string) => ({ status: "0x1", returnData, gasUsed: "0x5208", logs: [] });
                 const reverted = (message: string) => ({ status: "0x0", returnData: "0x", gasUsed: "0x5208", logs: [], error: { code: 3, message } });
                 const { pre, post } = scenario.tokenBalance ?? { pre: 10_000_000n, post: 10_000_000n };
-                let answers = [ok(word(pre)), ok("0x"), ok(word(post))];
-                if (failure !== undefined && "transactionReverts" in failure) answers = [ok(word(pre)), reverted(failure.transactionReverts), ok(word(pre))];
+                let answers = [simulatedCall(word(pre)), simulatedCall("0x"), simulatedCall(word(post))];
+                if (failure !== undefined && "transactionReverts" in failure) answers = [simulatedCall(word(pre)), reverted(failure.transactionReverts), simulatedCall(word(pre))];
                 if (failure !== undefined && "balanceCall" in failure) {
-                    answers[2] = failure.balanceCall === "reverts" ? reverted("execution reverted") : ok("0x01");
+                    answers[2] = failure.balanceCall === "reverts" ? reverted("execution reverted") : simulatedCall("0x01");
                 }
                 const block = {
                     number: word(2n), hash: word(100n), parentHash: word(99n),

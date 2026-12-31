@@ -225,9 +225,7 @@ describe("readHeldValuesOutcome — kleros-core-policy-courts over a real client
             { id: 1, parent: 0, name: "", policy: "" },
             ...ARB_SEPOLIA.courts.filter((c) => c.id > 1),
         ];
-        const io = coreClient(ARB_SEPOLIA, courts);
-        const fetchJson = async (uri: string) => ({ name: courts.find((c) => c.policy === uri)?.name });
-        expect(await readHeldValuesOutcome(coreHint, ARB_SEPOLIA.chainId, { ...io, fetchJson }))
+        expect(await readHeldValuesOutcome(coreHint, ARB_SEPOLIA.chainId, coreClient(ARB_SEPOLIA, courts)))
             .toEqual({ kind: "held", values: ["commerce", "agentic-commerce", "english-language"] });
     });
 

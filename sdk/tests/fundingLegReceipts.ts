@@ -59,20 +59,25 @@ interface FixtureReceipt {
     logs: FixtureLog[];
 }
 
+interface Transfer { token: Address; from: Address; to: Address; value: bigint }
+
 type Event =
-    | { kind: "Transfer"; token: Address; from: Address; to: Address; value: bigint }
+    | ({ kind: "Transfer" } & Transfer)
     | { kind: "Approval"; token: Address; owner: Address; spender: Address; value: bigint }
     | { kind: "OrderCommitted"; commitment: Commitment }
     | { kind: "OrderSeller"; commitment: Commitment };
 
+/** The `{ address, topics, data }` of one ERC-20 transfer. */
+export const encodeTransfer = ({ token, from, to, value }: Transfer): { address: Address; topics: Hex[]; data: Hex } => ({
+    address: token,
+    topics: encodeEventTopics({ abi: ERC20_ABI, eventName: "Transfer", args: { from, to } }) as Hex[],
+    data: encodeAbiParameters([{ type: "uint256" }], [value]),
+});
+
 function encode(e: Event): { address: Address; topics: Hex[]; data: Hex } {
     switch (e.kind) {
         case "Transfer":
-            return {
-                address: e.token,
-                topics: encodeEventTopics({ abi: ERC20_ABI, eventName: "Transfer", args: { from: e.from, to: e.to } }) as Hex[],
-                data: encodeAbiParameters([{ type: "uint256" }], [e.value]),
-            };
+            return encodeTransfer(e);
         case "Approval":
             return {
                 address: e.token,
@@ -94,22 +99,30 @@ function encode(e: Event): { address: Address; topics: Hex[]; data: Hex } {
     }
 }
 
-/** The logs `WitnessSwapAndCommitCoordinator._fund` leaves for one party. */
-function fundLeg(party: Address, maxInput: bigint, spent: bigint, out: bigint): Event[] {
-    const events: Event[] = [
-        // 1. Permit2 pulls the input to the coordinator.
-        { kind: "Transfer", token: A.input, from: party, to: A.coordinator, value: maxInput },
-        // 2. The router is approved, the venue pulls what it spends and pays out.
-        { kind: "Approval", token: A.input, owner: A.coordinator, spender: A.venue, value: maxInput },
-        { kind: "Transfer", token: A.input, from: A.coordinator, to: A.venue, value: spent },
-        { kind: "Transfer", token: A.token, from: A.venue, to: A.coordinator, value: out },
-        { kind: "Approval", token: A.input, owner: A.coordinator, spender: A.venue, value: 0n },
-        // 3. The whole output goes to the party.
-        { kind: "Transfer", token: A.token, from: A.coordinator, to: party, value: out },
+/** The transfers `WitnessSwapAndCommitCoordinator._fund` makes for one party,
+ *  in their order: the input pulled to the coordinator, handed to the venue,
+ *  the venue's output, the whole output to the party, and the input the venue
+ *  did not take back to the party. */
+export function legTransfers(
+    at: { coordinator: Address; venue: Address; token: Address; input: Address },
+    party: Address, maxInput: bigint, spent: bigint, out: bigint,
+): Transfer[] {
+    const { coordinator, venue, token, input } = at;
+    return [
+        { token: input, from: party, to: coordinator, value: maxInput },
+        { token: input, from: coordinator, to: venue, value: spent },
+        { token, from: venue, to: coordinator, value: out },
+        { token, from: coordinator, to: party, value: out },
+        ...(maxInput > spent ? [{ token: input, from: coordinator, to: party, value: maxInput - spent }] : []),
     ];
-    // 4. The input the venue did not take goes back to the party.
-    if (maxInput > spent) events.push({ kind: "Transfer", token: A.input, from: A.coordinator, to: party, value: maxInput - spent });
-    return events;
+}
+
+/** The logs `_fund` leaves for one party: its transfers, with the approval of
+ *  the venue before the venue pulls and its reset after the venue pays out. */
+function fundLeg(party: Address, maxInput: bigint, spent: bigint, out: bigint): Event[] {
+    const transfers = legTransfers(A, party, maxInput, spent, out).map((t): Event => ({ kind: "Transfer", ...t }));
+    const approval = (value: bigint): Event => ({ kind: "Approval", token: A.input, owner: A.coordinator, spender: A.venue, value });
+    return [transfers[0]!, approval(maxInput), ...transfers.slice(1, 3), approval(0n), ...transfers.slice(3)];
 }
 
 /** The logs `FigaroCore.commit` leaves. */

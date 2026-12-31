@@ -29,7 +29,7 @@ import { deserializeCommitmentPayload, serializeCommitmentPayload } from "../src
 import { MAX_OFFER_WIRE_BYTES, prepareOffer } from "../src/agent/sealedOffer.js";
 import { COMMITMENT_TYPES, buildDomain } from "../src/commitments.js";
 import { didWebEndpointResolver } from "../src/agent/httpChannel.js";
-import { BUYER, SELLER, SELLER_KEY, SEALED_SEND, SEALED_ANSWER, buildOffer, sellerHandler, sellerDidDocument, withSellerServer } from "./offerHandshake.js";
+import { BUYER, SELLER, SELLER_KEY, SEALED_SEND, SEALED_ANSWER, buildOffer, sellerHandler, sellerDidDocument, SELLER_DID, withSellerServer } from "./offerHandshake.js";
 import { CHAIN_ID, CORE, DEPLOYMENT } from "./parties.js";
 
 describe("the A2A envelope codec", () => {
@@ -117,7 +117,7 @@ describe("A2aChannel + didWebEndpointResolver", () => {
                 return fetch(input, init);
             }) as typeof fetch;
             const channel = new A2aChannel({
-                resolveEndpoint: didWebEndpointResolver(() => "did:web:seller.example.com", {
+                resolveEndpoint: didWebEndpointResolver(() => SELLER_DID, {
                     serviceType: "A2AEndpoint", chainId: CHAIN_ID, fetchFn: didFetch,
                 }),
                 fetchFn: didFetch,

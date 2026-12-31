@@ -13,6 +13,7 @@ import {
     BLOCKLIST_SIGNATURES, ERC1820_REGISTRY, HOLDER_CALL_PROBE_CODE, HOLDER_CALL_PROBE_TOPIC, UPGRADE_STORAGE_KEYS,
     codePushes, readTokenReport, type TokenFinding,
 } from "../src/index.js";
+import { SIMULATE_UNSERVED, simulatedCall } from "./ethCallNode.js";
 import { word } from "./hex.js";
 import { ZERO_ADDRESS } from "./parties.js";
 
@@ -88,9 +89,8 @@ function stubClient(stub: Stub) {
             }
             case "eth_simulateV1": {
                 const sim = stub.simulate;
-                if (sim === undefined) throw fail({ code: -32601, message: "the method eth_simulateV1 does not exist" });
+                if (sim === undefined) throw fail(SIMULATE_UNSERVED);
                 if ("code" in sim) throw fail(sim);
-                const ok = (returnData: Hex) => ({ status: "0x1", returnData, gasUsed: "0x1", logs: [] });
                 const asked = (p[0] as { blockStateCalls: { stateOverrides?: Record<string, { code: Hex }>; calls: { data: string }[] }[] }).blockStateCalls;
                 const overridden = asked[asked.length - 1]!.stateOverrides;
                 if (overridden !== undefined) {
@@ -100,18 +100,18 @@ function stubClient(stub: Stub) {
                     if (step !== "reverts" && "code" in step) throw fail(step);
                     const last = step === "reverts"
                         ? { status: "0x0", returnData: "0x", gasUsed: "0x1", logs: [], error: { code: 3, message: "Refused" } }
-                        : { ...ok(word(1n)), logs: step.logsFrom.map((address) => ({ address: address.toLowerCase(), topics: [HOLDER_CALL_PROBE_TOPIC], data: "0x" })) };
-                    return [...asked.slice(0, -1).map(() => ({ calls: [ok(word(1n))] })), { calls: [last] }];
+                        : { ...simulatedCall(word(1n)), logs: step.logsFrom.map((address) => ({ address: address.toLowerCase(), topics: [HOLDER_CALL_PROBE_TOPIC], data: "0x" })) };
+                    return [...asked.slice(0, -1).map(() => ({ calls: [simulatedCall(word(1n))] })), { calls: [last] }];
                 }
                 const calls = asked[0]!.calls;
                 const leg = calls.length === 4 ? sim.transferFrom : sim.transfer;
                 if (leg === "reverts") {
                     const steps = calls.slice(1, -1).map((_, i, all) => i === all.length - 1
                         ? { status: "0x0", returnData: "0x", gasUsed: "0x1", logs: [], error: { code: 3, message: "Blocked" } }
-                        : ok(word(1n)));
-                    return [{ calls: [ok(word(0n)), ...steps, ok(word(0n))] }];
+                        : simulatedCall(word(1n)));
+                    return [{ calls: [simulatedCall(word(0n)), ...steps, simulatedCall(word(0n))] }];
                 }
-                return [{ calls: [ok(word(leg[0])), ...calls.slice(1, -1).map(() => ok(word(1n))), ok(word(leg[1]))] }];
+                return [{ calls: [simulatedCall(word(leg[0])), ...calls.slice(1, -1).map(() => simulatedCall(word(1n))), simulatedCall(word(leg[1]))] }];
             }
             default: throw fail({ code: -32000, message: `unexpected ${method}` });
         }

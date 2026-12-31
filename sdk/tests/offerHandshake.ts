@@ -202,15 +202,19 @@ export async function withSellerServer<T>(responder: Responder, body: (url: stri
     }
 }
 
+/** The seller's did:web identity, and the endpoint its document names. */
+export const SELLER_DID = "did:web:seller.example.com";
+export const SELLER_ENDPOINT = "https://seller.example.com/mcp";
+
 /** The seller's did:web document, naming one service. */
 export const sellerDidDocument = (fragment: string, type: string, serviceEndpoint: string): DIDDocument => ({
     "@context": ["https://www.w3.org/ns/did/v1"],
-    id: "did:web:seller.example.com",
+    id: SELLER_DID,
     verificationMethod: [{
-        id: "did:web:seller.example.com#controller",
+        id: `${SELLER_DID}#controller`,
         type: "EcdsaSecp256k1RecoveryMethod2020",
-        controller: "did:web:seller.example.com",
+        controller: SELLER_DID,
         blockchainAccountId: `eip155:${CHAIN_ID}:${SELLER.address.toLowerCase()}`,
     }],
-    service: [{ id: `did:web:seller.example.com#${fragment}`, type, serviceEndpoint }],
+    service: [{ id: `${SELLER_DID}#${fragment}`, type, serviceEndpoint }],
 });

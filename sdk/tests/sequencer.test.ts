@@ -21,6 +21,7 @@ import { privateKeyToAccount } from "viem/accounts";
 import { buildDomain, computeCommitmentProcessId, computeOrderHash } from "../src/commitments.js";
 import type { SequencerOp } from "../src/agent/sequencer.js";
 import { labelHash, word } from "./hex.js";
+import { slowly } from "./slowRelease.js";
 import { MADE_UP_SIG as DUMMY_SIG, RELAY_COMMITMENT as testCommitment } from "./madeUpCommitment.js";
 
 // ── Test fixtures ───────────────────────────────────────────────────────────
@@ -600,7 +601,7 @@ describe("the relay client — the edges of each check", () => {
         let released = false;
         const res = {
             ok: false, status: 503, statusText: "Busy",
-            body: { cancel: () => new Promise<void>((resolve) => setTimeout(() => { released = true; resolve(); }, 10)) },
+            body: { cancel: slowly(() => { released = true; }) },
         };
         const error = await answering(res).status().catch((e: SequencerError) => e) as SequencerError;
         expect([error.message, error.statusCode]).toEqual(["Status request failed: Busy", 503]);
