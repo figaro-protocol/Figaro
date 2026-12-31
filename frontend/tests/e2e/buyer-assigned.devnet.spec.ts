@@ -54,8 +54,7 @@ import {
     standAtDeliveryDevice,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS } from '../anvilAccounts';
-import { calculateBonds } from '@figaro-protocol/sdk';
-import { committedOrders, openCheckout, placeOrder, resolveProcess, sendSealed, chooseMethod, ensureDeliveryBound, expectNoCourierDesignated, openAuditFinancials, coreTokenBalances, contributorBreakdown, orderAcceptor, tradeBalances } from './devnet-steps';
+import { committedOrders, openCheckout, placeOrder, resolveProcess, sendSealed, chooseMethod, ensureDeliveryBound, expectNoCourierDesignated, openAuditFinancials, contributorBreakdown, orderAcceptor, processBalances } from './devnet-steps';
 
 
 const BUYER = ANVIL_ACCOUNTS[4] as Hex; // anvil[4] — shared with kit-diamond and clause-authoring
@@ -65,9 +64,6 @@ test.describe('BUYER-ASSIGNED — the buyer picks the courier at checkout (devne
     test.setTimeout(420_000);
 
     test('unbound binding → picker checkout → commits against the buyer\'s pick → one resolve pays both', async ({ page }) => {
-
-        const { core, balanceOf } = coreTokenBalances();
-
         await standAtDeliveryDevice(page);
 
         // ── ENSURE the delivery process design (shared author-if-absent). ──
@@ -99,10 +95,7 @@ test.describe('BUYER-ASSIGNED — the buyer picks the courier at checkout (devne
 
         // ── BASELINES before any commit pulls bonds (deltas, never absolutes). ──
         const committedBefore = (await committedOrders(BUYER)).length;
-        const [buyer0, merchant0, courier0, core0] = await Promise.all([
-            balanceOf(BUYER), balanceOf(MERCHANT), balanceOf(COURIER), balanceOf(core),
-        ]);
-        const rootTrade = await tradeBalances(BUYER, MERCHANT);
+        const balances = await processBalances(BUYER, { 'the merchant': MERCHANT, 'the picked courier': COURIER });
 
         // Every order goes sealed to its recipient's published key: each wallet
         // this run sends an order to publishes one first, in this context.
@@ -147,8 +140,7 @@ test.describe('BUYER-ASSIGNED — the buyer picks the courier at checkout (devne
         // Root — the merchant. Creates the process.
         const rootEvent = await acceptAs(MERCHANT, 'merchant');
         const processId = rootEvent.args.processId!;
-        const rootBonds = calculateBonds(rootEvent.args.runningTotal!, rootEvent.args.payment!);
-        await rootTrade.expectBonded(rootEvent.args, 'after root: ');
+        await balances.expectBonded(rootEvent.args);
 
         // Sub — the courier. THE scenario assert: the committed seller is the
         // wallet the BUYER picked, and it bonds against the cumulative value.
@@ -158,16 +150,7 @@ test.describe('BUYER-ASSIGNED — the buyer picks the courier at checkout (devne
             courierEvent.args.seller?.toLowerCase(),
             "the committed courier IS the buyer's pick — buyer-assigned, on-chain",
         ).toBe(COURIER.toLowerCase());
-        const courierBonds = calculateBonds(courierEvent.args.runningTotal!, courierEvent.args.payment!);
-        {
-            const [b, c2, c] = await Promise.all([balanceOf(BUYER), balanceOf(COURIER), balanceOf(core)]);
-            expect(buyer0 - b, 'after courier: buyer down by both buyer bonds')
-                .toBe(rootBonds.buyerBond + courierBonds.buyerBond);
-            expect(courier0 - c2, 'after courier: courier down by its cumulative-scaled bond').toBe(courierBonds.sellerBond);
-            expect(c - core0, 'after courier: escrow holds all four bonds').toBe(
-                rootBonds.buyerBond + rootBonds.sellerBond + courierBonds.buyerBond + courierBonds.sellerBond,
-            );
-        }
+        await balances.expectBonded(courierEvent.args);
         expect((await queryCommitted()).length, 'exactly two orders committed').toBe(committedBefore + 2);
 
         // ── RESOLVE: one signature resolves both orders. ──
@@ -175,14 +158,7 @@ test.describe('BUYER-ASSIGNED — the buyer picks the courier at checkout (devne
 
         // ── RESOLUTION: each seller net +payment, buyer net −total, escrow at
         //    baseline — every figure from the chain events above. ──
-        const [buyerF, merchantF, courierF, coreF] = await Promise.all([
-            balanceOf(BUYER), balanceOf(MERCHANT), balanceOf(COURIER), balanceOf(core),
-        ]);
-        expect(buyer0 - buyerF, 'buyer net paid item + the picked delivery')
-            .toBe(rootEvent.args.payment! + courierEvent.args.payment!);
-        expect(merchantF - merchant0, 'merchant net earned exactly its payment').toBe(rootEvent.args.payment!);
-        expect(courierF - courier0, "the buyer's pick net earned exactly its payment").toBe(courierEvent.args.payment!);
-        expect(coreF, 'FigaroCore escrow returned to its baseline').toBe(core0);
+        await balances.expectSettled();
 
         // ── AUDIT (lean — the runtime legs are local-commerce's assertion on
         //    this same process design): the financials render a statement per seller

@@ -41,10 +41,10 @@ import { test, expect, ANVIL_ACCOUNTS } from './devnet-multi-test';
 import {
     type Hex,
 } from 'viem';
-import { keyOf, primeRegisteredClauseSpecs, onboardSeller, pinnedAgreementText, localPublicClient, checkoutField, registryClause, publishSingleOrderDesign } from './devnet-helpers';
+import { keyOf, primeRegisteredClauseSpecs, onboardSeller, pinnedAgreementText, checkoutField, registryClause, publishSingleOrderDesign } from './devnet-helpers';
 import { makeProbeSpec, makeProbeWitnessSpec, registerProbeClause } from './probeProcessDesign';
 import { anchorAgreement } from '@figaro-protocol/sdk';
-import { committedOrders, resolveProcess, tradeBalances, verifyAgreementOnAudit, openOrders, openOrderPage, witnessCapability, witnessInput, witnessExecute, openAuditEvidence, acceptCommitted, expectWitnessLanded, placeSealedOrder } from './devnet-steps';
+import { committedOrders, resolveProcess, tradeBalances, verifyAgreementOnAudit, openOrders, openOrderPage, witnessCapability, witnessInput, witnessExecute, openAuditEvidence, acceptCommitted, expectWitnessLanded, placeSealedOrder, expectCommitSucceeded } from './devnet-steps';
 
 // Clause keys are located by the names their specs carry (`keyOf`), over
 // the specs the chain registered — primed once per file.
@@ -201,8 +201,7 @@ test.describe('PERMISSIONLESS CLAUSE — the definition of green (devnet)', () =
         const event = await acceptCommitted(page, BUYER, SELLER, committedBefore, 'committed against the novel-process-design seller');
         const processId = event.args.processId!;
         const payment = event.args.payment!;
-        const receipt = await localPublicClient().getTransactionReceipt({ hash: event.transactionHash });
-        expect(receipt.status, 'the commit transaction succeeded').toBe('success');
+        await expectCommitSucceeded(event);
 
         // ── Funds actually moved (the real test): buyer↓ buyerBond, seller↓ sellerBond,
         //    FigaroCore escrow↑ both. Gas is paid in ETH, so the payment-token deltas

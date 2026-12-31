@@ -62,7 +62,7 @@ import { keccak256 } from 'viem';
 import { anchorAgreement, ATTESTATION_COORDINATOR_ABI } from '@figaro-protocol/sdk';
 import { clauseIsProcessDesignScoped, getClauseSpec } from '@/lib/shared/clauseSpecSource';
 import type { Page } from '@playwright/test';
-import { committedOrders, tradeBalances, verifyAgreementOnAudit, attestations, openOrderPage, witnessCapability, witnessInput, witnessExecute, openAuditEvidence, acceptCommitted, expectWitnessLanded, placeSealedOrder } from './devnet-steps';
+import { committedOrders, tradeBalances, verifyAgreementOnAudit, attestations, openOrderPage, witnessCapability, witnessInput, witnessExecute, openAuditEvidence, acceptCommitted, expectWitnessLanded, placeSealedOrder, expectCommitSucceeded } from './devnet-steps';
 
 
 
@@ -574,8 +574,7 @@ test.describe('PER-CLAUSE COVERAGE — each seeded clause no other e2e drives fl
 
             const event = await acceptCommitted(page, BUYER, SELLER, committedBefore, 'committed against the coverage seller');
             const processId = event.args.processId!;
-            const receiptTx = await publicClient.getTransactionReceipt({ hash: event.transactionHash });
-            expect(receiptTx.status, 'the commit transaction succeeded').toBe('success');
+            await expectCommitSucceeded(event);
 
             // ── Funds actually moved: buyer↓ buyerBond, seller↓ sellerBond,
             //    FigaroCore escrow↑ both — the asymmetric-bonding mechanism,

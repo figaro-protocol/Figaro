@@ -45,7 +45,7 @@ import {
     sellerProcessDesignRows, advanceToReview,
 } from './devnet-helpers';
 import { ITEM_PRICE, SMOKE_TRADE_TIMEOUT, expectSmokeWalletsFunded, openSmokeContext, selfFundSmokeGas, smokeParties, smokeSellerAccepts } from './live-order-shared';
-import { tokenBalance, mintTestTokens, placeOrder, confirmPreview, sendSealed, addToCartButton, cartToCheckout, clickResolve, auditCashflowRows } from './devnet-steps';
+import { mintTestTokens, placeOrder, confirmPreview, sendSealed, addToCartButton, cartToCheckout, clickResolve, auditCashflowRows, tradeBalances } from './devnet-steps';
 
 // Clause keys are located by the names their specs carry (`keyOf`), over
 // the specs the chain registered — primed once per file.
@@ -68,7 +68,6 @@ test.describe('LIVE ORDER — a public deployment traded through the real UI', (
         const publicClient = localPublicClient();
         const decimals = Number(await publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'decimals' }));
         const symbol = String(await publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'symbol' }));
-        const balanceOf = (who: Hex) => tokenBalance(token, who);
         const price = parseUnits(ITEM_PRICE, decimals);
         const { buyerBond, sellerBond } = calculateBonds(price, price);
         const stake = await publicClient.readContract({ address: membersRegistry, abi: MEMBERS_REGISTRY_ABI, functionName: 'registrationDeposit' }) as bigint;
@@ -197,7 +196,7 @@ test.describe('LIVE ORDER — a public deployment traded through the real UI', (
             // ═══ 3. BUYER — order → checkout → sign → relay ═══════════════════
             const queryCommitted = () => scanContractEvents(publicClient, { address: core, abi: CORE_ABI, eventName: 'OrderCommitted', args: { buyer: buyer.address } });
             const committedBefore = (await queryCommitted()).length;
-            const [buyerT0, sellerT0, coreT0] = await Promise.all([balanceOf(buyer.address), balanceOf(seller.address), balanceOf(core)]);
+            const balances = await tradeBalances(buyer.address, seller.address, token);
             await switchTo(buyer.address, `/s/view?seller=${seller.address}&e2e=devnet`);
             await page.getByTestId('member-detail-view').waitFor({ timeout: 120_000 });
             const addBtn = addToCartButton(page);
@@ -224,11 +223,7 @@ test.describe('LIVE ORDER — a public deployment traded through the real UI', (
             const receipt = await publicClient.getTransactionReceipt({ hash: event.transactionHash });
             expect(receipt.status).toBe('success');
             testInfo.annotations.push({ type: 'OrderCommitted', description: `process=${processId} order=${event.args.orderHash} payment=${event.args.payment} tx=${receipt.transactionHash} block=${receipt.blockNumber}` });
-            const [buyerT1, sellerT1, coreT1] = await Promise.all([balanceOf(buyer.address), balanceOf(seller.address), balanceOf(core)]);
-            const bonds = calculateBonds(event.args.runningTotal!, event.args.payment!);
-            expect(buyerT0 - buyerT1, 'buyer locked exactly the buyer bond').toBe(bonds.buyerBond);
-            expect(sellerT0 - sellerT1, 'seller locked exactly the seller bond').toBe(bonds.sellerBond);
-            expect(coreT1 - coreT0, 'FigaroCore escrow holds both bonds').toBe(bonds.buyerBond + bonds.sellerBond);
+            await balances.expectBonded(event.args);
             await expect(page.getByTestId(`order-status-${processId}`), 'the order shows Active').toHaveText('Active', { timeout: 60_000 });
 
             // ═══ 5. BUYER — resolve (buyer dominance) ═════════════════════════
@@ -237,10 +232,7 @@ test.describe('LIVE ORDER — a public deployment traded through the real UI', (
             await page.getByTestId('order-timeline-view').waitFor({ timeout: 120_000 });
             await clickResolve(page, 'the buyer can resolve', 120_000);
             await expect.poll(async () => (await scanContractEvents(publicClient, { address: core, abi: CORE_ABI, eventName: 'ProcessResolved', args: { buyer: buyer.address } })).length, { timeout: 600_000, intervals: [5_000], message: 'ProcessResolved lands on-chain' }).toBe(resolvedBefore + 1);
-            const [buyerT2, sellerT2, coreT2] = await Promise.all([balanceOf(buyer.address), balanceOf(seller.address), balanceOf(core)]);
-            expect(buyerT0 - buyerT2, 'buyer net paid exactly the payment').toBe(event.args.payment!);
-            expect(sellerT2 - sellerT0, 'seller net earned exactly the payment').toBe(event.args.payment!);
-            expect(coreT2, 'escrow back to baseline').toBe(coreT0);
+            await balances.expectSettled(event.args.payment!);
 
             // ═══ 5b. PROVENANCE — the resolved order names its registered
             //    agreement and its process design, each bound on its registry ═══════

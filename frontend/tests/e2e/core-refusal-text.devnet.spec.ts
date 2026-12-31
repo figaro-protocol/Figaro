@@ -84,7 +84,7 @@ import {
 import { CORE_ABI } from '@/lib/core/contracts';
 import { FIGARO_ERROR_MESSAGES } from '@/lib/shared/errors';
 import { DEADLINE_PASSED_TEXT } from '@/lib/checkout/commitDeadline';
-import { acceptNextOrder, authorizeIfAsked, confirmPreview, openOrders, placeOrder, sendSealed, seedSingleOrderTrade, openCheckout, specKey, tokenAllowance, tokenBalance, openSign, expectDirectCheckout } from './devnet-steps';
+import { acceptNextOrder, openOrders, placeOrder, sendSealed, seedSingleOrderTrade, openCheckout, specKey, tokenAllowance, tokenBalance, openSign, expectDirectCheckout, counterSign } from './devnet-steps';
 
 
 const SPEC = 'core-refusal-text.devnet.spec.ts';
@@ -205,12 +205,8 @@ test.describe('AN ORDER PAST ITS DEADLINE, AND A REFUSAL OF THE CORE AS TEXT (de
         // ── FIRST TAB: the seller opens the order on /sign, authorizes its
         //    bond and starts the counter-signature; the preview opens ──
         await openSign(page, order.seller);
-        const counterSign = page.getByTestId('btn-counter-sign');
-        await authorizeIfAsked(page, counterSign, 'the order the buyer sent is on /sign, awaiting the seller');
-        await counterSign.click();
-
         let balanceAfterCommit = 0n;
-        await confirmPreview(page, async () => {
+        await counterSign(page, { message: 'the order the buyer sent is on /sign, awaiting the seller', onPreview: async () => {
             // ── SECOND TAB, with the first tab's preview open: the seller
             //    accepts the same order on /orders, and the commit lands ──
             const second = await newWalletPage(page.context());
@@ -218,7 +214,7 @@ test.describe('AN ORDER PAST ITS DEADLINE, AND A REFUSAL OF THE CORE AS TEXT (de
             await expect.poll(order.committedForBuyer, { timeout: 60_000, message: 'the second tab\'s accept lands OrderCommitted' }).toBe(order.committedBefore + 1);
             balanceAfterCommit = await order.sellerBalance();
             await second.close();
-        });
+        } });
 
         // ── CONFIRM in the first tab: the seller signs the same order again,
         //    its commit is simulated, and the Core refuses it ──

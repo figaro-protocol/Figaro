@@ -27,7 +27,7 @@ import { test, expect, gotoAsWallet } from './devnet-multi-test';
 import { type Hex } from 'viem';
 import { waitForConnected, publishSealingKeys, mockBusMessageTypes } from './devnet-helpers';
 import { ANVIL_ACCOUNTS } from '../anvilAccounts';
-import { committedOrders, confirmPreview, placeOrder, nextCommitted, resolvedProcesses, openCheckout, resolveProcess, authorizeIfAsked, tradeBalances } from './devnet-steps';
+import { committedOrders, confirmPreview, placeOrder, nextCommitted, openCheckout, resolveProcess, tradeBalances, counterSign } from './devnet-steps';
 import { WIZARD_MEMBER } from './test-helpers';
 
 // anvil[13] — the wizard-registered seller, bound to the seed process design.
@@ -79,10 +79,7 @@ test.describe('a trade over the links-only channel, with no messaging network (d
         await expect(page.getByTestId('preview-seller')).toHaveText(new RegExp(SELLER, 'i'));
         await expect(page.getByTestId('sign-agreement-verified'), 'the linked terms verify against the signed hash')
             .toBeVisible();
-        const counterSign = page.getByTestId('btn-counter-sign');
-        await authorizeIfAsked(page, counterSign);
-        await counterSign.click();
-        await confirmPreview(page);
+        await counterSign(page);
 
         // ── On-chain: one new OrderCommitted for this buyer and seller ──
         const committed = await nextCommitted(committedEvents, committedBefore.length);
@@ -94,7 +91,6 @@ test.describe('a trade over the links-only channel, with no messaging network (d
         // ── Buyer: closes the process on its order page ──
         const processId = committed.args.processId as Hex;
         await resolveProcess(page, BUYER, processId, { query: LINKS_ONLY, canResolve: 'the buyer can close the process' });
-        expect((await resolvedProcesses(BUYER)).at(-1)!.args.processId).toBe(processId);
 
         // ── The closing: the seller is paid, every bond refunded ──
         await trade.expectSettled(payment);

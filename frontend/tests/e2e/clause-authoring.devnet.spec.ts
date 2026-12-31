@@ -60,7 +60,7 @@ import { type Hex } from 'viem';
 import { waitForConnected, onboardSeller, registryClause, publishSingleOrderDesign } from './devnet-helpers';
 import { makeProbeSpec } from './probeProcessDesign';
 import { computeClauseKey, CLAUSE_KIND } from '@figaro-protocol/sdk';
-import { committedOrders, resolveProcess, tradeBalances, stakeBaseline, expectReclaimHeldInFlight, expectForeignInFlightCaveat, acceptCommitted, placeSealedOrder } from './devnet-steps';
+import { committedOrders, resolveProcess, tradeBalances, stakeBaseline, expectReclaimHeldInFlight, expectForeignInFlightCaveat, acceptCommitted, placeSealedOrder, reclaimStake, expectStakeReclaimed } from './devnet-steps';
 
 
 
@@ -238,28 +238,13 @@ test.describe('CLAUSE AUTHORING — register on /clauses/register, inventory rea
         // ── RECLAIM + VALUE LEG: click twice; WithdrawalRequested, then DepositWithdrawn, land for this run's
         //    idHash; the registry escrow drops by exactly the deposit and the
         //    author's ETH rises by exactly deposit − gas. ──
-        const reclaimStake = await stakeBaseline(AUTHOR);
+        const stake = await stakeBaseline(AUTHOR);
 
-        await reclaimBtnAfter.click();
-        // Two steps: the request withdraws the entry at once, and on the local
-        // chain, whose wait is zero, the claim is open as soon as it is read.
-        await expect(reclaimBtnAfter, 'the request landed: the stake is claimable').toHaveText('Claim stake', { timeout: 60000 });
-        await reclaimBtnAfter.click();
-        await expect(
-            reclaimBtnAfter,
-            'the affordance reflects the reclaim (stake reclaimed)',
-        ).toHaveText('Stake reclaimed', { timeout: 60000 });
-        await expect(reclaimBtnAfter).toBeDisabled();
+        await reclaimStake(reclaimBtnAfter);
 
         // The event, from strictly after the pre-click head (pattern 17),
         // keyed by THIS run's clause key (the event's indexed key topic).
-        const { gas: withdrawGas, receipt: withdrawReceipt } = await reclaimStake.expectReclaimed(
-            CLAUSE_KIND, idHash, 'author received exactly the deposit minus gas',
-        );
-        test.info().annotations.push({
-            type: 'DepositWithdrawn',
-            description: `clause=${CLAUSE_ID} idHash=${idHash} deposit=${reclaimStake.deposit} gas=${withdrawGas} tx=${withdrawReceipt.transactionHash}`,
-        });
+        await stake.expectReclaimed(CLAUSE_KIND, idHash, 'author received exactly the deposit minus gas');
 
         // ── DE-SURFACE REFLECTION: a fresh read of the page derives the
         //    withdrawn state from the chain (the WithdrawalRequested fold), not
@@ -270,8 +255,6 @@ test.describe('CLAUSE AUTHORING — register on /clauses/register, inventory rea
             reloadedRow.getByTestId(`clause-reclaim-state-${idHash}`),
             'the row state is chain-derived: stake reclaimed',
         ).toHaveText('stake reclaimed', { timeout: 30000 });
-        const reloadedBtn = reloadedRow.getByTestId('clause-withdraw-button');
-        await expect(reloadedBtn).toHaveText('Stake reclaimed', { timeout: 15000 });
-        await expect(reloadedBtn).toBeDisabled();
+        await expectStakeReclaimed(reloadedRow.getByTestId('clause-withdraw-button'));
     });
 });

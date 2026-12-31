@@ -29,7 +29,6 @@
  *   audit     the new clauses' evidence surfaces in the audit bundle.
  */
 import { test, expect } from './devnet-multi-test';
-import { calculateBonds } from '@figaro-protocol/sdk';
 import { parseUnits, type Hex } from 'viem';
 import {
     ladderLabelsOf, primeRegisteredClauseSpecs, standAtDeliveryDevice,
@@ -37,7 +36,7 @@ import {
 import {
     C, CARRIER, COMMIT_ORDER, CUSTOMS, DEVICE, FORWARDER, INLAND, INSPECTOR, PRICES, SHIPPER, TRADELENS_BUYER as BUYER, findTradelensProcessDesign, signTradelensChain, echoPageErrors,
 } from './tradelensScenario';
-import { committedOrders, walkLadderStages, resolveProcess, witnessInput, mintTestTokens, attestations, openOrderPage, witnessCapability, witnessExecute, openAuditEvidence, expectEvidenceLeaves, coreTokenBalances, orderAcceptor } from './devnet-steps';
+import { committedOrders, walkLadderStages, resolveProcess, witnessInput, mintTestTokens, attestations, openOrderPage, witnessCapability, witnessExecute, openAuditEvidence, expectEvidenceLeaves, orderAcceptor, processBalances } from './devnet-steps';
 
 // Clause keys (`C`) are located by the names their specs carry, over the
 // specs the chain registered — primed once per file.
@@ -56,18 +55,13 @@ test.describe('TRADELENS RUNTIME — six sellers bond, the container story attes
         const slug = await findTradelensProcessDesign();
         expect(slug, 'the Tradelens process design is anchored — run scenario-tradelens first').toBeTruthy();
 
-        const { core, balanceOf } = coreTokenBalances();
-
         // ── FUND every party (permissionless devnet mint): the buyer's
         //    payment+bond legs and each seller's 2G bond — the last seller
         //    bonds against the full chain value. ──
         await mintTestTokens([BUYER, ...COMMIT_ORDER.map((c) => c.who.address)], parseUnits('1000', 18));
 
         // ── BASELINES for every wallet, before any bond moves. ──
-        const base = new Map<string, bigint>();
-        for (const who of [BUYER, core, ...COMMIT_ORDER.map((c) => c.who.address)]) {
-            base.set(who.toLowerCase(), await balanceOf(who));
-        }
+        const balances = await processBalances(BUYER, Object.fromEntries(COMMIT_ORDER.map(({ who, label }) => [label, who.address])));
 
         echoPageErrors(page, 'tradelens-rt');
 
@@ -80,8 +74,6 @@ test.describe('TRADELENS RUNTIME — six sellers bond, the container story attes
         const acceptAs = orderAcceptor(page, BUYER);
 
         let expectedCumulative = 0n;
-        let buyerBondSoFar = 0n;
-        let escrowSoFar = 0n;
         let processId: `0x${string}` | undefined;
         for (const { who, label } of COMMIT_ORDER) {
             const event = await acceptAs(who.address, label);
@@ -92,15 +84,7 @@ test.describe('TRADELENS RUNTIME — six sellers bond, the container story attes
             expect(event.args.payment, `${label}'s payment = its catalog price`).toBe(payment);
             expect(event.args.runningTotal, `cumulative after ${label} = the running chain value`)
                 .toBe(expectedCumulative);
-            const bonds = calculateBonds(event.args.runningTotal!, event.args.payment!);
-            buyerBondSoFar += bonds.buyerBond;
-            escrowSoFar += bonds.buyerBond + bonds.sellerBond;
-            const [b, s, c] = await Promise.all([balanceOf(BUYER), balanceOf(who.address), balanceOf(core)]);
-            expect(base.get(BUYER.toLowerCase())! - b, `after ${label}: buyer down by its buyer bonds so far`)
-                .toBe(buyerBondSoFar);
-            expect(base.get(who.address.toLowerCase())! - s, `${label} bonds 2× CUMULATIVE value through its link`)
-                .toBe(bonds.sellerBond);
-            expect(c - base.get(core.toLowerCase())!, 'escrow holds every bond so far').toBe(escrowSoFar);
+            await balances.expectBonded(event.args);
         }
         expect((await queryCommitted()).length, 'exactly six orders committed').toBe(committedBefore + 6);
 
@@ -189,15 +173,7 @@ test.describe('TRADELENS RUNTIME — six sellers bond, the container story attes
 
         // ── RESOLUTION: the chain total left the buyer; each value-adder
         //    earned exactly its price; the escrow returned to baseline. ──
-        for (const { who, label } of COMMIT_ORDER) {
-            const s = await balanceOf(who.address);
-            expect(s - base.get(who.address.toLowerCase())!, `${label} net earned exactly its price`)
-                .toBe(parseUnits(PRICES[label], 18));
-        }
-        expect(base.get(BUYER.toLowerCase())! - (await balanceOf(BUYER)), 'buyer net paid the chain total')
-            .toBe(expectedCumulative);
-        expect(await balanceOf(core), 'FigaroCore escrow returned to its baseline')
-            .toBe(base.get(core.toLowerCase())!);
+        await balances.expectSettled();
 
         // ── AUDIT: the new clauses' evidence surfaces in the bundle. ──
         const evidence = await openAuditEvidence(page, processId!);

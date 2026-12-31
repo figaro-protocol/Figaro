@@ -49,7 +49,7 @@ import { type Hex } from 'viem';
 import { waitForConnected, onboardSeller, registeredKeys } from './devnet-helpers';
 import { publishProbeProcessDesign } from './probeProcessDesign';
 import { PROCESS_DESIGN_KIND, deriveProcessDesignSlug } from '@figaro-protocol/sdk';
-import { committedOrders, resolveProcess, tradeBalances, stakeBaseline, expectReclaimHeldInFlight, expectForeignInFlightCaveat, fundDevnetWallets, acceptCommitted, placeSealedOrder } from './devnet-steps';
+import { committedOrders, resolveProcess, tradeBalances, stakeBaseline, expectReclaimHeldInFlight, expectForeignInFlightCaveat, fundDevnetWallets, acceptCommitted, placeSealedOrder, reclaimStake, expectStakeReclaimed } from './devnet-steps';
 
 
 
@@ -165,36 +165,19 @@ test.describe('The list of keys (process design kind) withdraw — the commits==
         //    exactly deposit − gas (both read from the chain). ──
         const stake = await stakeBaseline(REGISTERED_BY);
 
-        await reclaimBtn.click();
-        // Two steps: the request withdraws the entry at once, and on the local
-        // chain, whose wait is zero, the claim is open as soon as it is read.
-        await expect(reclaimBtn, 'the request landed: the stake is claimable').toHaveText('Claim stake', { timeout: 60000 });
-        await reclaimBtn.click();
-        await expect(
-            reclaimBtn,
-            'the affordance reflects the reclaim (stakeWithdrawn)',
-        ).toHaveText('Stake reclaimed', { timeout: 60000 });
-        await expect(reclaimBtn).toBeDisabled();
+        await reclaimStake(reclaimBtn);
 
         // The event, from strictly after the pre-click head (pattern 17),
         // keyed by THIS run's processDesignHash; the registry escrow, exact
         // and gas-free; the registeredBy wallet, exact and gas-accounted (the
         // withdraw is its only transaction between the two reads).
-        const { gas: gasCost, receipt } = await stake.expectReclaimed(
-            PROCESS_DESIGN_KIND, processDesignHash, 'registeredBy received exactly the deposit minus gas',
-        );
-        test.info().annotations.push({
-            type: 'DepositWithdrawn',
-            description: `composition=${processDesignHash} deposit=${stake.deposit} gas=${gasCost} tx=${receipt.transactionHash}`,
-        });
+        await stake.expectReclaimed(PROCESS_DESIGN_KIND, processDesignHash, 'registeredBy received exactly the deposit minus gas');
 
         // ── DE-SURFACE REFLECTION: a fresh read of the view page resolves the
         //    binding's withdrawn state from the chain (not local state) — the
         //    button renders "Stake reclaimed", disabled. The binding itself is
         //    permanent; only the stake moved. ──
         await page.reload({ waitUntil: 'domcontentloaded' });
-        const reloadedBtn = await withdrawButton();
-        await expect(reloadedBtn, 'the withdrawn state is chain-derived, not session state').toHaveText('Stake reclaimed', { timeout: 30000 });
-        await expect(reloadedBtn).toBeDisabled();
+        await expectStakeReclaimed(await withdrawButton(), 'the withdrawn state is chain-derived, not session state');
     });
 });

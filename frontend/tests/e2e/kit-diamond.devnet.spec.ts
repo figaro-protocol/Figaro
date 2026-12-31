@@ -66,12 +66,12 @@ import { type Hex } from 'viem';
 import {
     confirmAgreementPreviews, deliveryClauseKeys, keyOf, primeRegisteredClauseSpecs, discoverAnchoredProcessDesigns, memberProfileBindings,
     publishOrAdoptReviewed, anchoredProcessDesignHash, isBindingOf, composeCommerceOn, openFreshDesigner, publishSealingKeys, reviewDraft, onboardSeller, canvasOrders,
-    openOrderRegistry, pinnedAgreementText, localPublicClient, pinnedCatalogOf,
+    openOrderRegistry, pinnedAgreementText, pinnedCatalogOf,
     registryClause, composeHandoffProximity,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS } from '../anvilAccounts';
-import { anchorAgreement, calculateBonds } from '@figaro-protocol/sdk';
-import { committedOrders, placeOrder, sendSealed, ensureDesignBound, chooseMethod, openSellerPage, cartToCheckout, resolveOpenProcess, openOrderPage, openAuditFinancials, designates, contributorBreakdown, auditCashflowRows, orderAcceptor, tradeBalances, coreTokenBalances } from './devnet-steps';
+import { anchorAgreement } from '@figaro-protocol/sdk';
+import { committedOrders, placeOrder, sendSealed, ensureDesignBound, chooseMethod, openSellerPage, cartToCheckout, resolveOpenProcess, openOrderPage, openAuditFinancials, designates, contributorBreakdown, auditCashflowRows, orderAcceptor, processBalances } from './devnet-steps';
 
 
 const BUYER = ANVIL_ACCOUNTS[4] as Hex;
@@ -115,10 +115,6 @@ test.describe('KIT DIAMOND — a DAG join: one buyer, four orders, two parents o
     test.setTimeout(480_000);
 
     test('canvas diamond (select-add-parent) → 4-order checkout → walk-order accepts (exact cumulative bonds) → atomic resolve → full audit', async ({ page }) => {
-
-        const { core, token, balanceOf } = coreTokenBalances();
-        const publicClient = localPublicClient();
-
         // ── AUTHOR (idempotent): draw the diamond on the real canvas. ──
         let kitSlug = await findDiamondProcessDesign();
         // The canvas steps run only when the chain does not hold the design yet;
@@ -225,11 +221,9 @@ test.describe('KIT DIAMOND — a DAG join: one buyer, four orders, two parents o
 
         // ── BASELINES (deltas, never absolutes). ──
         const committedBefore = (await committedOrders(BUYER)).length;
-        const [buyer0, lead0, b0, c0, d0, core0] = await Promise.all([
-            balanceOf(BUYER), balanceOf(LEAD.address), balanceOf(SUPPLIER_B),
-            balanceOf(SUPPLIER_C), balanceOf(SUPPLIER_D), balanceOf(core),
-        ]);
-        const rootTrade = await tradeBalances(BUYER, LEAD.address);
+        const balances = await processBalances(BUYER, {
+            'the lead': LEAD.address, 'supplier B': SUPPLIER_B, 'supplier C': SUPPLIER_C, 'the leaf seller': SUPPLIER_D,
+        });
 
         // Every order goes sealed to its recipient's published key: each wallet
         // this run sends an order to publishes one first, in this context.
@@ -269,33 +263,21 @@ test.describe('KIT DIAMOND — a DAG join: one buyer, four orders, two parents o
 
         const rootEvent = await acceptAs(LEAD.address, 'lead');
         const processId = rootEvent.args.processId!;
-        const rootBonds = calculateBonds(rootEvent.args.runningTotal!, rootEvent.args.payment!);
-        await rootTrade.expectBonded(rootEvent.args, 'after root: ');
+        await balances.expectBonded(rootEvent.args);
 
         const bEvent = await acceptAs(SUPPLIER_B, 'supplier B');
         expect(bEvent.args.processId, 'B extends the SAME process').toBe(processId);
-        const bBonds = calculateBonds(bEvent.args.runningTotal!, bEvent.args.payment!);
+        await balances.expectBonded(bEvent.args);
 
         const cEvent = await acceptAs(SUPPLIER_C, 'supplier C');
         expect(cEvent.args.processId, 'C extends the SAME process').toBe(processId);
-        const cBonds = calculateBonds(cEvent.args.runningTotal!, cEvent.args.payment!);
+        await balances.expectBonded(cEvent.args);
 
         // The LEAF: its seller bonds 2× the ENTIRE upstream value — the
         // cumulative accumulator is linear; the diamond never reaches FigaroCore.
         const dEvent = await acceptAs(SUPPLIER_D, 'supplier D (the leaf)');
         expect(dEvent.args.processId, 'D extends the SAME process').toBe(processId);
-        const total = rootEvent.args.payment! + bEvent.args.payment! + cEvent.args.payment! + dEvent.args.payment!;
-        const dBonds = calculateBonds(dEvent.args.runningTotal!, dEvent.args.payment!);
-        {
-            const [b, dd, k] = await Promise.all([balanceOf(BUYER), balanceOf(SUPPLIER_D), balanceOf(core)]);
-            expect(buyer0 - b, 'after the leaf: buyer down by all four buyer bonds')
-                .toBe(rootBonds.buyerBond + bBonds.buyerBond + cBonds.buyerBond + dBonds.buyerBond);
-            expect(d0 - dd, 'after the leaf: its seller down by the cumulative-scaled bond').toBe(dBonds.sellerBond);
-            expect(k - core0, 'the escrow holds every bond in the diamond').toBe(
-                rootBonds.buyerBond + rootBonds.sellerBond + bBonds.buyerBond + bBonds.sellerBond
-                + cBonds.buyerBond + cBonds.sellerBond + dBonds.buyerBond + dBonds.sellerBond,
-            );
-        }
+        await balances.expectBonded(dEvent.args);
         expect((await queryCommitted()).length, 'exactly four orders committed').toBe(committedBefore + 4);
 
         // ── THE DIAMOND, merkle-bound: the leaf's pinned agreement commits
@@ -322,16 +304,7 @@ test.describe('KIT DIAMOND — a DAG join: one buyer, four orders, two parents o
         await resolveOpenProcess(page, BUYER, processId);
 
         // ── RESOLUTION: every party paid by the one signature. ──
-        const [buyerF, leadF, bF, cF, dF, coreF] = await Promise.all([
-            balanceOf(BUYER), balanceOf(LEAD.address), balanceOf(SUPPLIER_B),
-            balanceOf(SUPPLIER_C), balanceOf(SUPPLIER_D), balanceOf(core),
-        ]);
-        expect(buyer0 - buyerF, 'buyer net paid exactly the diamond total').toBe(total);
-        expect(leadF - lead0, 'lead net earned exactly its payment').toBe(rootEvent.args.payment!);
-        expect(bF - b0, 'supplier B net earned exactly its payment').toBe(bEvent.args.payment!);
-        expect(cF - c0, 'supplier C net earned exactly its payment').toBe(cEvent.args.payment!);
-        expect(dF - d0, 'the leaf seller net earned exactly its payment').toBe(dEvent.args.payment!);
-        expect(coreF, 'FigaroCore escrow returned to its baseline').toBe(core0);
+        await balances.expectSettled();
 
         // ── AUDIT: the full four-order record. ──
         await openAuditFinancials(page, processId);

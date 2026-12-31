@@ -25,10 +25,10 @@
  */
 import { test, expect, gotoAsWallet } from './devnet-multi-test';
 import { type Hex } from 'viem';
-import { discoverSeedProcessDesigns, waitForConnected, publishSealingKeys, onboardSeller, localPublicClient, memberProfileBindings } from './devnet-helpers';
+import { discoverSeedProcessDesigns, waitForConnected, onboardSeller, memberProfileBindings } from './devnet-helpers';
 import type { Page } from '@playwright/test';
 import { ANVIL_ACCOUNTS } from '../anvilAccounts';
-import { acceptNextOrder, confirmPreview, openCheckout, sendSealed, tradeBalances, nextCommitted, committedOrders, placeOrder, noteOrderCommitted } from './devnet-steps';
+import { tradeBalances, committedOrders, placeSealedOrder, acceptCommitted, expectCommitSucceeded } from './devnet-steps';
 
 
 // anvil[14] — this spec's own member, the seller of its orders; no other spec registers or orders from it.
@@ -78,8 +78,6 @@ test.setTimeout(240_000);
 
 test.describe('checkout process design choice — two bindings force the buyer to pick (devnet)', () => {
     test('the buyer picks among the seller\'s bound process designs and the order commits', async ({ page }) => {
-        const publicClient = localPublicClient();
-
         // The two bindings, adopted from the live registry by SHAPE: the
         // seeded single-order blank + the seeded multi-order chain.
         const seeds = await discoverSeedProcessDesigns();
@@ -99,13 +97,8 @@ test.describe('checkout process design choice — two bindings force the buyer t
         }
 
         // Chain baselines for the value legs + the commit event.
-        const queryCommitted = () => committedOrders(BUYER);
-        const committedBefore = await queryCommitted();
+        const committedBefore = (await committedOrders(BUYER)).length;
         const balances = await tradeBalances(BUYER, SELLER.address);
-
-        // Every order goes sealed to its recipient's published key: each wallet
-        // this run sends an order to publishes one first, in this context.
-        await publishSealingKeys(page, [SELLER.address]);
 
         // ── Buyer (anvil[0], the fixture's default) — cart → checkout ──
         // gotoAsWallet's init script PERSISTS across navigations, so after the
@@ -113,40 +106,32 @@ test.describe('checkout process design choice — two bindings force the buyer t
         // buyer flow registers a later switch back to anvil[0] (attempt-1 of
         // this spec once placed the order as the seller wallet and the accept
         // then re-signed as "buyer", leaving sellerSig absent).
-        await openCheckout(page, BUYER, SELLER.address);
-        await waitForConnected(page);
+        await placeSealedOrder(page, BUYER, SELLER.address, {
+            fill: async () => {
+                await waitForConnected(page);
 
-        // ── THE SCENARIO: two bindings → the dropdown, never the static line ──
-        const methodSelect = page.getByTestId('select-method');
-        await methodSelect.waitFor({ state: 'visible', timeout: 30_000 });
-        await expect(page.getByTestId('method-static'), 'two bindings must not render the single-option static line')
-            .toHaveCount(0);
-        await expect(page.getByTestId(`option-method-${singleOrderSlug}`)).toBeAttached();
-        await expect(page.getByTestId(`option-method-${multiOrderSlug}`)).toBeAttached();
+                // ── THE SCENARIO: two bindings → the dropdown, never the static line ──
+                const methodSelect = page.getByTestId('select-method');
+                await methodSelect.waitFor({ state: 'visible', timeout: 30_000 });
+                await expect(page.getByTestId('method-static'), 'two bindings must not render the single-option static line')
+                    .toHaveCount(0);
+                await expect(page.getByTestId(`option-method-${singleOrderSlug}`)).toBeAttached();
+                await expect(page.getByTestId(`option-method-${multiOrderSlug}`)).toBeAttached();
 
-        // Place-order refuses until the buyer picks — the label tells the truth.
-        const place = page.getByTestId('btn-place-order');
-        await expect(place, 'no pick yet → checkout refuses to place')
-            .toHaveText(/Select an option to order/, { timeout: 20_000 });
+                // Place-order refuses until the buyer picks — the label tells the truth.
+                const place = page.getByTestId('btn-place-order');
+                await expect(place, 'no pick yet → checkout refuses to place')
+                    .toHaveText(/Select an option to order/, { timeout: 20_000 });
 
-        // The buyer picks the single-order process design; checkout becomes ready.
-        await methodSelect.selectOption(singleOrderSlug!);
-        await placeOrder(page, 'pick made → "Place order"');
-
-        // ── Sign through the shared gate, relay to the seller ──
-        await confirmPreview(page);
-        await sendSealed(page);
+                // The buyer picks the single-order process design; checkout becomes ready.
+                await methodSelect.selectOption(singleOrderSlug!);
+            },
+        });
 
         // ── Seller (anvil[14]) → /orders "Your turn" → accept → commit ──
-        await acceptNextOrder(page, SELLER.address);
-
         // ── On-chain truth: exactly one NEW OrderCommitted for the buyer ──
-        const event = await nextCommitted(queryCommitted, committedBefore.length);
-        expect(event.args.seller?.toLowerCase(), 'committed against the two-binding seller')
-            .toBe(SELLER.address.toLowerCase());
-        const receipt = await publicClient.getTransactionReceipt({ hash: event.transactionHash });
-        expect(receipt.status, 'the commit transaction succeeded').toBe('success');
-        noteOrderCommitted(event, receipt);
+        const event = await acceptCommitted(page, BUYER, SELLER.address, committedBefore, 'committed against the two-binding seller');
+        await expectCommitSucceeded(event);
 
         // ── Value legs (the real test): buyer↓ buyerBond, seller↓ sellerBond,
         //    FigaroCore escrow↑ both. Exact deltas — gas is ETH, so the

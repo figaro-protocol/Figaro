@@ -56,6 +56,7 @@
  * Requires Anvil + ./scripts/deploy-local.sh + populate-test-data + Kubo + :3100.
  */
 import { test, expect } from './devnet-multi-test';
+import type { Locator } from '@playwright/test';
 import { parseEther, type Hex } from 'viem';
 import {
     confirmAgreementPreviews, discoverSeedProcessDesigns, latestMemberProfileURI, readLocalDeploymentConfig, memberProfileBindings, keyOf, primeRegisteredClauseSpecs, isBindingOf,
@@ -63,7 +64,7 @@ import {
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS } from '../anvilAccounts';
 import { calculateBonds } from '@figaro-protocol/sdk';
-import { committedOrders, confirmPreview, placeOrder, resolveProcess, sendSealed, tokenBalance, ensureDesignBound, openAuditFinancials, openSellerPage, cartToCheckout, tokenAllowance, authorizeIfAsked, fundBondFromToken, nextCommitted, openOrderPage, expectEvidenceLeaves, designates, mintTestTokens, contributorBreakdown, auditCashflowRows, witnessExecute, orderAcceptor, tradeBalances, openSign } from './devnet-steps';
+import { committedOrders, placeOrder, resolveProcess, sendSealed, tokenBalance, ensureDesignBound, openAuditFinancials, openSellerPage, cartToCheckout, tokenAllowance, fundBondFromToken, nextCommitted, openOrderPage, expectEvidenceLeaves, designates, mintTestTokens, contributorBreakdown, auditCashflowRows, witnessExecute, orderAcceptor, openSign, processBalances, counterSign, expectCommitSucceeded } from './devnet-steps';
 
 
 const BUYER = ANVIL_ACCOUNTS[0] as Hex; // anvil[0] — the fixture's default buyer
@@ -110,7 +111,6 @@ test.describe('VALUE-ADDED CHAIN — one buyer binds three sellers; one resolve 
         const permitToken = config.permitTokenAddress as Hex;
         const coordinator = config.witnessSwapAndCommitCoordinator as Hex;
         const publicClient = localPublicClient();
-        const balanceOf = (who: Hex) => tokenBalance(token, who);
         const balanceOfPermit = (who: Hex) => tokenBalance(permitToken, who);
 
         // ── DISCOVER from chain + IPFS (never a roster): resolve every anchored
@@ -188,11 +188,8 @@ test.describe('VALUE-ADDED CHAIN — one buyer binds three sellers; one resolve 
             if (held < floor) await mintTestTokens([COURIER], floor - held, permitToken);
         }
 
-        const [buyer0, lead0, courier0, supplier0, core0, courierPermit0] = await Promise.all([
-            balanceOf(BUYER), balanceOf(LEAD.address), balanceOf(COURIER), balanceOf(SUPPLIER), balanceOf(core),
-            balanceOfPermit(COURIER),
-        ]);
-        const rootTrade = await tradeBalances(BUYER, LEAD.address);
+        const courierPermit0 = await balanceOfPermit(COURIER);
+        const balances = await processBalances(BUYER, { 'the lead': LEAD.address, 'the courier': COURIER, 'the supplier': SUPPLIER });
 
         // ── CHECKOUT: the buyer orders from the lead, PICKS the chain process design
         //    (the seller offers two), reviews the P&L breakdown, and places —
@@ -246,7 +243,7 @@ test.describe('VALUE-ADDED CHAIN — one buyer binds three sellers; one resolve 
         const rootEvent = await acceptAs(LEAD.address, 'lead');
         const processId = rootEvent.args.processId!;
         expect(rootEvent.args.payment, 'root payment = the lead catalog price').toBe(parseEther('1'));
-        await rootTrade.expectBonded(rootEvent.args, 'after root: ');
+        await balances.expectBonded(rootEvent.args);
 
         // First sub — the courier. Extends the process to cumulative 2; the
         // courier bonds against the CUMULATIVE value through its own link, not just its own payment
@@ -262,46 +259,44 @@ test.describe('VALUE-ADDED CHAIN — one buyer binds three sellers; one resolve 
             await page.getByTestId('agreement-review').waitFor({ state: 'visible', timeout: 60000 });
             // Bond authorization auto-completes when a prior run's allowance
             // survives — the click is conditional (devnet persists).
-            const counterSign = page.getByTestId('btn-counter-sign');
-            await authorizeIfAsked(page, counterSign, 'either the authorize step or the counter-sign renders');
-            // The on-ramp: fund the cumulative-scaled bond from MPMT. The
-            // panel AUTO-OPENS from /sign's balance-read effect when the
-            // seller's denomination balance is short of the bond; otherwise it
-            // stays collapsed (the treasury choice) and the courier opens it.
-            // Which case holds is a CHAIN FACT read here, never the screen's
-            // state at one instant: the auto-opened panel flips the toggle to
-            // its collapse label, which only the effect's run renders.
-            const courierBond = calculateBonds(rootEvent.args.runningTotal! + parseEther('1'), parseEther('1')).sellerBond;
-            const courierShort = (await balanceOf(COURIER)) < courierBond;
-            // The balance read decides the one right label: short of the bond,
-            // the panel opened by itself; covered, it stays collapsed and the
-            // toggle opens it.
-            // Permit2 authorization is conditional on the persisted chain
-            // (prior runs' approvals survive): the panel's own state says
-            // whether it is needed, and the counter-sign stays disabled until
-            // the token is authorized.
-            await fundBondFromToken(page, permitToken, courierShort);
-            await expect(counterSign, 'the counter-sign waits for the funding authorization').toBeEnabled({ timeout: 60000 });
-            // CHAIN FACTS before the act, never the screen's word for them: the
-            // two allowances swapAndCommit pulls against — FigaroCore's pull of
-            // the courier's bond in the denomination, and Permit2's pull of the
-            // funding token. A first attempt on a fresh chain once counter-signed
-            // while one of them still read zero and reverted
-            // ERC20InsufficientAllowance; this names which, with the numbers.
-            const { permit2 } = await swapCoordinatorStated(publicClient);
-            await expect.poll(async () => {
-                const toCore = await tokenAllowance(token, COURIER, core);
-                const toPermit2 = await tokenAllowance(permitToken, COURIER, permit2);
-                return `core=${toCore} permit2=${toPermit2}`;
-            }, {
-                timeout: 30000,
-                message: "the courier's bond allowance to FigaroCore and its funding allowance to Permit2 are on chain before it counter-signs",
-            }).not.toMatch(/(core=0 |permit2=0$)/);
-            await counterSign.click();
-            await confirmPreview(page);
+            const beforeAct = async (act: Locator) => {
+                // The on-ramp: fund the cumulative-scaled bond from MPMT. The
+                // panel AUTO-OPENS from /sign's balance-read effect when the
+                // seller's denomination balance is short of the bond; otherwise it
+                // stays collapsed (the treasury choice) and the courier opens it.
+                // Which case holds is a CHAIN FACT read here, never the screen's
+                // state at one instant: the auto-opened panel flips the toggle to
+                // its collapse label, which only the effect's run renders.
+                const courierBond = calculateBonds(rootEvent.args.runningTotal! + parseEther('1'), parseEther('1')).sellerBond;
+                const courierShort = (await tokenBalance(token, COURIER)) < courierBond;
+                // The balance read decides the one right label: short of the bond,
+                // the panel opened by itself; covered, it stays collapsed and the
+                // toggle opens it.
+                // Permit2 authorization is conditional on the persisted chain
+                // (prior runs' approvals survive): the panel's own state says
+                // whether it is needed, and the counter-sign stays disabled until
+                // the token is authorized.
+                await fundBondFromToken(page, permitToken, courierShort);
+                await expect(act, 'the counter-sign waits for the funding authorization').toBeEnabled({ timeout: 60000 });
+                // CHAIN FACTS before the act, never the screen's word for them: the
+                // two allowances swapAndCommit pulls against — FigaroCore's pull of
+                // the courier's bond in the denomination, and Permit2's pull of the
+                // funding token. A first attempt on a fresh chain once counter-signed
+                // while one of them still read zero and reverted
+                // ERC20InsufficientAllowance; this names which, with the numbers.
+                const { permit2 } = await swapCoordinatorStated(publicClient);
+                await expect.poll(async () => {
+                    const toCore = await tokenAllowance(token, COURIER, core);
+                    const toPermit2 = await tokenAllowance(permitToken, COURIER, permit2);
+                    return `core=${toCore} permit2=${toPermit2}`;
+                }, {
+                    timeout: 30000,
+                    message: "the courier's bond allowance to FigaroCore and its funding allowance to Permit2 are on chain before it counter-signs",
+                }).not.toMatch(/(core=0 |permit2=0$)/);
+            };
+            await counterSign(page, { beforeAct });
             const event = await nextCommitted(queryCommitted, before, "the courier's funded accept lands OrderCommitted on-chain");
-            const receipt = await publicClient.getTransactionReceipt({ hash: event.transactionHash });
-            expect(receipt.status, "the courier's funded commit transaction succeeded").toBe('success');
+            const receipt = await expectCommitSucceeded(event, 'the courier');
             expect(event.args.seller?.toLowerCase(), "the courier's order committed against the courier")
                 .toBe(COURIER.toLowerCase());
             expect(await committedThrough(publicClient, receipt.transactionHash), 'the funded accept routed through WitnessSwapAndCommitCoordinator')
@@ -314,36 +309,15 @@ test.describe('VALUE-ADDED CHAIN — one buyer binds three sellers; one resolve 
         // own payment — the two calculateBonds args are NOT interchangeable here.
         expect(courierEvent.args.runningTotal! > courierEvent.args.payment!,
             'the courier order is a true sub-order: cumulative value > own payment').toBe(true);
-        const rootBonds = calculateBonds(rootEvent.args.runningTotal!, rootEvent.args.payment!);
-        {
-            const { buyerBond, sellerBond } = calculateBonds(courierEvent.args.runningTotal!, courierEvent.args.payment!);
-            const [b, c2, c, c2Permit] = await Promise.all([
-                balanceOf(BUYER), balanceOf(COURIER), balanceOf(core), balanceOfPermit(COURIER),
-            ]);
-            expect(buyer0 - b, 'after courier: buyer down by both buyer bonds').toBe(rootBonds.buyerBond + buyerBond);
-            expect(courier0 - c2, 'after courier: the denomination balance is untouched — the bond came from the swap').toBe(0n);
-            expect(courierPermit0 - c2Permit, 'after courier: MPMT down by the CUMULATIVE-scaled bond (1:1 venue)').toBe(sellerBond);
-            expect(c - core0, 'after courier: escrow up by all four bonds, in the denomination')
-                .toBe(rootBonds.buyerBond + rootBonds.sellerBond + buyerBond + sellerBond);
-        }
+        const courierBond = calculateBonds(courierEvent.args.runningTotal!, courierEvent.args.payment!).sellerBond;
+        await balances.expectSwapBonded(courierEvent.args);
+        expect(courierPermit0 - await balanceOfPermit(COURIER), 'after courier: MPMT down by the CUMULATIVE-scaled bond (1:1 venue)').toBe(courierBond);
 
         // Second sub — the supplier. Extends to cumulative 3.
         const supplierEvent = await acceptAs(SUPPLIER, 'supplier');
         expect(supplierEvent.args.processId, 'the supplier order extends the SAME process').toBe(processId);
         expect(supplierEvent.args.payment, "supplier payment = the supplier's own catalog price").toBe(parseEther('1'));
-        const courierBonds = calculateBonds(courierEvent.args.runningTotal!, courierEvent.args.payment!);
-        const supplierBonds = calculateBonds(supplierEvent.args.runningTotal!, supplierEvent.args.payment!);
-        {
-            const [b, s, c] = await Promise.all([balanceOf(BUYER), balanceOf(SUPPLIER), balanceOf(core)]);
-            expect(buyer0 - b, 'after supplier: buyer down by all three buyer bonds')
-                .toBe(rootBonds.buyerBond + courierBonds.buyerBond + supplierBonds.buyerBond);
-            expect(supplier0 - s, 'after supplier: supplier down by its cumulative-scaled bond').toBe(supplierBonds.sellerBond);
-            expect(c - core0, 'after supplier: escrow holds every bond in the chain').toBe(
-                rootBonds.buyerBond + rootBonds.sellerBond
-                + courierBonds.buyerBond + courierBonds.sellerBond
-                + supplierBonds.buyerBond + supplierBonds.sellerBond,
-            );
-        }
+        await balances.expectBonded(supplierEvent.args);
         expect((await queryCommitted()).length, 'exactly three orders committed').toBe(committedBefore + 3);
 
         // ── RUNTIME ATTESTATIONS: each transfer attested, each event on the
@@ -378,23 +352,15 @@ test.describe('VALUE-ADDED CHAIN — one buyer binds three sellers; one resolve 
         // ── RESOLUTION (the whole point): the atomic resolve pays EVERY party —
         //    each seller net +its payment, the buyer net −the chain total, the
         //    escrow back to its baseline. A complete P&L, resolved by one signature. ──
-        const [buyerF, leadF, courierF, supplierF, coreF, courierPermitF] = await Promise.all([
-            balanceOf(BUYER), balanceOf(LEAD.address), balanceOf(COURIER), balanceOf(SUPPLIER), balanceOf(core),
-            balanceOfPermit(COURIER),
-        ]);
-        expect(buyer0 - buyerF, 'buyer net paid exactly the chain total').toBe(parseEther('3'));
-        expect(leadF - lead0, 'lead net earned exactly its payment').toBe(parseEther('1'));
         // The courier funded its bond FROM MPMT, and the resolution returns
         // bond + payment IN the denomination: the two token legs must close to
         // a net of exactly the courier's payment (the 1:1 venue makes the
         // wealth identity exact).
-        const courierBondsF = calculateBonds(courierEvent.args.runningTotal!, courierEvent.args.payment!);
-        expect(courierF - courier0, 'courier denomination up by payment + its returned bond').toBe(parseEther('1') + courierBondsF.sellerBond);
-        expect(courierPermit0 - courierPermitF, 'courier MPMT down by exactly the bond it swap-funded').toBe(courierBondsF.sellerBond);
-        expect((courierF - courier0) - (courierPermit0 - courierPermitF),
+        await balances.expectSettled();
+        const courierPermitSpent = courierPermit0 - await balanceOfPermit(COURIER);
+        expect(courierPermitSpent, 'courier MPMT down by exactly the bond it swap-funded').toBe(courierBond);
+        expect(await balances.moved(COURIER) - courierPermitSpent,
             'courier net wealth across both tokens = exactly its payment').toBe(parseEther('1'));
-        expect(supplierF - supplier0, 'supplier net earned exactly its payment').toBe(parseEther('1'));
-        expect(coreF, 'FigaroCore escrow returned to its baseline').toBe(core0);
 
         // ── AUDIT: the package renders the FULL process — a financial statement
         //    per seller (all THREE), the consolidation, the cash-flow log, and the

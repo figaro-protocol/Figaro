@@ -39,7 +39,7 @@ import {
     advanceToReview,
     latestMemberProfile,
 } from './devnet-helpers';
-import { mintTestTokens, placeOrder, resolveProcess, sendSealed, tradeBalances, nextCommitted, openSellerPage, cartToCheckout, committedOrders, confirmPreview, acceptNextOrder } from './devnet-steps';
+import { mintTestTokens, placeOrder, resolveProcess, sendSealed, tradeBalances, openSellerPage, cartToCheckout, committedOrders, confirmPreview, acceptCommitted } from './devnet-steps';
 
 // anvil[0] — the fixture's default buyer.
 const DATA_BUYER = ANVIL_ACCOUNTS[0] as Hex;
@@ -233,8 +233,6 @@ test.describe('Buyer-side data sale through the UI (devnet)', () => {
         // The data seller's bond funding (dedicated index past the mint range).
         await mintTestTokens([DATA_SELLER], parseEther('1000'));
 
-        const queryCommitted = () => committedOrders(DATA_BUYER);
-
         /** One data product bought through the UI, from the seller's page to
          *  the net positions after the resolve. `words` are the leg's own
          *  messages; `beforeCart` runs on the seller's page once the product
@@ -243,7 +241,7 @@ test.describe('Buyer-side data sale through the UI (devnet)', () => {
             listed: string; folded: string; previewed: string; committed: string; priced: string;
         }, beforeCart?: () => Promise<void>) => {
             const itemId = itemIds[product.posture];
-            const committedBefore = (await queryCommitted()).length;
+            const committedBefore = (await committedOrders(DATA_BUYER)).length;
             const balances = await tradeBalances(DATA_BUYER, DATA_SELLER);
 
             // ── DISCOVERY: the data product is an item on the seller's page ──
@@ -266,7 +264,6 @@ test.describe('Buyer-side data sale through the UI (devnet)', () => {
             await checkoutField(page, keyOf('figaro-schedule'), 'windowEnd').fill('2026-10-01T09:00');
             await checkoutField(page, keyOf('figaro-content-handoff'), 'contentHandoff-encrypted-transfer').check();
 
-            await page.getByTestId('btn-place-order').waitFor({ state: 'visible', timeout: 20000 });
             await placeOrder(page, 'buyer connected + order ready → "Place order"');
             // The pre-sign preview shows the FOLDED license scope — the agreement
             // the buyer signs carries the record owner's terms.
@@ -274,14 +271,11 @@ test.describe('Buyer-side data sale through the UI (devnet)', () => {
             await sendSealed(page);
 
             // ── THE DATA SELLER ACCEPTS on /orders ──
-            await acceptNextOrder(page, DATA_SELLER, {
+            // ── CHAIN TRUTH: the commit and its bond deltas ──
+            const event = await acceptCommitted(page, DATA_BUYER, DATA_SELLER, committedBefore, 'committed against the data seller', {
+                landed: words.committed,
                 onPreview: (preview) => expect(preview, 'the seller counter-signs the same folded terms').toContainText(product.license.licenseScope),
             });
-
-            // ── CHAIN TRUTH: the commit and its bond deltas ──
-            const event = await nextCommitted(queryCommitted, committedBefore, words.committed);
-            expect(event.args.seller?.toLowerCase(), 'committed against the data seller')
-                .toBe(DATA_SELLER.toLowerCase());
             await balances.expectBonded(event.args);
 
             // ── THE BUYER RESOLVES; net positions are the data sale ──

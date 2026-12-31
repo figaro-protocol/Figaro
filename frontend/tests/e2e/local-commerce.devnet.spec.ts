@@ -94,10 +94,10 @@ import {
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS } from '../anvilAccounts';
 import { anchorAgreement } from '@figaro-protocol/sdk';
-import { calculateBonds, computeClauseLeaf, type AgreementClause } from '@figaro-protocol/sdk';
+import { computeClauseLeaf, type AgreementClause } from '@figaro-protocol/sdk';
 import { encodeGeohash } from '@figaro-protocol/sdk/derive';
 import { getClauseSpec } from '@/lib/shared/clauseSpecSource';
-import { acceptOrderAs, committedOrders, openCheckout, placeOrder, resolveProcess, sendSealed, walkLadderStages, tokenAllowance, attestations, openOrderPage, witnessCapability, witnessInput, witnessExecute, openAuditFinancials, expectEvidenceLeaves, verifyAgreementOnAudit, designates, coreTokenBalances, contributorBreakdown, auditCashflowRows, orderAcceptor, tradeBalances, ensureDesignBound } from './devnet-steps';
+import { acceptOrderAs, committedOrders, openCheckout, placeOrder, resolveProcess, sendSealed, walkLadderStages, tokenAllowance, attestations, openOrderPage, witnessCapability, witnessInput, witnessExecute, openAuditFinancials, expectEvidenceLeaves, verifyAgreementOnAudit, designates, coreTokenBalances, contributorBreakdown, auditCashflowRows, orderAcceptor, ensureDesignBound, processBalances } from './devnet-steps';
 
 
 const BUYER = ANVIL_ACCOUNTS[2] as Hex; // anvil[2] — a buyer no other spec uses
@@ -215,10 +215,7 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
         // ── BASELINES for every party, before any bond moves. ──
         const queryCommitted = () => committedOrders(BUYER);
         const committedBefore = (await queryCommitted()).length;
-        const [buyer0, merchant0, courier0, core0] = await Promise.all([
-            balanceOf(BUYER), balanceOf(MERCHANT), balanceOf(COURIER), balanceOf(core),
-        ]);
-        const rootTrade = await tradeBalances(BUYER, MERCHANT);
+        const balances = await processBalances(BUYER, { 'the merchant': MERCHANT, 'the courier': COURIER });
 
         // Every order goes sealed to its recipient's published key: each wallet
         // this run sends an order to publishes one first, in this context.
@@ -331,25 +328,14 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
         const processId = merchantEvent.args.processId!;
         expect(merchantEvent.args.payment, "item payment = the merchant's catalog price").toBe(parseEther('1'));
         expect(merchantEvent.args.runningTotal, 'root cumulative = its own payment').toBe(parseEther('1'));
-        const merchantBonds = calculateBonds(merchantEvent.args.runningTotal!, merchantEvent.args.payment!);
-        await rootTrade.expectBonded(merchantEvent.args, 'after the item commit: ');
+        await balances.expectBonded(merchantEvent.args);
 
         const courierEvent = await acceptAs(COURIER, 'courier');
         expect(courierEvent.args.processId, 'the courier order extends the SAME process').toBe(processId);
         expect(courierEvent.args.payment, "delivery payment = the courier's own catalog price").toBe(parseEther('1'));
         expect(courierEvent.args.runningTotal, 'courier cumulative = item + delivery').toBe(parseEther('2'));
-        const courierBonds = calculateBonds(courierEvent.args.runningTotal!, courierEvent.args.payment!);
-        {
-            const [b, cr, c] = await Promise.all([balanceOf(BUYER), balanceOf(COURIER), balanceOf(core)]);
-            expect(buyer0 - b, 'after the delivery commit: buyer down by both buyer bonds')
-                .toBe(merchantBonds.buyerBond + courierBonds.buyerBond);
-            expect(courier0 - cr, 'the courier bonds against the CUMULATIVE value through its own link, not just its own cut')
-                .toBe(courierBonds.sellerBond);
-            expect(c - core0, 'escrow holds every bond in the process').toBe(
-                merchantBonds.buyerBond + merchantBonds.sellerBond
-                + courierBonds.buyerBond + courierBonds.sellerBond,
-            );
-        }
+        // The courier bonds against the CUMULATIVE value through its own link, not just its own cut.
+        await balances.expectBonded(courierEvent.args);
         expect((await queryCommitted()).length, 'exactly two orders committed').toBe(committedBefore + 2);
 
         // ── ATTEST: the story on the timeline. Each seller walks its WHOLE
@@ -568,13 +554,7 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
 
         // ── RESOLUTION: the whole point — one signature pays the item AND the
         //    delivery; the bonds were the mechanism, the net is the trade. ──
-        const [buyerF, merchantF, courierF, coreF] = await Promise.all([
-            balanceOf(BUYER), balanceOf(MERCHANT), balanceOf(COURIER), balanceOf(core),
-        ]);
-        expect(buyer0 - buyerF, 'buyer net paid item + delivery').toBe(parseEther('2'));
-        expect(merchantF - merchant0, 'merchant net earned exactly the item price').toBe(parseEther('1'));
-        expect(courierF - courier0, 'courier net earned exactly the delivery price').toBe(parseEther('1'));
-        expect(coreF, 'FigaroCore escrow returned to its baseline').toBe(core0);
+        await balances.expectSettled();
 
         // ── THE EVIDENCE WINDOW CLOSES AT RESOLVE (DESIGN_DECISIONS §6): the
         //    resolved institution accepts no further attestations — the rail

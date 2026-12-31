@@ -28,8 +28,8 @@
 import { test, expect, gotoAsWallet, ANVIL_ACCOUNTS } from './devnet-multi-test';
 import { type Hex } from 'viem';
 import { readLocalDeploymentConfig, keyOf, primeRegisteredClauseSpecs, waitForConnected, RPC_URL, LOCAL_ANVIL } from './devnet-helpers';
-import { calculateBonds, computeClauseLeaf } from '@figaro-protocol/sdk';
-import { acceptNextOrder, committedOrders, nextCommitted, tokenBalance, openAudit, placeSealedOrder, openSign } from './devnet-steps';
+import { computeClauseLeaf } from '@figaro-protocol/sdk';
+import { committedOrders, openAudit, placeSealedOrder, openSign, acceptCommitted, tradeBalances } from './devnet-steps';
 import { WIZARD_MEMBER } from './test-helpers';
 
 // Clause keys are located by the names their specs carry (`keyOf`), over
@@ -59,26 +59,16 @@ test.describe('VERIFICATION COVERAGE — a committed order on /sign, evidence re
 
         await placeSealedOrder(page, BUYER, SELLER);
 
-        await acceptNextOrder(page, SELLER);
-
-        const event = await nextCommitted(queryCommitted, committedBefore, 'the trade lands OrderCommitted on-chain');
+        const event = await acceptCommitted(page, BUYER, SELLER, committedBefore, 'committed against the wizard seller', { landed: 'the trade lands OrderCommitted on-chain' });
         const processId = event.args.processId! as Hex;
         const checkoutHash = event.args.checkoutHash! as Hex;
 
         // Value leg — the bond lock, read from the token contract: a balance in
-        // the token the order committed in, at a given block. The checkout
+        // the token the order committed in. The checkout
         // picks the token from the seller's accepted tokens, so the spec reads
-        // whichever one the event names, just before and at the commit.
-        const { buyerBond, sellerBond } = calculateBonds(event.args.runningTotal!, event.args.payment!);
-        const token = event.args.token! as Hex;
-        const at = event.blockNumber!;
-        const [buyerBefore, sellerBefore, coreBefore, buyerAfter, sellerAfter, coreAfter] = await Promise.all([
-            tokenBalance(token, BUYER, at - 1n), tokenBalance(token, SELLER, at - 1n), tokenBalance(token, core, at - 1n),
-            tokenBalance(token, BUYER, at), tokenBalance(token, SELLER, at), tokenBalance(token, core, at),
-        ]);
-        expect(buyerBefore - buyerAfter, 'buyer bonded 2× payment').toBe(buyerBond);
-        expect(sellerBefore - sellerAfter, 'seller bonded 2× cumulative value').toBe(sellerBond);
-        expect(coreAfter - coreBefore, 'escrow holds both bonds').toBe(buyerBond + sellerBond);
+        // whichever one the event names, from the block before the commit.
+        const balances = await tradeBalances(BUYER, SELLER, event.args.token! as Hex, { sinceBlock: event.blockNumber! - 1n });
+        await balances.expectBonded(event.args);
 
         // ── RUNG 1 — the page refuses before the chain does: the channel still
         //    carries the buyer-signed offer, and the seller re-opens /sign. The
