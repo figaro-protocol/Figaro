@@ -28,7 +28,7 @@ import type { PresentationRequestV1 } from "../src/clauses/index.js";
 import { narrow } from "../../test/fixtures/narrow.js";
 import { CHAIN_ID } from "./parties.js";
 import {
-    CONTRACT, D_CLASS, digest, HOLDER_JWK, HOLDER_SK, ISS, jwsEdDsa, jwsEs256, METADATA_URL, order, OVERFLOW, p256Jwk, refusal, serve, uncheckedReason, VCT,
+    CONTRACT, D_CLASS, ISS, jwsEdDsa, jwsEs256, order, OVERFLOW, p256Jwk, refusal, serve, uncheckedReason, credential, keyBound, licenseQuery, issuerMetadata, BEFORE_CHECK,
 } from "./sdJwtVcIssuer.js";
 import { concatBytes as cat } from "./bytes.js";
 import {
@@ -48,15 +48,13 @@ const jws = (header: Record<string, unknown>, payload: object, key: Key): string
 
 interface Issue { header?: Record<string, unknown>; payload?: Record<string, unknown>; key?: Key }
 function present(at: { challenge: string; audience: string }, o: Issue = {}): string {
-    const payload = { iss: ISS, vct: VCT, iat: 1_700_000_000, _sd: [digest(D_CLASS)], _sd_alg: "sha-256", cnf: { jwk: HOLDER_JWK }, ...o.payload };
-    const issued = jws({ alg: "ES256", typ: "dc+sd-jwt", ...o.header }, payload, o.key ?? ISSUER_KEY);
-    const body = `${issued}~${D_CLASS}~`;
-    const kb = jws({ alg: "EdDSA", typ: "kb+jwt" }, { iat: 1_700_000_100, nonce: at.challenge, aud: at.audience, sd_hash: digest(body) }, { kind: "ed25519", sk: HOLDER_SK });
-    return `${body}${kb}`;
+    const issued = jws({ alg: "ES256", typ: "dc+sd-jwt", ...o.header }, credential(o.payload), o.key ?? ISSUER_KEY);
+    return keyBound(`${issued}~${D_CLASS}~`, at);
 }
 
 const A = presentationChallenge(order(1n), CHAIN_ID, CONTRACT);
-const QUERY = { id: "license", format: "dc+sd-jwt", meta: { vct_values: [VCT] }, claims: [{ path: ["license_class"], values: ["C"] }] };
+const QUERY = licenseQuery(["C"]);
+const ISSUER_JWK = p256Jwk(ISSUER_KEY.sk, "k1");
 
 const X509 = "test-sd-jwt-vc-x509";
 const X509_EMPTY = "test-sd-jwt-vc-x509-no-anchor";
@@ -65,14 +63,14 @@ const KEYS = "test-sd-jwt-vc-keys";
 const METADATA = "test-sd-jwt-vc-metadata";
 registerPresentationVerifier(X509, sdJwtVcVerifier({ x509TrustAnchors: [ROOT] }));
 registerPresentationVerifier(X509_EMPTY, sdJwtVcVerifier({ x509TrustAnchors: [] }));
-registerPresentationVerifier(KEYS, sdJwtVcVerifier({ issuerKeys: async (iss) => iss === ISS ? { keys: [p256Jwk(ISSUER_KEY.sk, "k1")] } : undefined }));
+registerPresentationVerifier(KEYS, sdJwtVcVerifier({ issuerKeys: async (iss) => iss === ISS ? { keys: [ISSUER_JWK] } : undefined }));
 registerPresentationVerifier(METADATA, sdJwtVcVerifier());
 
 const input = (standard: string, text: string, over: Partial<PresentationCheckInput> = {}): PresentationCheckInput => {
     const request: PresentationRequestV1 = { holder: "seller", standard, issuers: [ISS], query: QUERY };
     return {
         request, presentation: { standard, presentation: text }, challenge: A.challenge, audience: A.audience,
-        fetchJson: serve({ [METADATA_URL]: { issuer: ISS, jwks: { keys: [p256Jwk(ISSUER_KEY.sk, "k1")] } } }),
+        fetchJson: serve(issuerMetadata([ISSUER_JWK])),
         now: NOW, ...over,
     };
 };
@@ -221,21 +219,19 @@ function statusToken(values: number[], o: { bits?: 1 | 2 | 4 | 8; header?: Recor
     values.forEach((v, i) => { bytes[Math.floor((i * width) / 8)]! |= v << ((i * width) % 8); });
     const lst = b64UrlEncode(deflateSync(bytes, { level: 9 }));
     return jws({ alg: "ES256", typ: "statuslist+jwt", kid: "k1", ...o.header },
-        { sub: STATUS_URI, iat: 1_700_000_150, exp: 1_800_000_000, ttl: 43200, status_list: { bits: width, lst }, ...o.payload }, o.key ?? ISSUER_KEY);
+        { sub: STATUS_URI, iat: BEFORE_CHECK, exp: 1_800_000_000, ttl: 43200, status_list: { bits: width, lst }, ...o.payload }, o.key ?? ISSUER_KEY);
 }
 const LIST = [0, 1, 2, 3, 0, 0, 0, 0];
 const withStatus = (idx: unknown, o: Issue = {}) => present(A, { ...o, payload: { status: { status_list: { idx, uri: STATUS_URI } }, ...o.payload } });
-const texts = (docs: Record<string, string>) => async (uri: string) => {
-    if (!Object.prototype.hasOwnProperty.call(docs, uri)) throw new Error(`no token at ${uri}`);
-    return docs[uri]!;
-};
-const fetchStatus = (token: string) => ({ fetchText: texts({ [STATUS_URI]: token }) });
+/** A credential's payload that points at the list's first entry. */
+const FIRST_ENTRY = { payload: { status: { status_list: { idx: 0, uri: STATUS_URI } } } };
+const fetchStatus = (token: string) => ({ fetchText: serve({ [STATUS_URI]: token }) });
 
 describe("status: an entry that is VALID", () => {
     it("verifies, under issuer metadata and under a builder's keys, and the outcome carries the token's iat", async () => {
         for (const standard of [METADATA, KEYS]) {
             const shown = narrow(await outcome(input(standard, withStatus(0), fetchStatus(statusToken(LIST)))), "kind", "verifies-against-request");
-            expect(shown.statusAt).toBe(1_700_000_150);
+            expect(shown.statusAt).toBe(BEFORE_CHECK);
         }
         expect((await outcome(input(METADATA, withStatus(4), fetchStatus(`${statusToken(LIST)}\n`)))).kind).toBe("verifies-against-request");
     });
@@ -247,7 +243,7 @@ describe("status: an entry that is VALID", () => {
     });
 
     it("under the X.509 policy, a token signed by the end-entity key, with or without the same x5c, verifies", async () => {
-        const text = viaX509([LEAF, INT], { payload: { status: { status_list: { idx: 0, uri: STATUS_URI } } } });
+        const text = viaX509([LEAF, INT], FIRST_ENTRY);
         expect((await outcome(input(X509, text, fetchStatus(statusToken(LIST, { key: LEAF_KEY }))))).kind).toBe("verifies-against-request");
         expect((await outcome(input(X509, text, fetchStatus(statusToken(LIST, { key: LEAF_KEY, header: x5c(LEAF, INT) })))))).toMatchObject({ kind: "verifies-against-request" });
     });
@@ -274,12 +270,12 @@ describe("status: what does not verify", () => {
 describe("status: where no statement can be made, unchecked", () => {
     it("no fetchText, or a fetch that fails", async () => {
         expect(await uncheckedReason(input(METADATA, withStatus(0)))).toMatch(/no fetchText/);
-        expect(await uncheckedReason(input(METADATA, withStatus(0), { fetchText: texts({}) }))).toMatch(/could not be read/);
+        expect(await uncheckedReason(input(METADATA, withStatus(0), { fetchText: serve({}) }))).toMatch(/could not be read/);
     });
 
     it("a token not signed under the issuer's key", async () => {
         expect(await uncheckedReason(input(METADATA, withStatus(0), fetchStatus(statusToken(LIST, { key: FORGER_KEY }))))).toMatch(/signature does not verify/);
-        const text = viaX509([LEAF, INT], { payload: { status: { status_list: { idx: 0, uri: STATUS_URI } } } });
+        const text = viaX509([LEAF, INT], FIRST_ENTRY);
         expect(await uncheckedReason(input(X509, text, fetchStatus(statusToken(LIST, { key: OTHER_KEY }))))).toMatch(/signature does not verify/);
         const otherLeaf = cert(leafSpec({ key: OTHER_KEY }));
         expect(await uncheckedReason(input(X509, text, fetchStatus(statusToken(LIST, { key: OTHER_KEY, header: x5c(otherLeaf, INT) }))))).toMatch(/end-entity certificate other than/);
@@ -299,7 +295,7 @@ describe("status: where no statement can be made, unchecked", () => {
 
     it("a token that is not a JWT (a CWT's bytes as hex), or whose list does not decompress", async () => {
         expect(await uncheckedReason(input(METADATA, withStatus(0), fetchStatus("d2845820a2012610")))).toMatch(/no statement/);
-        const broken = jws({ alg: "ES256", typ: "statuslist+jwt", kid: "k1" }, { sub: STATUS_URI, iat: 1_700_000_150, status_list: { bits: 1, lst: "AAAA" } }, ISSUER_KEY);
+        const broken = jws({ alg: "ES256", typ: "statuslist+jwt", kid: "k1" }, { sub: STATUS_URI, iat: BEFORE_CHECK, status_list: { bits: 1, lst: "AAAA" } }, ISSUER_KEY);
         expect(await uncheckedReason(input(METADATA, withStatus(0), fetchStatus(broken)))).toMatch(/ZLIB/);
     });
 
@@ -320,7 +316,7 @@ describe("status: the token's kid picks among the issuer's keys", () => {
     // The third key is published a second time under a kid that is a list.
     const keys = [...Object.entries(signers).map(([kid, k]) => p256Jwk(k.sk, kid)), { ...p256Jwk(FORGER_KEY.sk, "k1"), kid: ["k1"] }];
     const check = (kid: unknown, key: Key) => input(METADATA, withStatus(0), {
-        ...fetchStatus(statusToken(LIST, { header: { kid }, key })), fetchJson: serve({ [METADATA_URL]: { issuer: ISS, jwks: { keys } } }),
+        ...fetchStatus(statusToken(LIST, { header: { kid }, key })), fetchJson: serve(issuerMetadata(keys)),
     });
 
     it.each([
@@ -364,7 +360,7 @@ describe("status: more tokens and claims", () => {
     });
 
     it("under the X.509 policy, a token whose x5c is null is unchecked", async () => {
-        const text = viaX509([LEAF, INT], { payload: { status: { status_list: { idx: 0, uri: STATUS_URI } } } });
+        const text = viaX509([LEAF, INT], FIRST_ENTRY);
         expect(await uncheckedReason(input(X509, text, fetchStatus(statusToken(LIST, { key: LEAF_KEY, header: { x5c: null } }))))).toMatch(/no statement/);
     });
 
