@@ -29,13 +29,13 @@
 import type { ChildProcess } from "node:child_process";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
-    createPublicClient, createTestClient, createWalletClient, getAddress, http, keccak256, parseAbi, stringToHex,
+    createPublicClient, createTestClient, getAddress, http, keccak256, parseAbi, stringToHex,
     type Address,
 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { foundry } from "viem/chains";
 import { UPGRADE_STORAGE_KEYS, readTokenReport, type TokenFinding } from "../src/index.js";
-import { MOCK_ERC20_ABI, deployContract, loadBytecode, requireAnvilBinary, sendCall, startAnvil, type Wallet } from "./batchHarness.js";
+import { MOCK_ERC20_ABI, deployContract, loadBytecode, requireAnvilBinary, sendCall, startAnvil, walletOn } from "./batchHarness.js";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
 import { addressWord } from "./hex.js";
 
@@ -65,7 +65,7 @@ describe("the token report, read from mock tokens on a chain", () => {
     const transport = http(RPC_URL);
     const publicClient = createPublicClient({ chain: foundry, transport, cacheTime: 0 });
     const testClient = createTestClient({ chain: foundry, transport, mode: "anvil" });
-    const wallet: Wallet = createWalletClient({ chain: foundry, transport, account: deployer });
+    const wallet = walletOn(deployer, RPC_URL);
     let anvil: ChildProcess | undefined;
     const tokens = {} as Record<keyof typeof BYTECODE, Address>;
 

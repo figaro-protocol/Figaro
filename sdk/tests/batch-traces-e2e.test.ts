@@ -77,8 +77,7 @@ import {
     concat,
     createPublicClient,
     createTestClient,
-    createWalletClient,
-    decodeEventLog,
+        decodeEventLog,
     encodeAbiParameters,
     encodePacked,
     http,
@@ -101,11 +100,11 @@ import {
     ATTESTATION_COORDINATOR_ABI,
     BATCH_VERIFIER_ABI,
     CORE_ABI,
-    ERC20_ABI,
-    buildCommitment,
+        buildCommitment,
     buildDomain,
     buildSignedClauseInclusionProof,
     computeCheckoutHash,
+    computeDeadline,
     computeOrderHash,
     hashClauseData,
     hashResolveProcess,
@@ -118,7 +117,6 @@ import { computeCommitmentProcessId } from "../src/commitments.js";
 
 import {
     MOCK_ERC20_ABI,
-    attachLogs,
     deployBatchStack,
     deployContract,
     sendCall,
@@ -131,9 +129,10 @@ import {
     startAnvil,
     verifierState,
     requireSequencerBinary,
-    startSequencer,
+    startRelay,
     stopSequencer,
-    waitForSequencer,
+    tokenBalances,
+    walletOn,
     removeRelayState,
     type Wallet,
 } from "./batchHarness.js";
@@ -147,7 +146,6 @@ requireSequencerBinary();
 const ANVIL_PORT = 18565;
 const RPC_URL = `http://127.0.0.1:${ANVIL_PORT}`;
 const SEQUENCER_PORT = 13031;
-const SEQUENCER_URL = `http://127.0.0.1:${SEQUENCER_PORT}`;
 const STATE_PATH = path.join(os.tmpdir(), `sequencer-state-traces-${process.pid}.json`);
 
 // anvil[8] deploys and sends the direct path's unsigned calls; anvil[9] is the
@@ -285,7 +283,7 @@ describe("Batch E2E: the model's traces through the Core and the proof program",
     const transport = http(RPC_URL);
     // Anvil mines each transaction at once: a receipt is polled for every 50 ms, not every 4 s.
     const publicClient = createPublicClient({ chain: foundry, transport, pollingInterval: 50 });
-    const deployerWallet = createWalletClient({ chain: foundry, transport, account: deployerAccount });
+    const deployerWallet = walletOn(deployerAccount, RPC_URL);
     const testClient = createTestClient({ chain: foundry, transport, mode: "anvil" });
 
     let anvil: ChildProcess | null = null;
@@ -315,8 +313,7 @@ describe("Batch E2E: the model's traces through the Core and the proof program",
     const send = async (party: Party | null, address: Address, abi: readonly unknown[], functionName: string, args: unknown[]) => {
         await sendCall(publicClient, party ? party.wallet : deployerWallet, address, abi, functionName, args);
     };
-    const balanceOf = async (token: Address, who: Address) =>
-        (await publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: "balanceOf", args: [who] })) as bigint;
+    const balanceOf = async (token: Address, who: Address) => (await tokenBalances(publicClient, token, who))[0];
     const deploy = (artifact: string, abi: string[], args: unknown[]) =>
         deployContract(publicClient, deployerWallet, parseAbi(abi), loadBytecode(artifact), args);
     const expectEntry = (t: number, entry: Hex) => {
@@ -348,8 +345,8 @@ describe("Batch E2E: the model's traces through the Core and the proof program",
         walletCode = loadRuntimeBytecode("MockERC1271Wallet.sol/MockERC1271Wallet.json");
         startBlock = await publicClient.getBlockNumber();
 
-        await installAccountCode(publicClient, createWalletClient({ chain: foundry, transport, account: privateKeyToAccount(RELAY_KEY) }));
-        relayProcess = startSequencer(
+        await installAccountCode(publicClient, walletOn(privateKeyToAccount(RELAY_KEY), RPC_URL));
+        const started = startRelay(
             {
                 batchVerifierAddress: verifier,
                 keyRegistryAddress: stack.keyRegistryAddress,
@@ -371,9 +368,9 @@ describe("Batch E2E: the model's traces through the Core and the proof program",
                 RUST_LOG: "figaro_sequencer=info,sequencer=info",
             },
         );
-        attachLogs(relayProcess);
-        relay = new SequencerClient({ url: SEQUENCER_URL });
-        await waitForSequencer(SEQUENCER_URL, 10 * 60_000);
+        relayProcess = started.child;
+        relay = started.client;
+        await started.ready();
     }, 20 * 60_000);
 
     afterAll(async () => {
@@ -387,7 +384,7 @@ describe("Batch E2E: the model's traces through the Core and the proof program",
         const parties: Party[] = [];
         for (let i = 0; i < 4; i++) {
             const account = privateKeyToAccount(labelHash(`traces-e2e ${tag} ${ROLE[i]}`));
-            const wallet = createWalletClient({ chain: foundry, transport, account });
+            const wallet = walletOn(account, RPC_URL);
             await testClient.setBalance({ address: account.address, value: 10n ** 20n });
             for (const [token, spender] of [
                 [tokenD, core],
@@ -448,7 +445,7 @@ describe("Batch E2E: the model's traces through the Core and the proof program",
             ],
             provenance: { agreementHash: labelHash(`traces-e2e agreement ${run.t}`), processDesignHash: run.design },
         };
-        const deadline = (await readChainTimestamp(publicClient)) + 24n * 3600n;
+        const deadline = computeDeadline(await readChainTimestamp(publicClient), 86_400);
         const params = (token: Address, processId: Hex) => ({
             processId,
             buyer: buyer.account.address,
@@ -824,7 +821,7 @@ describe("Batch E2E: the model's traces through the Core and the proof program",
                     runningTotal: draft.runningTotal,
                     checkoutHash,
                     salt: draft.salt,
-                    commitDeadline: draft.deadline ?? now + 24n * 3600n,
+                    commitDeadline: draft.deadline ?? computeDeadline(now, 86_400),
                 },
                 buildDomain(CHAIN_ID, contract),
             );
@@ -863,8 +860,7 @@ describe("Batch E2E: the model's traces through the Core and the proof program",
         }
 
         const refusals: { name: string; direct: string; batch: string }[] = [];
-        const holdings = async () =>
-            Promise.all([verifier, ...parties.map((x) => x.account.address)].map((who) => balanceOf(tokenB, who)));
+        const holdings = () => tokenBalances(publicClient, tokenB, verifier, ...parties.map((x) => x.account.address));
 
         /** Try one refused step on both paths. */
         const refuse = async (

@@ -28,7 +28,7 @@
  */
 
 import { describe, it, expect, beforeAll } from "vitest";
-import { createPublicClient, createWalletClient, http, type Hex, type Address } from "viem";
+import { createPublicClient, http, type Hex, type Address } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { foundry } from "viem/chains";
 
@@ -62,7 +62,7 @@ import type { FigaroAddresses } from "../src/types.js";
 import { labelHash, word } from "./hex.js";
 import {
     ANVIL_URL, MOCK_ERC20_ABI, REGISTRATION_DEPOSIT, deployContract, deployKeyRegistry, fundBonds, installDaoCode, installMulticall3, loadBytecode, requireAnvil,
-    signRootOrder, tokenBalances,
+    signRootOrder, tokenBalances, walletOn,
 } from "./batchHarness.js";
 import { commitDirect } from "./commitDirect.js";
 import { buildFundingLegReceipts } from "./fundingLegReceipts.js";
@@ -100,16 +100,8 @@ describe("SDK Integration (Anvil)", () => {
     // Every read here must see the chain's actual current tip.
     const publicClient = createPublicClient({ chain: foundry, transport, cacheTime: 0 });
 
-    const buyerWallet = createWalletClient({
-        chain: foundry,
-        transport,
-        account: buyerAccount,
-    });
-    const sellerWallet = createWalletClient({
-        chain: foundry,
-        transport,
-        account: sellerAccount,
-    });
+    const buyerWallet = walletOn(buyerAccount);
+    const sellerWallet = walletOn(sellerAccount);
 
     let coreAddress: Address;
     let tokenAddress: Address;
@@ -225,7 +217,7 @@ describe("SDK Integration (Anvil)", () => {
         // The LOSING quoter: a wallet with ZERO tokens and ZERO approvals —
         // quoting is signature-only exposure, so it needs nothing to bid.
         const loserAccount = privateKeyToAccount(ANVIL_KEYS[2] as Hex); // anvil[2]
-        const loserWallet = createWalletClient({ chain: foundry, transport, account: loserAccount });
+        const loserWallet = walletOn(loserAccount);
 
         const CEILING = 1000n * 10n ** 18n;
         const WINNING_QUOTE = 500n * 10n ** 18n;
@@ -299,7 +291,7 @@ describe("SDK Integration (Anvil)", () => {
         const keyRegistry = await deployKeyRegistry(publicClient, buyerWallet);
 
         // The design's designer: an account that receives nothing but its share.
-        const designerWallet = createWalletClient({ chain: foundry, transport, account: privateKeyToAccount(generatePrivateKey()) });
+        const designerWallet = walletOn(privateKeyToAccount(generatePrivateKey()));
         const design = labelHash("integration-fee-process-design");
         await publicClient.waitForTransactionReceipt({
             hash: await buyerWallet.sendTransaction({ to: designerWallet.account.address, value: 2n * REGISTRATION_DEPOSIT }),
