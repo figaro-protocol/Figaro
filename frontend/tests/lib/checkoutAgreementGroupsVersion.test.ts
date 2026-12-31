@@ -12,12 +12,12 @@ import {
     _resetClauseSpecCache_TESTING_ONLY,
     getClauseSpec,
 } from "@/lib/shared/clauseSpecSource";
-import { pinSpec, authoredSpec } from "./primeClauseSpecs";
+import { pinSpec, authoredSpec, specVariant } from "./primeClauseSpecs";
 import { loadPinnedSpecs } from "../support/pinnedSpec";
 import { groupsFor, rowOf } from "../support/agreementGroups";
 
 const v1 = authoredSpec("figaro-consent");
-const v99 = { ...v1, version: 99, block: { ...v1.block, design: { ...v1.block.design, article: "mandatory", fills: [] } } };
+const v99 = specVariant(v1, { version: 99 }, { article: "mandatory", fills: [] });
 const SPEC_V1 = pinSpec(v1);
 const V99 = pinSpec(v99);
 const DOCUMENTS = { documents: [] };
@@ -81,12 +81,10 @@ describe("deriveAgreementGroups — spec reads by key", () => {
  * place-order gate demands of it.
  */
 describe("buyerAuthoredFields — the offered fields are the composed key's", () => {
-    const v50 = {
-        ...v1,
+    const v50 = specVariant(v1, {
         version: 50,
         fields: [...v1.fields, { name: "witnessName", type: "string", required: true }],
-        block: { ...v1.block, design: { ...v1.block.design, fills: [] } },
-    };
+    }, { fills: [] });
     const SPEC_V50 = pinSpec(v50);
     beforeAll(async () => {
         _resetClauseSpecCache_TESTING_ONLY();

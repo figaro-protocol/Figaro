@@ -13,7 +13,7 @@ import { requiredCoSellerClauses } from "@/lib/registries/processDesignChoices";
 import {
     _resetClauseSpecCache_TESTING_ONLY,
 } from "@/lib/shared/clauseSpecSource";
-import { hydrateAuthored, pinSpec, authoredSpec } from "./primeClauseSpecs";
+import { hydrateAuthored, pinSpec, authoredSpec, specVariant } from "./primeClauseSpecs";
 import { loadPinnedSpecs } from "../support/pinnedSpec";
 import { LEAD } from "../support/agreementGroups";
 
@@ -22,7 +22,7 @@ const CO = "0x2222222222222222222222222222222222222222" as const;
 // entry is one a co-seller could be asked to bind.
 const base = authoredSpec("figaro-consent");
 const logSpec = (version: number) =>
-    pinSpec({ ...base, version, block: { ...base.block, design: { ...base.block.design, article: "attestations" } } });
+    pinSpec(specVariant(base, { version }, { article: "attestations" }));
 const SPEC_A = logSpec(101);
 const SPEC_B = logSpec(102);
 const CLAUSE_A = SPEC_A.clauseKey;

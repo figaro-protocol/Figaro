@@ -18,7 +18,7 @@ import "../support/noProcessDesigns";
 import "../support/mounted";
 import { render, renderHook, screen, waitFor } from "@testing-library/react";
 import { orderCommittedLog, orderResolvedLog, word, type FixtureLog } from "./__fixtures__/coreLogs";
-import { flush } from "../support/readStates";
+import { ERROR_TEXT, flush } from "../support/readStates";
 
 const m = vi.hoisted(() => ({
     SPECS: { version: 0, loaded: false, failed: true },
@@ -66,7 +66,8 @@ import { drawMarkets, venuePosture } from "@/lib/data/explorer";
 import { BUYER, SELLER } from "../support/parties";
 
 /** Words a page may not show in a read's place when the read failed or came back empty. */
-const ERROR_TEXT = /\bfail(s|ed|ure)?\b|\berror\b|could ?n[o'’]t|didn['’]t|can['’]?not|unavailable|unable|unreachable/i;
+/** The pages' words for a failed read, and those of its line in this page's own type. */
+const FAILED_TEXT = new RegExp(`${ERROR_TEXT.source}|could ?n’t|didn['’]t|can['’]?not`, "i");
 /** What a value with nothing behind it prints as. */
 const STAND_IN = /\bundefined\b|\bnull\b|\bNaN\b/;
 
@@ -115,7 +116,7 @@ describe("/data/explore — each sub-read of the corpus resolved empty", () => {
         await flush();
         const text = container.textContent ?? "";
         expect(text.length).toBeGreaterThan(0);
-        expect(text).not.toMatch(ERROR_TEXT);
+        expect(text).not.toMatch(FAILED_TEXT);
         expect(text).not.toMatch(STAND_IN);
     });
 });

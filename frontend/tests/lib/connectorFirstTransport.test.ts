@@ -10,15 +10,10 @@
  * disconnected/wrong-chain guards are wagmi's contract, not ours to re-test.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { answeringFetch, walletTransport } from "../support/scanEndpoint";
+import { LOCAL_RPC as RPC_URL, answeringFetch, freshTab, walletTransport } from "../support/scanEndpoint";
 import { connectorFirstTransport } from "@/lib/shared/connectors";
 
-const RPC_URL = "http://127.0.0.1:8545";
-
-beforeEach(() => {
-    window.sessionStorage.clear();
-    vi.unstubAllGlobals();
-});
+beforeEach(freshTab);
 
 /** A session in e2e `mode`: the HTTP leg answers `httpAnswer`, and the wallet leg an answer no test expects. */
 function e2eSession(mode: string, httpAnswer: string) {

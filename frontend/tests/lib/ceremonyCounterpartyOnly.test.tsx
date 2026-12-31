@@ -42,6 +42,7 @@ vi.mock("@figaro-protocol/sdk/handoff", async (importOriginal) => {
 
 import { deliver, mountedCeremony, resetListeners } from "../support/ceremonyChannelHarness";
 import { ANVIL_KEYS } from "../anvilAccounts";
+import { flushReads } from "../support/readStates";
 
 const ME_ACCOUNT = privateKeyToAccount(ANVIL_KEYS[1]);
 const PEER_ACCOUNT = privateKeyToAccount(ANVIL_KEYS[2]);
@@ -73,7 +74,7 @@ const mounted = () => mountedCeremony({ address: ME, ceremonyId: CEREMONY, count
 async function refusals(): Promise<(string | undefined)[]> {
     await waitFor(() => expect(h.verdicts).toHaveLength(2));
     // Let the hook act on the verdicts it was handed.
-    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+    await act(() => flushReads());
     return h.verdicts.map((v) => v.refusal);
 }
 

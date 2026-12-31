@@ -62,6 +62,7 @@ import { notedOrder, ordersChain, sentCopiesOf } from "../support/ordersListPage
 import { OrdersList } from "@/app/(app)/orders/_components/OrdersList";
 import { SIGNED_SENT_STORAGE_KEY, keepSentOrder } from "@/lib/checkout/signedUnsentOrders";
 import { ANVIL_KEYS } from "../anvilAccounts";
+import { DEADLINE_PASSED_TEXT } from "@/lib/checkout/commitDeadline";
 
 const sentCopies = () => sentCopiesOf(BUYER.address);
 
@@ -115,7 +116,7 @@ describe("/orders — an order signed by both, sent to the chain from its row", 
         keepSentOrder({ address: BUYER.address, chainId: CHAIN_ID, payload });
         render(<OrdersList />);
         const expired = await screen.findByTestId("order-signed-both-expired");
-        expect(expired.textContent).toBe("Its deadline has passed on the chain, so this order can no longer be sent.");
+        expect(expired.textContent).toBe(DEADLINE_PASSED_TEXT);
         expect(sendButton()).toBeNull();
     });
 

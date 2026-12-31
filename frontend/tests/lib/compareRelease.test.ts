@@ -22,6 +22,9 @@ const built = fixture.deployedBytecode.object as Hex;
 const refs = fixture.deployedBytecode.immutableReferences;
 const ranges = Object.values(refs).flat();
 const CORE = getAddress("0x00000000000000000000000000000000000c0e01");
+/** The release's code cut short, and the same code with another last byte. */
+const SHORT = `0x${built.slice(2, 40)}` as Hex;
+const OTHER_CODE = `0x${built.slice(2, -2)}ff` as Hex;
 const OTHER = getAddress("0x00000000000000000000000000000000000c0e02");
 const COORDINATOR = getAddress("0x00000000000000000000000000000000000a7701");
 
@@ -84,8 +87,7 @@ describe("compareCode", () => {
     // Fails if the length is not compared before masking: masking code shorter
     // than a range throws.
     it("compares code shorter than the release's ranges without throwing, as other code", () => {
-        const short = `0x${built.slice(2, 40)}` as Hex;
-        const v = compareCode(present(short), entriesFor("attestationCoordinator", [file("1", { attestationCoordinator: entry() })]));
+        const v = compareCode(present(SHORT), entriesFor("attestationCoordinator", [file("1", { attestationCoordinator: entry() })]));
         expect(v).toMatchObject({ state: "differs", against: [{ digests: null, length: 19 }] });
     });
 
@@ -134,13 +136,12 @@ describe("the constants", () => {
     // Fails if words are read out of code that did not match: their ranges
     // then mean nothing, so the getters answer instead.
     it("reads the getters, never the code, after a mismatch", () => {
-        const other = `0x${built.slice(2, -2)}ff` as Hex;
-        const { v, lines: ls } = lines(other, { figaroCore: CORE }, { core: present(addressWord(CORE)) });
+        const { v, lines: ls } = lines(OTHER_CODE, { figaroCore: CORE }, { core: present(addressWord(CORE)) });
         expect(v.state).toBe("differs");
         expect(ls).toHaveLength(1);
         expect(ls[0].readFrom).toBe("getter");
         expect(ls[0].comparisons[0].result).toBe("same");
-        const short = lines(`0x${built.slice(2, 40)}` as Hex, { figaroCore: CORE }, {});
+        const short = lines(SHORT, { figaroCore: CORE }, {});
         expect(short.lines.every((l) => l.readFrom === "getter" && l.word.status === "pending")).toBe(true);
     });
 
@@ -156,8 +157,7 @@ describe("the constants", () => {
         const absent = { links: { "attestationCoordinator.core": "absent" } };
         const fromCode = lines(deployed, { figaroCore: CORE }, {}, absent).lines;
         expect(fromCode[0].comparisons[0].result).toBe("differs");
-        const other = `0x${built.slice(2, -2)}ff` as Hex;
-        const refused = lines(other, { figaroCore: CORE }, { core: { status: "absent" } as never }, absent).lines;
+        const refused = lines(OTHER_CODE, { figaroCore: CORE }, { core: { status: "absent" } as never }, absent).lines;
         expect(refused[0].comparisons[0].result).toBe("same");
     });
 

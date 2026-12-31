@@ -23,10 +23,10 @@ vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({
 }));
 
 import { useTokenContractRead } from "@/lib/core/useTokenContractRead";
-import { deferred } from "../support/readStates";
+import { deferred, flushReads } from "../support/readStates";
 
 async function flush() {
-    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+    await act(() => flushReads());
 }
 
 const ok = (token: `0x${string}`) => ({ token, block: 7n, findings: [], truthBoundary: "composition-derived" });

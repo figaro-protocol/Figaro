@@ -27,6 +27,7 @@ import { ANVIL_KEYS } from "../anvilAccounts";
 import { oneItemOrder, signCommitment, ORDER_TOKEN as TOKEN } from "../support/signedOrder";
 import { WALLET_SIGNATURE } from "../support/wagmiMock";
 import { CORE } from "../support/parties";
+import { flushReads } from "../support/readStates";
 
 const CHAIN_ID = 31337;
 const TX = `0x${"cc".repeat(32)}` as Hex;
@@ -100,7 +101,7 @@ describe("acceptOrder — the commit held while it is sent, on the direct path",
         let accepting!: Promise<unknown>;
         await act(async () => {
             accepting = result.current.acceptOrder(order);
-            for (let i = 0; i < 10 && s.committed.length === 0; i++) await new Promise((r) => setTimeout(r, 0));
+            for (let i = 0; i < 10 && s.committed.length === 0; i++) await flushReads();
         });
         expect(s.committed).toHaveLength(1);
         const held = result.current.broadcastCall;

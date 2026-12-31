@@ -13,7 +13,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { treeSourceFiles } from "./__fixtures__/sourceTree";
-import { keyOf, pinSpec, primeClauseSpecs, authoredSpec } from "./primeClauseSpecs";
+import { keyOf, pinSpec, primeClauseSpecs, authoredSpec, specVariant } from "./primeClauseSpecs";
 import { loadPinnedBesideFiles } from "../support/pinnedSpec";
 import { projectSnapshotForReview } from "@/lib/designer/draftToProcessDesign";
 import { groupClausesByArticle } from "@/lib/shared/clauseSpecSource";
@@ -92,12 +92,7 @@ describe("a stranger's clause whose article is `mandatory` is an ordinary clause
         const commerce = authoredSpec("figaro-commerce") as {
             block: { design: Record<string, unknown> };
         } & Record<string, unknown>;
-        const theirs = {
-            ...commerce,
-            clauseId: "stranger-line-items",
-            title: "A stranger's line items",
-            block: { ...commerce.block, design: { ...commerce.block.design, article: "mandatory" } },
-        };
+        const theirs = specVariant(commerce, { clauseId: "stranger-line-items", title: "A stranger's line items" }, { article: "mandatory" });
         const pinned = pinSpec(theirs);
         strangerKey = pinned.clauseKey;
         await loadPinnedBesideFiles({ "stranger://mandatory-article": pinned });

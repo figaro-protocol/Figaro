@@ -25,10 +25,9 @@ vi.mock("@/lib/registries/useAgreementRegistry", async (importOriginal) =>
     (await import("../support/designerRegistriesMock")).noPublishedAgreements(await importOriginal<typeof import("@/lib/registries/useAgreementRegistry")>()));
 vi.mock("@/lib/registries/useClauseRegistry", async () => (await import("../support/designerRegistriesMock")).knownClausesMock());
 
-import { AgreementDrawer } from "@/app/(tools)/processes/designer/_components/AgreementDrawer";
+import { renderDrawer } from "../support/drawer";
 import { ProcessDesignClausesPanel } from "@/app/(tools)/processes/designer/_components/ProcessDesignClausesPanel";
-import { createSyntheticRootOrder, startSyntheticSession } from "@/lib/designer/syntheticProcess";
-import { keyOf, pinSpec, primeClauseSpecs, authoredSpec } from "../lib/primeClauseSpecs";
+import { keyOf, pinSpec, primeClauseSpecs, authoredSpec, specVariant } from "../lib/primeClauseSpecs";
 import { loadPinnedBesideFiles } from "../support/pinnedSpec";
 
 let strangers: Hex;
@@ -42,30 +41,14 @@ beforeAll(async () => {
     const raw = authoredSpec("figaro-commerce") as {
         block: { design: Record<string, unknown> };
     } & Record<string, unknown>;
-    const theirs = {
-        ...raw,
-        clauseId: "stranger-line-items",
-        title: "A stranger's line items",
-        block: { ...raw.block, design: { ...raw.block.design, article: "mandatory" } },
-    };
+    const theirs = specVariant(raw, { clauseId: "stranger-line-items", title: "A stranger's line items" }, { article: "mandatory" });
     const theirsPin = pinSpec(theirs);
     strangers = theirsPin.clauseKey;
-    const shared = {
-        ...raw,
-        clauseId: "stranger-shared-terms",
-        title: "A stranger's shared terms",
-        block: { ...raw.block, design: { ...raw.block.design, scope: "process-design" } },
-    };
+    const shared = specVariant(raw, { clauseId: "stranger-shared-terms", title: "A stranger's shared terms" }, { scope: "process-design" });
     const sharedPin = pinSpec(shared);
     strangersShared = sharedPin.clauseKey;
     await loadPinnedBesideFiles({ "mem://strangers": theirsPin, "mem://strangers-shared": sharedPin });
 });
-
-function renderDrawer(onToggleClause?: (key: string, on: boolean) => void) {
-    const order = createSyntheticRootOrder(startSyntheticSession()).order;
-    render(<AgreementDrawer embedded order={order} onClose={() => {}} onToggleClause={onToggleClause} />);
-    fireEvent.click(screen.getByTestId("drawer-tab-registry"));
-}
 
 describe("AgreementDrawer — every live agreement-scoped clause is the designer's to compose", () => {
     it("offers the commerce clause as a checkbox, as it offers any clause", () => {
@@ -76,7 +59,7 @@ describe("AgreementDrawer — every live agreement-scoped clause is the designer
 
     it("writes no clause in without a choice: every offered clause starts unchecked, and ticking one hands the choice up", () => {
         const toggled: Array<[string, boolean]> = [];
-        renderDrawer((key, on) => toggled.push([key, on]));
+        renderDrawer({ onToggleClause: (key, on) => { toggled.push([key, on]); } });
         const boxes = screen.getAllByTestId(/^drawer-registry-clause-/) as HTMLInputElement[];
         expect(boxes.length).toBeGreaterThan(1);
         expect(boxes.filter((b) => b.checked)).toEqual([]);

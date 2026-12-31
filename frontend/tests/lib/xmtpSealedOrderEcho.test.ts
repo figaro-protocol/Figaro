@@ -19,6 +19,7 @@ const stream = controllableStream();
 vi.mock("@xmtp/browser-sdk", async () => (await import("../support/xmtpStream")).xmtpSdkMock(() => stream, { ownInbox: true }));
 
 import { createXmtpChannel } from "@/lib/data/handoff/xmtpChannel";
+import { flushReads } from "../support/readStates";
 
 
 async function sealedTo(recipient: string): Promise<SealedCommitmentPayloadMessage> {
@@ -41,7 +42,7 @@ describe("xmtpChannel onAnySealedOrder", () => {
         stream.push(envelope("m2", reached, "counterparty-inbox"));
 
         await vi.waitFor(() => expect(received).toHaveLength(1));
-        await new Promise((r) => setTimeout(r, 20));
+        await flushReads(20);
         expect(received).toEqual([reached.threadId]);
         unsubscribe();
         channel.destroy();

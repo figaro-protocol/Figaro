@@ -46,6 +46,7 @@ vi.mock("next/navigation", async () => (await import("../support/navigationMock"
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ client: () => CLIENT }));
 
 import { DataExplorer } from "@/components/data/DataExplorer";
+import { flushReads } from "../support/readStates";
 
 describe("/data/explore draws the chain's graphs before the gateway answers for withheld content", () => {
     beforeEach(() => {
@@ -75,7 +76,7 @@ describe("/data/explore draws the chain's graphs before the gateway answers for 
         // The gateway answers absence for both: the line states what was recovered.
         await act(async () => {
             gateway.release?.();
-            await new Promise((r) => setTimeout(r, 0));
+            await flushReads();
         });
         await waitFor(() => expect(screen.getByTestId("corpus-line").textContent).toMatch(/substance recovered for 0 of the 2 most recent\./));
         expect(screen.getByTestId("corpus-line").textContent).toMatch(/2 attestations across 1 clause family/);
@@ -94,10 +95,10 @@ describe("/data/explore draws the chain's graphs before the gateway answers for 
         await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
         expect(gateway.asked).toBe(8);
         for (const asked of [16, 20]) {
-            await act(async () => { gateway.release?.(); await new Promise((r) => setTimeout(r, 0)); });
+            await act(async () => { gateway.release?.(); await flushReads(); });
             await waitFor(() => expect(gateway.asked).toBe(asked));
         }
-        await act(async () => { gateway.release?.(); await new Promise((r) => setTimeout(r, 0)); });
+        await act(async () => { gateway.release?.(); await flushReads(); });
         await waitFor(() => expect(screen.getByTestId("corpus-line").textContent).toMatch(/substance recovered for 0 of the 20 most recent\./));
     });
 });

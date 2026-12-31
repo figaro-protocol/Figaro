@@ -8,6 +8,15 @@ import { createPublicClient, type Chain, type PublicClient, type Transport } fro
 import { selectorOf, type FixtureLog } from "../lib/__fixtures__/coreLogs";
 import { CHAIN_ID } from "./parties";
 
+/** The local chain's own endpoint. */
+export const LOCAL_RPC = "http://127.0.0.1:8545";
+
+/** A tab with nothing kept and nothing stood in: call it before each test of a transport. */
+export function freshTab() {
+    window.sessionStorage.clear();
+    vi.unstubAllGlobals();
+}
+
 export const rpcHex = (n: bigint | number) => `0x${BigInt(n).toString(16)}`;
 
 export interface LogFilter {

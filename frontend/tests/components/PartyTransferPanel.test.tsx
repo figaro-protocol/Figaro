@@ -57,6 +57,7 @@ vi.mock("@/lib/core/useTokenTransfer", () => ({
 }));
 
 import { PartyTransferPanel, transferRecipients } from "@/components/runtime/PartyTransferPanel";
+import { flushReads } from "../support/readStates";
 
 const SELLER_1 = "0x00000000000000000000000000000000000000a1" as const;
 const ORDERS = [
@@ -131,7 +132,7 @@ describe("PartyTransferPanel", () => {
 
     it("prices the exact transfer before it is sent, and nothing before a party and an amount are chosen", async () => {
         renderPanel(SELLER_1, { onBatchPath: true });
-        await new Promise((r) => setTimeout(r, 0));
+        await flushReads();
         expect(screen.queryByTestId("party-transfer-gas-cost")).toBeNull();
         expect(m.estimated).toEqual([]);
         choose(SELLER_2, "1.5");

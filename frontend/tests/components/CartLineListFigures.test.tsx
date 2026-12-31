@@ -9,8 +9,7 @@ import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { CartLineList } from "@/components/runtime/CartLineList";
 import { tokenFigureWithSymbol } from "@/lib/shared/utils";
-
-const line = (price: string, quantity: number) => ({ catalogItemId: "i1", name: "Sample", price, quantity });
+import { sampleLine as line } from "../support/memberCatalog";
 
 describe("CartLineList — token figures, never floats", () => {
     it("a sub-0.0001 price shows its exact figure, not 0.0000", () => {

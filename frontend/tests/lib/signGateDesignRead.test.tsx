@@ -39,6 +39,7 @@ import { specSource, setClauseSpecFetcher } from "@/lib/shared/clauseSpecSource"
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 import { OTHER_SIGNATURE, ORDER_TOKEN as TOKEN, SELLER_SIGNATURE } from "../support/signedOrder";
 import { commitSignedOrder } from "../support/sentOrders";
+import { UNBOUND } from "../support/registryNet";
 
 const BUYER = ANVIL_ACCOUNTS[1] as Hex;
 const SELLER = ANVIL_ACCOUNTS[2] as Hex;
@@ -79,7 +80,7 @@ const chainClient = {
         // Keyed by kind and key, as the contract is: a read under the wrong
         // kind finds nothing.
         const uri = bindings.get(`${args[0]}:${args[1]}`.toLowerCase());
-        return uri ? [BUYER, 1n, false, uri] : [`0x${"00".repeat(20)}`, 0n, false, ""];
+        return uri ? [BUYER, 1n, false, uri] : UNBOUND;
     },
 };
 vi.mock("@/lib/shared/publicClient", async (importOriginal) => {

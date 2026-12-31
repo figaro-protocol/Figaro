@@ -14,6 +14,7 @@ const stream = controllableStream();
 vi.mock("@xmtp/browser-sdk", async () => (await import("../support/xmtpStream")).xmtpSdkMock(() => stream));
 
 import { createXmtpChannel } from "@/lib/data/handoff/xmtpChannel";
+import { flushReads } from "../support/readStates";
 
 
 function envelope(id: string, orderId: string, payload: string, senderInboxId: string): WireMessage {
@@ -45,7 +46,7 @@ describe("xmtpChannel onCommitmentPayload", () => {
         // Unsubscribing stops delivery.
         unsubscribe();
         stream.push(envelope("m4", "0xorder", "late", "seller-inbox"));
-        await new Promise((r) => setTimeout(r, 20));
+        await flushReads(20);
         expect(received).toHaveLength(2);
         channel.destroy();
     });

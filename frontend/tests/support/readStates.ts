@@ -16,15 +16,15 @@ export const REGISTERED = present({ registered: true, metadataURI: "ipfs://QmPro
 
 /** Let the reads a render started, and the renders they cause, land. */
 export async function flush() {
-    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    await act(() => flushReads(20));
 }
 
 /** Three turns of the microtask queue inside `act`: a resolved read and the render it causes land, with no timer run (for tests under fake timers). */
 export const flushMicrotasks = () => act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); });
 
-/** One turn of the timer queue, outside `act`: the reads already started settle. */
-export async function flushReads() {
-    await new Promise((r) => setTimeout(r, 0));
+/** One turn of the timer queue, or `ms` milliseconds, outside `act`: the reads already started settle. */
+export async function flushReads(ms = 0) {
+    await new Promise((r) => setTimeout(r, ms));
 }
 
 /** Runs a hook's call inside `act` and answers what it returned, or what it threw. */

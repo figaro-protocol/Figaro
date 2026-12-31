@@ -65,7 +65,7 @@ import { useRegisterDesignedAgreement, usePublishProcessDesign } from "@/lib/des
 import { activeChain } from "@/lib/shared/chains";
 import { drawCanvas, snapshotOf } from "../support/designSnapshot";
 import type { DesignSnapshot } from "@/lib/designer/syntheticDesignStore";
-import { ZERO_ADDRESS } from "@/lib/shared/evm";
+import { UNBOUND } from "../support/registryNet";
 import { DESIGNER } from "../support/parties";
 
 type Call = { address: string; functionName: string; args: readonly unknown[]; value?: bigint; chainId?: number };
@@ -90,7 +90,7 @@ beforeEach(() => {
             if (functionName === "bindings") {
                 return args?.[0] === AGREEMENT_KIND && s.bound.has(String(args?.[1]).toLowerCase())
                     ? [DESIGNER, 1n, false, "ipfs://already"]
-                    : [ZERO_ADDRESS, 0n, false, ""];
+                    : UNBOUND;
             }
             throw new Error(`unstubbed read ${functionName}`);
         }),

@@ -66,6 +66,7 @@ vi.mock("@/lib/registries/profileErasure", () => ({
 }));
 
 import { MemberLanding } from "@/components/members/MemberLanding";
+import { flushReads } from "../support/readStates";
 
 async function leave() {
     render(<MemberLanding />);
@@ -90,7 +91,7 @@ describe("MemberLanding — a failed read says so, shows no record and takes no 
     it("a failed registration read never redirects to register again, shows no record, and says the network could not be read", async () => {
         mocks.profile = { read: { status: "failed" }, refetch: () => Promise.resolve() };
         render(<MemberLanding />);
-        await new Promise((r) => setTimeout(r, 20));
+        await flushReads(20);
         expect(mocks.router.replace).not.toHaveBeenCalled();
         expect(screen.queryByText("Loading…")).toBeNull();
         expect(screen.queryByRole("button")).toBeNull();
@@ -111,7 +112,7 @@ describe("MemberLanding — a failed read says so, shows no record and takes no 
         mocks.account = { address: undefined, isConnected: false, status: "connecting" };
         mocks.profile = { read: { status: "pending" }, refetch: () => Promise.resolve() };
         render(<MemberLanding />);
-        await new Promise((r) => setTimeout(r, 20));
+        await flushReads(20);
         expect(mocks.router.replace).not.toHaveBeenCalled();
     });
 
@@ -126,7 +127,7 @@ describe("MemberLanding — a failed read says so, shows no record and takes no 
         mocks.profile = { read: { status: "present", value: { registered: false } }, refetch: () => Promise.resolve() };
         mocks.withdrawal = { ...mocks.withdrawal, pending: { status: "failed" } };
         render(<MemberLanding />);
-        await new Promise((r) => setTimeout(r, 20));
+        await flushReads(20);
         expect(mocks.router.replace).not.toHaveBeenCalled();
         expect(screen.getByTestId("member-read-failed")).toBeInTheDocument();
         expect(document.body.textContent).not.toMatch(/Loading…|held for you|To register again/);
@@ -141,7 +142,7 @@ describe("MemberLanding — a failed read says so, shows no record and takes no 
     ])("%s in flight: the loading line, and no record, no act, no line about the network and no redirect", async (_read, set) => {
         set();
         render(<MemberLanding />);
-        await new Promise((r) => setTimeout(r, 20));
+        await flushReads(20);
         expect(screen.getByText("Loading…")).toBeInTheDocument();
         expect(screen.queryByTestId("member-read-failed")).toBeNull();
         expect(screen.queryByRole("button")).toBeNull();
@@ -160,7 +161,7 @@ describe("MemberLanding — a failed read says so, shows no record and takes no 
     it("a profile document that fails to read shows no error text and no endless 'Loading profile…' heading", async () => {
         mocks.fetchProfile.mockRejectedValue(new Error("gateway timeout"));
         render(<MemberLanding />);
-        await new Promise((r) => setTimeout(r, 20));
+        await flushReads(20);
         expect(screen.queryByRole("alert")).toBeNull();
         expect(document.body.textContent).not.toMatch(/Loading profile|Couldn't/);
     });
@@ -168,7 +169,7 @@ describe("MemberLanding — a failed read says so, shows no record and takes no 
     it("a registration that names no profile URI shows the member's card with no 'Loading profile…' line, and reads no document", async () => {
         mocks.profile = { ...REGISTERED_MEMBER, read: { status: "present", value: { registered: true, metadataURI: "", registeredBlock: 1n } } };
         render(<MemberLanding />);
-        await new Promise((r) => setTimeout(r, 20));
+        await flushReads(20);
         expect(document.body.textContent).not.toMatch(/Loading profile/);
         expect(mocks.fetchProfile).not.toHaveBeenCalled();
     });

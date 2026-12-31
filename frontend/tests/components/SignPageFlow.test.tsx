@@ -200,6 +200,7 @@ import { gasPricedClient } from "../support/gasClient";
 import { chainTimeClient } from "../support/chainTimeMock";
 import { DEADLINE_PASSED_TEXT } from "@/lib/checkout/commitDeadline";
 import { processDesignRefusedText } from "@/lib/registries/useAgreementRegistry";
+import { flush as flushOnce } from "../support/readStates";
 
 // The act reads the chain's time again from the public client before an
 // approval leaves (`assertDeadlineStands`).
@@ -246,7 +247,7 @@ async function flush() {
     let last = "";
     let quiet = 0;
     for (let i = 0; i < 200 && quiet < 2; i++) {
-        await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+        await flushOnce();
         const now = document.body.innerHTML;
         quiet = now === last ? quiet + 1 : 0;
         last = now;
@@ -920,7 +921,7 @@ describe("/sign — sending a fully signed order checks what /orders checks", ()
         m.block = { timestamp: payload().commitment.commitDeadline + 1n };
         await openSigned();
         expect(screen.queryByTestId("btn-broadcast")).toBeNull();
-        expect(screen.getByTestId("sign-send-expired").textContent).toBe("Its deadline has passed on the chain, so this order can no longer be sent.");
+        expect(screen.getByTestId("sign-send-expired").textContent).toBe(DEADLINE_PASSED_TEXT);
     });
 
     it("is not offered while the chain's time cannot be read", async () => {
@@ -971,7 +972,7 @@ describe("/sign — sending a fully signed order checks what /orders checks", ()
         m.approved = [];
         await openSigned(order());
         expect(screen.queryByRole("button", { name: "approve the bond" })).toBeNull();
-        expect(screen.getByTestId("sign-counter-sign-expired").textContent).toBe("Its deadline has passed on the chain, so this order can no longer be sent.");
+        expect(screen.getByTestId("sign-counter-sign-expired").textContent).toBe(DEADLINE_PASSED_TEXT);
         expect(screen.queryByTestId("btn-counter-sign")).toBeNull();
         expect(screen.queryByTestId("btn-counter-sign-return")).toBeNull();
         expect(m.approved).toEqual([]);

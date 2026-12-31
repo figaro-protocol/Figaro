@@ -19,7 +19,7 @@
 import React from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import "../support/clauseSpecsLoaded";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import type { Agreement } from "@figaro-protocol/sdk";
 import { madeUpCommitment } from "../support/madeUpCommitment";
 
@@ -31,10 +31,9 @@ vi.mock("@/lib/registries/useClauseRegistry", async () =>
     (await import("../support/designerRegistriesMock")).knownClausesMock((clauseKey) => withdrawn.has(clauseKey.toLowerCase())));
 vi.mock("@/lib/core/useTokenDecimals", async () => (await import("../support/tokenDecimalsMock")).tokenDecimalsMock(18));
 
-import { AgreementDrawer } from "@/app/(tools)/processes/designer/_components/AgreementDrawer";
+import { renderDrawer } from "../support/drawer";
 import { ProcessDesignClausesPanel } from "@/app/(tools)/processes/designer/_components/ProcessDesignClausesPanel";
 import { AgreementReview } from "@/components/runtime/AgreementReview";
-import { createSyntheticRootOrder, startSyntheticSession } from "@/lib/designer/syntheticProcess";
 import { describeClause } from "@/lib/shared/clauseSpecSource";
 import { keyOf, primeClauseSpecs } from "../lib/primeClauseSpecs";
 
@@ -48,9 +47,7 @@ beforeAll(async () => {
 
 describe("a withdrawn clause leaves the offer for a new composition", () => {
     it("the designer's drawer offers the live clause and not the withdrawn one", () => {
-        const order = createSyntheticRootOrder(startSyntheticSession()).order;
-        render(<AgreementDrawer embedded order={order} onClose={() => {}} />);
-        fireEvent.click(screen.getByTestId("drawer-tab-registry"));
+        renderDrawer();
         expect(screen.getByTestId(`drawer-registry-clause-${keyOf("figaro-commerce")}`)).toBeTruthy();
         expect(screen.queryByTestId(`drawer-registry-clause-${keyOf("figaro-schedule")}`)).toBeNull();
     });

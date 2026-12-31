@@ -32,6 +32,7 @@ vi.mock("@/lib/shared/publicClient", () => ({
 
 import { useSecondHistoryReading } from "@/lib/core/useSecondHistoryReading";
 import { activeChain } from "@/lib/shared/chains";
+import { flushReads } from "../support/readStates";
 
 /** A wallet connector whose provider answers `eth_chainId` with `chainId`. */
 const connector = (chainId: number) => ({
@@ -66,7 +67,7 @@ describe("useSecondHistoryReading", () => {
         m.account = { connector: connector(activeChain.id + 1), status: "connected", chainId: activeChain.id + 1 };
         renderHook(() => useSecondHistoryReading());
         await waitFor(() => expect(m.set.length).toBeGreaterThan(0));
-        await new Promise((r) => setTimeout(r, 20));
+        await flushReads(20);
         expect(m.set.every((r) => r === null)).toBe(true);
     });
 
@@ -74,7 +75,7 @@ describe("useSecondHistoryReading", () => {
         m.override = "https://own.example/rpc";
         m.account = { connector: connector(activeChain.id), status: "connected", chainId: activeChain.id };
         renderHook(() => useSecondHistoryReading());
-        await new Promise((r) => setTimeout(r, 20));
+        await flushReads(20);
         expect(m.set).toEqual([null]);
         expect(m.asked).toBe(0);
     });

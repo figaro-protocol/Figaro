@@ -36,27 +36,40 @@ const HEAD = 100n;
 /** The chain every test reads; each test's own cache entry is its contract. */
 const CHAIN = 9100;
 
-/** A service that answers the logs at `blocks` for one contract, finalized
- *  at `finalized` (the head unless named), for chain `chain`; `throws` makes
- *  its log reads fail; `data` is what each log says. */
-function service(
-    address: `0x${string}`,
-    blocks: bigint[],
-    opts: { url?: string; throws?: boolean; chain?: number; finalized?: bigint; data?: `0x${string}` } = {},
-) {
+/** What a service holds: the blocks of its logs for one contract, its head
+ *  (`HEAD` unless named), the block it calls finalized (the head unless
+ *  named), its chain, and what each log says; `throws` makes its log reads fail. */
+interface Held { blocks: bigint[]; head?: bigint; throws?: boolean; chain?: number; finalized?: bigint; data?: `0x${string}` }
+
+/** A service at `url` that answers what `held` gives when it is asked. */
+function liveService(address: `0x${string}`, held: () => Held, url = "https://scan.example/rpc") {
+    const head = () => held().head ?? HEAD;
     return {
-        transport: { key: "http", url: opts.url ?? "https://scan.example/rpc" },
-        getBlockNumber: async () => HEAD,
-        getBlock: async () => ({ number: opts.finalized ?? HEAD }),
-        getChainId: async () => opts.chain ?? 0,
+        transport: { key: "http", url },
+        getBlockNumber: async () => head(),
+        getBlock: async () => ({ number: held().finalized ?? head() }),
+        getChainId: async () => held().chain ?? 0,
         getLogs: async ({ fromBlock, toBlock }: { fromBlock: bigint; toBlock: bigint }) => {
-            if (opts.throws) throw new Error("pruned history");
+            const { blocks, throws, data } = held();
+            if (throws) throw new Error("pruned history");
             return blocks
                 .filter((b) => b >= fromBlock && b <= toBlock)
-                .map((b) => ({ address, blockNumber: b, transactionHash: `0x${b.toString(16)}`, logIndex: 0, data: opts.data ?? "0x" }));
+                .map((b) => ({ address, blockNumber: b, transactionHash: `0x${b.toString(16)}`, logIndex: 0, data: data ?? "0x" }));
         },
     };
 }
+/** A service whose logs stand still. */
+const service = (address: `0x${string}`, blocks: bigint[], opts: Omit<Held, "blocks"> = {}) => liveService(address, () => ({ blocks, ...opts }));
+
+/** Connects a wallet whose own service is `client`. */
+const secondReader = (client: ReturnType<typeof service>) =>
+    setSecondHistoryReader({ id: "wallet", client: client as unknown as SecondHistoryReaderClient });
+
+/** The page's read of the contract's logs: for display, or for a party's `ownAct`. */
+const logsOf = async (address: `0x${string}`, options?: Parameters<typeof historyRead>[0]) =>
+    cachedGetLogs(CHAIN, { address, event, eventName: "E" }, await historyRead(options));
+/** The same read, as a page holds its state. */
+const pageRead = (address: `0x${string}`) => readNetwork("test", () => logsOf(address));
 
 let n = 0;
 /** A fresh contract per test, so no test resumes another's cache entry. */
@@ -68,10 +81,10 @@ describe("the second reading", () => {
     it("fails the read where the endpoint drops a log the wallet's service holds, and names that log", async () => {
         const address = contract();
         page.client = service(address, [20n, 30n]);
-        setSecondHistoryReader({ id: "wallet", client: service(address, [10n, 20n, 30n], { chain: CHAIN }) as unknown as SecondHistoryReaderClient });
-        const read = await readNetwork("test", async () => cachedGetLogs(CHAIN, { address, event, eventName: "E" }, await historyRead()));
+        secondReader(service(address, [10n, 20n, 30n], { chain: CHAIN }));
+        const read = await pageRead(address);
         expect(read.status).toBe("failed");
-        await expect(cachedGetLogs(CHAIN, { address, event, eventName: "E" }, await historyRead())).rejects.toBeInstanceOf(HistoryDisagreementError);
+        await expect(logsOf(address)).rejects.toBeInstanceOf(HistoryDisagreementError);
         const [found] = historyDisagreements();
         expect(found.contract).toBe(address);
         expect(found.report.verdict).toBe("diverge");
@@ -82,20 +95,20 @@ describe("the second reading", () => {
     it("gives a party's own act the endpoint's rows and still compares them, telling the page of a disagreement", async () => {
         const address = contract();
         page.client = service(address, [20n, 30n]);
-        setSecondHistoryReader({ id: "wallet", client: service(address, [10n, 20n, 30n], { chain: CHAIN }) as unknown as SecondHistoryReaderClient });
+        secondReader(service(address, [10n, 20n, 30n], { chain: CHAIN }));
         let told = 0;
         const stop = subscribeHistoryDisagreements(() => { told += 1; });
         try {
-            const rows = await cachedGetLogs(CHAIN, { address, event, eventName: "E" }, await historyRead({ ownAct: true }));
+            const rows = await logsOf(address, { ownAct: true });
             expect(rows.map((l) => l.blockNumber)).toEqual([20n, 30n]);
             await vi.waitFor(() => expect(historyDisagreements()).toHaveLength(1));
             expect(told).toBe(1);
             expect(historyDisagreements()[0].contract).toBe(address);
             // The same act read again still gets the endpoint's rows.
-            const again = await cachedGetLogs(CHAIN, { address, event, eventName: "E" }, await historyRead({ ownAct: true }));
+            const again = await logsOf(address, { ownAct: true });
             expect(again.map((l) => l.blockNumber)).toEqual([20n, 30n]);
             // A display read of the same entry fails.
-            await expect(cachedGetLogs(CHAIN, { address, event, eventName: "E" }, await historyRead())).rejects.toBeInstanceOf(HistoryDisagreementError);
+            await expect(logsOf(address)).rejects.toBeInstanceOf(HistoryDisagreementError);
         } finally {
             stop();
         }
@@ -105,32 +118,23 @@ describe("the second reading", () => {
         const address = contract();
         // A chain whose head and logs each step of the test sets.
         const chain = { head: 100n, page: [20n] as bigint[], second: [20n] as bigint[], secondThrows: false };
-        const at = (which: "page" | "second") => ({
-            transport: { key: "http", url: `https://${which}.example/rpc` },
-            getBlockNumber: async () => chain.head,
-            getBlock: async () => ({ number: chain.head }),
-            getChainId: async () => CHAIN,
-            getLogs: async ({ fromBlock, toBlock }: { fromBlock: bigint; toBlock: bigint }) => {
-                if (which === "second" && chain.secondThrows) throw new Error("pruned history");
-                return chain[which]
-                    .filter((b) => b >= fromBlock && b <= toBlock)
-                    .map((b) => ({ address, blockNumber: b, transactionHash: `0x${b.toString(16)}`, logIndex: 0, data: "0x" }));
-            },
-        });
+        const at = (which: "page" | "second") => liveService(address, () => ({
+            blocks: chain[which], head: chain.head, chain: CHAIN, throws: which === "second" && chain.secondThrows,
+        }), `https://${which}.example/rpc`);
         page.client = at("page");
-        setSecondHistoryReader({ id: "wallet", client: at("second") as unknown as SecondHistoryReaderClient });
+        secondReader(at("second"));
         // The two agree up to block 100, and that range is marked compared.
-        await expect(cachedGetLogs(CHAIN, { address, event, eventName: "E" }, await historyRead())).resolves.toHaveLength(1);
+        await expect(logsOf(address)).resolves.toHaveLength(1);
         // The chain restarts at block 40; the second service cannot answer then.
         chain.head = 40n;
         chain.secondThrows = true;
-        await expect(cachedGetLogs(CHAIN, { address, event, eventName: "E" }, await historyRead())).resolves.toHaveLength(1);
+        await expect(logsOf(address)).resolves.toHaveLength(1);
         // It grows past the old mark, and the second service holds a log
         // below that mark which the page's endpoint lacks.
         chain.head = 120n;
         chain.secondThrows = false;
         chain.second = [10n, 20n];
-        const read = await readNetwork("test", async () => cachedGetLogs(CHAIN, { address, event, eventName: "E" }, await historyRead()));
+        const read = await pageRead(address);
         expect(read.status).toBe("failed");
         expect(historyDisagreements()).toHaveLength(1);
     });
@@ -138,8 +142,8 @@ describe("the second reading", () => {
     it("leaves the read present, and says nothing, when the wallet's service cannot answer", async () => {
         const address = contract();
         page.client = service(address, [20n, 30n]);
-        setSecondHistoryReader({ id: "wallet", client: service(address, [], { throws: true, chain: CHAIN }) as unknown as SecondHistoryReaderClient });
-        const read = await readNetwork("test", async () => cachedGetLogs(CHAIN, { address, event, eventName: "E" }, await historyRead()));
+        secondReader(service(address, [], { throws: true, chain: CHAIN }));
+        const read = await pageRead(address);
         expect(read.status).toBe("present");
         expect(historyDisagreements()).toEqual([]);
     });
@@ -147,8 +151,8 @@ describe("the second reading", () => {
     it("leaves the read present when the two agree", async () => {
         const address = contract();
         page.client = service(address, [10n, 20n, 30n]);
-        setSecondHistoryReader({ id: "wallet", client: service(address, [10n, 20n, 30n], { chain: CHAIN }) as unknown as SecondHistoryReaderClient });
-        const read = await readNetwork("test", async () => cachedGetLogs(CHAIN, { address, event, eventName: "E" }, await historyRead()));
+        secondReader(service(address, [10n, 20n, 30n], { chain: CHAIN }));
+        const read = await pageRead(address);
         expect(read.status).toBe("present");
         expect(historyDisagreements()).toEqual([]);
     });
@@ -156,7 +160,7 @@ describe("the second reading", () => {
     it("compares nothing with no second reading: the endpoint's rows are the read", async () => {
         const address = contract();
         page.client = service(address, [20n, 30n]);
-        const rows = await cachedGetLogs(CHAIN, { address, event, eventName: "E" }, await historyRead());
+        const rows = await logsOf(address);
         expect(rows.map((l) => l.blockNumber)).toEqual([20n, 30n]);
         expect(historyDisagreements()).toEqual([]);
     });
@@ -164,8 +168,8 @@ describe("the second reading", () => {
     it("fails the read where the two place a log alike and give it other contents", async () => {
         const address = contract();
         page.client = service(address, [20n], { data: "0x01" });
-        setSecondHistoryReader({ id: "wallet", client: service(address, [20n], { chain: CHAIN, data: "0x02" }) as unknown as SecondHistoryReaderClient });
-        const read = await readNetwork("test", async () => cachedGetLogs(CHAIN, { address, event, eventName: "E" }, await historyRead()));
+        secondReader(service(address, [20n], { chain: CHAIN, data: "0x02" }));
+        const read = await pageRead(address);
         expect(read.status).toBe("failed");
         expect(historyDisagreements()).toHaveLength(1);
     });
@@ -173,8 +177,8 @@ describe("the second reading", () => {
     it("takes no reading from a wallet that answers for another chain", async () => {
         const address = contract();
         page.client = service(address, [20n, 30n]);
-        setSecondHistoryReader({ id: "wallet", client: service(address, [10n, 20n, 30n], { chain: CHAIN + 1 }) as unknown as SecondHistoryReaderClient });
-        const read = await readNetwork("test", async () => cachedGetLogs(CHAIN, { address, event, eventName: "E" }, await historyRead()));
+        secondReader(service(address, [10n, 20n, 30n], { chain: CHAIN + 1 }));
+        const read = await pageRead(address);
         expect(read.status).toBe("present");
         expect(historyDisagreements()).toEqual([]);
     });
@@ -182,8 +186,8 @@ describe("the second reading", () => {
     it("compares only up to the block the page's endpoint calls finalized", async () => {
         const address = contract();
         page.client = service(address, [20n], { finalized: 50n });
-        setSecondHistoryReader({ id: "wallet", client: service(address, [20n, 60n], { chain: CHAIN }) as unknown as SecondHistoryReaderClient });
-        const read = await readNetwork("test", async () => cachedGetLogs(CHAIN, { address, event, eventName: "E" }, await historyRead()));
+        secondReader(service(address, [20n, 60n], { chain: CHAIN }));
+        const read = await pageRead(address);
         expect(read.status).toBe("present");
         expect(historyDisagreements()).toEqual([]);
     });
@@ -191,10 +195,10 @@ describe("the second reading", () => {
     it("forgets a disagreement when the wallet goes, so the read is present again", async () => {
         const address = contract();
         page.client = service(address, [20n, 30n]);
-        setSecondHistoryReader({ id: "wallet", client: service(address, [10n, 20n, 30n], { chain: CHAIN }) as unknown as SecondHistoryReaderClient });
-        await expect(cachedGetLogs(CHAIN, { address, event, eventName: "E" }, await historyRead())).rejects.toBeInstanceOf(HistoryDisagreementError);
+        secondReader(service(address, [10n, 20n, 30n], { chain: CHAIN }));
+        await expect(logsOf(address)).rejects.toBeInstanceOf(HistoryDisagreementError);
         setSecondHistoryReader(null);
         expect(historyDisagreements()).toEqual([]);
-        await expect(cachedGetLogs(CHAIN, { address, event, eventName: "E" }, await historyRead())).resolves.toHaveLength(2);
+        await expect(logsOf(address)).resolves.toHaveLength(2);
     });
 });

@@ -32,6 +32,9 @@ export const publishedBy = (author: string, processDesignHash: `0x${string}` = H
 /** The account that registered the process design. */
 export const AUTHOR = ANVIL_ACCOUNTS[1];
 
+/** The row the list of keys answers for the design: `author`'s live registration, or one whose stake is withdrawn. */
+export const bindingOf = (author: string = AUTHOR, withdrawn = false) => [author, 1n, withdrawn, "ipfs://a"];
+
 /** What the page reads beside the list of keys; a test replaces a field and puts it back. */
 export const view = {
     /** What `usePublishedProcessDesigns` answers. */

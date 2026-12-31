@@ -27,6 +27,7 @@ vi.mock("@/lib/composability/swapFunding", () => ({
 }));
 
 import { useFundingMargin } from "@/lib/composability/useFundingMargin";
+import { flushReads } from "../support/readStates";
 
 const TOKEN = `0x${"1a".repeat(20)}` as `0x${string}`;
 const BOND_TOKEN = `0x${"cc".repeat(20)}` as `0x${string}`;
@@ -61,7 +62,7 @@ describe("useFundingMargin", () => {
     it("quotes nothing while no funding token is chosen or the bond is unknown", async () => {
         renderHook(() => useFundingMargin({ party: PARTY, token: BOND_TOKEN, fundingToken: null, fundingSymbol: "" }).marginFor(2_000n));
         renderHook(() => useFundingMargin({ party: PARTY, token: BOND_TOKEN, fundingToken: TOKEN, fundingSymbol: "AAA" }).marginFor(null));
-        await new Promise((r) => setTimeout(r, 0));
+        await flushReads();
         expect(h.quotes).toEqual([]);
     });
 });

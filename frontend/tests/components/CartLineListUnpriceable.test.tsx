@@ -8,8 +8,7 @@ import React from "react";
 import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { CartLineList } from "@/components/runtime/CartLineList";
-
-const line = (price: string) => ({ catalogItemId: "i1", name: "Sample", price, quantity: 2 });
+import { sampleLine } from "../support/memberCatalog";
 
 describe("CartLineList — an unpriceable line shows no figure", () => {
     it.each([
@@ -17,7 +16,7 @@ describe("CartLineList — an unpriceable line shows no figure", () => {
         ["a fraction finer than 6 decimals", "1.0000005"],
         ["a grouped figure", "1,000"],
     ])("%s: no line figure and no subtotal", (_case, price) => {
-        render(<CartLineList items={[line(price)]} decimals={6} tokenSymbol="TKN" showSubtotal />);
+        render(<CartLineList items={[sampleLine(price, 2)]} decimals={6} tokenSymbol="TKN" showSubtotal />);
         expect(screen.getByTestId("cart-line-i1").textContent).not.toMatch(/TKN/);
         expect(screen.getByTestId("cart-subtotal").textContent).toBe("");
     });

@@ -41,6 +41,7 @@ vi.mock("@/lib/registries/processDesignChoices", () => ({ useProcessDesignChoice
 import { readCorpus } from "../support/readCorpus";
 import { drawMarkets, overlayRows, processRowsForMarket } from "@/lib/data/explorer";
 import { DataExplorer } from "@/components/data/DataExplorer";
+import { flushReads } from "../support/readStates";
 
 /** Each address answers its own `Attestation` logs; every other read answers nothing. */
 function emitters(byAddress: Readonly<Record<string, readonly FixtureLog[]>>) {
@@ -55,7 +56,7 @@ async function renderAttestationLayer() {
     params.current = new URLSearchParams("view=overlays");
     render(<DataExplorer />);
     await waitFor(() => expect(screen.getByTestId("corpus-line")).toBeTruthy());
-    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+    await act(() => flushReads());
     return {
         corpusLine: screen.getByTestId("corpus-line").textContent ?? "",
         overlayCount: screen.getByTestId("overlay-count").textContent ?? "",

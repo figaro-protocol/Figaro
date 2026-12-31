@@ -6,7 +6,7 @@
  * scoping are. Beside it, the two wallets of a ceremony between a seller
  * and a buyer, and each one's channel signer.
  */
-import { vi } from "vitest";
+import { expect, vi } from "vitest";
 import { CHAIN_ID, CORE } from "./parties";
 import type { PrivateKeyAccount } from "viem/accounts";
 import {
@@ -15,6 +15,7 @@ import {
     type HandoffChannel,
     type HandoffDeployment,
 } from "@figaro-protocol/sdk/handoff";
+import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 import type { SignChannelAuth } from "@/lib/data/handoff/ceremony";
 import { MEMBER_ACCOUNTS } from "./signedSealingKey";
 
@@ -75,4 +76,10 @@ export function connectedWallet(account: PrivateKeyAccount) {
         signMessage: ({ message }: { message: string }) => account.signMessage({ message }),
         signTypedData: (typed: unknown) => account.signTypedData(typed as Parameters<typeof account.signTypedData>[0]),
     };
+}
+
+/** A blob sealed to `reader` opens to absence, never an exception, for an eavesdropper (a fresh keypair at another address), and for the reader once it is corrupted. */
+export async function expectAbsenceOnWrongKeyOrBlob(decrypt: (opened: { myAddress: string; blobB64: string }) => Promise<unknown>, reader: string, blobB64: string) {
+    expect(await decrypt({ myAddress: ANVIL_ACCOUNTS[5], blobB64 })).toBeNull();
+    expect(await decrypt({ myAddress: reader, blobB64: blobB64.slice(0, -4) + "AAAA" })).toBeNull();
 }

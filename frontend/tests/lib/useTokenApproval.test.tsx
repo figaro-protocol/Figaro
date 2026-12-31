@@ -28,23 +28,27 @@ const OWNER = `0x${"0a".repeat(20)}` as `0x${string}`;
 const SPENDER = `0x${"5b".repeat(20)}` as `0x${string}`;
 const APPROVE_TX = `0x${"77".repeat(32)}` as `0x${string}`;
 
+/** The hook over the owner's approval of the spender on the token; `over` replaces one of the three. */
+const approval = (over: Partial<Parameters<typeof useTokenApproval>[0]> = {}) =>
+    renderHook(() => useTokenApproval({ tokenAddress: TOKEN, owner: OWNER, spender: SPENDER, ...over }));
+
 beforeEach(resetApprovalWagmi);
 
 describe("useTokenApproval — what it reads and writes", () => {
     it("reads the owner's allowance for the spender on the token", () => {
-        renderHook(() => useTokenApproval({ tokenAddress: TOKEN, owner: OWNER, spender: SPENDER }));
+        approval();
         expect(approvalWagmi.readConfigs.at(-1)).toMatchObject({
             address: TOKEN, abi: ERC20_ABI, functionName: "allowance", args: [OWNER, SPENDER], query: { enabled: true },
         });
     });
 
     it("reads nothing until the owner and the token are known", () => {
-        renderHook(() => useTokenApproval({ tokenAddress: TOKEN, owner: undefined, spender: SPENDER }));
+        approval({ owner: undefined });
         expect(approvalWagmi.readConfigs.at(-1)).toMatchObject({ query: { enabled: false } });
     });
 
     it("simulates approve(spender, amount) on the token, then sends it on the page's chain", async () => {
-        const { result } = renderHook(() => useTokenApproval({ tokenAddress: TOKEN, owner: OWNER, spender: SPENDER }));
+        const { result } = approval();
         await act(async () => { await result.current.approve(1234n); });
         const call = { address: TOKEN, abi: ERC20_ABI, functionName: "approve", args: [SPENDER, 1234n] };
         expect(approvalWagmi.simulateContract).toHaveBeenCalledTimes(1);
@@ -60,29 +64,29 @@ describe("useTokenApproval — what it reads and writes", () => {
     });
 
     it("names the approve call it sends, as the owner, for a gas cost read before the send", () => {
-        const { result } = renderHook(() => useTokenApproval({ tokenAddress: TOKEN, owner: OWNER, spender: SPENDER }));
+        const { result } = approval();
         expect(result.current.approveCall(1234n)).toEqual({ address: TOKEN, abi: ERC20_ABI, functionName: "approve", args: [SPENDER, 1234n], account: OWNER });
-        const { result: noOwner } = renderHook(() => useTokenApproval({ tokenAddress: TOKEN, owner: undefined, spender: SPENDER }));
+        const { result: noOwner } = approval({ owner: undefined });
         expect(noOwner.current.approveCall(1234n)).toBeNull();
     });
 
     it("a simulation that reverts sends nothing and is the approval's error", async () => {
         approvalWagmi.simulateContract = vi.fn(async () => { throw new Error("execution reverted"); });
-        const { result } = renderHook(() => useTokenApproval({ tokenAddress: TOKEN, owner: OWNER, spender: SPENDER }));
+        const { result } = approval();
         await act(async () => { await result.current.approve(1234n); });
         expect(approvalWagmi.writeContract).not.toHaveBeenCalled();
         expect(result.current.isApproveError).toBe(true);
     });
 
     it("sends nothing with no token", async () => {
-        const { result } = renderHook(() => useTokenApproval({ tokenAddress: undefined, owner: OWNER, spender: SPENDER }));
+        const { result } = approval({ tokenAddress: undefined });
         await expect(result.current.approve(1234n)).resolves.toBeUndefined();
         expect(approvalWagmi.simulateContract).not.toHaveBeenCalled();
         expect(approvalWagmi.writeContract).not.toHaveBeenCalled();
     });
 
     it("with the spender not yet known: nothing is read, and approve sends nothing", async () => {
-        const { result } = renderHook(() => useTokenApproval({ tokenAddress: TOKEN, owner: OWNER, spender: undefined }));
+        const { result } = approval({ spender: undefined });
         expect(approvalWagmi.readConfigs.at(-1)).toMatchObject({ query: { enabled: false } });
         await act(async () => { await result.current.approve(1234n); });
         expect(approvalWagmi.simulateContract).not.toHaveBeenCalled();
@@ -90,7 +94,7 @@ describe("useTokenApproval — what it reads and writes", () => {
     });
 
     it("with no owner to simulate as, approve sends nothing and is the approval's error", async () => {
-        const { result } = renderHook(() => useTokenApproval({ tokenAddress: TOKEN, owner: undefined, spender: SPENDER }));
+        const { result } = approval({ owner: undefined });
         await act(async () => { await result.current.approve(1234n); });
         expect(approvalWagmi.writeContract).not.toHaveBeenCalled();
         expect(result.current.isApproveError).toBe(true);
@@ -100,7 +104,7 @@ describe("useTokenApproval — what it reads and writes", () => {
         approvalWagmi.simulateContract = vi.fn()
             .mockRejectedValueOnce(new Error("execution reverted"))
             .mockResolvedValueOnce({});
-        const { result } = renderHook(() => useTokenApproval({ tokenAddress: TOKEN, owner: OWNER, spender: SPENDER }));
+        const { result } = approval();
         await act(async () => { await result.current.approve(1234n); });
         expect(result.current.isApproveError).toBe(true);
         await act(async () => { await result.current.approve(1234n); });
@@ -111,7 +115,7 @@ describe("useTokenApproval — what it reads and writes", () => {
 
     it("waits for the receipt of the approve it sent", () => {
         approvalWagmi.write = { data: APPROVE_TX, isPending: false, isError: false };
-        renderHook(() => useTokenApproval({ tokenAddress: TOKEN, owner: OWNER, spender: SPENDER }));
+        approval();
         expect(approvalWagmi.receiptConfigs.at(-1)).toEqual({ hash: APPROVE_TX });
     });
 });
@@ -119,7 +123,7 @@ describe("useTokenApproval — what it reads and writes", () => {
 describe("useTokenApproval — the approval's outcome is the receipt's status", () => {
     it("a success receipt is the success, and the allowance is read again", () => {
         approvalWagmi.receipt = { data: { status: "success" }, isLoading: false, isSuccess: true, isError: false };
-        const { result } = renderHook(() => useTokenApproval({ tokenAddress: TOKEN, owner: OWNER, spender: SPENDER }));
+        const { result } = approval();
         expect(result.current.isApproveSuccess).toBe(true);
         expect(result.current.isApproveError).toBe(false);
         expect(approvalWagmi.allowance.refetch).toHaveBeenCalled();
@@ -127,7 +131,7 @@ describe("useTokenApproval — the approval's outcome is the receipt's status", 
 
     it("a reverted receipt is the error, never the success, and reads nothing again", () => {
         approvalWagmi.receipt = { data: { status: "reverted" }, isLoading: false, isSuccess: true, isError: false };
-        const { result } = renderHook(() => useTokenApproval({ tokenAddress: TOKEN, owner: OWNER, spender: SPENDER }));
+        const { result } = approval();
         expect(result.current.isApproveSuccess).toBe(false);
         expect(result.current.isApproveError).toBe(true);
         expect(approvalWagmi.allowance.refetch).not.toHaveBeenCalled();
@@ -135,14 +139,14 @@ describe("useTokenApproval — the approval's outcome is the receipt's status", 
 
     it("a refused send and an unreadable receipt are each the error", () => {
         approvalWagmi.write = { data: undefined, isPending: false, isError: true };
-        expect(renderHook(() => useTokenApproval({ tokenAddress: TOKEN, owner: OWNER, spender: SPENDER })).result.current.isApproveError).toBe(true);
+        expect(approval().result.current.isApproveError).toBe(true);
         approvalWagmi.write = { data: APPROVE_TX, isPending: false, isError: false };
         approvalWagmi.receipt = { data: undefined, isLoading: false, isSuccess: false, isError: true };
-        expect(renderHook(() => useTokenApproval({ tokenAddress: TOKEN, owner: OWNER, spender: SPENDER })).result.current.isApproveError).toBe(true);
+        expect(approval().result.current.isApproveError).toBe(true);
     });
 
     it("needs an approval while the allowance is unknown or short, not once it covers the amount", () => {
-        const { result, rerender } = renderHook(() => useTokenApproval({ tokenAddress: TOKEN, owner: OWNER, spender: SPENDER }));
+        const { result, rerender } = approval();
         expect(result.current.needsApproval(10n)).toBe(true);
         approvalWagmi.allowance = { ...approvalWagmi.allowance, data: 9n, isFetched: true };
         rerender();

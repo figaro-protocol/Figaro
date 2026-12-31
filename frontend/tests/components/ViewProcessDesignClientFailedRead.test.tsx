@@ -8,7 +8,7 @@
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../support/clauseSpecsLoaded";
-import { AUTHOR, HASH, SLUG, publishedBy, view } from "../support/designerViewPage";
+import { AUTHOR, HASH, SLUG, publishedBy, view, bindingOf } from "../support/designerViewPage";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { keccak256, stringToBytes } from "viem";
 import { ERROR_TEXT, flush } from "../support/readStates";
@@ -47,7 +47,7 @@ describe("ViewProcessDesignClient — a failed binding read surfaces no process 
     });
 
     it("bindings read answers: the author is offered the reclaim", async () => {
-        mocks.readContract.mockResolvedValue([AUTHOR, 1n, false, "ipfs://a"]);
+        mocks.readContract.mockResolvedValue(bindingOf());
         render(<ViewProcessDesignClient slug={SLUG} />);
         expect(await screen.findByTestId("view-withdraw-button")).toBeInTheDocument();
     });
@@ -55,7 +55,7 @@ describe("ViewProcessDesignClient — a failed binding read surfaces no process 
     it("no wallet, read present: the published process design's name shows, and no prompt to connect stands in for it", async () => {
         mocks.connected = false;
         try {
-            mocks.readContract.mockResolvedValue([AUTHOR, 1n, false, "ipfs://a"]);
+            mocks.readContract.mockResolvedValue(bindingOf());
             const { container } = render(<ViewProcessDesignClient slug={SLUG} />);
             await screen.findByText("Point of sale", undefined, { timeout: 15_000 });
             // The reclaim is the designer's write: offered to no one without a wallet.
@@ -127,7 +127,7 @@ describe("ViewProcessDesignClient — a process design the SDK refuses", () => {
     it("says the design is refused and the SDK's reason, shows nothing of the design, and never the line of a failed read", async () => {
         view.published = publishedBy(AUTHOR, REFUSED);
         view.hydrate = () => hydrateOrReject(design, async () => registered);
-        mocks.readContract.mockReset().mockResolvedValue([AUTHOR, 1n, false, "ipfs://a"]);
+        mocks.readContract.mockReset().mockResolvedValue(bindingOf());
         const { container } = render(<ViewProcessDesignClient slug={deriveProcessDesignSlug(REFUSED)} />);
         const line = await screen.findByTestId("process-design-view-refused");
         expect(line.textContent).toBe(
@@ -150,7 +150,7 @@ describe("ViewProcessDesignClient — the reclaim follows the binding the list o
     const OTHER = ANVIL_ACCOUNTS[2];
 
     it("asks the list of keys for this process design under the process design kind", async () => {
-        mocks.readContract.mockReset().mockResolvedValue([AUTHOR, 1n, false, "ipfs://a"]);
+        mocks.readContract.mockReset().mockResolvedValue(bindingOf());
         render(<ViewProcessDesignClient slug={SLUG} />);
         await screen.findByTestId("view-withdraw-button");
         expect(mocks.readContract.mock.calls.map(([call]) => ({ address: call.address, functionName: call.functionName, args: call.args }))).toEqual([{
@@ -161,7 +161,7 @@ describe("ViewProcessDesignClient — the reclaim follows the binding the list o
     });
 
     it("a stake the binding says is withdrawn: the reclaim is closed and sends nothing", async () => {
-        mocks.readContract.mockReset().mockResolvedValue([AUTHOR, 1n, true, "ipfs://a"]);
+        mocks.readContract.mockReset().mockResolvedValue(bindingOf(AUTHOR, true));
         view.withdraw.mockReset();
         render(<ViewProcessDesignClient slug={SLUG} />);
         const button = await screen.findByTestId("view-withdraw-button");
@@ -172,7 +172,7 @@ describe("ViewProcessDesignClient — the reclaim follows the binding the list o
     });
 
     it("a binding whose designer of record is another wallet: no reclaim for the wallet the event names", async () => {
-        mocks.readContract.mockReset().mockResolvedValue([OTHER, 1n, false, "ipfs://a"]);
+        mocks.readContract.mockReset().mockResolvedValue(bindingOf(OTHER));
         render(<ViewProcessDesignClient slug={SLUG} />);
         await screen.findByTestId("view-fork-button");
         expect(screen.queryByTestId("view-withdraw-button")).toBeNull();
@@ -182,7 +182,7 @@ describe("ViewProcessDesignClient — the reclaim follows the binding the list o
         const before = view.gate;
         view.gate = { status: "failed" };
         try {
-            mocks.readContract.mockReset().mockResolvedValue([AUTHOR, 1n, false, "ipfs://a"]);
+            mocks.readContract.mockReset().mockResolvedValue(bindingOf());
             render(<ViewProcessDesignClient slug={SLUG} />);
             await screen.findByTestId("view-fork-button");
             expect(screen.queryByTestId("view-withdraw-button")).toBeNull();
@@ -192,7 +192,7 @@ describe("ViewProcessDesignClient — the reclaim follows the binding the list o
     });
 
     it("a standing stake: the click requests the withdrawal of this process design's hash, and the stake then reads as locked for the wait", async () => {
-        mocks.readContract.mockReset().mockResolvedValue([AUTHOR, 1n, false, "ipfs://a"]);
+        mocks.readContract.mockReset().mockResolvedValue(bindingOf());
         view.withdraw.mockReset().mockResolvedValue(undefined);
         view.claim.mockReset();
         const before = view.release;
@@ -212,7 +212,7 @@ describe("ViewProcessDesignClient — the reclaim follows the binding the list o
     });
 
     it("a requested stake past its wait: the click claims it and sends no second request", async () => {
-        mocks.readContract.mockReset().mockResolvedValue([AUTHOR, 1n, true, "ipfs://a"]);
+        mocks.readContract.mockReset().mockResolvedValue(bindingOf(AUTHOR, true));
         view.withdraw.mockReset();
         view.claim.mockReset().mockResolvedValue(undefined);
         const before = view.release;
@@ -232,14 +232,14 @@ describe("ViewProcessDesignClient — the reclaim follows the binding the list o
     // The view's reclaim is the registries' one reclaim (`ReclaimStake`): the
     // same title and the same failure line as a clause's or an agreement's row.
     it("an open reclaim says what withdrawing does: the process design leaves new compositions", async () => {
-        mocks.readContract.mockReset().mockResolvedValue([AUTHOR, 1n, false, "ipfs://a"]);
+        mocks.readContract.mockReset().mockResolvedValue(bindingOf());
         render(<ViewProcessDesignClient slug={SLUG} />);
         const button = await screen.findByTestId("view-withdraw-button");
         expect(button.title).toBe("Withdraw this process design and ask for your registration stake back. The binding stays anchored and the process design de-surfaces for new compositions at once; the stake is paid to you in a second step, after the withdrawal cooldown.");
     });
 
     it("a reclaim that throws something with no message: the failure line says the reclaim failed, in a page strip", async () => {
-        mocks.readContract.mockReset().mockResolvedValue([AUTHOR, 1n, false, "ipfs://a"]);
+        mocks.readContract.mockReset().mockResolvedValue(bindingOf());
         view.withdraw.mockReset().mockRejectedValue({ code: 4001 });
         render(<ViewProcessDesignClient slug={SLUG} />);
         fireEvent.click(await screen.findByTestId("view-withdraw-button"));

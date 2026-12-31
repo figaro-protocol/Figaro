@@ -8,18 +8,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { mockAwareHttp } from "@/lib/shared/mockTransport";
 import { readNetwork } from "@/lib/shared/networkRead";
-
-const RPC_URL = "http://127.0.0.1:8545";
+import { LOCAL_RPC, freshTab } from "../support/scanEndpoint";
 
 beforeEach(() => {
-    window.sessionStorage.clear();
-    vi.unstubAllGlobals();
+    freshTab();
     // The node is down: every fetch fails at the network layer.
     vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("fetch failed"); }));
 });
 
 function liveTransport() {
-    return mockAwareHttp(RPC_URL, { retryCount: 0 })({ chain: undefined, retryCount: 0 });
+    return mockAwareHttp(LOCAL_RPC, { retryCount: 0 })({ chain: undefined, retryCount: 0 });
 }
 
 describe("mockAwareHttp — an unreachable RPC is an error", () => {
