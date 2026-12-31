@@ -15,7 +15,7 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
-### Duplicates in the SDK's tests, the SDK's source and the contracts' tests
+### Duplicates in the SDK's tests, the SDK's source, the contracts' tests and the browser tests
 
 Step 5 of the plan, from the classification of every recorded repeat. No behaviour of the SDK or of
 a contract changes.
@@ -36,6 +36,11 @@ a contract changes.
   `_requireVerifierInputs` in `script/DeployBase.s.sol`, with every printed line unchanged;
   `AnvilAccounts.first20`; `MockERC20Rebasing` extends `MockERC20`, so a short allowance reverts
   with OpenZeppelin's error. No test was deleted.
+- **The browser tests.** The trade steps, balance checks, chain and profile reads, the members'
+  wizard steps, seeding, the designer's canvas steps and the wallet set-up that many specs typed
+  each have one home in `frontend/tests/e2e/devnet-steps.ts` and `devnet-helpers.ts`. No test was
+  deleted; the suite holds the same 124 tests. Several specs gained a check between commits, and a
+  missing deployment address now fails a spec where it read as empty.
 
 ### The SDK's open faults from the mutation readings; duplicates in the site, the scripts and the proof files
 
