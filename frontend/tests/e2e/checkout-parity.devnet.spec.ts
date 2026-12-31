@@ -42,11 +42,10 @@ import { test, expect } from './devnet-multi-test';
 import { formatUnits, parseUnits, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
-    LOCAL_ANVIL, RPC_URL, confirmAgreementPreviews, fillFreelancerChainCheckout, findFreelancerChainProcessDesign, keyOf,
+    confirmAgreementPreviews, fillFreelancerChainCheckout, findFreelancerChainProcessDesign, keyOf,
     primeRegisteredClauseSpecs, waitForConnected, publishSealingKeys, anchoredProcessDesign, profileBinds,
 } from './devnet-helpers';
-import { attachLocalSigner } from './local-signer';
-import { committedOrders, openCheckout, placeOrder, sendSealed, resolveProcess, specKey, tokenDecimals, tokenSymbol, seedOneItemSeller, fundDevnetWallets, coreTokenBalances, contributorBreakdown, processBalances, acceptCommitted } from './devnet-steps';
+import { committedOrders, openCheckout, placeOrder, sendSealed, resolveProcess, specKey, tokenDecimals, tokenSymbol, seedOneItemSeller, coreTokenBalances, contributorBreakdown, processBalances, acceptCommitted, fundAndAttach } from './devnet-steps';
 
 
 const BUYER_KEY = specKey('checkout-parity.devnet.spec.ts', 'buyer');
@@ -73,11 +72,7 @@ test.describe('CHECKOUT PARITY — every seller, the bound process design, every
 
         const buyer = privateKeyToAccount(BUYER_KEY);
         const [lead, ...contributors] = SELLERS;
-        await fundDevnetWallets([buyer.address, ...SELLERS.map((s) => s.address)]);
-        await attachLocalSigner(page.context(), {
-            accounts: [buyer, ...SELLERS.map((s) => privateKeyToAccount(s.key))],
-            chain: LOCAL_ANVIL, rpcUrl: RPC_URL, defaultAccount: buyer.address,
-        });
+        await fundAndAttach(page, [buyer, ...SELLERS.map((s) => privateKeyToAccount(s.key))]);
 
         // ── THE PROCESS DESIGN, from the chain: the reference found by shape, then
         //    hydrated (every agreement read by key and verified). ──

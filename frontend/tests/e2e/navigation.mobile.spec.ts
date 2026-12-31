@@ -220,17 +220,16 @@ test.describe('The shell hydrates cleanly — no React error on load', () => {
     /** React's hydration failures, minified (#418/#423/#425) or not. */
     const REACT_HYDRATION = /Minified React error #(418|423|425)|Hydration failed|did not match|Text content does not match/i;
 
-    test('the home page loads with no React error in the console', async ({ page }) => {
-        const errors = await consoleErrorsOnLoad(page, '/');
-        expect(errors.filter((e) => REACT_HYDRATION.test(e)), 'no hydration error').toEqual([]);
-        expect(errors, `the home page load logged: ${errors.join(' | ')}`).toEqual([]);
-    });
-
-    test('a working-groups tag page loads with no React error in the console', async ({ page }) => {
+    for (const [what, url] of [
+        ['the home page', '/'],
         // A deep tag page: exercises the breadcrumb <nav> beside the hero's
-        // lead <p> — the nesting the HTML parser is least forgiving about.
-        const errors = await consoleErrorsOnLoad(page, '/working-groups/for/accounting-and-audit');
-        expect(errors.filter((e) => REACT_HYDRATION.test(e)), 'no hydration error').toEqual([]);
-        expect(errors, `the tag page load logged: ${errors.join(' | ')}`).toEqual([]);
-    });
+        // lead <p>, the nesting the HTML parser is least forgiving about.
+        ['a working-groups tag page', '/working-groups/for/accounting-and-audit'],
+    ] as const) {
+        test(`${what} loads with no React error in the console`, async ({ page }) => {
+            const errors = await consoleErrorsOnLoad(page, url);
+            expect(errors.filter((e) => REACT_HYDRATION.test(e)), 'no hydration error').toEqual([]);
+            expect(errors, `the load of ${what} logged: ${errors.join(' | ')}`).toEqual([]);
+        });
+    }
 });

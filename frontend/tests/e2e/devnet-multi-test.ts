@@ -33,9 +33,7 @@ export const test = base.extend<{ page: Page }>({
     // Playwright hands the fixture's value on through the second argument; it
     // is named `provide`, since a `use` name reads as a React hook to lint.
     page: async ({ page }, provide) => {
-        await page.addInitScript({ path: multiInjectPath });
-        acceptDialogs(page);
-        attachConsoleCapture(page);
+        await wireWallet(page);
         await provide(page);
     },
 });
@@ -45,8 +43,15 @@ export const test = base.extend<{ page: Page }>({
  * resolve, a withdrawal, a draft's deletion). Playwright dismisses a dialog no
  * handler accepts, which would stop the act the test is driving.
  */
-export function acceptDialogs(page: Page): void {
+function acceptDialogs(page: Page): void {
     page.on('dialog', (dialog) => { void dialog.accept().catch(() => {}); });
+}
+
+/** `page` holds the injected multi-account wallet, accepts the site's dialogs, and writes its console to the capture file when one is named. */
+export async function wireWallet(page: Page): Promise<void> {
+    await page.addInitScript({ path: multiInjectPath });
+    acceptDialogs(page);
+    attachConsoleCapture(page);
 }
 
 /**
@@ -95,8 +100,7 @@ function attachConsoleCapture(page: Page): void {
  */
 export async function newWalletPage(context: BrowserContext): Promise<Page> {
     const p = await context.newPage();
-    await p.addInitScript({ path: multiInjectPath });
-    acceptDialogs(p);
+    await wireWallet(p);
     return p;
 }
 

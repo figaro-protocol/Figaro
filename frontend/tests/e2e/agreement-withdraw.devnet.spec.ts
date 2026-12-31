@@ -59,14 +59,13 @@ import { test, expect, gotoAsWallet, ANVIL_ACCOUNTS } from './devnet-multi-test'
 import { type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
-    readAgreementBinding, waitForConnected, RPC_URL, LOCAL_ANVIL,
+    readAgreementBinding, waitForConnected, 
     canvasOrders, localPublicClient, keyRegistryAddress, registeredKeys, openOrderAgreements, DESIGNER_HUB_PATH, openNewDesign,
     anchoredProcessDesign, profileBinds, composeClauseOn,
 } from './devnet-helpers';
-import { attachLocalSigner } from './local-signer';
 import { makeProbeSpec, publishProbeProcessDesign, registerProbeClause, probeStageField } from './probeProcessDesign';
 import { AGREEMENT_KIND } from '@figaro-protocol/sdk';
-import { committedOrders, registerAgreementFromDrawer, resolveProcess, specKey, stakeBaseline, expectForeignInFlightCaveat, seedOneItemSeller, fundDevnetWallets, reclaimStake, expectStakeReclaimed, placeSealedOrder, acceptCommitted, expectReclaimHeldInFlight } from './devnet-steps';
+import { committedOrders, registerAgreementFromDrawer, resolveProcess, specKey, stakeBaseline, expectForeignInFlightCaveat, seedOneItemSeller, reclaimStake, expectStakeReclaimed, placeSealedOrder, acceptCommitted, expectReclaimHeldInFlight, fundAndAttach } from './devnet-steps';
 
 
 // anvil[9] — the agreement DESIGNER. Anvil launches 47 unlocked accounts
@@ -210,10 +209,7 @@ test.describe('The list of keys (agreement kind) withdraw — the designer recla
         // The designer is the buyer: the gate verifies only an order its own
         // wallet took part in (the agreement pointer is that wallet's own).
         const buyer = designer;
-        await fundDevnetWallets([designer.address, seller.address]);
-        await attachLocalSigner(page.context(), {
-            accounts: [designer, seller], chain: LOCAL_ANVIL, rpcUrl: RPC_URL, defaultAccount: designer.address,
-        });
+        await fundAndAttach(page, [designer, seller]);
 
         // ── PUBLISH: the designer publishes a process design carrying a per-run
         //    probe clause through the canvas; the publish registers the

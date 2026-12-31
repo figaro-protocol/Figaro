@@ -20,10 +20,9 @@ import {
 import { privateKeyToAccount } from 'viem/accounts';
 import type { Page } from '@playwright/test';
 import { expect } from './devnet-multi-test';
-import { pinClauseSpec, publishOrAdoptReviewed, reviewDraft, canvasOrders, keyRegistryAddress, readKeyBinding, openNewDesign, registrationDeposit, composeClauseOn, expectNoEmptyNodes, soleCheckoutField } from './devnet-helpers';
+import { pinClauseSpec, publishOrAdoptReviewed, reviewDraft, canvasOrders, keyRegistryAddress, readKeyBinding, openNewDesign, registrationDeposit, composeClauseOn, expectNoEmptyNodes, soleCheckoutField, sendAs } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { KEY_REGISTRY_ABI, CLAUSE_KIND } from '@figaro-protocol/sdk';
-import { sendAs } from './devnet-steps';
 
 const PROBE_VERSION = 1;
 

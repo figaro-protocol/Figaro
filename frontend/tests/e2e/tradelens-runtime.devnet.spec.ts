@@ -34,8 +34,9 @@ import {
     ladderLabelsOf, primeRegisteredClauseSpecs, standAtDeliveryDevice,
 } from './devnet-helpers';
 import {
-    C, CARRIER, COMMIT_ORDER, CUSTOMS, DEVICE, FORWARDER, INLAND, INSPECTOR, PRICES, SHIPPER, TRADELENS_BUYER as BUYER, findTradelensProcessDesign, signTradelensChain, echoPageErrors,
+    C, CARRIER, COMMIT_ORDER, CUSTOMS, DEVICE, FORWARDER, INLAND, INSPECTOR, PRICES, SHIPPER, TRADELENS_BUYER as BUYER, findTradelensProcessDesign, signTradelensChain,
 } from './tradelensScenario';
+import { echoPageErrors } from './test-helpers';
 import { committedOrders, walkLadderStages, resolveProcess, witnessInput, mintTestTokens, attestations, openOrderPage, witnessCapability, witnessExecute, openAuditEvidence, expectEvidenceLeaves, orderAcceptor, processBalances } from './devnet-steps';
 
 // Clause keys (`C`) are located by the names their specs carry, over the

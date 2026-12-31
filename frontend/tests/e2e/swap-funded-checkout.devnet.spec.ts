@@ -41,12 +41,12 @@ import { calculateBonds } from '@figaro-protocol/sdk';
 import { projectResolutionGraph, projectValueFlow, readFundingLegs, type SwapLeg, type VenueEvent } from '@figaro-protocol/sdk/derive';
 import {
     latestMemberProfileURI, localPublicClient, readLocalDeploymentConfig, setVenueRate, swapCoordinatorStated, publishSealingKeys,
-    committedThrough, venueRate, pinnedCatalogOf, readOrderEvents,
+    committedThrough, venueRate, pinnedCatalogOf, readOrderEvents, sendAs,
 } from './devnet-helpers';
 import { formatToken } from '@/lib/shared/utils';
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from '../anvilAccounts';
 import type { Page } from '@playwright/test';
-import { TEST_TOKEN_ABI, acceptNextOrder, resolveProcess, sendSealed, nextCommitted, openCheckout, tokenBalance, tokenDecimals, sendAs, mintTestTokens, committedOrders, placeOrder, confirmPreview, openSign, pickFundingToken, readTranslation, expectSwapClause, counterSign, fundBondFromToken, tradeBalances, expectCommitSucceeded } from './devnet-steps';
+import { TEST_TOKEN_ABI, acceptNextOrder, resolveProcess, sendSealed, nextCommitted, openCheckout, tokenBalance, tokenDecimals, mintTestTokens, committedOrders, placeOrder, confirmPreview, openSign, pickFundingToken, readTranslation, expectSwapClause, counterSign, fundBondFromToken, tradeBalances, expectCommitSucceeded } from './devnet-steps';
 import { WIZARD_MEMBER } from './test-helpers';
 
 

@@ -37,14 +37,13 @@ import {
     PROCESS_DESIGN_KIND, agreementLeaves, calculateBonds, computeProvenanceLeaf, decodeProvenanceContent, deriveProcessDesignSlug, 
     provenanceLeafBytes,
 } from '@figaro-protocol/sdk';
-import { ERC20_ABI } from '@/lib/core/contracts';
 import {
-    E2E_CHAIN, assertPinnedInIpfs, readAgreementBinding, readLocalDeploymentConfig, referenceProcessDesignSlug, referenceProcessDesignHash, isBindingOf, 
+    E2E_CHAIN, assertPinnedInIpfs, readAgreementBinding, referenceProcessDesignSlug, referenceProcessDesignHash, isBindingOf, 
     primeRegisteredClauseSpecs, publishSealingKeys, clearStorageKeepingSealingKeys, localPublicClient, isRegisteredMember, readKeyBinding,
     latestMemberProfileURI, DELIVERY_DEVICE, fillPosCheckout,
-    sellerProcessDesignRows, advanceToReview, registrationDeposit, fetchPinnedJson, pinnedCatalogOf, pinnedAgreement, wizardNext, uncheckAll, boundDesignBoxes, checkDesignRow, publishProfile,
+    sellerProcessDesignRows, advanceToReview, registrationDeposit, fetchPinnedJson, pinnedCatalogOf, pinnedAgreement, wizardNext, uncheckAll, boundDesignBoxes, checkDesignRow, publishProfile, deployed,
 } from './devnet-helpers';
-import { ITEM_PRICE, SMOKE_TRADE_TIMEOUT, expectSmokeWalletsFunded, openSmokeContext, selfFundSmokeGas, smokeParties, smokeSellerAccepts } from './live-order-shared';
+import { ITEM_PRICE, SMOKE_TRADE_TIMEOUT, expectSmokeWalletsFunded, openSmokeContext, selfFundSmokeGas, smokeParties, smokeSellerAccepts, smokeDenomination } from './live-order-shared';
 import { mintTestTokens, placeOrder, confirmPreview, sendSealed, addToCartButton, cartToCheckout, clickResolve, auditCashflowRows, tradeBalances, committedOrders, resolvedProcesses } from './devnet-steps';
 
 // Clause keys are located by the names their specs carry (`keyOf`), over
@@ -57,17 +56,11 @@ test.describe('LIVE ORDER — a public deployment traded through the real UI', (
     test.setTimeout(SMOKE_TRADE_TIMEOUT);
 
     test('member registers via the wizard → buyer orders → seller accepts → buyer resolves → audit', async ({}, testInfo) => {
-        const config = readLocalDeploymentConfig();
-        const core = config.figaroCore as Hex;
-        const token = config.tokenAddress as Hex;
-        const membersRegistry = config.membersRegistry as Hex;
-        if (!core || !token || !membersRegistry) {
-            throw new Error(`deployment record incomplete for ${E2E_CHAIN}: core=${core} token=${token} members=${membersRegistry}`);
-        }
+        const { tokenAddress: token, membersRegistry } = deployed('figaroCore', 'tokenAddress', 'membersRegistry');
         const { seller, buyer } = smokeParties();
         const publicClient = localPublicClient();
-        const decimals = Number(await publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'decimals' }));
-        const symbol = String(await publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'symbol' }));
+        const denomination = await smokeDenomination();
+        const { decimals, symbol } = denomination;
         const price = parseUnits(ITEM_PRICE, decimals);
         const { buyerBond, sellerBond } = calculateBonds(price, price);
         const stake = await registrationDeposit(membersRegistry);
@@ -85,7 +78,6 @@ test.describe('LIVE ORDER — a public deployment traded through the real UI', (
             await mintTestTokens([seller.address], need.sellerToken * 10n, token);
             await mintTestTokens([buyer.address], need.buyerToken * 10n, token);
         }
-        const denomination = { address: token, decimals, symbol };
         await expectSmokeWalletsFunded('fund the smoke wallets first', [
             { party: 'seller', who: seller.address, needs: need.sellerEth },
             { party: 'buyer', who: buyer.address, needs: need.buyerEth },

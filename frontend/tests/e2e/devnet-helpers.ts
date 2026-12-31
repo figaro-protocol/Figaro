@@ -253,6 +253,14 @@ async function sendFromGasWallet(send: (wallet: ReturnType<typeof gasWallet>, no
 /** `account`'s wallet client on the local chain. */
 export const walletOf = (account: PrivateKeyAccount) => createWalletClient({ account, chain: LOCAL_ANVIL, transport: http(RPC_URL) });
 
+/** `who` sends one contract call, with `value` of the chain's own token when the call takes a payment, and it succeeds on the chain. */
+export async function sendAs(who: PrivateKeyAccount, call: Parameters<ReturnType<typeof walletOf>['writeContract']>[0], value?: bigint) {
+    const sent = value === undefined ? call : { ...call, value } as unknown as typeof call;
+    const receipt = await localPublicClient().waitForTransactionReceipt({ hash: await walletOf(who).writeContract(sent) });
+    expect(receipt.status, `${String(call.functionName)} succeeded`).toBe('success');
+    return receipt;
+}
+
 function gasWallet() {
     return walletOf(privateKeyToAccount(ANVIL_KEYS[4] as `0x${string}`));
 }
@@ -303,10 +311,10 @@ export function localPublicClient() {
 }
 
 /** The key registry the site reads: the one its environment names, else the deployment record's. */
-export const keyRegistryAddress = (): Hex => (process.env.NEXT_PUBLIC_KEY_REGISTRY ?? readLocalDeploymentConfig().keyRegistry ?? '') as Hex;
+export const keyRegistryAddress = (): Hex => (process.env.NEXT_PUBLIC_KEY_REGISTRY || deployed('keyRegistry').keyRegistry) as Hex;
 
 /** The members registry the site reads: the one its environment names, else the deployment record's. */
-export const membersRegistryAddress = (): Hex => (process.env.NEXT_PUBLIC_MEMBERS_REGISTRY ?? readLocalDeploymentConfig().membersRegistry ?? '') as Hex;
+export const membersRegistryAddress = (): Hex => (process.env.NEXT_PUBLIC_MEMBERS_REGISTRY || deployed('membersRegistry').membersRegistry) as Hex;
 
 /** Whether `member` holds a live registration deposit on the members registry (`registered`), read from the chain. */
 export const isRegisteredMember = (member: Hex): Promise<boolean> =>
@@ -451,6 +459,14 @@ export function readLocalDeploymentConfig(): DeploymentConfig {
     return config;
 }
 
+/** The addresses the deployment holds under `names`: a spec fails here, by name, when the deployment holds none under one of them. */
+export function deployed<Name extends keyof DeploymentConfig>(...names: Name[]): Record<Name, Hex> {
+    const config = readLocalDeploymentConfig();
+    return Object.fromEntries(names.map((name) => {
+        expect(config[name], `the ${E2E_CHAIN} deployment names its ${name} (on the devnet, run ./scripts/deploy-local.sh)`).toMatch(/^0x[0-9a-fA-F]{40}$/);
+        return [name, config[name]];
+    })) as Record<Name, Hex>;
+}
 
 // Specs never call evm_snapshot/evm_revert (lint-no-devnet-revert): devnet is
 // a mainnet REHEARSAL, so specs leave their state on-chain and stay idempotent
@@ -520,9 +536,6 @@ export async function seedRegisteredMember(opts: {
     profile: SeedMemberProfile;
 }): Promise<SeededSeller> {
     const membersRegistry = membersRegistryAddress();
-    if (!membersRegistry) {
-        throw new Error('NEXT_PUBLIC_MEMBERS_REGISTRY not set — run ./deploy-local.sh');
-    }
 
     const seller = privateKeyToAccount(opts.walletKey);
 
@@ -535,36 +548,16 @@ export async function seedRegisteredMember(opts: {
     };
     const { cid, uri: profileURI } = await pinJSONToIPFS(profileDoc);
 
-    const publicClient = localPublicClient();
-    const sellerClient = walletOf(seller);
     // Idempotent on the PERSISTED devnet: `register` reverts AlreadyRegistered
     // for a wallet that holds a live registration, so a re-run goes through
     // `updateProfile` (profile updates are by design). Whether it does is the
     // registry's own `registered` view, the condition both calls check.
-    if (await isRegisteredMember(seller.address)) {
-        // account = the ACCOUNT OBJECT, not the address: viem then signs
-        // locally and broadcasts raw, so the helper works for any walletKey —
-        // an address-only account asks the node to sign, which only succeeds
-        // for anvil's own unlocked (globally shared) accounts.
-        const { request } = await publicClient.simulateContract({
-            account: seller,
-            address: membersRegistry,
-            abi: MEMBERS_REGISTRY_ABI,
-            functionName: 'updateProfile',
-            args: [profileURI],
-        });
-        await publicClient.waitForTransactionReceipt({ hash: await sellerClient.writeContract(request) });
-    } else {
-        const { request } = await publicClient.simulateContract({
-            account: seller,
-            address: membersRegistry,
-            abi: MEMBERS_REGISTRY_ABI,
-            functionName: 'register',
-            args: [profileURI],
-            value: await registrationDeposit(membersRegistry),
-        });
-        await publicClient.waitForTransactionReceipt({ hash: await sellerClient.writeContract(request) });
-    }
+    const registered = await isRegisteredMember(seller.address);
+    await sendAs(
+        seller,
+        { address: membersRegistry, abi: MEMBERS_REGISTRY_ABI, functionName: registered ? 'updateProfile' : 'register', args: [profileURI] },
+        registered ? undefined : await registrationDeposit(membersRegistry),
+    );
 
     return {
         address: seller.address as `0x${string}`,

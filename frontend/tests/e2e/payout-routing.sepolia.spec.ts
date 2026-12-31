@@ -29,9 +29,9 @@ import { expect, test } from '@playwright/test';
 import { formatUnits, keccak256, parseUnits, stringToHex, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { ERC20_ABI } from '@/lib/core/contracts';
-import { E2E_CHAIN, deployPayoutRoutingStandIn, namePayoutRoutingContract, readLocalDeploymentConfig, scanContractEvents, localPublicClient, clearStorageKeepingSealingKeys, routeTwoLegs } from './devnet-helpers';
+import { E2E_CHAIN, deployPayoutRoutingStandIn, namePayoutRoutingContract, scanContractEvents, localPublicClient, clearStorageKeepingSealingKeys, routeTwoLegs, deployed } from './devnet-helpers';
 import { tokenBalance, committedOrders, resolvedProcesses } from './devnet-steps';
-import { openSmokeContext, smokeParties } from './live-order-shared';
+import { openSmokeContext, smokeParties, smokeDenomination } from './live-order-shared';
 
 /** The seller's earmarked sub-account for one purpose — a key DERIVED from the
  *  seller's own key and a label, so the seller controls it and nothing leaves
@@ -49,17 +49,13 @@ test.describe('PAYOUT ROUTING — a resolved seller routes receipts through the 
     test.setTimeout(E2E_CHAIN === 'sepolia' ? 900_000 : 300_000);
 
     test('two earmarked legs, one atomic disperse — each leg lands exactly, the seller pays exactly the total', async ({}, testInfo) => {
-        const config = readLocalDeploymentConfig();
-        const core = config.figaroCore as Hex;
-        const token = config.tokenAddress as Hex;
-        if (!core || !token) throw new Error(`deployment record incomplete for ${E2E_CHAIN}: core=${core} token=${token}`);
+        const { tokenAddress: token } = deployed('figaroCore', 'tokenAddress');
         const payoutRouter = (process.env.E2E_PAYOUT_ROUTING_CONTRACT as Hex | undefined)
             || (E2E_CHAIN === 'sepolia' ? SELLERS_CHOICE_ON_SEPOLIA : await deployPayoutRoutingStandIn());
         const { keys, seller, buyer } = smokeParties();
         const publicClient = localPublicClient();
         const balanceOf = (who: Hex) => tokenBalance(token, who);
-        const decimals = await publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'decimals' }) as number;
-        const symbol = await publicClient.readContract({ address: token, abi: ERC20_ABI, functionName: 'symbol' }) as string;
+        const { decimals, symbol } = await smokeDenomination();
 
         // The composed contract, by behavior not by existence: its bytecode
         // carries the selector the panel calls (the canonical Disperse's).

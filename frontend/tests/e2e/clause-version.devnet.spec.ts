@@ -19,6 +19,7 @@
 import { test, expect } from './devnet-multi-test';
 import { CLAUSE_KIND } from '@figaro-protocol/sdk';
 import { makeProbeSpec, registerProbeClause } from './probeProcessDesign';
+import { echoPageErrors } from './test-helpers';
 import { readAgreementBinding, publishOrAdoptReviewed, composeCommerceOn, reviewDraft, readKeyBinding, registryClause, canvasOrders, openNewDesign, anchoredProcessDesign } from './devnet-helpers';
 
 
@@ -29,11 +30,7 @@ test.describe('clause lookalike (devnet)', () => {
         // Surface browser-side read failures in the test output — the loaded
         // gate turns a cold-cache publish into a disabled button, and the
         // console names WHY the registry read failed.
-        page.on('console', (msg) => {
-            if (msg.type() === 'warning' || msg.type() === 'error') {
-                console.log(`[browser ${msg.type()}]`, msg.text().slice(0, 300));
-            }
-        });
+        echoPageErrors(page, 'clause-version');
         const nonce = `${Date.now()}`;
         const clauseId = `figaro-probe-lookalike-${nonce}`;
         const title = `Lookalike probe ${nonce}`;
