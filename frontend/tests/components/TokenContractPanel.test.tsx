@@ -112,7 +112,7 @@ describe("TokenContractPanel — each degree of a finding", () => {
         expect(declared).toContain("Calls an account's code on a transfer (fact)");
         expect(declared).toContain(`the ERC-1820 registry names ${TOKEN} as this token's ERC-777 implementer`);
         expect(ran).toContain("a simulated transfer ran code set at the account they reached.");
-        expect(depends).toContain("a simulated transferFrom went through with no code at the sender and the recipient, and reverted with code set at them.");
+        expect(depends).toContain("a simulated transferFrom went through with no code at the sender and the recipient, and was refused with code set at them: it reverted or answered false.");
         for (const line of [declared, ran, depends]) {
             expect(line).toContain("a party's own code can refuse a transfer of this token");
             expect(line).toContain("the whole process stays open with every bond locked");

@@ -181,7 +181,7 @@ function findingLine(
                 ? `the ERC-1820 registry names ${f.implementer} as this token's ERC-777 implementer, and an ERC-777 transfer calls the hooks its sender and its recipient registered.`
                 : f.how === "code-ran"
                     ? `a simulated ${f.leg} ran code set at the ${f.party === "sender" ? "account the tokens left" : "account they reached"}.`
-                    : `a simulated ${f.leg} went through with no code at the sender and the recipient, and reverted with code set at them.`;
+                    : `a simulated ${f.leg} went through with no code at the sender and the recipient, and was refused with code set at them: it reverted or answered false.`;
             return `${read} An account with a private key can carry code (EIP-7702), so a party's own code can refuse a transfer of this token. A commit it refuses is not made, and while a payee's code refuses its payment, ${staysOpen}`;
         }
     }
