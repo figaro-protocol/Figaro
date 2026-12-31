@@ -640,6 +640,9 @@ SeqOf(S) == CHOOSE s \in [1..Cardinality(S) -> S] : Range(s) = S
 Orders(S) == {s \in [1..Cardinality(S) -> S] : Range(s) = S}
 Without(s, S) == SelectSeq(s, LAMBDA x : x \notin S)
 Min(x, y) == IF x < y THEN x ELSE y
+\* No operation `o` depends on is among `gone`, and none was dead-lettered
+\* before: nothing `o` was filtered behind has died.
+NoDepAmong(o, gone) == \A d \in DDep[o] : d \notin gone /\ dead[d] = "no"
 
 \* Two operations touch a common process.
 Linked(x, y) == DTouch[x] \cap DTouch[y] # {}
@@ -802,8 +805,7 @@ DDrain ==
         /\ lastDrain' = [retried |-> taken \cap deferred # {},
                          leftQueued |-> SubSeq(q1, n + 1, Len(q1)) # <<>>]
         /\ early' = (early \/ \E o \in exp : ~pastWindow(o) /\ behind[o] \cap exp = {})
-        /\ cutShort' = (cutShort \/ \E o \in exp \cap DHonest :
-                           ~pastWindow(o) /\ \A d \in DDep[o] : d \notin exp /\ dead[d] = "no")
+        /\ cutShort' = (cutShort \/ \E o \in exp \cap DHonest : ~pastWindow(o) /\ NoDepAmong(o, exp))
         /\ stranded' = (stranded \/ \E o \in deferred \ exp : behind[o] \cap exp # {})
         \* The records die with the operation.
         /\ sightSet' = sightSet \ exp
@@ -883,7 +885,7 @@ DForm ==
             /\ early' = (early \/ \E o \in overdue \cup followers :
                             ~pastWindow(o) /\ edges[o] \cap gone = {})
             /\ cutShort' = (cutShort \/ \E o \in (overdue \cup followers) \cap DHonest :
-                               ~pastWindow(o) /\ \A d \in DDep[o] : d \notin gone /\ dead[d] = "no")
+                               ~pastWindow(o) /\ NoDepAmong(o, gone))
             /\ stranded' = (stranded \/ \E o \in deferred \cup defer : edges[o] \cap gone # {})
             /\ sight' = [o \in DOps |-> IF o \in defer /\ o \notin sightSet THEN now
                                        ELSE IF o \in keptSight THEN sight[o]

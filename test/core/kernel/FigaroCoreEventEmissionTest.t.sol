@@ -62,7 +62,7 @@ contract FigaroCore_EventEmission is FigaroCoreFixture {
             commitDeadline: commitDeadline_
         });
         assertEq(
-            keccak256(abi.encodePacked(log.topics[2], CommitmentTypes.hashStruct(rebuilt))),
+            SigningTestHelper.orderHashIn(log.topics[2], rebuilt),
             log.topics[1],
             "the commitment rebuilt from the event hashes to the event's order hash"
         );

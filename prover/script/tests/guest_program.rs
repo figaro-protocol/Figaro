@@ -14,7 +14,7 @@ use alloy_primitives::{keccak256, B256};
 use figaro_kernel::kernel::apply_batch_with_state;
 use figaro_kernel::state::KernelState;
 use figaro_kernel::types::{KernelError, KernelOp, PublicValues};
-use figaro_prove_test::{build_canonical_batch_input, execute_guest};
+use figaro_prove_test::{build_canonical_batch_input, canonical_guest_input, execute_guest};
 use figaro_test_support::{
     commitment_digest, domain, high_s_twin, point_address, BUYER, CHAIN_ID, CORE,
 };
@@ -80,8 +80,7 @@ async fn guest_program_rejects_corrupt_buyer_signature_on_commit() {
     // gate at the guest layer.
     // The witness is built from the valid batch; the guest's input is then
     // corrupted, as a dishonest prover would hand it over.
-    let mut input = figaro_kernel::kernel::guest_input(&build_canonical_batch_input())
-        .expect("the canonical batch's witness");
+    let mut input = canonical_guest_input();
     if let KernelOp::Commit { buyer_sig, .. } = &mut input.operations[0] {
         buyer_sig.r = B256::ZERO;
     } else {
@@ -136,8 +135,7 @@ async fn guest_program_rejects_the_high_s_twin_of_the_buyer_signature() {
     // (`ECDSAInvalidSignatureS`), so the guest, running on SP1's patched
     // `ecdsa`/`k256`, must refuse it too: a guest that accepted it would
     // commit exactly the canonical batch's public values.
-    let mut input = figaro_kernel::kernel::guest_input(&build_canonical_batch_input())
-        .expect("the canonical batch's witness");
+    let mut input = canonical_guest_input();
     if let KernelOp::Commit { buyer_sig, .. } = &mut input.operations[0] {
         // `high_s_twin` holds that the canonical signature is low-s and its
         // twin high-s.
@@ -175,8 +173,7 @@ async fn guest_program_rejects_a_witness_whose_leaf_the_agreement_does_not_hold(
     // signature, so a dishonest prover may swap its clauseData hash; the
     // leaf it names is then no leaf of the signed agreement, and the batch
     // must die.
-    let mut input = figaro_kernel::kernel::guest_input(&build_canonical_batch_input())
-        .expect("the canonical batch's witness");
+    let mut input = canonical_guest_input();
     match &mut input.operations[1] {
         KernelOp::AttestAsSeller { proof, .. } => {
             proof.clause_data_hash = keccak256(b"a clause the agreement does not hold")

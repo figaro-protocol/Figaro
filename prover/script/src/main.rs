@@ -16,14 +16,13 @@
 //!                        Cargo.toml) to fit consumer-machine memory.
 
 use figaro_kernel::types::PublicValues;
-use figaro_prove_test::{build_canonical_batch_input, execute_guest, guest_elf, guest_stdin};
+use figaro_prove_test::{canonical_guest_input, execute_guest, guest_elf, guest_stdin};
 use figaro_test_support::{CHAIN_ID, CORE};
 use sp1_sdk::{self, HashableKey, Prover, ProverClient, ProvingKey};
 
 #[tokio::main]
 async fn main() {
-    let guest = figaro_kernel::kernel::guest_input(&build_canonical_batch_input())
-        .expect("the canonical batch's witness");
+    let guest = canonical_guest_input();
 
     // The ELF, and the input as the guest reads it.
     let elf = guest_elf();

@@ -503,7 +503,7 @@ contract FigaroCoreTest is FigaroCoreFixture {
             CommitmentTypes.Commitment[] memory list = _pick(o, _idx(0, 1, 2));
             CommitmentTypes.Commitment memory foreign = other[place % 2];
             list[place] = foreign;
-            _expectRefused(pid, h, list, _notCommitted(keccak256(abi.encodePacked(pid, foreign.hashStruct()))));
+            _expectRefused(pid, h, list, _notCommitted(SigningTestHelper.orderHashIn(pid, foreign)));
         }
         assertEq(core.orderStatus(otherHashes[0]), 1, "the other root still committed");
         assertEq(core.orderStatus(otherHashes[1]), 1, "the other sub-order still committed");
