@@ -18,8 +18,9 @@
  * The set below is kept in lockstep with the deployment record and the docs
  * recipe.
  */
-import { sha256, isAddress } from "viem";
+import { sha256 } from "viem";
 import { pageRecord } from "@/lib/shared/chains";
+import { isValidAddress } from "@/lib/shared/evm";
 
 // fingerprint-fields:start
 const OPERATIVE_FIELDS = [
@@ -41,7 +42,7 @@ function canonicalSerialization(): string | null {
     const lines: string[] = [];
     for (const field of OPERATIVE_FIELDS) {
         const value = record[field];
-        if (!value || !isAddress(value, { strict: false })) continue;
+        if (!value || !isValidAddress(value)) continue;
         lines.push(`${field}=${value.toLowerCase()}`);
     }
     if (lines.length !== OPERATIVE_FIELDS.length) return null;

@@ -4,17 +4,16 @@
  *
  * These are the SDK-local `as*` primitives. The SDK is a standalone
  * package whose only runtime dependency is `viem`, so it cannot import
- * the frontend leaf; address validity is checked with viem's `isAddress`
- * in the same non-strict mode the frontend uses (format-only: accepts lowercase, valid checksum, and
- * mixed-case-with-bad-checksum). Error messages are byte-identical to the
+ * the frontend leaf;
+ * an address is checked by its form alone (`isAddressHex`: lowercase, valid
+ * checksum, and mixed-case-with-bad-checksum all pass). Error messages are byte-identical to the
  * frontend primitives so a document that parsed there parses here.
  *
  * Each helper raises `Error("<path> must be …")` on failure, where `path`
  * is a JSON-pointer-style breadcrumb passed by the caller.
  */
 
-import { isAddress } from "viem";
-import { isBytes32Hex, isPlainRecord } from "./types.js";
+import { isAddressHex, isBytes32Hex, isPlainRecord } from "./types.js";
 
 export type UnknownRecord = Record<string, unknown>;
 
@@ -75,12 +74,10 @@ export function asEnum<T extends string>(value: unknown, allowed: Set<T>, path: 
 
 export function asAddress(value: unknown, path: string): `0x${string}` {
     const address = asString(value, path);
-    // Format-only, matching the frontend's `isValidAddress`
-    // (viem `isAddress(addr, { strict: false })`).
-    if (!isAddress(address, { strict: false })) {
+    if (!isAddressHex(address)) {
         throw new Error(`${path} must be a 20-byte hex address.`);
     }
-    return address as `0x${string}`;
+    return address;
 }
 
 export function asOptionalAddress(value: unknown, path: string): `0x${string}` | undefined {
