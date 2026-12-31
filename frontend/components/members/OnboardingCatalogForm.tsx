@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { extractErrorMessage } from "@/lib/shared/errors";
-import Link from "@/components/shared/Link";
 import {
     isDecimalAmountString,
     listRateQuantitySources,

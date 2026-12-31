@@ -26,7 +26,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import "../support/partyContracts";
-import { CORE, VERIFIER, BUYER, SELLER, TOKEN } from "../support/parties";
+import { VERIFIER, BUYER, SELLER, TOKEN } from "../support/parties";
 import { walletRecord } from "@figaro-protocol/sdk/derive";
 import { resolvedTradeLogs, word, type FixtureLog } from "./__fixtures__/coreLogs";
 import { cachedGetLogsMock } from "../support/graphCorpusNet";

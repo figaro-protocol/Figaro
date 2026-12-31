@@ -32,7 +32,6 @@ import { requestAddressDetail } from "@/lib/data/handoff/addressDetail";
 import { decryptCeremonyBlob, sendCeremonyBlob } from "@/lib/data/handoff/ceremony";
 import { BUYER_ACCOUNT, SELLER_ACCOUNT, buyerSign, expectAbsenceOnWrongKeyOrBlob, recordingChannel, sellerSign } from "../support/recordingChannel";
 import { authoredSpec } from "./primeClauseSpecs";
-import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 
 const SELLER = SELLER_ACCOUNT.address;
 const BUYER = BUYER_ACCOUNT.address;

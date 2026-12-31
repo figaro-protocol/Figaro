@@ -14,7 +14,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import "../support/partyContractsResolved";
-import { COORDINATOR, CORE, VERIFIER, BUYER, SELLER } from "../support/parties";
+import { COORDINATOR, CORE, BUYER, SELLER } from "../support/parties";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { orderCommittedLog, word } from "./__fixtures__/coreLogs";
 import { loadedDesign } from "../support/processDesignChoice";

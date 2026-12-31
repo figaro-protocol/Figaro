@@ -23,7 +23,6 @@ import { keccak256, toHex } from "viem";
 import { verifyHandoffMessage, type AuthenticatedEcdhMessage } from "@figaro-protocol/sdk/handoff";
 import { BUYER_ACCOUNT, SELLER_ACCOUNT, TEST_DEPLOYMENT, asWireMessage, buyerSign, expectAbsenceOnWrongKeyOrBlob, recordingChannel, sellerSign } from "../support/recordingChannel";
 import { narrow } from "../../../test/fixtures/narrow";
-import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 
 const SELLER = SELLER_ACCOUNT.address;
 const BUYER = BUYER_ACCOUNT.address;

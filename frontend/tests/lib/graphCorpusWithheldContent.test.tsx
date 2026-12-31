@@ -18,7 +18,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import "../support/partyContractsResolved";
 import "../support/noAnalyst";
 import "../support/noProcessDesigns";
-import { COORDINATOR, CORE, VERIFIER } from "../support/parties";
+import { COORDINATOR, VERIFIER } from "../support/parties";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { attestationLog, word } from "./__fixtures__/coreLogs";
 import { ATTESTED_CLAUSE as CLAUSE, batchedAttestation as withheldB, cachedGetLogsMock, CLIENT, directAttestation as withheldA } from "../support/graphCorpusNet";

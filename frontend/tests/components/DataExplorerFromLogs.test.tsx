@@ -13,7 +13,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import "../support/partyContracts";
 import "../support/noAnalyst";
 import "../support/noProcessDesigns";
-import { BUYER, CORE, ORDER, PROCESS, SELLER, VERIFIER } from "../support/parties";
+import { BUYER, CORE, ORDER, PROCESS, SELLER } from "../support/parties";
 import { render, screen } from "@testing-library/react";
 import { resolvedTradeLogs, word, type FixtureLog } from "../lib/__fixtures__/coreLogs";
 import { cachedGetLogsMock } from "../support/graphCorpusNet";
