@@ -72,6 +72,7 @@ import { isProgram } from "./run-as-program.mjs";
 import { takeFlag } from "./cli-args.mjs";
 import { DEVNET_RPC_URL } from "./devnet-rpc.mjs";
 import { chainOf } from "./chain-of.mjs";
+import { noCode } from "./no-code.mjs";
 
 // A node that answers 429 (or a JSON-RPC rate-limit error) is asked again, at
 // most five attempts in all: four waits of 1, 2, 4 and 8 seconds, 15 s at most.
@@ -152,7 +153,7 @@ const waitOf = (releaseAt, now) => (releaseAt <= now
 
 /** The shape whose every identifying member the code holds, or null. */
 export function shapeOf(code) {
-    if (!code || code === "0x") return null;
+    if (noCode(code)) return null;
     for (const shape of SHAPES) {
         const fns = identifying(shape);
         if (!fns.every((f) => codePushes(code, toFunctionSelector(f)))) continue;

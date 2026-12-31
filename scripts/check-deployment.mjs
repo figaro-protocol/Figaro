@@ -90,6 +90,7 @@ import { fingerprintCheck, statedAbsent } from "./check-deployment-fingerprint.m
 import { checkHeldValues, fetchContent } from "./check-deployment-held-values.mjs";
 import { checkReleaseRevision } from "./check-release-revision.mjs";
 import { takeFlag } from "./cli-args.mjs";
+import { noCode } from "./no-code.mjs";
 import { DEVNET_RPC_URL } from "./devnet-rpc.mjs";
 import { DEPLOYMENT_LINKS, STATED_CONSTANTS, maskImmutables } from "../sdk/src/releaseCode.ts";
 import { CONTRACTS } from "./release-code-lib.mjs";
@@ -147,7 +148,7 @@ async function holdsCode(address, name) {
     const a = artifact(name);
     if (!a) return `no artifact for ${name} under ${artifactsDir}`;
     const onChain = await client.getCode({ address });
-    if (!onChain || onChain === "0x") return "no code at the address";
+    if (noCode(onChain)) return "no code at the address";
     const compiled = a.deployedBytecode;
     if (onChain.length !== compiled.object.length) {
         return `the code is ${(onChain.length - 2) / 2} bytes; ${name} as compiled is ${(compiled.object.length - 2) / 2}`;
@@ -246,7 +247,7 @@ async function main() {
         }
         if (!address) { bad(key, "missing from the record"); continue; }
         const code = await client.getCode({ address });
-        if (!code || code === "0x") { bad(`${key} (${address})`, "no code"); continue; }
+        if (noCode(code)) { bad(`${key} (${address})`, "no code"); continue; }
         if (artifactsDir) {
             const why = await holdsCode(address, name);
             if (why) bad(`${key} is ${name}`, why); else ok(`${key} is ${name} as compiled`);

@@ -66,13 +66,17 @@ require "$PAPER" "$(tsx "$(field "m.bonds.seller.latex")")" "seller bond (paper)
 require "$PAPER" "$(tsx "$(field "m.bonds.seller.chain")")" "seller bond at position i (paper)"
 require "$PAPER" "$(tsx "$(field "m.payoffs.buyer_resolve_net.latex")")" "buyer net resolve payoff (paper)"
 require "$PAPER" "$(tsx "$(field "m.gap.latex")")" "deterrent gap (paper)"
-for cell in "$(field "m.outcomes.latex[0][0]")" "$(field "m.outcomes.latex[0][1]")" "$(field "m.outcomes.latex[1][0]")" "$(field "m.outcomes.latex[1][1]")"; do
-    require "$PAPER" "$(cell_tsx "$cell")" "outcome cell (paper): $cell"
-done
+# require_cells <file> <surface> — the module's four outcome cells, each in <file>.
+require_cells() {
+    local cell at
+    for at in "[0][0]" "[0][1]" "[1][0]" "[1][1]"; do
+        cell="$(field "m.outcomes.latex$at")"
+        require "$1" "$(cell_tsx "$cell")" "outcome cell ($2): $cell"
+    done
+}
+require_cells "$PAPER" paper
 # The behavioral paper retypes the same four cells (and the u_b, u_s header) in its own table.
-for cell in "$(field "m.outcomes.latex[0][0]")" "$(field "m.outcomes.latex[0][1]")" "$(field "m.outcomes.latex[1][0]")" "$(field "m.outcomes.latex[1][1]")"; do
-    require "$BEHAVIORAL" "$(cell_tsx "$cell")" "outcome cell (behavioral paper): $cell"
-done
+require_cells "$BEHAVIORAL" "behavioral paper"
 require "$PAPER" "once performance has occurred and not before" "theorem (b)'s conditioning: the buyer's plan (paper)"
 # The mechanism page renders its numbers from the module, never retypes them.
 require "$KERNEL_PAGE" "KERNEL_EQUILIBRIUM" "the mechanism page imports the module"

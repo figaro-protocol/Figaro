@@ -41,6 +41,11 @@ concurrency:
     group: foundry-ci-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
     cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+env:
+    # The one suite that needs a live chain's state: the test job leaves it
+    # out, and the fork job runs it alone.
+    FORK_TEST: test/composability/WitnessSwapAndCommitCoordinatorForkTest.t.sol
+
 jobs:
     # The traces `CoreBatchEquivalenceTest` replays are TLC's own behaviors of
     # the FigaroCore model. TLC runs them with a fixed seed on one worker, so
@@ -153,8 +158,8 @@ jobs:
               run: |
                   # The fork tests need an RPC and fail without one; the job
                   # below gives them one, and this job does not select them.
-                  forge test --via-ir -vv --no-match-path test/composability/WitnessSwapAndCommitCoordinatorForkTest.t.sol || {
-                      forge test --via-ir -vvv --rerun --no-match-path test/composability/WitnessSwapAndCommitCoordinatorForkTest.t.sol
+                  forge test --via-ir -vv --no-match-path "$FORK_TEST" || {
+                      forge test --via-ir -vvv --rerun --no-match-path "$FORK_TEST"
                       exit 1
                   }
 
@@ -186,7 +191,7 @@ jobs:
                   SEPOLIA_RPC_URL: https://ethereum-sepolia-rpc.publicnode.com
               run: |
                   set -o pipefail
-                  forge test --via-ir --match-path test/composability/WitnessSwapAndCommitCoordinatorForkTest.t.sol | tee fork.log
+                  forge test --via-ir --match-path "$FORK_TEST" | tee fork.log
                   if grep -q '\[SKIP\]' fork.log; then
                       echo "a fork test skipped: its RPC variable did not reach it"
                       exit 1

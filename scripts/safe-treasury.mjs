@@ -64,6 +64,7 @@ import { chainOf } from "./chain-of.mjs";
 import { takeFlag } from "./cli-args.mjs";
 import { same } from "./same-hex.mjs";
 import { mined } from "./mined.mjs";
+import { noCode } from "./no-code.mjs";
 
 /** Which signer `ensure` creates the Safe with, read from the environment:
  *  `{ kind: "key" | "ledger" | "impersonate" | "none" }`, or `{ error }` when
@@ -170,7 +171,7 @@ async function checkPublished(client) {
     const errors = [];
     for (const name of ["proxyFactory", "singleton", "fallbackHandler"]) {
         const code = await client.getCode({ address: SAFE_1_4_1[name] });
-        if (!code || code === "0x") errors.push(`Safe's ${name} ${SAFE_1_4_1[name]} has no code on this chain`);
+        if (noCode(code)) errors.push(`Safe's ${name} ${SAFE_1_4_1[name]} has no code on this chain`);
         else if (keccak256(code) !== SAFE_1_4_1.codeHash[name]) errors.push(`the code at Safe's ${name} ${SAFE_1_4_1[name]} is not the published one`);
     }
     if (errors.length) return { errors };
@@ -188,7 +189,7 @@ const storageAt = async (client, address, position) =>
 /** The Safe at `address` against the stated owners and threshold: `{ exists, errors }`. */
 export async function checkSafe(client, address, spec) {
     const code = await client.getCode({ address });
-    if (!code || code === "0x") return { exists: false, errors: [`no Safe stands at ${address}`] };
+    if (noCode(code)) return { exists: false, errors: [`no Safe stands at ${address}`] };
     const errors = [];
     const codeAddress = await storageAt(client, address, "0x0");
     if (BigInt(codeAddress) !== BigInt(SAFE_1_4_1.singleton)) errors.push(`the proxy at ${address} does not point at the published Safe code`);
