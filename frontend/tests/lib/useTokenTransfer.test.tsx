@@ -45,7 +45,7 @@ describe("useTokenTransfer", () => {
         const call = { address: TOKEN, abi: erc20Abi, functionName: "transfer", args: [TO, 1234n], account: OWNER };
         expect(w.simulateContract).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(call));
         expect(w.writeContractAsync).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ ...call, chainId: activeChain.id }));
-        expect(w.waitForTransactionReceipt).toHaveBeenCalledWith({ hash: TX });
+        expect(w.waitForTransactionReceipt).toHaveBeenCalledWith({ hash: TX, onReplaced: expect.any(Function) });
         expect(hash).toBe(TX);
         expect(result.current.isSending).toBe(false);
     });

@@ -363,7 +363,7 @@ describe("every write site — one simulate → send → verify", () => {
             // The call simulated is the call sent, each simulated before it is
             // sent and its receipt read after.
             expect(simulate().mock.calls.map(([config]) => writtenOf(config))).toEqual(expected);
-            expect(receipt().mock.calls).toEqual(expected.map(() => [{ hash: TX }]));
+            expect(receipt().mock.calls).toEqual(expected.map(() => [{ hash: TX, onReplaced: expect.any(Function) }]));
             expected.forEach((_, i) => {
                 expect(simulate().mock.invocationCallOrder[i]).toBeLessThan(w.write.mock.invocationCallOrder[i]);
                 expect(w.write.mock.invocationCallOrder[i]).toBeLessThan(receipt().mock.invocationCallOrder[i]);
@@ -389,6 +389,31 @@ describe("every write site — one simulate → send → verify", () => {
         const caught = await invokeCaught(() => h.current.requestWithdrawal());
         expect(caught).toBeInstanceOf(Error);
         expect((caught as Error).message).toBe(`Transaction reverted on-chain (tx ${TX}). The withdrawal was not requested.`);
+    });
+
+    // The wallet can put another transaction in the place of the one sent.
+    // The receipt is then the other's: only the same call at another gas
+    // price is the write that was asked for.
+    const OTHER = `0x${"cd".repeat(32)}`;
+    type Replaced = (r: { reason: string; transaction: { hash: string } }) => void;
+    const replacedBy = (reason: string) => receipt().mockImplementation(async (query: { onReplaced: Replaced }) => {
+        query.onReplaced({ reason, transaction: { hash: OTHER } });
+        return { status: "success" };
+    });
+
+    it.each(["cancelled", "replaced"])("a write the wallet %s is never reported as sent, though the other transaction succeeded", async (reason) => {
+        replacedBy(reason);
+        const h = rendered(() => useRequestWithdrawal());
+        const caught = await invokeCaught(() => h.current.requestWithdrawal());
+        expect((caught as Error).message).toBe(
+            `Transaction was not mined: the wallet put another in its place (${reason}: tx ${TX} by ${OTHER}). The withdrawal was not requested.`,
+        );
+    });
+
+    it("a write sent again at another gas price is the same write, and counts", async () => {
+        replacedBy("repriced");
+        const h = rendered(() => useRequestWithdrawal());
+        expect(await invokeCaught(() => h.current.requestWithdrawal())).toBeUndefined();
     });
 });
 
