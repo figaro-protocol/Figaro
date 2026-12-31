@@ -15,6 +15,30 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### Jobs written twice in different words; the relay's duplicates; tests for planted bugs no test caught
+
+- **Jobs written twice (step 6 of the plan).** The rule for a transaction the wallet replaced was
+  written in the SDK's agent loop and in the site; it is now `minedTransaction`
+  (`sdk/src/minedTransaction.ts`, exported), used by both with their messages unchanged. The
+  site's `isValidAddress` calls the SDK's `isAddressHex`, and its own `isBytesHex` is gone. The
+  seeding plan reads the clause files through `loadAuthoredSpecs`. Each package keeps one
+  `errorText`. `frontend/playwright.config.ts` reads the settings file through `readEnvLines`.
+  Five jobs stay, because one home would cross packages that do not import one another or touch
+  the proof program.
+- **The site's Core folder reports the Core's variable alone.** `getMissingContractEnv`
+  (`frontend/lib/core/contracts.ts`) no longer reports the registries' variables;
+  `getMissingRegistryEnv` (`frontend/lib/registries/contracts.ts`) does. The banner shows the same
+  text.
+- **The relay's duplicates (step 5).** `refilter_without_dropped`, `drop_at_formation`,
+  `dead_letter`, `last_fitting`, the enum `Named`, the `refuse!` macro, `api::failed`,
+  `bytes4_answer` and `prover::unique_suffix` each replace code written several times. Served and
+  logged texts are unchanged, and the relay's tests pass in the same number.
+- **Missing tests (step 14).** New cases in the SDK's tests catch 496 planted bugs that no test
+  caught, in the sign gate and the projection, the block parser, the agent's origination and
+  dispatch race, agreements, the clause spec parser, the safe pattern matcher, the token report,
+  DID documents, events and the checkout plan. Each case was seen to fail with its bug planted. No
+  source changed.
+
 ### Duplicates in the SDK's tests, the SDK's source, the contracts' tests and the browser tests
 
 Step 5 of the plan, from the classification of every recorded repeat. No behaviour of the SDK or of
