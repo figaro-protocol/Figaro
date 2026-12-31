@@ -47,8 +47,6 @@ contract DeploySwapCoordinator is DeployBase {
         vm.stopBroadcast();
 
         console.log("WitnessSwapAndCommitCoordinator:", _swapCoordinator);
-        console.log("  NEXT_PUBLIC_WITNESS_SWAP_AND_COMMIT_COORDINATOR=", _swapCoordinator);
-        console.log("  NEXT_PUBLIC_SWAP_ROUTER=", router);
-        console.log("  NEXT_PUBLIC_PERMIT2=", permit2);
+        _logSwapSummary(permit2, router);
     }
 }

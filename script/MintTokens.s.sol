@@ -21,7 +21,7 @@ contract MintTokensScript is Script {
         IMockERC20 token = IMockERC20(tokenAddress);
 
         // Mint 100,000 TEST tokens to each of the first 10 Anvil accounts
-        address[20] memory accounts = AnvilAccounts.first20();
+        address[20] memory accounts = AnvilAccounts.first20(vm);
 
         uint256 mintAmount = 100_000 ether; // 100,000 tokens per account
 

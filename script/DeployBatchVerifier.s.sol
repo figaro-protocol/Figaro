@@ -37,8 +37,7 @@ contract DeployBatchVerifier is DeployBase {
     /// @dev The verifier, signed as `_signer` decides for `sender`, the
     ///      address forge sends as, and `envKey`, the key in the environment.
     function runFrom(address sender, uint256 envKey, address verifier_, bytes32 vkey_) public {
-        require(verifier_ != address(0), "SP1_VERIFIER not set");
-        require(vkey_ != bytes32(0), "SP1_PROGRAM_VKEY not set");
+        _requireVerifierInputs(verifier_, vkey_);
 
         // With no key, the broadcast is as forge's sender, whose device signs.
         (uint256 key, address deployer) = _signer(envKey, sender);

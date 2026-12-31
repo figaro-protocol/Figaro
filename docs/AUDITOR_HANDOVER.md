@@ -63,10 +63,10 @@ processes under one SP1 proof, in four parts:
 | `src/core/verifier/` | `FigaroBatchVerifier.sol`, `ISP1Verifier.sol` | 405 (805), 7 (24) |
 | `src/registries/` | `KeyRegistry.sol`, `MembersRegistry.sol` | 85 (264), 62 (244) |
 | `src/composability/` | `WitnessSwapAndCommitCoordinator.sol` | 131 (315) |
-| `script/DeployBase.s.sol` | The deployment every chain's script runs: `DeployBase`, and `DeployPublicStack`, the deployment mainnet and Sepolia share | 123 (303) |
+| `script/DeployBase.s.sol` | The deployment every chain's script runs: `DeployBase`, and `DeployPublicStack`, the deployment mainnet and Sepolia share | 129 (315) |
 | `script/Deploy.s.sol` | The devnet deploy | 82 (210) |
 | `script/DeployMainnet.s.sol` | The mainnet deploy: `DeployPublicStack` with nothing added, the audited mainnet surface | 3 (17) |
-| `script/DeploySwapCoordinator.s.sol` | The swap coordinator alone, onto a live stack | 24 (54) |
+| `script/DeploySwapCoordinator.s.sol` | The swap coordinator alone, onto a live stack | 22 (52) |
 
 ### In scope — Rust
 
