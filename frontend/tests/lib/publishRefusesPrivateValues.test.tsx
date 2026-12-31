@@ -15,7 +15,7 @@
  * the SDK's composer reaches the publish).
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { ZERO_ADDRESS } from "@/lib/shared/evm";
+import { UNBOUND } from "../support/registryNet";
 import { renderHook } from "@testing-library/react";
 import { caught } from "../support/readStates";
 import { TX, writeClient } from "../support/writeSiteMock";
@@ -28,8 +28,8 @@ import {
 } from "@figaro-protocol/sdk";
 import { pinSpec } from "./primeClauseSpecs";
 import { loadPinnedSpecs } from "../support/pinnedSpec";
+import { CONFIGURED_MEMBERS_REGISTRY, MEMBER_WALLET as WALLET } from "../support/writeSiteMock";
 
-const WALLET = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8" as Hex;
 const UNREAD = `0x${"ab".repeat(32)}` as Hex;
 /** A spec that names its private field in every fill list (the sign gate
  *  refuses it on its own; the editors offer no field for it). */
@@ -69,12 +69,12 @@ const s = vi.hoisted(() => ({
 
 vi.mock("wagmi", async () => {
     const { wagmiMock, writeHooks } = await import("../support/wagmiMock");
-    return wagmiMock({ address: () => "0x70997970c51812dc3a010c7d01b50e0d17dc79c8", client: () => s.client }, writeHooks(() => s.write));
+    return wagmiMock({ address: () => WALLET, client: () => s.client }, writeHooks(() => s.write));
 });
 vi.mock("@/lib/registries/contracts", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/contracts")>()),
     getKeyRegistry: () => "0x00000000000000000000000000000000000a5501",
-    getMembersRegistry: () => "0x00000000000000000000000000000000000e3b01",
+    getMembersRegistry: () => CONFIGURED_MEMBERS_REGISTRY,
 }));
 vi.mock("@/lib/registries/useMembersRegistry", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/registries/useMembersRegistry")>()),
@@ -114,7 +114,7 @@ beforeEach(() => {
     s.client = writeClient({
         getBlock: vi.fn(async () => ({ gasLimit: 30_000_000n })),
         readContract: vi.fn(async ({ functionName }: { functionName: string }) => {
-            if (functionName === "bindings") return [ZERO_ADDRESS, 0n, false, ""];
+            if (functionName === "bindings") return UNBOUND;
             if (functionName === "registered") return false;
             return 10n ** 16n;
         }),

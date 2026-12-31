@@ -5,27 +5,13 @@
  * `NotRegistered()` (a wallet that left between the read and an update)
  * reads as not registered.
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { renderHook } from "@testing-library/react";
 import { MEMBERS_REGISTRY_ABI } from "@figaro-protocol/sdk";
 import { revertOf } from "../support/contractRevert";
 import { caught } from "../support/readStates";
-import { TX, membersRegistryClient } from "../support/writeSiteMock";
+import { w } from "../support/membersRegistryWrites";
 
-const w = vi.hoisted(() => {
-    process.env.NEXT_PUBLIC_MEMBERS_REGISTRY = "0x00000000000000000000000000000000000e3b01";
-    return {
-        wallet: "0x70997970c51812dc3a010c7d01b50e0d17dc79c8" as `0x${string}`,
-        registered: false,
-        client: {} as Record<string, unknown>,
-        write: undefined as unknown as ReturnType<typeof vi.fn>,
-    };
-});
-
-vi.mock("wagmi", async () => {
-    const { wagmiMock, writeHooks } = await import("../support/wagmiMock");
-    return wagmiMock({ address: () => w.wallet, client: () => w.client }, writeHooks(() => w.write));
-});
 vi.mock("@/lib/registries/catalogPublisher", () => ({
     publishMemberCatalog: async () => ({ uri: "ipfs://bafycatalog" }),
 }));
@@ -33,8 +19,6 @@ vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@figaro-protocol/sdk")>()),
     parseMemberProfileDocument: (doc: unknown) => doc,
 }));
-vi.mock("@/lib/shared/ipfsService", async (importOriginal) =>
-    (await import("../support/writeSiteMock")).publishingIpfsMock(await importOriginal<typeof import("@/lib/shared/ipfsService")>()));
 
 import { usePublishMemberProfile } from "@/lib/registries/usePublishMemberProfile";
 
@@ -49,11 +33,6 @@ function publishCaught(): Promise<Error | undefined> {
         wallet: w.wallet,
     }));
 }
-
-beforeEach(() => {
-    w.client = membersRegistryClient(() => w.registered, 10n ** 16n);
-    w.write = vi.fn(async () => TX);
-});
 
 describe("usePublishMemberProfile — reverts by error name", () => {
     it("reports AlreadyRegistered() as already registered, and sends nothing", async () => {

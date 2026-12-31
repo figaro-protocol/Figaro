@@ -7,9 +7,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import "../support/mounted";
 import { REGISTERED_MEMBER } from "../support/memberLandingReads";
+import { MEMBER_WALLET as ADDRESS } from "../support/writeSiteMock";
 import { act, renderHook, waitFor } from "@testing-library/react";
 
-const ADDRESS = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8" as const;
 const PROFILE = { name: "Seller", subjectAddress: ADDRESS };
 
 const mocks = vi.hoisted(() => ({

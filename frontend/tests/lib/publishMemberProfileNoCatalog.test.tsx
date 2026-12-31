@@ -9,42 +9,20 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
-import { TX, membersRegistryClient, CONFIGURED_MEMBERS_REGISTRY as REGISTRY } from "../support/writeSiteMock";
+import { TX, CONFIGURED_MEMBERS_REGISTRY as REGISTRY } from "../support/writeSiteMock";
+import { STAKE, w } from "../support/membersRegistryWrites";
 
-const w = vi.hoisted(() => {
-    process.env.NEXT_PUBLIC_MEMBERS_REGISTRY = "0x00000000000000000000000000000000000e3b01";
-    return {
-        wallet: "0x70997970c51812dc3a010c7d01b50e0d17dc79c8" as `0x${string}`,
-        client: {} as Record<string, unknown>,
-        write: undefined as unknown as ReturnType<typeof vi.fn>,
-        catalogPins: [] as unknown[],
-        profilePins: [] as Record<string, unknown>[],
-        registered: false,
-    };
-});
-
-vi.mock("wagmi", async () => {
-    const { wagmiMock, writeHooks } = await import("../support/wagmiMock");
-    return wagmiMock({ client: () => w.client }, writeHooks(() => w.write));
-});
+const catalogPins = vi.hoisted(() => [] as unknown[]);
 vi.mock("@/lib/registries/catalogPublisher", () => ({
     publishMemberCatalog: async (catalog: unknown) => {
-        w.catalogPins.push(catalog);
+        catalogPins.push(catalog);
         return { uri: "ipfs://bafycatalog" };
     },
 }));
-vi.mock("@/lib/shared/ipfsService", async (importOriginal) =>
-    (await import("../support/writeSiteMock")).publishingIpfsMock(await importOriginal<typeof import("@/lib/shared/ipfsService")>(), (doc) => { w.profilePins.push(doc); }));
 
 import { usePublishMemberProfile } from "@/lib/registries/usePublishMemberProfile";
 
-beforeEach(() => {
-    w.catalogPins = [];
-    w.profilePins = [];
-    w.registered = false;
-    w.client = membersRegistryClient(() => w.registered, 10n ** 16n);
-    w.write = vi.fn(async () => TX);
-});
+beforeEach(() => { catalogPins.length = 0; });
 
 describe("usePublishMemberProfile — a member with no catalog item", () => {
     it("publishes the profile with no catalog and registers it", async () => {
@@ -57,7 +35,7 @@ describe("usePublishMemberProfile — a member with no catalog item", () => {
                 wallet: w.wallet,
             });
         });
-        expect(w.catalogPins).toHaveLength(0);
+        expect(catalogPins).toHaveLength(0);
         expect(w.profilePins).toHaveLength(1);
         expect(w.profilePins[0]).not.toHaveProperty("catalogURI");
         expect(w.write).toHaveBeenCalledWith(expect.objectContaining({ functionName: "register", args: ["ipfs://bafyprofile"] }));
@@ -74,7 +52,7 @@ describe("usePublishMemberProfile — a member with no catalog item", () => {
                 wallet: w.wallet,
             });
         });
-        expect(w.catalogPins).toHaveLength(1);
+        expect(catalogPins).toHaveLength(1);
         expect(w.profilePins[0]).toMatchObject({ catalogURI: "ipfs://bafycatalog" });
     });
 });
@@ -91,7 +69,7 @@ describe("usePublishMemberProfile — the registry write", () => {
 
     it("a wallet not yet registered sends register(profileURI) with the registry's stake, simulated first and held to its receipt", async () => {
         await publish();
-        expect(sent()).toEqual([{ address: REGISTRY, functionName: "register", args: ["ipfs://bafyprofile"], value: 10n ** 16n }]);
+        expect(sent()).toEqual([{ address: REGISTRY, functionName: "register", args: ["ipfs://bafyprofile"], value: STAKE }]);
         expect(simulated()).toEqual(sent());
         expect(w.client.waitForTransactionReceipt).toHaveBeenCalledWith({ hash: TX, onReplaced: expect.any(Function) });
     });
@@ -109,7 +87,7 @@ describe("usePublishMemberProfile — the registry write", () => {
         w.registered = true;
         await publish();
         const built = [
-            membersRegistryCall(REGISTRY, w.wallet, "register", ["ipfs://bafyprofile"], 10n ** 16n),
+            membersRegistryCall(REGISTRY, w.wallet, "register", ["ipfs://bafyprofile"], STAKE),
             membersRegistryCall(REGISTRY, w.wallet, "updateProfile", ["ipfs://bafyprofile"], undefined),
         ];
         const fields = (c: Record<string, unknown>) => ({ address: c.address, abi: c.abi, functionName: c.functionName, args: c.args, value: c.value, account: c.account });
