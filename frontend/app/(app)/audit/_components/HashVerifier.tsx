@@ -173,37 +173,45 @@ function missingDataMessage(c: AgreementClause): string | null {
     return null;
 }
 
-/** The agreement mode's reading of the pasted JSON: idle, an error, or the
- *  recomputed checkoutHash. */
-function readAgreementJson(json: string) {
+/** Why a pasted document gives no hash, as the page's own sentence. */
+interface Refused { refused: string }
+
+/** A mode's reading of the pasted JSON: idle, an error, or the hash
+ *  `hashOf` recomputes from it. */
+function readPastedJson<T>(json: string, hashOf: (parsed: T) => Hex | Refused) {
     if (!json.trim()) return { kind: "idle" as const };
     try {
-        const parsed = JSON.parse(json) as Agreement;
-        if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.clauses)) {
-            return { kind: "error" as const, message: "Parsed JSON is not an Agreement (missing clauses array)." };
-        }
-        // A clause carries its `data`, or, in the public form that withholds
-        // every private clause, its `dataHash`. Both give the same leaf, so
-        // the root rebuilds from the public form as from the signed one.
-        for (const s of parsed.clauses as AgreementClause[]) {
-            if (!s || typeof s !== "object" || typeof s.clause !== "string") {
-                return { kind: "error" as const, message: "Each clause must have a string `clause` field." };
-            }
-            const missing = missingDataMessage(s);
-            if (missing) return { kind: "error" as const, message: missing };
-        }
-        const hash = computeCheckoutHash(parsed);
-        return { kind: "ok" as const, hash };
+        const read = hashOf(JSON.parse(json) as T);
+        if (typeof read === "string") return { kind: "ok" as const, hash: read };
+        return { kind: "error" as const, message: read.refused };
     } catch (e) {
         return { kind: "error" as const, message: extractErrorMessage(e, "JSON parse failed.") };
     }
+}
+
+/** The agreement mode's hash: the recomputed checkoutHash. */
+function agreementHashOf(parsed: Agreement): Hex | Refused {
+    if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.clauses)) {
+        return { refused: "Parsed JSON is not an Agreement (missing clauses array)." };
+    }
+    // A clause carries its `data`, or, in the public form that withholds
+    // every private clause, its `dataHash`. Both give the same leaf, so
+    // the root rebuilds from the public form as from the signed one.
+    for (const s of parsed.clauses as AgreementClause[]) {
+        if (!s || typeof s !== "object" || typeof s.clause !== "string") {
+            return { refused: "Each clause must have a string `clause` field." };
+        }
+        const missing = missingDataMessage(s);
+        if (missing) return { refused: missing };
+    }
+    return computeCheckoutHash(parsed);
 }
 
 function AgreementMode() {
     const [json, setJson] = useState("");
     const [expected, setExpected] = useState("");
 
-    const result = useMemo(() => readAgreementJson(json), [json]);
+    const result = useMemo(() => readPastedJson(json, agreementHashOf), [json]);
 
     return (
         <div className="space-y-4" data-testid="verify-agreement-mode">
@@ -224,25 +232,18 @@ function AgreementMode() {
 
 // ── Mode B — Clause leaf ──────────────────────────────────────────────────
 
-/** The clause mode's reading of the pasted JSON: idle, an error, or the
- *  recomputed leaf. A clause carries its `data`, or only its `dataHash`, the
- *  rule the agreement mode keeps (`readAgreementJson`): both give the same
- *  leaf, so a party that holds only a clause's data hash checks it as one
- *  that holds the values. `computeClauseLeaf` refuses an entry that carries
- *  both, or a data hash beside a data-hash format, and its message is shown. */
-function readClauseJson(json: string) {
-    if (!json.trim()) return { kind: "idle" as const };
-    try {
-        const parsed = JSON.parse(json) as AgreementClause;
-        if (!parsed || typeof parsed !== "object" || typeof parsed.clause !== "string") {
-            return { kind: "error" as const, message: "Parsed JSON is not a single AgreementClause (missing a string `clause` field)." };
-        }
-        const missing = missingDataMessage(parsed);
-        if (missing) return { kind: "error" as const, message: missing };
-        return { kind: "ok" as const, hash: computeClauseLeaf(parsed) };
-    } catch (e) {
-        return { kind: "error" as const, message: extractErrorMessage(e, "JSON parse failed.") };
+/** The clause mode's hash: the recomputed leaf. A clause carries its `data`,
+ *  or only its `dataHash`, the rule the agreement mode keeps
+ *  (`agreementHashOf`): both give the same leaf, so a party that holds only a
+ *  clause's data hash checks it as one that holds the values.
+ *  `computeClauseLeaf` refuses an entry that carries both, or a data hash
+ *  beside a data-hash format, and its message is shown. */
+function clauseLeafOf(parsed: AgreementClause): Hex | Refused {
+    if (!parsed || typeof parsed !== "object" || typeof parsed.clause !== "string") {
+        return { refused: "Parsed JSON is not a single AgreementClause (missing a string `clause` field)." };
     }
+    const missing = missingDataMessage(parsed);
+    return missing ? { refused: missing } : computeClauseLeaf(parsed);
 }
 
 /** The pasted inclusion proof: a JSON array of 32-byte hex siblings, or the
@@ -283,7 +284,7 @@ function ClauseMode() {
     const [checkoutHash, setCheckoutHash] = useState("");
     const [proof, setProof] = useState("");
 
-    const result = useMemo(() => readClauseJson(json), [json]);
+    const result = useMemo(() => readPastedJson(json, clauseLeafOf), [json]);
     const inclusion = useMemo(
         () => readInclusion(result.kind === "ok" ? result.hash : undefined, checkoutHash, proof),
         [result, checkoutHash, proof],

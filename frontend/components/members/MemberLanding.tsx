@@ -18,6 +18,7 @@ import Link from "@/components/shared/Link";
 import { useRouter } from "next/navigation";
 import { useAccount, usePublicClient } from "wagmi";
 import { Button } from "@/components/ui/Button";
+import { PublicProfileLink } from "@/components/members/PublicProfileLink";
 import { Card } from "@/components/ui/Card";
 import { TransactionReceipt } from "@/components/shared/TransactionReceipt";
 import { GasCostLine } from "@/components/runtime/GasCostLine";
@@ -32,7 +33,6 @@ import {
 } from "@/lib/registries/useMembersRegistry";
 import { DEFAULT_IPFS_SERVICE } from "@/lib/shared/ipfsService";
 import { useMemberProfileDocument } from "@/lib/registries/useMemberProfileDocument";
-import { sellerPageHref } from "@/lib/registries/memberListing";
 import { unpinSupersededProfileArtifacts } from "@/lib/registries/profileErasure";
 import { extractErrorMessage } from "@/lib/shared/errors";
 import { useBusyAction } from "@/lib/shared/useBusyAction";
@@ -184,12 +184,7 @@ function RegisteredCard({
                 {profile?.specialty && (
                     <p className="text-sm text-ink-body">{profile.specialty}</p>
                 )}
-                <Link
-                    href={sellerPageHref(address)}
-                    className="inline-block text-sm text-ink-muted hover:text-ink-heading underline"
-                >
-                    View public profile →
-                </Link>
+                <PublicProfileLink address={address} className="inline-block" />
             </header>
 
             <PendingDepositNotice address={address} />

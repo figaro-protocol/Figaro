@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { withOg } from "@/lib/shared/pageMetadata";
 import { EditPageShell } from "@/components/shared/EditPageShell";
+import { EndpointsNote } from "@/components/members/EndpointsNote";
 import { OnboardingEndpointsForm } from "@/components/members/OnboardingEndpointsForm";
 import { SwapCoordinatorSetting } from "@/components/runtime/SwapCoordinatorSetting";
 import { QuoteTokenSetting } from "@/components/runtime/QuoteTokenSetting";
@@ -31,11 +32,7 @@ export default function EndpointsPage() {
             title="Your endpoints."
             lead={<>
                 Optional. These values configure this browser &mdash; they are
-                never pinned and never published. An empty chain RPC field
-                uses the site&apos;s free public endpoint, a courtesy for a
-                first look; if you need more, bring your own access. Publishing
-                needs an IPFS node or a pinning service of your own, unless
-                this site names a node.
+                never pinned and never published. <EndpointsNote />
             </>}
         >
             <OnboardingEndpointsForm />

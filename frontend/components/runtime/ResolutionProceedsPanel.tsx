@@ -1,9 +1,7 @@
 "use client";
 
 import { useAccount } from "wagmi";
-import { tokenFigureWithSymbol } from "@/lib/shared/utils";
-import useTokenDecimals from "@/lib/core/useTokenDecimals";
-import { useTokenSymbol } from "@/hooks/useTokenSymbol";
+import { useTokenFigure } from "@/hooks/useTokenFigure";
 import { truncateHex } from "@/lib/shared/formatHex";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -47,12 +45,9 @@ export function ResolutionProceedsPanel({
     bondReturned,
 }: Props) {
     const { address } = useAccount();
-    const { decimals } = useTokenDecimals(token);
-    const { data: symbol } = useTokenSymbol(token);
+    const { figure: fmt } = useTokenFigure(token);
 
     if (!address) return null;
-
-    const fmt = (v: bigint) => tokenFigureWithSymbol(v, decimals, symbol);
 
     return (
         <div

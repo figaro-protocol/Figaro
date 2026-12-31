@@ -10,7 +10,7 @@ import { Select } from "@/components/ui/Select";
 import { Textarea } from "@/components/ui/Textarea";
 import { TokenAddressInput } from "@/components/members/TokenAddressInput";
 import { useTokenSymbol } from "@/hooks/useTokenSymbol";
-import { addressIntegrity, isValidAddress } from "@/lib/shared/evm";
+import { addressIntegrity, firstOfEachAddress, isValidAddress } from "@/lib/shared/evm";
 import { IpfsImageUpload } from "@/components/members/IpfsImageUpload";
 import type { ProfileClauseValuesMap } from "@/components/members/ProfileClauseValues";
 import { OnboardingLoadingCard, OnboardingStepFooter, finishStep, type OnboardingStepChromeProps, useOnboardingStepState } from "@/components/members/OnboardingStepChrome";
@@ -146,20 +146,13 @@ function isSavableTokenAddress(address: string): boolean {
  * pricing token is chosen among, and whether the list holds a token at all.
  */
 export function validAcceptedTokens(rows: FormState["acceptedTokens"]): AcceptedTokenMetadata[] {
-    const seen = new Set<string>();
-    const valid: AcceptedTokenMetadata[] = [];
-    for (const t of rows) {
-        if (!isSavableTokenAddress(t.address) || !t.symbol.trim()) continue;
-        const lc = t.address.toLowerCase();
-        if (seen.has(lc)) continue;
-        seen.add(lc);
-        valid.push({
-            address: t.address as `0x${string}`,
-            symbol: t.symbol.trim(),
-            ...(t.name ? { name: t.name } : {}),
-            ...(t.logoURI ? { logoURI: t.logoURI } : {}),
-        });
-    }
+    const savable = rows.filter((t) => isSavableTokenAddress(t.address) && t.symbol.trim());
+    const valid: AcceptedTokenMetadata[] = firstOfEachAddress(savable, (t) => t.address).map((t) => ({
+        address: t.address as `0x${string}`,
+        symbol: t.symbol.trim(),
+        ...(t.name ? { name: t.name } : {}),
+        ...(t.logoURI ? { logoURI: t.logoURI } : {}),
+    }));
     return valid;
 }
 

@@ -1,7 +1,8 @@
 'use client'
 
 import { useEffect } from 'react'
-import { AlertTriangle, Copy, Check } from 'lucide-react'
+import { Copy, Check } from 'lucide-react'
+import { PageErrorHead } from '@/components/shared/PageErrorHead'
 import { useCopied } from '@/lib/shared/clipboard'
 
 export default function GlobalError({
@@ -28,22 +29,9 @@ export default function GlobalError({
             <body className="bg-canvas text-ink-primary">
                 <div className="min-h-screen flex items-center justify-center p-4">
                     <div className="max-w-md w-full bg-paper border border-default rounded-lg p-8 text-center">
-                        <div className="inline-flex items-center justify-center w-16 h-16 bg-subtle rounded-full mb-6">
-                            <AlertTriangle className="w-8 h-8 text-ink-primary" aria-hidden="true" />
-                        </div>
-
-                        <h2 className="text-2xl font-bold mb-3">
-                            Critical Error
-                        </h2>
-
-                        <p className="text-ink-body mb-6">
+                        <PageErrorHead title="Critical Error" digest={error.digest}>
                             A critical error occurred. Please refresh the page to continue.
-                            {error.digest && (
-                                <span className="block text-xs text-ink-muted mt-2">
-                                    Error ID: {error.digest}
-                                </span>
-                            )}
-                        </p>
+                        </PageErrorHead>
 
                         <div className="flex flex-col gap-3">
                             {/* Raw: global-error renders outside the app shell, without the design-system CSS the Button primitive needs. */}

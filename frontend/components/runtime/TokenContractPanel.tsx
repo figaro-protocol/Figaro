@@ -32,10 +32,8 @@
 import type { TokenFinding, TokenReportProbe, UpgradeStorageName, ResolutionUniverse } from "@figaro-protocol/sdk";
 import { useTokenContractRead } from "@/lib/core/useTokenContractRead";
 import useTokenBalance from "@/lib/core/useTokenBalance";
-import useTokenDecimals from "@/lib/core/useTokenDecimals";
-import { useTokenSymbol } from "@/hooks/useTokenSymbol";
+import { useTokenFigure } from "@/hooks/useTokenFigure";
 import { mapRead, presentValue } from "@/lib/shared/networkRead";
-import { tokenFigureWithSymbol } from "@/lib/shared/utils";
 import { RegistryListState } from "@/components/shared/RegistryListState";
 
 export interface TokenContractPanelProps {
@@ -90,12 +88,10 @@ function decideProbe(
 
 export function TokenContractPanel({ token, holder, amount, path, testId }: TokenContractPanelProps) {
     const { read: balance } = useTokenBalance(token, holder);
-    const { decimals } = useTokenDecimals(token);
-    const { data: symbol } = useTokenSymbol(token ?? "");
+    const { decimals, figure } = useTokenFigure(token);
     const { probe, ready, withheld } = decideProbe(holder, amount, balance);
     const read = useTokenContractRead(token, probe, ready);
     const report = presentValue(read);
-    const figure = (n: bigint) => tokenFigureWithSymbol(n, decimals, symbol);
     const onBatch = path === "batch";
 
     if (!token) return null;

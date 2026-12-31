@@ -6,7 +6,7 @@ import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Select";
-import { ZERO_ADDRESS, hexEqual } from "@/lib/shared/evm";
+import { ZERO_ADDRESS, firstOfEachAddress, hexEqual } from "@/lib/shared/evm";
 import { bindingIdOf, type ResolutionUniverse, type ProcessDesignBindingRecord, type CoSellerBinding } from "@figaro-protocol/sdk";
 import { getClauseSpec } from "@/lib/shared/clauseSpecSource";
 import { useRegisteredCatalogs } from "@/lib/registries/useRegisteredCatalogs";
@@ -377,14 +377,7 @@ function CoSellerClauseEditor({
             .map((r) => r.trim())
             .filter((r) => r && isAddress(r)) as `0x${string}`[];
         // Dedupe while preserving insertion order.
-        const seen = new Set<string>();
-        const deduped: `0x${string}`[] = [];
-        for (const a of validAddresses) {
-            const key = a.toLowerCase();
-            if (seen.has(key)) continue;
-            seen.add(key);
-            deduped.push(a);
-        }
+        const deduped = firstOfEachAddress(validAddresses, (a) => a);
         // Only fire onChange if the validated set actually changed; otherwise
         // we'd re-trigger the parent's autosave effect on every keystroke.
         const same =
