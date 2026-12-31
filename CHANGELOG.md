@@ -15,6 +15,41 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### Corrections to the relay's start, the event check and the SDK's agent loop; three checks on the SDK's restatements of the Core
+
+Found by the audit of 31 December in what #812, #820, #828 and #832 merged. No token was lost by
+any of these.
+
+- **The relay's start.** When the read of the accounts' code failed at startup, the relay warned
+  and ran; design decision 62 says it does not start. It now refuses, with the exit code an account
+  holding no code already gives. `scripts/prover-box/run-sequencer.sh` checks that the DAO's address
+  holds code before it touches a running relay.
+- **The event check.** `scripts/list-functions-without-event.py` ran in no workflow. It now runs
+  in the `protocol-guards` job, reads `receive` and `fallback`, reads each overload on its own, and
+  no longer counts an emit that stands after an early return. Its header states what it still
+  cannot see.
+- **Two records.** `docs/SHIP_READINESS.md` no longer speaks of a sandwich of the swap leg: what
+  happens at a swap is the exchange's. `docs/VERIFICATION_MAP.md` records the six fork tests that
+  passed on CI.
+- **The agent's bond approval** (`sdk/src/agent/originate.ts`). For a token that refuses a changed
+  allowance, a failed second approval left the allowance at zero without saying so. The error now
+  says that the allowance is zero, that no commit was sent and that no token moved. A token whose
+  largest allowance is below 256 bits is no longer set to zero at all. A node that cannot answer
+  the simulation is no longer read as a refusal. The approval sums the orders signed, not a node
+  given twice.
+- **A replaced transaction.** A transaction the wallet cancelled or replaced with another was
+  counted as mined, in the agent loop and in the site's `verifyTxSuccess`. Both now refuse it and
+  accept the same call sent again at another gas price.
+- **The clause format and its parser.** The schema refuses an empty pattern. The parser refuses a
+  default outside its field's own length, pattern, item count or number range, and the schema and
+  `docs/CLAUSES.md` say so. `validateOffer` refuses an agreement that cannot be hashed where it
+  threw.
+- **The DID host check** refuses the reserved IPv4 and IPv6 ranges it passed, and single-label
+  names.
+- **Three checks.** `abiParity.test.ts` holds the names of fields as well as their types.
+  `GasCeilingTest` measures a further order's commit. `state.test.ts` replays the kernel's vectors
+  through the SDK's rebuilding of state.
+
 ### Texts and the claim screen after a key's stake gained its wait
 
 Found by the audit of 31 December in what #810 and #811 merged. No token was lost by any of these.

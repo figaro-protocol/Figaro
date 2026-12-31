@@ -64,7 +64,8 @@ verifier it names, for a fork-deployed validation verifier. The founder's addres
 is the chain's expectations file's. The account of `SEQUENCER_PRIVATE_KEY` needs
 its EIP-7702 code once, before the first start
 (`prover/sequencer/README.md` § "What an order pays"): the relay refuses to start
-without it.
+without it. The script stops before it touches a running relay when the DAO's
+address holds no code on that chain, or the node does not answer for it.
 
 **Layer 3 — live** (same launcher, live RPC and the verifier the committed deployment record names):
 

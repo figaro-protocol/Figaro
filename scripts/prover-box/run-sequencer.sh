@@ -8,8 +8,9 @@
 # chain at every start (REBUILD_FROM_CHAIN=1), scanning from the record's
 # deployment block, which is at or before the verifier's. The record must name
 # the chain RPC_TARGET answers for; a mismatch refuses.
-# A value neither the record nor the environment gives refuses too, before a
-# running relay is touched; scripts/prover-box/test-run-sequencer.sh holds that.
+# A value neither the record nor the environment gives refuses too, and so does a
+# DAO address with no code on that chain, both before a running relay is
+# touched; scripts/prover-box/test-run-sequencer.sh holds that.
 # SEQUENCER_PRIVATE_KEY arrives via the invocation environment — never
 # written to disk. FIGARO_DIR names the checkout, the one provision.sh put at
 # the release commit (default $HOME/Figaro); the binary is built there.
@@ -44,6 +45,14 @@ for name in BATCH_VERIFIER DAO_ADDRESS KEY_REGISTRY_ADDRESS FOUNDER_ADDRESS REBU
 done
 if [ -n "$MISSING" ]; then
   echo "not started, and no running relay was stopped: $REC and the environment give no value for$MISSING"
+  exit 1
+fi
+# The DAO's address must hold code (docs/DESIGN_DECISIONS.md § 62). A read that
+# fails is not read as code.
+# shellcheck source=../deploy-common.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../deploy-common.sh"
+if ! RPC_URL="$RPC_TARGET" holds_code "$DAO_ADDRESS"; then
+  echo "not started, and no running relay was stopped: DAO_ADDRESS=$DAO_ADDRESS holds no code on chain $CHAIN_ID, or the node did not answer for it"
   exit 1
 fi
 

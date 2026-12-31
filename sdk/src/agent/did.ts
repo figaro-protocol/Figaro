@@ -208,20 +208,62 @@ function parseIPv4(host: string): [number, number, number, number] | null {
     return octets as [number, number, number, number];
 }
 
-/** Loopback, RFC1918, link-local (incl. cloud metadata 169.254.169.254),
- *  and the unspecified address. */
+/** An address range: its first address, and how many leading bits it fixes. */
+type AddressRange = readonly [first: string, bits: number];
+
+/** The IPv4 ranges that hold no public host: every block IANA's
+ *  special-purpose registry (iana-ipv4-special-registry) does not mark
+ *  globally reachable, and multicast. */
+const BLOCKED_IPV4: readonly AddressRange[] = [
+    ["0.0.0.0", 8], // unspecified
+    ["10.0.0.0", 8], // private (RFC 1918)
+    ["100.64.0.0", 10], // CGNAT: hosts e.g. Alibaba metadata 100.100.100.200
+    ["127.0.0.0", 8], // loopback
+    ["169.254.0.0", 16], // link-local, and cloud metadata 169.254.169.254
+    ["172.16.0.0", 12], // private (RFC 1918)
+    ["192.0.0.0", 24], // IETF protocol assignments: hosts e.g. Oracle metadata 192.0.0.192
+    ["192.0.2.0", 24], // documentation
+    ["192.88.99.0", 24], // 6to4 relay anycast, withdrawn
+    ["192.168.0.0", 16], // private (RFC 1918)
+    ["198.18.0.0", 15], // benchmarking
+    ["198.51.100.0", 24], // documentation
+    ["203.0.113.0", 24], // documentation
+    ["224.0.0.0", 4], // multicast
+    ["240.0.0.0", 4], // reserved, and the broadcast address
+];
+
+/** The IPv6 ranges that hold no public host: the same of
+ *  iana-ipv6-special-registry, with site-local and multicast. The ranges that
+ *  carry an IPv4 address are read by `isBlockedIPv6` itself. */
+const BLOCKED_IPV6: readonly AddressRange[] = [
+    ["::", 128], // unspecified
+    ["::1", 128], // loopback
+    ["64:ff9b:1::", 48], // NAT64 inside one network (RFC 8215)
+    ["100::", 64], // discard-only
+    ["100:0:0:1::", 64], // dummy prefix (RFC 9780)
+    ["2001::", 23], // IETF protocol assignments, Teredo and benchmarking among them
+    ["2001:db8::", 32], // documentation
+    ["3fff::", 20], // documentation
+    ["5f00::", 16], // segment routing identifiers
+    ["fc00::", 7], // unique-local
+    ["fe80::", 10], // link-local
+    ["fec0::", 10], // site-local: retired, and still routed by some systems
+    ["ff00::", 8], // multicast: every host of a link or a site, never one server
+];
+
+/** Do `address` and `first`, each split into parts of `width` bits, agree on
+ *  their first `bits` bits? */
+function sharesPrefix(address: readonly number[], first: readonly number[], bits: number, width: number): boolean {
+    return address.every((part, i) => {
+        const free = width - Math.min(width, Math.max(0, bits - i * width));
+        return part >> free === first[i] >> free;
+    });
+}
+
+/** Is `host` an IPv4 literal in a range of `BLOCKED_IPV4`? */
 function isBlockedIPv4(host: string): boolean {
     const octets = parseIPv4(host);
-    if (!octets) return false;
-    const [a, b] = octets;
-    if (a === 0) return true; // 0.0.0.0/8 (unspecified)
-    if (a === 127) return true; // 127.0.0.0/8 (loopback)
-    if (a === 10) return true; // 10.0.0.0/8 (RFC1918)
-    if (a === 172 && b >= 16 && b <= 31) return true; // 172.16.0.0/12 (RFC1918)
-    if (a === 192 && b === 168) return true; // 192.168.0.0/16 (RFC1918)
-    if (a === 169 && b === 254) return true; // 169.254.0.0/16 (link-local + metadata)
-    if (a === 100 && b >= 64 && b <= 127) return true; // 100.64.0.0/10 (CGNAT — hosts e.g. Alibaba metadata 100.100.100.200)
-    return false;
+    return octets !== null && BLOCKED_IPV4.some(([first, bits]) => sharesPrefix(octets, parseIPv4(first)!, bits, 8));
 }
 
 /** Expand an IPv6 literal (incl. `::` compression and trailing IPv4) to 8
@@ -252,41 +294,34 @@ function expandIPv6(addr: string): number[] | null {
     return groups.map((g) => parseInt(g || "0", 16));
 }
 
-/** Loopback (::1), unspecified (::), link-local (fe80::/10), site-local
- *  (fec0::/10), unique-local (fc00::/7), multicast (ff00::/8), and a blocked
- *  IPv4 in its mapped form, its compatible form or the form a NAT64 gateway
- *  translates (64:ff9b::/96). */
+/** Is `raw` an IPv6 literal in a range of `BLOCKED_IPV6`, or one that carries
+ *  a blocked IPv4 address: in its mapped form, its compatible form, the form a
+ *  NAT64 gateway translates (64:ff9b::/96) or a 6to4 prefix (2002::/16)? */
 function isBlockedIPv6(raw: string): boolean {
     const host = raw.replace(/%.*$/, ""); // strip zone id
-    if (host === "::1" || host === "::") return true;
     // IPv4-mapped / -embedded (::ffff:a.b.c.d, ::a.b.c.d).
     const embeddedV4 = host.match(/(\d{1,3}(?:\.\d{1,3}){3})$/);
     if (embeddedV4 && isBlockedIPv4(embeddedV4[1])) return true;
     const groups = expandIPv6(host);
     if (!groups) return false;
-    const first = groups[0];
-    if ((first & 0xffc0) === 0xfe80) return true; // fe80::/10 (link-local)
-    if ((first & 0xfe00) === 0xfc00) return true; // fc00::/7 (unique-local)
-    if ((first & 0xffc0) === 0xfec0) return true; // fec0::/10 (site-local: retired, and still routed by some systems)
-    if ((first & 0xff00) === 0xff00) return true; // ff00::/8 (multicast: every host of a link or a site, never one server)
-    if (groups.every((g, i) => (i === 7 ? g === 1 : g === 0))) return true; // ::1
+    if (BLOCKED_IPV6.some(([first, bits]) => sharesPrefix(groups, expandIPv6(first)!, bits, 16))) return true;
     // IPv4-mapped (::ffff:a.b.c.d) / -compatible (::a.b.c.d): URL normalization
     // rewrites the dotted quad to hex, so reconstruct and re-check it.
     // The same for 64:ff9b::/96 (RFC 6052), which a NAT64 gateway translates
     // to the IPv4 address in its last 32 bits. An agent on a network that is
     // IPv6 only reaches its operator's private IPv4 addresses through it.
+    // A 6to4 address carries its IPv4 address after the first 16 bits.
     const mapped = groups.slice(0, 5).every((g) => g === 0) && (groups[5] === 0xffff || groups[5] === 0);
     const nat64 = groups[0] === 0x64 && groups[1] === 0xff9b && groups.slice(2, 6).every((g) => g === 0);
-    if (mapped || nat64) {
-        const embedded = `${groups[6] >> 8}.${groups[6] & 0xff}.${groups[7] >> 8}.${groups[7] & 0xff}`;
-        if (isBlockedIPv4(embedded)) return true;
-    }
-    return false;
+    const at = mapped || nat64 ? 6 : groups[0] === 0x2002 ? 1 : null;
+    if (at === null) return false;
+    return isBlockedIPv4(`${groups[at] >> 8}.${groups[at] & 0xff}.${groups[at + 1] >> 8}.${groups[at + 1] & 0xff}`);
 }
 
 /** True if `hostname` (as parsed from a URL — IPv6 may carry brackets), or an
  *  address a name resolves to, points at loopback, private, link-local,
- *  metadata, or `.internal`/`.local` space. */
+ *  metadata or other space that holds no public host (`BLOCKED_IPV4`,
+ *  `BLOCKED_IPV6`), or is a `.internal`, `.local` or single-label name. */
 export function isBlockedHost(hostname: string): boolean {
     // A final dot names the same host (`localhost.` is `localhost`), so one is
     // removed before the comparisons.
@@ -296,7 +331,9 @@ export function isBlockedHost(hostname: string): boolean {
     if (host.endsWith(".internal") || host.endsWith(".local")) return true;
     if (parseIPv4(host)) return isBlockedIPv4(host);
     if (host.includes(":")) return isBlockedIPv6(host);
-    return false;
+    // A name of one label (`intranet`) is resolved inside the caller's own
+    // network, through its search domains; a public host's name has a dot.
+    return !host.includes(".");
 }
 
 /**

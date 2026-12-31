@@ -92,6 +92,10 @@ hostile spec cannot make the sign gate's work large.
   4,096 runs on up to 1,024 characters, and one content holds 1,925 32-byte
   hashes. The costliest content found at the edge took the SDK about 0.6
   seconds (`docs/DESIGN_DECISIONS.md` § 42).
+- **A `default` lies within its field's own bounds.** A default fills content
+  the parties sign, and content past `min`, `max`, `minLength`, `maxLength`,
+  `pattern`, `minItems` or `maxItems` does not validate, so an order that kept
+  the default could not be signed.
 - **A location's grain is capped by its disposition.** Each public cap is the
   finest grade whose cells are, on average, no smaller than a six-character
   geohash cell at 45 degrees of latitude, about 0.53 km²: H3 resolution 8

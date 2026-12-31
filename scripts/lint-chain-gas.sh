@@ -35,8 +35,10 @@ if [ "${1:-}" = "--self-test" ]; then
         mkdir -p "$tmp/$(dirname "$f")" && cp "$root/$f" "$tmp/$f"
     done
     if (cd "$tmp" && bash "$self") >/dev/null 2>&1; then echo "[chain-gas] self-test: quiet on a copy of the tree's four files — ok"; else echo "[chain-gas] self-test: fired on a copy of the tree — FAIL"; fail=1; fi
-    sed -E 's/(RESOLVE_GAS_PER_ORDER[[:space:]]*=[[:space:]]*)[0-9_]+/\11/' "$tmp/sdk/src/gasCeilings.ts" > "$tmp/t" && mv "$tmp/t" "$tmp/sdk/src/gasCeilings.ts"
-    if ! (cd "$tmp" && bash "$self") >/dev/null 2>&1; then echo "[chain-gas] self-test: fires when the SDK's constant leaves the Foundry anchor — ok"; else echo "[chain-gas] self-test: quiet on a diverged constant — FAIL"; fail=1; fi
+    for c in RESOLVE_GAS_PER_ORDER COMMIT_GAS_PER_ORDER; do
+        sed -E "s/(${c}[[:space:]]*=[[:space:]]*)[0-9_]+/\\11/" "$root/sdk/src/gasCeilings.ts" > "$tmp/sdk/src/gasCeilings.ts"
+        if ! (cd "$tmp" && bash "$self") >/dev/null 2>&1; then echo "[chain-gas] self-test: fires when the SDK's $c leaves the Foundry anchor — ok"; else echo "[chain-gas] self-test: quiet on a diverged $c — FAIL"; fail=1; fi
+    done
     cp "$root/sdk/src/gasCeilings.ts" "$tmp/sdk/src/gasCeilings.ts"
     sed -E 's/(SETTLE_GAS_PER_POSITION: u64[[:space:]]*=[[:space:]]*)[0-9_]+/\11/' "$tmp/prover/sequencer/src/gas.rs" > "$tmp/t" && mv "$tmp/t" "$tmp/prover/sequencer/src/gas.rs"
     if ! (cd "$tmp" && bash "$self") >/dev/null 2>&1; then echo "[chain-gas] self-test: fires when the relay's constant leaves the Foundry anchor — ok"; else echo "[chain-gas] self-test: quiet on a diverged relay constant — FAIL"; fail=1; fi

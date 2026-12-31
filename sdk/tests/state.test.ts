@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { reconstruct, Topology, isProcessRoot } from "../src/state.js";
-import { coreEvents } from "./coreLogs.js";
+import { parseOrderCommittedLogs, parseOrderResolvedLogs, parseProcessResolvedLogs } from "../src/events.js";
+import { coreEvents, orderCommittedLog, orderResolvedLog, processResolvedLog } from "./coreLogs.js";
+import { KERNEL_SCENARIO_COUNT, KERNEL_SCENARIOS, type KernelScenario } from "./kernelVectors.js";
 import { OrderState } from "../src/types.js";
 import { computeCommitmentProcessId, computeOrderHash } from "../src/commitments.js";
 import type {
@@ -159,6 +161,61 @@ describe("isProcessRoot — the root read from OrderCommitted alone", () => {
         expect(isProcessRoot({ payment: 100n, runningTotal: 100n })).toBe(true);
         expect(isProcessRoot({ payment: 50n, runningTotal: 150n })).toBe(false);
     });
+});
+
+/** The logs `FigaroCore` emits for a recorded scenario, one block each, read by
+ *  the SDK's own parsers: the commits in the order they were made, then, when
+ *  the scenario resolved, each process's resolution. The vectors record the
+ *  payouts of each party, not of each order, so no payout is given or read. */
+function replayed(s: KernelScenario) {
+    let block = 0n;
+    const at = () => ({ address: CORE, blockNumber: ++block });
+    const committed = s.orders.map((o) => orderCommittedLog(at(), {
+        ...o,
+        payment: BigInt(o.payment), runningTotal: BigInt(o.runningTotal),
+        salt: BigInt(o.salt), commitDeadline: BigInt(o.commitDeadline),
+    }));
+    const resolved = s.resolved ? s.orders.map((o) => orderResolvedLog(at(), o)) : [];
+    const closed = s.resolved ? s.processes.map((p) => processResolvedLog(at(), p)) : [];
+    return reconstruct({
+        orderCommitted: parseOrderCommittedLogs(committed),
+        orderResolved: parseOrderResolvedLogs(resolved),
+        processResolved: parseProcessResolvedLogs(closed),
+    });
+}
+
+describe("the state rebuilt from the events is the state FigaroCore held (kernel-transition-vectors.json)", () => {
+    it("reads every recorded scenario", () => {
+        expect(KERNEL_SCENARIOS.length).toBe(KERNEL_SCENARIO_COUNT);
+        expect(KERNEL_SCENARIOS.length).toBeGreaterThan(0);
+    });
+
+    for (const s of KERNEL_SCENARIOS) {
+        it(`${s.name}: each process's running total, active orders and resolution`, () => {
+            const processes = replayed(s);
+            expect([...processes.keys()]).toEqual(s.processes.map((p) => p.processId));
+            for (const recorded of s.processes) {
+                const rebuilt = processes.get(recorded.processId)!;
+                const active = [...rebuilt.orders.values()].filter((o) => o.state === OrderState.Active);
+                expect(rebuilt.runningTotal, recorded.processId).toBe(BigInt(recorded.runningTotal));
+                expect(active.length, recorded.processId).toBe(Number(recorded.activeOrderCount));
+                expect(rebuilt.resolved, recorded.processId).toBe(s.resolved);
+            }
+        });
+
+        it(`${s.name}: each process's orders, and its root is the one committed with no process id`, () => {
+            const processes = replayed(s);
+            for (const { processId } of s.processes) {
+                const { orders, rootBuyer, token } = processes.get(processId)!;
+                const recorded = s.orders.filter((o) => o.processId === processId);
+                const roots = recorded.filter((o) => o.commitmentProcessId === word(0));
+                expect([...orders.keys()]).toEqual(recorded.map((o) => o.orderHash));
+                expect(roots).toHaveLength(1);
+                expect([...orders.values()].filter(isProcessRoot).map((o) => o.orderHash)).toEqual([roots[0].orderHash]);
+                expect({ rootBuyer, token }).toEqual({ rootBuyer: roots[0].buyer, token: roots[0].token });
+            }
+        });
+    }
 });
 
 describe("Topology — the edges of each check", () => {

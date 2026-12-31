@@ -93,7 +93,7 @@ describe("usePublishMemberProfile — the registry write", () => {
         await publish();
         expect(sent()).toEqual([{ address: REGISTRY, functionName: "register", args: ["ipfs://bafyprofile"], value: 10n ** 16n }]);
         expect(simulated()).toEqual(sent());
-        expect(w.client.waitForTransactionReceipt).toHaveBeenCalledWith({ hash: TX });
+        expect(w.client.waitForTransactionReceipt).toHaveBeenCalledWith({ hash: TX, onReplaced: expect.any(Function) });
     });
 
     it("a registered wallet sends updateProfile(profileURI) with no value", async () => {

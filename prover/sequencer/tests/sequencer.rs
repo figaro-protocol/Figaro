@@ -4252,10 +4252,17 @@ fn an_unnamed_refusal_dead_letters_a_wallet_code_attestation_and_names_its_party
 /// A node the relay starts against: its verifier pins `TEST_VKEY` and holds the
 /// genesis root, and the accounts in `codeless` hold no code.
 async fn startup_node(codeless: Vec<Address>) -> rpc_double::RpcDouble {
+    startup_node_reading_code(move |params| rpc_double::code_answer(params, &codeless)).await
+}
+
+/// [`startup_node`] with `code` as its answer to every `eth_getCode`.
+async fn startup_node_reading_code(
+    code: impl Fn(&serde_json::Value) -> rpc_double::Answer + Send + Sync + 'static,
+) -> rpc_double::RpcDouble {
     rpc_double::serve(move |method, params| match method {
         "eth_chainId" => rpc_double::chain_id_answer(CHAIN_ID),
         "eth_getBlockByNumber" => Ok(rpc_double::block_at(1)),
-        "eth_getCode" => rpc_double::code_answer(params, &codeless),
+        "eth_getCode" => code(params),
         "eth_call" => {
             let (_, input) = rpc_double::call_of(params);
             let word = if input[..4] == keccak256("programVKey()")[..4] {
@@ -4369,4 +4376,15 @@ async fn a_relay_whose_operator_account_holds_no_code_refuses_to_start() {
     let (wrote, stopped) = start_relay(&node.url, &recipient_settings()).await;
     assert_eq!(stopped, Some(2), "{wrote}");
     assert!(wrote.contains("hold no code"), "{wrote}");
+}
+
+/// A node that does not answer for an account's code has not shown that the
+/// account holds any: the relay refuses to start.
+#[tokio::test]
+async fn a_relay_that_cannot_read_its_accounts_code_refuses_to_start() {
+    let node = startup_node_reading_code(|_| rpc_double::unserved("eth_getCode")).await;
+    let (wrote, stopped) = start_relay(&node.url, &recipient_settings()).await;
+    assert_eq!(stopped, Some(2), "{wrote}");
+    assert!(wrote.contains("refusing to start"), "{wrote}");
+    assert!(wrote.contains("operator read failed"), "{wrote}");
 }
