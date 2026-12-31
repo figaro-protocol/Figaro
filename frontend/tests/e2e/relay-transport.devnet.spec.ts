@@ -44,7 +44,7 @@ import {
     publishSealingKeys, anchoredProcessDesign, profileBinds,
 } from './devnet-helpers';
 import { attachLocalSigner } from './local-signer';
-import { publishProbeProcessDesign } from './probeProcessDesign';
+import { publishProbeProcessDesign, probeStageField } from './probeProcessDesign';
 import { expectBatchCompleted, requireRelayBinary, withRelay, appOriginOf, takeBatchPath } from './relayProcess';
 import { BATCH_VERIFIER_ABI, CORE_ABI, calculateBonds, type ExecutionPermissionRequest } from '@figaro-protocol/sdk';
 import { SequencerClient } from '@figaro-protocol/sdk/agent';
@@ -141,7 +141,7 @@ test.describe('RELAY TRANSPORT — a trade on the batch path, every act in the U
                 signed: 'the order is signed for the verifier',
                 onOffered: () => expect(page.getByTestId('checkout-relay-in-use'), 'the relay in use is the one the profile names').toContainText(relay.url, { timeout: 60000 }),
             });
-            await page.locator(`[data-testid^="checkout-field-"][data-testid$="-${probeClauseKey}-probeStage-probe-opened"]`).check();
+            await probeStageField(page, probeClauseKey).check();
             await placeOrder(page, undefined, 20000, { within: 60000, message: 'the order is placed only once the path and the relay are read' });
             await confirmAgreementPreviews(page, 1);
             await sendSealed(page);

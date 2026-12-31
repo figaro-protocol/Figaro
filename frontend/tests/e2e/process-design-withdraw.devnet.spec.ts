@@ -47,7 +47,7 @@
 import { test, expect, gotoAsWallet, ANVIL_ACCOUNTS } from './devnet-multi-test';
 import { type Hex } from 'viem';
 import { waitForConnected, onboardSeller, anchoredProcessDesignHash } from './devnet-helpers';
-import { publishProbeProcessDesign } from './probeProcessDesign';
+import { publishProbeProcessDesign, probeStageField } from './probeProcessDesign';
 import { PROCESS_DESIGN_KIND } from '@figaro-protocol/sdk';
 import { committedOrders, resolveProcess, tradeBalances, stakeBaseline, expectReclaimHeldInFlight, expectForeignInFlightCaveat, fundDevnetWallets, acceptCommitted, placeSealedOrder, reclaimStake, expectStakeReclaimed } from './devnet-steps';
 
@@ -105,7 +105,7 @@ test.describe('The list of keys (process design kind) withdraw — the commits==
 
         await placeSealedOrder(page, BUYER, SELLER, {
             // The probe clause's one field names no filler, so the buyer fills it.
-            fill: () => page.locator(`[data-testid^="checkout-field-"][data-testid$="-${probeClauseKey}-probeStage-probe-opened"]`).check(),
+            fill: () => probeStageField(page, probeClauseKey).check(),
         });
 
         // This browser context relayed one order to this seller: exactly one

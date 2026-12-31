@@ -50,7 +50,6 @@ import {
     decodeContentFromSpec,
     encodePresentation,
     encodePresentationRequest,
-    presentationFieldsOf,
     type ClauseSpec,
     type PresentationRequestV1,
 } from '@figaro-protocol/sdk/clauses';
@@ -58,7 +57,7 @@ import { type CommitmentPayload } from '@figaro-protocol/sdk/agent';
 import { specSource } from '@/lib/shared/clauseSpecSource';
 import {
     LOCAL_ANVIL, advanceChainClock, keyOf, localPublicClient, pinJSONToIPFS, primeRegisteredClauseSpecs, readLocalDeploymentConfig, seedAgreementLocator, KEPT_WITNESS_PREFIX,
-    keptWitnessEntries, moveKeptWitnessesAside,
+    keptWitnessEntries, moveKeptWitnessesAside, credentialProofClause,
 } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { commitRootOrder, rootOrderFrom, pasteOnSign, committedOrders, openOrderPage, witnessCapability, witnessInput, witnessExecute, openAudit, landedAttestation } from './devnet-steps';
@@ -102,14 +101,7 @@ async function order(holder: PresentationRequestV1['holder']) {
 
 test.beforeAll(async () => {
     await primeRegisteredClauseSpecs();
-    // Located by the name its spec carries over the specs the chain
-    // registered, then checked by its declared formats: the test fails,
-    // never skips, when no registered clause declares them.
-    const key = keyOf('figaro-credential-proof');
-    const spec = specSource().get(key) as ClauseSpec | undefined;
-    const fields = spec ? presentationFieldsOf(spec) : null;
-    expect(fields, 'a registered clause declares a presentation request and a presentation stage').toBeTruthy();
-    CLAUSE = { key, ...fields! };
+    CLAUSE = credentialProofClause();
     COMMERCE = keyOf('figaro-commerce');
 });
 

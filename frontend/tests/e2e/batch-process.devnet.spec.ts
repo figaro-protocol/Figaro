@@ -29,7 +29,7 @@ import { type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
     LOCAL_ANVIL, RPC_URL, confirmAgreementPreviews, readLocalDeploymentConfig, seedRegisteredMember,
-    publishSealingKeys, anchoredProcessDesign,
+    publishSealingKeys, anchoredProcessDesign, forEachCheckoutField,
 } from './devnet-helpers';
 import { attachLocalSigner } from './local-signer';
 import { publishProbeProcessDesign } from './probeProcessDesign';
@@ -117,9 +117,7 @@ test.describe('BATCH PROCESS — two orders on the batch path through the UI (de
                 offered: 'the batch path is offered: both sellers accept it and the relay passes the check',
                 signed: 'the orders are signed for the verifier',
             });
-            const probeFields = page.locator(`[data-testid^="checkout-field-"][data-testid$="-${probeClauseKey}-probeStage-probe-opened"]`);
-            await expect(probeFields, 'each order asks for its probe stage').toHaveCount(2, { timeout: 30000 });
-            for (const field of await probeFields.all()) await field.check();
+            await forEachCheckoutField(page, probeClauseKey, 'probeStage-probe-opened', (field) => field.check(), 2);
             await placeOrder(page, undefined, 20000, { within: 60000 });
             await confirmAgreementPreviews(page, 2);
             await sendSealed(page);

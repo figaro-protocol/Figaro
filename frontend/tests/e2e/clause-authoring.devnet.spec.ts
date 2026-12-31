@@ -57,8 +57,8 @@
  */
 import { test, expect, gotoAsWallet, ANVIL_ACCOUNTS } from './devnet-multi-test';
 import { type Hex } from 'viem';
-import { waitForConnected, onboardSeller, registryClause, publishSingleOrderDesign } from './devnet-helpers';
-import { makeProbeSpec } from './probeProcessDesign';
+import { waitForConnected, onboardSeller, publishSingleOrderDesign, composeClause } from './devnet-helpers';
+import { makeProbeSpec, probeStageField } from './probeProcessDesign';
 import { computeClauseKey, CLAUSE_KIND } from '@figaro-protocol/sdk';
 import { committedOrders, resolveProcess, tradeBalances, stakeBaseline, expectReclaimHeldInFlight, expectForeignInFlightCaveat, acceptCommitted, placeSealedOrder, reclaimStake, expectStakeReclaimed } from './devnet-steps';
 
@@ -160,14 +160,7 @@ test.describe('CLAUSE AUTHORING — register on /clauses/register, inventory rea
             name: `Authored-clause process design ${runNonce}`,
             summary: 'Clause-authoring coverage: an order composing the UI-registered clause.',
             description: `Single-node process design carrying ${CLAUSE_ID}.`,
-        }, async () => {
-            const drawerClause = registryClause(page, idHash);
-            await expect(
-                drawerClause,
-                'the drawer surfaces the UI-registered clause from the live registry',
-            ).toHaveCount(1, { timeout: 20000 });
-            await drawerClause.check();
-        });
+        }, () => composeClause(page, idHash, 'the drawer surfaces the UI-registered clause from the live registry'));
 
         // ── BIND: onboard the dedicated member, unbind-all then bind THIS
         //    run's process design (self-contained on the persisted devnet). ──
@@ -188,7 +181,7 @@ test.describe('CLAUSE AUTHORING — register on /clauses/register, inventory rea
         const balances = await tradeBalances(AUTHOR, SELLER);
         await placeSealedOrder(page, AUTHOR, SELLER, {
             // The probe clause's one field names no filler, so the buyer fills it.
-            fill: () => page.locator(`[data-testid^="checkout-field-"][data-testid$="-${idHash}-probeStage-probe-opened"]`).check(),
+            fill: () => probeStageField(page, idHash).check(),
         });
 
         const event = await acceptCommitted(page, AUTHOR, SELLER, committedBefore, 'committed against the bound seller');

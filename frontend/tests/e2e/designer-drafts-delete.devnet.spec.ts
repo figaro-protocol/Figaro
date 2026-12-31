@@ -11,7 +11,7 @@
  */
 import { test, expect } from './devnet-multi-test';
 import { DRAFT_INDEX_KEY } from '@/lib/designer/syntheticDesignStore';
-import { DESIGNER_HUB_PATH } from './devnet-helpers';
+import { DESIGNER_HUB_PATH, readDrafts } from './devnet-helpers';
 
 test.describe('Designer DraftsList delete (devnet)', () => {
     test('clicking draft-delete-<slug> removes the row and the localStorage entry', async ({ page }) => {
@@ -61,20 +61,10 @@ test.describe('Designer DraftsList delete (devnet)', () => {
 
         // localStorage assertions: index no longer references the
         // doomed slug; the per-slug snapshot is removed.
-        const { indexHasDoomed, snapshotExists, indexHasKept } = await page.evaluate(
-            ({ kept, doomed, indexKey }) => {
-                const rawIndex = window.localStorage.getItem(indexKey);
-                const index = rawIndex ? JSON.parse(rawIndex) as Array<{ slug: string }> : [];
-                return {
-                    indexHasDoomed: index.some((e) => e.slug === doomed),
-                    indexHasKept: index.some((e) => e.slug === kept),
-                    snapshotExists: !!window.localStorage.getItem(`${indexKey}:${doomed}`),
-                };
-            },
-            { kept: keptSlug, doomed: doomedSlug, indexKey: DRAFT_INDEX_KEY },
-        );
-        expect(indexHasDoomed).toBe(false);
-        expect(snapshotExists).toBe(false);
-        expect(indexHasKept).toBe(true);
+        const { index, saved } = await readDrafts(page);
+        const listed = index.map((e) => e.slug);
+        expect(listed, 'the index no longer lists the deleted draft').not.toContain(doomedSlug);
+        expect(Object.keys(saved), 'the deleted draft itself is gone').not.toContain(doomedSlug);
+        expect(listed, 'the index still lists the other').toContain(keptSlug);
     });
 });

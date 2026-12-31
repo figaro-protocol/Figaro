@@ -51,10 +51,10 @@
 import { test, expect, ANVIL_ACCOUNTS } from './devnet-multi-test';
 import { keccak256, type Hex } from 'viem';
 import {
-    publishOrAdoptReviewed, keyOf, primeRegisteredClauseSpecs, composeCommerceOn, E2E_HANDOFF_OVER_XMTP, xmtpInboxOnLocalBroker, openFreshDesigner,
-    publishSealingKeys, mockBusMessageTypes, reviewDraft, onboardSeller, canvasOrders, openOrderRegistry, checkoutField,
+    keyOf, primeRegisteredClauseSpecs, E2E_HANDOFF_OVER_XMTP, xmtpInboxOnLocalBroker, 
+    publishSealingKeys, mockBusMessageTypes, onboardSeller, checkoutField,
     registryClause,
-    drawerClause, pinnedAgreement, keptWitnessEntries, KEPT_WITNESS_PREFIX,
+    pinnedAgreement, keptWitnessEntries, KEPT_WITNESS_PREFIX, publishSingleOrderDesign, composeClause,
 } from './devnet-helpers';
 import { decodeContentFromSpec, encodeContentFromSpec } from '@figaro-protocol/sdk/clauses';
 import { getClauseSpec } from '@/lib/shared/clauseSpecSource';
@@ -107,26 +107,19 @@ test.describe('CONTENT DELIVERY — the digital hand-off ceremony, encrypted to 
         // ── COMPOSE-OR-ADOPT: author the digital-deliverable process design on the
         //    real canvas; identity is the composition, so a re-run adopts the
         //    anchored slug the Review screen names. ──
-        await openFreshDesigner(page);
-        await canvasOrders(page).openRoot();
-        await openOrderRegistry(page);
-        // The designer composes the commerce clause, as any clause.
-        await composeCommerceOn(page);
-        const checkbox = await drawerClause(page, TARGET_CLAUSE, `the drawer surfaces ${TARGET_CLAUSE} from the live registry`);
-        await checkbox.check();
         // The composition IS the freelancer reference (process-designs/freelancer.json):
-        // content-handoff + geolocation. Identity is the
+        // commerce, content-handoff and geolocation. Identity is the
         // composition, so publishing collapses onto the reference's anchor —
         // this spec is the freelancer reference's named test
         // (process-designs/README.md).
-        await registryClause(page, keyOf('figaro-geolocation')).check();
-        const handle = await reviewDraft(page, {
+        const slug = await publishSingleOrderDesign(page, {
             name: 'Freelance deliverable',
             summary: 'A single-order digital hand-off: the artifact travels the encrypted channel.',
             description: 'Composes the content hand-off clause; the deliverable is counterparty-private and completion-evidenced by content hash.',
+        }, async () => {
+            await composeClause(page, TARGET_CLAUSE, `the drawer surfaces ${TARGET_CLAUSE} from the live registry`);
+            await registryClause(page, keyOf('figaro-geolocation')).check();
         });
-
-        const slug = await publishOrAdoptReviewed(page, handle);
 
         // ── BIND: the member onboards through the REAL wizard and binds
         //    exactly this process design. ──
