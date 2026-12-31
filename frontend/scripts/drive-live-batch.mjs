@@ -191,6 +191,7 @@ import {
 import { SequencerClient, batchAttestationTypedData, batchPayment } from '@figaro-protocol/sdk/agent';
 import { proveAndSettle } from '@figaro-protocol/sdk/relay';
 import { mined } from '../../scripts/mined.mjs';
+import { same } from '../../scripts/same-hex.mjs';
 import { preflightFindings } from './drive-live-batch-preflight.mjs';
 import { loadAuthoredSpecs, resolveChain } from './populate-clauses.mjs';
 import { execSync } from 'node:child_process';
@@ -337,7 +338,7 @@ const strangerAccount = WALKAWAY ? privateKeyToAccount(STRANGER_KEY) : undefined
 if (WALKAWAY) {
     if (needsCode) gaps.push('WALKAWAY runs the signed forms only: unset the wallet-code forms');
     const others = [buyerAccount.address, sellerAccount.address, process.env.PROJECT_RELAY_ADDRESS].filter(Boolean);
-    if (others.some((a) => a.toLowerCase() === strangerAccount.address.toLowerCase())) {
+    if (others.some((a) => same(a, strangerAccount.address))) {
         gaps.push(`STRANGER_KEY is ${strangerAccount.address}, a party's or the project relay's address: the walkaway lands the batch from a key of its own`);
     }
     try { fs.accessSync(RELAY_BINARY, fs.constants.X_OK); } catch { gaps.push(`RELAY_BINARY ${RELAY_BINARY} is not an executable file`); }
@@ -673,11 +674,10 @@ try {
     // The relay may put the commit and each attestation in different batches:
     // wait on the chain facts themselves, never on a batch count.
     const attestationsOf = () => events('Attestation', { orderHash }, startBlock);
-    const sameAddr = (a, b) => a.toLowerCase() === b.toLowerCase();
     await waitUntil('the order commit and every attestation on chain (a real Groth16 proof takes minutes)', async () => {
         const [committed, atts] = await Promise.all([events('OrderCommitted', { orderHash }, startBlock), attestationsOf()]);
         if (committed.length === 0) return null;
-        const all = expected.every((e) => atts.some((l) => sameAddr(l.args.attester, e.attester) && l.args.contentRef === e.contentRef));
+        const all = expected.every((e) => atts.some((l) => same(l.args.attester, e.attester) && l.args.contentRef === e.contentRef));
         return all ? true : null;
     });
 
@@ -691,7 +691,7 @@ try {
     check(`seller bond pulled: ${fmt(sellerToken - sellerAfterCommit)}`, sellerToken - sellerAfterCommit === bonds.sellerBond);
     const atts = await attestationsOf();
     for (const e of expected) {
-        const ours = atts.filter((l) => sameAddr(l.args.attester, e.attester) && l.args.contentRef === e.contentRef);
+        const ours = atts.filter((l) => same(l.args.attester, e.attester) && l.args.contentRef === e.contentRef);
         check(`${e.label}: ${ours.length} Attestation re-emitted (attester ${e.attester}, clause ${ours[0]?.args.clauseId === clauseKey ? 'matches' : 'MISMATCH'}, process ${ours[0]?.args.processId === processId ? 'matches' : 'MISMATCH'}, block ${ours[0]?.blockNumber})`,
             ours.length === 1 && ours[0].args.clauseId === clauseKey && ours[0].args.processId === processId && ours[0].args.stage === 0);
     }
@@ -724,7 +724,7 @@ try {
             const pool = await publicClient.request({ method: 'txpool_content', params: [] });
             for (const byNonce of Object.values(pool.pending ?? {})) {
                 for (const tx of Object.values(byNonce)) {
-                    if (tx.to && sameAddr(tx.to, verifier)) return tx;
+                    if (tx.to && same(tx.to, verifier)) return tx;
                 }
             }
             return null;
@@ -838,7 +838,7 @@ try {
         ]);
 
     check(`process resolved by ${FORMS.resolveByWalletCode ? 'the buyer\'s wallet code' : 'the buyer\'s signature'} (ProcessResolved buyer ${resolved.args.buyer}, orders ${resolved.args.orderCount})`,
-        sameAddr(resolved.args.buyer, buyerAccount.address) && resolved.args.orderCount === 1n);
+        same(resolved.args.buyer, buyerAccount.address) && resolved.args.orderCount === 1n);
     check(`OrderResolved payouts: seller ${orderResolved[0]?.args.sellerPayout}, buyer ${orderResolved[0]?.args.buyerPayout}`,
         orderResolved.length === 1
         && orderResolved[0].args.sellerPayout === bonds.sellerBond + PAYMENT
@@ -854,7 +854,7 @@ try {
         // The resolution landed from the stranger's key, in the batch it proved.
         const tx = await publicClient.getTransaction({ hash: walkawaySettled.transactionHash });
         check(`the resolving settlement was sent by the stranger ${strangerAccount.address} to the verifier (from ${tx.from})`,
-            sameAddr(tx.from, strangerAccount.address) && sameAddr(tx.to, verifier));
+            same(tx.from, strangerAccount.address) && same(tx.to, verifier));
         check(`ProcessResolved is in the stranger's settlement (${resolved.transactionHash})`,
             resolved.transactionHash === walkawaySettled.transactionHash);
     }
