@@ -14,7 +14,7 @@ import {
     evaluateSimulation,
     APPROVE_SELECTOR,
 } from "../src/signer/index.js";
-import { COMMIT_CALL, COMMIT_SELECTOR, CORE, ME, NATIVE_CEILINGS, NOTHING_SPENT, SIGNER_CHAIN_ID, TOKEN, policy as basePolicy, refusal } from "./signerFixtures.js";
+import { COMMIT_CALL, COMMIT_SELECTOR, CORE, ME, NATIVE_CEILINGS, NOTHING_SPENT, PROCESS, SIGNER_CHAIN_ID, TOKEN, evaluateUnderCore, policy as basePolicy, refusal } from "./signerFixtures.js";
 import { HIGH_ADDRESS, LOW_ADDRESS, RETIRED_VERIFIER } from "./parties.js";
 
 /** An allowlisted contract whose address sorts after the token's. */
@@ -60,10 +60,8 @@ describe("gate — typed data, the domain", () => {
 });
 
 describe("gate — typed data, a Commitment", () => {
-    const commit = (message: Record<string, unknown>, spent = NOTHING_SPENT) => evaluateTypedData(
-        policy(), ME,
-        { domain: { chainId: SIGNER_CHAIN_ID, verifyingContract: CORE }, primaryType: "Commitment", message: { token: TOKEN, payment: "100", runningTotal: "300", ...message } },
-        spent,
+    const commit = (message: Record<string, unknown>, spent = NOTHING_SPENT) => evaluateUnderCore(
+        policy(), "Commitment", { token: TOKEN, payment: "100", runningTotal: "300", ...message }, spent,
     );
     const granted = (token: bigint) => ({ allow: true, risk: { token, native: 0n }, reason: `ok: Commitment under ${CORE}` });
 
@@ -115,10 +113,9 @@ describe("gate — typed data, a Commitment", () => {
 
 describe("gate — typed data under a batch verifier the deployment replaced", () => {
     const REPLACED = RETIRED_VERIFIER.toLowerCase();
-    const PROCESS = `0x${"ab".repeat(32)}`;
     const replacedPolicy = (): SignerPolicy => ({ ...policy(), retiredBatchVerifiers: [REPLACED as Address] });
     const typed = (primaryType: string, message: Record<string, unknown>, p = replacedPolicy()) =>
-        evaluateTypedData(p, ME, { domain: { chainId: SIGNER_CHAIN_ID, verifyingContract: RETIRED_VERIFIER }, primaryType, message }, NOTHING_SPENT);
+        evaluateUnderCore(p, primaryType, message, NOTHING_SPENT, RETIRED_VERIFIER);
     const order = (processId: unknown) => ({ token: TOKEN, payment: "100", runningTotal: "300", buyer: LOW_ADDRESS, seller: ME, processId });
     const BEGINS = refusal(`Commitment under ${REPLACED} begins a process, and ${REPLACED} is a batch verifier the deployment replaced: no process begins there`);
 
@@ -155,9 +152,8 @@ describe("gate — typed data under a batch verifier the deployment replaced", (
 });
 
 describe("gate — typed data, a resolution and an unknown type", () => {
-    const PROCESS = `0x${"ab".repeat(32)}`;
     const typed = (primaryType: string, message: Record<string, unknown>) =>
-        evaluateTypedData(policy(), ME, { domain: { chainId: SIGNER_CHAIN_ID, verifyingContract: CORE }, primaryType, message }, NOTHING_SPENT);
+        evaluateUnderCore(policy(), primaryType, message);
 
     it("grants a resolution that accepts a running total of zero", () => {
         expect(typed("ResolveProcess", { processId: PROCESS, runningTotal: "0" })).toEqual({
@@ -196,13 +192,18 @@ describe("gate — a transaction", () => {
         expect(tx({ chainId: SIGNER_CHAIN_ID + 1 })).toEqual(refusal(`transaction chainId ${SIGNER_CHAIN_ID + 1} is not the policy chain ${SIGNER_CHAIN_ID}`));
         expect(tx({ chainId: SIGNER_CHAIN_ID - 1 })).toEqual(refusal(`transaction chainId ${SIGNER_CHAIN_ID - 1} is not the policy chain ${SIGNER_CHAIN_ID}`));
         expect(tx({ chainId: 0 })).toEqual(refusal(`transaction chainId 0 is not the policy chain ${SIGNER_CHAIN_ID}`));
-        expect(tx({ chainId: undefined })).toEqual(refusal(`transaction chainId (missing) is not the policy chain ${SIGNER_CHAIN_ID}`));
+        const { chainId: _chainId, ...unnamed } = TX;
+        for (const none of [{ ...TX, chainId: undefined }, unnamed]) {
+            expect(evaluateTransaction(policy(), none, NOTHING_SPENT)).toEqual(refusal(`transaction chainId (missing) is not the policy chain ${SIGNER_CHAIN_ID}`));
+        }
     });
 
     it("refuses a target that is no string as a contract creation, and never throws", () => {
         for (const to of [undefined, 5, true, null, {}, ""]) {
             expect(tx({ to })).toEqual(refusal("transaction has no target — contract creation is refused"));
         }
+        const { to: _to, ...creation } = { ...TX, data: "0x60006000" };
+        expect(evaluateTransaction(policy(), creation, NOTHING_SPENT)).toEqual(refusal("transaction has no target — contract creation is refused"));
     });
 
     it("refuses call data that is no string, or shorter than a selector, as carrying no selector", () => {
@@ -303,5 +304,7 @@ describe("gate — the simulation's outcome", () => {
         expect(evaluateSimulation(policy(), { reverted: true, revertReason: "Nope" })).toEqual(refusal("simulation reverted: Nope"));
         expect(evaluateSimulation(policy(), { reverted: true })).toEqual(refusal("simulation reverted"));
         expect(evaluateSimulation(policy(), { reverted: false, traceError: "" })).toEqual(refusal("asset trace failed: "));
+        // Whatever delta it carries.
+        expect(evaluateSimulation(policy(), { reverted: false, traceError: "no balance", tokenDelta: 0n })).toEqual(refusal("asset trace failed: no balance"));
     });
 });

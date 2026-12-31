@@ -63,6 +63,7 @@ describe("signer policy — each defect by its one error", () => {
         for (const raw of [null, [], "x", 5]) {
             expect(validatePolicy(raw)).toStrictEqual({ ok: false, errors: ["policy must be a JSON object"] });
         }
+        expect(validatePolicy({}).ok).toBe(false);
     });
 
     it("a chain id or a period that is no positive integer", () => {
@@ -115,11 +116,15 @@ describe("signer policy — each defect by its one error", () => {
         expect(errorsOf((p) => { p.token = "usdc"; })).toEqual(["token must be an address"]);
     });
 
+    // transfer, increaseAllowance and permit each move the token at a risk
+    // the gate would count as zero.
     it("any selector but approve on the denomination token, wherever it sorts", () => {
         const refused = (s: string) =>
             `contracts[${lower(TOKEN)}]: selector ${s} on the denomination token is not one the gate can price — only approve (${APPROVE_SELECTOR}) is allowed`;
-        expect(errorsOf((p) => { p.contracts[TOKEN] = ["0x00000000", APPROVE_SELECTOR, "0xA9059CBB"]; }))
-            .toEqual([refused("0x00000000"), refused("0xa9059cbb")]);
+        expect(errorsOf((p) => { p.contracts[TOKEN] = ["0x00000000", APPROVE_SELECTOR, "0xA9059CBB", "0x39509351", "0xd505accf"]; }))
+            .toEqual(["0x00000000", "0xa9059cbb", "0x39509351", "0xd505accf"].map(refused));
+        // The same selector on another contract is that contract's business.
+        expect(errorsOf((p) => { p.contracts[OTHER] = ["0xa9059cbb"]; })).toEqual([]);
     });
 
     it("the same on a token whose address is all zeros", () => {
@@ -129,6 +134,7 @@ describe("signer policy — each defect by its one error", () => {
 
     it("ceilings that are no object, or an amount that is no decimal string", () => {
         expect(errorsOf((p) => { p.ceilings = "x" as never; })).toEqual(["ceilings must be an object"]);
+        expect(errorsOf(withCeilings({ perAction: "-1" }))).toEqual(["ceilings.perAction must be a decimal string"]);
         expect(errorsOf(withCeilings({ perAction: 5 }))).toEqual(["ceilings.perAction must be a decimal string"]);
         expect(errorsOf(withCeilings({ perPeriod: "x" }))).toEqual(["ceilings.perPeriod must be a decimal string"]);
         expect(errorsOf(withCeilings({ perActionNative: "x" }))).toEqual(["ceilings.perActionNative must be a decimal string when present"]);
@@ -149,7 +155,7 @@ describe("signer policy — each defect by its one error", () => {
     });
 
     it("an RPC address that is no http or https URL", () => {
-        for (const bad of [5, "ftp://rpc.example", "rpc.example", undefined]) {
+        for (const bad of [5, "ftp://rpc.example", "unix:///tmp/x", "rpc.example", undefined]) {
             expect(errorsOf((p) => { p.rpcUrl = bad; })).toEqual(["rpcUrl must be an http(s) URL"]);
         }
     });

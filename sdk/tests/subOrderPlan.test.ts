@@ -274,6 +274,8 @@ describe("resolveSubOrderPricing — fixed items", () => {
 
 const GEO = keyOf("figaro-geolocation");
 const SCHEDULE = keyOf("figaro-schedule");
+const NINE = "2026-07-22T09:00:00Z";
+const HALF_PAST_TWELVE = "2026-07-22T12:30:00Z";
 // 9q8yy ≈ San Francisco, 9q5ct ≈ Los Angeles — several hundred km apart.
 const SF = "9q8yy";
 const LA = "9q5ct";
@@ -377,7 +379,7 @@ describe("resolveSubOrderPricing — rate items", () => {
 
     it("booking-window: payment = rate × ceil(hours), from the order's committed window", () => {
         // A 3.5-hour window (09:00 → 12:30) bills 4 started hours.
-        const p = priceRate("booking-window", { [SCHEDULE]: { windowStart: "2026-07-22T09:00:00Z", windowEnd: "2026-07-22T12:30:00Z" } });
+        const p = priceRate("booking-window", { [SCHEDULE]: { windowStart: NINE, windowEnd: HALF_PAST_TWELVE } });
         expect(p.resolvedUnits).toBeCloseTo(3.5, 6);
         expect(p.billedQuantity).toBe(4); // per started hour
         expect(p.unitPrice).toBe(500000000000000000n);
@@ -385,14 +387,14 @@ describe("resolveSubOrderPricing — rate items", () => {
     });
 
     it("booking-window bills min 1 hour for a sub-hour window", () => {
-        const p = priceRate("booking-window", { [SCHEDULE]: { windowStart: "2026-07-22T09:00:00Z", windowEnd: "2026-07-22T09:20:00Z" } });
+        const p = priceRate("booking-window", { [SCHEDULE]: { windowStart: NINE, windowEnd: "2026-07-22T09:20:00Z" } });
         expect(p.billedQuantity).toBe(1);
         expect(p.payment).toBe(500000000000000000n);
     });
 
     it("booking-window with a reversed or malformed window is unresolvable, never junk-priced", () => {
         for (const window of [
-            { windowStart: "2026-07-22T12:00:00Z", windowEnd: "2026-07-22T09:00:00Z" }, // reversed
+            { windowStart: "2026-07-22T12:00:00Z", windowEnd: NINE }, // reversed
             { windowStart: "not-a-date", windowEnd: "2026-07-22T12:00:00Z" },            // malformed
             {},                                                                          // no window
         ]) {
@@ -617,8 +619,6 @@ const RENTAL = strangerView("acme-rental", [instantField("returnBy"), instantFie
     { timeWindow: { start: "pickUpAt", end: "returnBy" } });
 const bookingHours = (clauses: Record<string, Record<string, unknown>>, specs: ReturnType<typeof specSourceOf>) =>
     getRateQuantityResolver("booking-window")!({ clauses, specs });
-const NINE = "2026-07-22T09:00:00Z";
-const HALF_PAST_TWELVE = "2026-07-22T12:30:00Z";
 
 describe("booking-window — the window the spec marks", () => {
     it("prices hours on a stranger's clause that marks its window under its own field names", () => {

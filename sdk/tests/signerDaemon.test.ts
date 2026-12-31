@@ -19,9 +19,7 @@ import {
 } from "../src/signer/index.js";
 import type { SignerCustody } from "../src/signer/custody.js";
 import { MAX_REQUEST_LINE_CHARS, wireStringify } from "../src/signer/wire.js";
-import { COMMIT_SELECTOR, CORE, KEY, NATIVE_CEILINGS, OTHER, SIGNER_CHAIN_ID, WALLET, commitmentTypedData as commitment, converse, freshSignerDir, policy as basePolicy } from "./signerFixtures.js";
-
-const COMMIT_DATA = `${COMMIT_SELECTOR}00` as Hex;
+import { COMMIT_DATA, COMMIT_SELECTOR, COMMIT_TX, CORE, KEY, NATIVE_CEILINGS, OTHER, SIGNER_CHAIN_ID, WALLET, commitmentTypedData as commitment, converse, freshSignerDir, policy as basePolicy, standDaemon } from "./signerFixtures.js";
 
 /** A policy that grants ETH: every transaction spends some on its fee. */
 const policy = () => basePolicy({ ceilings: NATIVE_CEILINGS });
@@ -55,7 +53,6 @@ async function stand(opts: {
     simulation?: () => Promise<{ reverted: boolean; revertReason?: string }>;
     nowSecs?: () => number;
 } = {}): Promise<Stand> {
-    const dir = freshDir();
     const typed: unknown[] = [];
     const transactions: unknown[] = [];
     const simulated: unknown[] = [];
@@ -65,13 +62,11 @@ async function stand(opts: {
         signTypedData: async (t) => { typed.push(t); return sign(); },
         signTransaction: async (t) => { transactions.push(t); return sign(); },
     };
-    const paths = resolveSignerPaths({ dir }, os.homedir());
-    const daemon = createSignerDaemon({
-        policy: policy(), custody, ...paths,
+    const { daemon, dir, ...paths } = await standDaemon({
+        policy: policy(), custody,
         simulate: async (tx) => { simulated.push(tx); return (opts.simulation ?? (async () => ({ reverted: false })))(); },
         ...(opts.nowSecs && { nowSecs: opts.nowSecs }),
     });
-    await daemon.listen();
     open.push(daemon);
     const audit = () => (fs.existsSync(paths.auditPath) ? fs.readFileSync(paths.auditPath, "utf-8").trim().split("\n").filter(Boolean) : [])
         .map((l) => JSON.parse(l) as Record<string, unknown>);
@@ -227,10 +222,7 @@ describe("signer daemon — typed data", () => {
 });
 
 describe("signer daemon — transactions", () => {
-    const REVIVED = {
-        to: CORE, data: COMMIT_DATA, value: 0n, gas: 100_000n, maxFeePerGas: 10n, maxPriorityFeePerGas: 1n,
-        nonce: 5, chainId: SIGNER_CHAIN_ID, type: "eip1559",
-    };
+    const REVIVED = { ...COMMIT_TX, nonce: 5 };
 
     it("hands the custody each quantity as a bigint and the nonce and chain id as numbers, decimal or hex on the wire", async () => {
         const s = await stand();

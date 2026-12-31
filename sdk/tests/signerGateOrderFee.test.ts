@@ -59,12 +59,9 @@ describe("gate — an order fee's bundle", () => {
         });
     });
 
-    it("signs a bundle at a base fee below the cap, one with no designer, and one whose fee is zero", () => {
+    it("signs a bundle at a base fee below the cap, and one whose fee is zero", () => {
         const low = bundle(CAP / 2n);
         expect(send(low.calls, low.value).allow).toBe(true);
-        const shares = orderFeeShares(MOST, { dao: DAO, founder: FOUNDER });
-        const noDesigner = orderFeeCalls(RECORD.figaroCore, ROOT, SIG, SIG, shares);
-        expect(send(noDesigner.calls, noDesigner.value).allow).toBe(true);
         const free = bundle(0n);
         expect(free.calls).toHaveLength(1);
         expect(send(free.calls, 0n).allow).toBe(true);
@@ -87,15 +84,13 @@ describe("gate — an order fee's bundle", () => {
         expect(send(loose, value)).toEqual(refusal("a call of the Multicall3 bundle may fail — the fee and the commit land together or not at all"));
     });
 
-    it("refuses a last call that commits no order: another function of the Core, a target outside the policy, or a transfer", () => {
+    it("refuses a last call that commits no order: another function of the Core, or a target outside the policy", () => {
         const { calls, value } = bundle();
         const resolve = encodeFunctionData({ abi: CORE_ABI, functionName: "resolveProcess", args: [`0x${"11".repeat(32)}`, [ROOT]] });
         const asResolve = [...calls.slice(0, -1), { ...calls.at(-1)!, callData: resolve }];
         expect(send(asResolve, value).reason).toBe(`the Multicall3 bundle's last call (${resolve.slice(0, 10)} on ${RECORD.figaroCore}) is not an allowlisted call that commits an order`);
         const elsewhere = [...calls.slice(0, -1), { ...calls.at(-1)!, target: addr("ee") }];
         expect(send(elsewhere, value).reason).toMatch(/is not an allowlisted call that commits an order$/);
-        const onlyTransfers = calls.slice(0, -1);
-        expect(send(onlyTransfers, sum(onlyTransfers)).allow).toBe(false);
     });
 
     it("refuses a committing call that carries value", () => {
@@ -128,10 +123,12 @@ describe("gate — an order fee's bundle", () => {
         expect(send(looseCommit, value)).toEqual(refusal("a call of the Multicall3 bundle may fail — the fee and the commit land together or not at all"));
         // With no committing call the last transfer is read as one, and is none.
         const transfersAlone = calls.slice(0, -1);
-        expect(send(transfersAlone, sum(transfersAlone)).reason).toMatch(/is not an allowlisted call that commits an order$/);
+        const decision = send(transfersAlone, sum(transfersAlone));
+        expect(decision.allow).toBe(false);
+        expect(decision.reason).toMatch(/is not an allowlisted call that commits an order$/);
     });
 
-    it("signs a bundle with two transfers to one address: a share paid to the DAO beside the DAO's own", () => {
+    it("signs a bundle with no designer, which has two transfers to one address: a share paid to the DAO beside the DAO's own", () => {
         const shares = orderFeeShares(orderFee(true, CAP), { dao: DAO, founder: FOUNDER });
         expect(shares.map((s) => s.to)).toEqual([DAO, DAO, FOUNDER]);
         const { calls, value } = orderFeeCalls(RECORD.figaroCore, ROOT, SIG, SIG, shares);

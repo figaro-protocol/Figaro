@@ -9,12 +9,11 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, it, expect } from "vitest";
 import {
-    validatePolicy, evaluateTypedData, GATED_PRIMARY_TYPES, type SignerPolicy,
+    validatePolicy, GATED_PRIMARY_TYPES, type SignerPolicy,
 } from "../src/signer/index.js";
 import { policyForbidsPrimaryType } from "../src/signer/policy.js";
-import { CORE_ONLY, CORE, ME, NOTHING_SPENT, RAW_POLICY, SIGNER_CHAIN_ID, policy as basePolicy, refusal } from "./signerFixtures.js";
+import { CORE_ONLY, PROCESS, RAW_POLICY, evaluateUnderCore, policy as basePolicy, refusal } from "./signerFixtures.js";
 
-const PROCESS = `0x${"ab".repeat(32)}`;
 const ORDER = `0x${"cd".repeat(32)}`;
 
 /** The Core alone verifies and is the one contract allowlisted. */
@@ -28,7 +27,7 @@ const MESSAGES: Record<string, Record<string, unknown>> = {
 };
 
 const sign = (p: SignerPolicy, primaryType: string) =>
-    evaluateTypedData(p, ME, { domain: { chainId: SIGNER_CHAIN_ID, verifyingContract: CORE }, primaryType, message: MESSAGES[primaryType] ?? {} }, NOTHING_SPENT);
+    evaluateUnderCore(p, primaryType, MESSAGES[primaryType] ?? {});
 
 describe("policy — the primary types a wallet signs", () => {
     it("a policy that names none allows the four types the gate reads", () => {

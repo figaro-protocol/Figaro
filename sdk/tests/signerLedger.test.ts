@@ -22,15 +22,23 @@ import { secp256k1 } from "@noble/curves/secp256k1";
 import {
     ledgerCustody,
     encodeBip32Path,
-    createSignerDaemon,
     signerHealth,
     socketSignerAccount,
     APPROVE_SELECTOR,
     type LedgerTransport,
 } from "../src/signer/index.js";
-import { CORE, CORE_ONLY, KEY, OTHER, OTHER_KEY, SIGNER_CHAIN_ID, WALLET, commitmentTypedData, freshSignerDir, policy } from "./signerFixtures.js";
+import {
+    COMMIT_SELECTOR, COMMIT_TX, CORE, CORE_ONLY, KEY, LEDGER_PATH as PATH, OTHER, OTHER_KEY, SIGNER_CHAIN_ID, STATUS_OK, WALLET,
+    addressReply, commitmentTypedData, policy, publicKeyOf, standDaemon,
+} from "./signerFixtures.js";
 
-const PATH = "m/44'/60'/0'/0/0";
+/** A legacy call on the Core, but for its nonce, its type and its chain. */
+const LEGACY = { to: CORE, data: COMMIT_SELECTOR, value: 0n, gas: 50_000n, gasPrice: 7n };
+
+/** An approve followed by `bytes` bytes, as an EIP-1559 transaction. */
+const txOf = (bytes: number): TransactionSerializable => ({
+    ...COMMIT_TX, data: (APPROVE_SELECTOR + "ab".repeat(bytes)) as Hex, nonce: 3,
+});
 
 /** A device that speaks the Ethereum app's APDUs over `exchange`. */
 function mockLedger(opts: { key?: Hex; signWith?: Hex; status?: number } = {}) {
@@ -53,9 +61,7 @@ function mockLedger(opts: { key?: Hex; signWith?: Hex; status?: number } = {}) {
             expect(cla).toBe(0xe0);
             const pathLen = 1 + 4 * data[0];
             if (ins === 0x02) {
-                const pub = secp256k1.getPublicKey(hexToBytes(key), false);
-                const addr = new TextEncoder().encode(privateKeyToAccount(key).address.slice(2));
-                return hexToBytes(ok(concat([toHex(pub.length, { size: 1 }), toHex(pub), toHex(addr.length, { size: 1 }), toHex(addr)])));
+                return addressReply(publicKeyOf(key), privateKeyToAccount(key).address.slice(2));
             }
             if (ins === 0x04) {
                 txPayload = p1 === 0x00 ? data.slice(pathLen) : new Uint8Array([...(txPayload ?? []), ...data]);
@@ -111,10 +117,7 @@ describe("ledger custody", () => {
     it("signs an EIP-1559 transaction byte for byte as the raw key does, chunked at 255 bytes", async () => {
         const { transport, seen } = mockLedger();
         const custody = await ledgerCustody({ transport, path: PATH });
-        const tx: TransactionSerializable = {
-            to: CORE, data: (APPROVE_SELECTOR + "ab".repeat(300)) as Hex, value: 0n,
-            gas: 100_000n, maxFeePerGas: 10n, maxPriorityFeePerGas: 1n, nonce: 3, chainId: SIGNER_CHAIN_ID, type: "eip1559",
-        };
+        const tx = txOf(300);
         expect(await custody.signTransaction(tx)).toBe(await privateKeyToAccount(KEY).signTransaction(tx));
         const signs = seen.filter((a) => a[1] === 0x04);
         expect(signs.length).toBeGreaterThan(1);
@@ -125,21 +128,11 @@ describe("ledger custody", () => {
         expect(sent).toBe(serializeTransaction(tx));
     });
 
-    it("signs a legacy EIP-155 transaction as the raw key does", async () => {
-        const custody = await ledgerCustody({ transport: mockLedger().transport, path: PATH });
-        const tx: TransactionSerializable = {
-            to: CORE, data: "0xaaaaaaaa", value: 0n, gas: 50_000n, gasPrice: 7n, nonce: 1, chainId: SIGNER_CHAIN_ID, type: "legacy",
-        };
-        expect(await custody.signTransaction(tx)).toBe(await privateKeyToAccount(KEY).signTransaction(tx));
-    });
-
     it("signs a transaction whose type is inferred (gasPrice + accessList, no type) as the raw key does, both parities", async () => {
         const custody = await ledgerCustody({ transport: mockLedger().transport, path: PATH });
         const parities = new Set<number>();
         for (let nonce = 0; nonce < 12; nonce++) {
-            const tx: TransactionSerializable = {
-                to: CORE, data: "0xaaaaaaaa", value: 0n, gas: 50_000n, gasPrice: 7n, accessList: [], nonce, chainId: SIGNER_CHAIN_ID,
-            };
+            const tx: TransactionSerializable = { ...LEGACY, accessList: [], nonce, chainId: SIGNER_CHAIN_ID };
             const viaLedger = await custody.signTransaction(tx);
             expect(viaLedger.slice(0, 4)).toBe("0x01");
             expect(viaLedger).toBe(await privateKeyToAccount(KEY).signTransaction(tx));
@@ -160,14 +153,8 @@ describe("ledger custody", () => {
     });
 
     it("runs behind the same daemon and socket the keystore custody does", async () => {
-        const { dir, socketPath, auditPath, journalPath } = freshSignerDir("signer-ledger-");
         const custody = await ledgerCustody({ transport: mockLedger().transport, path: PATH });
-        const daemon = createSignerDaemon({
-            policy: policy({ ...CORE_ONLY, egress: [] }), custody, socketPath,
-            auditPath, journalPath,
-            simulate: async () => ({ reverted: false }),
-        });
-        await daemon.listen();
+        const { dir, daemon, socketPath } = await standDaemon({ policy: policy({ ...CORE_ONLY, egress: [] }), custody });
         try {
             expect((await signerHealth({ socketPath })).address).toBe(WALLET);
             const account = socketSignerAccount({ socketPath, address: WALLET });
@@ -178,27 +165,10 @@ describe("ledger custody", () => {
             fs.rmSync(dir, { recursive: true, force: true });
         }
     });
-
-    it("takes one custody, never both or neither", () => {
-        const { dir, ...files } = freshSignerDir("signer-ledger-one-");
-        const r = { policy: policy() };
-        expect(() => createSignerDaemon({ policy: r.policy, ...files })).toThrow(/one custody/);
-        expect(() => createSignerDaemon({
-            policy: r.policy, ...files, privateKey: KEY,
-            custody: { address: WALLET, signTypedData: async () => "0x", signTransaction: async () => "0x" },
-        })).toThrow(/one custody/);
-        fs.rmSync(dir, { recursive: true, force: true });
-    });
 });
 
 describe("ledger custody — the edges of each check", () => {
-    const PUB = secp256k1.getPublicKey(hexToBytes(KEY), false);
-    const STATUS_OK = [0x90, 0x00];
-    const ascii = (text: string) => new TextEncoder().encode(text);
-
-    /** A GET_ETH_PUBLIC_ADDRESS reply: the key, the address as text, then whatever follows it. */
-    const addressReply = (pub: Uint8Array, addrText: string, trailing: number[] = []) =>
-        new Uint8Array([pub.length, ...pub, addrText.length, ...ascii(addrText), ...trailing, ...STATUS_OK]);
+    const PUB = publicKeyOf(KEY);
 
     /** The mock device, with `change` applied to each reply. */
     const reshaped = (change: (apdu: Uint8Array, reply: Uint8Array) => Uint8Array, opts: Parameters<typeof mockLedger>[0] = {}) => {
@@ -291,7 +261,7 @@ describe("ledger custody — the edges of each check", () => {
             const parities = new Set<bigint>();
             for (let nonce = 0; nonce < 24; nonce++) {
                 const tx: TransactionSerializable = {
-                    to: CORE, data: "0xaaaaaaaa", value: 0n, gas: 50_000n, gasPrice: 7n, nonce, type: "legacy",
+                    ...LEGACY, nonce, type: "legacy",
                     ...(chainId !== undefined && { chainId }),
                 };
                 const signed = await custody.signTransaction(tx);
@@ -305,10 +275,6 @@ describe("ledger custody — the edges of each check", () => {
     it("sends a transaction whose bytes fill the last APDU exactly in that many APDUs and no more", async () => {
         const { transport, seen } = mockLedger();
         const custody = await ledgerCustody({ transport, path: PATH });
-        const txOf = (bytes: number): TransactionSerializable => ({
-            to: CORE, data: (APPROVE_SELECTOR + "ab".repeat(bytes)) as Hex, value: 0n,
-            gas: 100_000n, maxFeePerGas: 10n, maxPriorityFeePerGas: 1n, nonce: 3, chainId: SIGNER_CHAIN_ID, type: "eip1559",
-        });
         const payloadBytes = (tx: TransactionSerializable) => 21 + (serializeTransaction(tx).length - 2) / 2;
         const bytes = Array.from({ length: 255 }, (_, i) => 300 + i).find((n) => payloadBytes(txOf(n)) % 255 === 0);
         expect(bytes).toBeDefined();

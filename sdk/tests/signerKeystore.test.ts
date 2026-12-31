@@ -5,10 +5,9 @@
 import { describe, expect, it } from "vitest";
 import type { Hex } from "viem";
 import { decryptKeystore, type KeystoreV3 } from "../src/signer/keystore.js";
-import { sealPbkdf2, sealScrypt, type KeystoreCrypto } from "./signerFixtures.js";
+import { PASS, sealPbkdf2, sealScrypt, type KeystoreCrypto } from "./signerFixtures.js";
 
 const KEY = `0x${"0123456789abcdef".repeat(4)}` as Hex;
-const PASS = "open sesame";
 type Crypto = KeystoreCrypto;
 
 const keyBytes = Buffer.from(KEY.slice(2), "hex");
