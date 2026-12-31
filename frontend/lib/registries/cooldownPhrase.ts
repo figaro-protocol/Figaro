@@ -1,3 +1,5 @@
+import { plural } from "@/lib/shared/utils";
+
 /** The withdrawal delay as prose, from the live `withdrawalCooldown`
  *  immutable. The stake is quoted from the chain, so the delay it is
  *  held for must be too — a participant prices the pair, never one alone.
@@ -13,8 +15,8 @@ export function cooldownPhrase(seconds: bigint | undefined): string {
     const days = Number(seconds) / 86_400;
     if (days >= 1) {
         const n = Math.round(days * 10) / 10;
-        return `after ${n} ${n === 1 ? "day" : "days"}, the cooldown this chain sets`;
+        return `after ${plural(n, "day", "days")}, the cooldown this chain sets`;
     }
     const hours = Math.round((Number(seconds) / 3_600) * 10) / 10;
-    return `after ${hours} ${hours === 1 ? "hour" : "hours"}, the cooldown this chain sets`;
+    return `after ${plural(hours, "hour", "hours")}, the cooldown this chain sets`;
 }

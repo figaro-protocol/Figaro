@@ -55,10 +55,6 @@ const ALLOWED: Record<string, string> = {
         "a frozen paper's worked example: plain numbers in the paper's own notation, typeset beside the theorem they illustrate; no party's figure",
     "app/(marketing)/papers/coordination-substrates/page.tsx":
         "a frozen paper's worked example: plain numbers in the paper's own notation; no party's figure",
-    "components/figures/ProcessTopologyFigure.tsx":
-        "a figure of the papers and marketing pages drawn from illustrative JavaScript numbers, not from any order; it repeats the rule in its own arithmetic (reported, not changed by this test)",
-    "components/figures/StackedBondChainFigure.tsx":
-        "a figure of the papers and marketing pages drawn from illustrative JavaScript numbers, not from any order; it repeats the rule in its own arithmetic (reported, not changed by this test)",
 };
 
 const isTwo = (n: ts.Node): boolean =>
