@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { privateKeyToAccount } from "viem/accounts";
 import {
     availabilityAnswer, buildQuoteRequest, candidateForm, makeSellerQuoteHandler, makeSellerRaceHandler, requestCounterSignatures,
-    requestQuotes, startRace, verifyRaceReply, answerPublicDraft, verifyAvailabilityAnswer, type RaceRun,
+    requestQuotes, startRace, verifyRaceReply, answerPublicDraft, validatePublicDraft, verifyAvailabilityAnswer, type RaceRun,
 } from "../src/agent/dispatchRace.js";
 import {
     InProcessChannel, serializeCommitmentPayload, type CommitmentPayload, type CoordinationChannel, type OfferHandler,
@@ -16,7 +16,7 @@ import type { Address, Hex } from "../src/types.js";
 import { HttpChannel, makeHttpOfferResponder } from "../src/agent/httpChannel.js";
 import { generateOrderKeypair, parseSealedOrderMessage } from "../src/handoff/index.js";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
-import { BUYER, CLOCK, COMMERCE_DESIGN as publicOnly, CTX, DEADLINE, POLICY as policy, buyerDraft, commerceDesignWith, itemLine, jobLine, profiles, recordingFetch, walletOf } from "./offerHandshake.js";
+import { BUYER, CLOCK, COMMERCE_DESIGN as publicOnly, CTX, DEADLINE, POLICY as policy, alteredBothWays, buyerDraft, commerceDesignWith, itemLine, jobLine, profiles, recordingFetch, walletOf } from "./offerHandshake.js";
 import { BAD_TOKEN, CORE, TOKEN, CHAIN_ID, DEPLOYMENT } from "./parties.js";
 import { entryOf } from "./madeUpCommitment.js";
 
@@ -347,6 +347,7 @@ describe("the buyer's check of what the winner sends back for the draft whole", 
         ["a payment nine times the drafted one", (w) => signedByB(w, { payment: 9000n, runningTotal: 9000n })],
         ["another seller", (w) => signedByB(w, { seller: C.address })],
         ["a false signature", async (w) => ({ ...w, sellerSig: "0x12" })],
+        ["an error in place of an answer", () => Promise.reject(new Error("endpoint down"))],
     ])("a winner that returns %s gives way to the next answer", async (_what, confirm) => {
         const { channel, register, sent } = recordingChannel();
         register(A.address, raceHandler(A, withPrivate));
@@ -451,6 +452,32 @@ const publicOf = (payload: CommitmentPayload) => candidateForm(payload, SPECS);
 const answerOfA = (sent: CommitmentPayload, decide: Parameters<typeof answerPublicDraft>[4]) =>
     answerPublicDraft(walletOf(A), sent, CTX, SPECS, decide, policy, withPrivate, profileBinding(withPrivate));
 
+describe("what a candidate takes for a draft in its public form", () => {
+    const checkedByA = (sent: CommitmentPayload, specs?: typeof SPECS) =>
+        validatePublicDraft(sent, A.address, policy, specs, withPrivate, profileBinding(withPrivate));
+    const WHOLE = { ok: false, reason: "the draft withholds no clause — a whole draft is countersigned (validateDraft)" };
+
+    it("takes a public form, and refuses a draft that withholds nothing, one whose content is null among them", async () => {
+        const whole = await draftFor(withPrivate, A.address, 1000n);
+        expect(await checkedByA(publicOf(whole), SPECS)).toEqual({ ok: true });
+        expect(await checkedByA(whole, SPECS)).toEqual(WHOLE);
+        const clauses = whole.agreement.clauses.map((c) => ({ ...c, data: null })) as unknown as Agreement["clauses"];
+        expect(await checkedByA({ ...whole, agreement: { ...whole.agreement, clauses } }, SPECS)).toEqual(WHOLE);
+    });
+
+    it("refuses a public form when it holds no specs to check the clauses by", async () => {
+        const sent = publicOf(await draftFor(withPrivate, A.address, 1000n));
+        expect(await checkedByA(sent)).toEqual({ ok: false, reason: "no clause specs given — a draft's clauses cannot be checked" });
+    });
+
+    it("answers no draft that names another seller, and none that is whole", async () => {
+        const yes = { accept: () => true };
+        await expect(answerOfA(publicOf(await draftFor(withPrivate, B.address, 1000n)), yes))
+            .rejects.toThrow("answerPublicDraft: refusing the draft — draft names a different seller");
+        await expect(answerOfA(await draftFor(withPrivate, A.address, 1000n), yes)).rejects.toThrow(/withholds no clause/);
+    });
+});
+
 describe("a candidate answers a public form only inside its own rules", () => {
     const yes = { accept: () => true };
 
@@ -534,6 +561,20 @@ describe("a surface's hook, and what a candidate's answer may carry", () => {
 
     it.each([["undefined", undefined], ["a number", 500], ["text", "500"]])("a pricing function that returns %s draws no answer", async (_what, figure) => {
         expect(await answerOfA(publicOf(requestFor(A.address)), { quote: () => figure as unknown as bigint })).toBeNull();
+    });
+
+    it.each([["nothing", undefined], ["false", false], ["1", 1], ["2", 2]])("the buyer takes no answer whose word on availability is %s", (_what, available) => {
+        const sent = publicOf(requestFor(A.address));
+        const answer = { ...availabilityAnswer(sent, 500n), available } as unknown as CommitmentPayload;
+        expect(verifyAvailabilityAnswer(answer, sent, true)).toEqual({ ok: false, reason: "the answer does not say the candidate is available" });
+    });
+
+    it("the buyer refuses an answer over altered terms, whichever way the two hashes sort", () => {
+        const sent = publicOf(requestFor(A.address));
+        const answer = availabilityAnswer(sent, 500n);
+        for (const commitment of alteredBothWays(answer.commitment, {})) {
+            expect(verifyAvailabilityAnswer({ ...answer, commitment }, sent, true)).toEqual({ ok: false, reason: "the answer's commitment is not the one sent" });
+        }
     });
 
     it("the buyer refuses a figure that arrives as text", () => {
