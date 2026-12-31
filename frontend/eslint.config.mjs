@@ -11,6 +11,7 @@ const VITEST_ASSERTIONS = [
     "assert",
     "designLine",
     "expectAbsent",
+    "expectAbsenceOnWrongKeyOrBlob",
     "expectBlank",
     "expectBuiltWork",
     "expectCopyHeld",
