@@ -22,6 +22,7 @@
  * `ecosystem-agents/runtime/tests/analyst.test.mjs`.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/partyContracts";
 import { Topology, computeCheckoutHash, type Agreement } from "@figaro-protocol/sdk";
 import { orderCommittedLog, word, type FixtureLog } from "./__fixtures__/coreLogs";
 
@@ -34,10 +35,6 @@ vi.mock("@/lib/core/eventCache", async () => ({
     cachedGetLogs: (...args: unknown[]) => cachedGetLogsMock(...args),
     cachedGetReceiptLogs: vi.fn(),
 }));
-vi.mock("@/lib/core/contracts", async (importOriginal) => {
-    const { CORE, VERIFIER } = await import("../support/parties");
-    return (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: VERIFIER } });
-});
 
 import { getCoreEvents } from "@/lib/core/indexer";
 import type { Order } from "@/lib/core/store";

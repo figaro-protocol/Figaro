@@ -15,7 +15,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CHAIN_ID, CORE } from "../support/parties";
-import { signCommitment, OTHER_SIGNATURE } from "../support/signedOrder";
+import { signCommitment, OTHER_SIGNATURE, SELLER_SIGNATURE } from "../support/signedOrder";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { privateKeyToAccount } from "viem/accounts";
 import { recoverTypedDataAddress } from "viem";
@@ -173,7 +173,7 @@ describe("/orders — a signed order from the tab's store to the channel", () =>
     });
 
     it("a sent copy that carries both signatures shows as signed by both until the chain read returns its commit, then goes", async () => {
-        const winnerSig = `0x${"33".repeat(65)}` as const;
+        const winnerSig = SELLER_SIGNATURE;
         const payload = { ...(await signedPayload()), sellerSig: winnerSig };
         const id = keepSentOrder({ address: BUYER.address, chainId: CHAIN_ID, payload });
         // The race winner's countersigned draft is in the inbox under the same

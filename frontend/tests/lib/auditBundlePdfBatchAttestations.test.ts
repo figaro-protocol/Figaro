@@ -14,6 +14,7 @@
  * and the timeline names it as the batch path's.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import "../support/partyContractsResolved";
 import type { Agreement } from "@figaro-protocol/sdk";
 import { attestationLog, word } from "./__fixtures__/coreLogs";
 
@@ -26,10 +27,6 @@ vi.mock("@/lib/core/eventCache", async (importOriginal) => ({
     cachedGetLogs: (...a: unknown[]) => cachedGetLogsMock(...a),
     cachedGetContractEvents: (...a: unknown[]) => cachedGetLogsMock(...a),
 }));
-vi.mock("@/lib/core/contracts", async (importOriginal) => {
-    const { CORE, VERIFIER, COORDINATOR } = await import("../support/parties");
-    return (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: VERIFIER }, coordinator: () => COORDINATOR, batchVerifier: () => VERIFIER });
-});
 vi.mock("@/lib/registries/membersRegistryIndexer", () => ({ getAllMemberRegistered: async () => [], getActiveMembers: async () => [] }));
 
 import { buildAuditBundleData } from "@/lib/data/audit/auditBundlePdf";

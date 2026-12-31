@@ -35,6 +35,7 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/partyContracts";
 import { BUYER, CORE, ORDER, PROCESS, SELLER, TOKEN, VERIFIER, RECIPIENT } from "../support/parties";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { emitsFrom } from "../support/historyViewMock";
@@ -51,10 +52,6 @@ const { cachedGetLogsMock, routeTokenPayoutMock, account, attestations, CLIENT }
 vi.mock("wagmi", async () => (await import("../support/orderPageChain")).orderPageWagmiMock(() => account.address, () => CLIENT));
 // No new head arrives: the order watcher scans once, at mount.
 vi.mock("@/lib/core/eventCache", async () => (await import("../support/historyViewMock")).scanOnceCacheMock((...args: unknown[]) => cachedGetLogsMock(...args)));
-vi.mock("@/lib/core/contracts", async (importOriginal) => {
-    const { CORE, VERIFIER } = await import("../support/parties");
-    return (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: VERIFIER } });
-});
 vi.mock("@/lib/shared/publicClient", () => ({ publicClient: CLIENT }));
 
 // The attestation log is empty unless a test fills it.

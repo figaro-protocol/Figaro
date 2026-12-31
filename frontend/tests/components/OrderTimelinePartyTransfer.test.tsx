@@ -12,10 +12,8 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { BUYER, PROCESS, SELLER, TOKEN } from "../support/parties";
+import { BUYER, PROCESS, SELLER, STRANGER, TOKEN } from "../support/parties";
 import { render, screen } from "@testing-library/react";
-
-const STRANGER = "0x00000000000000000000000000000000000000e7" as const;
 
 const m = vi.hoisted(() => ({
     model: null as unknown,

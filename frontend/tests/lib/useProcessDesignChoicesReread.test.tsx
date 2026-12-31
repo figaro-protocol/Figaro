@@ -2,15 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import { contentRetryDelayMs } from "@/lib/shared/ipfsService";
 
-const fetchHydratedProcessDesignMock = vi.fn();
-const publishedMock = vi.fn();
-const loadErrorMock = vi.fn<(hash: string) => string | undefined>(() => undefined);
-vi.mock("@/lib/registries/useProcessDesignRegistry", () => ({
-    usePublishedProcessDesigns: () => publishedMock(),
-    fetchHydratedProcessDesign: (...args: unknown[]) => fetchHydratedProcessDesignMock(...args),
-    getProcessDesignLoadError: (hash: string) => loadErrorMock(hash),
-}));
-
+import { fetchHydratedProcessDesignMock, loadErrorMock, publishedMock } from "../support/publishedDesigns";
 import { useProcessDesignChoices } from "@/lib/registries/processDesignChoices";
 import { flushMicrotasks } from "../support/readStates";
 

@@ -10,6 +10,7 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/partyContracts";
 import "../support/noAnalyst";
 import "../support/noProcessDesigns";
 import { BUYER, CORE, ORDER, PROCESS, SELLER, VERIFIER } from "../support/parties";
@@ -23,8 +24,6 @@ const { nav } = vi.hoisted(() => ({
 }));
 
 vi.mock("next/navigation", async () => (await import("../support/navigationMock")).navigationMock("/data/explore", () => new URLSearchParams(nav.searchParams)));
-vi.mock("@/lib/core/contracts", async (importOriginal) =>
-    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: VERIFIER } }));
 vi.mock("@/lib/core/attestationIndexer", () => ({ getAllAttestationRecords: async () => [] }));
 
 import { DataExplorer } from "@/components/data/DataExplorer";

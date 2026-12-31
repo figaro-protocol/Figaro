@@ -31,7 +31,6 @@ import { FAILED, PENDING, present } from "@/lib/shared/networkRead";
 
 const BUYER = ANVIL_ACCOUNTS[1] as Hex;
 const SELLER = ANVIL_ACCOUNTS[2] as Hex;
-const TOKEN = `0x${"ab".repeat(20)}` as Hex;
 const OTHER_TOKEN = `0x${"1a".repeat(20)}` as Hex;
 
 const m = vi.hoisted(() => ({
@@ -94,7 +93,7 @@ import "../support/checkoutNoRace";
 import { CheckoutView } from "@/app/(app)/s/checkout/_components/CheckoutView";
 import SignPage from "@/app/(app)/sign/page";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
-import { signedOrder } from "../support/signedOrder";
+import { signedOrder, ORDER_TOKEN as TOKEN } from "../support/signedOrder";
 import { MEAL, cartLine, kitchen } from "../support/checkoutPageMock";
 
 /** Words a page may not show in a read's place when the read failed or came back empty. */

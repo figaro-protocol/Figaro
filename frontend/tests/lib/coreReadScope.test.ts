@@ -8,6 +8,7 @@
  * read; a scope for an endpoint the cache names nothing for.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/partyContracts";
 
 const { m } = vi.hoisted(() => ({
     m: {
@@ -24,10 +25,6 @@ vi.mock("@/lib/core/eventCache", async () => ({
     cachedGetLogs: vi.fn(),
     cachedGetReceiptLogs: vi.fn(),
 }));
-vi.mock("@/lib/core/contracts", async (importOriginal) => {
-    const { CORE, VERIFIER } = await import("../support/parties");
-    return (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: VERIFIER } });
-});
 
 import { coreReadScope } from "@/lib/core/indexer";
 import { CORE, VERIFIER } from "../support/parties";

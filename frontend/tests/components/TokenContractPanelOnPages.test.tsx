@@ -25,7 +25,6 @@ import { primeClauseSpecs } from "../lib/primeClauseSpecs";
 
 const BUYER = ANVIL_ACCOUNTS[1] as Hex;
 const SELLER = ANVIL_ACCOUNTS[2] as Hex;
-const TOKEN = `0x${"ab".repeat(20)}` as Hex;
 
 const m = vi.hoisted(() => ({
     address: undefined as string | undefined,
@@ -74,7 +73,7 @@ import SignPage from "@/app/(app)/sign/page";
 import { YourTurnCard } from "@/app/(app)/orders/_components/OrdersList";
 import { CheckoutView } from "@/app/(app)/s/checkout/_components/CheckoutView";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
-import { signedOrder } from "../support/signedOrder";
+import { signedOrder, ORDER_TOKEN as TOKEN } from "../support/signedOrder";
 import { DENOM } from "../support/checkoutPageMock";
 
 /** An order of 1000 base units, running total 2000, carrying the signatures named. */

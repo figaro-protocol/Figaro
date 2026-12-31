@@ -8,7 +8,7 @@ import { OrderState, type Order } from "@/lib/core/store";
 import { orderCommittedLog, orderResolvedLog, processResolvedLog, word } from "./__fixtures__/coreLogs";
 import type { ProcessSummary } from "@/lib/core/walletProcessQueries";
 import { BUYER, SELLER, CORE } from "../support/parties";
-import { ordersFromEvents } from "../support/madeUpOrder";
+import { madeUpOrder, ordersFromEvents } from "../support/madeUpOrder";
 
 // The receipt after resolution states what came BACK to this wallet. The
 // buyer's bond carried the payment, so its refund is the bond less that
@@ -16,20 +16,11 @@ import { ordersFromEvents } from "../support/madeUpOrder";
 // "Bond returned: 6" for a 3 MOCK order — the locked amount, not the refund.
 const PROCESS = `0x${"ab".repeat(32)}`;
 
-const order: Order = {
-    orderHash: `0x${"cd".repeat(32)}`,
-    processId: PROCESS,
-    buyer: BUYER,
-    seller: SELLER,
-    token: `0x${"33".repeat(20)}`,
-    runningTotal: 3n,
-    payment: 3n,
-    state: OrderState.Resolved,
-    sellerBond: 6n,
-    buyerBond: 6n,
-    salt: 1n,
-    commitDeadline: 0n,
-};
+// It holds no checkout hash, so the model answers the zero hash for it.
+const order = madeUpOrder({
+    processId: PROCESS, buyer: BUYER, seller: SELLER, payment: 3n, runningTotal: 3n,
+    state: OrderState.Resolved, commitDeadline: 0n, checkoutHash: undefined,
+});
 
 const summary: ProcessSummary = {
     processId: PROCESS,

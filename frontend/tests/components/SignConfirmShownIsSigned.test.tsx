@@ -23,7 +23,6 @@ import { specSource } from "@/lib/shared/clauseSpecSource";
 
 const BUYER = ANVIL_ACCOUNTS[1] as Hex;
 const SELLER = ANVIL_ACCOUNTS[2] as Hex;
-const TOKEN = `0x${"ab".repeat(20)}` as Hex;
 
 const s = vi.hoisted(() => ({ typedData: [] as Array<{ primaryType: string; message: Record<string, unknown> }> }));
 
@@ -46,6 +45,7 @@ import { _resetSignPreviewStore_TESTING_ONLY, _setSignPreviewMode_TESTING_ONLY }
 import { CommitmentSignPreviewProvider } from "@/components/runtime/CommitmentSignPreviewProvider";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 import { WALLET_SIGNATURE } from "../support/wagmiMock";
+import { ORDER_TOKEN as TOKEN } from "../support/signedOrder";
 
 function preview() {
     const { agreement } = buildOrderAgreement(BUYER, SELLER, {

@@ -6,6 +6,7 @@
  * low-level readers with its own cast-and-parse is a copy that drifts.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/partyContracts";
 import "../support/clauseSpecsLoaded";
 import "../support/noProcessDesigns";
 import { renderHook, waitFor } from "@testing-library/react";
@@ -23,10 +24,6 @@ const { BUYER, SELLER, PROCESS, CLIENT, getCoreEventsMock } = vi.hoisted(() => (
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).wagmiMock({ address: () => BUYER, client: () => CLIENT }, {
     useWatchContractEvent: () => undefined,
 }));
-vi.mock("@/lib/core/contracts", async (importOriginal) => {
-    const { CORE, VERIFIER } = await import("../support/parties");
-    return (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: VERIFIER } });
-});
 // The one reader answers; the low-level per-event readers refuse, so a
 // consumer that bypasses the one reader reads nothing.
 vi.mock("@/lib/core/indexer", async (importOriginal) => {

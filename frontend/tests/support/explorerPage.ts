@@ -9,14 +9,11 @@
  * The process designs the registry read answers stay each test's own.
  */
 import { vi } from "vitest";
+import "./partyContractsResolved";
 
 const { params } = vi.hoisted(() => ({ params: { current: new URLSearchParams() } }));
 export { params };
 
-vi.mock("@/lib/core/contracts", async (importOriginal) => {
-    const { COORDINATOR, CORE, VERIFIER } = await import("./parties");
-    return (await import("./contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: VERIFIER }, coordinator: () => COORDINATOR, batchVerifier: () => VERIFIER });
-});
 // The gateway serves no content: every row stays a fingerprint, and a count is
 // the count of events.
 vi.mock("@/lib/core/witnessContent", () => ({ fetchWitnessContent: async () => null }));

@@ -184,14 +184,15 @@ export function registerKitchen(member: Hex, design: Hex, decimals: number, more
 }
 
 /** The module with each URI its own fetch URL, and the capped content read
- *  answering the text `read` gives for a URL. `read` throws for a gateway that
- *  did not answer. */
-export function servedContent(actual: IpfsService, read: (url: string) => string) {
+ *  answering the text `read` gives for a URL, or null for a gateway that serves
+ *  none. `read` throws for a gateway that did not answer. */
+export function servedContent(actual: IpfsService, read: (url: string) => string | null) {
     return {
         ...actual,
         DEFAULT_IPFS_SERVICE: { ...actual.DEFAULT_IPFS_SERVICE, resolveFetchUrl: (uri: string) => uri },
         fetchCappedContent: async (url: string) => {
             const body = read(url);
+            if (body === null) return { ok: false, status: 404, statusText: "Not Found", text: async () => "" };
             return { ok: true, status: 200, statusText: "OK", text: async () => body };
         },
     };

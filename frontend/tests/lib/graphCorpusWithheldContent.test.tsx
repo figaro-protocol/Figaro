@@ -15,6 +15,7 @@
  */
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/partyContractsResolved";
 import "../support/noAnalyst";
 import "../support/noProcessDesigns";
 import { COORDINATOR, CORE, VERIFIER } from "../support/parties";
@@ -27,8 +28,6 @@ const { gateway, params } = vi.hoisted(() => ({
     params: { current: new URLSearchParams("view=overlays") },
 }));
 
-vi.mock("@/lib/core/contracts", async (importOriginal) =>
-    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { contracts: { core: CORE, batchVerifier: VERIFIER }, coordinator: () => COORDINATOR, batchVerifier: () => VERIFIER }));
 // The gateway holds every read open until the test releases it, then answers
 // absence: the content was withheld.
 vi.mock("@/lib/core/witnessContent", () => ({

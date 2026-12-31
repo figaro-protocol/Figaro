@@ -19,6 +19,7 @@ import { SEALED_SENDER_IDENTITY } from "@/lib/data/handoff/handoffMessagingServi
 import { resetSealedOrderRoutes, type SealingKeyReader } from "@/lib/data/handoff/sealedOrders";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 import { madeUpCommitment } from "../support/madeUpCommitment";
+import { SELLER_SIGNATURE } from "../support/signedOrder";
 
 // The order hash the adapter keys a draft by needs a core domain.
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
@@ -34,7 +35,7 @@ const DRAFT = {
     }),
     agreement: { clauses: [] },
 } as unknown as CommitmentPayload;
-const ANSWER = { ...DRAFT, sellerSig: `0x${"33".repeat(65)}` } as unknown as CommitmentPayload;
+const ANSWER = { ...DRAFT, sellerSig: SELLER_SIGNATURE } as unknown as CommitmentPayload;
 
 /** A carrier that records what went out and lets the test deliver answers. */
 function recordingWire() {

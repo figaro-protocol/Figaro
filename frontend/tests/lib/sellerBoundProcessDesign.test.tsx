@@ -13,6 +13,7 @@
  * confirm, so a declined confirm approves nothing.
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/partyCore";
 import "../support/orderFlowQuiet";
 import "../support/registryNetReads";
 import { renderHook } from "@testing-library/react";
@@ -34,20 +35,17 @@ import { _setSignPreviewMode_TESTING_ONLY } from "@/lib/checkout/orderPreview";
 import { ANVIL_ACCOUNTS } from "../anvilAccounts";
 import { processDesignBindingsOf } from "../support/memberLandingReads";
 import { keyRegistered, pin } from "../support/registryNet";
-import { oneItemOrder, OTHER_SIGNATURE } from "../support/signedOrder";
+import { oneItemOrder, OTHER_SIGNATURE, ORDER_TOKEN as TOKEN, SELLER_SIGNATURE } from "../support/signedOrder";
+import { commitSignedOrder } from "../support/sentOrders";
 
 const BUYER = ANVIL_ACCOUNTS[1] as Hex;
 const SELLER = ANVIL_ACCOUNTS[2] as Hex;
-const TOKEN = `0x${"ab".repeat(20)}` as Hex;
 
 // The order of the accept path's acts: the sign (which follows the terms
 // confirm), the caller's pre-broadcast step, the broadcast.
 const callOrder: string[] = [];
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).signingWagmiMock({ address: () => SELLER }, () => { callOrder.push("sign"); }));
-
-vi.mock("@/lib/core/contracts", async (importOriginal) =>
-    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: "0x00000000000000000000000000000000000000c0" }));
 
 vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({ ...(await importOriginal<typeof import("@figaro-protocol/sdk")>()), verifyCommitmentSignature: async () => true }));
 
@@ -77,8 +75,7 @@ vi.mock("@/lib/registries/profileFetcher", async (importOriginal) => {
     };
 });
 
-const commitSignedOrder = vi.fn(async () => { callOrder.push("broadcast"); return `0x${"cc".repeat(32)}` as Hex; });
-vi.mock("@/lib/core/orderCommitted", () => ({ commitSignedOrder: (...args: unknown[]) => commitSignedOrder(...(args as [])) }));
+commitSignedOrder.mockImplementation(async () => { callOrder.push("broadcast"); return `0x${"cc".repeat(32)}`; });
 const relayed = vi.fn(async () => undefined);
 vi.mock("@/lib/data/handoff/relayChannel", () => ({ relayCommitmentPayload: (...args: unknown[]) => relayed(...(args as [])) }));
 
@@ -236,7 +233,7 @@ describe("commitOrder approves through the caller's beforeBroadcast, after the c
         commitSignedOrder.mockClear();
         callOrder.length = 0;
     });
-    const fullySigned = (d: ReturnType<typeof design>): CommitmentPayload => ({ ...payloadUnder(d), sellerSig: `0x${"33".repeat(65)}` as Hex });
+    const fullySigned = (d: ReturnType<typeof design>): CommitmentPayload => ({ ...payloadUnder(d), sellerSig: SELLER_SIGNATURE });
 
     it("runs beforeBroadcast after the confirm and before the broadcast", async () => {
         const d = design();

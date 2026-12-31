@@ -11,6 +11,7 @@
  * calldata of the commit the broadcaster is handed.
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import "../support/partyCore";
 import { act, renderHook } from "@testing-library/react";
 import { privateKeyToAccount } from "viem/accounts";
 import { encodeFunctionData } from "viem";
@@ -23,12 +24,11 @@ import type { CommitmentPayload } from "@figaro-protocol/sdk/agent";
 import { primeClauseSpecs } from "./primeClauseSpecs";
 import type { ContractCall } from "@/lib/shared/contractWrite";
 import { ANVIL_KEYS } from "../anvilAccounts";
-import { oneItemOrder, signCommitment } from "../support/signedOrder";
+import { oneItemOrder, signCommitment, ORDER_TOKEN as TOKEN } from "../support/signedOrder";
 import { WALLET_SIGNATURE } from "../support/wagmiMock";
 import { CORE } from "../support/parties";
 
 const CHAIN_ID = 31337;
-const TOKEN = `0x${"ab".repeat(20)}` as Hex;
 const TX = `0x${"cc".repeat(32)}` as Hex;
 
 // Deterministic anvil test keys (devnet-only, publicly known).
@@ -42,8 +42,6 @@ const s = vi.hoisted(() => ({
 }));
 
 vi.mock("wagmi", async () => (await import("../support/wagmiMock")).signingWagmiMock({ address: () => s.address }));
-vi.mock("@/lib/core/contracts", async (importOriginal) =>
-    (await import("../support/contractsMock")).contractsMock(await importOriginal<typeof import("@/lib/core/contracts")>(), { core: (await import("../support/parties")).CORE }));
 vi.mock("@figaro-protocol/sdk", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@figaro-protocol/sdk")>()),
     checkSellerBindsProcessDesign: async () => ({ ok: true }),
