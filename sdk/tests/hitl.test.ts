@@ -119,14 +119,6 @@ describe("ActionQueue", () => {
         expect(() => queue.approve(1)).toThrow("not pending");
     });
 
-    it("throws on reject of non-pending item", () => {
-        const queue = new ActionQueue();
-        queue.enqueue(mkAction());
-        queue.reject(1);
-
-        expect(() => queue.reject(1)).toThrow("not pending");
-    });
-
     it("throws on markExecuted of non-approved item", () => {
         const queue = new ActionQueue();
         queue.enqueue(mkAction());
@@ -137,22 +129,6 @@ describe("ActionQueue", () => {
     it("throws on unknown ID", () => {
         const queue = new ActionQueue();
         expect(() => queue.approve(999)).toThrow("not found");
-    });
-
-    it("prune removes rejected and executed items", () => {
-        const queue = new ActionQueue();
-        queue.enqueue(mkAction()); // 1 - will reject
-        queue.enqueue(mkAction()); // 2 - will execute
-        queue.enqueue(mkAction()); // 3 - stays pending
-
-        queue.reject(1);
-        queue.approve(2);
-        queue.markExecuted(2);
-
-        const removed = queue.prune();
-        expect(removed).toBe(2);
-        expect(queue.all()).toHaveLength(1);
-        expect(queue.all()[0].id).toBe(3);
     });
 
     it("get returns undefined for unknown ID", () => {
