@@ -40,13 +40,15 @@ if [ "${1:-}" = "--self-test" ]; then
     self="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
     tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT; fail=0
     mkdir -p "$tmp/src" "$tmp/certora"
+    # shellcheck source=guard-common.sh
+    source "$(dirname "${BASH_SOURCE[0]}")/guard-common.sh"
     printf 'contract A {\n    function pay(address to, uint256 n) external {\n        token.safeTransfer(to, n);\n    }\n}\n' > "$tmp/src/A.sol"
     printf 'src/A.sol :: A.pay :: token.safeTransfer(to, n) | payout | ruleA\n' > "$tmp/certora/token-ops.inventory"
-    if bash "$self" --root "$tmp" >/dev/null 2>&1; then echo "[token-ops] self-test: quiet when the inventory lists the one call — ok"; else echo "[token-ops] self-test: fired on a matching inventory — FAIL"; fail=1; fi
+    self_test_case token-ops quiet "quiet when the inventory lists the one call" "fired on a matching inventory" bash "$self" --root "$tmp" || fail=1
     printf 'contract B {\n    function pull(address from, uint256 n) external {\n        token.transferFrom(from, address(this), n);\n    }\n}\n' > "$tmp/src/B.sol"
-    if ! bash "$self" --root "$tmp" >/dev/null 2>&1; then echo "[token-ops] self-test: fires on a call the inventory does not list — ok"; else echo "[token-ops] self-test: quiet on an unlisted call — FAIL"; fail=1; fi
+    self_test_case token-ops fires "fires on a call the inventory does not list" "quiet on an unlisted call" bash "$self" --root "$tmp" || fail=1
     rm "$tmp/src/B.sol" "$tmp/src/A.sol"; printf 'contract A {}\n' > "$tmp/src/A.sol"
-    if ! bash "$self" --root "$tmp" >/dev/null 2>&1; then echo "[token-ops] self-test: fires on an inventory line whose call is gone — ok"; else echo "[token-ops] self-test: quiet on a stale inventory line — FAIL"; fail=1; fi
+    self_test_case token-ops fires "fires on an inventory line whose call is gone" "quiet on a stale inventory line" bash "$self" --root "$tmp" || fail=1
     exit $fail
 fi
 

@@ -59,20 +59,22 @@ JS
 
 if [ "${1:-}" = "--self-test" ]; then
     tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT; fail=0
+    # shellcheck source=guard-common.sh
+    source scripts/guard-common.sh
     printf '{"chainId":1,"figaroCore":"0xAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","batchVerifier":"0xBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB","tokenAddress":"0xCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"}\n' > "$tmp/1.json"
     printf '{"chainId":1,"token":"0xcccccccccccccccccccccccccccccccccccccccc","verifyingContracts":["0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","0xBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"],"contracts":{"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa":["0x01"],"0xcccccccccccccccccccccccccccccccccccccccc":["0x02"]}}\n' > "$tmp/signer-policy.1.json"
-    if check_dir "$tmp" >/dev/null; then echo "[signer-policy] self-test: quiet when every address is in the record (case-insensitive; token exempt) — ok"; else echo "[signer-policy] self-test: fired on an agreeing pair — FAIL"; check_dir "$tmp"; fail=1; fi
+    self_test_case signer-policy quiet "quiet when every address is in the record (case-insensitive; token exempt)" "fired on an agreeing pair" check_dir "$tmp" || { check_dir "$tmp"; fail=1; }
     sed 's/0xBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"\]/0xDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD"]/' "$tmp/signer-policy.1.json" > "$tmp/p" && mv "$tmp/p" "$tmp/signer-policy.1.json"
-    if ! check_dir "$tmp" >/dev/null; then echo "[signer-policy] self-test: fires on an address the record does not carry — ok"; else echo "[signer-policy] self-test: quiet on a stale address — FAIL"; fail=1; fi
+    self_test_case signer-policy fires "fires on an address the record does not carry" "quiet on a stale address" check_dir "$tmp" || fail=1
     printf '{"chainId":2,"verifyingContracts":["0xEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE"],"contracts":{}}\n' > "$tmp/signer-policy.2.json"; rm "$tmp/signer-policy.1.json"
-    if check_dir "$tmp" >/dev/null; then echo "[signer-policy] self-test: a policy with no sibling record is skipped — ok"; else echo "[signer-policy] self-test: fired on a policy without a record — FAIL"; fail=1; fi
+    self_test_case signer-policy quiet "a policy with no sibling record is skipped" "fired on a policy without a record" check_dir "$tmp" || fail=1
     printf '{"chainId":3,"figaroCore":"0xAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","batchVerifier":"0xBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB","retiredBatchVerifiers":["0x9999999999999999999999999999999999999999"]}\n' > "$tmp/3.json"
     printf '{"chainId":3,"verifyingContracts":["0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],"retiredBatchVerifiers":["0x9999999999999999999999999999999999999999"],"contracts":{}}\n' > "$tmp/signer-policy.3.json"
-    if check_dir "$tmp" >/dev/null; then echo "[signer-policy] self-test: quiet on a replaced verifier the record lists — ok"; else echo "[signer-policy] self-test: fired on a replaced verifier the record lists — FAIL"; fail=1; fi
+    self_test_case signer-policy quiet "quiet on a replaced verifier the record lists" "fired on a replaced verifier the record lists" check_dir "$tmp" || fail=1
     printf '{"chainId":3,"verifyingContracts":["0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","0x9999999999999999999999999999999999999999"],"contracts":{}}\n' > "$tmp/signer-policy.3.json"
-    if ! check_dir "$tmp" >/dev/null; then echo "[signer-policy] self-test: fires on a replaced verifier under verifyingContracts — ok"; else echo "[signer-policy] self-test: quiet on a replaced verifier under verifyingContracts — FAIL"; fail=1; fi
+    self_test_case signer-policy fires "fires on a replaced verifier under verifyingContracts" "quiet on a replaced verifier under verifyingContracts" check_dir "$tmp" || fail=1
     printf '{"chainId":3,"verifyingContracts":["0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],"retiredBatchVerifiers":["0x8888888888888888888888888888888888888888"],"contracts":{}}\n' > "$tmp/signer-policy.3.json"
-    if ! check_dir "$tmp" >/dev/null; then echo "[signer-policy] self-test: fires on a replaced verifier the record does not list — ok"; else echo "[signer-policy] self-test: quiet on a replaced verifier the record does not list — FAIL"; fail=1; fi
+    self_test_case signer-policy fires "fires on a replaced verifier the record does not list" "quiet on a replaced verifier the record does not list" check_dir "$tmp" || fail=1
     rm "$tmp/3.json" "$tmp/signer-policy.3.json"
     exit $fail
 fi

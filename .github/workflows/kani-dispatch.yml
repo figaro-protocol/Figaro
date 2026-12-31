@@ -110,10 +110,7 @@ jobs:
               id: run
               working-directory: formal/kani
               run: |
-                  # A step's shell is bash -e: without +e a non-zero exit ends the step
-                  # before `code` records it, and every step that reads `code` is lost.
-                  set +e -uo pipefail
-                  log="$RUNNER_TEMP/kani.log"
+                  set -uo pipefail
                   args=()
                   if [ "$HARNESS" != "all" ]; then
                       # The input's options are held to the crate: a name no
@@ -124,11 +121,7 @@ jobs:
                       # A substring filter: no harness name contains another.
                       args=(--harness "$HARNESS")
                   fi
-                  /usr/bin/time -v cargo kani "${args[@]}" > "$log" 2>&1
-                  code=$?
-                  tail -60 "$log"
-                  echo "code=$code" >> "$GITHUB_OUTPUT"
-                  exit 0
+                  bash "$GITHUB_WORKSPACE/scripts/run-recorded.sh" "$RUNNER_TEMP/kani.log" 60 /usr/bin/time -v cargo kani "${args[@]}"
 
             - name: Job summary
               if: always()

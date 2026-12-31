@@ -128,23 +128,28 @@ self_test() {
     mkdir -p "$t/certora"
     printf 'SPECS=(Alpha Beta)\n' > "$t/runner.sh"
     : > "$t/certora/Alpha.conf"; : > "$t/certora/Beta.conf"
-    if certora_check "$t/runner.sh" "$t/certora" 2>/dev/null; then echo "[formal-targets] self-test: list and confs agree, passes — ok"; else echo "[formal-targets] self-test: list and confs agree should pass — FAIL"; rc=1; fi
+    self_test_case formal-targets quiet "list and confs agree, passes" "list and confs agree should pass" certora_check "$t/runner.sh" "$t/certora" || rc=1
     : > "$t/certora/Gamma.conf"
     if out=$(certora_check "$t/runner.sh" "$t/certora" 2>&1); then echo "[formal-targets] self-test: a conf with no list entry should fail — FAIL"; rc=1
     elif [[ "$out" == *"'Gamma'"* ]]; then echo "[formal-targets] self-test: a conf with no list entry fails, naming it — ok"
     else echo "[formal-targets] self-test: a conf with no list entry failed without naming it — FAIL"; rc=1; fi
     rm -f "$t/certora/Gamma.conf" "$t/certora/Beta.conf"
-    if certora_check "$t/runner.sh" "$t/certora" 2>/dev/null; then echo "[formal-targets] self-test: a list entry with no conf should fail — FAIL"; rc=1; else echo "[formal-targets] self-test: a list entry with no conf fails — ok"; fi
+    self_test_case formal-targets fires "a list entry with no conf fails" "a list entry with no conf should fail" certora_check "$t/runner.sh" "$t/certora" || rc=1
     printf '| `KeyRegistry.requestWithdrawal`: checks |\n' > "$t/map.md"
-    if [ "$(vmap_names "$t/map.md")" = "KeyRegistry.requestWithdrawal" ]; then echo "[formal-targets] self-test: the trailing colon is not part of a cited name — ok"; else echo "[formal-targets] self-test: cited name parse — FAIL"; rc=1; fi
+    self_test_case formal-targets quiet "the trailing colon is not part of a cited name" "cited name parse" test "$(vmap_names "$t/map.md")" = "KeyRegistry.requestWithdrawal" || rc=1
     printf 'the latest run at `ed8df9a50`: the watcher throws\n' > "$t/map.md"
-    if [ -z "$(vmap_names "$t/map.md")" ]; then echo "[formal-targets] self-test: a commit hash before a colon is no cited name — ok"; else echo "[formal-targets] self-test: a commit hash was read as a cited name — FAIL"; rc=1; fi
-    if cite_resolves KeyRegistry.requestWithdrawal; then echo "[formal-targets] self-test: a Contract.function cite resolves — ok"; else echo "[formal-targets] self-test: KeyRegistry.requestWithdrawal should resolve — FAIL"; rc=1; fi
-    if cite_resolves KeyRegistry.noSuchFunction; then echo "[formal-targets] self-test: a Contract.function cite with no such function should not resolve — FAIL"; rc=1; else echo "[formal-targets] self-test: a Contract.function cite with no such function fails — ok"; fi
+    self_test_case formal-targets quiet "a commit hash before a colon is no cited name" "a commit hash was read as a cited name" test -z "$(vmap_names "$t/map.md")" || rc=1
+    self_test_case formal-targets quiet "a Contract.function cite resolves" "KeyRegistry.requestWithdrawal should resolve" cite_resolves KeyRegistry.requestWithdrawal || rc=1
+    self_test_case formal-targets fires "a Contract.function cite with no such function fails" "a Contract.function cite with no such function should not resolve" cite_resolves KeyRegistry.noSuchFunction || rc=1
     return $rc
 }
 
-if [ "${1:-}" = "--self-test" ]; then self_test; exit $?; fi
+if [ "${1:-}" = "--self-test" ]; then
+    # Sourced here, never inside self_test: a `source` there would run its RETURN trap.
+    # shellcheck source=guard-common.sh
+    source scripts/guard-common.sh
+    self_test; exit $?
+fi
 
 # ── halmos + echidna: every --contract <Name> must be a defined contract ──
 for runner in scripts/test-halmos.sh scripts/test-echidna.sh; do
