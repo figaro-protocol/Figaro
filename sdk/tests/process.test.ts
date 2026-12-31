@@ -255,6 +255,18 @@ describe("composeAuthoredAgreement + composeAuthoredProcessDesign (seed-time der
         expect(() => composeAuthoredAgreement({ clauses: {} }, specs)).toThrow(/composes no clause/);
     });
 
+    const WORDS = { name: "A hand-off", summary: "one hand-off", description: "Goods change hands once." };
+    const PICTURED = { ...WORDS, imageURI: "ipfs://bafyimage", imageAlt: "A harbor at dawn", faq: [{ question: "Who carries?", answer: "The seller." }] };
+
+    it("carries every word the designer wrote into the document, and no key for one left out", () => {
+        const agreementOf = (words: object) => composeAuthoredAgreement({ ...words, clauses: COMMERCE }, specs).document;
+        const designWith = (words: object) =>
+            composeAuthoredProcessDesign({ ...words, agreements: [{ id: "agreement-0", agreement: "bare" }] }, { bare: base }, specs).processDesign;
+        const { agreements } = designWith({});
+        for (const words of [WORDS, {}]) expect(agreementOf(words)).toStrictEqual({ ...words, clauses: base.clauses });
+        for (const words of [PICTURED, {}]) expect(designWith(words)).toStrictEqual({ ...words, agreements });
+    });
+
     it("composes a set of authored agreements by name", () => {
         const composed = composeAuthoredAgreements({
             handoff: { clauses: { ...COMMERCE, "figaro-handoff": {} } },
@@ -286,6 +298,7 @@ describe("composeAuthoredAgreement + composeAuthoredProcessDesign (seed-time der
         expect(processDesign.agreements[2].agreementHash).toBe(agreementHashOf(handoff));
         expect(processDesign.agreements[0]).toMatchObject({ clauses: {}, follows: [] });
         expect(processDesign.agreements[1]).toMatchObject({ clauses: {}, follows: ["agreement-0"] });
+        expect(composeAuthoredProcessDesign({ agreements: [{ id: "", agreement: "bare" }] }, { bare }, specs).processDesign.agreements[0].id).toBe("");
         for (const entry of processDesign.agreements) expect(agreementHashOf(agreements[entry.agreementHash])).toBe(entry.agreementHash);
     });
 
@@ -304,6 +317,7 @@ describe("composeAuthoredAgreement + composeAuthoredProcessDesign (seed-time der
         const compose = (processDesignClauses: Record<string, unknown>) =>
             composeAuthoredProcessDesign({ processDesignClauses, agreements }, { bare: base }, specs).processDesign.processDesignClauses;
         expect(() => compose({ "figaro-commerce": {} })).toThrow(/does not declare design\.scope "process-design"/);
+        expect(() => compose(null as never)).toThrow();
         // A value the spec does not give the designer to fill is the order's, and is not kept.
         expect(compose({ "figaro-applicable-law": { applicableLaw: "ch" } })).toEqual({ [keyOf("figaro-applicable-law")]: {} });
     });
@@ -330,9 +344,13 @@ describe("composeAuthoredAgreement + composeAuthoredProcessDesign (seed-time der
 
     it("refuses a entry that names no agreement, an unknown one, or inline clauses", () => {
         const bare = base;
-        expect(() => composeAuthoredProcessDesign({ agreements: [{ id: "o" }] }, { bare }, specs)).toThrow(/names no agreement/);
+        for (const agreement of [undefined, null, "", 5]) {
+            expect(() => composeAuthoredProcessDesign({ agreements: [{ id: "o", agreement }] }, { bare }, specs)).toThrow(/names no agreement/);
+        }
         expect(() => composeAuthoredProcessDesign({ agreements: [{ id: "o", agreement: "nope" }] }, { bare }, specs)).toThrow(/not among the authored agreements/);
-        expect(() => composeAuthoredProcessDesign({ agreements: [{ id: "o", agreement: "bare", clauses: {} }] }, { bare }, specs)).toThrow(/inline/);
+        for (const clauses of [{}, null]) {
+            expect(() => composeAuthoredProcessDesign({ agreements: [{ id: "o", agreement: "bare", clauses }] }, { bare }, specs)).toThrow(/inline/);
+        }
         expect(() => composeAuthoredProcessDesign({ agreements: [] }, { bare }, specs)).toThrow(/no agreements/);
     });
 

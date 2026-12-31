@@ -42,7 +42,7 @@ import {
 } from "../src/index.js";
 import * as sdk from "../src/index.js";
 import { namedPrivateFieldIssues, parseFieldNameMark, readProjectionHints, withSpecDefaults } from "../src/projection.js";
-import { DESIGNER_DOCUMENTS, DESIGNER_EVENTS, keyOf, rawSpecOf, specSourceFromFixtures, specSourceOf, specSourceWithRegistrations, viewOf, BLINDING_FIELD, clauseNames } from "./specFixtures.js";
+import { DESIGNER_DOCUMENTS, DESIGNER_EVENTS, keyOf, rawSpecOf, specSourceFromFixtures, specSourceOf, specSourceWithRegistrations, viewOf, BLINDING_FIELD, OPEN_FIELD, SECRET_FIELD, clauseNames } from "./specFixtures.js";
 import { hydrateAuthored } from "./hydrate.js";
 import { madeUpCommitment, entryOf, rootOrZero } from "./madeUpCommitment.js";
 import { BUYER, SELLER2 as SELLER, TOKEN } from "./parties.js";
@@ -163,6 +163,18 @@ describe("assertAgreementSignable — the shared sign gate", () => {
         }
         expect(() => assertAgreementSignable(...args)).toThrow(refused);
         expect(() => assertPublicFormAnswerable(...args)).toThrow(refused);
+    });
+
+    it("each thrower names what is refused, and whether it was to be signed or answered", () => {
+        const unread = { ...goldenDefaults().agreement, provenance: null } as unknown as Agreement;
+        const args = [unread, word(0), SPECS, COMMITMENT, null, "This quote"] as const;
+        expect(() => assertAgreementSignable(...args)).toThrow(/^This quote isn't valid to sign yet: /);
+        expect(() => assertPublicFormAnswerable(...args)).toThrow(/^This quote isn't valid to answer yet: /);
+    });
+
+    it("gives a refused content as the one reason, whatever hash was handed over", () => {
+        const { agreement } = buildOrderAgreement(BUYER, SELLER, { [keyOf("figaro-commerce")]: { lineItems: 5 } }, SPECS);
+        expect(placesOf(validateCommitmentAgreement(agreement, word(0), SPECS, COMMITMENT, null).issues)).toEqual([`${keyOf("figaro-commerce")}:$.lineItems`]);
     });
 
     it("throws on a clause violating its clause spec, naming clause + path", () => {
@@ -369,14 +381,29 @@ describe("projection — golden-vector byte-exactness", () => {
             orders: [ORDERS[0]],
             clausesByOrderId: { "synthetic-root": { [keyOf("figaro-applicable-law")]: {} } },
             specs: SPECS,
-        })).toThrow(/design\.scope "process-design"/);
+        })).toThrow(`figaro-applicable-law (${keyOf("figaro-applicable-law")}) declares design.scope "process-design"`);
+        // …also under an order the design does not list…
+        expect(() => buildProcessDesign({
+            orders: [ORDERS[0]],
+            clausesByOrderId: { "synthetic-root": COMMERCE, unlisted: { [keyOf("figaro-applicable-law")]: {} } },
+            specs: SPECS,
+        })).toThrow(/declares design\.scope "process-design"/);
         // …and an agreement-scoped clause composed for the whole process design likewise.
         expect(() => buildProcessDesign({
             orders: [ORDERS[0]],
             clausesByOrderId: { "synthetic-root": COMMERCE },
             processDesignClauses: { [keyOf("figaro-geolocation")]: {} },
             specs: SPECS,
-        })).toThrow(/does not declare design\.scope "process-design"/);
+        })).toThrow(`figaro-geolocation (${keyOf("figaro-geolocation")}) does not declare design.scope "process-design"`);
+    });
+
+    it("keeps the designer's value of a clause of the whole process design, and writes no empty map for a design with none", () => {
+        const build = (processDesignClauses?: Record<`0x${string}`, Record<string, unknown>>) => buildProcessDesign({
+            orders: [ORDERS[0]], clausesByOrderId: { "synthetic-root": COMMERCE }, processDesignClauses, specs: SPECS,
+        }).processDesign;
+        const pinned = { [keyOf("figaro-utility-token")]: { token: TOKEN } };
+        expect(build(pinned).processDesignClauses).toEqual(pinned);
+        expect(build()).not.toHaveProperty("processDesignClauses");
     });
 
     it("refuses a clause whose design.scope is neither \"agreement\" nor \"process\", at either level", () => {
@@ -388,7 +415,7 @@ describe("projection — golden-vector byte-exactness", () => {
         const law = viewOf(raw);
         const stale: ProjectionSpecView = { ...law, hints: { ...law.hints, scope: "order" } };
         const specs = specSourceOf([viewOf(rawSpecOf("figaro-commerce")), stale]);
-        const refused = /declares design\.scope "order" — a scope is "agreement" or "process-design"/;
+        const refused = `figaro-applicable-law (${stale.clauseKey}) declares design.scope "order" — a scope is "agreement" or "process-design"`;
         expect(() => buildProcessDesign({
             orders: [ORDERS[0]],
             clausesByOrderId: { "synthetic-root": { ...COMMERCE, [stale.clauseKey]: {} } },
@@ -584,6 +611,7 @@ describe("parseProjectionHints — block.checkout.catalogueMeasures", () => {
     it("leaves out an entry with an unknown combinator or an empty key, as an absent attribute", () => {
         expect(hintsOf({
             weight: { from: "massGrams", combine: "average" },
+            volume: { from: "volumeMl", combine: "x" },
             "": { from: "massGrams", combine: "sum" },
             kept: { from: "volumeMl", combine: "sum" },
         })).toEqual({ kept: { from: "volumeMl", combine: "sum" } });
@@ -979,6 +1007,10 @@ describe("a private field's value never reaches a public document", () => {
         // A name the spec does not declare: private when its clause is, and refused after a clause that carries no value.
         expect(() => sdk.assertPublicClauseValues({ [PUBLIC_FILL.clauseKey]: {}, [PRIVATE_FILL.clauseKey]: { grad: "a" } }, specs, "the catalog"))
             .toThrow(/test-private-design-fill is private and carries a value under grad/);
+        // Every reason is named, and a name a public clause does not declare is not private.
+        expect(() => sdk.assertPublicClauseValues({ [`0x${"ab".repeat(32)}`]: { grade: "a" }, [PRIVATE_FILL.clauseKey]: { zz: "a", grade: "a" } }, specs, "the catalog"))
+            .toThrow(/spec could not be read.*is private and carries a value under zz.*private field grade/);
+        expect(() => sdk.assertPublicClauseValues({ [PUBLIC_FILL.clauseKey]: { zz: "a" } }, specs, "the catalog")).not.toThrow();
         // A clause that carries no value passes, its spec read or not.
         expect(() => sdk.assertPublicClauseValues({ [PRIVATE_FILL.clauseKey]: {}, [`0x${"ab".repeat(32)}`]: {} }, specs, "the catalog")).not.toThrow();
     });
@@ -1104,7 +1136,7 @@ describe("the sign gate's design check — the designer's values against the des
         expect(absent[0].message).toMatch(/carries no topology leaf/);
         expect(issuesOf(["0x1234"]).map((i) => i.message).join(" ")).toMatch(/not a 32-byte order hash/);
         expect(issuesOf([`0x${"a1".repeat(32)}`, `0x${"A1".repeat(32)}`]).map((i) => i.message).join(" ")).toMatch(/twice/);
-        expect(issuesOf("0xab").map((i) => i.message).join(" ")).toMatch(/not a list/);
+        for (const noList of ["0xab", null]) expect(issuesOf(noList).map((i) => i.message).join(" ")).toMatch(/not a list/);
         expect(() => assertAgreementSignable({ ...agreement, provenance } as Agreement, computeCheckoutHash({ ...agreement, provenance }), SPECS, COMMITMENT, picked))
             .toThrow(/carries no topology leaf/);
         // An agreement built without a design may omit the leaf, as it omits provenance.
@@ -1420,14 +1452,48 @@ describe("the sign gate and the blinding value of a private clause", () => {
         }));
     });
 
-    it.each([
-        ["an empty anchor", validateCommitmentAgreement, { clause: keyOf("figaro-merchant-process"), data: {} }],
-        ["a withheld private clause of the public form", validatePublicFormAgreement, withholdClauseContent({ clause: ONE.clauseKey, data: { grade: "b" } })],
-    ])("refuses bad content in the clause that stands after %s", (_first, validate, first) => {
+    it.each<[string, typeof validateCommitmentAgreement, Agreement["clauses"][number], string[]]>([
+        ["an empty anchor", validateCommitmentAgreement, { clause: keyOf("figaro-merchant-process"), data: {} }, []],
+        ["a withheld private clause of the public form", validatePublicFormAgreement, withholdClauseContent({ clause: ONE.clauseKey, data: { grade: "b" } }), []],
+        ["one that carries content and a fingerprint", validateCommitmentAgreement, { clause: ONE.clauseKey, data: {}, dataHash: word(1) }, ["dataHash"]],
+        ["one whose content is withheld", validateCommitmentAgreement, { clause: ONE.clauseKey, dataHash: word(1) }, ["dataHash"]],
+        ["one whose spec is not loaded", validateCommitmentAgreement, { clause: word(1), data: {} }, ["clause"]],
+    ])("refuses bad content in the clause that stands after %s", (_first, validate, first, firstPaths) => {
         const COMMERCE_KEY = keyOf("figaro-commerce");
         const agreement: Agreement = { version: "a1", buyer: BUYER, seller: SELLER, clauses: [first, { clause: COMMERCE_KEY, data: { lineItems: 5 } }] };
-        const { issues } = validate(agreement, computeCheckoutHash(agreement), specSourceWithRegistrations(SPECS, [ONE]), COMMITMENT, null);
-        expect(placesOf(issues)).toEqual([`${COMMERCE_KEY}:$.lineItems`]);
+        const { issues } = validate(agreement, rootOrZero(agreement), specSourceWithRegistrations(SPECS, [ONE]), COMMITMENT, null);
+        expect(placesOf(issues)).toEqual([...firstPaths.map((path) => `${first.clause}:${path}`), `${COMMERCE_KEY}:$.lineItems`]);
+    });
+
+    /** A private clause whose spec signs the empty anchor. */
+    const ANCHOR: ProjectionSpecView = { ...ONE, emptyAnchor: true };
+
+    it("gives content carried in an empty anchor as the one reason, its blinding value unread", () => {
+        const { issues } = gate(specSourceOf([ANCHOR]), { [ANCHOR.clauseKey]: { grade: "b", blinding: value("00") } });
+        expect(placesOf(issues)).toEqual([`${ANCHOR.clauseKey}:$`]);
+    });
+
+    const DRAWN = { grade: "b", blinding: value("3c") };
+    it.each<[string, ProjectionSpecView | undefined, Record<string, unknown>, Record<string, unknown>, string]>([
+        ["a public entry of a null format", undefined, commerceData(), { dataHashFormat: null }, "dataHashFormat"],
+        ["a public entry of format 3", undefined, commerceData(), { dataHashFormat: 3 }, "dataHashFormat"],
+        ["a public entry of format \"1\"", undefined, commerceData(), { dataHashFormat: "1" }, "dataHashFormat"],
+        ["a public entry of a null blinding field", undefined, commerceData(), { blindingField: null }, "dataHashFormat"],
+        ["a private entry of format 3", ONE, DRAWN, { dataHashFormat: 3, blindingField: "blinding" }, "dataHashFormat"],
+        ["a private entry of format \"2\"", ONE, DRAWN, { dataHashFormat: "2", blindingField: "blinding" }, "dataHashFormat"],
+        ["a private entry seeded by a name before its blinding field's", ONE, DRAWN, { dataHashFormat: 2, blindingField: "" }, "blindingField"],
+        ["a private entry of format 3 with no value drawn", ONE, { grade: "b" }, { dataHashFormat: 3, blindingField: "other" }, "$.blinding"],
+        ["a private entry of format \"2\" with no value drawn", ONE, { grade: "b" }, { dataHashFormat: "2", blindingField: "other" }, "$.blinding"],
+    ])("refuses %s, for that one reason", (_what, view, data, entry, path) => {
+        const clause = view?.clauseKey ?? keyOf("figaro-commerce");
+        const agreement = { version: "a1", buyer: BUYER, seller: SELLER, clauses: [{ clause, data, ...entry }] } as Agreement;
+        const { issues } = validateCommitmentAgreement(agreement, word(0), specSourceWithRegistrations(SPECS, [ONE]), COMMITMENT, null);
+        expect(placesOf(issues)).toEqual([`${clause}:${path}`]);
+    });
+
+    it("names each private field a fill list names, after a public field and after the blinding field", () => {
+        const mixed = bareView("test-mixed", word(1), { fields: [OPEN_FIELD, BLINDING_FIELD, SECRET_FIELD], hints: { designFills: ["blinding", "secret"] } });
+        expect(namedPrivateFieldIssues("mixed", mixed).map((i) => i.path)).toEqual(["blinding", "secret"]);
     });
 
     it("signs two public fields that hold one 32-byte value: neither is a blinding value", () => {
