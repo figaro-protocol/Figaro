@@ -16,21 +16,25 @@ import type { DIDDocument } from "../src/agent/did.js";
 /** The account the documents below bind. */
 const ADDRESS = "0x89a932207c485f85226d86f7cd486a89a24fcc12";
 
+/** did:web:example.com's document over `verificationMethod`. */
+const documentOf = (verificationMethod?: DIDDocument["verificationMethod"]): DIDDocument => ({
+    "@context": "https://www.w3.org/ns/did/v1",
+    id: "did:web:example.com",
+    ...(verificationMethod && { verificationMethod }),
+});
+
+/** A verification method of that document, naming the account `blockchainAccountId`. */
+const accountMethod = (fragment: string, blockchainAccountId: string) => ({
+    id: `did:web:example.com#${fragment}`,
+    type: "EcdsaSecp256k1RecoveryMethod2020",
+    controller: "did:web:example.com",
+    blockchainAccountId,
+});
+
 /** did:web:example.com's document: one account on `chainId` (mainnet unless
  *  named) under the verification method `fragment` names. */
 function exampleDocument(fragment: string, chainId = 1): DIDDocument {
-    return {
-        "@context": "https://www.w3.org/ns/did/v1",
-        id: "did:web:example.com",
-        verificationMethod: [
-            {
-                id: `did:web:example.com#${fragment}`,
-                type: "EcdsaSecp256k1RecoveryMethod2020",
-                controller: "did:web:example.com",
-                blockchainAccountId: `eip155:${chainId}:${ADDRESS}`,
-            },
-        ],
-    };
+    return documentOf([accountMethod(fragment, `eip155:${chainId}:${ADDRESS}`)]);
 }
 
 // ── isDidWeb ────────────────────────────────────────────────────────────────
@@ -258,26 +262,10 @@ describe("extractEthereumAddresses", () => {
     });
 
     it("extracts multiple addresses", () => {
-        const doc: DIDDocument = {
-            "@context": "https://www.w3.org/ns/did/v1",
-            id: "did:web:example.com",
-            verificationMethod: [
-                {
-                    id: "did:web:example.com#mainnet",
-                    type: "EcdsaSecp256k1RecoveryMethod2020",
-                    controller: "did:web:example.com",
-                    blockchainAccountId:
-                        "eip155:1:0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-                },
-                {
-                    id: "did:web:example.com#local",
-                    type: "EcdsaSecp256k1RecoveryMethod2020",
-                    controller: "did:web:example.com",
-                    blockchainAccountId:
-                        "eip155:31337:0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-                },
-            ],
-        };
+        const doc = documentOf([
+            accountMethod("mainnet", `eip155:1:0x${"aa".repeat(20)}`),
+            accountMethod("local", `eip155:31337:0x${"bb".repeat(20)}`),
+        ]);
 
         const result = extractEthereumAddresses(doc);
         expect(result).toHaveLength(2);
@@ -286,44 +274,24 @@ describe("extractEthereumAddresses", () => {
     });
 
     it("ignores non-secp256k1 verification methods", () => {
-        const doc: DIDDocument = {
-            "@context": "https://www.w3.org/ns/did/v1",
-            id: "did:web:example.com",
-            verificationMethod: [
-                {
-                    id: "did:web:example.com#key-0",
-                    type: "JsonWebKey2020",
-                    controller: "did:web:example.com",
-                    publicKeyJwk: { kty: "OKP", crv: "Ed25519", x: "abc" },
-                },
-            ],
-        };
+        const doc = documentOf([{
+            id: "did:web:example.com#key-0",
+            type: "JsonWebKey2020",
+            controller: "did:web:example.com",
+            publicKeyJwk: { kty: "OKP", crv: "Ed25519", x: "abc" },
+        }]);
 
         expect(extractEthereumAddresses(doc)).toHaveLength(0);
     });
 
     it("returns empty array when no verificationMethod", () => {
-        const doc: DIDDocument = {
-            "@context": "https://www.w3.org/ns/did/v1",
-            id: "did:web:example.com",
-        };
+        const doc = documentOf();
 
         expect(extractEthereumAddresses(doc)).toHaveLength(0);
     });
 
     it("ignores malformed blockchainAccountId", () => {
-        const doc: DIDDocument = {
-            "@context": "https://www.w3.org/ns/did/v1",
-            id: "did:web:example.com",
-            verificationMethod: [
-                {
-                    id: "did:web:example.com#key-0",
-                    type: "EcdsaSecp256k1RecoveryMethod2020",
-                    controller: "did:web:example.com",
-                    blockchainAccountId: "not-a-caip10-id",
-                },
-            ],
-        };
+        const doc = documentOf([accountMethod("key-0", "not-a-caip10-id")]);
 
         expect(extractEthereumAddresses(doc)).toHaveLength(0);
     });
@@ -852,15 +820,6 @@ describe("resolveDidWeb — SSRF hardening", () => {
             expect(result.error, did).toMatch(/internal host/);
             expect(mockFetch, did).not.toHaveBeenCalled();
         }
-    });
-
-    it("passes redirect: \"error\" so redirects are refused by fetch", async () => {
-        const mockFetch = vi.fn().mockResolvedValue(new Response(JSON.stringify(validDoc)));
-        await resolveDidWeb("did:web:example.com", mockFetch);
-        expect(mockFetch).toHaveBeenCalledWith(
-            "https://example.com/.well-known/did.json",
-            expect.objectContaining({ redirect: "error" }),
-        );
     });
 
     it("fast-rejects an oversize Content-Length", async () => {

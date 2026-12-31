@@ -14,13 +14,16 @@ function bigFile(): Uint8Array {
     return bytes;
 }
 
+/** The sha2-256 of SMALL. */
+const DIGEST = "015abd7f5cc57a2dd94b7590f04ad8084273905ee33ec5cebeae62276a97f862";
+
 describe("checkContentAddress — the CID forms a Kubo add or block/put produces", () => {
     const small: [string, string][] = [
         ["CIDv0, the add default", "QmPmgMwMdNnt4ujECmfCvwY9K4heH1qLnMeaLW7XDqxtxH"],
         ["CIDv1 raw, sha2-256 (add --cid-version=1)", "bafkreiablk6x6xgfpiw5ss3vsdyevwaiijzzaxxdh3c45pvomitwvf7ymi"],
         ["CIDv1 dag-pb (add --cid-version=1 --raw-leaves=false)", "bafybeiaviujuxqkkrdn55hizozn6iprfbjzatduuindxfamqbbozdwjrji"],
         ["CIDv1 raw, keccak-256 (add --hash=keccak-256)", "bafkrwibf47bkszjr5niciz4ayhzfoqxerg7vkiioe2mb3qbjsk5vqx7ls4"],
-        ["CIDv1 raw in base16", "f01551220015abd7f5cc57a2dd94b7590f04ad8084273905ee33ec5cebeae62276a97f862"],
+        ["CIDv1 raw in base16", "f01551220" + DIGEST],
         ["CIDv1 raw in base58btc", "zb2rhWjZrNbSeNurrZweDkUdD5nQ9fUxqJFBzsf4mmkHf5Qnu"],
         ["the CIDv0 upgraded to CIDv1 dag-pb in base16", "f017012201545134bc14a88dbde9d19765be43e250a72098e944347728190085d91d9314a"],
     ];
@@ -85,7 +88,6 @@ describe("checkContentAddress — a form it cannot recompute is unverifiable, ne
 describe("checkContentAddress — a CID it cannot read is unverifiable, never a match", () => {
     // The raw CIDv1 of SMALL in base 16 is f01551220 + DIGEST; each case below
     // breaks one part of it, or of its multibase text.
-    const DIGEST = "015abd7f5cc57a2dd94b7590f04ad8084273905ee33ec5cebeae62276a97f862";
     const cases: [string, string][] = [
         ["a base-16 text of odd length", "f0155122"],
         ["a base-16 text with a letter outside 0-f", "f01551220" + DIGEST.slice(0, 62) + "zz"],

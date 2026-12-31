@@ -27,6 +27,8 @@ const COMP_1 = "0x00000000000000000000000000000000000000000000000000000000000000
 const COMP_2 = "0x0000000000000000000000000000000000000000000000000000000000000012" as Hex;
 const KEY_1 = "0x00000000000000000000000000000000000000000000000000000000000000a1" as Hex;
 const KEY_2 = "0x00000000000000000000000000000000000000000000000000000000000000a2" as Hex;
+const AGR_1 = ("0x" + "e1".repeat(32)) as Hex;
+
 describe("computeClauseKey", () => {
     it("is keccak256 of the canonical bytes of the spec without block (key order does not matter)", () => {
         const spec = { clauseId: "clause-a", version: 1, fields: { b: 1, a: 2 } };
@@ -94,7 +96,6 @@ describe("DiscoveryGraph — process designs", () => {
 });
 
 describe("DiscoveryGraph — registered agreements", () => {
-    const AGR_1 = ("0x" + "e1".repeat(32)) as Hex;
     const AGR_2 = ("0x" + "e2".repeat(32)) as Hex;
 
     it("surfaces live agreements, de-surfaces on withdraw, and keeps the binding readable whatever the stake", () => {
@@ -258,13 +259,12 @@ describe("registry log parsers (decode round-trip — no chain)", () => {
     });
 
     it("parses the list of keys' Registered + WithdrawalRequested keyed by agreementHash", () => {
-        const AGR = ("0x" + "e1".repeat(32)) as Hex;
-        const reg = registeredLog(AGREEMENT_KIND, AGR, PROCESS_DESIGN_REGISTERED_BY, "ipfs://g", 5n, 2);
-        const wd = withdrawnLog(AGREEMENT_KIND, AGR, PROCESS_DESIGN_REGISTERED_BY, 6n);
+        const reg = registeredLog(AGREEMENT_KIND, AGR_1, PROCESS_DESIGN_REGISTERED_BY, "ipfs://g", 5n, 2);
+        const wd = withdrawnLog(AGREEMENT_KIND, AGR_1, PROCESS_DESIGN_REGISTERED_BY, 6n);
         const parsed = parseAgreementRegistryLogs([reg, wd]);
-        expect(parsed.registered[0]).toMatchObject({ agreementHash: AGR, contentURI: "ipfs://g", blockNumber: 5, logIndex: 2 });
+        expect(parsed.registered[0]).toMatchObject({ agreementHash: AGR_1, contentURI: "ipfs://g", blockNumber: 5, logIndex: 2 });
         expect(parsed.registered[0].registeredBy.toLowerCase()).toBe(PROCESS_DESIGN_REGISTERED_BY);
-        expect(parsed.withdrawn[0].agreementHash).toBe(AGR);
+        expect(parsed.withdrawn[0].agreementHash).toBe(AGR_1);
         // A member's registration is not a key registration: the members
         // registry is a contract of its own.
         const member = mkLog("MemberRegistered(address,string)", [addressWord(MEMBER_A)],
@@ -274,7 +274,7 @@ describe("registry log parsers (decode round-trip — no chain)", () => {
         // and no process design's, and a kind no tool names is none of the three.
         expect(parseClauseRegistryLogs([reg]).registered).toHaveLength(0);
         expect(parseProcessDesignRegistryLogs([reg]).registered).toHaveLength(0);
-        const strangers = registeredLog(keccak256(toBytes("a stranger's kind")), AGR, PROCESS_DESIGN_REGISTERED_BY, "ipfs://s", 7n, 0);
+        const strangers = registeredLog(keccak256(toBytes("a stranger's kind")), AGR_1, PROCESS_DESIGN_REGISTERED_BY, "ipfs://s", 7n, 0);
         expect(parseAgreementRegistryLogs([strangers]).registered).toHaveLength(0);
     });
 

@@ -60,11 +60,11 @@ export interface LogPlace {
     transactionHash?: Hex;
 }
 
-/** The `{ address, topics, data }` of one of the Core's events. `args` holds
- *  every input of the event by its name in `CORE_ABI`. */
-export function encodeCoreEvent(address: Address, eventName: string, args: Record<string, unknown>): { address: Address; topics: Hex[]; data: Hex } {
-    const event = (CORE_ABI as Abi).find((i): i is AbiEvent => i.type === "event" && i.name === eventName);
-    if (!event) throw new Error(`CORE_ABI has no event ${eventName}`);
+/** The `{ address, topics, data }` of an event `abi` declares. `args` holds
+ *  every input of the event by its name there. */
+export function encodeEvent(abi: Abi, address: Address, eventName: string, args: Record<string, unknown>): { address: Address; topics: Hex[]; data: Hex } {
+    const event = abi.find((i): i is AbiEvent => i.type === "event" && i.name === eventName);
+    if (!event) throw new Error(`the ABI has no event ${eventName}`);
     const missing = event.inputs.filter((i) => !(i.name! in args)).map((i) => i.name);
     if (missing.length > 0) throw new Error(`${eventName}: no value for ${missing.join(", ")}`);
     const unindexed = event.inputs.filter((i) => !i.indexed);
@@ -74,6 +74,10 @@ export function encodeCoreEvent(address: Address, eventName: string, args: Recor
         data: encodeAbiParameters(unindexed, unindexed.map((i) => args[i.name!])),
     };
 }
+
+/** `encodeEvent` of one of the Core's events. */
+export const encodeCoreEvent = (address: Address, eventName: string, args: Record<string, unknown>) =>
+    encodeEvent(CORE_ABI as Abi, address, eventName, args);
 
 function coreLog(at: LogPlace, eventName: string, args: Record<string, unknown>): Log {
     const { address, ...place } = at;

@@ -34,9 +34,14 @@ const row = (s: FinancialStatements, token: string, key: keyof typeof FINANCIAL_
     return [...(t?.balanceSheet ?? []), ...(t?.incomeStatement ?? [])].find((r) => r.key === key)?.value;
 };
 
+/** The scopes the statements below are drawn over. */
+const PROCESS_SCOPE = { kind: "process", processId: "0xP" } as const;
+const SELLER_WALLET = { kind: "wallet", wallet: SELLER } as const;
+const BUYER_WALLET = { kind: "wallet", wallet: BUYER } as const;
+
 describe("projectFinancialStatements: the process scope is the process's own ledger", () => {
     it("holds every open bond against the buyer's and the sellers' claims", () => {
-        const s = projectFinancialStatements(processA(OrderState.Active), { kind: "process", processId: "0xP" });
+        const s = projectFinancialStatements(processA(OrderState.Active), PROCESS_SCOPE);
         expect(row(s, TOKEN, "Buyer's claim (Σ2P)")).toBe(2n * 100n + 2n * 150n);
         expect(row(s, TOKEN, "Sellers' claims (Σ2G)")).toBe(2n * 100n + 2n * 250n);
         expect(row(s, TOKEN, "Balance held (Σ2P + Σ2G)")).toBe(500n + 700n);
@@ -47,7 +52,7 @@ describe("projectFinancialStatements: the process scope is the process's own led
     });
 
     it("pays out what the Core's arithmetic gives at resolution", () => {
-        const s = projectFinancialStatements(processA(OrderState.Resolved), { kind: "process", processId: "0xP" });
+        const s = projectFinancialStatements(processA(OrderState.Resolved), PROCESS_SCOPE);
         const b = calculateBonds(250n, 150n);
         const r = calculateResolution(150n, b.sellerBond, b.buyerBond);
         const payout = s.cashFlow.find((c) => c.orderHash === "0xa2" && c.kind === "resolve-seller-payout");
@@ -56,22 +61,21 @@ describe("projectFinancialStatements: the process scope is the process's own led
     });
 
     it("explains exactly the labels it emits, and none when it emits none", () => {
-        const s = projectFinancialStatements(processA(OrderState.Resolved), { kind: "process", processId: "0xP" });
+        const s = projectFinancialStatements(processA(OrderState.Resolved), PROCESS_SCOPE);
         const emitted = new Set([
             ...s.byToken.flatMap((t) => [...t.balanceSheet, ...t.incomeStatement].map((r) => r.key)),
             ...s.cashFlow.map((c) => c.kind),
         ]);
         expect(new Set(s.legend.map((l) => l.key))).toEqual(emitted);
-        expect(projectFinancialStatements([], { kind: "process", processId: "0xP" }).legend).toEqual([]);
+        expect(projectFinancialStatements([], PROCESS_SCOPE).legend).toEqual([]);
     });
 });
 
 describe("projectFinancialStatements: a resolved process whose order's own event was not read", () => {
     it("holds no bond and states what resolution paid, as for an order read resolved", () => {
         const unread = processA(OrderState.Active).map((o) => ({ ...o, processResolved: true }));
-        const scope = { kind: "process", processId: "0xP" } as const;
-        expect(projectFinancialStatements(unread, scope)).toEqual(projectFinancialStatements(processA(OrderState.Resolved), scope));
-        expect(row(projectFinancialStatements(unread, scope), TOKEN, "Balance held (Σ2P + Σ2G)")).toBe(0n);
+        expect(projectFinancialStatements(unread, PROCESS_SCOPE)).toEqual(projectFinancialStatements(processA(OrderState.Resolved), PROCESS_SCOPE));
+        expect(row(projectFinancialStatements(unread, PROCESS_SCOPE), TOKEN, "Balance held (Σ2P + Σ2G)")).toBe(0n);
     });
 });
 
@@ -90,13 +94,11 @@ describe("projectFinancialStatements: a seller's scope holds only that seller's 
 });
 
 describe("projectFinancialStatements: the wallet scope", () => {
-    const wallet = { kind: "wallet", wallet: SELLER } as const;
-
     it("over two processes equals the sum of the wallet's statements of each", () => {
         for (const state of [OrderState.Active, OrderState.Resolved]) {
-            const both = projectFinancialStatements([...processA(state), ...processB(state)], wallet);
-            const a = projectFinancialStatements(processA(state), wallet);
-            const b = projectFinancialStatements(processB(state), wallet);
+            const both = projectFinancialStatements([...processA(state), ...processB(state)], SELLER_WALLET);
+            const a = projectFinancialStatements(processA(state), SELLER_WALLET);
+            const b = projectFinancialStatements(processB(state), SELLER_WALLET);
             for (const key of Object.keys(FINANCIAL_STATEMENT_LEGEND) as (keyof typeof FINANCIAL_STATEMENT_LEGEND)[]) {
                 const sum = (row(a, TOKEN, key) ?? 0n) + (row(b, TOKEN, key) ?? 0n);
                 expect(row(both, TOKEN, key) ?? 0n, key).toBe(sum);
@@ -107,16 +109,16 @@ describe("projectFinancialStatements: the wallet scope", () => {
 
     it("its seller side equals the seller scope over the same orders", () => {
         const orders = [...processA(OrderState.Resolved), ...processB(OrderState.Resolved)];
-        const asWallet = projectFinancialStatements(orders, wallet);
+        const asWallet = projectFinancialStatements(orders, SELLER_WALLET);
         const asSeller = projectFinancialStatements(orders, { kind: "seller", seller: SELLER });
         expect(row(asWallet, TOKEN, "Payments received (ΣP resolved)")).toBe(row(asSeller, TOKEN, "Payments received (ΣP resolved)"));
         expect(row(asWallet, TOKEN, "Own bonds held by the Core (Σ2G)")).toBe(row(asSeller, TOKEN, "Own bonds held by the Core (Σ2G)"));
     });
 
     it("counts the buyer side: its open bonds and the payments it paid", () => {
-        const open = projectFinancialStatements(processB(OrderState.Active), wallet);
+        const open = projectFinancialStatements(processB(OrderState.Active), SELLER_WALLET);
         expect(row(open, TOKEN, "Own bonds as buyer held by the Core (Σ2P)")).toBe(80n);
-        const resolved = projectFinancialStatements(processB(OrderState.Resolved), wallet);
+        const resolved = projectFinancialStatements(processB(OrderState.Resolved), SELLER_WALLET);
         expect(row(resolved, TOKEN, "Payments paid (ΣP resolved)")).toBe(40n);
         expect(row(resolved, TOKEN, "Own bonds as buyer held by the Core (Σ2P)")).toBe(0n);
     });
@@ -130,7 +132,7 @@ describe("projectFinancialStatements: the wallet scope", () => {
         const other = "0x9999999999999999999999999999999999999999";
         const s = projectFinancialStatements(
             [...processB(OrderState.Resolved), order({ orderHash: "0xc1", buyer: SELLER, token: other, payment: 7n, runningTotal: 7n, state: OrderState.Resolved })],
-            wallet,
+            SELLER_WALLET,
         );
         expect(row(s, TOKEN, "Payments paid (ΣP resolved)")).toBe(40n);
         expect(row(s, other, "Payments paid (ΣP resolved)")).toBe(7n);
@@ -159,31 +161,30 @@ describe("projectFinancialStatements: the edges of each check", () => {
     });
 
     it("a wallet's scope counts the buyer side only where the wallet is the buyer, whichever address sorts first", () => {
-        const wallet = { kind: "wallet", wallet: SELLER } as const;
         // The buyer of process A sorts before the wallet.
-        const a = projectFinancialStatements(processA(OrderState.Active), wallet);
+        const a = projectFinancialStatements(processA(OrderState.Active), SELLER_WALLET);
         expect(a.cashFlow.map((c) => [c.kind, c.orderHash])).toEqual([["commit-seller-deposit", "0xa1"]]);
         expect(row(a, TOKEN, "Own bonds as buyer held by the Core (Σ2P)")).toBe(0n);
         // A buyer that sorts after the wallet.
-        const later = projectFinancialStatements([order({ orderHash: "0xd1", buyer: SELLER2, state: OrderState.Active })], wallet);
+        const later = projectFinancialStatements([order({ orderHash: "0xd1", buyer: SELLER2, state: OrderState.Active })], SELLER_WALLET);
         expect(later.cashFlow.map((c) => [c.kind, c.orderHash])).toEqual([["commit-seller-deposit", "0xd1"]]);
     });
 
     it("a wallet's scope counts the seller side only where the wallet is the seller", () => {
-        const s = projectFinancialStatements(processB(OrderState.Active), { kind: "wallet", wallet: SELLER });
+        const s = projectFinancialStatements(processB(OrderState.Active), SELLER_WALLET);
         expect(s.cashFlow.map((c) => [c.kind, c.party, c.amount])).toEqual([["commit-buyer-deposit", SELLER, 80n]]);
         expect(row(s, TOKEN, "Own bonds held by the Core (Σ2G)")).toBe(0n);
     });
 
     it("refunds the buyer its bond less the payment", () => {
-        const s = projectFinancialStatements(processA(OrderState.Resolved), { kind: "process", processId: "0xP" });
+        const s = projectFinancialStatements(processA(OrderState.Resolved), PROCESS_SCOPE);
         expect(s.cashFlow.filter((c) => c.kind === "resolve-buyer-refund").map((c) => [c.orderHash, c.amount])).toEqual([["0xa1", 100n], ["0xa2", 150n]]);
     });
 
     it("projectAllFinancialStatements names a seller of two orders once", () => {
         const orders = [...processA(OrderState.Active), order({ orderHash: "0xa3", payment: 10n, runningTotal: 260n })];
         expect(projectAllFinancialStatements(orders, "0xP").map((s) => s.scope)).toEqual([
-            { kind: "seller", seller: SELLER }, { kind: "seller", seller: SELLER2 }, { kind: "process", processId: "0xP" },
+            { kind: "seller", seller: SELLER }, { kind: "seller", seller: SELLER2 }, PROCESS_SCOPE,
         ]);
     });
 });
@@ -197,7 +198,7 @@ describe("projectFinancialStatements: the order fee, in ETH and apart from every
     ];
 
     it("counts a fee to the account that paid it, whichever side of the order it holds", () => {
-        const buyer = projectFinancialStatements(paid(), { kind: "wallet", wallet: BUYER });
+        const buyer = projectFinancialStatements(paid(), BUYER_WALLET);
         expect(buyer.native).toEqual([{ key: "Order fees paid (Σ, wei of ETH)", value: FEE }]);
         const seller2 = projectFinancialStatements(paid(), { kind: "seller", seller: SELLER2 });
         expect(seller2.native).toEqual([{ key: "Order fees paid (Σ, wei of ETH)", value: FEE / 2n }]);
@@ -209,15 +210,15 @@ describe("projectFinancialStatements: the order fee, in ETH and apart from every
     });
 
     it("lists every fee's leg in the process scope and gives the process no row: the Core holds no ETH", () => {
-        const s = projectFinancialStatements(paid(), { kind: "process", processId: "0xP" });
+        const s = projectFinancialStatements(paid(), PROCESS_SCOPE);
         expect(s.native).toEqual([]);
         expect(s.cashFlow.filter((c) => c.kind === "commit-order-fee").map((c) => [c.party, c.amount])).toEqual([[BUYER, FEE], [paid()[1].orderFee!.payer, FEE / 2n]]);
         expect(row(s, TOKEN, "Balance held (Σ2P + Σ2G)")).toBe(500n + 700n);
     });
 
     it("leaves every token's figures as they are without it, and explains the labels it adds", () => {
-        const withFee = projectFinancialStatements(paid(), { kind: "wallet", wallet: BUYER });
-        const without = projectFinancialStatements(processA(OrderState.Active), { kind: "wallet", wallet: BUYER });
+        const withFee = projectFinancialStatements(paid(), BUYER_WALLET);
+        const without = projectFinancialStatements(processA(OrderState.Active), BUYER_WALLET);
         expect(withFee.byToken).toEqual(without.byToken);
         expect(without.native).toEqual([]);
         expect(withFee.legend.map((l) => l.key)).toEqual(expect.arrayContaining(["Order fees paid (Σ, wei of ETH)", "commit-order-fee"]));
@@ -225,7 +226,7 @@ describe("projectFinancialStatements: the order fee, in ETH and apart from every
     });
 
     it("shows no row and no leg for a fee of zero or an order whose fee was not read", () => {
-        const s = projectFinancialStatements([order({ orderFee: { payer: BUYER, amount: 0n } }), order({ orderHash: "0x02" })], { kind: "wallet", wallet: BUYER });
+        const s = projectFinancialStatements([order({ orderFee: { payer: BUYER, amount: 0n } }), order({ orderHash: "0x02" })], BUYER_WALLET);
         expect(s.native).toEqual([]);
         expect(s.cashFlow.some((c) => c.kind === "commit-order-fee")).toBe(false);
     });

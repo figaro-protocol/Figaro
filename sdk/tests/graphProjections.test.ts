@@ -219,24 +219,14 @@ describe("projectValueFlow", () => {
 // ── Canonical queries ───────────────────────────────────────────────────────
 
 describe("marketShape", () => {
-    const events = coreEvents({
+    const chainEvents = resolvedChainEvents();
+    const events = {
+        ...chainEvents,
         orderCommitted: [
-            mkCommit({ blockNumber: 1 }),
-            mkCommit({
-                orderHash: OHASH2,
-                seller: SELLER2,
-                payment: 150n,
-                runningTotal: 250n,
-                blockNumber: 2,
-            }),
+            ...chainEvents.orderCommitted,
             mkCommit({ orderHash: OHASH3, processId: PID2, payment: 70n, runningTotal: 70n, blockNumber: 9 }),
         ],
-        orderResolved: [
-            { orderHash: OHASH, processId: PROCESS_ID, sellerPayout: 300n, buyerPayout: 100n, blockNumber: 5 },
-            { orderHash: OHASH2, processId: PROCESS_ID, sellerPayout: 650n, buyerPayout: 150n, blockNumber: 5 },
-        ],
-        processResolved: [{ processId: PROCESS_ID, buyer: BUYER, orderCount: 2n, blockNumber: 5 }],
-    });
+    };
 
     it("aggregates volume, cadence, pairs, and shapes per caller-attributed process design", () => {
         const graph = projectProcessGraph(events);

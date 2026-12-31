@@ -1,5 +1,5 @@
 import { afterEach, describe, it, expect, vi } from "vitest";
-import { encodeAbiParameters, encodeEventTopics, getAddress, parseAbiParameters, type Log, type PublicClient } from "viem";
+import { type Abi, getAddress, type Log, type PublicClient } from "viem";
 import { CORE_ABI, ATTESTATION_COORDINATOR_ABI } from "../src/abis.js";
 import {
     fetchLogsChunked, DEFAULT_LOG_CHUNK_SIZE, fetchCoreEvents, PRUNED_HISTORY_ATTEMPTS, RATE_LIMIT_ATTEMPTS, logReadRetry,
@@ -10,7 +10,7 @@ import { fetchDiscoveryEvents } from "../src/discovery.js";
 import { FigaroContext } from "../src/agent/context.js";
 import { OrderState } from "../src/types.js";
 import type { Address, FigaroAddresses } from "../src/types.js";
-import { logClient, noDiscoveryEvents, orderCommittedLog, orderResolvedLog, processResolvedLog } from "./coreLogs.js";
+import { logClient, noDiscoveryEvents, orderCommittedLog, orderResolvedLog, processResolvedLog, encodeEvent } from "./coreLogs.js";
 import { word, upperHex } from "./hex.js";
 import { BUYER, CORE, SELLER, VERIFIER, COORDINATOR, HIGH_ADDRESS } from "./parties.js";
 
@@ -18,9 +18,12 @@ function fakeLog(blockNumber: bigint, address: string = CORE): Log {
     return { blockNumber, address } as unknown as Log;
 }
 
+/** A contract whose address sorts below the Core's. */
+const BEEF = "0x000000000000000000000000000000000000beef";
+
 describe("fetchLogsChunked", () => {
     it.each([
-        ["below", "0x000000000000000000000000000000000000beef"],
+        ["below", BEEF],
         ["above", HIGH_ADDRESS],
     ])("refuses a node that answers with a log of a contract whose address sorts %s the one asked for", async (_side, foreign) => {
         // The parsers decode by topic: another contract's event with the same
@@ -81,16 +84,16 @@ describe("fetchLogsChunked", () => {
 });
 
 describe("fetchCoreEvents chunking", () => {
+    const addresses: FigaroAddresses = { core: CORE };
+
     it("threads a custom chunkSize through to the underlying getLogs calls", async () => {
         const client = logClient();
-        const addresses: FigaroAddresses = { core: CORE };
         await fetchCoreEvents(client, addresses, 0n, 25n, 10n);
         expect(client.getLogs).toHaveBeenCalledTimes(3);
     });
 
     it("defaults to DEFAULT_LOG_CHUNK_SIZE, issuing one call on a devnet-sized range", async () => {
         const client = logClient();
-        const addresses: FigaroAddresses = { core: CORE };
         await fetchCoreEvents(client, addresses, 0n, 100n);
         expect(client.getLogs).toHaveBeenCalledTimes(1);
         expect(client.getLogs).toHaveBeenCalledWith({ address: CORE, fromBlock: 0n, toBlock: 100n });
@@ -258,7 +261,7 @@ describe("fetchLogsChunked asking a sub-range more than once (`asks`)", () => {
     });
 
     it("refuses a foreign log in any of the answers, a later one included", async () => {
-        const client = answering([[], [fakeLog(1n, "0x000000000000000000000000000000000000beef")]]);
+        const client = answering([[], [fakeLog(1n, BEEF)]]);
         await expect(fetchLogsChunked(client, { ...range, asks: { count: 2, keep: "fullest" } })).rejects.toThrow(/with a log from/);
     });
 
@@ -273,6 +276,9 @@ describe("fetchLogsChunked asking a sub-range more than once (`asks`)", () => {
 /** A client whose node answers `failures` errors first, then the logs in range. */
 const failingThenServing = (logs: Log[], failures: number, error: () => unknown) =>
     logClient({ logs, failFirst: { times: failures, error } });
+/** viem's wrapping of the node's JSON-RPC error on pruned history: the code on
+ *  the error and the node's message in `details`. */
+const prunedError = () => Object.assign(new Error("RPC Request failed."), { code: 4444, details: "pruned history unavailable" });
 /** No pause between two asks of one sub-range. */
 const noDelay = () => 0;
 
@@ -320,27 +326,9 @@ describe("the pause between two asks of one sub-range", () => {
 });
 
 describe("fetchLogsChunked on a pruned-history answer (publicnode's keyless Sepolia, code 4444)", () => {
-    /** viem's wrapping of the node's JSON-RPC error: the code on the error and
-     *  the node's message in `details`. */
-    function prunedError(): Error {
-        return Object.assign(new Error("RPC Request failed."), { code: 4444, details: "pruned history unavailable" });
-    }
-
     /** Answers `failures` pruned-history errors first, then the logs in range. */
     const prunedThenServing = (allLogs: Log[], failures: number, error: () => unknown = prunedError) =>
         failingThenServing(allLogs, failures, error);
-
-    it("asks the same sub-range again and returns its logs", async () => {
-        const logs = [fakeLog(3n), fakeLog(12n)];
-        const client = prunedThenServing(logs, 2);
-        const result = await fetchLogsChunked(client, { address: CORE, fromBlock: 0n, toBlock: 25n, chunkSize: 10n, retryDelayMs: noDelay });
-        expect(result).toEqual(logs);
-        // Two refusals of the first sub-range, then the three sub-ranges.
-        expect(client.getLogs).toHaveBeenCalledTimes(5);
-        expect(client.getLogs).toHaveBeenNthCalledWith(1, { address: CORE, fromBlock: 0n, toBlock: 9n });
-        expect(client.getLogs).toHaveBeenNthCalledWith(3, { address: CORE, fromBlock: 0n, toBlock: 9n });
-        expect(client.getLogs).toHaveBeenNthCalledWith(4, { address: CORE, fromBlock: 10n, toBlock: 19n });
-    });
 
     it("recognizes the answer by its text when the code is not on the error", async () => {
         const client = prunedThenServing([fakeLog(1n)], 1, () => new Error("HTTP request failed. Details: pruned history unavailable"));
@@ -389,15 +377,18 @@ describe("fetchLogsChunked on a rate-limit answer (HTTP 429, the keyless node un
         });
     }
 
-    it.each([["an HTTP 429", http429], ["a JSON-RPC rate-limit body", rpcRateLimit]])(
+    it.each([["an HTTP 429", http429], ["a JSON-RPC rate-limit body", rpcRateLimit], ["a pruned-history answer", prunedError]])(
         "asks the same sub-range again after %s and returns its logs",
         async (_label, error) => {
             const logs = [fakeLog(3n), fakeLog(12n)];
             const client = failingThenServing(logs, 2, error);
             const result = await fetchLogsChunked(client, { address: CORE, fromBlock: 0n, toBlock: 25n, chunkSize: 10n, retryDelayMs: noDelay });
             expect(result).toEqual(logs);
+            // Two refusals of the first sub-range, then the three sub-ranges.
             expect(client.getLogs).toHaveBeenCalledTimes(5);
+            expect(client.getLogs).toHaveBeenNthCalledWith(1, { address: CORE, fromBlock: 0n, toBlock: 9n });
             expect(client.getLogs).toHaveBeenNthCalledWith(3, { address: CORE, fromBlock: 0n, toBlock: 9n });
+            expect(client.getLogs).toHaveBeenNthCalledWith(4, { address: CORE, fromBlock: 10n, toBlock: 19n });
         },
     );
 
@@ -409,8 +400,7 @@ describe("fetchLogsChunked on a rate-limit answer (HTTP 429, the keyless node un
     });
 
     it("keeps a rate limit's budget and pause apart from a run of pruned-history answers before it", async () => {
-        const pruned = () => Object.assign(new Error("RPC Request failed."), { code: 4444, details: "pruned history unavailable" });
-        const answers: Array<() => unknown> = [...Array(10).fill(pruned), http429];
+        const answers: Array<() => unknown> = [...Array(10).fill(prunedError), http429];
         const getLogs = vi.fn(async () => {
             const next = answers.shift();
             if (next) throw next();
@@ -477,15 +467,12 @@ describe("logReadRetry", () => {
  *  verifier re-emits under the same topic), under `address`. */
 function attested(address: Address, orderN: number, blockNumber: bigint, stage: number, logIndex = 0): Log {
     return {
-        address,
+        ...encodeEvent(ATTESTATION_COORDINATOR_ABI as Abi, address, "Attestation", {
+            orderHash: word(orderN), processId: word(orderN), attester: SELLER,
+            clauseId: word(0xdd), stage, contentRef: word(0xce + orderN),
+        }),
         blockNumber,
         logIndex,
-        data: encodeAbiParameters(parseAbiParameters("bytes32, uint8, bytes32"), [word(0xdd), stage, word(0xce + orderN)]),
-        topics: encodeEventTopics({
-            abi: ATTESTATION_COORDINATOR_ABI,
-            eventName: "Attestation",
-            args: { orderHash: word(orderN), processId: word(orderN), attester: SELLER },
-        }),
         transactionHash: word(0xa0 + orderN),
     } as unknown as Log;
 }
