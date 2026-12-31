@@ -41,7 +41,7 @@ import {
     type Commitment,
 } from "../src/index.js";
 import * as sdk from "../src/index.js";
-import { namedPrivateFieldIssues, parseFieldNameMark, readProjectionHints, withSpecDefaults } from "../src/projection.js";
+import { namedPrivateFieldIssues, parseFieldNameMark, readProjectionHints, specCheckoutDerivations, withPrivateFieldTree, withSpecDefaults } from "../src/projection.js";
 import { DESIGNER_DOCUMENTS, DESIGNER_EVENTS, keyOf, rawSpecOf, specSourceFromFixtures, specSourceOf, specSourceWithRegistrations, viewOf, BLINDING_FIELD, OPEN_FIELD, SECRET_FIELD, clauseNames } from "./specFixtures.js";
 import { hydrateAuthored } from "./hydrate.js";
 import { madeUpCommitment, entryOf, rootOrZero } from "./madeUpCommitment.js";
@@ -213,6 +213,16 @@ describe("assertAgreementSignable — the shared sign gate", () => {
         const specs = { get: () => ({ fields: [{ name: "constructor", type: "string", required: false, default: "x" }] }) } as unknown as typeof SPECS;
         expect(withSpecDefaults(specs, keyOf("figaro-commerce"), {})).toEqual({ constructor: "x" });
         expect(withSpecDefaults(specs, keyOf("figaro-commerce"), { constructor: "kept" })).toEqual({ constructor: "kept" });
+    });
+
+    it("fills every default left out, keeps a null given, and leaves the object handed in as it was", () => {
+        const TWO = bareView("test-two-defaults", word(1), {
+            fields: ["one", "two"].map((name) => ({ name, type: "string" as const, required: false, default: `the ${name}` })),
+        });
+        const given = {};
+        expect(withSpecDefaults(specSourceOf([TWO]), TWO.clauseKey, given)).toEqual({ one: "the one", two: "the two" });
+        expect(given).toEqual({});
+        expect(withSpecDefaults(specSourceOf([TWO]), TWO.clauseKey, { one: null, two: "x" })).toEqual({ one: null, two: "x" });
     });
 
     it("reports every issue through validateCommitmentAgreement, not just the first", () => {
@@ -491,6 +501,14 @@ describe("publicForm — the public/private disposition seam", () => {
         );
     });
 
+    it("passes on an entry already withheld as it is, whatever it carries, and withholds one whose content is null", () => {
+        const PRIV = KEYS["priv-clause"];
+        const held = [{ clause: PRIV, dataHash: "0x12" }, { clause: PRIV, dataHash: word(1), dataHashFormat: 2 }] as const;
+        expect(publicForm({ ...agreement, clauses: [...held] }, specs).clauses).toEqual(held);
+        const nullData = { clause: PRIV, data: null as never };
+        expect(publicForm({ ...agreement, clauses: [nullData] }, specs).clauses).toEqual([withholdClauseContent(nullData)]);
+    });
+
     it("specHasPrivateField flags a private clause only", () => {
         expect(specHasPrivateField(specView("x", ["public", undefined]))).toBe(false);
         expect(specHasPrivateField(specView("x", ["public", "private"]))).toBe(true);
@@ -556,6 +574,16 @@ describe("warnProcessLogFillsTrap — a clause that signs the empty anchor and d
         expect(warnings[0]).toContain("emptyAnchor");
         expect(warnings[0]).toContain("design.fills");
         expect(warnings[0]).toContain("empty anchor");
+        expect(warnings[0]).toMatch(/If this clause's content should be signed, drop emptyAnchor; otherwise drop the fill list\.$/);
+    });
+
+    it("warns when the spec signs the empty anchor AND checkout.derives alone is declared, and derives nothing from an undeclared field", () => {
+        const derives = { eventType: { rule: "r", inputs: { from: { field: "eventType" } } } };
+        const warnings = warnProcessLogFillsTrap(specView("trap-clause-6", true, { derives }));
+        expect(warnings).toHaveLength(1);
+        expect(warnings[0]).toMatch(/If this clause's content should be signed, drop emptyAnchor; otherwise drop the checkout fills\.$/);
+        const undeclared = { eventType: { rule: "r", inputs: { from: { field: "elsewhere" } } } };
+        expect(specCheckoutDerivations(specView("derives-undeclared", false, { derives: undeclared }))).toEqual({});
     });
 
     it("warns when the spec signs the empty anchor AND checkout.catalogueFills is declared", () => {
@@ -921,6 +949,13 @@ describe("buildOrderAgreement — every clause reads the spec its key names", ()
         expect(checkoutHash).toBe(buildOrderAgreement(BUYER, SELLER, clauses, real).checkoutHash);
     });
 
+    it("lays the clauses out in the order of their keys, whatever order they come in", () => {
+        for (const order of [[3, 2, 1], [2, 3, 1], [1, 2, 3]]) {
+            const { agreement } = buildOrderAgreement(BUYER, SELLER, Object.fromEntries(order.map((n) => [word(n), {}])), real);
+            expect(agreement.clauses.map((c) => c.clause)).toEqual([word(1), word(2), word(3)]);
+        }
+    });
+
     it("the lookalike's key signs the lookalike's defaults", () => {
         const { agreement } = buildOrderAgreement(BUYER, SELLER, { [fake.clauseKey]: { applicableLaw: "US-NY" } }, specs);
         expect(agreement.clauses[0].clause).toBe(fake.clauseKey);
@@ -1055,17 +1090,41 @@ describe("the sign gate's design check — the designer's values against the des
         fields: ["first", "second"].map((name) => ({ name, type: "string", required: false })),
         block: { design: { article: "terms", fills: ["first", "second"] } },
     });
+    /** What the gate finds in `clauses` under a design that sets `designed` for
+     *  the two fills, and composes beside it whatever else the order carries. */
+    const underTwoFills = (designed: Record<string, unknown>, clauses: Agreement["clauses"]) => {
+        const composed = Object.fromEntries(clauses.map(({ clause }) => [clause, clause === TWO_FILLS.clauseKey ? designed : {}]));
+        const twoFills = hydrateAuthored({ agreements: [{ id: "agreement-0", clauses: composed }] });
+        const named: Agreement = { version: "a1", buyer: BUYER, seller: SELLER, clauses, provenance: provenanceOf(twoFills), follows: [] };
+        return validateCommitmentAgreement(named, computeCheckoutHash(named), specSourceOf([TWO_FILLS]), COMMITMENT, twoFills).issues;
+    };
     it.each<[string, Record<string, unknown>, Record<string, unknown>, string[]]>([
         ["passes a value the party gave a fill the design leaves unset", { second: "x" }, { first: "mine", second: "x" }, []],
         ["refuses a changed fill that stands after one the design leaves unset", { second: "x" }, { second: "y" }, ["second"]],
         ["passes an empty text the design sets and the agreement carries", { second: "" }, { second: "" }, []],
+        ["refuses a text where the design sets null", { second: null }, { second: "" }, ["second"]],
     ])("%s", (_what, designed, signed, paths) => {
-        const specs = specSourceOf([TWO_FILLS]);
-        const twoFills = hydrateAuthored({ agreements: [{ id: "agreement-0", clauses: { [TWO_FILLS.clauseKey]: designed } }] });
-        const { agreement } = buildOrderAgreement(BUYER, SELLER, { [TWO_FILLS.clauseKey]: signed }, specs);
-        const named = { ...agreement, provenance: provenanceOf(twoFills), follows: [] };
-        expect(placesOf(validateCommitmentAgreement(named, computeCheckoutHash(named), specs, COMMITMENT, twoFills).issues))
-            .toEqual(paths.map((path) => `${TWO_FILLS.clauseKey}:${path}`));
+        expect(placesOf(underTwoFills(designed, [{ clause: TWO_FILLS.clauseKey, data: signed }]))).toEqual(paths.map((path) => `${TWO_FILLS.clauseKey}:${path}`));
+    });
+
+    it("compares a clause with the design after one whose spec is not loaded, and says what each side carries", () => {
+        const issues = underTwoFills({ second: "x" }, [{ clause: word(1), data: {} }, { clause: TWO_FILLS.clauseKey, data: { second: "" } }]);
+        expect(placesOf(issues)).toEqual([`${word(1)}:clause`, `${TWO_FILLS.clauseKey}:second`]);
+        expect(issues[1].message).toContain('the agreement carries ""; the designer\'s value is "x"');
+    });
+
+    it("names each designer value a withheld clause cannot show", () => {
+        const issues = underTwoFills({ first: "a", second: "b" }, [{ clause: TWO_FILLS.clauseKey, dataHash: word(2) }]);
+        expect(placesOf(issues)).toEqual(["dataHash", "first", "second"].map((path) => `${TWO_FILLS.clauseKey}:${path}`));
+    });
+
+    it("gives a design that does not hash as the reason", () => {
+        const { agreement, checkoutHash } = instantiate({ documents: DESIGNER_DOCUMENTS }, { anticipatedEvents: DESIGNER_EVENTS });
+        const [entry] = design.processDesign.agreements;
+        const unhashable = { ...design, processDesign: { ...design.processDesign, agreements: [{ ...entry, follows: "" as never }] } };
+        const { issues } = validateCommitmentAgreement(agreement, checkoutHash, DESIGN_SPECS, COMMITMENT, unhashable);
+        expect(placesOf(issues)).toEqual(["(provenance):processDesignHash"]);
+        expect(issues[0].message).toMatch(/^the design does not hash: .*follows is not a list/);
     });
 
     it("refuses an order missing a clause of the registered agreement it names, agreement-scoped and process-design-scoped alike, by slug and full hash", () => {
@@ -1467,6 +1526,16 @@ describe("the sign gate and the blinding value of a private clause", () => {
 
     /** A private clause whose spec signs the empty anchor. */
     const ANCHOR: ProjectionSpecView = { ...ONE, emptyAnchor: true };
+
+    it("draws no blinding value for an empty anchor and builds no field tree for it, nor for a clause whose spec is not loaded", () => {
+        const specs = specSourceOf([ANCHOR]);
+        const empty = {};
+        expect(withClauseBlinding(specs, ANCHOR.clauseKey, empty)).toBe(empty);
+        for (const clause of [ANCHOR.clauseKey, word(1)]) {
+            const entry = { clause, data: { blinding: value("3c") } };
+            expect(withPrivateFieldTree(specs, entry)).toBe(entry);
+        }
+    });
 
     it("gives content carried in an empty anchor as the one reason, its blinding value unread", () => {
         const { issues } = gate(specSourceOf([ANCHOR]), { [ANCHOR.clauseKey]: { grade: "b", blinding: value("00") } });

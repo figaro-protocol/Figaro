@@ -307,6 +307,21 @@ describe("fillPricedLines — the order's lines, written where the spec marks th
         expect(fillPricedLines({ [wrongType.clauseKey]: {} }, specSourceOf([wrongType]), [line({})])).toEqual({ [wrongType.clauseKey]: {} });
     });
 
+    it.each<[string, Record<string, string>]>([
+        ["a unit price no field holds", { unitPrice: "zzz" }],
+        ["a quantity of another type", { quantity: "unitPrice" }],
+        ["an item no field holds", { item: "zzz" }],
+        ["a name of another type", { name: "quantity" }],
+        ["a list that is a text", { field: "remark" }],
+        ["a list of texts", { field: "tags" }],
+        ["a list of whole numbers", { field: "counts" }],
+    ])("a mark naming %s marks nothing", (_what, role) => {
+        const listOf = (name: string, type: string) => ({ name, type: "array", required: false, items: { name: "one", type, required: true } });
+        const fields = [{ name: "remark", type: "string", required: false }, listOf("tags", "string"), listOf("counts", "integer")];
+        expect(specPricedLines(edited("figaro-commerce", { fields }))).toEqual(COMMERCE_PRICED_LINES);
+        expect(specPricedLines(edited("figaro-commerce", { fields, checkout: { pricedLines: { ...COMMERCE_PRICED_LINES, ...role } } }))).toBeUndefined();
+    });
+
     it("the lines' sum is read, never held equal to anything; an unreadable line gives no sum", () => {
         const [read] = readPricedLines([{ clause: keyOf("figaro-commerce"), data: { lineItems: [
             { itemId: "a", name: "A", quantity: 2, unitPrice: "500" },

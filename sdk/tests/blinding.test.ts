@@ -89,6 +89,13 @@ describe("freshBlindingHex and withFreshBlinding — the fill of one set", () =>
         expect(withFreshBlinding(PRIVATE.fields, { grade: "b", blinding: `0x${published.repeat(32)}` }, own)).toEqual({ grade: "b", ...own });
     });
 
+    it("keeps a null or an empty text given for the content check to refuse, and draws where the party's own is null", () => {
+        const nullGiven = { grade: "b", blinding: null };
+        expect(withFreshBlinding(PRIVATE.fields, nullGiven)).toBe(nullGiven);
+        expect(withFreshBlinding(PRIVATE.fields, { grade: "b" }, { blinding: "" }).blinding).toBe("");
+        expect(isBlindingValue(withFreshBlinding(PRIVATE.fields, { grade: "b" }, { blinding: null }).blinding)).toBe(true);
+    });
+
     it("adds nothing to a public set", () => {
         const values = { note: "x" };
         expect(withFreshBlinding(PRIVATE.stages![2], values)).toBe(values);
@@ -339,6 +346,37 @@ describe("a blinding value that comes from the design is never kept and never si
             }));
         },
     );
+
+    const OWN = `0x${"77".repeat(32)}`;
+    it.each<[string, unknown, Record<string, unknown> | undefined, boolean]>([
+        ["the design's own value", DESIGNED, { blinding: DESIGNED }, true],
+        ["a value that sorts after the design's", DESIGNED, { blinding: OWN }, false],
+        ["a value that sorts before the design's", OWN, { blinding: DESIGNED }, false],
+        ["withheld content", DESIGNED, undefined, false],
+        ["an empty text under a design's null", null, { blinding: "" }, false],
+        ["no value under a design's empty text", "", {}, false],
+    ])("the sign gate names the design's value, and the agreement's only when it is the same: %s", (_what, designed, data, same) => {
+        const publishing = hydrateAuthored({ agreements: [{ id: "agreement-0", clauses: { [PRIVATE_KEY]: { blinding: designed } } }] });
+        const last = { clause: `0x${"ff".repeat(32)}` as Hex, data: {} };
+        const entry = data === undefined ? { clause: PRIVATE_KEY, dataHash: word(1) } : { clause: PRIVATE_KEY, data };
+        const agreement: Agreement = { version: "a1", buyer: BUYER.address, seller: SELLER.address, clauses: [last, entry] };
+        const { issues } = validateCommitmentAgreement(agreement, word(0), SPECS, commitmentOver(word(0)), publishing);
+        const reasons = issues.filter((i) => /which is public|a design is public/.test(i.message)).map((i) => i.message);
+        const wanted = [`carries a value for the blinding field (${JSON.stringify(designed)})`, ...(same ? ["equals the value the design carries"] : [])];
+        expect(reasons).toEqual(wanted.map((text) => expect.stringContaining(text)));
+    });
+
+    it("the sign gate passes over a clause a design carries as null", () => {
+        const holed = hydrateAuthored({
+            agreements: [
+                { id: "agreement-0", clauses: { [COMMERCE]: {} } },
+                { id: "agreement-1", clauses: { [PRIVATE_KEY]: null as never }, follows: ["agreement-0"] },
+            ],
+        });
+        const agreement = instantiateRootAgreement(holed, { buyer: BUYER.address, seller: SELLER.address, overrides: { [COMMERCE]: LINE } });
+        const checkoutHash = computeCheckoutHash(agreement);
+        expect(validateCommitmentAgreement(agreement, checkoutHash, SPECS, commitmentOver(checkoutHash), holed).issues).toEqual([]);
+    });
 
     it("the sign gate refuses a design that carries one in another entry's agreement, after a clause whose spec is not loaded", () => {
         const elsewhere = hydrateAuthored({
