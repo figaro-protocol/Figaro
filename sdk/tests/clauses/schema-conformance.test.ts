@@ -100,6 +100,12 @@ describe("clause-spec.schema.json <-> parseClauseSpec conformance", () => {
         // A pattern is never empty.
         ["an empty pattern", one({ type: "string", pattern: "" }), false],
         ["a pattern of one character", one({ type: "string", pattern: "a" }), true],
+        // A top-level attribute has its one type, and `description` is not optional.
+        ["a clauseId that is a number", { ...rawSpecWith([]), clauseId: 5 }, false],
+        ["a title that is a number", { ...rawSpecWith([]), title: 5 }, false],
+        ["a spec with no description", { clauseId: "t", version: 1, title: "T", fields: [] }, false],
+        ["null stages", rawSpecWith([], null), false],
+        ["a stage that is no list of fields", rawSpecWith([], { "1": {} }), false],
         ["an attribute neither side knows", one({ type: "string", note: 5 }), true],
     ];
     it.each(agreed)("%s: accepted %s in BOTH schema and parser", (_name, spec, accepted) => {
@@ -211,6 +217,8 @@ describe("clause-spec.schema.json <-> parseClauseSpec conformance", () => {
         ["the empty anchor beside a stage set", { ...rawSpecWith([ladder], { "1": [OPEN_FIELD] }), emptyAnchor: true }, true],
         ["the empty anchor beside a stage field's default", { ...rawSpecWith([ladder], { "1": [{ ...OPEN_FIELD, default: "x" }] }), emptyAnchor: true }, true],
         ["emptyAnchor false", { ...rawSpecWith([ladder]), emptyAnchor: false }, false],
+        ["a null emptyAnchor", { ...rawSpecWith([ladder]), emptyAnchor: null }, false],
+        ["emptyAnchor as the number 1", { ...rawSpecWith([ladder]), emptyAnchor: 1 }, false],
         ["emptyAnchor as a string", { ...rawSpecWith([ladder]), emptyAnchor: "true" }, false],
         ["the empty anchor beside a top-level default", { ...rawSpecWith([{ ...ladder, default: "a" }]), emptyAnchor: true }, false],
     ];
