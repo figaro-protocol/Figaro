@@ -146,6 +146,12 @@ describe("validateDidDocument", () => {
         ).toBe("DID Document missing required 'id' field");
     });
 
+    it.each([5, ""])("rejects the id %j, with a DID expected and with none", (id) => {
+        for (const expected of [undefined, "did:web:example.com"]) {
+            expect(validateDidDocument({ ...validDoc, id }, expected)).toBe("DID Document missing required 'id' field");
+        }
+    });
+
     it("rejects missing @context", () => {
         expect(validateDidDocument({ id: "did:web:example.com" })).toBe(
             "DID Document missing required '@context' field",
@@ -283,6 +289,13 @@ describe("extractEthereumAddresses", () => {
         }]);
 
         expect(extractEthereumAddresses(doc)).toHaveLength(0);
+    });
+
+    it("reads no account under another type of verification method that names one", () => {
+        const { verificationMethod } = exampleDocument("key-0");
+        const doc = documentOf([{ ...verificationMethod![0], type: "BlockchainVerificationMethod2021" }]);
+
+        expect(extractEthereumAddresses(doc)).toEqual([]);
     });
 
     it("returns empty array when no verificationMethod", () => {
@@ -524,14 +537,11 @@ describe("buildSellerDidDocument", () => {
         expect(doc.service![0].type).toBe("MCPEndpoint");
     });
 
-    it("omits service array when no services provided", () => {
-        const doc = buildSellerDidDocument(
-            "did:web:example.com",
-            "0x0000000000000000000000000000000000000001",
-            1,
-        );
-
-        expect(doc.service).toBeUndefined();
+    it.each([
+        ["no services are given", undefined],
+        ["the list of services is empty", []],
+    ])("omits the service array when %s", (_name, services) => {
+        expect(buildSellerDidDocument("did:web:example.com", ADDRESS, 1, services)).not.toHaveProperty("service");
     });
 
     it("produces a document that passes validation", () => {
@@ -552,6 +562,7 @@ describe("assertSafeResolutionUrl", () => {
         expect(() =>
             assertSafeResolutionUrl("https://example.com/.well-known/did.json"),
         ).not.toThrow();
+        expect(assertSafeResolutionUrl("https://example.com/user/did.json").href).toBe("https://example.com/user/did.json");
         // A public IP literal is fine too.
         expect(() => assertSafeResolutionUrl("https://93.184.216.34/x")).not.toThrow();
     });
@@ -563,6 +574,7 @@ describe("assertSafeResolutionUrl", () => {
         expect(() => assertSafeResolutionUrl("ftp://example.com/x")).toThrow(
             /https-only/,
         );
+        expect(() => assertSafeResolutionUrl("wss://example.com/x")).toThrow(/https-only/);
     });
 
     it("rejects an internal name written with a final dot, which names the same host", () => {
