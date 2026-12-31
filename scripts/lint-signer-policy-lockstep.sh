@@ -5,7 +5,9 @@
 # `verifyingContracts[]` and the keys of its `contracts{}` must appear among the
 # record's address values (compared case-insensitively). The policy's own `token`
 # is an external contract and is exempt; a record's non-address values (chainId,
-# deploymentBlock, programVKey) are not addresses and never match.
+# deploymentBlock, programVKey) are not addresses and never match. Every address
+# in the policy's `retiredBatchVerifiers[]` must appear in the record's list of
+# the same name, and a replaced verifier under `verifyingContracts[]` is a hit.
 #
 # Why: the policy is what an operated wallet is allowed to sign; a record whose
 # address moved (a redeployed verifier) and a policy that kept the old one let the
@@ -37,6 +39,13 @@ for (const f of fs.readdirSync(dir)) {
         .filter((v) => typeof v === "string" && /^0x[0-9a-fA-F]{40}$/.test(v)).map((v) => v.toLowerCase()));
     const token = String(policy.token || "").toLowerCase();
     const named = [...(policy.verifyingContracts || []), ...Object.keys(policy.contracts || {})];
+    // A verifier the record lists as replaced is named by the policy's list
+    // of the same name and nowhere else: under `verifyingContracts` the
+    // wallet could begin a process there.
+    const replaced = new Set((Array.isArray(record.retiredBatchVerifiers) ? record.retiredBatchVerifiers : []).map((v) => String(v).toLowerCase()));
+    for (const a of policy.retiredBatchVerifiers || []) {
+        if (!replaced.has(String(a).toLowerCase())) { console.log(`[signer-policy] ${dir}/${f}: ${a} is not a replaced verifier in ${m[1]}.json`); fail = 1; }
+    }
     for (const a of named) {
         const l = String(a).toLowerCase();
         if (l === token) continue;
@@ -57,6 +66,14 @@ if [ "${1:-}" = "--self-test" ]; then
     if ! check_dir "$tmp" >/dev/null; then echo "[signer-policy] self-test: fires on an address the record does not carry — ok"; else echo "[signer-policy] self-test: quiet on a stale address — FAIL"; fail=1; fi
     printf '{"chainId":2,"verifyingContracts":["0xEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE"],"contracts":{}}\n' > "$tmp/signer-policy.2.json"; rm "$tmp/signer-policy.1.json"
     if check_dir "$tmp" >/dev/null; then echo "[signer-policy] self-test: a policy with no sibling record is skipped — ok"; else echo "[signer-policy] self-test: fired on a policy without a record — FAIL"; fail=1; fi
+    printf '{"chainId":3,"figaroCore":"0xAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","batchVerifier":"0xBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB","retiredBatchVerifiers":["0x9999999999999999999999999999999999999999"]}\n' > "$tmp/3.json"
+    printf '{"chainId":3,"verifyingContracts":["0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],"retiredBatchVerifiers":["0x9999999999999999999999999999999999999999"],"contracts":{}}\n' > "$tmp/signer-policy.3.json"
+    if check_dir "$tmp" >/dev/null; then echo "[signer-policy] self-test: quiet on a replaced verifier the record lists — ok"; else echo "[signer-policy] self-test: fired on a replaced verifier the record lists — FAIL"; fail=1; fi
+    printf '{"chainId":3,"verifyingContracts":["0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","0x9999999999999999999999999999999999999999"],"contracts":{}}\n' > "$tmp/signer-policy.3.json"
+    if ! check_dir "$tmp" >/dev/null; then echo "[signer-policy] self-test: fires on a replaced verifier under verifyingContracts — ok"; else echo "[signer-policy] self-test: quiet on a replaced verifier under verifyingContracts — FAIL"; fail=1; fi
+    printf '{"chainId":3,"verifyingContracts":["0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],"retiredBatchVerifiers":["0x8888888888888888888888888888888888888888"],"contracts":{}}\n' > "$tmp/signer-policy.3.json"
+    if ! check_dir "$tmp" >/dev/null; then echo "[signer-policy] self-test: fires on a replaced verifier the record does not list — ok"; else echo "[signer-policy] self-test: quiet on a replaced verifier the record does not list — FAIL"; fail=1; fi
+    rm "$tmp/3.json" "$tmp/signer-policy.3.json"
     exit $fail
 fi
 

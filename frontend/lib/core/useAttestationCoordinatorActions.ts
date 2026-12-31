@@ -5,7 +5,8 @@ import { useAccount, useChainId, usePublicClient, useWaitForTransactionReceipt, 
 import type { Abi, Hex, Log } from "viem";
 import { simulateWriteVerify, type ContractCall } from "@/lib/shared/contractWrite";
 import { ATTESTATION_COORDINATOR_ABI } from "@figaro-protocol/sdk";
-import { getAttestationCoordinator, getBatchVerifier } from "@/lib/core/contracts";
+import { isBatchVerifier } from "@/lib/core/batchVerifiers";
+import { getAttestationCoordinator } from "@/lib/core/contracts";
 import { extractErrorMessage } from "@/lib/shared/errors";
 import { fetchAgreement } from "@/lib/core/agreementFetch";
 import { getAllOrderCommitted, getStringArg } from "@/lib/core/indexer";
@@ -155,7 +156,7 @@ export function useAttestationCoordinatorActions({ attestOnBatchPath }: Attestat
         // commitment: the root's processId 0, restored under its path's
         // domain. A row whose fields do not hash to its own order hash is not
         // the commitment the chain holds, and nothing is built on it.
-        const path: ResolutionUniverse = hexEqual((log as { address?: string }).address, getBatchVerifier() ?? undefined) ? "batch" : "direct";
+        const path: ResolutionUniverse = isBatchVerifier((log as { address?: string }).address) ? "batch" : "direct";
         const target = committedRowCommitment({ ...orderToCommitment(committed), orderHash }, chainId, path);
         if (!target) {
             const message = `The order ${shortHash(orderHash)} that this page's endpoint returned does not hash to its own order hash, so no attestation is built on it.`;

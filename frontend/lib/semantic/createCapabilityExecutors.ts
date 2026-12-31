@@ -22,7 +22,7 @@ import {
 } from "@figaro-protocol/sdk";
 import { prepareAttestationContent } from "@figaro-protocol/sdk/agent";
 import { OrderState, committedRow, type Order } from "@/lib/core/store";
-import { committedRowCommitment, restoreSignedProcessId } from "@/lib/core/signedCommitment";
+import { committedRowCommitment, restoreSignedProcessId, rowContract } from "@/lib/core/signedCommitment";
 import { attestationCall, attestationContentRef, attestationReceipt } from "@/lib/core/useAttestationCoordinatorActions";
 import type { PartyRole } from "@/lib/core/walletProcessQueries";
 import type { ContractCall } from "@/lib/shared/contractWrite";
@@ -98,8 +98,13 @@ export function activeProcessCommitments(processOrders: readonly Order[], target
     if (chainId === undefined) throw new Error("No connected chain: connect a wallet to the order's chain to resolve.");
     const onBatchPath = activeOrders.some((order) => order.path === "batch");
     const commitments = activeOrders.map((order) => {
-        const { orderHash: _orderHash, ...commitment } = committedRow(order) ?? unreadOrder(order);
-        return restoreSignedProcessId(commitment, chainId, onBatchPath ? "batch" : "direct");
+        const row = committedRow(order) ?? unreadOrder(order);
+        const { orderHash: _orderHash, ...commitment } = row;
+        const path = onBatchPath ? "batch" : "direct";
+        // A root's id is its digest under the contract that holds it: on the
+        // batch path the live verifier or one the deployment replaced, found
+        // by the row's own hash (`rowContract`).
+        return restoreSignedProcessId(commitment, chainId, path, rowContract(row, chainId, path) ?? undefined);
     });
     return { activeOrders, commitments, onBatchPath };
 }

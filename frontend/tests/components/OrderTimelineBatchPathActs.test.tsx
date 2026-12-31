@@ -44,7 +44,7 @@ import React from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import "../support/orderPageReads";
 import "../support/orderPageNothingFiled";
-import { BUYER, COORDINATOR, CORE, ORDER, PROCESS, SELLER, SELLER_2, VERIFIER } from "../support/parties";
+import { BUYER, COORDINATOR, CORE, ORDER, PROCESS, RETIRED_VERIFIER, SELLER, SELLER_2, VERIFIER } from "../support/parties";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { emitsFrom } from "../support/historyViewMock";
 import { statusBody, stubRelayFetch } from "../support/batchPaymentMock";
@@ -52,10 +52,13 @@ import { decodeEventLog } from "viem";
 import { EV_ORDER_COMMITTED, PROVENANCE_LEAF_KEY, buildProvenanceInclusionProof, provenanceContentRef, type Agreement } from "@figaro-protocol/sdk";
 import { orderCommittedLog, orderResolvedLog, processResolvedLog, word, type FixtureLog } from "../lib/__fixtures__/coreLogs";
 
-const { cachedGetLogsMock, account, contracts, agreements, VKEY, CLIENT, signTypedDataMock, writeContractMock, resolveDirectMock } = vi.hoisted(() => ({
+const { cachedGetLogsMock, account, contracts, held, agreements, VKEY, CLIENT, signTypedDataMock, writeContractMock, resolveDirectMock } = vi.hoisted(() => ({
     cachedGetLogsMock: vi.fn(),
     account: { address: "0x00000000000000000000000000000000000000b1" as `0x${string}` | undefined },
     contracts: { core: "0x1111111111111111111111111111111111111111", batchVerifier: "0x2222222222222222222222222222222222222222" },
+    // The verifier the order's hash names as its holder; null reads as the
+    // live one. The hashes here are labels, so the test names the holder.
+    held: { by: null as `0x${string}` | null },
     agreements: new Map<string, unknown>(),
     VKEY: `0x${"5a".repeat(32)}` as `0x${string}`,
     CLIENT: {
@@ -87,6 +90,8 @@ vi.mock("@/lib/core/signedCommitment", async (importOriginal) => {
             chainId: number,
             path: Parameters<typeof actual.committedRowCommitment>[2],
         ) => actual.restoreSignedProcessId(c, chainId, path),
+        rowContract: (_row: unknown, _chainId: number, path: Parameters<typeof actual.rowContract>[2]) =>
+            (path === "batch" ? held.by ?? actual.pathContract("batch") : actual.pathContract(path)),
     };
 });
 vi.mock("@/lib/core/contracts", async (importOriginal) =>
@@ -195,6 +200,7 @@ beforeEach(() => {
     profileRelays.urls = [];
     contracts.core = CORE;
     contracts.batchVerifier = VERIFIER;
+    held.by = null;
     agreements.clear();
     agreements.set(CHECKOUT, AGREEMENT);
     window.localStorage.setItem("figaro-relay-url", RELAY);
@@ -204,6 +210,7 @@ beforeEach(() => {
 
 afterEach(() => {
     window.localStorage.clear();
+    vi.unstubAllEnvs();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
 });
@@ -267,6 +274,49 @@ describe("/orders/view on the batch path (useRelayActions), with a relay that pa
         await screen.findByTestId("order-status-pill", {}, { timeout: 5000 });
         expect(screen.queryByTestId("order-relay-panel")).toBeNull();
         expect(screen.queryByTestId("capability-rail")).toBeNull();
+    });
+});
+
+describe("/orders/view for a process a verifier the deployment replaced holds", () => {
+    beforeEach(() => {
+        vi.stubEnv("NEXT_PUBLIC_RETIRED_BATCH_VERIFIERS", RETIRED_VERIFIER);
+        held.by = RETIRED_VERIFIER;
+    });
+
+    /** The contracts the program key was read at. */
+    const keyReadAt = () => CLIENT.readContract.mock.calls
+        .map((call) => (call as unknown[])[0] as { address: string; functionName: string })
+        .filter((read) => read.functionName === "programVKey")
+        .map((read) => read.address.toLowerCase());
+
+    it("the buyer resolves: signed for the replaced verifier, through a relay checked against it", async () => {
+        relayAnswers({ batch_verifier: RETIRED_VERIFIER, program_vkey: VKEY });
+        CLIENT.readContract.mockClear();
+        await openOrderAs(BUYER, RETIRED_VERIFIER, true);
+        await screen.findByTestId("order-relay-in-use");
+        expect(new Set(keyReadAt())).toEqual(new Set([RETIRED_VERIFIER]));
+        fireEvent.click(await screen.findByTestId("capability-execute-resolve-process"));
+        await waitFor(() => expect(submittedKinds()).toEqual(["Resolve"]));
+        expect(signedFor()).toEqual([{ verifyingContract: RETIRED_VERIFIER, primaryType: "ResolveProcess" }]);
+        expect(writeContractMock).not.toHaveBeenCalled();
+    });
+
+    it("the buyer attests: signed for the replaced verifier", async () => {
+        relayAnswers({ batch_verifier: RETIRED_VERIFIER, program_vkey: VKEY });
+        await openOrderAs(BUYER, RETIRED_VERIFIER);
+        fireEvent.click(await screen.findByTestId("capability-execute-reassert-committed-clauses"));
+        fireEvent.click(await screen.findByTestId("capability-execute-reassert-provenance-leaf"));
+        await waitFor(() => expect(submittedKinds()).toEqual(["AttestAsBuyer"]));
+        expect(signedFor()).toEqual([{ verifyingContract: RETIRED_VERIFIER, primaryType: "AttestBuyer" }]);
+    });
+
+    it("a relay for the live verifier is not offered for it, and nothing is sent", async () => {
+        relayAnswers({ batch_verifier: VERIFIER, program_vkey: VKEY });
+        await openOrderAs(BUYER, RETIRED_VERIFIER);
+        await screen.findByTestId("order-relay-none");
+        expect(screen.getByTestId("order-relay-failed-checks").textContent).toMatch(/lands its batches at the verifier 0x2222222222222222222222222222222222222222/);
+        expect(screen.queryByTestId("capability-resolve-process")).toBeNull();
+        expect(submittedKinds()).toEqual([]);
     });
 });
 

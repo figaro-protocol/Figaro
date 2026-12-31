@@ -185,6 +185,12 @@ export interface Process {
      *  commit, as for `Order.path`. The two paths share no state, so every
      *  order of one process is on that one path. */
     path?: ResolutionUniverse;
+    /** The batch verifier that holds a process on the batch path: the one
+     *  that emitted its first commit, which is the deployment's live verifier
+     *  or one it replaced (`FigaroAddresses.retiredBatchVerifiers`). A
+     *  process's acts are signed for it and land there. Set by a reader that
+     *  fetched each verifier apart (`FigaroContext.sync`). */
+    batchVerifier?: Address;
 }
 
 // ── Parsed event types ──────────────────────────────────────────────────────
@@ -422,6 +428,12 @@ export interface FigaroAddresses {
     membersRegistry?: Address;
     /** FigaroBatchVerifier — the batch path: resolves a proven batch of commits, resolutions and attestations. */
     batchVerifier?: Address;
+    /** Batch verifiers this deployment replaced. A verifier accepts proofs for
+     *  one program key for good, so a new program is a new verifier, and the
+     *  processes committed through the earlier one stay there until their
+     *  buyers resolve them. Every reader reads these beside `batchVerifier`;
+     *  no new process is begun through them. */
+    retiredBatchVerifiers?: readonly Address[];
     /** WitnessSwapAndCommitCoordinator — off-protocol multi-token bond funding via Permit2 witness + swap + commit. */
     witnessSwapAndCommitCoordinator?: Address;
     /** The DAO's multisig treasury. */
@@ -456,6 +468,9 @@ export interface FigaroDeploymentRecord {
     keyRegistry?: Address;
     membersRegistry?: Address;
     batchVerifier?: Address;
+    /** The batch verifiers a verifier-only redeploy replaced
+     *  (`scripts/deploy-sepolia.sh`, `VERIFIER_ONLY`). */
+    retiredBatchVerifiers?: readonly Address[];
     witnessSwapAndCommitCoordinator?: Address;
     daoTreasury?: Address;
 }
@@ -475,6 +490,7 @@ export function addressesFromDeploymentRecord(record: FigaroDeploymentRecord): F
         ...(record.keyRegistry ? { keyRegistry: record.keyRegistry } : {}),
         ...(record.membersRegistry ? { membersRegistry: record.membersRegistry } : {}),
         ...(record.batchVerifier ? { batchVerifier: record.batchVerifier } : {}),
+        ...(record.retiredBatchVerifiers?.length ? { retiredBatchVerifiers: record.retiredBatchVerifiers } : {}),
         ...(record.witnessSwapAndCommitCoordinator ? { witnessSwapAndCommitCoordinator: record.witnessSwapAndCommitCoordinator } : {}),
         ...(record.daoTreasury ? { daoTreasury: record.daoTreasury } : {}),
     };

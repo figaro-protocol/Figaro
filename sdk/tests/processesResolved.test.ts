@@ -4,7 +4,7 @@ import { fetchProcessesResolved } from "../src/events.js";
 import type { Address } from "../src/types.js";
 import { logClient, processResolvedLog } from "./coreLogs.js";
 import { word } from "./hex.js";
-import { BUYER, CORE, TOKEN, VERIFIER } from "./parties.js";
+import { BUYER, CORE, RETIRED_VERIFIER, TOKEN, VERIFIER } from "./parties.js";
 
 /** A `ProcessResolved` log of process `processN` under `address`. */
 const resolvedAt = (address: Address, processN: number, blockNumber: bigint): Log =>
@@ -58,6 +58,20 @@ describe("fetchProcessesResolved", () => {
         expect(out).toEqual([{ processId: word(3), resolved: false, resolvedBlock: null }]);
         expect(client.getLogs).toHaveBeenCalledWith({ address: CORE, fromBlock: 0n, toBlock: 50n });
         expect(client.getLogs).not.toHaveBeenCalledWith(expect.objectContaining({ address: VERIFIER }));
+    });
+
+    it("a process resolved on a verifier the deployment replaced is resolved, at its block", async () => {
+        // word(5) was committed and resolved through the earlier verifier.
+        const client = logClient({ processes: STATE, logs: [...LOGS, resolvedAt(RETIRED_VERIFIER, 5, 6n)] });
+        const addresses = { core: CORE, batchVerifier: VERIFIER, retiredBatchVerifiers: [RETIRED_VERIFIER] };
+        const out = await fetchProcessesResolved(client, addresses, [word(3), word(5)], 0n);
+        expect(out).toEqual([
+            { processId: word(3), resolved: true, resolvedBlock: 9 },
+            { processId: word(5), resolved: true, resolvedBlock: 6 },
+        ]);
+        // Without the replaced verifier named, the same process is lost from sight.
+        const [lost] = await fetchProcessesResolved(client, { core: CORE, batchVerifier: VERIFIER }, [word(5)], 0n);
+        expect(lost).toEqual({ processId: word(5), resolved: false, resolvedBlock: null });
     });
 
     it("resolved on the Core but outside the scanned range: resolved, block unknown", async () => {

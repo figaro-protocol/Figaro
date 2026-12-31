@@ -46,6 +46,14 @@ export interface SignerPolicy {
     chainId: number;
     /** EIP-712 verifyingContract allowlist (lowercased at validation). */
     verifyingContracts: Address[];
+    /** The batch verifiers the deployment replaced (lowercased at
+     *  validation), from its record's `retiredBatchVerifiers`. A process
+     *  committed through one stays there until its buyer resolves it, so the
+     *  wallet signs under such a verifier's domain for a process it already
+     *  holds: an attestation, a resolve, and a further order (a Commitment
+     *  that names a process). A Commitment that begins a process is refused
+     *  there. Absent when the deployment replaced none. */
+    retiredBatchVerifiers?: Address[];
     /** Transaction targets: address → allowed 4-byte selectors (lowercased). */
     contracts: Record<Address, Hex[]>;
     /** The denomination whose `approve` amounts are counted as risk. Its
@@ -123,7 +131,7 @@ export function validatePolicy(raw: unknown): PolicyResult {
     if (!isRecord(raw)) return { ok: false, errors: ["policy must be a JSON object"] };
 
     const KNOWN = new Set([
-        "chainId", "verifyingContracts", "contracts", "token", "ceilings", "egress", "rpcUrl", "primaryTypes",
+        "chainId", "verifyingContracts", "retiredBatchVerifiers", "contracts", "token", "ceilings", "egress", "rpcUrl", "primaryTypes",
     ]);
     for (const key of Object.keys(raw)) {
         if (!KNOWN.has(key)) errors.push(`unknown key: ${key}`);
@@ -143,6 +151,23 @@ export function validatePolicy(raw: unknown): PolicyResult {
                 errors.push(`verifyingContracts: not an address: ${String(a)}`);
             } else {
                 vcs.push(a.toLowerCase() as Address);
+            }
+        }
+    }
+
+    const retired: Address[] = [];
+    if (raw.retiredBatchVerifiers !== undefined && !Array.isArray(raw.retiredBatchVerifiers)) {
+        errors.push("retiredBatchVerifiers must be an array of addresses when present");
+    } else if (raw.retiredBatchVerifiers !== undefined) {
+        for (const a of raw.retiredBatchVerifiers as unknown[]) {
+            if (!isAddressHex(a)) {
+                errors.push(`retiredBatchVerifiers: not an address: ${String(a)}`);
+            } else if (vcs.includes(a.toLowerCase() as Address)) {
+                // One address cannot be both: under `verifyingContracts` the
+                // wallet begins a process, under this list it never does.
+                errors.push(`retiredBatchVerifiers: ${a} is also in verifyingContracts`);
+            } else if (!retired.includes(a.toLowerCase() as Address)) {
+                retired.push(a.toLowerCase() as Address);
             }
         }
     }
@@ -260,6 +285,7 @@ export function validatePolicy(raw: unknown): PolicyResult {
         policy: {
             chainId: chainId as number,
             verifyingContracts: vcs,
+            ...(retired.length > 0 ? { retiredBatchVerifiers: retired } : {}),
             contracts,
             token,
             ceilings,

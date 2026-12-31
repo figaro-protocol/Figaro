@@ -23,7 +23,7 @@
  * operator, and its delegation goes with the order. A wallet that cannot grant
  * one, and a relay that pays another DAO, sign and send nothing.
  */
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import "../support/orderFlowQuiet";
 import { renderHook } from "@testing-library/react";
 import { FEE_CONFIRMATION } from "../support/orderFeeMock";
@@ -43,7 +43,7 @@ import { heldOwnPresentation } from "@/lib/core/witnessContent";
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from "../anvilAccounts";
 import { acted as run } from "../support/readStates";
 import { oneItemOrder, signCommitment } from "../support/signedOrder";
-import { CORE, VERIFIER } from "../support/parties";
+import { CORE, RETIRED_VERIFIER, VERIFIER } from "../support/parties";
 
 const CHAIN_ID = 31337;
 const TOKEN = `0x${"ab".repeat(20)}` as Hex;
@@ -144,6 +144,64 @@ async function signedForVerifier() {
     const payload: CommitmentPayload = { agreement, commitment, buyerSig: await buyerSignsFor(VERIFIER, commitment) };
     return { commitment, payload };
 }
+
+describe("an order of a process a replaced verifier holds", () => {
+    beforeEach(() => { vi.stubEnv("NEXT_PUBLIC_RETIRED_BATCH_VERIFIERS", RETIRED_VERIFIER); });
+    afterEach(() => { vi.unstubAllEnvs(); });
+
+    /** A further order of a process, which the buyer signed for the replaced verifier. */
+    async function signedForReplaced() {
+        const { agreement, commitment } = order(`0x${"7a".repeat(32)}` as Hex);
+        const payload: CommitmentPayload = { agreement, commitment, buyerSig: await buyerSignsFor(RETIRED_VERIFIER, commitment) };
+        return { commitment, payload };
+    }
+
+    it("the seller signs for that verifier and the order goes to a relay that lands there", async () => {
+        s.heldPath = "batch";
+        const { payload } = await signedForReplaced();
+        const r = relay();
+        const { result } = renderHook(() => useOrderCommitmentFlow());
+        const out = await run(() => result.current.acceptOrder(payload, undefined, { relay: { ...r.known, batchVerifier: RETIRED_VERIFIER } }));
+        expect(out.caught).toBeUndefined();
+        expect(s.walletPrompts.map((p) => [p.primaryType, p.domain.verifyingContract])).toEqual([["Commitment", RETIRED_VERIFIER]]);
+        expect(r.sent).toHaveLength(1);
+        expect(commitSignedOrder).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ["a relay checked against the live verifier", { batchVerifier: VERIFIER }],
+        ["a relay the check named no verifier for", {}],
+    ])("%s: nothing is signed or sent", async (_name, landsAt) => {
+        s.heldPath = "batch";
+        const { payload } = await signedForReplaced();
+        const r = relay();
+        const { result } = renderHook(() => useOrderCommitmentFlow());
+        const out = await run(() => result.current.acceptOrder(payload, undefined, { relay: { ...r.known, ...landsAt } }));
+        expect(String((out.caught as Error).message)).toMatch(new RegExp(`signed for the batch verifier ${RETIRED_VERIFIER}, and the relay in use lands its batches at ${VERIFIER}`));
+        expect(s.walletPrompts).toHaveLength(0);
+        expect(r.sent).toHaveLength(0);
+    });
+
+    it("an order signed for the live verifier does not go to a relay of the replaced one", async () => {
+        const { payload } = await signedForVerifier();
+        const r = relay();
+        const { result } = renderHook(() => useOrderCommitmentFlow());
+        const out = await run(() => result.current.acceptOrder(payload, undefined, { relay: { ...r.known, batchVerifier: RETIRED_VERIFIER } }));
+        expect(String((out.caught as Error).message)).toMatch(/the relay in use lands its batches at/);
+        expect(s.walletPrompts).toHaveLength(0);
+        expect(r.sent).toHaveLength(0);
+    });
+
+    it("a verifier the record does not name is no path: the order is refused", async () => {
+        vi.stubEnv("NEXT_PUBLIC_RETIRED_BATCH_VERIFIERS", "");
+        const { payload } = await signedForReplaced();
+        const r = relay();
+        const { result } = renderHook(() => useOrderCommitmentFlow());
+        const out = await run(() => result.current.acceptOrder(payload, undefined, { relay: { ...r.known, batchVerifier: RETIRED_VERIFIER } }));
+        expect(String((out.caught as Error).message)).toMatch(/counterparty signature is missing or invalid/);
+        expect(s.walletPrompts).toHaveLength(0);
+    });
+});
 
 describe("acceptOrder follows the path the buyer signed for", () => {
     it("a buyer signature for the verifier: the seller signs for the verifier, the binding is checked for the batch path, and the order goes to the relay", async () => {

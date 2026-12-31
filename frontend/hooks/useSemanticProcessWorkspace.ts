@@ -11,12 +11,13 @@ import useTokenDecimals from "@/lib/core/useTokenDecimals";
 import { calculateResolution } from "@figaro-protocol/sdk";
 import { tokenFigure } from "@/lib/shared/utils";
 import { CONTRACTS, getAttestationCoordinator } from "@/lib/core/contracts";
-import { useOrderStore, type Order } from "@/lib/core/store";
+import { committedRow, useOrderStore, type Order } from "@/lib/core/store";
 import { coreResolveCall, useFigaroActions } from "@/lib/core/useFigaroActions";
 import type { ContractCall } from "@/lib/shared/contractWrite";
 import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
 import { useAttestationCoordinatorActions } from "@/lib/core/useAttestationCoordinatorActions";
 import { useRelayActions, type RelayReceipt } from "@/lib/core/useRelayActions";
+import { rowContract } from "@/lib/core/signedCommitment";
 import { useCheckedRelay } from "@/lib/registries/useCheckedRelay";
 import { useRegisterMember, useUpdateProfile, useWithdrawDeposit, useWithdrawalCooldown } from "@/lib/registries/useMembersRegistry";
 import { cooldownPhrase } from "@/lib/registries/cooldownPhrase";
@@ -116,7 +117,20 @@ export function useSemanticProcessWorkspace({ processId }: Options) {
         ? Array.from(new Set(processOrders.flatMap((order) => [order.buyer, order.seller]).filter(Boolean).map((a) => a.toLowerCase()))).sort().join(",")
         : "";
     const parties = useMemo(() => (partiesKey ? partiesKey.split(",") : []) as `0x${string}`[], [partiesKey]);
-    const relays = useCheckedRelay(parties, onBatchPath);
+    // A batched process is held by one verifier, the live one or one the
+    // deployment replaced: the one its orders hash to their ids under. Its
+    // acts are signed for that verifier and sent to a relay that lands there.
+    const heldOrder = processOrders.find((order) => order.path === "batch");
+    const holder = useMemo(() => {
+        const row = heldOrder ? committedRow(heldOrder) : null;
+        if (!row) return null;
+        try {
+            return rowContract(row, chainId, "batch");
+        } catch {
+            return null;
+        }
+    }, [heldOrder, chainId]);
+    const relays = useCheckedRelay(parties, onBatchPath, holder);
     const knownRelay = relays.relay;
     const relayActions = useRelayActions(knownRelay);
     // What the last act sent to a relay answered: with the relay, not yet on
@@ -272,7 +286,7 @@ export function useSemanticProcessWorkspace({ processId }: Options) {
             "This resolves the whole process: every seller is paid and every bond is refunded at once, and it cannot be undone.",
             ...resolvePayoutLines(processOrders, figure),
             ...(onBatchPath && knownRelay
-                ? [`Your wallet signs the resolve for the batch verifier ${CONTRACTS.batchVerifier}, and the relay ${knownRelay.url} has it proved. It lands when its batch does.`]
+                ? [`Your wallet signs the resolve for the batch verifier ${knownRelay.batchVerifier ?? CONTRACTS.batchVerifier}, and the relay ${knownRelay.url} has it proved. It lands when its batch does.`]
                 : []),
             "Continue?",
         ].join("\n")),
