@@ -11,8 +11,9 @@ import { buildBuyerOffer, counterSignOffer, type OfferPolicy } from "../src/agen
 import type { CommitmentPayload, OfferHandler } from "../src/agent/coordination.js";
 import { COMMITMENT_TYPES, buildDomain } from "../src/commitments.js";
 import type { SpecSource } from "../src/projection.js";
+import type { HydratedProcessDesign } from "../src/process.js";
 import type { Commitment } from "../src/types.js";
-import type { DIDDocument } from "../src/agent/did.js";
+import { buildSellerDidDocument, type DIDDocument } from "../src/agent/did.js";
 import type { OfferResponderOptions } from "../src/agent/sealedOffer.js";
 import { generateOrderKeypair } from "../src/handoff/index.js";
 import { parseMemberProfileDocument, type MemberProfileReader } from "../src/memberProfile.js";
@@ -106,13 +107,16 @@ export const itemLine = (unitPrice: bigint | string) => ({ lineItems: [{ itemId:
  *  quote request carries. */
 export const jobLine = (unitPrice: string) => ({ lineItems: [{ itemId: "job", name: "Bespoke job", quantity: 1, unitPrice }] });
 
+/** What the buyer offers the seller over `processDesign`: `payment` of the test
+ *  token, `overrides` in the clauses. */
+export const offerOver = (processDesign: HydratedProcessDesign, overrides: Record<Hex, Record<string, unknown>>, specs: SpecSource, payment = PAYMENT) => ({
+    processDesign, seller: SELLER.address, token: TOKEN, payment, chainId: CHAIN_ID, core: CORE, deadline: DEADLINE, overrides, specs,
+});
+
 /** What the buyer offers the seller at `payment` over `commerceDesignWith(clauseKey)`,
  *  the second clause holding `data`. */
-export const offerWithClause = (clauseKey: Hex, data: Record<string, unknown>, payment: bigint, specs: SpecSource) => ({
-    processDesign: commerceDesignWith(clauseKey), seller: SELLER.address, token: TOKEN, payment, chainId: CHAIN_ID, core: CORE,
-    deadline: DEADLINE, specs,
-    overrides: { [keyOf("figaro-commerce")]: itemLine(payment), [clauseKey]: data },
-});
+export const offerWithClause = (clauseKey: Hex, data: Record<string, unknown>, payment: bigint, specs: SpecSource) =>
+    offerOver(commerceDesignWith(clauseKey), { [keyOf("figaro-commerce")]: itemLine(payment), [clauseKey]: data }, specs, payment);
 
 /** The buyer's offer over `params`, without its signature: the draft a
  *  candidate seller is sent. */
@@ -175,6 +179,12 @@ export const reworded = (offer: CommitmentPayload): CommitmentPayload => ({
     },
 });
 
+/** The answer of a responder that refuses an offer as `refusal`. */
+export const refused = (refusal: string) => ({ outcome: "refused", refusal });
+
+/** A fetch that answers every request with one body. */
+export const replying = (body: string, status = 200) => (async () => new Response(body, { status })) as unknown as typeof fetch;
+
 /** What answers a request body: a responder's status and body. */
 export type Responder = (body: string) => Promise<{ status: number; body: string }>;
 
@@ -230,14 +240,5 @@ export const SELLER_DID = "did:web:seller.example.com";
 export const SELLER_ENDPOINT = "https://seller.example.com/mcp";
 
 /** The seller's did:web document, naming one service. */
-export const sellerDidDocument = (fragment: string, type: string, serviceEndpoint: string): DIDDocument => ({
-    "@context": ["https://www.w3.org/ns/did/v1"],
-    id: SELLER_DID,
-    verificationMethod: [{
-        id: `${SELLER_DID}#controller`,
-        type: "EcdsaSecp256k1RecoveryMethod2020",
-        controller: SELLER_DID,
-        blockchainAccountId: `eip155:${CHAIN_ID}:${SELLER.address.toLowerCase()}`,
-    }],
-    service: [{ id: `${SELLER_DID}#${fragment}`, type, serviceEndpoint }],
-});
+export const sellerDidDocument = (fragment: string, type: string, serviceEndpoint: string): DIDDocument =>
+    buildSellerDidDocument(SELLER_DID, SELLER.address.toLowerCase(), CHAIN_ID, [{ id: `${SELLER_DID}#${fragment}`, type, serviceEndpoint }]);

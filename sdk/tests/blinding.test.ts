@@ -29,7 +29,7 @@ import { decodeContentFromSpec, fieldSetRuleErrors } from "../src/clauses/index.
 import type { Hex } from "../src/types.js";
 import { keyOf, specSourceFromFixtures, specSourceWithRegistrations, viewOf, BLINDING_FIELD } from "./specFixtures.js";
 import { hydrateAuthored, profileBinding } from "./hydrate.js";
-import { BUYER, DEADLINE, SELLER, buyerW, itemLine } from "./offerHandshake.js";
+import { BUYER, DEADLINE, SELLER, buyerW, itemLine, offerOver } from "./offerHandshake.js";
 import { CORE, TOKEN, CHAIN_ID } from "./parties.js";
 import { word, upperHex } from "./hex.js";
 
@@ -158,10 +158,7 @@ describe("the agent paths draw the blinding value where they collect the buyer's
     const processDesign = hydrateAuthored({
         agreements: [{ id: "agreement-0", clauses: { [COMMERCE]: {}, [PRIVATE_KEY]: {} }, follows: [] }],
     });
-    const offerParams = () => ({
-        processDesign, seller: SELLER.address, token: TOKEN, payment: 1000n, chainId: CHAIN_ID, core: CORE,
-        deadline: DEADLINE, overrides, specs: SPECS,
-    });
+    const offerParams = () => offerOver(processDesign, overrides, SPECS);
 
     it("buildBuyerOffer: two offers of one private value differ, each passes the sign gate, and the public clause carries none", async () => {
         const one = await buildBuyerOffer(buyerW, offerParams());
@@ -303,10 +300,7 @@ describe("a blinding value that comes from the design is never kept and never si
         expect(check.issues).toContainEqual(expect.objectContaining({
             clause: PRIVATE_KEY.toLowerCase(), path: "blinding", message: expect.stringMatching(/design.*carries a value for the blinding field/),
         }));
-        await expect(buildBuyerOffer(buyerW, {
-            processDesign: design, seller: SELLER.address, token: TOKEN, payment: 1000n, chainId: CHAIN_ID, core: CORE,
-            deadline: DEADLINE, overrides, specs: SPECS,
-        })).rejects.toThrow(/blinding field/);
+        await expect(buildBuyerOffer(buyerW, offerOver(design, overrides, SPECS))).rejects.toThrow(/blinding field/);
     });
 
     it.each([["registered agreement", design], ["process design clause data", processDesignClauseDesign]])(
@@ -390,12 +384,8 @@ describe("the sign gate and prepareAttestationContent re-check the set rules on 
         }));
     });
 
-    it("prepareAttestationContent refuses a private stage of a hand-built spec with no blinding field", () => {
-        expect(() => prepareAttestationContent(HAND_BUILT, { reading: 7 }, { stage: 1 })).toThrow(/exactly one blinding field/);
-    });
-
     it("prepareAttestationContent names the set it refuses: the stage when one is given, the committed fields otherwise", () => {
-        expect(() => prepareAttestationContent(HAND_BUILT, { reading: 7 }, { stage: 1 })).toThrow(/^\$\.stages\.1: /);
+        expect(() => prepareAttestationContent(HAND_BUILT, { reading: 7 }, { stage: 1 })).toThrow(/^\$\.stages\.1: .*exactly one blinding field/);
         expect(() => prepareAttestationContent(HAND_BUILT, { grade: "b" })).toThrow(/^\$\.fields: /);
     });
 

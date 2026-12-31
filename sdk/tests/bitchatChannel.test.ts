@@ -14,8 +14,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { privateKeyToAccount } from "viem/accounts";
 import { bytesToHex, hexToBytes } from "viem";
 import {
-    BitchatChannel,
-    BitchatFrameError,
+        BitchatFrameError,
     BitchatReassembler,
     BITCHAT_FRAGMENT_TYPE,
     decodeBitchatPacket,
@@ -29,28 +28,22 @@ import {
 import type { CommitmentPayload, OfferHandler } from "../src/agent/coordination.js";
 import { MAX_OFFER_WIRE_BYTES } from "../src/agent/sealedOffer.js";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
-import { BUYER_PEER, PEERS, SELLER_PEER, meshPair, type MeshEnd } from "./bitchatMesh.js";
-import { SELLER, buildOffer, sellerHandler, SEALED_ANSWER, SEALED_SEND, repriced, verifies } from "./offerHandshake.js";
+import { BUYER_PEER, MESSAGE_TYPE, PEERS, SELLER_PEER, buyerChannelOn, meshPair, serveSellerOn, type MeshEnd } from "./bitchatMesh.js";
+import { SELLER, buildOffer, sellerHandler, repriced, verifies } from "./offerHandshake.js";
 
 const STRANGER = privateKeyToAccount(ANVIL_KEYS[2]);
 
 // ── The in-memory mesh ───────────────────────────────────────────────────────
 
 const STRANGER_PEER = "0102030405060708";
-const MESSAGE_TYPE = 0x7f;
 const MAX_FRAME = 200;
 
 function startPair(handler: OfferHandler, tap?: (frame: Uint8Array) => Uint8Array[]) {
     const { a, b } = meshPair({ maxFrameBytes: MAX_FRAME, tap });
     const refused: BitchatFrameError[] = [];
-    const stop = serveBitchatOffers({
-        transport: b, localPeerId: SELLER_PEER, messageType: MESSAGE_TYPE, peers: PEERS, handler, ...SEALED_ANSWER,
-        onRefused: (e) => refused.push(e),
-    });
-    const channel = new BitchatChannel({
-        transport: a, localPeerId: BUYER_PEER, messageType: MESSAGE_TYPE, peers: PEERS,
-        replyTimeoutMs: 2_000, onRefused: (e) => refused.push(e), ...SEALED_SEND,
-    });
+    const onRefused = (e: BitchatFrameError) => { refused.push(e); };
+    const stop = serveSellerOn(b, handler, { onRefused });
+    const channel = buyerChannelOn(a, { replyTimeoutMs: 2_000, onRefused });
     return { channel, buyerEnd: a, sellerEnd: b, refused, stop };
 }
 
@@ -60,8 +53,10 @@ describe("the Bitchat packet codec", () => {
     const TS = 1764460800000n;
     const SIG = hexToBytes(`0x${Array.from({ length: 64 }, (_, i) => i.toString(16).padStart(2, "0")).join("")}`);
 
+    /** The v1 public-message vector. */
+    const hex = "0102070000019ad20f280000000a112233445566778868656c6c6f206d657368";
+
     it("encodes and decodes Bitchat's v1 public-message vector", () => {
-        const hex = "0102070000019ad20f280000000a112233445566778868656c6c6f206d657368";
         const packet: BitchatPacket = {
             version: 1, type: 2, ttl: 7, timestamp: TS, senderId: "1122334455667788",
             payload: hexToBytes("0x68656c6c6f206d657368"),
@@ -111,7 +106,6 @@ describe("the Bitchat packet codec", () => {
     });
 
     it("refuses a compressed packet and trailing bytes", () => {
-        const hex = "0102070000019ad20f280000000a112233445566778868656c6c6f206d657368";
         const compressed = hexToBytes("0x0102070000019ad20f280004000a112233445566778868656c6c6f206d657368");
         expect(() => decodeBitchatPacket(compressed)).toThrow(/compressed/);
         expect(() => decodeBitchatPacket(hexToBytes(`0x${hex}00`))).toThrow(BitchatFrameError);
@@ -175,11 +169,7 @@ describe("BitchatChannel over an in-memory mesh", () => {
     it("no reply in time is absence — null", async () => {
         const { buyerEnd, stop } = startPair(sellerHandler, () => []);
         try {
-            const quick = new BitchatChannel({
-                transport: buyerEnd,
-                localPeerId: BUYER_PEER, messageType: MESSAGE_TYPE, peers: PEERS, replyTimeoutMs: 50, ...SEALED_SEND,
-            });
-            expect(await quick.sendOffer(SELLER.address, await buildOffer())).toBeNull();
+            expect(await buyerChannelOn(buyerEnd, { replyTimeoutMs: 50 }).sendOffer(SELLER.address, await buildOffer())).toBeNull();
         } finally {
             stop();
         }
@@ -187,9 +177,7 @@ describe("BitchatChannel over an in-memory mesh", () => {
 
     it("refuses a packet type Bitchat already assigns", () => {
         const { a } = meshPair({ maxFrameBytes: MAX_FRAME });
-        expect(() => new BitchatChannel({
-            transport: a, localPeerId: BUYER_PEER, messageType: 0x11, peers: PEERS,
-        })).toThrow(/assigns/);
+        expect(() => buyerChannelOn(a, { messageType: 0x11 })).toThrow(/assigns/);
     });
 });
 
@@ -206,11 +194,7 @@ async function refusalsFor(tap: (frame: Uint8Array, n: number) => Uint8Array[]):
         return tap(frame, n++);
     });
     try {
-        const quick = new BitchatChannel({
-            transport: buyerEnd,
-            localPeerId: BUYER_PEER, messageType: MESSAGE_TYPE, peers: PEERS, replyTimeoutMs: 300, ...SEALED_SEND,
-        });
-        expect(await quick.sendOffer(SELLER.address, await buildOffer())).toBeNull();
+        expect(await buyerChannelOn(buyerEnd, { replyTimeoutMs: 300 }).sendOffer(SELLER.address, await buildOffer())).toBeNull();
         expect(calls).toEqual([]);
         return refused;
     } finally {
@@ -243,7 +227,7 @@ describe("BitchatChannel refusals", () => {
 
         const r = new BitchatReassembler({ maxPacketBytes: 1024 });
         const original = decodeBitchatPacket(encodeBitchatPacket({
-            version: 1, type: 0x7f, ttl: 7, timestamp: 0n, senderId: BUYER_PEER, payload: new Uint8Array(40),
+            version: 1, type: MESSAGE_TYPE, ttl: 7, timestamp: 0n, senderId: BUYER_PEER, payload: new Uint8Array(40),
         }));
         const [f0, f1] = fragmentBitchatPacket(original, encodeBitchatPacket(original), {
             chunkSize: 40, fragmentId: new Uint8Array(8),
@@ -263,7 +247,7 @@ describe("BitchatChannel refusals", () => {
     it("refuses an assembly larger than the reassembly cap", () => {
         const r = new BitchatReassembler({ maxPacketBytes: 50 });
         const original: BitchatPacket = {
-            version: 1, type: 0x7f, ttl: 7, timestamp: 0n, senderId: BUYER_PEER, payload: new Uint8Array(60),
+            version: 1, type: MESSAGE_TYPE, ttl: 7, timestamp: 0n, senderId: BUYER_PEER, payload: new Uint8Array(60),
         };
         const fragments = fragmentBitchatPacket(original, encodeBitchatPacket(original), {
             chunkSize: 30, fragmentId: new Uint8Array(8),
@@ -299,19 +283,12 @@ const CROWD: BitchatPeerDirectory = {
 const [OFFER, SIGNED, DECLINED, REJECTED] = [1, 2, 3, 4];
 
 /** A buyer's channel on `end`, with the default wait of a minute. */
-function buyerOn(end: MeshEnd, peers: BitchatPeerDirectory = CROWD, onRefused?: (e: BitchatFrameError) => void) {
-    return new BitchatChannel({
-        transport: end, localPeerId: BUYER_PEER, messageType: MESSAGE_TYPE, peers, onRefused, ...SEALED_SEND,
-    });
-}
+const buyerOn = (end: MeshEnd, peers: BitchatPeerDirectory = CROWD) => buyerChannelOn(end, { peers });
 
 /** A seller serving on `end`; returns what it refused. */
 function sellerOn(end: MeshEnd, handler: OfferHandler = sellerHandler, peers: BitchatPeerDirectory = PEERS) {
     const refused: BitchatFrameError[] = [];
-    serveBitchatOffers({
-        transport: end, localPeerId: SELLER_PEER, messageType: MESSAGE_TYPE, peers, handler, ...SEALED_ANSWER,
-        onRefused: (e) => refused.push(e),
-    });
+    serveSellerOn(end, handler, { peers, onRefused: (e) => refused.push(e) });
     return refused;
 }
 
