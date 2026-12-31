@@ -33,9 +33,9 @@ import { test, expect } from './devnet-multi-test';
 import { planSubOrderSellers } from '@figaro-protocol/sdk';
 import { parseUnits, type Hex } from 'viem';
 import {
-    discoverAnchoredProcessDesigns, expectRelayedOrder, readLocalDeploymentConfig, memberProfileBindings, publishOrAdoptReviewed, primeRegisteredClauseSpecs, isBindingOf, composeCommerceOn,
+    expectRelayedOrder, readLocalDeploymentConfig, memberProfileBindings, publishOrAdoptReviewed, primeRegisteredClauseSpecs, isBindingOf, composeCommerceOn,
     openFreshDesigner, reviewDraft, openOrderRegistry, standAtDeliveryDevice,
-    registryClause,
+    registryClause, anchoredProcessDesign,
 } from './devnet-helpers';
 import {
     C, COMMIT_ORDER, PRICES, CARRIER, CUSTOMS, DEVICE, FORWARDER, INLAND, INSPECTOR, SHIPPER, TRADELENS_BUYER as BUYER, findTradelensProcessDesign, seedTradelensSellers, signTradelensChain, echoPageErrors,
@@ -149,7 +149,7 @@ test.describe('TRADELENS SCENARIO — six bonded value-adders, authored on the c
         //    sub-order's seller must resolve, in commit order, from the
         //    shipper's designations — a cursor mismatch stalls checkout with
         //    no visible error, so fail HERE with names instead. ──
-        const anchored = (await discoverAnchoredProcessDesigns()).find((t) => t.slug === slug)!;
+        const anchored = await anchoredProcessDesign(slug!);
         const shipperBindings = await memberProfileBindings(SHIPPER.address as Hex);
         const plan = planSubOrderSellers({
             hydratedProcessDesign: anchored.hydrated,

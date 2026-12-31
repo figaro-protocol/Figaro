@@ -28,10 +28,10 @@ import { expect, test } from '@playwright/test';
 import { formatUnits, parseAbi, parseUnits, type Hex } from 'viem';
 import { calculateBonds, MEMBERS_REGISTRY_ABI } from '@figaro-protocol/sdk';
 import { readFundingLegs } from '@figaro-protocol/sdk/derive';
-import { CORE_ABI, ERC20_ABI } from '@/lib/core/contracts';
-import { E2E_CHAIN, committedThrough, TEST_TOKEN_ABI, readLocalDeploymentConfig, scanContractEvents, swapCoordinatorStated, primeRegisteredClauseSpecs, publishSealingKeys, clearStorageKeepingSealingKeys, localPublicClient, isRegisteredMember, resolveIpfsURI, fillPosCheckout } from './devnet-helpers';
+import { ERC20_ABI } from '@/lib/core/contracts';
+import { E2E_CHAIN, committedThrough, TEST_TOKEN_ABI, readLocalDeploymentConfig, scanContractEvents, swapCoordinatorStated, primeRegisteredClauseSpecs, publishSealingKeys, clearStorageKeepingSealingKeys, localPublicClient, isRegisteredMember, fillPosCheckout, fetchPinnedJson } from './devnet-helpers';
 import { ITEM_PRICE, SMOKE_TRADE_TIMEOUT, expectSmokeWalletsFunded, openSmokeContext, selfFundSmokeGas, smokeParties, smokeSellerAccepts } from './live-order-shared';
-import { tokenBalance, tokenAllowance, sendAs, mintTestTokens, placeOrder, confirmPreview, sendSealed, cartToCheckout } from './devnet-steps';
+import { tokenBalance, tokenAllowance, sendAs, mintTestTokens, placeOrder, confirmPreview, sendSealed, cartToCheckout, committedOrders } from './devnet-steps';
 
 // Clause keys are located by the names their specs carry (`keyOf`), over
 // the specs the chain registered — primed once per file.
@@ -82,7 +82,7 @@ test.describe('SWAP-FUNDED ORDER — the on-ramp through the real venue, traded 
             const all = [...reg, ...upd].sort((a, b) => Number(a.blockNumber - b.blockNumber));
             const uri = String((all[all.length - 1]?.args as { metadataURI?: string })?.metadataURI ?? '');
             const doc = uri.startsWith('ipfs://')
-                ? await fetch(resolveIpfsURI(uri)).then((r) => (r.ok ? r.json() : null)).catch(() => null) as { acceptedTokens?: Array<{ address: string }> } | null
+                ? await fetchPinnedJson<{ acceptedTokens?: Array<{ address: string }> }>(uri).catch(() => null)
                 : null;
             return { uri, doc, updates: upd.length };
         };
@@ -147,7 +147,7 @@ test.describe('SWAP-FUNDED ORDER — the on-ramp through the real venue, traded 
             // ═══ 1. BUYER — checkout with the on-ramp ═════════════════════════
             const buyerFundingBefore = await tokenBalance(fundingToken, buyer.address);
             const coreTokenBefore = await tokenBalance(token, core);
-            const queryCommitted = () => scanContractEvents(publicClient, { address: core, abi: CORE_ABI, eventName: 'OrderCommitted', args: { buyer: buyer.address } });
+            const queryCommitted = () => committedOrders(buyer.address);
             const committedBefore = (await queryCommitted()).length;
 
             // Every order goes sealed to its recipient's published key: each wallet

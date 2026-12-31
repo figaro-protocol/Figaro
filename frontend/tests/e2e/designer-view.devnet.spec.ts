@@ -23,7 +23,7 @@
  */
 import { test, expect, ANVIL_ACCOUNTS } from './devnet-multi-test';
 import { composedClauseChip, publishProbeProcessDesign } from './probeProcessDesign';
-import { discoverAnchoredProcessDesigns, readKeyBinding, reviewDraft, reviewedProcessDesignHash } from './devnet-helpers';
+import { readKeyBinding, reviewDraft, reviewedProcessDesignHash, anchoredProcessDesign } from './devnet-helpers';
 import { PROCESS_DESIGN_KIND } from '@/lib/registries/contracts';
 import { deriveProcessDesignSlug } from '@figaro-protocol/sdk';
 
@@ -40,8 +40,7 @@ test.describe('Process design read-only inspector — /view?slug= (devnet)', () 
         const { slug, name, clauseKey } = await publishProbeProcessDesign(page);
 
         // ── The publish actually anchored, read back out-of-band ─────
-        const anchored = (await discoverAnchoredProcessDesigns()).some((t) => t.slug === slug);
-        expect(anchored, 'the published probe process design is anchored on the list of keys under the process design kind').toBe(true);
+        await anchoredProcessDesign(slug, 'the published probe process design is anchored on the list of keys under the process design kind');
 
         // ── Inspect the published process design read-only ─────────────────
         // The publish flow deleted the local draft, so /view/<slug> resolves from

@@ -29,7 +29,7 @@ import {
     confirmAgreementPreviews, publishSealingKeys, standAtDeliveryDevice,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS, ANVIL_KEYS } from '../anvilAccounts';
-import { committedOrders, mintTestTokens, placeOrder, resolveProcess, seedCourier, sendSealed, ensureDeliveryBound, openAuditFinancials, answerDraftInTab, closeRace, submitReadyOrder, processBalances, openRace, expectReplied, acceptCommitted } from './devnet-steps';
+import { committedOrders, mintTestTokens, placeOrder, resolveProcess, seedCourier, sendSealed, ensureDeliveryBound, openAuditFinancials, answerDraftInTab, closeRace, submitReadyOrder, processBalances, openRace, expectReplied, acceptCommitted, sellerStatements } from './devnet-steps';
 
 
 const BUYER = ANVIL_ACCOUNTS[14] as Hex;
@@ -138,7 +138,7 @@ test.describe('RFQ AT CHECKOUT — the candidates author the price (devnet)', ()
         await openAuditFinancials(page, processId);
         await expect(page.getByTestId('financials-view'), 'the quoted process renders full financials').toBeVisible({ timeout: 30000 });
         await expect(
-            page.locator('[data-testid="document-financial-statements-seller"]'),
+            sellerStatements(page),
             'one financial statement per seller — the merchant and the QUOTING winner',
         ).toHaveCount(2, { timeout: 30000 });
 

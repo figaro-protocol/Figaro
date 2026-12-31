@@ -57,12 +57,12 @@
  */
 import { test, expect, ANVIL_ACCOUNTS } from './devnet-multi-test';
 import { decodeFunctionData, type Hex } from 'viem';
-import { readLocalDeploymentConfig, assertPinnedInIpfs, keyOf, primeRegisteredClauseSpecs, onboardSeller, openOrderRegistry, pinnedAgreementText, localPublicClient, checkoutField, registryClause, canvasOrders, publishSingleOrderDesign } from './devnet-helpers';
+import { readLocalDeploymentConfig, assertPinnedInIpfs, keyOf, primeRegisteredClauseSpecs, onboardSeller, openOrderRegistry, localPublicClient, checkoutField, registryClause, canvasOrders, publishSingleOrderDesign, pinnedAgreement } from './devnet-helpers';
 import { keccak256 } from 'viem';
-import { anchorAgreement, ATTESTATION_COORDINATOR_ABI } from '@figaro-protocol/sdk';
+import { ATTESTATION_COORDINATOR_ABI } from '@figaro-protocol/sdk';
 import { clauseIsProcessDesignScoped, getClauseSpec } from '@/lib/shared/clauseSpecSource';
 import type { Page } from '@playwright/test';
-import { committedOrders, tradeBalances, verifyAgreementOnAudit, attestations, openOrderPage, witnessCapability, witnessInput, witnessExecute, openAuditEvidence, acceptCommitted, expectWitnessLanded, placeSealedOrder, expectCommitSucceeded } from './devnet-steps';
+import { committedOrders, tradeBalances, verifyAgreementOnAudit, attestations, openOrderPage, witnessCapability, witnessInput, witnessExecute, openAuditEvidence, acceptCommitted, expectWitnessLanded, placeSealedOrder, expectCommitSucceeded, landedAttestation, expectEvidenceLeaves } from './devnet-steps';
 
 
 
@@ -622,13 +622,7 @@ test.describe('PER-CLAUSE COVERAGE — each seeded clause no other e2e drives fl
 
                 // Out-of-band: the Attestation event landed at the declared
                 // stage, attested by the seller — read fresh from the chain.
-                await expect.poll(async () => {
-                    const events = await attestations({ processId });
-                    return events.length > attestationsBefore
-                        && events.slice(attestationsBefore).some((e) =>
-                            e.args.stage === witnessStage
-                            && (e.args.attester as string).toLowerCase() === SELLER.toLowerCase());
-                }, { timeout: 60000, message: 'the witness Attestation event lands at the declared stage' }).toBe(true);
+                await landedAttestation(processId, rungKey, witnessStage, SELLER, 'the witness Attestation event lands at the declared stage', { after: attestationsBefore });
             };
             if (declaredStages.length > 0) await fileWitness();
 
@@ -676,22 +670,14 @@ test.describe('PER-CLAUSE COVERAGE — each seeded clause no other e2e drives fl
 
                 // Out-of-band: THIS clause's stage-0 Attestation, attested by
                 // the seller, read fresh from the chain.
-                const rungClauseKey = rungKey.toLowerCase();
-                let reassertTxHash: Hex | undefined;
-                await expect.poll(async () => {
-                    const events = await attestations({ processId });
-                    const fresh = events.slice(reassertBaseline).find((e) =>
-                        e.args.stage === 0
-                        && (e.args.clauseId as string).toLowerCase() === rungClauseKey
-                        && (e.args.attester as string).toLowerCase() === SELLER.toLowerCase());
-                    reassertTxHash = fresh?.transactionHash;
-                    return !!fresh;
-                }, { timeout: 60000, message: 'the re-assert Attestation lands at stage 0' }).toBe(true);
+                const reassertTxHash = (await landedAttestation(
+                    processId, rungKey, 0, SELLER, 'the re-assert Attestation lands at stage 0', { after: reassertBaseline },
+                )).transactionHash;
 
                 // The wire truth: decode the transaction the UI sent —
                 // attest args carry (…, clauseData, proof, content); the
                 // re-assert's content IS the committed clauseData bytes.
-                const reassertTx = await publicClient.getTransaction({ hash: reassertTxHash! });
+                const reassertTx = await publicClient.getTransaction({ hash: reassertTxHash });
                 const decoded = decodeFunctionData({ abi: ATTESTATION_COORDINATOR_ABI, data: reassertTx.input });
                 const dArgs = decoded.args as readonly unknown[];
                 const clauseDataArg = dArgs[dArgs.length - 3] as Hex;
@@ -728,12 +714,7 @@ test.describe('PER-CLAUSE COVERAGE — each seeded clause no other e2e drives fl
             //    on-chain checkoutHash. ──
             const evidence = await openAuditEvidence(page, processId);
             await expect(evidence.getByText('Commerce terms'), 'the commerce leaf value surfaces').toBeVisible({ timeout: 30000 });
-            for (const text of rung.auditTexts) {
-                await expect(
-                    evidence.getByText(text).first(),
-                    `the audit surfaces "${text}" for ${rung.clauseId}, read from its registered spec`,
-                ).toBeVisible({ timeout: 15000 });
-            }
+            await expectEvidenceLeaves(evidence, rung.auditTexts);
             const auditWitnessRecord = async () => {
                 // The witness's structured values, DECODED from transaction
                 // calldata against the declared stage's fields and rendered
@@ -756,12 +737,7 @@ test.describe('PER-CLAUSE COVERAGE — each seeded clause no other e2e drives fl
             // audit resolves (IPFS, pinned), assert the target leaf's DATA, then
             // drive the hash verifier (Mode A) to tie every leaf to the chain.
             const checkoutHash = event.args.checkoutHash as `0x${string}`;
-            const agreementJson = await pinnedAgreementText(page, checkoutHash, [BUYER, SELLER]);
-            expect(anchorAgreement(JSON.parse(agreementJson), checkoutHash), 'the IPFS agreement rehashes, out of band, to the on-chain checkoutHash').not.toBeNull();
-            const agreement = JSON.parse(agreementJson) as {
-                clauses: { clause: string; data: Record<string, unknown> }[];
-                follows?: string[];
-            };
+            const { text: agreementJson, agreement, leaf } = await pinnedAgreement(page, checkoutHash, [BUYER, SELLER]);
             expect(Array.isArray(agreement.follows), 'the committed agreement carries its topology leaf (`follows`)').toBe(true);
             const leafClauses = agreement.clauses.map((s) => s.clause.toLowerCase());
             expect(leafClauses, 'the committed merkle tree carries the commerce leaf the designer composed and the target leaves')
@@ -769,9 +745,9 @@ test.describe('PER-CLAUSE COVERAGE — each seeded clause no other e2e drives fl
                     keyOf('figaro-commerce'),
                     ...(rung.composeFirst ?? []).map((name) => keyOf(name)), rungKey,
                 ]));
-            const targetLeaf = agreement.clauses.find((s) => s.clause.toLowerCase() === rungKey);
+            const targetLeaf = leaf(rungKey);
             expect(targetLeaf, `the ${rung.clauseId} clause is a committed leaf`).toBeTruthy();
-            await rung.leaf(targetLeaf!.data, agreement.clauses);
+            await rung.leaf(targetLeaf!.data, agreement.clauses.map(({ clause, data = {} }) => ({ clause, data })));
 
             await verifyAgreementOnAudit(page, agreementJson, checkoutHash);
         });

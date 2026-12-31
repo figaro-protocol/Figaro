@@ -4,9 +4,9 @@
  * facts a stranger can re-derive.
  *
  * The seed (real machinery, never a hand-coded composition): the anchored
- * aerial-survey reference — discovered from chain + IPFS by SHAPE (single
- * order composing the credential clause, the geo clause, and the each-own
- * data-terms regime), integrity re-hashed — runs once as a bonded process
+ * aerial-survey reference (a single order composing the credential clause, the
+ * geo clause, and the each-own data-terms regime) — found by the identity its
+ * written file hashes to, integrity re-hashed — runs once as a bonded process
  * through the SDK's ONE process design walk (`reconstructOrdersFromProcessDesign`):
  * sign → both bonds lock → commit → three attestations → resolve. The three
  * attestations set up BOTH substance postures in one run:
@@ -109,9 +109,9 @@ import {
     type VenueEvent,
 } from '@figaro-protocol/sdk/derive';
 import { formatToken } from '@/lib/shared/utils';
-import { LOCAL_ANVIL, RPC_URL, discoverAnchoredProcessDesigns, localPublicClient, pinWitnessBytes, readAgreementBinding, readLocalDeploymentConfig, keyOf, primeRegisteredClauseSpecs, IPFS_GATEWAY_URL, aerialSurveyFills } from './devnet-helpers';
+import { LOCAL_ANVIL, RPC_URL, discoverAnchoredProcessDesigns, localPublicClient, pinWitnessBytes, readAgreementBinding, readLocalDeploymentConfig, keyOf, primeRegisteredClauseSpecs, IPFS_GATEWAY_URL, aerialSurveyFills, anchoredProcessDesign, referenceProcessDesignSlug } from './devnet-helpers';
 import { CORE_ABI } from '@/lib/core/contracts';
-import { sendAs, attestDirect, commitDesignOrder, attestations, fundDevnetWallets, tokenSymbol, tokenDecimals } from './devnet-steps';
+import { sendAs, attestDirect, commitDesignOrder, attestations, fundDevnetWallets, tokenSymbol, tokenDecimals, committedClause, landedAttestation } from './devnet-steps';
 
 
 // ── This spec's DEDICATED wallets: keys derived from the spec's own label
@@ -126,14 +126,12 @@ const CLIENT_KEY = keccak256(stringToHex('data-explore.devnet.spec.ts:client'));
 // registered specs, and its key is the registration's own).
 let GEO: Hex;
 let DATA_TERMS: Hex;
-let CREDENTIAL: Hex;
 test.beforeAll(async () => {
     // Clause KEYS, located by the names their specs carry over the specs the
     // chain registered — never a hardcoded key.
     await primeRegisteredClauseSpecs();
     GEO = keyOf('figaro-geolocation');
     DATA_TERMS = keyOf('figaro-data-terms');
-    CREDENTIAL = keyOf('figaro-credential');
 });
 
 // CIDv1 [raw 0x55, keccak-256 0x1b, len 32], multibase base16 — appending the
@@ -209,8 +207,8 @@ function scanOrderEventsAndAttestations(core: Hex, batchVerifier: Hex, coordinat
             publicClient.getContractEvents({ address, abi: CORE_ABI, eventName: 'OrderResolved', fromBlock: 0n }))).then((e) => e.flat()),
         Promise.all([core, batchVerifier].map((address) =>
             publicClient.getContractEvents({ address, abi: CORE_ABI, eventName: 'ProcessResolved', fromBlock: 0n }))).then((e) => e.flat()),
-        publicClient.getContractEvents({ address: coordinator, abi: ATTESTATION_COORDINATOR_ABI, eventName: 'Attestation', fromBlock: 0n }),
-        publicClient.getContractEvents({ address: batchVerifier, abi: ATTESTATION_COORDINATOR_ABI, eventName: 'Attestation', fromBlock: 0n }),
+        attestations({}, coordinator),
+        attestations({}, batchVerifier),
     ]);
 }
 
@@ -235,24 +233,18 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
         //    how any new wallet arrives — and MOCK via the open mock mint. ──
         await fundDevnetWallets([surveyor.address, client.address]);
 
-        // ── ADOPT from chain + IPFS: anchored process designs resolved in full —
-        //    each agreement's agreement read by key from the list of keys under the agreement kind
-        //    and verified — selected by SHAPE (single order composing the
-        //    credential clause, the GEO clause, and the each-own data-terms
-        //    regime) — never a hardcoded slug. ──
-        const anchored = await discoverAnchoredProcessDesigns();
-        const aerial = anchored.find((a) =>
-            a.agreements.length === 1
-            && CREDENTIAL in a.agreements[0].clauses
-            && GEO in a.agreements[0].clauses
-            && (a.agreements[0].clauses[DATA_TERMS] as { disclosure?: string } | undefined)?.disclosure === 'each-own');
-        expect(aerial, 'the geo-bearing aerial-survey reference is anchored — run populate-test-data first').toBeTruthy();
-        expect(processDesignHashOf(aerial!.hydrated.processDesign), 'the pinned process design re-hashes to its anchored identity')
-            .toBe(aerial!.processDesignHash);
+        // ── ADOPT from chain + IPFS: the aerial-survey reference, a single order
+        //    composing the credential clause, the geolocation clause and the
+        //    each-own data terms, found by the identity its written file hashes
+        //    to and resolved in full: its registered agreement is read by key
+        //    and verified. ──
+        const aerial = await anchoredProcessDesign(referenceProcessDesignSlug('aerial-survey.json'), 'the aerial-survey reference is anchored — run populate-test-data first');
+        expect(processDesignHashOf(aerial.hydrated.processDesign), 'the pinned process design re-hashes to its anchored identity')
+            .toBe(aerial.processDesignHash);
         // CHAIN FACT: the agreement's agreement is a live registration, read by key.
-        const aerialAgreementHash = aerial!.agreements[0].agreementHash;
+        const aerialAgreementHash = aerial.agreements[0].agreementHash;
         expect(await readAgreementBinding(aerialAgreementHash), 'the agreement binds a registered agreement').not.toBeNull();
-        const processDesignName = aerial!.name ?? '';
+        const processDesignName = aerial.name ?? '';
         expect(processDesignName, 'the anchored process design carries its registered display name').not.toBe('');
 
         // ── The REGISTERED specs (Registered → IPFS — the same read
@@ -272,7 +264,7 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
         // ── ONE bonded process through the SDK's ONE process design walk: the
         //    client (buyer) books the surveyor (seller); value legs asserted
         //    from the token contract (the e2e value-legs rule). ──
-        const seeded = await commitDesignOrder(aerial!, client, surveyor, parseEther('1'), aerialSurveyFills(
+        const seeded = await commitDesignOrder(aerial, client, surveyor, parseEther('1'), aerialSurveyFills(
             { windowStart: '2026-09-15T09:00:00Z', windowEnd: '2026-09-15T13:00:00Z' },
             // The surveyor's own credential declaration (its issuing
             // institution's register, the credential's name, its
@@ -297,16 +289,6 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
             expect(await fetchWitnessBytes(contentRef), 'the published substance resolves from its own fingerprint')
                 .toBe(content);
         };
-        /** The process's attestations carry this clause and this content
-         *  fingerprint. */
-        const expectAttested = async (clauseKey: Hex, contentRef: Hex, message: string) => {
-            expect(
-                (await attestations({ processId })).some((log) =>
-                    (log.args.clauseId as string).toLowerCase() === clauseKey.toLowerCase()
-                    && (log.args.contentRef as string).toLowerCase() === contentRef.toLowerCase()),
-                message,
-            ).toBe(true);
-        };
         const attestClause = async (opts: {
             role: 'buyer' | 'seller';
             who: typeof client;
@@ -314,31 +296,28 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
             spec: ClauseSpec;
             publish: boolean;
         }) => {
-            const clauseEntry = order.agreement.clauses.find((s) => s.clause.toLowerCase() === opts.clauseKey.toLowerCase());
-            expect(clauseEntry, `the agreement commits a ${opts.spec.clauseId} clauseEntry`).toBeTruthy();
-            const clauseKey = clauseEntry!.clause as Hex;
+            const clauseEntry = committedClause(order.agreement, opts.clauseKey);
+            const clauseKey = clauseEntry.clause as Hex;
             const stage = 1;
-            const content = encodeContentFromSpec(opts.spec, clauseEntry!.data as Record<string, unknown>, { stage });
+            const content = encodeContentFromSpec(opts.spec, clauseEntry.data as Record<string, unknown>, { stage });
             const contentRef = keccak256(content);
             if (opts.publish) await publishWitness(content, contentRef);
             await attestDirect(opts.who, opts.role, order, clauseKey, stage, contentRef);
-            await expectAttested(clauseKey, contentRef, `the ${opts.spec.clauseId} attestation landed with its content fingerprint`);
+            await landedAttestation(processId, clauseKey, stage, opts.who.address, `the ${opts.spec.clauseId} attestation landed with its content fingerprint`, { contentRef });
             return { clauseKey, contentRef, content };
         };
         // The buyer's provenance attestation — the public attribution link:
         // the agreement format's leaf under its reserved key, its own bytes
         // published at their fingerprint, filed while the process is open.
         const prov = provenanceLeafAttestation(order.agreement);
-        const provBytes = provenanceLeafBytes(aerialAgreementHash, aerial!.processDesignHash);
+        const provBytes = provenanceLeafBytes(aerialAgreementHash, aerial.processDesignHash);
         expect(keccak256(provBytes), "the leaf's content reference is its bytes' hash").toBe(prov.contentRef);
-        await pinWitnessBytes(provBytes);
-        expect(await fetchWitnessBytes(prov.contentRef), 'the published provenance resolves from its own fingerprint')
-            .toBe(provBytes);
+        await publishWitness(provBytes, prov.contentRef);
         await sendAs(client, {
             address: coordinator, abi: ATTESTATION_COORDINATOR_ABI, functionName: 'attestAsBuyer',
             args: [order.commitment, prov.clauseId, prov.stage, prov.clauseDataHash, prov.proof, prov.contentRef],
         });
-        await expectAttested(PROVENANCE_LEAF_KEY, prov.contentRef, 'the provenance leaf attestation landed under the reserved key');
+        await landedAttestation(processId, PROVENANCE_LEAF_KEY, prov.stage, client.address, 'the provenance leaf attestation landed under the reserved key', { contentRef: prov.contentRef });
         // The seller's geo attestation — published: the decoded overlay leg.
         const geoAttested = await attestClause({ role: 'seller', who: surveyor, clauseKey: geoKey, spec: geoSpec, publish: true });
         expect(geoAttested.clauseKey).toBe(geoKey);
@@ -375,7 +354,7 @@ test.describe('DATA EXPLORER — every layer of /data/explore against out-of-ban
                 attributionByProcess.set((ev.args.processId as string).toLowerCase(), provenance.processDesignHash.toLowerCase());
             }
         }
-        const marketKey = aerial!.processDesignHash.toLowerCase();
+        const marketKey = aerial.processDesignHash.toLowerCase();
         const marketProcessIds = new Set(
             [...attributionByProcess.entries()].filter(([, k]) => k === marketKey).map(([p]) => p),
         );

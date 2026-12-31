@@ -30,8 +30,8 @@ import { test, gotoAsWallet, ANVIL_ACCOUNTS } from './devnet-multi-test';
 import type { Hex } from 'viem';
 import { KEY_REGISTRY_ABI, PROCESS_DESIGN_KIND, deriveProcessDesignSlug } from '@figaro-protocol/sdk';
 import {
-    discoverAnchoredProcessDesigns, latestMemberProfileURI, localPublicClient, referenceProcessDesignSlug, referenceProcessDesignHash, keyRegistryAddress, registeredKeys, pinnedCatalogOf,
-    sellerProcessDesignRows,
+    latestMemberProfileURI, localPublicClient, referenceProcessDesignSlug, referenceProcessDesignHash, keyRegistryAddress, registeredKeys, pinnedCatalogOf,
+    sellerProcessDesignRows, anchoredProcessDesign,
 } from './devnet-helpers';
 import { ANVIL_KEYS } from '../anvilAccounts';
 import { seedOneItemSeller } from './devnet-steps';
@@ -46,10 +46,7 @@ interface CatalogDoc { items: Array<{ id: string; name: string; price: string }>
  *  reference, one item. Returns the baseline item's name. */
 async function seedBaseline(runTag: string): Promise<{ itemName: string; slug: string }> {
     const slug = referenceProcessDesignSlug('pos.json');
-    expect(
-        (await discoverAnchoredProcessDesigns()).some((a) => a.slug === slug),
-        'the pos reference (process-designs/pos.json) is anchored — run populate-test-data',
-    ).toBe(true);
+    const { processDesignHash } = await anchoredProcessDesign(slug, 'the pos reference (process-designs/pos.json) is anchored — run populate-test-data');
     const itemName = `Baseline loaf ${runTag}`;
     await seedOneItemSeller(WIZARD_KEY, {
         name: WIZARD_NAME,
@@ -57,7 +54,7 @@ async function seedBaseline(runTag: string): Promise<{ itemName: string; slug: s
         item: { id: `baseline-${runTag}`, name: itemName, description: 'The seeded baseline item.', price: '1', category: 'retail', image: '🧾' },
         symbol: 'MOCK',
         bindingId: 'wizard-catalog',
-        processDesignHash: referenceProcessDesignHash('pos.json'),
+        processDesignHash,
     });
     return { itemName, slug };
 }

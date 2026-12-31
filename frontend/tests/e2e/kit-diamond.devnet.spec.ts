@@ -66,12 +66,11 @@ import { type Hex } from 'viem';
 import {
     confirmAgreementPreviews, deliveryClauseKeys, keyOf, primeRegisteredClauseSpecs, discoverAnchoredProcessDesigns, memberProfileBindings,
     publishOrAdoptReviewed, anchoredProcessDesignHash, isBindingOf, composeCommerceOn, openFreshDesigner, publishSealingKeys, reviewDraft, onboardSeller, canvasOrders,
-    openOrderRegistry, pinnedAgreementText, pinnedCatalogOf,
-    registryClause, composeHandoffProximity,
+    openOrderRegistry, pinnedCatalogOf,
+    registryClause, composeHandoffProximity, pinnedAgreement,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS } from '../anvilAccounts';
-import { anchorAgreement } from '@figaro-protocol/sdk';
-import { committedOrders, placeOrder, sendSealed, ensureDesignBound, chooseMethod, openSellerPage, cartToCheckout, resolveOpenProcess, openOrderPage, openAuditFinancials, designates, contributorBreakdown, auditCashflowRows, orderAcceptor, processBalances } from './devnet-steps';
+import { committedOrders, placeOrder, sendSealed, ensureDesignBound, chooseMethod, openSellerPage, cartToCheckout, resolveOpenProcess, openOrderPage, openAuditFinancials, designates, contributorBreakdown, auditCashflowRows, orderAcceptor, processBalances, sellerStatements, auditEvidence } from './devnet-steps';
 
 
 const BUYER = ANVIL_ACCOUNTS[4] as Hex;
@@ -283,15 +282,9 @@ test.describe('KIT DIAMOND — a DAG join: one buyer, four orders, two parents o
         // ── THE DIAMOND, merkle-bound: the leaf's pinned agreement commits
         //    BOTH parents' REAL order hashes in its topology leaf. ──
         await openOrderPage(page, BUYER, processId);
-        const dAgreement = JSON.parse(await pinnedAgreementText(
-            page, dEvent.args.checkoutHash!, [BUYER, LEAD.address, SUPPLIER_B, SUPPLIER_C, SUPPLIER_D],
-            "the leaf's committed agreement has a network (IPFS) locator",
-        )) as {
-            clauses: { clause: string; data: Record<string, unknown> }[];
-            follows?: string[];
-        };
-        expect(anchorAgreement(dAgreement, dEvent.args.checkoutHash as Hex), "the leaf's pinned agreement rehashes to the checkoutHash its commit event carries")
-            .not.toBeNull();
+        const { agreement: dAgreement } = await pinnedAgreement(
+            page, dEvent.args.checkoutHash!, [BUYER, LEAD.address, SUPPLIER_B, SUPPLIER_C, SUPPLIER_D], "the leaf's committed agreement",
+        );
         // The edges are the agreement format's topology leaf, never a clause.
         const parents = (dAgreement.follows ?? []).map((h) => h.toLowerCase());
         expect(parents, 'the leaf commits exactly TWO parents').toHaveLength(2);
@@ -309,13 +302,12 @@ test.describe('KIT DIAMOND — a DAG join: one buyer, four orders, two parents o
         // ── AUDIT: the full four-order record. ──
         await openAuditFinancials(page, processId);
         await expect(
-            page.locator('[data-testid="document-financial-statements-seller"]'),
+            sellerStatements(page),
             'one financial-statements document per seller (lead + three suppliers)',
         ).toHaveCount(4, { timeout: 30000 });
         const cashflowRows = auditCashflowRows(page);
         await expect(cashflowRows, 'per order, one cash-flow row per FigaroCore transfer and one for the order fee its commit paid (4 orders × 5)').toHaveCount(20, { timeout: 30000 });
-        const evidence = page.getByTestId('audit-clause-evidence');
-        await evidence.waitFor({ state: 'visible', timeout: 30000 });
+        const evidence = await auditEvidence(page);
         // Each clause is read under the order that committed it: commerce on all
         // four, the emissions disclosure on C, the proximity policy on B and D.
         const expected: [string, Hex, string][] = [

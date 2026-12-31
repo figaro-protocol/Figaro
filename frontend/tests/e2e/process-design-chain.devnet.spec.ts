@@ -64,7 +64,7 @@ import {
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS } from '../anvilAccounts';
 import { calculateBonds } from '@figaro-protocol/sdk';
-import { committedOrders, placeOrder, resolveProcess, sendSealed, tokenBalance, ensureDesignBound, openAuditFinancials, openSellerPage, cartToCheckout, tokenAllowance, fundBondFromToken, nextCommitted, openOrderPage, expectEvidenceLeaves, designates, mintTestTokens, contributorBreakdown, auditCashflowRows, witnessExecute, orderAcceptor, openSign, processBalances, counterSign, expectCommitSucceeded } from './devnet-steps';
+import { committedOrders, placeOrder, resolveProcess, sendSealed, tokenBalance, ensureDesignBound, openAuditFinancials, openSellerPage, cartToCheckout, tokenAllowance, fundBondFromToken, nextCommitted, openOrderPage, expectEvidenceLeaves, designates, mintTestTokens, contributorBreakdown, auditCashflowRows, witnessExecute, orderAcceptor, openSign, processBalances, counterSign, expectCommitSucceeded, takeLadderStage, sellerStatements, auditEvidence } from './devnet-steps';
 
 
 const BUYER = ANVIL_ACCOUNTS[0] as Hex; // anvil[0] — the fixture's default buyer
@@ -325,25 +325,17 @@ test.describe('VALUE-ADDED CHAIN — one buyer binds three sellers; one resolve 
         //    ONE generic capability rail (no clause named on the page). This is
         //    the evidentiary record; the audit's clause-evidence renders a
         //    process clause's leaf from these attestation events. ──
-        const attestAs = async (
-            seller: Hex, stageLabel: string, expectedOnTimeline: number, label: string,
-        ) => {
-            await openOrderPage(page, seller, processId);
-            const attest = witnessExecute(page).first();
-            await expect(attest, `${label}'s generic attest capability surfaces`).toBeVisible({ timeout: 30000 });
-            await expect(attest).toBeEnabled({ timeout: 30000 });
-            await attest.click();
-            await expect(
-                page.getByTestId('order-timeline').getByText(stageLabel),
-                `${label}'s "${stageLabel}" event lands on the timeline`,
-            ).toHaveCount(expectedOnTimeline, { timeout: 60000 });
-        };
-        await attestAs(LEAD.address, 'Preparation started', 1, 'lead');
-        await attestAs(COURIER, 'En route to pickup', 1, 'courier');
         // The supplier's order carries the same process clause as the root, so
-        // its first stage label already sits on the timeline once — the
-        // supplier's attestation makes it two.
-        await attestAs(SUPPLIER, 'Preparation started', 2, 'supplier');
+        // its first stage label already sits on the timeline once: its own
+        // attestation makes it two.
+        for (const [seller, stage, label, times] of [
+            [LEAD.address, 'Preparation started', 'lead', 1],
+            [COURIER, 'En route to pickup', 'courier', 1],
+            [SUPPLIER, 'Preparation started', 'supplier', 2],
+        ] as const) {
+            await openOrderPage(page, seller, processId);
+            await takeLadderStage(page, witnessExecute(page).first(), stage, label, times);
+        }
 
         // ── RESOLVE: buyer dominance — ONE signature resolves the whole chain
         //    atomically. ──
@@ -367,7 +359,7 @@ test.describe('VALUE-ADDED CHAIN — one buyer binds three sellers; one resolve 
         //    evidence documents (the committed clause leaves of the chain). ──
         await openAuditFinancials(page, processId);
         await expect(
-            page.locator('[data-testid="document-financial-statements-seller"]'),
+            sellerStatements(page),
             'one financial-statements document per seller (lead, courier, supplier)',
         ).toHaveCount(3, { timeout: 30000 });
         await expect(
@@ -379,8 +371,7 @@ test.describe('VALUE-ADDED CHAIN — one buyer binds three sellers; one resolve 
         // their registered spec titles — the commerce leaves, the coordination
         // declaration, both process ladders, and the sellers' recorded
         // attestation stages (read from the event log, never a local cache).
-        const evidence = page.getByTestId('audit-clause-evidence');
-        await evidence.waitFor({ state: 'visible', timeout: 30000 });
+        const evidence = await auditEvidence(page);
         // A title shows once under each order that committed or attested
         // it (commerce under all three), so any one of them is the leaf.
         await expectEvidenceLeaves(evidence, [

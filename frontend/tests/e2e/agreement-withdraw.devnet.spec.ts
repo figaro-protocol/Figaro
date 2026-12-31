@@ -59,9 +59,9 @@ import { test, expect, gotoAsWallet, ANVIL_ACCOUNTS } from './devnet-multi-test'
 import { type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
-    discoverAnchoredProcessDesigns, isBindingOf, memberProfileBindings, readAgreementBinding, waitForConnected, RPC_URL, LOCAL_ANVIL,
+    readAgreementBinding, waitForConnected, RPC_URL, LOCAL_ANVIL,
     canvasOrders, openOrderRegistry, localPublicClient, keyRegistryAddress, registeredKeys, openOrderAgreements, DESIGNER_HUB_PATH, openNewDesign,
-    drawerClause,
+    drawerClause, anchoredProcessDesign, profileBinds,
 } from './devnet-helpers';
 import { attachLocalSigner } from './local-signer';
 import { makeProbeSpec, publishProbeProcessDesign, registerProbeClause } from './probeProcessDesign';
@@ -227,13 +227,12 @@ test.describe('The list of keys (agreement kind) withdraw — the designer recla
         const registered = await registeredKeys(AGREEMENT_KIND, { registeredBy: designer.address, fromBlock: publishFrom + 1n });
         expect(registered, 'the publish registered exactly one agreement under the designer').toHaveLength(1);
         const agreementHash = registered[0].args.key as Hex;
-        const anchored = (await discoverAnchoredProcessDesigns()).find((a) => a.slug === slug);
-        expect(anchored, 'the published process design hydrates from chain → IPFS').toBeTruthy();
+        const anchored = await anchoredProcessDesign(slug, 'the published process design hydrates from chain → IPFS');
         expect(
-            anchored!.agreements.map((a) => a.agreementHash.toLowerCase()),
+            anchored.agreements.map((a) => a.agreementHash.toLowerCase()),
             "the process design's one order binds the agreement the publish registered",
         ).toEqual([agreementHash.toLowerCase()]);
-        const processDesignHash = anchored!.processDesignHash;
+        const processDesignHash = anchored.processDesignHash;
 
         // ── BIND: the seller's profile binds exactly this run's process design and
         //    lists one item, priced in the devnet token. ──
@@ -246,7 +245,7 @@ test.describe('The list of keys (agreement kind) withdraw — the designer recla
             processDesignHash,
         });
         expect(
-            (await memberProfileBindings(seller.address)).some((b) => isBindingOf(b, processDesignHash)),
+            await profileBinds(seller.address, processDesignHash),
             "the seller's pinned profile binds this run's process design",
         ).toBe(true);
 

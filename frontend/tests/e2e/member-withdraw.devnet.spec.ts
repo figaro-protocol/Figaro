@@ -30,7 +30,7 @@ import {
     type Hex,
 } from 'viem';
 import {
-    seedRegisteredMember, localPublicClient, membersRegistryAddress, isRegisteredMember,
+    seedRegisteredMember, localPublicClient, membersRegistryAddress, isRegisteredMember, registrationDeposit,
 } from './devnet-helpers';
 import { MEMBERS_REGISTRY_ABI } from '@figaro-protocol/sdk';
 import { ANVIL_KEYS } from '../anvilAccounts';
@@ -79,9 +79,7 @@ test.describe('MembersRegistry leave + claim (devnet)', () => {
 
         const registry = getRegistryAddress();
         const client = publicClient();
-        const deposit = await client.readContract({
-            address: registry, abi: MEMBERS_REGISTRY_ABI, functionName: 'registrationDeposit',
-        }) as bigint;
+        const deposit = await registrationDeposit(registry);
         const registryBefore = await client.getBalance({ address: registry });
         const pendingOf = async () => (await client.readContract({
             address: registry, abi: MEMBERS_REGISTRY_ABI,

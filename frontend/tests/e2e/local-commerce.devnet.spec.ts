@@ -88,16 +88,15 @@ import { parseEther, type Hex } from 'viem';
 import {
     assertPinnedInIpfs, confirmAgreementPreviews, deliveryClauseKeys, keyOf, primeRegisteredClauseSpecs, DELIVERY_DEVICE, ensureDeliveryProcessDesign, fillDeliveryCheckout, ladderLabelsOf,
     memberProfileBindings, anchoredProcessDesignHash, isBindingOf, deployPayoutRoutingStandIn, namePayoutRoutingContract, publishSealingKeys,
-    pinnedAgreementText, standAtDeliveryDevice, ipfsCat,
+    standAtDeliveryDevice, ipfsCat,
     routeTwoLegs,
-    spentAllowance,
+    spentAllowance, pinnedAgreement,
 } from './devnet-helpers';
 import { ANVIL_ACCOUNTS } from '../anvilAccounts';
-import { anchorAgreement } from '@figaro-protocol/sdk';
 import { computeClauseLeaf, type AgreementClause } from '@figaro-protocol/sdk';
 import { encodeGeohash } from '@figaro-protocol/sdk/derive';
 import { getClauseSpec } from '@/lib/shared/clauseSpecSource';
-import { acceptOrderAs, committedOrders, openCheckout, placeOrder, resolveProcess, sendSealed, walkLadderStages, tokenAllowance, attestations, openOrderPage, witnessCapability, witnessInput, witnessExecute, openAuditFinancials, expectEvidenceLeaves, verifyAgreementOnAudit, designates, coreTokenBalances, contributorBreakdown, auditCashflowRows, orderAcceptor, ensureDesignBound, processBalances } from './devnet-steps';
+import { acceptOrderAs, committedOrders, openCheckout, placeOrder, resolveProcess, sendSealed, walkLadderStages, tokenAllowance, attestations, openOrderPage, witnessCapability, witnessInput, witnessExecute, openAuditFinancials, expectEvidenceLeaves, verifyAgreementOnAudit, designates, coreTokenBalances, contributorBreakdown, auditCashflowRows, orderAcceptor, ensureDesignBound, processBalances, sellerStatements, auditEvidence } from './devnet-steps';
 
 
 const BUYER = ANVIL_ACCOUNTS[2] as Hex; // anvil[2] — a buyer no other spec uses
@@ -580,7 +579,7 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
         await openAuditFinancials(page, processId, BUYER);
         // One individual statement per seller (merchant + courier) …
         await expect(
-            page.locator('[data-testid="document-financial-statements-seller"]'),
+            sellerStatements(page),
             'one financial-statements document per seller',
         ).toHaveCount(2, { timeout: 30000 });
         // … plus the consolidation of the process. It carries a balance sheet and no income
@@ -590,11 +589,10 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
         await expect(consolidated.getByText(/^Balance sheet ·/).first()).toBeVisible();
         await expect(consolidated.getByText(/^Income statement ·/)).toHaveCount(0);
         await expect(
-            page.locator('[data-testid="document-financial-statements-seller"]').first().getByText(/^Income statement ·/).first(),
+            sellerStatements(page).first().getByText(/^Income statement ·/).first(),
         ).toBeVisible();
 
-        const evidence = page.getByTestId('audit-clause-evidence');
-        await evidence.waitFor({ state: 'visible', timeout: 30000 });
+        const evidence = await auditEvidence(page);
         await expectEvidenceLeaves(evidence, [
             'Commerce terms',
             'Modalities',
@@ -655,9 +653,7 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
             [courierEvent, 'delivery', [COMMERCE_CLAUSE, COURIER_CLAUSE, HANDOFF_CLAUSE, GEO_CLAUSE, PROXIMITY_CLAUSE]],
         ] as const) {
             const checkoutHash = event.args.checkoutHash as `0x${string}`;
-            const agreementJson = await pinnedAgreementText(page, checkoutHash, [BUYER, MERCHANT, COURIER], `the ${label} agreement has a network (IPFS) locator`);
-            expect(anchorAgreement(JSON.parse(agreementJson), checkoutHash), `the ${label} IPFS agreement rehashes, out of band, to the on-chain checkoutHash`).not.toBeNull();
-            const agreement = JSON.parse(agreementJson) as { clauses: AgreementClause[]; follows?: string[] };
+            const { text: agreementJson, agreement } = await pinnedAgreement(page, checkoutHash, [BUYER, MERCHANT, COURIER], `the ${label} agreement`);
             if (label === 'delivery') deliveryClauses = agreement.clauses;
             // The topology leaf: the merchant's order is the root, the courier's follows it.
             expect(
@@ -738,7 +734,7 @@ test.describe('LOCAL COMMERCE — item delivery: order → attest → one resolv
             'the process financials render for a walletless reader',
         ).toBeVisible({ timeout: 30000 });
         await expect(
-            spectatorPage.locator('[data-testid="document-financial-statements-seller"]'),
+            sellerStatements(spectatorPage),
             'both sellers surface an individual statement for a walletless reader',
         ).toHaveCount(2, { timeout: 30000 });
         await expect(

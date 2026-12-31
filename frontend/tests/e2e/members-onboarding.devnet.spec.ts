@@ -40,7 +40,7 @@
 import { clampPublicGeohash } from "@figaro-protocol/sdk/clauses";
 import { expect, type Page } from "@playwright/test";
 import { test, gotoAsWallet } from "./devnet-multi-test";
-import { assertPinnedInIpfs, sellerProcessDesignRows, holdWalletSend, discoverAnchoredProcessDesigns, discoverMembers, discoverSeedProcessDesigns, isBindingOf, primeRegisteredClauseSpecs, readLocalDeploymentConfig, type DiscoveredProcessDesign, membersRegistryAddress, registeredKeys, latestMemberProfileURI, resolveIpfsURI, designerPinnedToken, uncheckAll, advanceToReview } from "./devnet-helpers";
+import { assertPinnedInIpfs, sellerProcessDesignRows, holdWalletSend, discoverAnchoredProcessDesigns, discoverMembers, discoverSeedProcessDesigns, isBindingOf, primeRegisteredClauseSpecs, readLocalDeploymentConfig, type DiscoveredProcessDesign, membersRegistryAddress, registeredKeys, latestMemberProfileURI, designerPinnedToken, uncheckAll, advanceToReview, fetchPinnedJson } from "./devnet-helpers";
 import { PROCESS_DESIGN_KIND } from '@figaro-protocol/sdk';
 // The one place the seller-page route is written — the spec follows the same
 // route the site links, never a second copy of the string.
@@ -314,7 +314,7 @@ test.describe("member registration wizard (devnet)", () => {
         const uriBefore = await latestProfileURI();
         let conformant = false;
         if (uriBefore) {
-            const doc = await (await fetch(resolveIpfsURI(uriBefore))).json();
+            const doc = await fetchPinnedJson<Record<string, unknown>>(uriBefore);
             const bindings = (doc.processDesignBindings ?? []) as Array<{ processDesignHash?: string }>;
             // Premise: exactly the single-order binding AND both devnet tokens
             // accepted (the permit token is the swap-funded leg's input set —
@@ -344,7 +344,7 @@ test.describe("member registration wizard (devnet)", () => {
         // ── The buyer half landed in the pinned document — read OUT-OF-BAND
         // from IPFS, never from the screen that claims to have written it.
         {
-            const doc = await (await fetch(resolveIpfsURI(profileURI!))).json();
+            const doc = await fetchPinnedJson<Record<string, unknown>>(profileURI!);
             const buyerSubs = (doc.buyerProcessDesigns ?? []) as Array<{ processDesignHash: string }>;
             expect(buyerSubs.length, "the buyer's process design subscription is in the pinned profile").toBeGreaterThanOrEqual(1);
             const tokens = (doc.acceptedTokens ?? []) as Array<{ address?: string }>;
