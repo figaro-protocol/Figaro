@@ -13,6 +13,8 @@
 //! maintainer's gate holds the two copies equal. Each is a ceiling on the
 //! chain's charge, never a mean.
 
+use std::convert::Infallible;
+
 use figaro_kernel::types::{BatchEvents, BatchInput, KernelOp, NetPosition};
 
 /// Gas of one net position (the dearer kind, a payout to a fresh balance),
@@ -381,15 +383,27 @@ pub fn max_orders_in_one_settle(cap: u64) -> usize {
         lo = hi;
         hi *= 2;
     }
+    let fits = |orders| Ok::<_, Infallible>(resolve_settle_gas(orders) <= cap);
+    let Ok(most) = last_fitting(lo, hi, fits);
+    most as usize
+}
+
+/// The last count that fits, by bisection between `lo`, which fits, and
+/// `hi`, which does not.
+fn last_fitting<E>(
+    mut lo: u64,
+    mut hi: u64,
+    mut fits: impl FnMut(u64) -> Result<bool, E>,
+) -> Result<u64, E> {
     while hi - lo > 1 {
         let mid = lo + (hi - lo) / 2;
-        if resolve_settle_gas(mid) <= cap {
+        if fits(mid)? {
             lo = mid;
         } else {
             hi = mid;
         }
     }
-    lo as usize
+    Ok(lo)
 }
 
 /// The largest prefix length in `0..=n` the batch fits at, found by
@@ -403,16 +417,7 @@ where
     if n == 0 || fits(n)? {
         return Ok(n);
     }
-    let (mut lo, mut hi) = (0usize, n); // lo fits, hi does not
-    while hi - lo > 1 {
-        let mid = lo + (hi - lo) / 2;
-        if fits(mid)? {
-            lo = mid;
-        } else {
-            hi = mid;
-        }
-    }
-    Ok(lo)
+    Ok(last_fitting(0, n as u64, |len| fits(len as usize))? as usize)
 }
 
 /// A batch's operations planned under the budget.

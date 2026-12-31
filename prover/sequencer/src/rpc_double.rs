@@ -86,6 +86,14 @@ pub fn hex_value(bytes: &[u8]) -> Value {
     Value::String(format!("0x{}", hex::encode(bytes)))
 }
 
+/// The answer of a call that returns a `bytes4`, as an account's
+/// `isValidSignature` does.
+pub fn bytes4_answer(value: [u8; 4]) -> Answer {
+    let mut word = [0u8; 32];
+    word[..4].copy_from_slice(&value);
+    Ok(hex_value(&word))
+}
+
 /// The answer to an `eth_getCode`: no code for an account in `codeless`, some
 /// for any other.
 pub fn code_answer(params: &Value, codeless: &[Address]) -> Answer {

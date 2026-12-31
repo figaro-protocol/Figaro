@@ -1,4 +1,4 @@
-use crate::api::without_urls;
+use crate::api::failed;
 use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -371,19 +371,23 @@ pub fn allocate_funding(
     (valid, dropped)
 }
 
+/// Commits taken out of a batch, each with the reason and the party it names.
+pub type Dropped = Vec<(PendingOp, String, Address)>;
+
 /// Batch-formation funding filter over the ops that passed the mirror's
 /// trial-apply: each wallet's balance and allowance are read once, at the
 /// latest block, and allocated across the batch's commits
-/// ([`allocate_funding`]). A dropped commit is re-submittable once funded; a
-/// read failure is returned as unverifiable ([`is_unverifiable_drop`]),
-/// which formation defers — never proved against unverified funding. `None` (no verifier configured — a prove-only dry run) passes
+/// ([`allocate_funding`]). Returns the operations kept, the commits a
+/// verified shortfall drops, re-submittable once funded, and those whose
+/// funding could not be read ([`is_unverifiable_drop`]), which formation
+/// defers — never proved against unverified funding. `None` (no verifier configured — a prove-only dry run) passes
 /// everything through untouched.
 pub async fn filter_funded_commits(
     gate: Option<&FundingGate>,
     pending: Vec<PendingOp>,
-) -> (Vec<PendingOp>, Vec<(PendingOp, String, Address)>) {
+) -> (Vec<PendingOp>, Dropped, Dropped) {
     let Some(gate) = gate else {
-        return (pending, Vec::new());
+        return (pending, Vec::new(), Vec::new());
     };
     let mut wallets: Vec<(Address, Address)> = Vec::new();
     for op in &pending {
@@ -403,7 +407,11 @@ pub async fn filter_funded_commits(
             }
         }
     }
-    allocate_funding(pending, &funds)
+    let (kept, dropped) = allocate_funding(pending, &funds);
+    let (unread, unfunded) = dropped
+        .into_iter()
+        .partition(|(_, why, _)| is_unverifiable_drop(why));
+    (kept, unfunded, unread)
 }
 
 // ── Wallet-code operations: the party's code must validate ─────────
@@ -532,12 +540,10 @@ pub async fn check_wallet_code(
             "a wallet-code resolve listing no order, or whose payments overflow".to_string(),
         ));
     };
-    let code = provider.get_code_at(buyer).await.map_err(|e| {
-        format!(
-            "code read of {buyer} failed: {}",
-            without_urls(&e.to_string())
-        )
-    })?;
+    let code = provider
+        .get_code_at(buyer)
+        .await
+        .map_err(|e| failed(&format!("code read of {buyer}"), &e))?;
     if code.is_empty() {
         return Ok(Err(format!(
             "{party} {buyer} has no account code to validate a wallet-code operation — the verifier would revert the batch ({no_code})"
@@ -558,7 +564,7 @@ pub async fn check_wallet_code(
             "{party} {buyer}'s code reverted, or ran out of gas, for digest {digest} under {} gas — the verifier would revert the batch ({refused})",
             crate::gas::WALLET_CODE_EXECUTION_GAS
         ))),
-        Err(e) => Err(format!("isValidSignature read of {buyer} failed: {}", without_urls(&e.to_string()))),
+        Err(e) => Err(failed(&format!("isValidSignature read of {buyer}"), &e)),
     }
 }
 
@@ -922,7 +928,7 @@ pub async fn submit_batch(
     // A send-path revert is the chain's evaluated refusal (the node
     // simulates before accepting) — deterministic, never retried.
     let refused = |e: String| {
-        let msg = format!("tx submission failed: {}", without_urls(&e));
+        let msg = failed("tx submission", &e);
         eprintln!("SUBMIT_ERROR: {msg}");
         SettleError {
             deterministic: is_deterministic_send_error(&msg),
@@ -964,7 +970,7 @@ pub async fn submit_batch(
     let receipt = match pending.get_receipt().await {
         Ok(r) => r,
         Err(e) => {
-            let msg = format!("tx confirmation failed: {}", without_urls(&e.to_string()));
+            let msg = failed("tx confirmation", &e);
             eprintln!("RECEIPT_ERROR: {msg}");
             return Err(transient(msg));
         }
@@ -1105,6 +1111,7 @@ pub async fn read_program_vkey(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::api::without_urls;
     use crate::test_support::{
         commitment_of, never_applying_resolve, pending, test_funding_gate, unsigned_commit,
         UNREACHABLE_RPC,
@@ -1253,9 +1260,9 @@ mod tests {
     #[tokio::test]
     async fn funding_filter_is_a_pass_through_without_a_verifier() {
         let ops = vec![pending(1, never_applying_resolve(B256::ZERO))];
-        let (valid, dropped) = filter_funded_commits(None, ops).await;
+        let (valid, unfunded, unread) = filter_funded_commits(None, ops).await;
         assert_eq!(valid.len(), 1);
-        assert!(dropped.is_empty());
+        assert!(unfunded.is_empty() && unread.is_empty());
     }
 
     /// The chain id has one source, the RPC: an unreachable RPC is an error (the relay refuses to
@@ -1281,8 +1288,9 @@ mod tests {
             ),
             pending(2, never_applying_resolve(B256::ZERO)),
         ];
-        let (valid, dropped) = filter_funded_commits(Some(&gate), ops).await;
+        let (valid, unfunded, dropped) = filter_funded_commits(Some(&gate), ops).await;
         assert_eq!(valid.len(), 1, "the resolve passes");
+        assert!(unfunded.is_empty(), "no shortfall was verified");
         assert_eq!(dropped.len(), 1, "the commit is dropped");
         assert!(
             dropped[0].1.contains("funding unverifiable"),
@@ -1299,7 +1307,7 @@ mod tests {
     }
 
     /// The batch loop keeps a wallet whose balance could not be read out of the
-    /// revocation log (`is_unverifiable_drop`, read by `batch_loop.rs`). Held here
+    /// revocation log (`is_unverifiable_drop`, read by `filter_funded_commits`). Held here
     /// against the reasons `allocate_funding` itself writes: the drop of a
     /// wallet missing from the balance read is unverifiable, and the drop of a
     /// wallet read short, or of a bond past U256, is not.
@@ -1432,7 +1440,9 @@ mod tests {
     async fn wallet_code_double(
         accounts: Vec<(Address, WalletCode)>,
     ) -> crate::rpc_double::RpcDouble {
-        use crate::rpc_double::{call_of, chain_id_answer, hex_value, reverted, serve, unserved};
+        use crate::rpc_double::{
+            bytes4_answer, call_of, chain_id_answer, reverted, serve, unserved,
+        };
         use alloy::sol_types::SolCall;
         let held = move |who: Address| {
             accounts
@@ -1456,14 +1466,12 @@ mod tests {
                     input[..4],
                     IERC1271WalletCode::isValidSignatureCall::SELECTOR
                 );
-                let mut word = [0u8; 32];
                 match held(to) {
-                    WalletCode::Magic => word[..4].copy_from_slice(&ERC1271_MAGIC_VALUE),
-                    WalletCode::Other => word[..4].copy_from_slice(&[0xff, 0xff, 0xff, 0xff]),
-                    WalletCode::Reverts | WalletCode::Absent => return reverted(),
-                    WalletCode::OutOfGas => return Err((-32000, "out of gas".to_string())),
+                    WalletCode::Magic => bytes4_answer(ERC1271_MAGIC_VALUE),
+                    WalletCode::Other => bytes4_answer([0xff; 4]),
+                    WalletCode::Reverts | WalletCode::Absent => reverted(),
+                    WalletCode::OutOfGas => Err((-32000, "out of gas".to_string())),
                 }
-                Ok(hex_value(&word))
             }
             other => unserved(other),
         })

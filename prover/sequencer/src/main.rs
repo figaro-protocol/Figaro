@@ -52,12 +52,19 @@ fn env_address(key: &str) -> Address {
     env_parsed(key, "0x0000000000000000000000000000000000000000")
 }
 
-/// The value, or the relay's refusal to start: the reason is logged and the
+/// The relay's refusal to start: what `error!` takes is logged, and the
 /// process exits with status 2.
+macro_rules! refuse {
+    ($($why:tt)+) => {{
+        error!($($why)+);
+        std::process::exit(2)
+    }};
+}
+
+/// The value, or the relay's refusal to start for the reason it carries.
 fn or_refuse<T>(result: Result<T, String>) -> T {
     result.unwrap_or_else(|reason| {
-        error!(%reason, "refusing to start");
-        std::process::exit(2);
+        refuse!(%reason, "refusing to start");
     })
 }
 
@@ -98,8 +105,7 @@ async fn main() {
     let chain_id: u64 = match submitter::read_chain_id(&rpc_url).await {
         Ok(id) => id,
         Err(reason) => {
-            error!(%reason, "refusing to start: the chain id could not be read from RPC_URL");
-            std::process::exit(2);
+            refuse!(%reason, "refusing to start: the chain id could not be read from RPC_URL");
         }
     };
     let verifier_addr: Address = env_address("BATCH_VERIFIER_ADDRESS");
@@ -122,12 +128,11 @@ async fn main() {
     let settle_gas_cap: u64 =
         env_parsed("SETTLE_GAS_CAP", &gas::DEFAULT_SETTLE_GAS_CAP.to_string());
     if settle_gas_cap < gas::MIN_SETTLE_GAS_CAP {
-        error!(
+        refuse!(
             %settle_gas_cap,
             least = gas::MIN_SETTLE_GAS_CAP,
             "refusing to start: SETTLE_GAS_CAP is below what a settle of one position costs; every operation would be unfit"
         );
-        std::process::exit(2);
     }
     // Public-endpoint bounds: queue caps + per-request body cap.
     let mempool_max_ops: usize = env_parsed(
@@ -198,8 +203,7 @@ async fn main() {
     let embedded_vkey = match prover::embedded_vkey().await {
         Ok(vkey) => vkey,
         Err(e) => {
-            error!(%e, "refusing to start: the embedded guest fingerprint could not be derived");
-            std::process::exit(2);
+            refuse!(%e, "refusing to start: the embedded guest fingerprint could not be derived");
         }
     };
     if verifier_addr != Address::ZERO {
@@ -208,13 +212,12 @@ async fn main() {
                 info!(vkey = ?pinned, "Guest fingerprint matches the verifier's programVKey");
             }
             Ok(pinned) => {
-                error!(
+                refuse!(
                     embedded = ?embedded_vkey,
                     ?pinned,
                     ?verifier_addr,
                     "refusing to start: this binary's guest fingerprint is not the one the verifier pins — rebuild from the recipe that produced the verifier's, or deploy a verifier for this guest"
                 );
-                std::process::exit(2);
             }
             Err(e) => {
                 warn!(%e, "Could not read the verifier's programVKey (verifier may not be deployed yet)");
@@ -232,13 +235,12 @@ async fn main() {
     let settle_gas_cap_checked = match submitter::read_block_gas_limit(&rpc_url).await {
         Ok(block_gas_limit) => {
             if let Err(reason) = gas::refuse_settle_cap(settle_gas_cap, block_gas_limit) {
-                error!(
+                refuse!(
                     %settle_gas_cap,
                     %block_gas_limit,
                     most = gas::settle_gas_budget(block_gas_limit, u64::MAX),
                     "refusing to start: {reason}"
                 );
-                std::process::exit(2);
             }
             info!(%settle_gas_cap, %block_gas_limit, "The settle cap sits under the chain's block gas limit with headroom");
             true
@@ -266,8 +268,7 @@ async fn main() {
     // verifier's root like any other start.
     if env_or("REBUILD_FROM_CHAIN", "") == "1" {
         if verifier_addr == Address::ZERO {
-            error!("refusing to start: REBUILD_FROM_CHAIN needs BATCH_VERIFIER_ADDRESS");
-            std::process::exit(2);
+            refuse!("refusing to start: REBUILD_FROM_CHAIN needs BATCH_VERIFIER_ADDRESS");
         }
         let from_block: u64 = env_parsed("REBUILD_FROM_BLOCK", "0");
         match figaro_sequencer::rebuild::rebuild_from_chain(
@@ -280,15 +281,13 @@ async fn main() {
         {
             Ok(rebuilt) => {
                 if let Err(e) = state_store.keep(rebuilt.root, &rebuilt.state).await {
-                    error!(%e, %state_path, "refusing to start: the rebuilt state could not be kept");
-                    std::process::exit(2);
+                    refuse!(%e, %state_path, "refusing to start: the rebuilt state could not be kept");
                 }
                 state_mirror = StateMirror::from_snapshot(rebuilt.state);
                 info!(root = ?rebuilt.root, batches = rebuilt.batches, from_block, "Rebuilt the state behind the verifier's root from the chain");
             }
             Err(reason) => {
-                error!(%reason, "refusing to start: the state could not be rebuilt from the chain; nothing was written");
-                std::process::exit(2);
+                refuse!(%reason, "refusing to start: the state could not be rebuilt from the chain; nothing was written");
             }
         }
     }
@@ -302,14 +301,13 @@ async fn main() {
                         "This relay holds the state behind the verifier's root"
                     );
                 } else {
-                    error!(
+                    refuse!(
                         on_chain_root = ?root,
                         local_root = ?state_mirror.state_root().await,
                         held_next = ?state_store.next_roots().await,
                         %state_path,
                         "refusing to start: this relay does not hold the state behind the verifier's root — start it on the state file (STATE_PATH) of the relay that built the verifier's last batch, or with REBUILD_FROM_CHAIN=1 to rebuild that state from the verifier's logs"
                     );
-                    std::process::exit(2);
                 }
             }
             Err(e) => {
@@ -360,11 +358,10 @@ async fn main() {
             .filter(|(_, address)| *address == Address::ZERO)
             .map(|(name, _)| *name)
             .collect();
-        error!(
+        refuse!(
             ?missing,
             "refusing to start: the order payment is configured in part"
         );
-        std::process::exit(2);
     }
     let operator = or_refuse(submitter::operator_of(&submitter_config.private_key));
     let payments = (funding.is_some() && set == recipients.len()).then(|| PaymentGate {
@@ -390,11 +387,10 @@ async fn main() {
                 info!(%operator, "Orders pay their fee and their share of the gas through this relay's operator account");
             }
             missing => {
-                error!(
+                refuse!(
                     ?missing,
                     "refusing to start: these accounts hold no code — the operator's own account needs EIP-7702 code with ERC-7579's execute, and the chain the Delegation Framework v1.3.0"
                 );
-                std::process::exit(2);
             }
         },
         None if funding.is_some() => {

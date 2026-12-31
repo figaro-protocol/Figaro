@@ -11,7 +11,7 @@ use tokio::sync::RwLock;
 use tracing::{error, info, warn};
 
 use figaro_kernel::state::KernelState;
-use figaro_kernel::types::BatchInput;
+use figaro_kernel::types::{BatchInput, KernelStateSnapshot};
 
 use crate::api::{self, FailureLog};
 use crate::assembler::{self, AssemblerConfig};
@@ -212,13 +212,9 @@ pub async fn tick(relay: &Relay, memory: &mut TickMemory) -> Result<(), String> 
     // shortfall is dead-lettered and re-submittable, never proved; a
     // commit whose funding could not be read is deferred, and read again
     // when it is next drained.
-    let (valid, unfunded) = submitter::filter_funded_commits(funding.as_ref(), valid).await;
-    let (unread, unfunded): (Vec<_>, Vec<_>) = unfunded
-        .into_iter()
-        .partition(|(_, why, _)| submitter::is_unverifiable_drop(why));
+    let (valid, unfunded, unread) = submitter::filter_funded_commits(funding.as_ref(), valid).await;
     for (p, reason, _) in &unfunded {
-        warn!(id = p.id, %reason, "Dropped commit at batch formation");
-        failures.record(&[p.id], reason.clone()).await;
+        drop_at_formation(failures, p, reason, "commit").await;
     }
     let unread: Vec<PendingOp> = unread
         .into_iter()
@@ -232,8 +228,7 @@ pub async fn tick(relay: &Relay, memory: &mut TickMemory) -> Result<(), String> 
     // and an attestation alike: dropped here, alone.
     let (valid, unvalidated) = submitter::filter_wallet_code_ops(funding.as_ref(), valid).await;
     for (p, reason) in &unvalidated {
-        warn!(id = p.id, %reason, "Dropped wallet-code operation at batch formation");
-        failures.record(&[p.id], reason.clone()).await;
+        drop_at_formation(failures, p, reason, "wallet-code operation").await;
     }
     // Every order pays its fee and its share of the gas in the transaction
     // that lands it: a commit whose payment fails would revert the whole
@@ -244,8 +239,7 @@ pub async fn tick(relay: &Relay, memory: &mut TickMemory) -> Result<(), String> 
     let mut valid = paid.kept;
     let unpaid = paid.unpaid;
     for (p, reason, _) in &unpaid {
-        warn!(id = p.id, %reason, "Dropped unpaid commit at batch formation");
-        failures.record(&[p.id], reason.clone()).await;
+        drop_at_formation(failures, p, reason, "unpaid commit").await;
     }
     let mut unread = unread;
     unread.extend(paid.unread.into_iter().map(|(p, reason)| {
@@ -361,24 +355,17 @@ pub async fn tick(relay: &Relay, memory: &mut TickMemory) -> Result<(), String> 
         max_orders,
     );
     for (p, reason) in &outgrown {
-        warn!(id = p.id, %reason, "Dropped commit at batch formation");
-        failures.record(&[p.id], reason.clone()).await;
+        drop_at_formation(failures, p, reason, "commit").await;
     }
     if !outgrown.is_empty() {
-        let (again, built_on_them) = assembler::filter_applicable_ops(
-            chain_id,
-            verifying_contract,
+        valid = refilter_without_dropped(
+            relay,
             timestamp,
             &prev_state,
-            std::mem::take(&mut valid),
-        );
-        dead_letter_built_on(
-            failures,
-            &built_on_them,
+            valid,
             "built on a commit that would grow its process past what one settle can resolve",
         )
         .await;
-        valid = again;
     }
 
     if valid.is_empty() {
@@ -423,22 +410,15 @@ pub async fn tick(relay: &Relay, memory: &mut TickMemory) -> Result<(), String> 
             let why = format!(
                 "fits no settle under this relay's SETTLE_GAS_CAP on its own (this relay's own limit, not one the chain enforces): planned at {planned_gas} gas against the cap's {cap_budget}; a resolve this large means the process outgrew what one settle of this relay carries"
             );
-            error!(id = unfit.id, %why, "Dead-lettered");
-            failures.record(&[unfit.id], why).await;
-            let (again, built_on_it) = assembler::filter_applicable_ops(
-                chain_id,
-                verifying_contract,
+            dead_letter(failures, &unfit, why, "Dead-lettered").await;
+            valid = refilter_without_dropped(
+                relay,
                 timestamp,
                 &prev_state,
-                std::mem::take(&mut valid),
-            );
-            dead_letter_built_on(
-                failures,
-                &built_on_it,
+                valid,
                 "built on an operation that fits no batch",
             )
             .await;
-            valid = again;
             if valid.is_empty() {
                 break None;
             }
@@ -559,14 +539,11 @@ pub async fn tick(relay: &Relay, memory: &mut TickMemory) -> Result<(), String> 
                 // retry keeps it, so no operation is tried before one
                 // it was built on.
                 let order: Vec<B256> = valid.iter().map(|p| p.key).collect();
-                let (mut still_funded, unfunded) =
-                    submitter::filter_funded_commits(funding.as_ref(), valid).await;
                 // Only a VERIFIED shortfall names a revoker; a wallet
                 // whose read failed is re-queued below
                 // and must not be logged as one.
-                let (mut revoked, unverifiable): (Vec<_>, Vec<_>) = unfunded
-                    .into_iter()
-                    .partition(|(_, why, _)| !submitter::is_unverifiable_drop(why));
+                let (mut still_funded, mut revoked, unverifiable) =
+                    submitter::filter_funded_commits(funding.as_ref(), valid).await;
                 let mut unverifiable: Vec<PendingOp> =
                     unverifiable.into_iter().map(|(op, _, _)| op).collect();
                 // So is a payment withdrawn, spent or expired since: its
@@ -628,8 +605,7 @@ pub async fn tick(relay: &Relay, memory: &mut TickMemory) -> Result<(), String> 
                     if !verdict.isolate.is_empty() {
                         warn!(error = %e, ops = verdict.isolate.len(), "Deterministic resolve revert naming nobody — isolating the operations by splitting, NOT re-sending the batch");
                         for (op, why) in mempool.isolate(verdict.isolate).await {
-                            error!(id = op.id, %why, "Dead-lettered by the isolation");
-                            failures.record(&[op.id], why).await;
+                            dead_letter(failures, &op, why, "Dead-lettered by the isolation").await;
                         }
                     }
                 } else {
@@ -682,11 +658,43 @@ pub async fn tick(relay: &Relay, memory: &mut TickMemory) -> Result<(), String> 
 /// Re-queue ops whose batch was not evaluated by the chain; past the
 /// re-queue cap an op is dead-lettered instead.
 async fn requeue_or_dead_letter(mempool: &Mempool, failures: &FailureLog, ops: Vec<PendingOp>) {
-    let dropped = mempool.requeue(ops).await;
-    for (op, why) in dropped {
-        error!(id = op.id, %why, "Dead-lettered after repeated transient failures");
-        failures.record(&[op.id], why).await;
+    let note = "Dead-lettered after repeated transient failures";
+    for (op, why) in mempool.requeue(ops).await {
+        dead_letter(failures, &op, why, note).await;
     }
+}
+
+/// Log `note` with why `op` is dead-lettered, and keep the reason on `/status`.
+async fn dead_letter(failures: &FailureLog, op: &PendingOp, why: String, note: &str) {
+    error!(id = op.id, %why, "{note}");
+    failures.record(&[op.id], why).await;
+}
+
+/// Drop `op`, a `what`, at batch formation, and keep the reason on `/status`
+/// as the check gave it.
+async fn drop_at_formation(failures: &FailureLog, op: &PendingOp, reason: &str, what: &str) {
+    warn!(id = op.id, %reason, "Dropped {what} at batch formation");
+    failures.record(&[op.id], reason.to_string()).await;
+}
+
+/// Filter `valid` again once an operation was taken out of it for good, and
+/// dead-letter what was built on that one, `built_on` saying which it was.
+async fn refilter_without_dropped(
+    relay: &Relay,
+    timestamp: u64,
+    prev_state: &KernelStateSnapshot,
+    valid: Vec<PendingOp>,
+    built_on: &str,
+) -> Vec<PendingOp> {
+    let (again, built) = assembler::filter_applicable_ops(
+        relay.chain_id,
+        relay.verifying_contract,
+        timestamp,
+        prev_state,
+        valid,
+    );
+    dead_letter_built_on(&relay.failures, &built, built_on).await;
+    again
 }
 
 /// Dead-letter each operation left without what it was filtered behind:
@@ -698,8 +706,7 @@ async fn dead_letter_built_on(
 ) {
     for (p, reason) in built {
         let why = format!("{built_on}: {reason}");
-        error!(id = p.id, %why, "Dead-lettered");
-        failures.record(&[p.id], why).await;
+        dead_letter(failures, p, why, "Dead-lettered").await;
     }
 }
 

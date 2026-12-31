@@ -211,16 +211,21 @@ impl FailureLog {
     }
 }
 
-/// A failed read of `what`, as the relay reports it: `<what> read failed: <error>`,
+/// A failure of `what`, as the relay reports it: `<what> failed: <error>`,
 /// the error with every URL taken out ([`without_urls`]).
+pub fn failed(what: &str, e: &dyn std::fmt::Display) -> String {
+    format!("{what} failed: {}", without_urls(&e.to_string()))
+}
+
+/// A failed read of `what`, as the relay reports it: `<what> read failed: <error>` ([`failed`]).
 pub fn read_failed(what: &str, e: &dyn std::fmt::Display) -> String {
-    format!("{what} read failed: {}", without_urls(&e.to_string()))
+    failed(&format!("{what} read"), e)
 }
 
 /// A failed contract call of `what`, as the relay reports it:
-/// `<what> call failed: <error>`, the error with every URL taken out.
+/// `<what> call failed: <error>` ([`failed`]).
 pub fn call_failed(what: &str, e: &dyn std::fmt::Display) -> String {
-    format!("{what} call failed: {}", without_urls(&e.to_string()))
+    failed(&format!("{what} call"), e)
 }
 
 /// `text` with every URL in it replaced by `<url>`. A failure's text is
@@ -1055,7 +1060,9 @@ mod funding_door_tests {
     //! chain before the relay queues it.
 
     use super::*;
-    use crate::rpc_double::{block_at, call_of, hex_value, serve, unserved, Answer, RpcDouble};
+    use crate::rpc_double::{
+        block_at, bytes4_answer, call_of, hex_value, serve, unserved, Answer, RpcDouble,
+    };
     use crate::submitter::{IERC1271WalletCode, IERC20Funding, ERC1271_MAGIC_VALUE};
     use crate::test_support::{test_app_state, test_funding_gate, TEST_IDENTITY};
     use alloy::sol_types::SolCall;
@@ -1271,16 +1278,8 @@ mod funding_door_tests {
                 other => unserved(other),
             })
         };
-        let magic = {
-            let mut w = [0u8; 32];
-            w[..4].copy_from_slice(&ERC1271_MAGIC_VALUE);
-            Ok(hex_value(&w))
-        };
-        let other_value = {
-            let mut w = [0u8; 32];
-            w[..4].copy_from_slice(&[0xff, 0xff, 0xff, 0xff]);
-            Ok(hex_value(&w))
-        };
+        let magic = bytes4_answer(ERC1271_MAGIC_VALUE);
+        let other_value = bytes4_answer([0xff; 4]);
 
         // The code answers the magic value: queued.
         let node = chain(magic).await;
