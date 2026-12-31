@@ -15,6 +15,15 @@ entry may have undone it. What holds now is in the documents and the code.
 
 ## [Unreleased]
 
+### Duplicates: three jobs that were written twice in different words
+
+- The checkout built a clause's row of an agreement group twice in one file. It is built by one
+  function (`clauseRow`, `frontend/lib/checkout/checkoutDerivations.ts`).
+- Two site scripts each compared two addresses with their own line, in seven places. They use the
+  scripts' one comparison (`same`, `scripts/same-hex.mjs`).
+- The SDK's devnet seller script waited for a transaction and checked it by hand. It uses the
+  scripts' one wait (`mined`, `scripts/mined.mjs`).
+
 ### Standards and records: an event check, no MEV in Figaro, the two-paths model run
 
 - **Every state-changing function emits an event.** `scripts/list-functions-without-event.py` reads each
