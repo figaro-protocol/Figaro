@@ -11,12 +11,12 @@ import { assertAgreementSignable, publicForm, validatePublicFormAgreement } from
 import { signCommitmentAs, type OfferPolicy } from "../src/agent/originate.js";
 import { withholdClauseContent, type Agreement } from "../src/agreement.js";
 import { keyOf, specSourceFromFixtures, specSourceWithRegistrations, viewOf, BLINDING_FIELD } from "./specFixtures.js";
-import { hydrateAuthored, profileBinding } from "./hydrate.js";
+import { profileBinding } from "./hydrate.js";
 import type { Address, Hex } from "../src/types.js";
 import { HttpChannel, makeHttpOfferResponder } from "../src/agent/httpChannel.js";
 import { generateOrderKeypair, parseSealedOrderMessage } from "../src/handoff/index.js";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
-import { BUYER, CLOCK, COMMERCE_DESIGN as publicOnly, CTX, DEADLINE, POLICY as policy, buyerDraft, itemLine, jobLine, profiles, recordingFetch, walletOf } from "./offerHandshake.js";
+import { BUYER, CLOCK, COMMERCE_DESIGN as publicOnly, CTX, DEADLINE, POLICY as policy, buyerDraft, commerceDesignWith, itemLine, jobLine, profiles, recordingFetch, walletOf } from "./offerHandshake.js";
 import { BAD_TOKEN, CORE, TOKEN, CHAIN_ID } from "./parties.js";
 
 const A = privateKeyToAccount(ANVIL_KEYS[1]);
@@ -38,9 +38,7 @@ const SPECS = specSourceWithRegistrations(specSourceFromFixtures(["figaro-commer
 /** The private value: a string no other byte of a payload carries. */
 const SECRET = "Back door of 41 Quay Street";
 
-const withPrivate = hydrateAuthored({
-    agreements: [{ id: "agreement-0", clauses: { [COMMERCE]: {}, [PRIVATE_KEY]: {} }, follows: [] }],
-});
+const withPrivate = commerceDesignWith(PRIVATE_KEY);
 
 const RACE_CTX = { chainId: CHAIN_ID, core: CORE, specs: SPECS };
 
@@ -106,17 +104,18 @@ const requestFor = (seller: Address) => buildQuoteRequest({
 /** True when every clause of the payload's agreement carries its content. */
 const isWhole = (payload: CommitmentPayload) => payload.agreement.clauses.every((c) => c.data !== undefined);
 
-/** A race among A, B and C under `design`: each answers with its own handler,
- *  and the drafts price them at 3000, 1000 and 2000, so B is the cheapest. */
+/** The drafts for A, B and C under `design`, priced 3000, 1000 and 2000: B is the cheapest. */
+const threeDrafts = async (design: typeof withPrivate) => [
+    await draftFor(design, A.address, 3000n),
+    await draftFor(design, B.address, 1000n),
+    await draftFor(design, C.address, 2000n),
+];
+
+/** A race among A, B and C under `design`: each answers with its own handler. */
 async function raceOfThree(design: typeof withPrivate) {
     const { channel, register, sent } = recordingChannel();
     for (const account of [A, B, C]) register(account.address, raceHandler(account, design));
-    const drafts = [
-        await draftFor(design, A.address, 3000n),
-        await draftFor(design, B.address, 1000n),
-        await draftFor(design, C.address, 2000n),
-    ];
-    return { channel, sent, drafts };
+    return { channel, sent, drafts: await threeDrafts(design) };
 }
 
 describe("a race over a draft that holds a private clause: two steps", () => {
@@ -159,11 +158,7 @@ describe("a race over a draft that holds a private clause: two steps", () => {
         // B answers the public form, then declines the draft whole.
         register(B.address, raceHandler(B, withPrivate, (d) => !isWhole(d)));
         register(C.address, raceHandler(C, withPrivate));
-        const drafts = [
-            await draftFor(withPrivate, A.address, 3000n),
-            await draftFor(withPrivate, B.address, 1000n),
-            await draftFor(withPrivate, C.address, 2000n),
-        ];
+        const drafts = await threeDrafts(withPrivate);
 
         const { winner } = await requestCounterSignatures(channel, drafts, RACE_CTX);
 
@@ -316,11 +311,7 @@ describe("a two-step race over the HTTP channel: every message sealed", () => {
             fetchFn,
             sealing: { readProfile: readSealingProfile, deployment, signReplyKey: (td) => BUYER.signTypedData(td) },
         });
-        const drafts = [
-            await draftFor(withPrivate, A.address, 3000n),
-            await draftFor(withPrivate, B.address, 1000n),
-            await draftFor(withPrivate, C.address, 2000n),
-        ];
+        const drafts = await threeDrafts(withPrivate);
 
         const { replies, winner } = await requestCounterSignatures(channel, drafts, RACE_CTX);
 
@@ -415,11 +406,7 @@ describe("the buyer's pick, and a race that closes once", () => {
         const lateHandler = raceHandler(C, withPrivate);
         let lateAnswer: Promise<CommitmentPayload | null> | undefined;
         register(C.address, (d) => (lateAnswer = heldC.then(() => lateHandler(d))));
-        const drafts = [
-            await draftFor(withPrivate, A.address, 3000n),
-            await draftFor(withPrivate, B.address, 1000n),
-            await draftFor(withPrivate, C.address, 2000n),
-        ];
+        const drafts = await threeDrafts(withPrivate);
         const heard: string[] = [];
         const run: RaceRun = startRace(() => channel, drafts, RACE_CTX, {
             onReply: (r) => { if (heard.push(r.draft.commitment.seller) === 2) run.finish(A.address); },

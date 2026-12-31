@@ -45,7 +45,6 @@ import {
     buildCommitment,
     buildDomain,
     calculateBonds,
-    COMMITMENT_TYPES,
     OrderState,
     parseOrderCommittedLogs,
 } from "../src/index.js";
@@ -58,7 +57,7 @@ import {
     InProcessChannel,
     type OfferPolicy,
 } from "../src/agent/index.js";
-import { jobLine } from "./offerHandshake.js";
+import { COMMERCE_DESIGN as processDesign, SPECS as GATE_SPECS, jobLine, signCommitment } from "./offerHandshake.js";
 import type { FigaroAddresses } from "../src/types.js";
 import { labelHash } from "./hex.js";
 import {
@@ -68,8 +67,8 @@ import {
 import { commitDirect } from "./commitDirect.js";
 import { buildFundingLegReceipts } from "./fundingLegReceipts.js";
 import { readFundingLegs } from "../src/derive/fundingLegs.js";
-import { keyOf, specSourceFromFixtures } from "./specFixtures.js";
-import { hydrateAuthored, profileBinding } from "./hydrate.js";
+import { keyOf } from "./specFixtures.js";
+import { profileBinding } from "./hydrate.js";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
 import { CHAIN_ID } from "./parties.js";
 
@@ -115,6 +114,13 @@ describe("SDK Integration (Anvil)", () => {
     let coreAddress: Address;
     let tokenAddress: Address;
     let addresses: FigaroAddresses;
+
+    /** The topology of every event the Core has emitted so far. */
+    const topologyNow = async () => {
+        const topology = new Topology();
+        topology.applyEvents(await fetchCoreEvents(publicClient, addresses, 0n));
+        return topology;
+    };
 
     beforeAll(async () => {
         // Deploy MockERC20
@@ -182,9 +188,7 @@ describe("SDK Integration (Anvil)", () => {
         expect(commitReceipt.logs.map((l) => l.topics[0])).toEqual(generatedPlain.map((l) => l.topics[0]));
 
         // ── 6. Fetch events and reconstruct state via SDK ───────────────
-        const events = await fetchCoreEvents(publicClient, addresses, 0n);
-        const topology = new Topology();
-        topology.applyEvents(events);
+        const topology = await topologyNow();
 
         // There should be exactly one process with one order
         const active = topology.getActiveProcesses();
@@ -206,11 +210,7 @@ describe("SDK Integration (Anvil)", () => {
         expect(resolveReceipt.status).toBe("success");
 
         // ── 8. Reconstruct post-resolution state ────────────────────────
-        const events2 = await fetchCoreEvents(publicClient, addresses, 0n);
-        const topology2 = new Topology();
-        topology2.applyEvents(events2);
-
-        const resolvedProcess = topology2.getProcess(process.processId);
+        const resolvedProcess = (await topologyNow()).getProcess(process.processId);
         expect(resolvedProcess).toBeDefined();
         expect(resolvedProcess!.resolved).toBe(true);
 
@@ -235,10 +235,6 @@ describe("SDK Integration (Anvil)", () => {
         // ── 1. The buyer drafts one quote request per candidate at their
         //       ceiling; the priced fields name the buyer's OWN clause. ──
         const chainNow = (await publicClient.getBlock({ blockTag: "latest" })).timestamp;
-        const processDesign = hydrateAuthored({
-            agreements: [{ id: "agreement-0", clauses: { [keyOf("figaro-commerce")]: {} }, follows: [] }],
-        });
-        const GATE_SPECS = specSourceFromFixtures(["figaro-commerce"]);
         const pricedFields = [
             { clause: keyOf("figaro-commerce"), path: "lineItems.0.unitPrice" },
         ];
@@ -271,10 +267,7 @@ describe("SDK Integration (Anvil)", () => {
         // ── 4. The buyer signs EXACTLY ONE quote — the selection — and
         //       commits it. The winner's countersignature is already on the
         //       struct; the losing quote expires inert at its deadline. ──
-        const domain = buildDomain(CHAIN_ID, coreAddress);
-        const buyerSig = await buyerWallet.signTypedData({
-            domain, types: COMMITMENT_TYPES, primaryType: "Commitment", message: winner!.reply.commitment,
-        });
+        const buyerSig = await signCommitment(buyerWallet, winner!.reply.commitment, buildDomain(CHAIN_ID, coreAddress));
         const commitReceipt = await commitDirect(buyerWallet, publicClient, coreAddress, winner!.reply.commitment, buyerSig, winner!.reply.sellerSig!)
             .then(({ hash }) => publicClient.waitForTransactionReceipt({ hash }));
         expect(commitReceipt.status).toBe("success");
@@ -287,9 +280,7 @@ describe("SDK Integration (Anvil)", () => {
 
         // ── 5. Resolve; resolution at the QUOTE — and the loser is
         //       bit-identically untouched. ──
-        const events = await fetchCoreEvents(publicClient, addresses, 0n);
-        const topology = new Topology();
-        topology.applyEvents(events);
+        const topology = await topologyNow();
         const proc = topology.getActiveProcesses().find((p) =>
             Array.from(p.orders.values()).some((o) => o.payment === WINNING_QUOTE));
         expect(proc, "the quoted order's process is live on-chain").toBeDefined();

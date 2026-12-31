@@ -42,6 +42,7 @@ import {
 import * as sdk from "../src/index.js";
 import { namedPrivateFieldIssues, withSpecDefaults } from "../src/projection.js";
 import { DESIGNER_DOCUMENTS, DESIGNER_EVENTS, keyOf, rawSpecOf, specSourceFromFixtures, specSourceOf, specSourceWithRegistrations, viewOf, BLINDING_FIELD } from "./specFixtures.js";
+import { hydrateAuthored } from "./hydrate.js";
 import { madeUpCommitment } from "./madeUpCommitment.js";
 import { BUYER, SELLER2 as SELLER, TOKEN } from "./parties.js";
 

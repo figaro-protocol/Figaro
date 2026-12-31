@@ -13,16 +13,12 @@ import { rootAgreementOf, type ProcessDesignAgreement } from "../src/process.js"
 import { instantiateRootAgreement } from "../src/agent/originate.js";
 import { planSubOrderSellers } from "../src/checkoutPlan.js";
 import { planProcessOrders } from "../src/reconstructOrders.js";
-import { hydrateAuthored } from "./hydrate.js";
-import { keyOf } from "./specFixtures.js";
+import { designOf as design } from "./hydrate.js";
 import { BUYER, SELLER } from "./parties.js";
 
 const H = `0x${"11".repeat(32)}` as const;
 const entry = (id: string, follows?: unknown[]): ProcessDesignAgreement =>
     ({ id, agreementHash: H, clauses: {}, ...(follows === undefined ? {} : { follows: follows as string[] }) });
-/** A hydrated design of the given topology, each agreement one clause. */
-const design = (...entries: { id: string; follows: string[] }[]) =>
-    hydrateAuthored({ agreements: entries.map((e) => ({ ...e, clauses: { [keyOf("figaro-modalities")]: {} } })) });
 
 describe("rootAgreementOf", () => {
     it("is the entry that follows nothing, wherever it stands in the list", () => {

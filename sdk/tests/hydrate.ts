@@ -10,6 +10,7 @@
 import type { Hex } from "viem";
 import { agreementHashOf, processDesignHashOf, type RegisteredAgreement, type HydratedProcessDesign, type ProcessDesignAgreement } from "../src/process.js";
 import type { MemberProfileReader } from "../src/memberProfile.js";
+import { keyOf } from "./specFixtures.js";
 
 export interface AuthoredProcessDesign {
     name?: string;
@@ -37,6 +38,10 @@ export function hydrateAuthored(authored: AuthoredProcessDesign): HydratedProces
     const { agreements: _authored, ...rest } = authored;
     return { processDesign: { ...rest, agreements: entries }, agreements };
 }
+
+/** Test helper: a hydrated design of the given topology, each agreement one clause. */
+export const designOf = (...entries: { id: string; follows: string[] }[]): HydratedProcessDesign =>
+    hydrateAuthored({ agreements: entries.map((e) => ({ ...e, clauses: { [keyOf("figaro-modalities")]: {} } })) });
 
 /** Test helper: a member-profile reader under which every member's profile
  *  binds exactly the given process designs — what a seller's own profile,

@@ -17,7 +17,7 @@ import type { Agreement } from "../src/agreement.js";
 import { processDesignHashOf } from "../src/process.js";
 import { computeCheckoutHash, buildProvenanceInclusionProof, verifyInclusionProof } from "../src/agreement.js";
 import { keyOf, specSourceFromFixtures } from "./specFixtures.js";
-import { hydrateAuthored } from "./hydrate.js";
+import { designOf, hydrateAuthored } from "./hydrate.js";
 import { ANVIL_ACCOUNTS } from "../../test/fixtures/anvilAccounts.js";
 import { BUYER, TOKEN, CORE, CHAIN_ID, SELLER2 as SELLER_A } from "./parties.js";
 
@@ -56,12 +56,7 @@ describe("planProcessOrders — pure structure", () => {
     });
 
     it("throws on a cyclic topology", () => {
-        const cyclic = hydrateAuthored({
-            agreements: [
-                { id: "a", clauses: { [keyOf("figaro-modalities")]: {} }, follows: ["b"] },
-                { id: "b", clauses: { [keyOf("figaro-modalities")]: {} }, follows: ["a"] },
-            ],
-        });
+        const cyclic = designOf({ id: "a", follows: ["b"] }, { id: "b", follows: ["a"] });
         expect(() => planProcessOrders(cyclic)).toThrow(/cycle/);
     });
 
@@ -146,21 +141,8 @@ describe("reconstructOrdersFromProcessDesign — realization", () => {
     });
 
     it("rejects a process design whose commit order starts with a parented node", async () => {
-        const dangling = hydrateAuthored({
-            agreements: [
-                { id: "only", clauses: { [keyOf("figaro-modalities")]: {} }, follows: ["ghost"] },
-            ],
-        });
-        await expect(
-            reconstructOrdersFromProcessDesign(dangling, {
-                buyer: BUYER,
-                token: TOKEN,
-                chainId: CHAIN_ID,
-                core: CORE,
-                deadline: 1_900_000_000n,
-                nodes: () => ({ seller: SELLER_A, payment: 1n }),
-            }),
-        ).rejects.toThrow(/parent "ghost" was not built/);
+        const dangling = designOf({ id: "only", follows: ["ghost"] });
+        await expect(reconstructOrdersFromProcessDesign(dangling, OPTS)).rejects.toThrow(/parent "ghost" was not built/);
     });
 });
 
@@ -168,14 +150,13 @@ describe("reconstructOrdersFromProcessDesign — realization", () => {
 describe("reconstructOrdersFromProcessDesign — the edges of each check", () => {
     const COMMERCE = keyOf("figaro-commerce");
     const line = (itemId: string) => ({ itemId, name: `the ${itemId}`, quantity: 1, unitPrice: "100" });
-    const base = { buyer: BUYER, token: TOKEN, chainId: CHAIN_ID, core: CORE, salt: () => 1n, deadline: 1770000000n };
 
     it("with the specs, a node's override of a field replaces the value the design's clause carries", async () => {
         const designed = hydrateAuthored({
             agreements: [{ id: "merchant", clauses: { [COMMERCE]: { lineItems: [line("designed")] } }, follows: [] }],
         });
         const [order] = await reconstructOrdersFromProcessDesign(designed, {
-            ...base,
+            ...OPTS,
             specs: SPECS,
             nodes: () => ({ seller: SELLER_A, payment: 100n, overrides: { [COMMERCE]: { lineItems: [line("chosen")] } } }),
         });
@@ -187,7 +168,7 @@ describe("reconstructOrdersFromProcessDesign — the edges of each check", () =>
             agreements: [{ id: "merchant", clauses: { [COMMERCE]: { lineItems: [line("designed")], kept: true } }, follows: [] }],
         });
         const [order] = await reconstructOrdersFromProcessDesign(designed, {
-            ...base,
+            ...OPTS,
             nodes: () => ({ seller: SELLER_A, payment: 100n, overrides: { [COMMERCE]: { lineItems: [line("chosen")] } } }),
         });
         expect(order!.agreement.buyer).toBe(BUYER);

@@ -46,9 +46,13 @@ const seller = privateKeyToAccount(ANVIL_KEYS[1]);
 const third = privateKeyToAccount(ANVIL_KEYS[3]);
 
 
-/** The golden order between `buyer` and `seller`, with a private clause. */
-const order = (): string =>
-    goldenOrderWithPrivateClause({ doorAddress: PRIVATE_ADDRESS }, { buyer: buyer.address, seller: seller.address });
+/** The golden order between `b` and `s`, the buyer and the seller unless named, with a private clause. */
+const order = (b: Address = buyer.address, s: Address = seller.address): string =>
+    goldenOrderWithPrivateClause({ doorAddress: PRIVATE_ADDRESS }, { buyer: b, seller: s });
+
+/** `payload` sealed to `recipient`'s `key`, with no reply key: the order, to the seller, unless named. */
+const seal = (key: { publicKeyHex: string }, payload = order(), recipient: Address = seller.address) =>
+    sealOrder({ recipientAddress: recipient, recipientPublicKeyHex: key.publicKeyHex, payload });
 
 const orderHashOf = (serialized: string) =>
     computeOrderHash(deserializeCommitmentPayload(serialized).commitment, DEPLOYMENT.chainId, DEPLOYMENT.contract);
@@ -74,7 +78,7 @@ async function signedReply(
 /** `payload` sealed to a fresh key of `recipient`: the key and the message. */
 async function sealedTo(recipient: Address, payload: string) {
     const key = generateOrderKeypair();
-    const message = await sealOrder({ recipientAddress: recipient, recipientPublicKeyHex: key.publicKeyHex, payload });
+    const message = await seal(key, payload, recipient);
     return { key, message };
 }
 /** `message` opened by `recipient`, the seller unless named, under the tests' deployment. */
@@ -123,8 +127,8 @@ describe("sealed order — the round trip", () => {
 
     it("each order draws a fresh random thread id, never the order hash", async () => {
         const key = generateOrderKeypair();
-        const a = await sealOrder({ recipientAddress: seller.address, recipientPublicKeyHex: key.publicKeyHex, payload: order() });
-        const b = await sealOrder({ recipientAddress: seller.address, recipientPublicKeyHex: key.publicKeyHex, payload: order() });
+        const a = await seal(key);
+        const b = await seal(key);
         expect(a.threadId).toMatch(/^0x[0-9a-f]{64}$/);
         expect(a.threadId).not.toBe(b.threadId);
         expect(a.threadId).not.toBe(orderHashOf(order()));
@@ -237,24 +241,24 @@ describe("sealed order — the reply key's kind is its own", () => {
 describe("sealed order — the recipient refuses", () => {
     it("an order that names it as neither buyer nor seller", async () => {
         const key = generateOrderKeypair();
-        const message = await sealOrder({ recipientAddress: third.address, recipientPublicKeyHex: key.publicKeyHex, payload: order() });
+        const message = await seal(key, order(), third.address);
         expect(await refusalOf(openAs(message, key.privateKeyHex, third.address))).toBe("not-a-party");
         // The same order sealed to the seller opens.
-        const toSeller = await sealOrder({ recipientAddress: seller.address, recipientPublicKeyHex: key.publicKeyHex, payload: order() });
+        const toSeller = await seal(key);
         expect((await openAs(toSeller, key.privateKeyHex)).counterparty).toBe(buyer.address);
     });
 
     it("a payload that is not an order", async () => {
         const key = generateOrderKeypair();
         for (const payload of ["not json", "{}", JSON.stringify({ commitment: { buyer: "nobody", seller: seller.address } })]) {
-            const message = await sealOrder({ recipientAddress: seller.address, recipientPublicKeyHex: key.publicKeyHex, payload });
+            const message = await seal(key, payload);
             expect(await refusalOf(openAs(message, key.privateKeyHex))).toBe("not-an-order");
         }
     });
 
     it("a message whose thread id, temporary key or type is not in its one spelling", async () => {
         const key = generateOrderKeypair();
-        const good = await sealOrder({ recipientAddress: seller.address, recipientPublicKeyHex: key.publicKeyHex, payload: order() });
+        const good = await seal(key);
         const variants: Record<string, unknown>[] = [
             { ...good, threadId: good.threadId.toUpperCase().replace("0X", "0x") },
             { ...good, threadId: good.threadId.slice(2) },
@@ -272,7 +276,7 @@ describe("sealed order — the size bound", () => {
     /** A real message, serialized, padded with JSON whitespace to `bytes`. */
     async function messageOfLength(bytes: number): Promise<{ wire: string; message: SealedCommitmentPayloadMessage }> {
         const key = generateOrderKeypair();
-        const message = await sealOrder({ recipientAddress: seller.address, recipientPublicKeyHex: key.publicKeyHex, payload: order() });
+        const message = await seal(key);
         const json = serializeSealedOrderMessage(message);
         return { wire: json + " ".repeat(bytes - json.length), message };
     }
@@ -302,7 +306,7 @@ describe("sealed order — the size bound", () => {
 
     it("the sealed bytes of a message handed in as an object are bounded before they are decrypted", async () => {
         const key = generateOrderKeypair();
-        const good = await sealOrder({ recipientAddress: seller.address, recipientPublicKeyHex: key.publicKeyHex, payload: order() });
+        const good = await seal(key);
         const message = { ...good, sealedB64: "A".repeat(MAX_SEALED_ORDER_MESSAGE_BYTES + 1) };
         expect(await refusalOf(openAs(message, key.privateKeyHex))).toBe("too-large");
     });
@@ -323,22 +327,13 @@ describe("sealed order — the size bound", () => {
     it("an order one byte over MAX_COMMITMENT_PAYLOAD_BYTES is not sealed; one at the cap is, within the message bound", async () => {
         const key = generateOrderKeypair();
         const atCap = "\"".repeat(MAX_COMMITMENT_PAYLOAD_BYTES);
-        const message = await sealOrder({ recipientAddress: seller.address, recipientPublicKeyHex: key.publicKeyHex, payload: atCap });
+        const message = await seal(key, atCap);
         expect(new TextEncoder().encode(serializeSealedOrderMessage(message)).byteLength).toBeLessThanOrEqual(MAX_SEALED_ORDER_MESSAGE_BYTES);
-        await expect(sealOrder({
-            recipientAddress: seller.address, recipientPublicKeyHex: key.publicKeyHex, payload: atCap + "\"",
-        })).rejects.toThrow(/MAX_COMMITMENT_PAYLOAD_BYTES/);
+        await expect(seal(key, atCap + "\"")).rejects.toThrow(/MAX_COMMITMENT_PAYLOAD_BYTES/);
     });
 });
 
 describe("sealed order — the edges of each check", () => {
-    /** The golden order with `b` as its buyer and `s` as its seller. */
-    const orderBetween = (b: Address, s: Address): string => {
-        const p = deserializeCommitmentPayload(order());
-        p.commitment.buyer = b;
-        p.commitment.seller = s;
-        return serializeCommitmentPayload(p);
-    };
     const malformed = expect.objectContaining({ refusal: "malformed" });
 
     it("the message bound is 1,402,235 bytes", () => {
@@ -423,12 +418,12 @@ describe("sealed order — the edges of each check", () => {
         };
         // A stranger above both parties, between them, and below both, with the buyer on either side of the seller.
         for (const [b, s, stranger] of [[low, mid, high], [mid, low, high], [low, high, mid], [high, low, mid], [mid, high, low], [high, mid, low]]) {
-            expect(await refusalOf(open(orderBetween(b, s), stranger))).toBe("not-a-party");
+            expect(await refusalOf(open(order(b, s), stranger))).toBe("not-a-party");
         }
         // Each party, with the buyer sorting below the seller and above it.
         for (const [b, s] of [[low, high], [high, low]]) {
-            expect((await open(orderBetween(b, s), s)).counterparty).toBe(b);
-            expect((await open(orderBetween(b, s), b)).counterparty).toBe(s);
+            expect((await open(order(b, s), s)).counterparty).toBe(b);
+            expect((await open(order(b, s), b)).counterparty).toBe(s);
         }
     });
 

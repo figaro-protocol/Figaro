@@ -26,12 +26,9 @@ import { ATTESTATION_COORDINATOR_ABI, CORE_ABI } from "../src/abis.js";
 import { buildSignedClauseInclusionProof, hashClauseData } from "../src/agreement.js";
 import { publicForm } from "../src/projection.js";
 import { fieldCarriesPrivate } from "../src/clauses/spec.js";
-import { keyOf, specSourceFromFixtures, specSourceWithRegistrations, viewOf, BLINDING_FIELD } from "./specFixtures.js";
-import { hydrateAuthored } from "./hydrate.js";
-import { DEADLINE, SELLER, buyerW, itemLine } from "./offerHandshake.js";
+import { specSourceFromFixtures, specSourceWithRegistrations, viewOf, BLINDING_FIELD } from "./specFixtures.js";
+import { buyerW, offerWithClause } from "./offerHandshake.js";
 import { MADE_UP_SIG as SIG } from "./madeUpCommitment.js";
-import { CORE, TOKEN, CHAIN_ID } from "./parties.js";
-
 
 /** A clause no one has seen, whose committed set is private: the code that
  *  opens the gate where the goods are handed over. */
@@ -46,23 +43,12 @@ const HANDOVER = viewOf({
     ],
 });
 const PRIVATE_KEY = HANDOVER.clauseKey;
-const COMMERCE = keyOf("figaro-commerce");
 const SPECS = specSourceWithRegistrations(specSourceFromFixtures(["figaro-commerce"]), [HANDOVER]);
 /** The private value: a string no other byte of a payload carries. */
 const GATE_CODE = "Gate code 4471, behind the bakery";
 
 async function signedOffer(): Promise<CommitmentPayload> {
-    const design = hydrateAuthored({
-        agreements: [{ id: "agreement-0", clauses: { [COMMERCE]: {}, [PRIVATE_KEY]: {} }, follows: [] }],
-    });
-    return buildBuyerOffer(buyerW, {
-        processDesign: design, seller: SELLER.address, token: TOKEN, payment: 500n, chainId: CHAIN_ID, core: CORE,
-        deadline: DEADLINE, specs: SPECS,
-        overrides: {
-            [COMMERCE]: itemLine(500n),
-            [PRIVATE_KEY]: { gateCode: GATE_CODE },
-        },
-    });
+    return buildBuyerOffer(buyerW, offerWithClause(PRIVATE_KEY, { gateCode: GATE_CODE }, 500n, SPECS));
 }
 
 /** Every value the agreement carries in a field its spec marks private

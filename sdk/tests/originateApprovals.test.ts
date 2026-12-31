@@ -6,13 +6,13 @@
 import { describe, it, expect } from "vitest";
 import { maxUint256, type Address, type Hex, type PublicClient, type WalletClient } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { buildBuyerOffer, buildChainOffers, counterSignOffer, makeSellerOfferHandler, originateChain, originateProcess, type ChainNodeSpec, type OfferPolicy } from "../src/agent/originate.js";
+import { buildBuyerOffer, buildChainOffers, counterSignOffer, makeSellerOfferHandler, originateChain, originateProcess, type ChainNodeSpec } from "../src/agent/originate.js";
 import { InProcessChannel, type CommitmentPayload } from "../src/agent/coordination.js";
 import { MULTICALL3_ADDRESS } from "../src/orderFee.js";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
 import { hydrateAuthored, profileBinding } from "./hydrate.js";
 import { FEE_DAO } from "./madeUpCommitment.js";
-import { BUYER, CTX, DEADLINE, buyerW, walletOf } from "./offerHandshake.js";
+import { BUYER, COMMERCE_DESIGN as single, CTX, DEADLINE, SUB_ORDER_POLICY as policy, buyerW, walletOf } from "./offerHandshake.js";
 import { CHAIN_ID, CORE, TOKEN } from "./parties.js";
 import { keyOf, specSourceFromFixtures } from "./specFixtures.js";
 
@@ -25,7 +25,6 @@ const design = hydrateAuthored({
         { id: "agreement-2", clauses: { [keyOf("figaro-merchant-process")]: {} }, follows: ["agreement-0"] },
     ],
 });
-const single = hydrateAuthored({ agreements: [{ id: "agreement-0", clauses: { [keyOf("figaro-commerce")]: {} }, follows: [] }] });
 const SPECS = specSourceFromFixtures(["figaro-commerce", "figaro-courier-process", "figaro-merchant-process"]);
 const meal = { [keyOf("figaro-commerce")]: { lineItems: [{ itemId: "m", name: "Meal", quantity: 1, unitPrice: "1000" }] } };
 const nodes: ChainNodeSpec[] = [
@@ -33,7 +32,6 @@ const nodes: ChainNodeSpec[] = [
     { nodeId: "agreement-1", seller: S1.address, payment: 500n },
     { nodeId: "agreement-2", seller: S1.address, payment: 300n },
 ];
-const policy: OfferPolicy = { tokenAllowlist: [TOKEN], maxValue: 10_000n };
 const ADDRESSES = { core: CORE, daoTreasury: FEE_DAO } as Parameters<typeof originateProcess>[2];
 
 /** Every seller counter-signs, and approves nothing: the buyer's side is under test. */
