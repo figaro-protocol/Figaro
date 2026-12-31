@@ -11,7 +11,7 @@
  * `WithdrawalRequested` in as `stakeWithdrawn` (the wallet-scoped read KEEPS
  * withdrawn rows, flagged). The article is read from the warm clause-spec cache
  * (`block.design.article`) — never a stored field. Each row is the shared
- * `ReclaimStakeRow` (the registered agreements' row too), which owns its own
+ * `ReclaimStakeRow` under `ReclaimStakeList` (the registered agreements' too), which owns its own
  * `useWithdrawGate({ kind: "clause", clauseKey })`, so the reclaim disables while
  * VERIFIED in-flight trades compose the clause and surfaces the party-private
  * caveat otherwise — the same pattern as ViewProcessDesignClient's reclaim.
@@ -21,16 +21,15 @@
 
 import { useEffect, useRef } from "react";
 import Link from "@/components/shared/Link";
-import { OneAddressList, RegistryListState, type ListedAddress } from "@/components/shared/RegistryListState";
+import { OneAddressList, type ListedAddress } from "@/components/shared/RegistryListState";
 import { useRegistryWriteVersion } from "@/lib/registries/registryWrites";
 import type { RegisteredClauseEvent } from "@/lib/registries/useClauseRegistry";
 import { useRegisteredClausesByWallet } from "@/lib/registries/useRegisterClause";
 import { useWithdrawClause } from "@/lib/registries/useWithdrawStake";
 import { useClauseSpecs } from "@/lib/registries/useClauseSpecs";
-import { ReclaimStakeRow } from "@/components/registries/ReclaimStakeRow";
+import { ReclaimStakeList } from "@/components/registries/ReclaimStakeList";
 import { getClauseSpec } from "@/lib/shared/clauseSpecSource";
 import { truncateHex } from "@/lib/shared/formatHex";
-import { hexEqual } from "@/lib/shared/evm";
 
 export function RegisteredClausesReclaim() {
     return (
@@ -59,11 +58,13 @@ function ClauseReclaimRows({ subject, signer }: ListedAddress) {
     useClauseSpecs();
 
     return (
-        <RegistryListState
+        <ReclaimStakeList
+            family="clause"
             read={read}
-            testId="clauses-reclaim"
-            what="the registered clauses"
-            loading="Loading the registered clauses…"
+            signer={signer}
+            withdraw={withdraw}
+            refetch={refetch}
+            describe={clauseRow}
             empty={!signer ? "This address has registered no clauses." : (
                 <>
                     You haven&apos;t registered any clauses yet. Paste a spec above, or browse the{" "}
@@ -71,50 +72,19 @@ function ClauseReclaimRows({ subject, signer }: ListedAddress) {
                     to see what&apos;s in force.
                 </>
             )}
-        >
-            {(data) => (
-                <ul className="space-y-3" data-testid="clauses-reclaim-list">
-                    {data.map((clause) => (
-                        <ReclaimClauseRow
-                            key={`${clause.clauseKey}-${clause.blockNumber.toString()}`}
-                            clause={clause}
-                            withdraw={withdraw}
-                            onReclaimed={refetch}
-                            signerIsRegistrant={hexEqual(clause.registeredBy, signer)}
-                        />
-                    ))}
-                </ul>
-            )}
-        </RegistryListState>
+        />
     );
 }
 
-function ReclaimClauseRow({
-    clause,
-    withdraw,
-    onReclaimed,
-    signerIsRegistrant,
-}: {
-    clause: RegisteredClauseEvent;
-    withdraw: (key: `0x${string}`) => Promise<unknown>;
-    onReclaimed: () => void;
-    signerIsRegistrant: boolean;
-}) {
-    // The row's labels are the spec's own: a spec that declares no article
-    // shows none, and a spec not resolved names nothing — never a placeholder.
-    const spec = getClauseSpec(clause.clauseKey);
+// The row's labels are the spec's own: a spec that declares no article
+// shows none, and a spec not resolved names nothing — never a placeholder.
+function clauseRow({ clauseKey }: RegisteredClauseEvent) {
+    const spec = getClauseSpec(clauseKey);
     const article = spec?.hints?.article;
-    return (
-        <ReclaimStakeRow
-            family="clause"
-            registrationKey={clause.clauseKey}
-            target={{ kind: "clause", clauseKey: clause.clauseKey }}
-            title={spec?.clauseId ?? truncateHex(clause.clauseKey, { head: 10, tail: 6 })}
-            meta={<>{article && <>article {article}</>}{article && spec && " · "}{spec && <>version {spec.version}</>}</>}
-            stakeWithdrawn={clause.stakeWithdrawn}
-            withdraw={withdraw}
-            onReclaimed={onReclaimed}
-            signerIsRegistrant={signerIsRegistrant}
-        />
-    );
+    return {
+        registrationKey: clauseKey,
+        target: { kind: "clause" as const, clauseKey },
+        title: spec?.clauseId ?? truncateHex(clauseKey, { head: 10, tail: 6 }),
+        meta: <>{article && <>article {article}</>}{article && spec && " · "}{spec && <>version {spec.version}</>}</>,
+    };
 }
