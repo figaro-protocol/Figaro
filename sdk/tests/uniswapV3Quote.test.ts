@@ -26,12 +26,12 @@ import {
     MAX_TICK,
     MIN_SQRT_RATIO,
     MIN_TICK,
+    PoolArithmeticRefused,
     quoteExactOutputFromPools,
     type PoolStart,
     type TickSource,
     type UniswapV3ReadClient,
 } from "../src/uniswap-v3/index.js";
-import { PoolArithmeticRefused } from "../src/uniswap-v3/math.js";
 import { reviveBigints } from "../../test/fixtures/reviveBigints.js";
 
 type Address = `0x${string}`;
@@ -526,5 +526,24 @@ describe("the exported functions, called directly", () => {
     it("amountInForExactOutput refuses ticks that take away more liquidity than there is", async () => {
         const { walk } = madeUpPool(3000, 60, 0, 0n, [{ lower: -60, upper: 60, liquidity: 10n ** 18n }]);
         await expect(walk(false, 10n ** 18n, { liquidity: 1n })).rejects.toThrow(PoolArithmeticRefused);
+    });
+});
+
+describe("a tick source that names no tick further on", () => {
+    it("the refusal is a class the package exports, so a caller can tell it from another error", () => {
+        expect(PoolArithmeticRefused).toBeTypeOf("function");
+    });
+
+    it.each([["upward", false, 0], ["downward", true, 60]] as const)("ends the walk %s with the package's own refusal", async (_name, zeroForOne, named) => {
+        const { start } = madeUpPool(3000, 60, 0, 0n, []);
+        let asked = 0;
+        const stuck: TickSource = {
+            async nextInitializedTickWithinOneWord() {
+                if (++asked > 5) throw new Error("the walk does not end");
+                return [named, false];
+            },
+            liquidityNet: async () => 0n,
+        };
+        await expect(amountInForExactOutput(start, stuck, zeroForOne, 1n)).rejects.toThrow(PoolArithmeticRefused);
     });
 });
