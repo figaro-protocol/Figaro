@@ -43,7 +43,7 @@ import {
     openCeremonyBlob,
     requestCeremonyKey,
     sendCeremonyBlob,
-    type SignChannelAuth,
+    type OrderCeremonyParams,
 } from "./ceremony";
 
 /** The `block.runtime.contentDigest` mark, as the spec loader parses it
@@ -206,14 +206,9 @@ function tryDecodeContentEnvelope(raw: string): ContentEnvelope | null {
  *  same way). Returns the public key sent. */
 export async function requestContentDelivery(
     channel: HandoffChannel,
-    params: { myAddress: string; recipientAddress: string; orderId: string; signAuth: SignChannelAuth },
+    params: OrderCeremonyParams,
 ): Promise<string> {
-    return requestCeremonyKey(channel, {
-        myAddress: params.myAddress,
-        recipientAddress: params.recipientAddress,
-        ceremonyId: contentCeremonyId(params.orderId),
-        signAuth: params.signAuth,
-    });
+    return requestCeremonyKey(channel, { ...params, ceremonyId: contentCeremonyId(params.orderId) });
 }
 
 /** Step 2 — the answering party encrypts the artifact against the
@@ -225,13 +220,9 @@ export async function requestContentDelivery(
  *  channel cap — larger deliverables belong to the clause's other modes. */
 export async function sendContentDelivery(
     channel: HandoffChannel,
-    params: {
-        myAddress: string;
-        recipientAddress: string;
-        orderId: string;
+    params: OrderCeremonyParams & {
         recipientPubKeyHex: string;
         artifact: { name: string; mediaType: string; bytes: Uint8Array };
-        signAuth: SignChannelAuth;
         blinding?: Hex;
     },
 ): Promise<{ blobB64: string; contentHash: `0x${string}` }> {
@@ -249,14 +240,7 @@ export async function sendContentDelivery(
         bytesHex: toHex(bytes),
         ...(params.blinding !== undefined && { blinding: params.blinding }),
     };
-    const { blobB64 } = await sendCeremonyBlob(channel, {
-        myAddress: params.myAddress,
-        recipientAddress: params.recipientAddress,
-        ceremonyId: contentCeremonyId(params.orderId),
-        recipientPubKeyHex: params.recipientPubKeyHex,
-        plain: JSON.stringify(envelope),
-        signAuth: params.signAuth,
-    });
+    const { blobB64 } = await sendCeremonyBlob(channel, { ...params, ceremonyId: contentCeremonyId(params.orderId), plain: JSON.stringify(envelope) });
     return { blobB64, contentHash };
 }
 

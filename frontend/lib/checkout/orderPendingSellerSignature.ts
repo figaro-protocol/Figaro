@@ -65,6 +65,13 @@ export function isCommitmentParty(p: CommitmentPayload, address: string): boolea
     return hexEqual(address, p.commitment.buyer) || hexEqual(address, p.commitment.seller);
 }
 
+/** The one party whose signature the payload carries alone; null when it
+ *  carries both or neither. */
+function soleSigner(p: CommitmentPayload): "buyer" | "seller" | null {
+    if (!!p.buyerSig === !!p.sellerSig) return null;
+    return p.buyerSig ? "buyer" : "seller";
+}
+
 /**
  * Awaiting MY counter-signature: I am a party, the OTHER party has signed, I
  * have not. The seller's /orders pending filter. (A seller-initiated order
@@ -72,10 +79,8 @@ export function isCommitmentParty(p: CommitmentPayload, address: string): boolea
  * parties.)
  */
 export function awaitsMyCounterSign(p: CommitmentPayload, address: string): boolean {
-    const isSeller = hexEqual(address, p.commitment.seller);
-    const isBuyer = hexEqual(address, p.commitment.buyer);
-    return (isSeller && !!p.buyerSig && !p.sellerSig)
-        || (isBuyer && !!p.sellerSig && !p.buyerSig);
+    const signed = soleSigner(p);
+    return signed !== null && hexEqual(address, p.commitment[signed === "buyer" ? "seller" : "buyer"]);
 }
 
 /**
@@ -83,10 +88,8 @@ export function awaitsMyCounterSign(p: CommitmentPayload, address: string): bool
  * outbound view (the order I placed, still in flight). Dual of the above.
  */
 export function awaitsCounterpartySignature(p: CommitmentPayload, address: string): boolean {
-    const isSeller = hexEqual(address, p.commitment.seller);
-    const isBuyer = hexEqual(address, p.commitment.buyer);
-    return (isBuyer && !!p.buyerSig && !p.sellerSig)
-        || (isSeller && !!p.sellerSig && !p.buyerSig);
+    const signed = soleSigner(p);
+    return signed !== null && hexEqual(address, p.commitment[signed]);
 }
 
 /**

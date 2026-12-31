@@ -49,7 +49,7 @@ import {
     openCeremonyBlob,
     requestCeremonyKey,
     sendCeremonyBlob,
-    type SignChannelAuth,
+    type OrderCeremonyParams,
 } from "./ceremony";
 
 /** The per-order filings ceremony's correlation id — scoped so it never
@@ -174,14 +174,9 @@ export function privateFilingsInPlay(orderHash: string, attestations: readonly F
  *  public key sent. */
 export async function requestPrivateFilings(
     channel: HandoffChannel,
-    params: { myAddress: string; recipientAddress: string; orderId: string; signAuth: SignChannelAuth },
+    params: OrderCeremonyParams,
 ): Promise<string> {
-    return requestCeremonyKey(channel, {
-        myAddress: params.myAddress,
-        recipientAddress: params.recipientAddress,
-        ceremonyId: filingsCeremonyId(params.orderId),
-        signAuth: params.signAuth,
-    });
+    return requestCeremonyKey(channel, { ...params, ceremonyId: filingsCeremonyId(params.orderId) });
 }
 
 /** Step 2 — the attester seals its kept filings of the order to the
@@ -190,13 +185,9 @@ export async function requestPrivateFilings(
  *  and how many entries it carries. */
 export async function sendPrivateFilings(
     channel: HandoffChannel,
-    params: {
-        myAddress: string;
-        recipientAddress: string;
-        orderId: string;
+    params: OrderCeremonyParams & {
         recipientPubKeyHex: string;
         filings: readonly PrivateFiling[];
-        signAuth: SignChannelAuth;
     },
 ): Promise<{ blobB64: string; count: number }> {
     const filings = params.filings
@@ -205,14 +196,7 @@ export async function sendPrivateFilings(
     if (filings.length === 0) throw new Error("No private filing of this order is kept in this browser.");
     const refusal = boundRefusal(filings);
     if (refusal) throw new Error(refusal);
-    const { blobB64 } = await sendCeremonyBlob(channel, {
-        myAddress: params.myAddress,
-        recipientAddress: params.recipientAddress,
-        ceremonyId: filingsCeremonyId(params.orderId),
-        recipientPubKeyHex: params.recipientPubKeyHex,
-        plain: JSON.stringify({ filings }),
-        signAuth: params.signAuth,
-    });
+    const { blobB64 } = await sendCeremonyBlob(channel, { ...params, ceremonyId: filingsCeremonyId(params.orderId), plain: JSON.stringify({ filings }) });
     return { blobB64, count: filings.length };
 }
 

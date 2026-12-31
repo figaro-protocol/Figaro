@@ -17,7 +17,7 @@ import { activeChain } from "@/lib/shared/chains";
 import { pageRpcUrl, publicClient, userRpcOverride } from "@/lib/shared/publicClient";
 import { safeJsonFromResponse, safeJsonParse } from "@/lib/shared/safeJson";
 import {
-    ABSENT, FAILED, PENDING, applyUntilCleanup, present, readNetworkDocument, type NetworkRead,
+    ABSENT, FAILED, PENDING, present, readNetworkDocument, type NetworkRead,
     presentValue,
 } from "@/lib/shared/networkRead";
 import { parseReleaseCodeFile, type ReleaseContract } from "@/lib/shared/releaseCodeFile";
@@ -32,6 +32,7 @@ import {
     readDeployedCode, readEip712Domain, readGatewayRoute, readGetterWord, type CodeReader, type ProxyLocations,
 } from "@/lib/shared/readDeployedCode";
 import { REPOSITORY } from "@/lib/shared/repository";
+import { useNetworkRead } from "@/lib/shared/useNetworkRead";
 import { hostOf } from "@/lib/shared/userEndpoints";
 import { pageDeploymentInput } from "./pageDeployment";
 
@@ -104,6 +105,14 @@ async function fetchJson(url: string): Promise<NetworkRead<unknown>> {
         if (value === null) throw new Error(`${url}: not a JSON answer (${res.status})`);
         return value;
     });
+}
+
+/** Fetch JSON and read it with `parse`; `refused` where it answers null. */
+async function fetchParsed<T>(url: string, parse: (value: unknown) => T | null, refused: NetworkRead<T>): Promise<NetworkRead<T>> {
+    const read = await fetchJson(url);
+    if (read.status !== "present") return read;
+    const parsed = parse(read.value);
+    return parsed ? present(parsed) : refused;
 }
 
 /** Read and parse every release file at `urls`. Absent when none exists;
@@ -194,52 +203,35 @@ export function useReleaseCheck(client: CodeReader = publicClient): ReleaseCheck
     );
     const [origin, setOrigin] = useState<ReleaseOrigin>("site");
 
-    // Each network read is kept beside the inputs it was made for; a read
-    // whose inputs have since changed is pending, never shown.
     const givenDeployment = given.deployment?.trim() ?? null;
     const fetchedDeploymentUrl = givenDeployment !== null && !givenDeployment.startsWith("{") ? givenDeployment : null;
-    const [fetchedDeployment, setFetchedDeployment] = useState<{ url: string; read: NetworkRead<DeploymentInput> } | null>(null);
-    useEffect(() => {
-        if (fetchedDeploymentUrl === null) return;
-        return applyUntilCleanup(fetchJson(fetchedDeploymentUrl), (read) => {
-            const parsed = read.status === "present" ? deploymentInputOf(read.value) : null;
-            setFetchedDeployment({
-                url: fetchedDeploymentUrl,
-                read: read.status === "present" ? (parsed ? present(parsed) : ABSENT) : read.status === "failed" ? FAILED : ABSENT,
-            });
-        });
-    }, [fetchedDeploymentUrl]);
+    const fetchedDeployment = useNetworkRead<DeploymentInput>(
+        fetchedDeploymentUrl === null ? null : [fetchedDeploymentUrl],
+        () => fetchParsed(fetchedDeploymentUrl!, deploymentInputOf, ABSENT),
+    );
     const deployment: NetworkRead<DeploymentInput> = useMemo(() => {
         if (givenDeployment === null) return pageDeployment ? present(pageDeployment) : ABSENT;
         if (fetchedDeploymentUrl === null) {
             const parsed = deploymentInputOf(safeJsonParse<unknown>(givenDeployment));
             return parsed ? present(parsed) : ABSENT;
         }
-        return fetchedDeployment?.url === fetchedDeploymentUrl ? fetchedDeployment.read : PENDING;
+        return fetchedDeployment;
     }, [givenDeployment, fetchedDeploymentUrl, fetchedDeployment, pageDeployment]);
 
     const named = presentValue(deployment)?.releaseCommit ?? null;
-    const releaseInputs = `${origin} ${named ?? ""} ${given.release ?? ""}`;
-    const [releaseResult, setReleaseResult] = useState<{ inputs: string } & Pick<ReleaseSourceRead, "read" | "refused"> | null>(null);
-    useEffect(() => applyUntilCleanup(
-        readReleaseSource(origin, named, given.release),
-        (r) => setReleaseResult({ inputs: releaseInputs, ...r }),
-    ), [origin, named, given.release, releaseInputs]);
-    const release: ReleaseSourceRead = useMemo(() => (releaseResult?.inputs === releaseInputs
-        ? { origin, named, read: releaseResult.read, refused: releaseResult.refused }
-        : { origin, named, read: PENDING, refused: [] }), [releaseResult, releaseInputs, origin, named]);
+    const source = useNetworkRead<Pick<ReleaseSourceRead, "read" | "refused">>(
+        [origin, named, given.release],
+        async () => present(await readReleaseSource(origin, named, given.release)),
+    );
+    const release: ReleaseSourceRead = useMemo(() => ({
+        origin, named, ...(source.status === "present" ? source.value : { read: source, refused: [] }),
+    }), [source, origin, named]);
 
     const chainId = presentValue(deployment)?.chainId ?? activeChain.id;
     const expectedUrl = given.expected ?? `/expected/${chainId}.expected.json`;
-    const [expectedResult, setExpectedResult] = useState<{ url: string; read: NetworkRead<ExpectedValues> } | null>(null);
-    useEffect(() => applyUntilCleanup(fetchJson(expectedUrl), (read) => {
-        const parsed = read.status === "present" ? expectedValuesOf(read.value) : null;
-        setExpectedResult({
-            url: expectedUrl,
-            read: read.status === "present" ? (parsed ? present(parsed) : FAILED) : read.status === "absent" ? ABSENT : FAILED,
-        });
-    }), [expectedUrl]);
-    const expected: NetworkRead<ExpectedValues> = expectedResult?.url === expectedUrl ? expectedResult.read : PENDING;
+    const expected = useNetworkRead<ExpectedValues>(
+        [expectedUrl], () => fetchParsed(expectedUrl, expectedValuesOf, FAILED),
+    );
 
     const otherChain = deployment.status === "present" && deployment.value.chainId !== null && deployment.value.chainId !== activeChain.id
         ? deployment.value.chainId : null;

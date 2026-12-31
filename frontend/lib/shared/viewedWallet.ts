@@ -2,8 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { isValidAddress } from "@/lib/shared/evm";
-
-const subscribeNothing = () => () => {};
+import { subscribeNothing } from "@/lib/shared/subscribeNothing";
 
 function walletFromQuery(): string | undefined {
     const raw = new URLSearchParams(window.location.search).get("wallet");

@@ -51,6 +51,16 @@ async function withCeremonyKeypair<R>(
  *  holds — the sender's identity on an untrusted transport. */
 export type SignChannelAuth = (fields: HandoffMessageFields) => Promise<`0x${string}`>;
 
+/** What every ceremony of one order is given: the two wallets, the order's
+ *  hash and the signing capability. Each ceremony module scopes its own
+ *  correlation id from the hash. */
+export interface OrderCeremonyParams {
+    myAddress: string;
+    recipientAddress: string;
+    orderId: string;
+    signAuth: SignChannelAuth;
+}
+
 /** Send this ceremony's own public key to the counterparty, wallet-signed. */
 async function sendOwnPubkey(
     channel: HandoffChannel,
