@@ -1,4 +1,6 @@
 import fc from "fast-check";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
     safeRegexTest,
@@ -435,5 +437,31 @@ describe("outside printable ASCII", () => {
 
     it("reads `.` as each ASCII code but the newline", () => {
         expect(matched("^.$")).toEqual(ascii.filter((code) => code !== 0x0a));
+    });
+});
+
+describe("the edges the published format states", () => {
+    it("counts an empty value as one unit long, so a list of them is bounded", () => {
+        // Size 4,096, and it matches the empty text.
+        const spec = parsedSpecWith([{ name: "v", type: "array", required: true, items: { type: "string", pattern: "(?:a{0,31}){64}" } }]);
+        const empties = (count: number) => validateContent({ v: Array.from({ length: count }, () => "") }, spec);
+        expect(empties(4096).ok).toBe(true);
+        expect(narrow(empties(4097), "ok", false).errors).toEqual([{ path: "$", message: "content too long for its patterns" }]);
+    });
+
+    it.each(["[!-&&a]", "[a!-&&]", "[!-~~]", "[a-~~b]"])("refuses the class %s, whose range ends on a doubled character", (pattern) => {
+        expect(isPortablePattern(pattern)).toBe(false);
+    });
+
+    it.each(["[!-&a]", "[&a&]", "[a-~]"])("takes the class %s, which doubles none", (pattern) => {
+        expect(isPortablePattern(pattern)).toBe(true);
+    });
+
+    it("the published format names every punctuation character whose escape is refused", () => {
+        const punctuation = Array.from({ length: 95 }, (_, i) => String.fromCharCode(0x20 + i)).filter((c) => !/[A-Za-z0-9 ]/.test(c));
+        const refused = punctuation.filter((c) => !isPortablePattern(`\\${c}`));
+        const format = readFileSync(path.resolve(__dirname, "../../src/clauses/clause-spec.schema.json"), "utf8");
+        expect(refused).toEqual(["<", ">", "_"]);
+        expect(format).toContain(`escaped punctuation other than ${refused.slice(0, 2).map((c) => `'${c}'`).join(", ")} and '${refused[2]}'`);
     });
 });
