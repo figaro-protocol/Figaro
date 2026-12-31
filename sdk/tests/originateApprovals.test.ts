@@ -15,6 +15,7 @@ import { FEE_DAO } from "./madeUpCommitment.js";
 import { BUYER, COMMERCE_DESIGN as single, CTX, DEADLINE, SUB_ORDER_POLICY as policy, buyerW, walletOf } from "./offerHandshake.js";
 import { CHAIN_ID, CORE, TOKEN } from "./parties.js";
 import { keyOf, specSourceFromFixtures } from "./specFixtures.js";
+import { word } from "./hex.js";
 
 const S0 = privateKeyToAccount(ANVIL_KEYS[1]);
 const S1 = privateKeyToAccount(ANVIL_KEYS[2]);
@@ -95,7 +96,7 @@ function standIn(opts: {
         ...party,
         writeContract: async (a: { address: Address; functionName: string; args: readonly unknown[] }) => {
             const n = sent.length;
-            const hash = `0x${(n + 1).toString(16).padStart(64, "0")}` as Hex;
+            const hash = word(n + 1);
             const approval = a.functionName === "approve";
             const record: Sent = { to: a.address, functionName: a.functionName, ...(approval ? { value: a.args[1] as bigint } : {}) };
             sent.push(record);
@@ -123,7 +124,7 @@ describe("the buyer's approval of its bond", () => {
         const out = await originateProcess(wallet, publicClient, ADDRESSES, one);
         expect(approvals(sent)).toEqual([2000n]);
         expect(sent.map((s) => s.to)).toEqual([TOKEN, MULTICALL3_ADDRESS]);
-        expect(out?.hash).toBe(`0x${"2".padStart(64, "0")}`);
+        expect(out?.hash).toBe(word(2));
     });
 
     it("adds its bond to a standing allowance", async () => {

@@ -41,15 +41,15 @@ import {
     deserializeCommitmentPayload,
     MAX_COMMITMENT_PAYLOAD_BYTES,
 } from "../src/agent/coordination.js";
-import { ANVIL_ACCOUNTS, ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
-import { CHAIN_ID } from "./parties.js";
+import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
+import { CHAIN_ID, SELLER as OTHER, SELLER2 as SELLER } from "./parties.js";
 
-const SELLER = ANVIL_ACCOUNTS[16];
 /** The seller's wallet, which signs its published sealing key. */
 const SELLER_ACCOUNT = privateKeyToAccount(ANVIL_KEYS[16]);
-const OTHER = ANVIL_ACCOUNTS[1];
 /** The thread id each test message travels on, sealed inside it. */
 const THREAD = "0x" + "1a".repeat(32);
+/** A thread id no test message is sealed under. */
+const OTHER_THREAD = "0x" + "2b".repeat(32);
 
 /** The blinding value of the private clause's set: private terms, as the door-grade address is. */
 const BLINDING = "0x9f3c1d2e4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0";
@@ -202,8 +202,7 @@ describe("handoff sealing — refusals", () => {
     it("sealed bytes opened under another thread id than the one sealed inside are refused", async () => {
         const recipient = generateOrderKeypair();
         const sealed = await seal(recipient.publicKeyHex, "order");
-        const moved = "0x" + "2b".repeat(32);
-        expect(await refusalOf(open(sealed, recipient.privateKeyHex, { threadId: moved }))).toBe("wrong-thread");
+        expect(await refusalOf(open(sealed, recipient.privateKeyHex, { threadId: OTHER_THREAD }))).toBe("wrong-thread");
         expect((await open(sealed, recipient.privateKeyHex)).payload).toBe("order");
     });
 
@@ -376,7 +375,7 @@ describe("handoff sealing — the construction", () => {
         // The lower key named to the holder of the higher one.
         expect(await refusalOf(open(await sealRaw(other.publicKeyHex, JSON.stringify(base)), other.privateKeyHex))).toBe("wrong-key");
         expect(await openRaw(JSON.stringify({ ...base, v: 1 }))).toBe("wrong-version");
-        expect(await openRaw(JSON.stringify({ ...base, thread: "0x" + "2b".repeat(32) }))).toBe("wrong-thread");
+        expect(await openRaw(JSON.stringify({ ...base, thread: OTHER_THREAD }))).toBe("wrong-thread");
         expect(await openRaw(JSON.stringify({ ...base, thread: 7 }))).toBe("malformed");
         expect(await openRaw(JSON.stringify({ v: 2, recipient: base.recipient, recipientKey: base.recipientKey, payload: "order" }))).toBe("malformed");
         expect(await openRaw("not json")).toBe("malformed");

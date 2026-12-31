@@ -5,9 +5,9 @@ import {
     type MemberCatalogMetadata,
 } from "../src/memberCatalog.js";
 import { keyOf } from "./specFixtures.js";
-import { ANVIL_ACCOUNTS } from "../../test/fixtures/anvilAccounts.js";
+import { SELLER } from "./parties.js";
 
-const subjectAddress = ANVIL_ACCOUNTS[1];
+const subjectAddress = SELLER;
 
 const VALID_DOC: MemberCatalogMetadata = {
     subjectAddress,

@@ -5,6 +5,7 @@ import { OrderState } from "../src/types.js";
 import { narrow } from "../../test/fixtures/narrow.js";
 import type { Hex, Address } from "../src/types.js";
 import { BUYER, SELLER, SELLER2, TOKEN, PROCESS_ID, ORDER_HASH } from "./parties.js";
+import { word } from "./hex.js";
 
 const OH2 = "0x0000000000000000000000000000000000000000000000000000000000000020" as Hex;
 
@@ -138,7 +139,7 @@ describe("proposeInitiations", () => {
         expect(inits[0].processDesignHash).toBe(COMP);
         expect(inits[0].contentURI).toBe("ipfs://design");
         // No process exists yet — FigaroCore derives the id at root commit.
-        expect(inits[0].processId).toBe(`0x${"0".repeat(64)}`);
+        expect(inits[0].processId).toBe(word(0));
     });
 
     it("proposes nothing when no process designs are discovered", () => {

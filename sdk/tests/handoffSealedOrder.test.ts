@@ -40,6 +40,7 @@ import { computeOrderHash } from "../src/commitments.js";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
 import { DEPLOYMENT, VERIFIER } from "./parties.js";
 import { PRIVATE_ADDRESS, goldenOrderWithPrivateClause, refusalOf } from "./sealingKeyFixtures.js";
+import { upperHex } from "./hex.js";
 
 const buyer = privateKeyToAccount(ANVIL_KEYS[0]);
 const seller = privateKeyToAccount(ANVIL_KEYS[1]);
@@ -49,6 +50,9 @@ const third = privateKeyToAccount(ANVIL_KEYS[3]);
 /** The golden order between `b` and `s`, the buyer and the seller unless named, with a private clause. */
 const order = (b: Address = buyer.address, s: Address = seller.address): string =>
     goldenOrderWithPrivateClause({ doorAddress: PRIVATE_ADDRESS }, { buyer: b, seller: s });
+
+/** The time the reply keys and the messages carry. */
+const ts = 1_700_000_000_000;
 
 /** `payload` sealed to `recipient`'s `key`, with no reply key: the order, to the seller, unless named. */
 const seal = (key: { publicKeyHex: string }, payload = order(), recipient: Address = seller.address) =>
@@ -64,7 +68,6 @@ async function signedReply(
     publicKeyHex: string,
     over: { orderHash?: `0x${string}`; recipient?: Address; claimedSender?: Address; deployment?: HandoffDeployment } = {},
 ): Promise<SealedReplyKey> {
-    const ts = 1_700_000_000_000;
     const sig = await signer.signTypedData(sealedReplyKeyTypedData({
         orderHash: over.orderHash ?? orderHashOf(order()),
         sender: signer.address,
@@ -204,7 +207,6 @@ describe("sealed order — the reply key's kind is its own", () => {
 
     it("a key-exchange offer the buyer signed over the same order, recipient and key is not a reply key", async () => {
         const key = generateOrderKeypair();
-        const ts = 1_700_000_000_000;
         const offerSig = await buyer.signTypedData(handoffMessageTypedData({
             kind: "ECDH_PUBKEY", ceremony: orderHash(), sender: buyer.address, recipient: seller.address, ts, body: key.publicKeyHex,
         }, DEPLOYMENT));
@@ -260,7 +262,7 @@ describe("sealed order — the recipient refuses", () => {
         const key = generateOrderKeypair();
         const good = await seal(key);
         const variants: Record<string, unknown>[] = [
-            { ...good, threadId: good.threadId.toUpperCase().replace("0X", "0x") },
+            { ...good, threadId: upperHex(good.threadId) },
             { ...good, threadId: good.threadId.slice(2) },
             { ...good, threadId: orderHashOf(order()).slice(0, 10) },
             { ...good, encapsulatedKeyHex: "0x" + good.encapsulatedKeyHex },

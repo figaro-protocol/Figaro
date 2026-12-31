@@ -8,6 +8,7 @@ import {
 } from "../src/derive/statements.js";
 import { calculateBonds, calculateResolution } from "../src/bonds.js";
 import { OrderState } from "../src/types.js";
+import { upperHex } from "./hex.js";
 
 const BUYER = "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const SELLER = "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
@@ -121,7 +122,7 @@ describe("projectFinancialStatements: the wallet scope", () => {
     });
 
     it("compares the wallet without regard to case", () => {
-        const s = projectFinancialStatements(processB(OrderState.Resolved), { kind: "wallet", wallet: SELLER.toUpperCase().replace("0X", "0x") });
+        const s = projectFinancialStatements(processB(OrderState.Resolved), { kind: "wallet", wallet: upperHex(SELLER) });
         expect(row(s, TOKEN, "Payments paid (ΣP resolved)")).toBe(40n);
     });
 
@@ -192,7 +193,7 @@ describe("projectFinancialStatements: the order fee, in ETH and apart from every
     /** The buyer sent the first commit and the second seller its own. */
     const paid = () => [
         order({ orderHash: "0xa1", orderFee: { payer: BUYER, amount: FEE } }),
-        order({ orderHash: "0xa2", seller: SELLER2, payment: 150n, runningTotal: 250n, orderFee: { payer: SELLER2.toUpperCase().replace("0X", "0x"), amount: FEE / 2n } }),
+        order({ orderHash: "0xa2", seller: SELLER2, payment: 150n, runningTotal: 250n, orderFee: { payer: upperHex(SELLER2), amount: FEE / 2n } }),
     ];
 
     it("counts a fee to the account that paid it, whichever side of the order it holds", () => {

@@ -5,6 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { APPROVE_SELECTOR, parseAmount, validatePolicy } from "../src/signer/policy.js";
 import { CHAIN_ID, CORE, RETIRED_VERIFIER, TOKEN, VERIFIER as OTHER } from "./parties.js";
+import { upperHex } from "./hex.js";
 
 const lower = (s: string) => s.toLowerCase();
 
@@ -83,7 +84,7 @@ describe("signer policy — each defect by its one error", () => {
         const set = (value: unknown) => (p: Raw) => { (p as Record<string, unknown>).retiredBatchVerifiers = value; };
         expect(errorsOf(set("x"))).toEqual(["retiredBatchVerifiers must be an array of addresses when present"]);
         expect(errorsOf(set(["0x12"]))).toEqual(["retiredBatchVerifiers: not an address: 0x12"]);
-        expect(errorsOf(set([CORE.toUpperCase().replace("0X", "0x")]))).toEqual([`retiredBatchVerifiers: ${CORE.toUpperCase().replace("0X", "0x")} is also in verifyingContracts`]);
+        expect(errorsOf(set([upperHex(CORE)]))).toEqual([`retiredBatchVerifiers: ${upperHex(CORE)} is also in verifyingContracts`]);
     });
 
     it("replaced verifiers in lowercase, once each, and no list when there is none", () => {

@@ -20,6 +20,10 @@ type Hex = `0x${string}`;
 
 /** The local chain's id. */
 export const CHAIN_ID = 31337;
+/** Sepolia's id: the chain the tests that name a second one use. */
+export const SEPOLIA_CHAIN_ID = 11155111;
+/** A commit deadline, and an offer's: far ahead of every clock the tests set. */
+export const DEADLINE = 1_900_000_000n;
 
 export const CORE: Address = "0x5FbDB2315678afecb367f032d93F642f64180aa3";
 export const TOKEN: Address = "0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512";

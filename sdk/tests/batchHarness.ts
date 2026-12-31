@@ -34,6 +34,7 @@ import {
 import { RESOLVE_PROCESS_TYPES } from "../src/commitments.js";
 import type { SequencerClient } from "../src/agent/sequencer.js";
 import { CHAIN_ID } from "./parties.js";
+import { word } from "./hex.js";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../..");
 
@@ -136,7 +137,7 @@ export function loadRuntimeBytecode(contractPath: string): Hex {
 
 export function computeGenesisRoot(): Hex {
     // The guest's state tree over no entries (`prover/lib/src/state_tree.rs`).
-    return `0x${"00".repeat(32)}`;
+    return word(0);
 }
 
 // ── The stack ───────────────────────────────────────────────────────────────
@@ -473,7 +474,7 @@ export async function signRootOrder(
     const { verifier, token, payment, checkoutHash, salt } = order;
     const { commitment, typedData } = buildCommitment(
         {
-            processId: `0x${"00".repeat(32)}`,
+            processId: word(0),
             buyer: buyer.account.address,
             seller: seller.account.address,
             token,

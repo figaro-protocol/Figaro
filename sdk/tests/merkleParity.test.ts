@@ -56,7 +56,7 @@ import { agreementArb } from "./propertyArbs.js";
 import { agreementHashOf, processDesignHashOf, type RegisteredAgreement } from "../src/process.js";
 import { PROCESS_DESIGN_THREE, REGISTERED_DESIGN, REGISTERED_ONE, REGISTERED_THREE } from "./processDesignVectors.js";
 import { VECTOR_BUYER, VECTOR_SELLER } from "./parties.js";
-import { frozenFixture } from "./harvest.js";
+import { frozenFixture, fixtureText } from "./harvest.js";
 import { keccak256, toBytes, type Hex } from "viem";
 
 const FUZZ_PATH = path.resolve(__dirname, "../../test/fixtures/streams/agreements.json");
@@ -156,7 +156,7 @@ describe("Merkle parity vectors — the three-way lock", () => {
             const generated = buildGenerated(seed, count);
             expect(generated.agreementCount).toBe(count);
             mkdirSync(path.dirname(FUZZ_PATH), { recursive: true });
-            writeFileSync(FUZZ_PATH, `${JSON.stringify(generated, null, 4)}\n`);
+            writeFileSync(FUZZ_PATH, fixtureText(generated));
         });
         return;
     }

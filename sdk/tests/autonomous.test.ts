@@ -9,6 +9,7 @@ import { OrderState } from "../src/types.js";
 import type { Order, Commitment, FigaroAddresses, Address, Hex } from "../src/types.js";
 import type { InitiateProcessAction, ResolveProcessAction, AttestAction } from "../src/agent/proposer.js";
 import { CORE, BUYER, SELLER, TOKEN, CHAIN_ID, COORDINATOR, LOW_ADDRESS, VERIFIER } from "./parties.js";
+import { word } from "./hex.js";
 
 const AGREEMENT = "0x00000000000000000000000000000000000000000000000000000000000a9ee1" as Hex;
 const PROCESS = "0x0000000000000000000000000000000000000000000000000000000000000009" as Hex;
@@ -140,7 +141,7 @@ describe("executeAction — honest input gates (never fabricate)", () => {
     it("files attest-as-seller against the target order alone, the seller's own order", async () => {
         const action: AttestAction = { type: "attest-as-seller", description: "", processId: PROCESS, attester: SELLER, orderHashes: [] };
         const target = orderToCommitment(mkOrder());
-        const attestation = { target, clauseId: CLAUSE_ID, stage: 1, clauseDataHash: `0x${"00".repeat(32)}` as Hex, proof: [], contentRef: `0x${"00".repeat(32)}` as Hex };
+        const attestation = { target, clauseId: CLAUSE_ID, stage: 1, clauseDataHash: word(0), proof: [], contentRef: word(0) };
         const { wallet: sellerWallet, calls } = recordingWallet({ address: SELLER });
         const withCoordinator: FigaroAddresses = { core: CORE, attestationCoordinator: COORDINATOR };
         await executeAction(sellerWallet, pub, withCoordinator, action, { attestation });
@@ -151,7 +152,7 @@ describe("executeAction — honest input gates (never fabricate)", () => {
 
     it("throws on attest when the coordinator address is unconfigured", async () => {
         const action: AttestAction = { type: "attest-as-buyer", description: "", processId: PROCESS, attester: BUYER, orderHashes: [] };
-        const attestation = { target: orderToCommitment(mkOrder()), clauseId: CLAUSE_ID, stage: 1, clauseDataHash: `0x${"00".repeat(32)}` as Hex, proof: [], contentRef: `0x${"00".repeat(32)}` as Hex };
+        const attestation = { target: orderToCommitment(mkOrder()), clauseId: CLAUSE_ID, stage: 1, clauseDataHash: word(0), proof: [], contentRef: word(0) };
         await expect(executeAction(wallet, pub, addresses, action, { attestation })).rejects.toThrow(/attestationCoordinator/i);
     });
 });

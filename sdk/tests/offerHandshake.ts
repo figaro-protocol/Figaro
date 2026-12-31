@@ -17,7 +17,7 @@ import type { OfferResponderOptions } from "../src/agent/sealedOffer.js";
 import { generateOrderKeypair } from "../src/handoff/index.js";
 import { parseMemberProfileDocument, type MemberProfileReader } from "../src/memberProfile.js";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
-import { CHAIN_ID, CORE, DEPLOYMENT, TOKEN } from "./parties.js";
+import { CHAIN_ID, CORE, DEADLINE, DEPLOYMENT, TOKEN } from "./parties.js";
 import { hydrateAuthored, profileBinding } from "./hydrate.js";
 import { signedKeyFieldFor } from "./sealingKeyFixtures.js";
 import { keyOf, specSourceFromFixtures } from "./specFixtures.js";
@@ -70,7 +70,7 @@ export const buyerW = walletOf(BUYER);
 export const sellerW = walletOf(SELLER);
 
 /** The commit deadline the offers carry, and the chain's time an hour before it. */
-export const DEADLINE = 1_900_000_000n;
+export { DEADLINE };
 export const CHAIN_NOW = DEADLINE - 3600n;
 /** What a seller's leg is told of the chain: the deployment and that time. */
 export const CTX = { chainId: CHAIN_ID, core: CORE, chainNow: CHAIN_NOW };

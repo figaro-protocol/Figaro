@@ -13,7 +13,8 @@ import {
     computeCommitmentProcessId,
 } from "../src/commitments.js";
 import type { Address, Hex, EIP712Domain, Commitment } from "../src/types.js";
-import { BUYER, SELLER, TOKEN, CHAIN_ID } from "./parties.js";
+import { BUYER, SELLER, TOKEN, CHAIN_ID, DEADLINE } from "./parties.js";
+import { word } from "./hex.js";
 
 const CORE_ADDR = "0x1234567890abcdef1234567890abcdef12345678" as Address;
 const AGREEMENT = "0x0000000000000000000000000000000000000000000000000000000000000001" as Hex;
@@ -45,7 +46,7 @@ describe("buildCommitment", () => {
     const domain: EIP712Domain = buildDomain(CHAIN_ID, CORE_ADDR);
     /** A root order of 1,000 between the buyer and the seller. */
     const params = {
-        processId: "0x0000000000000000000000000000000000000000000000000000000000000000" as Hex,
+        processId: word(0),
         buyer: BUYER,
         seller: SELLER,
         token: TOKEN,
@@ -64,7 +65,7 @@ describe("buildCommitment", () => {
             domain,
         );
 
-        expect(commitment.processId).toBe("0x0000000000000000000000000000000000000000000000000000000000000000");
+        expect(commitment.processId).toBe(word(0));
         expect(commitment.buyer).toBe(BUYER);
         expect(commitment.seller).toBe(SELLER);
         expect(commitment.token).toBe(TOKEN);
@@ -84,13 +85,13 @@ describe("buildCommitment", () => {
         const { commitment } = buildCommitment(
             {
                 ...params,
-                commitDeadline: 1_900_000_000n,
+                commitDeadline: DEADLINE,
             },
             domain,
         );
 
         expect(commitment.salt > 0n).toBe(true);
-        expect(commitment.commitDeadline).toBe(1_900_000_000n);
+        expect(commitment.commitDeadline).toBe(DEADLINE);
     });
 
     // A salt is part of what both parties sign. A caller that passes zero
@@ -111,7 +112,7 @@ describe("buildCommitment", () => {
 });
 
 describe("order-hash derivation (mirrors CommitmentTypes.sol)", () => {
-    const ZERO = `0x${"0".repeat(64)}` as Hex;
+    const ZERO = word(0);
     const root: Commitment = {
         processId: ZERO,
         buyer: BUYER,

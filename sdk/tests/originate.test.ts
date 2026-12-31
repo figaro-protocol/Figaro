@@ -31,6 +31,7 @@ import { deriveProcessDesignSlug } from "../src/process.js";
 import type { CommitmentPayload } from "../src/agent/coordination.js";
 import { forgeBuyerOffer } from "./forgeOffer.js";
 import { BAD_TOKEN, CORE, TOKEN, CHAIN_ID } from "./parties.js";
+import { word } from "./hex.js";
 
 
 /** The chain's now the seller legs bound the deadline from: the offers'
@@ -622,7 +623,7 @@ describe("the seller's deadline cap — the latest deadline it will counter-sign
     });
 
     it("checkOfferPolicy refuses, under requireRootShape, a new process whose running total is not its payment, and an order joining a process", () => {
-        const zero = `0x${"00".repeat(32)}`;
+        const zero = word(0);
         const of = (processId: string, payment: bigint, runningTotal: bigint) =>
             checkOfferPolicy({ token: TOKEN, processId, payment, runningTotal } as Parameters<typeof checkOfferPolicy>[0], policy);
         expect(of(zero, 1000n, 1000n)).toEqual({ ok: true });

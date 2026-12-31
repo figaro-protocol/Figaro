@@ -19,7 +19,8 @@ import { computeCheckoutHash, buildProvenanceInclusionProof, verifyInclusionProo
 import { keyOf, specSourceFromFixtures } from "./specFixtures.js";
 import { designOf, hydrateAuthored } from "./hydrate.js";
 import { ANVIL_ACCOUNTS } from "../../test/fixtures/anvilAccounts.js";
-import { BUYER, TOKEN, CORE, CHAIN_ID, SELLER2 as SELLER_A } from "./parties.js";
+import { BUYER, TOKEN, CORE, CHAIN_ID, SELLER2 as SELLER_A, DEADLINE } from "./parties.js";
+import { word } from "./hex.js";
 
 const SPECS = specSourceFromFixtures(["figaro-commerce"]);
 
@@ -73,7 +74,7 @@ const OPTS = {
     core: CORE,
     nodes: (p: { nodeId: string }) => (p.nodeId === "merchant" ? { seller: SELLER_A, payment: 100n } : { seller: SELLER_B, payment: 40n }),
     salt: () => 1n,
-    deadline: 1770000000n,
+    deadline: DEADLINE,
 };
 
 describe("reconstructOrdersFromProcessDesign — realization", () => {
@@ -97,7 +98,7 @@ describe("reconstructOrdersFromProcessDesign — realization", () => {
         expect(seen).toEqual(["merchant", "courier"]);
         const [root, sub] = orders;
         expect(root.isRoot).toBe(true);
-        expect(root.commitment.processId).toBe(`0x${"00".repeat(32)}`);
+        expect(root.commitment.processId).toBe(word(0));
         expect(root.runningTotal).toBe(100n);
         expect(sub.isRoot).toBe(false);
         expect(sub.runningTotal).toBe(140n);

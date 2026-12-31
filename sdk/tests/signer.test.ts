@@ -32,11 +32,12 @@ import {
 import { buildCommitment, buildDomain } from "../src/index.js";
 import { batchAttestationTypedData } from "../src/agent/index.js";
 import { SIMULATE_UNSERVED, simulatedCall } from "./ethCallNode.js";
-import { word } from "./hex.js";
+import { word, addressWord } from "./hex.js";
 import {
     CHECKOUT_HASH, COMMIT_DATA, COMMIT_DEADLINE, COMMIT_TX, CORE, KEY, NATIVE_CEILINGS, NOTHING_SPENT, OTHER, PASS, PROCESS, RAW_POLICY,
     SIGNER_CHAIN_ID, TOKEN, VERIFIER, WALLET, commitmentTypedData, converse, policy, sealScrypt, standDaemon,
 } from "./signerFixtures.js";
+import { ZERO_ADDRESS } from "./parties.js";
 
 // ── Fixtures ────────────────────────────────────────────────────────────────
 
@@ -60,7 +61,7 @@ function tx(overrides: Record<string, unknown> = {}): Record<string, unknown> {
  *  gate that took one for the other is caught. */
 function commitmentMessage(payment: bigint, buyer: Address, seller: Address, runningTotal: bigint = payment) {
     return {
-        processId: "0x" + "00".repeat(32),
+        processId: word(0),
         buyer, seller,
         token: TOKEN,
         payment: payment.toString(),
@@ -159,7 +160,7 @@ describe("ceilings", () => {
         // The messages are the ones a wallet is asked to sign on the batch
         // path, built by the SDK's own builder for a real order.
         const target = buildCommitment({
-            processId: ("0x" + "00".repeat(32)) as Hex,
+            processId: word(0),
             buyer: OTHER, seller: WALLET, token: TOKEN,
             payment: SECOND_PAYMENT, runningTotal: SECOND_PAYMENT,
             checkoutHash: CHECKOUT_HASH,
@@ -671,7 +672,7 @@ async function nodeDouble(scenario: NodeScenario): Promise<{ url: string; method
                 // denomination, the transaction, the balance again, each from
                 // the wallet. Any other request is answered as a bad input.
                 const { blockStateCalls } = params[0] as { blockStateCalls: { calls: { from?: string; to?: string; data?: string }[] }[] };
-                const balanceOf = `0x70a08231${WALLET.slice(2).toLowerCase().padStart(64, "0")}`;
+                const balanceOf = `0x70a08231${addressWord(WALLET).slice(2)}`;
                 const isBalanceRead = (c: { from?: string; to?: string; data?: string } | undefined) =>
                     c?.from?.toLowerCase() === WALLET.toLowerCase() && c.to?.toLowerCase() === TOKEN.toLowerCase()
                     && c.data?.toLowerCase() === balanceOf;
@@ -691,7 +692,7 @@ async function nodeDouble(scenario: NodeScenario): Promise<{ url: string; method
                 const block = {
                     number: word(2n), hash: word(100n), parentHash: word(99n),
                     timestamp: "0x6553f100", gasLimit: "0x1c9c380", gasUsed: "0x5208", baseFeePerGas: "0x1",
-                    miner: `0x${"00".repeat(20)}`, transactions: [],
+                    miner: ZERO_ADDRESS, transactions: [],
                     calls: answers,
                 };
                 if (failure !== undefined && "nullBlock" in failure) return { result: [null] };

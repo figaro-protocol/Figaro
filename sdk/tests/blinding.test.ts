@@ -31,6 +31,7 @@ import { keyOf, specSourceFromFixtures, specSourceWithRegistrations, viewOf, BLI
 import { hydrateAuthored, profileBinding } from "./hydrate.js";
 import { BUYER, DEADLINE, SELLER, buyerW, itemLine } from "./offerHandshake.js";
 import { CORE, TOKEN, CHAIN_ID } from "./parties.js";
+import { word, upperHex } from "./hex.js";
 
 
 
@@ -225,9 +226,9 @@ describe("prepareAttestationContent draws the blinding value of a private stage"
     it("refuses a zero blinding value and the committed set's own blinding value", () => {
         const committedBlinding = `0x${"7e".repeat(32)}`;
         const committed = { grade: "b", blinding: committedBlinding };
-        expect(() => prepareAttestationContent(PRIVATE, { reading: 7, blinding: `0x${"00".repeat(32)}` }, { stage: 1 })).toThrow(/blinding.*zero/);
+        expect(() => prepareAttestationContent(PRIVATE, { reading: 7, blinding: word(0) }, { stage: 1 })).toThrow(/blinding.*zero/);
         expect(() => prepareAttestationContent(PRIVATE, { reading: 7, blinding: committedBlinding }, { stage: 1, committed })).toThrow(/blinding.*committed set/);
-        expect(() => prepareAttestationContent(PRIVATE, { reading: 7, blinding: committedBlinding.toUpperCase().replace("0X", "0x") }, { stage: 1, committed })).toThrow(/committed set/);
+        expect(() => prepareAttestationContent(PRIVATE, { reading: 7, blinding: upperHex(committedBlinding) }, { stage: 1, committed })).toThrow(/committed set/);
         // A value of the party's own, distinct from the committed one, is kept.
         const own = `0x${"3c".repeat(32)}`;
         expect(prepareAttestationContent(PRIVATE, { reading: 7, blinding: own }, { stage: 1, committed }).values.blinding).toBe(own);
@@ -399,7 +400,7 @@ describe("the sign gate and prepareAttestationContent re-check the set rules on 
     });
 
     it("prepareAttestationContent checks the blinding field alone: a public 32-byte value of zero is content", () => {
-        const zero = `0x${"00".repeat(32)}`;
+        const zero = word(0);
         const spec = viewOf({
             ...PRIVATE_RAW, clauseId: "test-public-reference",
             stages: { "1": [{ name: "reference", type: "string", format: "bytes32-hex", required: true }] },

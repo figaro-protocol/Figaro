@@ -23,6 +23,7 @@ import { hydrateAuthored, profileBinding } from "./hydrate.js";
 import { CHAIN_NOW, DEADLINE, POLICY as policy, SELLER, buyerW, itemLine, sellerW } from "./offerHandshake.js";
 import { CORE, TOKEN, CHAIN_ID } from "./parties.js";
 import { registerStandInVerifier, standInClaims } from "./presentationStandIn.js";
+import { word } from "./hex.js";
 
 const STAND_IN = "test-stand-in-agent-presentation-v1";
 registerStandInVerifier(STAND_IN);
@@ -114,7 +115,7 @@ describe("a seller that holds the credential: its agent attaches the presentatio
     });
 
     it("the buyer's loop applies its own rule to the seller's presentation before it approves or commits", async () => {
-        const forged: PresentationMaker = async ({ audience }) => ({ standard: STAND_IN, presentation: standInClaims(`0x${"00".repeat(32)}`, audience) });
+        const forged: PresentationMaker = async ({ audience }) => ({ standard: STAND_IN, presentation: standInClaims(word(0), audience) });
         const channel = new InProcessChannel();
         channel.register(SELLER.address, sellerHandler(processDesign, [], forged));
         const seen: (readonly AgreementPresentationOutcome[])[] = [];

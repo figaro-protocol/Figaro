@@ -8,7 +8,7 @@
  * consumer performs on registry-fetched spec JSON. (The frontend's cache
  * adapter does exactly this against the list of keys under the clause kind → IPFS.)
  */
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
@@ -41,10 +41,11 @@ import {
 } from "../src/index.js";
 import * as sdk from "../src/index.js";
 import { namedPrivateFieldIssues, withSpecDefaults } from "../src/projection.js";
-import { DESIGNER_DOCUMENTS, DESIGNER_EVENTS, keyOf, rawSpecOf, specSourceFromFixtures, specSourceOf, specSourceWithRegistrations, viewOf, BLINDING_FIELD } from "./specFixtures.js";
+import { DESIGNER_DOCUMENTS, DESIGNER_EVENTS, keyOf, rawSpecOf, specSourceFromFixtures, specSourceOf, specSourceWithRegistrations, viewOf, BLINDING_FIELD, clauseNames } from "./specFixtures.js";
 import { hydrateAuthored } from "./hydrate.js";
 import { madeUpCommitment, entryOf, rootOrZero } from "./madeUpCommitment.js";
 import { BUYER, SELLER2 as SELLER, TOKEN } from "./parties.js";
+import { word, upperHex } from "./hex.js";
 
 /** `SELLER` is the golden vectors' seller: the frozen agreements carry its address. */
 const OTHER_TOKEN = "0x0000000000000000000000000000000000000002" as const;
@@ -234,7 +235,7 @@ describe("assertAgreementSignable — the shared sign gate", () => {
         // Refused at the hashing locus …
         expect(() => hashClauseData(dual!)).toThrow(/both plaintext data and a dataHash/);
         // … and at the sign gate, structurally, regardless of the hash presented.
-        const anyHash = `0x${"00".repeat(32)}` as `0x${string}`;
+        const anyHash = word(0);
         const check = validateCommitmentAgreement(evil, anyHash, SPECS, COMMITMENT, null);
         expect(check.ok).toBe(false);
         expect(check.issues.some((i) => i.path === "dataHash" && /both/.test(i.message))).toBe(true);
@@ -826,7 +827,7 @@ describe("buildProcessDesign — an agreement carries exactly the clauses its de
         const registered = { clauses: { ...COMMERCE, [LAW]: {} } };
         expect(build(registered)).toThrow(new RegExp(`clause ${LAW}.*agreement-1.*${agreementHashOf(registered)}`, "i"));
         // The same key in another letter case is the same clause.
-        const shouted = { clauses: { ...COMMERCE, [`0x${LAW.slice(2).toUpperCase()}`]: {} } };
+        const shouted = { clauses: { ...COMMERCE, [upperHex(LAW)]: {} } };
         expect(build(shouted)).toThrow(new RegExp(`clause ${LAW}.*agreement-1.*${agreementHashOf(shouted)}`, "i"));
         expect(build({ clauses: { ...COMMERCE } })).not.toThrow();
     });
@@ -883,7 +884,7 @@ describe("composeOrderAgreement — one agreement's registered agreement, on its
         expect(composeOrderAgreement({ clauses: bare, specs: SPECS }).composed.clauses).toEqual(bare);
         expect(composeOrderAgreement({ clauses: COMMERCE, specs: SPECS }).agreementHash).toBe(agreementHashOf({ clauses: COMMERCE }));
         // An empty composition's key is bytes32(0), which the registry refuses.
-        expect(agreementHashOf({ clauses: {} })).toBe(`0x${"00".repeat(32)}`);
+        expect(agreementHashOf({ clauses: {} })).toBe(word(0));
         expect(() => composeOrderAgreement({ clauses: {}, specs: SPECS })).toThrow(/composes no clause/);
     });
 
@@ -1300,10 +1301,10 @@ describe("the sign gate and the blinding value of a private clause", () => {
         expect(issue?.message).toMatch(/plain text/);
     });
 
-    it.each(readdirSync(path.resolve(__dirname, "../../clauses")).filter((f) => f.endsWith(".json")))(
+    it.each(clauseNames())(
         "the reference clause %s names no private field in a list another actor fills",
-        (file) => {
-            const view = viewOf(rawSpecOf(file.replace(/\.json$/, "")));
+        (name) => {
+            const view = viewOf(rawSpecOf(name));
             expect(namedPrivateFieldIssues(view.clauseKey, view)).toEqual([]);
         },
     );
@@ -1334,7 +1335,7 @@ describe("the sign gate and the blinding value of a private clause", () => {
         const shared = value("3c");
         const check = gate(specSourceOf([ONE, TWO]), {
             [ONE.clauseKey]: { grade: "b", blinding: shared },
-            [TWO.clauseKey]: { grade: "a", blinding: shared.toUpperCase().replace("0X", "0x") },
+            [TWO.clauseKey]: { grade: "a", blinding: upperHex(shared) },
         });
         expect(check.ok).toBe(false);
         expect(check.issues).toHaveLength(1);

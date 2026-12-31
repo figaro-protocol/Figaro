@@ -30,7 +30,7 @@ import klerosSpecRaw from "../../clauses/figaro-arbitration-kleros.json" with { 
 import klerosCoreSpecRaw from "../../clauses/figaro-arbitration-kleros-core.json" with { type: "json" };
 import courtList from "../../test/fixtures/kleros-courts.json" with { type: "json" };
 import coreCourtList from "./fixtures/kleros-core-courts.json" with { type: "json" };
-import { CHAIN_ID } from "./parties.js";
+import { CHAIN_ID, SEPOLIA_CHAIN_ID } from "./parties.js";
 
 interface Court { id: number; parent: number; name: string; policy: string }
 interface Chain { chainId: number; arbitrator: string; policyRegistry: string; courts: Court[] }
@@ -48,7 +48,7 @@ const CORE_ABI = parseAbi([
 ]);
 
 const chains = courtList.chains as Chain[];
-const SEPOLIA = chains.find((c) => c.chainId === 11155111)!;
+const SEPOLIA = chains.find((c) => c.chainId === SEPOLIA_CHAIN_ID)!;
 const MAINNET = chains.find((c) => c.chainId === 1)!;
 
 /** What a node answers a court number past the end of the list with. KlerosCore

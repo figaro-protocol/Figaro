@@ -10,7 +10,7 @@ import { computeCommitmentProcessId, computeOrderHash, ZERO_PROCESS_ID } from ".
 import { hydrateAuthored, profileBinding } from "./hydrate.js";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
 import { BUYER, CTX, DEADLINE, SUB_ORDER_POLICY as policy, buyerW, signCommitment, walletOf as w } from "./offerHandshake.js";
-import { CORE, TOKEN, CHAIN_ID } from "./parties.js";
+import { CORE, TOKEN, CHAIN_ID, BAD_TOKEN } from "./parties.js";
 
 const S0 = privateKeyToAccount(ANVIL_KEYS[1]);
 const S1 = privateKeyToAccount(ANVIL_KEYS[2]);
@@ -113,7 +113,7 @@ describe("buildChainOffers — the value-added chain walk", () => {
                 ...nodes[0],
                 overrides: {
                     [keyOf("figaro-commerce")]: {
-                        token: "0xdddddddddddddddddddddddddddddddddddddddd",
+                        token: BAD_TOKEN,
                         ...meal("1000"),
                     },
                 },

@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { decodeAbiParameters, encodeAbiParameters, encodeFunctionData, encodePacked, getAddress, toHex, verifyTypedData } from "viem";
-import { labelHash } from "./hex.js";
+import { labelHash, word, upperHex } from "./hex.js";
 import { privateKeyToAccount } from "viem/accounts";
 import { computeCheckoutHash, computeProvenanceLeaf, verifyInclusionProof, type Agreement } from "../src/agreement.js";
 import { batchPayment, type SequencerQuote } from "../src/agent/sequencer.js";
@@ -17,18 +17,23 @@ import {
     requestOrderAllowance, signOrderAllowance, type WalletRpc,
 } from "../src/orderPayment.js";
 import type { Address, Hex } from "../src/types.js";
-import { CHAIN_ID } from "./parties.js";
+import { CHAIN_ID, SEPOLIA_CHAIN_ID } from "./parties.js";
 import { FEE_ENFORCER as ENFORCER, FEE_FOUNDER, FEE_SELLER as SELLER } from "../../test/fixtures/tradeAddresses.js";
+import { totalOf } from "./madeUpCommitment.js";
 
 const OPERATOR: Address = "0x1111111111111111111111111111111111111111";
 const MANAGER: Address = "0x2222222222222222222222222222222222222222";
 const PARTY: Address = "0x3333333333333333333333333333333333333333";
+/** The base fee per gas the relay quotes at. */
+const BASE_FEE = 1_000_000_007n;
+/** When the allowances the wallet grants end, in seconds. */
+const EXPIRY = 1_700_003_600;
 const quote: SequencerQuote = {
     operator: OPERATOR,
     delegation_manager: MANAGER,
     dao: "0x4444444444444444444444444444444444444444",
     founder: "0x5555555555555555555555555555555555555555",
-    base_fee_per_gas: 1_000_000_007n,
+    base_fee_per_gas: BASE_FEE,
     max_base_fee_per_gas: 2_000_000_014n,
     max_gas_share: 1_000_000,
     landing_secs: 3600,
@@ -50,8 +55,8 @@ describe("what a batched order costs", () => {
     it("is the direct path's fee and the order's share of the gas, and the allowance is both at the quote's highest base fee", () => {
         for (const root of [true, false]) {
             expect(batchOrderCost(quote, root)).toEqual({
-                fee: orderFee(root, 1_000_000_007n),
-                gasShare: 1_000_000n * 1_000_000_007n,
+                fee: orderFee(root, BASE_FEE),
+                gasShare: 1_000_000n * BASE_FEE,
                 allowance: orderFee(root, 2_000_000_014n) + 1_000_000n * 2_000_000_014n,
             });
         }
@@ -60,7 +65,7 @@ describe("what a batched order costs", () => {
 
 describe("the request for the allowance", () => {
     const cost = batchOrderCost(quote, true);
-    const request = orderAllowanceRequest({ quote, cost, chainId: 11155111, from: PARTY, now: 1_700_000_000.9, justification: "One order" });
+    const request = orderAllowanceRequest({ quote, cost, chainId: SEPOLIA_CHAIN_ID, from: PARTY, now: 1_700_000_000.9, justification: "One order" });
 
     it("asks for this order's cost alone, to the operator, ending when the operator says it lands", () => {
         expect(request).toEqual({
@@ -72,19 +77,19 @@ describe("the request for the allowance", () => {
                 isAdjustmentAllowed: true,
                 data: { allowanceAmount: toHex(cost.allowance), startTime: null, justification: "One order" },
             },
-            rules: [{ type: "expiry", data: { timestamp: 1_700_003_600 } }],
+            rules: [{ type: "expiry", data: { timestamp: EXPIRY } }],
         });
     });
 
     it("is asked of a wallet that grants one on this chain, and of no other", async () => {
-        const grants = (answer: unknown) => grantsOrderAllowance(wallet({ wallet_getSupportedExecutionPermissions: answer }), 11155111);
+        const grants = (answer: unknown) => grantsOrderAllowance(wallet({ wallet_getSupportedExecutionPermissions: answer }), SEPOLIA_CHAIN_ID);
         const kind = { chainIds: ["0x1", "0xaa36a7"], ruleTypes: ["expiry"] };
         expect(await grants({ "native-token-allowance": kind })).toBe(true);
         expect(await grants({ "native-token-allowance": { ...kind, chainIds: ["0x1"] } })).toBe(false);
         expect(await grants({ "native-token-allowance": { ...kind, ruleTypes: [] } })).toBe(false);
         expect(await grants({ "erc20-token-stream": kind })).toBe(false);
         expect(await grants(null)).toBe(false);
-        expect(await grantsOrderAllowance(wallet({}), 11155111)).toBe(false);
+        expect(await grantsOrderAllowance(wallet({}), SEPOLIA_CHAIN_ID)).toBe(false);
     });
 
     it("returns the delegation the wallet grants, whatever kind the party made of it", async () => {
@@ -132,7 +137,7 @@ describe("the allowance a program signs with its own key", () => {
     const account = privateKeyToAccount(`0x${"11".repeat(32)}`);
 
     it("is one delegation to the operator, limited to the amount and ended at the expiry, signed under the DelegationManager's domain", async () => {
-        const context = await signOrderAllowance(account, { operator: OPERATOR, amount: 5n, chainId: 11155111, expiry: 1_700_003_600, salt: 7n });
+        const context = await signOrderAllowance(account, { operator: OPERATOR, amount: 5n, chainId: SEPOLIA_CHAIN_ID, expiry: EXPIRY, salt: 7n });
         const [chain] = decodeAbiParameters(DELEGATIONS_PARAMETERS, context);
         expect(chain).toHaveLength(1);
         const { signature, ...delegation } = chain[0];
@@ -141,15 +146,15 @@ describe("the allowance a program signs with its own key", () => {
             delegator: account.address,
             authority: `0x${"ff".repeat(32)}`,
             caveats: [
-                { enforcer: DELEGATION_FRAMEWORK.nativeTokenTransferAmountEnforcer, terms: `0x${"5".padStart(64, "0")}`, args: "0x" },
+                { enforcer: DELEGATION_FRAMEWORK.nativeTokenTransferAmountEnforcer, terms: word(5), args: "0x" },
                 // The first half of the word: no start; the second: the end.
-                { enforcer: DELEGATION_FRAMEWORK.timestampEnforcer, terms: `0x${"0".repeat(32)}${(1_700_003_600).toString(16).padStart(32, "0")}`, args: "0x" },
+                { enforcer: DELEGATION_FRAMEWORK.timestampEnforcer, terms: `0x${"0".repeat(32)}${EXPIRY.toString(16).padStart(32, "0")}`, args: "0x" },
             ],
             salt: 7n,
         });
         expect(await verifyTypedData({
             address: account.address,
-            domain: { name: "DelegationManager", version: "1", chainId: 11155111, verifyingContract: DELEGATION_FRAMEWORK.delegationManager },
+            domain: { name: "DelegationManager", version: "1", chainId: SEPOLIA_CHAIN_ID, verifyingContract: DELEGATION_FRAMEWORK.delegationManager },
             types: {
                 Delegation: [
                     { name: "delegate", type: "address" }, { name: "delegator", type: "address" }, { name: "authority", type: "bytes32" },
@@ -180,8 +185,7 @@ describe("batchOrderFeesPaidIn: the fee read back from the transaction that land
     const buyerA = privateKeyToAccount(`0x${"a1".repeat(32)}`);
     const buyerB = privateKeyToAccount(`0x${"b2".repeat(32)}`);
     const MODE_BATCH: Hex = `0x01${"00".repeat(31)}`;
-    const MODE_SINGLE: Hex = `0x${"00".repeat(32)}`;
-    const BASE_FEE = 1_000_000_007n;
+    const MODE_SINGLE: Hex = word(0);
     const GAS_SHARE = 500_000n * BASE_FEE;
     const SETTLE = encodeFunctionData({ abi: BATCH_VERIFIER_ABI, functionName: "settleBatch", args: ["0x01", "0x02", [], { attestations: [] }, "0x03"] });
 
@@ -190,7 +194,6 @@ describe("batchOrderFeesPaidIn: the fee read back from the transaction that land
     const joining = orderFeeShares(orderFee(false, BASE_FEE), recipients);
     const noDesigner = orderFeeShares(orderFee(true, BASE_FEE), { dao: DAO, founder: FOUNDER });
     const founderRefused = orderFeeShares(orderFee(true, BASE_FEE), recipients, ["founder"]);
-    const sum = (shares: readonly OrderFeeShare[]) => shares.reduce((total, s) => total + s.value, 0n);
     const transfersOf = (shares: readonly OrderFeeShare[]) => shares.map((s) => ({ to: s.to, value: s.value }));
 
     type Call = { target: Address; value: bigint; callData: Hex };
@@ -212,11 +215,11 @@ describe("batchOrderFeesPaidIn: the fee read back from the transaction that land
         const calls: Call[] = [];
         const pulled = charges.filter((c) => c.from);
         if (pulled.length > 0) {
-            const contexts = await Promise.all(pulled.map((c, i) => signOrderAllowance(c.from!, { operator: OPERATOR, amount: 10n ** 18n, chainId: CHAIN_ID, expiry: 1_700_003_600, salt: BigInt(i) })));
+            const contexts = await Promise.all(pulled.map((c, i) => signOrderAllowance(c.from!, { operator: OPERATOR, amount: 10n ** 18n, chainId: CHAIN_ID, expiry: EXPIRY, salt: BigInt(i) })));
             const redeem = encodeFunctionData({
                 abi: BATCH_LANDING_ABI,
                 functionName: "redeemDelegations",
-                args: [contexts, pulled.map(() => MODE_SINGLE), pulled.map((c) => encodePacked(["address", "uint256"], [OPERATOR, c.draws ?? sum(c.shares) + GAS_SHARE]))],
+                args: [contexts, pulled.map(() => MODE_SINGLE), pulled.map((c) => encodePacked(["address", "uint256"], [OPERATOR, c.draws ?? totalOf(c.shares) + GAS_SHARE]))],
             });
             // The reader decodes neither hook: it takes the two calls around the redemption.
             calls.push({ target: ENFORCER, value: 0n, callData: "0xd3eddcc5" }, { target: DELEGATION_FRAMEWORK.delegationManager, value: 0n, callData: redeem }, { target: ENFORCER, value: 0n, callData: "0xed463367" });
@@ -259,18 +262,18 @@ describe("batchOrderFeesPaidIn: the fee read back from the transaction that land
 
     it("reads the operator as the payer of each order it is the buyer or the seller of, which has no redemption", async () => {
         const alone = batchOrderFeesPaidIn(tx(await landing([{ shares: whole }])), VERIFIER, [operators]);
-        expect(alone).toEqual({ fees: [{ payer: OPERATOR, fee: sum(whole), transfers: transfersOf(whole) }] });
+        expect(alone).toEqual({ fees: [{ payer: OPERATOR, fee: totalOf(whole), transfers: transfersOf(whole) }] });
         const input = await landing([{ shares: whole, from: buyerA }, { shares: noDesigner }, { shares: joining, from: buyerB }]);
         const mixed = batchOrderFeesPaidIn(tx(input), VERIFIER, [commitOf(buyerA.address), { buyer: OPERATOR, seller: SELLER }, commitOf(buyerB.address)]);
         expect(mixed).toEqual({ fees: [
-            { payer: buyerA.address, fee: sum(whole), transfers: transfersOf(whole) },
-            { payer: OPERATOR, fee: sum(noDesigner), transfers: transfersOf(noDesigner) },
-            { payer: buyerB.address, fee: sum(joining), transfers: transfersOf(joining) },
+            { payer: buyerA.address, fee: totalOf(whole), transfers: transfersOf(whole) },
+            { payer: OPERATOR, fee: totalOf(noDesigner), transfers: transfersOf(noDesigner) },
+            { payer: buyerB.address, fee: totalOf(joining), transfers: transfersOf(joining) },
         ] });
     });
 
     it("gives null for the settleBatch call itself, which carries no payment", () => {
-        expect(batchOrderFeesPaidIn({ from: OPERATOR, to: VERIFIER.toUpperCase().replace("0X", "0x") as Address, input: SETTLE }, VERIFIER, [commitOf(buyerA.address)])).toBeNull();
+        expect(batchOrderFeesPaidIn({ from: OPERATOR, to: upperHex(VERIFIER), input: SETTLE }, VERIFIER, [commitOf(buyerA.address)])).toBeNull();
     });
 
     it("names as unread a transaction whose transfers are not three for each commit", async () => {
@@ -294,7 +297,7 @@ describe("batchOrderFeesPaidIn: the fee read back from the transaction that land
         expect(batchOrderFeesPaidIn(tx(await landing([{ shares: whole }])), VERIFIER, [commitOf(buyerA.address)])).toEqual(unread);
         expect(batchOrderFeesPaidIn(tx(await landing([{ shares: whole, from: buyerA }, { shares: whole }])), VERIFIER, [commitOf(buyerA.address), commitOf(buyerB.address)])).toEqual(unread);
         // A redemption that draws less than the order's transfers.
-        expect(batchOrderFeesPaidIn(tx(await landing([{ shares: whole, from: buyerA, draws: sum(whole) - 1n }])), VERIFIER, [commitOf(buyerA.address)])).toEqual(unread);
+        expect(batchOrderFeesPaidIn(tx(await landing([{ shares: whole, from: buyerA, draws: totalOf(whole) - 1n }])), VERIFIER, [commitOf(buyerA.address)])).toEqual(unread);
         // A redemption at another DelegationManager than the framework's.
         expect(batchOrderFeesPaidIn(tx(input), VERIFIER, [commitOf(buyerA.address)], MANAGER)).toEqual(unread);
     });

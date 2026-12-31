@@ -11,10 +11,10 @@ import {
     type MemberProfileMetadata,
 } from "../src/memberProfile.js";
 import { deriveProcessDesignSlug } from "../src/process.js";
-import { generateOrderKeypair } from "../src/handoff/index.js";
+import { generateOrderKeypair, SEALING_KEY_SCHEME } from "../src/handoff/index.js";
 import type { Agreement } from "../src/agreement.js";
 import { ANVIL_ACCOUNTS } from "../../test/fixtures/anvilAccounts.js";
-import { CHAIN_ID, HIGH_ADDRESS, LOW_ADDRESS } from "./parties.js";
+import { BUYER, SELLER, CHAIN_ID, HIGH_ADDRESS, LOW_ADDRESS } from "./parties.js";
 
 const HASH = `0x${"ab".repeat(32)}` as const;
 const SUBJECT = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48" as const;
@@ -29,8 +29,6 @@ const SWIFT = ANVIL_ACCOUNTS[7];
 /** A profile whose binding names `SWIFT` as co-seller under `CLAUSE`, `extra` naming what a test adds or changes. */
 const coSeller = (extra: Record<string, unknown> = {}) => boundBy({ coSellerBindings: [{ clauseKey: CLAUSE, addresses: [SWIFT], ...extra }] });
 
-const BUYER = ANVIL_ACCOUNTS[0];
-const SELLER = ANVIL_ACCOUNTS[1];
 /** An order's agreement under the design `processDesignHash`, or under none. */
 const agreementUnder = (processDesignHash?: `0x${string}`): Agreement => ({
     version: "a1",
@@ -283,30 +281,29 @@ describe("member profile metadata parser", () => {
     });
 
     describe("the published sealing key", () => {
-        const SCHEME = "figaro:sealed-message:v1";
         const KEY = generateOrderKeypair().publicKeyHex;
         const withKey = (handoffSealingKey: unknown) => ({ name: "Bob", handoffSealingKey });
-        const EXPECT = { member: ANVIL_ACCOUNTS[0], chainId: CHAIN_ID };
+        const EXPECT = { member: BUYER, chainId: CHAIN_ID };
 
         it("a key in its one spelling parses; unsigned, the reader takes it for no member", async () => {
-            const profile = parseMemberProfileDocument(withKey({ scheme: SCHEME, publicKeyHex: KEY }));
-            expect(profile.handoffSealingKey).toEqual({ scheme: SCHEME, publicKeyHex: KEY });
+            const profile = parseMemberProfileDocument(withKey({ scheme: SEALING_KEY_SCHEME, publicKeyHex: KEY }));
+            expect(profile.handoffSealingKey).toEqual({ scheme: SEALING_KEY_SCHEME, publicKeyHex: KEY });
             expect(await profileSealingKey(profile, EXPECT)).toEqual({ status: "unbound", reason: "unsigned" });
         });
 
         it("a signature that is not 65 bytes of hex is refused, never rewritten", () => {
             for (const signature of ["0x" + "ab".repeat(64), "ab".repeat(65), 7]) {
-                expect(() => parseMemberProfileDocument(withKey({ scheme: SCHEME, publicKeyHex: KEY, signature }))).toThrow(/handoffSealingKey\.signature/);
+                expect(() => parseMemberProfileDocument(withKey({ scheme: SEALING_KEY_SCHEME, publicKeyHex: KEY, signature }))).toThrow(/handoffSealingKey\.signature/);
             }
         });
 
         it("any other spelling of the key is refused, never rewritten", async () => {
             const coefficientTooLarge = "ffffff" + KEY.slice(6);
             for (const spelling of ["0x" + KEY, KEY.toUpperCase(), coefficientTooLarge, KEY.slice(0, 64), 7, undefined]) {
-                expect(() => parseMemberProfileDocument(withKey({ scheme: SCHEME, publicKeyHex: spelling }))).toThrow(/handoffSealingKey\.publicKeyHex/);
-                expect(tryParseMemberProfileDocument(withKey({ scheme: SCHEME, publicKeyHex: spelling }))).toBeNull();
+                expect(() => parseMemberProfileDocument(withKey({ scheme: SEALING_KEY_SCHEME, publicKeyHex: spelling }))).toThrow(/handoffSealingKey\.publicKeyHex/);
+                expect(tryParseMemberProfileDocument(withKey({ scheme: SEALING_KEY_SCHEME, publicKeyHex: spelling }))).toBeNull();
                 // A profile built by hand with that spelling yields no key.
-                expect(await profileSealingKey({ handoffSealingKey: { scheme: SCHEME, publicKeyHex: spelling as string } }, EXPECT)).toEqual({ status: "absent" });
+                expect(await profileSealingKey({ handoffSealingKey: { scheme: SEALING_KEY_SCHEME, publicKeyHex: spelling as string } }, EXPECT)).toEqual({ status: "absent" });
             }
         });
 
@@ -590,7 +587,7 @@ describe("member profile — the edges of each check", () => {
             expect(parseMemberProfileDocument({ name: "Bob", handoffSealingKey: { scheme, publicKeyHex: "not a key" } }).handoffSealingKey).toBeUndefined();
         }
         const { publicKeyHex } = generateOrderKeypair();
-        const key = { scheme: "figaro:sealed-message:v1", publicKeyHex };
+        const key = { scheme: SEALING_KEY_SCHEME, publicKeyHex };
         expect(parseMemberProfileDocument({ name: "Bob", handoffSealingKey: key }).handoffSealingKey).toEqual(key);
         expect(() => parseMemberProfileDocument({ name: "Bob", handoffSealingKey: { ...key, signature: null } })).toThrow(/signature must be a 65-byte signature/);
     });

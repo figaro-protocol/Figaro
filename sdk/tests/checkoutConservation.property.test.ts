@@ -24,7 +24,7 @@ import type { HydratedProcessDesign } from "../src/process.js";
 import { hydrateAuthored } from "./hydrate.js";
 import { keyOf, specSourceFromFixtures } from "./specFixtures.js";
 import { addressArb } from "./propertyArbs.js";
-import { BUYER, SELLER, TOKEN, CORE, CHAIN_ID } from "./parties.js";
+import { BUYER, SELLER, TOKEN, CORE, CHAIN_ID, DEADLINE } from "./parties.js";
 
 const NO_SPECS = specSourceFromFixtures([]);
 const SPECS = specSourceFromFixtures(["figaro-commerce"]);
@@ -75,7 +75,7 @@ async function ordersOf(payments: readonly bigint[], parents: readonly number[][
         specs: SPECS,
         nodes: (planned) => ({ seller: SELLER, payment: paymentOf.get(planned.nodeId)! }),
         salt: () => 1n,
-        deadline: 1770000000n,
+        deadline: DEADLINE,
     });
     return { paymentOf, orders };
 }

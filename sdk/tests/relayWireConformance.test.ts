@@ -26,6 +26,7 @@ import {
 } from "../src/agent/sequencer.js";
 import { MADE_UP_SIG as SIG, RELAY_COMMITMENT as commitment } from "./madeUpCommitment.js";
 import { RELAY_SENDS, RELAY_URL, recordingRelay } from "./relayClient.js";
+import { word } from "./hex.js";
 
 const ajv = new Ajv2020({ allErrors: true, strict: false });
 ajv.addSchema(schema);
@@ -81,7 +82,7 @@ describe("relay-wire.schema.json is the format the relay serves", () => {
 });
 
 describe("SequencerClient speaks the published format", () => {
-    const ZERO = `0x${"00".repeat(32)}` as const;
+    const ZERO = word(0);
 
     /** A client whose every request is kept, answered with the relay's own `file` under `status`. */
     const answeredWith = (file: string, status = 200) => recordingRelay(() => ({ status, body: fixture(file) }));

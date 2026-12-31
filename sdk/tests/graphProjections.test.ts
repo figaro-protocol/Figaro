@@ -6,7 +6,7 @@ import { marketShape, participation, participationByMarket, participationOfWalle
 import { Topology } from "../src/state.js";
 import type { CoreEvents } from "../src/state.js";
 import { coreEvents, madeUpCommitted } from "./coreLogs.js";
-import { word } from "./hex.js";
+import { word, upperHex } from "./hex.js";
 import type { ProcessGraph } from "../src/derive/graphs.js";
 import { OrderState } from "../src/types.js";
 import type { Hex, Address, OrderCommittedEvent } from "../src/types.js";
@@ -399,7 +399,6 @@ describe("marketShape and walletRecord — the edges of each check", () => {
 });
 
 describe("participation — one reading, asked by market and by wallet", () => {
-    const P = (n: number) => `0x${n.toString(16).padStart(64, "0")}` as Hex;
     const DESIGN_A = `0x${"A1".repeat(32)}`;
     const DESIGN_B = `0x${"b2".repeat(32)}`;
     const [A, B] = [DESIGN_A.toLowerCase(), DESIGN_B];
@@ -412,33 +411,33 @@ describe("participation — one reading, asked by market and by wallet", () => {
     // known for. SELLER2 stands in the first process only.
     const events = coreEvents({
         orderCommitted: [
-            mkCommit({ processId: P(0x21), orderHash: P(0x31), blockNumber: 1 }),
-            mkCommit({ processId: P(0x21), orderHash: P(0x32), seller: SELLER2, payment: 50n, runningTotal: 150n, blockNumber: 2 }),
-            mkCommit({ processId: P(0x22), orderHash: P(0x33), buyer: SELLER, seller: BUYER, blockNumber: 3 }),
-            mkCommit({ processId: P(0x23), orderHash: P(0x34), token: TOKEN2, blockNumber: 4 }),
-            mkCommit({ processId: P(0x24), orderHash: P(0x35), buyer: SELLER, seller: BUYER, token: TOKEN2, blockNumber: 5 }),
+            mkCommit({ processId: word(0x21), orderHash: word(0x31), blockNumber: 1 }),
+            mkCommit({ processId: word(0x21), orderHash: word(0x32), seller: SELLER2, payment: 50n, runningTotal: 150n, blockNumber: 2 }),
+            mkCommit({ processId: word(0x22), orderHash: word(0x33), buyer: SELLER, seller: BUYER, blockNumber: 3 }),
+            mkCommit({ processId: word(0x23), orderHash: word(0x34), token: TOKEN2, blockNumber: 4 }),
+            mkCommit({ processId: word(0x24), orderHash: word(0x35), buyer: SELLER, seller: BUYER, token: TOKEN2, blockNumber: 5 }),
         ],
     });
-    const designs = new Map<string, string>([[P(0x21), DESIGN_A], [P(0x22), DESIGN_B], [P(0x23), DESIGN_A]]);
+    const designs = new Map<string, string>([[word(0x21), DESIGN_A], [word(0x22), DESIGN_B], [word(0x23), DESIGN_A]]);
     const reading = participation(projectProcessGraph(events), (pid) => designs.get(pid));
 
     it("holds each process once, lowercased, with its token, its attribution and its orders' wallets", () => {
         expect(reading.boundary).toBe("protocol-derived");
         expect(reading.processes.map((p) => [p.processId, p.design, p.token, p.orders.length])).toEqual([
-            [P(0x21), A, T1, 2], [P(0x22), B, T1, 1], [P(0x23), A, T2, 1], [P(0x24), undefined, T2, 1],
+            [word(0x21), A, T1, 2], [word(0x22), B, T1, 1], [word(0x23), A, T2, 1], [word(0x24), undefined, T2, 1],
         ]);
     });
 
     it("asked by market: by process design, by token and by both, an unattributed process only under its token", () => {
         const byDesign = participationByMarket(reading, "design");
-        expect([...byDesign.keyByProcess]).toEqual([[P(0x21), A], [P(0x22), B], [P(0x23), A]]);
+        expect([...byDesign.keyByProcess]).toEqual([[word(0x21), A], [word(0x22), B], [word(0x23), A]]);
         expect(byDesign.parts.get(A)).toEqual({ design: A, token: null });
         expect(byDesign.participation.get(A)).toEqual({
             buyers: [buyer], sellers: inOrder(seller, seller2), wallets: inOrder(buyer, seller, seller2), designs: [A],
         });
 
         const byToken = participationByMarket(reading, "token");
-        expect(byToken.keyByProcess.get(P(0x24))).toBe(T2);
+        expect(byToken.keyByProcess.get(word(0x24))).toBe(T2);
         // Two process designs share one token: one market by token holds both.
         expect(byToken.participation.get(T1)!.designs).toEqual([A, B]);
         expect(byToken.participation.get(T1)!.sellers).toEqual(inOrder(buyer, seller, seller2));
@@ -446,11 +445,11 @@ describe("participation — one reading, asked by market and by wallet", () => {
 
         const byBoth = participationByMarket(reading, "design-token");
         expect([...byBoth.parts.keys()]).toEqual([`${A}:${T1}`, `${B}:${T1}`, `${A}:${T2}`]);
-        expect(byBoth.keyByProcess.has(P(0x24))).toBe(false);
+        expect(byBoth.keyByProcess.has(word(0x24))).toBe(false);
     });
 
     it("asked by wallet: a buyer under one process design and a seller under another, each counted on its side", () => {
-        const wallet = participationOfWallet(reading, BUYER.toUpperCase().replace("0X", "0x"));
+        const wallet = participationOfWallet(reading, upperHex(BUYER));
         expect(wallet.wallet).toBe(buyer);
         expect(wallet.designs).toEqual([
             { design: A, tokens: [T1, T2], processCount: 2, ordersAsBuyer: 3, ordersAsSeller: 0 },

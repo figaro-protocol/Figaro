@@ -43,6 +43,15 @@ export function madeUpCommitted(over: Partial<OrderCommittedEvent> = {}): OrderC
     };
 }
 
+/** The decoded events that resolve a process of one order in block 2: the
+ *  order's payouts, and the process's own event under the tests' buyer. */
+export function oneOrderResolved(processId: Hex, orderHash: Hex, sellerPayout: bigint, buyerPayout: bigint): Pick<CoreEvents, "orderResolved" | "processResolved"> {
+    return {
+        orderResolved: [{ orderHash, processId, sellerPayout, buyerPayout, blockNumber: 2 }],
+        processResolved: [{ processId, buyer: BUYER, orderCount: 1n, blockNumber: 2 }],
+    };
+}
+
 /** Where a log stands: its emitter, its block, and its place in the block. */
 export interface LogPlace {
     address: Address;

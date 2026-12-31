@@ -14,6 +14,7 @@ import { checkPresentation, type Commitment, type PresentationCheckInput } from 
 import { b64UrlEncode } from "../src/handoff/ecdh.js";
 import { narrow } from "../../test/fixtures/narrow.js";
 import { VECTOR_BUYER, VECTOR_SELLER } from "./parties.js";
+import { word } from "./hex.js";
 
 /** A value written as this string is encoded as the number 1e999, which no
  *  JavaScript number stringifies to and `JSON.parse` reads as Infinity. */
@@ -83,7 +84,7 @@ export const issuerMetadata = (keys: unknown[]): Record<string, unknown> => ({ [
 /** The order a presentation is made for; `salt` tells two orders apart, and
  *  `checkoutHash` is the agreement's when the test reads one. */
 export const order = (salt: bigint, checkoutHash: Hex = `0x${"4d".repeat(32)}`): Commitment => ({
-    processId: `0x${"00".repeat(32)}`, buyer: VECTOR_BUYER, seller: VECTOR_SELLER,
+    processId: word(0), buyer: VECTOR_BUYER, seller: VECTOR_SELLER,
     token: "0x5615dEB798BB3E4dFa0139dFa1b3D433Cc23b72f", payment: 100n, runningTotal: 100n,
     checkoutHash, salt, commitDeadline: 2000n,
 });

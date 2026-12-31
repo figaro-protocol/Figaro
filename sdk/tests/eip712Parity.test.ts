@@ -35,7 +35,7 @@ import { ATTEST_BUYER_TYPES, ATTEST_SELLER_TYPES, batchAttestationTypedData } fr
 import { keccak256, encodeAbiParameters, hashStruct, hashTypedData, toBytes, type Hex } from "viem";
 import { frozenFixture } from "./harvest.js";
 import { ANVIL_ACCOUNTS } from "../../test/fixtures/anvilAccounts.js";
-import { CHAIN_ID } from "./parties.js";
+import { CHAIN_ID, VECTOR_BUYER, VECTOR_SELLER } from "./parties.js";
 
 const FIXTURE_PATH = path.resolve(__dirname, "../../test/fixtures/eip712-vectors.json");
 const VERIFIER_SOURCE = path.resolve(__dirname, "../../src/core/verifier/FigaroBatchVerifier.sol");
@@ -65,8 +65,8 @@ function domainSeparator(chainId: number, verifyingContract: Hex): Hex {
 
 const ROOT: Commitment = {
     processId: "0x0000000000000000000000000000000000000000000000000000000000000000",
-    buyer: "0x0376AAc07Ad725E01357B1725B5ceC61aE10473c",
-    seller: "0xAd29D7a8aD3639F97798c768202F27C1dE81DC55",
+    buyer: VECTOR_BUYER,
+    seller: VECTOR_SELLER,
     token: "0x5615dEB798BB3E4dFa0139dFa1b3D433Cc23b72f",
     payment: 100_000_000_000_000_000_000n,
     runningTotal: 100_000_000_000_000_000_000n,
@@ -80,7 +80,7 @@ const ROOT: Commitment = {
 // Core can commit the sub onto the process the root vector opens.
 const SUB: Commitment = {
     processId: computeCommitmentProcessId(ROOT, CHAIN_ID, VERIFYING_CONTRACT),
-    buyer: "0x0376AAc07Ad725E01357B1725B5ceC61aE10473c",
+    buyer: VECTOR_BUYER,
     seller: "0xC22667C5926d1C9af6C0fa8Cedc4ea3e489F6F70",
     token: "0x5615dEB798BB3E4dFa0139dFa1b3D433Cc23b72f",
     payment: 50_000_000_000_000_000_000n,

@@ -20,12 +20,12 @@
  * rewrites it under `HARVEST_FUNDING_LEG_RECEIPTS=1`.
  */
 import { encodeAbiParameters, encodeEventTopics, erc20Abi, type Hex } from "viem";
-import { labelHash } from "./hex.js";
+import { labelHash, word } from "./hex.js";
 import { ERC20_ABI } from "../src/abis.js";
 import { computeCommitmentProcessId, computeOrderHash } from "../src/commitments.js";
 import type { Address, Commitment } from "../src/types.js";
 import { encodeCoreEvent } from "./coreLogs.js";
-import { CHAIN_ID, PERMIT2 } from "./parties.js";
+import { CHAIN_ID, PERMIT2, DEADLINE } from "./parties.js";
 
 export const FUNDING_FIXTURE_ADDRESSES = {
     coordinator: "0x9d602bc9293c151ce254f8853f023a490f4b7750",
@@ -137,11 +137,11 @@ function commitLogs(c: Commitment): Event[] {
 
 function commitment(label: string): Commitment {
     return {
-        processId: `0x${"00".repeat(32)}`,
+        processId: word(0),
         buyer: A.buyer, seller: A.seller, token: A.token,
         payment: E18, runningTotal: E18,
         checkoutHash: labelHash(label),
-        salt: BigInt(label.length), commitDeadline: 1_900_000_000n,
+        salt: BigInt(label.length), commitDeadline: DEADLINE,
     };
 }
 

@@ -9,7 +9,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { keccak256 } from "viem";
-import { labelHash } from "./hex.js";
+import { labelHash, upperHex } from "./hex.js";
 import { asAddress, asArrayOf, asBoolean, asClauseKey, asEnum, asOptionalAddress, asOptionalNumber, asOptionalString, asRecord, asString } from "../src/documentParse.js";
 import { strippedKeyPath, strippingReviver } from "../src/safeJson.js";
 import { depthsOverParents, topologicalOrder } from "../src/topology.js";
@@ -123,7 +123,7 @@ describe("witnessContent — the content address of a witness is its fingerprint
         // The same bytes in base32, worked outside the SDK (RFC 4648, lower
         // case, no padding).
         expect(witnessContentCidBase32(ref)).toBe("bafkrwigf2jdadbxxem6je7t5wlomoa6a4ualmu6kqittw6723acf3bneoa");
-        expect(witnessContentCid(ref.toUpperCase().replace("0X", "0x") as `0x${string}`)).toBe(`f01551b20${ref.slice(2)}`);
+        expect(witnessContentCid(upperHex(ref))).toBe(`f01551b20${ref.slice(2)}`);
         expect(() => witnessContentCid("0x1234")).toThrow("not a bytes32 contentRef: 0x1234");
     });
 

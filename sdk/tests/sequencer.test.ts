@@ -333,7 +333,7 @@ describe("SequencerClient", () => {
         expect(status.dead_lettered_ops).toBe(1);
         // What the relay proves for, compared with the chain before anything is sent.
         expect(status.wire_format_version).toBe(RELAY_WIRE_FORMAT_VERSION);
-        expect(status.chain_id).toBe(31337);
+        expect(status.chain_id).toBe(CHAIN_ID);
         expect(status.batch_verifier).toBe(IDENTITY.batch_verifier);
         expect(status.program_vkey).toBe(IDENTITY.program_vkey);
         expect(status.browser_submit_origins).toEqual(["http://localhost:3100"]);

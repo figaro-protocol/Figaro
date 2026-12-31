@@ -33,6 +33,7 @@ import {
     type UniswapV3ReadClient,
 } from "../src/uniswap-v3/index.js";
 import { reviveBigints } from "../../test/fixtures/reviveBigints.js";
+import { upperHex } from "./hex.js";
 
 type Address = `0x${string}`;
 
@@ -223,7 +224,7 @@ describe("quoteExactOutputFromPools — the edges of each check", () => {
     });
 
     it("asks nothing of the chain for one token on both sides, in any case, or for a negative amount", async () => {
-        for (const over of [{ tokenOut: c.tokenIn }, { tokenOut: c.tokenIn.toLowerCase() as Address }, { tokenOut: c.tokenIn.toUpperCase().replace("0X", "0x") as Address }, { amountOut: -1n }]) {
+        for (const over of [{ tokenOut: c.tokenIn }, { tokenOut: c.tokenIn.toLowerCase() as Address }, { tokenOut: upperHex(c.tokenIn) }, { amountOut: -1n }]) {
             const { client, asked, blockReads } = asking(sepolia);
             expect(await quoteOf(client, c, over)).toBeNull();
             expect(blockReads()).toBe(0);

@@ -14,7 +14,7 @@ import {
     codePushes, readTokenReport, type TokenFinding,
 } from "../src/index.js";
 import { SIMULATE_UNSERVED, simulatedCall } from "./ethCallNode.js";
-import { word } from "./hex.js";
+import { word, addressWord } from "./hex.js";
 import { ZERO_ADDRESS } from "./parties.js";
 
 const TOKEN: Address = "0x1111111111111111111111111111111111111111";
@@ -23,7 +23,6 @@ const BEACON: Address = "0x3333333333333333333333333333333333333333";
 const HOLDER: Address = "0x4444444444444444444444444444444444444444";
 const BLOCK = 77n;
 const RECIPIENT = getAddress(`0x${keccak256(stringToHex("figaro:token-report:recipient")).slice(26)}`);
-const addrWord = (a: Address) => `0x${a.slice(2).toLowerCase().padStart(64, "0")}` as Hex;
 
 /** Runtime code that pushes each selector as a PUSH4 constant, then stops. */
 const codeWith = (...selectors: Hex[]): Hex => `0x${selectors.map((s) => `63${s.slice(2)}50`).join("")}00` as Hex;
@@ -163,9 +162,9 @@ describe("readTokenReport — upgrade storage keys", () => {
         const { client } = stubClient({
             code: { ...tokenCode(PLAIN_CODE), [IMPL.toLowerCase()]: codeWith(blockSel) },
             storage: {
-                [UPGRADE_STORAGE_KEYS["eip1967-implementation"]]: addrWord(IMPL),
-                [UPGRADE_STORAGE_KEYS["eip1967-admin"]]: addrWord(HOLDER),
-                [UPGRADE_STORAGE_KEYS["eip1822-proxiable"]]: addrWord(IMPL),
+                [UPGRADE_STORAGE_KEYS["eip1967-implementation"]]: addressWord(IMPL),
+                [UPGRADE_STORAGE_KEYS["eip1967-admin"]]: addressWord(HOLDER),
+                [UPGRADE_STORAGE_KEYS["eip1822-proxiable"]]: addressWord(IMPL),
             },
             simulate: EXACT,
         });
@@ -173,7 +172,7 @@ describe("readTokenReport — upgrade storage keys", () => {
         expect(by(report.findings, "upgrade").map((f) => f.property === "upgrade" && f.certainty === "fact" && f.standard)).toEqual([
             "eip1967-implementation", "eip1967-admin", "eip1822-proxiable",
         ]);
-        expect(by(report.findings, "upgrade")[0]).toMatchObject({ value: addrWord(IMPL), backedBy: expect.stringContaining("eth_getStorageAt") });
+        expect(by(report.findings, "upgrade")[0]).toMatchObject({ value: addressWord(IMPL), backedBy: expect.stringContaining("eth_getStorageAt") });
         expect(by(report.findings, "blocklist")).toEqual([
             expect.objectContaining({ certainty: "guess", signature: "blacklist(address)", selector: blockSel, foundIn: IMPL }),
         ]);
@@ -184,15 +183,15 @@ describe("readTokenReport — upgrade storage keys", () => {
         const beaconKey = UPGRADE_STORAGE_KEYS["eip1967-beacon"];
         const named = stubClient({
             code: { ...tokenCode(PLAIN_CODE), [IMPL.toLowerCase()]: codeWith(freezeSel) },
-            storage: { [beaconKey]: addrWord(BEACON) },
-            calls: { [`${BEACON.toLowerCase()}:${IMPLEMENTATION}`]: addrWord(IMPL) },
+            storage: { [beaconKey]: addressWord(BEACON) },
+            calls: { [`${BEACON.toLowerCase()}:${IMPLEMENTATION}`]: addressWord(IMPL) },
             simulate: EXACT,
         });
         const report = await readTokenReport(named.client, TOKEN, probe);
         expect(by(report.findings, "upgrade")).toEqual([expect.objectContaining({ certainty: "fact", standard: "eip1967-beacon" })]);
         expect(by(report.findings, "blocklist")).toEqual([expect.objectContaining({ signature: "freeze(address)", foundIn: IMPL })]);
 
-        const silent = stubClient({ code: tokenCode(PLAIN_CODE), storage: { [beaconKey]: addrWord(BEACON) }, simulate: EXACT });
+        const silent = stubClient({ code: tokenCode(PLAIN_CODE), storage: { [beaconKey]: addressWord(BEACON) }, simulate: EXACT });
         const unread = await readTokenReport(silent.client, TOKEN, probe);
         expect(by(unread.findings, "blocklist")).toEqual([
             expect.objectContaining({ certainty: "not-determined", reason: expect.stringContaining(`the beacon ${BEACON}`) }),
@@ -214,7 +213,7 @@ describe("readTokenReport — upgrade storage keys", () => {
     it("is not determined when the implementation's code cannot be read", async () => {
         const { client } = stubClient({
             code: { ...tokenCode(PLAIN_CODE), [IMPL.toLowerCase()]: { code: -32603, message: "missing trie node" } },
-            storage: { [UPGRADE_STORAGE_KEYS["eip1967-implementation"]]: addrWord(IMPL) },
+            storage: { [UPGRADE_STORAGE_KEYS["eip1967-implementation"]]: addressWord(IMPL) },
             simulate: EXACT,
         });
         const report = await readTokenReport(client, TOKEN, probe);
@@ -227,7 +226,7 @@ describe("readTokenReport — upgrade storage keys", () => {
         const sel = toFunctionSelector("function freeze(address)");
         const { client } = stubClient({
             code: { ...tokenCode(PLAIN_CODE), [IMPL.toLowerCase()]: codeWith(sel) },
-            storage: { [UPGRADE_STORAGE_KEYS["eip1822-proxiable"]]: addrWord(IMPL) },
+            storage: { [UPGRADE_STORAGE_KEYS["eip1822-proxiable"]]: addressWord(IMPL) },
             simulate: EXACT,
         });
         expect(by((await readTokenReport(client, TOKEN, probe)).findings, "blocklist")).toEqual([
@@ -243,8 +242,8 @@ describe("readTokenReport — upgrade storage keys", () => {
         const { client } = stubClient({
             code: { ...tokenCode(PLAIN_CODE), [IMPL.toLowerCase()]: codeWith(toFunctionSelector("function freeze(address)")) },
             storage: {
-                [UPGRADE_STORAGE_KEYS["eip1967-admin"]]: addrWord(HOLDER),
-                [UPGRADE_STORAGE_KEYS["eip1822-proxiable"]]: addrWord(IMPL),
+                [UPGRADE_STORAGE_KEYS["eip1967-admin"]]: addressWord(HOLDER),
+                [UPGRADE_STORAGE_KEYS["eip1822-proxiable"]]: addressWord(IMPL),
             },
             simulate: EXACT,
             ...broken,
@@ -273,7 +272,7 @@ describe("readTokenReport — upgrade storage keys", () => {
         "is not determined when the beacon answers implementation() with %s", async (_name, answered) => {
             const { client } = stubClient({
                 code: tokenCode(PLAIN_CODE), simulate: EXACT,
-                storage: { [UPGRADE_STORAGE_KEYS["eip1967-beacon"]]: addrWord(BEACON) },
+                storage: { [UPGRADE_STORAGE_KEYS["eip1967-beacon"]]: addressWord(BEACON) },
                 calls: { [`${BEACON.toLowerCase()}:${IMPLEMENTATION}`]: answered },
             });
             expect(by((await readTokenReport(client, TOKEN, probe)).findings, "blocklist")).toEqual([
@@ -397,7 +396,7 @@ describe("readTokenReport — fee on transfer", () => {
         for (const [{ blockStateCalls }] of blocks) {
             const { calls } = blockStateCalls[0]!;
             for (const read of [calls[0]!, calls[calls.length - 1]!]) {
-                expect([read.to, read.data]).toEqual([TOKEN, `${balanceOf}${addrWord(RECIPIENT).slice(2)}`]);
+                expect([read.to, read.data]).toEqual([TOKEN, `${balanceOf}${addressWord(RECIPIENT).slice(2)}`]);
             }
         }
     });
@@ -476,7 +475,7 @@ describe("readTokenReport — blocklist", () => {
         expect(by((await readTokenReport(client, TOKEN, probe)).findings, "blocklist")).toEqual([
             expect.objectContaining({ certainty: "guess", signature, answer: false, answeredFor: HOLDER }),
         ]);
-        expect(sent.filter((data) => data.startsWith(sel))).toEqual([`${sel}${addrWord(HOLDER).slice(2)}`]);
+        expect(sent.filter((data) => data.startsWith(sel))).toEqual([`${sel}${addressWord(HOLDER).slice(2)}`]);
     });
 
     it("calls the nine views, paused() and the registry, and no function that writes", async () => {
@@ -517,13 +516,13 @@ describe("readTokenReport — a call to an account's code", () => {
     });
 
     it("names an ERC777Token implementer the ERC-1820 registry holds for the token, as a fact", async () => {
-        expect(await holderCall({ calls: { [registryKey]: addrWord(TOKEN) } })).toEqual([
+        expect(await holderCall({ calls: { [registryKey]: addressWord(TOKEN) } })).toEqual([
             { property: "holder-call", certainty: "fact", how: "erc777", implementer: TOKEN, backedBy: expect.stringContaining("ERC-1820 registry") },
         ]);
     });
 
     it("names nothing when the registry holds none, has no code, or reverts", async () => {
-        for (const answered of [addrWord(ZERO_ADDRESS), "0x" as Hex, undefined]) {
+        for (const answered of [addressWord(ZERO_ADDRESS), "0x" as Hex, undefined]) {
             expect(await holderCall({ calls: answered === undefined ? {} : { [registryKey]: answered } })).toEqual([]);
         }
     });
@@ -571,7 +570,7 @@ describe("readTokenReport — a call to an account's code", () => {
 
     it("is not determined with no probe, or an amount not above zero, and still reads the registry", async () => {
         for (const p of [undefined, { holder: HOLDER, amount: 0n }]) {
-            const { client } = stubClient({ code: tokenCode(PLAIN_CODE), simulate: EXACT, calls: { [registryKey]: addrWord(TOKEN) } });
+            const { client } = stubClient({ code: tokenCode(PLAIN_CODE), simulate: EXACT, calls: { [registryKey]: addressWord(TOKEN) } });
             expect(by((await readTokenReport(client, TOKEN, p)).findings, "holder-call")).toEqual([
                 expect.objectContaining({ certainty: "fact", how: "erc777" }),
                 expect.objectContaining({ certainty: "not-determined" }),
@@ -706,7 +705,7 @@ describe("readTokenReport — reads that fail before any property", () => {
             it("leaves the blocklist not determined, for an implementation", async () => {
                 const { client } = stubClient({
                     code: tokenCode(PLAIN_CODE), simulate: EXACT, raw: answering(IMPL),
-                    storage: { [UPGRADE_STORAGE_KEYS["eip1967-implementation"]]: addrWord(IMPL) },
+                    storage: { [UPGRADE_STORAGE_KEYS["eip1967-implementation"]]: addressWord(IMPL) },
                 });
                 expect(by((await readTokenReport(client, TOKEN, probe)).findings, "blocklist")).toEqual([
                     expect.objectContaining({ certainty: "not-determined", reason: expect.stringMatching(/implementation .*eth_getCode answered/) }),

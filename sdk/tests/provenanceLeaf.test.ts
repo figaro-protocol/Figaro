@@ -23,7 +23,8 @@ import {
     verifyInclusionProof,
     type Agreement,
 } from "../src/agreement.js";
-import { labelHash } from "./hex.js";
+import { labelHash, upperHex } from "./hex.js";
+import { utf8Hex } from "./independentMerkle.js";
 
 
 const COMPOSITION = "0x1111111111111111111111111111111111111111111111111111111111111111" as const;
@@ -45,9 +46,8 @@ describe("the reserved provenance leaf", () => {
     });
 
     it("commits exactly the bytes a reader reproduces: both keys, lowercase, canonical JSON", () => {
-        const upper = (h: string) => h.toUpperCase().replace("0X", "0x") as `0x${string}`;
-        expect(provenanceLeafBytes(upper(AGREEMENT), upper(COMPOSITION))).toBe(
-            toHex(new TextEncoder().encode(`{"agreementHash":"${AGREEMENT}","processDesignHash":"${COMPOSITION}"}`)),
+        expect(provenanceLeafBytes(upperHex(AGREEMENT), upperHex(COMPOSITION))).toBe(
+            utf8Hex(`{"agreementHash":"${AGREEMENT}","processDesignHash":"${COMPOSITION}"}`),
         );
         expect(computeProvenanceLeaf(AGREEMENT, COMPOSITION)).toBe(
             keccak256(keccak256(concat([PROVENANCE_LEAF_KEY, keccak256(provenanceLeafBytes(AGREEMENT, COMPOSITION))]))),
@@ -105,13 +105,12 @@ describe("attesting the provenance leaf", () => {
     it("decodes the leaf's bytes back to both keys only when they are the format's bytes exactly", () => {
         expect(decodeProvenanceContent(provenanceLeafBytes(AGREEMENT, COMPOSITION)))
             .toEqual({ agreementHash: AGREEMENT, processDesignHash: COMPOSITION });
-        const enc = (text: string) => toHex(new TextEncoder().encode(text));
-        expect(decodeProvenanceContent(enc(`{ "agreementHash": "${AGREEMENT}", "processDesignHash": "${COMPOSITION}" }`))).toBeNull();
-        expect(decodeProvenanceContent(enc(`{"agreementHash":"0x${"AB".repeat(32)}","processDesignHash":"${COMPOSITION}"}`))).toBeNull();
+        expect(decodeProvenanceContent(utf8Hex(`{ "agreementHash": "${AGREEMENT}", "processDesignHash": "${COMPOSITION}" }`))).toBeNull();
+        expect(decodeProvenanceContent(utf8Hex(`{"agreementHash":"0x${"AB".repeat(32)}","processDesignHash":"${COMPOSITION}"}`))).toBeNull();
         // The single-key bytes, and the keys in the wrong order, are not the format's.
-        expect(decodeProvenanceContent(enc(`{"processDesignHash":"${COMPOSITION}"}`))).toBeNull();
-        expect(decodeProvenanceContent(enc(`{"processDesignHash":"${COMPOSITION}","agreementHash":"${AGREEMENT}"}`))).toBeNull();
-        expect(decodeProvenanceContent(toHex(new TextEncoder().encode("not json")))).toBeNull();
+        expect(decodeProvenanceContent(utf8Hex(`{"processDesignHash":"${COMPOSITION}"}`))).toBeNull();
+        expect(decodeProvenanceContent(utf8Hex(`{"processDesignHash":"${COMPOSITION}","agreementHash":"${AGREEMENT}"}`))).toBeNull();
+        expect(decodeProvenanceContent(utf8Hex("not json"))).toBeNull();
         expect(decodeProvenanceContent("0xzz" as `0x${string}`)).toBeNull();
         // Whole bytes that are no UTF-8 are refused too, never thrown on.
         expect(decodeProvenanceContent("0xff")).toBeNull();

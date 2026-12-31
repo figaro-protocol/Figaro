@@ -20,6 +20,8 @@ import {
 } from "../src/signer/index.js";
 import { buildCommitment, buildDomain } from "../src/commitments.js";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
+import { SEPOLIA_CHAIN_ID } from "./parties.js";
+import { word } from "./hex.js";
 
 type Address = `0x${string}`;
 type Hex = `0x${string}`;
@@ -28,7 +30,7 @@ type Hex = `0x${string}`;
 export const KEY: Hex = ANVIL_KEYS[1];
 export const WALLET = privateKeyToAccount(KEY).address;
 
-export const SIGNER_CHAIN_ID = 11155111;
+export const SIGNER_CHAIN_ID = SEPOLIA_CHAIN_ID;
 export const CORE: Address = "0x1111111111111111111111111111111111111111";
 export const VERIFIER: Address = "0x2222222222222222222222222222222222222222";
 export const TOKEN: Address = "0x3333333333333333333333333333333333333333";
@@ -84,7 +86,7 @@ export const PROCESS: Hex = `0x${"ab".repeat(32)}`;
 /** The typed data of a root order the wallet signs as buyer, under the Core's
  *  domain: its bond is 2 × 500,000, within the policy's ceiling for one act. */
 export const commitmentTypedData = (salt = 7n) => buildCommitment({
-    processId: `0x${"00".repeat(32)}`,
+    processId: word(0),
     buyer: WALLET, seller: OTHER, token: TOKEN,
     payment: 500_000n, runningTotal: 500_000n,
     checkoutHash: CHECKOUT_HASH,

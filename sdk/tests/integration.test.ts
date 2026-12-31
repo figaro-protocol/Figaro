@@ -59,7 +59,7 @@ import {
 } from "../src/agent/index.js";
 import { COMMERCE_DESIGN as processDesign, SPECS as GATE_SPECS, jobLine, signCommitment } from "./offerHandshake.js";
 import type { FigaroAddresses } from "../src/types.js";
-import { labelHash } from "./hex.js";
+import { labelHash, word } from "./hex.js";
 import {
     ANVIL_URL, MOCK_ERC20_ABI, REGISTRATION_DEPOSIT, deployContract, deployKeyRegistry, fundBonds, installDaoCode, installMulticall3, loadBytecode, requireAnvil,
     signRootOrder, tokenBalances,
@@ -70,7 +70,7 @@ import { readFundingLegs } from "../src/derive/fundingLegs.js";
 import { keyOf } from "./specFixtures.js";
 import { profileBinding } from "./hydrate.js";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
-import { CHAIN_ID } from "./parties.js";
+import { CHAIN_ID, ZERO_ADDRESS } from "./parties.js";
 
 // ── The chain, or the file fails ────────────────────────────────────────────
 
@@ -131,8 +131,8 @@ describe("SDK Integration (Anvil)", () => {
 
         addresses = {
             core: coreAddress,
-            attestationCoordinator: "0x0000000000000000000000000000000000000000" as Address,
-            keyRegistry: "0x0000000000000000000000000000000000000000" as Address,
+            attestationCoordinator: ZERO_ADDRESS,
+            keyRegistry: ZERO_ADDRESS,
         };
     }, 30_000);
 
@@ -156,7 +156,7 @@ describe("SDK Integration (Anvil)", () => {
 
         const { commitment, typedData } = buildCommitment(
             {
-                processId: "0x0000000000000000000000000000000000000000000000000000000000000000" as Hex,
+                processId: word(0),
                 buyer: buyerAccount.address,
                 seller: sellerAccount.address,
                 token: tokenAddress,

@@ -6,17 +6,17 @@ import {
     deriveAgreementWithdrawGate,
     type InFlightAgreement,
 } from "../src/derive/withdraw.js";
-import { coreEvents, madeUpCommitted } from "./coreLogs.js";
+import { coreEvents, madeUpCommitted, oneOrderResolved } from "./coreLogs.js";
 import type { Agreement } from "../src/agreement.js";
 import type {
     Hex,
     Address,
     OrderCommittedEvent,
     OrderResolvedEvent,
-    ProcessResolvedEvent,
 } from "../src/types.js";
 import { keyOf } from "./specFixtures.js";
 import { BUYER, SELLER } from "./parties.js";
+import { upperHex, word } from "./hex.js";
 
 const TOKEN = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48" as Address;
 
@@ -59,8 +59,7 @@ describe("deriveInFlightOrders", () => {
     it("drops orders whose process resolved (atomic resolution)", () => {
         const events = coreEvents({
             orderCommitted: [committed()],
-            orderResolved: [{ orderHash: ORDER_1, processId: PROC_A, sellerPayout: 3000n, buyerPayout: 1000n, blockNumber: 2 } as OrderResolvedEvent],
-            processResolved: [{ processId: PROC_A, buyer: BUYER, orderCount: 1n, blockNumber: 2 } as ProcessResolvedEvent],
+            ...oneOrderResolved(PROC_A, ORDER_1, 3000n, 1000n),
         });
         expect(deriveInFlightOrders(events)).toEqual([]);
     });
@@ -161,7 +160,7 @@ for (const [label, derive, key, other] of [
         });
 
         it("matches the key in any letter case", () => {
-            const upper = key.toUpperCase().replace("0X", "0x") as Hex;
+            const upper = upperHex(key);
             expect(derive(upper, [{ processId: PROC_A, agreement: named(key) }]).inFlightCount).toBe(1);
         });
 
@@ -201,7 +200,7 @@ for (const [label, derive, key, other] of [
 describe("the withdraw gates — the edges of each check", () => {
     const ORDER_2 = ("0x" + "22".repeat(32)) as Hex;
     const ORDER_3 = ("0x" + "33".repeat(32)) as Hex;
-    const LOW_KEY = ("0x" + "00".repeat(32)) as Hex;
+    const LOW_KEY = word(0);
 
     it("lists the active orders of an open process, and passes over one whose own resolution was read", () => {
         // The process's ProcessResolved is not among the logs read; the

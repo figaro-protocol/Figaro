@@ -29,8 +29,8 @@ import {
 import { commitAndResolveGasOfOrder } from "../src/gasCeilings.js";
 import { CORE_ABI, PROCESS_DESIGN_KIND } from "../src/abis.js";
 import type { Address, Commitment, Hex } from "../src/types.js";
-import { FEE_DAO as DAO, FEE_DESIGNER as DESIGNER, FEE_ORDER as ROOT, FEE_SIG as SIG } from "./madeUpCommitment.js";
-import { CHAIN_ID } from "./parties.js";
+import { FEE_DAO as DAO, FEE_DESIGNER as DESIGNER, FEE_ORDER as ROOT, FEE_SIG as SIG, totalOf } from "./madeUpCommitment.js";
+import { CHAIN_ID, ZERO_ADDRESS } from "./parties.js";
 
 const GWEI = 10n ** 9n;
 const CORE = `0x${"c0".repeat(20)}` as Address;
@@ -107,8 +107,7 @@ describe("the shares", () => {
         }
         for (const toDao of [[], ["designer"], ["founder"], ["designer", "founder"]] as const) {
             for (const fee of [1n, 2n, 3n, 7n, 99n, 101n, 162_000n * GWEI, 137_666_666_666_666n]) {
-                const sum = orderFeeShares(fee, ALL, toDao).reduce((t, x) => t + x.value, 0n);
-                expect(sum, `fee ${fee}, to the DAO ${toDao.join(",")}`).toBe(fee);
+                expect(totalOf(orderFeeShares(fee, ALL, toDao)), `fee ${fee}, to the DAO ${toDao.join(",")}`).toBe(fee);
             }
         }
     });
@@ -157,15 +156,14 @@ describe("the bundle", () => {
 
 describe("the designer of record", () => {
     it("is who registered the process design under its kind, and none when the key is not registered", async () => {
-        const design = `0x${"de".repeat(32)}` as Hex;
         const asked: unknown[] = [];
         const readContract = vi.fn(async (args: unknown) => { asked.push(args); return [DESIGNER, 1_700_000_000n, false] as const; });
-        expect(await readProcessDesigner({ readContract }, CORE, design)).toEqual({
+        expect(await readProcessDesigner({ readContract }, CORE, DESIGN)).toEqual({
             registeredBy: DESIGNER, registeredAt: 1_700_000_000n, depositWithdrawn: false,
         });
-        expect(asked[0]).toMatchObject({ functionName: "standing", args: [PROCESS_DESIGN_KIND, design] });
-        const unregistered = vi.fn(async () => [`0x${"00".repeat(20)}` as Address, 0n, false] as const);
-        expect(await readProcessDesigner({ readContract: unregistered }, CORE, design)).toBeNull();
+        expect(asked[0]).toMatchObject({ functionName: "standing", args: [PROCESS_DESIGN_KIND, DESIGN] });
+        const unregistered = vi.fn(async () => [ZERO_ADDRESS, 0n, false] as const);
+        expect(await readProcessDesigner({ readContract: unregistered }, CORE, DESIGN)).toBeNull();
     });
 });
 
@@ -311,7 +309,7 @@ describe("commitWithOrderFee", () => {
         const out = await commitWithOrderFee(unnamed.walletClient, unnamed.publicClient, ADDRESSES, ROOT, SIG, SIG);
         expect(out.fee).toBe(162_000n * GWEI);
         expect(unnamed.sent[0].calls.map((c) => [c.target, c.value])).toEqual(toDao);
-        const unregistered = stubs(GWEI, [], "0x6000", [`0x${"00".repeat(20)}`, 0n, false]);
+        const unregistered = stubs(GWEI, [], "0x6000", [ZERO_ADDRESS, 0n, false]);
         await commitWithOrderFee(unregistered.walletClient, unregistered.publicClient, ADDRESSES, ROOT, SIG, SIG, DESIGN);
         expect(unregistered.sent[0].calls.map((c) => [c.target, c.value])).toEqual(toDao);
         const withdrawn = stubs(GWEI, [], "0x6000", [DESIGNER, 1n, true]);

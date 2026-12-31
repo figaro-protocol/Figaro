@@ -3,8 +3,10 @@ import { keccak256 } from "viem";
 import { checkHoldings, type HoldingsPublicRecord, type ReportPlace } from "../src/derive/holdings.js";
 import { canonicalContentHash, computeCheckoutHash, hashClauseData, type Agreement } from "../src/agreement.js";
 import type { Address, Hex } from "../src/types.js";
+import { CHAIN_ID } from "./parties.js";
+import { upperHex } from "./hex.js";
 
-const OWNER = { chainId: 31337, address: "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" as Address };
+const OWNER = { chainId: CHAIN_ID, address: "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" as Address };
 const CLAUSE = `0x${"c1".repeat(32)}` as Hex;
 const ORDER = `0x${"0d".repeat(32)}` as Hex;
 const OTHER_ORDER = `0x${"0e".repeat(32)}` as Hex;
@@ -99,7 +101,6 @@ describe("checkHoldings", () => {
 });
 
 describe("checkHoldings — the edges of each check", () => {
-    const UPPER = (h: string) => `0x${h.slice(2).toUpperCase()}`;
     const BAD32 = [undefined, null, 5, "", "0x", `0x${"0d".repeat(31)}`, `0x${"0d".repeat(33)}`, `0x${"zz".repeat(32)}`];
     /** A record that finds the report's fingerprint at every place. */
     const anywhere: HoldingsPublicRecord = { ...record, contentRefsAt: () => [contentRef] };
@@ -118,8 +119,8 @@ describe("checkHoldings — the edges of each check", () => {
     });
 
     it("reads the owner's address whatever its case, on either side", () => {
-        expect(checkHoldings(copy({ address: UPPER(OWNER.address) }), OWNER, record).refusal).toBeNull();
-        expect(checkHoldings(copy(), { ...OWNER, address: UPPER(OWNER.address) as Address }, record).refusal).toBeNull();
+        expect(checkHoldings(copy({ address: upperHex(OWNER.address) }), OWNER, record).refusal).toBeNull();
+        expect(checkHoldings(copy(), { ...OWNER, address: upperHex(OWNER.address) as Address }, record).refusal).toBeNull();
     });
 
     it("reads a list that is absent or no list as empty", () => {
@@ -171,9 +172,9 @@ describe("checkHoldings — the edges of each check", () => {
     it("finds a report's fingerprint among several at its place, whatever the case on either side", () => {
         const other = `0x${"ee".repeat(32)}` as Hex;
         expect(reports([entry()], { ...record, contentRefsAt: () => [other, contentRef] }).reports).toHaveLength(1);
-        expect(reports([entry()], { ...record, contentRefsAt: () => [UPPER(contentRef) as Hex] }).reports).toHaveLength(1);
-        expect(reports([entry({ contentRef: UPPER(contentRef) })], { ...record, contentRefsAt: () => [contentRef] }).reports)
-            .toEqual([entry({ contentRef: UPPER(contentRef) })]);
+        expect(reports([entry()], { ...record, contentRefsAt: () => [upperHex(contentRef) as Hex] }).reports).toHaveLength(1);
+        expect(reports([entry({ contentRef: upperHex(contentRef) })], { ...record, contentRefsAt: () => [contentRef] }).reports)
+            .toEqual([entry({ contentRef: upperHex(contentRef) })]);
         expect(reports([entry()], { ...record, contentRefsAt: () => [other] }))
             .toEqual({ ...EMPTY, unread: [{ part: "a report", orderHash: ORDER, reason: "no attestation at its order, clause and stage carries its fingerprint" }] });
         expect(reports([entry()], { ...record, contentRefsAt: () => [] }).reports).toEqual([]);
@@ -223,7 +224,7 @@ describe("checkHoldings — the edges of each check", () => {
         expect(committedOf([{ checkoutHash, clauseKey: otherKey, dataHash, clauseEntry: privateEntry }])).toEqual({
             ...EMPTY, unread: [{ part: "a committed private clause", reason: "its values do not hash to its data hash under its clause key" }],
         });
-        const upper = { checkoutHash, clauseKey: UPPER(CLAUSE), dataHash: UPPER(dataHash), clauseEntry: privateEntry };
+        const upper = { checkoutHash, clauseKey: upperHex(CLAUSE), dataHash: upperHex(dataHash), clauseEntry: privateEntry };
         expect(committedOf([upper])).toEqual({ ...EMPTY, committed: [upper] });
     });
 
@@ -273,8 +274,8 @@ describe("checkHoldings — the edges of each check", () => {
     it("keeps a capture with its address, its hash and its raw record, whatever the case of the hash it names", () => {
         expect(capturesOf([{ uri: "ipfs://artifact", cid: "artifact", rawCaptureHash, raw }]))
             .toEqual({ ...EMPTY, captures: [{ uri: "ipfs://artifact", rawCaptureHash, raw }] });
-        expect(capturesOf([{ uri: "u", rawCaptureHash: UPPER(rawCaptureHash), raw }]))
-            .toEqual({ ...EMPTY, captures: [{ uri: "u", rawCaptureHash: UPPER(rawCaptureHash), raw }] });
+        expect(capturesOf([{ uri: "u", rawCaptureHash: upperHex(rawCaptureHash), raw }]))
+            .toEqual({ ...EMPTY, captures: [{ uri: "u", rawCaptureHash: upperHex(rawCaptureHash), raw }] });
         expect(capturesOf([{ uri: "u", rawCaptureHash: `0x${"ab".repeat(32)}`, raw }]))
             .toEqual({ ...EMPTY, unread: [{ part: "a raw device capture", reason: "it does not hash to the raw capture hash it names" }] });
     });

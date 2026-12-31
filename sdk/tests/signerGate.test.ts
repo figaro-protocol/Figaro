@@ -16,6 +16,7 @@ import {
 } from "../src/signer/index.js";
 import { COMMIT_CALL, COMMIT_SELECTOR, CORE, ME, NATIVE_CEILINGS, NOTHING_SPENT, PROCESS, SIGNER_CHAIN_ID, TOKEN, evaluateUnderCore, policy as basePolicy, refusal } from "./signerFixtures.js";
 import { HIGH_ADDRESS, LOW_ADDRESS, RETIRED_VERIFIER } from "./parties.js";
+import { word, addressWord } from "./hex.js";
 
 /** An allowlisted contract whose address sorts after the token's. */
 const AFTER_TOKEN = "0x4444444444444444444444444444444444444444" as Address;
@@ -134,7 +135,7 @@ describe("gate — typed data under a batch verifier the deployment replaced", (
     });
 
     it("refuses an order that begins a process: a process id of zero, or one that is no process id", () => {
-        for (const processId of [`0x${"00".repeat(32)}`, undefined, "0x00", 0, null]) {
+        for (const processId of [word(0), undefined, "0x00", 0, null]) {
             expect(typed("Commitment", order(processId))).toEqual(BEGINS);
         }
     });
@@ -242,8 +243,7 @@ describe("gate — a transaction", () => {
 });
 
 describe("gate — an approve", () => {
-    const word = (hex: string) => hex.replace(/^0x/, "").padStart(64, "0");
-    const approve = (spender: string, amount: bigint, trailing = "") => `${APPROVE_SELECTOR}${word(spender)}${amount.toString(16).padStart(64, "0")}${trailing}`;
+    const approve = (spender: string, amount: bigint, trailing = "") => `${APPROVE_SELECTOR}${addressWord(spender).slice(2)}${word(amount).slice(2)}${trailing}`;
     const tx = (to: string, data: string) => evaluateTransaction(
         policy(), { ...COMMIT_CALL, to, data }, NOTHING_SPENT,
     );

@@ -37,6 +37,7 @@ import { foundry } from "viem/chains";
 import { UPGRADE_STORAGE_KEYS, readTokenReport, type TokenFinding } from "../src/index.js";
 import { MOCK_ERC20_ABI, deployContract, loadBytecode, requireAnvilBinary, sendCall, startAnvil, type Wallet } from "./batchHarness.js";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
+import { addressWord } from "./hex.js";
 
 requireAnvilBinary();
 // Read every artifact at collection, so a missing one fails the file.
@@ -153,7 +154,7 @@ describe("the token report, read from mock tokens on a chain", () => {
         // A plain token with its implementation slot set to the blocklist
         // token's address: the slot is read as a fact, and the blocklist's
         // selectors are found in the code it names.
-        const word = `0x${tokens.blocklist.slice(2).toLowerCase().padStart(64, "0")}` as const;
+        const word = addressWord(tokens.blocklist);
         await testClient.setStorageAt({ address: tokens.plain, index: UPGRADE_STORAGE_KEYS["eip1967-implementation"], value: word });
         const report = await readTokenReport(publicClient, tokens.plain, probe);
         expect(report.findings).toEqual(expect.arrayContaining([

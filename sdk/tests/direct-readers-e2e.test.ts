@@ -30,7 +30,7 @@ import {
     createPublicClient, createWalletClient, http, parseAbi,
     type Account, type Address,
 } from "viem";
-import { labelHash } from "./hex.js";
+import { labelHash, word } from "./hex.js";
 import { privateKeyToAccount } from "viem/accounts";
 import { foundry } from "viem/chains";
 import {
@@ -119,7 +119,7 @@ describe("the direct path's events, read by the SDK's readers", () => {
             clauses: [{ clause: CLAUSE_KEY, data: { note: "second order" } }],
         };
         const c1 = buildCommitment({
-            processId: `0x${"00".repeat(32)}`, buyer: buyer.address, seller: sellerOne.address, token,
+            processId: word(0), buyer: buyer.address, seller: sellerOne.address, token,
             payment: PAY_ONE, runningTotal: PAY_ONE, checkoutHash: computeCheckoutHash(first), salt: 11n, commitDeadline: deadline,
         }, domain);
         const processId = computeCommitmentProcessId(c1.commitment, CHAIN_ID, core);
@@ -186,7 +186,7 @@ describe("the direct path's events, read by the SDK's readers", () => {
             c.payment, c.runningTotal, c.checkoutHash, c.salt, c.commitDeadline,
         ];
         expect(fields(r1)).toEqual([
-            `0x${"00".repeat(32)}`, buyer.address.toLowerCase(), sellerOne.address.toLowerCase(), token.toLowerCase(),
+            word(0), buyer.address.toLowerCase(), sellerOne.address.toLowerCase(), token.toLowerCase(),
             PAY_ONE, PAY_ONE, computeCheckoutHash(first), 11n, deadline,
         ]);
         expect(fields(r2)).toEqual([

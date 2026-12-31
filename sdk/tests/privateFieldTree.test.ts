@@ -50,7 +50,8 @@ import { itemLine, offerWithClause, buyerW } from "./offerHandshake.js";
 import type { Commitment } from "../src/types.js";
 import { refFieldTree, refPath, refTreeInOrder, refHex } from "./fieldTreeReference.js";
 import { keyOf, specSourceFromFixtures, specSourceWithRegistrations, viewOf, BLINDING_FIELD } from "./specFixtures.js";
-import { entryOf } from "./madeUpCommitment.js";
+import { entryOf, rootOrZero } from "./madeUpCommitment.js";
+import { word } from "./hex.js";
 
 /** A clause no one has seen, with a private committed set: a value of three
  *  possibilities, a free string, an optional note, and the blinding field. */
@@ -527,7 +528,7 @@ describe("2. a disclosed field's siblings cannot be confirmed by hashing guesses
         const dataHash = dataHashOf(agreement, FLAG.clauseKey);
         expect(verifyClauseFieldDisclosure(held, dataHash)).toBe(true);
         expect(verifyClauseFieldDisclosure(shown, dataHash)).toBe(true);
-        const zero = `0x${"00".repeat(32)}` as Hex;
+        const zero = word(0);
         const one = `0x${"00".repeat(31)}01` as Hex;
         const candidates: Hex[] = [shown.blinding, one, clauseFieldBlinding(one, "hazardous"), clauseFieldBlinding(shown.blinding, "hazardous"), zero];
         for (const guess of [true, false]) {
@@ -603,7 +604,7 @@ describe("m2, m3, m5. what the tree and the verifiers refuse", () => {
     });
 
     it("a zero seed makes no tree, wherever the tree is built", () => {
-        const zero = `0x${"00".repeat(32)}`;
+        const zero = word(0);
         expect(() => clauseFieldTree({ grade: "b", blinding: zero }, "blinding")).toThrow(/zero/);
         expect(() => hashClauseData({ clause: PRIVATE.clauseKey, data: { grade: "b", blinding: zero }, dataHashFormat: 2, blindingField: "blinding" })).toThrow(/zero/);
     });
@@ -631,7 +632,7 @@ describe("m2, m3, m5. what the tree and the verifiers refuse", () => {
 
 describe("5. the sign gate holds a private clause to the field tree, and a public one to its bytes", () => {
     const COMMITMENT = {
-        processId: `0x${"00".repeat(32)}`,
+        processId: word(0),
         buyer: B,
         seller: S,
         token: "0x000000000000000000000000000000000000dead",
@@ -641,8 +642,7 @@ describe("5. the sign gate holds a private clause to the field tree, and a publi
         commitDeadline: 9999999999n,
     } as unknown as Commitment;
     const gate = (agreement: Agreement) => {
-        let root: Hex = `0x${"00".repeat(32)}`;
-        try { root = computeCheckoutHash(agreement); } catch { /* the material does not hash */ }
+        const root = rootOrZero(agreement);
         return validateCommitmentAgreement(agreement, root, SPECS, { ...COMMITMENT, checkoutHash: root }, null);
     };
     const swap = (agreement: Agreement, key: Hex, entry: AgreementClause): Agreement =>

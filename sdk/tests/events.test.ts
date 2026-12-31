@@ -11,7 +11,7 @@ import { FigaroContext } from "../src/agent/context.js";
 import { OrderState } from "../src/types.js";
 import type { Address, FigaroAddresses } from "../src/types.js";
 import { logClient, noDiscoveryEvents, orderCommittedLog, orderResolvedLog, processResolvedLog } from "./coreLogs.js";
-import { word } from "./hex.js";
+import { word, upperHex } from "./hex.js";
 import { BUYER, CORE, SELLER, VERIFIER, COORDINATOR, HIGH_ADDRESS } from "./parties.js";
 
 function fakeLog(blockNumber: bigint, address: string = CORE): Log {
@@ -31,7 +31,7 @@ describe("fetchLogsChunked", () => {
     });
 
     it("accepts the queried address in any letter case", async () => {
-        const client = logClient({ logs: [fakeLog(1n, CORE.toUpperCase().replace("0X", "0x"))] });
+        const client = logClient({ logs: [fakeLog(1n, upperHex(CORE))] });
         const logs = await fetchLogsChunked(client, { address: CORE, fromBlock: 0n, toBlock: 5n });
         expect(logs).toHaveLength(1);
     });
@@ -600,7 +600,7 @@ describe("FigaroContext — sync folds the chain incrementally", () => {
         const ctx = new FigaroContext(logClient({ logs: [committed(CORE, 1, 3n, 0)] }), { core: CORE });
         await ctx.sync();
         expect(ctx.getMyProcesses(BUYER).map((p) => p.processId)).toEqual([word(1)]);
-        expect(ctx.getMyProcesses(SELLER.toUpperCase().replace("0X", "0x") as Address).map((p) => p.processId)).toEqual([word(1)]);
+        expect(ctx.getMyProcesses(upperHex(SELLER)).map((p) => p.processId)).toEqual([word(1)]);
         expect(ctx.getMyProcesses(OTHER)).toEqual([]);
         expect(ctx.getProcessesAsBuyer(BUYER).map((p) => p.processId)).toEqual([word(1)]);
         expect(ctx.getOrdersAsSeller(SELLER).map((o) => o.orderHash)).toEqual([word(1)]);

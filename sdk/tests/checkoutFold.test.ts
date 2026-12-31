@@ -33,6 +33,7 @@ import type { HydratedProcessDesign } from "../src/process.js";
 import { specDesignFills, specPricedLines, specProfileFills, withSpecDefaults } from "../src/projection.js";
 import { keyOf, rawSpecOf, specSourceFromFixtures, specSourceOf, specSourceWithRegistrations, viewOf } from "./specFixtures.js";
 import { SELLER } from "./parties.js";
+import { upperHex } from "./hex.js";
 
 type ClauseFields = Record<string, Record<string, unknown>>;
 
@@ -406,7 +407,7 @@ describe("readUtilityTokenPins over designClauseSets: every pin of the hydrated 
     });
 
     it("names one token once, whatever its casing in each design", () => {
-        const upper = `0x${TOKEN.slice(2).toUpperCase()}` as const;
+        const upper = upperHex(TOKEN);
         expect(pinsOf(
             design({ processDesignClauses: { [PIN]: { token: TOKEN } }, composed: {} }),
             design({ processDesignClauses: { [PIN]: { token: upper } }, composed: {} }),
@@ -885,7 +886,7 @@ describe("every spec-routed fill reads the spec each composed key names", () => 
         expect(filled.provenance).toEqual(P);
         expect(filled.clauses).toEqual(agreement.clauses);
         // An identical claim passes (case-insensitive); a different key or hash is a forgery.
-        const upper = HASH.toUpperCase().replace("0X", "0x") as `0x${string}`;
+        const upper = upperHex(HASH);
         expect(fillWalkProvenance({ ...agreement, provenance: { agreementHash: KEY, processDesignHash: upper } }, P, "n").provenance).toEqual(P);
         expect(() => fillWalkProvenance({ ...agreement, provenance: { agreementHash: KEY, processDesignHash: `0x${"cd".repeat(32)}` } }, P, "n"))
             .toThrow(/refusing to claim a different provenance/);

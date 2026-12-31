@@ -17,9 +17,9 @@ import {
     readProcessResolveCapacity,
     assertOrderFitsResolveCap,
 } from "../src/gasCeilings.js";
+import { word } from "./hex.js";
 
 const MAINNET_GAS_LIMIT = 30_000_000n;
-const ZERO_PROCESS_ID = `0x${"0".repeat(64)}` as `0x${string}`;
 const PROCESS_ID = `0x${"ab".repeat(32)}` as `0x${string}`;
 const CORE = `0x${"11".repeat(20)}` as `0x${string}`;
 
@@ -183,7 +183,7 @@ describe("readProcessResolveCapacity", () => {
 describe("assertOrderFitsResolveCap", () => {
     it("passes a root commitment (zero processId) without touching the chain", async () => {
         const client = stubClient(0n, MAINNET_GAS_LIMIT);
-        await expect(assertOrderFitsResolveCap(client, CORE, ZERO_PROCESS_ID)).resolves.toBeUndefined();
+        await expect(assertOrderFitsResolveCap(client, CORE, word(0))).resolves.toBeUndefined();
         expect(client.readContract).not.toHaveBeenCalled();
         expect(client.getBlock).not.toHaveBeenCalled();
     });

@@ -24,12 +24,13 @@ import { presentationRequestsOf } from "../src/presentation.js";
 import { CHAIN_ID, VECTOR_BUYER as BUYER, VECTOR_SELLER as SELLER } from "./parties.js";
 import { registerStandInVerifier, standInClaims } from "./presentationStandIn.js";
 import { CONTRACT as CORE, order as orderOver } from "./sdJwtVcIssuer.js";
+import { word } from "./hex.js";
 
 const STAND_IN = "test-stand-in-presentation-v1";
 registerStandInVerifier(STAND_IN);
 
 const CHALLENGE = `0x${"ab".repeat(32)}` as Hex;
-const AUDIENCE = "eip155:31337:0x000000000000000000000000000000000000c0de";
+const AUDIENCE = `eip155:${CHAIN_ID}:${CORE}`;
 const REQUEST: PresentationRequestV1 = { holder: "seller", standard: STAND_IN, query: { claim: "licensed" }, issuers: ["issuer-a"] };
 const made = (over: Record<string, unknown> = {}): PresentationV1 => ({
     standard: STAND_IN,
@@ -161,7 +162,7 @@ describe("presentation — the edges of each check", () => {
     });
 
     it("an agreement that does not hash to the commitment leaves the outcome unchecked, whichever hash sorts first", async () => {
-        for (const wrong of [`0x${"00".repeat(32)}`, `0x${"ff".repeat(32)}`] as Hex[]) {
+        for (const wrong of [word(0), `0x${"ff".repeat(32)}`] as Hex[]) {
             const ctx = orderOf(one, wrong);
             const attachments = await makePresentationAttachments({ ...ctx, role: "seller", present });
             const out = await checkAgreementPresentations({ ...ctx, attachments, fetchJson });
@@ -197,7 +198,7 @@ describe("presentation — the edges of each check", () => {
         const ctx = orderOf(one);
         const [real] = await makePresentationAttachments({ ...ctx, role: "seller", present });
         const beside = [
-            { ...real!, clause: `0x${"00".repeat(32)}` as Hex },
+            { ...real!, clause: word(0) },
             { ...real!, clause: `0x${"ff".repeat(32)}` as Hex },
             { ...real!, stage: real!.stage - 1 },
             { ...real!, stage: real!.stage + 1 },

@@ -17,7 +17,7 @@ import { HttpChannel, makeHttpOfferResponder } from "../src/agent/httpChannel.js
 import { generateOrderKeypair, parseSealedOrderMessage } from "../src/handoff/index.js";
 import { ANVIL_KEYS } from "../../test/fixtures/anvilAccounts.js";
 import { BUYER, CLOCK, COMMERCE_DESIGN as publicOnly, CTX, DEADLINE, POLICY as policy, buyerDraft, commerceDesignWith, itemLine, jobLine, profiles, recordingFetch, walletOf } from "./offerHandshake.js";
-import { BAD_TOKEN, CORE, TOKEN, CHAIN_ID } from "./parties.js";
+import { BAD_TOKEN, CORE, TOKEN, CHAIN_ID, DEPLOYMENT } from "./parties.js";
 import { entryOf } from "./madeUpCommitment.js";
 
 const A = privateKeyToAccount(ANVIL_KEYS[1]);
@@ -286,7 +286,6 @@ describe("the candidate's check of a public form beside the sign gate", () => {
 
 describe("a two-step race over the HTTP channel: every message sealed", () => {
     it("the public form and the draft whole both go sealed to each candidate's published key; the winner counter-signs, and no byte on the wire carries a term", async () => {
-        const deployment = { chainId: CHAIN_ID, contract: CORE };
         const keys = new Map([A, B, C].map((a) => [a.address.toLowerCase(), generateOrderKeypair()]));
         const readSealingProfile = profiles(
             Object.fromEntries([...keys].map(([member, key]) => [member, key.publicKeyHex])),
@@ -301,7 +300,7 @@ describe("a two-step race over the HTTP channel: every message sealed", () => {
                 opened.set(k, [...(opened.get(k) ?? []), offer]);
                 return handler(offer);
             }, {
-                sealing: { address: account.address, sealingPrivateKeyHex: keys.get(account.address.toLowerCase())!.privateKeyHex, deployment },
+                sealing: { address: account.address, sealingPrivateKeyHex: keys.get(account.address.toLowerCase())!.privateKeyHex, deployment: DEPLOYMENT },
             });
             return [`https://${account.address.toLowerCase()}.example/offer`, respond] as const;
         }));
@@ -309,7 +308,7 @@ describe("a two-step race over the HTTP channel: every message sealed", () => {
         const channel = new HttpChannel({
             resolveEndpoint: async (seller) => `https://${seller.toLowerCase()}.example/offer`,
             fetchFn,
-            sealing: { readProfile: readSealingProfile, deployment, signReplyKey: (td) => BUYER.signTypedData(td) },
+            sealing: { readProfile: readSealingProfile, deployment: DEPLOYMENT, signReplyKey: (td) => BUYER.signTypedData(td) },
         });
         const drafts = await threeDrafts(withPrivate);
 

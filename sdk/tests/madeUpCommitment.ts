@@ -8,7 +8,7 @@
 import { computeCheckoutHash, type Agreement, type AgreementClause } from "../src/agreement.js";
 import type { Commitment } from "../src/types.js";
 import { word } from "./hex.js";
-import { BUYER, SELLER, TOKEN } from "./parties.js";
+import { BUYER, SELLER, TOKEN, DEADLINE } from "./parties.js";
 
 type Address = `0x${string}`;
 type Hex = `0x${string}`;
@@ -84,8 +84,10 @@ export const FEE_ORDER: Commitment = {
     runningTotal: 100n,
     checkoutHash: `0x${"cc".repeat(32)}`,
     salt: 7n,
-    commitDeadline: 1_900_000_000n,
+    commitDeadline: DEADLINE,
 };
+/** What `shares` come to together. */
+export const totalOf = (shares: readonly { value: bigint | string }[]) => shares.reduce((total, s) => total + BigInt(s.value), 0n);
 export const FEE_DESIGNER = addr("d1");
 export const FEE_DAO = addr("da");
 export const FEE_SIG = `0x${"ab".repeat(65)}` as Hex;

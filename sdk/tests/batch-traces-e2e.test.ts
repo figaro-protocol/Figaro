@@ -89,7 +89,7 @@ import {
     type Hex,
     type Log,
 } from "viem";
-import { labelHash } from "./hex.js";
+import { labelHash, word } from "./hex.js";
 import { privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts";
 import { foundry } from "viem/chains";
 import type { ChildProcess } from "node:child_process";
@@ -160,7 +160,7 @@ const TRACES_PATH = path.resolve(import.meta.dirname, "../../test/fixtures/tlc-t
 /** Traces run side by side in one wave. */
 const WAVE = 24;
 const STAGE = 1;
-const ZERO_ID = `0x${"00".repeat(32)}` as Hex;
+const ZERO_ID = word(0);
 
 // The fixture's columns.
 const C_ACTION = 0;
