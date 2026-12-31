@@ -66,9 +66,10 @@ describe("clauseWithdrawRevertMessage", () => {
         expect(clauseWithdrawRevertMessage("NotRegistered")).toMatch(/no registration binding/i);
     });
 
-    it("TransferFailed says the wallet's own code refused the stake, that nothing changed, and what the wallet can do", () => {
+    it("TransferFailed says the stake was refused where it was sent, by the wallet's own code or by the address entered, that nothing changed, and what the wallet can do", () => {
         const msg = clauseWithdrawRevertMessage("TransferFailed");
-        expect(msg).toMatch(/your wallet's own code refused the stake/i);
+        expect(msg).toMatch(/refused by the code your wallet carries/i);
+        expect(msg).toMatch(/sent to an address you entered, it was refused by that address/i);
         expect(msg).toMatch(/nothing changed/i);
         expect(msg).toMatch(/enter another wallet of yours/i);
     });

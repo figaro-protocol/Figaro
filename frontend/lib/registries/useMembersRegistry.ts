@@ -254,7 +254,10 @@ function useLeavingWrite(functionName: "requestWithdrawal" | "withdraw", failure
         return run({ functionName, args: to ? [to] : args, failureMessage });
     }
 
-    return { send, call: callOf({ functionName, args }), isPending, isConfirming, isSuccess, error, hash };
+    /** The exact call `send(to)` sends: the gas line reads the claim to the address it will name. */
+    const callFor = (to?: `0x${string}`) => callOf({ functionName, args: to ? [to] : args });
+
+    return { send, call: callFor(), callFor, isPending, isConfirming, isSuccess, error, hash };
 }
 
 /**

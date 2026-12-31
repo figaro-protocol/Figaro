@@ -133,7 +133,7 @@ const CLAUSE: Machine = {
         "registered, so orders already committed",
         "against it still resolve.",
         "",
-        "One call — but the protocol surface refuses",
+        "Two calls — and the protocol surface refuses",
         "while commits outnumber resolves. That count",
         "lives in the indexer; FigaroCore carries",
         "no composition provenance to harden the gate.",

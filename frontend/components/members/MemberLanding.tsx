@@ -303,7 +303,7 @@ const UNPIN_FAILED = "Unpinning the profile files failed.";
  */
 function PendingDepositNotice({ address }: { address: `0x${string}` | undefined }) {
     const { pending, releaseAt, withdrawable, refetch } = useWithdrawalStatus(address);
-    const { withdraw, withdrawCall, isPending, isConfirming, error } = useWithdrawDeposit();
+    const { withdraw, callFor: withdrawCallFor, isPending, isConfirming, error } = useWithdrawDeposit();
     const { error: claimError, run: runClaim } = useBusyAction();
     const recipient = useStakeRecipient(claimError);
     const [claimed, setClaimed] = useState(false);
@@ -383,8 +383,10 @@ function PendingDepositNotice({ address }: { address: `0x${string}` | undefined 
             <Button variant="outline" size="sm" onClick={handleClaim} disabled={!canClaim || busy || recipient.blocksClaim}>
                 {busy ? "Reclaiming…" : "Reclaim stake"}
             </Button>
-            {/* The gas of the claim alone: the stake comes back to the wallet, and this line never states it. */}
-            {canClaim && !busy && <GasCostLine call={withdrawCall} testId="stake-reclaim-gas-cost" />}
+            {/* The gas of the claim alone, read for the address the claim will
+                name: the wallet, or the one entered after a refusal. With the
+                field standing empty no claim can be sent, so no cost is shown. */}
+            {canClaim && !busy && !recipient.blocksClaim && <GasCostLine call={withdrawCallFor(recipient.to ?? undefined)} testId="stake-reclaim-gas-cost" />}
             {(claimError || error) && (
                 <p className="text-xs text-error-fg" role="alert">
                     {claimError ?? extractErrorMessage(error, RECLAIM_FAILED)}

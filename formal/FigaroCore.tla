@@ -24,7 +24,7 @@
  *   EIP-712 signatures      — assumed correct if both parties participate
  *   ERC-20 token mechanics  — modeled as integer balances with direct transfer
  *   Fee-on-transfer tokens  — _pullExact revert abstracted (balances are exact)
- *   Reentrancy              — protected by ReentrancyGuard (orthogonal)
+ *   Reentrancy              — protected by ReentrancyGuardTransient (orthogonal)
  *   Block.timestamp/deadline — timing concern, not economic
  *   Multi-token          — single token model (mechanism is per-token)
  *   Gas limits              — operational, not mechanism concern

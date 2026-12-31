@@ -40,7 +40,7 @@ vi.mock("@/lib/registries/useMembersRegistry", async () => {
         useRegistrationDeposit: () => ({ status: "present", value: 10n ** 16n }),
         useWithdrawalStatus: () => mocks.withdrawal,
         useWithdrawalCooldown: () => ({ data: mocks.cooldown }),
-        useWithdrawDeposit: () => ({ withdraw: () => mocks.withdraw(), isPending: false, isConfirming: false, error: null }),
+        useWithdrawDeposit: () => ({ withdraw: () => mocks.withdraw(), callFor: () => undefined, isPending: false, isConfirming: false, error: null }),
         // The request confirms when `requestWithdrawal` resolves.
         useRequestWithdrawal: () => {
             const [hash, setHash] = React.useState<`0x${string}` | undefined>(undefined);

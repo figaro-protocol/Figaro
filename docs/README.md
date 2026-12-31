@@ -85,7 +85,7 @@ Each is a page a wallet's holder acts on, under `frontend/app/(app)/` and `front
 | `/clauses/register` | How do I register a clause spec? | The list of keys under the clause kind: the stake, and the clauses this wallet registered (`lib/registries/useRegisterClause.ts`) | Pins the spec to IPFS and sends `register` with a stake; sends `requestWithdrawal`, and after the wait `withdraw`, for a clause it registered |
 | `/processes/designer` | What have I drafted and published as process designs? | Drafts in the browser; published process designs, agreements and clauses from the list of keys | Sends `requestWithdrawal`, and after the wait `withdraw`, for an agreement's stake |
 | `/processes/designer/new`, `/processes/designer/edit` | How do I compose a process design, or continue a draft? | Clause specs from the list of keys and IPFS (`lib/registries/useClauseSpecs.ts`); drafts in the browser | Nothing; publishing is on `/processes/designer/view` |
-| `/processes/designer/view` | What does this process design say, and can I publish or withdraw it? | The process design and its agreements from the list of keys and IPFS | Sends `register` with a stake for each agreement and for the process design (`lib/designer/publishProcessDesign.ts`), or `withdrawDeposit` |
+| `/processes/designer/view` | What does this process design say, and can I publish or withdraw it? | The process design and its agreements from the list of keys and IPFS | Sends `register` with a stake for each agreement and for the process design (`lib/designer/publishProcessDesign.ts`), or `requestWithdrawal` and then, after the wait, `withdraw` |
 
 ### The papers, one by one
 
